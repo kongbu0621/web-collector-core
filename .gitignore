@@ -155,3 +155,18 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Project runtime data: keep outside the repository
+/data/
+/runtime/
+/storage/
+/sessions/
+/artifacts/
+/browser-cache/
+/logs/
+/exports/
+/backups/
+/.secrets/
+/config/local/
+/playwright-report/
+/test-results/
