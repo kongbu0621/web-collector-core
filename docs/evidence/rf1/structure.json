@@ -1,0 +1,16 @@
+{
+  "status": "PASS",
+  "checks": [
+    "RF0-input-hashes-match",
+    "public-root-and-collect-capabilities-declarations-unchanged",
+    "11-schemas-only-add-rf1-adapter-version",
+    "package-and-lock-only-own-version-changed",
+    "compiled-local-static-import-graph-acyclic",
+    "decision-runtime-dependency-only-contract-errors"
+  ],
+  "compiled_modules": 39,
+  "decision_dependencies": [
+    "dist/contracts/errors.js"
+  ],
+  "limitations": "Static local import graph; dynamic external dependency internals are not certified."
+}

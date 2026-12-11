@@ -1,0 +1,63 @@
+"""Run from a built RF1 checkout; argv[1] is the separately built RF0 checkout."""
+from pathlib import Path
+import copy
+import hashlib
+import json
+import re
+import sys
+
+old = Path(sys.argv[1])
+assert old.is_absolute()
+old_evidence = json.loads((old / 'docs/evidence/rf0-validation.json').read_text())
+for name, expected in old_evidence['source_manifest']['files'].items():
+    assert hashlib.sha256((old / name).read_bytes()).hexdigest() == expected, name
+for name in ['dist/index.d.ts', 'dist/core/collect.d.ts', 'dist/core/capabilities.d.ts']:
+    assert (old / name).read_bytes() == Path(name).read_bytes(), name
+for path in sorted(Path('schemas').glob('*.json')):
+    before = json.loads((old / path).read_text())
+    after = json.loads(path.read_text())
+    if path.name == 'event.schema.json':
+        expected = copy.deepcopy(before)
+        expected['oneOf'][0]['properties']['data']['properties']['adapter_version']['enum'].append('rf1')
+        assert expected == after
+    else:
+        assert before == after, path
+before = json.loads((old / 'package-lock.json').read_text())
+after = json.loads(Path('package-lock.json').read_text())
+before['version'] = after['version']
+before['packages']['']['version'] = after['packages']['']['version']
+assert before == after
+before = json.loads((old / 'package.json').read_text())
+after = json.loads(Path('package.json').read_text())
+before['version'] = after['version']
+assert before == after
+
+files = list(Path('dist').rglob('*.js'))
+graph = {str(path): [] for path in files}
+for path in files:
+    for relative in re.findall(r'(?:from\s+|import\s*)[\x27\x22](\.[^\x27\x22]+)[\x27\x22]', path.read_text()):
+        target = str((path.parent / relative).resolve().relative_to(Path.cwd()))
+        if target in graph:
+            graph[str(path)].append(target)
+visiting, done = set(), set()
+def visit(path):
+    assert path not in visiting, ('cycle', path)
+    if path in done:
+        return
+    visiting.add(path)
+    for target in graph[path]:
+        visit(target)
+    visiting.remove(path)
+    done.add(path)
+for path in graph:
+    visit(path)
+assert graph['dist/core/run-decision.js'] == ['dist/contracts/errors.js']
+print(json.dumps({
+    'status': 'PASS',
+    'checks': ['RF0-input-hashes-match', 'public-root-and-collect-capabilities-declarations-unchanged',
+               '11-schemas-only-add-rf1-adapter-version', 'package-and-lock-only-own-version-changed',
+               'compiled-local-static-import-graph-acyclic', 'decision-runtime-dependency-only-contract-errors'],
+    'compiled_modules': len(graph),
+    'decision_dependencies': graph['dist/core/run-decision.js'],
+    'limitations': 'Static local import graph; dynamic external dependency internals are not certified.'
+}, indent=2))

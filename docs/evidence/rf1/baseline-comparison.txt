@@ -1,0 +1,25 @@
+✔ RF1 collect pre-aborted dual signals pause-cancel (182.478717ms)
+✔ RF1 collect pre-aborted dual signals cancel-pause (25.619568ms)
+✔ RF1 resume pre-aborted dual signals pause-cancel (72.701961ms)
+✔ RF1 resume pre-aborted dual signals cancel-pause (47.746416ms)
+✔ RF1 collect closing order cancel-pause (227.047654ms)
+✔ RF1 collect closing order pause-budget-cancel (1396.776571ms)
+✔ RF1 collect closing order cooldown-pause-budget (1451.155167ms)
+✔ RF1 resume closing order cancel-pause (74.227843ms)
+✔ RF1 resume closing order pause-budget-cancel (1404.945987ms)
+✔ RF1 resume closing order cooldown-pause-budget (1437.289643ms)
+✔ RF1 repeated early resume retains cooldown, attempts and elapsed budget (130.420842ms)
+✔ RF1 resume run_resumed delivery precedes the new budget interval (1451.096702ms)
+✔ RF1 resume record_committed delivery precedes the new budget interval (1476.70856ms)
+✔ RF1 success ending commit survives output failure and late cancellation (68.885826ms)
+✔ RF1 paused ending commit survives output failure and late cancellation (75.975657ms)
+✔ RF1 CLI SIGINT after terminal commit plus output failure keeps durable success (2345.042132ms)
+✔ RF1 CLI SIGTERM after terminal commit plus output failure keeps durable success (2363.514059ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 17
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 15725.958394
