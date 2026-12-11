@@ -43,7 +43,10 @@
             },
             "adapter_version": {
               "type": "string",
-              "const": "s3.1"
+              "enum": [
+                "s3.1",
+                "s3.2"
+              ]
             },
             "hash_algorithm": {
               "type": "string",

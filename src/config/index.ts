@@ -39,6 +39,7 @@ export function validateConfig(input: unknown): SourceConfig {
   }
   if (source.discovery) {
     const rule = source.discovery;
+    if (source.extraction.adapter === 'feed') throw new CollectorError('CONFIG_INVALID', 'config', 'Feed discovery is not supported; entry links are metadata, not crawl targets.');
     if ((source.extraction.adapter === 'html' && (rule.json_links_path || rule.json_next_path || rule.json_cursor)) ||
       (source.extraction.adapter === 'json' && (rule.next_selector || rule.link_selectors.length)) || (rule.json_cursor && rule.json_next_path))
       throw new CollectorError('CONFIG_INVALID', 'config', 'Discovery rules must match the extraction adapter and use one pagination mechanism.');

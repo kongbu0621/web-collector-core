@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
+import { feedFixture, feedSource } from '../tests/feed-fixture.mjs';
 import { discoveryFixture, discoverySource } from '../tests/discovery-fixture.mjs';
 import { fixture, source } from '../tests/fixture.mjs';
 
@@ -13,7 +14,7 @@ const temporary = await mkdtemp(join(tmpdir(), 'collector-package-'));
 const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'npm',
   process.env.npm_execpath ? [process.env.npm_execpath, ...args] : args,
   { maxBuffer: 4 * 1024 * 1024, timeout: 120000, encoding: 'utf8' });
-let site, paginationSite;
+let site, paginationSite, feedSite;
 try {
   const { stdout } = await npm(['pack', '--json', '--pack-destination', temporary]);
   const [pack] = JSON.parse(stdout);
@@ -69,6 +70,18 @@ try {
     const report = JSON.parse(result.stdout), bytes = await readFile(join(data_dir, report.path));
     assert.equal(report.records, 3); assert.equal(report.sha256, createHash('sha256').update(bytes).digest('hex'));
   }
+  feedSite = await feedFixture();
+  await writeFile(config, JSON.stringify(feedSource()));
+  await writeFile(request, JSON.stringify({schema_version:'4',source_id:'feed-fixture',seed_urls:[feedSite.base+'/rss',feedSite.base+'/atom']}));
+  const feed = await exec(process.execPath, [cli,'collect','--source',config,'--request',request,'--data-dir',data_dir], {cwd:consumer,encoding:'utf8',timeout:15000});
+  const feedEvents=feed.stdout.trim().split('\n').map(JSON.parse);
+  assert.equal(feedEvents.at(-1).data.status,'success');assert.equal(feedEvents.at(-1).data.counts.records,2);
+  assert.deepEqual(feedEvents.filter(e=>e.type==='record_committed').map(e=>e.data.source_record_id),['0','urn:job:1']);
+  const preview = await exec(process.execPath,[cli,'cleanup','--data-dir',data_dir,'--dry-run'],{cwd:consumer,encoding:'utf8',timeout:15000});
+  const cleanup=JSON.parse(preview.stdout);assert.equal(cleanup.dry_run,true);assert.equal(cleanup.scan_complete,true);assert.equal(cleanup.execution_supported,false);
+  assert.ok(cleanup.entries.some(e=>e.run_id===feedEvents[0].run_id&&e.reason==='not_expired'));
+  const preserved = await exec(process.execPath,[cli,'inspect','--run-id',feedEvents[0].run_id,'--data-dir',data_dir],{cwd:consumer,encoding:'utf8',timeout:10000});
+  assert.equal(JSON.parse(preserved.stdout).counts.records,2);
   const browserChecks = [];
   if (process.env.COLLECTOR_TEST_BROWSER_MANIFEST) {
     await npm(['rebuild', '--prefix', consumer, 'better-sqlite3', '--no-audit', '--no-fund']);
@@ -87,5 +100,5 @@ try {
   }
   const tarball = await readFile(join(temporary, pack.filename));
   console.log(JSON.stringify({ status: 'PASS', package: pack.filename, sha256: createHash('sha256').update(tarball).digest('hex'),
-    files: pack.files.length, checks: ['package-allowlist', 'fresh-consumer-install', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', ...browserChecks] }));
-} finally { await paginationSite?.close(); await site?.close(); await rm(temporary, { recursive: true, force: true }); }
+    files: pack.files.length, checks: ['package-allowlist', 'fresh-consumer-install', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-rss-atom', 'relocated-cleanup-preview', ...browserChecks] }));
+} finally { await feedSite?.close(); await paginationSite?.close(); await site?.close(); await rm(temporary, { recursive: true, force: true }); }

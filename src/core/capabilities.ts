@@ -9,7 +9,7 @@ import { probeDataDirectory } from '../storage/run-store.js';
 const require = createRequire(import.meta.url);
 export function versions(): Record<string, string> {
   const result: Record<string, string> = { node: process.version };
-  for (const name of ['@crawlee/basic', '@crawlee/fs-storage', '@crawlee/fs-storage-native', 'impit', 'cheerio', 'zod', 'playwright', 'camoufox-js', 'better-sqlite3', 'tough-cookie']) {
+  for (const name of ['@crawlee/basic', '@crawlee/fs-storage', '@crawlee/fs-storage-native', 'impit', 'cheerio', 'zod', 'playwright', 'camoufox-js', 'better-sqlite3', 'tough-cookie', 'sax']) {
     result[name] = 'unavailable';
     try {
       let directory = dirname(require.resolve(name));
@@ -43,11 +43,11 @@ export async function capabilities(options: { data_dir?: string; browser_manifes
     } catch { browsers[backend] = { available: false, launch_verified: false, version: null, reason: 'Pinned files, native libraries, or browser launch unavailable; no download attempted.' }; }
     finally { await guard.close(); }
   }
-  return { schema_version: '4', milestone: 'S3.1 development', platform: process.platform, architecture: process.arch,
+  return { schema_version: '4', milestone: 'S3.2 development', platform: process.platform, architecture: process.arch,
     node_supported: node, versions: versions(), storage_available: storage, data_directory: { checked: writable !== null, writable },
     backends: {
       impit: { available: impit && storage && node, reason: impit && storage && node ? null : 'Node 24 or required native dependencies are unavailable.' },
       chromium: browsers.chromium!,
       camoufox: browsers.camoufox!,
-    }, features: { link_discovery: true, pagination: true, export_formats: ['jsonl', 'json', 'csv'], resume: true, pause: true, http_redirect_policy_before_send: true, https_redirect_policy_before_send: false, auto: true, sessions: true, cloud_fallback: false } };
+    }, features: { feed_formats: ['rss2', 'atom1'], cleanup_preview: true, cleanup_execution: false, link_discovery: true, pagination: true, export_formats: ['jsonl', 'json', 'csv'], resume: true, pause: true, http_redirect_policy_before_send: true, https_redirect_policy_before_send: false, auto: true, sessions: true, cloud_fallback: false } };
 }

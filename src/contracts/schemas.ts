@@ -34,6 +34,9 @@ export const sourceSchema = z.strictObject({
     z.strictObject({ adapter: z.literal('html'), item_selector: z.string().min(1).max(500).optional(),
       empty_selector: z.string().min(1).max(500).optional(), fields: fields(htmlField),
       required_fields: z.array(fieldName).min(1), id_field: fieldName.optional() }),
+    z.strictObject({ adapter: z.literal('feed'),
+      fields: fields(z.enum(['id','link','title','summary','content','content_type','content_url','published','updated','authors','categories'])).default({id:'id',link:'link',title:'title',summary:'summary',content:'content',content_type:'content_type',content_url:'content_url',published:'published',updated:'updated',authors:'authors',categories:'categories'}),
+      required_fields: z.array(fieldName).max(100).default([]), id_field: fieldName.optional() }),
     z.strictObject({ adapter: z.literal('json'), records_path: path.default([]), fields: fields(path),
       required_fields: z.array(fieldName).min(1), id_field: fieldName.optional() }),
   ]),
@@ -113,7 +116,7 @@ export const pausedSchema = summarySchema.extend({ lifecycle_state: z.literal('p
 const envelope = { schema_version: z.literal('4'), run_id: z.string().uuid(), seq: z.number().int().positive(), timestamp: z.string().datetime() };
 export const eventSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...envelope, type: z.literal('run_started'), data: z.strictObject({ config_hash: z.string(), source_id: identifier,
-    source_version: identifier, adapter_version: z.literal('s3.1'), hash_algorithm: z.literal('sha256'),
+    source_version: identifier, adapter_version: z.enum(['s3.1', 's3.2']), hash_algorithm: z.literal('sha256'),
     normalization_version: z.literal('sorted-json-v1'), versions: z.record(z.string(), z.string()),
     lifecycle_state: z.literal('running'), status: z.null() }) }),
   z.strictObject({ ...envelope, type: z.literal('run_resumed'), data: z.strictObject({ config_hash: z.string(), epoch: z.string().uuid(), previous_state: z.enum(['running', 'paused']), elapsed_ms: z.number().int().nonnegative() }) }),
@@ -142,3 +145,18 @@ export const exportSchema = z.strictObject({
   csv_formula_escaped: z.boolean(), created_at: z.string().datetime(),
 });
 export type ExportReport = z.infer<typeof exportSchema>;
+
+export const cleanupEntrySchema = z.strictObject({
+  run_id: z.string().uuid().nullable(), paths: z.array(z.string()), decision: z.enum(['candidate', 'protected']),
+  reason: z.enum(['expired','not_expired','active_or_resumable','busy','invalid_journal','unsafe_entry','unknown_entry','scan_limit','out_of_scope','unreadable']),
+  bytes: z.number().int().nonnegative().nullable(), files: z.number().int().nonnegative().nullable(), eligible_after: z.string().datetime().nullable(),
+  lifecycle_state: summarySchema.shape.lifecycle_state.nullable(), snapshot_seq: z.number().int().nonnegative().nullable(),
+});
+export const cleanupSchema = z.strictObject({
+  schema_version: z.literal('4'), operation: z.literal('cleanup_preview'), dry_run: z.literal(true), execution_supported: z.literal(false), advisory: z.literal(true),
+  generated_at: z.string().datetime(), retain_days: z.number().int().nonnegative(), max_entries: z.number().int().positive(), scanned_entries: z.number().int().nonnegative(), scan_complete: z.boolean(),
+  totals: z.strictObject({candidates: z.number().int().nonnegative(), protected: z.number().int().nonnegative(), estimated_reclaimable_bytes: z.number().int().nonnegative()}),
+  entries: z.array(cleanupEntrySchema),
+});
+export type CleanupEntry = z.infer<typeof cleanupEntrySchema>;
+export type CleanupReport = z.infer<typeof cleanupSchema>;

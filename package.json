@@ -1,6 +1,6 @@
 {
   "name": "web-collector-core",
-  "version": "0.1.0-s3.1",
+  "version": "0.1.0-s3.2",
   "private": true,
   "description": "Local Crawlee collector with Impit, Chromium, Camoufox and crash-recoverable runs; v0.1 in development",
   "type": "module",
@@ -35,7 +35,8 @@
     "verify:package": "npm run build && node scripts/verify-package.mjs",
     "demo": "npm run build && node examples/local-demo.mjs",
     "test:browsers": "npm run build && node --test --test-concurrency=1 tests/browser/*.test.mjs",
-    "demo:pagination": "npm run build && node examples/local-pagination-demo.mjs"
+    "demo:pagination": "npm run build && node examples/local-pagination-demo.mjs",
+    "demo:feed": "npm run build && node examples/local-feed-demo.mjs"
   },
   "dependencies": {
     "@crawlee/basic": "4.0.0",
@@ -47,11 +48,13 @@
     "ipaddr.js": "2.5.0",
     "playwright": "1.62.0",
     "robots-parser": "3.1.2",
+    "sax": "1.6.1",
     "tough-cookie": "6.1.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "24.10.1",
+    "@types/sax": "1.2.7",
     "typescript": "5.9.3"
   }
 }

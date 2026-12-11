@@ -9,3 +9,6 @@ export type { SourceConfig, CollectRequest, CollectedRecord, CollectEvent, PageR
 export { exportRun, type ExportOptions } from './storage/export.js';
 export { exportSchema } from './contracts/schemas.js';
 export type { ExportReport, DiscoveryStats } from './contracts/schemas.js';
+export { planCleanup, type CleanupOptions } from './storage/cleanup.js';
+export { cleanupSchema } from './contracts/schemas.js';
+export type { CleanupEntry, CleanupReport } from './contracts/schemas.js';

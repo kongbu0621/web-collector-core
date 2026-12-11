@@ -275,6 +275,68 @@
           "properties": {
             "adapter": {
               "type": "string",
+              "const": "feed"
+            },
+            "fields": {
+              "default": {
+                "id": "id",
+                "link": "link",
+                "title": "title",
+                "summary": "summary",
+                "content": "content",
+                "content_type": "content_type",
+                "content_url": "content_url",
+                "published": "published",
+                "updated": "updated",
+                "authors": "authors",
+                "categories": "categories"
+              },
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^(?!__proto__$|constructor$|prototype$)[a-zA-Z][a-zA-Z0-9_]{0,79}$"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "enum": [
+                  "id",
+                  "link",
+                  "title",
+                  "summary",
+                  "content",
+                  "content_type",
+                  "content_url",
+                  "published",
+                  "updated",
+                  "authors",
+                  "categories"
+                ]
+              }
+            },
+            "required_fields": {
+              "default": [],
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(?!__proto__$|constructor$|prototype$)[a-zA-Z][a-zA-Z0-9_]{0,79}$"
+              }
+            },
+            "id_field": {
+              "type": "string",
+              "pattern": "^(?!__proto__$|constructor$|prototype$)[a-zA-Z][a-zA-Z0-9_]{0,79}$"
+            }
+          },
+          "required": [
+            "adapter"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "adapter": {
+              "type": "string",
               "const": "json"
             },
             "records_path": {

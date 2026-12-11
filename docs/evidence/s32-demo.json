@@ -1,0 +1,60 @@
+{
+  "status": "PASS",
+  "records": 2,
+  "formats": [
+    "rss2",
+    "atom1"
+  ],
+  "json_export_equal": true,
+  "hashes_verified": true,
+  "cleanup_protects_recent_run": true,
+  "export": {
+    "schema_version": "4",
+    "run_id": "cc0fabbf-6f67-426c-91c0-f781a7c5220c",
+    "export_id": "93fd0e9e-d364-4982-8f6d-70f88091390a",
+    "format": "json",
+    "path": "exports/cc0fabbf-6f67-426c-91c0-f781a7c5220c/93fd0e9e-d364-4982-8f6d-70f88091390a.json",
+    "sha256": "58f66bd464f63f762872219ae5a481e4bc8e2981ed8d77e726eed2a17a76e172",
+    "bytes": 1334,
+    "records": 2,
+    "snapshot_seq": 10,
+    "run_state": "completed",
+    "run_status": "success",
+    "coverage": "complete",
+    "csv_formula_escaped": false,
+    "created_at": "2026-12-11T09:18:37.677Z"
+  },
+  "cleanup": {
+    "schema_version": "4",
+    "operation": "cleanup_preview",
+    "dry_run": true,
+    "execution_supported": false,
+    "advisory": true,
+    "generated_at": "2026-12-11T09:18:37.683Z",
+    "retain_days": 7,
+    "max_entries": 10000,
+    "scanned_entries": 25,
+    "scan_complete": true,
+    "totals": {
+      "candidates": 0,
+      "protected": 1,
+      "estimated_reclaimable_bytes": 0
+    },
+    "entries": [
+      {
+        "run_id": "cc0fabbf-6f67-426c-91c0-f781a7c5220c",
+        "paths": [
+          "runs/cc0fabbf-6f67-426c-91c0-f781a7c5220c",
+          "exports/cc0fabbf-6f67-426c-91c0-f781a7c5220c"
+        ],
+        "decision": "protected",
+        "reason": "not_expired",
+        "bytes": 59804,
+        "files": 15,
+        "eligible_after": "2026-12-18T09:18:37.680Z",
+        "lifecycle_state": "completed",
+        "snapshot_seq": 10
+      }
+    ]
+  }
+}

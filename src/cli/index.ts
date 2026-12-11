@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { once } from 'node:events';
-import { collect, resume, capabilities, validateConfig, validateRequest, readRun, exportRun } from '../index.js';
+import { collect, resume, capabilities, validateConfig, validateRequest, readRun, exportRun, planCleanup } from '../index.js';
 import { CollectorError, safeError } from '../contracts/errors.js';
 import type { RunSummary } from '../contracts/schemas.js';
 
@@ -28,12 +28,12 @@ function exitCode(summary: RunSummary): number {
 }
 async function main(): Promise<void> {
   let args: ReturnType<typeof parseArgs>;
-  try { args = parseArgs({ allowPositionals: true, options: { source: { type: 'string' }, request: { type: 'string' }, 'data-dir': { type: 'string' }, 'run-id': { type: 'string' }, 'browser-manifest': { type: 'string' }, format: { type: 'string' }, 'max-bytes': { type: 'string' } } }); }
+  try { args = parseArgs({ allowPositionals: true, options: { source: { type: 'string' }, request: { type: 'string' }, 'data-dir': { type: 'string' }, 'run-id': { type: 'string' }, 'browser-manifest': { type: 'string' }, format: { type: 'string' }, 'max-bytes': { type: 'string' }, 'dry-run': { type: 'boolean' }, 'retain-days': { type: 'string' }, 'max-entries': { type: 'string' } } }); }
   catch { throw new CollectorError('CONFIG_INVALID', 'cli', 'Invalid command-line options.'); }
   const [command, ...extra] = args.positionals;
   const values = args.values as Record<string, string | undefined>;
   if (extra.length) throw new CollectorError('CONFIG_INVALID', 'cli', 'Unexpected positional arguments.');
-  const accepted: Record<string, string[]> = { doctor: ['data-dir', 'browser-manifest'], validate: ['source', 'request'], collect: ['source', 'request', 'data-dir', 'browser-manifest'], export: ['run-id', 'data-dir', 'format', 'max-bytes'], inspect: ['run-id', 'data-dir'], resume: ['run-id', 'data-dir', 'source', 'browser-manifest'] };
+  const accepted: Record<string, string[]> = { cleanup: ['data-dir', 'dry-run', 'retain-days', 'max-entries'], doctor: ['data-dir', 'browser-manifest'], validate: ['source', 'request'], collect: ['source', 'request', 'data-dir', 'browser-manifest'], export: ['run-id', 'data-dir', 'format', 'max-bytes'], inspect: ['run-id', 'data-dir'], resume: ['run-id', 'data-dir', 'source', 'browser-manifest'] };
   if (command && accepted[command] && Object.keys(values).some(key => !accepted[command]!.includes(key)))
     throw new CollectorError('CONFIG_INVALID', 'cli', 'This command does not accept one of the supplied options.');
   if (command === 'doctor') { const result = await capabilities({ data_dir: values['data-dir'], browser_manifest: values['browser-manifest'] }); await write(result); process.exitCode = result.backends.impit.available && result.data_directory.writable !== false && (!values['browser-manifest'] || (result.backends.chromium.available && result.backends.camoufox.available)) ? 0 : 2; return; }
@@ -42,11 +42,16 @@ async function main(): Promise<void> {
     if (values.request) validateRequest(await json(values.request), source);
     await write({ schema_version: '4', valid: true, mode: source.mode, runtime_checked: false, source_id: source.source_id }); return;
   }
-  if (!['collect', 'inspect', 'resume', 'export'].includes(command ?? '')) {
-    if (['cleanup'].includes(command ?? '')) throw new CollectorError('CAPABILITY_UNAVAILABLE', 'cli', 'This command is not implemented in this milestone.');
-    throw new CollectorError('CONFIG_INVALID', 'cli', 'Use doctor, validate --source FILE, collect --source FILE --request FILE --data-dir ABSOLUTE_PATH, inspect --run-id ID --data-dir ABSOLUTE_PATH, resume --run-id ID --data-dir ABSOLUTE_PATH, or export --run-id ID --format jsonl|json|csv --data-dir ABSOLUTE_PATH.');
+  if (!['collect', 'inspect', 'resume', 'export', 'cleanup'].includes(command ?? '')) {
+    throw new CollectorError('CONFIG_INVALID', 'cli', 'Use doctor, validate --source FILE, collect --source FILE --request FILE --data-dir ABSOLUTE_PATH, inspect --run-id ID --data-dir ABSOLUTE_PATH, resume --run-id ID --data-dir ABSOLUTE_PATH, export --run-id ID --format jsonl|json|csv --data-dir ABSOLUTE_PATH, or cleanup --dry-run --data-dir ABSOLUTE_PATH.');
   }
   if (!values['data-dir']) throw new CollectorError('CONFIG_INVALID', 'cli', '--data-dir is required.');
+  if (command === 'cleanup') {
+    if (args.values['dry-run'] !== true) throw new CollectorError('CAPABILITY_UNAVAILABLE', 'cli', 'Only cleanup --dry-run is supported; no deletion is performed.');
+    const report = await planCleanup({data_dir: values['data-dir'], retain_days: values['retain-days'] === undefined ? undefined : Number(values['retain-days']),
+      max_entries: values['max-entries'] === undefined ? undefined : Number(values['max-entries']), signal: AbortSignal.any([control.signal, pause.signal])});
+    await write(report); process.exitCode = report.scan_complete ? 0 : 3; return;
+  }
   if (command === 'export') {
     await write(await exportRun(values['run-id'] ?? '', { data_dir: values['data-dir'], format: (values.format ?? 'jsonl') as 'jsonl' | 'json' | 'csv',
       max_bytes: values['max-bytes'] === undefined ? undefined : Number(values['max-bytes']), signal: AbortSignal.any([control.signal, pause.signal]) })); return;

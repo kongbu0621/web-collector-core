@@ -2,6 +2,7 @@ import { load } from 'cheerio';
 import type { SourceConfig, CollectedRecord } from '../contracts/schemas.js';
 import { CollectorError } from '../contracts/errors.js';
 import type { HttpPage } from '../backends/impit.js';
+import { extractFeed } from './feed.js';
 import { hash } from '../contracts/hash.js';
 
 type Payload = CollectedRecord['payload'];
@@ -15,6 +16,7 @@ export function atPath(value: unknown, path: string[]): unknown {
 export function extract(page: HttpPage, source: SourceConfig, run_id: string): CollectedRecord[] {
   const rule = source.extraction;
   const payloads: Payload[] = [];
+  let feedIds: Array<string | null> | undefined;
   try {
     if (rule.adapter === 'html') {
       if (!['text/html', 'application/xhtml+xml'].includes(page.media_type))
@@ -32,6 +34,8 @@ export function extract(page: HttpPage, source: SourceConfig, run_id: string): C
         }
         payloads.push(payload);
       }
+    } else if (rule.adapter === 'feed') {
+      const feed = extractFeed(page, source); payloads.push(...feed.payloads); feedIds = feed.ids;
     } else {
       if (!(page.media_type === 'application/json' || page.media_type.endsWith('+json')))
         throw new CollectorError('CONTENT_INVALID', 'parse', 'JSON adapter received an unexpected media type.');
@@ -59,8 +63,9 @@ export function extract(page: HttpPage, source: SourceConfig, run_id: string): C
         throw new CollectorError('CONTENT_INVALID', 'validation', 'A required extracted field is missing or blank.');
     }
     let source_record_id: string | null = null;
-    if (rule.id_field) {
-      const value = payload[rule.id_field];
+    const identity = rule.id_field ? payload[rule.id_field] : feedIds?.[index];
+    if (rule.id_field || identity !== undefined && identity !== null) {
+      const value = identity;
       if (!['string', 'number'].includes(typeof value) || (typeof value === 'string' && !value.trim()))
         throw new CollectorError('CONTENT_INVALID', 'validation', 'The configured identity field must be a nonempty string or number.');
       source_record_id = String(value);
