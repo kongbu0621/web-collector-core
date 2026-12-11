@@ -7,6 +7,9 @@ import type http from 'node:http';
 import type { Browser, Page, CDPSession } from 'playwright';
 import { z } from 'zod';
 import { CollectorError, abortError, checkAbort } from '../contracts/errors.js';
+import { ResourceScope } from '../core/resource-scope.js';
+import { decideCleanup } from '../core/cleanup-decision.js';
+import { OperationGroup, onceAsync } from '../core/lifecycle.js';
 
 const decisionSchema = z.strictObject({url:z.string().max(8192), method:z.string().max(20), type:z.string().max(40),
   redirect_count:z.number().int().min(0).max(10000), body_bytes:z.number().int().min(-1).max(2147483647)});
@@ -27,18 +30,43 @@ export class BrowserRequestGate implements LocalProxyHandler {
   private binding?:{id:string;url:string;acknowledged:boolean;tabId:number|null;ready:Promise<void>;resolve:()=>void};
   private readonly ownedFrames=new Set<string>();
   private readonly pending=new Set<string>();
-  private unbinding?:Promise<void>;
-  private readonly tasks=new Set<Promise<void>>();
+  private readonly owner = new ResourceScope();
+  private readonly cdp = new ResourceScope();
+  private readonly directories = new ResourceScope();
+  private readonly callbacks = new ResourceScope();
+  private readonly initialization = new OperationGroup();
+  private readonly dispatches = new OperationGroup();
+  private readonly stopped = new AbortController();
+  private bindingStarting = false;
+  private bindingOwner?: { scope: ResourceScope; cdp: ResourceScope; work: OperationGroup; stop: AbortController };
+  private unbindOnce = onceAsync(() => this.finishBinding());
+  private readonly prepareOnce = onceAsync(() => this.initialization.run(() => this.prepareFiles()));
+  private readonly finish = onceAsync(async () => {
+    const failure = decideCleanup(undefined, await this.owner.close()); if (failure) throw failure;
+  });
   private readonly redirects = new Map<string,number>();
   private readyResolve!: () => void;
   private readonly ready = new Promise<void>(resolve => {this.readyResolve=resolve;});
   constructor(private readonly backend:'chromium'|'camoufox',
     private readonly authorize:(request:BrowserDispatch)=>Promise<void>,
-    private readonly fail:(error:CollectorError)=>void) {}
+    private readonly fail:(error:CollectorError)=>void) {
+    this.owner.defer('stop', () => { this.initialization.stop(); this.stopped.abort(new CollectorError('CANCELLED', 'browser_guard', 'The request gate is closing.')); }, 0);
+    this.owner.defer('binding', () => this.unbind(), 10);
+    this.owner.child('browser-cdp', this.cdp, 20);
+    this.owner.defer('initialization', () => this.initialization.drain(), 30);
+    this.owner.child('callbacks', this.callbacks, 40);
+    this.owner.child('directories', this.directories, 50);
+  }
   accepts(url:string):boolean{return url === this.controlUrl+'/ready' || url === this.controlUrl+'/bound' || url === this.controlUrl+'/check' || url===this.binding?.url;}
-  async prepare():Promise<void>{
+  prepare(): Promise<void> {
+    if (this.stopped.signal.aborted) return Promise.reject(abortError(this.stopped.signal));
+    return this.prepareOnce();
+  }
+  private async prepareFiles():Promise<void>{
+    checkAbort(this.stopped.signal);
     if(this.backend!=='camoufox')return;
-    this.addonDirectory=await mkdtemp(join(tmpdir(),'web-collector-gate-'));
+    this.addonDirectory=await this.directories.acquire('addon', () => mkdtemp(join(tmpdir(),'web-collector-gate-')), async directory => { await rm(directory,{recursive:true,force:true}); if(this.addonDirectory===directory)this.addonDirectory=undefined; });
+    checkAbort(this.stopped.signal);
     await writeFile(join(this.addonDirectory,'manifest.json'),JSON.stringify({manifest_version:2,name:'Web Collector local request guard',version:'1.0.0',
       permissions:['webRequest','webRequestBlocking','<all_urls>'],background:{scripts:['background.js']},
       browser_specific_settings:{gecko:{id:'web-collector-guard@local.invalid'}},incognito:'spanning'}),{mode:0o600});
@@ -79,11 +107,23 @@ const clear=request=>requests.delete(request.requestId);browser.webRequest.onCom
 fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
     await writeFile(join(this.addonDirectory,'background.js'),background,{mode:0o600});
   }
-  async attach(browser:Browser):Promise<void>{
-    if(this.backend!=='chromium')return;
-    const session=await browser.newBrowserCDPSession();this.session=session;
-    session.on('Fetch.requestPaused', event=>{const task=this.dispatchChromium(event);this.tasks.add(task);void task.finally(()=>this.tasks.delete(task));});
-    await session.send('Fetch.enable',{patterns:[{urlPattern:'*',requestStage:'Request'}]});
+  attach(browser: Browser): Promise<void> {
+    return this.initialization.run(async () => {
+      checkAbort(this.stopped.signal);
+      if(this.backend!=='chromium')return;
+      const session=await this.cdp.acquire('session', () => browser.newBrowserCDPSession(), async session => {
+        if (browser.isConnected()) {
+          try { await session.detach(); } catch (error) { if (browser.isConnected()) throw error; }
+        }
+        if (this.session === session) this.session = undefined;
+      }, 10);
+      checkAbort(this.stopped.signal); this.session=session;
+      const paused = (event: unknown) => { this.callbacks.task('dispatch', () => this.dispatches.run(() => this.dispatchChromium(event))); };
+      session.on('Fetch.requestPaused', paused);
+      this.cdp.defer('listener', () => { session.off('Fetch.requestPaused', paused); }, 0);
+      await session.send('Fetch.enable',{patterns:[{urlPattern:'*',requestStage:'Request'}]});
+      checkAbort(this.stopped.signal);
+    });
   }
   private async dispatchChromium(event:any):Promise<void>{
     const session=this.session;if(!session)return;this.pending.add(event.requestId);
@@ -107,16 +147,53 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       if(this.page)this.fail(failure);
     }finally{this.pending.delete(event.requestId);}
   }
-  async bind(page:Page,signal:AbortSignal):Promise<void>{
-    checkAbort(signal);this.unbinding=undefined;this.redirects.clear();this.binding=undefined;this.page=page;
+  bind(page: Page, signal: AbortSignal): Promise<void> {
+    if (this.bindingStarting) return Promise.reject(new CollectorError('INTERNAL_ERROR', 'browser_guard', 'Another page binding is still starting.'));
+    this.bindingStarting = true;
+    const operation = this.initialization.run(async () => {
+      await this.unbind(); checkAbort(signal); checkAbort(this.stopped.signal);
+      const scope = new ResourceScope(), cdp = new ResourceScope(), work = new OperationGroup(), stop = new AbortController();
+      const bindingOwner = { scope, cdp, work, stop }; this.bindingOwner = bindingOwner;
+      let pending: string[] = [];
+      scope.defer('stop', () => {
+        work.stop(); stop.abort(new CollectorError('CANCELLED', 'browser_guard', 'The page binding is closing.'));
+        this.page=undefined;this.binding=undefined;this.redirects.clear();this.ownedFrames.clear();
+        pending=[...this.pending];this.pending.clear();
+      }, 0);
+      // A request already completed by the browser may no longer have a valid
+      // interception id. Preserve best-effort cancellation of these protocol ids.
+      scope.defer('pending-dispatches', async () => { const session=this.session; if(session)await Promise.allSettled(pending.map(requestId=>session.send('Fetch.failRequest',{requestId,errorReason:'Aborted'}))); }, 5);
+      scope.child('page-cdp', cdp, 10);
+      scope.defer('binding-initialization', () => work.drain(), 20);
+      this.unbindOnce = onceAsync(() => this.finishBinding());
+      const combined = AbortSignal.any([signal, this.stopped.signal, stop.signal]);
+      return work.run(async () => {
+        try { await this.bindPage(page, combined, cdp); }
+        catch (error) { if(combined.aborted)throw abortError(combined);throw error; }
+      });
+    });
+    void operation.then(() => { this.bindingStarting=false; }, () => { this.bindingStarting=false; });
+    return operation;
+  }
+  private async bindPage(page:Page,signal:AbortSignal,owner:ResourceScope):Promise<void>{
+    checkAbort(signal);this.redirects.clear();this.binding=undefined;this.page=page;
     if(this.backend==='chromium'){
-      this.ownerSession=await page.context().newCDPSession(page);
-      this.ownerSession.on('Page.frameAttached',event=>{if(this.ownedFrames.has(event.parentFrameId))this.ownedFrames.add(event.frameId);});
-      this.ownerSession.on('Page.frameDetached',event=>{if(event.reason!=='swap')this.ownedFrames.delete(event.frameId);});
+      const session=await owner.acquire('session', () => page.context().newCDPSession(page), async session => {
+        const connected=()=>!page.isClosed() && !!page.context().browser()?.isConnected();
+        if (connected()) {
+          try { await session.detach(); } catch (error) { if (connected()) throw error; }
+        }
+        if(this.ownerSession===session)this.ownerSession=undefined;
+      },10);
+      checkAbort(signal); this.ownerSession=session;
+      const attached=(event:any)=>{if(this.ownedFrames.has(event.parentFrameId))this.ownedFrames.add(event.frameId);};
+      const detached=(event:any)=>{if(event.reason!=='swap')this.ownedFrames.delete(event.frameId);};
+      session.on('Page.frameAttached',attached);session.on('Page.frameDetached',detached);
+      owner.defer('frame-listeners',()=>{session.off('Page.frameAttached',attached);session.off('Page.frameDetached',detached);},0);
       await this.ownerSession.send('Page.enable');
       const {frameTree}=await this.ownerSession.send('Page.getFrameTree');this.mainFrame=frameTree.frame.id;
       const remember=(tree:any)=>{this.ownedFrames.add(tree.frame.id);for(const child of tree.childFrames??[])remember(child);};remember(frameTree);
-      await this.ownerSession.send('Network.setCacheDisabled',{cacheDisabled:true});return;
+      await this.ownerSession.send('Network.setCacheDisabled',{cacheDisabled:true});checkAbort(signal);return;
     }
     let timeout:ReturnType<typeof setTimeout>|undefined;let aborted:()=>void=()=>{};
     try{
@@ -140,17 +217,16 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
     }catch(error){this.binding=undefined;throw error;}
     finally{clearTimeout(timeout);signal.removeEventListener('abort',aborted);}
   }
-  unbind():Promise<void>{
-    this.unbinding??=(async()=>{
-      this.page=undefined;this.binding=undefined;this.redirects.clear();this.ownedFrames.clear();
-      const ids=[...this.pending];this.pending.clear();
-      if(this.session)await Promise.allSettled(ids.map(requestId=>this.session!.send('Fetch.failRequest',{requestId,errorReason:'Aborted'})));
-      const owner=this.ownerSession;this.ownerSession=undefined;await owner?.detach().catch(()=>{});
-    })();return this.unbinding;
+  unbind(): Promise<void> { return this.unbindOnce(); }
+  private async finishBinding(): Promise<void> {
+    if (!this.bindingOwner) { this.page=undefined; this.binding=undefined; return; }
+    const failure=decideCleanup(undefined,await this.bindingOwner.scope.close());if(failure)throw failure;
   }
-  async idle():Promise<void>{while(this.tasks.size)await Promise.allSettled([...this.tasks]);}
-  async handle(req:http.IncomingMessage,res:http.ServerResponse):Promise<void>{
-    const work=this.decide(req,res);this.tasks.add(work);try{await work;}finally{this.tasks.delete(work);}
+  async idle(): Promise<void> { await this.dispatches.drain(); }
+  handle(req:http.IncomingMessage,res:http.ServerResponse):Promise<void>{
+    if(this.stopped.signal.aborted){res.destroy();return Promise.resolve();}
+    const work=this.dispatches.run(()=>this.decide(req,res));
+    this.callbacks.task('local-decision',()=>work);return work;
   }
   private async decide(req:http.IncomingMessage,res:http.ServerResponse):Promise<void>{
     res.setHeader('content-type','application/json');res.setHeader('cache-control','no-store');
@@ -178,11 +254,5 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       res.end('{"allow":false}');
     }
   }
-  async close():Promise<void>{
-    try{await this.unbind();}
-    finally{
-      this.session=undefined;
-      if(this.addonDirectory){await rm(this.addonDirectory,{recursive:true,force:true});this.addonDirectory=undefined;}
-    }
-  }
+  close(): Promise<void> { return this.finish(); }
 }

@@ -1,4 +1,4 @@
-import type { Browser, BrowserContext, BrowserContextOptions, Page, Download, Dialog } from 'playwright';
+import type { Page, Download, Dialog } from 'playwright';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { SourceConfig } from '../contracts/schemas.js';
 import { checkedUrl, allowedMethod } from '../config/index.js';
@@ -6,19 +6,27 @@ import { CollectorError, abortError, checkAbort } from '../contracts/errors.js';
 import { BrowserRequestGate, type BrowserDispatch } from './request-gate.js';
 import { GuardProxy } from './guard-proxy.js';
 import { ImpitBackend, isChallenge, statusError, type HttpPage } from './impit.js';
-import { launchBrowser } from './browser-launch.js';
 import type { BrowserFiles } from './browser-files.js';
 import { SessionStore } from '../storage/session-store.js';
-import { finalize } from '../core/finalize.js';
 import { ResourceScope } from '../core/resource-scope.js';
 import { decideCleanup } from '../core/cleanup-decision.js';
 import { decideOperationFailure } from '../core/run-decision.js';
+import { OperationGroup, onceAsync } from '../core/lifecycle.js';
+import { BrowserResources } from './browser-resources.js';
+import { browserError } from './browser-errors.js';
 
 export class BrowserBackend {
-  private browser?: Browser;
-  private context?: BrowserContext;
-  private proxy: GuardProxy;
-  private gate: BrowserRequestGate;
+  private generation: BrowserResources;
+  private readonly owner = new ResourceScope();
+  private readonly operations = new OperationGroup();
+  private readonly stopped = new AbortController();
+  private readonly finish = onceAsync(async () => {
+    const failure = decideCleanup(undefined, await this.owner.close()); if (failure) throw failure;
+  });
+  private get browser() { return this.generation.browser; }
+  private get context() { return this.generation.context; }
+  private get proxy() { return this.generation.proxy; }
+  private get gate() { return this.generation.gate; }
   private authorizeRequest?: (request:BrowserDispatch)=>Promise<void>;
   private guardFailure?: (error:CollectorError)=>void;
   private readonly session = new SessionStore();
@@ -26,12 +34,20 @@ export class BrowserBackend {
   private requestSignal?: AbortSignal;
   private dispatchChain: Promise<void> = Promise.resolve();
   network_requests = 0;
-  running_version: string | null = null;
+  get running_version(): string | null { return this.generation.version; }
   last_page: { url: string | null; status: number | null } = { url: null, status: null };
   constructor(private readonly source: SourceConfig, private readonly files: BrowserFiles,
     private readonly policy: ImpitBackend, private readonly dataDir: string, private readonly onRequest: () => void = () => {}) {
     this.scope = { ...source, allowed_hosts: [...new Set([...source.allowed_hosts, ...source.resource_hosts])] };
-    this.gate=this.createGate(); this.proxy = this.createProxy();
+    this.generation = this.createGeneration();
+    this.owner.defer('stop', () => { this.operations.stop(); this.stopped.abort(new CollectorError('CANCELLED', 'browser', 'The browser backend is closing.')); }, 0);
+    this.owner.defer('interrupt-generation', async () => { const failure = decideCleanup(undefined, await this.generation.interrupt()); if (failure) throw failure; }, 10);
+    this.owner.defer('active-operation', () => this.operations.drain(), 20);
+    this.owner.defer('generation', async () => { const failure = decideCleanup(undefined, await this.generation.close()); if (failure) throw failure; }, 30);
+  }
+  private createGeneration(): BrowserResources {
+    const gate = this.createGate();
+    return new BrowserResources(this.source, this.files, gate, this.createProxy(gate), this.session, this.dataDir);
   }
   private createGate():BrowserRequestGate {
     return new BrowserRequestGate(this.files.backend, async request=>{
@@ -39,7 +55,7 @@ export class BrowserBackend {
       await this.authorizeRequest(request);
     },error=>this.guardFailure?.(error));
   }
-  private createProxy(): GuardProxy {
+  private createProxy(gate: BrowserRequestGate): GuardProxy {
     return new GuardProxy(this.scope, async (url, headers) => {
       const work = this.dispatchChain.then(async () => {
         const signal = this.requestSignal; if (!signal) throw new CollectorError('POLICY_DENIED', 'scope', 'No active page owns this request.');
@@ -50,29 +66,16 @@ export class BrowserBackend {
         await this.policy.ensureRobots(url, signal); await this.policy.pace(url, signal);
       });
       this.dispatchChain = work.catch(() => {}); await work;
-    },this.gate);
+    },gate);
   }
   private async start(signal: AbortSignal): Promise<void> {
-    if (this.browser?.isConnected()) return;
-    await this.browser?.close().catch(() => {});
-    this.browser = undefined; this.context = undefined;
-    await this.proxy.close(); await this.gate.close(); await this.session.close(); this.gate=this.createGate(); this.proxy = this.createProxy();
-    await this.gate.prepare();
-    await this.session.open(this.dataDir, this.source, this.files.backend, this.files.version);
-    await this.proxy.start();
-    const u = new URL(this.proxy.url);
-    const launched = await launchBrowser(this.files, this.source.browser.headless, signal,
-      { server: u.origin, username: u.username, password: u.password },
-      { config: this.session.state.config, prefs: this.session.state.prefs },this.gate.addonDirectory);
-    this.browser = launched.browser; this.running_version = this.browser.version();
-    await this.gate.attach(this.browser);
-    if (this.files.backend === 'camoufox') { this.session.state.config = launched.config; this.session.state.prefs = launched.prefs; }
-    this.context = await this.browser.newContext({ serviceWorkers: 'block', acceptDownloads: false, ignoreHTTPSErrors: false,
-      viewport: this.files.backend === 'camoufox' ? null : { width: 1280, height: 720 },
-      storageState: this.session.state.browser_state as BrowserContextOptions['storageState'] });
-    await this.context.routeWebSocket('**/*', socket => socket.close());
-    // No persistent daily browser profile, no Crawlee fingerprint injection.
-    this.context.on('page', page => { if (this.context!.pages().length > 1) void page.close().catch(() => {}); });
+    checkAbort(signal);
+    if (this.generation.usable) return;
+    if (this.generation.started) {
+      const failure = decideCleanup(undefined, await this.generation.close()); if (failure) throw failure;
+      checkAbort(signal); this.generation = this.createGeneration();
+    }
+    await this.generation.start(signal);
   }
   private async saveSession(page:Page):Promise<void>{
     // Playwright storageState can open hidden pages and navigate each iframe
@@ -97,7 +100,12 @@ export class BrowserBackend {
     this.session.state.browser_state={cookies:await this.context!.cookies(),origins:[...origins.values()].sort((a,b)=>a.origin.localeCompare(b.origin))};
     await this.session.save();
   }
-  async fetch(input: string, runSignal: AbortSignal): Promise<HttpPage> {
+  fetch(input: string, runSignal: AbortSignal): Promise<HttpPage> {
+    if (this.stopped.signal.aborted) return Promise.reject(abortError(this.stopped.signal));
+    if (this.operations.size) return Promise.reject(new CollectorError('INTERNAL_ERROR', 'browser', 'One browser backend can own only one active page operation.'));
+    return this.operations.run(() => this.fetchPage(input, AbortSignal.any([runSignal, this.stopped.signal])));
+  }
+  private async fetchPage(input: string, runSignal: AbortSignal): Promise<HttpPage> {
     this.last_page = { url: null, status: null };
     const owner = new ResourceScope();
     let primary: CollectorError | undefined;
@@ -111,14 +119,14 @@ export class BrowserBackend {
     let mainStatus = 200, mediaType = 'text/html', retryAfter: string | null = null, requestCount = 0, navigations = 0;
     const unbind = owner.defer('gate-binding', () => this.gate.unbind(), 10);
     const interrupt = new ResourceScope();
-    interrupt.defer('gate-binding', () => unbind.release(), 0);
-    interrupt.defer('browser-interrupt', async () => { await this.browser?.close(); }, 10);
+    interrupt.defer('browser-interrupt', async () => { const failure = decideCleanup(undefined, await this.generation.interrupt()); if (failure) throw failure; }, 0);
+    interrupt.defer('gate-binding', () => unbind.release(), 10);
     let interrupted = false;
     // The abort branch is joined only if invoked; ordinary page completion
     // keeps its reusable backend alive. Both paths share the binding handle.
     owner.defer('interrupt', async () => {
       if (interrupted) { const failure = decideCleanup(undefined, await interrupt.close()); if (failure) throw failure; }
-    }, 20);
+    }, 5);
     const fail = (error: CollectorError) => { failure ??= error; timer.abort(error); };
     const abort = () => {
       interrupted = true; void interrupt.close();
@@ -211,10 +219,7 @@ export class BrowserBackend {
       await this.saveSession(currentPage);
       return body;
     } catch (error) {
-      const caught = error instanceof CollectorError ? error
-        : /certificate|ssl|cert_/i.test(String(error)) ? new CollectorError('TLS_ERROR', 'browser', 'Browser TLS validation failed.')
-        : /timeout/i.test(String(error)) ? new CollectorError('TIMEOUT', 'browser', 'Browser operation exceeded its deadline.')
-        : new CollectorError(this.browser?.isConnected() ? 'NETWORK_ERROR' : 'BROWSER_CRASH', 'browser', 'Browser page could not complete.');
+      const caught = browserError(error, !!this.browser?.isConnected());
       const deadline = timer.signal.aborted ? abortError(timer.signal) : undefined;
       const observed = runSignal.aborted ? abortError(runSignal) : failure ?? deadline ?? this.proxy.last_error ?? undefined;
       primary = decideOperationFailure(undefined, caught, observed, [failure, deadline, this.proxy.last_error ?? undefined]);
@@ -224,8 +229,5 @@ export class BrowserBackend {
     }
   }
 
-  async close(): Promise<void> {
-    try { await finalize([() => this.gate.unbind(), async () => { await this.browser?.close(); }, () => this.proxy.close(), () => this.gate.close(), () => this.session.close()]); }
-    finally { this.browser = undefined; this.context = undefined; }
-  }
+  close(): Promise<void> { return this.finish(); }
 }

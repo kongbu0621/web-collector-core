@@ -97,7 +97,8 @@
                 "s4.3.5",
                 "s4.3.6",
                 "rf1",
-                "rf2a"
+                "rf2a",
+                "rf2b"
               ]
             },
             "hash_algorithm": {

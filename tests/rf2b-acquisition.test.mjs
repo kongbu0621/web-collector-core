@@ -1,0 +1,32 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {EventEmitter} from 'node:events';
+import {PassThrough} from 'node:stream';
+import childProcess from 'node:child_process';
+import fs from 'node:fs/promises';
+import {syncBuiltinESMExports} from 'node:module';
+import {BrowserRequestGate} from '../dist/backends/request-gate.js';
+import {launchBrowser} from '../dist/backends/browser-launch.js';
+const deferred=()=>Promise.withResolvers();
+const files={backend:'camoufox',build:'camoufox-fixture',version:'fixture',executable:'/fixture',directory:'/fixture'};
+for(const stage of ['error','abort','stdin-throw','overflow'])test('RF2b helper process is joined through close: '+stage,{timeout:5000},async t=>{
+ const spawn=childProcess.spawn,started=deferred(),stop=new AbortController();let kills=0,ended=false;
+ const child=Object.assign(new EventEmitter(),{stdout:new PassThrough(),stderr:new PassThrough(),stdin:new PassThrough(),kill:()=>{kills++;return true;}});
+ childProcess.spawn=()=>{started.resolve();return child;};syncBuiltinESMExports();t.after(()=>{childProcess.spawn=spawn;syncBuiltinESMExports();});
+ if(stage==='stdin-throw')child.stdin.end=()=>{throw new Error('input write');};
+ const outcome=launchBrowser(files,true,stop.signal).catch(e=>{ended=true;return e;});await started.promise;
+ if(stage==='error')child.emit('error',new Error('spawn error'));
+ if(stage==='abort')stop.abort();
+ if(stage==='overflow')child.stdout.write(Buffer.alloc(1048577));
+ await new Promise(r=>setImmediate(r));assert.equal(ended,false);assert.equal(kills,stage==='error'?0:1);
+ child.emit('close',1);const error=await outcome;assert.equal(error.code,stage==='abort'?'CANCELLED':'CAPABILITY_UNAVAILABLE');
+ assert.equal(child.listenerCount('error'),0);assert.equal(child.stdout.listenerCount('data'),0);assert.equal(child.stdin.listenerCount('error'),0);
+});
+test('RF2b temporary addon arriving during close is removed before completion',{timeout:5000},async t=>{
+ const mkdtemp=fs.mkdtemp,entered=deferred(),release=deferred();let directory;
+ fs.mkdtemp=async(...args)=>{directory=await mkdtemp(...args);entered.resolve();await release.promise;return directory;};syncBuiltinESMExports();
+ t.after(()=>{fs.mkdtemp=mkdtemp;syncBuiltinESMExports();});
+ const gate=new BrowserRequestGate('camoufox',async()=>{},()=>{});const outcome=gate.prepare().catch(e=>e);await entered.promise;
+ let done=false;const close=gate.close();void close.then(()=>{done=true;});await Promise.resolve();assert.equal(done,false);release.resolve();await close;
+ assert.ok(await outcome instanceof Error);assert.equal(gate.addonDirectory,undefined);await assert.rejects(fs.stat(directory),{code:'ENOENT'});
+});
