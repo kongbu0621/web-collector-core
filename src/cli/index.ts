@@ -27,28 +27,28 @@ function exitCode(summary: RunSummary): number {
 }
 async function main(): Promise<void> {
   let args: ReturnType<typeof parseArgs>;
-  try { args = parseArgs({ allowPositionals: true, options: { source: { type: 'string' }, request: { type: 'string' }, 'data-dir': { type: 'string' }, 'run-id': { type: 'string' } } }); }
+  try { args = parseArgs({ allowPositionals: true, options: { source: { type: 'string' }, request: { type: 'string' }, 'data-dir': { type: 'string' }, 'run-id': { type: 'string' }, 'browser-manifest': { type: 'string' } } }); }
   catch { throw new CollectorError('CONFIG_INVALID', 'cli', 'Invalid command-line options.'); }
   const [command, ...extra] = args.positionals;
   const values = args.values as Record<string, string | undefined>;
   if (extra.length) throw new CollectorError('CONFIG_INVALID', 'cli', 'Unexpected positional arguments.');
-  const accepted: Record<string, string[]> = { doctor: ['data-dir'], validate: ['source', 'request'], collect: ['source', 'request', 'data-dir'], inspect: ['run-id', 'data-dir'] };
+  const accepted: Record<string, string[]> = { doctor: ['data-dir', 'browser-manifest'], validate: ['source', 'request'], collect: ['source', 'request', 'data-dir', 'browser-manifest'], inspect: ['run-id', 'data-dir'] };
   if (command && accepted[command] && Object.keys(values).some(key => !accepted[command]!.includes(key)))
     throw new CollectorError('CONFIG_INVALID', 'cli', 'This command does not accept one of the supplied options.');
-  if (command === 'doctor') { const result = await capabilities({ data_dir: values['data-dir'] }); await write(result); process.exitCode = result.backends.impit.available && result.data_directory.writable !== false ? 0 : 2; return; }
+  if (command === 'doctor') { const result = await capabilities({ data_dir: values['data-dir'], browser_manifest: values['browser-manifest'] }); await write(result); process.exitCode = result.backends.impit.available && result.data_directory.writable !== false && (!values['browser-manifest'] || (result.backends.chromium.available && result.backends.camoufox.available)) ? 0 : 2; return; }
   if (command === 'validate') {
     const source = validateConfig(await json(values.source));
     if (values.request) validateRequest(await json(values.request), source);
-    await write({ schema_version: '1', valid: true, executable_in_s1: source.mode === 'http', source_id: source.source_id }); return;
+    await write({ schema_version: '2', valid: true, mode: source.mode, runtime_checked: false, source_id: source.source_id }); return;
   }
   if (!['collect', 'inspect'].includes(command ?? '')) {
-    if (['resume', 'export', 'cleanup'].includes(command ?? '')) throw new CollectorError('CAPABILITY_UNAVAILABLE', 'cli', 'This command is not implemented in S1.');
+    if (['resume', 'export', 'cleanup'].includes(command ?? '')) throw new CollectorError('CAPABILITY_UNAVAILABLE', 'cli', 'This command is not implemented in this milestone.');
     throw new CollectorError('CONFIG_INVALID', 'cli', 'Use doctor, validate --source FILE, collect --source FILE --request FILE --data-dir ABSOLUTE_PATH, or inspect --run-id ID --data-dir ABSOLUTE_PATH.');
   }
   if (!values['data-dir']) throw new CollectorError('CONFIG_INVALID', 'cli', '--data-dir is required.');
   if (command === 'inspect') { await write(await readRun(values['run-id'] ?? '', { data_dir: values['data-dir'] })); return; }
   let summary: RunSummary | undefined;
-  for await (const event of collect(await json(values.request), { source: await json(values.source), data_dir: values['data-dir'], signal: control.signal })) {
+  for await (const event of collect(await json(values.request), { source: await json(values.source), data_dir: values['data-dir'], signal: control.signal, browser_manifest: values['browser-manifest'] })) {
     await write(event);
     if (event.type === 'warning') process.stderr.write(`${event.data.code}: ${event.data.message}\n`);
     if (event.type === 'run_finished') summary = event.data;
@@ -60,6 +60,6 @@ try { await main(); }
 catch (error) {
   const failure = safeError(error);
   process.exitCode = ['CONFIG_INVALID', 'CAPABILITY_UNAVAILABLE', 'POLICY_DENIED'].includes(failure.code) ? 2 : failure.code === 'CANCELLED' || pipeClosed ? 130 : 4;
-  if (!pipeClosed) { await write({ schema_version: '1', type: 'error', run_id: null, seq: null, error: failure.toJSON() }).catch(() => {}); }
+  if (!pipeClosed) { await write({ schema_version: '2', type: 'error', run_id: null, seq: null, error: failure.toJSON() }).catch(() => {}); }
   process.stderr.write(`${failure.code}: ${failure.message}\n`);
 }

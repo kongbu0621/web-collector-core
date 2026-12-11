@@ -4,7 +4,10 @@
   "properties": {
     "schema_version": {
       "type": "string",
-      "const": "1"
+      "enum": [
+        "1",
+        "2"
+      ]
     },
     "source_id": {
       "type": "string",
@@ -44,6 +47,139 @@
         "stealth",
         "auto"
       ]
+    },
+    "resource_hosts": {
+      "default": [],
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 253
+      }
+    },
+    "allowed_backends": {
+      "default": [
+        "impit",
+        "chromium",
+        "camoufox"
+      ],
+      "minItems": 1,
+      "maxItems": 3,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "impit",
+          "chromium",
+          "camoufox"
+        ]
+      }
+    },
+    "session_ref": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$"
+    },
+    "read_only_post_endpoints": {
+      "default": [],
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "host": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 253
+          },
+          "path_prefix": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "^\\/[^?#]+$"
+          }
+        },
+        "required": [
+          "host",
+          "path_prefix"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "browser": {
+      "default": {
+        "headless": true,
+        "actions": []
+      },
+      "type": "object",
+      "properties": {
+        "headless": {
+          "default": true,
+          "type": "boolean"
+        },
+        "wait_selector": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "auth_selector": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "challenge_selector": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "actions": {
+          "default": [],
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "click"
+                  },
+                  "selector": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "type",
+                  "selector"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "scroll"
+                  },
+                  "pixels": {
+                    "type": "integer",
+                    "minimum": -2000,
+                    "maximum": 2000
+                  }
+                },
+                "required": [
+                  "type",
+                  "pixels"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
     },
     "respect_robots_txt": {
       "default": true,
@@ -189,7 +325,11 @@
       "default": {
         "max_pages": 100,
         "concurrency": 1,
-        "max_attempts_per_request": 1,
+        "max_attempts_per_request": 3,
+        "max_total_attempts": 300,
+        "browser_timeout_ms": 30000,
+        "challenge_wait_ms": 3000,
+        "max_browser_requests": 200,
         "http_timeout_ms": 30000,
         "run_timeout_ms": 900000,
         "min_interval_ms": 1000,
@@ -211,9 +351,34 @@
           "const": 1
         },
         "max_attempts_per_request": {
-          "default": 1,
-          "type": "number",
-          "const": 1
+          "default": 3,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "max_total_attempts": {
+          "default": 300,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3000
+        },
+        "browser_timeout_ms": {
+          "default": 30000,
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 120000
+        },
+        "challenge_wait_ms": {
+          "default": 3000,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 30000
+        },
+        "max_browser_requests": {
+          "default": 200,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
         },
         "http_timeout_ms": {
           "default": 30000,

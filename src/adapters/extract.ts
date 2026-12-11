@@ -67,7 +67,7 @@ export function extract(page: HttpPage, source: SourceConfig, run_id: string): C
       if (ids.has(source_record_id)) throw new CollectorError('CONTENT_INVALID', 'validation', 'A page contains duplicate source record IDs.');
       ids.add(source_record_id);
     }
-    return { schema_version: '1', run_id, source_id: source.source_id, source_record_id,
+    return { schema_version: '2', run_id, source_id: source.source_id, source_record_id,
       record_key: hash(source_record_id === null ? [source.source_id, 'url-position', page.url, index] : [source.source_id, 'id', source_record_id]),
       url: page.url, collected_at: new Date().toISOString(), published_at: null, content_hash: hash(payload), payload };
   });

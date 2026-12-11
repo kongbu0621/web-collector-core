@@ -1,11 +1,15 @@
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { browserFiles } from '../backends/browser-files.js';
+import { launchBrowser } from '../backends/browser-launch.js';
+import { GuardProxy } from '../backends/guard-proxy.js';
+import { validateConfig } from '../config/index.js';
 import { probeDataDirectory } from '../storage/run-store.js';
 const require = createRequire(import.meta.url);
 export function versions(): Record<string, string> {
   const result: Record<string, string> = { node: process.version };
-  for (const name of ['@crawlee/basic', '@crawlee/fs-storage', '@crawlee/fs-storage-native', 'impit', 'cheerio', 'zod']) {
+  for (const name of ['@crawlee/basic', '@crawlee/fs-storage', '@crawlee/fs-storage-native', 'impit', 'cheerio', 'zod', 'playwright', 'camoufox-js', 'better-sqlite3', 'tough-cookie']) {
     result[name] = 'unavailable';
     try {
       let directory = dirname(require.resolve(name));
@@ -19,7 +23,7 @@ export function versions(): Record<string, string> {
   }
   return result;
 }
-export async function capabilities(options: { data_dir?: string } = {}) {
+export async function capabilities(options: { data_dir?: string; browser_manifest?: string } = {}) {
   let impit = false;
   try { const { Impit } = await import('impit'); new Impit({ ignoreTlsErrors: false }); impit = true; } catch { /* Report unavailable without downloading. */ }
   let storage = false;
@@ -27,11 +31,23 @@ export async function capabilities(options: { data_dir?: string } = {}) {
   const node = Number(process.versions.node.split('.')[0]) === 24;
   let writable: boolean | null = null;
   if (options.data_dir) { try { await probeDataDirectory(options.data_dir); writable = true; } catch { writable = false; } }
-  return { schema_version: '1', milestone: 'S1', platform: process.platform, architecture: process.arch,
+  const browsers: Record<string, { available: boolean; launch_verified: boolean; version: string | null; reason: string | null }> = {};
+  for (const backend of ['chromium', 'camoufox'] as const) {
+    const guard = new GuardProxy(validateConfig({ schema_version: '2', source_id: 'doctor', allowed_hosts: ['localhost'], extraction: { adapter: 'html', fields: { title: { selector: 'h1' } }, required_fields: ['title'] } }));
+    try {
+      const files = await browserFiles(options.browser_manifest, backend);
+      await guard.start(); const u = new URL(guard.url);
+      const { browser } = await launchBrowser(files, true, AbortSignal.timeout(30000), { server: u.origin, username: u.username, password: u.password });
+      await browser.close();
+      browsers[backend] = { available: node && storage, launch_verified: true, version: files.version, reason: node && storage ? null : 'Node 24 or storage dependency is unavailable.' };
+    } catch { browsers[backend] = { available: false, launch_verified: false, version: null, reason: 'Pinned files, native libraries, or browser launch unavailable; no download attempted.' }; }
+    finally { await guard.close(); }
+  }
+  return { schema_version: '2', milestone: 'S2 development', platform: process.platform, architecture: process.arch,
     node_supported: node, versions: versions(), storage_available: storage, data_directory: { checked: writable !== null, writable },
     backends: {
       impit: { available: impit && storage && node, reason: impit && storage && node ? null : 'Node 24 or required native dependencies are unavailable.' },
-      chromium: { available: false, reason: 'Not implemented in S1; required for S2.' },
-      camoufox: { available: false, reason: 'Not implemented in S1; required for S2.' },
-    }, features: { resume: false, auto: false, sessions: false, cloud_fallback: false } };
+      chromium: browsers.chromium!,
+      camoufox: browsers.camoufox!,
+    }, features: { resume: false, auto: true, sessions: true, cloud_fallback: false } };
 }

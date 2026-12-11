@@ -123,8 +123,8 @@ test('early event-consumer exit cleans up without waiting for all work', async (
   for await (const event of collect({ schema_version: '1', source_id: 'fixture', seed_urls: [site.base + '/slow'] }, { source: source(), data_dir: root })) { assert.equal(event.type, 'run_started'); break; }
   assert.ok(Date.now() - started < 2000);
 });
-test('browser/stealth/auto cannot silently use HTTP; doctor reports the same boundary', async () => {
-  for (const mode of ['browser', 'stealth', 'auto']) await assert.rejects(() => run(['/ok'], source({ mode })), { code: 'CAPABILITY_UNAVAILABLE' });
+test('explicit browsers cannot silently use HTTP; doctor reports missing browser files', async () => {
+  for (const mode of ['browser', 'stealth']) await assert.rejects(() => run(['/ok'], source({ mode })), { code: 'CAPABILITY_UNAVAILABLE' });
   const report = await capabilities(); assert.equal(report.backends.impit.available, true); assert.equal(report.backends.camoufox.available, false);
 });
 test('invalid config, mismatched source, malformed selectors and credential URL fail before fetch', async () => {
@@ -186,6 +186,7 @@ test('slow API consumption does not buffer unbounded page events', async () => {
   assert.equal((await iterator.next()).value.type, 'run_started');
   await new Promise(resolve => setTimeout(resolve, 150));
   assert.ok(!site.hits.some(hit => hit.url === '/query?id=slow-2'));
+  assert.equal((await iterator.next()).value.type, 'attempt_result');
   assert.equal((await iterator.next()).value.type, 'record_committed');
   await iterator.return();
 });

@@ -18,7 +18,7 @@ try {
   const [pack] = JSON.parse(stdout);
   assert.ok(pack.files.some(file => file.path === 'dist/cli/index.js'));
   assert.ok(pack.files.some(file => file.path === 'dist/index.d.ts'));
-  assert.ok(pack.files.every(file => /^(dist\/|schemas\/|examples\/|docs\/|README.md$|LICENSE$|package.json$)/.test(file.path)), 'Package contains unexpected runtime/test files');
+  assert.ok(pack.files.every(file => /^(dist\/|schemas\/|examples\/|docs\/|README.md$|LICENSE$|package.json$|browsers.lock.json$|scripts\/install-browsers.mjs$)/.test(file.path)), 'Package contains unexpected runtime/test files');
   const consumer = join(temporary, 'consumer'); await mkdir(consumer);
   await writeFile(join(consumer, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
   await npm(['install', '--prefix', consumer, '--ignore-scripts', '--no-audit', '--no-fund', join(temporary, pack.filename)]);
@@ -35,7 +35,23 @@ try {
   const record = events.find(event => event.type === 'record_committed').data;
   assert.equal(record.payload.title, '测试项目 Café');
   assert.ok((await readFile(join(data_dir, events.at(-1).data.output.records), 'utf8')).includes(record.content_hash));
+  const browserChecks = [];
+  if (process.env.COLLECTOR_TEST_BROWSER_MANIFEST) {
+    await npm(['rebuild', '--prefix', consumer, 'better-sqlite3', '--no-audit', '--no-fund']);
+    const doctor = await exec(process.execPath, [cli, 'doctor', '--browser-manifest', process.env.COLLECTOR_TEST_BROWSER_MANIFEST], { cwd: consumer, encoding: 'utf8', timeout: 45000 });
+    const report = JSON.parse(doctor.stdout);
+    assert.equal(report.backends.chromium.launch_verified, true); assert.equal(report.backends.camoufox.launch_verified, true);
+    for (const mode of ['browser', 'stealth']) {
+      await writeFile(config, JSON.stringify(source({ mode, browser: { wait_selector: 'h1' }, limits: { min_interval_ms: 0, browser_timeout_ms: 20000, run_timeout_ms: 45000 } })));
+      await writeFile(request, JSON.stringify({ schema_version: '2', source_id: 'fixture', seed_urls: [site.base + '/dynamic'] }));
+      const result = await exec(process.execPath, [cli, 'collect', '--source', config, '--request', request, '--data-dir', data_dir, '--browser-manifest', process.env.COLLECTOR_TEST_BROWSER_MANIFEST], { cwd: consumer, encoding: 'utf8', timeout: 45000 });
+      const events = result.stdout.trim().split('\n').map(JSON.parse);
+      assert.equal(events.at(-1).data.status, 'success');
+      assert.equal(events.find(e => e.type === 'record_committed').data.payload.title, 'Rendered by JavaScript');
+      browserChecks.push('relocated-' + mode + '-dynamic-page');
+    }
+  }
   const tarball = await readFile(join(temporary, pack.filename));
   console.log(JSON.stringify({ status: 'PASS', package: pack.filename, sha256: createHash('sha256').update(tarball).digest('hex'),
-    files: pack.files.length, checks: ['package-allowlist', 'fresh-consumer-install', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback'] }));
+    files: pack.files.length, checks: ['package-allowlist', 'fresh-consumer-install', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', ...browserChecks] }));
 } finally { await site?.close(); await rm(temporary, { recursive: true, force: true }); }

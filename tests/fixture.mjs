@@ -9,6 +9,17 @@ export async function fixture() {
     const html = body => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end(body); };
     if (url.pathname === '/robots.txt') { res.setHeader('content-type', 'text/plain'); res.end('User-agent: *\nDisallow: /denied\n'); return; }
     if (url.pathname === '/denied') return html('<h1>Never requested</h1>');
+    if (url.pathname === '/dynamic') return html('<div id="app"></div><script>setTimeout(()=>document.querySelector("#app").innerHTML="<h1>Rendered by JavaScript</h1>",100)</script>');
+    if (url.pathname === '/fingerprint') return html('<h1></h1><script>document.querySelector("h1").textContent=JSON.stringify({webdriver:navigator.webdriver,ua:navigator.userAgent,language:navigator.language,width:screen.width})</script>');
+    if (url.pathname === '/bot-check') return html('<div id="app"></div><script>document.querySelector("#app").innerHTML=navigator.webdriver ? `<div id="challenge-form">Automation detected</div>` : `<h1>Local engine check passed</h1>`</script>');
+    if (url.pathname === '/set-session') { res.setHeader('set-cookie', 'fixture_session=private-fixture; Path=/; HttpOnly; SameSite=Lax'); return html('<h1>Saved</h1><script>localStorage.setItem("fixture_state","saved")</script>'); }
+    if (url.pathname === '/read-session') return html('<h1></h1><script>document.querySelector("h1").textContent='+JSON.stringify((req.headers.cookie ?? '').includes('fixture_session=private-fixture')?'cookie:yes':'cookie:no')+'+"/storage:"+(localStorage.getItem("fixture_state")||"none")</script>');
+    if (url.pathname === '/read-http-session') return html('<h1>'+((req.headers.cookie ?? '').includes('fixture_session=private-fixture')?'cookie:yes':'cookie:no')+'</h1>');
+    if (url.pathname === '/post-readonly') return html('<h1>Loading</h1><script>fetch("/readonly-query",{method:"POST",body:"query=fixture"}).then(r=>r.text()).then(t=>{document.querySelector("h1").textContent=t;document.querySelector("h1").id="ready"})</script>');
+    if (url.pathname === '/readonly-query') { let body=''; req.on('data', chunk=>body+=chunk); req.on('end',()=>{res.setHeader('content-type','text/plain');res.end(body==='query=fixture'?'Read-only result':'Invalid query');});return; }
+    if (url.pathname === '/post-request') return html('<h1>Not complete</h1><script>fetch("/write",{method:"POST"}).then(()=>document.querySelector("h1").id="ready")</script>');
+    if (url.pathname === '/login') return html('<form id="login"></form><h1>Login</h1>');
+    if (url.pathname === '/click') return html('<button id="more" onclick="document.querySelector(&quot;h1&quot;).textContent=&quot;After click&quot;">More</button><h1>Before click</h1>');
     if (url.pathname === '/ok') return html('<h1>测试项目 Café</h1><p>Public fixture</p>');
     if (url.pathname === '/query') return html(`<h1>${url.searchParams.get('id')}</h1>`);
     if (url.pathname === '/challenge') return html('<title>Just a moment...</title><h1>Challenge</h1><div id="challenge-form"></div>');

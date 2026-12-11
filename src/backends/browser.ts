@@ -1,0 +1,163 @@
+import type { Browser, BrowserContext, BrowserContextOptions, Page } from 'playwright';
+import { setTimeout as sleep } from 'node:timers/promises';
+import type { SourceConfig } from '../contracts/schemas.js';
+import { checkedUrl, allowedMethod } from '../config/index.js';
+import { CollectorError, abortError, checkAbort } from '../contracts/errors.js';
+import { GuardProxy } from './guard-proxy.js';
+import { ImpitBackend, isChallenge, statusError, type HttpPage } from './impit.js';
+import { launchBrowser } from './browser-launch.js';
+import type { BrowserFiles } from './browser-files.js';
+import { SessionStore } from '../storage/session-store.js';
+
+export class BrowserBackend {
+  private browser?: Browser;
+  private context?: BrowserContext;
+  private proxy: GuardProxy;
+  private readonly session = new SessionStore();
+  private readonly scope: SourceConfig;
+  network_requests = 0;
+  running_version: string | null = null;
+  last_page: { url: string | null; status: number | null } = { url: null, status: null };
+  constructor(private readonly source: SourceConfig, private readonly files: BrowserFiles,
+    private readonly policy: ImpitBackend, private readonly dataDir: string) {
+    this.scope = { ...source, allowed_hosts: [...new Set([...source.allowed_hosts, ...source.resource_hosts])] };
+    this.proxy = new GuardProxy(this.scope);
+  }
+  private async start(signal: AbortSignal): Promise<void> {
+    if (this.browser?.isConnected()) return;
+    await this.browser?.close().catch(() => {});
+    this.browser = undefined; this.context = undefined;
+    await this.proxy.close(); await this.session.close(); this.proxy = new GuardProxy(this.scope);
+    await this.session.open(this.dataDir, this.source, this.files.backend, this.files.version);
+    await this.proxy.start();
+    const u = new URL(this.proxy.url);
+    const launched = await launchBrowser(this.files, this.source.browser.headless, signal,
+      { server: u.origin, username: u.username, password: u.password },
+      { config: this.session.state.config, prefs: this.session.state.prefs });
+    this.browser = launched.browser; this.running_version = this.browser.version();
+    if (this.files.backend === 'camoufox') { this.session.state.config = launched.config; this.session.state.prefs = launched.prefs; }
+    this.context = await this.browser.newContext({ serviceWorkers: 'block', acceptDownloads: false, ignoreHTTPSErrors: false,
+      viewport: this.files.backend === 'camoufox' ? null : { width: 1280, height: 720 },
+      storageState: this.session.state.browser_state as BrowserContextOptions['storageState'] });
+    await this.context.routeWebSocket('**/*', socket => socket.close());
+    // No persistent daily browser profile, no Crawlee fingerprint injection.
+    this.context.on('page', page => { if (this.context!.pages().length > 1) void page.close().catch(() => {}); });
+  }
+  async fetch(input: string, runSignal: AbortSignal): Promise<HttpPage> {
+    this.last_page = { url: null, status: null };
+    const timer = new AbortController();
+    const timeout = setTimeout(() => timer.abort(new CollectorError('TIMEOUT', 'browser', 'Browser page deadline reached.')), this.source.limits.browser_timeout_ms);
+    const signal = AbortSignal.any([runSignal, timer.signal]);
+    let page: Page | undefined;
+    let failure: CollectorError | undefined;
+    let chain = Promise.resolve();
+    let mainStatus = 200, mediaType = 'text/html', retryAfter: string | null = null, requestCount = 0, navigations = 0;
+    let closing: Promise<void> | undefined;
+    const fail = (error: CollectorError) => { failure ??= error; timer.abort(error); };
+    const abort = () => { closing ??= this.browser?.close().catch(() => {}); };
+    signal.addEventListener('abort', abort, { once: true });
+    try {
+      checkedUrl(input, this.source);
+      await this.policy.ensureRobots(new URL(input), signal);
+      await this.start(signal); checkAbort(signal);
+      this.proxy.last_error = null;
+      this.proxy.beginByteBudget(this.source.limits.max_response_bytes);
+      page = await this.context!.newPage();
+      const currentPage = page;
+      await this.context!.route('**/*', async route => {
+        const work = chain.then(async () => {
+          try {
+            checkAbort(signal);
+            if (failure) { await route.abort(); return; }
+            const request = route.request();
+            const isMain = request.isNavigationRequest() && request.frame() === currentPage.mainFrame();
+            const url = checkedUrl(request.url(), isMain ? this.source : this.scope);
+            if (!allowedMethod(request.method(), url, this.source)) throw new CollectorError('POLICY_DENIED', 'browser', 'Request method is outside configured read-only endpoints.');
+            if ((request.postDataBuffer()?.byteLength ?? 0) > 65536) throw new CollectorError('BUDGET_EXCEEDED', 'browser', 'Request body exceeds 64 KiB.');
+            await this.policy.ensureRobots(url, signal); await this.policy.pace(url, signal);
+            await route.continue();
+          } catch (error) {
+            await route.abort().catch(() => {});
+            fail(error instanceof CollectorError ? error : new CollectorError('NETWORK_ERROR', 'browser', 'Browser request could not be dispatched.'));
+          }
+        });
+        chain = work.catch(() => {}); await work;
+      });
+      page.on('request', request => {
+        this.network_requests++;
+        try {
+          if (++requestCount > this.source.limits.max_browser_requests) throw new CollectorError('BUDGET_EXCEEDED', 'browser', 'Browser request budget reached.');
+          const isMain = request.isNavigationRequest() && request.frame() === currentPage.mainFrame();
+          const url = checkedUrl(request.url(), isMain ? this.source : this.scope);
+          if (!allowedMethod(request.method(), url, this.source)) throw new CollectorError('POLICY_DENIED', 'browser', 'Redirected request method is outside configured read-only endpoints.');
+          if (isMain && ++navigations > this.source.limits.max_redirects + 1 + this.source.browser.actions.length)
+            throw new CollectorError('REDIRECT_LIMIT', 'browser', 'Browser navigation budget reached.');
+        } catch (error) { fail(error instanceof CollectorError ? error : new CollectorError('POLICY_DENIED', 'browser', 'Browser request is outside the configured scope.')); }
+      });
+      page.on('response', response => {
+        if (response.request().isNavigationRequest() && response.frame() === currentPage.mainFrame()) {
+          this.last_page.status = response.status();
+          try { this.last_page.url = checkedUrl(response.url(), this.source).href; } catch { this.last_page.url = null; }
+          mainStatus = response.status(); mediaType = (response.headers()['content-type'] ?? '').split(';')[0]!.trim().toLowerCase(); retryAfter = response.headers()['retry-after'] ?? null;
+        }
+        if ([401, 429].includes(response.status())) fail(statusError({ status: response.status(), text: '', media_type: '', retry_after: response.headers()['retry-after'] ?? null, url: '' })!);
+      });
+      page.on('download', download => { void download.cancel(); fail(new CollectorError('POLICY_DENIED', 'browser', 'Downloads are not enabled.')); });
+      page.on('dialog', dialog => { void dialog.dismiss().catch(() => {}); });
+      page.on('crash', () => fail(new CollectorError('BROWSER_CRASH', 'browser', 'Browser page crashed.')));
+      await page.goto(input, { waitUntil: 'domcontentloaded', timeout: this.source.limits.browser_timeout_ms });
+      const snapshot = async (): Promise<HttpPage> => ({ url: checkedUrl(currentPage.url(), this.source).href,
+        status: mainStatus, media_type: mediaType, text: await currentPage.content(), retry_after: retryAfter });
+      const challenge = async (body: HttpPage) => isChallenge(body.text, body.media_type) ||
+        !!(this.source.browser.challenge_selector && await currentPage.locator(this.source.browser.challenge_selector).count());
+      const requireAuth = async () => {
+        if (this.source.browser.auth_selector && await currentPage.locator(this.source.browser.auth_selector).count())
+          throw new CollectorError('AUTH_REQUIRED', 'browser', 'Configured login marker was found.');
+      };
+      await requireAuth();
+      let body = await snapshot();
+      const waitUntil = Date.now() + this.source.limits.challenge_wait_ms;
+      while (await challenge(body) && Date.now() < waitUntil) {
+        checkAbort(signal); await sleep(Math.min(100, Math.max(1, waitUntil - Date.now())), undefined, { signal }); body = await snapshot();
+      }
+      if (await challenge(body)) throw new CollectorError(this.files.backend === 'camoufox' ? 'HUMAN_REQUIRED' : 'BLOCKED', 'validation', 'Challenge remains after bounded local processing; no target content was accepted.');
+      const statusFailure = statusError(body); if (statusFailure) throw statusFailure;
+      for (const action of this.source.browser.actions) {
+        if (action.type === 'click') await page.locator(action.selector).click({ timeout: this.source.limits.browser_timeout_ms });
+        else await page.mouse.wheel(0, action.pixels);
+        checkAbort(signal);
+      }
+      if (this.source.browser.wait_selector) {
+        try { await page.locator(this.source.browser.wait_selector).first().waitFor({ state: 'attached', timeout: Math.min(5000, this.source.limits.browser_timeout_ms) }); }
+        catch { if (signal.aborted) throw abortError(signal); throw new CollectorError('CONTENT_INVALID', 'validation', 'Required browser selector did not appear.'); }
+      }
+      await chain; checkAbort(signal);
+      if (failure) throw failure;
+      if (this.proxy.last_error) throw this.proxy.last_error;
+      await requireAuth(); body = await snapshot();
+      if (await challenge(body)) throw new CollectorError('BLOCKED', 'validation', 'A challenge appeared after page interaction.');
+      const finalError = statusError(body); if (finalError) throw finalError;
+      if (Buffer.byteLength(body.text) > this.source.limits.max_response_bytes) throw new CollectorError('CONTENT_TOO_LARGE', 'browser', 'Rendered DOM exceeds the byte budget.');
+      this.session.state.browser_state = await this.context!.storageState(); await this.session.save();
+      return body;
+    } catch (error) {
+      if (runSignal.aborted) throw abortError(runSignal);
+      if (failure) throw failure;
+      if (timer.signal.aborted) throw abortError(timer.signal);
+      if (this.proxy.last_error) throw this.proxy.last_error;
+      if (error instanceof CollectorError) throw error;
+      if (/certificate|ssl|cert_/i.test(String(error))) throw new CollectorError('TLS_ERROR', 'browser', 'Browser TLS validation failed.');
+      if (/timeout/i.test(String(error))) throw new CollectorError('TIMEOUT', 'browser', 'Browser operation exceeded its deadline.');
+      throw new CollectorError(this.browser?.isConnected() ? 'NETWORK_ERROR' : 'BROWSER_CRASH', 'browser', 'Browser page could not complete.');
+    } finally {
+      clearTimeout(timeout); signal.removeEventListener('abort', abort);
+      if (closing) await closing; else await page?.close().catch(() => {});
+      await chain;
+      await this.context?.unrouteAll({ behavior: 'wait' }).catch(() => {});
+    }
+  }
+  async close(): Promise<void> {
+    try { await this.browser?.close(); }
+    finally { this.browser = undefined; this.context = undefined; await this.proxy.close(); await this.session.close(); }
+  }
+}

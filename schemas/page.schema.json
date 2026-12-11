@@ -16,7 +16,11 @@
     },
     "backend": {
       "type": "string",
-      "const": "impit"
+      "enum": [
+        "impit",
+        "chromium",
+        "camoufox"
+      ]
     },
     "attempt_count": {
       "type": "integer",
@@ -103,7 +107,11 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "const": "impit"
+                  "enum": [
+                    "impit",
+                    "chromium",
+                    "camoufox"
+                  ]
                 },
                 {
                   "type": "null"

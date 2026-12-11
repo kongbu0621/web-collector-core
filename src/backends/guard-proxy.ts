@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import ipaddr from 'ipaddr.js';
 import type { SourceConfig } from '../contracts/schemas.js';
 import { CollectorError } from '../contracts/errors.js';
-import { checkedUrl } from '../config/index.js';
+import { checkedUrl, allowedMethod } from '../config/index.js';
 
 type Lookup = (host: string) => Promise<Array<{ address: string; family: number }>>;
 export async function resolveTarget(url: URL, source: SourceConfig,
@@ -36,15 +36,24 @@ export class GuardProxy {
   private readonly server = http.createServer();
   last_error: CollectorError | null = null;
   url = '';
+  private remainingBytes = Infinity;
+  beginByteBudget(bytes: number): void { this.remainingBytes = bytes; }
+  private countBytes(socket: Socket): void { socket.on('data', chunk => {
+    this.remainingBytes -= chunk.length;
+    if (this.remainingBytes < 0) {
+      this.last_error = new CollectorError('CONTENT_TOO_LARGE', 'transport', 'Browser transfer byte budget reached.');
+      for (const active of this.sockets) active.destroy();
+    }
+  }); }
   constructor(private readonly source: SourceConfig) {}
   async start(): Promise<void> {
     this.server.on('connection', socket => { this.track(socket); socket.setTimeout(this.source.limits.http_timeout_ms, () => socket.destroy()); });
     this.server.on('clientError', (_error, socket) => socket.destroy());
     this.server.on('request', (req, res) => { void (async () => {
-      if (req.headers['proxy-authorization'] !== this.authorization) { res.writeHead(407).end(); return; }
+      if (req.headers['proxy-authorization'] !== this.authorization) { res.writeHead(407, { 'Proxy-Authenticate': 'Basic realm="collector"' }).end(); return; }
       try {
-        if (!['GET', 'HEAD'].includes(req.method ?? '')) throw new CollectorError('POLICY_DENIED', 'scope', 'Only read-only GET/HEAD requests are enabled.');
         const url = checkedUrl(req.url ?? '', this.source);
+        if (!allowedMethod(req.method ?? '', url, this.source)) throw new CollectorError('POLICY_DENIED', 'scope', 'Request method is outside the configured read-only scope.');
         if (url.protocol !== 'http:') throw new CollectorError('POLICY_DENIED', 'scope', 'HTTPS requires a CONNECT tunnel.');
         const address = await resolveTarget(url, this.source);
         if (this.stopped || req.destroyed) return;
@@ -55,24 +64,26 @@ export class GuardProxy {
           res.writeHead(response.statusCode ?? 502, response.headers); response.pipe(res);
           response.on('error', () => res.destroy());
         });
-        upstream.on('socket', socket => this.track(socket));
+        upstream.on('socket', socket => { this.track(socket); this.countBytes(socket); });
         upstream.on('error', () => { if (!res.headersSent) res.writeHead(502).end(); else res.destroy(); });
         res.on('close', () => upstream.destroy());
         upstream.setTimeout(this.source.limits.http_timeout_ms, () => upstream.destroy());
-        upstream.end();
+        let sent = 0;
+        req.on('data', chunk => { sent += chunk.length; if (sent > 65536) { this.last_error = new CollectorError('BUDGET_EXCEEDED', 'transport', 'Request body exceeds 64 KiB.'); req.destroy(); upstream.destroy(); } });
+        req.pipe(upstream);
       } catch (error) {
         this.last_error = error instanceof CollectorError ? error : new CollectorError('NETWORK_ERROR', 'proxy', 'Local transport failed.', true);
         res.writeHead(502).end();
       }
     })(); });
     this.server.on('connect', (req, client, head) => { void (async () => {
-      if (req.headers['proxy-authorization'] !== this.authorization) { client.end('HTTP/1.1 407 Proxy Authentication Required\r\n\r\n'); return; }
+      if (req.headers['proxy-authorization'] !== this.authorization) { client.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="collector"\r\n\r\n'); return; }
       try {
         const url = checkedUrl('https://' + req.url + '/', this.source);
         const address = await resolveTarget(url, this.source);
         if (this.stopped || client.destroyed) return;
         const upstream = net.connect({ host: address, port: Number(url.port || 443) });
-        this.track(upstream);
+        this.track(upstream); this.countBytes(upstream);
         upstream.setTimeout(this.source.limits.http_timeout_ms, () => upstream.destroy());
         upstream.once('connect', () => {
           client.write('HTTP/1.1 200 Connection Established\r\n\r\n');

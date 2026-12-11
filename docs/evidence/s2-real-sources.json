@@ -1,0 +1,726 @@
+{
+  "date": "2026-12-11",
+  "platform": "linux",
+  "architecture": "x64",
+  "permission_source": "https://www.scrapingcourse.com/",
+  "robots_respected": true,
+  "versions": {
+    "node": "v24.24.0",
+    "@crawlee/basic": "4.0.0",
+    "@crawlee/fs-storage": "4.0.0",
+    "@crawlee/fs-storage-native": "0.2.2",
+    "impit": "0.14.10",
+    "cheerio": "1.2.0",
+    "zod": "4.6.7",
+    "playwright": "1.62.0",
+    "camoufox-js": "0.14.0",
+    "better-sqlite3": "13.2.0",
+    "tough-cookie": "6.1.0"
+  },
+  "samples": [
+    {
+      "kind": "static",
+      "mode": "http",
+      "repeat": 1,
+      "started_at": "2026-12-11T06:43:38.941Z",
+      "duration_ms": 252,
+      "valid_content": false,
+      "records": 0,
+      "attempts": [
+        {
+          "request_id": "ae9f3885d0c22ffd235cac2606928ca03e4d17c806fc10b102fb7e921a422f76",
+          "backend": "impit",
+          "attempt_count": 1,
+          "duration_ms": 14,
+          "browser_version": null,
+          "outcome": "failed",
+          "error": {
+            "code": "NETWORK_ERROR",
+            "stage": "dns",
+            "retryable": true,
+            "attempt_count": 1,
+            "backend": "impit",
+            "message": "Target DNS resolution failed.",
+            "retry_after_ms": null
+          }
+        }
+      ],
+      "pages": [
+        {
+          "request_id": "ae9f3885d0c22ffd235cac2606928ca03e4d17c806fc10b102fb7e921a422f76",
+          "url": "https://www.scrapingcourse.com/",
+          "final_url": null,
+          "backend": "impit",
+          "attempt_count": 1,
+          "http_status": null,
+          "page_status": "failed",
+          "validation": "not_run",
+          "record_count": 0,
+          "error": {
+            "code": "NETWORK_ERROR",
+            "stage": "dns",
+            "retryable": true,
+            "attempt_count": 1,
+            "backend": "impit",
+            "message": "Target DNS resolution failed.",
+            "retry_after_ms": null
+          }
+        }
+      ],
+      "summary": {
+        "schema_version": "2",
+        "run_id": "88670e8e-9efd-4c7a-b614-efbd65990ffd",
+        "lifecycle_state": "failed",
+        "status": "failed",
+        "coverage": "unknown",
+        "stop_reason": "page_failures",
+        "counts": {
+          "requested_pages": 1,
+          "unique_pages": 1,
+          "succeeded_pages": 0,
+          "failed_pages": 1,
+          "pending_pages": 0,
+          "records": 0,
+          "attempts": 1,
+          "network_requests": 1
+        },
+        "errors": {
+          "NETWORK_ERROR": 1
+        },
+        "resumable": false,
+        "next_cursor": null,
+        "output": {
+          "records": "runs/88670e8e-9efd-4c7a-b614-efbd65990ffd/records.jsonl",
+          "events": "runs/88670e8e-9efd-4c7a-b614-efbd65990ffd/events.jsonl"
+        },
+        "finished_at": "2026-12-11T06:43:39.185Z"
+      }
+    },
+    {
+      "kind": "dynamic",
+      "mode": "browser",
+      "repeat": 1,
+      "started_at": "2026-12-11T06:43:39.193Z",
+      "duration_ms": 954,
+      "valid_content": false,
+      "records": 0,
+      "attempts": [
+        {
+          "request_id": "04e2ba3dc0484649bc002bb1bf3af9c31766dd5dcda3121f29a1afe6e8004b83",
+          "backend": "chromium",
+          "attempt_count": 1,
+          "duration_ms": 342,
+          "browser_version": null,
+          "outcome": "failed",
+          "error": {
+            "code": "NETWORK_ERROR",
+            "stage": "dns",
+            "retryable": true,
+            "attempt_count": 1,
+            "backend": "chromium",
+            "message": "Target DNS resolution failed.",
+            "retry_after_ms": null
+          }
+        }
+      ],
+      "pages": [
+        {
+          "request_id": "04e2ba3dc0484649bc002bb1bf3af9c31766dd5dcda3121f29a1afe6e8004b83",
+          "url": "https://www.scrapingcourse.com/javascript-rendering",
+          "final_url": null,
+          "backend": "chromium",
+          "attempt_count": 1,
+          "http_status": null,
+          "page_status": "failed",
+          "validation": "not_run",
+          "record_count": 0,
+          "error": {
+            "code": "NETWORK_ERROR",
+            "stage": "dns",
+            "retryable": true,
+            "attempt_count": 1,
+            "backend": "chromium",
+            "message": "Target DNS resolution failed.",
+            "retry_after_ms": null
+          }
+        }
+      ],
+      "summary": {
+        "schema_version": "2",
+        "run_id": "b54d01fb-f41b-41f6-9816-7a043291148b",
+        "lifecycle_state": "failed",
+        "status": "failed",
+        "coverage": "unknown",
+        "stop_reason": "page_failures",
+        "counts": {
+          "requested_pages": 1,
+          "unique_pages": 1,
+          "succeeded_pages": 0,
+          "failed_pages": 1,
+          "pending_pages": 0,
+          "records": 0,
+          "attempts": 1,
+          "network_requests": 1
+        },
+        "errors": {
+          "NETWORK_ERROR": 1
+        },
+        "resumable": false,
+        "next_cursor": null,
+        "output": {
+          "records": "runs/b54d01fb-f41b-41f6-9816-7a043291148b/records.jsonl",
+          "events": "runs/b54d01fb-f41b-41f6-9816-7a043291148b/events.jsonl"
+        },
+        "finished_at": "2026-12-11T06:43:40.139Z"
+      }
+    },
+    {
+      "kind": "dynamic",
+      "mode": "stealth",
+      "repeat": 1,
+      "started_at": "2026-12-11T06:43:40.147Z",
+      "duration_ms": 1044,
+      "valid_content": false,
+      "records": 0,
+      "attempts": [
+        {
+          "request_id": "04e2ba3dc0484649bc002bb1bf3af9c31766dd5dcda3121f29a1afe6e8004b83",
+          "backend": "camoufox",
+          "attempt_count": 1,
+          "duration_ms": 536,
+          "browser_version": null,
+          "outcome": "failed",
+          "error": {
+            "code": "NETWORK_ERROR",
+            "stage": "dns",
+            "retryable": true,
+            "attempt_count": 1,
+            "backend": "camoufox",
+            "message": "Target DNS resolution failed.",
+            "retry_after_ms": null
+          }
+        }
+      ],
+      "pages": [
+        {
+          "request_id": "04e2ba3dc0484649bc002bb1bf3af9c31766dd5dcda3121f29a1afe6e8004b83",
+          "url": "https://www.scrapingcourse.com/javascript-rendering",
+          "final_url": null,
+          "backend": "camoufox",
+          "attempt_count": 1,
+          "http_status": null,
+          "page_status": "failed",
+          "validation": "not_run",
+          "record_count": 0,
+          "error": {
+            "code": "NETWORK_ERROR",
+            "stage": "dns",
+            "retryable": true,
+            "attempt_count": 1,
+            "backend": "camoufox",
+            "message": "Target DNS resolution failed.",
+            "retry_after_ms": null
+          }
+        }
+      ],
+      "summary": {
+        "schema_version": "2",
+        "run_id": "01ec6e91-74b8-494c-b1e3-254691821176",
+        "lifecycle_state": "failed",
+        "status": "failed",
+        "coverage": "unknown",
+        "stop_reason": "page_failures",
+        "counts": {
+          "requested_pages": 1,
+          "unique_pages": 1,
+          "succeeded_pages": 0,
+          "failed_pages": 1,
+          "pending_pages": 0,
+          "records": 0,
+          "attempts": 1,
+          "network_requests": 1
+        },
+        "errors": {
+          "NETWORK_ERROR": 1
+        },
+        "resumable": false,
+        "next_cursor": null,
+        "output": {
+          "records": "runs/01ec6e91-74b8-494c-b1e3-254691821176/records.jsonl",
+          "events": "runs/01ec6e91-74b8-494c-b1e3-254691821176/events.jsonl"
+        },
+        "finished_at": "2026-12-11T06:43:41.184Z"
+      }
+    },
+    {
+      "kind": "antibot",
+      "mode": "browser",
+      "repeat": 1,
+      "started_at": "2026-12-11T06:43:41.191Z",
+      "duration_ms": 856,
+      "valid_content": false,
+      "records": 0,
+      "attempts": [
+        {
+          "request_id": "75932a760868f110820a5329635b3bb10cbf7777f0ef7076dd0abdca526922e5",
+          "backend": "chromium",
+          "attempt_count": 1,
+          "duration_ms": 422,
+          "browser_version": null,
+          "outcome": "failed",
+          "error": {
+            "code": "NETWORK_ERROR",
+            "stage": "dns",
+            "retryable": true,
+            "attempt_count": 1,
+            "backend": "chromium",
+            "message": "Target DNS resolution failed.",
+            "retry_after_ms": null
+          }
+        }
+      ],
+      "pages": [
+        {
+          "request_id": "75932a760868f110820a5329635b3bb10cbf7777f0ef7076dd0abdca526922e5",
+          "url": "https://www.scrapingcourse.com/antibot-challenge",
+          "final_url": null,
+          "backend": "chromium",
+          "attempt_count": 1,
+          "http_status": null,
+          "page_status": "failed",
+          "validation": "not_run",
+          "record_count": 0,
+          "error": {
+            "code": "NETWORK_ERROR",
+            "stage": "dns",
+            "retryable": true,
+            "attempt_count": 1,
+            "backend": "chromium",
+            "message": "Target DNS resolution failed.",
+            "retry_after_ms": null
+          }
+        }
+      ],
+      "summary": {
+        "schema_version": "2",
+        "run_id": "11e7f075-c1e8-4575-9afc-07ba1ee9cfc6",
+        "lifecycle_state": "failed",
+        "status": "failed",
+        "coverage": "unknown",
+        "stop_reason": "page_failures",
+        "counts": {
+          "requested_pages": 1,
+          "unique_pages": 1,
+          "succeeded_pages": 0,
+          "failed_pages": 1,
+          "pending_pages": 0,
+          "records": 0,
+          "attempts": 1,
+          "network_requests": 1
+        },
+        "errors": {
+          "NETWORK_ERROR": 1
+        },
+        "resumable": false,
+        "next_cursor": null,
+        "output": {
+          "records": "runs/11e7f075-c1e8-4575-9afc-07ba1ee9cfc6/records.jsonl",
+          "events": "runs/11e7f075-c1e8-4575-9afc-07ba1ee9cfc6/events.jsonl"
+        },
+        "finished_at": "2026-12-11T06:43:42.039Z"
+      }
+    },
+    {
+      "kind": "antibot",
+      "mode": "stealth",
+      "repeat": 1,
+      "started_at": "2026-12-11T06:43:42.047Z",
+      "duration_ms": 909,
+      "valid_content": false,
+      "records": 0,
+      "attempts": [
+        {
+          "request_id": "75932a760868f110820a5329635b3bb10cbf7777f0ef7076dd0abdca526922e5",
+          "backend": "camoufox",
+          "attempt_count": 1,
+          "duration_ms": 382,
+          "browser_version": null,
+          "outcome": "failed",
+          "error": {
+            "code": "NETWORK_ERROR",
+            "stage": "dns",
+            "retryable": true,
+            "attempt_count": 1,
+            "backend": "camoufox",
+            "message": "Target DNS resolution failed.",
+            "retry_after_ms": null
+          }
+        }
+      ],
+      "pages": [
+        {
+          "request_id": "75932a760868f110820a5329635b3bb10cbf7777f0ef7076dd0abdca526922e5",
+          "url": "https://www.scrapingcourse.com/antibot-challenge",
+          "final_url": null,
+          "backend": "camoufox",
+          "attempt_count": 1,
+          "http_status": null,
+          "page_status": "failed",
+          "validation": "not_run",
+          "record_count": 0,
+          "error": {
+            "code": "NETWORK_ERROR",
+            "stage": "dns",
+            "retryable": true,
+            "attempt_count": 1,
+            "backend": "camoufox",
+            "message": "Target DNS resolution failed.",
+            "retry_after_ms": null
+          }
+        }
+      ],
+      "summary": {
+        "schema_version": "2",
+        "run_id": "8d93013c-1c3d-414c-8b2e-5cf86888fb0a",
+        "lifecycle_state": "failed",
+        "status": "failed",
+        "coverage": "unknown",
+        "stop_reason": "page_failures",
+        "counts": {
+          "requested_pages": 1,
+          "unique_pages": 1,
+          "succeeded_pages": 0,
+          "failed_pages": 1,
+          "pending_pages": 0,
+          "records": 0,
+          "attempts": 1,
+          "network_requests": 1
+        },
+        "errors": {
+          "NETWORK_ERROR": 1
+        },
+        "resumable": false,
+        "next_cursor": null,
+        "output": {
+          "records": "runs/8d93013c-1c3d-414c-8b2e-5cf86888fb0a/records.jsonl",
+          "events": "runs/8d93013c-1c3d-414c-8b2e-5cf86888fb0a/events.jsonl"
+        },
+        "finished_at": "2026-12-11T06:43:42.948Z"
+      }
+    },
+    {
+      "kind": "antibot",
+      "mode": "browser",
+      "repeat": 2,
+      "started_at": "2026-12-11T06:43:42.956Z",
+      "duration_ms": 674,
+      "valid_content": false,
+      "records": 0,
+      "attempts": [
+        {
+          "request_id": "75932a760868f110820a5329635b3bb10cbf7777f0ef7076dd0abdca526922e5",
+          "backend": "chromium",
+          "attempt_count": 1,
+          "duration_ms": 309,
+          "browser_version": null,
+          "outcome": "failed",
+          "error": {
+            "code": "NETWORK_ERROR",
+            "stage": "dns",
+            "retryable": true,
+            "attempt_count": 1,
+            "backend": "chromium",
+            "message": "Target DNS resolution failed.",
+            "retry_after_ms": null
+          }
+        }
+      ],
+      "pages": [
+        {
+          "request_id": "75932a760868f110820a5329635b3bb10cbf7777f0ef7076dd0abdca526922e5",
+          "url": "https://www.scrapingcourse.com/antibot-challenge",
+          "final_url": null,
+          "backend": "chromium",
+          "attempt_count": 1,
+          "http_status": null,
+          "page_status": "failed",
+          "validation": "not_run",
+          "record_count": 0,
+          "error": {
+            "code": "NETWORK_ERROR",
+            "stage": "dns",
+            "retryable": true,
+            "attempt_count": 1,
+            "backend": "chromium",
+            "message": "Target DNS resolution failed.",
+            "retry_after_ms": null
+          }
+        }
+      ],
+      "summary": {
+        "schema_version": "2",
+        "run_id": "935ac7fa-b874-4b5f-9930-7fb1d48295d2",
+        "lifecycle_state": "failed",
+        "status": "failed",
+        "coverage": "unknown",
+        "stop_reason": "page_failures",
+        "counts": {
+          "requested_pages": 1,
+          "unique_pages": 1,
+          "succeeded_pages": 0,
+          "failed_pages": 1,
+          "pending_pages": 0,
+          "records": 0,
+          "attempts": 1,
+          "network_requests": 1
+        },
+        "errors": {
+          "NETWORK_ERROR": 1
+        },
+        "resumable": false,
+        "next_cursor": null,
+        "output": {
+          "records": "runs/935ac7fa-b874-4b5f-9930-7fb1d48295d2/records.jsonl",
+          "events": "runs/935ac7fa-b874-4b5f-9930-7fb1d48295d2/events.jsonl"
+        },
+        "finished_at": "2026-12-11T06:43:43.624Z"
+      }
+    },
+    {
+      "kind": "antibot",
+      "mode": "stealth",
+      "repeat": 2,
+      "started_at": "2026-12-11T06:43:43.630Z",
+      "duration_ms": 962,
+      "valid_content": false,
+      "records": 0,
+      "attempts": [
+        {
+          "request_id": "75932a760868f110820a5329635b3bb10cbf7777f0ef7076dd0abdca526922e5",
+          "backend": "camoufox",
+          "attempt_count": 1,
+          "duration_ms": 377,
+          "browser_version": null,
+          "outcome": "failed",
+          "error": {
+            "code": "NETWORK_ERROR",
+            "stage": "dns",
+            "retryable": true,
+            "attempt_count": 1,
+            "backend": "camoufox",
+            "message": "Target DNS resolution failed.",
+            "retry_after_ms": null
+          }
+        }
+      ],
+      "pages": [
+        {
+          "request_id": "75932a760868f110820a5329635b3bb10cbf7777f0ef7076dd0abdca526922e5",
+          "url": "https://www.scrapingcourse.com/antibot-challenge",
+          "final_url": null,
+          "backend": "camoufox",
+          "attempt_count": 1,
+          "http_status": null,
+          "page_status": "failed",
+          "validation": "not_run",
+          "record_count": 0,
+          "error": {
+            "code": "NETWORK_ERROR",
+            "stage": "dns",
+            "retryable": true,
+            "attempt_count": 1,
+            "backend": "camoufox",
+            "message": "Target DNS resolution failed.",
+            "retry_after_ms": null
+          }
+        }
+      ],
+      "summary": {
+        "schema_version": "2",
+        "run_id": "b350bc00-1383-47b2-922b-79378ead9533",
+        "lifecycle_state": "failed",
+        "status": "failed",
+        "coverage": "unknown",
+        "stop_reason": "page_failures",
+        "counts": {
+          "requested_pages": 1,
+          "unique_pages": 1,
+          "succeeded_pages": 0,
+          "failed_pages": 1,
+          "pending_pages": 0,
+          "records": 0,
+          "attempts": 1,
+          "network_requests": 1
+        },
+        "errors": {
+          "NETWORK_ERROR": 1
+        },
+        "resumable": false,
+        "next_cursor": null,
+        "output": {
+          "records": "runs/b350bc00-1383-47b2-922b-79378ead9533/records.jsonl",
+          "events": "runs/b350bc00-1383-47b2-922b-79378ead9533/events.jsonl"
+        },
+        "finished_at": "2026-12-11T06:43:44.586Z"
+      }
+    },
+    {
+      "kind": "antibot",
+      "mode": "browser",
+      "repeat": 3,
+      "started_at": "2026-12-11T06:43:44.593Z",
+      "duration_ms": 826,
+      "valid_content": false,
+      "records": 0,
+      "attempts": [
+        {
+          "request_id": "75932a760868f110820a5329635b3bb10cbf7777f0ef7076dd0abdca526922e5",
+          "backend": "chromium",
+          "attempt_count": 1,
+          "duration_ms": 315,
+          "browser_version": null,
+          "outcome": "failed",
+          "error": {
+            "code": "NETWORK_ERROR",
+            "stage": "dns",
+            "retryable": true,
+            "attempt_count": 1,
+            "backend": "chromium",
+            "message": "Target DNS resolution failed.",
+            "retry_after_ms": null
+          }
+        }
+      ],
+      "pages": [
+        {
+          "request_id": "75932a760868f110820a5329635b3bb10cbf7777f0ef7076dd0abdca526922e5",
+          "url": "https://www.scrapingcourse.com/antibot-challenge",
+          "final_url": null,
+          "backend": "chromium",
+          "attempt_count": 1,
+          "http_status": null,
+          "page_status": "failed",
+          "validation": "not_run",
+          "record_count": 0,
+          "error": {
+            "code": "NETWORK_ERROR",
+            "stage": "dns",
+            "retryable": true,
+            "attempt_count": 1,
+            "backend": "chromium",
+            "message": "Target DNS resolution failed.",
+            "retry_after_ms": null
+          }
+        }
+      ],
+      "summary": {
+        "schema_version": "2",
+        "run_id": "ffb4573a-606d-486b-9caf-10e164f7820e",
+        "lifecycle_state": "failed",
+        "status": "failed",
+        "coverage": "unknown",
+        "stop_reason": "page_failures",
+        "counts": {
+          "requested_pages": 1,
+          "unique_pages": 1,
+          "succeeded_pages": 0,
+          "failed_pages": 1,
+          "pending_pages": 0,
+          "records": 0,
+          "attempts": 1,
+          "network_requests": 1
+        },
+        "errors": {
+          "NETWORK_ERROR": 1
+        },
+        "resumable": false,
+        "next_cursor": null,
+        "output": {
+          "records": "runs/ffb4573a-606d-486b-9caf-10e164f7820e/records.jsonl",
+          "events": "runs/ffb4573a-606d-486b-9caf-10e164f7820e/events.jsonl"
+        },
+        "finished_at": "2026-12-11T06:43:45.413Z"
+      }
+    },
+    {
+      "kind": "antibot",
+      "mode": "stealth",
+      "repeat": 3,
+      "started_at": "2026-12-11T06:43:45.419Z",
+      "duration_ms": 878,
+      "valid_content": false,
+      "records": 0,
+      "attempts": [
+        {
+          "request_id": "75932a760868f110820a5329635b3bb10cbf7777f0ef7076dd0abdca526922e5",
+          "backend": "camoufox",
+          "attempt_count": 1,
+          "duration_ms": 385,
+          "browser_version": null,
+          "outcome": "failed",
+          "error": {
+            "code": "NETWORK_ERROR",
+            "stage": "dns",
+            "retryable": true,
+            "attempt_count": 1,
+            "backend": "camoufox",
+            "message": "Target DNS resolution failed.",
+            "retry_after_ms": null
+          }
+        }
+      ],
+      "pages": [
+        {
+          "request_id": "75932a760868f110820a5329635b3bb10cbf7777f0ef7076dd0abdca526922e5",
+          "url": "https://www.scrapingcourse.com/antibot-challenge",
+          "final_url": null,
+          "backend": "camoufox",
+          "attempt_count": 1,
+          "http_status": null,
+          "page_status": "failed",
+          "validation": "not_run",
+          "record_count": 0,
+          "error": {
+            "code": "NETWORK_ERROR",
+            "stage": "dns",
+            "retryable": true,
+            "attempt_count": 1,
+            "backend": "camoufox",
+            "message": "Target DNS resolution failed.",
+            "retry_after_ms": null
+          }
+        }
+      ],
+      "summary": {
+        "schema_version": "2",
+        "run_id": "02285a90-e5a7-4bf9-ba6e-669e4593ad0d",
+        "lifecycle_state": "failed",
+        "status": "failed",
+        "coverage": "unknown",
+        "stop_reason": "page_failures",
+        "counts": {
+          "requested_pages": 1,
+          "unique_pages": 1,
+          "succeeded_pages": 0,
+          "failed_pages": 1,
+          "pending_pages": 0,
+          "records": 0,
+          "attempts": 1,
+          "network_requests": 1
+        },
+        "errors": {
+          "NETWORK_ERROR": 1
+        },
+        "resumable": false,
+        "next_cursor": null,
+        "output": {
+          "records": "runs/02285a90-e5a7-4bf9-ba6e-669e4593ad0d/records.jsonl",
+          "events": "runs/02285a90-e5a7-4bf9-ba6e-669e4593ad0d/events.jsonl"
+        },
+        "finished_at": "2026-12-11T06:43:46.291Z"
+      }
+    }
+  ],
+  "acceptance": "NOT_PASSED",
+  "note": "A failed transport or preflight is not evidence of browser anti-bot effectiveness. No cloud service or proxy fallback was used."
+}

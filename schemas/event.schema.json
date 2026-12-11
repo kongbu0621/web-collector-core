@@ -6,7 +6,7 @@
       "properties": {
         "schema_version": {
           "type": "string",
-          "const": "1"
+          "const": "2"
         },
         "run_id": {
           "type": "string",
@@ -43,7 +43,7 @@
             },
             "adapter_version": {
               "type": "string",
-              "const": "s1.0"
+              "const": "s2.0"
             },
             "hash_algorithm": {
               "type": "string",
@@ -99,7 +99,181 @@
       "properties": {
         "schema_version": {
           "type": "string",
-          "const": "1"
+          "const": "2"
+        },
+        "run_id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "seq": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+        },
+        "type": {
+          "type": "string",
+          "const": "attempt_result"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "request_id": {
+              "type": "string"
+            },
+            "backend": {
+              "type": "string",
+              "enum": [
+                "impit",
+                "chromium",
+                "camoufox"
+              ]
+            },
+            "attempt_count": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "duration_ms": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "browser_version": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "outcome": {
+              "type": "string",
+              "enum": [
+                "valid",
+                "failed"
+              ]
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "CONFIG_INVALID",
+                        "CAPABILITY_UNAVAILABLE",
+                        "POLICY_DENIED",
+                        "AUTH_REQUIRED",
+                        "RATE_LIMITED",
+                        "BLOCKED",
+                        "HUMAN_REQUIRED",
+                        "NETWORK_ERROR",
+                        "TLS_ERROR",
+                        "TIMEOUT",
+                        "REDIRECT_LIMIT",
+                        "CONTENT_TOO_LARGE",
+                        "CONTENT_INVALID",
+                        "PARSE_ERROR",
+                        "BROWSER_CRASH",
+                        "BUDGET_EXCEEDED",
+                        "STORAGE_ERROR",
+                        "RESUME_INCOMPATIBLE",
+                        "CANCELLED",
+                        "HTTP_ERROR",
+                        "INTERNAL_ERROR"
+                      ]
+                    },
+                    "stage": {
+                      "type": "string"
+                    },
+                    "retryable": {
+                      "type": "boolean"
+                    },
+                    "attempt_count": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "backend": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "impit",
+                            "chromium",
+                            "camoufox"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "stage",
+                    "retryable",
+                    "attempt_count",
+                    "backend",
+                    "message",
+                    "retry_after_ms"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "request_id",
+            "backend",
+            "attempt_count",
+            "duration_ms",
+            "browser_version",
+            "outcome",
+            "error"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schema_version",
+        "run_id",
+        "seq",
+        "timestamp",
+        "type",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "type": "string",
+          "const": "2"
         },
         "run_id": {
           "type": "string",
@@ -125,7 +299,7 @@
           "properties": {
             "schema_version": {
               "type": "string",
-              "const": "1"
+              "const": "2"
             },
             "run_id": {
               "type": "string",
@@ -201,7 +375,7 @@
       "properties": {
         "schema_version": {
           "type": "string",
-          "const": "1"
+          "const": "2"
         },
         "run_id": {
           "type": "string",
@@ -239,7 +413,11 @@
             },
             "backend": {
               "type": "string",
-              "const": "impit"
+              "enum": [
+                "impit",
+                "chromium",
+                "camoufox"
+              ]
             },
             "attempt_count": {
               "type": "integer",
@@ -326,7 +504,11 @@
                       "anyOf": [
                         {
                           "type": "string",
-                          "const": "impit"
+                          "enum": [
+                            "impit",
+                            "chromium",
+                            "camoufox"
+                          ]
                         },
                         {
                           "type": "null"
@@ -395,7 +577,7 @@
       "properties": {
         "schema_version": {
           "type": "string",
-          "const": "1"
+          "const": "2"
         },
         "run_id": {
           "type": "string",
@@ -460,7 +642,11 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "const": "impit"
+                  "enum": [
+                    "impit",
+                    "chromium",
+                    "camoufox"
+                  ]
                 },
                 {
                   "type": "null"
@@ -509,7 +695,7 @@
       "properties": {
         "schema_version": {
           "type": "string",
-          "const": "1"
+          "const": "2"
         },
         "run_id": {
           "type": "string",
@@ -535,7 +721,7 @@
           "properties": {
             "schema_version": {
               "type": "string",
-              "const": "1"
+              "const": "2"
             },
             "run_id": {
               "type": "string",

@@ -1,0 +1,45 @@
+{
+  "schema_version": "1",
+  "platform": "linux-x64",
+  "builds": {
+    "chromium-full": {
+      "version": "151.0.7922.34",
+      "executable": "chrome",
+      "url": "https://storage.googleapis.com/chrome-for-testing-public/151.0.7922.34/linux64/chrome-linux64.zip",
+      "archive_sha256": "ae8736ac28bc69278551500f219fc749575648263c43ec5990749eff43b9fcf8",
+      "files": {
+        "chrome": "0b20b130e7edd9dd51873be867761295fe0cfad490c2b9a64f95bd3cfc08fa71",
+        "icudtl.dat": "9f48c7f9c7c94d516a14870707e910ab94d75ae640ff6842c4af53276cd26ebe",
+        "resources.pak": "42a1f5a2fa6dacd038d366443428a45bf6d1f95af85f3e8cd2d3e5a271d93d1d",
+        "v8_context_snapshot.bin": "bdce7e7ff62412315f1069a763606b19d636ebd5fb0a17daf67929ba3e5934f8"
+      }
+    },
+    "chromium-headless": {
+      "version": "151.0.7922.34",
+      "executable": "chrome-headless-shell",
+      "url": "https://storage.googleapis.com/chrome-for-testing-public/151.0.7922.34/linux64/chrome-headless-shell-linux64.zip",
+      "archive_sha256": "3cfc2bd00d1bafcf8a68dc74c9c92bb7150ddc8d26ade948a776316e1cec4f14",
+      "files": {
+        "chrome-headless-shell": "e11fc9ce65c96313476f7ee9844b6fb6a9220fb048693cfe9eee00acf4170a9f",
+        "icudtl.dat": "9f48c7f9c7c94d516a14870707e910ab94d75ae640ff6842c4af53276cd26ebe",
+        "headless_lib_data.pak": "9b4877b0b7201858f237d7ce3faf73abc89fd4fbc4ce0fd4352526465788208b",
+        "headless_lib_strings.pak": "0729cac9dc7268a16b1a1c2f122139fa9a10cb1c71f176097420f800c5b2d671",
+        "v8_context_snapshot.bin": "bdce7e7ff62412315f1069a763606b19d636ebd5fb0a17daf67929ba3e5934f8"
+      }
+    },
+    "camoufox": {
+      "version": "152.0.4-beta.30",
+      "executable": "camoufox-bin",
+      "url": "https://github.com/daijro/camoufox/releases/download/v152.0.4-beta.30/camoufox-152.0.4-beta.30-lin.x86_64.zip",
+      "archive_sha256": "5720d45b894ce1770543de024c6f10d514b38be560fa2dc3226b3d8586caf672",
+      "files": {
+        "camoufox-bin": "955c053a91494bcdd4ac4b9df03f25fdb99d985a0feb8f814b39289a2b54cdaa",
+        "libxul.so": "0268e61ba72381566db260b27927adc39d179c6b50bd754a696f19ade919f99d",
+        "properties.json": "10d5cfb6c8eb3824485734362a3920e07b36c3801770fffcc14a3546e56f81f4",
+        "application.ini": "994429bad0441486664a48d058d207cc8d81166798fb19ebc042b4b26ecc73c7",
+        "omni.ja": "269da6dadc2dd93b5b0baafecccc8de1849020d04889d4fdaaa5423bf7e8545e",
+        "browser/omni.ja": "b81ea8fa7a024803aeea9aa55545641d7447b61757aeef5e3291a722479d3bc5"
+      }
+    }
+  }
+}

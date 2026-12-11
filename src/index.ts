@@ -1,5 +1,5 @@
 export { collect, type CollectOptions } from './core/collect.js';
-export { capabilities } from './core/capabilities.js';
+export { capabilities, versions } from './core/capabilities.js';
 export { validateConfig, validateRequest } from './config/index.js';
 export { readRun } from './storage/run-store.js';
 export { CollectorError } from './contracts/errors.js';

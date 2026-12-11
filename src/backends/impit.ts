@@ -1,5 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
+import { CookieJar } from 'tough-cookie';
 import robotsParser from 'robots-parser';
+import { load } from 'cheerio';
 import { Impit } from 'impit';
 import type { SourceConfig } from '../contracts/schemas.js';
 import { CollectorError, abortError, checkAbort } from '../contracts/errors.js';
@@ -14,8 +16,10 @@ export function retryAfter(value: string | null): number | null {
 }
 export function isChallenge(text: string, media: string): boolean {
   if (!media.includes('html')) return false;
-  // Specific markers, not a generic occurrence of words such as "captcha" in an article.
-  return /cf-chl-|challenge-platform|id=["']challenge-form|<title[^>]*>\s*(just a moment|verify you are human|attention required)/i.test(text);
+  // Inspect rendered elements, not strings inside scripts/articles describing a challenge.
+  const $ = load(text);
+  return /^(just a moment|verify you are human|attention required)/i.test($('title').text().trim()) ||
+    $('#challenge-form, #cf-challenge-running, #cf-challenge-stage, .cf-browser-verification').length > 0;
 }
 export function statusError(page: HttpPage): CollectorError | null {
   if (page.status === 429) return new CollectorError('RATE_LIMITED', 'http', 'Source rate limit reached.', true, retryAfter(page.retry_after));
@@ -32,21 +36,21 @@ export class ImpitBackend {
   private readonly robots = new Map<string, ReturnType<typeof robotsParser>>();
   private readonly lastRequest = new Map<string, number>();
   network_requests = 0;
-  constructor(private readonly source: SourceConfig) { this.proxy = new GuardProxy(source); }
+  constructor(private readonly source: SourceConfig, readonly cookieJar = new CookieJar()) { this.proxy = new GuardProxy(source); }
   async start(): Promise<void> {
     await this.proxy.start();
     this.client = new Impit({ browser: this.source.http.browser, proxyUrl: this.proxy.url,
       http3: false, followRedirects: false, ignoreTlsErrors: false, vanillaFallback: false });
   }
   async close(): Promise<void> { await this.proxy.close(); }
-  private async pace(url: URL, signal: AbortSignal): Promise<void> {
+  async pace(url: URL, signal: AbortSignal): Promise<void> {
     const delay = Math.max(this.source.limits.min_interval_ms,
       (this.robots.get(url.origin)?.getCrawlDelay('web-collector-core') ?? 0) * 1000);
     const remaining = delay - (Date.now() - (this.lastRequest.get(url.origin) ?? 0));
     if (remaining > 0) { try { await sleep(remaining, undefined, { signal }); } catch { throw abortError(signal); } }
     checkAbort(signal); this.lastRequest.set(url.origin, Date.now());
   }
-  private async ensureRobots(url: URL, signal: AbortSignal): Promise<void> {
+  async ensureRobots(url: URL, signal: AbortSignal): Promise<void> {
     if (!this.source.respect_robots_txt) return;
     if (!this.robots.has(url.origin)) {
       const robotsUrl = new URL('/robots.txt', url.origin).href;
@@ -72,9 +76,11 @@ export class ImpitBackend {
         await this.pace(url, signal);
         this.proxy.last_error = null;
         this.network_requests++;
-        const response = await this.client!.fetch(url.href, { method: 'GET', redirect: 'manual', signal,
+        const cookie = await this.cookieJar.getCookieString(url.href);
+        const response = await this.client!.fetch(url.href, { method: 'GET', redirect: 'manual', signal, headers: cookie ? { cookie } : {},
           timeout: this.source.limits.http_timeout_ms });
         if (this.proxy.last_error) throw this.proxy.last_error;
+        for (const value of response.headers.getSetCookie()) await this.cookieJar.setCookie(value, url.href, { ignoreError: true });
         if ([301, 302, 303, 307, 308].includes(response.status)) {
           await response.body.cancel();
           if (redirects >= this.source.limits.max_redirects) throw new CollectorError('REDIRECT_LIMIT', 'http', 'Redirect limit reached.');

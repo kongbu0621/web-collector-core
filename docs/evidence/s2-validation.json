@@ -1,0 +1,168 @@
+{
+  "date": "2026-12-11",
+  "timezone": "Asia/Shanghai",
+  "version": "0.1.0-s2.0",
+  "milestone": "S2_IN_PROGRESS",
+  "base_commit": "da4d76dc37a98e6fdf9d5518ef1277e84f338bc9",
+  "platform": {
+    "os": "Linux",
+    "architecture": "x64",
+    "node": "24.24.0",
+    "python": "3.12.16"
+  },
+  "tests": {
+    "base": {
+      "passed": 30,
+      "failed": 0,
+      "skipped": 0
+    },
+    "real_browser_fixture": {
+      "passed": 22,
+      "failed": 0,
+      "skipped": 0
+    },
+    "schemas": 6
+  },
+  "package": {
+    "status": "PASS",
+    "package": "web-collector-core-0.1.0-s2.0.tgz",
+    "sha256": "642b7b986439674586f565d9b34e22c934e978729c22ca6228ccb5ffd2d3e947",
+    "files": 67,
+    "checks": [
+      "package-allowlist",
+      "fresh-consumer-install",
+      "public-package-import",
+      "relocated-cli",
+      "real-HTTP",
+      "persisted-record-readback",
+      "relocated-browser-dynamic-page",
+      "relocated-stealth-dynamic-page"
+    ]
+  },
+  "browser_install": {
+    "status": "PASS",
+    "method": "fixed archive input, SHA256 before unzip, generated manifest used in tests",
+    "browser_lock_sha256": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1"
+  },
+  "demo": {
+    "status": "success",
+    "attempts": [
+      {
+        "request_id": "1402d982dbdd3a1ab41e58481ec5368b164e430f5f33058719ab30e172a53f2f",
+        "backend": "impit",
+        "attempt_count": 1,
+        "duration_ms": 70,
+        "browser_version": null,
+        "outcome": "failed",
+        "error": {
+          "code": "CONTENT_INVALID",
+          "stage": "validation",
+          "retryable": false,
+          "attempt_count": 1,
+          "backend": "impit",
+          "message": "A required extracted field is missing or blank.",
+          "retry_after_ms": null
+        }
+      },
+      {
+        "request_id": "1402d982dbdd3a1ab41e58481ec5368b164e430f5f33058719ab30e172a53f2f",
+        "backend": "chromium",
+        "attempt_count": 2,
+        "duration_ms": 1008,
+        "browser_version": "151.0.7922.34",
+        "outcome": "failed",
+        "error": {
+          "code": "BLOCKED",
+          "stage": "validation",
+          "retryable": false,
+          "attempt_count": 2,
+          "backend": "chromium",
+          "message": "Challenge remains after bounded local processing; no target content was accepted.",
+          "retry_after_ms": null
+        }
+      },
+      {
+        "request_id": "1402d982dbdd3a1ab41e58481ec5368b164e430f5f33058719ab30e172a53f2f",
+        "backend": "camoufox",
+        "attempt_count": 3,
+        "duration_ms": 3505,
+        "browser_version": "152.0.4-beta.30",
+        "outcome": "valid",
+        "error": null
+      }
+    ]
+  },
+  "real_sources": {
+    "status": "BLOCKED",
+    "invocations": 9,
+    "valid_content": 0,
+    "actual_antibot_browser_samples": 0,
+    "reason": "NETWORK_ERROR before browser launch while reading robots; no internet anti-bot conclusion"
+  },
+  "not_run": [
+    "independent HTTP/TLS fingerprint benchmark",
+    "strict browser HTTPS redirect pre-dispatch robots/path enforcement",
+    "headed browser diagnosis",
+    "Windows x64",
+    "Linux ARM64",
+    "macOS",
+    "pause/resume",
+    "two-hour 200-page stability",
+    "full background networking audit"
+  ],
+  "source_sha256": {
+    ".nvmrc": "c4ade2e66069e99fbaf073fd79df2ce24302e5f5965423bcf5ed04e1022f91d4",
+    "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1",
+    "examples/local-browser-demo.mjs": "5c26024f7bd5768bd855ce4b4d523260ccafbcaafbfa5b0b5213d35009db7757",
+    "examples/local-demo.mjs": "8726d75a25e07b6f8c5d9f1c8bf1d2de2f0ac96111391aa02de592cdbe090e94",
+    "examples/python-consumer.py": "35893e8585e4c2378003736bb8bef421274060bf8a6426ed251e8ab934cd1b0b",
+    "examples/request.json": "78761cd96861877ad9a5f981260c5d786758720966b5c8a3824ba5f235b8db67",
+    "examples/source.json": "9dc47b3c5125610bb27ebb7eefad9e7dd690b25b6a5ea49821a87b6e94678776",
+    "package-lock.json": "23411b1f0b3a855494ff6634196d7be91cc28314eb71aee4b7957830908d8022",
+    "package.json": "e18e3a6625f1f0fa547f4b49752b0237014f7b21466b692632b85ed9cc8c824d",
+    "schemas/event.schema.json": "114f6b14c2f5d75d41d44467d6e6c07d63e87aabde56dd02abf70c096b391836",
+    "schemas/page.schema.json": "d02b37a4466937e9f491dd0a28e0ecf24be51a63dc61728c05b7b607db9643d5",
+    "schemas/record.schema.json": "138928f08ece002c1bd74d467d03a466a90ea5d61cdc2f577a23d40266ea71d6",
+    "schemas/request.schema.json": "468e647f12874dff234b1fb4f7676cd9dffdec5b8e2f08d45e87b4dbe298037d",
+    "schemas/source.schema.json": "b5f2e36572d11e6585a9f05d71dc8fb1459bfa2653fc6c1f952000366f33609f",
+    "schemas/summary.schema.json": "9c2a548f04e3e065e064c6e0e97922c0c6556ac026eac097cb4871dbc241c17e",
+    "scripts/generate-schemas.mjs": "123bef897fc6d31fbf12b6b45b23fb10d5b6be4b250248017d3b00326f24d54a",
+    "scripts/install-browsers.mjs": "5f1b45659d2a830b1b566dbf668e7f614e8d1caebcec24f1854ea4790bd8c174",
+    "scripts/verify-package.mjs": "dadfbb7b3ff3b184ff9fa5fbec9eea83503a5a709fdf5875bb90e5895ee5484d",
+    "scripts/verify-real-sources.mjs": "bf3f9393fb2ae5347e146074a747d51f6e0d09333f478f1e499460afd083c1be",
+    "src/adapters/extract.ts": "bb76b5cce9515d1b6b20255f70b2fa30863590d4f2b3001a63855b86be4a039a",
+    "src/backends/browser-files.ts": "06a83c4757f81c63978129566c96170f32f731e6fbdd306c0489ebc62c61c700",
+    "src/backends/browser-launch.ts": "81b6a4ee6700d272042507de9479bf8344abf66ea7dd4e7242c9d0bda3f6bc47",
+    "src/backends/browser.ts": "659309d9dfd8422533de75872d7519d210e81d50f46d70cd3a95a0154621680c",
+    "src/backends/camoufox-options-worker.ts": "c5b9ed1fd120cac0e09c1d253675e0226534920992b67191f374031ab593ece4",
+    "src/backends/guard-proxy.ts": "0f47eb5414c3bd991e1eba1241e07eea9737b2f6e08f74169793ff77dd876942",
+    "src/backends/impit.ts": "d1ec3fb701c8487a41ffed2d8b923a1d97e5c8ed48d7e0487e3e334e73131b75",
+    "src/cli/index.ts": "99a51ca5be4155a2f3b8efba6ae42b8b6ba150d16a05d7bef807dea0ce370a41",
+    "src/config/index.ts": "fc68c2db0c3d71093ebb01e348f4449fc9fd660177f1c88dcebae0b6bf0a975f",
+    "src/contracts/errors.ts": "451c65a47f8c4961a2a3259afe79f32faa9e8e12c94bed74269a8c8924e20589",
+    "src/contracts/hash.ts": "9ba09a314b9ee74ceb6f8fc05bc42ee4f3c6faed3304ed8e0fabbcb494f97e41",
+    "src/contracts/schemas.ts": "3c359d3b4718f8abff7aee4ff984932327160f0362d3cc87f42f7c4af5b85d9d",
+    "src/core/capabilities.ts": "280e93940ace46c8a3a41cb217eaba60848e734c38c1b7e41f05387c344f433e",
+    "src/core/channel.ts": "527a85163b989513985b3e2bc95376172885afac8b8496afc4e35fb0fdc1df81",
+    "src/core/collect.ts": "f4492550f8ada7eb658fa3b6eef0c278edcaf866645157799adc5bbab0b9d375",
+    "src/index.ts": "2110ca98770c482f18feefe8811e1cea4dfd814c91f9a52dc79581863c6755ee",
+    "src/storage/run-store.ts": "854d0c89fdd315adbf3c1eaba3f5a9ead46abbc9895d77573af362b4d2fbcc57",
+    "src/storage/session-store.ts": "c0a747a948330d573d1ab2d95afa49a9e7575afa76df722270dfd72d582cc45c",
+    "tests/browser/integration.test.mjs": "5d790da3c4c7816228522fd9cb67debc627a81f728bc480a2987f2b8bef1d90a",
+    "tests/cli.test.mjs": "7bc37d40463286ca3b08aace2edf97282d4d1f21fa3b382ebc389bb27a938479",
+    "tests/collector.test.mjs": "c9fe85b9ae16553d2df28ffd44be1ebbbdc30b8940720fbd453cb87b7d352b97",
+    "tests/fixture.mjs": "f5b40d4809111391e5f82c97e2beb762c0543f0d4c44da4fe62de952dec1b929",
+    "tests/tls.test.mjs": "3e6d00e5e405448abbbe95ea779cc8a6878ce316e3a9b594235edee615b75ce8",
+    "tests/tls/README.md": "acb9e933f7f32d75c263e45aba00bef783e9b2ff6da0d204a11aacba2cd312a4",
+    "tests/tls/fixture-cert.pem": "5f5b5542675c2c9b5f43dcf30391e43fc10d06978e7af7b1194733d409f21e20",
+    "tests/tls/fixture-key.pem": "188d50952245fe802392948baeb6ac229e27e12ebb6975fd527f2fa55858a513",
+    "tsconfig.json": "55be2dba6454ac98b4aee53cd1bfaca48c448f3a128f650c01eb07ff92a7f5ec"
+  },
+  "evidence_sha256": {
+    "docs/evidence/s2-browser-check.txt": "333e2f2bddbc60cd645d73162f4a288396c5dbfa3e9bbd25c86e8bb117ea59f8",
+    "docs/evidence/s2-check.txt": "4c47150a04be1f5656ba0c738e20358fd6d4c3328ee6f65243f1a6163047a1f5",
+    "docs/evidence/s2-package-check.txt": "ad5cd747972e3baa33aa3441c4226b0dc08444966b3c77be0d4609aabcfdef8b",
+    "docs/evidence/s2-real-sources.json": "42b6bed23ae4db146fab64c13c7ca95968dbaf2a8b02f77c5a6aa593059cde3a"
+  },
+  "package_evidence_note": "The recorded tarball tests final executable source and includes documents at test time. The evidence summary itself is written afterward; this is not a release tarball hash."
+}

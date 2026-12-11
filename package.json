@@ -1,30 +1,52 @@
 {
   "name": "web-collector-core",
-  "version": "0.1.0-s1.0",
+  "version": "0.1.0-s2.0",
   "private": true,
-  "description": "Local Crawlee-based collector: S1 HTTP milestone, not the complete v0.1 release",
+  "description": "Local Crawlee collector with Impit, Chromium, Camoufox and bounded backend switching; v0.1 in development",
   "type": "module",
   "license": "MIT",
-  "engines": { "node": ">=24.0.0 <25" },
-  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
-  "bin": { "web-collector": "dist/cli/index.js" },
-  "files": ["dist", "schemas", "examples", "README.md", "LICENSE", "docs"],
+  "engines": {
+    "node": ">=24.0.0 <25"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "web-collector": "dist/cli/index.js"
+  },
+  "files": [
+    "dist",
+    "schemas",
+    "examples",
+    "README.md",
+    "LICENSE",
+    "docs",
+    "browsers.lock.json",
+    "scripts/install-browsers.mjs"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "npm run build && node --test --test-concurrency=1 tests/*.test.mjs",
     "schemas": "npm run build && node scripts/generate-schemas.mjs",
     "check": "npm test && node scripts/generate-schemas.mjs --check",
     "verify:package": "npm run build && node scripts/verify-package.mjs",
-    "demo": "npm run build && node examples/local-demo.mjs"
+    "demo": "npm run build && node examples/local-demo.mjs",
+    "test:browsers": "npm run build && node --test --test-concurrency=1 tests/browser/*.test.mjs"
   },
   "dependencies": {
     "@crawlee/basic": "4.0.0",
     "@crawlee/core": "4.0.0",
     "@crawlee/fs-storage": "4.0.0",
+    "camoufox-js": "0.14.0",
     "cheerio": "1.2.0",
     "impit": "0.14.10",
     "ipaddr.js": "2.5.0",
+    "playwright": "1.62.0",
     "robots-parser": "3.1.2",
+    "tough-cookie": "6.1.0",
     "zod": "4.6.7"
   },
   "devDependencies": {

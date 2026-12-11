@@ -40,7 +40,7 @@ test('CLI success, strict NDJSON, inspect and doctor', async () => {
   const result = await command(await input(['/ok'])); assert.equal(result.code, 0, result.stderr);
   const events = result.stdout.trim().split('\n').map(JSON.parse);
   assert.equal(events.at(-1).type, 'run_finished');
-  assert.ok(events.every(event => event.schema_version === '1'));
+  assert.ok(events.every(event => event.schema_version === '2'));
   const inspected = await command(['inspect', '--run-id', events[0].run_id, '--data-dir', root]);
   assert.equal(inspected.code, 0); assert.deepEqual(JSON.parse(inspected.stdout), events.at(-1).data);
   const doctor = await command(['doctor', '--data-dir', root]); assert.equal(doctor.code, 0); assert.equal(JSON.parse(doctor.stdout).data_directory.writable, true);

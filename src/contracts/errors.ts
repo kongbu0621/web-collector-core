@@ -1,9 +1,9 @@
-import type { ErrorCode, ErrorInfo } from './schemas.js';
+import type { ErrorCode, ErrorInfo, BackendName } from './schemas.js';
 
 export class CollectorError extends Error {
   constructor(public readonly code: ErrorCode, public readonly stage: string, message: string,
     public readonly retryable = false, public readonly retry_after_ms: number | null = null) { super(message); this.name = 'CollectorError'; }
-  toJSON(attempt_count = 0, backend: 'impit' | null = null): ErrorInfo {
+  toJSON(attempt_count = 0, backend: BackendName | null = null): ErrorInfo {
     return { code: this.code, stage: this.stage, message: this.message, retryable: this.retryable, retry_after_ms: this.retry_after_ms, attempt_count, backend };
   }
 }

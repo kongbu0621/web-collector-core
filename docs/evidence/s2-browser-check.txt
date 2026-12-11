@@ -1,0 +1,30 @@
+✔ doctor actually launches both pinned engines; no browser substitution (3858.09556ms)
+✔ browser: real JavaScript rendering and genuine engine features (1257.87146ms)
+✔ browser: private cookie/localStorage reuse, backend and source isolation (6907.283451ms)
+✔ browser: bounded challenge handling, auth marker and status classification (2249.043562ms)
+✔ stealth: real JavaScript rendering and genuine engine features (4338.708621ms)
+✔ stealth: private cookie/localStorage reuse, backend and source isolation (18346.634382ms)
+✔ stealth: bounded challenge handling, auth marker and status classification (10002.110273ms)
+✔ auto performs HTTP -> Chromium -> real Camoufox with one shared attempt budget (4977.962905ms)
+✔ auto does not escalate 429, 401, permission denial or robots denial (137.470141ms)
+✔ total run attempt budget stops pending work (38.410168ms)
+✔ read-only click and selector wait complete before extraction (975.309428ms)
+✔ POST is blocked and cannot cause a server mutation (863.758975ms)
+✔ browser robots, redirect and credential URL policies hold before outgoing requests (951.107938ms)
+✔ browser transfer and subrequest budgets are enforced (1978.855989ms)
+✔ browser cancellation closes the run and reports no successful record (807.690357ms)
+✔ HTTP session reuse stays separate from browser contexts (950.895822ms)
+✔ incompatible session bindings and concurrent writers are refused (6.467053ms)
+✔ wrong or missing pinned browser files fail without silently switching engines (1.967992ms)
+✔ resource hosts need explicit scope and exact private-address exceptions (7696.373215ms)
+✔ both browsers keep TLS validation enabled (5076.995725ms)
+✔ a page timeout permits later pages to use a fresh browser (2730.588423ms)
+✔ explicit read-only POST endpoints work in both real engines (5210.650379ms)
+ℹ tests 22
+ℹ suites 0
+ℹ pass 22
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 80759.44424

@@ -9,7 +9,7 @@ import { summarySchema, type CollectedRecord, type CollectEvent, type RunSummary
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 function storageError(): CollectorError { return new CollectorError('STORAGE_ERROR', 'storage', 'Local storage operation failed; no successful completion may be assumed.'); }
 function inside(parent: string, child: string): boolean { const path = relative(parent, child); return path === '' || (!path.startsWith('..' + sep) && path !== '..' && !isAbsolute(path)); }
-async function safeDirectory(path: string, create: boolean): Promise<string> {
+export async function safeDirectory(path: string, create: boolean): Promise<string> {
   if (!isAbsolute(path)) throw new CollectorError('CONFIG_INVALID', 'storage', 'data_dir must be an absolute path outside the installed package.');
   if (inside(packageRoot, resolve(path))) throw new CollectorError('CONFIG_INVALID', 'storage', 'Run data must be outside the installed package directory.');
   if (create) await mkdir(path, { recursive: true, mode: 0o700 });
@@ -17,8 +17,8 @@ async function safeDirectory(path: string, create: boolean): Promise<string> {
   if (inside(await realpath(packageRoot), root)) throw new CollectorError('CONFIG_INVALID', 'storage', 'Run data resolves inside the installed package.');
   return root;
 }
-async function noSymlink(path: string): Promise<void> { if ((await lstat(path)).isSymbolicLink()) throw storageError(); }
-async function syncDirectory(path: string): Promise<void> {
+export async function noSymlink(path: string): Promise<void> { if ((await lstat(path)).isSymbolicLink()) throw storageError(); }
+export async function syncDirectory(path: string): Promise<void> {
   if (process.platform === 'win32') return; // Windows directory fsync is not provided by Node.
   const dir = await open(path, 'r'); try { await dir.sync(); } finally { await dir.close(); }
 }
@@ -78,7 +78,7 @@ export async function readRun(run_id: string, options: { data_dir: string }): Pr
     for (const path of [join(root, 'runs'), join(root, 'runs', run_id), join(root, 'runs', run_id, 'state.json')]) await noSymlink(path);
     const state: unknown = JSON.parse(await readFile(join(root, 'runs', run_id, 'state.json'), 'utf8'));
     const parsed = summarySchema.safeParse(state);
-    if (!parsed.success || parsed.data.run_id !== run_id) throw new CollectorError('RESUME_INCOMPATIBLE', 'storage', 'Run is incomplete or its state is invalid. S1 cannot resume it.');
+    if (!parsed.success || parsed.data.run_id !== run_id) throw new CollectorError('RESUME_INCOMPATIBLE', 'storage', 'Run is incomplete or its state is invalid. This milestone cannot resume it; v1 historical summaries require the S1 reader.');
     return parsed.data;
   } catch (error) { if (error instanceof CollectorError) throw error; throw storageError(); }
 }

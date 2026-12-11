@@ -11,10 +11,13 @@ def main():
     parser.add_argument("--source", required=True)
     parser.add_argument("--request", required=True)
     parser.add_argument("--data-dir", required=True)
+    parser.add_argument("--browser-manifest")
     parser.add_argument("--cli", default=str(Path(__file__).resolve().parents[1] / "dist" / "cli" / "index.js"))
     args = parser.parse_args()
     command = ["node", args.cli, "collect", "--source", args.source,
                "--request", args.request, "--data-dir", args.data_dir]
+    if args.browser_manifest:
+        command += ["--browser-manifest", args.browser_manifest]
     terminal = None
     preflight_error = False
     seq = 0
@@ -26,7 +29,7 @@ def main():
                 if event.get("type") == "error":
                     preflight_error = True
                     continue
-                if event.get("schema_version") != "1" or event.get("seq") != seq + 1:
+                if event.get("schema_version") != "2" or event.get("seq") != seq + 1:
                     raise RuntimeError("Invalid event version or sequence")
                 if run_id is None:
                     run_id = event["run_id"]

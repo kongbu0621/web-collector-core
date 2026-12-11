@@ -1,5 +1,7 @@
 # S1 依赖记录
 
+> S1 历史快照（提交 da4d76d）。当前实现、合同版本与命令见 [S2 使用说明](usage-s2.md) 和 [S2 验证报告](validation-s2.md)。
+
 日期：2026-12-11。使用 package-lock.json 与 npm ci --ignore-scripts。下表为直接依赖，不代表完整传递依赖许可审计已结束。
 
 | 依赖 | 固定版本 | 声明许可证 | 作用 |

@@ -4,7 +4,10 @@
   "properties": {
     "schema_version": {
       "type": "string",
-      "const": "1"
+      "enum": [
+        "1",
+        "2"
+      ]
     },
     "source_id": {
       "type": "string",
