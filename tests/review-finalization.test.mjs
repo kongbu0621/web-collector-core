@@ -112,14 +112,14 @@ for(const stage of ['unbind','proxy'])test('browser '+stage+' failure still atte
  const policy=new ImpitBackend(sourceConfig),backend=new BrowserBackend(sourceConfig,{backend:'camoufox',version:'fixture'},policy,root);
  await backend.gate.prepare();const addon=backend.gate.addonDirectory;
  await backend.session.open(root,sourceConfig,'camoufox','fixture');
- let browserClosed=false;backend.browser={close:async()=>{browserClosed=true;}};
+ let browserClosed=false;backend.generation.browser=backend.generation.processes.own('fixture-browser',{close:async()=>{browserClosed=true;}},browser=>browser.close());
  const unbind=backend.gate.unbind.bind(backend.gate),proxyClose=backend.proxy.close.bind(backend.proxy);
  if(stage==='unbind')backend.gate.unbind=async()=>{throw fault();};else backend.proxy.close=async()=>{await proxyClose();throw fault();};
  try{
   await assert.rejects(()=>backend.close());assert.equal(browserClosed,true);
   await assert.rejects(()=>readdir(addon),{code:'ENOENT'});
   const other=new SessionStore();try{await other.open(root,sourceConfig,'camoufox','fixture');}finally{await other.close();}
- }finally{backend.gate.unbind=unbind;backend.proxy.close=proxyClose;await backend.close();await backend.session.close();await policy.close();}
+ }finally{backend.gate.unbind=unbind;backend.proxy.close=proxyClose;await backend.close().catch(()=>{});await backend.session.close();await policy.close();}
 });
 
 test('export cancellation during final file sync stops publication and releases the writer lock',async t=>{

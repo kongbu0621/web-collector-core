@@ -50,14 +50,21 @@ try{
  result={injected,error:!!failure,code:failure?.code,unhandled:unhandled.length,pageClosed:page?.isClosed(),browserConnected:backend.browser?.isConnected()??false,requestSignalCleared:backend.requestSignal===undefined};
 }finally{
  clearTimeout(stopTimer);BrowserRequestGate.prototype.bind=bind;BrowserRequestGate.prototype.unbind=unbind;
- await backend.close();await policy.close();await site.close();
+ const closing=backend.close();result.closePromiseShared=closing===backend.close();
+ try{await closing;}catch(error){result.closeCode=error.code;}
+ await policy.close();await site.close();
  if(downloadServer){downloadServer.closeAllConnections();await new Promise(resolve=>downloadServer.close(resolve));}
+ await delay(0);result.unhandledAfterClose=unhandled.length;result.closedBrowserConnected=backend.browser?.isConnected()??false;
  process.removeListener('unhandledRejection',onUnhandled);
 }
 console.log(JSON.stringify(result));`;
  const child=await promisify(execFile)(process.execPath,['--input-type=module','-e',script,root,manifest,stage,mode],{encoding:'utf8',timeout:45000,killSignal:'SIGKILL'});
  const result=JSON.parse(child.stdout);
  assert.equal(result.injected,true);assert.equal(result.error,true);
+ assert.equal(result.closePromiseShared,true,'Repeated close must share the same cleanup result');
+ assert.equal(result.closeCode,stage==='abort'?'INTERNAL_ERROR':undefined,'An interruption cleanup failure remains observable on backend close');
+ assert.equal(result.unhandledAfterClose,0);assert.equal(result.closedBrowserConnected,false);
+ assert.equal(result.code,stage==='abort'?'CANCELLED':stage==='normal'?'INTERNAL_ERROR':'POLICY_DENIED');
  assert.equal(result.unhandled,0,'Abort cleanup must attach a rejection handler immediately');
  assert.equal(result.pageClosed,true,'Unbind failure must not skip closing the real page');
  assert.equal(result.requestSignalCleared,true,'Fetch cleanup must clear page ownership even after an earlier error');

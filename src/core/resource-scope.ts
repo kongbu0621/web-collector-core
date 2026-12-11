@@ -1,6 +1,6 @@
 export interface CleanupFailure { readonly resource: string; readonly error: unknown }
 export type CleanupReport = readonly CleanupFailure[];
-export interface ResourceHandle { release(): Promise<void> }
+export interface ResourceHandle { release(): Promise<void>; disown(): void }
 interface Entry {
   name: string; phase: number; index: number;
   action: () => void | Promise<void>;
@@ -17,6 +17,7 @@ interface Entry {
  */
 export class ResourceScope {
   private entries: Entry[] = [];
+  private nextIndex = 0;
   private closing?: Promise<CleanupReport>;
   private closed = false;
 
@@ -24,7 +25,7 @@ export class ResourceScope {
     if (this.closed) throw new Error('Resource scope is closed.');
     let complete!: () => void;
     const completed = new Promise<void>(resolve => { complete = resolve; });
-    const entry: Entry = { name, action, phase, index: this.entries.length, started: false, done: false, completed, complete, failures: [] };
+    const entry: Entry = { name, action, phase, index: this.nextIndex++, started: false, done: false, completed, complete, failures: [] };
     this.entries.push(entry); return entry;
   }
   private assertOpen(): void {
@@ -50,7 +51,15 @@ export class ResourceScope {
     this.assertOpen();
     const entry = this.register(name, action, phase);
     let released: Promise<void> | undefined;
-    return { release: () => released ??= Promise.resolve(this.release(entry)) };
+    return {
+      release: () => released ??= Promise.resolve(this.release(entry)),
+      disown: () => {
+        this.assertOpen();
+        if (entry.started) throw new Error('Resource release already started.');
+        // Explicit transfer: the receiving caller now owns the resource.
+        entry.action = () => {}; entry.started = true; entry.done = true; entry.complete();
+      },
+    };
   }
   own<T>(name: string, value: T, release: (value: T) => void | Promise<void>, phase = 0): T {
     this.defer(name, () => release(value), phase); return value;
@@ -98,7 +107,13 @@ export class ResourceScope {
     const entry = this.register(name, () => settled, phase);
     let pending: Promise<void>;
     try { pending = action(); } catch (error) { pending = Promise.reject(error); }
-    void pending.then(complete, error => { entry.failures.push({ resource: name, error }); complete(); });
+    void pending.then(() => {
+      // A long-lived proxy can finish many callbacks before its final close.
+      // Successful settled tasks own nothing; retain only active tasks and
+      // failures, rather than growing a history entry for every request/socket.
+      this.entries = this.entries.filter(candidate => candidate !== entry);
+      complete();
+    }, error => { entry.failures.push({ resource: name, error }); complete(); });
   }
   close(): Promise<CleanupReport> {
     if (this.closing) return this.closing;

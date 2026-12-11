@@ -7,6 +7,9 @@ import type { SourceConfig } from '../contracts/schemas.js';
 import { CollectorError } from '../contracts/errors.js';
 import type { LocalProxyHandler } from './request-gate.js';
 import { checkedUrl, allowedMethod } from '../config/index.js';
+import { ResourceScope } from '../core/resource-scope.js';
+import { decideCleanup } from '../core/cleanup-decision.js';
+import { OperationGroup, onceAsync } from '../core/lifecycle.js';
 
 type Lookup = (host: string) => Promise<Array<{ address: string; family: number }>>;
 export async function resolveTarget(url: URL, source: SourceConfig,
@@ -34,6 +37,16 @@ export class GuardProxy {
   private readonly password = randomBytes(32).toString('hex');
   private readonly authorization = 'Basic ' + Buffer.from('collector:' + this.password).toString('base64');
   private stopped = false;
+  private readonly owner = new ResourceScope();
+  private readonly callbacks = new ResourceScope();
+  private readonly socketWork = new ResourceScope();
+  private readonly initialization = new OperationGroup();
+  private wakeSockets!: () => void;
+  private readonly stopping = new Promise<void>(resolve => { this.wakeSockets = resolve; });
+  private readonly startOnce = onceAsync(() => this.initialization.run(() => this.initialize()));
+  private readonly finish = onceAsync(async () => {
+    const failure = decideCleanup(undefined, await this.owner.close()); if (failure) throw failure;
+  });
   private readonly server = http.createServer();
   last_error: CollectorError | null = null;
   url = '';
@@ -46,11 +59,26 @@ export class GuardProxy {
       for (const active of this.sockets) active.destroy();
     }
   }); }
-  constructor(private readonly source: SourceConfig, private readonly authorize?: (url: URL, headers: http.IncomingHttpHeaders) => Promise<void>, private readonly localHandler?: LocalProxyHandler) {}
-  async start(): Promise<void> {
+  constructor(private readonly source: SourceConfig, private readonly authorize?: (url: URL, headers: http.IncomingHttpHeaders) => Promise<void>, private readonly localHandler?: LocalProxyHandler) {
+    this.owner.defer('stop', () => { this.stopped = true; this.initialization.stop(); this.wakeSockets(); }, 0);
+    this.owner.defer('initialization', () => this.initialization.drain(), 10);
+    this.owner.defer('server', async () => {
+      if (this.server.listening) await new Promise<void>((resolve, reject) => this.server.close(error => error ? reject(error) : resolve()));
+    }, 20);
+    this.owner.child('callbacks', this.callbacks, 30);
+    this.owner.child('sockets', this.socketWork, 40);
+    this.owner.defer('listeners', () => { this.server.removeAllListeners(); }, 50);
+  }
+  start(): Promise<void> {
+    if (this.stopped) return Promise.reject(new CollectorError('CANCELLED', 'transport', 'The transport guard is closing.'));
+    return this.startOnce();
+  }
+  private async initialize(): Promise<void> {
     this.server.on('connection', socket => { this.track(socket); socket.setTimeout(this.source.limits.http_timeout_ms, () => { this.last_error = new CollectorError('TIMEOUT', 'transport', 'Transport deadline reached.', true); socket.destroy(); }); });
     this.server.on('clientError', (_error, socket) => socket.destroy());
-    this.server.on('request', (req, res) => { void (async () => {
+    this.server.on('request', (req, res) => {
+      if (this.stopped) { req.destroy(); res.destroy(); return; }
+      this.callbacks.task('http-request', async () => {
       // The extension cannot inherit browser proxy credentials. Only exact, random
       // capability URLs terminate locally without 407 authentication; never forward them.
       if (this.localHandler?.accepts(req.url ?? '')) {
@@ -58,11 +86,13 @@ export class GuardProxy {
         return;
       }
       if (req.headers['proxy-authorization'] !== this.authorization) { res.writeHead(407, { 'Proxy-Authenticate': 'Basic realm="collector"' }).end(); return; }
+      const requestOwner = new ResourceScope();
       try {
         const url = checkedUrl(req.url ?? '', this.source);
         if (!allowedMethod(req.method ?? '', url, this.source)) throw new CollectorError('POLICY_DENIED', 'scope', 'Request method is outside the configured read-only scope.');
         if (url.protocol !== 'http:') throw new CollectorError('POLICY_DENIED', 'scope', 'HTTPS requires a CONNECT tunnel.');
         await this.authorize?.(url, req.headers);
+        if (this.stopped || req.destroyed) return;
         const address = await resolveTarget(url, this.source);
         if (this.stopped || req.destroyed) return;
         const headers: http.OutgoingHttpHeaders = { ...req.headers, host: url.host };
@@ -72,19 +102,23 @@ export class GuardProxy {
           res.writeHead(response.statusCode ?? 502, response.headers); response.pipe(res);
           response.on('error', () => res.destroy());
         });
+        const closed = new Promise<void>(resolve => upstream.once('close', () => resolve()));
+        requestOwner.defer('upstream', async () => { upstream.destroy(); await closed; });
         upstream.on('socket', socket => { this.track(socket); this.countBytes(socket); });
         upstream.on('error', () => { if (!res.headersSent) res.writeHead(502).end(); else res.destroy(); });
         res.on('close', () => upstream.destroy());
         upstream.setTimeout(this.source.limits.http_timeout_ms, () => { this.last_error = new CollectorError('TIMEOUT', 'transport', 'Transport deadline reached.', true); upstream.destroy(); });
         let sent = 0;
         req.on('data', chunk => { sent += chunk.length; if (sent > 65536) { this.last_error = new CollectorError('BUDGET_EXCEEDED', 'transport', 'Request body exceeds 64 KiB.'); req.destroy(); upstream.destroy(); } });
-        req.pipe(upstream);
+        req.pipe(upstream); await closed;
       } catch (error) {
         this.last_error = error instanceof CollectorError ? error : new CollectorError('NETWORK_ERROR', 'proxy', 'Local transport failed.', true);
-        res.writeHead(502).end();
-      }
-    })(); });
-    this.server.on('connect', (req, client, head) => { void (async () => {
+        if (!res.destroyed) { if (!res.headersSent) res.writeHead(502).end(); else res.destroy(); }
+      } finally { const failure = decideCleanup(undefined, await requestOwner.close()); if (failure) throw failure; }
+    }); });
+    this.server.on('connect', (req, client, head) => {
+      if (this.stopped) { client.destroy(); return; }
+      this.callbacks.task('connect', async () => {
       if (req.headers['proxy-authorization'] !== this.authorization) { client.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="collector"\r\n\r\n'); return; }
       try {
         const url = checkedUrl('https://' + req.url + '/', this.source);
@@ -105,16 +139,23 @@ export class GuardProxy {
         this.last_error = error instanceof CollectorError ? error : new CollectorError('NETWORK_ERROR', 'proxy', 'Local transport failed.', true);
         client.end('HTTP/1.1 502 Bad Gateway\r\n\r\n');
       }
-    })(); });
+    }); });
     await new Promise<void>((resolve, reject) => { this.server.once('error', reject); this.server.listen(0, '127.0.0.1', () => { this.server.off('error', reject); resolve(); }); });
+    if (this.stopped) throw new CollectorError('CANCELLED', 'transport', 'The transport guard closed during startup.');
     const address = this.server.address();
     if (!address || typeof address === 'string') throw new CollectorError('CAPABILITY_UNAVAILABLE', 'transport', 'Cannot start the local transport guard.');
     this.url = `http://collector:${this.password}@127.0.0.1:${address.port}`;
   }
-  private track(socket: Socket): void { this.sockets.add(socket); socket.on('close', () => this.sockets.delete(socket)); }
-  async close(): Promise<void> {
-    this.stopped = true;
-    for (const socket of this.sockets) socket.destroy();
-    if (this.server.listening) await new Promise<void>(resolve => this.server.close(() => resolve()));
+  private track(socket: Socket): void {
+    if (socket.closed || this.sockets.has(socket)) return;
+    this.sockets.add(socket);
+    const closed = socket.closed ? Promise.resolve() : new Promise<void>(resolve => socket.once('close', () => resolve()));
+    socket.once('close', () => this.sockets.delete(socket));
+    this.socketWork.task('socket', async () => {
+      if (!this.stopped) await Promise.race([closed, this.stopping]);
+      if (!socket.closed) socket.destroy();
+      await closed;
+    });
   }
+  close(): Promise<void> { return this.finish(); }
 }
