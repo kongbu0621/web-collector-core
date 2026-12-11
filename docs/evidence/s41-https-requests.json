@@ -1,0 +1,1777 @@
+{
+  "status": "CAPTURED",
+  "fixture": "temporary trusted HTTPS; original browser TLS verification retained",
+  "cases": [
+    {
+      "mode": "browser",
+      "paths": [
+        "/redirect?to=%2Fredirect%3Fto%3D%252Fok%26status%3D307&status=302"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985370094,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fredirect%3Fto%3D%252Fok%26status%3D307&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985370305,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fok&status=307",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985370313,
+          "referer": null
+        },
+        {
+          "url": "/ok",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985370317,
+          "referer": null
+        }
+      ],
+      "pages": [
+        {
+          "status": "success",
+          "error": null
+        }
+      ],
+      "status": "success"
+    },
+    {
+      "mode": "browser",
+      "paths": [
+        "/redirect?to=%2Fdenied&status=301",
+        "/redirect?to=%2Fdenied&status=302",
+        "/redirect?to=%2Fdenied&status=303",
+        "/redirect?to=%2Fdenied&status=307",
+        "/redirect?to=%2Fdenied&status=308"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985371241,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fdenied&status=301",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985371465,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fdenied&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985371824,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fdenied&status=303",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985372130,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fdenied&status=307",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985372430,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fdenied&status=308",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985372689,
+          "referer": null
+        }
+      ],
+      "pages": [
+        {
+          "status": "failed",
+          "error": "POLICY_DENIED"
+        },
+        {
+          "status": "failed",
+          "error": "POLICY_DENIED"
+        },
+        {
+          "status": "failed",
+          "error": "POLICY_DENIED"
+        },
+        {
+          "status": "failed",
+          "error": "POLICY_DENIED"
+        },
+        {
+          "status": "failed",
+          "error": "POLICY_DENIED"
+        }
+      ],
+      "status": "failed"
+    },
+    {
+      "mode": "browser",
+      "paths": [
+        "/redirect?to=https%3A%2F%2F127.0.0.2%3A44821%2Fok&status=302",
+        "/page?to=%2Fredirect%3Fto%3Dhttps%253A%252F%252F127.0.0.2%253A44821%252Fok%26status%3D302&kind=frame&method=GET"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985373759,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=https%3A%2F%2F127.0.0.2%3A44821%2Fok&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985373920,
+          "referer": null
+        },
+        {
+          "url": "/page?to=%2Fredirect%3Fto%3Dhttps%253A%252F%252F127.0.0.2%253A44821%252Fok%26status%3D302&kind=frame&method=GET",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985374177,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=https%3A%2F%2F127.0.0.2%3A44821%2Fok&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985374197,
+          "referer": "https://127.0.0.1:44821/page?to=%2Fredirect%3Fto%3Dhttps%253A%252F%252F127.0.0.2%253A44821%252Fok%26status%3D302&kind=frame&method=GET"
+        }
+      ],
+      "pages": [
+        {
+          "status": "failed",
+          "error": "POLICY_DENIED"
+        },
+        {
+          "status": "failed",
+          "error": "POLICY_DENIED"
+        }
+      ],
+      "status": "failed"
+    },
+    {
+      "mode": "browser",
+      "paths": [
+        "/secret-redirect"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985375104,
+          "referer": null
+        },
+        {
+          "url": "/secret-redirect",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985375335,
+          "referer": null
+        }
+      ],
+      "pages": [
+        {
+          "status": "failed",
+          "error": "POLICY_DENIED"
+        }
+      ],
+      "status": "failed"
+    },
+    {
+      "mode": "browser",
+      "paths": [
+        "/page?to=%2Fredirect%3Fto%3D%252Fdenied%26status%3D302&kind=fetch&method=GET",
+        "/page?to=%2Fredirect%3Fto%3D%252Fdenied%26status%3D302&kind=script&method=GET"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985376295,
+          "referer": null
+        },
+        {
+          "url": "/page?to=%2Fredirect%3Fto%3D%252Fdenied%26status%3D302&kind=fetch&method=GET",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985376460,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fdenied&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985376481,
+          "referer": "https://127.0.0.1:44821/page?to=%2Fredirect%3Fto%3D%252Fdenied%26status%3D302&kind=fetch&method=GET"
+        },
+        {
+          "url": "/page?to=%2Fredirect%3Fto%3D%252Fdenied%26status%3D302&kind=script&method=GET",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985376707,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fdenied&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985376720,
+          "referer": "https://127.0.0.1:44821/page?to=%2Fredirect%3Fto%3D%252Fdenied%26status%3D302&kind=script&method=GET"
+        }
+      ],
+      "pages": [
+        {
+          "status": "failed",
+          "error": "POLICY_DENIED"
+        },
+        {
+          "status": "failed",
+          "error": "POLICY_DENIED"
+        }
+      ],
+      "status": "failed"
+    },
+    {
+      "mode": "browser",
+      "paths": [
+        "/page?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302&kind=worker&method=GET"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985377764,
+          "referer": null
+        },
+        {
+          "url": "/page?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302&kind=worker&method=GET",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985377947,
+          "referer": null
+        },
+        {
+          "url": "/worker.js?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985377964,
+          "referer": "https://127.0.0.1:44821/page?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302&kind=worker&method=GET"
+        },
+        {
+          "url": "/redirect?to=%2Fok&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985377991,
+          "referer": "https://127.0.0.1:44821/worker.js?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302"
+        },
+        {
+          "url": "/ok",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985377997,
+          "referer": "https://127.0.0.1:44821/worker.js?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302"
+        }
+      ],
+      "pages": [
+        {
+          "status": "success",
+          "error": null
+        }
+      ],
+      "status": "success"
+    },
+    {
+      "mode": "browser",
+      "paths": [
+        "/page?to=%2Fredirect%3Fto%3D%252Fdenied%26status%3D302&kind=worker&method=GET"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985378927,
+          "referer": null
+        },
+        {
+          "url": "/page?to=%2Fredirect%3Fto%3D%252Fdenied%26status%3D302&kind=worker&method=GET",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985379198,
+          "referer": null
+        },
+        {
+          "url": "/worker.js?to=%2Fredirect%3Fto%3D%252Fdenied%26status%3D302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985379215,
+          "referer": "https://127.0.0.1:44821/page?to=%2Fredirect%3Fto%3D%252Fdenied%26status%3D302&kind=worker&method=GET"
+        },
+        {
+          "url": "/redirect?to=%2Fdenied&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985379251,
+          "referer": "https://127.0.0.1:44821/worker.js?to=%2Fredirect%3Fto%3D%252Fdenied%26status%3D302"
+        }
+      ],
+      "pages": [
+        {
+          "status": "failed",
+          "error": "POLICY_DENIED"
+        }
+      ],
+      "status": "failed"
+    },
+    {
+      "mode": "browser",
+      "paths": [
+        "/page?to=%2Fpage%3Fto%3D%252Fredirect%253Fto%253D%25252Fok%2526status%253D302%26kind%3Dframe%26method%3DGET&kind=frame&method=GET"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985380326,
+          "referer": null
+        },
+        {
+          "url": "/page?to=%2Fpage%3Fto%3D%252Fredirect%253Fto%253D%25252Fok%2526status%253D302%26kind%3Dframe%26method%3DGET&kind=frame&method=GET",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985380575,
+          "referer": null
+        },
+        {
+          "url": "/page?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302&kind=frame&method=GET",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985380593,
+          "referer": "https://127.0.0.1:44821/page?to=%2Fpage%3Fto%3D%252Fredirect%253Fto%253D%25252Fok%2526status%253D302%26kind%3Dframe%26method%3DGET&kind=frame&method=GET"
+        },
+        {
+          "url": "/redirect?to=%2Fok&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985380617,
+          "referer": "https://127.0.0.1:44821/page?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302&kind=frame&method=GET"
+        },
+        {
+          "url": "/ok",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985380622,
+          "referer": "https://127.0.0.1:44821/page?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302&kind=frame&method=GET"
+        }
+      ],
+      "pages": [
+        {
+          "status": "success",
+          "error": null
+        }
+      ],
+      "status": "success"
+    },
+    {
+      "mode": "browser",
+      "paths": [
+        "/page?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302&kind=frame&method=GET&sandbox=1"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985381731,
+          "referer": null
+        },
+        {
+          "url": "/page?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302&kind=frame&method=GET&sandbox=1",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985381957,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fok&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985381981,
+          "referer": "https://127.0.0.1:44821/page?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302&kind=frame&method=GET&sandbox=1"
+        },
+        {
+          "url": "/ok",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985382002,
+          "referer": "https://127.0.0.1:44821/page?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302&kind=frame&method=GET&sandbox=1"
+        }
+      ],
+      "pages": [
+        {
+          "status": "success",
+          "error": null
+        }
+      ],
+      "status": "success"
+    },
+    {
+      "mode": "browser",
+      "paths": [
+        "/page?to=https%3A%2F%2F127.0.0.2%3A44821%2Fpage%3Fto%3D%252Fredirect%253Fto%253D%25252Fok%2526status%253D302%26kind%3Dframe%26method%3DGET&kind=frame&method=GET"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985382954,
+          "referer": null
+        },
+        {
+          "url": "/page?to=https%3A%2F%2F127.0.0.2%3A44821%2Fpage%3Fto%3D%252Fredirect%253Fto%253D%25252Fok%2526status%253D302%26kind%3Dframe%26method%3DGET&kind=frame&method=GET",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985383127,
+          "referer": null
+        },
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.2:PORT",
+          "time": 1796985383149,
+          "referer": null
+        },
+        {
+          "url": "/page?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302&kind=frame&method=GET",
+          "method": "GET",
+          "host": "127.0.0.2:PORT",
+          "time": 1796985383167,
+          "referer": "https://127.0.0.1:44821/"
+        },
+        {
+          "url": "/redirect?to=%2Fok&status=302",
+          "method": "GET",
+          "host": "127.0.0.2:PORT",
+          "time": 1796985383273,
+          "referer": "https://127.0.0.2:44821/page?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302&kind=frame&method=GET"
+        },
+        {
+          "url": "/ok",
+          "method": "GET",
+          "host": "127.0.0.2:PORT",
+          "time": 1796985383278,
+          "referer": "https://127.0.0.2:44821/page?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302&kind=frame&method=GET"
+        }
+      ],
+      "pages": [
+        {
+          "status": "success",
+          "error": null
+        }
+      ],
+      "status": "success"
+    },
+    {
+      "mode": "browser",
+      "paths": [
+        "/redirect?to=https%3A%2F%2F127.0.0.2%3A44821%2Fread-frame-state&status=302"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985384267,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=https%3A%2F%2F127.0.0.2%3A44821%2Fread-frame-state&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985384563,
+          "referer": null
+        },
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.2:PORT",
+          "time": 1796985384571,
+          "referer": null
+        },
+        {
+          "url": "/read-frame-state",
+          "method": "GET",
+          "host": "127.0.0.2:PORT",
+          "time": 1796985384580,
+          "referer": null
+        }
+      ],
+      "pages": [
+        {
+          "status": "success",
+          "error": null
+        }
+      ],
+      "status": "success"
+    },
+    {
+      "mode": "browser",
+      "paths": [
+        "/ok"
+      ],
+      "hits": [
+        {
+          "url": "/ok",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985385666,
+          "referer": null
+        }
+      ],
+      "pages": [
+        {
+          "status": "success",
+          "error": null
+        }
+      ],
+      "status": "success"
+    },
+    {
+      "mode": "browser",
+      "paths": [
+        "/loop"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985386621,
+          "referer": null
+        },
+        {
+          "url": "/loop",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985386818,
+          "referer": null
+        },
+        {
+          "url": "/loop?n=1",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985386824,
+          "referer": null
+        }
+      ],
+      "pages": [
+        {
+          "status": "failed",
+          "error": "REDIRECT_LIMIT"
+        }
+      ],
+      "status": "failed"
+    },
+    {
+      "mode": "browser",
+      "paths": [
+        "/redirect?to=%2Fok&status=302"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985387901,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fok&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985388050,
+          "referer": null
+        }
+      ],
+      "pages": [
+        {
+          "status": "failed",
+          "error": "BUDGET_EXCEEDED"
+        }
+      ],
+      "status": "failed"
+    },
+    {
+      "mode": "browser",
+      "paths": [
+        "/page?to=%2Floop&kind=fetch&method=GET"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985388972,
+          "referer": null
+        },
+        {
+          "url": "/page?to=%2Floop&kind=fetch&method=GET",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985389120,
+          "referer": null
+        },
+        {
+          "url": "/loop",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985389139,
+          "referer": "https://127.0.0.1:44821/page?to=%2Floop&kind=fetch&method=GET"
+        },
+        {
+          "url": "/loop?n=1",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985389159,
+          "referer": "https://127.0.0.1:44821/page?to=%2Floop&kind=fetch&method=GET"
+        }
+      ],
+      "pages": [
+        {
+          "status": "failed",
+          "error": "REDIRECT_LIMIT"
+        }
+      ],
+      "status": "failed"
+    },
+    {
+      "mode": "browser",
+      "paths": [
+        "/redirect?to=%2Fdenied&status=302"
+      ],
+      "hits": [
+        {
+          "url": "/redirect?to=%2Fdenied&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985390110,
+          "referer": null
+        },
+        {
+          "url": "/denied",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985390123,
+          "referer": null
+        }
+      ],
+      "pages": [
+        {
+          "status": "success",
+          "error": null
+        }
+      ],
+      "status": "success"
+    },
+    {
+      "mode": "browser",
+      "paths": [
+        "/redirect?to=%2Fok&status=302"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985391130,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fok&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985391453,
+          "referer": null
+        },
+        {
+          "url": "/ok",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985391738,
+          "referer": null
+        }
+      ],
+      "pages": [
+        {
+          "status": "success",
+          "error": null
+        }
+      ],
+      "status": "success"
+    },
+    {
+      "mode": "browser",
+      "paths": [
+        "/page?to=%2Fredirect%3Fto%3D%252Fpost-ok%26status%3D307&kind=fetch&method=POST"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985392708,
+          "referer": null
+        },
+        {
+          "url": "/page?to=%2Fredirect%3Fto%3D%252Fpost-ok%26status%3D307&kind=fetch&method=POST",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985392878,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fpost-ok&status=307",
+          "method": "POST",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985392894,
+          "referer": "https://127.0.0.1:44821/page?to=%2Fredirect%3Fto%3D%252Fpost-ok%26status%3D307&kind=fetch&method=POST"
+        },
+        {
+          "url": "/post-ok",
+          "method": "POST",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985392918,
+          "referer": "https://127.0.0.1:44821/page?to=%2Fredirect%3Fto%3D%252Fpost-ok%26status%3D307&kind=fetch&method=POST"
+        }
+      ],
+      "pages": [
+        {
+          "status": "success",
+          "error": null
+        }
+      ],
+      "status": "success"
+    },
+    {
+      "mode": "browser",
+      "paths": [
+        "/page?to=%2Fredirect%3Fto%3D%252Fpost-ok%26status%3D307&kind=fetch&method=POST"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985393963,
+          "referer": null
+        },
+        {
+          "url": "/page?to=%2Fredirect%3Fto%3D%252Fpost-ok%26status%3D307&kind=fetch&method=POST",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985394244,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fpost-ok&status=307",
+          "method": "POST",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985394267,
+          "referer": "https://127.0.0.1:44821/page?to=%2Fredirect%3Fto%3D%252Fpost-ok%26status%3D307&kind=fetch&method=POST"
+        }
+      ],
+      "pages": [
+        {
+          "status": "failed",
+          "error": "POLICY_DENIED"
+        }
+      ],
+      "status": "failed"
+    },
+    {
+      "mode": "browser",
+      "paths": [
+        "/redirect?to=%2Fok&status=302"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985395391,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fok&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985395812,
+          "referer": null
+        }
+      ],
+      "pages": [],
+      "status": null
+    },
+    {
+      "mode": "browser",
+      "paths": [
+        "/redirect?to=%2Fok&status=302"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985399064,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fok&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985399495,
+          "referer": null
+        }
+      ],
+      "pages": [],
+      "status": "cancelled"
+    },
+    {
+      "mode": "stealth",
+      "paths": [
+        "/redirect?to=%2Fredirect%3Fto%3D%252Fok%26status%3D307&status=302"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985400966,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fredirect%3Fto%3D%252Fok%26status%3D307&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985404747,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fok&status=307",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985404854,
+          "referer": null
+        },
+        {
+          "url": "/ok",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985404869,
+          "referer": null
+        }
+      ],
+      "pages": [
+        {
+          "status": "success",
+          "error": null
+        }
+      ],
+      "status": "success"
+    },
+    {
+      "mode": "stealth",
+      "paths": [
+        "/redirect?to=%2Fdenied&status=301",
+        "/redirect?to=%2Fdenied&status=302",
+        "/redirect?to=%2Fdenied&status=303",
+        "/redirect?to=%2Fdenied&status=307",
+        "/redirect?to=%2Fdenied&status=308"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985406600,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fdenied&status=301",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985410166,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fdenied&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985414881,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fdenied&status=303",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985419229,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fdenied&status=307",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985423643,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fdenied&status=308",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985428220,
+          "referer": null
+        }
+      ],
+      "pages": [
+        {
+          "status": "failed",
+          "error": "POLICY_DENIED"
+        },
+        {
+          "status": "failed",
+          "error": "POLICY_DENIED"
+        },
+        {
+          "status": "failed",
+          "error": "POLICY_DENIED"
+        },
+        {
+          "status": "failed",
+          "error": "POLICY_DENIED"
+        },
+        {
+          "status": "failed",
+          "error": "POLICY_DENIED"
+        }
+      ],
+      "status": "failed"
+    },
+    {
+      "mode": "stealth",
+      "paths": [
+        "/redirect?to=https%3A%2F%2F127.0.0.2%3A44821%2Fok&status=302",
+        "/page?to=%2Fredirect%3Fto%3Dhttps%253A%252F%252F127.0.0.2%253A44821%252Fok%26status%3D302&kind=frame&method=GET"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985430269,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=https%3A%2F%2F127.0.0.2%3A44821%2Fok&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985433616,
+          "referer": null
+        },
+        {
+          "url": "/page?to=%2Fredirect%3Fto%3Dhttps%253A%252F%252F127.0.0.2%253A44821%252Fok%26status%3D302&kind=frame&method=GET",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985437794,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=https%3A%2F%2F127.0.0.2%3A44821%2Fok&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985437884,
+          "referer": "https://127.0.0.1:44821/page?to=%2Fredirect%3Fto%3Dhttps%253A%252F%252F127.0.0.2%253A44821%252Fok%26status%3D302&kind=frame&method=GET"
+        }
+      ],
+      "pages": [
+        {
+          "status": "failed",
+          "error": "POLICY_DENIED"
+        },
+        {
+          "status": "failed",
+          "error": "POLICY_DENIED"
+        }
+      ],
+      "status": "failed"
+    },
+    {
+      "mode": "stealth",
+      "paths": [
+        "/secret-redirect"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985439704,
+          "referer": null
+        },
+        {
+          "url": "/secret-redirect",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985444462,
+          "referer": null
+        }
+      ],
+      "pages": [
+        {
+          "status": "failed",
+          "error": "POLICY_DENIED"
+        }
+      ],
+      "status": "failed"
+    },
+    {
+      "mode": "stealth",
+      "paths": [
+        "/page?to=%2Fredirect%3Fto%3D%252Fdenied%26status%3D302&kind=fetch&method=GET",
+        "/page?to=%2Fredirect%3Fto%3D%252Fdenied%26status%3D302&kind=script&method=GET"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985446408,
+          "referer": null
+        },
+        {
+          "url": "/page?to=%2Fredirect%3Fto%3D%252Fdenied%26status%3D302&kind=fetch&method=GET",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985449695,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fdenied&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985449778,
+          "referer": "https://127.0.0.1:44821/page?to=%2Fredirect%3Fto%3D%252Fdenied%26status%3D302&kind=fetch&method=GET"
+        },
+        {
+          "url": "/page?to=%2Fredirect%3Fto%3D%252Fdenied%26status%3D302&kind=script&method=GET",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985453656,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fdenied&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985453733,
+          "referer": "https://127.0.0.1:44821/page?to=%2Fredirect%3Fto%3D%252Fdenied%26status%3D302&kind=script&method=GET"
+        }
+      ],
+      "pages": [
+        {
+          "status": "failed",
+          "error": "POLICY_DENIED"
+        },
+        {
+          "status": "failed",
+          "error": "POLICY_DENIED"
+        }
+      ],
+      "status": "failed"
+    },
+    {
+      "mode": "stealth",
+      "paths": [
+        "/page?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302&kind=worker&method=GET"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985455344,
+          "referer": null
+        },
+        {
+          "url": "/page?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302&kind=worker&method=GET",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985458621,
+          "referer": null
+        },
+        {
+          "url": "/worker.js?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985458803,
+          "referer": "https://127.0.0.1:44821/page?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302&kind=worker&method=GET"
+        },
+        {
+          "url": "/redirect?to=%2Fok&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985458844,
+          "referer": "https://127.0.0.1:44821/worker.js?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302"
+        },
+        {
+          "url": "/ok",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985458861,
+          "referer": "https://127.0.0.1:44821/worker.js?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302"
+        }
+      ],
+      "pages": [
+        {
+          "status": "success",
+          "error": null
+        }
+      ],
+      "status": "success"
+    },
+    {
+      "mode": "stealth",
+      "paths": [
+        "/page?to=%2Fredirect%3Fto%3D%252Fdenied%26status%3D302&kind=worker&method=GET"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985460215,
+          "referer": null
+        },
+        {
+          "url": "/page?to=%2Fredirect%3Fto%3D%252Fdenied%26status%3D302&kind=worker&method=GET",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985463985,
+          "referer": null
+        },
+        {
+          "url": "/worker.js?to=%2Fredirect%3Fto%3D%252Fdenied%26status%3D302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985464052,
+          "referer": "https://127.0.0.1:44821/page?to=%2Fredirect%3Fto%3D%252Fdenied%26status%3D302&kind=worker&method=GET"
+        },
+        {
+          "url": "/redirect?to=%2Fdenied&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985464084,
+          "referer": "https://127.0.0.1:44821/worker.js?to=%2Fredirect%3Fto%3D%252Fdenied%26status%3D302"
+        }
+      ],
+      "pages": [
+        {
+          "status": "failed",
+          "error": "POLICY_DENIED"
+        }
+      ],
+      "status": "failed"
+    },
+    {
+      "mode": "stealth",
+      "paths": [
+        "/page?to=%2Fpage%3Fto%3D%252Fredirect%253Fto%253D%25252Fok%2526status%253D302%26kind%3Dframe%26method%3DGET&kind=frame&method=GET"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985465890,
+          "referer": null
+        },
+        {
+          "url": "/page?to=%2Fpage%3Fto%3D%252Fredirect%253Fto%253D%25252Fok%2526status%253D302%26kind%3Dframe%26method%3DGET&kind=frame&method=GET",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985469873,
+          "referer": null
+        },
+        {
+          "url": "/page?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302&kind=frame&method=GET",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985469928,
+          "referer": "https://127.0.0.1:44821/page?to=%2Fpage%3Fto%3D%252Fredirect%253Fto%253D%25252Fok%2526status%253D302%26kind%3Dframe%26method%3DGET&kind=frame&method=GET"
+        },
+        {
+          "url": "/redirect?to=%2Fok&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985469974,
+          "referer": "https://127.0.0.1:44821/page?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302&kind=frame&method=GET"
+        },
+        {
+          "url": "/ok",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985469988,
+          "referer": "https://127.0.0.1:44821/page?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302&kind=frame&method=GET"
+        }
+      ],
+      "pages": [
+        {
+          "status": "success",
+          "error": null
+        }
+      ],
+      "status": "success"
+    },
+    {
+      "mode": "stealth",
+      "paths": [
+        "/page?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302&kind=frame&method=GET&sandbox=1"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985471536,
+          "referer": null
+        },
+        {
+          "url": "/page?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302&kind=frame&method=GET&sandbox=1",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985474972,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fok&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985475020,
+          "referer": "https://127.0.0.1:44821/page?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302&kind=frame&method=GET&sandbox=1"
+        },
+        {
+          "url": "/ok",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985475033,
+          "referer": "https://127.0.0.1:44821/page?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302&kind=frame&method=GET&sandbox=1"
+        }
+      ],
+      "pages": [
+        {
+          "status": "success",
+          "error": null
+        }
+      ],
+      "status": "success"
+    },
+    {
+      "mode": "stealth",
+      "paths": [
+        "/page?to=https%3A%2F%2F127.0.0.2%3A44821%2Fpage%3Fto%3D%252Fredirect%253Fto%253D%25252Fok%2526status%253D302%26kind%3Dframe%26method%3DGET&kind=frame&method=GET"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985476596,
+          "referer": null
+        },
+        {
+          "url": "/page?to=https%3A%2F%2F127.0.0.2%3A44821%2Fpage%3Fto%3D%252Fredirect%253Fto%253D%25252Fok%2526status%253D302%26kind%3Dframe%26method%3DGET&kind=frame&method=GET",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985480017,
+          "referer": null
+        },
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.2:PORT",
+          "time": 1796985480097,
+          "referer": null
+        },
+        {
+          "url": "/page?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302&kind=frame&method=GET",
+          "method": "GET",
+          "host": "127.0.0.2:PORT",
+          "time": 1796985480127,
+          "referer": "https://127.0.0.1:44821/"
+        },
+        {
+          "url": "/redirect?to=%2Fok&status=302",
+          "method": "GET",
+          "host": "127.0.0.2:PORT",
+          "time": 1796985480198,
+          "referer": "https://127.0.0.2:44821/page?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302&kind=frame&method=GET"
+        },
+        {
+          "url": "/ok",
+          "method": "GET",
+          "host": "127.0.0.2:PORT",
+          "time": 1796985480211,
+          "referer": "https://127.0.0.2:44821/page?to=%2Fredirect%3Fto%3D%252Fok%26status%3D302&kind=frame&method=GET"
+        }
+      ],
+      "pages": [
+        {
+          "status": "success",
+          "error": null
+        }
+      ],
+      "status": "success"
+    },
+    {
+      "mode": "stealth",
+      "paths": [
+        "/redirect?to=https%3A%2F%2F127.0.0.2%3A44821%2Fread-frame-state&status=302"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985481734,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=https%3A%2F%2F127.0.0.2%3A44821%2Fread-frame-state&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985485264,
+          "referer": null
+        },
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.2:PORT",
+          "time": 1796985485278,
+          "referer": null
+        },
+        {
+          "url": "/read-frame-state",
+          "method": "GET",
+          "host": "127.0.0.2:PORT",
+          "time": 1796985485290,
+          "referer": null
+        }
+      ],
+      "pages": [
+        {
+          "status": "success",
+          "error": null
+        }
+      ],
+      "status": "success"
+    },
+    {
+      "mode": "stealth",
+      "paths": [
+        "/ok"
+      ],
+      "hits": [
+        {
+          "url": "/ok",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985489896,
+          "referer": null
+        }
+      ],
+      "pages": [
+        {
+          "status": "success",
+          "error": null
+        }
+      ],
+      "status": "success"
+    },
+    {
+      "mode": "stealth",
+      "paths": [
+        "/loop"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985491345,
+          "referer": null
+        },
+        {
+          "url": "/loop",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985494299,
+          "referer": null
+        },
+        {
+          "url": "/loop?n=1",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985494358,
+          "referer": null
+        }
+      ],
+      "pages": [
+        {
+          "status": "failed",
+          "error": "REDIRECT_LIMIT"
+        }
+      ],
+      "status": "failed"
+    },
+    {
+      "mode": "stealth",
+      "paths": [
+        "/redirect?to=%2Fok&status=302"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985495829,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fok&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985498865,
+          "referer": null
+        }
+      ],
+      "pages": [
+        {
+          "status": "failed",
+          "error": "BUDGET_EXCEEDED"
+        }
+      ],
+      "status": "failed"
+    },
+    {
+      "mode": "stealth",
+      "paths": [
+        "/page?to=%2Floop&kind=fetch&method=GET"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985500174,
+          "referer": null
+        },
+        {
+          "url": "/page?to=%2Floop&kind=fetch&method=GET",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985503176,
+          "referer": null
+        },
+        {
+          "url": "/loop",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985503271,
+          "referer": "https://127.0.0.1:44821/page?to=%2Floop&kind=fetch&method=GET"
+        },
+        {
+          "url": "/loop?n=1",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985503314,
+          "referer": "https://127.0.0.1:44821/page?to=%2Floop&kind=fetch&method=GET"
+        }
+      ],
+      "pages": [
+        {
+          "status": "failed",
+          "error": "REDIRECT_LIMIT"
+        }
+      ],
+      "status": "failed"
+    },
+    {
+      "mode": "stealth",
+      "paths": [
+        "/redirect?to=%2Fdenied&status=302"
+      ],
+      "hits": [
+        {
+          "url": "/redirect?to=%2Fdenied&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985507768,
+          "referer": null
+        },
+        {
+          "url": "/denied",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985507834,
+          "referer": null
+        }
+      ],
+      "pages": [
+        {
+          "status": "success",
+          "error": null
+        }
+      ],
+      "status": "success"
+    },
+    {
+      "mode": "stealth",
+      "paths": [
+        "/redirect?to=%2Fok&status=302"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985509565,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fok&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985512763,
+          "referer": null
+        },
+        {
+          "url": "/ok",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985513109,
+          "referer": null
+        }
+      ],
+      "pages": [
+        {
+          "status": "success",
+          "error": null
+        }
+      ],
+      "status": "success"
+    },
+    {
+      "mode": "stealth",
+      "paths": [
+        "/page?to=%2Fredirect%3Fto%3D%252Fpost-ok%26status%3D307&kind=fetch&method=POST"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985514800,
+          "referer": null
+        },
+        {
+          "url": "/page?to=%2Fredirect%3Fto%3D%252Fpost-ok%26status%3D307&kind=fetch&method=POST",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985517837,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fpost-ok&status=307",
+          "method": "POST",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985517911,
+          "referer": "https://127.0.0.1:44821/page?to=%2Fredirect%3Fto%3D%252Fpost-ok%26status%3D307&kind=fetch&method=POST"
+        },
+        {
+          "url": "/post-ok",
+          "method": "POST",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985517951,
+          "referer": "https://127.0.0.1:44821/page?to=%2Fredirect%3Fto%3D%252Fpost-ok%26status%3D307&kind=fetch&method=POST"
+        }
+      ],
+      "pages": [
+        {
+          "status": "success",
+          "error": null
+        }
+      ],
+      "status": "success"
+    },
+    {
+      "mode": "stealth",
+      "paths": [
+        "/page?to=%2Fredirect%3Fto%3D%252Fpost-ok%26status%3D307&kind=fetch&method=POST"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985519952,
+          "referer": null
+        },
+        {
+          "url": "/page?to=%2Fredirect%3Fto%3D%252Fpost-ok%26status%3D307&kind=fetch&method=POST",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985524816,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fpost-ok&status=307",
+          "method": "POST",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985524912,
+          "referer": "https://127.0.0.1:44821/page?to=%2Fredirect%3Fto%3D%252Fpost-ok%26status%3D307&kind=fetch&method=POST"
+        }
+      ],
+      "pages": [
+        {
+          "status": "failed",
+          "error": "POLICY_DENIED"
+        }
+      ],
+      "status": "failed"
+    },
+    {
+      "mode": "stealth",
+      "paths": [
+        "/redirect?to=%2Fok&status=302"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985526779,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fok&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985530235,
+          "referer": null
+        }
+      ],
+      "pages": [],
+      "status": null
+    },
+    {
+      "mode": "stealth",
+      "paths": [
+        "/redirect?to=%2Fok&status=302"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985537166,
+          "referer": null
+        },
+        {
+          "url": "/redirect?to=%2Fok&status=302",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985540993,
+          "referer": null
+        }
+      ],
+      "pages": [],
+      "status": "cancelled"
+    },
+    {
+      "mode": "stealth",
+      "paths": [
+        "/ok"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985542390,
+          "referer": null
+        },
+        {
+          "url": "/ok",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985545602,
+          "referer": null
+        }
+      ],
+      "pages": [
+        {
+          "status": "success",
+          "error": null
+        }
+      ],
+      "status": "success"
+    },
+    {
+      "mode": "stealth",
+      "paths": [
+        "/ok"
+      ],
+      "hits": [
+        {
+          "url": "/robots.txt",
+          "method": "GET",
+          "host": "127.0.0.1:PORT",
+          "time": 1796985547139,
+          "referer": null
+        }
+      ],
+      "pages": [
+        {
+          "status": "failed",
+          "error": "NETWORK_ERROR"
+        }
+      ],
+      "status": "failed"
+    }
+  ]
+}

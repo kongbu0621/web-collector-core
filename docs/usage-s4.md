@@ -129,4 +129,4 @@ Worker 不继承环境变量或主进程 execArgv；stdout/stderr 丢弃，累�
 
 保留记录/日志 v4，新增 adapter-manifest、adapter-result 两类 Schema，run_started 新增可选 source_adapter（内置适配器为 null）；旧 s3.1/s3.2 元数据仍可读取。运行绑定升级 s4.0；旧版未完成任务须使用对应旧版续跑，不自动迁移。已有采集配置仍接受版本 1–4。
 
-HTML/JSON 分页和导出见 [S3.1](usage-s3.1.md)，RSS/Atom 与只读清理预览见 [S3.2](usage-s3.2.md)。实际清理、来源级留存、严格 HTTPS 浏览器逐跳检查、真实来源反反爬、Windows/ARM/macOS 和两小时/200 页稳定性验收仍未完成。独立的后端扩展接口与按页面动态动作合同也未新增；本轮完成的是来源解析/发现插件。
+HTML/JSON 分页和导出见 [S3.1](usage-s3.1.md)，RSS/Atom 与只读清理预览见 [S3.2](usage-s3.2.md)。本页为 S4.0 阶段记录；后续 [S4.1](usage-s4.1.md) 已补齐本地 HTTPS 浏览器逐跳检查。实际清理、来源级留存、真实来源反反爬、Windows/ARM/macOS 和两小时/200 页稳定性验收仍未完成。独立的后端扩展接口与按页面动态动作合同也未新增；本轮完成的是来源解析/发现插件。

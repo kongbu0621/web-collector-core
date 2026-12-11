@@ -1,7 +1,7 @@
 # web-collector-core v0.1 开发计划
 
 日期：2026-12-11（Asia/Shanghai）  
-当前阶段：S4.0 已加入受信任本地来源适配插件；S3.2 已加入 RSS/Atom 和只读清理预览；S3.1 已加入 HTML/JSON 分页和三格式导出；S2 的三后端本地验证通过，真实来源验收仍阻塞。见 [S4.0 报告](validation-s4.md)、[S3.2 报告](validation-s3.2.md)、[S3.1 报告](validation-s3.1.md) 和 [S3 报告](validation-s3.md) 和 [S2 报告](validation-s2.md)。
+当前阶段：S4.1 已补齐本地 HTTPS 浏览器逐跳策略检查；S4.0 已加入受信任本地来源适配插件；S3.2 已加入 RSS/Atom 和只读清理预览；S3.1 已加入 HTML/JSON 分页和三格式导出；S2 的三后端本地验证通过，真实来源验收仍阻塞。见 [S4.1 报告](validation-s4.1.md)、[S4.0 报告](validation-s4.md)、[S3.2 报告](validation-s3.2.md)、[S3.1 报告](validation-s3.1.md) 和 [S3 报告](validation-s3.md) 和 [S2 报告](validation-s2.md)。
 需求权威：[requirements-v0.1.md](requirements-v0.1.md)。功能 F01–F20、验收 A01–A30 的完整定义以该文件为准。
 
 ## 实施顺序
@@ -28,7 +28,7 @@
 
 S1 当时提供 Node 24、Crawlee 4、Impit 锁文件、6 类 Schema、包接口、4 个 CLI 命令和本地 HTML/JSON fixture。S3 已增加暂停恢复、持久预算及本地 SQLite 日志。认证输入暂不开放，不以明文凭据代替引用机制。
 
-三后端版本/构建已锁定并在 Linux x64 实际启动，详见 [S2 依赖](dependencies-s2.md) 和 [S2 验证](validation-s2.md)。下一步解决真实来源网络与浏览器逐跳策略验证，取得外网对照样本后再关闭 S2。S1 不代表 F01–F20 或 A01–A30 全部通过。
+三后端版本/构建已锁定并在 Linux x64 实际启动，详见 [S2 依赖](dependencies-s2.md) 和 [S2 验证](validation-s2.md)。HTTPS 浏览器逐跳策略已由 S4.1 本地测试验证；下一步解决真实来源网络，取得外网对照样本后再关闭 S2。S1 不代表 F01–F20 或 A01–A30 全部通过。
 
 ## S2 的反反爬完成定义
 

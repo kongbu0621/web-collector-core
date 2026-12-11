@@ -1,0 +1,37 @@
+{
+  "included_in_final_counts": false,
+  "first_full_browser_round": {
+    "tests": 59,
+    "pass": 57,
+    "fail": 2,
+    "skipped": 0,
+    "cancelled": 0
+  },
+  "development_rounds": [
+    {
+      "finding": "The first full browser round reported two Camoufox failures: a cross-origin frame completion/session case and a single-request positive control.",
+      "correction": "Read session state directly from owned frames and cookies without hidden helper pages. Add cross-origin storage recovery coverage and handle inaccessible sandbox-frame storage. The one-request fixture now embeds its icon as data, removing Firefox favicon traffic rather than excluding it from production budgets; prevent the fixture parent from posting messages to itself.",
+      "validation": "Full suite rerun after the changes; original failures are retained here and are not counted as passes."
+    },
+    {
+      "finding": "Competing ordinary Playwright routing and native interception could stall browser redirects.",
+      "correction": "Use only native pre-dispatch gates; release paused CDP requests before closing the browser; make unbind idempotent.",
+      "validation": "Full browser suite, timeout, pause, cancellation and recovery tests passed."
+    },
+    {
+      "finding": "Camoufox extension background requests do not inherit browser proxy credentials; readiness originally failed.",
+      "correction": "Only exact per-instance random capability endpoints terminate locally before proxy authentication. All ordinary forwarding still requires credentials.",
+      "validation": "Wrong endpoint/nonce remains 407, invalid/oversized/unowned control messages denied; both native guards actively probed by doctor."
+    },
+    {
+      "finding": "First HTTPS matrix reused the same private session reference across differing browser/scope configurations.",
+      "correction": "Use an explicit configuration-specific fixture session reference, preserving production session binding checks.",
+      "validation": "Full final HTTPS matrix passed; no production session validation relaxed."
+    },
+    {
+      "finding": "Camoufox repeats onBeforeRequest during proxy authentication for the same logical hop. Counting every callback overcounted both redirect and request budgets.",
+      "correction": "Track redirects through onBeforeRedirect and share decisions for the same request ID/hop/URL/method/body size.",
+      "validation": "With max_redirects=1 exactly two loop URLs are reached; with max_browser_requests=1 a single HTTPS document succeeds and counts once. Both real engines pass."
+    }
+  ]
+}

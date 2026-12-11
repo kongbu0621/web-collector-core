@@ -28,7 +28,8 @@ async function run(paths, extra = {}, options = {}) {
 }
 test('doctor actually launches both pinned engines; no browser substitution', async () => {
   const report = await capabilities({ browser_manifest: manifest, data_dir: root });
-  for (const name of ['chromium', 'camoufox']) { assert.equal(report.backends[name].available, true, JSON.stringify(report)); assert.equal(report.backends[name].launch_verified, true); }
+  for (const name of ['chromium', 'camoufox']) { assert.equal(report.backends[name].available, true, JSON.stringify(report)); assert.equal(report.backends[name].launch_verified, true); assert.equal(report.backends[name].request_guard_verified,true); }
+  assert.equal(report.features.https_redirect_policy_before_send,true);
   assert.equal(report.backends.camoufox.version, '152.0.4-beta.30');
 });
 for (const mode of ['browser', 'stealth']) {

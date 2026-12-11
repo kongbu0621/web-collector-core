@@ -5,7 +5,7 @@ import { CollectorError, abortError, checkAbort } from '../contracts/errors.js';
 import type { BrowserFiles } from './browser-files.js';
 
 export async function launchBrowser(files: BrowserFiles, headless: boolean, signal: AbortSignal,
-  proxy?: LaunchOptions['proxy'], saved?: { config?: unknown; prefs?: unknown }): Promise<{ browser: Browser; config?: unknown; prefs?: unknown }> {
+  proxy?: LaunchOptions['proxy'], saved?: { config?: unknown; prefs?: unknown }, guardAddon?: string): Promise<{ browser: Browser; config?: unknown; prefs?: unknown }> {
   checkAbort(signal);
   if (!headless && files.build === 'chromium-headless') throw new CollectorError('CAPABILITY_UNAVAILABLE', 'browser_launch', 'Headed diagnosis requires the full Chromium build.');
   let config: unknown, prefs: unknown;
@@ -32,12 +32,18 @@ export async function launchBrowser(files: BrowserFiles, headless: boolean, sign
       if (signal.aborted) stop();
     });
     const generated = JSON.parse(output); config = generated.config;
+    if (guardAddon) {
+      const runtimeConfig = {...generated.config, addons:[guardAddon]};
+      for (const key of Object.keys(generated.options.env ?? {})) if (/^CAMOU_CONFIG_\d+$/.test(key)) delete generated.options.env[key];
+      const text=JSON.stringify(runtimeConfig);
+      for(let offset=0;offset<text.length;offset+=2047)generated.options.env[`CAMOU_CONFIG_${Math.floor(offset/2047)+1}`]=text.slice(offset,offset+2047);
+    }
     options = generated.options;
     const inherited = { ...process.env };
     for (const key of Object.keys(inherited)) if (/^CAMOU_CONFIG_/.test(key)) delete inherited[key];
     options.env = { ...inherited, ...options.env } as Record<string, string>;
     options.firefoxUserPrefs = { ...options.firefoxUserPrefs,
-      'network.proxy.no_proxies_on': '', 'network.proxy.allow_hijacking_localhost': true,
+      'extensions.allowPrivateBrowsingByDefault': true, 'browser.cache.disk.enable': false, 'browser.cache.memory.enable': false, 'network.proxy.no_proxies_on': '', 'network.proxy.allow_hijacking_localhost': true,
       'network.dns.disablePrefetch': true, 'network.prefetch-next': false,
       'network.http.speculative-parallel-limit': 0, 'network.trr.mode': 5,
       'media.peerconnection.enabled': false, 'app.update.auto': false, 'app.update.enabled': false,

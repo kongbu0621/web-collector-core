@@ -9,13 +9,14 @@ import {adapterManifest,pluginSource} from '../tests/plugin-fixture.mjs';
 import { feedFixture, feedSource } from '../tests/feed-fixture.mjs';
 import { discoveryFixture, discoverySource } from '../tests/discovery-fixture.mjs';
 import { fixture, source } from '../tests/fixture.mjs';
+import { trustedFixture } from '../tests/tls/trusted-fixture.mjs';
 
 const exec = promisify(execFile);
 const temporary = await mkdtemp(join(tmpdir(), 'collector-package-'));
 const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'npm',
   process.env.npm_execpath ? [process.env.npm_execpath, ...args] : args,
   { maxBuffer: 4 * 1024 * 1024, timeout: 120000, encoding: 'utf8' });
-let site, paginationSite, feedSite;
+let site, paginationSite, feedSite, tlsSite;
 try {
   const { stdout } = await npm(['pack', '--json', '--pack-destination', temporary]);
   const [pack] = JSON.parse(stdout);
@@ -113,6 +114,8 @@ try {
     const doctor = await exec(process.execPath, [cli, 'doctor', '--browser-manifest', process.env.COLLECTOR_TEST_BROWSER_MANIFEST], { cwd: consumer, encoding: 'utf8', timeout: 45000 });
     const report = JSON.parse(doctor.stdout);
     assert.equal(report.backends.chromium.launch_verified, true); assert.equal(report.backends.camoufox.launch_verified, true);
+    assert.equal(report.backends.chromium.request_guard_verified,true);assert.equal(report.backends.camoufox.request_guard_verified,true);
+    browserChecks.push('relocated-native-request-guards');
     for (const mode of ['browser', 'stealth']) {
       await writeFile(config, JSON.stringify(source({ mode, browser: { wait_selector: 'h1' }, limits: { min_interval_ms: 0, browser_timeout_ms: 20000, run_timeout_ms: 45000 } })));
       await writeFile(request, JSON.stringify({ schema_version: '2', source_id: 'fixture', seed_urls: [site.base + '/dynamic'] }));
@@ -122,8 +125,25 @@ try {
       assert.equal(events.find(e => e.type === 'record_committed').data.payload.title, 'Rendered by JavaScript');
       browserChecks.push('relocated-' + mode + '-dynamic-page');
     }
+    tlsSite=await trustedFixture();
+    const seed=join(consumer,'test-only-trust.mjs');
+    await writeFile(seed,`import {readFile} from 'node:fs/promises';import {validateConfig} from 'web-collector-core';
+      import {SessionStore} from './node_modules/web-collector-core/dist/storage/session-store.js';
+      const source=validateConfig(JSON.parse(await readFile(process.argv[2],'utf8'))),s=new SessionStore();
+      await s.open(process.argv[3],source,'camoufox','152.0.4-beta.30');s.state.config={certificates:[await readFile(process.argv[4],'utf8')]};await s.save();await s.close();`);
+    for(const mode of ['browser','stealth']){
+      await writeFile(config,JSON.stringify(source({mode,session_ref:'package-tls-test',limits:{min_interval_ms:0,http_timeout_ms:5000,browser_timeout_ms:20000,run_timeout_ms:60000}})));
+      await writeFile(request,JSON.stringify({schema_version:'4',source_id:'fixture',seed_urls:[tlsSite.base+'/ok',tlsSite.base+'/redirect?to=/denied']}));
+      if(mode==='stealth')await exec(process.execPath,[seed,config,data_dir,join(tlsSite.root,'ca.pem')],{cwd:consumer,encoding:'utf8',timeout:15000});
+      let result;try{result=await exec(process.execPath,[cli,'collect','--source',config,'--request',request,'--data-dir',data_dir,'--browser-manifest',process.env.COLLECTOR_TEST_BROWSER_MANIFEST],{cwd:consumer,encoding:'utf8',timeout:60000})}
+      catch(error){assert.equal(error.code,3,error.stderr);result=error;}
+      const events=result.stdout.trim().split('\n').map(JSON.parse);assert.equal(events.at(-1).data.status,'partial');
+      assert.equal(events.find(e=>e.type==='record_committed').data.payload.title,'OK');
+      assert.equal(events.filter(e=>e.type==='page_result').at(-1).data.error.code,'POLICY_DENIED');
+      assert.ok(!tlsSite.hits.some(h=>h.url==='/denied'));browserChecks.push('relocated-'+mode+'-https-policy');
+    }
   }
   const tarball = await readFile(join(temporary, pack.filename));
   console.log(JSON.stringify({ status: 'PASS', package: pack.filename, sha256: createHash('sha256').update(tarball).digest('hex'),
     files: pack.files.length, checks: ['package-allowlist', 'fresh-consumer-install', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-rss-atom', 'relocated-cleanup-preview', 'relocated-plugin-cli', 'relocated-plugin-sdk-equivalence', 'relocated-plugin-python-equivalence', 'relocated-plugin-python-error', 'relocated-plugin-types', ...browserChecks] }));
-} finally { await feedSite?.close(); await paginationSite?.close(); await site?.close(); await rm(temporary, { recursive: true, force: true }); }
+} finally { await tlsSite?.close();await feedSite?.close(); await paginationSite?.close(); await site?.close(); await rm(temporary, { recursive: true, force: true }); }

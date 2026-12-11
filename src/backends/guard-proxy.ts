@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import ipaddr from 'ipaddr.js';
 import type { SourceConfig } from '../contracts/schemas.js';
 import { CollectorError } from '../contracts/errors.js';
+import type { LocalProxyHandler } from './request-gate.js';
 import { checkedUrl, allowedMethod } from '../config/index.js';
 
 type Lookup = (host: string) => Promise<Array<{ address: string; family: number }>>;
@@ -45,11 +46,17 @@ export class GuardProxy {
       for (const active of this.sockets) active.destroy();
     }
   }); }
-  constructor(private readonly source: SourceConfig, private readonly authorize?: (url: URL, headers: http.IncomingHttpHeaders) => Promise<void>) {}
+  constructor(private readonly source: SourceConfig, private readonly authorize?: (url: URL, headers: http.IncomingHttpHeaders) => Promise<void>, private readonly localHandler?: LocalProxyHandler) {}
   async start(): Promise<void> {
     this.server.on('connection', socket => { this.track(socket); socket.setTimeout(this.source.limits.http_timeout_ms, () => { this.last_error = new CollectorError('TIMEOUT', 'transport', 'Transport deadline reached.', true); socket.destroy(); }); });
     this.server.on('clientError', (_error, socket) => socket.destroy());
     this.server.on('request', (req, res) => { void (async () => {
+      // The extension cannot inherit browser proxy credentials. Only exact, random
+      // capability URLs terminate locally without 407 authentication; never forward them.
+      if (this.localHandler?.accepts(req.url ?? '')) {
+        try { await this.localHandler.handle(req,res); } catch { res.destroy(); }
+        return;
+      }
       if (req.headers['proxy-authorization'] !== this.authorization) { res.writeHead(407, { 'Proxy-Authenticate': 'Basic realm="collector"' }).end(); return; }
       try {
         const url = checkedUrl(req.url ?? '', this.source);
