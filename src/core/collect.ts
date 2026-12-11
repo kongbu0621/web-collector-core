@@ -32,7 +32,7 @@ async function binding(): Promise<string> {
   let browser_lock: string;
   try { browser_lock = await readBoundedUtf8(new URL('../../browsers.lock.json', import.meta.url), 1048576); }
   catch { throw new CollectorError('CAPABILITY_UNAVAILABLE', 'preflight', 'Browser build lock must be a regular UTF-8 file no larger than 1 MiB.'); }
-  return hash({ adapter: 'rf2c', versions: versions(), browser_lock });
+  return hash({ adapter: 'rf2d', versions: versions(), browser_lock });
 }
 async function preflight(source: SourceConfig, manifest?: string): Promise<void> {
   if (source.mode === 'browser' || source.mode === 'stealth') await browserFiles(manifest, source.mode === 'browser' ? 'chromium' : 'camoufox');
@@ -143,7 +143,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
     if (!resumed) {
       await store.initialize(options.data_dir, config);
       await emit('run_started', { config_hash, source_id: source.source_id, source_version: source.source_version,
-        adapter_version: 'rf2c', source_adapter: config.source_adapter, hash_algorithm: 'sha256', normalization_version: 'sorted-json-v1', versions: versions(), lifecycle_state: 'running', status: null });
+        adapter_version: 'rf2d', source_adapter: config.source_adapter, hash_algorithm: 'sha256', normalization_version: 'sorted-json-v1', versions: versions(), lifecycle_state: 'running', status: null });
     } else if (Date.now() < store.notBefore) pausedReason = 'rate_limited';
     else {
       await emit('run_resumed', { config_hash, epoch: store.epoch, previous_state: store.inspect().lifecycle_state, elapsed_ms: store.elapsed });

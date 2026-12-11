@@ -1,4 +1,4 @@
-import { mkdir, open, realpath, lstat, rename } from 'node:fs/promises';
+import { mkdir, open, realpath, lstat } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +10,8 @@ import { hash } from '../contracts/hash.js';
 import { randomUUID } from 'node:crypto';
 import { CollectorError } from '../contracts/errors.js';
 import { summarySchema, recordSchema, eventSchema, sourceSchema, type BackendName, type CollectedRecord, type CollectEvent, type RunSummary } from '../contracts/schemas.js';
-import { discardTemporaryFile } from './temporary-file.js';
+import { probeWritableFile, writeAtomicFile, syncDirectory } from './file-resources.js';
+export { syncDirectory } from './file-resources.js';
 import { finalize } from '../core/finalize.js';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -25,20 +26,11 @@ export async function safeDirectory(path: string, create: boolean): Promise<stri
   return root;
 }
 export async function noSymlink(path: string): Promise<void> { if ((await lstat(path)).isSymbolicLink()) throw storageError(); }
-export async function syncDirectory(path: string): Promise<void> {
-  if (process.platform === 'win32') return; // Windows directory fsync is not provided by Node.
-  const dir = await open(path, 'r'); try { await dir.sync(); } finally { await dir.close(); }
-}
 export async function probeDataDirectory(data_dir: string): Promise<void> {
-  let file: FileHandle | undefined;
-  let path: string | undefined;
-  let owned = false;
   try {
     const root = await safeDirectory(data_dir, true);
-    path = join(root, '.write-probe-' + randomUUID());
-    file = await open(path, 'wx', 0o600); owned = true; await file.writeFile('probe'); await file.sync();
+    await probeWritableFile(join(root, '.write-probe-' + randomUUID()));
   } catch (error) { if (error instanceof CollectorError) throw error; throw storageError(); }
-  finally { await discardTemporaryFile(file, path, owned); }
 }
 export interface Job {
   id: string; url: string; position: number; depth: number; pagination_chain: string[]; status: string; attempts: number; backend: BackendName | null;
@@ -133,14 +125,14 @@ export class RunStore {
     this.events = await open(join(this.directory, 'events.jsonl'), 'a', 0o600);
   }
   private async rebuild(name: string, query: string, validate: (value: unknown) => void): Promise<void> {
-    const temp = join(this.directory, name + '.' + randomUUID() + '.tmp'); let file: FileHandle | undefined, owned = false;
+    const temp = join(this.directory, name + '.' + randomUUID() + '.tmp');
     try {
-      file = await open(temp, 'wx', 0o600); owned = true;
-      for (const row of this.db!.prepare(query).iterate()) { const text = String(row.json); validate(JSON.parse(text)); await file.writeFile(text + '\n'); }
-      await file.sync(); await file.close(); file = undefined; await rename(temp, join(this.directory, name)); owned = false; await syncDirectory(this.directory);
-    } catch { throw storageError(); }
-    finally { await discardTemporaryFile(file, temp, owned); }
+      await writeAtomicFile(temp, join(this.directory, name), async file => {
+        for (const row of this.db!.prepare(query).iterate()) { const text = String(row.json); validate(JSON.parse(text)); await file.writeFile(text + '\n'); }
+      });
+    } catch (error) { if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error; throw storageError(); }
   }
+
   job(id: string): Job {
     const row = this.db!.prepare('SELECT * FROM jobs WHERE id=?').get(id); if (!row) throw storageError();
     return { id: String(row.id), url: String(row.url), position: Number(row.position), depth: Number(row.depth), pagination_chain: JSON.parse(String(row.pagination_chain)), status: String(row.status), attempts: Number(row.attempts),
@@ -254,13 +246,11 @@ export class RunStore {
     }
   }
   async snapshot(name: 'config.json' | 'state.json', data: unknown): Promise<void> {
-    const path = join(this.directory, name + '.' + randomUUID() + '.tmp'); let file: FileHandle | undefined, owned = false;
-    try {
-      file = await open(path, 'wx', 0o600); owned = true; await file.writeFile(JSON.stringify(data) + '\n'); await file.sync(); await file.close(); file = undefined;
-      await rename(path, join(this.directory, name)); owned = false; await syncDirectory(this.directory);
-    } catch { throw storageError(); }
-    finally { await discardTemporaryFile(file, path, owned); }
+    const path = join(this.directory, name + '.' + randomUUID() + '.tmp');
+    try { await writeAtomicFile(path, join(this.directory, name), file => file.writeFile(JSON.stringify(data) + '\n')); }
+    catch (error) { if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error; throw storageError(); }
   }
+
   private async append(file: FileHandle | undefined, data: unknown): Promise<void> {
     try { if (!file) throw storageError(); await file.writeFile(JSON.stringify(data) + '\n'); await file.sync(); }
     catch { throw storageError(); }
