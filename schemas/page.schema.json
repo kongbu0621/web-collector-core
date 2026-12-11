@@ -87,6 +87,7 @@
                 "BUDGET_EXCEEDED",
                 "STORAGE_ERROR",
                 "RESUME_INCOMPATIBLE",
+                "PAUSED",
                 "CANCELLED",
                 "HTTP_ERROR",
                 "INTERNAL_ERROR"

@@ -1,10 +1,13 @@
-import { mkdir, open, realpath, lstat, rename, readFile, unlink } from 'node:fs/promises';
+import { mkdir, open, realpath, lstat, rename, unlink } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
+import { LocalLock } from './local-lock.js';
+import { hash } from '../contracts/hash.js';
 import { randomUUID } from 'node:crypto';
 import { CollectorError } from '../contracts/errors.js';
-import { summarySchema, type CollectedRecord, type CollectEvent, type RunSummary } from '../contracts/schemas.js';
+import { summarySchema, recordSchema, eventSchema, type BackendName, type CollectedRecord, type CollectEvent, type RunSummary } from '../contracts/schemas.js';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 function storageError(): CollectorError { return new CollectorError('STORAGE_ERROR', 'storage', 'Local storage operation failed; no successful completion may be assumed.'); }
@@ -32,35 +35,174 @@ export async function probeDataDirectory(data_dir: string): Promise<void> {
   } catch (error) { if (error instanceof CollectorError) throw error; throw storageError(); }
   finally { if (file) await file.close(); if (path) await unlink(path).catch(() => {}); }
 }
+export interface Job {
+  id: string; url: string; position: number; status: string; attempts: number; backend: BackendName | null;
+  last_attempt: Extract<CollectEvent, { type: 'attempt_result' }> | null; result: import('../contracts/schemas.js').PageResult | null;
+}
+export interface FrozenRun { source: import('../contracts/schemas.js').SourceConfig; request: import('../contracts/schemas.js').CollectRequest; config_hash: string; binding: string }
 export class RunStore {
-  readonly run_id = randomUUID();
+  readonly run_id: string;
+  readonly epoch = randomUUID();
   private directory = '';
   private records?: FileHandle;
   private events?: FileHandle;
+  private db?: DatabaseSync;
+  private readonly lock = new LocalLock();
+  constructor(runId: string = randomUUID()) { validateRunId(runId); this.run_id = runId; }
   get output() { return { records: `runs/${this.run_id}/records.jsonl`, events: `runs/${this.run_id}/events.jsonl` }; }
-  get crawlerDirectory(): string { return join(this.directory, 'crawlee'); }
-  async initialize(data_dir: string, config: unknown): Promise<void> {
+  get crawlerDirectory(): string { return join(this.directory, 'crawlee', this.epoch); }
+  get seq(): number { return Number(this.db!.prepare('SELECT COALESCE(MAX(seq),0) AS n FROM events').get()!.n); }
+  get elapsed(): number { return this.meta<number>('elapsed_ms') ?? 0; }
+  get paused(): number { return this.meta<number>('paused_ms') ?? 0; }
+  get notBefore(): number { return this.meta<number>('not_before') ?? 0; }
+  private meta<T>(key: string): T | undefined {
+    const row = this.db!.prepare('SELECT value FROM meta WHERE key=?').get(key);
+    return row ? JSON.parse(String(row.value)) as T : undefined;
+  }
+  private put(key: string, value: unknown): void { this.db!.prepare('INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, JSON.stringify(value)); }
+  private transaction(work: () => void): void {
+    try { this.db!.exec('BEGIN IMMEDIATE'); work(); this.db!.exec('COMMIT'); }
+    catch { try { this.db!.exec('ROLLBACK'); } catch {} throw storageError(); }
+  }
+  async initialize(data_dir: string, config: FrozenRun): Promise<void> {
     try {
       const root = await safeDirectory(data_dir, true);
       const runs = join(root, 'runs'); await mkdir(runs, { recursive: true, mode: 0o700 }); await noSymlink(runs);
-      this.directory = join(runs, this.run_id);
-      await mkdir(this.directory, { mode: 0o700 }); // Exclusive run ID; never re-open or truncate another run.
+      this.directory = join(runs, this.run_id); await mkdir(this.directory, { mode: 0o700 });
+      await this.lock.acquire(join(this.directory, 'writer.sqlite'));
+      const file = await open(join(this.directory, 'run.sqlite'), 'wx', 0o600); await file.close();
+      this.db = new DatabaseSync(join(this.directory, 'run.sqlite'));
+      this.db.exec(`PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; PRAGMA busy_timeout=0;
+        CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE jobs(id TEXT PRIMARY KEY, url TEXT NOT NULL, position INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, backend TEXT, last_attempt TEXT, result TEXT, reported INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE records(id INTEGER PRIMARY KEY AUTOINCREMENT, record_key TEXT NOT NULL, content_hash TEXT NOT NULL, json TEXT NOT NULL, acknowledged INTEGER NOT NULL DEFAULT 0, UNIQUE(record_key,content_hash));
+        CREATE TABLE events(seq INTEGER PRIMARY KEY, json TEXT NOT NULL);`);
+      this.transaction(() => {
+        this.put('format', 3); this.put('config', config); this.put('elapsed_ms', 0); this.put('paused_ms', 0); this.put('network_requests', 0); this.put('not_before', 0);
+        this.put('lifecycle', { lifecycle_state: 'running', status: null, stop_reason: 'running', coverage: 'unknown', resumable: true, finished_at: null });
+        const urls = [...new Set(config.request.seed_urls)];
+        for (const [position, url] of urls.entries()) this.db!.prepare('INSERT INTO jobs(id,url,position) VALUES (?,?,?)').run(hash([config.source.source_id, 'GET', url]), url, position);
+      });
       this.records = await open(join(this.directory, 'records.jsonl'), 'wx', 0o600);
       this.events = await open(join(this.directory, 'events.jsonl'), 'wx', 0o600);
-      await this.snapshot('config.json', config);
-      await syncDirectory(runs);
+      await this.snapshot('config.json', config); await this.snapshot('state.json', this.inspect()); await syncDirectory(runs);
     } catch (error) { await this.close(); if (error instanceof CollectorError) throw error; throw storageError(); }
   }
-  async snapshot(name: 'config.json' | 'state.json', data: unknown): Promise<void> {
-    const path = join(this.directory, name + '.tmp'); let file: FileHandle | undefined;
+  async reopen(data_dir: string): Promise<FrozenRun> {
     try {
-      file = await open(path, 'wx', 0o600); await file.writeFile(JSON.stringify(data) + '\n'); await file.sync();
-      await file.close(); file = undefined;
-      await rename(path, join(this.directory, name)); await syncDirectory(this.directory);
-    } catch { if (file) await file.close().catch(() => {}); throw storageError(); }
+      this.directory = await runDirectory(data_dir, this.run_id);
+      const path = join(this.directory, 'run.sqlite');
+      try { await noSymlink(path); } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new CollectorError('RESUME_INCOMPATIBLE', 'recovery', 'This run has no v3 recovery journal.'); throw error;
+      }
+      await this.lock.acquire(join(this.directory, 'writer.sqlite'));
+      this.db = new DatabaseSync(path); this.db.exec('PRAGMA synchronous=FULL; PRAGMA busy_timeout=0;');
+      if (this.meta('format') !== 3 || this.db.prepare('PRAGMA quick_check').get()!.quick_check !== 'ok') throw storageError();
+      const config = this.meta<FrozenRun>('config'); if (!config) throw storageError();
+      const state = this.inspect();
+      if (!['running', 'paused'].includes(state.lifecycle_state)) throw new CollectorError('RESUME_INCOMPATIBLE', 'recovery', 'A terminal run cannot be resumed. Start a new run explicitly.');
+      return config;
+    } catch (error) { await this.close(); if (error instanceof CollectorError) throw error; throw storageError(); }
   }
-  async appendRecord(record: CollectedRecord): Promise<void> { await this.append(this.records, record); }
-  async appendEvent(event: CollectEvent): Promise<void> { await this.append(this.events, event); }
+  // The SQLite journal is authoritative. Rebuild derived JSONL files atomically,
+  // including records committed just before a crash interrupted file append.
+  async repairOutputs(): Promise<void> {
+    await this.rebuild('records.jsonl', 'SELECT json FROM records ORDER BY id', value => {
+      const record = recordSchema.parse(value); if (record.run_id !== this.run_id || record.content_hash !== hash(record.payload)) throw storageError();
+    });
+    let seq = 0;
+    await this.rebuild('events.jsonl', 'SELECT json FROM events ORDER BY seq', value => {
+      const event = eventSchema.parse(value); if (event.run_id !== this.run_id || event.seq !== ++seq) throw storageError();
+    });
+    this.records = await open(join(this.directory, 'records.jsonl'), 'a', 0o600);
+    this.events = await open(join(this.directory, 'events.jsonl'), 'a', 0o600);
+  }
+  private async rebuild(name: string, query: string, validate: (value: unknown) => void): Promise<void> {
+    const temp = join(this.directory, name + '.' + randomUUID() + '.tmp'); let file: FileHandle | undefined;
+    try {
+      file = await open(temp, 'wx', 0o600);
+      for (const row of this.db!.prepare(query).iterate()) { const text = String(row.json); validate(JSON.parse(text)); await file.writeFile(text + '\n'); }
+      await file.sync(); await file.close(); file = undefined; await rename(temp, join(this.directory, name)); await syncDirectory(this.directory);
+    } catch { throw storageError(); }
+    finally { await file?.close(); await unlink(temp).catch(() => {}); }
+  }
+  job(id: string): Job {
+    const row = this.db!.prepare('SELECT * FROM jobs WHERE id=?').get(id); if (!row) throw storageError();
+    return { id: String(row.id), url: String(row.url), position: Number(row.position), status: String(row.status), attempts: Number(row.attempts),
+      backend: row.backend as BackendName | null, last_attempt: row.last_attempt ? JSON.parse(String(row.last_attempt)) : null, result: row.result ? JSON.parse(String(row.result)) : null };
+  }
+  pending(maxPages: number): Job[] { return this.db!.prepare("SELECT id FROM jobs WHERE status='pending' AND position<? ORDER BY position").all(maxPages).map(row => this.job(String(row.id))); }
+  unacknowledgedRecords(): CollectedRecord[] { return this.db!.prepare('SELECT json FROM records WHERE acknowledged=0 ORDER BY id').all().map(row => recordSchema.parse(JSON.parse(String(row.json)))); }
+  hasRecord(record: CollectedRecord): boolean { return !!this.db!.prepare('SELECT 1 FROM records WHERE record_key=? AND content_hash=?').get(record.record_key, record.content_hash); }
+  unreportedPages(): import('../contracts/schemas.js').PageResult[] {
+    return this.db!.prepare("SELECT result FROM jobs WHERE status!='pending' AND reported=0 ORDER BY position").all().map(row => JSON.parse(String(row.result)));
+  }
+  async commitPage(result: import('../contracts/schemas.js').PageResult, records: CollectedRecord[]): Promise<void> {
+    const fresh = records.filter((record, index) => !this.hasRecord(record) && records.findIndex(r => r.record_key === record.record_key && r.content_hash === record.content_hash) === index);
+    this.transaction(() => {
+      for (const record of fresh) {
+        recordSchema.parse(record);
+        const text = JSON.stringify(record); if (Buffer.byteLength(text) > 67108864) throw storageError();
+        this.db!.prepare('INSERT INTO records(record_key,content_hash,json) VALUES (?,?,?)').run(record.record_key, record.content_hash, text);
+      }
+      this.db!.prepare('UPDATE jobs SET status=?,result=? WHERE id=?').run(result.page_status === 'success' ? 'success' : 'failed', JSON.stringify(result), result.request_id);
+    });
+    for (const record of fresh) await this.append(this.records, record);
+  }
+  async appendEvent(event: CollectEvent): Promise<void> {
+    eventSchema.parse(event);
+    this.transaction(() => {
+      if (event.seq !== this.seq + 1) throw storageError();
+      this.db!.prepare('INSERT INTO events VALUES (?,?)').run(event.seq, JSON.stringify(event));
+      if (event.type === 'attempt_started') {
+        const job = this.job(event.data.request_id);
+        if (job.status !== 'pending' || event.data.attempt_count !== job.attempts + 1) throw storageError();
+        this.db!.prepare('UPDATE jobs SET attempts=?,backend=?,last_attempt=NULL WHERE id=?').run(event.data.attempt_count, event.data.backend, job.id);
+      } else if (event.type === 'attempt_result') {
+        this.db!.prepare('UPDATE jobs SET last_attempt=? WHERE id=?').run(JSON.stringify(event), event.data.request_id);
+        if (event.data.error?.code === 'RATE_LIMITED') this.put('not_before', event.data.not_before ? Date.parse(event.data.not_before) : 0);
+      } else if (event.type === 'page_result') {
+        this.db!.prepare('UPDATE jobs SET status=?,result=?,reported=1 WHERE id=?').run(event.data.page_status === 'success' ? 'success' : 'failed', JSON.stringify(event.data), event.data.request_id);
+      } else if (event.type === 'record_committed') {
+        this.db!.prepare('UPDATE records SET acknowledged=1 WHERE record_key=? AND content_hash=?').run(event.data.record_key, event.data.content_hash);
+      } else if (event.type === 'run_finished' || event.type === 'run_paused') {
+        this.put('lifecycle', event.data); this.put('paused_at', event.type === 'run_paused' ? (this.meta<number>('paused_at') || Date.parse(event.timestamp)) : 0);
+      } else if (event.type === 'run_resumed') {
+        const pausedAt = this.meta<number>('paused_at') ?? 0;
+        if (pausedAt) this.put('paused_ms', this.paused + Math.max(0, Date.parse(event.timestamp) - pausedAt));
+        this.put('paused_at', 0); this.put('not_before', 0);
+        this.put('lifecycle', { lifecycle_state: 'running', status: null, stop_reason: 'running', coverage: 'unknown', resumable: true, finished_at: null });
+      }
+    });
+    await this.append(this.events, event);
+  }
+  setElapsed(value: number): void { this.transaction(() => this.put('elapsed_ms', Math.max(0, Math.ceil(value)))); }
+  paceAt(origin: string): number { return this.meta<number>('pace:' + origin) ?? 0; }
+  setPace(origin: string, value: number): void { this.transaction(() => this.put('pace:' + origin, value)); }
+  networkRequest(): void { this.transaction(() => this.put('network_requests', (this.meta<number>('network_requests') ?? 0) + 1)); }
+  inspect(): RunSummary {
+    const config = this.meta<FrozenRun>('config'); if (!config) throw storageError();
+    const lifecycle = this.meta<Partial<RunSummary>>('lifecycle')!;
+    const rows = this.db!.prepare('SELECT id FROM jobs ORDER BY position').all();
+    const jobs = rows.map(row => this.job(String(row.id)));
+    const errors: Record<string, number> = {};
+    for (const job of jobs) if (job.result?.error) errors[job.result.error.code] = (errors[job.result.error.code] ?? 0) + 1;
+    return summarySchema.parse({ ...lifecycle, schema_version: '3', run_id: this.run_id,
+      counts: { requested_pages: config.request.seed_urls.length, unique_pages: jobs.length, succeeded_pages: jobs.filter(j => j.status === 'success').length,
+        failed_pages: jobs.filter(j => j.status === 'failed').length, pending_pages: jobs.filter(j => j.status === 'pending').length,
+        records: Number(this.db!.prepare('SELECT COUNT(*) AS n FROM records').get()!.n), attempts: jobs.reduce((n,j) => n + j.attempts, 0), network_requests: this.meta('network_requests') ?? 0 },
+      errors: { ...lifecycle.errors, ...errors }, resumable: ['running','paused'].includes(lifecycle.lifecycle_state!), next_cursor: null,
+      elapsed_ms: this.elapsed, paused_ms: this.paused, seq: this.seq, not_before: this.notBefore ? new Date(this.notBefore).toISOString() : null,
+      output: this.output, finished_at: lifecycle.finished_at ?? null });
+  }
+  async snapshot(name: 'config.json' | 'state.json', data: unknown): Promise<void> {
+    const path = join(this.directory, name + '.' + randomUUID() + '.tmp'); let file: FileHandle | undefined;
+    try {
+      file = await open(path, 'wx', 0o600); await file.writeFile(JSON.stringify(data) + '\n'); await file.sync(); await file.close(); file = undefined;
+      await rename(path, join(this.directory, name)); await syncDirectory(this.directory);
+    } catch { throw storageError(); }
+    finally { await file?.close(); await unlink(path).catch(() => {}); }
+  }
   private async append(file: FileHandle | undefined, data: unknown): Promise<void> {
     try { if (!file) throw storageError(); await file.writeFile(JSON.stringify(data) + '\n'); await file.sync(); }
     catch { throw storageError(); }
@@ -68,17 +210,27 @@ export class RunStore {
   async close(): Promise<void> {
     const files = [this.records, this.events]; this.records = undefined; this.events = undefined;
     const results = await Promise.allSettled(files.map(file => file?.close()));
-    if (results.some(result => result.status === 'rejected')) throw storageError();
+    try { this.db?.close(); } finally { this.db = undefined; this.lock.close(); }
+    if (results.some(r => r.status === 'rejected')) throw storageError();
+  }
+  static async read(runId: string, dataDir: string): Promise<RunSummary> {
+    const store = new RunStore(runId);
+    try {
+      store.directory = await runDirectory(dataDir, runId); const path = join(store.directory, 'run.sqlite'); await noSymlink(path);
+      store.db = new DatabaseSync(path, { readOnly: true });
+      store.db.exec('PRAGMA busy_timeout=250; BEGIN;');
+      if (store.meta('format') !== 3) throw storageError();
+      return store.inspect();
+    } catch (error) { if (error instanceof CollectorError) throw error; throw storageError(); }
+    finally { await store.close(); }
   }
 }
-export async function readRun(run_id: string, options: { data_dir: string }): Promise<RunSummary> {
-  if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(run_id)) throw new CollectorError('CONFIG_INVALID', 'storage', 'Invalid run_id.');
-  try {
-    const root = await safeDirectory(options.data_dir, false);
-    for (const path of [join(root, 'runs'), join(root, 'runs', run_id), join(root, 'runs', run_id, 'state.json')]) await noSymlink(path);
-    const state: unknown = JSON.parse(await readFile(join(root, 'runs', run_id, 'state.json'), 'utf8'));
-    const parsed = summarySchema.safeParse(state);
-    if (!parsed.success || parsed.data.run_id !== run_id) throw new CollectorError('RESUME_INCOMPATIBLE', 'storage', 'Run is incomplete or its state is invalid. This milestone cannot resume it; v1 historical summaries require the S1 reader.');
-    return parsed.data;
-  } catch (error) { if (error instanceof CollectorError) throw error; throw storageError(); }
+function validateRunId(runId: string): void {
+  if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(runId)) throw new CollectorError('CONFIG_INVALID', 'storage', 'Invalid run_id.');
 }
+async function runDirectory(dataDir: string, runId: string): Promise<string> {
+  validateRunId(runId); const root = await safeDirectory(dataDir, false);
+  for (const path of [join(root, 'runs'), join(root, 'runs', runId)]) await noSymlink(path);
+  return join(root, 'runs', runId);
+}
+export async function readRun(run_id: string, options: { data_dir: string }): Promise<RunSummary> { return RunStore.read(run_id, options.data_dir); }

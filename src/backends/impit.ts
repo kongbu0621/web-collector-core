@@ -8,6 +8,7 @@ import { CollectorError, abortError, checkAbort } from '../contracts/errors.js';
 import { checkedUrl } from '../config/index.js';
 import { GuardProxy } from './guard-proxy.js';
 
+export interface PaceState { get(origin: string): number; set(origin: string, value: number): void }
 export interface HttpPage { url: string; status: number; media_type: string; text: string; retry_after: string | null }
 export function retryAfter(value: string | null): number | null {
   if (!value) return null;
@@ -36,7 +37,7 @@ export class ImpitBackend {
   private readonly robots = new Map<string, ReturnType<typeof robotsParser>>();
   private readonly lastRequest = new Map<string, number>();
   network_requests = 0;
-  constructor(private readonly source: SourceConfig, readonly cookieJar = new CookieJar()) { this.proxy = new GuardProxy(source); }
+  constructor(private readonly source: SourceConfig, readonly cookieJar = new CookieJar(), private readonly onRequest: () => void = () => {}, private readonly paceState?: PaceState) { this.proxy = new GuardProxy(source); }
   async start(): Promise<void> {
     await this.proxy.start();
     this.client = new Impit({ browser: this.source.http.browser, proxyUrl: this.proxy.url,
@@ -46,9 +47,9 @@ export class ImpitBackend {
   async pace(url: URL, signal: AbortSignal): Promise<void> {
     const delay = Math.max(this.source.limits.min_interval_ms,
       (this.robots.get(url.origin)?.getCrawlDelay('web-collector-core') ?? 0) * 1000);
-    const remaining = delay - (Date.now() - (this.lastRequest.get(url.origin) ?? 0));
+    const remaining = delay - (Date.now() - (this.paceState?.get(url.origin) ?? this.lastRequest.get(url.origin) ?? 0));
     if (remaining > 0) { try { await sleep(remaining, undefined, { signal }); } catch { throw abortError(signal); } }
-    checkAbort(signal); this.lastRequest.set(url.origin, Date.now());
+    checkAbort(signal); this.lastRequest.set(url.origin, Date.now()); this.paceState?.set(url.origin, Date.now());
   }
   async ensureRobots(url: URL, signal: AbortSignal): Promise<void> {
     if (!this.source.respect_robots_txt) return;
@@ -75,11 +76,14 @@ export class ImpitBackend {
         if (checkRobots) await this.ensureRobots(url, signal);
         await this.pace(url, signal);
         this.proxy.last_error = null;
-        this.network_requests++;
+        this.onRequest(); this.network_requests++;
         const cookie = await this.cookieJar.getCookieString(url.href);
         const response = await this.client!.fetch(url.href, { method: 'GET', redirect: 'manual', signal, headers: cookie ? { cookie } : {},
           timeout: this.source.limits.http_timeout_ms });
         if (this.proxy.last_error) throw this.proxy.last_error;
+        // A response proves dispatch completed; keep later arrivals conservatively
+        // spaced even when journal fsync delayed the previous request.
+        this.lastRequest.set(url.origin, Date.now()); this.paceState?.set(url.origin, Date.now());
         for (const value of response.headers.getSetCookie()) await this.cookieJar.setCookie(value, url.href, { ignoreError: true });
         if ([301, 302, 303, 307, 308].includes(response.status)) {
           await response.body.cancel();
@@ -116,6 +120,7 @@ export class ImpitBackend {
       if (this.proxy.last_error) throw this.proxy.last_error;
       if (error instanceof CollectorError) throw error;
       const message = error instanceof Error ? error.message : '';
+      if (/timed?\s*out|timeout/i.test(message)) throw new CollectorError('TIMEOUT', 'http', 'HTTP transport deadline reached.', true);
       if (/certificate|tls|ssl/i.test(message)) throw new CollectorError('TLS_ERROR', 'http', 'TLS certificate or handshake validation failed.');
       throw new CollectorError('NETWORK_ERROR', 'http', 'HTTP transport failed.', true);
     }

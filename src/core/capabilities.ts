@@ -33,7 +33,7 @@ export async function capabilities(options: { data_dir?: string; browser_manifes
   if (options.data_dir) { try { await probeDataDirectory(options.data_dir); writable = true; } catch { writable = false; } }
   const browsers: Record<string, { available: boolean; launch_verified: boolean; version: string | null; reason: string | null }> = {};
   for (const backend of ['chromium', 'camoufox'] as const) {
-    const guard = new GuardProxy(validateConfig({ schema_version: '2', source_id: 'doctor', allowed_hosts: ['localhost'], extraction: { adapter: 'html', fields: { title: { selector: 'h1' } }, required_fields: ['title'] } }));
+    const guard = new GuardProxy(validateConfig({ schema_version: '3', source_id: 'doctor', allowed_hosts: ['localhost'], extraction: { adapter: 'html', fields: { title: { selector: 'h1' } }, required_fields: ['title'] } }));
     try {
       const files = await browserFiles(options.browser_manifest, backend);
       await guard.start(); const u = new URL(guard.url);
@@ -43,11 +43,11 @@ export async function capabilities(options: { data_dir?: string; browser_manifes
     } catch { browsers[backend] = { available: false, launch_verified: false, version: null, reason: 'Pinned files, native libraries, or browser launch unavailable; no download attempted.' }; }
     finally { await guard.close(); }
   }
-  return { schema_version: '2', milestone: 'S2 development', platform: process.platform, architecture: process.arch,
+  return { schema_version: '3', milestone: 'S3 development', platform: process.platform, architecture: process.arch,
     node_supported: node, versions: versions(), storage_available: storage, data_directory: { checked: writable !== null, writable },
     backends: {
       impit: { available: impit && storage && node, reason: impit && storage && node ? null : 'Node 24 or required native dependencies are unavailable.' },
       chromium: browsers.chromium!,
       camoufox: browsers.camoufox!,
-    }, features: { resume: false, auto: true, sessions: true, cloud_fallback: false } };
+    }, features: { resume: true, pause: true, http_redirect_policy_before_send: true, https_redirect_policy_before_send: false, auto: true, sessions: true, cloud_fallback: false } };
 }

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { safeDirectory, noSymlink, syncDirectory } from './run-store.js';
 import { CollectorError } from '../contracts/errors.js';
+import { LocalLock } from './local-lock.js';
 import { hash } from '../contracts/hash.js';
 import type { BackendName, SourceConfig } from '../contracts/schemas.js';
 
@@ -11,7 +12,7 @@ import type { BackendName, SourceConfig } from '../contracts/schemas.js';
 export class SessionStore {
   state: Record<string, unknown> = {};
   private directory = '';
-  private lock?: FileHandle;
+  private lock?: LocalLock;
   private binding = '';
   async open(dataDir: string, source: SourceConfig, backend: BackendName, version: string): Promise<void> {
     if (!source.session_ref) return;
@@ -25,9 +26,10 @@ export class SessionStore {
         directory = join(directory, part); await mkdir(directory, { recursive: true, mode: 0o700 }); await noSymlink(directory);
       }
       this.directory = directory;
-      try { this.lock = await open(join(directory, 'writer.lock'), 'wx', 0o600); }
-      catch { throw new CollectorError('RESUME_INCOMPATIBLE', 'session', 'Session is already locked; inspect stale locks before explicitly clearing them.'); }
-      await this.lock.writeFile(JSON.stringify({ pid: process.pid }) + '\n'); await this.lock.sync();
+      // Old exclusive-file locks are not silently removed during migration.
+      try { await noSymlink(join(directory, 'writer.lock')); throw new CollectorError('RESUME_INCOMPATIBLE', 'session', 'Legacy session lock exists; stop its writer and migrate explicitly.'); }
+      catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+      this.lock = new LocalLock(); await this.lock.acquire(join(directory, 'writer.sqlite'));
       const file = join(directory, 'state.json');
       try {
         await noSymlink(file);
@@ -56,6 +58,6 @@ export class SessionStore {
     finally { await file?.close(); await unlink(temp).catch(() => {}); }
   }
   async close(): Promise<void> {
-    if (this.lock) { const lock = this.lock; this.lock = undefined; await lock.close(); await unlink(join(this.directory, 'writer.lock')); }
+    if (this.lock) { const lock = this.lock; this.lock = undefined; lock.close(); }
   }
 }

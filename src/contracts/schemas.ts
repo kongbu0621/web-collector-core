@@ -8,7 +8,7 @@ const path = z.array(z.string().max(200)).max(20);
 export const backendSchema = z.enum(['impit', 'chromium', 'camoufox']);
 export type BackendName = z.infer<typeof backendSchema>;
 export const sourceSchema = z.strictObject({
-  schema_version: z.enum(['1', '2']),
+  schema_version: z.enum(['1', '2', '3']),
   source_id: identifier,
   source_version: identifier.default('1'),
   allowed_hosts: z.array(z.string().min(1).max(253)).min(1).max(100),
@@ -41,6 +41,9 @@ export const sourceSchema = z.strictObject({
     max_pages: z.number().int().min(1).max(1000).default(100),
     concurrency: z.literal(1).default(1),
     max_attempts_per_request: z.number().int().min(1).max(10).default(3),
+    retry_transient_errors: z.boolean().default(false),
+    retry_base_ms: z.number().int().min(1).max(60000).default(1000),
+    max_retry_delay_ms: z.number().int().min(1).max(300000).default(30000),
     max_total_attempts: z.number().int().min(1).max(3000).default(300),
     browser_timeout_ms: z.number().int().min(100).max(120000).default(30000),
     challenge_wait_ms: z.number().int().min(0).max(30000).default(3000),
@@ -51,23 +54,23 @@ export const sourceSchema = z.strictObject({
     max_response_bytes: z.number().int().min(1).max(20971520).default(20971520),
     max_redirects: z.number().int().min(0).max(10).default(5),
     max_records_per_page: z.number().int().min(1).max(10000).default(1000),
-  }).default({ max_pages: 100, concurrency: 1, max_attempts_per_request: 3, max_total_attempts: 300, browser_timeout_ms: 30000, challenge_wait_ms: 3000, max_browser_requests: 200, http_timeout_ms: 30000,
+  }).default({ max_pages: 100, concurrency: 1, max_attempts_per_request: 3, retry_transient_errors: false, retry_base_ms: 1000, max_retry_delay_ms: 30000, max_total_attempts: 300, browser_timeout_ms: 30000, challenge_wait_ms: 3000, max_browser_requests: 200, http_timeout_ms: 30000,
     run_timeout_ms: 900000, min_interval_ms: 1000, max_response_bytes: 20971520, max_redirects: 5, max_records_per_page: 1000 }),
   output: z.strictObject({ format: z.literal('jsonl').default('jsonl'), retain_raw: z.literal(false).default(false) })
     .default({ format: 'jsonl', retain_raw: false }),
 });
 export const requestSchema = z.strictObject({
-  schema_version: z.enum(['1', '2']), source_id: identifier,
+  schema_version: z.enum(['1', '2', '3']), source_id: identifier,
   seed_urls: z.array(z.string().url().max(8192)).min(1).max(1000),
 });
 export const errorCodeSchema = z.enum(['CONFIG_INVALID', 'CAPABILITY_UNAVAILABLE', 'POLICY_DENIED',
   'AUTH_REQUIRED', 'RATE_LIMITED', 'BLOCKED', 'HUMAN_REQUIRED', 'NETWORK_ERROR', 'TLS_ERROR', 'TIMEOUT',
   'REDIRECT_LIMIT', 'CONTENT_TOO_LARGE', 'CONTENT_INVALID', 'PARSE_ERROR', 'BROWSER_CRASH',
-  'BUDGET_EXCEEDED', 'STORAGE_ERROR', 'RESUME_INCOMPATIBLE', 'CANCELLED', 'HTTP_ERROR', 'INTERNAL_ERROR']);
+  'BUDGET_EXCEEDED', 'STORAGE_ERROR', 'RESUME_INCOMPATIBLE', 'PAUSED', 'CANCELLED', 'HTTP_ERROR', 'INTERNAL_ERROR']);
 export const errorSchema = z.strictObject({ code: errorCodeSchema, stage: z.string(), retryable: z.boolean(),
   attempt_count: z.number().int().nonnegative(), backend: backendSchema.nullable(),
   message: z.string(), retry_after_ms: z.number().nonnegative().nullable() });
-export const recordSchema = z.strictObject({ schema_version: z.literal('2'), run_id: z.string().uuid(),
+export const recordSchema = z.strictObject({ schema_version: z.literal('3'), run_id: z.string().uuid(),
   record_key: z.string().regex(/^[a-f0-9]{64}$/), source_id: identifier, source_record_id: z.string().nullable(),
   url: z.string(), collected_at: z.string().datetime(), published_at: z.null(),
   content_hash: z.string().regex(/^[a-f0-9]{64}$/), payload: z.record(z.string(), z.json()) });
@@ -75,24 +78,31 @@ export const pageSchema = z.strictObject({ request_id: z.string(), url: z.string
   backend: backendSchema, attempt_count: z.number().int().nonnegative(), http_status: z.number().int().nullable(),
   page_status: z.enum(['success', 'failed', 'cancelled']), validation: z.enum(['valid', 'valid_empty', 'invalid', 'not_run']),
   record_count: z.number().int().nonnegative(), error: errorSchema.nullable() });
-export const summarySchema = z.strictObject({ schema_version: z.literal('2'), run_id: z.string().uuid(),
-  lifecycle_state: z.enum(['completed', 'failed', 'cancelled']), status: z.enum(['success', 'partial', 'failed', 'cancelled']),
+export const summarySchema = z.strictObject({ schema_version: z.literal('3'), run_id: z.string().uuid(),
+  lifecycle_state: z.enum(['running', 'paused', 'completed', 'failed', 'cancelled']), status: z.enum(['success', 'partial', 'failed', 'cancelled']).nullable(),
   coverage: z.enum(['complete', 'capped', 'unknown']), stop_reason: z.string(),
   counts: z.strictObject({ requested_pages: z.number().int(), unique_pages: z.number().int(), succeeded_pages: z.number().int(),
     failed_pages: z.number().int(), pending_pages: z.number().int(), records: z.number().int(), attempts: z.number().int(), network_requests: z.number().int() }),
-  errors: z.record(z.string(), z.number().int()), resumable: z.literal(false), next_cursor: z.null(),
-  output: z.strictObject({ records: z.string(), events: z.string() }), finished_at: z.string().datetime() });
-const envelope = { schema_version: z.literal('2'), run_id: z.string().uuid(), seq: z.number().int().positive(), timestamp: z.string().datetime() };
+  errors: z.record(z.string(), z.number().int()), resumable: z.boolean(), next_cursor: z.null(),
+  elapsed_ms: z.number().int().nonnegative(), paused_ms: z.number().int().nonnegative(), seq: z.number().int().nonnegative(),
+  not_before: z.string().datetime().nullable(),
+  output: z.strictObject({ records: z.string(), events: z.string() }), finished_at: z.string().datetime().nullable() });
+export const terminalSchema = summarySchema.extend({ lifecycle_state: z.enum(['completed', 'failed', 'cancelled']), status: z.enum(['success', 'partial', 'failed', 'cancelled']), resumable: z.literal(false), finished_at: z.string().datetime() });
+export const pausedSchema = summarySchema.extend({ lifecycle_state: z.literal('paused'), status: z.null(), resumable: z.literal(true), finished_at: z.null() });
+const envelope = { schema_version: z.literal('3'), run_id: z.string().uuid(), seq: z.number().int().positive(), timestamp: z.string().datetime() };
 export const eventSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...envelope, type: z.literal('run_started'), data: z.strictObject({ config_hash: z.string(), source_id: identifier,
-    source_version: identifier, adapter_version: z.literal('s2.0'), hash_algorithm: z.literal('sha256'),
+    source_version: identifier, adapter_version: z.literal('s3.0'), hash_algorithm: z.literal('sha256'),
     normalization_version: z.literal('sorted-json-v1'), versions: z.record(z.string(), z.string()),
     lifecycle_state: z.literal('running'), status: z.null() }) }),
-  z.strictObject({ ...envelope, type: z.literal('attempt_result'), data: z.strictObject({ request_id: z.string(), backend: backendSchema, attempt_count: z.number().int().positive(), duration_ms: z.number().int().nonnegative(), browser_version: z.string().nullable(), outcome: z.enum(['valid', 'failed']), error: errorSchema.nullable() }) }),
+  z.strictObject({ ...envelope, type: z.literal('run_resumed'), data: z.strictObject({ config_hash: z.string(), epoch: z.string().uuid(), previous_state: z.enum(['running', 'paused']), elapsed_ms: z.number().int().nonnegative() }) }),
+  z.strictObject({ ...envelope, type: z.literal('attempt_started'), data: z.strictObject({ request_id: z.string(), backend: backendSchema, attempt_count: z.number().int().positive() }) }),
+  z.strictObject({ ...envelope, type: z.literal('attempt_result'), data: z.strictObject({ request_id: z.string(), backend: backendSchema, attempt_count: z.number().int().positive(), duration_ms: z.number().int().nonnegative(), browser_version: z.string().nullable(), outcome: z.enum(['valid', 'failed']), error: errorSchema.nullable(), not_before: z.string().datetime().nullable() }) }),
   z.strictObject({ ...envelope, type: z.literal('record_committed'), data: recordSchema }),
   z.strictObject({ ...envelope, type: z.literal('page_result'), data: pageSchema }),
   z.strictObject({ ...envelope, type: z.literal('warning'), data: errorSchema }),
-  z.strictObject({ ...envelope, type: z.literal('run_finished'), data: summarySchema }),
+  z.strictObject({ ...envelope, type: z.literal('run_paused'), data: pausedSchema }),
+  z.strictObject({ ...envelope, type: z.literal('run_finished'), data: terminalSchema }),
 ]);
 export type SourceConfig = z.infer<typeof sourceSchema>;
 export type CollectRequest = z.infer<typeof requestSchema>;

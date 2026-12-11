@@ -4,8 +4,9 @@ import { mkdtemp, readFile, writeFile, rm, stat, readdir } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import http from 'node:http';
+import { spawn } from 'node:child_process';
 import https from 'node:https';
-import { collect, capabilities, eventSchema, validateConfig } from '../../dist/index.js';
+import { collect, resume, capabilities, eventSchema, validateConfig } from '../../dist/index.js';
 import { SessionStore } from '../../dist/storage/session-store.js';
 import { fixture, source } from '../fixture.mjs';
 
@@ -23,7 +24,7 @@ async function run(paths, extra = {}, options = {}) {
   const events = [];
   for await (const event of collect({ schema_version: '2', source_id: config.source_id, seed_urls: paths.map(p => site.base + p) },
     { source: config, data_dir: root, browser_manifest: manifest, ...options })) { eventSchema.parse(event); events.push(event); }
-  assert.equal(events.at(-1)?.type, 'run_finished'); return events;
+  assert.ok(['run_finished', 'run_paused'].includes(events.at(-1)?.type)); return events;
 }
 test('doctor actually launches both pinned engines; no browser substitution', async () => {
   const report = await capabilities({ browser_manifest: manifest, data_dir: root });
@@ -67,7 +68,7 @@ for (const mode of ['browser', 'stealth']) {
     assert.equal(pages(result)[2].http_status, 403);
     const start = site.hits.length;
     const rate = await run(['/status/429', '/ok'], { mode });
-    assert.equal(pages(rate)[0].error.code, 'RATE_LIMITED'); assert.equal(pages(rate)[0].error.retry_after_ms, 60000);
+    assert.equal(attempts(rate)[0].error.code, 'RATE_LIMITED'); assert.equal(attempts(rate)[0].error.retry_after_ms, 60000);
     assert.ok(!site.hits.slice(start).some(h => h.url === '/ok'));
   });
 }
@@ -177,4 +178,47 @@ test('explicit read-only POST endpoints work in both real engines', async () => 
     const result = await run(['/post-readonly'], { mode, read_only_post_endpoints: [{host:'127.0.0.1',path_prefix:'/readonly-query'}], browser: {wait_selector:'#ready'} });
     assert.equal(recs(result)[0]?.payload.title, 'Read-only result', JSON.stringify(pages(result)));
   }
+});
+
+for (const mode of ['browser', 'stealth']) {
+  test(`${mode}: HTTP redirect robots denial prevents the redirected request`, async () => {
+    const start = site.hits.length; const result = await run(['/redirect-denied'], { mode });
+    assert.equal(pages(result)[0].error.code, 'POLICY_DENIED');
+    assert.ok(!site.hits.slice(start).some(h => h.url === '/denied'));
+  });
+  test(`${mode}: persisted browser session and queue resume after SIGKILL`, async () => {
+    const configPath = join(root, mode+'-crash-source.json'), requestPath = join(root, mode+'-crash-request.json');
+    const config = source({ mode, limits, session_ref: mode+'-crash-resume' });
+    await writeFile(configPath, JSON.stringify(config));
+    await writeFile(requestPath, JSON.stringify({schema_version:'3',source_id:'fixture',seed_urls:[site.base+'/set-session',site.base+'/read-session']}));
+    let id;
+    await new Promise((resolve,reject) => {
+      const child = spawn(process.execPath, ['dist/cli/index.js','collect','--source',configPath,'--request',requestPath,'--data-dir',root,'--browser-manifest',manifest]);
+      let pending='',stderr='';
+      const timer=setTimeout(()=>{child.kill('SIGKILL');reject(new Error('Browser child timed out: '+stderr));},30000);
+      child.stderr.on('data',chunk=>stderr+=chunk);
+      child.stdout.on('data',chunk=>{pending+=chunk;while(pending.includes('\n')){const n=pending.indexOf('\n'),line=pending.slice(0,n);pending=pending.slice(n+1);if(line){const e=JSON.parse(line);id??=e.run_id;if(e.type==='record_committed')child.kill('SIGKILL');}}});
+      child.on('error',reject);child.on('close',(_code,signal)=>{clearTimeout(timer);signal==='SIGKILL'&&id?resolve():reject(new Error(stderr));});
+    });
+    const start=site.hits.length,events=[];
+    for await(const event of resume(id,{data_dir:root,browser_manifest:manifest}))events.push(event);
+    assert.equal(events.at(-1).data.status,'success',JSON.stringify(events));
+    assert.equal(recs(events).at(-1).payload.title,'cookie:yes/storage:saved');
+    assert.equal(events.at(-1).data.counts.attempts,2);
+    assert.ok(!site.hits.slice(start).some(h=>h.url==='/set-session'));
+  });
+}
+test('HTTP document redirect cannot borrow the wider resource host scope', async () => {
+  let hits=0;
+  const target=http.createServer((_req,res)=>{hits++;res.end('<h1>Should not be requested</h1>');});
+  await new Promise(r=>target.listen(0,'127.0.0.2',r));
+  const origin=http.createServer((_req,res)=>{res.writeHead(302,{location:`http://127.0.0.2:${target.address().port}/`});res.end();});
+  await new Promise(r=>origin.listen(0,'127.0.0.1',r));
+  try {
+    for(const mode of ['browser','stealth']) {
+      const config=source({mode,limits,respect_robots_txt:false,resource_hosts:['127.0.0.2'],allowed_private_addresses:['127.0.0.1','127.0.0.2']});
+      const events=[];for await(const event of collect({schema_version:'3',source_id:'fixture',seed_urls:[`http://127.0.0.1:${origin.address().port}/`]},{source:config,data_dir:root,browser_manifest:manifest}))events.push(event);
+      assert.equal(pages(events)[0].error.code,'POLICY_DENIED'); assert.equal(hits,0);
+    }
+  } finally {origin.closeAllConnections();target.closeAllConnections();await Promise.all([new Promise(r=>origin.close(r)),new Promise(r=>target.close(r))]);}
 });

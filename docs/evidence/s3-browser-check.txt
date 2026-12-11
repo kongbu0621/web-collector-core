@@ -1,0 +1,35 @@
+✔ doctor actually launches both pinned engines; no browser substitution (3927.438725ms)
+✔ browser: real JavaScript rendering and genuine engine features (1700.874794ms)
+✔ browser: private cookie/localStorage reuse, backend and source isolation (8026.339568ms)
+✔ browser: bounded challenge handling, auth marker and status classification (2706.308723ms)
+✔ stealth: real JavaScript rendering and genuine engine features (5216.817695ms)
+✔ stealth: private cookie/localStorage reuse, backend and source isolation (20749.574012ms)
+✔ stealth: bounded challenge handling, auth marker and status classification (10188.660921ms)
+✔ auto performs HTTP -> Chromium -> real Camoufox with one shared attempt budget (5608.670706ms)
+✔ auto does not escalate 429, 401, permission denial or robots denial (410.341885ms)
+✔ total run attempt budget stops pending work (47.394578ms)
+✔ read-only click and selector wait complete before extraction (1087.021157ms)
+✔ POST is blocked and cannot cause a server mutation (1088.762872ms)
+✔ browser robots, redirect and credential URL policies hold before outgoing requests (1123.840094ms)
+✔ browser transfer and subrequest budgets are enforced (1985.695898ms)
+✔ browser cancellation closes the run and reports no successful record (720.821353ms)
+✔ HTTP session reuse stays separate from browser contexts (1235.125563ms)
+✔ incompatible session bindings and concurrent writers are refused (10.528852ms)
+✔ wrong or missing pinned browser files fail without silently switching engines (3.657732ms)
+✔ resource hosts need explicit scope and exact private-address exceptions (8129.276161ms)
+✔ both browsers keep TLS validation enabled (5763.936652ms)
+✔ a page timeout permits later pages to use a fresh browser (2834.069213ms)
+✔ explicit read-only POST endpoints work in both real engines (5575.817391ms)
+✔ browser: HTTP redirect robots denial prevents the redirected request (934.741916ms)
+✔ browser: persisted browser session and queue resume after SIGKILL (3402.166901ms)
+✔ stealth: HTTP redirect robots denial prevents the redirected request (4367.148592ms)
+✔ stealth: persisted browser session and queue resume after SIGKILL (10960.371752ms)
+✔ HTTP document redirect cannot borrow the wider resource host scope (5986.844789ms)
+ℹ tests 27
+ℹ suites 0
+ℹ pass 27
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 116046.934497

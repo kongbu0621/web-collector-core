@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -35,6 +35,28 @@ try {
   const record = events.find(event => event.type === 'record_committed').data;
   assert.equal(record.payload.title, '测试项目 Café');
   assert.ok((await readFile(join(data_dir, events.at(-1).data.output.records), 'utf8')).includes(record.content_hash));
+  // Exercise the public recovery API through the relocated CLI, not repository imports.
+  await writeFile(config, JSON.stringify(source({ limits: { min_interval_ms: 250, http_timeout_ms: 5000 } })));
+  await writeFile(request, JSON.stringify({ schema_version: '3', source_id: 'fixture', seed_urls: [site.base + '/ok', site.base + '/slow'] }));
+  let paused;
+  await new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [cli, 'collect', '--source', config, '--request', request, '--data-dir', data_dir], { cwd: consumer });
+    let pending = '', stderr = '';
+    const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error('Relocated pause timed out')); }, 15000);
+    child.stderr.on('data', chunk => stderr += chunk);
+    child.stdout.on('data', chunk => {
+      pending += chunk;
+      while (pending.includes('\n')) {
+        const n = pending.indexOf('\n'), line = pending.slice(0,n); pending = pending.slice(n+1);
+        if (line) { const event = JSON.parse(line); if(event.type==='record_committed') child.kill('SIGINT'); if(event.type==='run_paused') paused=event.data; }
+      }
+    });
+    child.on('error', reject); child.on('close', code => { clearTimeout(timer); code===5 && paused ? resolve() : reject(new Error('Pause failed: '+stderr)); });
+  });
+  const resumed = await exec(process.execPath, [cli, 'resume', '--run-id', paused.run_id, '--data-dir', data_dir], { cwd: consumer, encoding: 'utf8', timeout: 15000 });
+  const resumedEvents = resumed.stdout.trim().split('\n').map(JSON.parse);
+  assert.equal(resumedEvents.at(-1).data.status, 'success'); assert.equal(resumedEvents.at(-1).data.run_id, paused.run_id);
+  assert.equal(resumedEvents.at(-1).data.counts.records, 2); assert.ok(resumedEvents[0].seq > paused.seq);
   const browserChecks = [];
   if (process.env.COLLECTOR_TEST_BROWSER_MANIFEST) {
     await npm(['rebuild', '--prefix', consumer, 'better-sqlite3', '--no-audit', '--no-fund']);
@@ -53,5 +75,5 @@ try {
   }
   const tarball = await readFile(join(temporary, pack.filename));
   console.log(JSON.stringify({ status: 'PASS', package: pack.filename, sha256: createHash('sha256').update(tarball).digest('hex'),
-    files: pack.files.length, checks: ['package-allowlist', 'fresh-consumer-install', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', ...browserChecks] }));
+    files: pack.files.length, checks: ['package-allowlist', 'fresh-consumer-install', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', ...browserChecks] }));
 } finally { await site?.close(); await rm(temporary, { recursive: true, force: true }); }

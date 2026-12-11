@@ -4,7 +4,7 @@
   "properties": {
     "schema_version": {
       "type": "string",
-      "const": "2"
+      "const": "3"
     },
     "run_id": {
       "type": "string",
@@ -14,18 +14,27 @@
     "lifecycle_state": {
       "type": "string",
       "enum": [
+        "running",
+        "paused",
         "completed",
         "failed",
         "cancelled"
       ]
     },
     "status": {
-      "type": "string",
-      "enum": [
-        "success",
-        "partial",
-        "failed",
-        "cancelled"
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "success",
+            "partial",
+            "failed",
+            "cancelled"
+          ]
+        },
+        {
+          "type": "null"
+        }
       ]
     },
     "coverage": {
@@ -107,11 +116,37 @@
       }
     },
     "resumable": {
-      "type": "boolean",
-      "const": false
+      "type": "boolean"
     },
     "next_cursor": {
       "type": "null"
+    },
+    "elapsed_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "paused_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "not_before": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "output": {
       "type": "object",
@@ -130,9 +165,16 @@
       "additionalProperties": false
     },
     "finished_at": {
-      "type": "string",
-      "format": "date-time",
-      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [
@@ -146,6 +188,10 @@
     "errors",
     "resumable",
     "next_cursor",
+    "elapsed_ms",
+    "paused_ms",
+    "seq",
+    "not_before",
     "output",
     "finished_at"
   ],

@@ -24,7 +24,7 @@ async function run(paths = ['/ok'], config = source(), options = {}) {
       assert.ok(disk.includes(event.data.content_hash), 'ack must follow durable output');
     }
   }
-  assert.equal(events.at(-1).type, 'run_finished');
+  assert.ok(['run_finished', 'run_paused'].includes(events.at(-1).type));
   assert.deepEqual(events.map(event => event.seq), events.map((_, index) => index + 1));
   return events;
 }
@@ -67,13 +67,13 @@ test('HTML list, explicit empty marker and whole-page field validation', async (
 test('429 Retry-After, 401, 403 and 500 do not trigger hidden retries', async () => {
   const results = [];
   for (const status of [429, 401, 403, 500]) results.push(await run(['/status/' + status]));
-  assert.deepEqual(results.map(events => pages(events)[0].error.code), ['RATE_LIMITED', 'AUTH_REQUIRED', 'POLICY_DENIED', 'HTTP_ERROR']);
-  assert.equal(pages(results[0])[0].error.retry_after_ms, 60000);
+  assert.deepEqual(results.map(events => events.find(e => e.type === 'attempt_result').data.error.code), ['RATE_LIMITED', 'AUTH_REQUIRED', 'POLICY_DENIED', 'HTTP_ERROR']);
+  assert.equal(results[0].find(e => e.type === 'attempt_result').data.error.retry_after_ms, 60000);
   for (const events of results) assert.equal(summary(events).counts.attempts, 1);
 });
 test('rate limit stops pending work rather than ignoring Retry-After', async () => {
   const start = site.hits.length; const events = await run(['/status/429', '/ok']);
-  assert.equal(summary(events).stop_reason, 'rate_limited'); assert.equal(summary(events).counts.pending_pages, 1);
+  assert.equal(summary(events).stop_reason, 'rate_limited'); assert.equal(summary(events).counts.pending_pages, 2);
   assert.ok(!site.hits.slice(start).some(hit => hit.url === '/ok'));
 });
 test('robots denial prevents target request', async () => {
@@ -152,17 +152,17 @@ test('storage refusal and run-id traversal never overwrite existing output', asy
   await assert.rejects(() => run(['/ok'], source(), { data_dir: process.cwd() }), { code: 'CONFIG_INVALID' });
 });
 test('injected disk failure never emits record acknowledgement or successful terminal result', async () => {
-  const append = RunStore.prototype.appendRecord;
-  RunStore.prototype.appendRecord = async function () { throw new CollectorError('STORAGE_ERROR', 'storage', 'Injected disk-full fixture.'); };
+  const append = RunStore.prototype.commitPage;
+  RunStore.prototype.commitPage = async function () { throw new CollectorError('STORAGE_ERROR', 'storage', 'Injected disk-full fixture.'); };
   const events = [];
   try {
     await assert.rejects(async () => {
       for await (const event of collect({ schema_version: '1', source_id: 'fixture', seed_urls: [site.base + '/ok'] }, { source: source(), data_dir: root })) events.push(event);
     }, { code: 'STORAGE_ERROR' });
-  } finally { RunStore.prototype.appendRecord = append; }
+  } finally { RunStore.prototype.commitPage = append; }
   assert.ok(events.every(event => !['record_committed', 'run_finished', 'page_result'].includes(event.type)));
   assert.equal(await readFile(join(root, 'runs', events[0].run_id, 'records.jsonl'), 'utf8'), '');
-  await assert.rejects(() => readRun(events[0].run_id, { data_dir: root }), { code: 'RESUME_INCOMPATIBLE' });
+  assert.equal((await readRun(events[0].run_id, { data_dir: root })).lifecycle_state, 'running');
 });
 test('record cap is reported as capped coverage; changed content changes hash', async () => {
   const config = source({ extraction: { adapter: 'html', item_selector: 'article', fields: { title: { selector: 'h1' } }, required_fields: ['title'] }, limits: { min_interval_ms: 0, max_records_per_page: 1 } });
@@ -186,6 +186,7 @@ test('slow API consumption does not buffer unbounded page events', async () => {
   assert.equal((await iterator.next()).value.type, 'run_started');
   await new Promise(resolve => setTimeout(resolve, 150));
   assert.ok(!site.hits.some(hit => hit.url === '/query?id=slow-2'));
+  assert.equal((await iterator.next()).value.type, 'attempt_started');
   assert.equal((await iterator.next()).value.type, 'attempt_result');
   assert.equal((await iterator.next()).value.type, 'record_committed');
   await iterator.return();

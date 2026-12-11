@@ -1,8 +1,8 @@
 {
   "name": "web-collector-core",
-  "version": "0.1.0-s2.0",
+  "version": "0.1.0-s3.0",
   "private": true,
-  "description": "Local Crawlee collector with Impit, Chromium, Camoufox and bounded backend switching; v0.1 in development",
+  "description": "Local Crawlee collector with Impit, Chromium, Camoufox and crash-recoverable runs; v0.1 in development",
   "type": "module",
   "license": "MIT",
   "engines": {

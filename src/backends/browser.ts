@@ -15,19 +15,34 @@ export class BrowserBackend {
   private proxy: GuardProxy;
   private readonly session = new SessionStore();
   private readonly scope: SourceConfig;
+  private requestSignal?: AbortSignal;
+  private dispatchChain: Promise<void> = Promise.resolve();
   network_requests = 0;
   running_version: string | null = null;
   last_page: { url: string | null; status: number | null } = { url: null, status: null };
   constructor(private readonly source: SourceConfig, private readonly files: BrowserFiles,
-    private readonly policy: ImpitBackend, private readonly dataDir: string) {
+    private readonly policy: ImpitBackend, private readonly dataDir: string, private readonly onRequest: () => void = () => {}) {
     this.scope = { ...source, allowed_hosts: [...new Set([...source.allowed_hosts, ...source.resource_hosts])] };
-    this.proxy = new GuardProxy(this.scope);
+    this.proxy = this.createProxy();
+  }
+  private createProxy(): GuardProxy {
+    return new GuardProxy(this.scope, async (url, headers) => {
+      const work = this.dispatchChain.then(async () => {
+        const signal = this.requestSignal; if (!signal) throw new CollectorError('POLICY_DENIED', 'scope', 'No active page owns this request.');
+        checkAbort(signal);
+        // No fetch metadata: conservatively use the narrower document scope.
+        const resource = headers['sec-fetch-dest'];
+        checkedUrl(url.href, resource && !['document', 'iframe', 'frame'].includes(String(resource)) ? this.scope : this.source);
+        await this.policy.ensureRobots(url, signal); await this.policy.pace(url, signal);
+      });
+      this.dispatchChain = work.catch(() => {}); await work;
+    });
   }
   private async start(signal: AbortSignal): Promise<void> {
     if (this.browser?.isConnected()) return;
     await this.browser?.close().catch(() => {});
     this.browser = undefined; this.context = undefined;
-    await this.proxy.close(); await this.session.close(); this.proxy = new GuardProxy(this.scope);
+    await this.proxy.close(); await this.session.close(); this.proxy = this.createProxy();
     await this.session.open(this.dataDir, this.source, this.files.backend, this.files.version);
     await this.proxy.start();
     const u = new URL(this.proxy.url);
@@ -48,6 +63,7 @@ export class BrowserBackend {
     const timer = new AbortController();
     const timeout = setTimeout(() => timer.abort(new CollectorError('TIMEOUT', 'browser', 'Browser page deadline reached.')), this.source.limits.browser_timeout_ms);
     const signal = AbortSignal.any([runSignal, timer.signal]);
+    this.requestSignal = signal;
     let page: Page | undefined;
     let failure: CollectorError | undefined;
     let chain = Promise.resolve();
@@ -74,7 +90,7 @@ export class BrowserBackend {
             const url = checkedUrl(request.url(), isMain ? this.source : this.scope);
             if (!allowedMethod(request.method(), url, this.source)) throw new CollectorError('POLICY_DENIED', 'browser', 'Request method is outside configured read-only endpoints.');
             if ((request.postDataBuffer()?.byteLength ?? 0) > 65536) throw new CollectorError('BUDGET_EXCEEDED', 'browser', 'Request body exceeds 64 KiB.');
-            await this.policy.ensureRobots(url, signal); await this.policy.pace(url, signal);
+            if (url.protocol === 'https:') { await this.policy.ensureRobots(url, signal); await this.policy.pace(url, signal); }
             await route.continue();
           } catch (error) {
             await route.abort().catch(() => {});
@@ -84,8 +100,8 @@ export class BrowserBackend {
         chain = work.catch(() => {}); await work;
       });
       page.on('request', request => {
-        this.network_requests++;
         try {
+          this.onRequest(); this.network_requests++;
           if (++requestCount > this.source.limits.max_browser_requests) throw new CollectorError('BUDGET_EXCEEDED', 'browser', 'Browser request budget reached.');
           const isMain = request.isNavigationRequest() && request.frame() === currentPage.mainFrame();
           const url = checkedUrl(request.url(), isMain ? this.source : this.scope);
@@ -152,7 +168,7 @@ export class BrowserBackend {
     } finally {
       clearTimeout(timeout); signal.removeEventListener('abort', abort);
       if (closing) await closing; else await page?.close().catch(() => {});
-      await chain;
+      await chain; await this.dispatchChain; this.requestSignal = undefined;
       await this.context?.unrouteAll({ behavior: 'wait' }).catch(() => {});
     }
   }

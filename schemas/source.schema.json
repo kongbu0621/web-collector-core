@@ -6,7 +6,8 @@
       "type": "string",
       "enum": [
         "1",
-        "2"
+        "2",
+        "3"
       ]
     },
     "source_id": {
@@ -326,6 +327,9 @@
         "max_pages": 100,
         "concurrency": 1,
         "max_attempts_per_request": 3,
+        "retry_transient_errors": false,
+        "retry_base_ms": 1000,
+        "max_retry_delay_ms": 30000,
         "max_total_attempts": 300,
         "browser_timeout_ms": 30000,
         "challenge_wait_ms": 3000,
@@ -355,6 +359,22 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 10
+        },
+        "retry_transient_errors": {
+          "default": false,
+          "type": "boolean"
+        },
+        "retry_base_ms": {
+          "default": 1000,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60000
+        },
+        "max_retry_delay_ms": {
+          "default": 30000,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300000
         },
         "max_total_attempts": {
           "default": 300,

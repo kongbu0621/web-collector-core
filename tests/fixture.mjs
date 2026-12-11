@@ -37,6 +37,9 @@ export async function fixture() {
     if (url.pathname === '/gzip') { res.setHeader('content-type', 'text/html'); res.setHeader('content-encoding', 'gzip'); res.end(gzipSync('<h1>' + 'x'.repeat(10000) + '</h1>')); return; }
     if (url.pathname === '/slow') { const timer = setTimeout(() => html('<h1>Too late</h1>'), 3000); res.on('close', () => clearTimeout(timer)); return; }
     if (url.pathname === '/slow-body') { res.writeHead(200, { 'content-type': 'text/html' }); res.write('<h1>'); const timer = setTimeout(() => res.end('Late</h1>'), 3000); res.on('close', () => clearTimeout(timer)); return; }
+    if (url.pathname === '/redirect-denied') { res.writeHead(302, { location: '/denied' }); res.end(); return; }
+    if (url.pathname === '/retry-once') { if (hits.filter(h => h.url === req.url).length === 1) res.statusCode = 503; return html('<h1>Retried</h1>'); }
+    if (url.pathname === '/rate-once') { if (hits.filter(h => h.url === req.url).length === 1) { res.statusCode = 429; res.setHeader('retry-after', '1'); } return html('<h1>Recovered</h1>'); }
     if (url.pathname === '/redirect') { res.writeHead(302, { location: '/ok' }); res.end(); return; }
     if (url.pathname === '/loop') { res.writeHead(302, { location: '/loop' }); res.end(); return; }
     if (url.pathname === '/offsite') { res.writeHead(302, { location: 'http://localhost:' + server.address().port + '/ok' }); res.end(); return; }

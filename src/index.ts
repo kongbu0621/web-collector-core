@@ -1,4 +1,4 @@
-export { collect, type CollectOptions } from './core/collect.js';
+export { collect, resume, type CollectOptions, type ResumeOptions } from './core/collect.js';
 export { capabilities, versions } from './core/capabilities.js';
 export { validateConfig, validateRequest } from './config/index.js';
 export { readRun } from './storage/run-store.js';

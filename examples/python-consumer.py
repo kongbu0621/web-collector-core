@@ -8,19 +8,27 @@ import sys
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--source", required=True)
-    parser.add_argument("--request", required=True)
+    parser.add_argument("--source")
+    parser.add_argument("--request")
+    parser.add_argument("--run-id")
     parser.add_argument("--data-dir", required=True)
     parser.add_argument("--browser-manifest")
     parser.add_argument("--cli", default=str(Path(__file__).resolve().parents[1] / "dist" / "cli" / "index.js"))
     args = parser.parse_args()
-    command = ["node", args.cli, "collect", "--source", args.source,
-               "--request", args.request, "--data-dir", args.data_dir]
+    if args.run_id:
+        command = ["node", args.cli, "resume", "--run-id", args.run_id, "--data-dir", args.data_dir]
+        if args.source:
+            command += ["--source", args.source]
+    else:
+        if not args.source or not args.request:
+            parser.error("--source and --request are required unless --run-id resumes a run")
+        command = ["node", args.cli, "collect", "--source", args.source,
+                   "--request", args.request, "--data-dir", args.data_dir]
     if args.browser_manifest:
         command += ["--browser-manifest", args.browser_manifest]
     terminal = None
     preflight_error = False
-    seq = 0
+    seq = None if args.run_id else 0
     run_id = None
     with subprocess.Popen(command, stdout=subprocess.PIPE, text=True, encoding="utf-8") as process:
         try:
@@ -29,7 +37,7 @@ def main():
                 if event.get("type") == "error":
                     preflight_error = True
                     continue
-                if event.get("schema_version") != "2" or event.get("seq") != seq + 1:
+                if event.get("schema_version") != "3" or not isinstance(event.get("seq"), int) or (seq is not None and event.get("seq") != seq + 1):
                     raise RuntimeError("Invalid event version or sequence")
                 if run_id is None:
                     run_id = event["run_id"]
@@ -38,7 +46,7 @@ def main():
                 seq = event["seq"]
                 if event["type"] == "record_committed":
                     print(json.dumps(event["data"], ensure_ascii=False))
-                elif event["type"] == "run_finished":
+                elif event["type"] in ("run_finished", "run_paused"):
                     terminal = event["data"]
             code = process.wait()
         except BaseException:
@@ -52,7 +60,7 @@ def main():
     if preflight_error or terminal is None:
         print("Collector did not deliver a complete terminal summary; inspect local state.", file=sys.stderr)
         return code if code else 4
-    expected = {"success": 0, "partial": 3, "failed": 4, "cancelled": 130}[terminal["status"]]
+    expected = {"success": 0, "partial": 3, "failed": 4, "cancelled": 130, None: 5}[terminal["status"]]
     if code != expected:
         raise RuntimeError("Exit code and terminal result disagree")
     print(json.dumps(terminal, ensure_ascii=False), file=sys.stderr)

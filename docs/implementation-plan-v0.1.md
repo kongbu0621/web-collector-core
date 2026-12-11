@@ -1,7 +1,7 @@
 # web-collector-core v0.1 开发计划
 
 日期：2026-12-11（Asia/Shanghai）  
-当前阶段：S1 HTTP 闭环已实现；S2 的三后端、会话与策略基础已实现，真实来源验收阻塞。实际验证见 [S2 报告](validation-s2.md)。
+当前阶段：S3 暂停恢复核心已实现；S2 的三后端本地验证通过，真实来源验收仍阻塞。见 [S3 报告](validation-s3.md) 和 [S2 报告](validation-s2.md)。
 需求权威：[requirements-v0.1.md](requirements-v0.1.md)。功能 F01–F20、验收 A01–A30 的完整定义以该文件为准。
 
 ## 实施顺序
@@ -10,7 +10,7 @@
 | --- | --- | --- | --- | --- |
 | S1 | 包/CLI 骨架、Schema、配置、数据目录、Impit、HTML/JSON 最小路径 | F01–F03、F09、F10、F14、F16、F18 | 一个本地 fixture 从输入到有效记录；错误和输出合同可检查 | HTTP 子集已实现；Linux x64 三后端版本/构建已锁定 |
 | S2 | Chromium、Camoufox、来源会话、后端策略、拦截分类 | F04–F07、F10、F12 | 三后端真实执行；200 挑战页不算成功；真实反自动化样本证据 | IN_PROGRESS：真实浏览器本地测试通过；外网验收 BLOCKED |
-| S3 | 持久队列、去重、全局预算、取消暂停恢复、输出提交/导出 | F08、F11–F17 | 强制退出后恢复，已确认输出不丢，预算和 seq 不重置 | NOT_STARTED |
+| S3 | 持久队列、去重、全局预算、取消暂停恢复、输出提交/导出 | F08、F11–F17 | 强制退出后恢复，已确认输出不丢，预算和 seq 不重置 | IN_PROGRESS：恢复核心已验证；导出、分页等未完成 |
 | S4 | HTML/JSON/RSS 三类适配器、插件合同、JS/TS/Python 示例 | F02、F09、F16、F19 | 新来源不改核心；两个调用方式结果语义等价 | NOT_STARTED |
 | S5 | 平台、长时、真实来源、无云依赖检查和发布材料 | F01–F20 | A01–A30 的真实结果、版本和证据齐全 | NOT_STARTED |
 
@@ -26,7 +26,7 @@
 
 ### S1 当前实现与下一步
 
-已提供 Node 24、Crawlee 4、Impit 的锁文件，6 类 Schema、包接口、4 个 CLI 命令和本地 HTML/JSON fixture。记录先落盘再确认；支持取消但不支持暂停恢复。认证输入暂不开放，不以明文凭据代替引用机制。
+S1 当时提供 Node 24、Crawlee 4、Impit 锁文件、6 类 Schema、包接口、4 个 CLI 命令和本地 HTML/JSON fixture。S3 已增加暂停恢复、持久预算及本地 SQLite 日志。认证输入暂不开放，不以明文凭据代替引用机制。
 
 三后端版本/构建已锁定并在 Linux x64 实际启动，详见 [S2 依赖](dependencies-s2.md) 和 [S2 验证](validation-s2.md)。下一步解决真实来源网络与浏览器逐跳策略验证，取得外网对照样本后再关闭 S2。S1 不代表 F01–F20 或 A01–A30 全部通过。
 

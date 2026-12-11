@@ -45,9 +45,9 @@ export class GuardProxy {
       for (const active of this.sockets) active.destroy();
     }
   }); }
-  constructor(private readonly source: SourceConfig) {}
+  constructor(private readonly source: SourceConfig, private readonly authorize?: (url: URL, headers: http.IncomingHttpHeaders) => Promise<void>) {}
   async start(): Promise<void> {
-    this.server.on('connection', socket => { this.track(socket); socket.setTimeout(this.source.limits.http_timeout_ms, () => socket.destroy()); });
+    this.server.on('connection', socket => { this.track(socket); socket.setTimeout(this.source.limits.http_timeout_ms, () => { this.last_error = new CollectorError('TIMEOUT', 'transport', 'Transport deadline reached.', true); socket.destroy(); }); });
     this.server.on('clientError', (_error, socket) => socket.destroy());
     this.server.on('request', (req, res) => { void (async () => {
       if (req.headers['proxy-authorization'] !== this.authorization) { res.writeHead(407, { 'Proxy-Authenticate': 'Basic realm="collector"' }).end(); return; }
@@ -55,6 +55,7 @@ export class GuardProxy {
         const url = checkedUrl(req.url ?? '', this.source);
         if (!allowedMethod(req.method ?? '', url, this.source)) throw new CollectorError('POLICY_DENIED', 'scope', 'Request method is outside the configured read-only scope.');
         if (url.protocol !== 'http:') throw new CollectorError('POLICY_DENIED', 'scope', 'HTTPS requires a CONNECT tunnel.');
+        await this.authorize?.(url, req.headers);
         const address = await resolveTarget(url, this.source);
         if (this.stopped || req.destroyed) return;
         const headers: http.OutgoingHttpHeaders = { ...req.headers, host: url.host };
@@ -67,7 +68,7 @@ export class GuardProxy {
         upstream.on('socket', socket => { this.track(socket); this.countBytes(socket); });
         upstream.on('error', () => { if (!res.headersSent) res.writeHead(502).end(); else res.destroy(); });
         res.on('close', () => upstream.destroy());
-        upstream.setTimeout(this.source.limits.http_timeout_ms, () => upstream.destroy());
+        upstream.setTimeout(this.source.limits.http_timeout_ms, () => { this.last_error = new CollectorError('TIMEOUT', 'transport', 'Transport deadline reached.', true); upstream.destroy(); });
         let sent = 0;
         req.on('data', chunk => { sent += chunk.length; if (sent > 65536) { this.last_error = new CollectorError('BUDGET_EXCEEDED', 'transport', 'Request body exceeds 64 KiB.'); req.destroy(); upstream.destroy(); } });
         req.pipe(upstream);
@@ -84,7 +85,7 @@ export class GuardProxy {
         if (this.stopped || client.destroyed) return;
         const upstream = net.connect({ host: address, port: Number(url.port || 443) });
         this.track(upstream); this.countBytes(upstream);
-        upstream.setTimeout(this.source.limits.http_timeout_ms, () => upstream.destroy());
+        upstream.setTimeout(this.source.limits.http_timeout_ms, () => { this.last_error = new CollectorError('TIMEOUT', 'transport', 'Transport deadline reached.', true); upstream.destroy(); });
         upstream.once('connect', () => {
           client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
           if (head.length) upstream.write(head);

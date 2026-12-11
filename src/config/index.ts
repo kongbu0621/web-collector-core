@@ -41,14 +41,14 @@ export function validateConfig(input: unknown): SourceConfig {
     throw new CollectorError('CONFIG_INVALID', 'config', 'POST endpoint rules must use allowed hosts and normalized path prefixes.');
   if (new Set(source.allowed_backends).size !== source.allowed_backends.length) throw new CollectorError('CONFIG_INVALID', 'config', 'allowed_backends must not repeat entries.');
   if (source.mode !== 'http' && source.extraction.adapter !== 'html') throw new CollectorError('CONFIG_INVALID', 'config', 'Browser and auto modes require HTML extraction in S2.');
-  return { ...source, schema_version: '2' };
+  return { ...source, schema_version: '3' };
 }
 export function validateRequest(input: unknown, source: SourceConfig): CollectRequest {
   const parsed = requestSchema.safeParse(input);
   if (!parsed.success || parsed.data.source_id !== source.source_id)
     throw new CollectorError('CONFIG_INVALID', 'config', 'Request must match the source schema and source_id.');
   for (const url of parsed.data.seed_urls) checkedUrl(url, source);
-  return { ...parsed.data, schema_version: '2' };
+  return { ...parsed.data, schema_version: '3' };
 }
 
 export function allowedMethod(method: string, url: URL, source: SourceConfig): boolean {
