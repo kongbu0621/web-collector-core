@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {collect,resume,validateConfig,eventSchema} from '../../dist/index.js';
 import {SessionStore} from '../../dist/storage/session-store.js';
+import {RunStore} from '../../dist/storage/run-store.js';
 import {trustedFixture} from '../tls/trusted-fixture.mjs';
 
 const manifest=process.env.COLLECTOR_TEST_BROWSER_MANIFEST;
@@ -109,6 +110,20 @@ for(const mode of ['browser','stealth']){
   test(`${mode}: explicit robots opt-out still follows a permitted HTTPS redirect`,async()=>{
     const {events,hits}=await run(mode,[redirect('/denied')],{respect_robots_txt:false});
     assert.equal(events.at(-1).data.status,'success',JSON.stringify(pages(events)));assert.ok(hits.some(h=>h.url==='/denied'));assert.ok(!hits.some(h=>h.url==='/robots.txt'));
+  });
+  test(`${mode}: HTTPS redirect pacing survives a journal delay before dispatch`,async()=>{
+    const original=RunStore.prototype.networkRequest;let calls=0;
+    RunStore.prototype.networkRequest=function(){
+      original.call(this);
+      // robots.txt is first; delay the initial document after its pace timestamp.
+      if(++calls===2)Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,400);
+    };
+    try{
+      const {events,hits}=await run(mode,[redirect('/ok')],{limits:{...limits,min_interval_ms:300}});
+      assert.equal(events.at(-1).data.status,'success',JSON.stringify(pages(events)));
+      const sent=hits.filter(h=>h.url!=='/robots.txt');assert.equal(sent.length,2);
+      assert.ok(sent[1].time-sent[0].time>=270,JSON.stringify(sent));
+    }finally{RunStore.prototype.networkRequest=original;}
   });
   test(`${mode}: HTTPS redirect pacing and explicit 307 read-only POST preserve body`,async()=>{
     const paced=await run(mode,[redirect('/ok')],{limits:{...limits,min_interval_ms:300}});

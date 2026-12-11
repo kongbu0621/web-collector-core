@@ -1,4 +1,4 @@
-import { mkdir, open, realpath, lstat, rename, unlink } from 'node:fs/promises';
+import { mkdir, open, realpath, lstat, rename } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +10,8 @@ import { hash } from '../contracts/hash.js';
 import { randomUUID } from 'node:crypto';
 import { CollectorError } from '../contracts/errors.js';
 import { summarySchema, recordSchema, eventSchema, sourceSchema, type BackendName, type CollectedRecord, type CollectEvent, type RunSummary } from '../contracts/schemas.js';
+import { discardTemporaryFile } from './temporary-file.js';
+import { finalize } from '../core/finalize.js';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 function storageError(): CollectorError { return new CollectorError('STORAGE_ERROR', 'storage', 'Local storage operation failed; no successful completion may be assumed.'); }
@@ -30,12 +32,13 @@ export async function syncDirectory(path: string): Promise<void> {
 export async function probeDataDirectory(data_dir: string): Promise<void> {
   let file: FileHandle | undefined;
   let path: string | undefined;
+  let owned = false;
   try {
     const root = await safeDirectory(data_dir, true);
     path = join(root, '.write-probe-' + randomUUID());
-    file = await open(path, 'wx', 0o600); await file.writeFile('probe'); await file.sync();
+    file = await open(path, 'wx', 0o600); owned = true; await file.writeFile('probe'); await file.sync();
   } catch (error) { if (error instanceof CollectorError) throw error; throw storageError(); }
-  finally { if (file) await file.close(); if (path) await unlink(path).catch(() => {}); }
+  finally { await discardTemporaryFile(file, path, owned); }
 }
 export interface Job {
   id: string; url: string; position: number; depth: number; pagination_chain: string[]; status: string; attempts: number; backend: BackendName | null;
@@ -76,7 +79,7 @@ export class RunStore {
       await this.lock.acquire(join(this.directory, 'writer.sqlite'));
       const file = await open(join(this.directory, 'run.sqlite'), 'wx', 0o600); await file.close();
       this.db = new DatabaseSync(join(this.directory, 'run.sqlite'));
-      this.db.exec(`PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; PRAGMA busy_timeout=0;
+      this.db.exec(`PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; PRAGMA busy_timeout=1000;
         CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
         CREATE TABLE jobs(id TEXT PRIMARY KEY, url TEXT NOT NULL, position INTEGER NOT NULL, depth INTEGER NOT NULL DEFAULT 0, pagination_chain TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, backend TEXT, last_attempt TEXT, result TEXT, reported INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE records(id INTEGER PRIMARY KEY AUTOINCREMENT, record_key TEXT NOT NULL, content_hash TEXT NOT NULL, json TEXT NOT NULL, acknowledged INTEGER NOT NULL DEFAULT 0, UNIQUE(record_key,content_hash));
@@ -104,7 +107,9 @@ export class RunStore {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new CollectorError('RESUME_INCOMPATIBLE', 'recovery', 'This run has no v4 recovery journal.'); throw error;
       }
       await this.lock.acquire(join(this.directory, 'writer.sqlite'));
-      this.db = new DatabaseSync(path); this.db.exec('PRAGMA synchronous=FULL; PRAGMA busy_timeout=0;');
+      // Separate writer locks remain fail-fast. This journal timeout only lets
+      // brief read-only inspection snapshots finish before an atomic commit.
+      this.db = new DatabaseSync(path); this.db.exec('PRAGMA synchronous=FULL; PRAGMA busy_timeout=1000;');
       if (this.meta('format') !== 4) throw new CollectorError('RESUME_INCOMPATIBLE', 'storage', 'This version requires a v4 journal; use the matching reader for older runs.');
       if (this.db.prepare('PRAGMA quick_check').get()!.quick_check !== 'ok') throw storageError();
       const config = this.meta<FrozenRun>('config'); if (!config) throw storageError();
@@ -128,13 +133,13 @@ export class RunStore {
     this.events = await open(join(this.directory, 'events.jsonl'), 'a', 0o600);
   }
   private async rebuild(name: string, query: string, validate: (value: unknown) => void): Promise<void> {
-    const temp = join(this.directory, name + '.' + randomUUID() + '.tmp'); let file: FileHandle | undefined;
+    const temp = join(this.directory, name + '.' + randomUUID() + '.tmp'); let file: FileHandle | undefined, owned = false;
     try {
-      file = await open(temp, 'wx', 0o600);
+      file = await open(temp, 'wx', 0o600); owned = true;
       for (const row of this.db!.prepare(query).iterate()) { const text = String(row.json); validate(JSON.parse(text)); await file.writeFile(text + '\n'); }
-      await file.sync(); await file.close(); file = undefined; await rename(temp, join(this.directory, name)); await syncDirectory(this.directory);
+      await file.sync(); await file.close(); file = undefined; await rename(temp, join(this.directory, name)); owned = false; await syncDirectory(this.directory);
     } catch { throw storageError(); }
-    finally { await file?.close(); await unlink(temp).catch(() => {}); }
+    finally { await discardTemporaryFile(file, temp, owned); }
   }
   job(id: string): Job {
     const row = this.db!.prepare('SELECT * FROM jobs WHERE id=?').get(id); if (!row) throw storageError();
@@ -249,12 +254,12 @@ export class RunStore {
     }
   }
   async snapshot(name: 'config.json' | 'state.json', data: unknown): Promise<void> {
-    const path = join(this.directory, name + '.' + randomUUID() + '.tmp'); let file: FileHandle | undefined;
+    const path = join(this.directory, name + '.' + randomUUID() + '.tmp'); let file: FileHandle | undefined, owned = false;
     try {
-      file = await open(path, 'wx', 0o600); await file.writeFile(JSON.stringify(data) + '\n'); await file.sync(); await file.close(); file = undefined;
-      await rename(path, join(this.directory, name)); await syncDirectory(this.directory);
+      file = await open(path, 'wx', 0o600); owned = true; await file.writeFile(JSON.stringify(data) + '\n'); await file.sync(); await file.close(); file = undefined;
+      await rename(path, join(this.directory, name)); owned = false; await syncDirectory(this.directory);
     } catch { throw storageError(); }
-    finally { await file?.close(); await unlink(path).catch(() => {}); }
+    finally { await discardTemporaryFile(file, path, owned); }
   }
   private async append(file: FileHandle | undefined, data: unknown): Promise<void> {
     try { if (!file) throw storageError(); await file.writeFile(JSON.stringify(data) + '\n'); await file.sync(); }
@@ -262,9 +267,9 @@ export class RunStore {
   }
   async close(): Promise<void> {
     const files = [this.records, this.events]; this.records = undefined; this.events = undefined;
-    const results = await Promise.allSettled(files.map(file => file?.close()));
-    try { this.db?.close(); } finally { this.db = undefined; this.lock.close(); }
-    if (results.some(r => r.status === 'rejected')) throw storageError();
+    const db = this.db; this.db = undefined;
+    try { await finalize([...files.map(file => () => file?.close()), () => { db?.close(); }, () => this.lock.close()]); }
+    catch { throw storageError(); }
   }
   static async read(runId: string, dataDir: string): Promise<RunSummary> {
     const store = new RunStore(runId);

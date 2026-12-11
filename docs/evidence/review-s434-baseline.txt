@@ -1,0 +1,358 @@
+✖ backend teardown failure still finalizes time and releases the run for recovery (250.65435ms)
+✖ a CLI-hosted SDK process exits naturally after backend teardown fails (5031.598039ms)
+✖ a short read transaction cannot abort an active journal writer (218.0346ms)
+✖ inspection releases its snapshot before a queued same-process journal write (1078.514147ms)
+✖ crawler destruction failure does not skip storage teardown or publish success (75.34408ms)
+✖ browser unbind failure still attempts browser close and releases addon and session resources (7.429625ms)
+✖ browser proxy failure still attempts browser close and releases addon and session resources (7.812632ms)
+✖ export cancellation during final file sync stops publication and releases the writer lock (118.928417ms)
+✖ export file close failure is sanitized and still removes its temporary file and releases the run lock (71.025909ms)
+✖ snapshot close failure still removes its own temporary file and reports a storage error (96.042309ms)
+✖ rebuild close failure still removes its own temporary file and reports a storage error (74.998556ms)
+✖ session close failure still removes its own temporary file and reports a storage error (81.06527ms)
+✖ probe close failure still removes its own temporary file and reports a storage error (61.049513ms)
+✖ export exclusive-open collision never deletes a file it did not create (80.447947ms)
+✖ snapshot exclusive-open collision never deletes a file it did not create (54.68979ms)
+✖ session exclusive-open collision never deletes a file it did not create (45.524143ms)
+✖ probe exclusive-open collision never deletes a file it did not create (41.86043ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 0
+ℹ fail 17
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9676.198933
+
+✖ failing tests:
+
+test at tests/review-finalization.test.mjs:31:1
+✖ backend teardown failure still finalizes time and releases the run for recovery (250.65435ms)
+  AssertionError [ERR_ASSERTION]: Teardown failure must not leave the run timer active
+      at TestContext.<anonymous> (file://<s433-checkout>/tests/review-finalization.test.mjs:39:10)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/review-finalization.test.mjs:52:1
+✖ a CLI-hosted SDK process exits naturally after backend teardown fails (5031.598039ms)
+  Error: Command failed: /opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node --input-type=module -e import {collect} from './dist/index.js';
+  import {ImpitBackend} from './dist/backends/impit.js';
+  import {fixture,source} from './tests/fixture.mjs';
+  const site=await fixture(),close=ImpitBackend.prototype.close;let code,id,terminal=false;
+  ImpitBackend.prototype.close=async function(){await close.call(this);throw new Error('Fixture close failure');};
+  try{for await(const e of collect({schema_version:'4',source_id:'fixture',seed_urls:[site.base+'/ok']},{source:source({respect_robots_txt:false,limits:{min_interval_ms:0}}),data_dir:process.argv[1]})){id=e.run_id;terminal ||= e.type==='run_finished';}}
+  catch(error){code=error.code;}finally{await site.close();}
+  console.log(JSON.stringify({code,id,terminal})); /tmp/collector-finalization-child-ZMnXpX
+
+      at genericNodeError (node:internal/errors:986:15)
+      at wrappedFn (node:internal/errors:540:14)
+      at ChildProcess.exithandler (node:child_process:422:12)
+      at ChildProcess.emit (node:events:514:28)
+      at maybeClose (node:internal/child_process:1172:16)
+      at ChildProcess._handle.onexit (node:internal/child_process:335:5) {
+    code: null,
+    killed: true,
+    signal: 'SIGKILL',
+    cmd: "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node --input-type=module -e import {collect} from './dist/index.js';\nimport {ImpitBackend} from './dist/backends/impit.js';\nimport {fixture,source} from './tests/fixture.mjs';\nconst site=await fixture(),close=ImpitBackend.prototype.close;let code,id,terminal=false;\nImpitBackend.prototype.close=async function(){await close.call(this);throw new Error('Fixture close failure');};\ntry{for await(const e of collect({schema_version:'4',source_id:'fixture',seed_urls:[site.base+'/ok']},{source:source({respect_robots_txt:false,limits:{min_interval_ms:0}}),data_dir:process.argv[1]})){id=e.run_id;terminal ||= e.type==='run_finished';}}\ncatch(error){code=error.code;}finally{await site.close();}\nconsole.log(JSON.stringify({code,id,terminal})); /tmp/collector-finalization-child-ZMnXpX",
+    stdout: '{"code":"INTERNAL_ERROR","id":"7cf7b8f3-394d-4e69-abf5-a2c3fde1fc59","terminal":false}\n',
+    stderr: ''
+  }
+
+test at tests/review-finalization.test.mjs:68:1
+✖ a short read transaction cannot abort an active journal writer (218.0346ms)
+  Error [CollectorError]: Local storage operation failed; no successful completion may be assumed.
+      at storageError (file://<s433-checkout>/dist/storage/run-store.js:13:34)
+      at RunStore.transaction (file://<s433-checkout>/dist/storage/run-store.js:93:19)
+      at RunStore.setElapsed (file://<s433-checkout>/dist/storage/run-store.js:326:30)
+      at TimeBudget.finish (file://<s433-checkout>/dist/core/time-budget.js:45:20)
+      at run (file://<s433-checkout>/dist/core/collect.js:357:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+    code: 'STORAGE_ERROR',
+    stage: 'storage',
+    retryable: false,
+    retry_after_ms: null
+  }
+
+test at tests/review-finalization.test.mjs:84:1
+✖ inspection releases its snapshot before a queued same-process journal write (1078.514147ms)
+  AssertionError [ERR_ASSERTION]: A queued writer must not block the same thread that still needs to release its read snapshot
+  + actual - expected
+
+  + {
+  +   code: 'ERR_SQLITE_ERROR',
+  +   errcode: 5
+  + }
+  - 'committed'
+
+      at TestContext.<anonymous> (file://<s433-checkout>/tests/review-finalization.test.mjs:94:60)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: { code: 'ERR_SQLITE_ERROR', errcode: 5 },
+    expected: 'committed',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/review-finalization.test.mjs:98:1
+✖ crawler destruction failure does not skip storage teardown or publish success (75.34408ms)
+  AssertionError [ERR_ASSERTION]: Storage must be finalized even if crawler destruction fails
+      at TestContext.<anonymous> (file://<s433-checkout>/tests/review-finalization.test.mjs:105:10)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/review-finalization.test.mjs:110:39
+✖ browser unbind failure still attempts browser close and releases addon and session resources (7.429625ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  false !== true
+
+      at TestContext.<anonymous> (file://<s433-checkout>/tests/review-finalization.test.mjs:119:52)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/review-finalization.test.mjs:110:39
+✖ browser proxy failure still attempts browser close and releases addon and session resources (7.812632ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (file://<s433-checkout>/tests/review-finalization.test.mjs:120:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { code: 'ENOENT' },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests/review-finalization.test.mjs:125:1
+✖ export cancellation during final file sync stops publication and releases the writer lock (118.928417ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (file://<s433-checkout>/tests/review-finalization.test.mjs:128:6)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { code: 'CANCELLED' },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests/review-finalization.test.mjs:133:1
+✖ export file close failure is sanitized and still removes its temporary file and releases the run lock (71.025909ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'EIO'
+  - 'STORAGE_ERROR'
+
+      at Object.<anonymous> (file://<s433-checkout>/tests/review-finalization.test.mjs:138:83)
+      at expectedException (node:assert:578:17)
+      at expectsError (node:assert:703:21)
+      at strict.rejects (node:assert:769:3)
+      at async TestContext.<anonymous> (file://<s433-checkout>/tests/review-finalization.test.mjs:138:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'EIO',
+    expected: 'STORAGE_ERROR',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/review-finalization.test.mjs:144:65
+✖ snapshot close failure still removes its own temporary file and reports a storage error (96.042309ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+    Comparison {
+  +   code: 'EIO'
+  -   code: 'STORAGE_ERROR'
+    }
+
+      at async TestContext.<anonymous> (file://<s433-checkout>/tests/review-finalization.test.mjs:151:6)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: Error: private fixture close failure
+        at fault (file://<s433-checkout>/tests/review-finalization.test.mjs:29:31)
+        at file.close (file://<s433-checkout>/tests/review-finalization.test.mjs:150:272)
+        at async RunStore.snapshot (file://<s433-checkout>/dist/storage/run-store.js:410:13)
+        at async waitForActual (node:assert:646:5)
+        at async strict.rejects (node:assert:769:25)
+        at async TestContext.<anonymous> (file://<s433-checkout>/tests/review-finalization.test.mjs:151:6)
+        at async Test.run (node:internal/test_runner/test:1439:7)
+        at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7),
+    expected: { code: 'STORAGE_ERROR' },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests/review-finalization.test.mjs:144:65
+✖ rebuild close failure still removes its own temporary file and reports a storage error (74.998556ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+    Comparison {
+  +   code: 'EIO'
+  -   code: 'STORAGE_ERROR'
+    }
+
+      at async TestContext.<anonymous> (file://<s433-checkout>/tests/review-finalization.test.mjs:151:6)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: Error: private fixture close failure
+        at fault (file://<s433-checkout>/tests/review-finalization.test.mjs:29:31)
+        at file.close (file://<s433-checkout>/tests/review-finalization.test.mjs:150:272)
+        at async RunStore.rebuild (file://<s433-checkout>/dist/storage/run-store.js:224:13)
+        at async RunStore.repairOutputs (file://<s433-checkout>/dist/storage/run-store.js:190:9)
+        at async waitForActual (node:assert:646:5)
+        at async strict.rejects (node:assert:769:25)
+        at async TestContext.<anonymous> (file://<s433-checkout>/tests/review-finalization.test.mjs:151:6)
+        at async Test.run (node:internal/test_runner/test:1439:7)
+        at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7),
+    expected: { code: 'STORAGE_ERROR' },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests/review-finalization.test.mjs:144:65
+✖ session close failure still removes its own temporary file and reports a storage error (81.06527ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+    Comparison {
+  +   code: 'EIO'
+  -   code: 'STORAGE_ERROR'
+    }
+
+      at async TestContext.<anonymous> (file://<s433-checkout>/tests/review-finalization.test.mjs:151:6)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: Error: private fixture close failure
+        at fault (file://<s433-checkout>/tests/review-finalization.test.mjs:29:31)
+        at file.close (file://<s433-checkout>/tests/review-finalization.test.mjs:150:272)
+        at async SessionStore.save (file://<s433-checkout>/dist/storage/session-store.js:88:13)
+        at async waitForActual (node:assert:646:5)
+        at async strict.rejects (node:assert:769:25)
+        at async TestContext.<anonymous> (file://<s433-checkout>/tests/review-finalization.test.mjs:151:6)
+        at async Test.run (node:internal/test_runner/test:1439:7)
+        at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7),
+    expected: { code: 'STORAGE_ERROR' },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests/review-finalization.test.mjs:144:65
+✖ probe close failure still removes its own temporary file and reports a storage error (61.049513ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+    Comparison {
+  +   code: 'EIO'
+  -   code: 'STORAGE_ERROR'
+    }
+
+      at async TestContext.<anonymous> (file://<s433-checkout>/tests/review-finalization.test.mjs:151:6)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: Error: private fixture close failure
+        at fault (file://<s433-checkout>/tests/review-finalization.test.mjs:29:31)
+        at file.close (file://<s433-checkout>/tests/review-finalization.test.mjs:150:272)
+        at async probeDataDirectory (file://<s433-checkout>/dist/storage/run-store.js:57:13)
+        at async waitForActual (node:assert:646:5)
+        at async strict.rejects (node:assert:769:25)
+        at async TestContext.<anonymous> (file://<s433-checkout>/tests/review-finalization.test.mjs:151:6)
+        at async Test.run (node:internal/test_runner/test:1439:7)
+        at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7),
+    expected: { code: 'STORAGE_ERROR' },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests/review-finalization.test.mjs:155:64
+✖ export exclusive-open collision never deletes a file it did not create (80.447947ms)
+  Error: ENOENT: no such file or directory, open '/tmp/collector-finalization-0ZdAMs/exports/1d790c60-2199-4c15-ad14-ca49b45c4527/8e1272e4-5de4-4710-bb7f-c4a6684a589d.tmp'
+      at async open (node:internal/fs/promises:1345:25)
+      at async readFile (node:internal/fs/promises:2003:14)
+      at async TestContext.<anonymous> (file://<s433-checkout>/tests/review-finalization.test.mjs:162:71)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    errno: -2,
+    code: 'ENOENT',
+    syscall: 'open',
+    path: '/tmp/collector-finalization-0ZdAMs/exports/1d790c60-2199-4c15-ad14-ca49b45c4527/8e1272e4-5de4-4710-bb7f-c4a6684a589d.tmp'
+  }
+
+test at tests/review-finalization.test.mjs:155:64
+✖ snapshot exclusive-open collision never deletes a file it did not create (54.68979ms)
+  Error: ENOENT: no such file or directory, open '/tmp/collector-finalization-xRs6Fu/runs/e5865167-cbbd-49e0-be71-23d3fb700e33/state.json.fe0f3c48-3b6f-47b1-9eb6-226c35d31feb.tmp'
+      at async open (node:internal/fs/promises:1345:25)
+      at async readFile (node:internal/fs/promises:2003:14)
+      at async TestContext.<anonymous> (file://<s433-checkout>/tests/review-finalization.test.mjs:162:71)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    errno: -2,
+    code: 'ENOENT',
+    syscall: 'open',
+    path: '/tmp/collector-finalization-xRs6Fu/runs/e5865167-cbbd-49e0-be71-23d3fb700e33/state.json.fe0f3c48-3b6f-47b1-9eb6-226c35d31feb.tmp'
+  }
+
+test at tests/review-finalization.test.mjs:155:64
+✖ session exclusive-open collision never deletes a file it did not create (45.524143ms)
+  Error: ENOENT: no such file or directory, open '/tmp/collector-finalization-nDPy3N/sessions/fixture/impit/collision/7ec61f5a-08f6-46b0-bfa4-c9206a864e51.tmp'
+      at async open (node:internal/fs/promises:1345:25)
+      at async readFile (node:internal/fs/promises:2003:14)
+      at async TestContext.<anonymous> (file://<s433-checkout>/tests/review-finalization.test.mjs:162:71)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    errno: -2,
+    code: 'ENOENT',
+    syscall: 'open',
+    path: '/tmp/collector-finalization-nDPy3N/sessions/fixture/impit/collision/7ec61f5a-08f6-46b0-bfa4-c9206a864e51.tmp'
+  }
+
+test at tests/review-finalization.test.mjs:155:64
+✖ probe exclusive-open collision never deletes a file it did not create (41.86043ms)
+  Error: ENOENT: no such file or directory, open '/tmp/collector-finalization-370AJe/.write-probe-cc0a2340-ce40-4a29-afa2-1671ed8782c9'
+      at async open (node:internal/fs/promises:1345:25)
+      at async readFile (node:internal/fs/promises:2003:14)
+      at async TestContext.<anonymous> (file://<s433-checkout>/tests/review-finalization.test.mjs:162:71)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    errno: -2,
+    code: 'ENOENT',
+    syscall: 'open',
+    path: '/tmp/collector-finalization-370AJe/.write-probe-cc0a2340-ce40-4a29-afa2-1671ed8782c9'
+  }

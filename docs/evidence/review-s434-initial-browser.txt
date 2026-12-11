@@ -1,0 +1,85 @@
+✔ browser: rendered next links survive pause/resume and export the complete result (4046.234691ms)
+✔ stealth: rendered next links survive pause/resume and export the complete result (14587.285336ms)
+✔ Camoufox waits for observed ownership after two missed local bind probes (6817.425871ms)
+✔ Camoufox cancellation while binding is unacknowledged sends no target request (6537.746118ms)
+✔ browser: trusted HTTPS redirects succeed with native TLS (3012.745306ms)
+✔ browser: all five HTTPS redirect statuses stop before robots-denied target (3193.401689ms)
+✔ browser: HTTPS documents and frames cannot borrow resource hosts (1616.47898ms)
+✔ browser: HTTPS credential redirect is blocked without logging credentials (1374.217277ms)
+✔ browser: HTTPS fetch and script redirects are checked before target dispatch (1955.218387ms)
+✔ browser: HTTPS worker redirects succeed and enforce robots (3613.046156ms)
+✔ browser: nested HTTPS frames follow allowed redirects (4360.803572ms)
+✔ browser: explicitly allowed cross-origin nested HTTPS frames remain usable (3301.88056ms)
+✔ browser: HTTPS redirect and per-page budgets stop before target (5462.389742ms)
+✔ browser: explicit robots opt-out still follows a permitted HTTPS redirect (1245.943421ms)
+✖ browser: HTTPS redirect pacing and explicit 307 read-only POST preserve body (2318.483234ms)
+✔ browser: pause during HTTPS redirect pacing resumes without stale guard state (4207.172578ms)
+✔ browser: cancelling an HTTPS redirect prevents the next hop (1426.616008ms)
+✔ stealth: trusted HTTPS redirects succeed with native TLS (5467.57118ms)
+✔ stealth: all five HTTPS redirect statuses stop before robots-denied target (23649.943419ms)
+✔ stealth: HTTPS documents and frames cannot borrow resource hosts (9997.456937ms)
+✔ stealth: HTTPS credential redirect is blocked without logging credentials (5355.415615ms)
+✔ stealth: HTTPS fetch and script redirects are checked before target dispatch (9958.594613ms)
+✔ stealth: HTTPS worker redirects succeed and enforce robots (11224.816322ms)
+✔ stealth: nested HTTPS frames follow allowed redirects (11223.066131ms)
+✔ stealth: explicitly allowed cross-origin nested HTTPS frames remain usable (10768.613934ms)
+✔ stealth: HTTPS redirect and per-page budgets stop before target (21113.397874ms)
+✔ stealth: explicit robots opt-out still follows a permitted HTTPS redirect (5453.111402ms)
+✔ stealth: HTTPS redirect pacing and explicit 307 read-only POST preserve body (16170.474326ms)
+✔ stealth: pause during HTTPS redirect pacing resumes without stale guard state (10726.497542ms)
+✔ stealth: cancelling an HTTPS redirect prevents the next hop (5448.311979ms)
+✔ Camoufox frozen fingerprint excludes temporary guard path and nonce (11298.86109ms)
+✔ doctor actually launches both pinned engines; no browser substitution (5475.902023ms)
+✔ browser: real JavaScript rendering and genuine engine features (1391.231059ms)
+✔ browser: private cookie/localStorage reuse, backend and source isolation (9469.645074ms)
+✔ browser: bounded challenge handling, auth marker and status classification (2753.665474ms)
+✔ stealth: real JavaScript rendering and genuine engine features (5627.471028ms)
+✔ stealth: private cookie/localStorage reuse, backend and source isolation (22716.273509ms)
+✔ stealth: bounded challenge handling, auth marker and status classification (11410.664349ms)
+✔ auto performs HTTP -> Chromium -> real Camoufox with one shared attempt budget (7062.994577ms)
+✔ auto does not escalate 429, 401, permission denial or robots denial (223.029167ms)
+✔ total run attempt budget stops pending work (127.698117ms)
+✔ read-only click and selector wait complete before extraction (1320.653797ms)
+✔ POST is blocked and cannot cause a server mutation (1317.817366ms)
+✔ browser robots, redirect and credential URL policies hold before outgoing requests (1978.004942ms)
+✔ browser transfer and subrequest budgets are enforced (2404.659875ms)
+✔ browser cancellation closes the run and reports no successful record (901.339593ms)
+✔ HTTP session reuse stays separate from browser contexts (1361.476599ms)
+✔ incompatible session bindings and concurrent writers are refused (8.643605ms)
+✔ wrong or missing pinned browser files fail without silently switching engines (3.558397ms)
+✔ resource hosts need explicit scope and exact private-address exceptions (8550.474892ms)
+✔ both browsers keep TLS validation enabled (6507.261271ms)
+✔ a page timeout permits later pages to use a fresh browser (4247.252213ms)
+✔ explicit read-only POST endpoints work in both real engines (6300.406514ms)
+✔ browser: HTTP redirect robots denial prevents the redirected request (1118.14704ms)
+✔ browser: persisted browser session and queue resume after SIGKILL (3832.023399ms)
+✔ stealth: HTTP redirect robots denial prevents the redirected request (5054.96141ms)
+✔ stealth: persisted browser session and queue resume after SIGKILL (10999.110443ms)
+✔ HTTP document redirect cannot borrow the wider resource host scope (7212.71692ms)
+✔ browser: registered adapter parses actual rendered content after core backend selection (2168.078686ms)
+✔ stealth: registered adapter parses actual rendered content after core backend selection (5625.601802ms)
+✔ auto: registered adapter parses actual rendered content after core backend selection (1598.945083ms)
+ℹ tests 61
+ℹ suites 0
+ℹ pass 60
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 375351.040182
+
+✖ failing tests:
+
+test at tests/browser/https-policy.test.mjs:113:3
+✖ browser: HTTPS redirect pacing and explicit 307 read-only POST preserve body (2318.483234ms)
+  AssertionError [ERR_ASSERTION]: [{"url":"/redirect?to=%2Fok&status=302","method":"GET","host":"127.0.0.1:33469","time":1796998327872,"referer":null},{"url":"/ok","method":"GET","host":"127.0.0.1:33469","time":1796998328137,"referer":null}]
+      at TestContext.<anonymous> (file://<repository>/tests/browser/https-policy.test.mjs:116:67)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

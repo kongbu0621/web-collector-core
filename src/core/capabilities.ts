@@ -52,7 +52,7 @@ export async function capabilities(options: { data_dir?: string; browser_manifes
     } catch { browsers[backend] = { available: false, launch_verified: false, request_guard_verified:false, version: null, reason: 'Pinned files, native libraries, or browser launch unavailable; no download attempted.' }; }
     finally { await gate.close();await guard.close(); }
   }
-  return { schema_version: '4', milestone: 'S4.3.3 development', platform: process.platform, architecture: process.arch,
+  return { schema_version: '4', milestone: 'S4.3.4 development', platform: process.platform, architecture: process.arch,
     node_supported: node, versions: versions(), storage_available: storage, data_directory: { checked: writable !== null, writable },
     backends: {
       impit: { available: impit && storage && node, reason: impit && storage && node ? null : 'Node 24 or required native dependencies are unavailable.' },

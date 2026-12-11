@@ -1,0 +1,36 @@
+✔ backend teardown failure still finalizes time and releases the run for recovery (275.203554ms)
+✔ a CLI-hosted SDK process exits naturally after backend teardown fails (2570.661138ms)
+✔ a short read transaction cannot abort an active journal writer (303.008998ms)
+✔ inspection releases its snapshot before a queued same-process journal write (60.206002ms)
+✔ crawler destruction failure does not skip storage teardown or publish success (83.325879ms)
+✔ browser unbind failure still attempts browser close and releases addon and session resources (10.933283ms)
+✔ browser proxy failure still attempts browser close and releases addon and session resources (8.451826ms)
+✔ export cancellation during final file sync stops publication and releases the writer lock (77.703707ms)
+✔ export file close failure is sanitized and still removes its temporary file and releases the run lock (60.719013ms)
+✔ snapshot close failure still removes its own temporary file and reports a storage error (52.799641ms)
+✔ rebuild close failure still removes its own temporary file and reports a storage error (101.700038ms)
+✔ session close failure still removes its own temporary file and reports a storage error (71.199486ms)
+✔ probe close failure still removes its own temporary file and reports a storage error (87.500076ms)
+✔ export exclusive-open collision never deletes a file it did not create (62.841402ms)
+✔ snapshot exclusive-open collision never deletes a file it did not create (57.701414ms)
+✔ session exclusive-open collision never deletes a file it did not create (63.787829ms)
+✔ probe exclusive-open collision never deletes a file it did not create (67.542851ms)
+✔ CLI promptly rejects a non-regular source input (968.540158ms)
+✔ CLI promptly rejects a non-regular adapters input (1049.860098ms)
+✔ CLI promptly rejects a non-regular browser-manifest input (1011.186905ms)
+✔ relocated runtime rejects non-regular and malformed build locks before creating a run (3207.953264ms)
+✔ private sessions reject malformed UTF-8 without rewriting the saved bytes or retaining the lock (30.922165ms)
+✔ session state must be an object rather than an array that silently loses cookie properties (10.974216ms)
+✔ cleanup receipts reject malformed UTF-8 instead of reporting altered provenance as valid (9.540801ms)
+✔ CLI SIGTERM ends blocked stdout while keeping committed records readable (2037.03761ms)
+✔ CLI SIGINT ends blocked stdout while keeping committed records readable (2432.124894ms)
+✔ cleanup never replaces a readable receipt with an inventory larger than the reader accepts (535.440052ms)
+✔ failed cleanup receipt writes remove only their temporary file and preserve the old receipt (12.614981ms)
+ℹ tests 28
+ℹ suites 0
+ℹ pass 28
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 18951.630803

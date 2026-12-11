@@ -1,9 +1,10 @@
-import {lstat,opendir,open,rename,unlink} from 'node:fs/promises';
+import {lstat,opendir,open,rename} from 'node:fs/promises';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {syncDirectory} from './run-store.js';
 import {readBoundedUtf8} from './bounded-file.js';
+import {discardTemporaryFile} from './temporary-file.js';
 import {checkAbort} from '../contracts/errors.js';
 import type {CleanupEntry} from '../contracts/schemas.js';
 
@@ -36,9 +37,9 @@ export async function writeReceipt(root:string,receipt:CleanupReceipt,preparingD
   const content=JSON.stringify(receiptSchema.parse(receipt))+'\n';
   // Never publish a receipt that recovery cannot read, before any run is moved.
   if(Buffer.byteLength(content)>receiptByteLimit)throw new Error('Cleanup receipt exceeds its byte limit');
-  const file=await open(temp,'wx',0o600);let closed=false;
-  try{await file.writeFile(content);await file.sync();await file.close();closed=true;await rename(temp,join(dir,'receipt.json'));await syncDirectory(dir);}
-  finally{try{if(!closed)await file.close();}finally{await unlink(temp).catch(()=>{});}}
+  const file=await open(temp,'wx',0o600);let closed=false,owned=true;
+  try{await file.writeFile(content);await file.sync();await file.close();closed=true;await rename(temp,join(dir,'receipt.json'));owned=false;await syncDirectory(dir);}
+  finally{await discardTemporaryFile(closed?undefined:file,temp,owned);}
 }
 export async function inventory(path:string,area:'run'|'exports',consume:()=>void,signal:AbortSignal):Promise<CleanupItem[]>{
   const items:CleanupItem[]=[];

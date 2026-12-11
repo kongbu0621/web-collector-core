@@ -9,6 +9,7 @@ import { ImpitBackend, isChallenge, statusError, type HttpPage } from './impit.j
 import { launchBrowser } from './browser-launch.js';
 import type { BrowserFiles } from './browser-files.js';
 import { SessionStore } from '../storage/session-store.js';
+import { finalize } from '../core/finalize.js';
 
 export class BrowserBackend {
   private browser?: Browser;
@@ -126,7 +127,12 @@ export class BrowserBackend {
           if(request.redirect_count>this.source.limits.max_redirects)throw new CollectorError('REDIRECT_LIMIT','browser_guard','Browser redirect chain budget reached.');
           if(request.main_document&&++navigations>this.source.limits.max_redirects+1+this.source.browser.actions.length)throw new CollectorError('REDIRECT_LIMIT','browser_guard','Browser navigation budget reached.');
           if(++requestCount>this.source.limits.max_browser_requests)throw new CollectorError('BUDGET_EXCEEDED','browser_guard','Browser request budget reached.');
-          if(url.protocol==='https:'){await this.policy.ensureRobots(url,signal);await this.policy.pace(url,signal);}
+          if(url.protocol==='https:'){
+            await this.policy.ensureRobots(url,signal);
+            // A native redirect pause proves the previous response arrived.
+            // Journal work before dispatch must not consume the next interval.
+            await this.policy.pace(url,signal,request.redirect_count>0?Date.now():0);
+          }
           checkAbort(signal);this.onRequest();this.network_requests++;
         });
         dispatch=work.catch(()=>{});return work;
@@ -196,7 +202,7 @@ export class BrowserBackend {
     }
   }
   async close(): Promise<void> {
-    try { await this.gate.unbind(); await this.browser?.close(); }
-    finally { this.browser = undefined; this.context = undefined; await this.proxy.close(); await this.gate.close(); await this.session.close(); }
+    try { await finalize([() => this.gate.unbind(), async () => { await this.browser?.close(); }, () => this.proxy.close(), () => this.gate.close(), () => this.session.close()]); }
+    finally { this.browser = undefined; this.context = undefined; }
   }
 }

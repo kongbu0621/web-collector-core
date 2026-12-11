@@ -18,6 +18,7 @@ import { SessionStore } from '../storage/session-store.js';
 import { CookieJar } from 'tough-cookie';
 import { Channel } from './channel.js';
 import { TimeBudget } from './time-budget.js';
+import { finalize } from './finalize.js';
 
 class SilentLogger extends BaseCrawleeLogger {
   logWithLevel(): void { /* Public diagnostics come from sanitized events. */ }
@@ -29,7 +30,7 @@ async function binding(): Promise<string> {
   let browser_lock: string;
   try { browser_lock = await readBoundedUtf8(new URL('../../browsers.lock.json', import.meta.url), 1048576); }
   catch { throw new CollectorError('CAPABILITY_UNAVAILABLE', 'preflight', 'Browser build lock must be a regular UTF-8 file no larger than 1 MiB.'); }
-  return hash({ adapter: 's4.3.3', versions: versions(), browser_lock });
+  return hash({ adapter: 's4.3.4', versions: versions(), browser_lock });
 }
 async function preflight(source: SourceConfig, manifest?: string): Promise<void> {
   if (source.mode === 'browser' || source.mode === 'stealth') await browserFiles(manifest, source.mode === 'browser' ? 'chromium' : 'camoufox');
@@ -124,7 +125,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
     if (!resumed) {
       await store.initialize(options.data_dir, config);
       await emit('run_started', { config_hash, source_id: source.source_id, source_version: source.source_version,
-        adapter_version: 's4.3.3', source_adapter: config.source_adapter, hash_algorithm: 'sha256', normalization_version: 'sorted-json-v1', versions: versions(), lifecycle_state: 'running', status: null });
+        adapter_version: 's4.3.4', source_adapter: config.source_adapter, hash_algorithm: 'sha256', normalization_version: 'sorted-json-v1', versions: versions(), lifecycle_state: 'running', status: null });
     } else if (Date.now() < store.notBefore) pausedReason = 'rate_limited';
     else {
       await emit('run_resumed', { config_hash, epoch: store.epoch, previous_state: store.inspect().lifecycle_state, elapsed_ms: store.elapsed });
@@ -228,7 +229,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
         await crawler.run(store.pending(source.limits.max_pages).map(job => ({ url: job.url, uniqueKey: job.id })));
       }
     } catch (error) { fatal ??= signal.aborted ? abortError(signal) : safeError(error); }
-    finally { signal.removeEventListener('abort', stop); await crawler?.destroy(); await storage?.teardown(); }
+    finally { signal.removeEventListener('abort', stop); await finalize([() => crawler?.destroy(), () => storage?.teardown()]); }
     if (fatal?.code === 'STORAGE_ERROR') throw fatal;
     if (signal.aborted) fatal = abortError(signal);
     await closeBackends(); budget?.finish();
@@ -252,5 +253,5 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
       finished_at: paused ? null : new Date().toISOString() };
     await store.snapshot('state.json', summary);
     await emit(paused ? 'run_paused' : 'run_finished', summary);
-  } finally { try { await closeBackends(); budget?.finish(); } finally { await store.close(); } }
+  } finally { await finalize([closeBackends, () => budget?.finish(), () => store.close()]); }
 }

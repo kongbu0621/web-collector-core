@@ -44,10 +44,10 @@ export class ImpitBackend {
       http3: false, followRedirects: false, ignoreTlsErrors: false, vanillaFallback: false });
   }
   async close(): Promise<void> { await this.proxy.close(); }
-  async pace(url: URL, signal: AbortSignal): Promise<void> {
+  async pace(url: URL, signal: AbortSignal, observedRedirectAt = 0): Promise<void> {
     const delay = Math.max(this.source.limits.min_interval_ms,
       (this.robots.get(url.origin)?.getCrawlDelay('web-collector-core') ?? 0) * 1000);
-    const due = (this.paceState?.get(url.origin) ?? this.lastRequest.get(url.origin) ?? 0) + delay;
+    const due = Math.max(this.paceState?.get(url.origin) ?? this.lastRequest.get(url.origin) ?? 0, observedRedirectAt) + delay;
     while (due > Date.now()) {
       // Node clamps an overflowing timer to 1 ms. Chunk long source delays
       // without shortening them, and keep the caller's deadline/cancel active.

@@ -1,0 +1,14 @@
+✔ browser: HTTPS redirect pacing survives a journal delay before dispatch (6165.737966ms)
+✔ browser: HTTPS redirect pacing and explicit 307 read-only POST preserve body (4360.939103ms)
+✔ browser: pause during HTTPS redirect pacing resumes without stale guard state (3876.010194ms)
+✔ stealth: HTTPS redirect pacing survives a journal delay before dispatch (5868.794447ms)
+✔ stealth: HTTPS redirect pacing and explicit 307 read-only POST preserve body (17902.74902ms)
+✔ stealth: pause during HTTPS redirect pacing resumes without stale guard state (11458.057935ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 51940.810416

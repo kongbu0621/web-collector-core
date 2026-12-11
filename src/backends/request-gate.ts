@@ -179,7 +179,10 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
     }
   }
   async close():Promise<void>{
-    await this.unbind();this.session=undefined;
-    if(this.addonDirectory){await rm(this.addonDirectory,{recursive:true,force:true});this.addonDirectory=undefined;}
+    try{await this.unbind();}
+    finally{
+      this.session=undefined;
+      if(this.addonDirectory){await rm(this.addonDirectory,{recursive:true,force:true});this.addonDirectory=undefined;}
+    }
   }
 }
