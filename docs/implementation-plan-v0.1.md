@@ -1,7 +1,7 @@
 # web-collector-core v0.1 开发计划
 
 日期：2026-12-11（Asia/Shanghai）  
-当前阶段：S4.2 已加入 Linux 本地清理执行、来源留存及中断恢复，核心 133 项通过；最新浏览器回归 58/59 通过，Camoufox 偶发导航中断未解决；S4.1 已补齐本地 HTTPS 浏览器逐跳策略检查；S4.0 已加入受信任本地来源适配插件；S3.2 已加入 RSS/Atom 和只读清理预览；S3.1 已加入 HTML/JSON 分页和三格式导出；S2 的三后端本地验证通过，真实来源验收仍阻塞。见 [S4.2 报告](validation-s4.2.md)、[S4.1 报告](validation-s4.1.md)、[S4.0 报告](validation-s4.md)、[S3.2 报告](validation-s3.2.md)、[S3.1 报告](validation-s3.1.md) 和 [S3 报告](validation-s3.md) 和 [S2 报告](validation-s2.md)。
+当前阶段：S4.3 已修复捕获到的 Camoufox 页面绑定竞态，核心 138 项、真实浏览器 61 项全部通过，独立包 23 项及 60 次独立启动通过；S4.2 已加入 Linux 本地清理、来源留存及中断恢复，S4.1 已加入 HTTPS 逐跳检查，S4.0 已加入来源适配插件。分页、RSS/Atom、三格式导出和本地三后端已实现；真实来源、跨平台和完整长时验收仍待完成。见 [S4.3 报告](validation-s4.3.md)、[S4.2 报告](validation-s4.2.md)、[S4.1 报告](validation-s4.1.md)、[S4.0 报告](validation-s4.md)、[S3.2 报告](validation-s3.2.md)、[S3.1 报告](validation-s3.1.md) 和 [S3 报告](validation-s3.md)。
 需求权威：[requirements-v0.1.md](requirements-v0.1.md)。功能 F01–F20、验收 A01–A30 的完整定义以该文件为准。
 
 ## 实施顺序

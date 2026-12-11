@@ -21,5 +21,5 @@ try{
   console.log(JSON.stringify({iteration,status:summary?.status??'missing_summary',pages}));
   if(!ok){process.exitCode=1;break;}
  }
- console.log(JSON.stringify({diagnostic:'camoufox-restored-session-navigation',requested:iterations,passed,failed,status:failed?'FAIL':'PASS',note:'A passing probe does not resolve the previously observed intermittent failure.'}));
+ console.log(JSON.stringify({diagnostic:'camoufox-restored-session-navigation',requested:iterations,passed,failed,status:failed?'FAIL':'PASS',note:'This finite local stress run does not establish universal browser or real-site reliability.'}));
 }finally{await site.close()}

@@ -1,0 +1,10 @@
+✔ Camoufox waits for observed ownership after two missed local bind probes (6866.541904ms)
+✔ Camoufox cancellation while binding is unacknowledged sends no target request (4838.102016ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 14216.456317
