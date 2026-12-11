@@ -1,0 +1,45 @@
+✔ backend teardown failure still finalizes time and releases the run for recovery (251.104578ms)
+✔ a CLI-hosted SDK process exits naturally after backend teardown fails (2197.23017ms)
+✔ a short read transaction cannot abort an active journal writer (284.399875ms)
+✔ inspection releases its snapshot before a queued same-process journal write (54.593551ms)
+✔ crawler destruction failure does not skip storage teardown or publish success (108.743434ms)
+✔ browser unbind failure still attempts browser close and releases addon and session resources (9.959982ms)
+✔ browser proxy failure still attempts browser close and releases addon and session resources (8.814591ms)
+✔ export cancellation during final file sync stops publication and releases the writer lock (147.773843ms)
+✔ export file close failure is sanitized and still removes its temporary file and releases the run lock (65.200393ms)
+✔ snapshot close failure still removes its own temporary file and reports a storage error (50.299717ms)
+✔ rebuild close failure still removes its own temporary file and reports a storage error (94.984364ms)
+✔ session close failure still removes its own temporary file and reports a storage error (55.408968ms)
+✔ probe close failure still removes its own temporary file and reports a storage error (47.710879ms)
+✔ export exclusive-open collision never deletes a file it did not create (42.445129ms)
+✔ snapshot exclusive-open collision never deletes a file it did not create (44.729302ms)
+✔ session exclusive-open collision never deletes a file it did not create (48.712564ms)
+✔ probe exclusive-open collision never deletes a file it did not create (42.081398ms)
+✔ pause during backend-close is reflected in the durable final event (321.758307ms)
+✔ cancel during backend-close is reflected in the durable final event (65.316122ms)
+✔ pause during terminal-snapshot is reflected in the durable final event (110.081122ms)
+✔ cancel during terminal-snapshot is reflected in the durable final event (77.559159ms)
+✔ pause while a resumed run closes preserves its prior records and attempt budget (117.137703ms)
+✔ cancel while a resumed run closes preserves its prior records and attempt budget (107.510117ms)
+✔ CLI SIGINT during backend close reports the matching exit code and durable status (2245.875299ms)
+✔ CLI SIGTERM during backend close reports the matching exit code and durable status (2230.476623ms)
+✔ cancellation supersedes an earlier pause before final publication at record (74.569894ms)
+✔ cancellation supersedes an earlier pause before final publication at terminal-snapshot (55.368449ms)
+✔ cancellation supersedes an earlier pause before final publication at successive-snapshots (57.318375ms)
+✔ a cumulative deadline reached during asynchronous backend close cannot become success (1373.272721ms)
+✔ a cumulative deadline reached during synchronous backend close cannot become success (1401.667008ms)
+✔ a budget journal failure during backend close stays an error after none (561.470099ms)
+✔ a budget journal failure during backend close stays an error after pause (528.983132ms)
+✔ a budget journal failure during backend close stays an error after cancel (532.748757ms)
+✔ cancellation after the success event is published does not rewrite its journal (45.839325ms)
+✔ cancellation after the paused event is published does not rewrite its journal (68.353553ms)
+✔ cancellation after success journal commit but before event delivery cannot revise that commit (126.296514ms)
+✔ cancellation after paused journal commit but before event delivery cannot revise that commit (75.91993ms)
+ℹ tests 37
+ℹ suites 0
+ℹ pass 37
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 17868.391782

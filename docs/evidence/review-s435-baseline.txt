@@ -1,0 +1,321 @@
+✖ pause during backend-close is reflected in the durable final event (319.845132ms)
+✖ cancel during backend-close is reflected in the durable final event (71.503513ms)
+✖ pause during terminal-snapshot is reflected in the durable final event (87.213871ms)
+✖ cancel during terminal-snapshot is reflected in the durable final event (84.255406ms)
+✖ pause while a resumed run closes preserves its prior records and attempt budget (150.884812ms)
+✖ cancel while a resumed run closes preserves its prior records and attempt budget (129.784887ms)
+✖ CLI SIGINT during backend close reports the matching exit code and durable status (2613.268766ms)
+✖ CLI SIGTERM during backend close reports the matching exit code and durable status (2187.465223ms)
+✖ cancellation supersedes an earlier pause before final publication at record (145.015959ms)
+✖ cancellation supersedes an earlier pause before final publication at terminal-snapshot (70.740298ms)
+✖ cancellation supersedes an earlier pause before final publication at successive-snapshots (94.773476ms)
+✖ a cumulative deadline reached during asynchronous backend close cannot become success (1360.135825ms)
+✖ a cumulative deadline reached during synchronous backend close cannot become success (1424.426821ms)
+✖ a budget journal failure during backend close stays an error after none (516.874599ms)
+✖ a budget journal failure during backend close stays an error after pause (500.289921ms)
+✖ a budget journal failure during backend close stays an error after cancel (536.691719ms)
+✔ cancellation after the success event is published does not rewrite its journal (52.657513ms)
+✔ cancellation after the paused event is published does not rewrite its journal (41.233465ms)
+✔ cancellation after success journal commit but before event delivery cannot revise that commit (40.09466ms)
+✔ cancellation after paused journal commit but before event delivery cannot revise that commit (40.137675ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 4
+ℹ fail 16
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 12565.179476
+
+✖ failing tests:
+
+test at tests/review-lifecycle.test.mjs:22:97
+✖ pause during backend-close is reflected in the durable final event (319.845132ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'run_finished'
+  - 'run_paused'
+         ^
+
+      at TestContext.<anonymous> (file://<s434-checkout>/tests/review-lifecycle.test.mjs:33:9)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'run_finished',
+    expected: 'run_paused',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/review-lifecycle.test.mjs:22:97
+✖ cancel during backend-close is reflected in the durable final event (71.503513ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'success'
+  - 'cancelled'
+
+      at TestContext.<anonymous> (file://<s434-checkout>/tests/review-lifecycle.test.mjs:34:9)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'success',
+    expected: 'cancelled',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/review-lifecycle.test.mjs:22:97
+✖ pause during terminal-snapshot is reflected in the durable final event (87.213871ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'run_finished'
+  - 'run_paused'
+         ^
+
+      at TestContext.<anonymous> (file://<s434-checkout>/tests/review-lifecycle.test.mjs:33:9)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'run_finished',
+    expected: 'run_paused',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/review-lifecycle.test.mjs:22:97
+✖ cancel during terminal-snapshot is reflected in the durable final event (84.255406ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'success'
+  - 'cancelled'
+
+      at TestContext.<anonymous> (file://<s434-checkout>/tests/review-lifecycle.test.mjs:34:9)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'success',
+    expected: 'cancelled',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/review-lifecycle.test.mjs:46:40
+✖ pause while a resumed run closes preserves its prior records and attempt budget (150.884812ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'run_finished'
+  - 'run_paused'
+         ^
+
+      at TestContext.<anonymous> (file://<s434-checkout>/tests/review-lifecycle.test.mjs:55:34)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'run_finished',
+    expected: 'run_paused',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/review-lifecycle.test.mjs:46:40
+✖ cancel while a resumed run closes preserves its prior records and attempt budget (129.784887ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'success'
+  - 'cancelled'
+
+      at TestContext.<anonymous> (file://<s434-checkout>/tests/review-lifecycle.test.mjs:55:102)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'success',
+    expected: 'cancelled',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/review-lifecycle.test.mjs:62:42
+✖ CLI SIGINT during backend close reports the matching exit code and durable status (2613.268766ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  0 !== 5
+
+      at TestContext.<anonymous> (file://<s434-checkout>/tests/review-lifecycle.test.mjs:73:9)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 5,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/review-lifecycle.test.mjs:62:42
+✖ CLI SIGTERM during backend close reports the matching exit code and durable status (2187.465223ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  0 !== 130
+
+      at TestContext.<anonymous> (file://<s434-checkout>/tests/review-lifecycle.test.mjs:73:9)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 130,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/review-lifecycle.test.mjs:79:74
+✖ cancellation supersedes an earlier pause before final publication at record (145.015959ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'run_paused'
+  - 'run_finished'
+         ^
+
+      at TestContext.<anonymous> (file://<s434-checkout>/tests/review-lifecycle.test.mjs:93:9)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'run_paused',
+    expected: 'run_finished',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/review-lifecycle.test.mjs:79:74
+✖ cancellation supersedes an earlier pause before final publication at terminal-snapshot (70.740298ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'success'
+  - 'cancelled'
+
+      at TestContext.<anonymous> (file://<s434-checkout>/tests/review-lifecycle.test.mjs:93:47)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'success',
+    expected: 'cancelled',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/review-lifecycle.test.mjs:79:74
+✖ cancellation supersedes an earlier pause before final publication at successive-snapshots (94.773476ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'success'
+  - 'cancelled'
+
+      at TestContext.<anonymous> (file://<s434-checkout>/tests/review-lifecycle.test.mjs:93:47)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'success',
+    expected: 'cancelled',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/review-lifecycle.test.mjs:97:50
+✖ a cumulative deadline reached during asynchronous backend close cannot become success (1360.135825ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'success'
+  - 'partial'
+
+      at TestContext.<anonymous> (file://<s434-checkout>/tests/review-lifecycle.test.mjs:102:9)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'success',
+    expected: 'partial',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/review-lifecycle.test.mjs:97:50
+✖ a cumulative deadline reached during synchronous backend close cannot become success (1424.426821ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'success'
+  - 'partial'
+
+      at TestContext.<anonymous> (file://<s434-checkout>/tests/review-lifecycle.test.mjs:102:9)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'success',
+    expected: 'partial',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/review-lifecycle.test.mjs:107:47
+✖ a budget journal failure during backend close stays an error after none (516.874599ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (file://<s434-checkout>/tests/review-lifecycle.test.mjs:115:6)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { code: 'STORAGE_ERROR' },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests/review-lifecycle.test.mjs:107:47
+✖ a budget journal failure during backend close stays an error after pause (500.289921ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (file://<s434-checkout>/tests/review-lifecycle.test.mjs:115:6)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { code: 'STORAGE_ERROR' },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests/review-lifecycle.test.mjs:107:47
+✖ a budget journal failure during backend close stays an error after cancel (536.691719ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (file://<s434-checkout>/tests/review-lifecycle.test.mjs:115:6)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { code: 'STORAGE_ERROR' },
+    operator: 'rejects',
+    diff: 'simple'
+  }

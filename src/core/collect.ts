@@ -30,7 +30,7 @@ async function binding(): Promise<string> {
   let browser_lock: string;
   try { browser_lock = await readBoundedUtf8(new URL('../../browsers.lock.json', import.meta.url), 1048576); }
   catch { throw new CollectorError('CAPABILITY_UNAVAILABLE', 'preflight', 'Browser build lock must be a regular UTF-8 file no larger than 1 MiB.'); }
-  return hash({ adapter: 's4.3.4', versions: versions(), browser_lock });
+  return hash({ adapter: 's4.3.5', versions: versions(), browser_lock });
 }
 async function preflight(source: SourceConfig, manifest?: string): Promise<void> {
   if (source.mode === 'browser' || source.mode === 'stealth') await browserFiles(manifest, source.mode === 'browser' ? 'chromium' : 'camoufox');
@@ -125,7 +125,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
     if (!resumed) {
       await store.initialize(options.data_dir, config);
       await emit('run_started', { config_hash, source_id: source.source_id, source_version: source.source_version,
-        adapter_version: 's4.3.4', source_adapter: config.source_adapter, hash_algorithm: 'sha256', normalization_version: 'sorted-json-v1', versions: versions(), lifecycle_state: 'running', status: null });
+        adapter_version: 's4.3.5', source_adapter: config.source_adapter, hash_algorithm: 'sha256', normalization_version: 'sorted-json-v1', versions: versions(), lifecycle_state: 'running', status: null });
     } else if (Date.now() < store.notBefore) pausedReason = 'rate_limited';
     else {
       await emit('run_resumed', { config_hash, epoch: store.epoch, previous_state: store.inspect().lifecycle_state, elapsed_ms: store.elapsed });
@@ -231,27 +231,45 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
     } catch (error) { fatal ??= signal.aborted ? abortError(signal) : safeError(error); }
     finally { signal.removeEventListener('abort', stop); await finalize([() => crawler?.destroy(), () => storage?.teardown()]); }
     if (fatal?.code === 'STORAGE_ERROR') throw fatal;
-    if (signal.aborted) fatal = abortError(signal);
     await closeBackends(); budget?.finish();
+    const refreshStop = () => {
+      // Storage failures remain recoverable errors, even if cancellation also
+      // arrives. Cancellation may supersede an earlier pause before commit.
+      const budgetStop = budget?.control.signal.aborted ? abortError(budget.control.signal) : undefined;
+      if (budgetStop?.code === 'STORAGE_ERROR') throw budgetStop;
+      const stopped = signal.aborted ? abortError(signal) : undefined;
+      if (stopped?.code === 'STORAGE_ERROR') throw stopped;
+      if (options.signal?.aborted) {
+        if (fatal?.code !== 'CANCELLED') fatal = new CollectorError('CANCELLED', 'runtime', 'The caller cancelled this run.');
+      } else if (stopped) fatal = stopped;
+    };
+    refreshStop();
     const current = store.inspect();
-    if (fatal?.code === 'PAUSED') pausedReason = 'caller_paused';
     if (fatal && !['PAUSED', 'CANCELLED'].includes(fatal.code) && !current.errors[fatal.code]) {
       current.errors[fatal.code] = 1; await emit('warning', fatal.toJSON());
     }
-    const cancelled = fatal?.code === 'CANCELLED';
-    const paused = !cancelled && !!pausedReason;
-    const discoveryStop = current.discovery.pagination_rejected ? 'pagination_target_rejected' : current.discovery.pagination_loops ? 'pagination_loop' : current.discovery.queue_limited ? 'max_queued_urls' :
-      current.discovery.depth_limited ? 'max_depth' : current.discovery.link_limited ? 'max_links_per_page' : null;
-    const attemptsCapped = !paused && !cancelled && current.counts.pending_pages > 0 && current.counts.attempts >= source.limits.max_total_attempts;
-    const capped = attemptsCapped || !!current.errors.BUDGET_EXCEEDED || current.counts.unique_pages > source.limits.max_pages || !!discoveryStop;
-    const incomplete = current.counts.failed_pages > 0 || current.counts.pending_pages > 0 || !!fatal || capped;
-    const status = cancelled ? 'cancelled' : !incomplete ? 'success' : current.counts.succeeded_pages > 0 ? 'partial' : 'failed';
-    const summary = { ...current, seq: store.seq + 1,
-      lifecycle_state: paused ? 'paused' : cancelled ? 'cancelled' : status === 'failed' ? 'failed' : 'completed', status: paused ? null : status,
-      coverage: capped ? 'capped' : incomplete ? 'unknown' : 'complete', resumable: paused,
-      stop_reason: paused ? pausedReason! : cancelled ? 'caller_cancelled' : current.counts.unique_pages > source.limits.max_pages ? 'max_pages' : store.elapsed >= source.limits.run_timeout_ms ? 'run_timeout' : attemptsCapped ? 'max_total_attempts' : discoveryStop ?? (capped ? 'page_budget' : fatal ? fatal.code : current.counts.failed_pages ? 'page_failures' : 'queue_exhausted'),
-      finished_at: paused ? null : new Date().toISOString() };
-    await store.snapshot('state.json', summary);
-    await emit(paused ? 'run_paused' : 'run_finished', summary);
+    while (true) {
+      refreshStop(); const observedStop: CollectorError['code'] | undefined = fatal?.code;
+      if (fatal?.code === 'PAUSED') pausedReason = 'caller_paused';
+      const cancelled = fatal?.code === 'CANCELLED';
+      const paused = !cancelled && !!pausedReason;
+      const discoveryStop = current.discovery.pagination_rejected ? 'pagination_target_rejected' : current.discovery.pagination_loops ? 'pagination_loop' : current.discovery.queue_limited ? 'max_queued_urls' :
+        current.discovery.depth_limited ? 'max_depth' : current.discovery.link_limited ? 'max_links_per_page' : null;
+      const attemptsCapped = !paused && !cancelled && current.counts.pending_pages > 0 && current.counts.attempts >= source.limits.max_total_attempts;
+      const capped = attemptsCapped || !!current.errors.BUDGET_EXCEEDED || current.counts.unique_pages > source.limits.max_pages || !!discoveryStop;
+      const incomplete = current.counts.failed_pages > 0 || current.counts.pending_pages > 0 || !!fatal || capped;
+      const status = cancelled ? 'cancelled' : !incomplete ? 'success' : current.counts.succeeded_pages > 0 ? 'partial' : 'failed';
+      const summary = { ...current, seq: store.seq + 1,
+        lifecycle_state: paused ? 'paused' : cancelled ? 'cancelled' : status === 'failed' ? 'failed' : 'completed', status: paused ? null : status,
+        coverage: capped ? 'capped' : incomplete ? 'unknown' : 'complete', resumable: paused,
+        stop_reason: paused ? pausedReason! : cancelled ? 'caller_cancelled' : current.counts.unique_pages > source.limits.max_pages ? 'max_pages' : store.elapsed >= source.limits.run_timeout_ms ? 'run_timeout' : attemptsCapped ? 'max_total_attempts' : discoveryStop ?? (capped ? 'page_budget' : fatal ? fatal.code : current.counts.failed_pages ? 'page_failures' : 'queue_exhausted'),
+        finished_at: paused ? null : new Date().toISOString() };
+      await store.snapshot('state.json', summary);
+      refreshStop();
+      // Snapshot I/O may admit a late stop. Rewrite the derived snapshot before
+      // the final journal transaction; never revise an already committed event.
+      if (fatal?.code !== observedStop) continue;
+      await emit(paused ? 'run_paused' : 'run_finished', summary); break;
+    }
   } finally { await finalize([closeBackends, () => budget?.finish(), () => store.close()]); }
 }

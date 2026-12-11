@@ -7,6 +7,7 @@ import { BrowserRequestGate } from '../backends/request-gate.js';
 import { GuardProxy } from '../backends/guard-proxy.js';
 import { validateConfig } from '../config/index.js';
 import { probeDataDirectory } from '../storage/run-store.js';
+import { finalize } from './finalize.js';
 const require = createRequire(import.meta.url);
 export function versions(): Record<string, string> {
   const result: Record<string, string> = { node: process.version };
@@ -46,13 +47,15 @@ export async function capabilities(options: { data_dir?: string; browser_manifes
         await gate.attach(browser);const context=await browser.newContext();const page=await context.newPage();
         await gate.bind(page,AbortSignal.timeout(15000));await page.goto(probe,{timeout:5000}).catch(()=>{});await gate.idle();
         if(!requestGuardVerified)throw new Error('Native request guard did not intercept the local doctor probe');
-        await gate.unbind();
-      }finally{await gate.unbind();await browser.close();}
+      }finally{await finalize([()=>gate.unbind(),()=>browser.close()]);}
       browsers[backend] = { available: node && storage, launch_verified: true, request_guard_verified:true, version: files.version, reason: node && storage ? null : 'Node 24 or storage dependency is unavailable.' };
     } catch { browsers[backend] = { available: false, launch_verified: false, request_guard_verified:false, version: null, reason: 'Pinned files, native libraries, or browser launch unavailable; no download attempted.' }; }
-    finally { await gate.close();await guard.close(); }
+    finally {
+      try { await finalize([()=>gate.close(),()=>guard.close()]); }
+      catch { browsers[backend] = { available: false, launch_verified: false, request_guard_verified:false, version: null, reason: 'Local browser diagnostic cleanup failed; no download attempted.' }; }
+    }
   }
-  return { schema_version: '4', milestone: 'S4.3.4 development', platform: process.platform, architecture: process.arch,
+  return { schema_version: '4', milestone: 'S4.3.5 development', platform: process.platform, architecture: process.arch,
     node_supported: node, versions: versions(), storage_available: storage, data_directory: { checked: writable !== null, writable },
     backends: {
       impit: { available: impit && storage && node, reason: impit && storage && node ? null : 'Node 24 or required native dependencies are unavailable.' },

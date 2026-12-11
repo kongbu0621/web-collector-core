@@ -1,0 +1,48 @@
+✖ doctor unbind failure closes real browser and proxy resources and reports unavailability (1320.642887ms)
+✖ doctor gate-close failure closes real browser and proxy resources and reports unavailability (793.612608ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3041.708533
+
+✖ failing tests:
+
+test at tests/browser/review-doctor.test.mjs:10:44
+✖ doctor unbind failure closes real browser and proxy resources and reports unavailability (1320.642887ms)
+  AssertionError [ERR_ASSERTION]: Doctor must close every started local proxy
+
+  1 !== 0
+
+      at TestContext.<anonymous> (file://<s434-checkout>/tests/browser/review-doctor.test.mjs:33:37)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/browser/review-doctor.test.mjs:10:44
+✖ doctor gate-close failure closes real browser and proxy resources and reports unavailability (793.612608ms)
+  AssertionError [ERR_ASSERTION]: Doctor must close every started local proxy
+
+  1 !== 0
+
+      at TestContext.<anonymous> (file://<s434-checkout>/tests/browser/review-doctor.test.mjs:33:37)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

@@ -27,7 +27,11 @@ export class TimeBudget {
   }
   finish(): void {
     if (this.finished) return; this.finished = true;
+    const elapsed = this.base + performance.now() - this.start;
+    // Synchronous cleanup can outlast the deadline before its timer gets a turn.
+    // Check elapsed time before clearing timers, so cleanup cannot erase expiry.
+    if (elapsed >= this.limit) this.expire();
     clearInterval(this.tick); clearTimeout(this.deadline);
-    this.store.setElapsed(Math.min(this.limit, Math.ceil(this.base + performance.now() - this.start)));
+    this.store.setElapsed(Math.min(this.limit, Math.ceil(elapsed)));
   }
 }

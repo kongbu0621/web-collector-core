@@ -1,0 +1,10 @@
+✔ doctor unbind failure closes real browser and proxy resources and reports unavailability (7567.668168ms)
+✔ doctor gate-close failure closes real browser and proxy resources and reports unavailability (6536.576825ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 16002.455164
