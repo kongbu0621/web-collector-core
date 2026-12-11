@@ -7,6 +7,11 @@ import type { SourceConfig } from '../contracts/schemas.js';
 import { CollectorError, abortError, checkAbort } from '../contracts/errors.js';
 import { checkedUrl } from '../config/index.js';
 import { GuardProxy } from './guard-proxy.js';
+import { HttpExchange } from './http-exchange.js';
+import { ResourceScope } from '../core/resource-scope.js';
+import { OperationGroup, onceAsync } from '../core/lifecycle.js';
+import { decideCleanup } from '../core/cleanup-decision.js';
+import { decideOperationFailure } from '../core/run-decision.js';
 
 export interface PaceState { get(origin: string): number; set(origin: string, value: number): void }
 export interface HttpPage { url: string; status: number; media_type: string; text: string; retry_after: string | null }
@@ -37,14 +42,35 @@ export class ImpitBackend {
   private readonly robots = new Map<string, ReturnType<typeof robotsParser>>();
   private readonly lastRequest = new Map<string, number>();
   network_requests = 0;
-  constructor(private readonly source: SourceConfig, readonly cookieJar = new CookieJar(), private readonly onRequest: () => void = () => {}, private readonly paceState?: PaceState) { this.proxy = new GuardProxy(source); }
-  async start(): Promise<void> {
-    await this.proxy.start();
+  private readonly owner = new ResourceScope();
+  private readonly operations = new OperationGroup();
+  private readonly stopped = new AbortController();
+  private readonly startOnce = onceAsync(() => this.operations.run(async () => {
+    await this.proxy.start(); checkAbort(this.stopped.signal);
     this.client = new Impit({ browser: this.source.http.browser, proxyUrl: this.proxy.url,
       http3: false, followRedirects: false, ignoreTlsErrors: false, vanillaFallback: false });
+  }));
+  private readonly finish = onceAsync(async () => {
+    const failure = decideCleanup(undefined, await this.owner.close()); if (failure) throw failure;
+  });
+  constructor(private readonly source: SourceConfig, readonly cookieJar = new CookieJar(), private readonly onRequest: () => void = () => {}, private readonly paceState?: PaceState) {
+    this.proxy = new GuardProxy(source);
+    this.owner.defer('stop', () => { this.operations.stop(); this.stopped.abort(new CollectorError('CANCELLED', 'http', 'The HTTP backend is closing.')); }, 0);
+    this.owner.own('proxy', this.proxy, proxy => proxy.close(), 10);
+    this.owner.defer('operations', () => this.operations.drain(), 20);
+    // Impit has no public close/dispose API. Drop our reference after operations
+    // finish; do not claim deterministic native client pool destruction.
+    this.owner.defer('client-reference', () => { this.client = undefined; }, 30);
   }
-  async close(): Promise<void> { await this.proxy.close(); }
-  async pace(url: URL, signal: AbortSignal, observedRedirectAt = 0): Promise<void> {
+  start(): Promise<void> {
+    if (this.stopped.signal.aborted) return Promise.reject(abortError(this.stopped.signal));
+    return this.startOnce();
+  }
+  close(): Promise<void> { return this.finish(); }
+  pace(url: URL, signal: AbortSignal, observedRedirectAt = 0): Promise<void> {
+    return this.operations.run(() => this.waitForPace(url, AbortSignal.any([signal, this.stopped.signal]), observedRedirectAt));
+  }
+  private async waitForPace(url: URL, signal: AbortSignal, observedRedirectAt: number): Promise<void> {
     const delay = Math.max(this.source.limits.min_interval_ms,
       (this.robots.get(url.origin)?.getCrawlDelay('web-collector-core') ?? 0) * 1000);
     const due = Math.max(this.paceState?.get(url.origin) ?? this.lastRequest.get(url.origin) ?? 0, observedRedirectAt) + delay;
@@ -55,7 +81,11 @@ export class ImpitBackend {
     }
     checkAbort(signal); this.lastRequest.set(url.origin, Date.now()); this.paceState?.set(url.origin, Date.now());
   }
-  async ensureRobots(url: URL, signal: AbortSignal): Promise<void> {
+  ensureRobots(url: URL, signal: AbortSignal): Promise<void> {
+    return this.operations.run(() => this.checkRobots(url, AbortSignal.any([signal, this.stopped.signal])));
+  }
+  private async checkRobots(url: URL, signal: AbortSignal): Promise<void> {
+    checkAbort(signal);
     if (!this.source.respect_robots_txt) return;
     if (!this.robots.has(url.origin)) {
       const robotsUrl = new URL('/robots.txt', url.origin).href;
@@ -70,11 +100,17 @@ export class ImpitBackend {
     if (this.robots.get(url.origin)!.isAllowed(url.href, 'web-collector-core') === false)
       throw new CollectorError('POLICY_DENIED', 'robots', 'robots.txt disallows this target.');
   }
-  async fetch(input: string, runSignal: AbortSignal, checkRobots = true, byteLimit = this.source.limits.max_response_bytes): Promise<HttpPage> {
-    const deadline = AbortSignal.timeout(this.source.limits.http_timeout_ms);
-    const signal = AbortSignal.any([runSignal, deadline]);
-    let url = checkedUrl(input, this.source);
+  fetch(input: string, runSignal: AbortSignal, checkRobots = true, byteLimit = this.source.limits.max_response_bytes): Promise<HttpPage> {
+    return this.operations.run(() => this.fetchPage(input, AbortSignal.any([runSignal, this.stopped.signal]), checkRobots, byteLimit));
+  }
+  private async fetchPage(input: string, runSignal: AbortSignal, checkRobots: boolean, byteLimit: number): Promise<HttpPage> {
+    const owner = new ResourceScope(), deadline = new AbortController();
+    const timeout = setTimeout(() => deadline.abort(new CollectorError('TIMEOUT', 'http', 'HTTP request exceeded its deadline.', true)), this.source.limits.http_timeout_ms);
+    owner.defer('deadline', () => clearTimeout(timeout));
+    const signal = AbortSignal.any([runSignal, deadline.signal]);
+    let primary: CollectorError | undefined;
     try {
+      let url = checkedUrl(input, this.source);
       for (let redirects = 0; ; redirects++) {
         checkAbort(signal);
         if (checkRobots) await this.ensureRobots(url, signal);
@@ -82,51 +118,52 @@ export class ImpitBackend {
         this.proxy.last_error = null;
         this.onRequest(); this.network_requests++;
         const cookie = await this.cookieJar.getCookieString(url.href);
-        const response = await this.client!.fetch(url.href, { method: 'GET', redirect: 'manual', signal, headers: cookie ? { cookie } : {},
-          timeout: this.source.limits.http_timeout_ms });
-        if (this.proxy.last_error) throw this.proxy.last_error;
-        // A response proves dispatch completed; keep later arrivals conservatively
-        // spaced even when journal fsync delayed the previous request.
-        this.lastRequest.set(url.origin, Date.now()); this.paceState?.set(url.origin, Date.now());
-        for (const value of response.headers.getSetCookie()) await this.cookieJar.setCookie(value, url.href, { ignoreError: true });
-        if ([301, 302, 303, 307, 308].includes(response.status)) {
-          await response.body.cancel();
-          if (redirects >= this.source.limits.max_redirects) throw new CollectorError('REDIRECT_LIMIT', 'http', 'Redirect limit reached.');
-          const location = response.headers.get('location');
-          if (!location) throw new CollectorError('CONTENT_INVALID', 'http', 'Redirect has no Location header.');
-          let next: URL;
-          try { next = new URL(location, url); } catch { throw new CollectorError('CONTENT_INVALID', 'http', 'Redirect has an invalid Location.'); }
-          url = checkedUrl(next.href, this.source); continue;
-        }
-        const reader = response.body.getReader();
-        const chunks: Uint8Array[] = []; let size = 0;
+        checkAbort(signal);
+        const exchange = new HttpExchange(signal); let hopFailure: CollectorError | undefined;
         try {
-          while (true) {
-            checkAbort(signal);
-            const chunk = await reader.read(); if (chunk.done) break;
-            size += chunk.value.byteLength;
-            if (size > byteLimit) throw new CollectorError('CONTENT_TOO_LARGE', 'http', 'Decoded response exceeds the configured byte limit.');
-            chunks.push(chunk.value);
+          const response = await exchange.receive(signal => this.client!.fetch(url.href, { method: 'GET', redirect: 'manual', signal, headers: cookie ? { cookie } : {},
+            timeout: this.source.limits.http_timeout_ms }));
+          checkAbort(signal);
+          if (this.proxy.last_error) throw this.proxy.last_error;
+          // A response proves dispatch completed; keep later arrivals conservatively
+          // spaced even when journal fsync delayed the previous request.
+          this.lastRequest.set(url.origin, Date.now()); this.paceState?.set(url.origin, Date.now());
+          for (const value of response.headers.getSetCookie()) await this.cookieJar.setCookie(value, url.href, { ignoreError: true });
+          if ([301, 302, 303, 307, 308].includes(response.status)) {
+            if (redirects >= this.source.limits.max_redirects) throw new CollectorError('REDIRECT_LIMIT', 'http', 'Redirect limit reached.');
+            const location = response.headers.get('location');
+            if (!location) throw new CollectorError('CONTENT_INVALID', 'http', 'Redirect has no Location header.');
+            let next: URL;
+            try { next = new URL(location, url); } catch { throw new CollectorError('CONTENT_INVALID', 'http', 'Redirect has an invalid Location.'); }
+            url = checkedUrl(next.href, this.source); continue;
           }
-        } catch (error) { await reader.cancel().catch(() => {}); throw error; }
-        finally { reader.releaseLock(); }
-        const contentType = response.headers.get('content-type') ?? '';
-        const charset = /charset\s*=\s*["']?([^\s;"']+)/i.exec(contentType)?.[1] ?? 'utf-8';
-        let text: string;
-        try { text = new TextDecoder(charset, { fatal: true }).decode(Buffer.concat(chunks)); }
-        catch { throw new CollectorError('PARSE_ERROR', 'decode', 'Response encoding is unsupported or malformed.'); }
-        return { url: url.href, status: response.status, media_type: contentType.split(';')[0]!.trim().toLowerCase(), text,
-          retry_after: response.headers.get('retry-after') };
+          const chunks = await exchange.read(response, byteLimit);
+          const contentType = response.headers.get('content-type') ?? '';
+          const charset = /charset\s*=\s*["']?([^\s;"']+)/i.exec(contentType)?.[1] ?? 'utf-8';
+          let text: string;
+          try { text = new TextDecoder(charset, { fatal: true }).decode(Buffer.concat(chunks)); }
+          catch { throw new CollectorError('PARSE_ERROR', 'decode', 'Response encoding is unsupported or malformed.'); }
+          return { url: url.href, status: response.status, media_type: contentType.split(';')[0]!.trim().toLowerCase(), text,
+            retry_after: response.headers.get('retry-after') };
+        } catch (error) {
+          hopFailure = this.failure(error, runSignal, deadline.signal); throw hopFailure;
+        } finally {
+          const failure = decideCleanup(hopFailure, await exchange.close()); if (failure) throw failure;
+        }
       }
     } catch (error) {
-      if (runSignal.aborted) throw abortError(runSignal);
-      if (deadline.aborted) throw new CollectorError('TIMEOUT', 'http', 'HTTP request exceeded its deadline.', true);
-      if (this.proxy.last_error) throw this.proxy.last_error;
-      if (error instanceof CollectorError) throw error;
-      const message = error instanceof Error ? error.message : '';
-      if (/timed?\s*out|timeout/i.test(message)) throw new CollectorError('TIMEOUT', 'http', 'HTTP transport deadline reached.', true);
-      if (/certificate|tls|ssl/i.test(message)) throw new CollectorError('TLS_ERROR', 'http', 'TLS certificate or handshake validation failed.');
-      throw new CollectorError('NETWORK_ERROR', 'http', 'HTTP transport failed.', true);
+      primary = this.failure(error, runSignal, deadline.signal); throw primary;
+    } finally {
+      const failure = decideCleanup(primary, await owner.close()); if (failure) throw failure;
     }
+  }
+  private failure(error: unknown, runSignal: AbortSignal, deadline: AbortSignal): CollectorError {
+    const message = error instanceof Error ? error.message : '';
+    const caught = error instanceof CollectorError ? error
+      : /timed?\s*out|timeout/i.test(message) ? new CollectorError('TIMEOUT', 'http', 'HTTP transport deadline reached.', true)
+      : /certificate|tls|ssl/i.test(message) ? new CollectorError('TLS_ERROR', 'http', 'TLS certificate or handshake validation failed.')
+      : new CollectorError('NETWORK_ERROR', 'http', 'HTTP transport failed.', true);
+    const observed = runSignal.aborted ? abortError(runSignal) : deadline.aborted ? abortError(deadline) : this.proxy.last_error ?? undefined;
+    return decideOperationFailure(undefined, caught, observed, [this.proxy.last_error ?? undefined]);
   }
 }

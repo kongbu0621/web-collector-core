@@ -5,26 +5,43 @@ import type { HttpPage } from '../backends/impit.js';
 import type { RegisteredAdapter } from './registry.js';
 import { adapterResultSchema, type AdapterResult } from './plugin-contract.js';
 import { checkPlainJson } from './plain-json.js';
+import { ResourceScope } from '../core/resource-scope.js';
+import { decideCleanup } from '../core/cleanup-decision.js';
 
 export async function parsePlugin(page: HttpPage, source: SourceConfig, entry: RegisteredAdapter, signal: AbortSignal): Promise<AdapterResult> {
   checkAbort(signal);
-  return new Promise((resolve, reject) => {
+  const owner = new ResourceScope(); let primary: unknown;
+  try {
     let settled = false;
     const invalid = () => new CollectorError('PARSE_ERROR','adapter','The registered adapter failed its bounded output contract.');
     const worker = new Worker(new URL('./plugin-worker.js', import.meta.url), {
       workerData:{page,source,entry}, execArgv:[], env:{}, stdout:true, stderr:true,
       resourceLimits:{maxOldGenerationSizeMb:128,maxYoungGenerationSizeMb:16,stackSizeMb:4},
     });
-    const finish = (error?: CollectorError, result?: AdapterResult) => {
-      if (settled) return; settled = true; clearTimeout(timer); signal.removeEventListener('abort', aborted);
-      void worker.terminate().then(() => error ? reject(error) : resolve(result!), () => reject(invalid()));
+    owner.defer('worker', async () => {
+      try { await worker.terminate(); } catch { throw invalid(); }
+    }, 10);
+    // Keep the error listener until termination has completed. A terminal outcome
+    // is chosen once; resource failure cannot replace its cancellation/deadline.
+    const listen = (target: NodeJS.EventEmitter, event: string, listener: (...args: any[]) => void) => {
+      owner.defer('listener/' + event, () => { target.removeListener(event, listener); }, 20);
+      target.on(event, listener);
     };
+    let resolve!: (value: { error?: CollectorError; result?: AdapterResult }) => void;
+    const outcome = new Promise<{ error?: CollectorError; result?: AdapterResult }>(done => { resolve = done; });
+    const finish = (error?: CollectorError, result?: AdapterResult) => {
+      if (settled) return; settled = true; resolve({ error, result });
+    };
+    listen(worker, 'error', () => finish(invalid()));
     const aborted = () => finish(abortError(signal));
     const timer = setTimeout(() => finish(new CollectorError('TIMEOUT','adapter','The registered adapter exceeded its execution deadline.')), source.limits.adapter_timeout_ms);
+    owner.defer('timer', () => clearTimeout(timer), 0);
+    owner.defer('abort-listener', () => signal.removeEventListener('abort', aborted), 0);
     signal.addEventListener('abort', aborted, {once:true}); if (signal.aborted) aborted();
     let noise = 0;
-    for (const output of [worker.stdout, worker.stderr]) output!.on('data', (chunk:Buffer) => { noise += chunk.byteLength; if (noise > 65536) finish(invalid()); });
-    worker.on('message', (message:unknown) => {
+    for (const output of [worker.stdout, worker.stderr]) listen(output!, 'data', (chunk:Buffer) => { noise += chunk.byteLength; if (noise > 65536) finish(invalid()); });
+    listen(worker, 'message', (message:unknown) => {
+      if (settled) return;
       try {
         if (message && typeof message === 'object' && 'ok' in message && message.ok === false && 'code' in message && (message.code === 'CONTENT_INVALID' || message.code === 'BUDGET_EXCEEDED')) {
           finish(new CollectorError(message.code,'adapter','The built-in extraction helper rejected the page content or its record budget.')); return;
@@ -36,7 +53,8 @@ export async function parsePlugin(page: HttpPage, source: SourceConfig, entry: R
         finish(undefined, result);
       } catch { finish(invalid()); }
     });
-    worker.on('error', () => finish(invalid()));
-    worker.on('exit', () => { if (!settled) finish(invalid()); });
-  });
+    listen(worker, 'exit', () => { if (!settled) finish(invalid()); });
+    const result = await outcome; if (result.error) throw result.error; return result.result!;
+  } catch (error) { primary = error; throw error; }
+  finally { const failure = decideCleanup(primary, await owner.close()); if (failure) throw failure; }
 }
