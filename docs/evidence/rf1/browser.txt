@@ -1,0 +1,89 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> web-collector-core@0.1.0-rf1 test:browsers
+> npm run build && node --test --test-concurrency=1 tests/browser/*.test.mjs
+
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> web-collector-core@0.1.0-rf1 build
+> tsc -p tsconfig.json
+
+✔ browser: rendered next links survive pause/resume and export the complete result (2746.042758ms)
+✔ stealth: rendered next links survive pause/resume and export the complete result (10796.069625ms)
+✔ Camoufox waits for observed ownership after two missed local bind probes (5382.567483ms)
+✔ Camoufox cancellation while binding is unacknowledged sends no target request (5198.511875ms)
+✔ browser: trusted HTTPS redirects succeed with native TLS (2439.527988ms)
+✔ browser: all five HTTPS redirect statuses stop before robots-denied target (2252.534295ms)
+✔ browser: HTTPS documents and frames cannot borrow resource hosts (1325.511146ms)
+✔ browser: HTTPS credential redirect is blocked without logging credentials (1247.357229ms)
+✔ browser: HTTPS fetch and script redirects are checked before target dispatch (1230.829301ms)
+✔ browser: HTTPS worker redirects succeed and enforce robots (2447.328846ms)
+✔ browser: nested HTTPS frames follow allowed redirects (2419.141166ms)
+✔ browser: explicitly allowed cross-origin nested HTTPS frames remain usable (2452.441576ms)
+✔ browser: HTTPS redirect and per-page budgets stop before target (4159.842908ms)
+✔ browser: explicit robots opt-out still follows a permitted HTTPS redirect (1004.391983ms)
+✔ browser: HTTPS redirect pacing survives a journal delay before dispatch (2010.158165ms)
+✔ browser: HTTPS redirect pacing and explicit 307 read-only POST preserve body (3912.757021ms)
+✔ browser: pause during HTTPS redirect pacing resumes without stale guard state (3315.857208ms)
+✔ browser: cancelling an HTTPS redirect prevents the next hop (1368.613949ms)
+✔ stealth: trusted HTTPS redirects succeed with native TLS (4958.07797ms)
+✔ stealth: all five HTTPS redirect statuses stop before robots-denied target (22623.176194ms)
+✔ stealth: HTTPS documents and frames cannot borrow resource hosts (8946.999843ms)
+✔ stealth: HTTPS credential redirect is blocked without logging credentials (4549.839094ms)
+✔ stealth: HTTPS fetch and script redirects are checked before target dispatch (7966.557786ms)
+✔ stealth: HTTPS worker redirects succeed and enforce robots (9660.387994ms)
+✔ stealth: nested HTTPS frames follow allowed redirects (10435.636952ms)
+✔ stealth: explicitly allowed cross-origin nested HTTPS frames remain usable (10220.38851ms)
+✔ stealth: HTTPS redirect and per-page budgets stop before target (19982.422545ms)
+✔ stealth: explicit robots opt-out still follows a permitted HTTPS redirect (5170.282258ms)
+✔ stealth: HTTPS redirect pacing survives a journal delay before dispatch (5287.316988ms)
+✔ stealth: HTTPS redirect pacing and explicit 307 read-only POST preserve body (14161.916878ms)
+✔ stealth: pause during HTTPS redirect pacing resumes without stale guard state (9134.927254ms)
+✔ stealth: cancelling an HTTPS redirect prevents the next hop (4582.49516ms)
+✔ Camoufox frozen fingerprint excludes temporary guard path and nonce (9780.685004ms)
+✔ doctor actually launches both pinned engines; no browser substitution (4895.534822ms)
+✔ browser: real JavaScript rendering and genuine engine features (1381.825256ms)
+✔ browser: private cookie/localStorage reuse, backend and source isolation (7916.723479ms)
+✔ browser: bounded challenge handling, auth marker and status classification (2433.338394ms)
+✔ stealth: real JavaScript rendering and genuine engine features (5731.131111ms)
+✔ stealth: private cookie/localStorage reuse, backend and source isolation (19640.170369ms)
+✔ stealth: bounded challenge handling, auth marker and status classification (10959.67925ms)
+✔ auto performs HTTP -> Chromium -> real Camoufox with one shared attempt budget (5878.925757ms)
+✔ auto does not escalate 429, 401, permission denial or robots denial (232.159272ms)
+✔ total run attempt budget stops pending work (55.953444ms)
+✔ read-only click and selector wait complete before extraction (1191.412156ms)
+✔ POST is blocked and cannot cause a server mutation (859.359914ms)
+✔ browser robots, redirect and credential URL policies hold before outgoing requests (1262.054172ms)
+✔ browser transfer and subrequest budgets are enforced (1981.357383ms)
+✔ browser cancellation closes the run and reports no successful record (743.094099ms)
+✔ HTTP session reuse stays separate from browser contexts (1150.897579ms)
+✔ incompatible session bindings and concurrent writers are refused (11.601019ms)
+✔ wrong or missing pinned browser files fail without silently switching engines (2.775932ms)
+✔ resource hosts need explicit scope and exact private-address exceptions (7970.51944ms)
+✔ both browsers keep TLS validation enabled (5348.725592ms)
+✔ a page timeout permits later pages to use a fresh browser (4247.214441ms)
+✔ explicit read-only POST endpoints work in both real engines (5796.742252ms)
+✔ browser: HTTP redirect robots denial prevents the redirected request (1077.937701ms)
+✔ browser: persisted browser session and queue resume after SIGKILL (3225.151656ms)
+✔ stealth: HTTP redirect robots denial prevents the redirected request (4549.263172ms)
+✔ stealth: persisted browser session and queue resume after SIGKILL (10171.983577ms)
+✔ HTTP document redirect cannot borrow the wider resource host scope (5575.767038ms)
+✔ browser: registered adapter parses actual rendered content after core backend selection (1621.716265ms)
+✔ stealth: registered adapter parses actual rendered content after core backend selection (5475.932291ms)
+✔ auto: registered adapter parses actual rendered content after core backend selection (1422.156732ms)
+✔ doctor unbind failure closes real browser and proxy resources and reports unavailability (4261.343553ms)
+✔ doctor gate-close failure closes real browser and proxy resources and reports unavailability (4555.479236ms)
+✔ browser fetch normal cleanup failure releases the page without an unhandled rejection (1596.564381ms)
+✔ browser fetch abort cleanup failure releases the page without an unhandled rejection (4594.891047ms)
+✔ browser fetch download cleanup failure releases the page without an unhandled rejection (1850.681294ms)
+✔ stealth fetch normal cleanup failure releases the page without an unhandled rejection (5651.187643ms)
+✔ stealth fetch abort cleanup failure releases the page without an unhandled rejection (4600.484963ms)
+✔ stealth fetch download cleanup failure releases the page without an unhandled rejection (5495.796426ms)
+ℹ tests 71
+ℹ suites 0
+ℹ pass 71
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 368261.909584

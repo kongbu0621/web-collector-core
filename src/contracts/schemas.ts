@@ -122,7 +122,7 @@ export const pausedSchema = summarySchema.extend({ lifecycle_state: z.literal('p
 const envelope = { schema_version: z.literal('4'), run_id: z.string().uuid(), seq: z.number().int().positive(), timestamp: z.string().datetime() };
 export const eventSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...envelope, type: z.literal('run_started'), data: z.strictObject({ config_hash: z.string(), source_id: identifier,
-    source_version: identifier, source_adapter: adapterBindingSchema.nullable().optional(), adapter_version: z.enum(['s3.1', 's3.2', 's4.0', 's4.1', 's4.2', 's4.3', 's4.3.1', 's4.3.2', 's4.3.3', 's4.3.4', 's4.3.5', 's4.3.6']), hash_algorithm: z.literal('sha256'),
+    source_version: identifier, source_adapter: adapterBindingSchema.nullable().optional(), adapter_version: z.enum(['s3.1', 's3.2', 's4.0', 's4.1', 's4.2', 's4.3', 's4.3.1', 's4.3.2', 's4.3.3', 's4.3.4', 's4.3.5', 's4.3.6', 'rf1']), hash_algorithm: z.literal('sha256'),
     normalization_version: z.literal('sorted-json-v1'), versions: z.record(z.string(), z.string()),
     lifecycle_state: z.literal('running'), status: z.null() }) }),
   z.strictObject({ ...envelope, type: z.literal('run_resumed'), data: z.strictObject({ config_hash: z.string(), epoch: z.string().uuid(), previous_state: z.enum(['running', 'paused']), elapsed_ms: z.number().int().nonnegative() }) }),

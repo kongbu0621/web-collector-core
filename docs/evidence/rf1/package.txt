@@ -1,0 +1,11 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> web-collector-core@0.1.0-rf1 verify:package
+> npm run build && node scripts/verify-package.mjs
+
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> web-collector-core@0.1.0-rf1 build
+> tsc -p tsconfig.json
+
+{"status":"PASS","package":"web-collector-core-0.1.0-rf1.tgz","sha256":"f64b8de3f3bd708efc37994adcefbec552d7f0a9d69b680ef0a71a87cd08c623","files":300,"checks":["package-allowlist","fresh-consumer-install","public-package-import","relocated-cli","real-HTTP","persisted-record-readback","relocated-pause-resume","relocated-pagination","relocated-jsonl-json-csv-export","relocated-rss-atom","relocated-cleanup-preview","relocated-cleanup-apply","relocated-cleanup-sdk","relocated-plugin-cli","relocated-plugin-sdk-equivalence","relocated-plugin-python-equivalence","relocated-plugin-python-error","relocated-plugin-types","relocated-native-request-guards","relocated-browser-dynamic-page","relocated-stealth-dynamic-page","relocated-browser-https-policy","relocated-stealth-https-policy"]}
