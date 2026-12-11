@@ -4,7 +4,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { LocalLock } from './local-lock.js';
-import {maintenanceLock,assertRunAvailable} from './maintenance.js';
+import {withMaintenanceLock,assertRunAvailable} from './maintenance.js';
 import { emptyDiscovery, type DiscoveryBatch } from '../adapters/discover.js';
 import { hash } from '../contracts/hash.js';
 import { randomUUID } from 'node:crypto';
@@ -12,7 +12,8 @@ import { CollectorError } from '../contracts/errors.js';
 import { summarySchema, recordSchema, eventSchema, sourceSchema, type BackendName, type CollectedRecord, type CollectEvent, type RunSummary } from '../contracts/schemas.js';
 import { probeWritableFile, writeAtomicFile, syncDirectory } from './file-resources.js';
 export { syncDirectory } from './file-resources.js';
-import { finalize } from '../core/finalize.js';
+import { StorageOwner, closeDatabase, createDatabaseFile } from './storage-owner.js';
+import { closeFile } from './file-resources.js';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 function storageError(): CollectorError { return new CollectorError('STORAGE_ERROR', 'storage', 'Local storage operation failed; no successful completion may be assumed.'); }
@@ -44,7 +45,30 @@ export class RunStore {
   private records?: FileHandle;
   private events?: FileHandle;
   private db?: DatabaseSync;
-  private readonly lock = new LocalLock();
+  private readonly owner = new StorageOwner();
+  private readonly lock = this.owner.resources.own('writer-lock', new LocalLock(), lock => lock.close(), 30);
+  private started = false;
+  private outputsOpened = false;
+  private repairStarted = false;
+  private async opening<T>(dataDir: string, create: boolean, work: (root: string) => Promise<T>): Promise<T> {
+    if (this.started) throw storageError();
+    this.started = true;
+    try { return await this.owner.run(async () => {
+      const root = await safeDirectory(dataDir, create);
+      return withMaintenanceLock(root, async () => { await assertRunAvailable(root, this.run_id); return work(root); });
+    }); } catch (error) { return this.owner.fail(error); }
+  }
+  private ownDatabase(db: DatabaseSync): DatabaseSync {
+    return this.owner.resources.own('journal-database', db, value => { this.db = undefined; closeDatabase(value); }, 20);
+  }
+  private async openOutputs(flag: 'wx' | 'a'): Promise<void> {
+    if (this.outputsOpened) throw storageError();
+    this.outputsOpened = true;
+    for (const name of ['records', 'events'] as const) {
+      this[name] = await this.owner.resources.acquire(name, () => open(join(this.directory, name + '.jsonl'), flag, 0o600),
+        file => { this[name] = undefined; return closeFile(file); }, 10);
+    }
+  }
   constructor(runId: string = randomUUID()) { validateRunId(runId); this.run_id = runId; }
   get output() { return { records: `runs/${this.run_id}/records.jsonl`, events: `runs/${this.run_id}/events.jsonl` }; }
   get crawlerDirectory(): string { return join(this.directory, 'crawlee', this.epoch); }
@@ -62,15 +86,12 @@ export class RunStore {
     catch { try { this.db!.exec('ROLLBACK'); } catch {} throw storageError(); }
   }
   async initialize(data_dir: string, config: FrozenRun): Promise<void> {
-    let admission:LocalLock|undefined;
-    try {
-      const root = await safeDirectory(data_dir, true);
-      admission=await maintenanceLock(root);await assertRunAvailable(root,this.run_id);
+    return this.opening(data_dir, true, async root => {
       const runs = join(root, 'runs'); await mkdir(runs, { recursive: true, mode: 0o700 }); await noSymlink(runs);
       this.directory = join(runs, this.run_id); await mkdir(this.directory, { mode: 0o700 });
       await this.lock.acquire(join(this.directory, 'writer.sqlite'));
-      const file = await open(join(this.directory, 'run.sqlite'), 'wx', 0o600); await file.close();
-      this.db = new DatabaseSync(join(this.directory, 'run.sqlite'));
+      await createDatabaseFile(join(this.directory, 'run.sqlite'));
+      this.db = this.ownDatabase(new DatabaseSync(join(this.directory, 'run.sqlite')));
       this.db.exec(`PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; PRAGMA busy_timeout=1000;
         CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
         CREATE TABLE jobs(id TEXT PRIMARY KEY, url TEXT NOT NULL, position INTEGER NOT NULL, depth INTEGER NOT NULL DEFAULT 0, pagination_chain TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, backend TEXT, last_attempt TEXT, result TEXT, reported INTEGER NOT NULL DEFAULT 0);
@@ -83,16 +104,12 @@ export class RunStore {
         for (const [position, url] of urls.entries()) { const id = hash([config.source.source_id, 'GET', url]);
           this.db!.prepare('INSERT INTO jobs(id,url,position,pagination_chain) VALUES (?,?,?,?)').run(id, url, position, JSON.stringify([id])); }
       });
-      this.records = await open(join(this.directory, 'records.jsonl'), 'wx', 0o600);
-      this.events = await open(join(this.directory, 'events.jsonl'), 'wx', 0o600);
+      await this.openOutputs('wx');
       await this.snapshot('config.json', config); await this.snapshot('state.json', this.inspect()); await syncDirectory(runs);
-    } catch (error) { await this.close(); if (error instanceof CollectorError) throw error; throw storageError(); }
-    finally{admission?.close();}
+    });
   }
   async reopen(data_dir: string): Promise<FrozenRun> {
-    let admission:LocalLock|undefined;
-    try {
-      const root=await safeDirectory(data_dir,false);admission=await maintenanceLock(root);await assertRunAvailable(root,this.run_id);
+    return this.opening(data_dir, false, async () => {
       this.directory = await runDirectory(data_dir, this.run_id);
       const path = join(this.directory, 'run.sqlite');
       try { await noSymlink(path); } catch (error) {
@@ -101,28 +118,31 @@ export class RunStore {
       await this.lock.acquire(join(this.directory, 'writer.sqlite'));
       // Separate writer locks remain fail-fast. This journal timeout only lets
       // brief read-only inspection snapshots finish before an atomic commit.
-      this.db = new DatabaseSync(path); this.db.exec('PRAGMA synchronous=FULL; PRAGMA busy_timeout=1000;');
+      this.db = this.ownDatabase(new DatabaseSync(path)); this.db.exec('PRAGMA synchronous=FULL; PRAGMA busy_timeout=1000;');
       if (this.meta('format') !== 4) throw new CollectorError('RESUME_INCOMPATIBLE', 'storage', 'This version requires a v4 journal; use the matching reader for older runs.');
       if (this.db.prepare('PRAGMA quick_check').get()!.quick_check !== 'ok') throw storageError();
       const config = this.meta<FrozenRun>('config'); if (!config) throw storageError();
       const state = this.inspect();
       if (!['running', 'paused'].includes(state.lifecycle_state)) throw new CollectorError('RESUME_INCOMPATIBLE', 'recovery', 'A terminal run cannot be resumed. Start a new run explicitly.');
       return config;
-    } catch (error) { await this.close(); if (error instanceof CollectorError) throw error; throw storageError(); }
-    finally{admission?.close();}
+    });
   }
   // The SQLite journal is authoritative. Rebuild derived JSONL files atomically,
   // including records committed just before a crash interrupted file append.
   async repairOutputs(): Promise<void> {
-    await this.rebuild('records.jsonl', 'SELECT json FROM records ORDER BY id', value => {
-      const record = recordSchema.parse(value); if (record.run_id !== this.run_id || record.content_hash !== hash(record.payload)) throw storageError();
+    // One output generation per RunStore; replay uses a fresh reopened store.
+    if (this.outputsOpened || this.repairStarted) throw storageError();
+    this.repairStarted = true;
+    return this.owner.run(async () => {
+      await this.rebuild('records.jsonl', 'SELECT json FROM records ORDER BY id', value => {
+        const record = recordSchema.parse(value); if (record.run_id !== this.run_id || record.content_hash !== hash(record.payload)) throw storageError();
+      });
+      let seq = 0;
+      await this.rebuild('events.jsonl', 'SELECT json FROM events ORDER BY seq', value => {
+        const event = eventSchema.parse(value); if (event.run_id !== this.run_id || event.seq !== ++seq) throw storageError();
+      });
+      await this.openOutputs('a');
     });
-    let seq = 0;
-    await this.rebuild('events.jsonl', 'SELECT json FROM events ORDER BY seq', value => {
-      const event = eventSchema.parse(value); if (event.run_id !== this.run_id || event.seq !== ++seq) throw storageError();
-    });
-    this.records = await open(join(this.directory, 'records.jsonl'), 'a', 0o600);
-    this.events = await open(join(this.directory, 'events.jsonl'), 'a', 0o600);
   }
   private async rebuild(name: string, query: string, validate: (value: unknown) => void): Promise<void> {
     const temp = join(this.directory, name + '.' + randomUUID() + '.tmp');
@@ -145,62 +165,66 @@ export class RunStore {
     return this.db!.prepare("SELECT result FROM jobs WHERE status!='pending' AND reported=0 ORDER BY position").all().map(row => JSON.parse(String(row.result)));
   }
   async commitPage(result: import('../contracts/schemas.js').PageResult, records: CollectedRecord[], batch?: DiscoveryBatch): Promise<Job[]> {
-    const added: string[] = [];
-    const fresh = records.filter((record, index) => !this.hasRecord(record) && records.findIndex(r => r.record_key === record.record_key && r.content_hash === record.content_hash) === index);
-    this.transaction(() => {
-      if (batch) {
-        const config = this.meta<FrozenRun>('config')!;
-        const parent = this.job(result.request_id);
-        Object.assign(result.discovery, batch.stats);
-        let position = Number(this.db!.prepare('SELECT COUNT(*) AS n FROM jobs').get()!.n);
-        for (const target of batch.urls) {
-          const id = hash([config.source.source_id, 'GET', target.url]);
-          if (target.kind === 'next' && (parent.pagination_chain.includes(id) || batch.final_key === id)) { result.discovery.pagination_loops++; continue; }
-          if (this.db!.prepare('SELECT 1 FROM jobs WHERE id=?').get(id)) { result.discovery.duplicates++; continue; }
-          const depth = parent.depth + (target.kind === 'link' ? 1 : 0);
-          if (depth > config.source.limits.max_depth) { result.discovery.depth_limited++; continue; }
-          if (position >= config.source.limits.max_queued_urls) { result.discovery.queue_limited++; continue; }
-          const chain = target.kind === 'next' ? [...parent.pagination_chain, batch.final_key, id] : [id];
-          this.db!.prepare('INSERT INTO jobs(id,url,position,depth,pagination_chain) VALUES (?,?,?,?,?)').run(id, target.url, position++, depth, JSON.stringify([...new Set(chain)]));
-          added.push(id); result.discovery.enqueued++;
+    return this.owner.run(async () => {
+      const added: string[] = [];
+      const fresh = records.filter((record, index) => !this.hasRecord(record) && records.findIndex(r => r.record_key === record.record_key && r.content_hash === record.content_hash) === index);
+      this.transaction(() => {
+        if (batch) {
+          const config = this.meta<FrozenRun>('config')!;
+          const parent = this.job(result.request_id);
+          Object.assign(result.discovery, batch.stats);
+          let position = Number(this.db!.prepare('SELECT COUNT(*) AS n FROM jobs').get()!.n);
+          for (const target of batch.urls) {
+            const id = hash([config.source.source_id, 'GET', target.url]);
+            if (target.kind === 'next' && (parent.pagination_chain.includes(id) || batch.final_key === id)) { result.discovery.pagination_loops++; continue; }
+            if (this.db!.prepare('SELECT 1 FROM jobs WHERE id=?').get(id)) { result.discovery.duplicates++; continue; }
+            const depth = parent.depth + (target.kind === 'link' ? 1 : 0);
+            if (depth > config.source.limits.max_depth) { result.discovery.depth_limited++; continue; }
+            if (position >= config.source.limits.max_queued_urls) { result.discovery.queue_limited++; continue; }
+            const chain = target.kind === 'next' ? [...parent.pagination_chain, batch.final_key, id] : [id];
+            this.db!.prepare('INSERT INTO jobs(id,url,position,depth,pagination_chain) VALUES (?,?,?,?,?)').run(id, target.url, position++, depth, JSON.stringify([...new Set(chain)]));
+            added.push(id); result.discovery.enqueued++;
+          }
         }
-      }
-      for (const record of fresh) {
-        recordSchema.parse(record);
-        const text = JSON.stringify(record); if (Buffer.byteLength(text) > 67108864) throw storageError();
-        this.db!.prepare('INSERT INTO records(record_key,content_hash,json) VALUES (?,?,?)').run(record.record_key, record.content_hash, text);
-      }
-      this.db!.prepare('UPDATE jobs SET status=?,result=? WHERE id=?').run(result.page_status === 'success' ? 'success' : 'failed', JSON.stringify(result), result.request_id);
+        for (const record of fresh) {
+          recordSchema.parse(record);
+          const text = JSON.stringify(record); if (Buffer.byteLength(text) > 67108864) throw storageError();
+          this.db!.prepare('INSERT INTO records(record_key,content_hash,json) VALUES (?,?,?)').run(record.record_key, record.content_hash, text);
+        }
+        this.db!.prepare('UPDATE jobs SET status=?,result=? WHERE id=?').run(result.page_status === 'success' ? 'success' : 'failed', JSON.stringify(result), result.request_id);
+      });
+      for (const record of fresh) await this.append(this.records, record);
+      return added.map(id => this.job(id));
     });
-    for (const record of fresh) await this.append(this.records, record);
-    return added.map(id => this.job(id));
   }
   async appendEvent(event: CollectEvent): Promise<void> {
-    eventSchema.parse(event);
-    this.transaction(() => {
-      if (event.seq !== this.seq + 1) throw storageError();
-      this.db!.prepare('INSERT INTO events VALUES (?,?)').run(event.seq, JSON.stringify(event));
-      if (event.type === 'attempt_started') {
-        const job = this.job(event.data.request_id);
-        if (job.status !== 'pending' || event.data.attempt_count !== job.attempts + 1) throw storageError();
-        this.db!.prepare('UPDATE jobs SET attempts=?,backend=?,last_attempt=NULL WHERE id=?').run(event.data.attempt_count, event.data.backend, job.id);
-      } else if (event.type === 'attempt_result') {
-        this.db!.prepare('UPDATE jobs SET last_attempt=? WHERE id=?').run(JSON.stringify(event), event.data.request_id);
-        if (event.data.error?.code === 'RATE_LIMITED') this.put('not_before', event.data.not_before ? Date.parse(event.data.not_before) : 0);
-      } else if (event.type === 'page_result') {
-        this.db!.prepare('UPDATE jobs SET status=?,result=?,reported=1 WHERE id=?').run(event.data.page_status === 'success' ? 'success' : 'failed', JSON.stringify(event.data), event.data.request_id);
-      } else if (event.type === 'record_committed') {
-        this.db!.prepare('UPDATE records SET acknowledged=1 WHERE record_key=? AND content_hash=?').run(event.data.record_key, event.data.content_hash);
-      } else if (event.type === 'run_finished' || event.type === 'run_paused') {
-        this.put('lifecycle', event.data); this.put('paused_at', event.type === 'run_paused' ? (this.meta<number>('paused_at') || Date.parse(event.timestamp)) : 0);
-      } else if (event.type === 'run_resumed') {
-        const pausedAt = this.meta<number>('paused_at') ?? 0;
-        if (pausedAt) this.put('paused_ms', this.paused + Math.max(0, Date.parse(event.timestamp) - pausedAt));
-        this.put('paused_at', 0); this.put('not_before', 0);
-        this.put('lifecycle', { lifecycle_state: 'running', status: null, stop_reason: 'running', coverage: 'unknown', resumable: true, finished_at: null });
-      }
+    return this.owner.run(async () => {
+      eventSchema.parse(event);
+      this.transaction(() => {
+        if (event.seq !== this.seq + 1) throw storageError();
+        this.db!.prepare('INSERT INTO events VALUES (?,?)').run(event.seq, JSON.stringify(event));
+        if (event.type === 'attempt_started') {
+          const job = this.job(event.data.request_id);
+          if (job.status !== 'pending' || event.data.attempt_count !== job.attempts + 1) throw storageError();
+          this.db!.prepare('UPDATE jobs SET attempts=?,backend=?,last_attempt=NULL WHERE id=?').run(event.data.attempt_count, event.data.backend, job.id);
+        } else if (event.type === 'attempt_result') {
+          this.db!.prepare('UPDATE jobs SET last_attempt=? WHERE id=?').run(JSON.stringify(event), event.data.request_id);
+          if (event.data.error?.code === 'RATE_LIMITED') this.put('not_before', event.data.not_before ? Date.parse(event.data.not_before) : 0);
+        } else if (event.type === 'page_result') {
+          this.db!.prepare('UPDATE jobs SET status=?,result=?,reported=1 WHERE id=?').run(event.data.page_status === 'success' ? 'success' : 'failed', JSON.stringify(event.data), event.data.request_id);
+        } else if (event.type === 'record_committed') {
+          this.db!.prepare('UPDATE records SET acknowledged=1 WHERE record_key=? AND content_hash=?').run(event.data.record_key, event.data.content_hash);
+        } else if (event.type === 'run_finished' || event.type === 'run_paused') {
+          this.put('lifecycle', event.data); this.put('paused_at', event.type === 'run_paused' ? (this.meta<number>('paused_at') || Date.parse(event.timestamp)) : 0);
+        } else if (event.type === 'run_resumed') {
+          const pausedAt = this.meta<number>('paused_at') ?? 0;
+          if (pausedAt) this.put('paused_ms', this.paused + Math.max(0, Date.parse(event.timestamp) - pausedAt));
+          this.put('paused_at', 0); this.put('not_before', 0);
+          this.put('lifecycle', { lifecycle_state: 'running', status: null, stop_reason: 'running', coverage: 'unknown', resumable: true, finished_at: null });
+        }
+      });
+      await this.append(this.events, event);
     });
-    await this.append(this.events, event);
   }
   setElapsed(value: number): void { this.transaction(() => this.put('elapsed_ms', Math.max(0, Math.ceil(value)))); }
   paceAt(origin: string): number { return this.meta<number>('pace:' + origin) ?? 0; }
@@ -224,18 +248,15 @@ export class RunStore {
       output: this.output, finished_at: lifecycle.finished_at ?? null });
   }
   async openForExport(dataDir: string): Promise<void> {
-    let admission:LocalLock|undefined;
-    try {
-      const root=await safeDirectory(dataDir,false);admission=await maintenanceLock(root);await assertRunAvailable(root,this.run_id);
+    return this.opening(dataDir, false, async () => {
       this.directory = await runDirectory(dataDir, this.run_id);
       await noSymlink(join(this.directory, 'run.sqlite'));
       await this.lock.acquire(join(this.directory, 'writer.sqlite'));
-      this.db = new DatabaseSync(join(this.directory, 'run.sqlite'), { readOnly: true });
+      this.db = this.ownDatabase(new DatabaseSync(join(this.directory, 'run.sqlite'), { readOnly: true }));
       this.db.exec('PRAGMA busy_timeout=250; BEGIN;');
       if (this.meta('format') !== 4) throw new CollectorError('RESUME_INCOMPATIBLE', 'storage', 'This version requires a v4 journal; use the matching reader for older runs.');
       if (this.db.prepare('PRAGMA quick_check').get()!.quick_check !== 'ok') throw storageError();
-    } catch (error) { await this.close(); if (error instanceof CollectorError) throw error; throw storageError(); }
-    finally{admission?.close();}
+    });
   }
   *committedRecords(): Generator<CollectedRecord> {
     for (const row of this.db!.prepare('SELECT json FROM records ORDER BY id').iterate()) {
@@ -246,43 +267,45 @@ export class RunStore {
     }
   }
   async snapshot(name: 'config.json' | 'state.json', data: unknown): Promise<void> {
-    const path = join(this.directory, name + '.' + randomUUID() + '.tmp');
-    try { await writeAtomicFile(path, join(this.directory, name), file => file.writeFile(JSON.stringify(data) + '\n')); }
-    catch (error) { if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error; throw storageError(); }
+    return this.owner.run(async () => {
+      const path = join(this.directory, name + '.' + randomUUID() + '.tmp');
+      try { await writeAtomicFile(path, join(this.directory, name), file => file.writeFile(JSON.stringify(data) + '\n')); }
+      catch (error) { if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error; throw storageError(); }
+    });
   }
 
   private async append(file: FileHandle | undefined, data: unknown): Promise<void> {
     try { if (!file) throw storageError(); await file.writeFile(JSON.stringify(data) + '\n'); await file.sync(); }
     catch { throw storageError(); }
   }
-  async close(): Promise<void> {
-    const files = [this.records, this.events]; this.records = undefined; this.events = undefined;
-    const db = this.db; this.db = undefined;
-    try { await finalize([...files.map(file => () => file?.close()), () => { db?.close(); }, () => this.lock.close()]); }
-    catch { throw storageError(); }
-  }
+  close(): Promise<void> { return this.owner.close(); }
   static async read(runId: string, dataDir: string): Promise<RunSummary> {
     const store = new RunStore(runId);
+    let result: RunSummary;
     try {
       store.directory = await runDirectory(dataDir, runId); const path = join(store.directory, 'run.sqlite'); await noSymlink(path);
-      store.db = new DatabaseSync(path, { readOnly: true });
+      store.db = store.ownDatabase(new DatabaseSync(path, { readOnly: true }));
       store.db.exec('PRAGMA busy_timeout=250; BEGIN;');
       if (store.meta('format') !== 4) throw new CollectorError('RESUME_INCOMPATIBLE', 'storage', 'This version requires a v4 journal; use the matching reader for older runs.');
-      return store.inspect();
-    } catch (error) { if (error instanceof CollectorError) throw error; throw storageError(); }
-    finally { await store.close(); }
+      result = store.inspect();
+    } catch (error) { return store.owner.fail(error); }
+    await store.close();
+    return result;
   }
   static async retentionInfo(runId:string,dataDir:string){
     const store=new RunStore(runId);
+    let result;
     try{
       store.directory=await runDirectory(dataDir,runId);const path=join(store.directory,'run.sqlite');await noSymlink(path);
-      store.db=new DatabaseSync(path,{readOnly:true});store.db.exec('PRAGMA busy_timeout=0; BEGIN;');
+      store.db=store.ownDatabase(new DatabaseSync(path,{readOnly:true}));store.db.exec('PRAGMA busy_timeout=0; BEGIN;');
       if(store.meta('format')!==4)throw storageError();
       const config=store.meta<FrozenRun>('config');const source=sourceSchema.parse(config?.source);
       const row=store.db.prepare('SELECT json FROM events WHERE seq=1').get();const first=eventSchema.parse(JSON.parse(String(row?.json)));
       if(first.type!=='run_started'||first.run_id!==runId||first.data.source_id!==source.source_id)throw storageError();
-      return {state:store.inspect(),source_id:source.source_id,retention:source.retention??{retain_days:7},started_at:first.timestamp};
-    }catch(error){if(error instanceof CollectorError)throw error;throw storageError();}finally{await store.close();}
+      result = {state:store.inspect(),source_id:source.source_id,retention:source.retention??{retain_days:7},started_at:first.timestamp};
+    }catch(error){return store.owner.fail(error);}
+    await store.close();
+    return result;
   }
 }
 function validateRunId(runId: string): void {

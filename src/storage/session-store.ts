@@ -8,6 +8,7 @@ import { LocalLock } from './local-lock.js';
 import { hash } from '../contracts/hash.js';
 import type { BackendName, SourceConfig } from '../contracts/schemas.js';
 import { writeAtomicFile } from './file-resources.js';
+import { StorageOwner, storageFailure } from './storage-owner.js';
 
 // Cookie jars and fingerprint state are private local data, never public events.
 export class SessionStore {
@@ -15,22 +16,27 @@ export class SessionStore {
   private directory = '';
   private lock?: LocalLock;
   private binding = '';
+  private owner?: StorageOwner;
   async open(dataDir: string, source: SourceConfig, backend: BackendName, version: string): Promise<void> {
-    if (!source.session_ref) return;
-    this.binding = hash({ source_id: source.source_id, source_version: source.source_version,
-      hosts: source.allowed_hosts, resources: source.resource_hosts, private_addresses: source.allowed_private_addresses,
-      backend, version, post_endpoints: source.read_only_post_endpoints, http: source.http, browser: source.browser });
-    try {
+    const sessionRef = source.session_ref;
+    if (!sessionRef) return;
+    if (this.owner && !this.owner.closed) throw storageFailure();
+    const owner = this.owner = new StorageOwner();
+    try { await owner.run(async () => {
+      this.binding = hash({ source_id: source.source_id, source_version: source.source_version,
+        hosts: source.allowed_hosts, resources: source.resource_hosts, private_addresses: source.allowed_private_addresses,
+        backend, version, post_endpoints: source.read_only_post_endpoints, http: source.http, browser: source.browser });
       const root = await safeDirectory(dataDir, true);
       let directory = root;
-      for (const part of ['sessions', source.source_id, backend, source.session_ref]) {
+      for (const part of ['sessions', source.source_id, backend, sessionRef]) {
         directory = join(directory, part); await mkdir(directory, { recursive: true, mode: 0o700 }); await noSymlink(directory);
       }
       this.directory = directory;
       // Old exclusive-file locks are not silently removed during migration.
       try { await noSymlink(join(directory, 'writer.lock')); throw new CollectorError('RESUME_INCOMPATIBLE', 'session', 'Legacy session lock exists; stop its writer and migrate explicitly.'); }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
-      this.lock = new LocalLock(); await this.lock.acquire(join(directory, 'writer.sqlite'));
+      this.lock = owner.resources.own('session-lock', new LocalLock(), lock => { this.lock = undefined; return lock.close(); });
+      await this.lock.acquire(join(directory, 'writer.sqlite'));
       const file = join(directory, 'state.json');
       try {
         await noSymlink(file);
@@ -41,23 +47,21 @@ export class SessionStore {
         if (!saved.state || typeof saved.state !== 'object' || Array.isArray(saved.state)) throw new Error();
         this.state = saved.state;
       } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
-    } catch (error) {
-      await this.close();
-      if (error instanceof CollectorError) throw error;
-      throw new CollectorError('STORAGE_ERROR', 'session', 'Cannot read the private session state.');
+    }); } catch (error) {
+      return owner.fail(error instanceof CollectorError ? error : new CollectorError('STORAGE_ERROR', 'session', 'Cannot read the private session state.'));
     }
   }
   async save(): Promise<void> {
     if (!this.lock) return;
-    const temp = join(this.directory, randomUUID() + '.tmp');
-    try {
-      if (!this.state || typeof this.state !== 'object' || Array.isArray(this.state)) throw new Error();
-      const content = JSON.stringify({ schema_version: '1', binding: this.binding, state: this.state }) + '\n';
-      if (Buffer.byteLength(content) > 8 * 1024 * 1024) throw new Error();
-      await writeAtomicFile(temp, join(this.directory, 'state.json'), file => file.writeFile(content));
-    } catch (error) { if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error; throw new CollectorError('STORAGE_ERROR', 'session', 'Cannot commit private session state.'); }
+    return this.owner!.run(async () => {
+      const temp = join(this.directory, randomUUID() + '.tmp');
+      try {
+        if (!this.state || typeof this.state !== 'object' || Array.isArray(this.state)) throw new Error();
+        const content = JSON.stringify({ schema_version: '1', binding: this.binding, state: this.state }) + '\n';
+        if (Buffer.byteLength(content) > 8 * 1024 * 1024) throw new Error();
+        await writeAtomicFile(temp, join(this.directory, 'state.json'), file => file.writeFile(content));
+      } catch (error) { if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error; throw new CollectorError('STORAGE_ERROR', 'session', 'Cannot commit private session state.'); }
+    });
   }
-  async close(): Promise<void> {
-    if (this.lock) { const lock = this.lock; this.lock = undefined; lock.close(); }
-  }
+  close(): Promise<void> { return this.owner?.close() ?? Promise.resolve(); }
 }
