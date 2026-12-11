@@ -1,14 +1,13 @@
-import { mkdir, open, rename } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { readBoundedUtf8 } from './bounded-file.js';
-import type { FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { safeDirectory, noSymlink, syncDirectory } from './run-store.js';
+import { safeDirectory, noSymlink } from './run-store.js';
 import { CollectorError } from '../contracts/errors.js';
 import { LocalLock } from './local-lock.js';
 import { hash } from '../contracts/hash.js';
 import type { BackendName, SourceConfig } from '../contracts/schemas.js';
-import { discardTemporaryFile } from './temporary-file.js';
+import { writeAtomicFile } from './file-resources.js';
 
 // Cookie jars and fingerprint state are private local data, never public events.
 export class SessionStore {
@@ -50,15 +49,13 @@ export class SessionStore {
   }
   async save(): Promise<void> {
     if (!this.lock) return;
-    const temp = join(this.directory, randomUUID() + '.tmp'); let file: FileHandle | undefined, owned = false;
+    const temp = join(this.directory, randomUUID() + '.tmp');
     try {
       if (!this.state || typeof this.state !== 'object' || Array.isArray(this.state)) throw new Error();
       const content = JSON.stringify({ schema_version: '1', binding: this.binding, state: this.state }) + '\n';
       if (Buffer.byteLength(content) > 8 * 1024 * 1024) throw new Error();
-      file = await open(temp, 'wx', 0o600); owned = true; await file.writeFile(content); await file.sync(); await file.close(); file = undefined;
-      await rename(temp, join(this.directory, 'state.json')); owned = false; await syncDirectory(this.directory);
-    } catch { throw new CollectorError('STORAGE_ERROR', 'session', 'Cannot commit private session state.'); }
-    finally { await discardTemporaryFile(file, temp, owned); }
+      await writeAtomicFile(temp, join(this.directory, 'state.json'), file => file.writeFile(content));
+    } catch (error) { if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error; throw new CollectorError('STORAGE_ERROR', 'session', 'Cannot commit private session state.'); }
   }
   async close(): Promise<void> {
     if (this.lock) { const lock = this.lock; this.lock = undefined; lock.close(); }
