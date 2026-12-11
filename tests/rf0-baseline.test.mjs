@@ -1,5 +1,5 @@
-// RF0 characterizes the merged S4.3.6 runtime. D01 is a known defect, not a
-// desired contract: replace its observation with the corrected assertion in RF2.
+// RF0 characterizes the merged S4.3.6 runtime. D01 was corrected in RF2a;
+// its regression now asserts storage precedence instead of the observed defect.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,rm,readFile} from 'node:fs/promises';
@@ -76,12 +76,12 @@ for(const action of ['none','pause','cancel'])test('RF0 page INTERNAL_ERROR foll
   assert.deepEqual(await readRun(end.run_id,{data_dir:root}),state);
 });
 
-test('RF0 D01 observed defect: cleanup failure masks the primary storage error',async t=>{
+test('RF2a D01: cleanup failure preserves the primary storage error',async t=>{
   const {root,config,request}=await setup(t),commit=RunStore.prototype.commitPage,close=ImpitBackend.prototype.close;
   const events=[];let primary=false,cleanup=false;
   RunStore.prototype.commitPage=async function(){primary=true;throw new CollectorError('STORAGE_ERROR','fixture','Fixture primary storage failure.');};
   ImpitBackend.prototype.close=async function(){await close.call(this);if(!cleanup){cleanup=true;throw new Error('Fixture cleanup failure.');}};
-  try{await assert.rejects(async()=>{for await(const e of collect(request,{source:config,data_dir:root}))events.push(e);},{code:'INTERNAL_ERROR'});}
+  try{await assert.rejects(async()=>{for await(const e of collect(request,{source:config,data_dir:root}))events.push(e);},{code:'STORAGE_ERROR'});}
   finally{RunStore.prototype.commitPage=commit;ImpitBackend.prototype.close=close;}
   assert.equal(primary,true);assert.equal(cleanup,true);assert.equal(events.some(terminal),false);
   const id=events[0].run_id,before=await readRun(id,{data_dir:root});

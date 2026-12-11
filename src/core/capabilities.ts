@@ -55,7 +55,7 @@ export async function capabilities(options: { data_dir?: string; browser_manifes
       catch { browsers[backend] = { available: false, launch_verified: false, request_guard_verified:false, version: null, reason: 'Local browser diagnostic cleanup failed; no download attempted.' }; }
     }
   }
-  return { schema_version: '4', milestone: 'RF1 development', platform: process.platform, architecture: process.arch,
+  return { schema_version: '4', milestone: 'RF2a development', platform: process.platform, architecture: process.arch,
     node_supported: node, versions: versions(), storage_available: storage, data_directory: { checked: writable !== null, writable },
     backends: {
       impit: { available: impit && storage && node, reason: impit && storage && node ? null : 'Node 24 or required native dependencies are unavailable.' },

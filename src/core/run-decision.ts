@@ -33,14 +33,21 @@ type Completion = {
   warning?: CollectorError;
 };
 
+/** Preserve callback classification across the scheduler boundary, including
+ * setup failures that race a stop before a page handler has captured them. */
+export function decideOperationFailure(primary: CollectorError | undefined, caught: CollectorError, observedStop?: CollectorError, reported: readonly (CollectorError | undefined)[] = []): CollectorError {
+  return [primary, caught, ...reported, observedStop].find(error => error?.code === 'STORAGE_ERROR')
+    ?? primary ?? observedStop ?? caught;
+}
+
 export function decideRun(facts: FailureFacts & { phase: 'before_cleanup' }): Fault | { kind: 'drain' };
 export function decideRun(facts: StopFacts): Fault | Stop;
 export function decideRun(facts: CompletionFacts): Completion;
 export function decideRun(facts: RunDecisionFacts): Fault | Stop | Completion | { kind: 'drain' } {
   if (facts.phase !== 'before_commit') {
     // Check the primary storage fault before cleanup; check budget/stop faults
-    // after cleanup but before reading the summary. RF2 will also supply the
-    // cleanup outcomes instead of letting finally replace the original error.
+    // after cleanup but before reading the summary. Cleanup outcomes are
+    // classified by the pure cleanup decision before reaching this boundary.
     if (facts.primaryFailure?.code === 'STORAGE_ERROR') return { kind: 'error', error: facts.primaryFailure };
     if (facts.phase === 'before_cleanup') return { kind: 'drain' };
     if (facts.budgetStop?.code === 'STORAGE_ERROR') return { kind: 'error', error: facts.budgetStop };
