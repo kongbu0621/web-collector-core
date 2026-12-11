@@ -80,10 +80,17 @@ try {
   assert.equal(feedEvents.at(-1).data.status,'success');assert.equal(feedEvents.at(-1).data.counts.records,2);
   assert.deepEqual(feedEvents.filter(e=>e.type==='record_committed').map(e=>e.data.source_record_id),['0','urn:job:1']);
   const preview = await exec(process.execPath,[cli,'cleanup','--data-dir',data_dir,'--dry-run'],{cwd:consumer,encoding:'utf8',timeout:15000});
-  const cleanup=JSON.parse(preview.stdout);assert.equal(cleanup.dry_run,true);assert.equal(cleanup.scan_complete,true);assert.equal(cleanup.execution_supported,false);
+  const cleanup=JSON.parse(preview.stdout);assert.equal(cleanup.dry_run,true);assert.equal(cleanup.scan_complete,true);assert.equal(cleanup.execution_supported,process.platform==='linux');
   assert.ok(cleanup.entries.some(e=>e.run_id===feedEvents[0].run_id&&e.reason==='not_expired'));
   const preserved = await exec(process.execPath,[cli,'inspect','--run-id',feedEvents[0].run_id,'--data-dir',data_dir],{cwd:consumer,encoding:'utf8',timeout:10000});
   assert.equal(JSON.parse(preserved.stdout).counts.records,2);
+  const cleanupTarget=feedEvents[0].run_id;
+  const applied=await exec(process.execPath,[cli,'cleanup','--data-dir',data_dir,'--apply','--retain-days','0','--run-id',cleanupTarget],{cwd:consumer,encoding:'utf8',timeout:15000});
+  const deleted=JSON.parse(applied.stdout);assert.equal(deleted.status,'completed');assert.equal(deleted.totals.deleted_runs,1);
+  const receipt=JSON.parse(await readFile(join(data_dir,'cleanup',cleanupTarget,'receipt.json'),'utf8'));assert.equal(receipt.state,'completed');assert.deepEqual(receipt.items,[]);
+  await assert.rejects(()=>exec(process.execPath,[cli,'export','--data-dir',data_dir,'--run-id',cleanupTarget],{cwd:consumer,encoding:'utf8'}),e=>e.code===4&&JSON.parse(e.stdout).error.code==='RESUME_INCOMPATIBLE');
+  const cleanupSdk=await exec(process.execPath,['--input-type=module','-e',`import {executeCleanup,cleanupResultSchema} from 'web-collector-core';const result=cleanupResultSchema.parse(await executeCleanup({data_dir:process.argv[1],retain_days:0,run_ids:[process.argv[2]]}));console.log(JSON.stringify(result));`,data_dir,pagedEvents[0].run_id],{cwd:consumer,encoding:'utf8',timeout:15000});
+  assert.equal(JSON.parse(cleanupSdk.stdout).totals.deleted_runs,1);
   const manifestPath=await adapterManifest(join(temporary,'adapter-bundle'),{seeds:[paginationSite.base+'/plugin-list']});
   await writeFile(config,JSON.stringify(pluginSource()));
   const pluginCli=await exec(process.execPath,[cli,'collect','--source',config,'--adapters',manifestPath,'--data-dir',data_dir],{cwd:consumer,encoding:'utf8',timeout:20000});
@@ -104,7 +111,8 @@ try {
   await writeFile(config,JSON.stringify(pluginSource({extraction:{adapter:'plugin',id:'missing',version:'1'}})));
   await assert.rejects(()=>exec('python3',[python,'--cli',cli,'--source',config,'--adapters',manifestPath,'--data-dir',data_dir],{cwd:consumer,encoding:'utf8',timeout:15000}),error=>error.code===2&&error.stdout==='');
   const types=join(consumer,'adapter-types.ts');
-  await writeFile(types,`import {loadAdapterRegistry, collect, type SourceAdapter} from 'web-collector-core';
+  await writeFile(types,`import {loadAdapterRegistry, collect, executeCleanup, type CleanupResult, type SourceAdapter} from 'web-collector-core';
+    const cleanup:Promise<CleanupResult>=executeCleanup({data_dir:'/temporary',retain_days:7,run_ids:['00000000-0000-0000-0000-000000000000']});void cleanup;
     const adapter: SourceAdapter={api_version:'1',id:'typed',version:'1',parse(context){const records=context.extract({adapter:'html',fields:{title:{selector:'h1'}},required_fields:['title']});return {api_version:'1',validation:'valid',records,links:[]};}};
     void adapter;void collect(undefined,{source:{},data_dir:'/temporary',adapter_registry:await loadAdapterRegistry('/temporary/adapters.json')});`);
   await exec(process.execPath,[new URL('../node_modules/typescript/bin/tsc',import.meta.url).pathname,types,'--noEmit','--module','nodenext','--moduleResolution','nodenext','--target','es2023','--strict','--skipLibCheck'],{cwd:consumer,encoding:'utf8',timeout:20000});
@@ -145,5 +153,5 @@ try {
   }
   const tarball = await readFile(join(temporary, pack.filename));
   console.log(JSON.stringify({ status: 'PASS', package: pack.filename, sha256: createHash('sha256').update(tarball).digest('hex'),
-    files: pack.files.length, checks: ['package-allowlist', 'fresh-consumer-install', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-rss-atom', 'relocated-cleanup-preview', 'relocated-plugin-cli', 'relocated-plugin-sdk-equivalence', 'relocated-plugin-python-equivalence', 'relocated-plugin-python-error', 'relocated-plugin-types', ...browserChecks] }));
+    files: pack.files.length, checks: ['package-allowlist', 'fresh-consumer-install', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-rss-atom', 'relocated-cleanup-preview','relocated-cleanup-apply','relocated-cleanup-sdk', 'relocated-plugin-cli', 'relocated-plugin-sdk-equivalence', 'relocated-plugin-python-equivalence', 'relocated-plugin-python-error', 'relocated-plugin-types', ...browserChecks] }));
 } finally { await tlsSite?.close();await feedSite?.close(); await paginationSite?.close(); await site?.close(); await rm(temporary, { recursive: true, force: true }); }

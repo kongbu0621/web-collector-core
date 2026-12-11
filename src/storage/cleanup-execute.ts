@@ -1,0 +1,118 @@
+import {mkdir,opendir,rename,unlink,rmdir} from 'node:fs/promises';
+import {join} from 'node:path';
+import {randomUUID} from 'node:crypto';
+import {CollectorError,checkAbort} from '../contracts/errors.js';
+import {cleanupResultSchema,type CleanupResult,type CleanupEntry} from '../contracts/schemas.js';
+import {safeDirectory,syncDirectory} from './run-store.js';
+import {LocalLock} from './local-lock.js';
+import {maintenanceLock} from './maintenance.js';
+import {planCleanup,assessRun,cleanupOptions,type CleanupOptions} from './cleanup.js';
+import {CleanupIssue,info,directory,matches,readReceipt,writeReceipt,type CleanupReceipt,type CleanupItem} from './cleanup-files.js';
+
+type ResultEntry=CleanupResult['entries'][number];
+const resultEntry=(entry:CleanupEntry):ResultEntry=>({run_id:entry.run_id,paths:entry.paths,outcome:'protected',reason:entry.reason,receipt_path:null,bytes:0,files:0});
+
+async function verifyArea(root:string,items:CleanupItem[],allowMissing:boolean,signal:AbortSignal){
+  const expected=new Map(items.map(x=>[x.path,x]));const seen=new Set<string>();
+  async function visit(path:string,relative:string){
+    checkAbort(signal);const item=expected.get(relative);if(!item||!await matches(path,item))throw new CleanupIssue('unsafe_entry');seen.add(relative);
+    if(item.kind==='directory')for await(const entry of await opendir(path))await visit(join(path,entry.name),relative?relative+'/'+entry.name:entry.name);
+  }
+  if(await info(root))await visit(root,'');else if(!allowMissing)throw new CleanupIssue('unsafe_entry');
+  if(!allowMissing&&seen.size!==items.length)throw new CleanupIssue('unsafe_entry');
+}
+async function parentsSafe(base:string,item:CleanupItem,items:CleanupItem[]){
+  const parts=item.path.split('/').slice(0,-1);let relative='';
+  for(const part of ['',...parts]){
+    if(part)relative=relative?relative+'/'+part:part;
+    const parent=items.find(x=>x.area===item.area&&x.path===relative&&x.kind==='directory');
+    if(!parent||!await matches(join(base,relative),parent))throw new CleanupIssue('unsafe_entry');
+  }
+}
+async function continueCleanup(root:string,receipt:CleanupReceipt,signal:AbortSignal):Promise<void>{
+  const folder=join(root,'cleanup',receipt.run_id);await directory(join(root,'cleanup'));await directory(folder);
+  const areas=['run','exports'] as const;
+  if(receipt.state==='staging'){
+    // Detach the run first. Even old clients cannot open its writer after this
+    // rename. A durable receipt blocks new clients in the crash-before-rename gap.
+    for(const area of areas){
+      const items=receipt.items.filter(x=>x.area===area);if(!items.length)continue;
+      const original=join(root,area==='run'?'runs':'exports',receipt.run_id),staged=join(folder,area);
+      await directory(join(root,area==='run'?'runs':'exports'));
+      const from=await info(original),to=await info(staged);
+      if(!!from===!!to)throw new CleanupIssue('unsafe_entry');
+      if(to)await verifyArea(staged,items,false,signal);
+      else{await verifyArea(original,items,false,signal);checkAbort(signal);await rename(original,staged);await syncDirectory(join(root,area==='run'?'runs':'exports'));await syncDirectory(folder);}
+    }
+    receipt.state='deleting';await writeReceipt(root,receipt);
+  }
+  for(const area of areas){
+    const original=join(root,area==='run'?'runs':'exports',receipt.run_id);
+    if(await info(original))throw new CleanupIssue('unsafe_entry');
+    const items=receipt.items.filter(x=>x.area===area);if(items.length)await verifyArea(join(folder,area),items,true,signal);
+  }
+  // Use an explicit inventory, never recursive rm. Unknown entries and links
+  // stop this group; partial removal remains resumable from the same receipt.
+  const files=receipt.items.filter(x=>x.kind==='file').sort((a,b)=>Number(a.area==='run'&&a.path==='writer.sqlite')-Number(b.area==='run'&&b.path==='writer.sqlite'));
+  for(const item of files){
+    checkAbort(signal);const base=join(folder,item.area),path=join(base,item.path);if(!await info(path))continue;
+    await parentsSafe(base,item,receipt.items);if(!await matches(path,item))throw new CleanupIssue('unsafe_entry');
+    await unlink(path);await syncDirectory(join(path,'..'));
+  }
+  for(const item of receipt.items.filter(x=>x.kind==='directory').sort((a,b)=>(b.path?b.path.split('/').length:0)-(a.path?a.path.split('/').length:0))){
+    checkAbort(signal);const base=join(folder,item.area),path=join(base,item.path);if(!await info(path))continue;
+    if(item.path)await parentsSafe(base,item,receipt.items);if(!await matches(path,item))throw new CleanupIssue('unsafe_entry');
+    await rmdir(path);await syncDirectory(join(path,'..'));
+  }
+  receipt.state='completed';receipt.finished_at=new Date().toISOString();receipt.items=[];await writeReceipt(root,receipt);
+}
+
+export async function executeCleanup(options:CleanupOptions):Promise<CleanupResult>{
+  if(process.platform!=='linux')throw new CollectorError('CAPABILITY_UNAVAILABLE','cleanup','Cleanup execution is currently enabled only on Linux. Preview remains available.');
+  const {limit,signal}=cleanupOptions(options);checkAbort(signal);let root:string;
+  try{root=await safeDirectory(options.data_dir,false);}catch(error){if(error instanceof CollectorError)throw error;throw new CollectorError('STORAGE_ERROR','cleanup','Cannot read the data directory.');}
+  const admission=await maintenanceLock(root),entries:ResultEntry[]=[];let complete=true,cancelled=false,remaining=limit;
+  const consume=()=>{checkAbort(signal);if(--remaining<0)throw new CleanupIssue('scan_limit');};
+  try{
+    const preview=await planCleanup({...options,signal});complete=preview.scan_complete;
+    if(!complete){for(const entry of preview.entries){const result=resultEntry(entry);if(entry.decision==='candidate')result.reason='scan_limit';entries.push(result);}}
+    else for(const entry of preview.entries){
+      const pending=entry.reason==='cleanup_pending'&&entry.paths[0]?.startsWith('cleanup/');
+      const selected=!options.run_ids||!!entry.run_id&&options.run_ids.includes(entry.run_id);
+      const result=resultEntry(entry);entries.push(result);
+      if(!selected){if(entry.run_id)result.reason='not_selected';continue;}
+      if(entry.decision!=='candidate'&&!pending)continue;
+      if(signal.aborted){cancelled=true;result.reason='cancelled';if(pending){result.outcome='pending';result.receipt_path='cleanup/'+entry.run_id+'/receipt.json';}continue;}
+      const id=entry.run_id!;const lock=new LocalLock();let receipt:CleanupReceipt|undefined;
+      try{
+        if(pending){
+          receipt=await readReceipt(root,id);
+          if(receipt.items.length>remaining)throw new CleanupIssue('scan_limit');remaining-=receipt.items.length;
+          const original=join(root,'runs',id,'writer.sqlite'),staged=join(root,'cleanup',id,'run','writer.sqlite');
+          await directory(join(root,'cleanup'));await directory(join(root,'cleanup',id));
+          if(await info(join(root,'runs',id))){await directory(join(root,'runs'));await directory(join(root,'runs',id));if(await info(original))await lock.acquire(original,false);}
+          else if(await info(join(root,'cleanup',id,'run'))){await directory(join(root,'cleanup',id,'run'));if(await info(staged))await lock.acquire(staged,false);}
+        }else{
+          await directory(join(root,'runs'));await directory(join(root,'runs',id));
+          await lock.acquire(join(root,'runs',id,'writer.sqlite'),false);
+          const candidate=await assessRun(root,id,{...options,signal},consume,true);
+          if(candidate.entry.decision!=='candidate'){result.reason=candidate.entry.reason;continue;}
+          const dir=join(root,'cleanup');await mkdir(dir,{recursive:true,mode:0o700});await directory(dir);await syncDirectory(root);
+          const operation_id=randomUUID(),preparing=join(dir,'prepare-'+operation_id);await mkdir(preparing,{mode:0o700});
+          const prepared:CleanupReceipt={schema_version:'1',run_id:id,operation_id,state:'staging',created_at:new Date().toISOString(),finished_at:null,source_id:candidate.entry.source_id!,snapshot_seq:candidate.entry.snapshot_seq!,bytes:candidate.entry.bytes!,files:candidate.entry.files!,items:candidate.items};
+          await writeReceipt(root,prepared,preparing);await rename(preparing,join(dir,id));receipt=prepared;await syncDirectory(dir);
+        }
+        result.receipt_path='cleanup/'+id+'/receipt.json';
+        await continueCleanup(root,receipt,signal);
+        result.outcome='deleted';result.reason='expired';result.bytes=receipt.bytes;result.files=receipt.files;
+      }catch(error){
+        if(signal.aborted){cancelled=true;result.reason='cancelled';}
+        else result.reason=error instanceof CleanupIssue?error.reason:error instanceof CollectorError&&error.code==='RESUME_INCOMPATIBLE'?'busy':'storage_error';
+        if(receipt){result.outcome='pending';result.receipt_path='cleanup/'+id+'/receipt.json';}
+        else result.outcome=result.reason==='busy'?'protected':'failed';
+      }finally{lock.close();}
+    }
+  }finally{admission.close();}
+  const totals={deleted_runs:entries.filter(e=>e.outcome==='deleted').length,protected:entries.filter(e=>e.outcome==='protected').length,pending:entries.filter(e=>e.outcome==='pending').length,failed:entries.filter(e=>e.outcome==='failed').length,deleted_bytes:entries.reduce((n,e)=>n+e.bytes,0),deleted_files:entries.reduce((n,e)=>n+e.files,0)};
+  return cleanupResultSchema.parse({schema_version:'4',operation:'cleanup_execute',dry_run:false,status:cancelled?'cancelled':!complete||totals.pending||totals.failed?'partial':'completed',generated_at:new Date().toISOString(),scan_complete:complete,totals,entries});
+}

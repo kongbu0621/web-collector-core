@@ -20,6 +20,23 @@
       "type": "string",
       "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$"
     },
+    "retention": {
+      "type": "object",
+      "properties": {
+        "retain_days": {
+          "default": 7,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 36500
+        },
+        "source_max_days": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 36500
+        }
+      },
+      "additionalProperties": false
+    },
     "allowed_hosts": {
       "minItems": 1,
       "maxItems": 100,

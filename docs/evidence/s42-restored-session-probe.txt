@@ -1,0 +1,10 @@
+{"iteration":0,"page":"success","error":null}
+{"iteration":1,"page":"success","error":null}
+{"iteration":2,"page":"success","error":null}
+{"iteration":3,"page":"success","error":null}
+{"iteration":4,"page":"success","error":null}
+FIXTURE_DEBUG goto Error: page.goto: NS_ERROR_ABORT
+Call log:
+  - navigating to "https://127.0.0.1:34925/ok", waiting until "domcontentloaded"
+
+{"iteration":5,"page":"failed","error":{"code":"NETWORK_ERROR","stage":"browser","retryable":false,"attempt_count":1,"backend":"camoufox","message":"Browser page could not complete.","retry_after_ms":null}}

@@ -7,14 +7,16 @@ import { CollectorError } from '../contracts/errors.js';
 // releases the lock: no PID guessing or stale-file unlink race is involved.
 export class LocalLock {
   private db?: DatabaseSync;
-  async acquire(path: string): Promise<void> {
+  async acquire(path: string, create = true): Promise<void> {
     try {
-      try { const file = await open(path, 'wx', 0o600); await file.close(); }
+      try { if(create){const file = await open(path, 'wx', 0o600); await file.close();} }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; }
       const info = await lstat(path);
-      if (!info.isFile() || info.isSymbolicLink()) throw new Error();
+      if (!info.isFile() || info.isSymbolicLink() || info.nlink !== 1) throw new Error();
       this.db = new DatabaseSync(path);
-      this.db.exec('PRAGMA busy_timeout=0; BEGIN EXCLUSIVE;');
+      // No state is ever written here. A memory journal avoids transient disk
+      // journals changing a cleanup inventory while retaining SQLite OS locks.
+      this.db.exec('PRAGMA busy_timeout=0; PRAGMA journal_mode=MEMORY; BEGIN EXCLUSIVE;');
     } catch (error) {
       this.close();
       if ((error as { errcode?: number }).errcode === 5 || /database is locked/.test(String(error)))

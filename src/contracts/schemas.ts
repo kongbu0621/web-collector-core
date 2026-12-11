@@ -8,10 +8,12 @@ const htmlField = z.strictObject({ selector: z.string().min(1).max(500), attribu
 const path = z.array(z.string().max(200)).max(20);
 export const backendSchema = z.enum(['impit', 'chromium', 'camoufox']);
 export type BackendName = z.infer<typeof backendSchema>;
+export const retentionSchema=z.strictObject({retain_days:z.number().int().min(0).max(36500).default(7),source_max_days:z.number().int().min(0).max(36500).optional()});
 export const sourceSchema = z.strictObject({
   schema_version: z.enum(['1', '2', '3', '4']),
   source_id: identifier,
   source_version: identifier.default('1'),
+  retention: retentionSchema.optional(),
   allowed_hosts: z.array(z.string().min(1).max(253)).min(1).max(100),
   allowed_private_addresses: z.array(z.string().min(1).max(45)).max(32).default([]),
   mode: z.enum(['http', 'browser', 'stealth', 'auto']).default('http'),
@@ -120,7 +122,7 @@ export const pausedSchema = summarySchema.extend({ lifecycle_state: z.literal('p
 const envelope = { schema_version: z.literal('4'), run_id: z.string().uuid(), seq: z.number().int().positive(), timestamp: z.string().datetime() };
 export const eventSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...envelope, type: z.literal('run_started'), data: z.strictObject({ config_hash: z.string(), source_id: identifier,
-    source_version: identifier, source_adapter: adapterBindingSchema.nullable().optional(), adapter_version: z.enum(['s3.1', 's3.2', 's4.0', 's4.1']), hash_algorithm: z.literal('sha256'),
+    source_version: identifier, source_adapter: adapterBindingSchema.nullable().optional(), adapter_version: z.enum(['s3.1', 's3.2', 's4.0', 's4.1', 's4.2']), hash_algorithm: z.literal('sha256'),
     normalization_version: z.literal('sorted-json-v1'), versions: z.record(z.string(), z.string()),
     lifecycle_state: z.literal('running'), status: z.null() }) }),
   z.strictObject({ ...envelope, type: z.literal('run_resumed'), data: z.strictObject({ config_hash: z.string(), epoch: z.string().uuid(), previous_state: z.enum(['running', 'paused']), elapsed_ms: z.number().int().nonnegative() }) }),
@@ -152,15 +154,23 @@ export type ExportReport = z.infer<typeof exportSchema>;
 
 export const cleanupEntrySchema = z.strictObject({
   run_id: z.string().uuid().nullable(), paths: z.array(z.string()), decision: z.enum(['candidate', 'protected']),
-  reason: z.enum(['expired','not_expired','active_or_resumable','busy','invalid_journal','unsafe_entry','unknown_entry','scan_limit','out_of_scope','unreadable']),
+  reason: z.enum(['expired','not_expired','active_or_resumable','busy','invalid_journal','unsafe_entry','unknown_entry','scan_limit','out_of_scope','unreadable','not_selected','cleanup_pending','cleanup_completed','invalid_cleanup_record']),
   bytes: z.number().int().nonnegative().nullable(), files: z.number().int().nonnegative().nullable(), eligible_after: z.string().datetime().nullable(),
   lifecycle_state: summarySchema.shape.lifecycle_state.nullable(), snapshot_seq: z.number().int().nonnegative().nullable(),
+  source_id: identifier.nullable().optional(), local_retain_days:z.number().int().nonnegative().nullable().optional(),source_max_days:z.number().int().nonnegative().nullable().optional(),
 });
 export const cleanupSchema = z.strictObject({
-  schema_version: z.literal('4'), operation: z.literal('cleanup_preview'), dry_run: z.literal(true), execution_supported: z.literal(false), advisory: z.literal(true),
+  schema_version: z.literal('4'), operation: z.literal('cleanup_preview'), dry_run: z.literal(true), execution_supported: z.boolean(), advisory: z.literal(true),
   generated_at: z.string().datetime(), retain_days: z.number().int().nonnegative(), max_entries: z.number().int().positive(), scanned_entries: z.number().int().nonnegative(), scan_complete: z.boolean(),
   totals: z.strictObject({candidates: z.number().int().nonnegative(), protected: z.number().int().nonnegative(), estimated_reclaimable_bytes: z.number().int().nonnegative()}),
   entries: z.array(cleanupEntrySchema),
 });
 export type CleanupEntry = z.infer<typeof cleanupEntrySchema>;
 export type CleanupReport = z.infer<typeof cleanupSchema>;
+export const cleanupResultSchema=z.strictObject({
+  schema_version:z.literal('4'),operation:z.literal('cleanup_execute'),dry_run:z.literal(false),status:z.enum(['completed','partial','cancelled']),
+  generated_at:z.string().datetime(),scan_complete:z.boolean(),
+  totals:z.strictObject({deleted_runs:z.number().int().nonnegative(),protected:z.number().int().nonnegative(),pending:z.number().int().nonnegative(),failed:z.number().int().nonnegative(),deleted_bytes:z.number().int().nonnegative(),deleted_files:z.number().int().nonnegative()}),
+  entries:z.array(z.strictObject({run_id:z.string().uuid().nullable(),paths:z.array(z.string()),outcome:z.enum(['deleted','protected','pending','failed']),reason:z.string(),receipt_path:z.string().nullable(),bytes:z.number().int().nonnegative(),files:z.number().int().nonnegative()})),
+});
+export type CleanupResult=z.infer<typeof cleanupResultSchema>;

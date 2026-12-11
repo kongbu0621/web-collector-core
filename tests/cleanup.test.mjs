@@ -61,7 +61,7 @@ test('bounded scanning reports incomplete coverage; invalid options and cancella
  const cancel=new AbortController();cancel.abort();await assert.rejects(()=>planCleanup({data_dir:root,signal:cancel.signal}),{code:'CANCELLED'});
  const missing=join(root,'does-not-exist');await assert.rejects(()=>planCleanup({data_dir:missing}),{code:'STORAGE_ERROR'});await assert.rejects(()=>lstat(missing),{code:'ENOENT'});
 });
-test('CLI requires dry-run, returns structured preview and uses exit 3 for incomplete scanning',async()=>{
+test('CLI requires an explicit cleanup mode, returns structured preview and uses exit 3 for incomplete scanning',async()=>{
  const exec=promisify(execFile),cli=['dist/cli/index.js','cleanup','--data-dir',root];const before=await snapshot(root);
  const valid=await exec(process.execPath,[...cli,'--dry-run'],{encoding:'utf8'});cleanupSchema.parse(JSON.parse(valid.stdout));assert.equal(valid.stderr,'');
  await assert.rejects(()=>exec(process.execPath,cli,{encoding:'utf8'}),e=>e.code===2&&JSON.parse(e.stdout).error.code==='CAPABILITY_UNAVAILABLE');

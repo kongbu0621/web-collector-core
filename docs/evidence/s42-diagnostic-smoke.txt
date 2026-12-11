@@ -1,0 +1,2 @@
+{"iteration":1,"status":"success","pages":[{"status":"success","error":null}]}
+{"diagnostic":"camoufox-restored-session-navigation","requested":1,"passed":1,"failed":0,"status":"PASS","note":"A passing probe does not resolve the previously observed intermittent failure."}

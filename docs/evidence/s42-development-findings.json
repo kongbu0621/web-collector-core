@@ -1,0 +1,40 @@
+{
+  "included_in_final_counts": false,
+  "first_cleanup_execution_round": {
+    "tests": 14,
+    "pass": 3,
+    "fail": 11
+  },
+  "first_complete_browser_round": {
+    "tests": 59,
+    "pass": 58,
+    "fail": 1
+  },
+  "items": [
+    {
+      "finding": "Directory root and its first-level child had the same calculated depth; root rmdir occurred too early. SQLite lock-only databases created temporary disk journals that changed recorded inventories across retries.",
+      "correction": "Sort empty root paths at depth zero; use memory journals for lock-only databases. Preserve OS locking and durable disk journals for business state.",
+      "validation": "14 focused tests passed, then expanded to 19 execution tests; complete 133-test core suite passed."
+    },
+    {
+      "finding": "After a kill between run/export moves, preview listed the still-original export directory as an orphan while its receipt also owned the cleanup group.",
+      "correction": "Coalesce valid pending receipt paths into one group so an export cannot be reported protected and deleted simultaneously.",
+      "validation": "The process-kill test explicitly asserts no misleading protected export entry."
+    },
+    {
+      "finding": "The first browser invocation omitted the explicit local pinned-browser manifest.",
+      "correction": "Provide the manifest; the initial command failed rather than silently skipping actual browsers.",
+      "validation": "Only subsequent complete manifest-backed runs are browser acceptance evidence."
+    },
+    {
+      "finding": "First complete browser regression had one Camoufox failure: HTTPS 303 in the five-redirect-status case returned NETWORK_ERROR instead of POLICY_DENIED; other four statuses passed.",
+      "correction": "No production change, assertion relaxation, timeout increase or automatic retry was made for this failure.",
+      "validation": "Focused tests passed. The second full regression failed on a different Camoufox nested HTTPS case (NETWORK_ERROR). A separate restored-session probe reproduced NS_ERROR_ABORT on iteration 6; another diagnostic reproduced it on iteration 8. Later instrumented 12-iteration probes passed without reproducing. Root cause remains unresolved; final browser regression is not marked PASS. The previous S4.1 runtime also completed a 12-iteration probe; this does not establish whether the problem is a new regression. No production browser policy changes were made based on speculation."
+    }
+  ],
+  "second_complete_browser_round": {
+    "tests": 59,
+    "pass": 58,
+    "fail": 1
+  }
+}

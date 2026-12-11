@@ -4,11 +4,12 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { LocalLock } from './local-lock.js';
+import {maintenanceLock,assertRunAvailable} from './maintenance.js';
 import { emptyDiscovery, type DiscoveryBatch } from '../adapters/discover.js';
 import { hash } from '../contracts/hash.js';
 import { randomUUID } from 'node:crypto';
 import { CollectorError } from '../contracts/errors.js';
-import { summarySchema, recordSchema, eventSchema, type BackendName, type CollectedRecord, type CollectEvent, type RunSummary } from '../contracts/schemas.js';
+import { summarySchema, recordSchema, eventSchema, sourceSchema, type BackendName, type CollectedRecord, type CollectEvent, type RunSummary } from '../contracts/schemas.js';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 function storageError(): CollectorError { return new CollectorError('STORAGE_ERROR', 'storage', 'Local storage operation failed; no successful completion may be assumed.'); }
@@ -66,8 +67,10 @@ export class RunStore {
     catch { try { this.db!.exec('ROLLBACK'); } catch {} throw storageError(); }
   }
   async initialize(data_dir: string, config: FrozenRun): Promise<void> {
+    let admission:LocalLock|undefined;
     try {
       const root = await safeDirectory(data_dir, true);
+      admission=await maintenanceLock(root);await assertRunAvailable(root,this.run_id);
       const runs = join(root, 'runs'); await mkdir(runs, { recursive: true, mode: 0o700 }); await noSymlink(runs);
       this.directory = join(runs, this.run_id); await mkdir(this.directory, { mode: 0o700 });
       await this.lock.acquire(join(this.directory, 'writer.sqlite'));
@@ -89,9 +92,12 @@ export class RunStore {
       this.events = await open(join(this.directory, 'events.jsonl'), 'wx', 0o600);
       await this.snapshot('config.json', config); await this.snapshot('state.json', this.inspect()); await syncDirectory(runs);
     } catch (error) { await this.close(); if (error instanceof CollectorError) throw error; throw storageError(); }
+    finally{admission?.close();}
   }
   async reopen(data_dir: string): Promise<FrozenRun> {
+    let admission:LocalLock|undefined;
     try {
+      const root=await safeDirectory(data_dir,false);admission=await maintenanceLock(root);await assertRunAvailable(root,this.run_id);
       this.directory = await runDirectory(data_dir, this.run_id);
       const path = join(this.directory, 'run.sqlite');
       try { await noSymlink(path); } catch (error) {
@@ -106,6 +112,7 @@ export class RunStore {
       if (!['running', 'paused'].includes(state.lifecycle_state)) throw new CollectorError('RESUME_INCOMPATIBLE', 'recovery', 'A terminal run cannot be resumed. Start a new run explicitly.');
       return config;
     } catch (error) { await this.close(); if (error instanceof CollectorError) throw error; throw storageError(); }
+    finally{admission?.close();}
   }
   // The SQLite journal is authoritative. Rebuild derived JSONL files atomically,
   // including records committed just before a crash interrupted file append.
@@ -220,7 +227,9 @@ export class RunStore {
       output: this.output, finished_at: lifecycle.finished_at ?? null });
   }
   async openForExport(dataDir: string): Promise<void> {
+    let admission:LocalLock|undefined;
     try {
+      const root=await safeDirectory(dataDir,false);admission=await maintenanceLock(root);await assertRunAvailable(root,this.run_id);
       this.directory = await runDirectory(dataDir, this.run_id);
       await noSymlink(join(this.directory, 'run.sqlite'));
       await this.lock.acquire(join(this.directory, 'writer.sqlite'));
@@ -229,6 +238,7 @@ export class RunStore {
       if (this.meta('format') !== 4) throw new CollectorError('RESUME_INCOMPATIBLE', 'storage', 'This version requires a v4 journal; use the matching reader for older runs.');
       if (this.db.prepare('PRAGMA quick_check').get()!.quick_check !== 'ok') throw storageError();
     } catch (error) { await this.close(); if (error instanceof CollectorError) throw error; throw storageError(); }
+    finally{admission?.close();}
   }
   *committedRecords(): Generator<CollectedRecord> {
     for (const row of this.db!.prepare('SELECT json FROM records ORDER BY id').iterate()) {
@@ -266,6 +276,18 @@ export class RunStore {
       return store.inspect();
     } catch (error) { if (error instanceof CollectorError) throw error; throw storageError(); }
     finally { await store.close(); }
+  }
+  static async retentionInfo(runId:string,dataDir:string){
+    const store=new RunStore(runId);
+    try{
+      store.directory=await runDirectory(dataDir,runId);const path=join(store.directory,'run.sqlite');await noSymlink(path);
+      store.db=new DatabaseSync(path,{readOnly:true});store.db.exec('PRAGMA busy_timeout=0; BEGIN;');
+      if(store.meta('format')!==4)throw storageError();
+      const config=store.meta<FrozenRun>('config');const source=sourceSchema.parse(config?.source);
+      const row=store.db.prepare('SELECT json FROM events WHERE seq=1').get();const first=eventSchema.parse(JSON.parse(String(row?.json)));
+      if(first.type!=='run_started'||first.run_id!==runId||first.data.source_id!==source.source_id)throw storageError();
+      return {state:store.inspect(),source_id:source.source_id,retention:source.retention??{retain_days:7},started_at:first.timestamp};
+    }catch(error){if(error instanceof CollectorError)throw error;throw storageError();}finally{await store.close();}
   }
 }
 function validateRunId(runId: string): void {

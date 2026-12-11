@@ -15,8 +15,7 @@
       "const": true
     },
     "execution_supported": {
-      "type": "boolean",
-      "const": false
+      "type": "boolean"
     },
     "advisory": {
       "type": "boolean",
@@ -113,7 +112,11 @@
               "unknown_entry",
               "scan_limit",
               "out_of_scope",
-              "unreadable"
+              "unreadable",
+              "not_selected",
+              "cleanup_pending",
+              "cleanup_completed",
+              "invalid_cleanup_record"
             ]
           },
           "bytes": {
@@ -170,6 +173,41 @@
             ]
           },
           "snapshot_seq": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "local_retain_days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source_max_days": {
             "anyOf": [
               {
                 "type": "integer",
