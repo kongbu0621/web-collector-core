@@ -1,0 +1,29 @@
+{
+  "status": "PASS",
+  "previous_runtime": "s4.3.1",
+  "current_runtime": "s4.3.2",
+  "previous_commit": "f713f9d6f95cbaf50e6c8bcc7614a9afca20876d",
+  "journal_format": 4,
+  "checks": [
+    "old-terminal-inspect",
+    "old-terminal-export-on-copy",
+    "old-terminal-cleanup-on-copy",
+    "original-state-and-content-unchanged",
+    "new-runtime-rejects-old-paused-binding",
+    "rejected-resume-preserves-old-state-and-content",
+    "old-runtime-can-still-resume",
+    "legacy-json-run-summary-readable",
+    "legacy-json-integrity-failure-not-silently-exported",
+    "legacy-json-original-journal-unchanged"
+  ],
+  "terminal_content_sha256": {
+    "events.jsonl": "8a3294af34575816e525c41975226179da369993954ac7155f1fd6bd6dd0d7aa",
+    "records.jsonl": "9d1ab2a2d092c38585fd6a3ad19f57dd491c329abc1362a16fb52b92e72243a2",
+    "run.sqlite": "30c9eb7260c6de08e524c3ed1ed1c326b110c0e83af972c797c0fabbd217351a"
+  },
+  "paused_content_sha256": {
+    "events.jsonl": "200258e2bbeb7f7036ee9cbb88d6842014c88886996b3b1ba350b907bfe08063",
+    "records.jsonl": "1915c7880cd9b3f0c2fca8d5e3b16d7ccecaaf7a105b95639123fe5c1b7657ce",
+    "run.sqlite": "46d9b40e3d69291453220f625db877770e84fc5f7c7e7ea169e3d10ff4a68bda"
+  }
+}

@@ -2,7 +2,7 @@
 
 版本：v0.1 需求基线  
 日期：2026-12-11（Asia/Shanghai）  
-状态：方案已确认；本文为完整 v0.1 目标，不代表全部代码完成。当前状态见 [开发计划](implementation-plan-v0.1.md) 和 [S2 验证报告](validation-s2.md)。
+状态：方案已确认；本文为完整 v0.1 目标，不代表全部代码完成。当前状态见 [开发计划](implementation-plan-v0.1.md) 和 [最新 PR #1 复查报告](review-pr1-s4.3.2.md)。
 定位：公开、独立、可复用的本地网页采集组件  
 选型：TypeScript / Node.js + Crawlee + Impit + Playwright + Camoufox
 

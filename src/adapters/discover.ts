@@ -29,10 +29,12 @@ export function discover(page: HttpPage, source: SourceConfig): DiscoveryBatch {
     if (source.extraction.adapter === 'html') {
       const $ = load(page.text); const baseHref = $('base[href]').first().attr('href');
       if (baseHref) { try { base = new URL(baseHref, page.url).href; } catch { throw new CollectorError('CONTENT_INVALID', 'discovery', 'Page base URL is invalid.'); } }
-      const next: string[] = rule.next_selector ? $(rule.next_selector).toArray().map(e => $(e).attr('href') ?? '').filter(Boolean) : [];
+      const next: string[] = rule.next_selector ? $(rule.next_selector).toArray().map(e => $(e).attr('href') ?? '') : [];
       const uniqueNext = [...new Set(next)];
       if (uniqueNext.length > 1) throw new CollectorError('CONTENT_INVALID', 'discovery', 'The next-page selector has multiple different targets.');
-      if (uniqueNext[0]) accept(uniqueNext[0], 'next');
+      // A matched element without a target is invalid pagination, not evidence
+      // that the listing has ended. Keep it for the rejection counters.
+      if (uniqueNext.length) accept(uniqueNext[0], 'next');
       let examined = uniqueNext.length;
       for (const selector of rule.link_selectors) {
         const elements = $(selector).toArray();

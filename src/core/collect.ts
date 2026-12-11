@@ -26,7 +26,7 @@ class SilentLogger extends BaseCrawleeLogger {
 export interface ResumeOptions { data_dir: string; source?: unknown; signal?: AbortSignal; pause_signal?: AbortSignal; browser_manifest?: string; adapter_registry?: AdapterRegistry }
 export interface CollectOptions extends ResumeOptions { source: unknown }
 async function binding(): Promise<string> {
-  return hash({ adapter: 's4.3.1', versions: versions(), browser_lock: await readFile(new URL('../../browsers.lock.json', import.meta.url), 'utf8') });
+  return hash({ adapter: 's4.3.2', versions: versions(), browser_lock: await readFile(new URL('../../browsers.lock.json', import.meta.url), 'utf8') });
 }
 async function preflight(source: SourceConfig, manifest?: string): Promise<void> {
   if (source.mode === 'browser' || source.mode === 'stealth') await browserFiles(manifest, source.mode === 'browser' ? 'chromium' : 'camoufox');
@@ -121,7 +121,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
     if (!resumed) {
       await store.initialize(options.data_dir, config);
       await emit('run_started', { config_hash, source_id: source.source_id, source_version: source.source_version,
-        adapter_version: 's4.3.1', source_adapter: config.source_adapter, hash_algorithm: 'sha256', normalization_version: 'sorted-json-v1', versions: versions(), lifecycle_state: 'running', status: null });
+        adapter_version: 's4.3.2', source_adapter: config.source_adapter, hash_algorithm: 'sha256', normalization_version: 'sorted-json-v1', versions: versions(), lifecycle_state: 'running', status: null });
     } else if (Date.now() < store.notBefore) pausedReason = 'rate_limited';
     else {
       await emit('run_resumed', { config_hash, epoch: store.epoch, previous_state: store.inspect().lifecycle_state, elapsed_ms: store.elapsed });
@@ -238,13 +238,14 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
     const paused = !cancelled && !!pausedReason;
     const discoveryStop = current.discovery.pagination_rejected ? 'pagination_target_rejected' : current.discovery.pagination_loops ? 'pagination_loop' : current.discovery.queue_limited ? 'max_queued_urls' :
       current.discovery.depth_limited ? 'max_depth' : current.discovery.link_limited ? 'max_links_per_page' : null;
-    const capped = !!current.errors.BUDGET_EXCEEDED || current.counts.unique_pages > source.limits.max_pages || !!discoveryStop;
+    const attemptsCapped = !paused && !cancelled && current.counts.pending_pages > 0 && current.counts.attempts >= source.limits.max_total_attempts;
+    const capped = attemptsCapped || !!current.errors.BUDGET_EXCEEDED || current.counts.unique_pages > source.limits.max_pages || !!discoveryStop;
     const incomplete = current.counts.failed_pages > 0 || current.counts.pending_pages > 0 || !!fatal || capped;
     const status = cancelled ? 'cancelled' : !incomplete ? 'success' : current.counts.succeeded_pages > 0 ? 'partial' : 'failed';
     const summary = { ...current, seq: store.seq + 1,
       lifecycle_state: paused ? 'paused' : cancelled ? 'cancelled' : status === 'failed' ? 'failed' : 'completed', status: paused ? null : status,
       coverage: capped ? 'capped' : incomplete ? 'unknown' : 'complete', resumable: paused,
-      stop_reason: paused ? pausedReason! : cancelled ? 'caller_cancelled' : current.counts.unique_pages > source.limits.max_pages ? 'max_pages' : store.elapsed >= source.limits.run_timeout_ms ? 'run_timeout' : discoveryStop ?? (capped ? 'page_budget' : fatal ? fatal.code : current.counts.failed_pages ? 'page_failures' : 'queue_exhausted'),
+      stop_reason: paused ? pausedReason! : cancelled ? 'caller_cancelled' : current.counts.unique_pages > source.limits.max_pages ? 'max_pages' : store.elapsed >= source.limits.run_timeout_ms ? 'run_timeout' : attemptsCapped ? 'max_total_attempts' : discoveryStop ?? (capped ? 'page_budget' : fatal ? fatal.code : current.counts.failed_pages ? 'page_failures' : 'queue_exhausted'),
       finished_at: paused ? null : new Date().toISOString() };
     await store.snapshot('state.json', summary);
     await emit(paused ? 'run_paused' : 'run_finished', summary);
