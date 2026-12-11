@@ -139,7 +139,7 @@
     "sha256": "f2ba60ea9f1b6d1d09c34555b8a5bd5391ecc0192d9070e4fcd6fa96e16ed0d2"
   },
   "evidence_sha256": {
-    "s40-build.txt": "ac889e2a96e9456e55b1ddffadaa050a684de33292de1427d735dbbc8603495b",
+    "s40-build.txt": "2c2ea492453e9e41587ed96f5e8a790444496afa7363d008145230bf0262a80a",
     "s40-check.txt": "77cb281898a1fa4f573d779cf0d3a61e9927cc8b770e9066f09c033a6b9551d7",
     "s40-browser-check.txt": "7d82b07b2ad647dff50123955a8f906d32deef24ea1e7dd4f0120bdfd0d65d70",
     "s40-package-check.txt": "a43d0e185d683ef25b3104fea61766e148e910420ff2ec0b73a58a5ab11eec16",
