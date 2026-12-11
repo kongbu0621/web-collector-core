@@ -6,7 +6,7 @@
       "properties": {
         "schema_version": {
           "type": "string",
-          "const": "3"
+          "const": "4"
         },
         "run_id": {
           "type": "string",
@@ -43,7 +43,7 @@
             },
             "adapter_version": {
               "type": "string",
-              "const": "s3.0"
+              "const": "s3.1"
             },
             "hash_algorithm": {
               "type": "string",
@@ -99,7 +99,7 @@
       "properties": {
         "schema_version": {
           "type": "string",
-          "const": "3"
+          "const": "4"
         },
         "run_id": {
           "type": "string",
@@ -168,7 +168,7 @@
       "properties": {
         "schema_version": {
           "type": "string",
-          "const": "3"
+          "const": "4"
         },
         "run_id": {
           "type": "string",
@@ -232,7 +232,7 @@
       "properties": {
         "schema_version": {
           "type": "string",
-          "const": "3"
+          "const": "4"
         },
         "run_id": {
           "type": "string",
@@ -420,7 +420,7 @@
       "properties": {
         "schema_version": {
           "type": "string",
-          "const": "3"
+          "const": "4"
         },
         "run_id": {
           "type": "string",
@@ -446,7 +446,7 @@
           "properties": {
             "schema_version": {
               "type": "string",
-              "const": "3"
+              "const": "4"
             },
             "run_id": {
               "type": "string",
@@ -522,7 +522,7 @@
       "properties": {
         "schema_version": {
           "type": "string",
-          "const": "3"
+          "const": "4"
         },
         "run_id": {
           "type": "string",
@@ -599,6 +599,73 @@
                 "invalid",
                 "not_run"
               ]
+            },
+            "depth": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "discovery": {
+              "type": "object",
+              "properties": {
+                "enqueued": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "duplicates": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "excluded_scope": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "invalid_urls": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "depth_limited": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "queue_limited": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "pagination_rejected": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "link_limited": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "pagination_loops": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "enqueued",
+                "duplicates",
+                "excluded_scope",
+                "invalid_urls",
+                "depth_limited",
+                "queue_limited",
+                "pagination_rejected",
+                "link_limited",
+                "pagination_loops"
+              ],
+              "additionalProperties": false
             },
             "record_count": {
               "type": "integer",
@@ -704,6 +771,8 @@
             "http_status",
             "page_status",
             "validation",
+            "depth",
+            "discovery",
             "record_count",
             "error"
           ],
@@ -725,7 +794,7 @@
       "properties": {
         "schema_version": {
           "type": "string",
-          "const": "3"
+          "const": "4"
         },
         "run_id": {
           "type": "string",
@@ -844,7 +913,7 @@
       "properties": {
         "schema_version": {
           "type": "string",
-          "const": "3"
+          "const": "4"
         },
         "run_id": {
           "type": "string",
@@ -870,7 +939,7 @@
           "properties": {
             "schema_version": {
               "type": "string",
-              "const": "3"
+              "const": "4"
             },
             "run_id": {
               "type": "string",
@@ -951,6 +1020,68 @@
               ],
               "additionalProperties": false
             },
+            "discovery": {
+              "type": "object",
+              "properties": {
+                "enqueued": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "duplicates": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "excluded_scope": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "invalid_urls": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "depth_limited": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "queue_limited": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "pagination_rejected": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "link_limited": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "pagination_loops": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "enqueued",
+                "duplicates",
+                "excluded_scope",
+                "invalid_urls",
+                "depth_limited",
+                "queue_limited",
+                "pagination_rejected",
+                "link_limited",
+                "pagination_loops"
+              ],
+              "additionalProperties": false
+            },
             "errors": {
               "type": "object",
               "propertyNames": {
@@ -1024,6 +1155,7 @@
             "coverage",
             "stop_reason",
             "counts",
+            "discovery",
             "errors",
             "resumable",
             "next_cursor",
@@ -1052,7 +1184,7 @@
       "properties": {
         "schema_version": {
           "type": "string",
-          "const": "3"
+          "const": "4"
         },
         "run_id": {
           "type": "string",
@@ -1078,7 +1210,7 @@
           "properties": {
             "schema_version": {
               "type": "string",
-              "const": "3"
+              "const": "4"
             },
             "run_id": {
               "type": "string",
@@ -1169,6 +1301,68 @@
               ],
               "additionalProperties": false
             },
+            "discovery": {
+              "type": "object",
+              "properties": {
+                "enqueued": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "duplicates": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "excluded_scope": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "invalid_urls": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "depth_limited": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "queue_limited": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "pagination_rejected": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "link_limited": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "pagination_loops": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "enqueued",
+                "duplicates",
+                "excluded_scope",
+                "invalid_urls",
+                "depth_limited",
+                "queue_limited",
+                "pagination_rejected",
+                "link_limited",
+                "pagination_loops"
+              ],
+              "additionalProperties": false
+            },
             "errors": {
               "type": "object",
               "propertyNames": {
@@ -1244,6 +1438,7 @@
             "coverage",
             "stop_reason",
             "counts",
+            "discovery",
             "errors",
             "resumable",
             "next_cursor",

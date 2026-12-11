@@ -14,7 +14,7 @@ export function checkedUrl(input: string, source: SourceConfig): URL {
       throw new CollectorError('POLICY_DENIED', 'scope', 'Credential-bearing URLs are not supported in this schema.');
   }
   // HTTP cannot resolve SPA hash routes; silently dropping them would merge distinct pages.
-  if (url.hash) throw new CollectorError('POLICY_DENIED', 'scope', 'URL fragments require a browser adapter; HTTP S1 does not discard them.');
+  if (url.hash) throw new CollectorError('POLICY_DENIED', 'scope', 'This version does not support URL fragment routes; they are not silently discarded.');
   return url;
 }
 export function validateConfig(input: unknown): SourceConfig {
@@ -37,18 +37,32 @@ export function validateConfig(input: unknown): SourceConfig {
       for (const selector of [extraction.item_selector, extraction.empty_selector, ...Object.values(extraction.fields).map(f => f.selector), source.browser.wait_selector, source.browser.auth_selector, source.browser.challenge_selector, ...source.browser.actions.filter(a => a.type === 'click').map(a => a.selector)]) if (selector) $(selector);
     } catch { throw new CollectorError('CONFIG_INVALID', 'config', 'An extraction selector is invalid.'); }
   }
+  if (source.discovery) {
+    const rule = source.discovery;
+    if ((source.extraction.adapter === 'html' && (rule.json_links_path || rule.json_next_path || rule.json_cursor)) ||
+      (source.extraction.adapter === 'json' && (rule.next_selector || rule.link_selectors.length)) || (rule.json_cursor && rule.json_next_path))
+      throw new CollectorError('CONFIG_INVALID', 'config', 'Discovery rules must match the extraction adapter and use one pagination mechanism.');
+    if (rule.include_path_prefixes.some(p => !p.startsWith('/') || p.includes('?') || p.includes('#') || new URL(p, 'https://scope.invalid').pathname !== p || p.startsWith('//')))
+      throw new CollectorError('CONFIG_INVALID', 'config', 'Discovery path prefixes must be normalized absolute URL paths.');
+    if (rule.json_cursor && /(token|password|passwd|secret|signature|api[-_]?key|authorization|credential)/i.test(rule.json_cursor.parameter))
+      throw new CollectorError('CONFIG_INVALID', 'config', 'Cursor parameter cannot be a credential-bearing query name.');
+    try { const $ = load('<html></html>'); for (const selector of [...rule.link_selectors, rule.next_selector]) if (selector) $(selector); }
+    catch { throw new CollectorError('CONFIG_INVALID', 'config', 'A discovery selector is invalid.'); }
+  }
   if (source.read_only_post_endpoints.some(e => ![...source.allowed_hosts, ...source.resource_hosts].includes(e.host) || new URL(e.path_prefix, 'https://scope.invalid').pathname !== e.path_prefix))
     throw new CollectorError('CONFIG_INVALID', 'config', 'POST endpoint rules must use allowed hosts and normalized path prefixes.');
   if (new Set(source.allowed_backends).size !== source.allowed_backends.length) throw new CollectorError('CONFIG_INVALID', 'config', 'allowed_backends must not repeat entries.');
-  if (source.mode !== 'http' && source.extraction.adapter !== 'html') throw new CollectorError('CONFIG_INVALID', 'config', 'Browser and auto modes require HTML extraction in S2.');
-  return { ...source, schema_version: '3' };
+  if (source.mode !== 'http' && source.extraction.adapter !== 'html') throw new CollectorError('CONFIG_INVALID', 'config', 'Browser and auto modes require HTML extraction.');
+  return { ...source, schema_version: '4' };
 }
 export function validateRequest(input: unknown, source: SourceConfig): CollectRequest {
   const parsed = requestSchema.safeParse(input);
   if (!parsed.success || parsed.data.source_id !== source.source_id)
     throw new CollectorError('CONFIG_INVALID', 'config', 'Request must match the source schema and source_id.');
   for (const url of parsed.data.seed_urls) checkedUrl(url, source);
-  return { ...parsed.data, schema_version: '3' };
+  if (new Set(parsed.data.seed_urls.map(url => checkedUrl(url, source).href)).size > source.limits.max_queued_urls)
+    throw new CollectorError('CONFIG_INVALID', 'config', 'The unique seeds exceed max_queued_urls.');
+  return { ...parsed.data, schema_version: '4' };
 }
 
 export function allowedMethod(method: string, url: URL, source: SourceConfig): boolean {

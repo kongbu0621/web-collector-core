@@ -7,7 +7,8 @@
       "enum": [
         "1",
         "2",
-        "3"
+        "3",
+        "4"
       ]
     },
     "source_id": {
@@ -322,9 +323,87 @@
         }
       ]
     },
+    "discovery": {
+      "type": "object",
+      "properties": {
+        "link_selectors": {
+          "default": [],
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "next_selector": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "json_links_path": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "json_next_path": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "json_cursor": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 200
+              }
+            },
+            "parameter": {
+              "type": "string",
+              "pattern": "^(?!__proto__$|constructor$|prototype$)[a-zA-Z][a-zA-Z0-9_]{0,79}$"
+            }
+          },
+          "required": [
+            "path",
+            "parameter"
+          ],
+          "additionalProperties": false
+        },
+        "include_path_prefixes": {
+          "default": [
+            "/"
+          ],
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "limits": {
       "default": {
         "max_pages": 100,
+        "max_depth": 2,
+        "max_links_per_page": 100,
+        "max_queued_urls": 5000,
         "concurrency": 1,
         "max_attempts_per_request": 3,
         "retry_transient_errors": false,
@@ -348,6 +427,24 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 1000
+        },
+        "max_depth": {
+          "default": 2,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20
+        },
+        "max_links_per_page": {
+          "default": 100,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "max_queued_urls": {
+          "default": 5000,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
         },
         "concurrency": {
           "default": 1,

@@ -37,7 +37,7 @@ def main():
                 if event.get("type") == "error":
                     preflight_error = True
                     continue
-                if event.get("schema_version") != "3" or not isinstance(event.get("seq"), int) or (seq is not None and event.get("seq") != seq + 1):
+                if event.get("schema_version") != "4" or not isinstance(event.get("seq"), int) or (seq is not None and event.get("seq") != seq + 1):
                     raise RuntimeError("Invalid event version or sequence")
                 if run_id is None:
                     run_id = event["run_id"]

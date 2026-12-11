@@ -1,8 +1,8 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { z } from 'zod';
-import { sourceSchema, requestSchema, recordSchema, pageSchema, summarySchema, eventSchema } from '../dist/index.js';
+import { sourceSchema, requestSchema, recordSchema, pageSchema, summarySchema, eventSchema, exportSchema } from '../dist/index.js';
 
-const definitions = { source: sourceSchema, request: requestSchema, record: recordSchema, page: pageSchema, summary: summarySchema, event: eventSchema };
+const definitions = { source: sourceSchema, request: requestSchema, record: recordSchema, page: pageSchema, summary: summarySchema, event: eventSchema, export: exportSchema };
 await mkdir(new URL('../schemas/', import.meta.url), { recursive: true });
 for (const [name, schema] of Object.entries(definitions)) {
   const text = JSON.stringify(z.toJSONSchema(schema, { io: 'input', target: 'draft-2020-12' }), null, 2) + '\n';

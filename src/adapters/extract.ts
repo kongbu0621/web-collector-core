@@ -5,7 +5,7 @@ import type { HttpPage } from '../backends/impit.js';
 import { hash } from '../contracts/hash.js';
 
 type Payload = CollectedRecord['payload'];
-function atPath(value: unknown, path: string[]): unknown {
+export function atPath(value: unknown, path: string[]): unknown {
   for (const key of path) {
     if (value === null || typeof value !== 'object' || !Object.hasOwn(value, key)) return null;
     value = (value as Record<string, unknown>)[key];
@@ -67,7 +67,7 @@ export function extract(page: HttpPage, source: SourceConfig, run_id: string): C
       if (ids.has(source_record_id)) throw new CollectorError('CONTENT_INVALID', 'validation', 'A page contains duplicate source record IDs.');
       ids.add(source_record_id);
     }
-    return { schema_version: '3', run_id, source_id: source.source_id, source_record_id,
+    return { schema_version: '4', run_id, source_id: source.source_id, source_record_id,
       record_key: hash(source_record_id === null ? [source.source_id, 'url-position', page.url, index] : [source.source_id, 'id', source_record_id]),
       url: page.url, collected_at: new Date().toISOString(), published_at: null, content_hash: hash(payload), payload };
   });

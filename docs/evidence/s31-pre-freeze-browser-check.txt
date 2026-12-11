@@ -1,0 +1,55 @@
+✔ browser: rendered next links survive pause/resume and export the complete result (3321.232716ms)
+✔ stealth: rendered next links survive pause/resume and export the complete result (10220.09383ms)
+✔ doctor actually launches both pinned engines; no browser substitution (3351.546066ms)
+✔ browser: real JavaScript rendering and genuine engine features (1642.241734ms)
+✔ browser: private cookie/localStorage reuse, backend and source isolation (7620.80683ms)
+✔ browser: bounded challenge handling, auth marker and status classification (2529.71857ms)
+✔ stealth: real JavaScript rendering and genuine engine features (4727.477391ms)
+✔ stealth: private cookie/localStorage reuse, backend and source isolation (20258.860142ms)
+✔ stealth: bounded challenge handling, auth marker and status classification (10569.564895ms)
+✔ auto performs HTTP -> Chromium -> real Camoufox with one shared attempt budget (5349.750564ms)
+✔ auto does not escalate 429, 401, permission denial or robots denial (169.247093ms)
+✔ total run attempt budget stops pending work (48.664183ms)
+✔ read-only click and selector wait complete before extraction (1263.917521ms)
+✔ POST is blocked and cannot cause a server mutation (976.824983ms)
+✔ browser robots, redirect and credential URL policies hold before outgoing requests (1329.296599ms)
+✔ browser transfer and subrequest budgets are enforced (1974.629492ms)
+✔ browser cancellation closes the run and reports no successful record (813.439637ms)
+✔ HTTP session reuse stays separate from browser contexts (1137.254399ms)
+✔ incompatible session bindings and concurrent writers are refused (6.310479ms)
+✔ wrong or missing pinned browser files fail without silently switching engines (1.728697ms)
+✔ resource hosts need explicit scope and exact private-address exceptions (7878.593244ms)
+✔ both browsers keep TLS validation enabled (5233.71359ms)
+✔ a page timeout permits later pages to use a fresh browser (2850.39739ms)
+✔ explicit read-only POST endpoints work in both real engines (5195.424192ms)
+✔ browser: HTTP redirect robots denial prevents the redirected request (1107.995392ms)
+✔ browser: persisted browser session and queue resume after SIGKILL (4216.886611ms)
+✔ stealth: HTTP redirect robots denial prevents the redirected request (4030.429649ms)
+✖ stealth: persisted browser session and queue resume after SIGKILL (5361.392472ms)
+✔ HTTP document redirect cannot borrow the wider resource host scope (5784.036639ms)
+ℹ tests 29
+ℹ suites 0
+ℹ pass 28
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 122805.610239
+
+✖ failing tests:
+
+test at tests/browser/integration.test.mjs:189:3
+✖ stealth: persisted browser session and queue resume after SIGKILL (5361.392472ms)
+  Error [CollectorError]: Local storage operation failed; no successful completion may be assumed.
+      at storageError (file://<repository>/dist/storage/run-store.js:12:34)
+      at RunStore.rebuild (file://<repository>/dist/storage/run-store.js:205:19)
+      at async RunStore.repairOutputs (file://<repository>/dist/storage/run-store.js:180:9)
+      at async resume (file://<repository>/dist/core/collect.js:49:9)
+      at async TestContext.<anonymous> (file://<repository>/tests/browser/integration.test.mjs:204:21)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    code: 'STORAGE_ERROR',
+    stage: 'storage',
+    retryable: false,
+    retry_after_ms: null
+  }

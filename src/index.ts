@@ -6,3 +6,6 @@ export { CollectorError } from './contracts/errors.js';
 export { canonicalJson, hash } from './contracts/hash.js';
 export { sourceSchema, requestSchema, eventSchema, recordSchema, pageSchema, summarySchema } from './contracts/schemas.js';
 export type { SourceConfig, CollectRequest, CollectedRecord, CollectEvent, PageResult, RunSummary, ErrorInfo, ErrorCode } from './contracts/schemas.js';
+export { exportRun, type ExportOptions } from './storage/export.js';
+export { exportSchema } from './contracts/schemas.js';
+export type { ExportReport, DiscoveryStats } from './contracts/schemas.js';

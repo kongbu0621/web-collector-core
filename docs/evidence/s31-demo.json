@@ -1,0 +1,62 @@
+{
+  "status": "PASS",
+  "pages": 3,
+  "records": 3,
+  "formats": [
+    "jsonl",
+    "json",
+    "csv"
+  ],
+  "content_readback_equal": true,
+  "hashes_verified": true,
+  "reports": [
+    {
+      "schema_version": "4",
+      "run_id": "25ca468e-0a9c-4a98-afa3-25502097e87b",
+      "export_id": "e47d6bea-d1c7-4b92-96a2-2b1e5ebebdde",
+      "format": "jsonl",
+      "path": "exports/25ca468e-0a9c-4a98-afa3-25502097e87b/e47d6bea-d1c7-4b92-96a2-2b1e5ebebdde.jsonl",
+      "sha256": "7a6f4a87e7bcbcb07f9f6fea0027aef21caa13a86f14f93ddff8e87fb41b1da5",
+      "bytes": 1286,
+      "records": 3,
+      "snapshot_seq": 14,
+      "run_state": "completed",
+      "run_status": "success",
+      "coverage": "complete",
+      "csv_formula_escaped": false,
+      "created_at": "2026-12-11T07:56:12.563Z"
+    },
+    {
+      "schema_version": "4",
+      "run_id": "25ca468e-0a9c-4a98-afa3-25502097e87b",
+      "export_id": "cfbc569e-6df7-4dc5-bce0-db65c8d66235",
+      "format": "json",
+      "path": "exports/25ca468e-0a9c-4a98-afa3-25502097e87b/cfbc569e-6df7-4dc5-bce0-db65c8d66235.json",
+      "sha256": "f8975e9f4906c759f6ab75bf118c5df9fdef8bb71f800871af5ad7ab1fc83881",
+      "bytes": 1292,
+      "records": 3,
+      "snapshot_seq": 14,
+      "run_state": "completed",
+      "run_status": "success",
+      "coverage": "complete",
+      "csv_formula_escaped": false,
+      "created_at": "2026-12-11T07:56:12.570Z"
+    },
+    {
+      "schema_version": "4",
+      "run_id": "25ca468e-0a9c-4a98-afa3-25502097e87b",
+      "export_id": "a5fb2296-2557-4c86-8290-74bee5563ce3",
+      "format": "csv",
+      "path": "exports/25ca468e-0a9c-4a98-afa3-25502097e87b/a5fb2296-2557-4c86-8290-74bee5563ce3.csv",
+      "sha256": "f9b5d8ee6dcf4af7eec353b56e69bcbd9185df58bcc82da4ccc5a7943affb686",
+      "bytes": 2339,
+      "records": 3,
+      "snapshot_seq": 14,
+      "run_state": "completed",
+      "run_status": "success",
+      "coverage": "complete",
+      "csv_formula_escaped": true,
+      "created_at": "2026-12-11T07:56:12.575Z"
+    }
+  ]
+}

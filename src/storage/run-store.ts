@@ -4,6 +4,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { LocalLock } from './local-lock.js';
+import { emptyDiscovery, type DiscoveryBatch } from '../adapters/discover.js';
 import { hash } from '../contracts/hash.js';
 import { randomUUID } from 'node:crypto';
 import { CollectorError } from '../contracts/errors.js';
@@ -36,7 +37,7 @@ export async function probeDataDirectory(data_dir: string): Promise<void> {
   finally { if (file) await file.close(); if (path) await unlink(path).catch(() => {}); }
 }
 export interface Job {
-  id: string; url: string; position: number; status: string; attempts: number; backend: BackendName | null;
+  id: string; url: string; position: number; depth: number; pagination_chain: string[]; status: string; attempts: number; backend: BackendName | null;
   last_attempt: Extract<CollectEvent, { type: 'attempt_result' }> | null; result: import('../contracts/schemas.js').PageResult | null;
 }
 export interface FrozenRun { source: import('../contracts/schemas.js').SourceConfig; request: import('../contracts/schemas.js').CollectRequest; config_hash: string; binding: string }
@@ -74,14 +75,15 @@ export class RunStore {
       this.db = new DatabaseSync(join(this.directory, 'run.sqlite'));
       this.db.exec(`PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; PRAGMA busy_timeout=0;
         CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
-        CREATE TABLE jobs(id TEXT PRIMARY KEY, url TEXT NOT NULL, position INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, backend TEXT, last_attempt TEXT, result TEXT, reported INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE jobs(id TEXT PRIMARY KEY, url TEXT NOT NULL, position INTEGER NOT NULL, depth INTEGER NOT NULL DEFAULT 0, pagination_chain TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, backend TEXT, last_attempt TEXT, result TEXT, reported INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE records(id INTEGER PRIMARY KEY AUTOINCREMENT, record_key TEXT NOT NULL, content_hash TEXT NOT NULL, json TEXT NOT NULL, acknowledged INTEGER NOT NULL DEFAULT 0, UNIQUE(record_key,content_hash));
         CREATE TABLE events(seq INTEGER PRIMARY KEY, json TEXT NOT NULL);`);
       this.transaction(() => {
-        this.put('format', 3); this.put('config', config); this.put('elapsed_ms', 0); this.put('paused_ms', 0); this.put('network_requests', 0); this.put('not_before', 0);
+        this.put('format', 4); this.put('config', config); this.put('elapsed_ms', 0); this.put('paused_ms', 0); this.put('network_requests', 0); this.put('not_before', 0);
         this.put('lifecycle', { lifecycle_state: 'running', status: null, stop_reason: 'running', coverage: 'unknown', resumable: true, finished_at: null });
         const urls = [...new Set(config.request.seed_urls)];
-        for (const [position, url] of urls.entries()) this.db!.prepare('INSERT INTO jobs(id,url,position) VALUES (?,?,?)').run(hash([config.source.source_id, 'GET', url]), url, position);
+        for (const [position, url] of urls.entries()) { const id = hash([config.source.source_id, 'GET', url]);
+          this.db!.prepare('INSERT INTO jobs(id,url,position,pagination_chain) VALUES (?,?,?,?)').run(id, url, position, JSON.stringify([id])); }
       });
       this.records = await open(join(this.directory, 'records.jsonl'), 'wx', 0o600);
       this.events = await open(join(this.directory, 'events.jsonl'), 'wx', 0o600);
@@ -93,11 +95,12 @@ export class RunStore {
       this.directory = await runDirectory(data_dir, this.run_id);
       const path = join(this.directory, 'run.sqlite');
       try { await noSymlink(path); } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new CollectorError('RESUME_INCOMPATIBLE', 'recovery', 'This run has no v3 recovery journal.'); throw error;
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new CollectorError('RESUME_INCOMPATIBLE', 'recovery', 'This run has no v4 recovery journal.'); throw error;
       }
       await this.lock.acquire(join(this.directory, 'writer.sqlite'));
       this.db = new DatabaseSync(path); this.db.exec('PRAGMA synchronous=FULL; PRAGMA busy_timeout=0;');
-      if (this.meta('format') !== 3 || this.db.prepare('PRAGMA quick_check').get()!.quick_check !== 'ok') throw storageError();
+      if (this.meta('format') !== 4) throw new CollectorError('RESUME_INCOMPATIBLE', 'storage', 'This version requires a v4 journal; use the matching reader for older runs.');
+      if (this.db.prepare('PRAGMA quick_check').get()!.quick_check !== 'ok') throw storageError();
       const config = this.meta<FrozenRun>('config'); if (!config) throw storageError();
       const state = this.inspect();
       if (!['running', 'paused'].includes(state.lifecycle_state)) throw new CollectorError('RESUME_INCOMPATIBLE', 'recovery', 'A terminal run cannot be resumed. Start a new run explicitly.');
@@ -128,7 +131,7 @@ export class RunStore {
   }
   job(id: string): Job {
     const row = this.db!.prepare('SELECT * FROM jobs WHERE id=?').get(id); if (!row) throw storageError();
-    return { id: String(row.id), url: String(row.url), position: Number(row.position), status: String(row.status), attempts: Number(row.attempts),
+    return { id: String(row.id), url: String(row.url), position: Number(row.position), depth: Number(row.depth), pagination_chain: JSON.parse(String(row.pagination_chain)), status: String(row.status), attempts: Number(row.attempts),
       backend: row.backend as BackendName | null, last_attempt: row.last_attempt ? JSON.parse(String(row.last_attempt)) : null, result: row.result ? JSON.parse(String(row.result)) : null };
   }
   pending(maxPages: number): Job[] { return this.db!.prepare("SELECT id FROM jobs WHERE status='pending' AND position<? ORDER BY position").all(maxPages).map(row => this.job(String(row.id))); }
@@ -137,9 +140,27 @@ export class RunStore {
   unreportedPages(): import('../contracts/schemas.js').PageResult[] {
     return this.db!.prepare("SELECT result FROM jobs WHERE status!='pending' AND reported=0 ORDER BY position").all().map(row => JSON.parse(String(row.result)));
   }
-  async commitPage(result: import('../contracts/schemas.js').PageResult, records: CollectedRecord[]): Promise<void> {
+  async commitPage(result: import('../contracts/schemas.js').PageResult, records: CollectedRecord[], batch?: DiscoveryBatch): Promise<Job[]> {
+    const added: string[] = [];
     const fresh = records.filter((record, index) => !this.hasRecord(record) && records.findIndex(r => r.record_key === record.record_key && r.content_hash === record.content_hash) === index);
     this.transaction(() => {
+      if (batch) {
+        const config = this.meta<FrozenRun>('config')!;
+        const parent = this.job(result.request_id);
+        Object.assign(result.discovery, batch.stats);
+        let position = Number(this.db!.prepare('SELECT COUNT(*) AS n FROM jobs').get()!.n);
+        for (const target of batch.urls) {
+          const id = hash([config.source.source_id, 'GET', target.url]);
+          if (target.kind === 'next' && (parent.pagination_chain.includes(id) || batch.final_key === id)) { result.discovery.pagination_loops++; continue; }
+          if (this.db!.prepare('SELECT 1 FROM jobs WHERE id=?').get(id)) { result.discovery.duplicates++; continue; }
+          const depth = parent.depth + (target.kind === 'link' ? 1 : 0);
+          if (depth > config.source.limits.max_depth) { result.discovery.depth_limited++; continue; }
+          if (position >= config.source.limits.max_queued_urls) { result.discovery.queue_limited++; continue; }
+          const chain = target.kind === 'next' ? [...parent.pagination_chain, batch.final_key, id] : [id];
+          this.db!.prepare('INSERT INTO jobs(id,url,position,depth,pagination_chain) VALUES (?,?,?,?,?)').run(id, target.url, position++, depth, JSON.stringify([...new Set(chain)]));
+          added.push(id); result.discovery.enqueued++;
+        }
+      }
       for (const record of fresh) {
         recordSchema.parse(record);
         const text = JSON.stringify(record); if (Buffer.byteLength(text) > 67108864) throw storageError();
@@ -148,6 +169,7 @@ export class RunStore {
       this.db!.prepare('UPDATE jobs SET status=?,result=? WHERE id=?').run(result.page_status === 'success' ? 'success' : 'failed', JSON.stringify(result), result.request_id);
     });
     for (const record of fresh) await this.append(this.records, record);
+    return added.map(id => this.job(id));
   }
   async appendEvent(event: CollectEvent): Promise<void> {
     eventSchema.parse(event);
@@ -186,14 +208,35 @@ export class RunStore {
     const rows = this.db!.prepare('SELECT id FROM jobs ORDER BY position').all();
     const jobs = rows.map(row => this.job(String(row.id)));
     const errors: Record<string, number> = {};
+    const discovery = emptyDiscovery();
+    for (const job of jobs) if (job.result) for (const key of Object.keys(discovery) as Array<keyof typeof discovery>) discovery[key] += job.result.discovery[key];
     for (const job of jobs) if (job.result?.error) errors[job.result.error.code] = (errors[job.result.error.code] ?? 0) + 1;
-    return summarySchema.parse({ ...lifecycle, schema_version: '3', run_id: this.run_id,
+    return summarySchema.parse({ ...lifecycle, schema_version: '4', run_id: this.run_id,
       counts: { requested_pages: config.request.seed_urls.length, unique_pages: jobs.length, succeeded_pages: jobs.filter(j => j.status === 'success').length,
         failed_pages: jobs.filter(j => j.status === 'failed').length, pending_pages: jobs.filter(j => j.status === 'pending').length,
         records: Number(this.db!.prepare('SELECT COUNT(*) AS n FROM records').get()!.n), attempts: jobs.reduce((n,j) => n + j.attempts, 0), network_requests: this.meta('network_requests') ?? 0 },
-      errors: { ...lifecycle.errors, ...errors }, resumable: ['running','paused'].includes(lifecycle.lifecycle_state!), next_cursor: null,
+      discovery, errors: { ...lifecycle.errors, ...errors }, resumable: ['running','paused'].includes(lifecycle.lifecycle_state!), next_cursor: null,
       elapsed_ms: this.elapsed, paused_ms: this.paused, seq: this.seq, not_before: this.notBefore ? new Date(this.notBefore).toISOString() : null,
       output: this.output, finished_at: lifecycle.finished_at ?? null });
+  }
+  async openForExport(dataDir: string): Promise<void> {
+    try {
+      this.directory = await runDirectory(dataDir, this.run_id);
+      await noSymlink(join(this.directory, 'run.sqlite'));
+      await this.lock.acquire(join(this.directory, 'writer.sqlite'));
+      this.db = new DatabaseSync(join(this.directory, 'run.sqlite'), { readOnly: true });
+      this.db.exec('PRAGMA busy_timeout=250; BEGIN;');
+      if (this.meta('format') !== 4) throw new CollectorError('RESUME_INCOMPATIBLE', 'storage', 'This version requires a v4 journal; use the matching reader for older runs.');
+      if (this.db.prepare('PRAGMA quick_check').get()!.quick_check !== 'ok') throw storageError();
+    } catch (error) { await this.close(); if (error instanceof CollectorError) throw error; throw storageError(); }
+  }
+  *committedRecords(): Generator<CollectedRecord> {
+    for (const row of this.db!.prepare('SELECT json FROM records ORDER BY id').iterate()) {
+      let record: CollectedRecord;
+      try { record = recordSchema.parse(JSON.parse(String(row.json))); } catch { throw storageError(); }
+      if (record.run_id !== this.run_id || record.content_hash !== hash(record.payload)) throw storageError();
+      yield record;
+    }
   }
   async snapshot(name: 'config.json' | 'state.json', data: unknown): Promise<void> {
     const path = join(this.directory, name + '.' + randomUUID() + '.tmp'); let file: FileHandle | undefined;
@@ -219,7 +262,7 @@ export class RunStore {
       store.directory = await runDirectory(dataDir, runId); const path = join(store.directory, 'run.sqlite'); await noSymlink(path);
       store.db = new DatabaseSync(path, { readOnly: true });
       store.db.exec('PRAGMA busy_timeout=250; BEGIN;');
-      if (store.meta('format') !== 3) throw storageError();
+      if (store.meta('format') !== 4) throw new CollectorError('RESUME_INCOMPATIBLE', 'storage', 'This version requires a v4 journal; use the matching reader for older runs.');
       return store.inspect();
     } catch (error) { if (error instanceof CollectorError) throw error; throw storageError(); }
     finally { await store.close(); }

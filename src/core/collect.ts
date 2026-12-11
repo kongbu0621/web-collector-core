@@ -5,6 +5,7 @@ import { validateConfig, validateRequest, checkedUrl } from '../config/index.js'
 import { eventSchema, type CollectEvent, type PageResult, type SourceConfig, type BackendName, type ErrorInfo } from '../contracts/schemas.js';
 import { CollectorError, safeError, abortError, checkAbort } from '../contracts/errors.js';
 import { hash } from '../contracts/hash.js';
+import { discover, emptyDiscovery } from '../adapters/discover.js';
 import { extract } from '../adapters/extract.js';
 import { RunStore, type Job, type FrozenRun } from '../storage/run-store.js';
 import { capabilities, versions } from './capabilities.js';
@@ -22,7 +23,7 @@ class SilentLogger extends BaseCrawleeLogger {
 export interface ResumeOptions { data_dir: string; source?: unknown; signal?: AbortSignal; pause_signal?: AbortSignal; browser_manifest?: string }
 export interface CollectOptions extends ResumeOptions { source: unknown }
 async function binding(): Promise<string> {
-  return hash({ adapter: 's3.0', versions: versions(), browser_lock: await readFile(new URL('../../browsers.lock.json', import.meta.url), 'utf8') });
+  return hash({ adapter: 's3.1', versions: versions(), browser_lock: await readFile(new URL('../../browsers.lock.json', import.meta.url), 'utf8') });
 }
 async function preflight(source: SourceConfig, manifest?: string): Promise<void> {
   if (source.mode === 'browser' || source.mode === 'stealth') await browserFiles(manifest, source.mode === 'browser' ? 'chromium' : 'camoufox');
@@ -81,7 +82,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
   const { FileSystemStorageBackend } = await import('@crawlee/fs-storage');
   const { ImpitBackend, statusError } = await import('../backends/impit.js');
   const emit = async (type: CollectEvent['type'], data: unknown) => {
-    const event = eventSchema.parse({ schema_version: '3', run_id: store.run_id, seq: store.seq + 1, timestamp: new Date().toISOString(), type, data });
+    const event = eventSchema.parse({ schema_version: '4', run_id: store.run_id, seq: store.seq + 1, timestamp: new Date().toISOString(), type, data });
     await store.appendEvent(event); await send(event);
   };
   const acknowledge = async () => {
@@ -110,7 +111,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
     if (!resumed) {
       await store.initialize(options.data_dir, config);
       await emit('run_started', { config_hash, source_id: source.source_id, source_version: source.source_version,
-        adapter_version: 's3.0', hash_algorithm: 'sha256', normalization_version: 'sorted-json-v1', versions: versions(), lifecycle_state: 'running', status: null });
+        adapter_version: 's3.1', hash_algorithm: 'sha256', normalization_version: 'sorted-json-v1', versions: versions(), lifecycle_state: 'running', status: null });
     } else if (Date.now() < store.notBefore) pausedReason = 'rate_limited';
     else {
       await emit('run_resumed', { config_hash, epoch: store.epoch, previous_state: store.inspect().lifecycle_state, elapsed_ms: store.elapsed });
@@ -136,7 +137,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
           requestHandler: async ({ request: item }) => {
             let job = store.job(item.uniqueKey); if (job.status !== 'pending') return;
             const result: PageResult = { request_id: job.id, url: job.url, final_url: null, backend: job.backend ?? order[0]!,
-              attempt_count: job.attempts, http_status: null, page_status: 'failed', validation: 'not_run', record_count: 0, error: null };
+              attempt_count: job.attempts, http_status: null, page_status: 'failed', validation: 'not_run', record_count: 0, depth: job.depth, discovery: emptyDiscovery(), error: null };
             let records: ReturnType<typeof extract> = [];
             try {
               while (true) {
@@ -169,11 +170,17 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
                   result.final_url = page.url; result.http_status = page.status;
                   const error = statusError(page); if (error) throw error;
                   records = extract(page, source, store.run_id);
+                  const discovered = discover(page, source);
                   await emit('attempt_result', { request_id: job.id, backend: selected, attempt_count: result.attempt_count,
                     duration_ms: Date.now() - started, browser_version: browsers.get(selected)?.running_version ?? null, outcome: 'valid', error: null, not_before: null });
                   result.page_status = 'success'; result.validation = records.length ? 'valid' : 'valid_empty'; result.record_count = records.length;
                   // Page completion and all its records are one durable transaction.
-                  await store.commitPage(result, records); await acknowledge(); return;
+                  const added = await store.commitPage(result, records, discovered);
+                  try {
+                    const eligible = added.filter(job => job.position < source.limits.max_pages);
+                    if (eligible.length) await (await crawler!.addRequests(eligible.map(job => ({ url: job.url, uniqueKey: job.id })))).waitForAllRequestsToBeAdded;
+                  } catch { throw new CollectorError('STORAGE_ERROR', 'scheduler', 'Discovered work is journaled but could not be added to the active queue; resume this run.'); }
+                  await acknowledge(); return;
                 } catch (error) {
                   const failure = safeError(error);
                   if (['STORAGE_ERROR', 'INTERNAL_ERROR'].includes(failure.code)) throw failure;
@@ -217,13 +224,15 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
     }
     const cancelled = fatal?.code === 'CANCELLED';
     const paused = !cancelled && !!pausedReason;
-    const capped = !!current.errors.BUDGET_EXCEEDED || current.counts.unique_pages > source.limits.max_pages;
+    const discoveryStop = current.discovery.pagination_rejected ? 'pagination_target_rejected' : current.discovery.pagination_loops ? 'pagination_loop' : current.discovery.queue_limited ? 'max_queued_urls' :
+      current.discovery.depth_limited ? 'max_depth' : current.discovery.link_limited ? 'max_links_per_page' : null;
+    const capped = !!current.errors.BUDGET_EXCEEDED || current.counts.unique_pages > source.limits.max_pages || !!discoveryStop;
     const incomplete = current.counts.failed_pages > 0 || current.counts.pending_pages > 0 || !!fatal || capped;
     const status = cancelled ? 'cancelled' : !incomplete ? 'success' : current.counts.succeeded_pages > 0 ? 'partial' : 'failed';
     const summary = { ...current, seq: store.seq + 1,
       lifecycle_state: paused ? 'paused' : cancelled ? 'cancelled' : status === 'failed' ? 'failed' : 'completed', status: paused ? null : status,
       coverage: capped ? 'capped' : incomplete ? 'unknown' : 'complete', resumable: paused,
-      stop_reason: paused ? pausedReason! : cancelled ? 'caller_cancelled' : current.counts.unique_pages > source.limits.max_pages ? 'max_pages' : store.elapsed >= source.limits.run_timeout_ms ? 'run_timeout' : capped ? 'page_budget' : fatal ? fatal.code : current.counts.failed_pages ? 'page_failures' : 'queue_exhausted',
+      stop_reason: paused ? pausedReason! : cancelled ? 'caller_cancelled' : current.counts.unique_pages > source.limits.max_pages ? 'max_pages' : store.elapsed >= source.limits.run_timeout_ms ? 'run_timeout' : discoveryStop ?? (capped ? 'page_budget' : fatal ? fatal.code : current.counts.failed_pages ? 'page_failures' : 'queue_exhausted'),
       finished_at: paused ? null : new Date().toISOString() };
     await store.snapshot('state.json', summary);
     await emit(paused ? 'run_paused' : 'run_finished', summary);

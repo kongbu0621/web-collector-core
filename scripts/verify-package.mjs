@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
+import { discoveryFixture, discoverySource } from '../tests/discovery-fixture.mjs';
 import { fixture, source } from '../tests/fixture.mjs';
 
 const exec = promisify(execFile);
@@ -12,7 +13,7 @@ const temporary = await mkdtemp(join(tmpdir(), 'collector-package-'));
 const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'npm',
   process.env.npm_execpath ? [process.env.npm_execpath, ...args] : args,
   { maxBuffer: 4 * 1024 * 1024, timeout: 120000, encoding: 'utf8' });
-let site;
+let site, paginationSite;
 try {
   const { stdout } = await npm(['pack', '--json', '--pack-destination', temporary]);
   const [pack] = JSON.parse(stdout);
@@ -57,6 +58,17 @@ try {
   const resumedEvents = resumed.stdout.trim().split('\n').map(JSON.parse);
   assert.equal(resumedEvents.at(-1).data.status, 'success'); assert.equal(resumedEvents.at(-1).data.run_id, paused.run_id);
   assert.equal(resumedEvents.at(-1).data.counts.records, 2); assert.ok(resumedEvents[0].seq > paused.seq);
+  paginationSite = await discoveryFixture();
+  await writeFile(config, JSON.stringify(discoverySource({ discovery: { next_selector: '.next' } })));
+  await writeFile(request, JSON.stringify({ schema_version: '4', source_id: 'discovery', seed_urls: [paginationSite.base + '/pages'] }));
+  const paged = await exec(process.execPath, [cli, 'collect', '--source', config, '--request', request, '--data-dir', data_dir], { cwd: consumer, encoding: 'utf8', timeout: 15000 });
+  const pagedEvents = paged.stdout.trim().split('\n').map(JSON.parse);
+  assert.equal(pagedEvents.at(-1).data.status, 'success'); assert.equal(pagedEvents.at(-1).data.counts.records, 3);
+  for (const format of ['jsonl', 'json', 'csv']) {
+    const result = await exec(process.execPath, [cli, 'export', '--run-id', pagedEvents[0].run_id, '--data-dir', data_dir, '--format', format], { cwd: consumer, encoding: 'utf8', timeout: 10000 });
+    const report = JSON.parse(result.stdout), bytes = await readFile(join(data_dir, report.path));
+    assert.equal(report.records, 3); assert.equal(report.sha256, createHash('sha256').update(bytes).digest('hex'));
+  }
   const browserChecks = [];
   if (process.env.COLLECTOR_TEST_BROWSER_MANIFEST) {
     await npm(['rebuild', '--prefix', consumer, 'better-sqlite3', '--no-audit', '--no-fund']);
@@ -75,5 +87,5 @@ try {
   }
   const tarball = await readFile(join(temporary, pack.filename));
   console.log(JSON.stringify({ status: 'PASS', package: pack.filename, sha256: createHash('sha256').update(tarball).digest('hex'),
-    files: pack.files.length, checks: ['package-allowlist', 'fresh-consumer-install', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', ...browserChecks] }));
-} finally { await site?.close(); await rm(temporary, { recursive: true, force: true }); }
+    files: pack.files.length, checks: ['package-allowlist', 'fresh-consumer-install', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', ...browserChecks] }));
+} finally { await paginationSite?.close(); await site?.close(); await rm(temporary, { recursive: true, force: true }); }
