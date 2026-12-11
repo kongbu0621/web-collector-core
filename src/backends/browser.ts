@@ -105,7 +105,12 @@ export class BrowserBackend {
     let mainStatus = 200, mediaType = 'text/html', retryAfter: string | null = null, requestCount = 0, navigations = 0;
     let closing: Promise<void> | undefined;
     const fail = (error: CollectorError) => { failure ??= error; timer.abort(error); };
-    const abort = () => { closing ??= (async()=>{await this.gate.unbind();await this.browser?.close().catch(()=>{});})(); };
+    const abort = () => {
+      closing ??= finalize([() => this.gate.unbind(), async () => { await this.browser?.close(); }]);
+      // Abort callbacks cannot await. Observe rejection immediately, then report
+      // it from the fetch finalizer after every remaining release is attempted.
+      void closing.catch(() => {});
+    };
     signal.addEventListener('abort', abort, { once: true });
     try {
       checkedUrl(input, this.source);
@@ -146,7 +151,7 @@ export class BrowserBackend {
         }
         if ([401, 429].includes(response.status())) fail(statusError({ status: response.status(), text: '', media_type: '', retry_after: response.headers()['retry-after'] ?? null, url: '' })!);
       });
-      page.on('download', download => { void download.cancel(); fail(new CollectorError('POLICY_DENIED', 'browser', 'Downloads are not enabled.')); });
+      page.on('download', download => { void download.cancel().catch(() => {}); fail(new CollectorError('POLICY_DENIED', 'browser', 'Downloads are not enabled.')); });
       page.on('dialog', dialog => { void dialog.dismiss().catch(() => {}); });
       page.on('crash', () => fail(new CollectorError('BROWSER_CRASH', 'browser', 'Browser page crashed.')));
       await page.goto(input, { waitUntil: 'domcontentloaded', timeout: this.source.limits.browser_timeout_ms });
@@ -196,9 +201,12 @@ export class BrowserBackend {
     } finally {
       clearTimeout(timeout); signal.removeEventListener('abort', abort);
       this.authorizeRequest=undefined;this.guardFailure=undefined;
-      if (closing) await closing; else {await this.gate.unbind();await page?.close().catch(() => {});}
-      await this.gate.idle(); await this.dispatchChain; this.requestSignal = undefined;
-      await this.context?.unrouteAll({ behavior: 'wait' }).catch(() => {});
+      await finalize([
+        () => closing ?? finalize([() => this.gate.unbind(), async () => { await page?.close(); }]),
+        () => this.gate.idle(), () => this.dispatchChain,
+        () => { this.requestSignal = undefined; },
+        async () => { await this.context?.unrouteAll({ behavior: 'wait' }).catch(() => {}); },
+      ]);
     }
   }
   async close(): Promise<void> {

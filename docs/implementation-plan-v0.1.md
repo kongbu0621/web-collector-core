@@ -1,7 +1,7 @@
 # web-collector-core v0.1 开发计划
 
 日期：2026-12-11（Asia/Shanghai）  
-当前阶段：S4.3.5 复查修复 3 类终态与诊断问题，核心 204 项、真实浏览器 65 项及独立包 23 项检查通过；S4.3.4 的资源收尾、导出和限速修复继续保留；S4.3.3 的本地 I/O 修复继续保留；S4.3.2 的一致性修复继续保留；S4.3.1 的 5 类边界修复继续保留；S4.3 已修复捕获到的 Camoufox 页面绑定竞态，60 次独立启动为该版历史证据；S4.2 已加入 Linux 本地清理、来源留存及中断恢复，S4.1 已加入 HTTPS 逐跳检查，S4.0 已加入来源适配插件。分页、RSS/Atom、三格式导出和本地三后端已实现；真实来源、跨平台和完整长时验收仍待完成。见 [第五轮复查报告](review-pr1-s4.3.5.md)、[第四轮复查报告](review-pr1-s4.3.4.md)、[第三轮复查报告](review-pr1-s4.3.3.md)、[第二轮复查报告](review-pr1-s4.3.2.md)、[PR #1 审查报告](review-pr1-s4.3.1.md)、[S4.3 报告](validation-s4.3.md)、[S4.2 报告](validation-s4.2.md)、[S4.1 报告](validation-s4.1.md)、[S4.0 报告](validation-s4.md)、[S3.2 报告](validation-s3.2.md)、[S3.1 报告](validation-s3.1.md) 和 [S3 报告](validation-s3.md)。
+当前阶段：S4.3.6 复查修复 2 类失败恢复与浏览器收尾问题，核心 215 项、真实浏览器 71 项及独立包 23 项检查通过；S4.3.5 的停止判定、取消优先级及 doctor 修复继续保留；S4.3.4 的资源收尾、导出和限速修复继续保留；S4.3.3 的本地 I/O 修复继续保留；S4.3.2 的一致性修复继续保留；S4.3.1 的 5 类边界修复继续保留；S4.3 已修复捕获到的 Camoufox 页面绑定竞态，60 次独立启动为该版历史证据；S4.2 已加入 Linux 本地清理、来源留存及中断恢复，S4.1 已加入 HTTPS 逐跳检查，S4.0 已加入来源适配插件。分页、RSS/Atom、三格式导出和本地三后端已实现；真实来源、跨平台和完整长时验收仍待完成。见 [第六轮复查报告](review-pr1-s4.3.6.md)、[第五轮复查报告](review-pr1-s4.3.5.md)、[第四轮复查报告](review-pr1-s4.3.4.md)、[第三轮复查报告](review-pr1-s4.3.3.md)、[第二轮复查报告](review-pr1-s4.3.2.md)、[PR #1 审查报告](review-pr1-s4.3.1.md)、[S4.3 报告](validation-s4.3.md)、[S4.2 报告](validation-s4.2.md)、[S4.1 报告](validation-s4.1.md)、[S4.0 报告](validation-s4.md)、[S3.2 报告](validation-s3.2.md)、[S3.1 报告](validation-s3.1.md) 和 [S3 报告](validation-s3.md)。
 需求权威：[requirements-v0.1.md](requirements-v0.1.md)。功能 F01–F20、验收 A01–A30 的完整定义以该文件为准。
 
 ## 实施顺序
