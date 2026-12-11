@@ -1,0 +1,19 @@
+✔ RF0 order-sensitive pause and deadline: pause-first (1740.74222ms)
+✔ RF0 order-sensitive pause and deadline: budget-first (1397.440982ms)
+✔ RF0 cooldown plus deadline and none (1382.177599ms)
+✔ RF0 cooldown plus deadline and pause (1404.034502ms)
+✔ RF0 cooldown plus deadline and cancel (1380.553213ms)
+✔ RF0 page INTERNAL_ERROR followed by none (63.18174ms)
+✔ RF0 page INTERNAL_ERROR followed by pause (43.230012ms)
+✔ RF0 page INTERNAL_ERROR followed by cancel (68.913891ms)
+✔ RF0 D01 observed defect: cleanup failure masks the primary storage error (147.146872ms)
+✔ RF0 multiple cleanup failures attempt every release but report only the first (0.766468ms)
+✔ RF0 multi-record event commit is not historical event replay on resume (92.524833ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9860.762865
