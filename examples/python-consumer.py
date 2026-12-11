@@ -1,0 +1,60 @@
+"""Run the local CLI without a shell, validating its exit and terminal event."""
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--source", required=True)
+    parser.add_argument("--request", required=True)
+    parser.add_argument("--data-dir", required=True)
+    parser.add_argument("--cli", default=str(Path(__file__).resolve().parents[1] / "dist" / "cli" / "index.js"))
+    args = parser.parse_args()
+    command = ["node", args.cli, "collect", "--source", args.source,
+               "--request", args.request, "--data-dir", args.data_dir]
+    terminal = None
+    preflight_error = False
+    seq = 0
+    run_id = None
+    with subprocess.Popen(command, stdout=subprocess.PIPE, text=True, encoding="utf-8") as process:
+        try:
+            for line in process.stdout:
+                event = json.loads(line)
+                if event.get("type") == "error":
+                    preflight_error = True
+                    continue
+                if event.get("schema_version") != "1" or event.get("seq") != seq + 1:
+                    raise RuntimeError("Invalid event version or sequence")
+                if run_id is None:
+                    run_id = event["run_id"]
+                if event["run_id"] != run_id or terminal is not None:
+                    raise RuntimeError("Mixed runs or events after terminal summary")
+                seq = event["seq"]
+                if event["type"] == "record_committed":
+                    print(json.dumps(event["data"], ensure_ascii=False))
+                elif event["type"] == "run_finished":
+                    terminal = event["data"]
+            code = process.wait()
+        except BaseException:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+            raise
+    if preflight_error or terminal is None:
+        print("Collector did not deliver a complete terminal summary; inspect local state.", file=sys.stderr)
+        return code if code else 4
+    expected = {"success": 0, "partial": 3, "failed": 4, "cancelled": 130}[terminal["status"]]
+    if code != expected:
+        raise RuntimeError("Exit code and terminal result disagree")
+    print(json.dumps(terminal, ensure_ascii=False), file=sys.stderr)
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

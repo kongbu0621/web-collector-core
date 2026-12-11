@@ -1,0 +1,54 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> web-collector-core@0.1.0-s1.0 check
+> npm test && node scripts/generate-schemas.mjs --check
+
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> web-collector-core@0.1.0-s1.0 test
+> npm run build && node --test --test-concurrency=1 tests/*.test.mjs
+
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> web-collector-core@0.1.0-s1.0 build
+> tsc -p tsconfig.json
+
+✔ CLI success, strict NDJSON, inspect and doctor (2735.724134ms)
+✔ CLI distinguishes partial=3, failure=4, missing capability/config=2 (4718.984886ms)
+✔ CLI SIGTERM cancels and emits a terminal result; SIGINT does not claim resumable pause (3918.464144ms)
+✔ CLI handles slow consumers and a closed output pipe (3389.48174ms)
+✔ Python subprocess example consumes the same records and terminal result (3367.319694ms)
+✔ real Impit HTTP → HTML → durable records/events → readRun (217.066326ms)
+✔ JSON object records, known zero preserved, stable source ID and hash (72.574874ms)
+✔ JSON empty array is successful work; missing paths and malformed JSON fail (137.382662ms)
+✔ 200 challenge, missing fields and ordinary CAPTCHA article are distinguished (58.935244ms)
+✔ HTML list, explicit empty marker and whole-page field validation (99.527514ms)
+✔ 429 Retry-After, 401, 403 and 500 do not trigger hidden retries (136.372991ms)
+✔ rate limit stops pending work rather than ignoring Retry-After (30.630246ms)
+✔ robots denial prevents target request (31.682751ms)
+✔ redirect success, redirect cap, host scope and secret redirect (52.465828ms)
+✔ response size is bounded after gzip decoding and encoding is honored (46.592254ms)
+✔ header and streamed-body timeouts are bounded (194.502244ms)
+✔ URL dedup preserves distinct query values; max_pages produces capped partial result (64.313276ms)
+✔ abort during request returns cancelled and preserves prior committed records (209.430969ms)
+✔ whole-run deadline produces capped failure, not success (112.253943ms)
+✔ early event-consumer exit cleans up without waiting for all work (11.899459ms)
+✔ browser/stealth/auto cannot silently use HTTP; doctor reports the same boundary (4.900295ms)
+✔ invalid config, mismatched source, malformed selectors and credential URL fail before fetch (1.874982ms)
+✔ private IPv4/IPv6 and DNS answers need exact exceptions (36.044935ms)
+✔ storage refusal and run-id traversal never overwrite existing output (10.544315ms)
+✔ injected disk failure never emits record acknowledgement or successful terminal result (33.83253ms)
+✔ record cap is reported as capped coverage; changed content changes hash (34.520678ms)
+✔ run-path symlink cannot redirect output to a different directory (6.616193ms)
+✔ configured per-origin interval applies to redirects and robots as well as seeds (176.450725ms)
+✔ slow API consumption does not buffer unbounded page events (162.586541ms)
+✔ HTTPS CONNECT preserves TLS verification; self-signed fixture is rejected (225.464823ms)
+ℹ tests 30
+ℹ suites 0
+ℹ pass 30
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 23461.441177
+Schemas verified: 6

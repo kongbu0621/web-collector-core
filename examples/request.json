@@ -1,0 +1,5 @@
+{
+  "schema_version": "1",
+  "source_id": "example-page",
+  "seed_urls": ["https://example.com/"]
+}

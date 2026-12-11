@@ -1,0 +1,41 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import assert from 'node:assert/strict';
+import { fixture, source } from '../tests/fixture.mjs';
+
+const exec = promisify(execFile);
+const temporary = await mkdtemp(join(tmpdir(), 'collector-package-'));
+const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'npm',
+  process.env.npm_execpath ? [process.env.npm_execpath, ...args] : args,
+  { maxBuffer: 4 * 1024 * 1024, timeout: 120000, encoding: 'utf8' });
+let site;
+try {
+  const { stdout } = await npm(['pack', '--json', '--pack-destination', temporary]);
+  const [pack] = JSON.parse(stdout);
+  assert.ok(pack.files.some(file => file.path === 'dist/cli/index.js'));
+  assert.ok(pack.files.some(file => file.path === 'dist/index.d.ts'));
+  assert.ok(pack.files.every(file => /^(dist\/|schemas\/|examples\/|docs\/|README.md$|LICENSE$|package.json$)/.test(file.path)), 'Package contains unexpected runtime/test files');
+  const consumer = join(temporary, 'consumer'); await mkdir(consumer);
+  await writeFile(join(consumer, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
+  await npm(['install', '--prefix', consumer, '--ignore-scripts', '--no-audit', '--no-fund', join(temporary, pack.filename)]);
+  const imported = await exec(process.execPath, ['--input-type=module', '-e', 'import {capabilities} from "web-collector-core"; console.log(JSON.stringify(await capabilities()));'], { cwd: consumer, encoding: 'utf8' });
+  assert.equal(JSON.parse(imported.stdout).backends.impit.available, true);
+  site = await fixture();
+  const config = join(temporary, 'source.json'), request = join(temporary, 'request.json'), data_dir = join(temporary, 'data');
+  await writeFile(config, JSON.stringify(source()));
+  await writeFile(request, JSON.stringify({ schema_version: '1', source_id: 'fixture', seed_urls: [site.base + '/ok'] }));
+  const cli = join(consumer, 'node_modules', 'web-collector-core', 'dist', 'cli', 'index.js');
+  const result = await exec(process.execPath, [cli, 'collect', '--source', config, '--request', request, '--data-dir', data_dir], { cwd: consumer, encoding: 'utf8', timeout: 10000 });
+  const events = result.stdout.trim().split('\n').map(JSON.parse);
+  assert.equal(events.at(-1).data.status, 'success');
+  const record = events.find(event => event.type === 'record_committed').data;
+  assert.equal(record.payload.title, '测试项目 Café');
+  assert.ok((await readFile(join(data_dir, events.at(-1).data.output.records), 'utf8')).includes(record.content_hash));
+  const tarball = await readFile(join(temporary, pack.filename));
+  console.log(JSON.stringify({ status: 'PASS', package: pack.filename, sha256: createHash('sha256').update(tarball).digest('hex'),
+    files: pack.files.length, checks: ['package-allowlist', 'fresh-consumer-install', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback'] }));
+} finally { await site?.close(); await rm(temporary, { recursive: true, force: true }); }

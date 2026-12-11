@@ -1,0 +1,34 @@
+{
+  "name": "web-collector-core",
+  "version": "0.1.0-s1.0",
+  "private": true,
+  "description": "Local Crawlee-based collector: S1 HTTP milestone, not the complete v0.1 release",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=24.0.0 <25" },
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "bin": { "web-collector": "dist/cli/index.js" },
+  "files": ["dist", "schemas", "examples", "README.md", "LICENSE", "docs"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test --test-concurrency=1 tests/*.test.mjs",
+    "schemas": "npm run build && node scripts/generate-schemas.mjs",
+    "check": "npm test && node scripts/generate-schemas.mjs --check",
+    "verify:package": "npm run build && node scripts/verify-package.mjs",
+    "demo": "npm run build && node examples/local-demo.mjs"
+  },
+  "dependencies": {
+    "@crawlee/basic": "4.0.0",
+    "@crawlee/core": "4.0.0",
+    "@crawlee/fs-storage": "4.0.0",
+    "cheerio": "1.2.0",
+    "impit": "0.14.10",
+    "ipaddr.js": "2.5.0",
+    "robots-parser": "3.1.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "typescript": "5.9.3"
+  }
+}
