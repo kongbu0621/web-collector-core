@@ -18,8 +18,9 @@ import { SessionStore } from '../storage/session-store.js';
 import { CookieJar } from 'tough-cookie';
 import { Channel } from './channel.js';
 import { TimeBudget } from './time-budget.js';
-import { finalize } from './finalize.js';
-import { decideRun } from './run-decision.js';
+import { ResourceScope } from './resource-scope.js';
+import { decideCleanup } from './cleanup-decision.js';
+import { decideRun, decideOperationFailure } from './run-decision.js';
 
 class SilentLogger extends BaseCrawleeLogger {
   logWithLevel(): void { /* Public diagnostics come from sanitized events. */ }
@@ -31,7 +32,7 @@ async function binding(): Promise<string> {
   let browser_lock: string;
   try { browser_lock = await readBoundedUtf8(new URL('../../browsers.lock.json', import.meta.url), 1048576); }
   catch { throw new CollectorError('CAPABILITY_UNAVAILABLE', 'preflight', 'Browser build lock must be a regular UTF-8 file no larger than 1 MiB.'); }
-  return hash({ adapter: 'rf1', versions: versions(), browser_lock });
+  return hash({ adapter: 'rf2a', versions: versions(), browser_lock });
 }
 async function preflight(source: SourceConfig, manifest?: string): Promise<void> {
   if (source.mode === 'browser' || source.mode === 'stealth') await browserFiles(manifest, source.mode === 'browser' ? 'chromium' : 'camoufox');
@@ -45,10 +46,17 @@ export async function* collect(input: unknown, options: CollectOptions): AsyncGe
   await preflight(source, options.browser_manifest);
   const source_adapter = adapter?.binding ?? null;
   const config = { source, request, source_adapter, config_hash: hash({ source, request, source_adapter }), binding: await binding() };
-  yield* stream(new RunStore(), config, options, false);
+  const owner = new ResourceScope();
+  const store = owner.own('run-store', new RunStore(), store => store.close());
+  let primary: unknown;
+  try { yield* stream(store, config, options, false); }
+  catch (error) { primary = safeError(error); }
+  finally { const failure = decideCleanup(primary, await owner.close()); if (failure) throw failure; }
 }
 export async function* resume(runId: string, options: ResumeOptions): AsyncGenerator<CollectEvent> {
-  const store = new RunStore(runId);
+  const owner = new ResourceScope();
+  const store = owner.own('run-store', new RunStore(runId), store => store.close());
+  let primary: unknown;
   try {
     const config = await store.reopen(options.data_dir);
     const source = validateConfig(config.source); const request = validateRequest(config.request, source);
@@ -61,20 +69,28 @@ export async function* resume(runId: string, options: ResumeOptions): AsyncGener
     await preflight(source, options.browser_manifest);
     await store.repairOutputs();
     yield* stream(store, config, options, true);
-  } finally { await store.close(); }
+  } catch (error) { primary = safeError(error); }
+  finally { const failure = decideCleanup(primary, await owner.close()); if (failure) throw failure; }
 }
 async function* stream(store: RunStore, config: FrozenRun, options: ResumeOptions, resumed: boolean): AsyncGenerator<CollectEvent> {
+  const owner = new ResourceScope();
   const control = new AbortController();
   const cancel = () => control.abort(new CollectorError('CANCELLED', 'runtime', 'The caller cancelled this run.'));
   const pause = () => control.abort(new CollectorError('PAUSED', 'runtime', 'The caller paused this run.'));
+  owner.defer('stop-producer', cancel, 0);
+  owner.defer('cancel-listener', () => options.signal?.removeEventListener('abort', cancel), 20);
+  owner.defer('pause-listener', () => options.pause_signal?.removeEventListener('abort', pause), 20);
   options.signal?.addEventListener('abort', cancel, { once: true });
   options.pause_signal?.addEventListener('abort', pause, { once: true });
   if (options.signal?.aborted) cancel(); else if (options.pause_signal?.aborted) pause();
-  const channel = new Channel<CollectEvent>();
+  const channel = owner.own('channel', new Channel<CollectEvent>(), channel => channel.close(), 0);
   const work = run(store, config, options, resumed, control.signal, event => channel.put(event))
     .then(() => channel.finish(), error => channel.finish(safeError(error)));
+  owner.defer('producer-join', () => work, 10);
+  let primary: unknown;
   try { while (true) { const item = await channel.next(); if (item.done) break; yield item.value; } }
-  finally { cancel(); channel.close(); await work; options.signal?.removeEventListener('abort', cancel); options.pause_signal?.removeEventListener('abort', pause); }
+  catch (error) { primary = safeError(error); }
+  finally { const failure = decideCleanup(primary, await owner.close()); if (failure) throw failure; }
 }
 function fromInfo(error: ErrorInfo): CollectorError { return new CollectorError(error.code, error.stage, error.message, error.retryable, error.retry_after_ms); }
 function transient(error?: ErrorInfo | null): boolean { return !!error?.retryable && ['NETWORK_ERROR', 'TIMEOUT', 'HTTP_ERROR', 'BROWSER_CRASH'].includes(error.code); }
@@ -104,18 +120,19 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
     for (const record of store.unacknowledgedRecords()) await emit('record_committed', record);
     for (const page of store.unreportedPages()) await emit('page_result', page);
   };
+  const owner = new ResourceScope();
+  const scheduler = owner.child('scheduler', new ResourceScope(), 0);
+  const backends = owner.child('backends', new ResourceScope(), 10);
+  const timing = owner.child('budget', new ResourceScope(), 20);
+  let primary: unknown;
   let budget: TimeBudget | undefined;
   const onRequest = () => { budget?.check(); store.networkRequest(); };
   const paceState = { get: (origin: string) => store.paceAt(origin), set: (origin: string, value: number) => store.setPace(origin, value) };
-  const httpSession = new SessionStore();
+  const httpSession = backends.own('http-session', new SessionStore(), session => session.close(), 30);
   let backend: InstanceType<typeof ImpitBackend> | undefined;
-  const policy = new ImpitBackend({ ...source, allowed_hosts: [...new Set([...source.allowed_hosts, ...source.resource_hosts])] }, undefined, onRequest, paceState);
+  const policy = backends.own('policy', new ImpitBackend({ ...source, allowed_hosts: [...new Set([...source.allowed_hosts, ...source.resource_hosts])] }, undefined, onRequest, paceState), backend => backend.close(), 20);
   const browsers = new Map<BackendName, BrowserBackend>();
   const order: BackendName[] = source.mode === 'auto' ? source.allowed_backends : [source.mode === 'http' ? 'impit' : source.mode === 'browser' ? 'chromium' : 'camoufox'];
-  const closeBackends = async () => {
-    const results = await Promise.allSettled([backend?.close(), policy.close(), httpSession.close(), ...[...browsers.values()].map(b => b.close())]);
-    const rejected = results.find(r => r.status === 'rejected'); if (rejected?.status === 'rejected') throw rejected.reason;
-  };
   let crawler: InstanceType<typeof BasicCrawler> | undefined;
   let storage: InstanceType<typeof FileSystemStorageBackend> | undefined;
   let fatal: CollectorError | undefined;
@@ -126,7 +143,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
     if (!resumed) {
       await store.initialize(options.data_dir, config);
       await emit('run_started', { config_hash, source_id: source.source_id, source_version: source.source_version,
-        adapter_version: 'rf1', source_adapter: config.source_adapter, hash_algorithm: 'sha256', normalization_version: 'sorted-json-v1', versions: versions(), lifecycle_state: 'running', status: null });
+        adapter_version: 'rf2a', source_adapter: config.source_adapter, hash_algorithm: 'sha256', normalization_version: 'sorted-json-v1', versions: versions(), lifecycle_state: 'running', status: null });
     } else if (Date.now() < store.notBefore) pausedReason = 'rate_limited';
     else {
       await emit('run_resumed', { config_hash, epoch: store.epoch, previous_state: store.inspect().lifecycle_state, elapsed_ms: store.elapsed });
@@ -135,16 +152,16 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
     try {
       checkAbort(callerSignal);
       if (!pausedReason && store.pending(source.limits.max_pages).length) {
-        budget = new TimeBudget(store, source.limits.run_timeout_ms);
+        budget = timing.own('timer', new TimeBudget(store, source.limits.run_timeout_ms), budget => budget.finish());
         signal = AbortSignal.any([callerSignal, budget.control.signal]);
         if (order.includes('impit')) {
           await httpSession.open(options.data_dir, source, 'impit', versions().impit!);
           const jar = httpSession.state.cookies ? await CookieJar.deserialize(httpSession.state.cookies as string) : new CookieJar();
-          backend = new ImpitBackend(source, jar, onRequest, paceState); await backend.start();
+          backend = backends.own('http', new ImpitBackend(source, jar, onRequest, paceState), backend => backend.close(), 10); await backend.start();
         }
         await policy.start();
-        storage = new FileSystemStorageBackend({ localDataDirectory: store.crawlerDirectory, logger: new SilentLogger() });
-        crawler = new BasicCrawler({ id: store.run_id, storageBackend: storage, logger: new SilentLogger(),
+        storage = scheduler.own('storage', new FileSystemStorageBackend({ localDataDirectory: store.crawlerDirectory, logger: new SilentLogger() }), storage => storage.teardown(), 20);
+        crawler = scheduler.own('crawler', new BasicCrawler({ id: store.run_id, storageBackend: storage, logger: new SilentLogger(),
           configuration: new Configuration({ purgeOnStart: false, persistStorage: true, storageDir: store.crawlerDirectory,
             memoryMbytes: 256, internalTimeoutMillis: source.limits.run_timeout_ms + 30000 }),
           minConcurrency: 1, maxConcurrency: 1, maxRequestRetries: 0, respectRobotsTxtFile: false,
@@ -177,7 +194,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
                   } else {
                     let browser = browsers.get(selected);
                     if (!browser) {
-                      browser = new BrowserBackend(source, await browserFiles(options.browser_manifest, selected), policy, options.data_dir, onRequest);
+                      browser = backends.own(selected, new BrowserBackend(source, await browserFiles(options.browser_manifest, selected), policy, options.data_dir, onRequest), browser => browser.close(), 10);
                       browsers.set(selected, browser);
                     }
                     page = await browser.fetch(job.url, signal);
@@ -230,15 +247,22 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
             }
           },
           failedRequestHandler: async () => { fatal ??= new CollectorError('INTERNAL_ERROR', 'scheduler', 'The scheduler failed to process a request.'); stop(); },
-        });
+        }), crawler => crawler.destroy(), 10);
+        scheduler.defer('stop-listener', () => signal.removeEventListener('abort', stop), 0);
         signal.addEventListener('abort', stop, { once: true }); checkAbort(signal);
         await crawler.run(store.pending(source.limits.max_pages).map(job => ({ url: job.url, uniqueKey: job.id })));
       }
-    } catch (error) { fatal ??= signal.aborted ? abortError(signal) : safeError(error); }
-    finally { signal.removeEventListener('abort', stop); await finalize([() => crawler?.destroy(), () => storage?.teardown()]); }
+    } catch (error) { fatal = decideOperationFailure(fatal, safeError(error), signal.aborted ? abortError(signal) : undefined); }
+    finally {
+      const failures = await scheduler.close();
+      if (failures.length) throw decideCleanup(fatal, failures)!;
+    }
     const beforeCleanup = decideRun({ phase: 'before_cleanup', primaryFailure: fatal });
     if (beforeCleanup.kind === 'error') throw beforeCleanup.error;
-    await closeBackends(); budget?.finish();
+    const backendFailures = await backends.close();
+    const budgetFailures = await timing.close();
+    const cleanupFailure = decideCleanup(fatal, [...backendFailures, ...budgetFailures]);
+    if (backendFailures.length || budgetFailures.length) throw cleanupFailure!;
     const observeStop = () => {
       const decision = decideRun({
         phase: 'stops', primaryFailure: fatal,
@@ -270,5 +294,10 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
       if (latestFailure?.code !== decision.effectiveFailure?.code) continue;
       await emit(decision.eventType, decision.summary); break;
     }
-  } finally { await finalize([closeBackends, () => budget?.finish(), () => store.close()]); }
+  } catch (error) { primary = safeError(error); }
+  finally {
+    const failures = await owner.close();
+    const failure = decideCleanup(primary ?? fatal, failures);
+    if (failure && (primary || failures.length)) throw failure;
+  }
 }

@@ -1,4 +1,4 @@
-import type { Browser, BrowserContext, BrowserContextOptions, Page } from 'playwright';
+import type { Browser, BrowserContext, BrowserContextOptions, Page, Download, Dialog } from 'playwright';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { SourceConfig } from '../contracts/schemas.js';
 import { checkedUrl, allowedMethod } from '../config/index.js';
@@ -10,6 +10,9 @@ import { launchBrowser } from './browser-launch.js';
 import type { BrowserFiles } from './browser-files.js';
 import { SessionStore } from '../storage/session-store.js';
 import { finalize } from '../core/finalize.js';
+import { ResourceScope } from '../core/resource-scope.js';
+import { decideCleanup } from '../core/cleanup-decision.js';
+import { decideOperationFailure } from '../core/run-decision.js';
 
 export class BrowserBackend {
   private browser?: Browser;
@@ -96,21 +99,36 @@ export class BrowserBackend {
   }
   async fetch(input: string, runSignal: AbortSignal): Promise<HttpPage> {
     this.last_page = { url: null, status: null };
+    const owner = new ResourceScope();
+    let primary: CollectorError | undefined;
     const timer = new AbortController();
     const timeout = setTimeout(() => timer.abort(new CollectorError('TIMEOUT', 'browser', 'Browser page deadline reached.')), this.source.limits.browser_timeout_ms);
+    owner.defer('deadline', () => clearTimeout(timeout), 0);
     const signal = AbortSignal.any([runSignal, timer.signal]);
     this.requestSignal = signal;
     let page: Page | undefined;
     let failure: CollectorError | undefined;
     let mainStatus = 200, mediaType = 'text/html', retryAfter: string | null = null, requestCount = 0, navigations = 0;
-    let closing: Promise<void> | undefined;
+    const unbind = owner.defer('gate-binding', () => this.gate.unbind(), 10);
+    const interrupt = new ResourceScope();
+    interrupt.defer('gate-binding', () => unbind.release(), 0);
+    interrupt.defer('browser-interrupt', async () => { await this.browser?.close(); }, 10);
+    let interrupted = false;
+    // The abort branch is joined only if invoked; ordinary page completion
+    // keeps its reusable backend alive. Both paths share the binding handle.
+    owner.defer('interrupt', async () => {
+      if (interrupted) { const failure = decideCleanup(undefined, await interrupt.close()); if (failure) throw failure; }
+    }, 20);
     const fail = (error: CollectorError) => { failure ??= error; timer.abort(error); };
     const abort = () => {
-      closing ??= finalize([() => this.gate.unbind(), async () => { await this.browser?.close(); }]);
-      // Abort callbacks cannot await. Observe rejection immediately, then report
-      // it from the fetch finalizer after every remaining release is attempted.
-      void closing.catch(() => {});
+      interrupted = true; void interrupt.close();
     };
+    owner.defer('abort-listener', () => signal.removeEventListener('abort', abort), 0);
+    owner.defer('authorization', () => { this.authorizeRequest = undefined; this.guardFailure = undefined; }, 0);
+    owner.defer('gate-drain', () => this.gate.idle(), 40);
+    owner.defer('proxy-dispatch', () => this.dispatchChain, 40);
+    owner.defer('request-signal', () => { this.requestSignal = undefined; }, 50);
+    owner.defer('routes', async () => { await this.context?.unrouteAll({ behavior: 'wait' }); }, 60);
     signal.addEventListener('abort', abort, { once: true });
     try {
       checkedUrl(input, this.source);
@@ -118,10 +136,11 @@ export class BrowserBackend {
       await this.start(signal); checkAbort(signal);
       this.proxy.last_error = null;
       this.proxy.beginByteBudget(this.source.limits.max_response_bytes);
-      page = await this.context!.newPage();
+      page = await owner.acquire('page', () => this.context!.newPage(), page => page.close(), 30);
       const currentPage = page;
       this.guardFailure=fail;
       let dispatch=Promise.resolve();
+      owner.defer('gate-dispatch', () => dispatch, 40);
       this.authorizeRequest=request=>{
         const work=dispatch.then(async()=>{
           checkAbort(signal);
@@ -151,8 +170,10 @@ export class BrowserBackend {
         }
         if ([401, 429].includes(response.status())) fail(statusError({ status: response.status(), text: '', media_type: '', retry_after: response.headers()['retry-after'] ?? null, url: '' })!);
       });
-      page.on('download', download => { void download.cancel().catch(() => {}); fail(new CollectorError('POLICY_DENIED', 'browser', 'Downloads are not enabled.')); });
-      page.on('dialog', dialog => { void dialog.dismiss().catch(() => {}); });
+      const download = (download: Download) => { owner.task('download-cancel', () => download.cancel()); fail(new CollectorError('POLICY_DENIED', 'browser', 'Downloads are not enabled.')); };
+      const dialog = (dialog: Dialog) => { owner.task('dialog-dismiss', () => dialog.dismiss()); };
+      page.on('download', download); owner.defer('download-listener', () => { currentPage.off('download', download); }, 35);
+      page.on('dialog', dialog); owner.defer('dialog-listener', () => { currentPage.off('dialog', dialog); }, 35);
       page.on('crash', () => fail(new CollectorError('BROWSER_CRASH', 'browser', 'Browser page crashed.')));
       await page.goto(input, { waitUntil: 'domcontentloaded', timeout: this.source.limits.browser_timeout_ms });
       const snapshot = async (): Promise<HttpPage> => ({ url: checkedUrl(currentPage.url(), this.source).href,
@@ -190,25 +211,19 @@ export class BrowserBackend {
       await this.saveSession(currentPage);
       return body;
     } catch (error) {
-      if (runSignal.aborted) throw abortError(runSignal);
-      if (failure) throw failure;
-      if (timer.signal.aborted) throw abortError(timer.signal);
-      if (this.proxy.last_error) throw this.proxy.last_error;
-      if (error instanceof CollectorError) throw error;
-      if (/certificate|ssl|cert_/i.test(String(error))) throw new CollectorError('TLS_ERROR', 'browser', 'Browser TLS validation failed.');
-      if (/timeout/i.test(String(error))) throw new CollectorError('TIMEOUT', 'browser', 'Browser operation exceeded its deadline.');
-      throw new CollectorError(this.browser?.isConnected() ? 'NETWORK_ERROR' : 'BROWSER_CRASH', 'browser', 'Browser page could not complete.');
+      const caught = error instanceof CollectorError ? error
+        : /certificate|ssl|cert_/i.test(String(error)) ? new CollectorError('TLS_ERROR', 'browser', 'Browser TLS validation failed.')
+        : /timeout/i.test(String(error)) ? new CollectorError('TIMEOUT', 'browser', 'Browser operation exceeded its deadline.')
+        : new CollectorError(this.browser?.isConnected() ? 'NETWORK_ERROR' : 'BROWSER_CRASH', 'browser', 'Browser page could not complete.');
+      const deadline = timer.signal.aborted ? abortError(timer.signal) : undefined;
+      const observed = runSignal.aborted ? abortError(runSignal) : failure ?? deadline ?? this.proxy.last_error ?? undefined;
+      primary = decideOperationFailure(undefined, caught, observed, [failure, deadline, this.proxy.last_error ?? undefined]);
+      throw primary;
     } finally {
-      clearTimeout(timeout); signal.removeEventListener('abort', abort);
-      this.authorizeRequest=undefined;this.guardFailure=undefined;
-      await finalize([
-        () => closing ?? finalize([() => this.gate.unbind(), async () => { await page?.close(); }]),
-        () => this.gate.idle(), () => this.dispatchChain,
-        () => { this.requestSignal = undefined; },
-        async () => { await this.context?.unrouteAll({ behavior: 'wait' }).catch(() => {}); },
-      ]);
+      const failure = decideCleanup(primary, await owner.close()); if (failure) throw failure;
     }
   }
+
   async close(): Promise<void> {
     try { await finalize([() => this.gate.unbind(), async () => { await this.browser?.close(); }, () => this.proxy.close(), () => this.gate.close(), () => this.session.close()]); }
     finally { this.browser = undefined; this.context = undefined; }
