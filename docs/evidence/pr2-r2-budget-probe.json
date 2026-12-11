@@ -1,0 +1,41 @@
+{
+  "probe": "event-delivery-budget-windows",
+  "cases": [
+    {
+      "event": "run_started",
+      "delay_ms": 2300,
+      "run_timeout_ms": 2000,
+      "wall_ms": 2618,
+      "elapsed_ms": 159,
+      "status": "success",
+      "coverage": "complete",
+      "stop_reason": "queue_exhausted",
+      "records": 1,
+      "assertion": "PASS"
+    },
+    {
+      "event": "record_committed",
+      "delay_ms": 2300,
+      "run_timeout_ms": 2000,
+      "wall_ms": 2369,
+      "elapsed_ms": 2000,
+      "status": "partial",
+      "coverage": "capped",
+      "stop_reason": "run_timeout",
+      "records": 1,
+      "assertion": "PASS"
+    },
+    {
+      "event": "run_finished",
+      "delay_ms": 2300,
+      "run_timeout_ms": 2000,
+      "wall_ms": 2361,
+      "elapsed_ms": 37,
+      "status": "success",
+      "coverage": "complete",
+      "stop_reason": "queue_exhausted",
+      "records": 1,
+      "assertion": "PASS"
+    }
+  ]
+}

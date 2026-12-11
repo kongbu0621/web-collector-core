@@ -4,6 +4,8 @@
 
 **开发中：已实现 HTTP、Chromium、真实 Camoufox、受控 auto 切换、本地会话、崩溃恢复、分页、RSS/Atom、来源适配插件、结果导出、可恢复清理、来源留存与 HTTPS 逐跳检查；完整 v0.1 尚未交付。** 浏览器后端已有本地实测；S4.3 已修复捕获到的 Camoufox 页面绑定竞态；S4.3.1 已修复配置恢复与解析边界；S4.3.2 已修复数据哈希、分页和会话边界；S4.3.3 已修复本地文件读取、状态校验及输出堵塞；S4.3.4 已修复异常收尾、导出取消、临时文件所有权、日志读写竞争及 HTTPS 重定向限速；S4.3.5 已修复收尾阶段的停止判定、取消优先级及 doctor 资源清理；最新 S4.3.6 修复失败页面的存储错误传播和浏览器采集异常清理，核心与浏览器共 286 项通过；真实网站反反爬验收仍受网络限制阻塞。
 
+**下一阶段：内部职责重构，尚未实施。** 暂停新增采集功能，按 [重构方案](docs/runtime-refactor-plan.md) 依次统一运行状态决策、资源所有权和结果提交；保留公开接口、SQLite 权威日志和现有回归。验收增加入口覆盖及提交边界检查，286 项是 S4.3.6 历史结果，不代表重构已通过。
+
 ## 本地快速验证
 
 需要 Node.js 24，当前实测版本为 `.nvmrc` 中的 24.24.0。依赖进入项目 `node_modules`，编译写 `dist`；下面的 HTTP 检查不安装浏览器，不需要 Python venv，不修改系统级服务。
@@ -50,6 +52,8 @@ node examples/local-browser-demo.mjs /absolute/collector-browsers/manifest.json
 
 - [完整需求规格](docs/requirements-v0.1.md)：20 项功能、30 项验收标准、配置与接口语义。
 - [第一版开发计划](docs/implementation-plan-v0.1.md)：S1–S5 的实施顺序、交付物与状态。
+- [内部职责重构方案](docs/runtime-refactor-plan.md)：RF0–RF4 的职责、状态语义、资源归属、提交阶段和验收矩阵；当前待实施。
+- [PR #2 方案复查](docs/review-pr2-runtime-plan.md)：退出、归属、关闭、恢复、验收规则及第二轮预算区间核对；各轮证据分别记录，未实施重构。
 - [PR #1 第六轮复查与修复](docs/review-pr1-s4.3.6.md)：2 类问题、286 项回归与失败恢复边界。
 - [PR #1 第五轮复查与修复](docs/review-pr1-s4.3.5.md)：3 类问题、269 项回归与终态提交边界。
 - [PR #1 第四轮复查与修复](docs/review-pr1-s4.3.4.md)：6 类新问题、247 项回归与资源收尾边界。
@@ -84,6 +88,7 @@ node examples/local-browser-demo.mjs /absolute/collector-browsers/manifest.json
 | --- | --- |
 | 需求和组件边界 | 已整理入库 |
 | 开发计划 | 已整理入库 |
+| 内部职责重构 RF0–RF4 | 方案已记录；实现 NOT_STARTED；下一步先建立基线、规则与入口覆盖清单 |
 | 源码、包配置、CLI、Schema | S4.3.6 失败恢复与浏览器收尾修复；已实现绑定确认、清理与来源留存及 HTTPS / 插件子集 |
 | HTTP | 已实现并通过本地 fixture 验证 |
 | Chromium / Camoufox / auto / 本地会话 | 已实现；最新真实浏览器回归 71/71 通过；连续启动历史证据见 S4.3 报告 |
