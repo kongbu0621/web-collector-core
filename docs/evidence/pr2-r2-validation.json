@@ -1,0 +1,60 @@
+{
+  "status": "PASS_DOCUMENT_BUDGET_BOUNDARY_CORRECTION",
+  "date": "2026-12-12",
+  "timezone": "Asia/Shanghai",
+  "review_base_commit": "b53b7e017592ff4570d79fa34f692923e5f6c31e",
+  "runtime_base_commit": "5176513b5a813606da77c14eca0d930b35dc6dd2",
+  "refactor_status": "NOT_STARTED",
+  "environment": {
+    "os": "Linux",
+    "architecture": "x86_64",
+    "node": "v24.24.0"
+  },
+  "unchanged_source_manifest": {
+    "path": "docs/evidence/pr2-plan-validation.json",
+    "sha256": "26affa9dfeead27e35775aaea9fed515a3bde351d915b42058aeef52f9b42f4c",
+    "field": "source_manifest.files",
+    "files_verified": 102
+  },
+  "checks": [
+    {
+      "command": "npm run build",
+      "exit_code": 0
+    },
+    {
+      "command": "node scripts/generate-schemas.mjs --check",
+      "exit_code": 0
+    },
+    {
+      "command": "node docs/evidence/pr2-r2-budget-probe.mjs",
+      "exit_code": 0
+    },
+    {
+      "command": "node --test --test-concurrency=1 tests/review-lifecycle.test.mjs",
+      "exit_code": 0
+    }
+  ],
+  "schemas": 11,
+  "probe_cases": 3,
+  "lifecycle_tests": {
+    "tests": 20,
+    "pass": 20,
+    "fail": 0,
+    "skipped": 0,
+    "cancelled": 0
+  },
+  "previous_59_suite_rerun": false,
+  "not_run": [
+    "full_core_suite",
+    "real_browser_suite",
+    "package_installation_suite",
+    "cross_version_compatibility_suite",
+    "RF_acceptance_matrix",
+    "resume_acknowledgement_delay_probe"
+  ],
+  "evidence_sha256": {
+    "pr2-r2-budget-probe.mjs": "7319713af346c0559f5dfe9d787383b15763a55c1c26cc91d66ce3fc7969a37c",
+    "pr2-r2-budget-probe.json": "1968c07fb90b7110b0e344777cd08e096d6235be8fac72f391c37ffb94f225f3",
+    "pr2-r2-checks.txt": "9c8f9cad823af51847287cc1efa0aac7a16c2affb5f1b3beecdec54da3975183"
+  }
+}

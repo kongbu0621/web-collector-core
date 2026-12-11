@@ -43,3 +43,32 @@ node --test --test-concurrency=1 tests/review-io.test.mjs tests/review-finalizat
 ## 结论与后续
 
 方案已纠正与现有行为冲突的要求，并补足会影响实现的关键边界。RF0–RF4 仍为 NOT_STARTED；下一步按修订后的方案建立决策表、资源归属和完整入口覆盖清单，再分步实施。PR #2 保持文档与验证证据范围，不夹带采集功能或运行时代码重构；完整 v0.1 的真实来源、跨平台、长时与其他缺口仍待验收。
+
+## 第二轮复查：预算生效区间（2026-12-12）
+
+审查基线：`b53b7e017592ff4570d79fa34f692923e5f6c31e`。逐一核对该提交的 289 个 blob 与本地一致，复核两仓引用、此前修正的退出/导出/等待/恢复/验收规则；这次确认并修正 1 处新的方案语义错误。
+
+**DR06：方案将“事件交付 I/O 不计入预算”写得过宽。** 当前实现仅在首次 TimeBudget.finish 之后排除末尾事件交付；正常采集期间的页面/记录事件背压仍在计时区间内。按原表述实施，会误改慢消费者导致运行预算耗尽的行为。修订为预算创建前、生效期间、结算后三个区间，并明确 run_timeout_ms 不是整个调用的硬性墙钟截止时间。恢复确认发生在预算创建前的特殊情况也按调用位置说明，不按事件名称一刀切。
+
+代码依据：[TimeBudget 创建与 finish](../src/core/time-budget.ts)、[运行编排中的事件与预算顺序](../src/core/collect.ts)、[事件通道](../src/core/channel.ts)。除静态核对，还运行 [可复现探针](evidence/pr2-r2-budget-probe.mjs)，仅使用自有回环 fixture，在 Channel.put 入口注入等待，比较公开结束结果与 inspect。没有修改运行代码，也没有用墙钟耗时冒充累计预算。
+
+预算设为 2000 ms，每个独立运行只在指定事件的交付处延迟 2300 ms，结果如下：
+
+| 延迟位置 | 整体耗时 ms | 持久 elapsed_ms | 公开结果及 inspect |
+| --- | --- | --- | --- |
+| run_started | 2618 | 159 | success / complete |
+| record_committed | 2369 | 2000 | partial / capped，stop_reason 为 run_timeout |
+| run_finished | 2361 | 37 | success / complete |
+
+三种情况均保存 1 条记录；结束事件与 SQLite 读回的状态、累计时间一致。数字是本次环境观察值，不是性能承诺；断言检查的是计时区间与结果。探针是对既有行为的核对，在文档修订前即可通过，不是运行时缺陷修复的旧版失败/新版成功对照。未实测的恢复确认窗口仍列入 RF 验收矩阵，不将静态核对算成已测试。
+
+本轮验证：TypeScript 编译 PASS、11 类 Schema PASS、3 个计时窗口探针 PASS、既有生命周期测试 20/20 PASS（零失败/跳过/取消）。[原始命令输出](evidence/pr2-r2-checks.txt)、[探针结果](evidence/pr2-r2-budget-probe.json)、[验证索引](evidence/pr2-r2-validation.json)。源码及上轮证据的 SHA-256 均未变化；上轮 59 项没有整组重跑，本次 20 项与其重叠，不累加为 79 项。
+
+复现命令（已编译的源代码检出目录，包含 tests fixture）：
+
+```bash
+node docs/evidence/pr2-r2-budget-probe.mjs
+node --test --test-concurrency=1 tests/review-lifecycle.test.mjs
+```
+
+未重跑完整核心/浏览器、独立安装或兼容套件；RF0–RF4 仍未实施。本轮不重复修订已核对一致的规则，也不新增架构层次或扩大产品范围。消费侧固定引用随本轮方案更新，并说明累计运行预算与子进程整体耗时的区别。

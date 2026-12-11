@@ -1,0 +1,87 @@
+Command: npm run build
+Exit code: 0
+
+> web-collector-core@0.1.0-s4.3.6 build
+> tsc -p tsconfig.json
+
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+Command: node scripts/generate-schemas.mjs --check
+Exit code: 0
+Schemas verified: 11
+
+Command: node docs/evidence/pr2-r2-budget-probe.mjs
+Exit code: 0
+{
+  "probe": "event-delivery-budget-windows",
+  "cases": [
+    {
+      "event": "run_started",
+      "delay_ms": 2300,
+      "run_timeout_ms": 2000,
+      "wall_ms": 2618,
+      "elapsed_ms": 159,
+      "status": "success",
+      "coverage": "complete",
+      "stop_reason": "queue_exhausted",
+      "records": 1,
+      "assertion": "PASS"
+    },
+    {
+      "event": "record_committed",
+      "delay_ms": 2300,
+      "run_timeout_ms": 2000,
+      "wall_ms": 2369,
+      "elapsed_ms": 2000,
+      "status": "partial",
+      "coverage": "capped",
+      "stop_reason": "run_timeout",
+      "records": 1,
+      "assertion": "PASS"
+    },
+    {
+      "event": "run_finished",
+      "delay_ms": 2300,
+      "run_timeout_ms": 2000,
+      "wall_ms": 2361,
+      "elapsed_ms": 37,
+      "status": "success",
+      "coverage": "complete",
+      "stop_reason": "queue_exhausted",
+      "records": 1,
+      "assertion": "PASS"
+    }
+  ]
+}
+
+Command: node --test --test-concurrency=1 tests/review-lifecycle.test.mjs
+Exit code: 0
+✔ pause during backend-close is reflected in the durable final event (327.630936ms)
+✔ cancel during backend-close is reflected in the durable final event (88.605195ms)
+✔ pause during terminal-snapshot is reflected in the durable final event (94.660577ms)
+✔ cancel during terminal-snapshot is reflected in the durable final event (86.66747ms)
+✔ pause while a resumed run closes preserves its prior records and attempt budget (139.053314ms)
+✔ cancel while a resumed run closes preserves its prior records and attempt budget (143.469388ms)
+✔ CLI SIGINT during backend close reports the matching exit code and durable status (1998.898027ms)
+✔ CLI SIGTERM during backend close reports the matching exit code and durable status (2046.692697ms)
+✔ cancellation supersedes an earlier pause before final publication at record (68.091127ms)
+✔ cancellation supersedes an earlier pause before final publication at terminal-snapshot (60.505786ms)
+✔ cancellation supersedes an earlier pause before final publication at successive-snapshots (54.129496ms)
+✔ a cumulative deadline reached during asynchronous backend close cannot become success (1353.59202ms)
+✔ a cumulative deadline reached during synchronous backend close cannot become success (1362.393712ms)
+✔ a budget journal failure during backend close stays an error after none (551.412023ms)
+✔ a budget journal failure during backend close stays an error after pause (554.686958ms)
+✔ a budget journal failure during backend close stays an error after cancel (574.925941ms)
+✔ cancellation after the success event is published does not rewrite its journal (82.142394ms)
+✔ cancellation after the paused event is published does not rewrite its journal (47.176628ms)
+✔ cancellation after success journal commit but before event delivery cannot revise that commit (54.529557ms)
+✔ cancellation after paused journal commit but before event delivery cannot revise that commit (53.451534ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11839.652653
+
