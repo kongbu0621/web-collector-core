@@ -1,5 +1,5 @@
 import { BaseCrawleeLogger, Configuration, CriticalError } from '@crawlee/core';
-import { readFile } from 'node:fs/promises';
+import { readBoundedUtf8 } from '../storage/bounded-file.js';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { validateConfig, validateRequest, checkedUrl } from '../config/index.js';
 import { eventSchema, type CollectEvent, type PageResult, type SourceConfig, type BackendName, type ErrorInfo } from '../contracts/schemas.js';
@@ -26,7 +26,10 @@ class SilentLogger extends BaseCrawleeLogger {
 export interface ResumeOptions { data_dir: string; source?: unknown; signal?: AbortSignal; pause_signal?: AbortSignal; browser_manifest?: string; adapter_registry?: AdapterRegistry }
 export interface CollectOptions extends ResumeOptions { source: unknown }
 async function binding(): Promise<string> {
-  return hash({ adapter: 's4.3.2', versions: versions(), browser_lock: await readFile(new URL('../../browsers.lock.json', import.meta.url), 'utf8') });
+  let browser_lock: string;
+  try { browser_lock = await readBoundedUtf8(new URL('../../browsers.lock.json', import.meta.url), 1048576); }
+  catch { throw new CollectorError('CAPABILITY_UNAVAILABLE', 'preflight', 'Browser build lock must be a regular UTF-8 file no larger than 1 MiB.'); }
+  return hash({ adapter: 's4.3.3', versions: versions(), browser_lock });
 }
 async function preflight(source: SourceConfig, manifest?: string): Promise<void> {
   if (source.mode === 'browser' || source.mode === 'stealth') await browserFiles(manifest, source.mode === 'browser' ? 'chromium' : 'camoufox');
@@ -121,7 +124,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
     if (!resumed) {
       await store.initialize(options.data_dir, config);
       await emit('run_started', { config_hash, source_id: source.source_id, source_version: source.source_version,
-        adapter_version: 's4.3.2', source_adapter: config.source_adapter, hash_algorithm: 'sha256', normalization_version: 'sorted-json-v1', versions: versions(), lifecycle_state: 'running', status: null });
+        adapter_version: 's4.3.3', source_adapter: config.source_adapter, hash_algorithm: 'sha256', normalization_version: 'sorted-json-v1', versions: versions(), lifecycle_state: 'running', status: null });
     } else if (Date.now() < store.notBefore) pausedReason = 'rate_limited';
     else {
       await emit('run_resumed', { config_hash, epoch: store.epoch, previous_state: store.inspect().lifecycle_state, elapsed_ms: store.elapsed });

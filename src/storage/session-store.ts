@@ -1,4 +1,5 @@
-import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises';
+import { mkdir, open, rename, unlink } from 'node:fs/promises';
+import { readBoundedUtf8 } from './bounded-file.js';
 import type { FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -33,11 +34,11 @@ export class SessionStore {
       const file = join(directory, 'state.json');
       try {
         await noSymlink(file);
-        const content = await readFile(file);
-        if (content.length > 8 * 1024 * 1024) throw new Error();
-        const saved = JSON.parse(content.toString('utf8'));
-        if (saved.schema_version !== '1' || saved.binding !== this.binding || !saved.state || typeof saved.state !== 'object')
+        const saved = JSON.parse(await readBoundedUtf8(file, 8 * 1024 * 1024));
+        if (!saved || typeof saved !== 'object' || Array.isArray(saved)) throw new Error();
+        if (saved.schema_version !== '1' || saved.binding !== this.binding)
           throw new CollectorError('RESUME_INCOMPATIBLE', 'session', 'Session configuration or browser build changed; use a new session_ref.');
+        if (!saved.state || typeof saved.state !== 'object' || Array.isArray(saved.state)) throw new Error();
         this.state = saved.state;
       } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
     } catch (error) {
@@ -50,6 +51,7 @@ export class SessionStore {
     if (!this.lock) return;
     const temp = join(this.directory, randomUUID() + '.tmp'); let file: FileHandle | undefined;
     try {
+      if (!this.state || typeof this.state !== 'object' || Array.isArray(this.state)) throw new Error();
       const content = JSON.stringify({ schema_version: '1', binding: this.binding, state: this.state }) + '\n';
       if (Buffer.byteLength(content) > 8 * 1024 * 1024) throw new Error();
       file = await open(temp, 'wx', 0o600); await file.writeFile(content); await file.sync(); await file.close(); file = undefined;

@@ -1,4 +1,5 @@
-import { open, realpath } from 'node:fs/promises';
+import { realpath } from 'node:fs/promises';
+import { readBoundedFile } from '../storage/bounded-file.js';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 import { adapterManifestSchema, type AdapterBinding } from './plugin-contract.js';
@@ -6,14 +7,7 @@ import { CollectorError } from '../contracts/errors.js';
 import { hash } from '../contracts/hash.js';
 import type { SourceConfig } from '../contracts/schemas.js';
 export interface RegisteredAdapter { readonly binding: Readonly<AdapterBinding>; readonly code: string; readonly seed_urls: readonly string[] }
-async function boundedRead(path:string):Promise<Buffer> {
-  const file = await open(path,'r');
-  try { const info=await file.stat(); if(!info.isFile() || info.size>1048576) throw new Error();
-    const bytes=Buffer.alloc(1048577);let size=0;
-    while(size<bytes.length){const read=await file.read(bytes,size,bytes.length-size,null);if(!read.bytesRead)break;size+=read.bytesRead;}
-    if(size>1048576)throw new Error();return bytes.subarray(0,size);
-  } finally {await file.close();}
-}
+const boundedRead=(path:string)=>readBoundedFile(path,1048576);
 // Holds immutable snapshots of explicitly registered local modules, not executable paths from source JSON.
 export class AdapterRegistry {
   readonly #entries: ReadonlyMap<string, RegisteredAdapter>;

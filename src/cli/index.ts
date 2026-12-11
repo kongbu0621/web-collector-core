@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFile } from 'node:fs/promises';
+import { readBoundedUtf8 } from '../storage/bounded-file.js';
 import { parseArgs } from 'node:util';
 import { once } from 'node:events';
 import { collect, resume, capabilities, validateConfig, validateRequest, readRun, exportRun, planCleanup, executeCleanup, loadAdapterRegistry } from '../index.js';
@@ -9,20 +9,32 @@ import type { RunSummary } from '../contracts/schemas.js';
 
 const control = new AbortController();
 const pause = new AbortController();
+const outputSignal = AbortSignal.any([control.signal, pause.signal]);
 process.once('SIGINT', () => pause.abort());
 process.once('SIGTERM', () => control.abort());
 let pipeClosed = false;
+let interruptedOutput = false;
 process.stdout.on('error', () => { pipeClosed = true; control.abort(); });
 async function write(value: unknown): Promise<void> {
   if (pipeClosed) throw new CollectorError('CANCELLED', 'output', 'Output consumer closed.');
-  if (!process.stdout.write(JSON.stringify(value) + '\n')) await once(process.stdout, 'drain');
+  if (!process.stdout.write(JSON.stringify(value) + '\n')) {
+    try { await once(process.stdout, 'drain', { signal: outputSignal }); }
+    catch (error) {
+      if (outputSignal.aborted) {
+        // Unwind the iterator first. CLI shutdown below then abandons pending
+        // stdout writes; durable records are not dependent on their delivery.
+        pipeClosed = true; interruptedOutput = true;
+        throw new CollectorError('CANCELLED', 'output', 'Output did not drain before the caller stopped the run; inspect local state.');
+      }
+      throw error;
+    }
+  }
 }
 async function json(path: string | undefined): Promise<unknown> {
   if (!path) throw new CollectorError('CONFIG_INVALID', 'cli', 'Missing required file option.');
   try {
-    const content = await readFile(path); if (content.byteLength > 1048576) throw new Error();
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(content));
-  } catch { throw new CollectorError('CONFIG_INVALID', 'cli', 'Input must be a readable UTF-8 JSON file no larger than 1 MiB.'); }
+    return JSON.parse(await readBoundedUtf8(path, 1048576));
+  } catch { throw new CollectorError('CONFIG_INVALID', 'cli', 'Input must be a readable regular UTF-8 JSON file no larger than 1 MiB.'); }
 }
 function exitCode(summary: RunSummary): number {
   return summary.status === null ? 5 : ({ success: 0, partial: 3, failed: 4, cancelled: 130 })[summary.status];
@@ -80,3 +92,6 @@ catch (error) {
   if (!pipeClosed) { await write({ schema_version: '4', type: 'error', run_id: null, seq: null, error: failure.toJSON() }).catch(() => {}); }
   process.stderr.write(`${failure.code}: ${failure.message}\n`);
 }
+// Node's special stdout cannot be closed like an ordinary socket. Only this
+// interrupted-backpressure path exits explicitly, after main/iterator cleanup.
+if (interruptedOutput) process.exit(130);

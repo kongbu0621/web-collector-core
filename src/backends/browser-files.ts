@@ -1,4 +1,5 @@
-import { readFile, realpath, lstat, access } from 'node:fs/promises';
+import { realpath, lstat, access } from 'node:fs/promises';
+import { readBoundedUtf8 } from '../storage/bounded-file.js';
 import { constants, createReadStream } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, isAbsolute, join } from 'node:path';
@@ -13,10 +14,10 @@ export interface BrowserFiles { backend: 'chromium' | 'camoufox'; build: string;
 export async function browserFiles(manifestPath: string | undefined, backend: 'chromium' | 'camoufox'): Promise<BrowserFiles> {
   try {
     if (!manifestPath || !isAbsolute(manifestPath)) throw new Error();
-    const manifest = manifestSchema.parse(JSON.parse(await readFile(manifestPath, 'utf8')));
+    const manifest = manifestSchema.parse(JSON.parse(await readBoundedUtf8(manifestPath, 1048576)));
     const selected = manifest[backend];
     if (!selected || !isAbsolute(selected.directory)) throw new Error();
-    const lock = JSON.parse(await readFile(new URL('../../browsers.lock.json', import.meta.url), 'utf8')) as { platform: string; builds: Record<string, Build> };
+    const lock = JSON.parse(await readBoundedUtf8(new URL('../../browsers.lock.json', import.meta.url), 1048576)) as { platform: string; builds: Record<string, Build> };
     if (lock.platform !== `${process.platform}-${process.arch}` || !selected.build.startsWith(backend)) throw new Error();
     const build = lock.builds[selected.build]; if (!build) throw new Error();
     const directory = await realpath(selected.directory);
