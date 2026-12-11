@@ -53,6 +53,7 @@ node examples/local-browser-demo.mjs /absolute/collector-browsers/manifest.json
 - [完整需求规格](docs/requirements-v0.1.md)：20 项功能、30 项验收标准、配置与接口语义。
 - [第一版开发计划](docs/implementation-plan-v0.1.md)：S1–S5 的实施顺序、交付物与状态。
 - [内部职责重构方案](docs/runtime-refactor-plan.md)：RF0–RF4 的职责、状态语义、资源归属、提交阶段和验收矩阵；当前待实施。
+- [PR #2 方案复查](docs/review-pr2-runtime-plan.md)：修正退出例外、导出归属、关闭顺序、恢复/消费边界和验收通过条件；本轮 59 项既有边界回归通过，未实施重构。
 - [PR #1 第六轮复查与修复](docs/review-pr1-s4.3.6.md)：2 类问题、286 项回归与失败恢复边界。
 - [PR #1 第五轮复查与修复](docs/review-pr1-s4.3.5.md)：3 类问题、269 项回归与终态提交边界。
 - [PR #1 第四轮复查与修复](docs/review-pr1-s4.3.4.md)：6 类新问题、247 项回归与资源收尾边界。
