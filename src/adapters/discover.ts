@@ -1,3 +1,4 @@
+import { parseResponseJson } from './response-json.js';
 import { load } from 'cheerio';
 import { checkedUrl } from '../config/index.js';
 import type { SourceConfig, DiscoveryStats } from '../contracts/schemas.js';
@@ -41,7 +42,7 @@ export function discover(page: HttpPage, source: SourceConfig): DiscoveryBatch {
         }
       }
     } else {
-      const json: unknown = JSON.parse(page.text);
+      const json: unknown = parseResponseJson(page.text);
       let examined = 0;
       if (rule.json_next_path) {
         const next = atPath(json, rule.json_next_path);

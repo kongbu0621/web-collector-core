@@ -19,7 +19,7 @@ export function checkedUrl(input: string, source: SourceConfig): URL {
   return url;
 }
 export function validateConfig(input: unknown): SourceConfig {
-  if (input && typeof input === 'object' && 'extraction' in input && input.extraction && typeof input.extraction === 'object' && 'adapter' in input.extraction && input.extraction.adapter === 'plugin' && 'options' in input.extraction) {
+  if (input && typeof input === 'object' && 'extraction' in input && input.extraction && typeof input.extraction === 'object' && 'adapter' in input.extraction && input.extraction.adapter === 'plugin' && 'options' in input.extraction && input.extraction.options !== undefined) {
     try { checkPlainJson(input.extraction.options, 1048576); } catch { throw new CollectorError('CONFIG_INVALID','config','Plugin options must be bounded plain JSON.'); }
   }
   const parsed = sourceSchema.safeParse(input);
@@ -60,7 +60,9 @@ export function validateConfig(input: unknown): SourceConfig {
     throw new CollectorError('CONFIG_INVALID', 'config', 'POST endpoint rules must use allowed hosts and normalized path prefixes.');
   if (new Set(source.allowed_backends).size !== source.allowed_backends.length) throw new CollectorError('CONFIG_INVALID', 'config', 'allowed_backends must not repeat entries.');
   if (source.mode !== 'http' && !['html', 'plugin'].includes(source.extraction.adapter)) throw new CollectorError('CONFIG_INVALID', 'config', 'Browser and auto modes require HTML or plugin extraction.');
-  return { ...source, schema_version: '4' };
+  // Freeze the same representation that JSON journals and CLI inputs retain.
+  // Zod preserves explicitly undefined optional keys from SDK callers.
+  return JSON.parse(JSON.stringify({ ...source, schema_version: '4' })) as SourceConfig;
 }
 export function validateRequest(input: unknown, source: SourceConfig): CollectRequest {
   const parsed = requestSchema.safeParse(input);

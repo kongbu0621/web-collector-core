@@ -21,7 +21,7 @@ async function json(path: string | undefined): Promise<unknown> {
   if (!path) throw new CollectorError('CONFIG_INVALID', 'cli', 'Missing required file option.');
   try {
     const content = await readFile(path); if (content.byteLength > 1048576) throw new Error();
-    return JSON.parse(content.toString('utf8'));
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(content));
   } catch { throw new CollectorError('CONFIG_INVALID', 'cli', 'Input must be a readable UTF-8 JSON file no larger than 1 MiB.'); }
 }
 function exitCode(summary: RunSummary): number {

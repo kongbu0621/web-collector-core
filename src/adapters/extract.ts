@@ -1,3 +1,4 @@
+import { parseResponseJson } from './response-json.js';
 import { load } from 'cheerio';
 import type { SourceConfig, CollectedRecord } from '../contracts/schemas.js';
 import { CollectorError } from '../contracts/errors.js';
@@ -40,7 +41,7 @@ export function extract(page: HttpPage, source: SourceConfig, run_id: string): C
     } else {
       if (!(page.media_type === 'application/json' || page.media_type.endsWith('+json')))
         throw new CollectorError('CONTENT_INVALID', 'parse', 'JSON adapter received an unexpected media type.');
-      const json: unknown = JSON.parse(page.text);
+      const json: unknown = parseResponseJson(page.text);
       const selected = atPath(json, rule.records_path);
       if (selected === null || typeof selected !== 'object') throw new CollectorError('CONTENT_INVALID', 'validation', 'JSON records path is missing or not an object/array.');
       const items = Array.isArray(selected) ? selected : [selected];

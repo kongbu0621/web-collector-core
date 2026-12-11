@@ -19,7 +19,8 @@ export function checkPlainJson(value: unknown, maxBytes: number, maxDepth = 48):
         if (array && key === 'length') continue;
         const property = Object.getOwnPropertyDescriptor(item, key)!;
         if (!property.enumerable || !Object.hasOwn(property, 'value') || ['__proto__', 'constructor', 'prototype'].includes(key)) throw new Error('JSON property');
-        bytes += Buffer.byteLength(key) + 3;
+        // Array indices are not serialized as JSON member names.
+        if (!array) bytes += Buffer.byteLength(key) + 3;
         walk(property.value, depth + 1);
       }
       ancestors.delete(item);

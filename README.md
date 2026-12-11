@@ -2,7 +2,7 @@
 
 独立、可复用的本地网页采集组件，面向静态页面、动态页面和结构化接口。
 
-**开发中：已实现 HTTP、Chromium、真实 Camoufox、受控 auto 切换、本地会话、崩溃恢复、分页、RSS/Atom、来源适配插件、结果导出、可恢复清理、来源留存与 HTTPS 逐跳检查；完整 v0.1 尚未交付。** 浏览器后端已有本地实测；S4.3 修复已捕获的 Camoufox 页面绑定竞态，核心与浏览器共 199 项通过，另有 60 次独立启动通过；真实网站反反爬验收仍受网络限制阻塞。
+**开发中：已实现 HTTP、Chromium、真实 Camoufox、受控 auto 切换、本地会话、崩溃恢复、分页、RSS/Atom、来源适配插件、结果导出、可恢复清理、来源留存与 HTTPS 逐跳检查；完整 v0.1 尚未交付。** 浏览器后端已有本地实测；S4.3 已修复捕获到的 Camoufox 页面绑定竞态；最新 S4.3.1 审查修复配置恢复、长等待、编码与 JSON 边界问题，核心与浏览器共 208 项通过；真实网站反反爬验收仍受网络限制阻塞。
 
 ## 本地快速验证
 
@@ -50,6 +50,7 @@ node examples/local-browser-demo.mjs /absolute/collector-browsers/manifest.json
 
 - [完整需求规格](docs/requirements-v0.1.md)：20 项功能、30 项验收标准、配置与接口语义。
 - [第一版开发计划](docs/implementation-plan-v0.1.md)：S1–S5 的实施顺序、交付物与状态。
+- [PR #1 审查与修复](docs/review-pr1-s4.3.1.md)：5 类问题、基线失败对照、208 项回归与未完成验收。
 - [S4.3 使用说明](docs/usage-s4.3.md)：Camoufox 绑定确认、有限等待、取消与兼容。
 - [S4.3 验证报告](docs/validation-s4.3.md)：根因记录、确定性回归、完整测试与连续启动。
 - [S4.2 使用说明](docs/usage-s4.2.md)：显式本地删除、来源期限、清理收据与中断恢复。
@@ -78,9 +79,9 @@ node examples/local-browser-demo.mjs /absolute/collector-browsers/manifest.json
 | --- | --- |
 | 需求和组件边界 | 已整理入库 |
 | 开发计划 | 已整理入库 |
-| 源码、包配置、CLI、Schema | 已实现 S4.3 绑定确认、S4.2 清理与来源留存及此前 HTTPS / 插件子集 |
+| 源码、包配置、CLI、Schema | S4.3.1 边界修复；已实现绑定确认、清理与来源留存及 HTTPS / 插件子集 |
 | HTTP | 已实现并通过本地 fixture 验证 |
-| Chromium / Camoufox / auto / 本地会话 | 已实现；最新真实浏览器回归 61/61 通过，独立启动 / 会话恢复 60/60 通过 |
+| Chromium / Camoufox / auto / 本地会话 | 已实现；最新真实浏览器回归 61/61 通过；连续启动历史证据见 S4.3 报告 |
 | 暂停恢复、持久预算、可选退避重试 | 已实现；本地 SQLite 日志和进程锁 |
 | HTML/JSON 分页、JSONL/JSON/CSV 导出 | 已实现并验证 |
 | RSS 2.0 / Atom 1.0 | 已实现；HTTP 条目解析，文章链接仅为元数据 |
@@ -93,7 +94,7 @@ node examples/local-browser-demo.mjs /absolute/collector-browsers/manifest.json
 | 两小时稳定性验收 | NOT_RUN |
 | npm 发布 | 未发布 |
 
-需求文档描述完整目标；当前命令见 S4.3 / S4.2 / S4.1 / S4.0 使用说明。Ctrl+C 暂停并保留 run_id，resume 接续事件序号、队列、预算和输出；终态任务不恢复。反反爬的本地后端已实现，真实来源效果仍是完整 v0.1 的必需验收内容。package.json 的 private 用于阻止误发布 npm，不改变本仓库 Public 属性。
+需求文档描述完整目标；当前命令见 S4.3 / S4.2 / S4.1 / S4.0 使用说明；最新兼容变化与 JSON 结构上限见 S4.3.1 审查报告。Ctrl+C 暂停并保留 run_id，resume 接续事件序号、队列、预算和输出；终态任务不恢复。反反爬的本地后端已实现，真实来源效果仍是完整 v0.1 的必需验收内容。package.json 的 private 用于阻止误发布 npm，不改变本仓库 Public 属性。
 
 ## 运行数据与许可证
 

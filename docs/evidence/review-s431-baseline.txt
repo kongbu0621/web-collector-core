@@ -1,0 +1,156 @@
+✖ optional undefined SDK fields normalize exactly like omitted JSON fields (18.909972ms)
+✖ SDK optional undefined fields survive durable pause and same-runtime resume (299.587201ms)
+(node:13) TimeoutOverflowWarning: 2147484000 does not fit into a 32-bit signed integer.
+Timeout duration was set to 1.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✖ long robots crawl delay remains cancellable without overflowing into immediate dispatch (3.869479ms)
+✖ CLI rejects malformed UTF-8 instead of silently replacing bytes in configuration (1515.212776ms)
+✖ JSON numeric overflow is a parse failure before hashing or durable writes (5.552215ms)
+✖ JSON structural limits are explicit while ordinary nested metadata stays intact (1.945477ms)
+✖ invalid JSON numbers produce a failed page and allow subsequent valid pages (136.253833ms)
+✖ plugin array output is accepted at its actual serialized byte limit (1.167328ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 0
+ℹ fail 8
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4086.00315
+
+✖ failing tests:
+
+test at tests/review-boundaries.test.mjs:19:1
+✖ optional undefined SDK fields normalize exactly like omitted JSON fields (18.909972ms)
+  Error [CollectorError]: Plugin options must be bounded plain JSON.
+      at validateConfig (file://<s43-checkout>/dist/config/index.js:32:19)
+      at TestContext.<anonymous> (file://<s43-checkout>/tests/review-boundaries.test.mjs:21:19)
+      at Test.runInAsyncScope (node:internal/test_runner/test:882:14)
+      at Test.run (node:internal/test_runner/test:1432:25)
+      at Test.start (node:internal/test_runner/test:1292:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    code: 'CONFIG_INVALID',
+    stage: 'config',
+    retryable: false,
+    retry_after_ms: null
+  }
+
+test at tests/review-boundaries.test.mjs:24:1
+✖ SDK optional undefined fields survive durable pause and same-runtime resume (299.587201ms)
+  Error [CollectorError]: Frozen configuration, adapter, dependency or browser lock changed.
+      at resume (file://<s43-checkout>/dist/core/collect.js:59:19)
+      at async TestContext.<anonymous> (file://<s43-checkout>/tests/review-boundaries.test.mjs:29:36)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    code: 'RESUME_INCOMPATIBLE',
+    stage: 'recovery',
+    retryable: false,
+    retry_after_ms: null
+  }
+
+test at tests/review-boundaries.test.mjs:33:1
+✖ long robots crawl delay remains cancellable without overflowing into immediate dispatch (3.869479ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (file://<s43-checkout>/tests/review-boundaries.test.mjs:38:6)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { code: 'CANCELLED' },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests/review-boundaries.test.mjs:40:1
+✖ CLI rejects malformed UTF-8 instead of silently replacing bytes in configuration (1515.212776ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file://<s43-checkout>/tests/review-boundaries.test.mjs:45:3)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests/review-boundaries.test.mjs:53:1
+✖ JSON numeric overflow is a parse failure before hashing or durable writes (5.552215ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception.
+      at TestContext.<anonymous> (file://<s43-checkout>/tests/review-boundaries.test.mjs:54:66)
+      at Test.runInAsyncScope (node:internal/test_runner/test:882:14)
+      at Test.run (node:internal/test_runner/test:1432:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1004:18)
+      at Test.postRun (node:internal/test_runner/test:1572:19)
+      at Test.run (node:internal/test_runner/test:1497:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { code: 'PARSE_ERROR' },
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at tests/review-boundaries.test.mjs:56:1
+✖ JSON structural limits are explicit while ordinary nested metadata stays intact (1.945477ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception.
+      at TestContext.<anonymous> (file://<s43-checkout>/tests/review-boundaries.test.mjs:58:9)
+      at Test.runInAsyncScope (node:internal/test_runner/test:882:14)
+      at Test.run (node:internal/test_runner/test:1432:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1004:18)
+      at Test.postRun (node:internal/test_runner/test:1572:19)
+      at Test.run (node:internal/test_runner/test:1497:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { code: 'BUDGET_EXCEEDED' },
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at tests/review-boundaries.test.mjs:62:1
+✖ invalid JSON numbers produce a failed page and allow subsequent valid pages (136.253833ms)
+  Error [CollectorError]: Local storage operation failed; no successful completion may be assumed.
+      at storageError (file://<s43-checkout>/dist/storage/run-store.js:13:34)
+      at RunStore.transaction (file://<s43-checkout>/dist/storage/run-store.js:93:19)
+      at RunStore.commitPage (file://<s43-checkout>/dist/storage/run-store.js:244:14)
+      at BasicCrawler.requestHandler (file://<s43-checkout>/dist/core/collect.js:247:63)
+      at async wrap (file://<repository>/node_modules/@apify/timeout/index.js:78:27) {
+    code: 'STORAGE_ERROR',
+    stage: 'storage',
+    retryable: false,
+    retry_after_ms: null
+  }
+
+test at tests/review-boundaries.test.mjs:71:1
+✖ plugin array output is accepted at its actual serialized byte limit (1.167328ms)
+  AssertionError [ERR_ASSERTION]: Got unwanted exception.
+  Actual message: "JSON byte limit"
+      at TestContext.<anonymous> (file://<s43-checkout>/tests/review-boundaries.test.mjs:73:62)
+      at Test.runInAsyncScope (node:internal/test_runner/test:882:14)
+      at Test.run (node:internal/test_runner/test:1432:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1004:18)
+      at Test.postRun (node:internal/test_runner/test:1572:19)
+      at Test.run (node:internal/test_runner/test:1497:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: Error: JSON byte limit
+        at walk (file://<s43-checkout>/dist/adapters/plain-json.js:41:19)
+        at walk (file://<s43-checkout>/dist/adapters/plain-json.js:34:17)
+        at walk (file://<s43-checkout>/dist/adapters/plain-json.js:34:17)
+        at walk (file://<s43-checkout>/dist/adapters/plain-json.js:34:17)
+        at walk (file://<s43-checkout>/dist/adapters/plain-json.js:34:17)
+        at walk (file://<s43-checkout>/dist/adapters/plain-json.js:34:17)
+        at checkPlainJson (file://<s43-checkout>/dist/adapters/plain-json.js:43:5)
+        at file://<s43-checkout>/tests/review-boundaries.test.mjs:73:79
+        at getActual (node:assert:611:5)
+        at strict.doesNotThrow (node:assert:779:32),
+    expected: undefined,
+    operator: 'doesNotThrow',
+    diff: 'simple'
+  }

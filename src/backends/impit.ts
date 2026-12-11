@@ -47,8 +47,12 @@ export class ImpitBackend {
   async pace(url: URL, signal: AbortSignal): Promise<void> {
     const delay = Math.max(this.source.limits.min_interval_ms,
       (this.robots.get(url.origin)?.getCrawlDelay('web-collector-core') ?? 0) * 1000);
-    const remaining = delay - (Date.now() - (this.paceState?.get(url.origin) ?? this.lastRequest.get(url.origin) ?? 0));
-    if (remaining > 0) { try { await sleep(remaining, undefined, { signal }); } catch { throw abortError(signal); } }
+    const due = (this.paceState?.get(url.origin) ?? this.lastRequest.get(url.origin) ?? 0) + delay;
+    while (due > Date.now()) {
+      // Node clamps an overflowing timer to 1 ms. Chunk long source delays
+      // without shortening them, and keep the caller's deadline/cancel active.
+      try { await sleep(Math.min(due - Date.now(), 2147483647), undefined, { signal }); } catch { throw abortError(signal); }
+    }
     checkAbort(signal); this.lastRequest.set(url.origin, Date.now()); this.paceState?.set(url.origin, Date.now());
   }
   async ensureRobots(url: URL, signal: AbortSignal): Promise<void> {
