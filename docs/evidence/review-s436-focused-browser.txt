@@ -1,0 +1,14 @@
+✔ browser fetch normal cleanup failure releases the page without an unhandled rejection (1996.990117ms)
+✔ browser fetch abort cleanup failure releases the page without an unhandled rejection (4591.440828ms)
+✔ browser fetch download cleanup failure releases the page without an unhandled rejection (1795.20646ms)
+✔ stealth fetch normal cleanup failure releases the page without an unhandled rejection (5322.626878ms)
+✔ stealth fetch abort cleanup failure releases the page without an unhandled rejection (5074.199421ms)
+✔ stealth fetch download cleanup failure releases the page without an unhandled rejection (5131.705373ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 24040.728081

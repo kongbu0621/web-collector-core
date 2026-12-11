@@ -1,0 +1,17 @@
+✔ optional undefined SDK fields normalize exactly like omitted JSON fields (19.842871ms)
+✔ SDK optional undefined fields survive durable pause and same-runtime resume (344.956931ms)
+✔ long robots crawl delay remains cancellable without overflowing into immediate dispatch (82.382902ms)
+✔ CLI rejects malformed UTF-8 instead of silently replacing bytes in configuration (1797.74501ms)
+✔ JSON numeric overflow is a parse failure before hashing or durable writes (2.963781ms)
+✔ JSON structural limits are explicit while ordinary nested metadata stays intact (0.857151ms)
+✔ invalid JSON numbers produce a failed page and allow subsequent valid pages (88.99092ms)
+✔ JSON depth and node ceilings accept their exact boundary (25.520243ms)
+✔ plugin array output is accepted at its actual serialized byte limit (647.842295ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4842.775433

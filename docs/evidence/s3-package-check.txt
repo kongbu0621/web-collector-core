@@ -1,0 +1,1 @@
+{"status":"PASS","package":"web-collector-core-0.1.0-s3.0.tgz","sha256":"692073cbf0996f9ea198342d7215690c8f7dd15835bc7f568fe854d49f7e0754","files":74,"checks":["package-allowlist","fresh-consumer-install","public-package-import","relocated-cli","real-HTTP","persisted-record-readback","relocated-pause-resume","relocated-browser-dynamic-page","relocated-stealth-dynamic-page"]}

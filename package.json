@@ -1,0 +1,62 @@
+{
+  "name": "web-collector-core",
+  "version": "0.1.0-s4.3.6",
+  "private": true,
+  "description": "Local Crawlee collector with Impit, Chromium, Camoufox and crash-recoverable runs; v0.1 in development",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24.0.0 <25"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "web-collector": "dist/cli/index.js"
+  },
+  "files": [
+    "dist",
+    "schemas",
+    "examples",
+    "README.md",
+    "LICENSE",
+    "docs",
+    "browsers.lock.json",
+    "scripts/install-browsers.mjs"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test --test-concurrency=1 tests/*.test.mjs",
+    "schemas": "npm run build && node scripts/generate-schemas.mjs",
+    "check": "npm test && node scripts/generate-schemas.mjs --check",
+    "verify:package": "npm run build && node scripts/verify-package.mjs",
+    "demo": "npm run build && node examples/local-demo.mjs",
+    "test:browsers": "npm run build && node --test --test-concurrency=1 tests/browser/*.test.mjs",
+    "demo:pagination": "npm run build && node examples/local-pagination-demo.mjs",
+    "demo:feed": "npm run build && node examples/local-feed-demo.mjs",
+    "demo:adapter": "npm run build && node examples/local-adapter-demo.mjs",
+    "demo:cleanup": "npm run build && node examples/local-cleanup-demo.mjs"
+  },
+  "dependencies": {
+    "@crawlee/basic": "4.0.0",
+    "@crawlee/core": "4.0.0",
+    "@crawlee/fs-storage": "4.0.0",
+    "camoufox-js": "0.14.0",
+    "cheerio": "1.2.0",
+    "impit": "0.14.10",
+    "ipaddr.js": "2.5.0",
+    "playwright": "1.62.0",
+    "robots-parser": "3.1.2",
+    "sax": "1.6.1",
+    "tough-cookie": "6.1.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "@types/sax": "1.2.7",
+    "typescript": "5.9.3"
+  }
+}

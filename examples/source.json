@@ -1,0 +1,15 @@
+{
+  "schema_version": "1",
+  "source_id": "example-page",
+  "allowed_hosts": ["example.com"],
+  "mode": "http",
+  "respect_robots_txt": true,
+  "http": { "browser": "chrome" },
+  "extraction": {
+    "adapter": "html",
+    "fields": { "title": { "selector": "h1", "attribute": "text" } },
+    "required_fields": ["title"]
+  },
+  "limits": { "max_pages": 10, "min_interval_ms": 1000 },
+  "output": { "format": "jsonl", "retain_raw": false }
+}

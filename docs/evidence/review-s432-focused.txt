@@ -1,0 +1,15 @@
+✔ JSON members that cannot survive record validation fail before commitment (10.319608ms)
+✔ a rejected JSON page never poisons committed data across pause, resume and export (350.577606ms)
+✔ a matched next-page element with a missing or empty href is not an exhausted listing (8.278698ms)
+✔ missing next-page targets retain records but report capped coverage and a partial result (66.484881ms)
+✔ exhausting the total attempt budget on a failed page reports the pending coverage cap (58.274397ms)
+✔ session byte limit includes its newline and a rejected save preserves the last readable state (158.726186ms)
+✔ attempt-cap reporting preserves complete, partial, paused and cancelled outcomes (334.41271ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3028.432279

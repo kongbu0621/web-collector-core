@@ -1,0 +1,123 @@
+✖ browser fetch normal cleanup failure releases the page without an unhandled rejection (2058.078911ms)
+✖ browser fetch abort cleanup failure releases the page without an unhandled rejection (2015.69463ms)
+✖ browser fetch download cleanup failure releases the page without an unhandled rejection (1913.460357ms)
+✖ stealth fetch normal cleanup failure releases the page without an unhandled rejection (6114.170958ms)
+✖ stealth fetch abort cleanup failure releases the page without an unhandled rejection (7170.522965ms)
+✖ stealth fetch download cleanup failure releases the page without an unhandled rejection (6115.11951ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 0
+ℹ fail 6
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 25537.861347
+
+✖ failing tests:
+
+test at tests/browser/review-fetch-cleanup.test.mjs:11:90
+✖ browser fetch normal cleanup failure releases the page without an unhandled rejection (2058.078911ms)
+  AssertionError [ERR_ASSERTION]: Unbind failure must not skip closing the real page
+
+  false !== true
+
+      at TestContext.<anonymous> (file://<s435-checkout>/tests/browser/review-fetch-cleanup.test.mjs:62:9)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/browser/review-fetch-cleanup.test.mjs:11:90
+✖ browser fetch abort cleanup failure releases the page without an unhandled rejection (2015.69463ms)
+  AssertionError [ERR_ASSERTION]: Abort cleanup must attach a rejection handler immediately
+
+  1 !== 0
+
+      at TestContext.<anonymous> (file://<s435-checkout>/tests/browser/review-fetch-cleanup.test.mjs:61:9)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/browser/review-fetch-cleanup.test.mjs:11:90
+✖ browser fetch download cleanup failure releases the page without an unhandled rejection (1913.460357ms)
+  AssertionError [ERR_ASSERTION]: Abort cleanup must attach a rejection handler immediately
+
+  1 !== 0
+
+      at TestContext.<anonymous> (file://<s435-checkout>/tests/browser/review-fetch-cleanup.test.mjs:61:9)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/browser/review-fetch-cleanup.test.mjs:11:90
+✖ stealth fetch normal cleanup failure releases the page without an unhandled rejection (6114.170958ms)
+  AssertionError [ERR_ASSERTION]: Unbind failure must not skip closing the real page
+
+  false !== true
+
+      at TestContext.<anonymous> (file://<s435-checkout>/tests/browser/review-fetch-cleanup.test.mjs:62:9)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/browser/review-fetch-cleanup.test.mjs:11:90
+✖ stealth fetch abort cleanup failure releases the page without an unhandled rejection (7170.522965ms)
+  AssertionError [ERR_ASSERTION]: Abort cleanup must attach a rejection handler immediately
+
+  1 !== 0
+
+      at TestContext.<anonymous> (file://<s435-checkout>/tests/browser/review-fetch-cleanup.test.mjs:61:9)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/browser/review-fetch-cleanup.test.mjs:11:90
+✖ stealth fetch download cleanup failure releases the page without an unhandled rejection (6115.11951ms)
+  AssertionError [ERR_ASSERTION]: Abort cleanup must attach a rejection handler immediately
+
+  1 !== 0
+
+      at TestContext.<anonymous> (file://<s435-checkout>/tests/browser/review-fetch-cleanup.test.mjs:61:9)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

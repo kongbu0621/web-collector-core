@@ -1,0 +1,179 @@
+{
+  "schema_version": "1",
+  "milestone": "S1 HTTP subset",
+  "date": "2026-12-11",
+  "date_timezone": "Asia/Shanghai",
+  "baseline_commit": "7526cbd1ba7da0cd484fbeb5338eeb99df53410e",
+  "implementation_commit_reference": "Git commit containing this file; verify source fingerprint",
+  "platform": {
+    "os": "Linux",
+    "architecture": "x86_64",
+    "node": "v24.24.0",
+    "python": "3.12.16"
+  },
+  "checks": {
+    "typescript": "PASS",
+    "tests": {
+      "pass": 30,
+      "fail": 0,
+      "skip": 0
+    },
+    "generated_schemas": 6,
+    "relocated_package_install": "PASS",
+    "local_demo": "PASS"
+  },
+  "full_v0_1": "NOT_COMPLETE",
+  "browser_and_anti_bot_acceptance": "NOT_RUN",
+  "source_manifest_sha256": "970ee9412586762800a648030f92213e2c8c6e9febbc392fa07f1c9ef65c4dc5",
+  "source_files": [
+    {
+      "path": ".nvmrc",
+      "sha256": "c4ade2e66069e99fbaf073fd79df2ce24302e5f5965423bcf5ed04e1022f91d4"
+    },
+    {
+      "path": "examples/local-demo.mjs",
+      "sha256": "8726d75a25e07b6f8c5d9f1c8bf1d2de2f0ac96111391aa02de592cdbe090e94"
+    },
+    {
+      "path": "examples/python-consumer.py",
+      "sha256": "277698cbb43fbb21a1549f02398d80b27ddf31ee5503ec8e68ed8218bd4e1484"
+    },
+    {
+      "path": "examples/request.json",
+      "sha256": "78761cd96861877ad9a5f981260c5d786758720966b5c8a3824ba5f235b8db67"
+    },
+    {
+      "path": "examples/source.json",
+      "sha256": "9dc47b3c5125610bb27ebb7eefad9e7dd690b25b6a5ea49821a87b6e94678776"
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "3eb10838f4fe3415b4f1feaa6be893353c045887505cfcf12fcba1188049881b"
+    },
+    {
+      "path": "package.json",
+      "sha256": "0b35d196074115ccbe5394925d9a8823e65b7a79c9e38f34a646c09a08668c56"
+    },
+    {
+      "path": "schemas/event.schema.json",
+      "sha256": "331146356910a1b678b70c9dfd2a79d5e4627511d80ed28fdd006c9b31812d2e"
+    },
+    {
+      "path": "schemas/page.schema.json",
+      "sha256": "55a438630349a57c00fe4e6e38a5a2d85979331a2a0aae642b26830577e2c6f3"
+    },
+    {
+      "path": "schemas/record.schema.json",
+      "sha256": "dd43e5c2eaf544b4302d7f6f97efc3cf40376e56a01139e5d371eda3d42644c6"
+    },
+    {
+      "path": "schemas/request.schema.json",
+      "sha256": "48674e0215c23965c42eb9166efae8c9851e7c085b1ff5b8af33309d247dbb03"
+    },
+    {
+      "path": "schemas/source.schema.json",
+      "sha256": "66a38d991a107afcdff9ce7e5155aea7eed3a71857edc5a2fc721aada0b9732b"
+    },
+    {
+      "path": "schemas/summary.schema.json",
+      "sha256": "2ba75da5c368e9486bdee433fc956b3db6adc7abe10f72586b16bd6160bd4d8d"
+    },
+    {
+      "path": "scripts/generate-schemas.mjs",
+      "sha256": "123bef897fc6d31fbf12b6b45b23fb10d5b6be4b250248017d3b00326f24d54a"
+    },
+    {
+      "path": "scripts/verify-package.mjs",
+      "sha256": "308b7f2d07477a50317496824e53e951f51f3b477021cc6e251550e59d83ac50"
+    },
+    {
+      "path": "src/adapters/extract.ts",
+      "sha256": "be75a4d6e68130ee733fa80d00f07306f1b4013d18bbda55aba88d40d32761f0"
+    },
+    {
+      "path": "src/backends/guard-proxy.ts",
+      "sha256": "7fef6bf105975935ba0fd02e39a1649e5073feb2cd401be22950cd813f27eeaa"
+    },
+    {
+      "path": "src/backends/impit.ts",
+      "sha256": "5acea04822be5296bf624cc3d69920a87a4690fd9d3c307dd0c14d7f34f0f4d3"
+    },
+    {
+      "path": "src/cli/index.ts",
+      "sha256": "f039253b47ecef610e41fd732af17153cc8c9e82faa1efb72b609c651fd2abc7"
+    },
+    {
+      "path": "src/config/index.ts",
+      "sha256": "2aa68994ff9ced393147981298a9d0cd92a39f1dfb43210c9e22a31d7e092b8e"
+    },
+    {
+      "path": "src/contracts/errors.ts",
+      "sha256": "2b687521e4a550ff3d9dc2f5872d60dcc66162ffa7e9a0a49eb75344f69a8640"
+    },
+    {
+      "path": "src/contracts/hash.ts",
+      "sha256": "9ba09a314b9ee74ceb6f8fc05bc42ee4f3c6faed3304ed8e0fabbcb494f97e41"
+    },
+    {
+      "path": "src/contracts/schemas.ts",
+      "sha256": "a163d88f61ec4ed8dadd3d4adc73a1a3168a812cf9c55184f36b3a0077adbd54"
+    },
+    {
+      "path": "src/core/capabilities.ts",
+      "sha256": "74d1cea613e49f250c5efd06275aa5e50aa4f5935609af47f309311276a5908f"
+    },
+    {
+      "path": "src/core/channel.ts",
+      "sha256": "527a85163b989513985b3e2bc95376172885afac8b8496afc4e35fb0fdc1df81"
+    },
+    {
+      "path": "src/core/collect.ts",
+      "sha256": "c02ee95bb756bdcf35317c27c0c90f07dbe118ef40efe94ea6f1f9fc6d926a61"
+    },
+    {
+      "path": "src/index.ts",
+      "sha256": "d2e56d3a582f08ca33aa99d2670df0a482e092b7efe4b0fc68926194cbb3eb01"
+    },
+    {
+      "path": "src/storage/run-store.ts",
+      "sha256": "b503136239d760903897c75be861c9101b9957bc8e07715e85b66e771e6968c2"
+    },
+    {
+      "path": "tests/cli.test.mjs",
+      "sha256": "56b58ba3bf3d970b785c85b0a17eaa589f1a427b4eff037c91070c36b01b89ec"
+    },
+    {
+      "path": "tests/collector.test.mjs",
+      "sha256": "86eb89aaed19493579309b79343eec67a6b448459800ad89b59db62d5b26e76f"
+    },
+    {
+      "path": "tests/fixture.mjs",
+      "sha256": "352c305fe5e3e90b9ef415ddca0b28eda270caa7e1a4b21e9be6dfb7810b03f2"
+    },
+    {
+      "path": "tests/tls/README.md",
+      "sha256": "acb9e933f7f32d75c263e45aba00bef783e9b2ff6da0d204a11aacba2cd312a4"
+    },
+    {
+      "path": "tests/tls/fixture-cert.pem",
+      "sha256": "5f5b5542675c2c9b5f43dcf30391e43fc10d06978e7af7b1194733d409f21e20"
+    },
+    {
+      "path": "tests/tls/fixture-key.pem",
+      "sha256": "188d50952245fe802392948baeb6ac229e27e12ebb6975fd527f2fa55858a513"
+    },
+    {
+      "path": "tests/tls.test.mjs",
+      "sha256": "3e6d00e5e405448abbbe95ea779cc8a6878ce316e3a9b594235edee615b75ce8"
+    },
+    {
+      "path": "tsconfig.json",
+      "sha256": "55be2dba6454ac98b4aee53cd1bfaca48c448f3a128f650c01eb07ff92a7f5ec"
+    }
+  ],
+  "evidence_sha256": {
+    "s1-check.txt": "236d71367303e9bedb5eb17be6148b253caef6702d98697bda3ae4d4b844718e",
+    "s1-package-check.txt": "b51d417aa08ef4d356b4cdc2fb481567b47d00410eb5db28332af33ccb6f0bf7"
+  },
+  "evidence_timing": "Test commands were captured during this session; exact command start timestamps were not recorded."
+}

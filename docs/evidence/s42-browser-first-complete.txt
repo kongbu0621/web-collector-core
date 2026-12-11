@@ -1,0 +1,83 @@
+✔ browser: rendered next links survive pause/resume and export the complete result (3316.822293ms)
+✔ stealth: rendered next links survive pause/resume and export the complete result (12719.384602ms)
+✔ browser: trusted HTTPS redirects succeed with native TLS (2694.654043ms)
+✔ browser: all five HTTPS redirect statuses stop before robots-denied target (2456.986416ms)
+✔ browser: HTTPS documents and frames cannot borrow resource hosts (1661.545137ms)
+✔ browser: HTTPS credential redirect is blocked without logging credentials (1204.089791ms)
+✔ browser: HTTPS fetch and script redirects are checked before target dispatch (1470.656769ms)
+✔ browser: HTTPS worker redirects succeed and enforce robots (2655.085554ms)
+✔ browser: nested HTTPS frames follow allowed redirects (3258.278156ms)
+✔ browser: explicitly allowed cross-origin nested HTTPS frames remain usable (2466.853119ms)
+✔ browser: HTTPS redirect and per-page budgets stop before target (4389.797334ms)
+✔ browser: explicit robots opt-out still follows a permitted HTTPS redirect (1322.519998ms)
+✔ browser: HTTPS redirect pacing and explicit 307 read-only POST preserve body (4283.61335ms)
+✔ browser: pause during HTTPS redirect pacing resumes without stale guard state (3120.872873ms)
+✔ browser: cancelling an HTTPS redirect prevents the next hop (1445.2418ms)
+✔ stealth: trusted HTTPS redirects succeed with native TLS (5271.135533ms)
+✖ stealth: all five HTTPS redirect statuses stop before robots-denied target (17927.757998ms)
+✔ stealth: HTTPS documents and frames cannot borrow resource hosts (8992.420226ms)
+✔ stealth: HTTPS credential redirect is blocked without logging credentials (5479.873565ms)
+✔ stealth: HTTPS fetch and script redirects are checked before target dispatch (8720.76612ms)
+✔ stealth: HTTPS worker redirects succeed and enforce robots (10556.248442ms)
+✔ stealth: nested HTTPS frames follow allowed redirects (11915.027137ms)
+✔ stealth: explicitly allowed cross-origin nested HTTPS frames remain usable (10770.593858ms)
+✔ stealth: HTTPS redirect and per-page budgets stop before target (20056.90739ms)
+✔ stealth: explicit robots opt-out still follows a permitted HTTPS redirect (4985.63105ms)
+✔ stealth: HTTPS redirect pacing and explicit 307 read-only POST preserve body (14921.361105ms)
+✔ stealth: pause during HTTPS redirect pacing resumes without stale guard state (10025.460051ms)
+✔ stealth: cancelling an HTTPS redirect prevents the next hop (4904.628098ms)
+✔ Camoufox frozen fingerprint excludes temporary guard path and nonce (9902.771958ms)
+✔ doctor actually launches both pinned engines; no browser substitution (4841.354643ms)
+✔ browser: real JavaScript rendering and genuine engine features (1614.959682ms)
+✔ browser: private cookie/localStorage reuse, backend and source isolation (7809.243841ms)
+✔ browser: bounded challenge handling, auth marker and status classification (2443.396028ms)
+✔ stealth: real JavaScript rendering and genuine engine features (5259.436423ms)
+✔ stealth: private cookie/localStorage reuse, backend and source isolation (22723.244856ms)
+✔ stealth: bounded challenge handling, auth marker and status classification (11931.644077ms)
+✔ auto performs HTTP -> Chromium -> real Camoufox with one shared attempt budget (6466.914336ms)
+✔ auto does not escalate 429, 401, permission denial or robots denial (218.523592ms)
+✔ total run attempt budget stops pending work (75.49924ms)
+✔ read-only click and selector wait complete before extraction (950.849859ms)
+✔ POST is blocked and cannot cause a server mutation (1448.931831ms)
+✔ browser robots, redirect and credential URL policies hold before outgoing requests (2144.002145ms)
+✔ browser transfer and subrequest budgets are enforced (2432.659717ms)
+✔ browser cancellation closes the run and reports no successful record (927.171699ms)
+✔ HTTP session reuse stays separate from browser contexts (1240.942844ms)
+✔ incompatible session bindings and concurrent writers are refused (10.372808ms)
+✔ wrong or missing pinned browser files fail without silently switching engines (3.30845ms)
+✔ resource hosts need explicit scope and exact private-address exceptions (8315.872238ms)
+✔ both browsers keep TLS validation enabled (5501.253093ms)
+✔ a page timeout permits later pages to use a fresh browser (4395.102904ms)
+✔ explicit read-only POST endpoints work in both real engines (7016.731456ms)
+✔ browser: HTTP redirect robots denial prevents the redirected request (1477.029402ms)
+✔ browser: persisted browser session and queue resume after SIGKILL (3279.951415ms)
+✔ stealth: HTTP redirect robots denial prevents the redirected request (4858.761119ms)
+✔ stealth: persisted browser session and queue resume after SIGKILL (11236.299986ms)
+✔ HTTP document redirect cannot borrow the wider resource host scope (5431.968749ms)
+✔ browser: registered adapter parses actual rendered content after core backend selection (1949.511822ms)
+✔ stealth: registered adapter parses actual rendered content after core backend selection (5550.669834ms)
+✔ auto: registered adapter parses actual rendered content after core backend selection (1492.415162ms)
+ℹ tests 59
+ℹ suites 0
+ℹ pass 58
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 332803.086902
+
+✖ failing tests:
+
+test at tests/browser/https-policy.test.mjs:55:3
+✖ stealth: all five HTTPS redirect statuses stop before robots-denied target (17927.757998ms)
+  AssertionError [ERR_ASSERTION]: [{"request_id":"e92afe825e89f5f6b272fc4f37e4a22c515ea1df0e7fa87d21a1eb89bb74ee05","url":"https://127.0.0.1:39529/redirect?to=%2Fdenied&status=301","final_url":"https://127.0.0.1:39529/redirect?to=%2Fdenied&status=301","backend":"camoufox","attempt_count":1,"http_status":301,"page_status":"failed","validation":"not_run","depth":0,"discovery":{"enqueued":0,"duplicates":0,"excluded_scope":0,"invalid_urls":0,"depth_limited":0,"queue_limited":0,"pagination_rejected":0,"link_limited":0,"pagination_loops":0},"record_count":0,"error":{"code":"POLICY_DENIED","stage":"robots","retryable":false,"attempt_count":1,"backend":"camoufox","message":"robots.txt disallows this target.","retry_after_ms":null}},{"request_id":"32153fb13b7559ea7d52bd8c4fb1242934f95c0063189e3de7895fe6a41a3f65","url":"https://127.0.0.1:39529/redirect?to=%2Fdenied&status=302","final_url":"https://127.0.0.1:39529/redirect?to=%2Fdenied&status=302","backend":"camoufox","attempt_count":1,"http_status":302,"page_status":"failed","validation":"not_run","depth":0,"discovery":{"enqueued":0,"duplicates":0,"excluded_scope":0,"invalid_urls":0,"depth_limited":0,"queue_limited":0,"pagination_rejected":0,"link_limited":0,"pagination_loops":0},"record_count":0,"error":{"code":"POLICY_DENIED","stage":"robots","retryable":false,"attempt_count":1,"backend":"camoufox","message":"robots.txt disallows this target.","retry_after_ms":null}},{"request_id":"71f58494985f5f64156bb19b67b30ebef95828a3abb47c778ca4ca6ba3cad499","url":"https://127.0.0.1:39529/redirect?to=%2Fdenied&status=303","final_url":null,"backend":"camoufox","attempt_count":1,"http_status":null,"page_status":"failed","validation":"not_run","depth":0,"discovery":{"enqueued":0,"duplicates":0,"excluded_scope":0,"invalid_urls":0,"depth_limited":0,"queue_limited":0,"pagination_rejected":0,"link_limited":0,"pagination_loops":0},"record_count":0,"error":{"code":"NETWORK_ERROR","stage":"browser","retryable":false,"attempt_count":1,"backend":"camoufox","message":"Browser page could not complete.","retry_after_ms":null}},{"request_id":"49742bf4c4d8554363ed183ed27884d62b2f151677b62ffb3e2084733bbcbe5f","url":"https://127.0.0.1:39529/redirect?to=%2Fdenied&status=307","final_url":"https://127.0.0.1:39529/redirect?to=%2Fdenied&status=307","backend":"camoufox","attempt_count":1,"http_status":307,"page_status":"failed","validation":"not_run","depth":0,"discovery":{"enqueued":0,"duplicates":0,"excluded_scope":0,"invalid_urls":0,"depth_limited":0,"queue_limited":0,"pagination_rejected":0,"link_limited":0,"pagination_loops":0},"record_count":0,"error":{"code":"POLICY_DENIED","stage":"robots","retryable":false,"attempt_count":1,"backend":"camoufox","message":"robots.txt disallows this target.","retry_after_ms":null}},{"request_id":"6263131493f6618abbcc51453176a77351770173547996c4a55e17f5c2aea0b6","url":"https://127.0.0.1:39529/redirect?to=%2Fdenied&status=308","final_url":"https://127.0.0.1:39529/redirect?to=%2Fdenied&status=308","backend":"camoufox","attempt_count":1,"http_status":308,"page_status":"failed","validation":"not_run","depth":0,"discovery":{"enqueued":0,"duplicates":0,"excluded_scope":0,"invalid_urls":0,"depth_limited":0,"queue_limited":0,"pagination_rejected":0,"link_limited":0,"pagination_loops":0},"record_count":0,"error":{"code":"POLICY_DENIED","stage":"robots","retryable":false,"attempt_count":1,"backend":"camoufox","message":"robots.txt disallows this target.","retry_after_ms":null}}]
+      at TestContext.<anonymous> (file://<repository>/tests/browser/https-policy.test.mjs:57:49)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

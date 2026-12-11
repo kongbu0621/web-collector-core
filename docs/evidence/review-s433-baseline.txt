@@ -1,0 +1,229 @@
+✖ CLI promptly rejects a non-regular source input (3585.047952ms)
+✖ CLI promptly rejects a non-regular adapters input (3532.988903ms)
+✖ CLI promptly rejects a non-regular browser-manifest input (3557.507475ms)
+✖ relocated runtime rejects non-regular and malformed build locks before creating a run (3593.368914ms)
+✖ private sessions reject malformed UTF-8 without rewriting the saved bytes or retaining the lock (36.430258ms)
+✖ session state must be an object rather than an array that silently loses cookie properties (9.442107ms)
+✖ cleanup receipts reject malformed UTF-8 instead of reporting altered provenance as valid (15.056373ms)
+✖ CLI SIGTERM ends blocked stdout while keeping committed records readable (4154.41992ms)
+✖ CLI SIGINT ends blocked stdout while keeping committed records readable (3903.989663ms)
+✖ cleanup never replaces a readable receipt with an inventory larger than the reader accepts (395.15818ms)
+✖ failed cleanup receipt writes remove only their temporary file and preserve the old receipt (7.402594ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 0
+ℹ fail 11
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 23930.225884
+
+✖ failing tests:
+
+test at tests/review-io.test.mjs:19:62
+✖ CLI promptly rejects a non-regular source input (3585.047952ms)
+  AssertionError [ERR_ASSERTION]: Local input must be rejected without a process timeout
+
+  true !== false
+
+      at Object.<anonymous> (file://<s432-checkout>/tests/review-io.test.mjs:24:10)
+      at expectedException (node:assert:578:17)
+      at expectsError (node:assert:703:21)
+      at strict.rejects (node:assert:769:3)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file://<s432-checkout>/tests/review-io.test.mjs:23:2)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/review-io.test.mjs:19:62
+✖ CLI promptly rejects a non-regular adapters input (3532.988903ms)
+  AssertionError [ERR_ASSERTION]: Local input must be rejected without a process timeout
+
+  true !== false
+
+      at Object.<anonymous> (file://<s432-checkout>/tests/review-io.test.mjs:24:10)
+      at expectedException (node:assert:578:17)
+      at expectsError (node:assert:703:21)
+      at strict.rejects (node:assert:769:3)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file://<s432-checkout>/tests/review-io.test.mjs:23:2)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/review-io.test.mjs:19:62
+✖ CLI promptly rejects a non-regular browser-manifest input (3557.507475ms)
+  AssertionError [ERR_ASSERTION]: Local input must be rejected without a process timeout
+
+  true !== false
+
+      at Object.<anonymous> (file://<s432-checkout>/tests/review-io.test.mjs:24:10)
+      at expectedException (node:assert:578:17)
+      at expectsError (node:assert:703:21)
+      at strict.rejects (node:assert:769:3)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file://<s432-checkout>/tests/review-io.test.mjs:23:2)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/review-io.test.mjs:28:1
+✖ relocated runtime rejects non-regular and malformed build locks before creating a run (3593.368914ms)
+  AssertionError [ERR_ASSERTION]: Build lock validation must not hang
+
+  true !== false
+
+      at Object.<anonymous> (file://<s432-checkout>/tests/review-io.test.mjs:35:10)
+      at expectedException (node:assert:578:17)
+      at expectsError (node:assert:703:21)
+      at strict.rejects (node:assert:769:3)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file://<s432-checkout>/tests/review-io.test.mjs:37:30)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/review-io.test.mjs:42:1
+✖ private sessions reject malformed UTF-8 without rewriting the saved bytes or retaining the lock (36.430258ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (file://<s432-checkout>/tests/review-io.test.mjs:47:38)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { code: 'STORAGE_ERROR' },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests/review-io.test.mjs:51:1
+✖ session state must be an object rather than an array that silently loses cookie properties (9.442107ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (file://<s432-checkout>/tests/review-io.test.mjs:55:36)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { code: 'STORAGE_ERROR' },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests/review-io.test.mjs:58:1
+✖ cleanup receipts reject malformed UTF-8 instead of reporting altered provenance as valid (15.056373ms)
+  ZodError: [
+    {
+      "origin": "string",
+      "code": "invalid_format",
+      "format": "regex",
+      "pattern": "/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/",
+      "path": [
+        "entries",
+        0,
+        "source_id"
+      ],
+      "message": "Invalid string: must match pattern /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/"
+    }
+  ]
+      at planCleanup (file://<s432-checkout>/dist/storage/cleanup.js:218:26)
+      at async TestContext.<anonymous> (file://<s432-checkout>/tests/review-io.test.mjs:62:13)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7)
+
+test at tests/review-io.test.mjs:64:46
+✖ CLI SIGTERM ends blocked stdout while keeping committed records readable (4154.41992ms)
+  AssertionError [ERR_ASSERTION]: Stop signal must interrupt output backpressure
+
+  true !== false
+
+      at TestContext.<anonymous> (file://<s432-checkout>/tests/review-io.test.mjs:80:33)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/review-io.test.mjs:64:46
+✖ CLI SIGINT ends blocked stdout while keeping committed records readable (3903.989663ms)
+  AssertionError [ERR_ASSERTION]: Stop signal must interrupt output backpressure
+
+  true !== false
+
+      at TestContext.<anonymous> (file://<s432-checkout>/tests/review-io.test.mjs:80:33)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/review-io.test.mjs:93:1
+✖ cleanup never replaces a readable receipt with an inventory larger than the reader accepts (395.15818ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (file://<s432-checkout>/tests/review-io.test.mjs:99:2)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests/review-io.test.mjs:101:1
+✖ failed cleanup receipt writes remove only their temporary file and preserve the old receipt (7.402594ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+    [
+  +   'receipt-a7dfd8e5-003e-4b4f-9d72-cdb0394089fa.tmp',
+      'receipt.json'
+    ]
+
+      at TestContext.<anonymous> (file://<s432-checkout>/tests/review-io.test.mjs:105:9)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 'receipt-a7dfd8e5-003e-4b4f-9d72-cdb0394089fa.tmp', 'receipt.json' ],
+    expected: [ 'receipt.json' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

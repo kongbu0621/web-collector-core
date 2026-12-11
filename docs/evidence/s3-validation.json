@@ -1,0 +1,118 @@
+{
+  "schema_version": "1",
+  "milestone": "S3_RECOVERY_CORE",
+  "stage_status": "IN_PROGRESS",
+  "package_version": "0.1.0-s3.0",
+  "validated_at": "2026-12-11T15:17:37.886191+08:00",
+  "parent_commit": "170a1fd05e4287a58c5a208e2230e17f042bf8d8",
+  "platform": "linux-x64",
+  "node": "v24.24.0",
+  "tests": {
+    "core_cli_recovery": {
+      "pass": 45,
+      "fail": 0,
+      "skip": 0
+    },
+    "real_browsers": {
+      "pass": 27,
+      "fail": 0,
+      "skip": 0
+    },
+    "schemas": 6
+  },
+  "browsers": {
+    "chromium": "151.0.7922.34",
+    "camoufox": "152.0.4-beta.30"
+  },
+  "package_verification": {
+    "status": "PASS",
+    "package": "web-collector-core-0.1.0-s3.0.tgz",
+    "sha256": "692073cbf0996f9ea198342d7215690c8f7dd15835bc7f568fe854d49f7e0754",
+    "files": 74,
+    "checks": [
+      "package-allowlist",
+      "fresh-consumer-install",
+      "public-package-import",
+      "relocated-cli",
+      "real-HTTP",
+      "persisted-record-readback",
+      "relocated-pause-resume",
+      "relocated-browser-dynamic-page",
+      "relocated-stealth-dynamic-page"
+    ]
+  },
+  "source_manifest": {
+    "files": {
+      ".nvmrc": "c4ade2e66069e99fbaf073fd79df2ce24302e5f5965423bcf5ed04e1022f91d4",
+      "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1",
+      "examples/local-browser-demo.mjs": "5c26024f7bd5768bd855ce4b4d523260ccafbcaafbfa5b0b5213d35009db7757",
+      "examples/local-demo.mjs": "8726d75a25e07b6f8c5d9f1c8bf1d2de2f0ac96111391aa02de592cdbe090e94",
+      "examples/python-consumer.py": "bfe17692544d4e43fd5ce468e5d85a03faaf422c6e24299f56c757bdacd3ed5a",
+      "examples/request.json": "78761cd96861877ad9a5f981260c5d786758720966b5c8a3824ba5f235b8db67",
+      "examples/source.json": "9dc47b3c5125610bb27ebb7eefad9e7dd690b25b6a5ea49821a87b6e94678776",
+      "package-lock.json": "8229099058e21b305101ac58d84dfc8e2e93ed2506e2275c497bfc7e5f34087e",
+      "package.json": "36838115a16f462b495cdd4dbcba9b03dbe8479a4d47ee1cbd7929e3f41b0b22",
+      "schemas/event.schema.json": "55e0fc3e19fafd46f9103bdbdc66d1421b82dafea902ec17623c6e7b0a5c250c",
+      "schemas/page.schema.json": "7c92e69a7d29493a910b42ce0d0f8a3fe252da7279acb8217d3edf45a557833a",
+      "schemas/record.schema.json": "5402001416396b8b0db1b0ae66d4db70ac372e5721a7619ac74cb7ac7a300af2",
+      "schemas/request.schema.json": "724562ffb3333e37e5fa41d242725f61fc33af267f1e28ddb4e15d784cb8d207",
+      "schemas/source.schema.json": "ac71f2579b88a9814dfdc0d121f55377cacc06362784caac3afd39230ce8938a",
+      "schemas/summary.schema.json": "d6b76306ec07c5cefe338617c181673f7a770cd3f96e1d0f65518a3772062f89",
+      "scripts/generate-schemas.mjs": "123bef897fc6d31fbf12b6b45b23fb10d5b6be4b250248017d3b00326f24d54a",
+      "scripts/install-browsers.mjs": "5f1b45659d2a830b1b566dbf668e7f614e8d1caebcec24f1854ea4790bd8c174",
+      "scripts/verify-package.mjs": "315dfae438300cd4b7e6faeed608e2da298e7930dda50d45bd85eccad7e2cb06",
+      "scripts/verify-real-sources.mjs": "bf3f9393fb2ae5347e146074a747d51f6e0d09333f478f1e499460afd083c1be",
+      "src/adapters/extract.ts": "33290cbc0d989c434cd7d6167f0a9cb02768ac73a3186695146c493fa23c7f19",
+      "src/backends/browser-files.ts": "06a83c4757f81c63978129566c96170f32f731e6fbdd306c0489ebc62c61c700",
+      "src/backends/browser-launch.ts": "81b6a4ee6700d272042507de9479bf8344abf66ea7dd4e7242c9d0bda3f6bc47",
+      "src/backends/browser.ts": "7c85780163c4824d509d2c1249c9522cac6ec612658c44909e4d3332e81a6262",
+      "src/backends/camoufox-options-worker.ts": "7c4f9de404e2fded1ecef979fde4d1c161a65712ee1b7295b50e4bbcdf6a945f",
+      "src/backends/guard-proxy.ts": "536d5eee56f4b92b8c0fe3e0a830775d348346d1cde89e1976caf5b36a40fe2c",
+      "src/backends/impit.ts": "0332763aabe532d8f50d92e90fcea90c1df8f815cdd4298442055a588710cdf0",
+      "src/cli/index.ts": "26a0fcc8a643da01fd3d67a53876dab3e861c8c58919ac5a83bbcb69ae76dba8",
+      "src/config/index.ts": "e5e774de2cf9fda3be5430a70f8372950956671e4e25470efdb7988761be2a4d",
+      "src/contracts/errors.ts": "451c65a47f8c4961a2a3259afe79f32faa9e8e12c94bed74269a8c8924e20589",
+      "src/contracts/hash.ts": "9ba09a314b9ee74ceb6f8fc05bc42ee4f3c6faed3304ed8e0fabbcb494f97e41",
+      "src/contracts/schemas.ts": "57f0784e7fa251ee34fdf48cd821d9439aa02f931dfd8b4d5e4b1bae242ff22d",
+      "src/core/capabilities.ts": "67d8fa76fa11e118c67e6444f7ebd5d4139fce8aba19a794d625a3b20ed3c5eb",
+      "src/core/channel.ts": "527a85163b989513985b3e2bc95376172885afac8b8496afc4e35fb0fdc1df81",
+      "src/core/collect.ts": "c1c31a484a7f65615f7d99743544169461398ebdd9f290a3bd9e5f1abe13ba0f",
+      "src/core/time-budget.ts": "014b47b73d785230955bbd80f2291dd68c568bb8590898737b427f96cc984e68",
+      "src/index.ts": "90b736f8f3372a097f563d9e70bf096a12edcb58835a145fef3409966e586acf",
+      "src/storage/local-lock.ts": "e6988fabae1b0db34f52535d92a93d115c3684691a2f8212d8a337beeb04f19b",
+      "src/storage/run-store.ts": "46da088a3db072720a95d0cd606b08b09e53e57390af3d0606be43d7898219e0",
+      "src/storage/session-store.ts": "3e8eea82b768a3f14082cccf7e57cf1aeea9937c035d7adc4ef2433c90ab8633",
+      "tests/browser/integration.test.mjs": "38893b47035a52ba723a6c54a65fa51bd6b542cb3b59bada5630698079377c6c",
+      "tests/cli.test.mjs": "0ff1a701b74ac96f441bab0a9cc257bd388699d9abc42bc6c004f6e913c38f88",
+      "tests/collector.test.mjs": "aabfcb4c403a332ae2259218ada7356f28e29b24b9ea29d1b0ad9f82613db6e4",
+      "tests/fixture.mjs": "7f757f2e438b9e014ef8b515cd24ca0c4ea9f896965da45e6906227aba2c4764",
+      "tests/recovery.test.mjs": "078a7f7335d00fe468e8cce90c0fe50becdd42755be7a50dfc6821e2e8235f3a",
+      "tests/tls.test.mjs": "3e6d00e5e405448abbbe95ea779cc8a6878ce316e3a9b594235edee615b75ce8",
+      "tests/tls/README.md": "acb9e933f7f32d75c263e45aba00bef783e9b2ff6da0d204a11aacba2cd312a4",
+      "tests/tls/fixture-cert.pem": "5f5b5542675c2c9b5f43dcf30391e43fc10d06978e7af7b1194733d409f21e20",
+      "tests/tls/fixture-key.pem": "188d50952245fe802392948baeb6ac229e27e12ebb6975fd527f2fa55858a513",
+      "tsconfig.json": "55be2dba6454ac98b4aee53cd1bfaca48c448f3a128f650c01eb07ff92a7f5ec"
+    },
+    "sha256": "4bfec8315df86cf6b3a7b81489d487847f00a73f8e1fc4bdf7b4e542a8d13158"
+  },
+  "evidence_sha256": {
+    "s3-build.txt": "570da20f3d75b1be7e3327787ff1ef1960c9e13592c979c095dd193e75bcc934",
+    "s3-check.txt": "cba00561788af45b53b91e2132c4abe747f03b5710f9b0fdb34f75809147d31c",
+    "s3-browser-check.txt": "067fff4496d5e4fff44cf60519a30373ce9a3f09a01f636d8085ef93645fabf3",
+    "s3-package-check.txt": "28120fb84a6e7ddfb0086491415a7990e24e8904ddf1210517efd34dbe31c9e2"
+  },
+  "remaining": {
+    "s3_exports_pagination_cleanup": "NOT_IMPLEMENTED",
+    "strict_https_browser_redirect_policy": "NOT_IMPLEMENTED",
+    "real_sources_anti_bot": "BLOCKED",
+    "windows_arm64_macos": "NOT_RUN",
+    "two_hour_200_page_soak": "NOT_RUN",
+    "real_enospc_power_loss": "NOT_RUN"
+  },
+  "notes": [
+    "All runtime components local; no hosted fallback.",
+    "Input schemas v1/v2/v3; output schema v3; old run databases are not migrated.",
+    "Tarball hash identifies the tested package before these final evidence files were added.",
+    "Local fixtures do not establish real-site anti-bot success rates."
+  ]
+}

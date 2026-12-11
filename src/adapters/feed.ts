@@ -1,0 +1,125 @@
+import sax, { type QualifiedTag, type QualifiedAttribute } from 'sax';
+import type { SourceConfig, CollectedRecord } from '../contracts/schemas.js';
+import type { HttpPage } from '../backends/impit.js';
+import { CollectorError } from '../contracts/errors.js';
+
+const ATOM = 'http://www.w3.org/2005/Atom';
+const CONTENT = 'http://purl.org/rss/1.0/modules/content/';
+const DC = 'http://purl.org/dc/elements/1.1/';
+const XML = 'http://www.w3.org/XML/1998/namespace';
+interface Element { name: string; local: string; prefix: string; uri: string; attrs: QualifiedAttribute[]; base: string; parts: Array<Element | string> }
+type Payload = CollectedRecord['payload'];
+const invalid = (message: string): never => { throw new CollectorError('CONTENT_INVALID', 'feed', message); };
+const children = (node: Element, local: string, uri = '') => node.parts.filter((part): part is Element => typeof part !== 'string' && part.local === local && part.uri === uri);
+const first = (node: Element, local: string, uri = '') => children(node, local, uri)[0];
+const text = (node?: Element): string | null => node ? node.parts.map(p => typeof p === 'string' ? p : text(p) ?? '').join('').trim() || null : null;
+const attr = (node: Element, local: string, uri = '') => node.attrs.find(a => a.local === local && a.uri === uri)?.value;
+const escapeXml = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+interface TextBudget { remaining: number }
+function bounded(value: string, budget: TextBudget): string {
+  const bytes = Buffer.byteLength(value);
+  if (bytes > budget.remaining) throw new CollectorError('BUDGET_EXCEEDED', 'feed', 'Serialized XHTML exceeds the response-size budget.');
+  budget.remaining -= bytes; return value;
+}
+function serialize(node: Element, budget: TextBudget): string {
+  const attrs = new Map(node.attrs.map(a => [a.name, a.value]));
+  if (node.uri) attrs.set(node.prefix ? 'xmlns:' + node.prefix : 'xmlns', node.uri);
+  for (const a of node.attrs) if (a.prefix && a.prefix !== 'xmlns' && a.prefix !== 'xml') attrs.set('xmlns:' + a.prefix, a.uri);
+  const parts = [bounded('<' + node.name, budget)];
+  for (const [name,value] of attrs) parts.push(bounded(` ${name}="${escapeXml(value)}"`, budget));
+  parts.push(bounded('>', budget));
+  for (const part of node.parts) parts.push(typeof part === 'string' ? bounded(escapeXml(part), budget) : serialize(part, budget));
+  parts.push(bounded('</' + node.name + '>', budget)); return parts.join('');
+}
+function body(node: Element | undefined, budget: TextBudget): string | null {
+  if (!node) return null;
+  return (attr(node, 'type') === 'xhtml' ? node.parts.map(p => typeof p === 'string' ? bounded(escapeXml(p), budget) : serialize(p, budget)).join('').trim() : text(node)) || null;
+}
+function link(value: string | undefined | null, base: string): string | null {
+  if (!value?.trim()) return null;
+  let url: URL; try { url = new URL(value.trim(), base); } catch { return invalid('Feed link is not a valid URL.'); }
+  if (url.href.length > 8192 || !['http:', 'https:'].includes(url.protocol) || url.username || url.password ||
+      [...url.searchParams.keys()].some(k => /(token|password|passwd|secret|signature|api[-_]?key|authorization|credential)/i.test(k)))
+    return invalid('Feed link uses an unsupported protocol or contains credentials.');
+  return url.href;
+}
+function parse(page: HttpPage): Element {
+  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff\ufffe\uffff]/u.test(page.text))
+    throw new CollectorError('PARSE_ERROR', 'feed', 'Feed contains characters forbidden in XML 1.0.');
+  let root: Element | undefined, count = 0, parts = 0; const stack: Element[] = [];
+  const options = { xmlns: true, strictEntities: true, position: false };
+  const parser = sax.parser(true, options);
+  parser.onerror = () => { throw new CollectorError('PARSE_ERROR', 'feed', 'Feed XML is not well formed.'); };
+  parser.ondoctype = () => invalid('DTD and entity declarations are not supported.');
+  parser.onopentag = raw => {
+    const tag = raw as QualifiedTag;
+    if (++count > 100000 || stack.length >= 64 || Object.keys(tag.attributes).length > 128)
+      throw new CollectorError('BUDGET_EXCEEDED', 'feed', 'Feed XML exceeds structural limits.');
+    const parent = stack.at(-1), attributes = Object.values(tag.attributes);
+    let base = parent?.base ?? page.url;
+    const xmlBase = attributes.find(a => a.local === 'base' && a.uri === XML)?.value;
+    if (xmlBase !== undefined) { try { base = new URL(xmlBase, base).href; } catch { invalid('Feed xml:base is invalid.'); } }
+    const node: Element = { name: tag.name, local: tag.local, prefix: tag.prefix, uri: tag.uri, attrs: attributes, base, parts: [] };
+    if (parent) parent.parts.push(node); else { if (root) invalid('Feed XML must have one root element.'); root = node; }
+    stack.push(node);
+  };
+  const append = (value: string) => {
+    if (++parts > 100000) throw new CollectorError('BUDGET_EXCEEDED', 'feed', 'Feed XML has too many text fragments.');
+    stack.at(-1)?.parts.push(value);
+  };
+  parser.ontext = append; parser.oncdata = append;
+  parser.onclosetag = () => { stack.pop(); };
+  try { parser.write(page.text).close(); }
+  catch (error) { if (error instanceof CollectorError) throw error; throw new CollectorError('PARSE_ERROR', 'feed', 'Feed XML could not be parsed.'); }
+  if (!root || stack.length) return invalid('Feed XML has no complete root.');
+  return root;
+}
+export function extractFeed(page: HttpPage, source: SourceConfig): { payloads: Payload[]; ids: Array<string | null> } {
+  if (source.extraction.adapter !== 'feed') throw new Error('Wrong adapter');
+  const fields = source.extraction.fields;
+  if (!['application/rss+xml', 'application/atom+xml', 'application/xml', 'text/xml'].includes(page.media_type))
+    return invalid('Feed adapter requires an RSS, Atom or XML media type.');
+  const root = parse(page); let items: Element[], atom = false;
+  if (root.local === 'rss' && root.uri === '' && attr(root, 'version') === '2.0') {
+    const channels = children(root, 'channel');
+    if (channels.length !== 1) return invalid('RSS 2.0 must contain one channel.');
+    const channel = channels[0]!;
+    if (!first(channel, 'title') || !first(channel, 'link') || !first(channel, 'description')) return invalid('RSS channel metadata is incomplete.');
+    items = children(channel, 'item');
+  } else if (root.local === 'feed' && root.uri === ATOM) {
+    atom = true; items = children(root, 'entry', ATOM);
+    if (!text(first(root, 'id', ATOM)) || !first(root, 'title', ATOM) || !text(first(root, 'updated', ATOM))) return invalid('Atom feed metadata is incomplete.');
+  } else return invalid('Only RSS 2.0 and Atom 1.0 feeds are supported.');
+  if (items.length > source.limits.max_records_per_page) throw new CollectorError('BUDGET_EXCEEDED', 'feed', 'Feed exceeds the record limit.');
+  const ids: Array<string | null> = [];
+  const xhtmlBudget: TextBudget = {remaining: source.limits.max_response_bytes};
+  const payloads = items.map(item => {
+    let normalized: Payload;
+    if (atom) {
+      const links = children(item, 'link', ATOM).filter(e => !attr(e, 'rel') || attr(e, 'rel') === 'alternate');
+      const selected = links.find(e => attr(e, 'type') === 'text/html') ?? links[0];
+      const url = selected ? link(attr(selected, 'href'), selected.base) : null;
+      const id = text(first(item, 'id', ATOM)), title = first(item, 'title', ATOM), updated = text(first(item, 'updated', ATOM));
+      if (!id || !title || !updated) return invalid('Atom entry metadata is incomplete.');
+      const content = first(item, 'content', ATOM), summary = first(item, 'summary', ATOM);
+      const authors = children(item, 'author', ATOM); const inherited = authors.length ? authors : children(root, 'author', ATOM);
+      normalized = { id, link: url, title: body(title, xhtmlBudget), summary: body(summary, xhtmlBudget), content: content && !attr(content, 'src') ? body(content, xhtmlBudget) : null,
+        content_type: content ? attr(content, 'type') ?? 'text' : null, content_url: content ? link(attr(content, 'src'), content.base) : null,
+        published: text(first(item, 'published', ATOM)), updated,
+        authors: inherited.map(a => text(first(a, 'name', ATOM))).filter((v): v is string => v !== null),
+        categories: children(item, 'category', ATOM).map(c => attr(c, 'term')).filter((v): v is string => v !== undefined) };
+    } else {
+      const title = text(first(item, 'title')), summary = text(first(item, 'description'));
+      if (!title && !summary) return invalid('RSS item requires a title or description.');
+      const itemLink = first(item, 'link'), guid = first(item, 'guid');
+      const url = itemLink ? link(text(itemLink), itemLink.base) : guid && attr(guid, 'isPermaLink') !== 'false' ? link(text(guid), guid.base) : null;
+      normalized = { id: text(guid) ?? url, link: url, title, summary, content: text(first(item, 'encoded', CONTENT)) ?? summary,
+        content_type: 'html', content_url: null, published: text(first(item, 'pubDate')) ?? text(first(item, 'date', DC)), updated: null,
+        authors: [...children(item, 'author'), ...children(item, 'creator', DC)].map(a => text(a)).filter((v): v is string => v !== null),
+        categories: children(item, 'category').map(c => text(c)).filter((v): v is string => v !== null) };
+    }
+    ids.push(normalized.id as string | null);
+    return Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, normalized[field as string] ?? null])) as Payload;
+  });
+  return { payloads, ids };
+}

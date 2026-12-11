@@ -1,0 +1,97 @@
+#!/usr/bin/env node
+import { readBoundedUtf8 } from '../storage/bounded-file.js';
+import { parseArgs } from 'node:util';
+import { once } from 'node:events';
+import { collect, resume, capabilities, validateConfig, validateRequest, readRun, exportRun, planCleanup, executeCleanup, loadAdapterRegistry } from '../index.js';
+import { resolveAdapter } from '../adapters/registry.js';
+import { CollectorError, safeError } from '../contracts/errors.js';
+import type { RunSummary } from '../contracts/schemas.js';
+
+const control = new AbortController();
+const pause = new AbortController();
+const outputSignal = AbortSignal.any([control.signal, pause.signal]);
+process.once('SIGINT', () => pause.abort());
+process.once('SIGTERM', () => control.abort());
+let pipeClosed = false;
+let interruptedOutput = false;
+process.stdout.on('error', () => { pipeClosed = true; control.abort(); });
+async function write(value: unknown): Promise<void> {
+  if (pipeClosed) throw new CollectorError('CANCELLED', 'output', 'Output consumer closed.');
+  if (!process.stdout.write(JSON.stringify(value) + '\n')) {
+    try { await once(process.stdout, 'drain', { signal: outputSignal }); }
+    catch (error) {
+      if (outputSignal.aborted) {
+        // Unwind the iterator first. CLI shutdown below then abandons pending
+        // stdout writes; durable records are not dependent on their delivery.
+        pipeClosed = true; interruptedOutput = true;
+        throw new CollectorError('CANCELLED', 'output', 'Output did not drain before the caller stopped the run; inspect local state.');
+      }
+      throw error;
+    }
+  }
+}
+async function json(path: string | undefined): Promise<unknown> {
+  if (!path) throw new CollectorError('CONFIG_INVALID', 'cli', 'Missing required file option.');
+  try {
+    return JSON.parse(await readBoundedUtf8(path, 1048576));
+  } catch { throw new CollectorError('CONFIG_INVALID', 'cli', 'Input must be a readable regular UTF-8 JSON file no larger than 1 MiB.'); }
+}
+function exitCode(summary: RunSummary): number {
+  return summary.status === null ? 5 : ({ success: 0, partial: 3, failed: 4, cancelled: 130 })[summary.status];
+}
+async function main(): Promise<void> {
+  let args: ReturnType<typeof parseArgs>;
+  try { args = parseArgs({ allowPositionals: true, options: { adapters: { type: 'string' }, source: { type: 'string' }, request: { type: 'string' }, 'data-dir': { type: 'string' }, 'run-id': { type: 'string' }, 'browser-manifest': { type: 'string' }, format: { type: 'string' }, 'max-bytes': { type: 'string' }, apply: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, 'retain-days': { type: 'string' }, 'max-entries': { type: 'string' } } }); }
+  catch { throw new CollectorError('CONFIG_INVALID', 'cli', 'Invalid command-line options.'); }
+  const [command, ...extra] = args.positionals;
+  const values = args.values as Record<string, string | undefined>;
+  if (extra.length) throw new CollectorError('CONFIG_INVALID', 'cli', 'Unexpected positional arguments.');
+  const accepted: Record<string, string[]> = { cleanup: ['data-dir', 'dry-run', 'apply', 'run-id', 'retain-days', 'max-entries'], doctor: ['data-dir', 'browser-manifest'], validate: ['source', 'request', 'adapters'], collect: ['source', 'request', 'data-dir', 'browser-manifest', 'adapters'], export: ['run-id', 'data-dir', 'format', 'max-bytes'], inspect: ['run-id', 'data-dir'], resume: ['run-id', 'data-dir', 'source', 'browser-manifest', 'adapters'] };
+  if (command && accepted[command] && Object.keys(values).some(key => !accepted[command]!.includes(key)))
+    throw new CollectorError('CONFIG_INVALID', 'cli', 'This command does not accept one of the supplied options.');
+  if (command === 'doctor') { const result = await capabilities({ data_dir: values['data-dir'], browser_manifest: values['browser-manifest'] }); await write(result); process.exitCode = result.backends.impit.available && result.data_directory.writable !== false && (!values['browser-manifest'] || (result.backends.chromium.available && result.backends.camoufox.available)) ? 0 : 2; return; }
+  if (command === 'validate') {
+    const source = validateConfig(await json(values.source));
+    const adapter = resolveAdapter(source, values.adapters ? await loadAdapterRegistry(values.adapters) : undefined);
+    if (values.request) validateRequest(await json(values.request), source);
+    if (!values.request && adapter?.seed_urls.length) validateRequest({schema_version:'4',source_id:source.source_id,seed_urls:adapter.seed_urls},source);
+    await write({ schema_version: '4', valid: true, source_adapter: adapter?.binding ?? null, mode: source.mode, runtime_checked: false, source_id: source.source_id }); return;
+  }
+  if (!['collect', 'inspect', 'resume', 'export', 'cleanup'].includes(command ?? '')) {
+    throw new CollectorError('CONFIG_INVALID', 'cli', 'Use doctor, validate --source FILE, collect --source FILE [--request FILE] [--adapters ABSOLUTE_MANIFEST] --data-dir ABSOLUTE_PATH, inspect --run-id ID --data-dir ABSOLUTE_PATH, resume --run-id ID --data-dir ABSOLUTE_PATH, export --run-id ID --format jsonl|json|csv --data-dir ABSOLUTE_PATH, or cleanup --dry-run|--apply [--run-id ID] --data-dir ABSOLUTE_PATH.');
+  }
+  if (!values['data-dir']) throw new CollectorError('CONFIG_INVALID', 'cli', '--data-dir is required.');
+  if (command === 'cleanup') {
+    if ((args.values['dry-run'] === true) === (args.values.apply === true)) throw new CollectorError('CAPABILITY_UNAVAILABLE','cli','Select exactly one of cleanup --dry-run or cleanup --apply.');
+    const options={data_dir:values['data-dir'],retain_days:values['retain-days']===undefined?undefined:Number(values['retain-days']),max_entries:values['max-entries']===undefined?undefined:Number(values['max-entries']),run_ids:values['run-id']?[values['run-id']]:undefined,signal:AbortSignal.any([control.signal,pause.signal])};
+    if(args.values.apply===true){const result=await executeCleanup(options);await write(result);process.exitCode=result.status==='completed'?0:result.status==='cancelled'?130:3;}
+    else {const report=await planCleanup(options);await write(report);process.exitCode=report.scan_complete?0:3;}
+    return;
+  }
+  if (command === 'export') {
+    await write(await exportRun(values['run-id'] ?? '', { data_dir: values['data-dir'], format: (values.format ?? 'jsonl') as 'jsonl' | 'json' | 'csv',
+      max_bytes: values['max-bytes'] === undefined ? undefined : Number(values['max-bytes']), signal: AbortSignal.any([control.signal, pause.signal]) })); return;
+  }
+  if (command === 'inspect') { await write(await readRun(values['run-id'] ?? '', { data_dir: values['data-dir'] })); return; }
+  let summary: RunSummary | undefined;
+  const options = { adapter_registry: values.adapters ? await loadAdapterRegistry(values.adapters) : undefined, data_dir: values['data-dir'], signal: control.signal, pause_signal: pause.signal, browser_manifest: values['browser-manifest'] };
+  const events = command === 'resume' ? resume(values['run-id'] ?? '', { ...options, source: values.source ? await json(values.source) : undefined }) :
+    collect(values.request ? await json(values.request) : undefined, { ...options, source: await json(values.source) });
+  for await (const event of events) {
+    await write(event);
+    if (event.type === 'warning') process.stderr.write(`${event.data.code}: ${event.data.message}\n`);
+    if (event.type === 'run_finished' || event.type === 'run_paused') summary = event.data;
+  }
+  if (!summary) throw new CollectorError('INTERNAL_ERROR', 'cli', 'Run ended without a terminal summary.');
+  process.exitCode = exitCode(summary);
+}
+try { await main(); }
+catch (error) {
+  const failure = safeError(error);
+  process.exitCode = ['CONFIG_INVALID', 'CAPABILITY_UNAVAILABLE', 'POLICY_DENIED'].includes(failure.code) ? 2 : failure.code === 'CANCELLED' || pipeClosed ? 130 : 4;
+  if (!pipeClosed) { await write({ schema_version: '4', type: 'error', run_id: null, seq: null, error: failure.toJSON() }).catch(() => {}); }
+  process.stderr.write(`${failure.code}: ${failure.message}\n`);
+}
+// Node's special stdout cannot be closed like an ordinary socket. Only this
+// interrupted-backpressure path exits explicitly, after main/iterator cleanup.
+if (interruptedOutput) process.exit(130);

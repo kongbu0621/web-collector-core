@@ -1,0 +1,15 @@
+{"iteration":1,"status":"success","pages":[{"status":"success","error":null}]}
+{"iteration":2,"status":"success","pages":[{"status":"success","error":null}]}
+{"iteration":3,"status":"success","pages":[{"status":"success","error":null}]}
+{"iteration":4,"status":"success","pages":[{"status":"success","error":null}]}
+{"iteration":5,"status":"success","pages":[{"status":"success","error":null}]}
+{"iteration":6,"status":"success","pages":[{"status":"success","error":null}]}
+{"iteration":7,"status":"success","pages":[{"status":"success","error":null}]}
+{"iteration":8,"status":"success","pages":[{"status":"success","error":null}]}
+{"iteration":9,"status":"success","pages":[{"status":"success","error":null}]}
+{"iteration":10,"status":"success","pages":[{"status":"success","error":null}]}
+{"iteration":11,"status":"success","pages":[{"status":"success","error":null}]}
+NAVIGATION_FAILURE {"error":"Error: page.goto: NS_ERROR_ABORT\nCall log:\n\u001b[2m  - navigating to \"https://127.0.0.1:46399/ok\", waiting until \"domcontentloaded\"\u001b[22m\n","closed":false,"url":"about:blank","pages":1}
+EXTENSION_RING {"trace":[{"event":"before","id":"4","url":"https://127.0.0.1:46399/ok","type":"main_frame","tab":2,"owner":null},{"event":"before","id":"5","url":"http://collector-guard.invalid/REDACTED/ready","type":"xmlhttprequest","tab":-1,"owner":null},{"event":"clear","id":"5","url":"http://collector-guard.invalid/REDACTED/ready"},{"event":"before","id":"6","url":"http://collector-guard.invalid/REDACTED/bind","type":"xmlhttprequest","tab":2,"owner":null}]}
+{"iteration":12,"status":"failed","pages":[{"status":"failed","error":{"code":"NETWORK_ERROR","stage":"browser","retryable":false,"attempt_count":1,"backend":"camoufox","message":"Browser page could not complete.","retry_after_ms":null}}]}
+{"diagnostic":"camoufox-restored-session-navigation","requested":60,"passed":11,"failed":1,"status":"FAIL","note":"A passing probe does not resolve the previously observed intermittent failure."}

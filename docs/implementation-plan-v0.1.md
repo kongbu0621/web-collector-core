@@ -1,17 +1,17 @@
 # web-collector-core v0.1 开发计划
 
 日期：2026-12-11（Asia/Shanghai）  
-当前阶段：文档基线；所有实现阶段均为 NOT_STARTED。  
+当前阶段：S4.3.6 复查修复 2 类失败恢复与浏览器收尾问题，核心 215 项、真实浏览器 71 项及独立包 23 项检查通过；S4.3.5 的停止判定、取消优先级及 doctor 修复继续保留；S4.3.4 的资源收尾、导出和限速修复继续保留；S4.3.3 的本地 I/O 修复继续保留；S4.3.2 的一致性修复继续保留；S4.3.1 的 5 类边界修复继续保留；S4.3 已修复捕获到的 Camoufox 页面绑定竞态，60 次独立启动为该版历史证据；S4.2 已加入 Linux 本地清理、来源留存及中断恢复，S4.1 已加入 HTTPS 逐跳检查，S4.0 已加入来源适配插件。分页、RSS/Atom、三格式导出和本地三后端已实现；真实来源、跨平台和完整长时验收仍待完成。见 [第六轮复查报告](review-pr1-s4.3.6.md)、[第五轮复查报告](review-pr1-s4.3.5.md)、[第四轮复查报告](review-pr1-s4.3.4.md)、[第三轮复查报告](review-pr1-s4.3.3.md)、[第二轮复查报告](review-pr1-s4.3.2.md)、[PR #1 审查报告](review-pr1-s4.3.1.md)、[S4.3 报告](validation-s4.3.md)、[S4.2 报告](validation-s4.2.md)、[S4.1 报告](validation-s4.1.md)、[S4.0 报告](validation-s4.md)、[S3.2 报告](validation-s3.2.md)、[S3.1 报告](validation-s3.1.md) 和 [S3 报告](validation-s3.md)。
 需求权威：[requirements-v0.1.md](requirements-v0.1.md)。功能 F01–F20、验收 A01–A30 的完整定义以该文件为准。
 
 ## 实施顺序
 
 | 阶段 | 工作 | 主要功能 | 阶段通过证据 | 当前状态 |
 | --- | --- | --- | --- | --- |
-| S1 | 包/CLI 骨架、Schema、配置、数据目录、Impit、HTML/JSON 最小路径 | F01–F03、F09、F10、F14、F16、F18 | 一个本地 fixture 从输入到有效记录；错误和输出合同可检查 | NOT_STARTED |
-| S2 | Chromium、Camoufox、来源会话、后端策略、拦截分类 | F04–F07、F10、F12 | 三后端真实执行；200 挑战页不算成功；真实反自动化样本证据 | NOT_STARTED |
-| S3 | 持久队列、去重、全局预算、取消暂停恢复、输出提交/导出 | F08、F11–F17 | 强制退出后恢复，已确认输出不丢，预算和 seq 不重置 | NOT_STARTED |
-| S4 | HTML/JSON/RSS 三类适配器、插件合同、JS/TS/Python 示例 | F02、F09、F16、F19 | 新来源不改核心；两个调用方式结果语义等价 | NOT_STARTED |
+| S1 | 包/CLI 骨架、Schema、配置、数据目录、Impit、HTML/JSON 最小路径 | F01–F03、F09、F10、F14、F16、F18 | 一个本地 fixture 从输入到有效记录；错误和输出合同可检查 | HTTP 子集已实现；Linux x64 三后端版本/构建已锁定 |
+| S2 | Chromium、Camoufox、来源会话、后端策略、拦截分类 | F04–F07、F10、F12 | 三后端真实执行；200 挑战页不算成功；真实反自动化样本证据 | IN_PROGRESS：真实浏览器本地测试通过；外网验收 BLOCKED |
+| S3 | 持久队列、去重、全局预算、取消暂停恢复、输出提交/导出 | F08、F11–F17 | 强制退出后恢复，已确认输出不丢，预算和 seq 不重置 | IN_PROGRESS：恢复、链接发现、HTML/JSON 分页与导出已实现；清理预览、Linux 清理执行与来源留存已实现，会话过期、原始材料留存及完整验收待完成 |
+| S4 | HTML/JSON/RSS 三类适配器、插件合同、JS/TS/Python 示例 | F02、F09、F16、F19 | 新来源不改核心；两个调用方式结果语义等价 | IN_PROGRESS：HTML/JSON/RSS/Atom、来源插件与 SDK/CLI/Python 调用已实现；本地真实浏览器和独立包验证通过，完整跨平台验收仍待完成 |
 | S5 | 平台、长时、真实来源、无云依赖检查和发布材料 | F01–F20 | A01–A30 的真实结果、版本和证据齐全 | NOT_STARTED |
 
 阶段中实现后即可补充相关测试；S5 负责最终复验和完整性检查。S1 原型不是完整 v0.1，S2 的 Camoufox 与反反爬不得改为可选后置。
@@ -23,6 +23,12 @@
 3. 实现 doctor、validate 与 collect 的最小包/CLI 路径；stdout 为 NDJSON，stderr 为日志。
 4. 通过本地静态/JSON fixture 验证真实 HTTP、内容有效性、超时、重定向、大小限制和错误输出。
 5. 本地数据目录与源码分离，凭据仅引用；最小输出支持后续恢复所需的稳定键和提交语义。
+
+### S1 当前实现与下一步
+
+S1 当时提供 Node 24、Crawlee 4、Impit 锁文件、6 类 Schema、包接口、4 个 CLI 命令和本地 HTML/JSON fixture。S3 已增加暂停恢复、持久预算及本地 SQLite 日志。认证输入暂不开放，不以明文凭据代替引用机制。
+
+三后端版本/构建已锁定并在 Linux x64 实际启动，详见 [S2 依赖](dependencies-s2.md) 和 [S2 验证](validation-s2.md)。HTTPS 浏览器逐跳策略已由 S4.1 本地测试验证；下一步解决真实来源网络，取得外网对照样本后再关闭 S2。S1 不代表 F01–F20 或 A01–A30 全部通过。
 
 ## S2 的反反爬完成定义
 

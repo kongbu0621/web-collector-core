@@ -1,0 +1,11 @@
+{
+  "status": "PASS",
+  "baseline_commit": "4a368204a2a1fc53e2b19a673338d4bab27e7523",
+  "baseline_tree": "9daba2a6850c72a493143eaa764c15d53b47b4f9",
+  "verified_original_files": 266,
+  "original_blob_inventory_sha256": "8758118f13ae504353eef774633242329f37dfeac6165fd045c8a32a62b47e32",
+  "added_test_files": [
+    "tests/review-failure-recovery.test.mjs",
+    "tests/browser/review-fetch-cleanup.test.mjs"
+  ]
+}

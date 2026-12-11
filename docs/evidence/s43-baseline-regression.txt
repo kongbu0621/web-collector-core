@@ -1,0 +1,30 @@
+✖ Camoufox waits for observed ownership after two missed local bind probes (5080.26946ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6540.65813
+
+✖ failing tests:
+
+test at tests/browser/guard-binding.test.mjs:16:1
+✖ Camoufox waits for observed ownership after two missed local bind probes (5080.26946ms)
+  AssertionError [ERR_ASSERTION]: [{"schema_version":"4","run_id":"bc717c43-f729-4e3f-8a78-62b7bf36fff5","seq":4,"timestamp":"2026-12-11T11:56:36.425Z","type":"page_result","data":{"request_id":"ad8db374ced23daddddb270ae4ad041f20757767fa01de2a417fab3a2b970d3d","url":"https://127.0.0.1:36537/ok","final_url":null,"backend":"camoufox","attempt_count":1,"http_status":null,"page_status":"failed","validation":"not_run","depth":0,"discovery":{"enqueued":0,"duplicates":0,"excluded_scope":0,"invalid_urls":0,"depth_limited":0,"queue_limited":0,"pagination_rejected":0,"link_limited":0,"pagination_loops":0},"record_count":0,"error":{"code":"NETWORK_ERROR","stage":"browser","retryable":false,"attempt_count":1,"backend":"camoufox","message":"Browser page could not complete.","retry_after_ms":null}}}]
+  + actual - expected
+
+  + 'failed'
+  - 'success'
+
+      at TestContext.<anonymous> (file://<s42-checkout>/tests/browser/guard-binding.test.mjs:20:9)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'failed',
+    expected: 'success',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

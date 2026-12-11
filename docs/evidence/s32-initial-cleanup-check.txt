@@ -1,0 +1,39 @@
+✔ preview groups expired terminal journals with exports, calculates bytes and changes no files (364.290342ms)
+✔ recent exports protect an old terminal run; retention uses the newest data timestamp (136.721398ms)
+✔ default and explicit retention preserve new results and honor a longer duration (139.274026ms)
+✔ active writer and paused run are protected, and preview does not prevent later resume (167.589126ms)
+✖ a completed run being exported is protected by its existing writer lock (122.25049ms)
+✔ incompatible and missing journals are protected without creating lock or database files (235.390665ms)
+✔ session folders, unknown entries and orphan exports are preserved without recursive inspection (37.559348ms)
+✔ symlinks inside a terminal run or its exports are never followed or proposed (182.864506ms)
+✔ bounded scanning reports incomplete coverage; invalid options and cancellation are explicit (2.942503ms)
+✔ CLI requires dry-run, returns structured preview and uses exit 3 for incomplete scanning (3286.736146ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 9
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5896.090892
+
+✖ failing tests:
+
+test at tests/cleanup.test.mjs:36:1
+✖ a completed run being exported is protected by its existing writer lock (122.25049ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'protected'
+  - 'candidate'
+  
+      at TestContext.<anonymous> (file://<repository>/tests/cleanup.test.mjs:39:9)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'protected',
+    expected: 'candidate',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

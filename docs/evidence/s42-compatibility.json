@@ -1,0 +1,31 @@
+{
+  "status": "PASS",
+  "cases": [
+    {
+      "created_by": "s4.1",
+      "read_by": "s4.2",
+      "records": 2,
+      "journal_format": 4,
+      "inspect_export_preview_cleanup_on_copy": "PASS",
+      "original_state_and_content_unchanged": true,
+      "original_content_sha256": {
+        "events.jsonl": "d0107b67beded7629642d56420b3ed5a07098f5587924eee295ee47349d495fd",
+        "records.jsonl": "3c79e840ff203b6bee28bcbd604c78e0ddc357426c7d2edb371d8078593e9a40"
+      }
+    },
+    {
+      "created_by": "s4.0",
+      "read_by": "s4.2",
+      "records": 2,
+      "journal_format": 4,
+      "inspect_export_preview_cleanup_on_copy": "PASS",
+      "original_state_and_content_unchanged": true,
+      "original_content_sha256": {
+        "events.jsonl": "9af5d85ab400ec1d5123892c6d2c5014238c7b900c968fa4c180252a85c0080e",
+        "records.jsonl": "37277e91402521bbfbbeae85b442209a70eb7133d67c64fd3d95a0153a03bd1b"
+      }
+    }
+  ],
+  "old_s41_source_local_commit": "c304fd0",
+  "old_s41_source_remote_commit": "0999e45615ee14e85538aa10ef4f4c3533d7db63"
+}

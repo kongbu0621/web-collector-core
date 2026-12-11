@@ -1,0 +1,147 @@
+✖ JSON members that cannot survive record validation fail before commitment (9.945605ms)
+✖ a rejected JSON page never poisons committed data across pause, resume and export (237.644383ms)
+✖ a matched next-page element with a missing or empty href is not an exhausted listing (5.582674ms)
+✖ missing next-page targets retain records but report capped coverage and a partial result (57.450097ms)
+✖ exhausting the total attempt budget on a failed page reports the pending coverage cap (53.228169ms)
+✖ session byte limit includes its newline and a rejected save preserves the last readable state (360.169654ms)
+✖ attempt-cap reporting preserves complete, partial, paused and cancelled outcomes (160.640758ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 0
+ℹ fail 7
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2908.358836
+
+✖ failing tests:
+
+test at tests/review-consistency.test.mjs:27:1
+✖ JSON members that cannot survive record validation fail before commitment (9.945605ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception.
+      at TestContext.<anonymous> (file://<s431-checkout>/tests/review-consistency.test.mjs:28:9)
+      at Test.runInAsyncScope (node:internal/test_runner/test:882:14)
+      at Test.run (node:internal/test_runner/test:1432:25)
+      at Test.start (node:internal/test_runner/test:1292:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { code: 'PARSE_ERROR' },
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at tests/review-consistency.test.mjs:34:1
+✖ a rejected JSON page never poisons committed data across pause, resume and export (237.644383ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+    [
+  -   'PARSE_ERROR',
+      null
+    ]
+
+      at TestContext.<anonymous> (file://<s431-checkout>/tests/review-consistency.test.mjs:39:9)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ null ],
+    expected: [ 'PARSE_ERROR', null ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/review-consistency.test.mjs:47:1
+✖ a matched next-page element with a missing or empty href is not an exhausted listing (5.582674ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  0 !== 1
+
+      at TestContext.<anonymous> (file://<s431-checkout>/tests/review-consistency.test.mjs:50:63)
+      at Test.runInAsyncScope (node:internal/test_runner/test:882:14)
+      at Test.run (node:internal/test_runner/test:1432:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1004:18)
+      at Test.postRun (node:internal/test_runner/test:1572:19)
+      at Test.run (node:internal/test_runner/test:1497:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/review-consistency.test.mjs:55:1
+✖ missing next-page targets retain records but report capped coverage and a partial result (57.450097ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'success'
+  - 'partial'
+
+      at TestContext.<anonymous> (file://<s431-checkout>/tests/review-consistency.test.mjs:58:42)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'success',
+    expected: 'partial',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/review-consistency.test.mjs:61:1
+✖ exhausting the total attempt budget on a failed page reports the pending coverage cap (53.228169ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'unknown'
+  - 'capped'
+
+      at TestContext.<anonymous> (file://<s431-checkout>/tests/review-consistency.test.mjs:64:42)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'unknown',
+    expected: 'capped',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/review-consistency.test.mjs:67:1
+✖ session byte limit includes its newline and a rejected save preserves the last readable state (360.169654ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (file://<s431-checkout>/tests/review-consistency.test.mjs:75:25)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { code: 'STORAGE_ERROR' },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests/review-consistency.test.mjs:80:1
+✖ attempt-cap reporting preserves complete, partial, paused and cancelled outcomes (160.640758ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'unknown'
+  - 'capped'
+
+      at TestContext.<anonymous> (file://<s431-checkout>/tests/review-consistency.test.mjs:92:84)
+      at async Test.run (node:internal/test_runner/test:1439:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'unknown',
+    expected: 'capped',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

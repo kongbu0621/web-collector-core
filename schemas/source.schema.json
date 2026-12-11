@@ -1,0 +1,735 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1",
+        "2",
+        "3",
+        "4"
+      ]
+    },
+    "source_id": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$"
+    },
+    "source_version": {
+      "default": "1",
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$"
+    },
+    "retention": {
+      "type": "object",
+      "properties": {
+        "retain_days": {
+          "default": 7,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 36500
+        },
+        "source_max_days": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 36500
+        }
+      },
+      "additionalProperties": false
+    },
+    "allowed_hosts": {
+      "minItems": 1,
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 253
+      }
+    },
+    "allowed_private_addresses": {
+      "default": [],
+      "maxItems": 32,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 45
+      }
+    },
+    "mode": {
+      "default": "http",
+      "type": "string",
+      "enum": [
+        "http",
+        "browser",
+        "stealth",
+        "auto"
+      ]
+    },
+    "resource_hosts": {
+      "default": [],
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 253
+      }
+    },
+    "allowed_backends": {
+      "default": [
+        "impit",
+        "chromium",
+        "camoufox"
+      ],
+      "minItems": 1,
+      "maxItems": 3,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "impit",
+          "chromium",
+          "camoufox"
+        ]
+      }
+    },
+    "session_ref": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$"
+    },
+    "read_only_post_endpoints": {
+      "default": [],
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "host": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 253
+          },
+          "path_prefix": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "^\\/[^?#]+$"
+          }
+        },
+        "required": [
+          "host",
+          "path_prefix"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "browser": {
+      "default": {
+        "headless": true,
+        "actions": []
+      },
+      "type": "object",
+      "properties": {
+        "headless": {
+          "default": true,
+          "type": "boolean"
+        },
+        "wait_selector": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "auth_selector": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "challenge_selector": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "actions": {
+          "default": [],
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "click"
+                  },
+                  "selector": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "type",
+                  "selector"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "scroll"
+                  },
+                  "pixels": {
+                    "type": "integer",
+                    "minimum": -2000,
+                    "maximum": 2000
+                  }
+                },
+                "required": [
+                  "type",
+                  "pixels"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "respect_robots_txt": {
+      "default": true,
+      "type": "boolean"
+    },
+    "http": {
+      "default": {
+        "browser": "chrome"
+      },
+      "type": "object",
+      "properties": {
+        "browser": {
+          "default": "chrome",
+          "type": "string",
+          "enum": [
+            "chrome",
+            "firefox"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "extraction": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "adapter": {
+              "type": "string",
+              "const": "plugin"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$"
+            },
+            "version": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$"
+            },
+            "options": {
+              "default": {},
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/__schema0"
+              }
+            },
+            "required_fields": {
+              "default": [],
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(?!__proto__$|constructor$|prototype$)[a-zA-Z][a-zA-Z0-9_]{0,79}$"
+              }
+            }
+          },
+          "required": [
+            "adapter",
+            "id",
+            "version"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "adapter": {
+              "type": "string",
+              "const": "html"
+            },
+            "item_selector": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "empty_selector": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "fields": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^(?!__proto__$|constructor$|prototype$)[a-zA-Z][a-zA-Z0-9_]{0,79}$"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "selector": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "attribute": {
+                    "default": "text",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                },
+                "required": [
+                  "selector"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required_fields": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(?!__proto__$|constructor$|prototype$)[a-zA-Z][a-zA-Z0-9_]{0,79}$"
+              }
+            },
+            "id_field": {
+              "type": "string",
+              "pattern": "^(?!__proto__$|constructor$|prototype$)[a-zA-Z][a-zA-Z0-9_]{0,79}$"
+            }
+          },
+          "required": [
+            "adapter",
+            "fields",
+            "required_fields"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "adapter": {
+              "type": "string",
+              "const": "feed"
+            },
+            "fields": {
+              "default": {
+                "id": "id",
+                "link": "link",
+                "title": "title",
+                "summary": "summary",
+                "content": "content",
+                "content_type": "content_type",
+                "content_url": "content_url",
+                "published": "published",
+                "updated": "updated",
+                "authors": "authors",
+                "categories": "categories"
+              },
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^(?!__proto__$|constructor$|prototype$)[a-zA-Z][a-zA-Z0-9_]{0,79}$"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "enum": [
+                  "id",
+                  "link",
+                  "title",
+                  "summary",
+                  "content",
+                  "content_type",
+                  "content_url",
+                  "published",
+                  "updated",
+                  "authors",
+                  "categories"
+                ]
+              }
+            },
+            "required_fields": {
+              "default": [],
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(?!__proto__$|constructor$|prototype$)[a-zA-Z][a-zA-Z0-9_]{0,79}$"
+              }
+            },
+            "id_field": {
+              "type": "string",
+              "pattern": "^(?!__proto__$|constructor$|prototype$)[a-zA-Z][a-zA-Z0-9_]{0,79}$"
+            }
+          },
+          "required": [
+            "adapter"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "adapter": {
+              "type": "string",
+              "const": "json"
+            },
+            "records_path": {
+              "default": [],
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 200
+              }
+            },
+            "fields": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^(?!__proto__$|constructor$|prototype$)[a-zA-Z][a-zA-Z0-9_]{0,79}$"
+              },
+              "additionalProperties": {
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              }
+            },
+            "required_fields": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(?!__proto__$|constructor$|prototype$)[a-zA-Z][a-zA-Z0-9_]{0,79}$"
+              }
+            },
+            "id_field": {
+              "type": "string",
+              "pattern": "^(?!__proto__$|constructor$|prototype$)[a-zA-Z][a-zA-Z0-9_]{0,79}$"
+            }
+          },
+          "required": [
+            "adapter",
+            "fields",
+            "required_fields"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "discovery": {
+      "type": "object",
+      "properties": {
+        "link_selectors": {
+          "default": [],
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "next_selector": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "json_links_path": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "json_next_path": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "json_cursor": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 200
+              }
+            },
+            "parameter": {
+              "type": "string",
+              "pattern": "^(?!__proto__$|constructor$|prototype$)[a-zA-Z][a-zA-Z0-9_]{0,79}$"
+            }
+          },
+          "required": [
+            "path",
+            "parameter"
+          ],
+          "additionalProperties": false
+        },
+        "include_path_prefixes": {
+          "default": [
+            "/"
+          ],
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "limits": {
+      "default": {
+        "adapter_timeout_ms": 5000,
+        "max_adapter_output_bytes": 4194304,
+        "max_pages": 100,
+        "max_depth": 2,
+        "max_links_per_page": 100,
+        "max_queued_urls": 5000,
+        "concurrency": 1,
+        "max_attempts_per_request": 3,
+        "retry_transient_errors": false,
+        "retry_base_ms": 1000,
+        "max_retry_delay_ms": 30000,
+        "max_total_attempts": 300,
+        "browser_timeout_ms": 30000,
+        "challenge_wait_ms": 3000,
+        "max_browser_requests": 200,
+        "http_timeout_ms": 30000,
+        "run_timeout_ms": 900000,
+        "min_interval_ms": 1000,
+        "max_response_bytes": 20971520,
+        "max_redirects": 5,
+        "max_records_per_page": 1000
+      },
+      "type": "object",
+      "properties": {
+        "adapter_timeout_ms": {
+          "default": 5000,
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 60000
+        },
+        "max_adapter_output_bytes": {
+          "default": 4194304,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16777216
+        },
+        "max_pages": {
+          "default": 100,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "max_depth": {
+          "default": 2,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20
+        },
+        "max_links_per_page": {
+          "default": 100,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "max_queued_urls": {
+          "default": 5000,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "concurrency": {
+          "default": 1,
+          "type": "number",
+          "const": 1
+        },
+        "max_attempts_per_request": {
+          "default": 3,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "retry_transient_errors": {
+          "default": false,
+          "type": "boolean"
+        },
+        "retry_base_ms": {
+          "default": 1000,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60000
+        },
+        "max_retry_delay_ms": {
+          "default": 30000,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300000
+        },
+        "max_total_attempts": {
+          "default": 300,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3000
+        },
+        "browser_timeout_ms": {
+          "default": 30000,
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 120000
+        },
+        "challenge_wait_ms": {
+          "default": 3000,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 30000
+        },
+        "max_browser_requests": {
+          "default": 200,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "http_timeout_ms": {
+          "default": 30000,
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 120000
+        },
+        "run_timeout_ms": {
+          "default": 900000,
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 3600000
+        },
+        "min_interval_ms": {
+          "default": 1000,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60000
+        },
+        "max_response_bytes": {
+          "default": 20971520,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20971520
+        },
+        "max_redirects": {
+          "default": 5,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "max_records_per_page": {
+          "default": 1000,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        }
+      },
+      "additionalProperties": false
+    },
+    "output": {
+      "default": {
+        "format": "jsonl",
+        "retain_raw": false
+      },
+      "type": "object",
+      "properties": {
+        "format": {
+          "default": "jsonl",
+          "type": "string",
+          "const": "jsonl"
+        },
+        "retain_raw": {
+          "default": false,
+          "type": "boolean",
+          "const": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "source_id",
+    "allowed_hosts",
+    "extraction"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "__schema0": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema0"
+          }
+        },
+        {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/__schema0"
+          }
+        }
+      ]
+    }
+  }
+}

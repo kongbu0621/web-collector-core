@@ -1,0 +1,36 @@
+{
+  "status": "FAIL",
+  "included_in_final_counts": false,
+  "core": {
+    "tests": 110,
+    "pass": 24,
+    "fail": 86,
+    "skipped": 0,
+    "cancelled": 0
+  },
+  "browsers": {
+    "tests": 32,
+    "pass": 6,
+    "fail": 26,
+    "skipped": 0,
+    "cancelled": 0
+  },
+  "package": "FAIL",
+  "cause": "run_started emitted source_adapter=null for built-in extraction, while the new event field was optional but not nullable. Event validation failed before collection.",
+  "correction": "The event schema explicitly accepts null for built-in adapters and a validated binding object for registered plugins. Historical omission remains accepted.",
+  "retest": "Full core, real-browser and independent package verification rerun successfully. No tests skipped or removed.",
+  "samples": {
+    "core": [
+      "✖ preview groups expired terminal journals with exports, calculates bytes and changes no files (236.327227ms)",
+      "✖ recent exports protect an old terminal run; retention uses the newest data timestamp (21.520319ms)",
+      "✖ default and explicit retention preserve new results and honor a longer duration (14.297299ms)",
+      "✖ active writer and paused run are protected, and preview does not prevent later resume (20.5214ms)"
+    ],
+    "browser": [
+      "✖ browser: rendered next links survive pause/resume and export the complete result (1146.935014ms)",
+      "✖ stealth: rendered next links survive pause/resume and export the complete result (725.954952ms)",
+      "✔ doctor actually launches both pinned engines; no browser substitution (3038.015345ms)",
+      "✖ browser: real JavaScript rendering and genuine engine features (525.347762ms)"
+    ]
+  }
+}

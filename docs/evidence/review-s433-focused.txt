@@ -1,0 +1,21 @@
+✔ bounded regular files accept the exact UTF-8 byte limit across chunks and reject the next byte (14.67962ms)
+✔ a file growing after stat cannot escape the read budget and the handle closes on rejection (5.351544ms)
+✔ CLI promptly rejects a non-regular source input (981.034745ms)
+✔ CLI promptly rejects a non-regular adapters input (942.921006ms)
+✔ CLI promptly rejects a non-regular browser-manifest input (995.447038ms)
+✔ relocated runtime rejects non-regular and malformed build locks before creating a run (3067.391615ms)
+✔ private sessions reject malformed UTF-8 without rewriting the saved bytes or retaining the lock (26.982605ms)
+✔ session state must be an object rather than an array that silently loses cookie properties (11.715999ms)
+✔ cleanup receipts reject malformed UTF-8 instead of reporting altered provenance as valid (9.880874ms)
+✔ CLI SIGTERM ends blocked stdout while keeping committed records readable (1583.604097ms)
+✔ CLI SIGINT ends blocked stdout while keeping committed records readable (2319.123445ms)
+✔ cleanup never replaces a readable receipt with an inventory larger than the reader accepts (1208.036231ms)
+✔ failed cleanup receipt writes remove only their temporary file and preserve the old receipt (15.896289ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 12215.216604
