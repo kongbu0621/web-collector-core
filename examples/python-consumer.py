@@ -13,6 +13,7 @@ def main():
     parser.add_argument("--run-id")
     parser.add_argument("--data-dir", required=True)
     parser.add_argument("--browser-manifest")
+    parser.add_argument("--adapters")
     parser.add_argument("--cli", default=str(Path(__file__).resolve().parents[1] / "dist" / "cli" / "index.js"))
     args = parser.parse_args()
     if args.run_id:
@@ -20,10 +21,14 @@ def main():
         if args.source:
             command += ["--source", args.source]
     else:
-        if not args.source or not args.request:
-            parser.error("--source and --request are required unless --run-id resumes a run")
+        if not args.source:
+            parser.error("--source is required unless --run-id resumes a run")
         command = ["node", args.cli, "collect", "--source", args.source,
-                   "--request", args.request, "--data-dir", args.data_dir]
+                   "--data-dir", args.data_dir]
+        if args.request:
+            command += ["--request", args.request]
+    if args.adapters:
+        command += ["--adapters", args.adapters]
     if args.browser_manifest:
         command += ["--browser-manifest", args.browser_manifest]
     terminal = None

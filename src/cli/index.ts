@@ -2,7 +2,8 @@
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { once } from 'node:events';
-import { collect, resume, capabilities, validateConfig, validateRequest, readRun, exportRun, planCleanup } from '../index.js';
+import { collect, resume, capabilities, validateConfig, validateRequest, readRun, exportRun, planCleanup, loadAdapterRegistry } from '../index.js';
+import { resolveAdapter } from '../adapters/registry.js';
 import { CollectorError, safeError } from '../contracts/errors.js';
 import type { RunSummary } from '../contracts/schemas.js';
 
@@ -28,22 +29,24 @@ function exitCode(summary: RunSummary): number {
 }
 async function main(): Promise<void> {
   let args: ReturnType<typeof parseArgs>;
-  try { args = parseArgs({ allowPositionals: true, options: { source: { type: 'string' }, request: { type: 'string' }, 'data-dir': { type: 'string' }, 'run-id': { type: 'string' }, 'browser-manifest': { type: 'string' }, format: { type: 'string' }, 'max-bytes': { type: 'string' }, 'dry-run': { type: 'boolean' }, 'retain-days': { type: 'string' }, 'max-entries': { type: 'string' } } }); }
+  try { args = parseArgs({ allowPositionals: true, options: { adapters: { type: 'string' }, source: { type: 'string' }, request: { type: 'string' }, 'data-dir': { type: 'string' }, 'run-id': { type: 'string' }, 'browser-manifest': { type: 'string' }, format: { type: 'string' }, 'max-bytes': { type: 'string' }, 'dry-run': { type: 'boolean' }, 'retain-days': { type: 'string' }, 'max-entries': { type: 'string' } } }); }
   catch { throw new CollectorError('CONFIG_INVALID', 'cli', 'Invalid command-line options.'); }
   const [command, ...extra] = args.positionals;
   const values = args.values as Record<string, string | undefined>;
   if (extra.length) throw new CollectorError('CONFIG_INVALID', 'cli', 'Unexpected positional arguments.');
-  const accepted: Record<string, string[]> = { cleanup: ['data-dir', 'dry-run', 'retain-days', 'max-entries'], doctor: ['data-dir', 'browser-manifest'], validate: ['source', 'request'], collect: ['source', 'request', 'data-dir', 'browser-manifest'], export: ['run-id', 'data-dir', 'format', 'max-bytes'], inspect: ['run-id', 'data-dir'], resume: ['run-id', 'data-dir', 'source', 'browser-manifest'] };
+  const accepted: Record<string, string[]> = { cleanup: ['data-dir', 'dry-run', 'retain-days', 'max-entries'], doctor: ['data-dir', 'browser-manifest'], validate: ['source', 'request', 'adapters'], collect: ['source', 'request', 'data-dir', 'browser-manifest', 'adapters'], export: ['run-id', 'data-dir', 'format', 'max-bytes'], inspect: ['run-id', 'data-dir'], resume: ['run-id', 'data-dir', 'source', 'browser-manifest', 'adapters'] };
   if (command && accepted[command] && Object.keys(values).some(key => !accepted[command]!.includes(key)))
     throw new CollectorError('CONFIG_INVALID', 'cli', 'This command does not accept one of the supplied options.');
   if (command === 'doctor') { const result = await capabilities({ data_dir: values['data-dir'], browser_manifest: values['browser-manifest'] }); await write(result); process.exitCode = result.backends.impit.available && result.data_directory.writable !== false && (!values['browser-manifest'] || (result.backends.chromium.available && result.backends.camoufox.available)) ? 0 : 2; return; }
   if (command === 'validate') {
     const source = validateConfig(await json(values.source));
+    const adapter = resolveAdapter(source, values.adapters ? await loadAdapterRegistry(values.adapters) : undefined);
     if (values.request) validateRequest(await json(values.request), source);
-    await write({ schema_version: '4', valid: true, mode: source.mode, runtime_checked: false, source_id: source.source_id }); return;
+    if (!values.request && adapter?.seed_urls.length) validateRequest({schema_version:'4',source_id:source.source_id,seed_urls:adapter.seed_urls},source);
+    await write({ schema_version: '4', valid: true, source_adapter: adapter?.binding ?? null, mode: source.mode, runtime_checked: false, source_id: source.source_id }); return;
   }
   if (!['collect', 'inspect', 'resume', 'export', 'cleanup'].includes(command ?? '')) {
-    throw new CollectorError('CONFIG_INVALID', 'cli', 'Use doctor, validate --source FILE, collect --source FILE --request FILE --data-dir ABSOLUTE_PATH, inspect --run-id ID --data-dir ABSOLUTE_PATH, resume --run-id ID --data-dir ABSOLUTE_PATH, export --run-id ID --format jsonl|json|csv --data-dir ABSOLUTE_PATH, or cleanup --dry-run --data-dir ABSOLUTE_PATH.');
+    throw new CollectorError('CONFIG_INVALID', 'cli', 'Use doctor, validate --source FILE, collect --source FILE [--request FILE] [--adapters ABSOLUTE_MANIFEST] --data-dir ABSOLUTE_PATH, inspect --run-id ID --data-dir ABSOLUTE_PATH, resume --run-id ID --data-dir ABSOLUTE_PATH, export --run-id ID --format jsonl|json|csv --data-dir ABSOLUTE_PATH, or cleanup --dry-run --data-dir ABSOLUTE_PATH.');
   }
   if (!values['data-dir']) throw new CollectorError('CONFIG_INVALID', 'cli', '--data-dir is required.');
   if (command === 'cleanup') {
@@ -58,9 +61,9 @@ async function main(): Promise<void> {
   }
   if (command === 'inspect') { await write(await readRun(values['run-id'] ?? '', { data_dir: values['data-dir'] })); return; }
   let summary: RunSummary | undefined;
-  const options = { data_dir: values['data-dir'], signal: control.signal, pause_signal: pause.signal, browser_manifest: values['browser-manifest'] };
+  const options = { adapter_registry: values.adapters ? await loadAdapterRegistry(values.adapters) : undefined, data_dir: values['data-dir'], signal: control.signal, pause_signal: pause.signal, browser_manifest: values['browser-manifest'] };
   const events = command === 'resume' ? resume(values['run-id'] ?? '', { ...options, source: values.source ? await json(values.source) : undefined }) :
-    collect(await json(values.request), { ...options, source: await json(values.source) });
+    collect(values.request ? await json(values.request) : undefined, { ...options, source: await json(values.source) });
   for await (const event of events) {
     await write(event);
     if (event.type === 'warning') process.stderr.write(`${event.data.code}: ${event.data.message}\n`);

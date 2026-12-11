@@ -1,0 +1,46 @@
+import { parentPort, workerData } from 'node:worker_threads';
+import { registerHooks } from 'node:module';
+import { CollectorError } from '../contracts/errors.js';
+import { extract } from './extract.js';
+import { validateConfig } from '../config/index.js';
+import { checkPlainJson, freezeJson } from './plain-json.js';
+import { adapterResultSchema, type SourceAdapter, type SourceAdapterContext, type BuiltinExtraction } from './plugin-contract.js';
+import type { RegisteredAdapter } from './registry.js';
+import type { HttpPage } from '../backends/impit.js';
+import type { SourceConfig } from '../contracts/schemas.js';
+
+const data = workerData as { entry: RegisteredAdapter; page: HttpPage; source: SourceConfig };
+try {
+  const { entry, page, source } = data;
+  const url = 'data:text/javascript;base64,' + Buffer.from(entry.code).toString('base64');
+  // Self-contained modules keep the manifest hash meaningful and survive relocation.
+  // This restricts ordinary imports, not hostile code: plugins are explicitly trusted Node code.
+  registerHooks({ resolve(specifier, context, next) {
+    if (specifier !== url) throw new Error('Adapter imports are disabled');
+    return next(specifier, context);
+  } });
+  const module = (await import(url)).default as SourceAdapter;
+  if (!module || module.api_version !== '1' || module.id !== entry.binding.id || module.version !== entry.binding.version || typeof module.parse !== 'function') throw new Error('Adapter metadata');
+  if (source.extraction.adapter !== 'plugin') throw new Error('Adapter selection');
+  const context: SourceAdapterContext = Object.freeze({
+    page: Object.freeze({url:page.url, status:page.status, media_type:page.media_type, text:page.text}),
+    options: freezeJson(source.extraction.options),
+    limits: Object.freeze({max_records_per_page:source.limits.max_records_per_page, max_links_per_page:source.limits.max_links_per_page}),
+    extract(rule: BuiltinExtraction) {
+      checkPlainJson(rule, 1048576);
+      const config = validateConfig({...source, mode:'http', discovery:undefined, extraction:rule});
+      if (config.extraction.adapter === 'plugin') throw new Error('Recursive adapter');
+      return extract(page, config, '00000000-0000-4000-8000-000000000000').map(record => ({id:record.source_record_id ?? record.record_key, payload:record.payload}));
+    },
+  });
+  const result: unknown = await module.parse(context);
+  checkPlainJson(result, source.limits.max_adapter_output_bytes);
+  const parsed = adapterResultSchema.parse(result);
+  if ((parsed.records.length ? 'valid' : 'valid_empty') !== parsed.validation) throw new Error('Adapter empty validation');
+  const text = JSON.stringify(parsed);
+  if (Buffer.byteLength(text) > source.limits.max_adapter_output_bytes) throw new Error('Adapter output limit');
+  parentPort!.postMessage({ok:true,text});
+} catch (error) {
+  const code = error instanceof CollectorError && ['CONTENT_INVALID','BUDGET_EXCEEDED'].includes(error.code) ? error.code : 'PARSE_ERROR';
+  parentPort!.postMessage({ok:false,code}); // Never relay plugin exceptions, stdout or code into the event stream.
+} finally { parentPort!.close(); }

@@ -12,3 +12,7 @@ export type { ExportReport, DiscoveryStats } from './contracts/schemas.js';
 export { planCleanup, type CleanupOptions } from './storage/cleanup.js';
 export { cleanupSchema } from './contracts/schemas.js';
 export type { CleanupEntry, CleanupReport } from './contracts/schemas.js';
+
+export { AdapterRegistry, loadAdapterRegistry } from './adapters/registry.js';
+export { adapterManifestSchema, adapterBindingSchema, adapterResultSchema } from './adapters/plugin-contract.js';
+export type { AdapterBinding, AdapterResult, AdapterRecord, SourceAdapter, SourceAdapterContext, BuiltinExtraction } from './adapters/plugin-contract.js';

@@ -3,7 +3,7 @@ import type { SourceConfig, CollectedRecord } from '../contracts/schemas.js';
 import { CollectorError } from '../contracts/errors.js';
 import type { HttpPage } from '../backends/impit.js';
 import { extractFeed } from './feed.js';
-import { hash } from '../contracts/hash.js';
+import { makeRecords } from './records.js';
 
 type Payload = CollectedRecord['payload'];
 export function atPath(value: unknown, path: string[]): unknown {
@@ -15,6 +15,7 @@ export function atPath(value: unknown, path: string[]): unknown {
 }
 export function extract(page: HttpPage, source: SourceConfig, run_id: string): CollectedRecord[] {
   const rule = source.extraction;
+  if (rule.adapter === 'plugin') throw new CollectorError('CAPABILITY_UNAVAILABLE', 'parse', 'Plugin extraction requires a registered worker.');
   const payloads: Payload[] = [];
   let feedIds: Array<string | null> | undefined;
   try {
@@ -55,25 +56,5 @@ export function extract(page: HttpPage, source: SourceConfig, run_id: string): C
     if (error instanceof CollectorError) throw error;
     throw new CollectorError('PARSE_ERROR', 'parse', 'The response could not be parsed using the configured adapter.');
   }
-  const ids = new Set<string>();
-  return payloads.map((payload, index) => {
-    for (const key of rule.required_fields) {
-      const value = payload[key];
-      if (value === null || value === undefined || (typeof value === 'string' && !value.trim()))
-        throw new CollectorError('CONTENT_INVALID', 'validation', 'A required extracted field is missing or blank.');
-    }
-    let source_record_id: string | null = null;
-    const identity = rule.id_field ? payload[rule.id_field] : feedIds?.[index];
-    if (rule.id_field || identity !== undefined && identity !== null) {
-      const value = identity;
-      if (!['string', 'number'].includes(typeof value) || (typeof value === 'string' && !value.trim()))
-        throw new CollectorError('CONTENT_INVALID', 'validation', 'The configured identity field must be a nonempty string or number.');
-      source_record_id = String(value);
-      if (ids.has(source_record_id)) throw new CollectorError('CONTENT_INVALID', 'validation', 'A page contains duplicate source record IDs.');
-      ids.add(source_record_id);
-    }
-    return { schema_version: '4', run_id, source_id: source.source_id, source_record_id,
-      record_key: hash(source_record_id === null ? [source.source_id, 'url-position', page.url, index] : [source.source_id, 'id', source_record_id]),
-      url: page.url, collected_at: new Date().toISOString(), published_at: null, content_hash: hash(payload), payload };
-  });
+  return makeRecords(page.url, source, run_id, payloads, rule.id_field ? payloads.map(p => p[rule.id_field!]) : feedIds, !!rule.id_field);
 }

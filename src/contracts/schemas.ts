@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { adapterBindingSchema } from '../adapters/plugin-contract.js';
 
 const identifier = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/);
 const fieldName = z.string().regex(/^(?!__proto__$|constructor$|prototype$)[a-zA-Z][a-zA-Z0-9_]{0,79}$/);
@@ -31,6 +32,7 @@ export const sourceSchema = z.strictObject({
   respect_robots_txt: z.boolean().default(true),
   http: z.strictObject({ browser: z.enum(['chrome', 'firefox']).default('chrome') }).default({ browser: 'chrome' }),
   extraction: z.discriminatedUnion('adapter', [
+    z.strictObject({ adapter: z.literal('plugin'), id: identifier, version: identifier, options: z.record(z.string(), z.json()).default({}), required_fields: z.array(fieldName).max(100).default([]) }),
     z.strictObject({ adapter: z.literal('html'), item_selector: z.string().min(1).max(500).optional(),
       empty_selector: z.string().min(1).max(500).optional(), fields: fields(htmlField),
       required_fields: z.array(fieldName).min(1), id_field: fieldName.optional() }),
@@ -49,6 +51,8 @@ export const sourceSchema = z.strictObject({
     include_path_prefixes: z.array(z.string().min(1).max(500)).min(1).max(20).default(['/']),
   }).optional(),
   limits: z.strictObject({
+    adapter_timeout_ms: z.number().int().min(10).max(60000).default(5000),
+    max_adapter_output_bytes: z.number().int().min(1).max(16777216).default(4194304),
     max_pages: z.number().int().min(1).max(1000).default(100),
     max_depth: z.number().int().min(0).max(20).default(2),
     max_links_per_page: z.number().int().min(1).max(1000).default(100),
@@ -68,7 +72,7 @@ export const sourceSchema = z.strictObject({
     max_response_bytes: z.number().int().min(1).max(20971520).default(20971520),
     max_redirects: z.number().int().min(0).max(10).default(5),
     max_records_per_page: z.number().int().min(1).max(10000).default(1000),
-  }).default({ max_pages: 100, max_depth: 2, max_links_per_page: 100, max_queued_urls: 5000, concurrency: 1, max_attempts_per_request: 3, retry_transient_errors: false, retry_base_ms: 1000, max_retry_delay_ms: 30000, max_total_attempts: 300, browser_timeout_ms: 30000, challenge_wait_ms: 3000, max_browser_requests: 200, http_timeout_ms: 30000,
+  }).default({ adapter_timeout_ms: 5000, max_adapter_output_bytes: 4194304, max_pages: 100, max_depth: 2, max_links_per_page: 100, max_queued_urls: 5000, concurrency: 1, max_attempts_per_request: 3, retry_transient_errors: false, retry_base_ms: 1000, max_retry_delay_ms: 30000, max_total_attempts: 300, browser_timeout_ms: 30000, challenge_wait_ms: 3000, max_browser_requests: 200, http_timeout_ms: 30000,
     run_timeout_ms: 900000, min_interval_ms: 1000, max_response_bytes: 20971520, max_redirects: 5, max_records_per_page: 1000 }),
   output: z.strictObject({ format: z.literal('jsonl').default('jsonl'), retain_raw: z.literal(false).default(false) })
     .default({ format: 'jsonl', retain_raw: false }),
@@ -116,7 +120,7 @@ export const pausedSchema = summarySchema.extend({ lifecycle_state: z.literal('p
 const envelope = { schema_version: z.literal('4'), run_id: z.string().uuid(), seq: z.number().int().positive(), timestamp: z.string().datetime() };
 export const eventSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...envelope, type: z.literal('run_started'), data: z.strictObject({ config_hash: z.string(), source_id: identifier,
-    source_version: identifier, adapter_version: z.enum(['s3.1', 's3.2']), hash_algorithm: z.literal('sha256'),
+    source_version: identifier, source_adapter: adapterBindingSchema.nullable().optional(), adapter_version: z.enum(['s3.1', 's3.2', 's4.0']), hash_algorithm: z.literal('sha256'),
     normalization_version: z.literal('sorted-json-v1'), versions: z.record(z.string(), z.string()),
     lifecycle_state: z.literal('running'), status: z.null() }) }),
   z.strictObject({ ...envelope, type: z.literal('run_resumed'), data: z.strictObject({ config_hash: z.string(), epoch: z.string().uuid(), previous_state: z.enum(['running', 'paused']), elapsed_ms: z.number().int().nonnegative() }) }),

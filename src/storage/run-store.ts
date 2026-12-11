@@ -40,7 +40,7 @@ export interface Job {
   id: string; url: string; position: number; depth: number; pagination_chain: string[]; status: string; attempts: number; backend: BackendName | null;
   last_attempt: Extract<CollectEvent, { type: 'attempt_result' }> | null; result: import('../contracts/schemas.js').PageResult | null;
 }
-export interface FrozenRun { source: import('../contracts/schemas.js').SourceConfig; request: import('../contracts/schemas.js').CollectRequest; config_hash: string; binding: string }
+export interface FrozenRun { source: import('../contracts/schemas.js').SourceConfig; request: import('../contracts/schemas.js').CollectRequest; config_hash: string; binding: string; source_adapter: import('../adapters/plugin-contract.js').AdapterBinding | null }
 export class RunStore {
   readonly run_id: string;
   readonly epoch = randomUUID();

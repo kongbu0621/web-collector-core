@@ -41,11 +41,52 @@
               "type": "string",
               "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$"
             },
+            "source_adapter": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "api_version": {
+                      "type": "string",
+                      "const": "1"
+                    },
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$"
+                    },
+                    "version": {
+                      "type": "string",
+                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$"
+                    },
+                    "sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "seeds_hash": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    }
+                  },
+                  "required": [
+                    "api_version",
+                    "id",
+                    "version",
+                    "sha256",
+                    "seeds_hash"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "adapter_version": {
               "type": "string",
               "enum": [
                 "s3.1",
-                "s3.2"
+                "s3.2",
+                "s4.0"
               ]
             },
             "hash_algorithm": {

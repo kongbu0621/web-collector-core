@@ -211,6 +211,48 @@
           "properties": {
             "adapter": {
               "type": "string",
+              "const": "plugin"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$"
+            },
+            "version": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$"
+            },
+            "options": {
+              "default": {},
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/__schema0"
+              }
+            },
+            "required_fields": {
+              "default": [],
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(?!__proto__$|constructor$|prototype$)[a-zA-Z][a-zA-Z0-9_]{0,79}$"
+              }
+            }
+          },
+          "required": [
+            "adapter",
+            "id",
+            "version"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "adapter": {
+              "type": "string",
               "const": "html"
             },
             "item_selector": {
@@ -462,6 +504,8 @@
     },
     "limits": {
       "default": {
+        "adapter_timeout_ms": 5000,
+        "max_adapter_output_bytes": 4194304,
         "max_pages": 100,
         "max_depth": 2,
         "max_links_per_page": 100,
@@ -484,6 +528,18 @@
       },
       "type": "object",
       "properties": {
+        "adapter_timeout_ms": {
+          "default": 5000,
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 60000
+        },
+        "max_adapter_output_bytes": {
+          "default": 4194304,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16777216
+        },
         "max_pages": {
           "default": 100,
           "type": "integer",
@@ -625,5 +681,38 @@
     "allowed_hosts",
     "extraction"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "$defs": {
+    "__schema0": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema0"
+          }
+        },
+        {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/__schema0"
+          }
+        }
+      ]
+    }
+  }
 }

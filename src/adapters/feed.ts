@@ -76,6 +76,7 @@ function parse(page: HttpPage): Element {
 }
 export function extractFeed(page: HttpPage, source: SourceConfig): { payloads: Payload[]; ids: Array<string | null> } {
   if (source.extraction.adapter !== 'feed') throw new Error('Wrong adapter');
+  const fields = source.extraction.fields;
   if (!['application/rss+xml', 'application/atom+xml', 'application/xml', 'text/xml'].includes(page.media_type))
     return invalid('Feed adapter requires an RSS, Atom or XML media type.');
   const root = parse(page); let items: Element[], atom = false;
@@ -118,7 +119,7 @@ export function extractFeed(page: HttpPage, source: SourceConfig): { payloads: P
         categories: children(item, 'category').map(c => text(c)).filter((v): v is string => v !== null) };
     }
     ids.push(normalized.id as string | null);
-    return Object.fromEntries(Object.entries(source.extraction.fields).map(([name, field]) => [name, normalized[field as string] ?? null])) as Payload;
+    return Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, normalized[field as string] ?? null])) as Payload;
   });
   return { payloads, ids };
 }

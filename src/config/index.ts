@@ -1,3 +1,4 @@
+import { checkPlainJson } from '../adapters/plain-json.js';
 import { isIP } from 'node:net';
 import { load } from 'cheerio';
 import { sourceSchema, requestSchema, type SourceConfig, type CollectRequest } from '../contracts/schemas.js';
@@ -18,6 +19,9 @@ export function checkedUrl(input: string, source: SourceConfig): URL {
   return url;
 }
 export function validateConfig(input: unknown): SourceConfig {
+  if (input && typeof input === 'object' && 'extraction' in input && input.extraction && typeof input.extraction === 'object' && 'adapter' in input.extraction && input.extraction.adapter === 'plugin' && 'options' in input.extraction) {
+    try { checkPlainJson(input.extraction.options, 1048576); } catch { throw new CollectorError('CONFIG_INVALID','config','Plugin options must be bounded plain JSON.'); }
+  }
   const parsed = sourceSchema.safeParse(input);
   if (!parsed.success) throw new CollectorError('CONFIG_INVALID', 'config', 'Source configuration does not match the source schema.');
   const source = parsed.data;
@@ -28,17 +32,19 @@ export function validateConfig(input: unknown): SourceConfig {
   if (source.allowed_private_addresses.some(address => !isIP(address)))
     throw new CollectorError('CONFIG_INVALID', 'config', 'Private-network exceptions must be exact IP addresses.');
   const extraction = source.extraction;
-  if (Object.keys(extraction.fields).length === 0 || Object.keys(extraction.fields).length > 100 ||
+  if (extraction.adapter !== 'plugin' && (Object.keys(extraction.fields).length === 0 || Object.keys(extraction.fields).length > 100 ||
       extraction.required_fields.some(key => !Object.hasOwn(extraction.fields, key)) ||
-      (extraction.id_field && !Object.hasOwn(extraction.fields, extraction.id_field)))
+      (extraction.id_field && !Object.hasOwn(extraction.fields, extraction.id_field))))
     throw new CollectorError('CONFIG_INVALID', 'config', 'Required and identity fields must be defined in the extraction mapping.');
-  if (extraction.adapter === 'html') {
+  if (extraction.adapter === 'html' || extraction.adapter === 'plugin') {
     try { const $ = load('<html><body></body></html>');
-      for (const selector of [extraction.item_selector, extraction.empty_selector, ...Object.values(extraction.fields).map(f => f.selector), source.browser.wait_selector, source.browser.auth_selector, source.browser.challenge_selector, ...source.browser.actions.filter(a => a.type === 'click').map(a => a.selector)]) if (selector) $(selector);
+      for (const selector of [...(extraction.adapter === 'html' ? [extraction.item_selector, extraction.empty_selector, ...Object.values(extraction.fields).map(f=>f.selector)] : []), source.browser.wait_selector, source.browser.auth_selector, source.browser.challenge_selector, ...source.browser.actions.filter(a => a.type === 'click').map(a => a.selector)]) if (selector) $(selector);
     } catch { throw new CollectorError('CONFIG_INVALID', 'config', 'An extraction selector is invalid.'); }
   }
   if (source.discovery) {
     const rule = source.discovery;
+    if (source.extraction.adapter === 'plugin' && (rule.link_selectors.length || rule.next_selector || rule.json_links_path || rule.json_next_path || rule.json_cursor))
+      throw new CollectorError('CONFIG_INVALID', 'config', 'A plugin supplies discovery candidates; only discovery path prefixes may be configured.');
     if (source.extraction.adapter === 'feed') throw new CollectorError('CONFIG_INVALID', 'config', 'Feed discovery is not supported; entry links are metadata, not crawl targets.');
     if ((source.extraction.adapter === 'html' && (rule.json_links_path || rule.json_next_path || rule.json_cursor)) ||
       (source.extraction.adapter === 'json' && (rule.next_selector || rule.link_selectors.length)) || (rule.json_cursor && rule.json_next_path))
@@ -53,7 +59,7 @@ export function validateConfig(input: unknown): SourceConfig {
   if (source.read_only_post_endpoints.some(e => ![...source.allowed_hosts, ...source.resource_hosts].includes(e.host) || new URL(e.path_prefix, 'https://scope.invalid').pathname !== e.path_prefix))
     throw new CollectorError('CONFIG_INVALID', 'config', 'POST endpoint rules must use allowed hosts and normalized path prefixes.');
   if (new Set(source.allowed_backends).size !== source.allowed_backends.length) throw new CollectorError('CONFIG_INVALID', 'config', 'allowed_backends must not repeat entries.');
-  if (source.mode !== 'http' && source.extraction.adapter !== 'html') throw new CollectorError('CONFIG_INVALID', 'config', 'Browser and auto modes require HTML extraction.');
+  if (source.mode !== 'http' && !['html', 'plugin'].includes(source.extraction.adapter)) throw new CollectorError('CONFIG_INVALID', 'config', 'Browser and auto modes require HTML or plugin extraction.');
   return { ...source, schema_version: '4' };
 }
 export function validateRequest(input: unknown, source: SourceConfig): CollectRequest {

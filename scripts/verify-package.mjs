@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
+import {adapterManifest,pluginSource} from '../tests/plugin-fixture.mjs';
 import { feedFixture, feedSource } from '../tests/feed-fixture.mjs';
 import { discoveryFixture, discoverySource } from '../tests/discovery-fixture.mjs';
 import { fixture, source } from '../tests/fixture.mjs';
@@ -82,6 +83,30 @@ try {
   assert.ok(cleanup.entries.some(e=>e.run_id===feedEvents[0].run_id&&e.reason==='not_expired'));
   const preserved = await exec(process.execPath,[cli,'inspect','--run-id',feedEvents[0].run_id,'--data-dir',data_dir],{cwd:consumer,encoding:'utf8',timeout:10000});
   assert.equal(JSON.parse(preserved.stdout).counts.records,2);
+  const manifestPath=await adapterManifest(join(temporary,'adapter-bundle'),{seeds:[paginationSite.base+'/plugin-list']});
+  await writeFile(config,JSON.stringify(pluginSource()));
+  const pluginCli=await exec(process.execPath,[cli,'collect','--source',config,'--adapters',manifestPath,'--data-dir',data_dir],{cwd:consumer,encoding:'utf8',timeout:20000});
+  const pluginEvents=pluginCli.stdout.trim().split('\n').map(JSON.parse);assert.equal(pluginEvents.at(-1).data.counts.records,2);
+  const comparable=records=>records.map(r=>({record_key:r.record_key,content_hash:r.content_hash,payload:r.payload})).sort((a,b)=>a.record_key.localeCompare(b.record_key));
+  const expected=comparable(pluginEvents.filter(e=>e.type==='record_committed').map(e=>e.data));
+  const sdkPath=join(consumer,'adapter-consumer.mjs');
+  await writeFile(sdkPath,`import {readFile} from 'node:fs/promises';import {collect,loadAdapterRegistry} from 'web-collector-core';
+    const registry=await loadAdapterRegistry(process.argv[2]);const source=JSON.parse(await readFile(process.argv[3],'utf8'));
+    for await(const event of collect(undefined,{source,data_dir:process.argv[4],adapter_registry:registry}))console.log(JSON.stringify(event));`);
+  const sdk=await exec(process.execPath,[sdkPath,manifestPath,config,data_dir],{cwd:consumer,encoding:'utf8',timeout:20000});
+  const sdkEvents=sdk.stdout.trim().split('\n').map(JSON.parse);assert.equal(sdkEvents.at(-1).data.status,'success');
+  assert.deepEqual(comparable(sdkEvents.filter(e=>e.type==='record_committed').map(e=>e.data)),expected);
+  const python=join(consumer,'node_modules','web-collector-core','examples','python-consumer.py');
+  const py=await exec('python3',[python,'--cli',cli,'--source',config,'--adapters',manifestPath,'--data-dir',data_dir],{cwd:consumer,encoding:'utf8',timeout:20000});
+  assert.deepEqual(comparable(py.stdout.trim().split('\n').map(JSON.parse)),expected);
+  assert.equal(JSON.parse(py.stderr.trim().split('\n').at(-1)).status,'success');
+  await writeFile(config,JSON.stringify(pluginSource({extraction:{adapter:'plugin',id:'missing',version:'1'}})));
+  await assert.rejects(()=>exec('python3',[python,'--cli',cli,'--source',config,'--adapters',manifestPath,'--data-dir',data_dir],{cwd:consumer,encoding:'utf8',timeout:15000}),error=>error.code===2&&error.stdout==='');
+  const types=join(consumer,'adapter-types.ts');
+  await writeFile(types,`import {loadAdapterRegistry, collect, type SourceAdapter} from 'web-collector-core';
+    const adapter: SourceAdapter={api_version:'1',id:'typed',version:'1',parse(context){const records=context.extract({adapter:'html',fields:{title:{selector:'h1'}},required_fields:['title']});return {api_version:'1',validation:'valid',records,links:[]};}};
+    void adapter;void collect(undefined,{source:{},data_dir:'/temporary',adapter_registry:await loadAdapterRegistry('/temporary/adapters.json')});`);
+  await exec(process.execPath,[new URL('../node_modules/typescript/bin/tsc',import.meta.url).pathname,types,'--noEmit','--module','nodenext','--moduleResolution','nodenext','--target','es2023','--strict','--skipLibCheck'],{cwd:consumer,encoding:'utf8',timeout:20000});
   const browserChecks = [];
   if (process.env.COLLECTOR_TEST_BROWSER_MANIFEST) {
     await npm(['rebuild', '--prefix', consumer, 'better-sqlite3', '--no-audit', '--no-fund']);
@@ -100,5 +125,5 @@ try {
   }
   const tarball = await readFile(join(temporary, pack.filename));
   console.log(JSON.stringify({ status: 'PASS', package: pack.filename, sha256: createHash('sha256').update(tarball).digest('hex'),
-    files: pack.files.length, checks: ['package-allowlist', 'fresh-consumer-install', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-rss-atom', 'relocated-cleanup-preview', ...browserChecks] }));
+    files: pack.files.length, checks: ['package-allowlist', 'fresh-consumer-install', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-rss-atom', 'relocated-cleanup-preview', 'relocated-plugin-cli', 'relocated-plugin-sdk-equivalence', 'relocated-plugin-python-equivalence', 'relocated-plugin-python-error', 'relocated-plugin-types', ...browserChecks] }));
 } finally { await feedSite?.close(); await paginationSite?.close(); await site?.close(); await rm(temporary, { recursive: true, force: true }); }

@@ -73,3 +73,25 @@ export function discover(page: HttpPage, source: SourceConfig): DiscoveryBatch {
   }
   return result;
 }
+
+// Plugins only return candidates. The core retains all URL/scope/pagination decisions.
+export function discoverPlugin(page: HttpPage, source: SourceConfig, candidates: DiscoveredUrl[]): DiscoveryBatch {
+  const result: DiscoveryBatch = {urls:[],stats:emptyDiscovery(),final_key:hash([source.source_id,'GET',page.url])};
+  const next = candidates.filter(candidate => candidate.kind === 'next');
+  if (new Set(next.map(candidate => candidate.url)).size > 1)
+    throw new CollectorError('CONTENT_INVALID','discovery','The adapter returned multiple different next-page targets.');
+  // Pagination has priority over ordinary links, matching built-in discovery.
+  const ordered = [...next, ...candidates.filter(candidate => candidate.kind === 'link')];
+  for (let index = 0; index < ordered.length; index++) {
+    const candidate = ordered[index]!;
+    const rejected = () => {if(candidate.kind === 'next')result.stats.pagination_rejected++;};
+    if(index >= source.limits.max_links_per_page){result.stats.link_limited++;rejected();continue;}
+    let url: URL;
+    try {if(!candidate.url.trim())throw new Error();url=new URL(candidate.url,page.url);if(url.href.length>8192)throw new Error();}
+    catch {result.stats.invalid_urls++;rejected();continue;}
+    try {checkedUrl(url.href,source);if(!(source.discovery?.include_path_prefixes ?? ['/']).some(prefix => url.pathname.startsWith(prefix)))throw new Error();}
+    catch {result.stats.excluded_scope++;rejected();continue;}
+    result.urls.push({url:url.href,kind:candidate.kind});
+  }
+  return result;
+}

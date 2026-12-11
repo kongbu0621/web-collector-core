@@ -2,7 +2,7 @@
 
 独立、可复用的本地网页采集组件，面向静态页面、动态页面和结构化接口。
 
-**开发中：已实现 HTTP、Chromium、真实 Camoufox、受控 auto 切换、本地会话、崩溃恢复、分页、RSS/Atom、结果导出与清理预览；完整 v0.1 尚未交付。** 浏览器后端通过本地实测，真实网站反反爬验收仍受网络限制阻塞。
+**开发中：已实现 HTTP、Chromium、真实 Camoufox、受控 auto 切换、本地会话、崩溃恢复、分页、RSS/Atom、来源适配插件、结果导出与清理预览；完整 v0.1 尚未交付。** 浏览器后端通过本地实测，真实网站反反爬验收仍受网络限制阻塞。
 
 ## 本地快速验证
 
@@ -12,11 +12,12 @@
 npm ci --ignore-scripts --no-audit --no-fund
 npm run check
 npm run demo
+npm run demo:adapter
 ```
 
 demo 启动临时本地测试站，通过真实 Impit 请求提取记录，保存到独立的临时数据目录；路径打印到 stderr。Python 调用测试需要 Python 3，缺少时明确标为跳过。
 
-当前支持 HTML/CSS、JSON 字段提取和 RSS 2.0 / Atom 1.0 条目解析、校验、本地 JSONL、NDJSON 事件、请求去重、内容哈希、限速、robots、重定向检查及暂停、取消、恢复。当前固定单并发，支持种子、受控链接发现、HTML 下一页和 JSON 游标，后端切换与可选退避重试共用持久预算；429 暂停并保留冷却期限。浏览器支持明确配置的只读 POST 接口、点击/滚动、会话和指纹复用。详细配置、网络限制及兼容变更见 [S3.2 运行说明](docs/usage-s3.2.md)。
+当前支持 HTML/CSS、JSON 字段提取和 RSS 2.0 / Atom 1.0 条目解析、校验、本地 JSONL、NDJSON 事件、请求去重、内容哈希、限速、robots、重定向检查及暂停、取消、恢复。当前固定单并发，支持种子、受控链接发现、HTML 下一页和 JSON 游标，后端切换与可选退避重试共用持久预算；429 暂停并保留冷却期限。浏览器支持明确配置的只读 POST 接口、点击/滚动、会话和指纹复用。来源插件、调用和兼容变更见 [S4.0 运行说明](docs/usage-s4.md)，订阅源及清理预览见 [S3.2](docs/usage-s3.2.md)。
 
 浏览器安装为显式步骤：
 
@@ -48,6 +49,8 @@ node examples/local-browser-demo.mjs /absolute/collector-browsers/manifest.json
 
 - [完整需求规格](docs/requirements-v0.1.md)：20 项功能、30 项验收标准、配置与接口语义。
 - [第一版开发计划](docs/implementation-plan-v0.1.md)：S1–S5 的实施顺序、交付物与状态。
+- [S4.0 使用说明](docs/usage-s4.md)：显式插件注册、Worker 执行边界、混合页面示例与恢复绑定。
+- [S4.0 验证报告](docs/validation-s4.md)：插件边界、实际浏览器、独立安装、SDK/CLI/Python 一致性。
 - [S3.2 使用说明](docs/usage-s3.2.md)：RSS/Atom、清理预览、示例及兼容规则。
 - [S3.2 验证报告](docs/validation-s3.2.md)：XML 边界、预览不写入、完整回归与独立安装。
 - [S3.1 使用说明](docs/usage-s3.1.md)：当前分页、恢复、导出及 v4 合同。
@@ -68,12 +71,13 @@ node examples/local-browser-demo.mjs /absolute/collector-browsers/manifest.json
 | --- | --- |
 | 需求和组件边界 | 已整理入库 |
 | 开发计划 | 已整理入库 |
-| 源码、包配置、CLI、Schema | 已实现 S3.2 RSS/Atom 与清理预览子集 |
+| 源码、包配置、CLI、Schema | 已实现 S4.0 来源适配插件子集 |
 | HTTP | 已实现并通过本地 fixture 验证 |
 | Chromium / Camoufox / auto / 本地会话 | 已实现并通过本地真实浏览器验证 |
 | 暂停恢复、持久预算、可选退避重试 | 已实现；本地 SQLite 日志和进程锁 |
 | HTML/JSON 分页、JSONL/JSON/CSV 导出 | 已实现并验证 |
 | RSS 2.0 / Atom 1.0 | 已实现；HTTP 条目解析，文章链接仅为元数据 |
+| 来源适配插件 | 显式本地注册、代码哈希固定、可终止 Worker；受信任代码，不是安全沙箱 |
 | 清理预览 | 已实现只读 dry-run；不执行删除 |
 | 编译、单元与集成测试 | Linux x64 已运行，见验证报告 |
 | Windows / ARM64 / macOS | NOT_RUN |
@@ -81,7 +85,7 @@ node examples/local-browser-demo.mjs /absolute/collector-browsers/manifest.json
 | 两小时稳定性验收 | NOT_RUN |
 | npm 发布 | 未发布 |
 
-需求文档描述完整目标；当前命令以 S3.2 使用说明为准。Ctrl+C 暂停并保留 run_id，resume 接续事件序号、队列、预算和输出；终态任务不恢复。反反爬的本地后端已实现，真实来源效果仍是完整 v0.1 的必需验收内容。package.json 的 private 用于阻止误发布 npm，不改变本仓库 Public 属性。
+需求文档描述完整目标；当前命令以 S4.0 使用说明为准。Ctrl+C 暂停并保留 run_id，resume 接续事件序号、队列、预算和输出；终态任务不恢复。反反爬的本地后端已实现，真实来源效果仍是完整 v0.1 的必需验收内容。package.json 的 private 用于阻止误发布 npm，不改变本仓库 Public 属性。
 
 ## 运行数据与许可证
 

@@ -10,6 +10,7 @@ export async function discoveryFixture() {
       const n=Number(u.searchParams.get('page')||1), body=`<h1>Page ${n}</h1>${n<3?`<a class="next" href="?page=${n+1}">Next</a>`:''}`;
       return p==='/pages'?html(body):html(`<div id="app"></div><script>setTimeout(()=>{document.querySelector('#app').innerHTML=${JSON.stringify(body)}},50)</script>`);
     }
+    if(p==='/plugin-list'){const n=Number(u.searchParams.get('page')||1);return json({kind:'listing',details:['/detail/'+n],next:n<2?'?page=2':null});}
     if(p==='/listing')return html(`<div id="listing"><a class="detail" href="/detail/${u.searchParams.get('page')||1}">Detail</a></div>${u.searchParams.has('page')?'':'<a class="next" href="?page=2">Next</a>'}`);
     if(p.startsWith('/detail/'))return html(`<article><h1>${p}</h1></article>`);
     if(p==='/links')return html('<h1>Links</h1><a class="detail" href="/detail/1">A</a><a class="detail" href="/detail/1">B</a><a class="detail" href="/outside">Outside</a><a class="detail" href="http://localhost/private">Other host</a><a class="detail" href="/detail/2?api_key=fixture-secret">Credential</a><a class="detail" href="#fragment">Fragment</a><a class="detail">Missing href</a>');

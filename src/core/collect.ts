@@ -5,7 +5,10 @@ import { validateConfig, validateRequest, checkedUrl } from '../config/index.js'
 import { eventSchema, type CollectEvent, type PageResult, type SourceConfig, type BackendName, type ErrorInfo } from '../contracts/schemas.js';
 import { CollectorError, safeError, abortError, checkAbort } from '../contracts/errors.js';
 import { hash } from '../contracts/hash.js';
-import { discover, emptyDiscovery } from '../adapters/discover.js';
+import { discover, discoverPlugin, emptyDiscovery } from '../adapters/discover.js';
+import { parsePlugin } from '../adapters/plugin.js';
+import { resolveAdapter, type AdapterRegistry } from '../adapters/registry.js';
+import { makeRecords } from '../adapters/records.js';
 import { extract } from '../adapters/extract.js';
 import { RunStore, type Job, type FrozenRun } from '../storage/run-store.js';
 import { capabilities, versions } from './capabilities.js';
@@ -20,10 +23,10 @@ class SilentLogger extends BaseCrawleeLogger {
   logWithLevel(): void { /* Public diagnostics come from sanitized events. */ }
   protected createChild(): SilentLogger { return new SilentLogger(); }
 }
-export interface ResumeOptions { data_dir: string; source?: unknown; signal?: AbortSignal; pause_signal?: AbortSignal; browser_manifest?: string }
+export interface ResumeOptions { data_dir: string; source?: unknown; signal?: AbortSignal; pause_signal?: AbortSignal; browser_manifest?: string; adapter_registry?: AdapterRegistry }
 export interface CollectOptions extends ResumeOptions { source: unknown }
 async function binding(): Promise<string> {
-  return hash({ adapter: 's3.2', versions: versions(), browser_lock: await readFile(new URL('../../browsers.lock.json', import.meta.url), 'utf8') });
+  return hash({ adapter: 's4.0', versions: versions(), browser_lock: await readFile(new URL('../../browsers.lock.json', import.meta.url), 'utf8') });
 }
 async function preflight(source: SourceConfig, manifest?: string): Promise<void> {
   if (source.mode === 'browser' || source.mode === 'stealth') await browserFiles(manifest, source.mode === 'browser' ? 'chromium' : 'camoufox');
@@ -31,10 +34,12 @@ async function preflight(source: SourceConfig, manifest?: string): Promise<void>
 }
 export async function* collect(input: unknown, options: CollectOptions): AsyncGenerator<CollectEvent> {
   const source = validateConfig(options.source);
-  const raw = validateRequest(input, source);
+  const adapter = resolveAdapter(source, options.adapter_registry);
+  const raw = validateRequest(input === undefined && adapter?.seed_urls.length ? {schema_version:'4',source_id:source.source_id,seed_urls:adapter.seed_urls} : input, source);
   const request = { ...raw, seed_urls: raw.seed_urls.map(url => checkedUrl(url, source).href) };
   await preflight(source, options.browser_manifest);
-  const config = { source, request, config_hash: hash({ source, request }), binding: await binding() };
+  const source_adapter = adapter?.binding ?? null;
+  const config = { source, request, source_adapter, config_hash: hash({ source, request, source_adapter }), binding: await binding() };
   yield* stream(new RunStore(), config, options, false);
 }
 export async function* resume(runId: string, options: ResumeOptions): AsyncGenerator<CollectEvent> {
@@ -42,7 +47,10 @@ export async function* resume(runId: string, options: ResumeOptions): AsyncGener
   try {
     const config = await store.reopen(options.data_dir);
     const source = validateConfig(config.source); const request = validateRequest(config.request, source);
-    if (config.config_hash !== hash({ source, request }) || config.binding !== await binding() ||
+    let source_adapter;
+    try {source_adapter = resolveAdapter(source, options.adapter_registry)?.binding ?? null;}
+    catch {throw new CollectorError('RESUME_INCOMPATIBLE','recovery','The frozen adapter is not explicitly registered.');}
+    if (hash(source_adapter) !== hash(config.source_adapter ?? null) || config.config_hash !== hash({ source, request, source_adapter }) || config.binding !== await binding() ||
       (options.source !== undefined && hash(validateConfig(options.source)) !== hash(source)))
       throw new CollectorError('RESUME_INCOMPATIBLE', 'recovery', 'Frozen configuration, adapter, dependency or browser lock changed.');
     await preflight(source, options.browser_manifest);
@@ -78,6 +86,8 @@ function nextBackend(job: Job, source: SourceConfig, order: BackendName[]): Back
 async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, resumed: boolean, callerSignal: AbortSignal,
   send: (event: CollectEvent) => Promise<void>): Promise<void> {
   const { source, config_hash } = config;
+  const adapter = resolveAdapter(source, options.adapter_registry);
+  if (hash(adapter?.binding ?? null) !== hash(config.source_adapter)) throw new CollectorError('RESUME_INCOMPATIBLE','adapter_registry','The selected adapter changed during preflight.');
   const { BasicCrawler } = await import('@crawlee/basic');
   const { FileSystemStorageBackend } = await import('@crawlee/fs-storage');
   const { ImpitBackend, statusError } = await import('../backends/impit.js');
@@ -111,7 +121,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
     if (!resumed) {
       await store.initialize(options.data_dir, config);
       await emit('run_started', { config_hash, source_id: source.source_id, source_version: source.source_version,
-        adapter_version: 's3.2', hash_algorithm: 'sha256', normalization_version: 'sorted-json-v1', versions: versions(), lifecycle_state: 'running', status: null });
+        adapter_version: 's4.0', source_adapter: config.source_adapter, hash_algorithm: 'sha256', normalization_version: 'sorted-json-v1', versions: versions(), lifecycle_state: 'running', status: null });
     } else if (Date.now() < store.notBefore) pausedReason = 'rate_limited';
     else {
       await emit('run_resumed', { config_hash, epoch: store.epoch, previous_state: store.inspect().lifecycle_state, elapsed_ms: store.elapsed });
@@ -169,8 +179,10 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
                   }
                   result.final_url = page.url; result.http_status = page.status;
                   const error = statusError(page); if (error) throw error;
-                  records = extract(page, source, store.run_id);
-                  const discovered = discover(page, source);
+                  const parsed = adapter ? await parsePlugin(page, source, adapter, signal) : null;
+                  checkAbort(signal); budget!.check();
+                  records = parsed ? makeRecords(page.url, source, store.run_id, parsed.records.map(r=>r.payload), parsed.records.map(r=>r.id)) : extract(page, source, store.run_id);
+                  const discovered = parsed ? discoverPlugin(page, source, parsed.links) : discover(page, source);
                   await emit('attempt_result', { request_id: job.id, backend: selected, attempt_count: result.attempt_count,
                     duration_ms: Date.now() - started, browser_version: browsers.get(selected)?.running_version ?? null, outcome: 'valid', error: null, not_before: null });
                   result.page_status = 'success'; result.validation = records.length ? 'valid' : 'valid_empty'; result.record_count = records.length;
