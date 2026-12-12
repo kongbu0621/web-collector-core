@@ -1,0 +1,60 @@
+# v0.1 本地安装与复验
+
+## 从干净检出安装
+
+使用 Node 24、npm、Python 3 和适用于本机的原生依赖。以下命令只在当前项目目录安装 npm 包。浏览器安装需要 unzip、对应系统库和用户单独指定的缓存。选择具有足够空间的本地目录，避开源码及公共仓库。可先阅读 [README](../README.md) 和 [依赖清单](evidence/s55-dependencies.json)。
+
+```bash
+npm ci --ignore-scripts --no-audit --no-fund
+npm rebuild better-sqlite3
+npm run build
+node scripts/install-browsers.mjs --cache-dir /absolute/browsers
+export COLLECTOR_TEST_BROWSER_MANIFEST=/absolute/browsers/manifest.json
+node dist/cli/index.js doctor --browser-manifest "$COLLECTOR_TEST_BROWSER_MANIFEST" --data-dir /absolute/data
+```
+
+安装器支持显式传入 `--archive-dir /absolute/archives` 使用已下载且摘要匹配的归档。仅在安装步骤下载，运行时不自动下载或退回云服务。缓存目录及其父目录应由可信用户控制。不能把浏览器可执行文件改名冒充已校验版本。目前浏览器锁为 Linux x64。Windows、ARM64 和 macOS 还需实际构建清单、平台原生模块和实机验证。
+
+## 调用与升级
+
+使用 [HTTP 方法和凭据](v01-http.md)、[批量采集](v01-batch.md)、[会话与留存](v01-retention.md)、[适配器与版本](usage-s4.md)。Python 消费器通过本地子进程读取 CLI，无需安装 Python 包。以下两种模式分别按一个运行和一组来源核对事件序列与退出码。带授权的单一接口按需添加 `--credentials /absolute/grant.json`。含浏览器的批次还需提供 `--browser-manifest`。
+
+```bash
+python3 examples/python-consumer.py --source /absolute/source.json --request /absolute/request.json --data-dir /absolute/data
+python3 examples/python-consumer.py --jobs /absolute/jobs.json --data-dir /absolute/data
+```
+
+升级时保留旧程序、锁文件和对应浏览器目录。先停止写入，备份完整数据根目录，用副本验证 inspect、export 和恢复。旧版已暂停任务仍用原版本完成，不能手改 SQLite 绑定。新的安装和数据目录分开，用 doctor 检查新版本，再开始新任务。卸载时只移除明确属于本项目的程序副本与独占缓存。不要默认删除数据根目录。先使用 prune 或 [cleanup](usage-s4.2.md) 预览，再确认执行。npm 包为私有开发状态，仅本地打包。
+
+## 完整复验
+
+```bash
+npm run check
+npm run test:browsers
+npm run verify:package
+node scripts/verify-dependencies.mjs
+node scripts/verify-architecture.mjs /absolute/built-rf4
+node docs/evidence/refactor-compatibility.mjs /absolute/built-rf4
+```
+
+应使用同一份浏览器清单，核实独立包报告实际包含两个真实浏览器分支。架构对照为已构建的 RF4 主干提交 972bdee2e6651ae9901317528ec282e23beeb612。其他旧版本可分别作为兼容脚本参数。许可证检查记录锁定版本声明、可见许可和 NOTICE 文件摘要、未安装可选依赖及外部浏览器归档摘要。ua-parser-js 2.0.11 由 camoufox-js 引入，声明为 AGPL-3.0-or-later。另列 MPL 和 CC-BY 条目。清单仅核对本地材料，未做再分发授权结论，未捆绑浏览器或依赖副本，未公开发布。
+
+## 联网观察与长时测试
+
+下面两项需要 Python 3 和 psutil，可用独立测试虚拟环境。项目运行时不依赖 psutil。两者均在本机启动回环测试站，需先导出浏览器清单。脚本只写标准输出，报告另存到仓库外。
+
+```bash
+python3 scripts/network-audit.py
+python3 scripts/observe-stability.py --smoke
+python3 scripts/observe-stability.py > /absolute/stability.ndjson
+```
+
+联网观察清空厂商凭据及代理环境，抽样采集本次进程树的已连接套接字目的地，不记录报文。区分已退出进程与仍存活但不可检查的进程。抽查无法排除采样间隙的短连接与未连接 UDP。长时验收必须去掉 --smoke 并核对完成记录、退出码、测试输入摘要、每轮各后端结果、资源曲线与释放。每 0.5 秒抽样，CPU 按单个逻辑核 100% 计，峰值 RSS 为同一采样时刻进程树 RSS 之和，可能重复计入共享页。每轮 12 页，各模式 4 页，达到两小时且至少 200 页后结束当前完整轮。每轮核验事件序列、页面数量、正文、内容哈希、磁盘记录与读回摘要。
+
+## 真实来源
+
+仅在确认练习站持续允许测试、所在地及使用范围获准时运行，保留 robots、TLS、预算和来源边界。报告路径必须是未使用的私有文件路径。完整报告留在本机，入库前只摘录脱敏统计。脚本任何样本未通过都会返回非零，须同时查看传输、权限和内容判定。真实场景按照[需求第 6.4 节](requirements-v0.1.md)单独核对。
+
+```bash
+node scripts/verify-real-sources.mjs --data-dir /absolute/real-data --browser-manifest "$COLLECTOR_TEST_BROWSER_MANIFEST" --report /absolute/new-report.json
+```
