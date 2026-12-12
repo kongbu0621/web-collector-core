@@ -1,12 +1,11 @@
-import { mkdir, open, link, unlink } from 'node:fs/promises';
-import type { FileHandle } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { RunStore, safeDirectory, noSymlink, syncDirectory } from './run-store.js';
 import { CollectorError, checkAbort } from '../contracts/errors.js';
 import { exportSchema, type ExportReport, type CollectedRecord } from '../contracts/schemas.js';
-import { discardTemporaryFile } from './temporary-file.js';
-import { finalize } from '../core/finalize.js';
+import { exportFile } from './temporary-file.js';
+import { StorageOwner } from './storage-owner.js';
 
 export interface ExportOptions {
   data_dir: string; format: 'jsonl' | 'json' | 'csv'; signal?: AbortSignal; max_bytes?: number;
@@ -24,21 +23,21 @@ export async function exportRun(runId: string, options: ExportOptions): Promise<
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 1099511627776)
     throw new CollectorError('CONFIG_INVALID', 'export', 'Export byte limit must be a positive integer no larger than 1 TiB.');
   const signal = options.signal ?? new AbortController().signal;
-  const store = new RunStore(runId), id = randomUUID();
-  let file: FileHandle | undefined, temporary: string | undefined, destination: string | undefined, published = false, owned = false;
+  const owner = new StorageOwner(), id = randomUUID();
+  const store = owner.resources.own('export-store', new RunStore(runId), store => store.close(), 40);
+  let report: ExportReport;
   try {
     checkAbort(signal); await store.openForExport(options.data_dir);
     const snapshot = store.inspect();
     const root = await safeDirectory(options.data_dir, false);
     let directory = root;
     for (const segment of ['exports', runId]) { const parent = directory; directory = join(directory, segment); await mkdir(directory, { recursive: true, mode: 0o700 }); await noSymlink(directory); await syncDirectory(parent); }
-    temporary = join(directory, id + '.tmp'); destination = join(directory, id + '.' + options.format);
-    file = await open(temporary, 'wx', 0o600); owned = true;
+    const { file, publish } = await exportFile(owner, join(directory, id + '.tmp'), join(directory, id + '.' + options.format));
     const digest = createHash('sha256'); let bytes = 0, records = 0;
     const write = async (text: string) => {
       checkAbort(signal); const buffer = Buffer.from(text);
       if (bytes + buffer.length > maxBytes) throw new CollectorError('BUDGET_EXCEEDED', 'export', 'Export exceeds max_bytes; no completed export was published.');
-      await file!.writeFile(buffer); bytes += buffer.length; digest.update(buffer);
+      await file.writeFile(buffer); bytes += buffer.length; digest.update(buffer);
     };
     if (options.format === 'json') await write('[');
     if (options.format === 'csv') await write(columns.map(csvCell).join(',') + '\r\n');
@@ -51,21 +50,16 @@ export async function exportRun(runId: string, options: ExportOptions): Promise<
     }
     if (options.format === 'json') await write((records ? '\n' : '') + ']\n');
     if (records !== snapshot.counts.records) throw new CollectorError('STORAGE_ERROR', 'export', 'Committed record count does not match the snapshot.');
-    checkAbort(signal); await file.sync(); await file.close(); file = undefined;
-    // An exclusive hard link publishes the complete file without replacing a target.
-    // Cancellation is accepted until this publication starts, including during fsync.
-    checkAbort(signal);
-    await link(temporary, destination); published = true; await syncDirectory(directory);
-    await unlink(temporary); owned = false; temporary = undefined; await syncDirectory(directory);
-    return exportSchema.parse({ schema_version: '4', run_id: runId, export_id: id, format: options.format,
+    const rollback = await publish(signal);
+    report = exportSchema.parse({ schema_version: '4', run_id: runId, export_id: id, format: options.format,
       path: `exports/${runId}/${id}.${options.format}`, sha256: digest.digest('hex'), bytes, records, snapshot_seq: snapshot.seq,
       run_state: snapshot.lifecycle_state, run_status: snapshot.status, coverage: snapshot.coverage,
       csv_formula_escaped: options.format === 'csv', created_at: new Date().toISOString() });
+    rollback.disown();
   } catch (error) {
-    if (published && destination) await unlink(destination).catch(() => {});
-    if (error instanceof CollectorError) throw error;
-    throw new CollectorError('STORAGE_ERROR', 'export', 'Cannot read the committed snapshot or publish the export.');
-  } finally {
-    await finalize([() => discardTemporaryFile(file, temporary, owned), () => store.close()]);
+    return owner.fail(error instanceof CollectorError ? error :
+      new CollectorError('STORAGE_ERROR', 'export', 'Cannot read the committed snapshot or publish the export.'));
   }
+  await owner.close();
+  return report;
 }

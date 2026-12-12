@@ -1,10 +1,13 @@
-import { opendir, lstat } from 'node:fs/promises';
+import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { safeDirectory, RunStore } from './run-store.js';
 import { CollectorError, checkAbort } from '../contracts/errors.js';
 import { cleanupSchema, type CleanupReport, type CleanupEntry } from '../contracts/schemas.js';
-import {CleanupIssue,runIdPattern,inventory,directory,info,readReceipt,type CleanupItem} from './cleanup-files.js';
+import {decideCleanup} from '../core/cleanup-decision.js';
+import { ResourceScope } from '../core/resource-scope.js';
+import {closeDatabase} from './storage-owner.js';
+import {CleanupIssue,visitDirectory,runIdPattern,inventory,directory,info,readReceipt,type CleanupItem} from './cleanup-files.js';
 
 export interface CleanupOptions { data_dir: string; retain_days?: number; max_entries?: number; run_ids?:string[]; signal?: AbortSignal }
 export function cleanupOptions(options:CleanupOptions){
@@ -15,10 +18,10 @@ export function cleanupOptions(options:CleanupOptions){
 }
 export const protectedEntry=(paths:string[],reason:CleanupEntry['reason'],id:string|null=null):CleanupEntry=>({run_id:id,paths,decision:'protected',reason,bytes:null,files:null,eligible_after:null,lifecycle_state:null,snapshot_seq:null,source_id:null,local_retain_days:null,source_max_days:null});
 async function checkWriter(path:string):Promise<void>{
-  let db:DatabaseSync|undefined;
-  try{const s=await lstat(path);if(!s.isFile()||s.isSymbolicLink()||s.nlink!==1)throw new Error();db=new DatabaseSync(path,{readOnly:true});db.exec('PRAGMA busy_timeout=0');db.prepare('PRAGMA schema_version').get();}
-  catch(error){if((error as {errcode?:number}).errcode===5||/database is locked/.test(String(error)))throw new CleanupIssue('busy');throw new CleanupIssue('invalid_journal');}
-  finally{db?.close();}
+  const owner = new ResourceScope(); let primary: unknown;
+  try{const s=await lstat(path);if(!s.isFile()||s.isSymbolicLink()||s.nlink!==1)throw new Error();const db=owner.own('preview-writer',new DatabaseSync(path,{readOnly:true}),closeDatabase);db.exec('PRAGMA busy_timeout=0');db.prepare('PRAGMA schema_version').get();}
+  catch(error){primary=error;if((error as {errcode?:number}).errcode===5||/database is locked/.test(String(error)))throw new CleanupIssue('busy');throw new CleanupIssue('invalid_journal');}
+  finally{const failures=await owner.close();if(failures.length)throw decideCleanup(primary,failures)!;}
 }
 export async function assessRun(root:string,id:string,options:CleanupOptions,consume:()=>void,held=false):Promise<{entry:CleanupEntry;items:CleanupItem[]}>{
   const paths=['runs/'+id],entry=protectedEntry(paths,'invalid_journal',id),signal=options.signal??new AbortController().signal;
@@ -52,7 +55,7 @@ export async function planCleanup(options: CleanupOptions): Promise<CleanupRepor
   try{root=await safeDirectory(options.data_dir,false);}catch(error){if(error instanceof CollectorError)throw error;throw new CollectorError('STORAGE_ERROR','cleanup','Cannot read the data directory.');}
   const now=Date.now(),entries:CleanupEntry[]=[];let scanned=0,complete=true;
   const consume=()=>{checkAbort(signal);if(scanned>=limit){complete=false;throw new CleanupIssue('scan_limit');}scanned++;};
-  const list=async(path:string)=>{const result=new Map<string,boolean>();for await(const e of await opendir(path)){consume();result.set(e.name,e.isDirectory()&&!e.isSymbolicLink());}return result;};
+  const list=async(path:string)=>{const result=new Map<string,boolean>();await visitDirectory(path,e=>{consume();result.set(e.name,e.isDirectory()&&!e.isSymbolicLink());});return result;};
   try{
     const top=await list(root);
     for(const [name]of top)if(!['runs','exports','cleanup'].includes(name))entries.push(protectedEntry([name],'out_of_scope'));

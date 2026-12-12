@@ -16,7 +16,8 @@ export class TimeBudget {
     this.check();
     const remaining = Math.max(0, limit - this.base);
     this.deadline = setTimeout(() => this.expire(), remaining);
-    this.tick = setInterval(() => { try { this.check(); } catch { /* reason is in control.signal */ } }, 200);
+    try { this.tick = setInterval(() => { try { this.check(); } catch { /* reason is in control.signal */ } }, 200); }
+    catch (error) { clearTimeout(this.deadline); throw error; }
   }
   private expire(): void { this.control.abort(new CollectorError('BUDGET_EXCEEDED', 'runtime', 'Cumulative run deadline reached.')); }
   check(): void {

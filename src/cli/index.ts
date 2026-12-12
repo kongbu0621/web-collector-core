@@ -2,6 +2,7 @@
 import { readBoundedUtf8 } from '../storage/bounded-file.js';
 import { parseArgs } from 'node:util';
 import { once } from 'node:events';
+import { ResourceScope } from '../core/resource-scope.js';
 import { collect, resume, capabilities, validateConfig, validateRequest, readRun, exportRun, planCleanup, executeCleanup, loadAdapterRegistry } from '../index.js';
 import { resolveAdapter } from '../adapters/registry.js';
 import { CollectorError, safeError } from '../contracts/errors.js';
@@ -10,14 +11,41 @@ import type { RunSummary } from '../contracts/schemas.js';
 const control = new AbortController();
 const pause = new AbortController();
 const outputSignal = AbortSignal.any([control.signal, pause.signal]);
-process.once('SIGINT', () => pause.abort());
-process.once('SIGTERM', () => control.abort());
+const owner = new ResourceScope();
+let pendingWrites = 0;
+let released: (() => void) | undefined;
+function written(): void {
+  if (--pendingWrites === 0) released?.();
+}
+function listen(): void {
+  const interrupt = () => pause.abort(), terminate = () => control.abort();
+  const broken = () => { pipeClosed = true; control.abort(); };
+  owner.defer('SIGINT', () => { process.off('SIGINT', interrupt); }, 10);
+  process.once('SIGINT', interrupt);
+  owner.defer('SIGTERM', () => { process.off('SIGTERM', terminate); }, 10);
+  process.once('SIGTERM', terminate);
+  owner.defer('stdout-error', () => { process.stdout.off('error', broken); }, 10);
+  process.stdout.on('error', broken);
+  // Keep error handling live until accepted writes have finished. A real
+  // interrupted drain explicitly abandons the outstanding buffer at exit.
+  owner.defer('stdout-writes', async () => {
+    if (pendingWrites && !interruptedOutput) {
+      await new Promise<void>(resolve => { released = resolve; });
+    }
+  }, 0);
+}
 let pipeClosed = false;
 let interruptedOutput = false;
-process.stdout.on('error', () => { pipeClosed = true; control.abort(); });
 async function write(value: unknown): Promise<void> {
   if (pipeClosed) throw new CollectorError('CANCELLED', 'output', 'Output consumer closed.');
-  if (!process.stdout.write(JSON.stringify(value) + '\n')) {
+  const line = JSON.stringify(value) + '\n';
+  let ready: boolean;
+  pendingWrites++;
+  try { ready = process.stdout.write(line, written); }
+  catch (error) { written(); throw error; }
+  if (!ready) {
+    // events.once owns and removes its drain, error and abort listeners on
+    // every settlement. The write caller always waits for this operation.
     try { await once(process.stdout, 'drain', { signal: outputSignal }); }
     catch (error) {
       if (outputSignal.aborted) {
@@ -85,12 +113,19 @@ async function main(): Promise<void> {
   if (!summary) throw new CollectorError('INTERNAL_ERROR', 'cli', 'Run ended without a terminal summary.');
   process.exitCode = exitCode(summary);
 }
-try { await main(); }
+try { listen(); await main(); }
 catch (error) {
   const failure = safeError(error);
   process.exitCode = ['CONFIG_INVALID', 'CAPABILITY_UNAVAILABLE', 'POLICY_DENIED'].includes(failure.code) ? 2 : failure.code === 'CANCELLED' || pipeClosed ? 130 : 4;
   if (!pipeClosed) { await write({ schema_version: '4', type: 'error', run_id: null, seq: null, error: failure.toJSON() }).catch(() => {}); }
   process.stderr.write(`${failure.code}: ${failure.message}\n`);
+}
+finally {
+  const failures = await owner.close();
+  if (failures.length) {
+    process.stderr.write('INTERNAL_ERROR: CLI resource cleanup failed.\n');
+    if (!process.exitCode) process.exitCode = 4;
+  }
 }
 // Node's special stdout cannot be closed like an ordinary socket. Only this
 // interrupted-backpressure path exits explicitly, after main/iterator cleanup.
