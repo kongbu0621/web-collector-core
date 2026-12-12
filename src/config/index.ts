@@ -32,6 +32,20 @@ export function validateConfig(input: unknown): SourceConfig {
   if (source.allowed_private_addresses.some(address => !isIP(address)))
     throw new CollectorError('CONFIG_INVALID', 'config', 'Private-network exceptions must be exact IP addresses.');
   const extraction = source.extraction;
+  const spec = source.http_request;
+  if ((spec || source.credential_ref) && source.mode !== 'http')
+    throw new CollectorError('CONFIG_INVALID', 'config', 'Explicit HTTP requests require HTTP mode.');
+  if (spec?.method === 'HEAD' && (extraction.adapter !== 'json' || source.discovery))
+    throw new CollectorError('CONFIG_INVALID', 'config', 'HEAD requires JSON metadata extraction without discovery.');
+  if (spec?.method === 'POST') {
+    const endpoint = checkedUrl(spec.endpoint, source);
+    if (endpoint.href !== spec.endpoint || source.discovery || extraction.adapter === 'plugin' ||
+        Object.keys(spec.json).some(k => /token|password|passwd|secret|signature|api_?key|authorization|credential|cookie/i.test(k)) ||
+        Buffer.byteLength(JSON.stringify(spec.json)) > 65536)
+      throw new CollectorError('CONFIG_INVALID', 'config', 'Read-only POST requires a canonical endpoint, public bounded fields and built-in extraction without discovery.');
+  }
+  if (source.credential_ref && (spec?.method === 'POST' || source.session_ref || source.discovery || extraction.adapter === 'plugin'))
+    throw new CollectorError('CONFIG_INVALID', 'config', 'Credential references require isolated GET or HEAD with built-in extraction.');
   if (extraction.adapter !== 'plugin' && (Object.keys(extraction.fields).length === 0 || Object.keys(extraction.fields).length > 100 ||
       extraction.required_fields.some(key => !Object.hasOwn(extraction.fields, key)) ||
       (extraction.id_field && !Object.hasOwn(extraction.fields, extraction.id_field))))
@@ -68,12 +82,18 @@ export function validateRequest(input: unknown, source: SourceConfig): CollectRe
   const parsed = requestSchema.safeParse(input);
   if (!parsed.success || parsed.data.source_id !== source.source_id)
     throw new CollectorError('CONFIG_INVALID', 'config', 'Request must match the source schema and source_id.');
-  for (const url of parsed.data.seed_urls) checkedUrl(url, source);
+  for (const input of parsed.data.seed_urls) {
+    const url = checkedUrl(input, source);
+    if (source.http_request?.method === 'POST' && url.href !== source.http_request.endpoint)
+      throw new CollectorError('CONFIG_INVALID', 'config', 'POST seed must match the exact read-only endpoint.');
+  }
   if (new Set(parsed.data.seed_urls.map(url => checkedUrl(url, source).href)).size > source.limits.max_queued_urls)
     throw new CollectorError('CONFIG_INVALID', 'config', 'The unique seeds exceed max_queued_urls.');
   return { ...parsed.data, schema_version: '4' };
 }
 
 export function allowedMethod(method: string, url: URL, source: SourceConfig): boolean {
-  return ['GET', 'HEAD'].includes(method) || method === 'POST' && source.read_only_post_endpoints.some(rule => rule.host === url.hostname && url.pathname.startsWith(rule.path_prefix));
+  return ['GET', 'HEAD'].includes(method) || method === 'POST' && (source.http_request?.method === 'POST'
+    ? source.http_request.endpoint === url.href
+    : source.read_only_post_endpoints.some(rule => rule.host === url.hostname && url.pathname.startsWith(rule.path_prefix)));
 }

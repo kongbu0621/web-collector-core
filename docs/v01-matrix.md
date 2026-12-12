@@ -75,3 +75,9 @@
 F01、A02 在 Linux x64 上补充 doctor 路径与版本，SDK 与 CLI 共用同一入口，浏览器仅在本地校验、启动及守卫探针成功后给出路径。未改运行绑定、会话、提交、清理顺序。npm run schemas 编译生成 11 份合同且无漂移。包含真实浏览器、探针故障注入、HTTP、CLI、暂停与 Python 在内的 50 项回归全通过。Windows x64、ARM64 尚无已验证锁，未计为支持。
 
 [执行记录](evidence/s51.json)。输入摘要按 src、schemas、tests、scripts、examples 下的文件，根目录 tsconfig.json、package.json、package-lock.json、browsers.lock.json 及 docs/evidence 下的 mjs、py 文件计算。使用相对路径到 SHA-256 的有序紧凑 JSON 再取 SHA-256。
+
+### S5.2 HTTP 方法与受控授权
+
+F02、F03、F11、F18 和 A03、A04、A09、A11、A14、A16–A18、A24、A25 的相关链路经编译与 244 项回归复核。A04 在回环 HTTP 服务独立观察 Impit 0.14.10 的两种配置，robots 与正文请求所报浏览器族均与选择一致。此观测不推断 TLS 等价或真实来源通过。核对种子和发现两处入队以及最终地址去重，保留 GET 旧键。对 POST 503 重试、重定向拒绝、授权缺失及过宽文件权限、回显、429 恢复、泄漏、故障与进程中断注入验证。保留 RF4 的 HTTP 交换所有权、状态优先级和单写者提交。见[使用与兼容](v01-http.md)。
+
+[执行记录](evidence/s52.json)。输入摘要按 src、schemas、tests、scripts、examples 下的文件，根目录 tsconfig.json、package.json、package-lock.json、browsers.lock.json 及 docs/evidence 下的 mjs、py 文件计算。使用相对路径到 SHA-256 的有序紧凑 JSON 再取 SHA-256。

@@ -20,6 +20,13 @@ export const sourceSchema = z.strictObject({
   resource_hosts: z.array(z.string().min(1).max(253)).max(100).default([]),
   allowed_backends: z.array(backendSchema).min(1).max(3).default(['impit', 'chromium', 'camoufox']),
   session_ref: identifier.optional(),
+  credential_ref: z.strictObject({ id: identifier, version: identifier }).optional(),
+  http_request: z.discriminatedUnion('method', [
+    z.strictObject({ method: z.literal('GET') }),
+    z.strictObject({ method: z.literal('HEAD') }),
+    z.strictObject({ method: z.literal('POST'), read_only: z.literal(true), idempotent: z.literal(true),
+      endpoint: z.string().max(4096), json: fields(z.union([z.string().max(2048), z.number(), z.boolean(), z.null()])) }),
+  ]).optional(),
   read_only_post_endpoints: z.array(z.strictObject({ host: z.string().min(1).max(253), path_prefix: z.string().regex(/^\/[^?#]+$/).max(500) })).max(20).default([]),
   browser: z.strictObject({
     headless: z.boolean().default(true),
@@ -122,7 +129,7 @@ export const pausedSchema = summarySchema.extend({ lifecycle_state: z.literal('p
 const envelope = { schema_version: z.literal('4'), run_id: z.string().uuid(), seq: z.number().int().positive(), timestamp: z.string().datetime() };
 export const eventSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...envelope, type: z.literal('run_started'), data: z.strictObject({ config_hash: z.string(), source_id: identifier,
-    source_version: identifier, source_adapter: adapterBindingSchema.nullable().optional(), adapter_version: z.enum(['s3.1', 's3.2', 's4.0', 's4.1', 's4.2', 's4.3', 's4.3.1', 's4.3.2', 's4.3.3', 's4.3.4', 's4.3.5', 's4.3.6', 'rf1', 'rf2a', 'rf2b', 'rf2c', 'rf2d', 'rf2e', 'rf2f', 'rf3']), hash_algorithm: z.literal('sha256'),
+    source_version: identifier, source_adapter: adapterBindingSchema.nullable().optional(), adapter_version: z.enum(['s3.1', 's3.2', 's4.0', 's4.1', 's4.2', 's4.3', 's4.3.1', 's4.3.2', 's4.3.3', 's4.3.4', 's4.3.5', 's4.3.6', 'rf1', 'rf2a', 'rf2b', 'rf2c', 'rf2d', 'rf2e', 'rf2f', 'rf3', 's52']), hash_algorithm: z.literal('sha256'),
     normalization_version: z.literal('sorted-json-v1'), versions: z.record(z.string(), z.string()),
     lifecycle_state: z.literal('running'), status: z.null() }) }),
   z.strictObject({ ...envelope, type: z.literal('run_resumed'), data: z.strictObject({ config_hash: z.string(), epoch: z.string().uuid(), previous_state: z.enum(['running', 'paused']), elapsed_ms: z.number().int().nonnegative() }) }),

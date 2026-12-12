@@ -1,3 +1,4 @@
+import { resolveCredential, rejectReflection } from '../config/credentials.js';
 import { BaseCrawleeLogger, Configuration, CriticalError } from '@crawlee/core';
 import { readBoundedUtf8 } from '../storage/bounded-file.js';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -27,13 +28,13 @@ class SilentLogger extends BaseCrawleeLogger {
   logWithLevel(): void { /* Public diagnostics come from sanitized events. */ }
   protected createChild(): SilentLogger { return new SilentLogger(); }
 }
-export interface ResumeOptions { data_dir: string; source?: unknown; signal?: AbortSignal; pause_signal?: AbortSignal; browser_manifest?: string; adapter_registry?: AdapterRegistry }
+export interface ResumeOptions { credential_manifest?: string; data_dir: string; source?: unknown; signal?: AbortSignal; pause_signal?: AbortSignal; browser_manifest?: string; adapter_registry?: AdapterRegistry }
 export interface CollectOptions extends ResumeOptions { source: unknown }
 async function binding(): Promise<string> {
   let browser_lock: string;
   try { browser_lock = await readBoundedUtf8(new URL('../../browsers.lock.json', import.meta.url), 1048576); }
   catch { throw new CollectorError('CAPABILITY_UNAVAILABLE', 'preflight', 'Browser build lock must be a regular UTF-8 file no larger than 1 MiB.'); }
-  return hash({ adapter: 'rf3', versions: versions(), browser_lock });
+  return hash({ adapter: 's52', versions: versions(), browser_lock });
 }
 async function preflight(source: SourceConfig, manifest?: string): Promise<void> {
   if (source.mode === 'browser' || source.mode === 'stealth') await browserFiles(manifest, source.mode === 'browser' ? 'chromium' : 'camoufox');
@@ -112,6 +113,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
   const { source, config_hash } = config;
   const adapter = resolveAdapter(source, options.adapter_registry);
   if (hash(adapter?.binding ?? null) !== hash(config.source_adapter)) throw new CollectorError('RESUME_INCOMPATIBLE','adapter_registry','The selected adapter changed during preflight.');
+  const credential = await resolveCredential(source, config.request, options.credential_manifest);
   const { BasicCrawler } = await import('@crawlee/basic');
   const { FileSystemStorageBackend } = await import('@crawlee/fs-storage');
   const { ImpitBackend, statusError } = await import('../backends/impit.js');
@@ -140,7 +142,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
     if (!resumed) {
       await store.initialize(options.data_dir, config);
       await emit('run_started', { config_hash, source_id: source.source_id, source_version: source.source_version,
-        adapter_version: 'rf3', source_adapter: config.source_adapter, hash_algorithm: 'sha256', normalization_version: 'sorted-json-v1', versions: versions(), lifecycle_state: 'running', status: null });
+        adapter_version: 's52', source_adapter: config.source_adapter, hash_algorithm: 'sha256', normalization_version: 'sorted-json-v1', versions: versions(), lifecycle_state: 'running', status: null });
     } else if (Date.now() < store.notBefore) pausedReason = 'rate_limited';
     else {
       await emit('run_resumed', { config_hash, epoch: store.epoch, previous_state: store.inspect().lifecycle_state, elapsed_ms: store.elapsed });
@@ -154,7 +156,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
         if (order.includes('impit')) {
           await httpSession.open(options.data_dir, source, 'impit', versions().impit!);
           const jar = httpSession.state.cookies ? await CookieJar.deserialize(httpSession.state.cookies as string) : new CookieJar();
-          backend = backends.own('http', new ImpitBackend(source, jar, onRequest, paceState), backend => backend.close(), 10); await backend.start();
+          backend = backends.own('http', new ImpitBackend(source, jar, onRequest, paceState, credential), backend => backend.close(), 10); await backend.start();
         }
         await policy.start();
         storage = scheduler.own('storage', new FileSystemStorageBackend({ localDataDirectory: store.crawlerDirectory, logger: new SilentLogger() }), storage => storage.teardown(), 20);
@@ -202,6 +204,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
                   const parsed = adapter ? await parsePlugin(page, source, adapter, signal) : null;
                   checkAbort(signal); budget!.check();
                   records = parsed ? makeRecords(page.url, source, store.run_id, parsed.records.map(r=>r.payload), parsed.records.map(r=>r.id)) : extract(page, source, store.run_id);
+                  rejectReflection(records, credential);
                   const discovered = parsed ? discoverPlugin(page, source, parsed.links) : discover(page, source);
                   await emit('attempt_result', { request_id: job.id, backend: selected, attempt_count: result.attempt_count,
                     duration_ms: Date.now() - started, browser_version: browsers.get(selected)?.running_version ?? null, outcome: 'valid', error: null, not_before: null });

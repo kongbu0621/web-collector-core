@@ -1,5 +1,6 @@
 import type { SourceConfig, CollectedRecord } from '../contracts/schemas.js';
 import { CollectorError } from '../contracts/errors.js';
+import { requestKey } from '../contracts/request-key.js';
 import { hash } from '../contracts/hash.js';
 export function makeRecords(url:string,source:SourceConfig,run_id:string,payloads:CollectedRecord['payload'][],identities:unknown[]=[],requireIdentity=false):CollectedRecord[]{
   const ids=new Set<string>();
@@ -13,8 +14,9 @@ export function makeRecords(url:string,source:SourceConfig,run_id:string,payload
         throw new CollectorError('CONTENT_INVALID','validation','The configured identity field must be a nonempty string or finite number.');
       source_record_id=String(identity);if(ids.has(source_record_id))throw new CollectorError('CONTENT_INVALID','validation','A page contains duplicate source record IDs.');ids.add(source_record_id);
     }
+    const scope = source.http_request && source.http_request.method !== 'GET' ? requestKey(source, url) : source.source_id;
     return{schema_version:'4',run_id,source_id:source.source_id,source_record_id,
-      record_key:hash(source_record_id===null?[source.source_id,'url-position',url,index]:[source.source_id,'id',source_record_id]),
+      record_key:hash(source_record_id===null?[scope,'url-position',url,index]:[scope,'id',source_record_id]),
       url,collected_at:new Date().toISOString(),published_at:null,content_hash:hash(payload),payload};
   });
 }
