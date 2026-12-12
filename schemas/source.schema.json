@@ -99,6 +99,107 @@
       "type": "string",
       "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$"
     },
+    "credential_ref": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "http_request": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "type": "string",
+              "const": "GET"
+            }
+          },
+          "required": [
+            "method"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "type": "string",
+              "const": "HEAD"
+            }
+          },
+          "required": [
+            "method"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "type": "string",
+              "const": "POST"
+            },
+            "read_only": {
+              "type": "boolean",
+              "const": true
+            },
+            "idempotent": {
+              "type": "boolean",
+              "const": true
+            },
+            "endpoint": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "json": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^(?!__proto__$|constructor$|prototype$)[a-zA-Z][a-zA-Z0-9_]{0,79}$"
+              },
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 2048
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "required": [
+            "method",
+            "read_only",
+            "idempotent",
+            "endpoint",
+            "json"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
     "read_only_post_endpoints": {
       "default": [],
       "maxItems": 20,

@@ -36,7 +36,7 @@ PR #1 已合并至 `main`（`5176513b5a813606da77c14eca0d930b35dc6dd2`）。按 
 
 ### S1 当前实现与下一步
 
-S1 当时提供 Node 24、Crawlee 4、Impit 锁文件、6 类 Schema、包接口、4 个 CLI 命令和本地 HTML/JSON fixture。S3 已增加暂停恢复、持久预算及本地 SQLite 日志。认证输入暂不开放，不以明文凭据代替引用机制。
+S1 当时提供 Node 24、Crawlee 4、Impit 锁文件、6 类 Schema、包接口、4 个 CLI 命令和本地 HTML/JSON fixture。S3 已增加暂停恢复、持久预算及本地 SQLite 日志。后续 S5.2 为独立 HTTP 请求提供[本机凭据引用](v01-http.md)。
 
 三后端版本/构建已锁定并在 Linux x64 实际启动，详见 [S2 依赖](dependencies-s2.md) 和 [S2 验证](validation-s2.md)。HTTPS 浏览器逐跳策略已由 S4.1 本地测试验证；RF4 已通过，真实来源网络问题仍待解决，取得外网对照样本后再关闭 S2。S1 不代表 F01–F20 或 A01–A30 全部通过。
 

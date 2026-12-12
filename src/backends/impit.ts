@@ -1,3 +1,5 @@
+import { canonicalJson } from '../contracts/hash.js';
+import { rejectReflection } from '../config/credentials.js';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { CookieJar } from 'tough-cookie';
 import robotsParser from 'robots-parser';
@@ -53,7 +55,7 @@ export class ImpitBackend {
   private readonly finish = onceAsync(async () => {
     const failure = decideCleanup(undefined, await this.owner.close()); if (failure) throw failure;
   });
-  constructor(private readonly source: SourceConfig, readonly cookieJar = new CookieJar(), private readonly onRequest: () => void = () => {}, private readonly paceState?: PaceState) {
+  constructor(private readonly source: SourceConfig, readonly cookieJar = new CookieJar(), private readonly onRequest: () => void = () => {}, private readonly paceState?: PaceState, private readonly credential?: string) {
     this.proxy = new GuardProxy(source);
     this.owner.defer('stop', () => { this.operations.stop(); this.stopped.abort(new CollectorError('CANCELLED', 'http', 'The HTTP backend is closing.')); }, 0);
     this.owner.own('proxy', this.proxy, proxy => proxy.close(), 10);
@@ -111,25 +113,37 @@ export class ImpitBackend {
     let primary: CollectorError | undefined;
     try {
       let url = checkedUrl(input, this.source);
+      // Internal robots fetches always use anonymous GET, including redirects.
+      const spec = checkRobots ? this.source.http_request : undefined;
+      const method = spec?.method ?? 'GET', credential = checkRobots ? this.credential : undefined;
+      if (spec?.method === 'POST' && spec.endpoint !== url.href)
+        throw new CollectorError('POLICY_DENIED', 'http', 'POST endpoint is outside the declared scope.');
       for (let redirects = 0; ; redirects++) {
         checkAbort(signal);
         if (checkRobots) await this.ensureRobots(url, signal);
         await this.pace(url, signal);
         this.proxy.last_error = null;
         this.onRequest(); this.network_requests++;
-        const cookie = await this.cookieJar.getCookieString(url.href);
+        const cookie = checkRobots && !credential ? await this.cookieJar.getCookieString(url.href) : '';
+        const headers: Record<string, string> = {};
+        if (cookie) headers.cookie = cookie;
+        if (credential) headers.authorization = 'Bearer ' + credential;
+        if (spec?.method === 'POST') headers['content-type'] = 'application/json';
         checkAbort(signal);
         const exchange = new HttpExchange(signal); let hopFailure: CollectorError | undefined;
         try {
-          const response = await exchange.receive(signal => this.client!.fetch(url.href, { method: 'GET', redirect: 'manual', signal, headers: cookie ? { cookie } : {},
+          const response = await exchange.receive(signal => this.client!.fetch(url.href, { method, redirect: 'manual', signal, headers,
+            ...(spec?.method === 'POST' ? { body: canonicalJson(spec.json) } : {}),
             timeout: this.source.limits.http_timeout_ms }));
           checkAbort(signal);
           if (this.proxy.last_error) throw this.proxy.last_error;
           // A response proves dispatch completed; keep later arrivals conservatively
           // spaced even when journal fsync delayed the previous request.
           this.lastRequest.set(url.origin, Date.now()); this.paceState?.set(url.origin, Date.now());
-          for (const value of response.headers.getSetCookie()) await this.cookieJar.setCookie(value, url.href, { ignoreError: true });
+          if (!credential) for (const value of response.headers.getSetCookie()) await this.cookieJar.setCookie(value, url.href, { ignoreError: true });
           if ([301, 302, 303, 307, 308].includes(response.status)) {
+            if (credential || method === 'POST')
+              throw new CollectorError('POLICY_DENIED', 'http', 'Credentialed and POST requests cannot redirect.');
             if (redirects >= this.source.limits.max_redirects) throw new CollectorError('REDIRECT_LIMIT', 'http', 'Redirect limit reached.');
             const location = response.headers.get('location');
             if (!location) throw new CollectorError('CONTENT_INVALID', 'http', 'Redirect has no Location header.');
@@ -139,10 +153,18 @@ export class ImpitBackend {
           }
           const chunks = await exchange.read(response, byteLimit);
           const contentType = response.headers.get('content-type') ?? '';
+          if (method === 'HEAD') {
+            const metadata = { status: response.status, content_type: contentType || null,
+              content_length: response.headers.get('content-length'), last_modified: response.headers.get('last-modified') };
+            rejectReflection(metadata, credential);
+            return { url: url.href, status: response.status, media_type: 'application/json',
+              text: JSON.stringify(metadata), retry_after: response.headers.get('retry-after') };
+          }
           const charset = /charset\s*=\s*["']?([^\s;"']+)/i.exec(contentType)?.[1] ?? 'utf-8';
           let text: string;
           try { text = new TextDecoder(charset, { fatal: true }).decode(Buffer.concat(chunks)); }
           catch { throw new CollectorError('PARSE_ERROR', 'decode', 'Response encoding is unsupported or malformed.'); }
+          rejectReflection(text, credential);
           return { url: url.href, status: response.status, media_type: contentType.split(';')[0]!.trim().toLowerCase(), text,
             retry_after: response.headers.get('retry-after') };
         } catch (error) {

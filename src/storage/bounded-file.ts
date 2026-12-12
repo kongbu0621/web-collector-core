@@ -7,12 +7,14 @@ import { closeFile } from './file-resources.js';
 // Local configuration/state inputs must be finite ordinary files. Nonblocking
 // open prevents a FIFO from hanging before its type can be checked. Check the
 // open handle, and enforce the byte ceiling again while reading a growing file.
-export async function readBoundedFile(path: string | URL, maxBytes: number): Promise<Buffer> {
+export async function readBoundedFile(path: string | URL, maxBytes: number, privateFile = false): Promise<Buffer> {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new Error('Invalid local file limit');
   const owner = new ResourceScope(); let primary: unknown;
   try {
-    const file = await owner.acquire('input-file', () => open(path, constants.O_RDONLY | constants.O_NONBLOCK), closeFile);
+    const file = await owner.acquire('input-file', () => open(path, constants.O_RDONLY | constants.O_NONBLOCK | (privateFile ? constants.O_NOFOLLOW : 0)), closeFile);
     const info = await file.stat();
+    if (privateFile && (!process.getuid || info.uid !== process.getuid() || info.nlink !== 1 || (info.mode & 0o077) !== 0))
+      throw new Error('Expected owner-only private file');
     if (!info.isFile() || info.size > maxBytes) throw new Error('Unsupported local input file');
     const chunks: Buffer[] = []; let size = 0;
     while (true) {

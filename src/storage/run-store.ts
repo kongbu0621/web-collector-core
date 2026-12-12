@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { LocalLock } from './local-lock.js';
 import {withMaintenanceLock,assertRunAvailable} from './maintenance.js';
 import { emptyDiscovery, type DiscoveryBatch } from '../adapters/discover.js';
+import { requestKey } from '../contracts/request-key.js';
 import { hash } from '../contracts/hash.js';
 import { randomUUID } from 'node:crypto';
 import { CollectorError } from '../contracts/errors.js';
@@ -104,7 +105,7 @@ export class RunStore {
         this.put('format', 4); this.put('config', config); this.put('elapsed_ms', 0); this.put('paused_ms', 0); this.put('network_requests', 0); this.put('not_before', 0);
         this.put('lifecycle', { lifecycle_state: 'running', status: null, stop_reason: 'running', coverage: 'unknown', resumable: true, finished_at: null });
         const urls = [...new Set(config.request.seed_urls)];
-        for (const [position, url] of urls.entries()) { const id = hash([config.source.source_id, 'GET', url]);
+        for (const [position, url] of urls.entries()) { const id = requestKey(config.source, url);
           this.db!.prepare('INSERT INTO jobs(id,url,position,pagination_chain) VALUES (?,?,?,?)').run(id, url, position, JSON.stringify([id])); }
       });
       await this.openOutputs('wx');
@@ -178,7 +179,7 @@ export class RunStore {
           Object.assign(result.discovery, batch.stats);
           let position = Number(this.db!.prepare('SELECT COUNT(*) AS n FROM jobs').get()!.n);
           for (const target of batch.urls) {
-            const id = hash([config.source.source_id, 'GET', target.url]);
+            const id = requestKey(config.source, target.url);
             if (target.kind === 'next' && (parent.pagination_chain.includes(id) || batch.final_key === id)) { result.discovery.pagination_loops++; continue; }
             if (this.db!.prepare('SELECT 1 FROM jobs WHERE id=?').get(id)) { result.discovery.duplicates++; continue; }
             const depth = parent.depth + (target.kind === 'link' ? 1 : 0);

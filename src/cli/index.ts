@@ -69,12 +69,12 @@ function exitCode(summary: RunSummary): number {
 }
 async function main(): Promise<void> {
   let args: ReturnType<typeof parseArgs>;
-  try { args = parseArgs({ allowPositionals: true, options: { adapters: { type: 'string' }, source: { type: 'string' }, request: { type: 'string' }, 'data-dir': { type: 'string' }, 'run-id': { type: 'string' }, 'browser-manifest': { type: 'string' }, format: { type: 'string' }, 'max-bytes': { type: 'string' }, apply: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, 'retain-days': { type: 'string' }, 'max-entries': { type: 'string' } } }); }
+  try { args = parseArgs({ allowPositionals: true, options: { credentials: { type: 'string' }, adapters: { type: 'string' }, source: { type: 'string' }, request: { type: 'string' }, 'data-dir': { type: 'string' }, 'run-id': { type: 'string' }, 'browser-manifest': { type: 'string' }, format: { type: 'string' }, 'max-bytes': { type: 'string' }, apply: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, 'retain-days': { type: 'string' }, 'max-entries': { type: 'string' } } }); }
   catch { throw new CollectorError('CONFIG_INVALID', 'cli', 'Invalid command-line options.'); }
   const [command, ...extra] = args.positionals;
   const values = args.values as Record<string, string | undefined>;
   if (extra.length) throw new CollectorError('CONFIG_INVALID', 'cli', 'Unexpected positional arguments.');
-  const accepted: Record<string, string[]> = { cleanup: ['data-dir', 'dry-run', 'apply', 'run-id', 'retain-days', 'max-entries'], doctor: ['data-dir', 'browser-manifest'], validate: ['source', 'request', 'adapters'], collect: ['source', 'request', 'data-dir', 'browser-manifest', 'adapters'], export: ['run-id', 'data-dir', 'format', 'max-bytes'], inspect: ['run-id', 'data-dir'], resume: ['run-id', 'data-dir', 'source', 'browser-manifest', 'adapters'] };
+  const accepted: Record<string, string[]> = { cleanup: ['data-dir', 'dry-run', 'apply', 'run-id', 'retain-days', 'max-entries'], doctor: ['data-dir', 'browser-manifest'], validate: ['source', 'request', 'adapters'], collect: ['source', 'request', 'data-dir', 'browser-manifest', 'adapters', 'credentials'], export: ['run-id', 'data-dir', 'format', 'max-bytes'], inspect: ['run-id', 'data-dir'], resume: ['run-id', 'data-dir', 'source', 'browser-manifest', 'adapters', 'credentials'] };
   if (command && accepted[command] && Object.keys(values).some(key => !accepted[command]!.includes(key)))
     throw new CollectorError('CONFIG_INVALID', 'cli', 'This command does not accept one of the supplied options.');
   if (command === 'doctor') { const result = await capabilities({ data_dir: values['data-dir'], browser_manifest: values['browser-manifest'] }); await write(result); process.exitCode = result.backends.impit.available && result.data_directory.writable !== false && (!values['browser-manifest'] || (result.backends.chromium.available && result.backends.camoufox.available)) ? 0 : 2; return; }
@@ -102,7 +102,7 @@ async function main(): Promise<void> {
   }
   if (command === 'inspect') { await write(await readRun(values['run-id'] ?? '', { data_dir: values['data-dir'] })); return; }
   let summary: RunSummary | undefined;
-  const options = { adapter_registry: values.adapters ? await loadAdapterRegistry(values.adapters) : undefined, data_dir: values['data-dir'], signal: control.signal, pause_signal: pause.signal, browser_manifest: values['browser-manifest'] };
+  const options = { credential_manifest: values.credentials, adapter_registry: values.adapters ? await loadAdapterRegistry(values.adapters) : undefined, data_dir: values['data-dir'], signal: control.signal, pause_signal: pause.signal, browser_manifest: values['browser-manifest'] };
   const events = command === 'resume' ? resume(values['run-id'] ?? '', { ...options, source: values.source ? await json(values.source) : undefined }) :
     collect(values.request ? await json(values.request) : undefined, { ...options, source: await json(values.source) });
   let outputFailure: CollectorError | undefined;

@@ -3,7 +3,7 @@ import { load } from 'cheerio';
 import { checkedUrl } from '../config/index.js';
 import type { SourceConfig, DiscoveryStats } from '../contracts/schemas.js';
 import { CollectorError } from '../contracts/errors.js';
-import { hash } from '../contracts/hash.js';
+import { requestKey } from '../contracts/request-key.js';
 import type { HttpPage } from '../backends/impit.js';
 import { atPath } from './extract.js';
 
@@ -12,7 +12,7 @@ export const emptyDiscovery = (): DiscoveryStats => ({ enqueued: 0, duplicates: 
 export interface DiscoveredUrl { url: string; kind: 'next' | 'link' }
 export interface DiscoveryBatch { urls: DiscoveredUrl[]; stats: DiscoveryStats; final_key: string }
 export function discover(page: HttpPage, source: SourceConfig): DiscoveryBatch {
-  const result: DiscoveryBatch = { urls: [], stats: emptyDiscovery(), final_key: hash([source.source_id, 'GET', page.url]) };
+  const result: DiscoveryBatch = { urls: [], stats: emptyDiscovery(), final_key: requestKey(source, page.url) };
   const rule = source.discovery; if (!rule) return result;
   let base = page.url;
   const accept = (input: unknown, kind: DiscoveredUrl['kind']) => {
@@ -79,7 +79,7 @@ export function discover(page: HttpPage, source: SourceConfig): DiscoveryBatch {
 
 // Plugins only return candidates. The core retains all URL/scope/pagination decisions.
 export function discoverPlugin(page: HttpPage, source: SourceConfig, candidates: DiscoveredUrl[]): DiscoveryBatch {
-  const result: DiscoveryBatch = {urls:[],stats:emptyDiscovery(),final_key:hash([source.source_id,'GET',page.url])};
+  const result: DiscoveryBatch = {urls:[],stats:emptyDiscovery(),final_key:requestKey(source, page.url)};
   const next = candidates.filter(candidate => candidate.kind === 'next');
   if (new Set(next.map(candidate => candidate.url)).size > 1)
     throw new CollectorError('CONTENT_INVALID','discovery','The adapter returned multiple different next-page targets.');
