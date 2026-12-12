@@ -75,6 +75,7 @@ export class RunStore {
   }
   constructor(runId: string = randomUUID()) { validateRunId(runId); this.run_id = runId; }
   get output() { return { records: `runs/${this.run_id}/records.jsonl`, events: `runs/${this.run_id}/events.jsonl` }; }
+  get evidenceDirectory(): string { return join(this.directory, 'artifacts'); }
   get crawlerDirectory(): string { return join(this.directory, 'crawlee', this.epoch); }
   get seq(): number { return Number(this.db!.prepare('SELECT COALESCE(MAX(seq),0) AS n FROM events').get()!.n); }
   get elapsed(): number { return this.meta<number>('elapsed_ms') ?? 0; }

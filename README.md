@@ -22,7 +22,7 @@ npm run demo:cleanup
 
 demo 启动临时本地测试站，通过真实 Impit 请求提取记录，保存到独立的临时数据目录；路径打印到 stderr。Python 调用测试需要 Python 3，缺少时明确标为跳过。
 
-HTTP 支持 GET、HEAD 和显式声明的只读幂等 POST。[请求、授权文件及升级说明](docs/v01-http.md)。
+[会话过期、正文及截图留存与清理](docs/v01-retention.md) 需显式配置。HTTP 支持 GET、HEAD 和显式声明的只读幂等 POST。[请求、授权文件及升级说明](docs/v01-http.md)。
 
 当前支持 HTML/CSS、JSON 字段提取和 RSS 2.0 / Atom 1.0 条目解析、校验、本地 JSONL、NDJSON 事件、请求去重、内容哈希、限速、robots、重定向检查及暂停、取消、恢复。当前固定单并发，支持种子、受控链接发现、HTML 下一页和 JSON 游标，后端切换与可选退避重试共用持久预算；429 暂停并保留冷却期限。浏览器支持明确配置的只读 POST 接口、点击/滚动、会话和指纹复用。Camoufox 页面绑定确认见 [S4.3](docs/usage-s4.3.md)。HTTPS 浏览器逐跳策略与诊断见 [S4.1 运行说明](docs/usage-s4.1.md)。来源插件、调用和兼容变更见 [S4.0 运行说明](docs/usage-s4.md)，实际清理与来源留存见 [S4.2](docs/usage-s4.2.md)，订阅源见 [S3.2](docs/usage-s3.2.md)。
 

@@ -81,3 +81,9 @@ F01、A02 在 Linux x64 上补充 doctor 路径与版本，SDK 与 CLI 共用同
 F02、F03、F11、F18 和 A03、A04、A09、A11、A14、A16–A18、A24、A25 的相关链路经编译与 244 项回归复核。A04 在回环 HTTP 服务独立观察 Impit 0.14.10 的两种配置，robots 与正文请求所报浏览器族均与选择一致。此观测不推断 TLS 等价或真实来源通过。核对种子和发现两处入队以及最终地址去重，保留 GET 旧键。对 POST 503 重试、重定向拒绝、授权缺失及过宽文件权限、回显、429 恢复、泄漏、故障与进程中断注入验证。保留 RF4 的 HTTP 交换所有权、状态优先级和单写者提交。见[使用与兼容](v01-http.md)。
 
 [执行记录](evidence/s52.json)。输入摘要按 src、schemas、tests、scripts、examples 下的文件，根目录 tsconfig.json、package.json、package-lock.json、browsers.lock.json 及 docs/evidence 下的 mjs、py 文件计算。使用相对路径到 SHA-256 的有序紧凑 JSON 再取 SHA-256。
+
+### S5.3 会话和证据生命周期
+
+F07、F15、F18 与 A05、A11、A16–A18、A21、A24、A26 相关实现见[留存规则](v01-retention.md)。初轮 180 项通过后复查发现只清 Cookie 仍可能留下域存储。改为在页面所有者释放后中断该浏览器实例。编译及修复后 79 项相关回归通过，含两种真实浏览器同一运行中写入会话、触发登录失效、回读无旧状态，以及截图哈希、容量、过期、符号链接、并发写锁和 RF4 中断测试。材料先私有落盘，SQLite 仍是确认索引的唯一权威。临时文件和孤立材料保守计入上限。清理重新核对写锁与文件身份，不修改已提交记录。
+
+[执行记录](evidence/s53b.json)。输入摘要按 src、schemas、tests、scripts、examples 下的文件，根目录 tsconfig.json、package.json、package-lock.json、browsers.lock.json 及 docs/evidence 下的 mjs、py 文件计算。使用相对路径到 SHA-256 的有序紧凑 JSON 再取 SHA-256。

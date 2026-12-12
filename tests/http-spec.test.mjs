@@ -143,3 +143,12 @@ test('CLI explicit local grant works without exposing the credential to NDJSON o
   assert.equal(JSON.parse(stdout.trim().split('\n').at(-1)).data.status, 'success');
   assert.equal(hits.at(-1).auth, 'Bearer ' + secret);
 });
+
+test('explicit 401 invalidation drops persisted state and prevents stale saves', async () => {
+  const spec = { session_ref: 'invalid', session_clear_on_auth_failure: true };
+  await run('/data', spec);
+  const path = join(root, 'sessions', 'fixture', 'impit', 'invalid', 'state.json');
+  assert.ok((await readFile(path)).length > 0);
+  assert.equal((await run('/deny', spec)).page.error.code, 'AUTH_REQUIRED');
+  await assert.rejects(readFile(path), { code: 'ENOENT' });
+});

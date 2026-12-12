@@ -16,7 +16,7 @@ import { decideCleanup } from '../core/cleanup-decision.js';
 import { decideOperationFailure } from '../core/run-decision.js';
 
 export interface PaceState { get(origin: string): number; set(origin: string, value: number): void }
-export interface HttpPage { url: string; status: number; media_type: string; text: string; retry_after: string | null }
+export interface HttpPage { screenshot?: Buffer; url: string; status: number; media_type: string; text: string; retry_after: string | null }
 export function retryAfter(value: string | null): number | null {
   if (!value) return null;
   if (/^\d+$/.test(value.trim())) return Math.min(Number(value) * 1000, Number.MAX_SAFE_INTEGER);

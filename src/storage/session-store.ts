@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, unlink, lstat } from 'node:fs/promises';
 import { readBoundedUtf8 } from './bounded-file.js';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -7,7 +7,7 @@ import { CollectorError } from '../contracts/errors.js';
 import { LocalLock } from './local-lock.js';
 import { hash } from '../contracts/hash.js';
 import type { BackendName, SourceConfig } from '../contracts/schemas.js';
-import { writeAtomicFile } from './file-resources.js';
+import { writeAtomicFile, syncDirectory } from './file-resources.js';
 import { StorageOwner, storageFailure } from './storage-owner.js';
 
 // Cookie jars and fingerprint state are private local data, never public events.
@@ -15,12 +15,17 @@ export class SessionStore {
   state: Record<string, unknown> = {};
   private directory = '';
   private lock?: LocalLock;
+  private invalidated = false;
+  private idle?: number;
   private binding = '';
   private owner?: StorageOwner;
   async open(dataDir: string, source: SourceConfig, backend: BackendName, version: string): Promise<void> {
     const sessionRef = source.session_ref;
     if (!sessionRef) return;
     if (this.owner && !this.owner.closed) throw storageFailure();
+    this.invalidated = false;
+    this.idle = source.session_idle_seconds;
+    this.state = {};
     const owner = this.owner = new StorageOwner();
     try { await owner.run(async () => {
       this.binding = hash({ source_id: source.source_id, source_version: source.source_version,
@@ -45,19 +50,40 @@ export class SessionStore {
         if (saved.schema_version !== '1' || saved.binding !== this.binding)
           throw new CollectorError('RESUME_INCOMPATIBLE', 'session', 'Session configuration or browser build changed; use a new session_ref.');
         if (!saved.state || typeof saved.state !== 'object' || Array.isArray(saved.state)) throw new Error();
-        this.state = saved.state;
+        const stat = await lstat(file);
+        if (!stat.isFile() || stat.nlink !== 1 || (saved.expires_at !== undefined && !Number.isSafeInteger(saved.expires_at))) throw storageFailure();
+        const expiry = Math.min(saved.expires_at ?? Infinity, this.idle ? stat.mtimeMs + this.idle * 1000 : Infinity);
+        if (Date.now() >= expiry) {
+          await unlink(file); await syncDirectory(directory);
+        } else this.state = saved.state;
       } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
     }); } catch (error) {
       return owner.fail(error instanceof CollectorError ? error : new CollectorError('STORAGE_ERROR', 'session', 'Cannot read the private session state.'));
     }
   }
+  async invalidate(): Promise<void> {
+    if (!this.lock || this.invalidated) return;
+    return this.owner!.run(async () => {
+      this.invalidated = true; this.state = {};
+      try {
+        const path = join(this.directory, 'state.json');
+        try {
+          const file = await lstat(path);
+          if (!file.isFile() || file.nlink !== 1) throw storageFailure();
+          await unlink(path);
+        } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+        await syncDirectory(this.directory);
+      } catch { throw storageFailure(); }
+    });
+  }
   async save(): Promise<void> {
-    if (!this.lock) return;
+    if (!this.lock || this.invalidated) return;
     return this.owner!.run(async () => {
       const temp = join(this.directory, randomUUID() + '.tmp');
       try {
         if (!this.state || typeof this.state !== 'object' || Array.isArray(this.state)) throw new Error();
-        const content = JSON.stringify({ schema_version: '1', binding: this.binding, state: this.state }) + '\n';
+        const content = JSON.stringify({ schema_version: '1', binding: this.binding, state: this.state,
+          ...(this.idle ? { expires_at: Date.now() + this.idle * 1000 } : {}) }) + '\n';
         if (Buffer.byteLength(content) > 8 * 1024 * 1024) throw new Error();
         await writeAtomicFile(temp, join(this.directory, 'state.json'), file => file.writeFile(content));
       } catch (error) { if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error; throw new CollectorError('STORAGE_ERROR', 'session', 'Cannot commit private session state.'); }
