@@ -50,9 +50,15 @@ verify-readonly 使用普通 Linux 用户在独立临时目录验证真实的写
 python3 scripts/network-audit.py
 python3 scripts/observe-stability.py --smoke
 python3 scripts/observe-stability.py > /absolute/stability.ndjson
+node scripts/verify-stability.mjs /absolute/stability.ndjson
+node tests/diagnostics/stability.mjs /absolute/stability.ndjson
 ```
 
 联网观察清空厂商凭据及代理环境，抽样采集本次进程树的已连接套接字目的地，不记录报文。区分已退出进程与仍存活但不可检查的进程。抽查无法排除采样间隙的短连接与未连接 UDP。长时验收必须去掉 --smoke 并核对完成记录、退出码、测试输入摘要、每轮各后端结果、资源曲线与释放。每 0.5 秒抽样，CPU 按单个逻辑核 100% 计，峰值 RSS 为同一采样时刻进程树 RSS 之和，可能重复计入共享页。每轮 12 页，各模式 4 页，达到两小时且至少 200 页后结束当前完整轮。每轮核验事件序列、页面数量、正文、内容哈希、磁盘记录与读回摘要。
+
+最后两条命令从仓库根目录执行。第一条用当前编译结果复算原始输入摘要，检查观测窗口、各轮数据、时长和进程回收，再输出资源趋势。第二条先验证同一真机记录，再逐项破坏内存副本，确认错误报告会被拒绝。也可以将参数改为 `docs/evidence/s57-stability.ndjson` 来复核归档。使用记录对应的提交和全新编译目录，避免把遗留的 JS 文件算入输入摘要。结构核对通过后仍需审查资源趋势、环境和运行来源。
+
+若联网观察出现 denied_live，保留该次结果并检查是否有短时子进程退出或平台权限限制。不能把无法读取的样本记为零外连。独立重测时保留每轮退出码与原报告，观察进程之外可补充本机网卡收发计数。详见[本次失败与复验](evidence/s57-network.json)。
 
 ## 真实来源
 

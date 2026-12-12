@@ -2,7 +2,7 @@
 
 独立、可复用的本地网页采集组件，面向静态页面、动态页面和结构化接口。
 
-**开发中。** 已实现 HTTP、Chromium、Camoufox、受控 auto 切换、本地会话、恢复、分页、RSS/Atom、来源适配插件、导出、清理、留存与 HTTPS 逐跳检查。完整 v0.1 仍有真实来源、跨平台与长时验收待完成。
+**开发中。** 已实现 HTTP、Chromium、Camoufox、受控 auto 切换、本地会话、恢复、分页、RSS/Atom、来源适配插件、导出、清理、留存与 HTTPS 逐跳检查。完整 v0.1 仍受获准真实来源和 Windows x86_64 验收阻塞。见 [分项验收及平台矩阵](docs/v01-validation.md)。
 
 [安装、升级、跨语言调用与验收命令](docs/v01-operations.md) · [依赖与许可清单](docs/evidence/s55-dependencies.json)
 
@@ -100,22 +100,23 @@ node examples/local-browser-demo.mjs /absolute/collector-browsers/manifest.json
 | 需求和组件边界 | 已整理入库 |
 | 开发计划 | 已整理入库 |
 | 内部职责重构 RF0–RF4 | RF0 至 RF4 验收通过，产品 G12 仍待验证。见[RF4 · 整体验收与架构收敛](docs/rf4-validation.md) |
-| 源码、包配置、CLI、Schema | 保留 S4.3.6 修复和运行绑定检查。整体验收与架构收敛已完成 |
-| HTTP | 已实现并通过本地 fixture 验证 |
-| Chromium / Camoufox / auto / 本地会话 | 已实现；最新真实浏览器回归 87/87 通过；连续启动历史证据见 S4.3 报告 |
+| 源码、包配置、CLI、Schema | 开发包 0.1.0-s54，保留 SQLite v4 及运行绑定检查 |
+| HTTP | [GET、HEAD、显式只读 POST 与凭据引用](docs/v01-http.md) 通过本地验证 |
+| 多来源调度 | [collectMany 与 batch](docs/v01-batch.md) 支持来源间共享并发、限速、浏览器和尝试预算 |
+| Chromium / Camoufox / auto / 本地会话 | 真实浏览器回归 94/94 通过，含隔离、过期、登录失效和恢复 |
 | 暂停恢复、持久预算、可选退避重试 | 已实现；本地 SQLite 日志和进程锁 |
 | HTML/JSON 分页、JSONL/JSON/CSV 导出 | 已实现并验证 |
 | RSS 2.0 / Atom 1.0 | 已实现；HTTP 条目解析，文章链接仅为元数据 |
 | 来源适配插件 | 显式本地注册、代码哈希固定、可终止 Worker；受信任代码，不是安全沙箱 |
 | HTTPS 浏览器逐跳检查 | 已实现；原生 TLS，文档/资源范围、robots、预算、限速在发送前检查 |
-| 清理与来源留存 | 只读预览；Linux 显式 apply；收据与中断续删；保护活动任务、未知文件和链接 |
-| 编译、单元与集成测试 | Linux x64 核心 607/607，11 份 Schema 一致。见[RF4 · 整体验收与架构收敛](docs/rf4-validation.md) |
-| Windows / ARM64 / macOS | NOT_RUN |
-| 真实来源反爬验收 | BLOCKED：采集进程网络连接失败，无有效网站对照样本 |
-| 两小时稳定性验收 | NOT_RUN |
+| 清理与来源留存 | [正文、截图、容量和过期清理](docs/v01-retention.md)。Linux 支持终态任务清理和中断续删 |
+| 编译、单元与集成测试 | Linux x64 核心 643/643，11 份 Schema 一致，独立包 28/28。见[执行记录](docs/evidence/s57.json) |
+| Windows x86_64 / GX10 ARM64 / macOS | 前两项 BLOCKED，macOS NOT_RUN。仅 Linux x64 有已验证浏览器构建锁 |
+| 真实来源反爬验收 | BLOCKED，9 次运行在 DNS 阶段失败，没有可评价的目标内容 |
+| 两小时稳定性验收 | [A29 通过](docs/v01-validation.md)，连续 7,359.909 秒，420 页，未发现残留或僵尸进程 |
 | npm 发布 | 未发布 |
 
-需求文档描述完整目标；当前命令见 S4.3 / S4.2 / S4.1 / S4.0 使用说明；JSON 结构上限见 S4.3.1 报告，状态语义见 S4.3.2 报告，输入边界和输出堵塞退出见 S4.3.3 报告；资源收尾和导出取消见 S4.3.4 报告；停止优先级、终态提交和 doctor 行为见 S4.3.5 复查报告；历史失败页面恢复和浏览器采集清理见 S4.3.6 复查报告；资源所有权见 RF2a 至 RF2f 报告；RF2a 错误优先级修正继续保留。正常输出下 Ctrl+C 暂停并保留 run_id，resume 接续事件序号、队列、预算和输出；终态任务不恢复。输出堵塞时收到停止信号则清理后退出 130，需 inspect 确认持久状态。反反爬的本地后端已实现，真实来源效果仍是完整 v0.1 的必需验收内容。package.json 的 private 用于阻止误发布 npm，不改变本仓库 Public 属性。
+需求文档描述完整目标；当前命令见 [v0.1 使用说明](docs/v01-operations.md) 及 S4.3 / S4.2 / S4.1 / S4.0 使用说明；JSON 结构上限见 S4.3.1 报告，状态语义见 S4.3.2 报告，输入边界和输出堵塞退出见 S4.3.3 报告；资源收尾和导出取消见 S4.3.4 报告；停止优先级、终态提交和 doctor 行为见 S4.3.5 复查报告；历史失败页面恢复和浏览器采集清理见 S4.3.6 复查报告；资源所有权见 RF2a 至 RF2f 报告；RF2a 错误优先级修正继续保留。正常输出下 Ctrl+C 暂停并保留 run_id，resume 接续事件序号、队列、预算和输出；终态任务不恢复。输出堵塞时收到停止信号则清理后退出 130，需 inspect 确认持久状态。反反爬的本地后端已实现，真实来源效果仍是完整 v0.1 的必需验收内容。package.json 的 private 用于阻止误发布 npm，不改变本仓库 Public 属性。
 
 ## 运行数据与许可证
 

@@ -1,0 +1,261 @@
+{
+  "commit": "599ec9fef5867f7e4927418f5c0a7e9b06f5fa94",
+  "platform": "Linux x86_64",
+  "audit_sha256": "06d0d950219a6b783cfdcbbf258e51159b34d9c125ff2598a4dab523c1f1889c",
+  "first": {
+    "observation": {
+      "status": "NOT_PASSED",
+      "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+      "process_count": 27,
+      "sample_count": 237,
+      "denied_live": 2,
+      "exited_observations": 3,
+      "loopback_observations": 361,
+      "external_observations": 0,
+      "code": 0,
+      "pages": {
+        "http": 4,
+        "browser": 4,
+        "stealth": 4
+      },
+      "vendor_credentials_injected": false,
+      "limitations": "Connected sockets sampled per process. Short-lived connections and unconnected UDP may be missed."
+    },
+    "exit_code": 1,
+    "log_window_utc": [
+      "2026-12-12T03:57:48+00:00",
+      "2026-12-12T03:57:58+00:00"
+    ],
+    "sha256": "fdc5d2da3e3330e69ece08223609e7a143d862d1dfda01f90c689c162eee7899"
+  },
+  "diagnostic_method": "Instrumented local copy of the observer. On each denied_live, record process name, status and age in seconds, then query the same process again immediately after that sweep. The failure remains counted even when the process has exited.",
+  "diagnostic_sha256": "c081d54a48712326f46e113313a76092ba1830933d07b121e355cb20ce4ef25c",
+  "diagnostics": [
+    {
+      "observation": {
+        "status": "PASS_SAMPLE",
+        "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+        "process_count": 24,
+        "sample_count": 225,
+        "denied_live": 0,
+        "exited_observations": 3,
+        "loopback_observations": 342,
+        "external_observations": 0,
+        "code": 0,
+        "pages": {
+          "http": 4,
+          "browser": 4,
+          "stealth": 4
+        },
+        "vendor_credentials_injected": false,
+        "limitations": "Connected sockets sampled per process. Short-lived connections and unconnected UDP may be missed."
+      },
+      "exit_code": 0,
+      "log_window_utc": [
+        "2026-12-12T03:58:29+00:00",
+        "2026-12-12T03:58:38+00:00"
+      ],
+      "sha256": "26e95b571a1acda5d7aa682ece446a9084c35b5573ccf41b80c355f082867027",
+      "followup": []
+    },
+    {
+      "observation": {
+        "status": "PASS_SAMPLE",
+        "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+        "process_count": 22,
+        "sample_count": 229,
+        "denied_live": 0,
+        "exited_observations": 6,
+        "loopback_observations": 362,
+        "external_observations": 0,
+        "code": 0,
+        "pages": {
+          "http": 4,
+          "browser": 4,
+          "stealth": 4
+        },
+        "vendor_credentials_injected": false,
+        "limitations": "Connected sockets sampled per process. Short-lived connections and unconnected UDP may be missed."
+      },
+      "exit_code": 0,
+      "log_window_utc": [
+        "2026-12-12T03:58:38+00:00",
+        "2026-12-12T03:58:48+00:00"
+      ],
+      "sha256": "58c18a4ae2d833f7889bb245ad0f6b44798ba2bda868e62e236c04ebe0eadf2c",
+      "followup": []
+    },
+    {
+      "observation": {
+        "status": "NOT_PASSED",
+        "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+        "process_count": 24,
+        "sample_count": 208,
+        "denied_live": 1,
+        "exited_observations": 3,
+        "loopback_observations": 351,
+        "external_observations": 0,
+        "code": 0,
+        "pages": {
+          "http": 4,
+          "browser": 4,
+          "stealth": 4
+        },
+        "vendor_credentials_injected": false,
+        "limitations": "Connected sockets sampled per process. Short-lived connections and unconnected UDP may be missed."
+      },
+      "exit_code": 1,
+      "log_window_utc": [
+        "2026-12-12T03:58:48+00:00",
+        "2026-12-12T03:58:57+00:00"
+      ],
+      "sha256": "a9f79914c1383aacee721cc4aa4e8cce86e2e21ed1743f14f42604dbd22fa529",
+      "followup": [
+        "denied_live Chroot Helper running 0.223 resample exited exited"
+      ]
+    },
+    {
+      "observation": {
+        "status": "PASS_SAMPLE",
+        "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+        "process_count": 25,
+        "sample_count": 215,
+        "denied_live": 0,
+        "exited_observations": 2,
+        "loopback_observations": 364,
+        "external_observations": 0,
+        "code": 0,
+        "pages": {
+          "http": 4,
+          "browser": 4,
+          "stealth": 4
+        },
+        "vendor_credentials_injected": false,
+        "limitations": "Connected sockets sampled per process. Short-lived connections and unconnected UDP may be missed."
+      },
+      "exit_code": 0,
+      "log_window_utc": [
+        "2026-12-12T03:58:57+00:00",
+        "2026-12-12T03:59:06+00:00"
+      ],
+      "sha256": "b6d806dc80ff35f6e11293a90f5a10a5a410a3abbc5025cfb74678207dc36322",
+      "followup": []
+    },
+    {
+      "observation": {
+        "status": "NOT_PASSED",
+        "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+        "process_count": 23,
+        "sample_count": 219,
+        "denied_live": 1,
+        "exited_observations": 1,
+        "loopback_observations": 367,
+        "external_observations": 0,
+        "code": 0,
+        "pages": {
+          "http": 4,
+          "browser": 4,
+          "stealth": 4
+        },
+        "vendor_credentials_injected": false,
+        "limitations": "Connected sockets sampled per process. Short-lived connections and unconnected UDP may be missed."
+      },
+      "exit_code": 1,
+      "log_window_utc": [
+        "2026-12-12T03:59:06+00:00",
+        "2026-12-12T03:59:15+00:00"
+      ],
+      "sha256": "bbaa4504781eaffef9355d4b343093e2ef9cef00696fc7b23be1e5e2fb79b8e2",
+      "followup": [
+        "denied_live Chroot Helper running 0.196 resample exited exited"
+      ]
+    }
+  ],
+  "repeat_method": "One fixed series of three fresh processes running the original unmodified network-audit.py. In the parent read psutil.net_io_counters(pernic=True, nowrap=False) before launch, approximately every 20 ms while running, and after termination. Test that each sample shows only lo, that both byte deltas are positive and that each child exits zero. No packet payload or remote IP stored.",
+  "repeat_returncode": 0,
+  "repeat_sha256": "5674d140f78f7cf0d747adca1f5dfa655677ca763540a151133f143c1e330b61",
+  "repeat": [
+    {
+      "started_at": "2026-12-12T03:59:40.945664+00:00",
+      "finished_at": "2026-12-12T03:59:50.242078+00:00",
+      "counter_samples": 455,
+      "loopback_only": true,
+      "lo_bytes_sent": 65709,
+      "lo_bytes_received": 65709,
+      "network_audit": {
+        "status": "PASS_SAMPLE",
+        "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+        "process_count": 23,
+        "sample_count": 232,
+        "denied_live": 0,
+        "exited_observations": 10,
+        "loopback_observations": 340,
+        "external_observations": 0,
+        "code": 0,
+        "pages": {
+          "http": 4,
+          "browser": 4,
+          "stealth": 4
+        },
+        "vendor_credentials_injected": false,
+        "limitations": "Connected sockets sampled per process. Short-lived connections and unconnected UDP may be missed."
+      },
+      "network_exit": 0
+    },
+    {
+      "started_at": "2026-12-12T03:59:50.242139+00:00",
+      "finished_at": "2026-12-12T03:59:59.161847+00:00",
+      "counter_samples": 431,
+      "loopback_only": true,
+      "lo_bytes_sent": 66161,
+      "lo_bytes_received": 66161,
+      "network_audit": {
+        "status": "PASS_SAMPLE",
+        "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+        "process_count": 22,
+        "sample_count": 219,
+        "denied_live": 0,
+        "exited_observations": 4,
+        "loopback_observations": 376,
+        "external_observations": 0,
+        "code": 0,
+        "pages": {
+          "http": 4,
+          "browser": 4,
+          "stealth": 4
+        },
+        "vendor_credentials_injected": false,
+        "limitations": "Connected sockets sampled per process. Short-lived connections and unconnected UDP may be missed."
+      },
+      "network_exit": 0
+    },
+    {
+      "started_at": "2026-12-12T03:59:59.161931+00:00",
+      "finished_at": "2026-12-12T04:00:08.387382+00:00",
+      "counter_samples": 446,
+      "loopback_only": true,
+      "lo_bytes_sent": 66109,
+      "lo_bytes_received": 66109,
+      "network_audit": {
+        "status": "PASS_SAMPLE",
+        "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+        "process_count": 23,
+        "sample_count": 226,
+        "denied_live": 0,
+        "exited_observations": 1,
+        "loopback_observations": 364,
+        "external_observations": 0,
+        "code": 0,
+        "pages": {
+          "http": 4,
+          "browser": 4,
+          "stealth": 4
+        },
+        "vendor_credentials_injected": false,
+        "limitations": "Connected sockets sampled per process. Short-lived connections and unconnected UDP may be missed."
+      },
+      "network_exit": 0
+    }
+  ],
+  "limitations": "The first audit was inconclusive. The two other denied samples were observed in a different run and do not establish the identity of the first failures. Interface counters describe only the visible namespace. No packet capture or guarantee about other hosts."
+}

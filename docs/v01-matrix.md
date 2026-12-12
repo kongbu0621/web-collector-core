@@ -1,5 +1,7 @@
 # v0.1 需求与验收追踪
 
+**最新状态见 [v0.1 验收报告](v01-validation.md)。** 以下两表记录 RF4 当时的缺口和追踪入口。
+
 ## 起点与判据
 
 基线为 [RF4](rf4-validation.md) 合并提交 972bdee2e6651ae9901317528ec282e23beeb612。表格保存起点，后续差异以本页末尾各阶段的记录为准。测试列为定位入口，缺口行只列相邻回归。既有证据来自 [RF4 执行记录](evidence/rf4-validation.json)，真实来源历史见 [S2](validation-s2.md)。既有覆盖不预判最终版通过。
@@ -105,3 +107,9 @@ F01、F16、F17、F19、F20 的[使用与复验](v01-operations.md)。保留原 
 主干 2703282 干净重装后核心 635 项、双浏览器 94 项、独立包 28 项通过。补入[八项回归](../tests/release-policy.test.mjs)，两种 HTTP 配置与 GET、HEAD、只读 POST 交叉覆盖了无效证书。六例均到达本机 TLS 服务，未向应用发送 HTTP 请求。另两例在第二页材料打开和部分写入后注入故障，确认旧材料、记录内容和恢复计数。[真实只读目录](../scripts/verify-readonly.mjs)另行以普通用户实测。核心 643 项、双浏览器 94 项和独立包 28 项全部通过，旧回归按名称与重复次数完整保留。仅新增测试、复验程序和文档。架构复查与 RF4 对照无新增环，未改调度、提交、依赖或运行绑定。A07 和跨平台不计入该阶段结论。
 
 [执行记录](evidence/s56a.json)。输入摘要按 src、schemas、tests、scripts、examples 下的文件，根目录 tsconfig.json、package.json、package-lock.json、browsers.lock.json 及 docs/evidence 下的 mjs、py 文件计算。使用相对路径到 SHA-256 的有序紧凑 JSON 再取 SHA-256。
+
+### S5.7 发布条件复核
+
+基线 c4d3118 干净检出重装后，编译、核心 643 项、11 份 Schema、双浏览器 94 项、独立包 28 项、跨代兼容 40 项通过。见[本地复核与真实来源脱敏记录](evidence/s57-review.json)。来源测试退出 1，9 次均为 DNS 阶段网络错误。Windows x86_64 和 GX10 仍无本仓实机验证，macOS 未运行。A29 在同一运行时持续 7,359.909 秒，420 页和进程释放验收通过。见[原始采样](evidence/s57-stability.ndjson)、[趋势核对](evidence/s57-stability.json)与[平台和分项结论](v01-validation.md)。
+
+[执行记录](evidence/s57.json)。输入摘要按 src、schemas、tests、scripts、examples 下的文件，根目录 tsconfig.json、package.json、package-lock.json、browsers.lock.json 及 docs/evidence 下的 mjs、py 文件计算。使用相对路径到 SHA-256 的有序紧凑 JSON 再取 SHA-256。
