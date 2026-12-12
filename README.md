@@ -110,9 +110,9 @@ node examples/local-browser-demo.mjs /absolute/collector-browsers/manifest.json
 | 来源适配插件 | 显式本地注册、代码哈希固定、可终止 Worker；受信任代码，不是安全沙箱 |
 | HTTPS 浏览器逐跳检查 | 已实现；原生 TLS，文档/资源范围、robots、预算、限速在发送前检查 |
 | 清理与来源留存 | [正文、截图、容量和过期清理](docs/v01-retention.md)。Linux 支持终态任务清理和中断续删 |
-| 编译、单元与集成测试 | Linux x64 核心 643/643，11 份 Schema 一致，独立包 28/28。见[执行记录](docs/evidence/s57.json) |
+| 编译、单元与集成测试 | Linux x64 核心 647/647，11 份 Schema 一致，独立包 28/28。见[执行记录](docs/evidence/s58.json) |
 | Windows x86_64 / GX10 ARM64 / macOS | 前两项 BLOCKED，macOS NOT_RUN。仅 Linux x64 有已验证浏览器构建锁 |
-| 真实来源反爬验收 | BLOCKED，9 次运行在 DNS 阶段失败，没有可评价的目标内容 |
+| 真实来源反爬验收 | BLOCKED，采集器 9 次本机 DNS 失败。[独立代理诊断](docs/v01-validation.md#本机代理对照)取得静态和动态内容，挑战页 6 次均为 403 |
 | 两小时稳定性验收 | [A29 通过](docs/v01-validation.md)，连续 7,359.909 秒，420 页，未发现残留或僵尸进程 |
 | npm 发布 | 未发布 |
 

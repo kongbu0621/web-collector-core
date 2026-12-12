@@ -67,3 +67,18 @@ node tests/diagnostics/stability.mjs /absolute/stability.ndjson
 ```bash
 node scripts/verify-real-sources.mjs --data-dir /absolute/real-data --browser-manifest "$COLLECTOR_TEST_BROWSER_MANIFEST" --report /absolute/new-report.json
 ```
+
+### 本机代理对照诊断
+
+若上述命令在 dns 阶段失败，可从已编译的 Linux x64 源码检出目录做独立对照。仅在练习站仍明确允许测试且本机代理受信任时使用。诊断脚本只认显式开关和环境中的 HTTPS_PROXY，接受无凭据的 `http://127.0.0.1:端口`。没有通用目标参数。不会修改系统证书库或复用个人浏览器配置。
+
+```bash
+node scripts/diagnose-practice-proxy.mjs --use-https-proxy \
+  --browser-manifest "$COLLECTOR_TEST_BROWSER_MANIFEST" --report /absolute/new-probe.json
+```
+
+若受信任的本机代理需要额外 CA，且 Node 已通过 NODE_EXTRA_CA_CERTS 加载单个经过核实的根证书，可追加 `--use-node-extra-ca`。需要本机 certutil。它将该公开证书导入测试专用的临时 NSS 数据库，退出时清除临时配置。Impit 使用自身的证书信任设置。不要关闭 TLS 校验，勿在命令行传入代理凭据。
+
+脚本校验 robots.txt、首页标题和练习链接，检查动态页 JSON 与实际渲染的名称。挑战页只观察首次响应，按引擎交替做三组对照，不与验证控件交互。退出 1 表示有样本缺少有效内容，退出 2 表示配置、预检或写入失败。使用新的私有输出路径。报告只包含状态、版本、耗时等统计。即使网络诊断退出 0，仍须单独执行正式验收。
+
+采集器的内部代理用于来源与地址范围校验。运行 collect 时设置 HTTPS_PROXY 不会自动接入上游代理。若本机无法解析目标地址，独立诊断成功也不能改变采集器的 DNS 结果。详见[本次对照](v01-validation.md#本机代理对照)。
