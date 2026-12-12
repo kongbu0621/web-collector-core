@@ -1,0 +1,77 @@
+# v0.1 需求与验收追踪
+
+## 起点与判据
+
+基线为 [RF4](rf4-validation.md) 合并提交 972bdee2e6651ae9901317528ec282e23beeb612。表格保存起点，后续差异以本页末尾各阶段的记录为准。测试列为定位入口，缺口行只列相邻回归。既有证据来自 [RF4 执行记录](evidence/rf4-validation.json)，真实来源历史见 [S2](validation-s2.md)。既有覆盖不预判最终版通过。
+
+## 功能与验收依赖
+
+| 需求 | 主要实现 | 关联验收 | 基线复核重点 |
+| --- | --- | --- | --- |
+| F01 独立安装与能力检查 | [core/capabilities](../src/core/capabilities.ts) | A01、A02、A26、A28 | 诊断路径 |
+| F02 来源配置 | [config/index](../src/config/index.ts) | A25 | 来源策略与请求配置 |
+| F03 HTTP 采集 | [backends/impit](../src/backends/impit.ts) | A03、A04 | 独立 HEAD 与只读 POST |
+| F04 浏览器采集 | [backends/browser](../src/backends/browser.ts) | A05 | 复核分页与交互上限 |
+| F05 本地反反爬 | [backends/browser-launch](../src/backends/browser-launch.ts) | A02、A04、A06、A07、A10、A28 | 真实授权对照和独立验证 |
+| F06 拦截识别 | [backends/impit](../src/backends/impit.ts) | A07、A08、A09 | 403 分类与证据 |
+| F07 会话管理 | [storage/session-store](../src/storage/session-store.ts) | A11 | 过期清理 |
+| F08 抓取范围与发现 | [adapters/discover](../src/adapters/discover.ts) | A12 | 分页与查询边界 |
+| F09 来源适配与解析 | [adapters/extract](../src/adapters/extract.ts) | A13 | 已覆盖三类 |
+| F10 内容有效性校验 | [adapters/extract](../src/adapters/extract.ts) | A08、A13 | 挑战与空结果 |
+| F11 队列与去重 | [storage/run-store](../src/storage/run-store.ts) | A14 | 请求方法及正文区分 |
+| F12 并发、限速与重试 | [core/collect](../src/core/collect.ts) | A09、A10、A15、A29 | 跨来源公平及资源上限 |
+| F13 暂停、取消、恢复 | [core/collect](../src/core/collect.ts) | A16、A17、A18、A29 | 复核新请求及新配置恢复 |
+| F14 统一结果与错误 | [core/result-commit](../src/core/result-commit.ts) | A19 | 复核新入口状态 |
+| F15 本地输出与证据 | [storage/export](../src/storage/export.ts) | A17、A20、A21、A26 | 原始内容与截图 |
+| F16 包接口与 CLI | [cli/index](../src/cli/index.ts) | A22、A23 | 复核新接口调用 |
+| F17 可观测与排错 | [contracts/errors](../src/contracts/errors.ts) | A23、A24、A29 | 脱敏诊断 |
+| F18 凭据与配置隔离 | [config/index](../src/config/index.ts) | A11、A18、A24、A25 | 受控凭据引用 |
+| F19 扩展接口 | [adapters/registry](../src/adapters/registry.ts) | A27 | 验证新增来源 |
+| F20 独立验收与示例 | [index](../src/index.ts) | A28、A30 | 跨平台及发布材料 |
+
+## 验收入口
+
+| 编号 | 功能 | 判据 | 回归入口 | 已有证据或缺口 |
+| --- | --- | --- | --- | --- |
+| A01 | F01 | 独立环境安装，不安装外包应用、模型或云服务仍可运行 | [cli](../tests/cli.test.mjs) | 独立安装 Linux |
+| A02 | F01,F05 | doctor 准确报告 Impit、Chromium、Camoufox 版本和路径；缺失 Camoufox 时 stealth 明确失败 | [doctor-ownership](../tests/doctor-ownership.test.mjs) | 路径未报告 |
+| A03 | F03 | 本地 HTTP 测试服务验证状态码、编码、响应大小和跳转上限 | [collector](../tests/collector.test.mjs) | HTTP 既有回归 |
+| A04 | F03,F05 | 核实 HTTP 特征配置实际作用于锁定版本，并保存观测方法与结果 | [tls](../tests/tls.test.mjs) | 缺独立观测 |
+| A05 | F04 | 动态 fixture 必须执行 JS 后才能取得必需字段，正确输出完整内容 | [browser/integration](../tests/browser/integration.test.mjs) | JS 动态内容 |
+| A06 | F05 | 实际 Camoufox 执行本地检测页；记录二进制版本、指纹配置和结果 | [browser/integration](../tests/browser/integration.test.mjs) | 本地浏览器诊断 |
+| A07 | F05,F06 | 至少一个真实反自动化场景按第 6.4 节取得有效目标内容，并有对照与重复测试证据 | [browser/integration](../tests/browser/integration.test.mjs) | 真实样本缺失 |
+| A08 | F06,F10 | HTTP 200 挑战页被标 BLOCKED；真实空结果成功；缺失必需字段明确失败 | [collector](../tests/collector.test.mjs) | 校验及空结果 |
+| A09 | F06,F12 | 429/Retry-After、401、403分类正确，限流不会触发无界升级或重试 | [collector](../tests/collector.test.mjs) | 状态与重试 |
+| A10 | F05,F12 | auto 的模式切换计入同一预算；总次数不超过配置 | [recovery](../tests/recovery.test.mjs) | 后端共用预算 |
+| A11 | F07,F18 | 同来源会话可复用/恢复，不同来源和后端不意外共享 Cookie 或认证头 | [recovery](../tests/recovery.test.mjs) | 会话隔离与续跑 |
+| A12 | F08 | 循环分页、重复游标、深度/域名/页数限制能停止，coverage 与 stop_reason 正确 | [discovery](../tests/discovery.test.mjs) | 发现与分页上限 |
+| A13 | F09,F10 | HTML、JSON、RSS/Atom 各一条完整路径；缺字段与 malformed 输入有明确错误 | [feed](../tests/feed.test.mjs) | 三类解析 |
+| A14 | F11 | 同 URL 不同业务查询不误合并；重复请求去重；内容更新产生新 hash | [discovery](../tests/discovery.test.mjs) | 记录键与变更 |
+| A15 | F12 | 单域限速、全局并发和浏览器数实测不超配置，单域退避不饿死其他来源 | [collector](../tests/collector.test.mjs) | 缺多来源实测 |
+| A16 | F13 | SIGINT 暂停后续跑准确恢复，无默认清空队列和输出 | [recovery](../tests/recovery.test.mjs) | 暂停续跑 |
+| A17 | F13,F15 | 强制终止进程后重启，已确认提交结果可读；在途工作重放且可幂等消费 | [recovery](../tests/recovery.test.mjs) | 进程中断恢复 |
+| A18 | F13,F18 | 同 run 双进程被阻止；配置/适配器版本不兼容时拒绝静默恢复 | [recovery](../tests/recovery.test.mjs) | 互斥与绑定 |
+| A19 | F14 | 部分失败、预算截断、有效空结果、人工暂停和取消的汇总语义符合第 9 节 | [review-lifecycle](../tests/review-lifecycle.test.mjs) | 摘要与覆盖范围 |
+| A20 | F15 | JSONL/JSON/CSV 导出一致；哈希可复算；导出不含凭据 | [export](../tests/export.test.mjs) | 三种格式 |
+| A21 | F15 | 磁盘满/只读目录不推进成功标记，已有结果不被覆盖；返回 STORAGE_ERROR | [review-finalization](../tests/review-finalization.test.mjs) | 故障不误报成功 |
+| A22 | F16 | JS/TS 直接调用与 Python 子进程示例得到等价记录和错误语义 | [plugins](../tests/plugins.test.mjs) | 跨语言等价 |
+| A23 | F16,F17 | stdout 严格 NDJSON，stderr 日志，退出码正确；慢消费和中断可处理 | [cli](../tests/cli.test.mjs) | 背压与退出码 |
+| A24 | F17,F18 | 日志、快照、事件和公开样例不含 token、密码、认证头、会话内容 | [review-io](../tests/review-io.test.mjs) | 新增凭据仍需复验 |
+| A25 | F02,F18 | 跳转、子资源、内网目标和无效 TLS 按配置处理，无入口检查遗漏 | [tls](../tests/tls.test.mjs) | 请求策略 |
+| A26 | F01,F15 | 数据与浏览器缓存位置可配置；清理预览正确，不删除活动/暂停任务必需状态 | [cleanup-execute](../tests/cleanup-execute.test.mjs) | 清理与数据目录 |
+| A27 | F19 | 新增一个来源适配器，不修改核心调度及外包业务代码 | [plugins](../tests/plugins.test.mjs) | 本地插件 |
+| A28 | F01,F05,F20 | 没有任何厂商 Key 时三条采集路径可运行；网络记录没有云端回退和内容上传 | [browser/integration](../tests/browser/integration.test.mjs) | 缺后台联网审计 |
+| A29 | F12,F13,F17 | 混合任务持续运行至少 2 小时且处理至少 200 个 fixture 页面；无遗留浏览器进程、失控增长或未解释丢失 | [collector](../tests/collector.test.mjs) | 缺两小时混合负载 |
+| A30 | F20 | 文档、依赖锁、来源配置、版本清单和验收证据可由另一环境复查 | [cli](../tests/cli.test.mjs) | 发布材料待齐 |
+
+## 实施顺序
+
+诊断和基线 → HTTP 合同与凭据 → 会话和材料生命周期 → 来源调度与限额 → 安装、平台、网络和长时验收。按功能分支交付。跨平台、真实来源和长时验证单列，阻塞不计通过。
+
+## 阶段记录
+
+### S5.1 追踪矩阵与本地诊断
+
+F01、A02 在 Linux x64 上补充 doctor 路径与版本，SDK 与 CLI 共用同一入口，浏览器仅在本地校验、启动及守卫探针成功后给出路径。未改运行绑定、会话、提交、清理顺序。npm run schemas 编译生成 11 份合同且无漂移。包含真实浏览器、探针故障注入、HTTP、CLI、暂停与 Python 在内的 50 项回归全通过。Windows x64、ARM64 尚无已验证锁，未计为支持。
+
+[执行记录](evidence/s51.json)。输入摘要按 src、schemas、tests、scripts、examples 下的文件，根目录 tsconfig.json、package.json、package-lock.json、browsers.lock.json 及 docs/evidence 下的 mjs、py 文件计算。使用相对路径到 SHA-256 的有序紧凑 JSON 再取 SHA-256。
