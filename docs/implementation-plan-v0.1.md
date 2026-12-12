@@ -1,7 +1,7 @@
 # web-collector-core v0.1 开发计划
 
 日期：2026-12-12（Asia/Shanghai）\
-**RF0 至 RF4 验收通过，产品 G12 仍待验证。** 见[RF4 · 整体验收与架构收敛](rf4-validation.md)。以下为产品阶段历史进度：S4.3.6 复查修复 2 类失败恢复与浏览器收尾问题，核心 215 项、真实浏览器 71 项及独立包 23 项检查通过；S4.3.5 的停止判定、取消优先级及 doctor 修复继续保留；S4.3.4 的资源收尾、导出和限速修复继续保留；S4.3.3 的本地 I/O 修复继续保留；S4.3.2 的一致性修复继续保留；S4.3.1 的 5 类边界修复继续保留；S4.3 已修复捕获到的 Camoufox 页面绑定竞态，60 次独立启动为该版历史证据；S4.2 已加入 Linux 本地清理、来源留存及中断恢复，S4.1 已加入 HTTPS 逐跳检查，S4.0 已加入来源适配插件。分页、RSS/Atom、三格式导出和本地三后端已实现；真实来源、跨平台和完整长时验收仍待完成。见 [第六轮复查报告](review-pr1-s4.3.6.md)、[第五轮复查报告](review-pr1-s4.3.5.md)、[第四轮复查报告](review-pr1-s4.3.4.md)、[第三轮复查报告](review-pr1-s4.3.3.md)、[第二轮复查报告](review-pr1-s4.3.2.md)、[PR #1 审查报告](review-pr1-s4.3.1.md)、[S4.3 报告](validation-s4.3.md)、[S4.2 报告](validation-s4.2.md)、[S4.1 报告](validation-s4.1.md)、[S4.0 报告](validation-s4.md)、[S3.2 报告](validation-s3.2.md)、[S3.1 报告](validation-s3.1.md) 和 [S3 报告](validation-s3.md)。
+**RF0 至 RF4 已通过。产品 G12 仍受获准真实来源与 Windows x86_64 验收阻塞。** 目前的 [产品验收结果](v01-validation.md) 和 [追踪矩阵](v01-matrix.md) 优先于以下历史进度。 见[RF4 · 整体验收与架构收敛](rf4-validation.md)。以下为产品阶段历史进度：S4.3.6 复查修复 2 类失败恢复与浏览器收尾问题，核心 215 项、真实浏览器 71 项及独立包 23 项检查通过；S4.3.5 的停止判定、取消优先级及 doctor 修复继续保留；S4.3.4 的资源收尾、导出和限速修复继续保留；S4.3.3 的本地 I/O 修复继续保留；S4.3.2 的一致性修复继续保留；S4.3.1 的 5 类边界修复继续保留；S4.3 已修复捕获到的 Camoufox 页面绑定竞态，60 次独立启动为该版历史证据；S4.2 已加入 Linux 本地清理、来源留存及中断恢复，S4.1 已加入 HTTPS 逐跳检查，S4.0 已加入来源适配插件。分页、RSS/Atom、三格式导出和本地三后端已实现；真实来源、跨平台和完整长时验收仍待完成。见 [第六轮复查报告](review-pr1-s4.3.6.md)、[第五轮复查报告](review-pr1-s4.3.5.md)、[第四轮复查报告](review-pr1-s4.3.4.md)、[第三轮复查报告](review-pr1-s4.3.3.md)、[第二轮复查报告](review-pr1-s4.3.2.md)、[PR #1 审查报告](review-pr1-s4.3.1.md)、[S4.3 报告](validation-s4.3.md)、[S4.2 报告](validation-s4.2.md)、[S4.1 报告](validation-s4.1.md)、[S4.0 报告](validation-s4.md)、[S3.2 报告](validation-s3.2.md)、[S3.1 报告](validation-s3.1.md) 和 [S3 报告](validation-s3.md)。
 需求权威：[requirements-v0.1.md](requirements-v0.1.md)。功能 F01–F20、验收 A01–A30 的完整定义以该文件为准。
 
 ## 实施顺序
@@ -18,11 +18,11 @@ PR #1 已合并至 `main`（`5176513b5a813606da77c14eca0d930b35dc6dd2`）。按 
 
 | 阶段 | 工作 | 主要功能 | 阶段通过证据 | 当前状态 |
 | --- | --- | --- | --- | --- |
-| S1 | 包/CLI 骨架、Schema、配置、数据目录、Impit、HTML/JSON 最小路径 | F01–F03、F09、F10、F14、F16、F18 | 一个本地 fixture 从输入到有效记录；错误和输出合同可检查 | HTTP 子集已实现；Linux x64 三后端版本/构建已锁定 |
-| S2 | Chromium、Camoufox、来源会话、后端策略、拦截分类 | F04–F07、F10、F12 | 三后端真实执行；200 挑战页不算成功；真实反自动化样本证据 | IN_PROGRESS：真实浏览器本地测试通过；外网验收 BLOCKED |
-| S3 | 持久队列、去重、全局预算、取消暂停恢复、输出提交/导出 | F08、F11–F17 | 强制退出后恢复，已确认输出不丢，预算和 seq 不重置 | IN_PROGRESS：恢复、链接发现、HTML/JSON 分页与导出已实现；清理预览、Linux 清理执行与来源留存已实现，[会话过期和材料留存](v01-retention.md) 已接入，[多来源调度](v01-batch.md) 已接入，整体验收待完成 |
-| S4 | HTML/JSON/RSS 三类适配器、插件合同、JS/TS/Python 示例 | F02、F09、F16、F19 | 新来源不改核心；两个调用方式结果语义等价 | IN_PROGRESS：HTML/JSON/RSS/Atom、来源插件与 SDK/CLI/Python 调用已实现；本地真实浏览器和独立包验证通过，完整跨平台验收仍待完成，见[复验步骤](v01-operations.md) |
-| S5 | 平台、长时、真实来源、无云依赖检查和发布材料 | F01–F20 | A01–A30 的真实结果、版本和证据齐全 | IN_PROGRESS，见[追踪矩阵](v01-matrix.md) |
+| S1 | 包/CLI 骨架、Schema、配置、数据目录、Impit、HTML/JSON 最小路径 | F01–F03、F09、F10、F14、F16、F18 | 一个本地 fixture 从输入到有效记录；错误和输出合同可检查 | Linux x64 PASS，含 HEAD、受控只读 POST 和本地授权引用 |
+| S2 | Chromium、Camoufox、来源会话、后端策略、拦截分类 | F04–F07、F10、F12 | 三后端真实执行；200 挑战页不算成功；真实反自动化样本证据 | BLOCKED，Linux x64 真实浏览器本机回归通过，获准外部来源 DNS 解析失败 |
+| S3 | 持久队列、去重、全局预算、取消暂停恢复、输出提交/导出 | F08、F11–F17 | 强制退出后恢复，已确认输出不丢，预算和 seq 不重置 | Linux x64 PASS，覆盖进程中断、写入故障、[会话与材料](v01-retention.md) 和 [多来源调度](v01-batch.md) |
+| S4 | HTML/JSON/RSS 三类适配器、插件合同、JS/TS/Python 示例 | F02、F09、F16、F19 | 新来源不改核心；两个调用方式结果语义等价 | Linux x64 PASS，覆盖三类适配、插件和 28 项独立包检查，见[复验步骤](v01-operations.md) |
+| S5 | 平台、长时、真实来源、无云依赖检查和发布材料 | F01–F20 | A01–A30 的真实结果、版本和证据齐全 | BLOCKED，见[平台矩阵与验收报告](v01-validation.md) |
 
 阶段中实现后即可补充相关测试；S5 负责最终复验和完整性检查。S1 原型不是完整 v0.1，S2 的 Camoufox 与反反爬不得改为可选后置。
 

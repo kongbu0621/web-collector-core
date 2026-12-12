@@ -1,0 +1,477 @@
+{
+  "arch": {
+    "status": "PASS",
+    "baseline": "972bdee2e6651ae9901317528ec282e23beeb612",
+    "checks": [
+      "dependency-and-browser-locks",
+      "all-rf4-schema-fields-preserved",
+      "rf4-root-reexports-preserved",
+      "prior-test-files-byte-identical",
+      "no-new-source-cycles-including-types",
+      "acyclic-compiled-static-and-literal-dynamic-imports",
+      "one-page-and-event-protocol-and-three-decision-boundaries"
+    ],
+    "adapters": [
+      "s52",
+      "s53",
+      "s54"
+    ],
+    "cycles": [
+      "src/adapters/plugin-contract.ts -> src/contracts/schemas.ts",
+      "src/contracts/schemas.ts -> src/adapters/plugin-contract.ts"
+    ],
+    "modules": 54,
+    "unchanged_test_files": 54,
+    "schemas": 11,
+    "limits": "Static calls and literal imports only. Runtime compatibility requires separate executable tests."
+  },
+  "readonly": {
+    "test": "A21",
+    "access": "EACCES",
+    "mode": "0500",
+    "writable": false,
+    "status": "STORAGE_ERROR",
+    "events": 0,
+    "network": 0,
+    "existing_file_unchanged": true
+  },
+  "net": {
+    "status": "PASS_SAMPLE",
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "process_count": 24,
+    "sample_count": 257,
+    "denied_live": 0,
+    "exited_observations": 11,
+    "loopback_observations": 335,
+    "external_observations": 0,
+    "code": 0,
+    "pages": {
+      "http": 4,
+      "browser": 4,
+      "stealth": 4
+    },
+    "vendor_credentials_injected": false,
+    "limitations": "Connected sockets sampled per process. Short-lived connections and unconnected UDP may be missed."
+  },
+  "tested_base": "c4d3118df566bd10fed994ed49f6a3a08b309819",
+  "runtime_commit": "5ed9d0fca1c097e63e30714486e4501c67b47796",
+  "native_host": "Debian 13 x86_64",
+  "npm": "11.21.3",
+  "versions": {
+    "node": "v24.24.0",
+    "@crawlee/basic": "4.0.0",
+    "@crawlee/fs-storage": "4.0.0",
+    "@crawlee/fs-storage-native": "0.2.2",
+    "impit": "0.14.10",
+    "cheerio": "1.2.0",
+    "zod": "4.6.7",
+    "playwright": "1.62.0",
+    "camoufox-js": "0.14.0",
+    "better-sqlite3": "13.2.0",
+    "tough-cookie": "6.1.0",
+    "sax": "1.6.1"
+  },
+  "local_results": {
+    "core": {
+      "passed": 643,
+      "previous_names_preserved": true,
+      "log_sha256": "72eeda750a0438d4e3d68bba37140442bf6ec657f600e5cb60d43b5e3da94ff4",
+      "log_window_utc": [
+        "2026-12-12T02:17:15+00:00",
+        "2026-12-12T02:21:33+00:00"
+      ]
+    },
+    "browsers": {
+      "passed": 94,
+      "previous_names_preserved": true,
+      "log_sha256": "1fa848f2ea87b3611a7817d5a43bf94a97d66b604862bb9aaa25b985cdfda83f",
+      "log_window_utc": [
+        "2026-12-12T02:17:15+00:00",
+        "2026-12-12T02:23:14+00:00"
+      ]
+    },
+    "package": {
+      "passed": 28,
+      "previous_names_preserved": true,
+      "log_sha256": "ea9da6179e24aee598b091ff50e0158f41e19867e57c8556a539df40dcde2d2b",
+      "log_window_utc": [
+        "2026-12-12T02:17:15+00:00",
+        "2026-12-12T02:18:31+00:00"
+      ]
+    }
+  },
+  "log_windows": "UTC log creation to last write, seconds. Package digest before inclusion of this report.",
+  "browser_versions": {
+    "chromium-headless": "151.0.7922.34",
+    "camoufox": "152.0.4-beta.30"
+  },
+  "compatibility": {
+    "pr1": {
+      "status": "PASS",
+      "previous_runtime": "s4.3.6",
+      "current_runtime": "s54",
+      "previous_commit": "5176513b5a813606da77c14eca0d930b35dc6dd2",
+      "journal_format": 4,
+      "checks": [
+        "old-terminal-inspect",
+        "old-terminal-export-on-copy",
+        "old-terminal-cleanup-on-copy",
+        "original-state-and-content-unchanged",
+        "new-runtime-rejects-old-paused-binding",
+        "rejected-resume-preserves-old-state-and-content",
+        "old-runtime-can-still-resume",
+        "old-runtime-session-committed",
+        "current-runtime-reuses-old-cookie-session",
+        "session-remains-readable-utf8-object"
+      ],
+      "terminal_content_sha256": {
+        "events.jsonl": "cf154794d806853fda200a605102690f567607cb19b39cd065801de5861d1c16",
+        "records.jsonl": "802bcf1285645f2cc1b40cbe5d0671b9f6b85360da145e4959c84d2b2bdb6937",
+        "run.sqlite": "a6611464220dbe7a962d6cd53ad3f61620ea250ea91c0cefdfe6606693e09b37"
+      },
+      "paused_content_sha256": {
+        "events.jsonl": "86b1ab4ad76149a794343ce9b7a0374f181eb257b820c242c456c1a522f38b51",
+        "records.jsonl": "3336c23434ec1af1802f09b5379164f7d27a347d775800afc9aad92a2ccd575f",
+        "run.sqlite": "da2fa72d7400c5843c894a6e7c2574d30209bab37184891c1166366a4c0b2206"
+      }
+    },
+    "rf4": {
+      "status": "PASS",
+      "previous_runtime": "rf3",
+      "current_runtime": "s54",
+      "previous_commit": "972bdee2e6651ae9901317528ec282e23beeb612",
+      "journal_format": 4,
+      "checks": [
+        "old-terminal-inspect",
+        "old-terminal-export-on-copy",
+        "old-terminal-cleanup-on-copy",
+        "original-state-and-content-unchanged",
+        "new-runtime-rejects-old-paused-binding",
+        "rejected-resume-preserves-old-state-and-content",
+        "old-runtime-can-still-resume",
+        "old-runtime-session-committed",
+        "current-runtime-reuses-old-cookie-session",
+        "session-remains-readable-utf8-object"
+      ],
+      "terminal_content_sha256": {
+        "events.jsonl": "4eec12e0bdf26a572ca5da9f9bf247efed394ecc6d1048d15a1cb9dd9318d5e1",
+        "records.jsonl": "da194ae4c92c7e9917e9817f77761b78167cb20f0b62bda0937457e5841ad012",
+        "run.sqlite": "1d81943ed904666799cbd83701476e86bbea85fb3c0a0f49519ab9b9c19e039e"
+      },
+      "paused_content_sha256": {
+        "events.jsonl": "f37001940a4320c808ede7a25b404a22b9a852cdf449f4b4a29beec9e0d418bc",
+        "records.jsonl": "a4d3f0075ea295ede8b52836cb568db1f2af1e3382724301ab4c19c8d19cddf6",
+        "run.sqlite": "458530bd1f4eb25ac4d9ed364ca3c62bbf71ae0ef9d7e6e66b4dbe09bd3f9cdd"
+      }
+    },
+    "s52": {
+      "status": "PASS",
+      "previous_runtime": "s52",
+      "current_runtime": "s54",
+      "previous_commit": "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+      "journal_format": 4,
+      "checks": [
+        "old-terminal-inspect",
+        "old-terminal-export-on-copy",
+        "old-terminal-cleanup-on-copy",
+        "original-state-and-content-unchanged",
+        "new-runtime-rejects-old-paused-binding",
+        "rejected-resume-preserves-old-state-and-content",
+        "old-runtime-can-still-resume",
+        "old-runtime-session-committed",
+        "current-runtime-reuses-old-cookie-session",
+        "session-remains-readable-utf8-object"
+      ],
+      "terminal_content_sha256": {
+        "events.jsonl": "bb98167e4c364c53b90a10d00ee9ff7c9662c4aefd7eb25bd696876804682136",
+        "records.jsonl": "e7d7095e0ad7b018970e2d62648eadf8cffafd768fc85564e6284ce6b0946b95",
+        "run.sqlite": "f0a13c73f149c8378169ad0146b08479db2a2eed27d31f331e080a1dfeb516ca"
+      },
+      "paused_content_sha256": {
+        "events.jsonl": "c62e921d20ca3cdd84d465f4815788b1a9f3078909892b3ec594acad1a49c8c5",
+        "records.jsonl": "4049194b3746968b3ad85129f8686da03da79488b2206defb7641e17a6e5040d",
+        "run.sqlite": "989ecf6db650cebb722c431f2eebb88dfe1c4cce0c510f217f978c17d0de8682"
+      }
+    },
+    "s53": {
+      "status": "PASS",
+      "previous_runtime": "s53",
+      "current_runtime": "s54",
+      "previous_commit": "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+      "journal_format": 4,
+      "checks": [
+        "old-terminal-inspect",
+        "old-terminal-export-on-copy",
+        "old-terminal-cleanup-on-copy",
+        "original-state-and-content-unchanged",
+        "new-runtime-rejects-old-paused-binding",
+        "rejected-resume-preserves-old-state-and-content",
+        "old-runtime-can-still-resume",
+        "old-runtime-session-committed",
+        "current-runtime-reuses-old-cookie-session",
+        "session-remains-readable-utf8-object"
+      ],
+      "terminal_content_sha256": {
+        "events.jsonl": "26376cb8bb47581361f78e3675aa5f571e48923800af2790c0a0efc1c6df0137",
+        "records.jsonl": "8d3dbfb3531756936c3443f3e12655619ddc34ab55a4dece85878d88561f6f7d",
+        "run.sqlite": "5434123d0cc3bbed903ef8fb89c00c55058aa3fd3a6bfe54d528ed98111c6f1c"
+      },
+      "paused_content_sha256": {
+        "events.jsonl": "38eb5bea23733388c25f0857648ae66bc63310f7093b1f559e62f684d0444dc7",
+        "records.jsonl": "642d62b18238e1aa1bae4877176c7ac644defee800820e852eebb5723d449b57",
+        "run.sqlite": "fc1f94c52c88c2c3cc86dea1df5fe99b276828ed4c0d7daa28c0138151f63a2c"
+      }
+    }
+  },
+  "real": {
+    "date": "2026-12-12",
+    "started_at": "2026-12-12T02:17:19.701Z",
+    "finished_at": "2026-12-12T02:17:29.392Z",
+    "platform": "linux",
+    "architecture": "x64",
+    "permission_source": "https://www.scrapingcourse.com/",
+    "robots_respected": true,
+    "versions": {
+      "node": "v24.24.0",
+      "@crawlee/basic": "4.0.0",
+      "@crawlee/fs-storage": "4.0.0",
+      "@crawlee/fs-storage-native": "0.2.2",
+      "impit": "0.14.10",
+      "cheerio": "1.2.0",
+      "zod": "4.6.7",
+      "playwright": "1.62.0",
+      "camoufox-js": "0.14.0",
+      "better-sqlite3": "13.2.0",
+      "tough-cookie": "6.1.0",
+      "sax": "1.6.1"
+    },
+    "aggregate": [
+      {
+        "kind": "static",
+        "mode": "http",
+        "trials": 1,
+        "valid": 0,
+        "partial": 0,
+        "blocked": 0,
+        "human_required": 0,
+        "network_error": 1,
+        "elapsed_ms": 248
+      },
+      {
+        "kind": "dynamic",
+        "mode": "browser",
+        "trials": 1,
+        "valid": 0,
+        "partial": 0,
+        "blocked": 0,
+        "human_required": 0,
+        "network_error": 1,
+        "elapsed_ms": 1088
+      },
+      {
+        "kind": "dynamic",
+        "mode": "stealth",
+        "trials": 1,
+        "valid": 0,
+        "partial": 0,
+        "blocked": 0,
+        "human_required": 0,
+        "network_error": 1,
+        "elapsed_ms": 1411
+      },
+      {
+        "kind": "antibot",
+        "mode": "browser",
+        "trials": 3,
+        "valid": 0,
+        "partial": 0,
+        "blocked": 0,
+        "human_required": 0,
+        "network_error": 3,
+        "elapsed_ms": 2725
+      },
+      {
+        "kind": "antibot",
+        "mode": "stealth",
+        "trials": 3,
+        "valid": 0,
+        "partial": 0,
+        "blocked": 0,
+        "human_required": 0,
+        "network_error": 3,
+        "elapsed_ms": 4217
+      }
+    ],
+    "acceptance": "NOT_PASSED",
+    "note": "A failed transport or preflight is not evidence of browser anti-bot effectiveness. No cloud service or proxy fallback was used.",
+    "returncode": 1,
+    "samples": [
+      {
+        "kind": "static",
+        "mode": "http",
+        "repeat": 1,
+        "started_at": "2026-12-12T02:17:19.701Z",
+        "duration_ms": 248,
+        "valid_content": false,
+        "records": 0,
+        "stage": "dns",
+        "error": "NETWORK_ERROR"
+      },
+      {
+        "kind": "dynamic",
+        "mode": "browser",
+        "repeat": 1,
+        "started_at": "2026-12-12T02:17:19.949Z",
+        "duration_ms": 1088,
+        "valid_content": false,
+        "records": 0,
+        "stage": "dns",
+        "error": "NETWORK_ERROR"
+      },
+      {
+        "kind": "dynamic",
+        "mode": "stealth",
+        "repeat": 1,
+        "started_at": "2026-12-12T02:17:21.037Z",
+        "duration_ms": 1411,
+        "valid_content": false,
+        "records": 0,
+        "stage": "dns",
+        "error": "NETWORK_ERROR"
+      },
+      {
+        "kind": "antibot",
+        "mode": "browser",
+        "repeat": 1,
+        "started_at": "2026-12-12T02:17:22.448Z",
+        "duration_ms": 898,
+        "valid_content": false,
+        "records": 0,
+        "stage": "dns",
+        "error": "NETWORK_ERROR"
+      },
+      {
+        "kind": "antibot",
+        "mode": "stealth",
+        "repeat": 1,
+        "started_at": "2026-12-12T02:17:23.346Z",
+        "duration_ms": 1239,
+        "valid_content": false,
+        "records": 0,
+        "stage": "dns",
+        "error": "NETWORK_ERROR"
+      },
+      {
+        "kind": "antibot",
+        "mode": "browser",
+        "repeat": 2,
+        "started_at": "2026-12-12T02:17:24.586Z",
+        "duration_ms": 1012,
+        "valid_content": false,
+        "records": 0,
+        "stage": "dns",
+        "error": "NETWORK_ERROR"
+      },
+      {
+        "kind": "antibot",
+        "mode": "stealth",
+        "repeat": 2,
+        "started_at": "2026-12-12T02:17:25.598Z",
+        "duration_ms": 1188,
+        "valid_content": false,
+        "records": 0,
+        "stage": "dns",
+        "error": "NETWORK_ERROR"
+      },
+      {
+        "kind": "antibot",
+        "mode": "browser",
+        "repeat": 3,
+        "started_at": "2026-12-12T02:17:26.787Z",
+        "duration_ms": 815,
+        "valid_content": false,
+        "records": 0,
+        "stage": "dns",
+        "error": "NETWORK_ERROR"
+      },
+      {
+        "kind": "antibot",
+        "mode": "stealth",
+        "repeat": 3,
+        "started_at": "2026-12-12T02:17:27.602Z",
+        "duration_ms": 1790,
+        "valid_content": false,
+        "records": 0,
+        "stage": "dns",
+        "error": "NETWORK_ERROR"
+      }
+    ],
+    "private_report_sha256": "6e26e5b462a1c6e063007d3e89479c2db1e35b1394ca22e45500cac8d81245e1"
+  },
+  "platforms": {
+    "linux-x64": "PASS_LOCAL",
+    "win32-x64": "BLOCKED",
+    "linux-arm64-gx10": "BLOCKED",
+    "darwin": "NOT_RUN"
+  },
+  "hashes": {
+    "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1",
+    "package-lock.json": "a91d6dfba689628e54c136cb05ddb29089fcb54ca4e7ee04591404da4ffd2e77",
+    "docs/evidence/s55-dependencies.json": "e0bef5bbc138c8f7710513e678919f6f3e9721d1a22434f96fd955118f3bdb12",
+    "scripts/verify-real-sources.mjs": "b0183a066b2f096a82a4a5b587205451ea573d7f449f74aa5b1c375d30c21029",
+    "scripts/network-audit.py": "06d0d950219a6b783cfdcbbf258e51159b34d9c125ff2598a4dab523c1f1889c",
+    "scripts/verify-readonly.mjs": "680d0e5716983c1dd58d82d0d3a7ec0dd71b27fbc2a1bbc04b2dac284aef7576",
+    "docs/evidence/refactor-compatibility.mjs": "013c51286bd1643cd1eb710194a5486e97a6cf4f9726f61615fc686d16d29e9a"
+  },
+  "time_windows_utc": {
+    "arch": [
+      "2026-12-12T02:17:09+00:00",
+      "2026-12-12T02:17:10+00:00"
+    ],
+    "readonly": [
+      "2026-12-12T02:17:10+00:00",
+      "2026-12-12T02:17:11+00:00"
+    ],
+    "net": [
+      "2026-12-12T02:17:17+00:00",
+      "2026-12-12T02:17:28+00:00"
+    ],
+    "deps": [
+      "2026-12-12T02:17:09+00:00",
+      "2026-12-12T02:17:09+00:00"
+    ]
+  },
+  "install": {
+    "ci": "offline",
+    "ci_log_sha256": "1d5ef135e47d01bb8172fa133942388349727aaf31c6a6cb4fee6366e92b605c",
+    "window_utc": [
+      "2026-12-12T02:16:32+00:00",
+      "2026-12-12T02:16:35+00:00"
+    ],
+    "sqlite_select_1": 1
+  },
+  "stability_diagnostics": {
+    "status": "PASS",
+    "rejected": [
+      "smoke",
+      "different_inputs",
+      "missing_sample_window",
+      "regressed_time",
+      "missing_round",
+      "backend_loss",
+      "count_drift",
+      "short_run",
+      "short_observation",
+      "missing_peak",
+      "impossible_peak",
+      "live_child",
+      "zombie",
+      "nonzero_exit",
+      "incomplete"
+    ],
+    "input_sha256": "62603471def2c2ac75c2537620eb198cb9c8e30889267397165d51f6913fda40",
+    "first_observation_utc": "2026-12-12T01:53:46.753907+00:00",
+    "log_file_finished_utc": "2026-12-12T03:56:30.713377+00:00",
+    "interactive_smoke_and_incomplete_stream_rejected": true
+  }
+}

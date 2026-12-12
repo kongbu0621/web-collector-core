@@ -1,0 +1,40 @@
+{
+  "sha256": "62603471def2c2ac75c2537620eb198cb9c8e30889267397165d51f6913fda40",
+  "structural_checks": "PASS",
+  "rounds": 35,
+  "pages": 420,
+  "elapsed_ms": 7359909,
+  "per_backend": 140,
+  "resources": {
+    "type": "resources",
+    "elapsed_s": 7361.9,
+    "samples": 14658,
+    "peak_rss": 1374953472,
+    "peak_processes": 14,
+    "peak_cpu_pct": 305.59,
+    "observed_processes": 823,
+    "surviving": 0,
+    "zombies": 0,
+    "exit_code": 0,
+    "smoke": false,
+    "duration_and_pages_met": true,
+    "inputs_unchanged": true,
+    "checks_ok": true
+  },
+  "node_rss": {
+    "quarter_samples": 8,
+    "first_median": 235155456,
+    "last_median": 242272256
+  },
+  "window_rss": {
+    "quarter_samples": 30,
+    "first_median": 1330964480,
+    "last_median": 1277460480
+  },
+  "window_processes": {
+    "quarter_samples": 30,
+    "first_median": 13,
+    "last_median": 13
+  },
+  "limits": "Review trends and provenance separately. Input and consistency checks do not attest to a host or prove no leaks."
+}
