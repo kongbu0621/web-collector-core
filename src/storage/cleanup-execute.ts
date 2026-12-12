@@ -110,9 +110,9 @@ export async function executeCleanup(options:CleanupOptions):Promise<CleanupResu
         else result.reason=error instanceof CleanupIssue?error.reason:error instanceof CollectorError&&error.code==='RESUME_INCOMPATIBLE'?'busy':'storage_error';
         if(receipt){result.outcome='pending';result.receipt_path='cleanup/'+id+'/receipt.json';}
         else result.outcome=result.reason==='busy'?'protected':'failed';
-      }finally{lock.close();}
+      }finally{await lock.close();}
     }
-  }finally{admission.close();}
+  }finally{await admission.close();}
   const totals={deleted_runs:entries.filter(e=>e.outcome==='deleted').length,protected:entries.filter(e=>e.outcome==='protected').length,pending:entries.filter(e=>e.outcome==='pending').length,failed:entries.filter(e=>e.outcome==='failed').length,deleted_bytes:entries.reduce((n,e)=>n+e.bytes,0),deleted_files:entries.reduce((n,e)=>n+e.files,0)};
   return cleanupResultSchema.parse({schema_version:'4',operation:'cleanup_execute',dry_run:false,status:cancelled?'cancelled':!complete||totals.pending||totals.failed?'partial':'completed',generated_at:new Date().toISOString(),scan_complete:complete,totals,entries});
 }
