@@ -22,29 +22,30 @@ export function versions(): Record<string, string> {
   return result;
 }
 export async function capabilities(options: { data_dir?: string; browser_manifest?: string } = {}) {
-  let impit = false;
-  try { const { Impit } = await import('impit'); new Impit({ ignoreTlsErrors: false }); impit = true; } catch { /* Report unavailable without downloading. */ }
+  let impitPath: string | null = null;
+  try { const { Impit } = await import('impit'); new Impit({ ignoreTlsErrors: false }); impitPath = require.resolve('impit'); } catch { /* Report unavailable without downloading. */ }
+  const impit = impitPath !== null, installed = versions();
   let storage = false;
   try { await import('@crawlee/fs-storage'); storage = true; } catch { /* Native backend unavailable. */ }
   const node = Number(process.versions.node.split('.')[0]) === 24;
   let writable: boolean | null = null;
   if (options.data_dir) { try { await probeDataDirectory(options.data_dir); writable = true; } catch { writable = false; } }
-  const browsers: Record<string, { available: boolean; launch_verified: boolean; request_guard_verified: boolean; version: string | null; reason: string | null }> = {};
+  const browsers: Record<string, { available: boolean; launch_verified: boolean; request_guard_verified: boolean; version: string | null; path: string | null; reason: string | null }> = {};
   for (const backend of ['chromium', 'camoufox'] as const) {
     try {
       const files = await browserFiles(options.browser_manifest, backend);
       const result = await probeBrowser(files);
       browsers[backend] = result.verified
-        ? { available: node && storage, launch_verified: true, request_guard_verified: true, version: files.version, reason: node && storage ? null : 'Node 24 or storage dependency is unavailable.' }
-        : { available: false, launch_verified: false, request_guard_verified: false, version: null, reason: result.cleanup_failed
+        ? { available: node && storage, launch_verified: true, request_guard_verified: true, version: files.version, path: files.executable, reason: node && storage ? null : 'Node 24 or storage dependency is unavailable.' }
+        : { available: false, launch_verified: false, request_guard_verified: false, version: null, path: null, reason: result.cleanup_failed
           ? 'Local browser diagnostic cleanup failed; no download attempted.'
           : 'Pinned files, native libraries, or browser launch unavailable; no download attempted.' };
-    } catch { browsers[backend] = { available: false, launch_verified: false, request_guard_verified: false, version: null, reason: 'Pinned files, native libraries, or browser launch unavailable; no download attempted.' }; }
+    } catch { browsers[backend] = { available: false, launch_verified: false, request_guard_verified: false, version: null, path: null, reason: 'Pinned files, native libraries, or browser launch unavailable; no download attempted.' }; }
   }
-  return { schema_version: '4', milestone: 'RF3 development', platform: process.platform, architecture: process.arch,
-    node_supported: node, versions: versions(), storage_available: storage, data_directory: { checked: writable !== null, writable },
+  return { schema_version: '4', milestone: 'v0.1 development', platform: process.platform, architecture: process.arch,
+    node_supported: node, versions: installed, storage_available: storage, data_directory: { checked: writable !== null, writable },
     backends: {
-      impit: { available: impit && storage && node, reason: impit && storage && node ? null : 'Node 24 or required native dependencies are unavailable.' },
+      impit: { version: installed.impit === 'unavailable' ? null : installed.impit, path: impitPath, available: impit && storage && node, reason: impit && storage && node ? null : 'Node 24 or required native dependencies are unavailable.' },
       chromium: browsers.chromium!,
       camoufox: browsers.camoufox!,
     }, features: { camoufox_page_binding_ack: true, source_adapter_plugins: true, adapter_api_version: '1', adapter_worker_is_security_sandbox: false, feed_formats: ['rss2', 'atom1'], cleanup_preview: true, cleanup_execution: process.platform === 'linux', source_retention: true, link_discovery: true, pagination: true, export_formats: ['jsonl', 'json', 'csv'], resume: true, pause: true, http_redirect_policy_before_send: true, https_redirect_policy_before_send: true, auto: true, sessions: true, cloud_fallback: false } };
