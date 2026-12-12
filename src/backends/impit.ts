@@ -15,7 +15,7 @@ import { OperationGroup, onceAsync } from '../core/lifecycle.js';
 import { decideCleanup } from '../core/cleanup-decision.js';
 import { decideOperationFailure } from '../core/run-decision.js';
 
-export interface PaceState { get(origin: string): number; set(origin: string, value: number): void }
+export interface PaceState { interval?(origin: string): number; get(origin: string): number; set(origin: string, value: number): void }
 export interface HttpPage { screenshot?: Buffer; url: string; status: number; media_type: string; text: string; retry_after: string | null }
 export function retryAfter(value: string | null): number | null {
   if (!value) return null;
@@ -73,13 +73,13 @@ export class ImpitBackend {
     return this.operations.run(() => this.waitForPace(url, AbortSignal.any([signal, this.stopped.signal]), observedRedirectAt));
   }
   private async waitForPace(url: URL, signal: AbortSignal, observedRedirectAt: number): Promise<void> {
-    const delay = Math.max(this.source.limits.min_interval_ms,
+    const delay = Math.max(this.source.limits.min_interval_ms, this.paceState?.interval?.(url.origin) ?? 0,
       (this.robots.get(url.origin)?.getCrawlDelay('web-collector-core') ?? 0) * 1000);
-    const due = Math.max(this.paceState?.get(url.origin) ?? this.lastRequest.get(url.origin) ?? 0, observedRedirectAt) + delay;
-    while (due > Date.now()) {
+    const due = () => Math.max(this.paceState?.get(url.origin) ?? this.lastRequest.get(url.origin) ?? 0, observedRedirectAt) + delay;
+    while (due() > Date.now()) {
       // Node clamps an overflowing timer to 1 ms. Chunk long source delays
       // without shortening them, and keep the caller's deadline/cancel active.
-      try { await sleep(Math.min(due - Date.now(), 2147483647), undefined, { signal }); } catch { throw abortError(signal); }
+      try { await sleep(Math.min(due() - Date.now(), 2147483647), undefined, { signal }); } catch { throw abortError(signal); }
     }
     checkAbort(signal); this.lastRequest.set(url.origin, Date.now()); this.paceState?.set(url.origin, Date.now());
   }

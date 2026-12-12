@@ -87,3 +87,9 @@ F02、F03、F11、F18 和 A03、A04、A09、A11、A14、A16–A18、A24、A25 �
 F07、F15、F18 与 A05、A11、A16–A18、A21、A24、A26 相关实现见[留存规则](v01-retention.md)。初轮 180 项通过后复查发现只清 Cookie 仍可能留下域存储。改为在页面所有者释放后中断该浏览器实例。编译及修复后 79 项相关回归通过，含两种真实浏览器同一运行中写入会话、触发登录失效、回读无旧状态，以及截图哈希、容量、过期、符号链接、并发写锁和 RF4 中断测试。材料先私有落盘，SQLite 仍是确认索引的唯一权威。临时文件和孤立材料保守计入上限。清理重新核对写锁与文件身份，不修改已提交记录。
 
 [执行记录](evidence/s53b.json)。输入摘要按 src、schemas、tests、scripts、examples 下的文件，根目录 tsconfig.json、package.json、package-lock.json、browsers.lock.json 及 docs/evidence 下的 mjs、py 文件计算。使用相对路径到 SHA-256 的有序紧凑 JSON 再取 SHA-256。
+
+### S5.4 多来源调度与传输超时隔离
+
+F12、F13、F16、A09、A15–A19、A23、A25 经共享限额、并发计数、抢占取消、429 后同主机暂停与异主机继续、真实浏览器实例计数、崩溃和复用验证。首次混合负载约 212 秒返回 partial，复现得到 Camoufox 传输超时。旧代码以长连接空闲超时污染下一页。独立回归修复前失败，修复后通过。保留活动请求与页面自身期限。完整编译、核心 633 项、双浏览器 94 项和独立包 23 项通过。四个旧运行时各 10 项兼容检查通过，54 个 RF4 测试目录文件逐字节不变，54 个编译模块无环。见[故障、架构及兼容证据](evidence/s54-review.json)与[批次说明](v01-batch.md)。A29 重新从零计时，单独验收。
+
+[执行记录](evidence/s54b.json)。输入摘要按 src、schemas、tests、scripts、examples 下的文件，根目录 tsconfig.json、package.json、package-lock.json、browsers.lock.json 及 docs/evidence 下的 mjs、py 文件计算。使用相对路径到 SHA-256 的有序紧凑 JSON 再取 SHA-256。

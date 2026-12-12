@@ -1,3 +1,4 @@
+import { admission, type Admission } from './admission.js';
 import { retainEvidence } from '../storage/evidence.js';
 import { resolveCredential, rejectReflection } from '../config/credentials.js';
 import { BaseCrawleeLogger, Configuration, CriticalError } from '@crawlee/core';
@@ -35,7 +36,7 @@ async function binding(): Promise<string> {
   let browser_lock: string;
   try { browser_lock = await readBoundedUtf8(new URL('../../browsers.lock.json', import.meta.url), 1048576); }
   catch { throw new CollectorError('CAPABILITY_UNAVAILABLE', 'preflight', 'Browser build lock must be a regular UTF-8 file no larger than 1 MiB.'); }
-  return hash({ adapter: 's53', versions: versions(), browser_lock });
+  return hash({ adapter: 's54', versions: versions(), browser_lock });
 }
 async function preflight(source: SourceConfig, manifest?: string): Promise<void> {
   if (source.mode === 'browser' || source.mode === 'stealth') await browserFiles(manifest, source.mode === 'browser' ? 'chromium' : 'camoufox');
@@ -126,8 +127,15 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
   const timing = owner.child('budget', new ResourceScope(), 20);
   let primary: unknown;
   let budget: TimeBudget | undefined;
+  const pool = (options as ResumeOptions & { [admission]?: Admission })[admission];
+  const hosts = [...new Set([...source.allowed_hosts, ...source.resource_hosts])];
+  let sharedCooldown: number | undefined;
   const onRequest = () => { budget?.check(); store.networkRequest(); };
-  const paceState = { get: (origin: string) => store.paceAt(origin), set: (origin: string, value: number) => store.setPace(origin, value) };
+  const paceState = {
+    get: (origin: string) => Math.max(pool?.seen(origin) ?? 0, store.paceAt(origin)),
+    set: (origin: string, value: number) => { pool?.mark(origin, value); store.setPace(origin, value); },
+    interval: (origin: string) => pool?.interval(origin) ?? 0,
+  };
   const httpSession = backends.own('http-session', new SessionStore(), session => session.close(), 30);
   let backend: InstanceType<typeof ImpitBackend> | undefined;
   const policy = backends.own('policy', new ImpitBackend({ ...source, allowed_hosts: [...new Set([...source.allowed_hosts, ...source.resource_hosts])] }, undefined, onRequest, paceState), backend => backend.close(), 20);
@@ -141,9 +149,10 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
   const stop = () => { if (crawler?.running) crawler.stop(); };
   try {
     if (!resumed) {
-      await store.initialize(options.data_dir, config);
+      if (pool) await pool.initialize(() => store.initialize(options.data_dir, config));
+      else await store.initialize(options.data_dir, config);
       await emit('run_started', { config_hash, source_id: source.source_id, source_version: source.source_version,
-        adapter_version: 's53', source_adapter: config.source_adapter, hash_algorithm: 'sha256', normalization_version: 'sorted-json-v1', versions: versions(), lifecycle_state: 'running', status: null });
+        adapter_version: 's54', source_adapter: config.source_adapter, hash_algorithm: 'sha256', normalization_version: 'sorted-json-v1', versions: versions(), lifecycle_state: 'running', status: null });
     } else if (Date.now() < store.notBefore) pausedReason = 'rate_limited';
     else {
       await emit('run_resumed', { config_hash, epoch: store.epoch, previous_state: store.inspect().lifecycle_state, elapsed_ms: store.elapsed });
@@ -183,61 +192,69 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
                   try { await sleep(Date.parse(notBefore) - Date.now(), undefined, { signal }); } catch { throw abortError(signal); }
                 }
                 checkAbort(signal); budget!.check();
-                result.attempt_count = job.attempts + 1; result.backend = selected; result.final_url = null; result.http_status = null;
-                await emit('attempt_started', { request_id: job.id, backend: selected, attempt_count: result.attempt_count });
-                const started = Date.now();
+                const release = pool ? await pool.acquire(hosts, signal) : undefined;
                 try {
-                  checkAbort(signal);
-                  let page;
-                  if (selected === 'impit') {
-                    page = await backend!.fetch(job.url, signal);
-                    if (source.session_clear_on_auth_failure && page.status === 401) {
-                      await httpSession.invalidate(); await backend!.cookieJar.removeAllCookies();
-                    } else { httpSession.state.cookies = await backend!.cookieJar.serialize(); await httpSession.save(); }
-                  } else {
-                    let browser = browsers.get(selected);
-                    if (!browser) {
-                      browser = backends.own(selected, new BrowserBackend(source, await browserFiles(options.browser_manifest, selected), policy, options.data_dir, onRequest), browser => browser.close(), 10);
-                      browsers.set(selected, browser);
-                    }
-                    page = await browser.fetch(job.url, signal);
-                  }
-                  result.final_url = page.url; result.http_status = page.status;
-                  const error = statusError(page); if (error) throw error;
-                  const parsed = adapter ? await parsePlugin(page, source, adapter, signal) : null;
                   checkAbort(signal); budget!.check();
-                  records = parsed ? makeRecords(page.url, source, store.run_id, parsed.records.map(r=>r.payload), parsed.records.map(r=>r.id)) : extract(page, source, store.run_id);
-                  rejectReflection(records, credential);
-                  const discovered = parsed ? discoverPlugin(page, source, parsed.links) : discover(page, source);
-                  if (source.evidence) {
-                    result.evidence = await retainEvidence(store, source, page);
+                  result.attempt_count = job.attempts + 1; result.backend = selected; result.final_url = null; result.http_status = null;
+                  await emit('attempt_started', { request_id: job.id, backend: selected, attempt_count: result.attempt_count });
+                  const started = Date.now();
+                  try {
+                    checkAbort(signal);
+                    let page;
+                    if (selected === 'impit') {
+                      page = await backend!.fetch(job.url, signal);
+                      if (source.session_clear_on_auth_failure && page.status === 401) {
+                        await httpSession.invalidate(); await backend!.cookieJar.removeAllCookies();
+                      } else { httpSession.state.cookies = await backend!.cookieJar.serialize(); await httpSession.save(); }
+                    } else {
+                      let browser = browsers.get(selected);
+                      if (!browser) {
+                        browser = backends.own(selected, new BrowserBackend(source, await browserFiles(options.browser_manifest, selected), policy, options.data_dir, onRequest), browser => browser.close(), 10);
+                        browsers.set(selected, browser);
+                      }
+                      page = await browser.fetch(job.url, signal);
+                    }
+                    result.final_url = page.url; result.http_status = page.status;
+                    const error = statusError(page); if (error) throw error;
+                    const parsed = adapter ? await parsePlugin(page, source, adapter, signal) : null;
                     checkAbort(signal); budget!.check();
+                    records = parsed ? makeRecords(page.url, source, store.run_id, parsed.records.map(r=>r.payload), parsed.records.map(r=>r.id)) : extract(page, source, store.run_id);
+                    rejectReflection(records, credential);
+                    const discovered = parsed ? discoverPlugin(page, source, parsed.links) : discover(page, source);
+                    if (source.evidence) {
+                      result.evidence = await retainEvidence(store, source, page);
+                      checkAbort(signal); budget!.check();
+                    }
+                    await emit('attempt_result', { request_id: job.id, backend: selected, attempt_count: result.attempt_count,
+                      duration_ms: Date.now() - started, browser_version: browsers.get(selected)?.running_version ?? null, outcome: 'valid', error: null, not_before: null });
+                    result.page_status = 'success'; result.validation = records.length ? 'valid' : 'valid_empty'; result.record_count = records.length;
+                    batch = discovered;
+                    break;
+                  } catch (error) {
+                    const failure = safeError(error);
+                    if (commits.deliveryFailure || ['STORAGE_ERROR', 'INTERNAL_ERROR'].includes(failure.code)) throw failure;
+                    const observed = browsers.get(selected)?.last_page;
+                    if (observed) { result.final_url = observed.url; result.http_status = observed.status; }
+                    const info = failure.toJSON(result.attempt_count, selected);
+                    const delay = failure.code === 'RATE_LIMITED' ? failure.retry_after_ms ?? 60000 :
+                      source.limits.retry_transient_errors && transient(info) ? Math.min(source.limits.max_retry_delay_ms, source.limits.retry_base_ms * 2 ** (result.attempt_count - 1)) : null;
+                    await emit('attempt_result', { request_id: job.id, backend: selected, attempt_count: result.attempt_count,
+                      duration_ms: Date.now() - started, browser_version: browsers.get(selected)?.running_version ?? null, outcome: 'failed', error: info,
+                      not_before: delay === null ? null : new Date(Math.min(8.64e15, Date.now() + delay)).toISOString() });
+                    if (failure.code === 'RATE_LIMITED') { pool?.limited(hosts, Math.min(8.64e15, Date.now() + delay!)); pausedReason = 'rate_limited'; stop(); return; }
+                    if (signal.aborted) throw abortError(signal);
+                    // nextBackend makes the retry/escalation decision from the durable result.
                   }
-                  await emit('attempt_result', { request_id: job.id, backend: selected, attempt_count: result.attempt_count,
-                    duration_ms: Date.now() - started, browser_version: browsers.get(selected)?.running_version ?? null, outcome: 'valid', error: null, not_before: null });
-                  result.page_status = 'success'; result.validation = records.length ? 'valid' : 'valid_empty'; result.record_count = records.length;
-                  batch = discovered;
-                  break;
-                } catch (error) {
-                  const failure = safeError(error);
-                  if (commits.deliveryFailure || ['STORAGE_ERROR', 'INTERNAL_ERROR'].includes(failure.code)) throw failure;
-                  const observed = browsers.get(selected)?.last_page;
-                  if (observed) { result.final_url = observed.url; result.http_status = observed.status; }
-                  const info = failure.toJSON(result.attempt_count, selected);
-                  const delay = failure.code === 'RATE_LIMITED' ? failure.retry_after_ms ?? 60000 :
-                    source.limits.retry_transient_errors && transient(info) ? Math.min(source.limits.max_retry_delay_ms, source.limits.retry_base_ms * 2 ** (result.attempt_count - 1)) : null;
-                  await emit('attempt_result', { request_id: job.id, backend: selected, attempt_count: result.attempt_count,
-                    duration_ms: Date.now() - started, browser_version: browsers.get(selected)?.running_version ?? null, outcome: 'failed', error: info,
-                    not_before: delay === null ? null : new Date(Math.min(8.64e15, Date.now() + delay)).toISOString() });
-                  if (failure.code === 'RATE_LIMITED') { pausedReason = 'rate_limited'; stop(); return; }
-                  if (signal.aborted) throw abortError(signal);
-                  // nextBackend makes the retry/escalation decision from the durable result.
-                }
+                } finally { release?.(); }
               }
             } catch (error) {
               const failure = safeError(error);
               if (commits.deliveryFailure || ['STORAGE_ERROR', 'INTERNAL_ERROR'].includes(failure.code)) { fatal = failure; throw new CriticalError('Collector could not commit this page.'); }
               if (['PAUSED', 'CANCELLED'].includes(failure.code)) { fatal = failure; stop(); return; }
+              if (failure.code === 'RATE_LIMITED' && failure.stage === 'batch') {
+                pausedReason = 'rate_limited'; sharedCooldown = Math.min(8.64e15, Date.now() + failure.retry_after_ms!);
+                stop(); return;
+              }
               result.error = failure.toJSON(result.attempt_count, result.backend);
               result.validation = ['CONTENT_INVALID', 'PARSE_ERROR', 'BLOCKED', 'HUMAN_REQUIRED'].includes(failure.code) ? 'invalid' : 'not_run';
               records = [];
@@ -286,6 +303,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
     };
     const initialFailure = observeStop();
     const current = store.inspect();
+    if (sharedCooldown !== undefined) current.not_before = new Date(sharedCooldown).toISOString();
     const completion = (effectiveFailure: CollectorError | undefined) => decideRun({
       phase: 'before_commit', effectiveFailure, current, cooldownReason: pausedReason,
       limits: source.limits, elapsedMs: store.elapsed, nextSeq: store.seq + 1, finishedAt: new Date().toISOString(),

@@ -1,0 +1,187 @@
+{
+  "base": "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+  "initial_result": "FAIL",
+  "initial_resources": {
+    "type": "resources",
+    "elapsed_s": 211.53,
+    "samples": 421,
+    "peak_rss": 1301614592,
+    "peak_processes": 14,
+    "peak_cpu_pct": 201.66,
+    "observed_processes": 24,
+    "surviving": 0,
+    "zombies": 0,
+    "exit_code": 1,
+    "smoke": false,
+    "duration_and_pages_met": false,
+    "inputs_unchanged": true,
+    "checks_ok": false
+  },
+  "diagnostic_reproduction": {
+    "source": "probe-stealth",
+    "elapsed_ms": 112221,
+    "duration_ms": 27832,
+    "error": {
+      "code": "TIMEOUT",
+      "stage": "transport",
+      "retryable": true,
+      "attempt_count": 1,
+      "backend": "camoufox",
+      "message": "Transport deadline reached.",
+      "retry_after_ms": null
+    },
+    "status": {
+      "probe-http": "success",
+      "probe-browser": "success",
+      "probe-stealth": "partial"
+    }
+  },
+  "regression": "tests/idle-transport.test.mjs",
+  "before_log_sha256": "13d4a923ca368386564f30259f06aa1770ee9314f7900a2cdd75ab95caa1cad0",
+  "before": "FAIL",
+  "after": "PASS",
+  "compatibility": {
+    "pr1": {
+      "status": "PASS",
+      "previous_runtime": "s4.3.6",
+      "current_runtime": "s54",
+      "previous_commit": "5176513b5a813606da77c14eca0d930b35dc6dd2",
+      "journal_format": 4,
+      "checks": [
+        "old-terminal-inspect",
+        "old-terminal-export-on-copy",
+        "old-terminal-cleanup-on-copy",
+        "original-state-and-content-unchanged",
+        "new-runtime-rejects-old-paused-binding",
+        "rejected-resume-preserves-old-state-and-content",
+        "old-runtime-can-still-resume",
+        "old-runtime-session-committed",
+        "current-runtime-reuses-old-cookie-session",
+        "session-remains-readable-utf8-object"
+      ],
+      "terminal_content_sha256": {
+        "events.jsonl": "c7f2c97aa048e5e1ffa11d1300aab47cd6e24cd7b9700750eaf5218952789d4d",
+        "records.jsonl": "09918965e3dc7e8db9f2f3e71e6acda5ecd74fb5caa9d36ede87e2e18835f06f",
+        "run.sqlite": "d8709a714f568b4393d171a5ebc2ae27136ea3d72479d1e5c5880db2768572f3"
+      },
+      "paused_content_sha256": {
+        "events.jsonl": "77d4ba165f344e4aec7a64836e472c85682432354e418b549aa3252365a8fddc",
+        "records.jsonl": "577ddadc2cd6bf7e1d2c428fc91a4e507a5599206411bc4e3daed42451c77845",
+        "run.sqlite": "2ab34efc9bc245d76904ba75cef237cc0b4416325b602f363f26dcf2063fc576"
+      }
+    },
+    "rf4": {
+      "status": "PASS",
+      "previous_runtime": "rf3",
+      "current_runtime": "s54",
+      "previous_commit": "972bdee2e6651ae9901317528ec282e23beeb612",
+      "journal_format": 4,
+      "checks": [
+        "old-terminal-inspect",
+        "old-terminal-export-on-copy",
+        "old-terminal-cleanup-on-copy",
+        "original-state-and-content-unchanged",
+        "new-runtime-rejects-old-paused-binding",
+        "rejected-resume-preserves-old-state-and-content",
+        "old-runtime-can-still-resume",
+        "old-runtime-session-committed",
+        "current-runtime-reuses-old-cookie-session",
+        "session-remains-readable-utf8-object"
+      ],
+      "terminal_content_sha256": {
+        "events.jsonl": "799c85786e728d11ce204230e03c765ee20196d5caae095ceb342c9c7201be6b",
+        "records.jsonl": "5d4b10439778add3a787b560e21d4acf3dbcf6e0789ed19118835fdbf55a2e75",
+        "run.sqlite": "05be9a094223b371a440a719580a846a98061de8341268e0cac9710ef71a3883"
+      },
+      "paused_content_sha256": {
+        "events.jsonl": "611c9e61c6896dd846d68a021929505f2e5c5ea8344d2e5a143fb3000a2e992b",
+        "records.jsonl": "91bf2e30b1952aed067e82b8de819a7d3877f8e9143c0a9df0a8d2f99683544d",
+        "run.sqlite": "d45ed21aad9ece2da0397f7b95b626fde796a1b5c24942feed309155cb1bce9c"
+      }
+    },
+    "s52": {
+      "status": "PASS",
+      "previous_runtime": "s52",
+      "current_runtime": "s54",
+      "previous_commit": "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+      "journal_format": 4,
+      "checks": [
+        "old-terminal-inspect",
+        "old-terminal-export-on-copy",
+        "old-terminal-cleanup-on-copy",
+        "original-state-and-content-unchanged",
+        "new-runtime-rejects-old-paused-binding",
+        "rejected-resume-preserves-old-state-and-content",
+        "old-runtime-can-still-resume",
+        "old-runtime-session-committed",
+        "current-runtime-reuses-old-cookie-session",
+        "session-remains-readable-utf8-object"
+      ],
+      "terminal_content_sha256": {
+        "events.jsonl": "769d07091515428a10cdd4ceca6d2821c6ffec912989a77235611b14d0269589",
+        "records.jsonl": "6ad02b718d7affd9b41e0c437dfc36dbc0ab28c732647b737b37fcd1de64f48d",
+        "run.sqlite": "c8903cd484ed72cb6d960ace0f3c0b2ad024ac5e5e34f9d19ac7d949b879caa9"
+      },
+      "paused_content_sha256": {
+        "events.jsonl": "4fbc09182e25333b92239b0ac3aa5d16d70c20b491e1df2f9503c759c3dadbfa",
+        "records.jsonl": "8e08792b9a9b59feaf4f178c6164ec4127d94eb7b9e08cda8dacf46bc7864ff6",
+        "run.sqlite": "40d04c80d2dd137a0915ef059c411f2e2006e13a1c6c3673fa94d88ea9557996"
+      }
+    },
+    "s53": {
+      "status": "PASS",
+      "previous_runtime": "s53",
+      "current_runtime": "s54",
+      "previous_commit": "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+      "journal_format": 4,
+      "checks": [
+        "old-terminal-inspect",
+        "old-terminal-export-on-copy",
+        "old-terminal-cleanup-on-copy",
+        "original-state-and-content-unchanged",
+        "new-runtime-rejects-old-paused-binding",
+        "rejected-resume-preserves-old-state-and-content",
+        "old-runtime-can-still-resume",
+        "old-runtime-session-committed",
+        "current-runtime-reuses-old-cookie-session",
+        "session-remains-readable-utf8-object"
+      ],
+      "terminal_content_sha256": {
+        "events.jsonl": "a7859ee895a854c30b3badeb3d91ad274e87e25abf128b1f3db72e97fa58d2f7",
+        "records.jsonl": "e080f40bece8ac9bdfed4946f935eca7c4f52db4cccbb11a89fe87659ae6baad",
+        "run.sqlite": "d0aec6727ae886754ef169681bc2c601e15bc7e15859999f02d46929af26d74b"
+      },
+      "paused_content_sha256": {
+        "events.jsonl": "af043b5f27db29b925f04760b4dd2e68d9fc23ed1e7434deb843a44e9a14a833",
+        "records.jsonl": "f5ec6688bb53e6df965be03494fe9f1d763d271180f9c821521304faa0007a0b",
+        "run.sqlite": "c806e4da551292e6753cddbbb072f6a3c263a71d84a032c99a45820270ba25c3"
+      }
+    }
+  },
+  "architecture": {
+    "status": "PASS",
+    "baseline": "972bdee2e6651ae9901317528ec282e23beeb612",
+    "checks": [
+      "dependency-and-browser-locks",
+      "all-rf4-schema-fields-preserved",
+      "rf4-root-reexports-preserved",
+      "prior-test-files-byte-identical",
+      "no-new-source-cycles-including-types",
+      "acyclic-compiled-static-and-literal-dynamic-imports",
+      "one-page-and-event-protocol-and-three-decision-boundaries"
+    ],
+    "adapters": [
+      "s52",
+      "s53",
+      "s54"
+    ],
+    "cycles": [
+      "src/adapters/plugin-contract.ts -> src/contracts/schemas.ts",
+      "src/contracts/schemas.ts -> src/adapters/plugin-contract.ts"
+    ],
+    "modules": 54,
+    "unchanged_test_files": 54,
+    "schemas": 11,
+    "limits": "Static calls and literal imports only. Runtime compatibility requires separate executable tests."
+  }
+}

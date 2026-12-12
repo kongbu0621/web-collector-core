@@ -18,3 +18,5 @@ export { AdapterRegistry, loadAdapterRegistry } from './adapters/registry.js';
 export { adapterManifestSchema, adapterBindingSchema, adapterResultSchema } from './adapters/plugin-contract.js';
 export type { AdapterBinding, AdapterResult, AdapterRecord, SourceAdapter, SourceAdapterContext, BuiltinExtraction } from './adapters/plugin-contract.js';
 export { pruneLocal, type PruneTarget } from './storage/evidence.js';
+export { collectMany, type BatchOptions, type BatchEvent, type SourceJob } from './core/batch.js';
+export type { BatchLimits } from './core/admission.js';
