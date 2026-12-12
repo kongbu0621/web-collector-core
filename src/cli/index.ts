@@ -105,11 +105,19 @@ async function main(): Promise<void> {
   const options = { adapter_registry: values.adapters ? await loadAdapterRegistry(values.adapters) : undefined, data_dir: values['data-dir'], signal: control.signal, pause_signal: pause.signal, browser_manifest: values['browser-manifest'] };
   const events = command === 'resume' ? resume(values['run-id'] ?? '', { ...options, source: values.source ? await json(values.source) : undefined }) :
     collect(values.request ? await json(values.request) : undefined, { ...options, source: await json(values.source) });
+  let outputFailure: CollectorError | undefined;
   for await (const event of events) {
-    await write(event);
+    // A throw in a for-await body suppresses failures from iterator.return().
+    // Break normally so storage cleanup can report an independent failure.
+    try { await write(event); }
+    catch (error) {
+      outputFailure = pipeClosed ? new CollectorError('CANCELLED', 'output', 'Output consumer closed. Inspect the local run.') : safeError(error);
+      break;
+    }
     if (event.type === 'warning') process.stderr.write(`${event.data.code}: ${event.data.message}\n`);
     if (event.type === 'run_finished' || event.type === 'run_paused') summary = event.data;
   }
+  if (outputFailure) throw outputFailure;
   if (!summary) throw new CollectorError('INTERNAL_ERROR', 'cli', 'Run ended without a terminal summary.');
   process.exitCode = exitCode(summary);
 }

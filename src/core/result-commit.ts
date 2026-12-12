@@ -1,0 +1,66 @@
+import type { DiscoveryBatch } from '../adapters/discover.js';
+import { eventSchema, type CollectEvent, type CollectedRecord, type PageResult } from '../contracts/schemas.js';
+import { safeError, type CollectorError } from '../contracts/errors.js';
+import type { RunStore, Job, WriteProgress } from '../storage/run-store.js';
+import { classifyStorage } from '../storage/storage-owner.js';
+
+interface EventProgress extends WriteProgress {
+  run_id: string;
+  seq: number;
+  type: CollectEvent['type'];
+  request_id?: string;
+  record_key?: string;
+  content_hash?: string;
+  accepted: boolean;
+}
+
+// A single writer holds only the active operation, never a second journal.
+// Each call creates a distinct receipt. SQLite remains the recovery authority.
+export class ResultCommit {
+  currentPage?: WriteProgress & { request_id: string };
+  currentEvent?: EventProgress;
+  ending?: EventProgress;
+  deliveryFailure?: CollectorError;
+
+  constructor(private store: RunStore, private send: (event: CollectEvent, receipt: { accepted: boolean }) => Promise<void>) {}
+
+  private async storage<T>(operation: () => T | Promise<T>): Promise<T> {
+    try { return await operation(); }
+    catch (error) { throw classifyStorage(error); }
+  }
+
+  readonly emit = async (type: CollectEvent['type'], data: unknown, admit?: () => boolean) => {
+    const run_id = this.store.run_id;
+    const seq = await this.storage(() => this.store.seq + 1);
+    const event = eventSchema.parse({ schema_version: '4', run_id, seq, timestamp: new Date().toISOString(), type, data });
+    const fact: EventProgress = {
+      run_id, seq, type, committed: false, derived: 0, accepted: false,
+      ...('request_id' in event.data ? { request_id: event.data.request_id } : {}),
+      ...(event.type === 'record_committed' ? { record_key: event.data.record_key, content_hash: event.data.content_hash } : {}),
+    };
+    this.currentEvent = fact;
+    if (type === 'run_finished' || type === 'run_paused') this.ending = fact;
+    const admitted = await this.storage(() => this.store.appendEvent(event, fact, admit));
+    if (admitted === false) return false; // superseded before the ending transaction
+    try { await this.send(event, fact); }
+    catch (error) {
+      this.deliveryFailure = safeError(error, 'output');
+      throw this.deliveryFailure;
+    }
+    return true;
+  };
+
+  async acknowledge(): Promise<void> {
+    for (const record of await this.storage(() => this.store.unacknowledgedRecords())) await this.emit('record_committed', record);
+    for (const page of await this.storage(() => this.store.unreportedPages())) await this.emit('page_result', page);
+  }
+
+  async page(result: PageResult, records: CollectedRecord[], batch: DiscoveryBatch | undefined, enqueue: (jobs: Job[]) => Promise<void>) {
+    const fact = { request_id: result.request_id, committed: false, derived: 0 };
+    this.currentPage = fact;
+    const added = await this.storage(() => this.store.commitPage(result, records, batch, fact));
+    await enqueue(added);
+    await this.acknowledge();
+    return { fact, added };
+  }
+}

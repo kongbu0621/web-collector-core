@@ -2,10 +2,10 @@ import { BaseCrawleeLogger, Configuration, CriticalError } from '@crawlee/core';
 import { readBoundedUtf8 } from '../storage/bounded-file.js';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { validateConfig, validateRequest, checkedUrl } from '../config/index.js';
-import { eventSchema, type CollectEvent, type PageResult, type SourceConfig, type BackendName, type ErrorInfo } from '../contracts/schemas.js';
+import { type CollectEvent, type PageResult, type SourceConfig, type BackendName, type ErrorInfo } from '../contracts/schemas.js';
 import { CollectorError, safeError, abortError, checkAbort } from '../contracts/errors.js';
 import { hash } from '../contracts/hash.js';
-import { discover, discoverPlugin, emptyDiscovery } from '../adapters/discover.js';
+import { discover, discoverPlugin, emptyDiscovery, type DiscoveryBatch } from '../adapters/discover.js';
 import { parsePlugin } from '../adapters/plugin.js';
 import { resolveAdapter, type AdapterRegistry } from '../adapters/registry.js';
 import { makeRecords } from '../adapters/records.js';
@@ -17,6 +17,7 @@ import { BrowserBackend } from '../backends/browser.js';
 import { SessionStore } from '../storage/session-store.js';
 import { CookieJar } from 'tough-cookie';
 import { Channel } from './channel.js';
+import { ResultCommit } from './result-commit.js';
 import { TimeBudget } from './time-budget.js';
 import { ResourceScope } from './resource-scope.js';
 import { decideCleanup } from './cleanup-decision.js';
@@ -32,7 +33,7 @@ async function binding(): Promise<string> {
   let browser_lock: string;
   try { browser_lock = await readBoundedUtf8(new URL('../../browsers.lock.json', import.meta.url), 1048576); }
   catch { throw new CollectorError('CAPABILITY_UNAVAILABLE', 'preflight', 'Browser build lock must be a regular UTF-8 file no larger than 1 MiB.'); }
-  return hash({ adapter: 'rf2f', versions: versions(), browser_lock });
+  return hash({ adapter: 'rf3', versions: versions(), browser_lock });
 }
 async function preflight(source: SourceConfig, manifest?: string): Promise<void> {
   if (source.mode === 'browser' || source.mode === 'stealth') await browserFiles(manifest, source.mode === 'browser' ? 'chromium' : 'camoufox');
@@ -86,7 +87,7 @@ async function* stream(store: RunStore, config: FrozenRun, options: ResumeOption
     options.pause_signal?.addEventListener('abort', pause, { once: true });
     if (options.signal?.aborted) cancel(); else if (options.pause_signal?.aborted) pause();
     const channel = owner.own('channel', new Channel<CollectEvent>(), channel => channel.close(), 0);
-    const work = run(store, config, options, resumed, control.signal, event => channel.put(event))
+    const work = run(store, config, options, resumed, control.signal, (event, receipt) => channel.put(event, receipt))
       .then(() => channel.finish(), error => channel.finish(safeError(error)));
     owner.defer('producer-join', () => work, 10);
     while (true) { const item = await channel.next(); if (item.done) break; yield item.value; }
@@ -107,21 +108,15 @@ function nextBackend(job: Job, source: SourceConfig, order: BackendName[]): Back
   throw fromInfo(error);
 }
 async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, resumed: boolean, callerSignal: AbortSignal,
-  send: (event: CollectEvent) => Promise<void>): Promise<void> {
+  send: (event: CollectEvent, receipt: { accepted: boolean }) => Promise<void>): Promise<void> {
   const { source, config_hash } = config;
   const adapter = resolveAdapter(source, options.adapter_registry);
   if (hash(adapter?.binding ?? null) !== hash(config.source_adapter)) throw new CollectorError('RESUME_INCOMPATIBLE','adapter_registry','The selected adapter changed during preflight.');
   const { BasicCrawler } = await import('@crawlee/basic');
   const { FileSystemStorageBackend } = await import('@crawlee/fs-storage');
   const { ImpitBackend, statusError } = await import('../backends/impit.js');
-  const emit = async (type: CollectEvent['type'], data: unknown) => {
-    const event = eventSchema.parse({ schema_version: '4', run_id: store.run_id, seq: store.seq + 1, timestamp: new Date().toISOString(), type, data });
-    await store.appendEvent(event); await send(event);
-  };
-  const acknowledge = async () => {
-    for (const record of store.unacknowledgedRecords()) await emit('record_committed', record);
-    for (const page of store.unreportedPages()) await emit('page_result', page);
-  };
+  const commits = new ResultCommit(store, send);
+  const { emit } = commits;
   const owner = new ResourceScope();
   const scheduler = owner.child('scheduler', new ResourceScope(), 0);
   const backends = owner.child('backends', new ResourceScope(), 10);
@@ -145,11 +140,11 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
     if (!resumed) {
       await store.initialize(options.data_dir, config);
       await emit('run_started', { config_hash, source_id: source.source_id, source_version: source.source_version,
-        adapter_version: 'rf2f', source_adapter: config.source_adapter, hash_algorithm: 'sha256', normalization_version: 'sorted-json-v1', versions: versions(), lifecycle_state: 'running', status: null });
+        adapter_version: 'rf3', source_adapter: config.source_adapter, hash_algorithm: 'sha256', normalization_version: 'sorted-json-v1', versions: versions(), lifecycle_state: 'running', status: null });
     } else if (Date.now() < store.notBefore) pausedReason = 'rate_limited';
     else {
       await emit('run_resumed', { config_hash, epoch: store.epoch, previous_state: store.inspect().lifecycle_state, elapsed_ms: store.elapsed });
-      await acknowledge();
+      await commits.acknowledge();
     }
     try {
       checkAbort(callerSignal);
@@ -173,6 +168,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
             const result: PageResult = { request_id: job.id, url: job.url, final_url: null, backend: job.backend ?? order[0]!,
               attempt_count: job.attempts, http_status: null, page_status: 'failed', validation: 'not_run', record_count: 0, depth: job.depth, discovery: emptyDiscovery(), error: null };
             let records: ReturnType<typeof extract> = [];
+            let batch: DiscoveryBatch | undefined;
             try {
               while (true) {
                 checkAbort(signal); budget!.check(); job = store.job(job.id);
@@ -210,16 +206,11 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
                   await emit('attempt_result', { request_id: job.id, backend: selected, attempt_count: result.attempt_count,
                     duration_ms: Date.now() - started, browser_version: browsers.get(selected)?.running_version ?? null, outcome: 'valid', error: null, not_before: null });
                   result.page_status = 'success'; result.validation = records.length ? 'valid' : 'valid_empty'; result.record_count = records.length;
-                  // Page completion and all its records are one durable transaction.
-                  const added = await store.commitPage(result, records, discovered);
-                  try {
-                    const eligible = added.filter(job => job.position < source.limits.max_pages);
-                    if (eligible.length) await (await crawler!.addRequests(eligible.map(job => ({ url: job.url, uniqueKey: job.id })))).waitForAllRequestsToBeAdded;
-                  } catch { throw new CollectorError('STORAGE_ERROR', 'scheduler', 'Discovered work is journaled but could not be added to the active queue; resume this run.'); }
-                  await acknowledge(); return;
+                  batch = discovered;
+                  break;
                 } catch (error) {
                   const failure = safeError(error);
-                  if (['STORAGE_ERROR', 'INTERNAL_ERROR'].includes(failure.code)) throw failure;
+                  if (commits.deliveryFailure || ['STORAGE_ERROR', 'INTERNAL_ERROR'].includes(failure.code)) throw failure;
                   const observed = browsers.get(selected)?.last_page;
                   if (observed) { result.final_url = observed.url; result.http_status = observed.status; }
                   const info = failure.toJSON(result.attempt_count, selected);
@@ -235,17 +226,25 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
               }
             } catch (error) {
               const failure = safeError(error);
-              if (['STORAGE_ERROR', 'INTERNAL_ERROR'].includes(failure.code)) { fatal = failure; throw new CriticalError('Collector could not commit this page.'); }
+              if (commits.deliveryFailure || ['STORAGE_ERROR', 'INTERNAL_ERROR'].includes(failure.code)) { fatal = failure; throw new CriticalError('Collector could not commit this page.'); }
               if (['PAUSED', 'CANCELLED'].includes(failure.code)) { fatal = failure; stop(); return; }
               result.error = failure.toJSON(result.attempt_count, result.backend);
               result.validation = ['CONTENT_INVALID', 'PARSE_ERROR', 'BLOCKED', 'HUMAN_REQUIRED'].includes(failure.code) ? 'invalid' : 'not_run';
-              try { await store.commitPage(result, []); await acknowledge(); }
-              catch (error) {
-                // Failure results need the same durability as successful pages.
-                // Preserve the storage fault before Crawlee handles this callback.
-                fatal = safeError(error); throw new CriticalError('Collector could not commit the failed page.');
-              }
-              if (signal.aborted || store.inspect().counts.attempts >= source.limits.max_total_attempts) stop();
+              records = [];
+            }
+            // No commit, schedule or delivery error can re-enter the attempt loop.
+            try {
+              await commits.page(result, records, batch, async added => {
+                const eligible = added.filter(job => job.position < source.limits.max_pages);
+                if (!eligible.length) return;
+                try {
+                  await (await crawler!.addRequests(eligible.map(job => ({ url: job.url, uniqueKey: job.id })))).waitForAllRequestsToBeAdded;
+                } catch { throw new CollectorError('STORAGE_ERROR', 'scheduler', 'Discovered work is journaled but could not be added to the active queue; resume this run.'); }
+              });
+              if (result.page_status === 'failed' && (signal.aborted || store.inspect().counts.attempts >= source.limits.max_total_attempts)) stop();
+            } catch (error) {
+              fatal = safeError(error);
+              throw new CriticalError('Collector could not commit this page.');
             }
           },
           failedRequestHandler: async () => { fatal ??= new CollectorError('INTERNAL_ERROR', 'scheduler', 'The scheduler failed to process a request.'); stop(); },
@@ -259,7 +258,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
       const failures = await scheduler.close();
       if (failures.length) throw decideCleanup(fatal, failures)!;
     }
-    const beforeCleanup = decideRun({ phase: 'before_cleanup', primaryFailure: fatal });
+    const beforeCleanup = decideRun({ phase: 'before_cleanup', primaryFailure: fatal, deliveryFailure: commits.deliveryFailure, callerStopped: callerSignal.aborted });
     if (beforeCleanup.kind === 'error') throw beforeCleanup.error;
     const backendFailures = await backends.close();
     const budgetFailures = await timing.close();
@@ -294,7 +293,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
       // Only pre-commit snapshots are reconsidered. appendEvent commits SQLite
       // before derived output/delivery; a failure there must never re-decide.
       if (latestFailure?.code !== decision.effectiveFailure?.code) continue;
-      await emit(decision.eventType, decision.summary); break;
+      if (await emit(decision.eventType, decision.summary, () => observeStop()?.code === decision.effectiveFailure?.code)) break;
     }
   } catch (error) { primary = safeError(error); }
   finally {
