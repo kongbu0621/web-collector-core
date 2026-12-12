@@ -1,4 +1,8 @@
 import {lstat,opendir} from 'node:fs/promises';
+import type { Dirent } from 'node:fs';
+import { ResourceScope } from '../core/resource-scope.js';
+import { decideCleanup } from '../core/cleanup-decision.js';
+import { storageFailure } from './storage-owner.js';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
@@ -31,12 +35,27 @@ export async function readReceipt(root:string,id:string):Promise<CleanupReceipt>
     return value;
   }catch{throw new CleanupIssue('invalid_cleanup_record');}
 }
-export async function writeReceipt(root:string,receipt:CleanupReceipt,preparingDirectory?:string):Promise<void>{
+export async function writeReceipt(root:string,receipt:CleanupReceipt,preparingDirectory?:string, onCreate?:(file:{dev:bigint;ino:bigint})=>void):Promise<void>{
   const dir=preparingDirectory??join(root,'cleanup',receipt.run_id);await directory(dir);const temp=join(dir,'receipt-'+randomUUID()+'.tmp');
   const content=JSON.stringify(receiptSchema.parse(receipt))+'\n';
   // Never publish a receipt that recovery cannot read, before any run is moved.
   if(Buffer.byteLength(content)>receiptByteLimit)throw new Error('Cleanup receipt exceeds its byte limit');
-  await writeAtomicFile(temp,join(dir,'receipt.json'),file=>file.writeFile(content));
+  await writeAtomicFile(temp,join(dir,'receipt.json'),async file=>{if(onCreate)onCreate(await file.stat({bigint:true}));await file.writeFile(content);});
+}
+// Manual read avoids double closing the Dir owned by an async iterator.
+export async function visitDirectory(path: string, visit: (entry: Dirent) => void | Promise<void>): Promise<void> {
+  const scope = new ResourceScope();
+  let primary: unknown;
+  try {
+    const dir = await scope.acquire('cleanup-directory', () => opendir(path), async dir => {
+      try { await dir.close(); } catch { throw storageFailure(); }
+    });
+    for (let entry; (entry = await dir.read()) !== null;) await visit(entry);
+  } catch (error) { primary = error; throw error; }
+  finally {
+    const failures = await scope.close();
+    if (failures.length) throw decideCleanup(primary, failures)!;
+  }
 }
 export async function inventory(path:string,area:'run'|'exports',consume:()=>void,signal:AbortSignal):Promise<CleanupItem[]>{
   const items:CleanupItem[]=[];
@@ -50,7 +69,7 @@ export async function inventory(path:string,area:'run'|'exports',consume:()=>voi
       if(area==='run'&&!/^(crawlee|(?:run|writer)\.sqlite(?:-journal|-wal|-shm)?|(?:config\.json|state\.json|records\.jsonl|events\.jsonl)(?:\.[a-f0-9-]{36}\.tmp)?)$/.test(first))throw new CleanupIssue('unknown_entry');
     }
     items.push({area,path:relative,kind:s.isDirectory()?'directory':'file',dev:String(s.dev),ino:String(s.ino),size:s.isFile()?Number(s.size):0,mtime:String(s.mtimeNs)});
-    if(s.isDirectory())for await(const entry of await opendir(current)){consume();await walk(join(current,entry.name),relative?relative+'/'+entry.name:entry.name,depth+1);}
+    if(s.isDirectory())await visitDirectory(current,async entry=>{consume();await walk(join(current,entry.name),relative?relative+'/'+entry.name:entry.name,depth+1);});
   }
   await walk(path,'',0);return items;
 }

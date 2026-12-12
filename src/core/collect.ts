@@ -32,7 +32,7 @@ async function binding(): Promise<string> {
   let browser_lock: string;
   try { browser_lock = await readBoundedUtf8(new URL('../../browsers.lock.json', import.meta.url), 1048576); }
   catch { throw new CollectorError('CAPABILITY_UNAVAILABLE', 'preflight', 'Browser build lock must be a regular UTF-8 file no larger than 1 MiB.'); }
-  return hash({ adapter: 'rf2e', versions: versions(), browser_lock });
+  return hash({ adapter: 'rf2f', versions: versions(), browser_lock });
 }
 async function preflight(source: SourceConfig, manifest?: string): Promise<void> {
   if (source.mode === 'browser' || source.mode === 'stealth') await browserFiles(manifest, source.mode === 'browser' ? 'chromium' : 'camoufox');
@@ -80,15 +80,17 @@ async function* stream(store: RunStore, config: FrozenRun, options: ResumeOption
   owner.defer('stop-producer', cancel, 0);
   owner.defer('cancel-listener', () => options.signal?.removeEventListener('abort', cancel), 20);
   owner.defer('pause-listener', () => options.pause_signal?.removeEventListener('abort', pause), 20);
-  options.signal?.addEventListener('abort', cancel, { once: true });
-  options.pause_signal?.addEventListener('abort', pause, { once: true });
-  if (options.signal?.aborted) cancel(); else if (options.pause_signal?.aborted) pause();
-  const channel = owner.own('channel', new Channel<CollectEvent>(), channel => channel.close(), 0);
-  const work = run(store, config, options, resumed, control.signal, event => channel.put(event))
-    .then(() => channel.finish(), error => channel.finish(safeError(error)));
-  owner.defer('producer-join', () => work, 10);
   let primary: unknown;
-  try { while (true) { const item = await channel.next(); if (item.done) break; yield item.value; } }
+  try {
+    options.signal?.addEventListener('abort', cancel, { once: true });
+    options.pause_signal?.addEventListener('abort', pause, { once: true });
+    if (options.signal?.aborted) cancel(); else if (options.pause_signal?.aborted) pause();
+    const channel = owner.own('channel', new Channel<CollectEvent>(), channel => channel.close(), 0);
+    const work = run(store, config, options, resumed, control.signal, event => channel.put(event))
+      .then(() => channel.finish(), error => channel.finish(safeError(error)));
+    owner.defer('producer-join', () => work, 10);
+    while (true) { const item = await channel.next(); if (item.done) break; yield item.value; }
+  }
   catch (error) { primary = safeError(error); }
   finally { const failure = decideCleanup(primary, await owner.close()); if (failure) throw failure; }
 }
@@ -143,7 +145,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
     if (!resumed) {
       await store.initialize(options.data_dir, config);
       await emit('run_started', { config_hash, source_id: source.source_id, source_version: source.source_version,
-        adapter_version: 'rf2e', source_adapter: config.source_adapter, hash_algorithm: 'sha256', normalization_version: 'sorted-json-v1', versions: versions(), lifecycle_state: 'running', status: null });
+        adapter_version: 'rf2f', source_adapter: config.source_adapter, hash_algorithm: 'sha256', normalization_version: 'sorted-json-v1', versions: versions(), lifecycle_state: 'running', status: null });
     } else if (Date.now() < store.notBefore) pausedReason = 'rate_limited';
     else {
       await emit('run_resumed', { config_hash, epoch: store.epoch, previous_state: store.inspect().lifecycle_state, elapsed_ms: store.elapsed });

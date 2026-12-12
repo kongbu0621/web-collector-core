@@ -1,6 +1,6 @@
 {
   "name": "web-collector-core",
-  "version": "0.1.0-rf2e",
+  "version": "0.1.0-rf2f",
   "private": true,
   "description": "Local Crawlee collector with Impit, Chromium, Camoufox and crash-recoverable runs; v0.1 in development",
   "type": "module",
