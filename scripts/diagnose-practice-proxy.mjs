@@ -1,0 +1,181 @@
+// Opt-in, read-only connectivity control for the same practice site as
+// verify-real-sources.mjs. This never invokes collect or awards A07.
+import { execFileSync } from 'node:child_process';
+import { X509Certificate } from 'node:crypto';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { getCACertificates } from 'node:tls';
+import { parseArgs } from 'node:util';
+import { load } from 'cheerio';
+import { Impit } from 'impit';
+import { chromium, firefox } from 'playwright';
+import robotsParser from 'robots-parser';
+import { browserFiles } from '../dist/backends/browser-files.js';
+import { versions } from '../dist/index.js';
+
+const origin = 'https://www.scrapingcourse.com';
+const dynamic = origin + '/javascript-rendering';
+const challenge = origin + '/antibot-challenge';
+const robotsUrl = origin + '/robots.txt';
+const agent = 'web-collector-core';
+const timeout = 20000;
+
+export function endpoint(value) {
+  // Keep credentials, URL tricks, remote proxies and arbitrary paths out.
+  if (typeof value !== 'string' || !/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/?$/.test(value)
+      || Number(value.split(':')[2].replace('/', '')) > 65535) throw new Error('INVALID_PROXY');
+  return value;
+}
+
+export function permitted(target, request, rules) {
+  if (request.method() !== 'GET' || request.redirectedFrom()) return false;
+  const url = new URL(request.url());
+  if (url.origin !== origin || url.username || url.password || !rules(url.href)) return false;
+  const type = request.resourceType();
+  if (type === 'document') return url.href === target && [dynamic, challenge].includes(target);
+  if (target !== dynamic) return false;
+  return (type === 'script' && /^\/build\/assets\/app-[\w-]+\.js$/.test(url.pathname)) ||
+    (['fetch', 'xhr'].includes(type) && url.pathname === '/ajax/products/json');
+}
+
+export function outcome(status, flagged, valid) {
+  if (status === 429) return 'RATE_LIMITED';
+  if (status === 401) return 'AUTH_REQUIRED';
+  if (flagged) return 'CHALLENGE';
+  if (status === 403) return 'DENIED';
+  if (status !== 200) return 'HTTP_ERROR';
+  return valid ? 'CONTENT' : 'UNVERIFIED';
+}
+
+async function trustRoot(dir, pem) {
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  const db = 'sql:' + dir;
+  execFileSync('certutil', ['-N', '-d', db, '--empty-password'], { stdio: 'ignore', timeout });
+  execFileSync('certutil', ['-A', '-d', db, '-n', 'diagnostic', '-t', 'C,,', '-a'],
+    { input: pem, stdio: ['pipe', 'ignore', 'ignore'], timeout });
+}
+
+async function visit(files, target, server, pem, rules, pace, row) {
+  const home = await mkdtemp(join(tmpdir(), 'practice-check-'));
+  const profile = join(home, 'profile');
+  const chrome = files.backend === 'chromium';
+  let context;
+  try {
+    if (pem) {
+      const dirs = chrome ? [join(home, '.pki/nssdb'), join(home, 'data/pki/nssdb')] : [profile];
+      for (const dir of dirs) await trustRoot(dir, pem);
+    }
+    context = await (chrome ? chromium : firefox).launchPersistentContext(profile, {
+      executablePath: files.executable, proxy: { server }, headless: true, timeout,
+      env: { HOME: home, XDG_DATA_HOME: join(home, 'data'), XDG_CACHE_HOME: join(home, 'cache'),
+        XDG_CONFIG_HOME: join(home, 'config'), PATH: process.env.PATH, LANG: 'en_US.UTF-8' },
+      ignoreHTTPSErrors: false, serviceWorkers: 'block', acceptDownloads: false,
+      ...(chrome ? { args: ['--disable-quic', '--disable-background-networking'] } :
+        { firefoxUserPrefs: { 'network.dns.disablePrefetch': true, 'network.prefetch-next': false,
+          'app.update.auto': false, 'media.peerconnection.enabled': false, 'network.captive-portal-service.enabled': false } })
+    });
+    if (context.browser()?.version() !== files.version) throw new Error('WRONG_BUILD');
+    row.version = files.version;
+    const page = context.pages()[0] ?? await context.newPage();
+    let count = 0, json = false, stopped = false;
+    const deadline = Date.now() + 45000;
+    await context.routeWebSocket('**/*', socket => socket.close());
+    await context.route('**/*', async route => {
+      const request = route.request();
+      try {
+        if (request.frame() !== page.mainFrame() || !permitted(target, request, rules) || ++count > 5)
+          return await route.abort();
+        await pace();
+        if (stopped || Date.now() >= deadline) return await route.abort();
+        await route.continue();
+      } catch { await route.abort().catch(() => {}); }
+    });
+    page.on('response', response => {
+      if (response.status() === 429) { stopped = true; row.rate_limited = true; }
+      if (response.status() === 200 && new URL(response.url()).pathname === '/ajax/products/json') json = true;
+    });
+    const response = await page.goto(target, { timeout: 35000, waitUntil: 'domcontentloaded' });
+    row.http = response?.status() ?? 0;
+    const flagged = response?.headers()['cf-mitigated'] === 'challenge';
+    if (row.http === 200 && !flagged && page.url() === target) {
+      if (target === dynamic) {
+        const names = page.locator('.product-name');
+        await names.first().waitFor({ timeout: Math.max(1, deadline - Date.now()) });
+        row.records = (await names.allTextContents()).filter(name => name.trim()).length;
+        row.json_received = json;
+      } else {
+        row.records = (await page.locator('h2').allTextContents()).filter(t => /bypassed.*antibot challenge/i.test(t)).length;
+      }
+    }
+    row.result = outcome(row.rate_limited ? 429 : row.http, flagged, row.records > 0 && (target !== dynamic || json));
+  } finally {
+    try { await context?.close(); }
+    finally { await rm(home, { recursive: true, force: true }); }
+  }
+}
+
+async function main() {
+  const { values } = parseArgs({ options: {
+    'use-https-proxy': { type: 'boolean' }, 'use-node-extra-ca': { type: 'boolean' },
+    'browser-manifest': { type: 'string' }, report: { type: 'string' }
+  } });
+  if (!values['use-https-proxy'] || !isAbsolute(values.report ?? '') || !isAbsolute(values['browser-manifest'] ?? ''))
+    throw new Error('INVALID_OPTIONS');
+  const proxy = endpoint(process.env.HTTPS_PROXY);
+  let pem;
+  if (values['use-node-extra-ca']) {
+    const roots = getCACertificates('extra');
+    if (roots.length !== 1 || !new X509Certificate(roots[0]).ca) throw new Error('INVALID_ROOT');
+    pem = roots[0];
+  }
+  const files = await Promise.all(['chromium', 'camoufox'].map(b => browserFiles(values['browser-manifest'], b)));
+  const client = new Impit({ proxyUrl: proxy, timeout, http3: false, followRedirects: false,
+    ignoreTlsErrors: false, vanillaFallback: false });
+  const started = new Date().toISOString();
+  const robots = await client.fetch(robotsUrl);
+  if (robots.status !== 200 || !/^text\/plain\b/i.test(robots.headers.get('content-type') ?? '')) throw new Error('ROBOTS');
+  const policy = robotsParser(robotsUrl, await robots.text());
+  const rules = url => policy.isAllowed(url, agent) === true;
+  const interval = Math.max(1500, (policy.getCrawlDelay(agent) ?? 0) * 1000);
+  if (!Number.isFinite(interval) || interval > 10000 || ![origin + '/', dynamic, challenge].every(rules)) throw new Error('POLICY');
+  let due = Date.now() + interval;
+  const pace = async () => {
+    const at = Math.max(Date.now(), due);
+    due = at + interval;
+    await sleep(at - Date.now());
+  };
+  await pace();
+  const home = await client.fetch(origin + '/');
+  const $ = load(await home.text());
+  const staticOk = /scraping/i.test($('h1').text()) && $('a[href*="javascript-rendering"]').length > 0;
+  const rows = [{ kind: 'static', backend: 'impit', http: home.status,
+    result: outcome(home.status, home.headers.get('cf-mitigated') === 'challenge', staticOk) }];
+  if (rows[0].result === 'CONTENT') {
+    trials: for (const [index, url] of [dynamic, challenge, challenge, challenge].entries()) for (const build of files) {
+      const start = Date.now();
+      const row = { kind: index ? 'challenge' : 'dynamic', backend: build.backend, repeat: index || 1,
+        started_at: new Date(start).toISOString(), records: 0 };
+      rows.push(row);
+      try { await visit(build, url, proxy, pem, rules, pace, row); }
+      catch (error) {
+        row.result = /ERR_CERT_|SEC_ERROR_|SSL_ERROR_/.test(error.message) ? 'TLS_ERROR' :
+          error.name === 'TimeoutError' ? 'TIMEOUT' : 'PROBE_ERROR';
+      }
+      row.elapsed_ms = Date.now() - start;
+      if (row.rate_limited || ['AUTH_REQUIRED', 'DENIED', 'PROBE_ERROR'].includes(row.result)) break trials;
+    }
+  }
+  const report = { diagnostic_only: true, collector_executed: false, acceptance: 'NOT_EVALUATED',
+    site: origin, via: 'explicit loopback HTTP proxy', tls_verify: true, temporary_extra_root: !!pem,
+    robots_http: robots.status, min_interval_ms: interval, started_at: started, finished_at: new Date().toISOString(),
+    platform: process.platform, arch: process.arch, versions: versions(), samples: rows };
+  await writeFile(values.report, JSON.stringify(report, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
+  if (rows.length !== 9 || rows.some(row => row.result !== 'CONTENT')) process.exitCode = 1;
+}
+
+if (import.meta.main) main().catch(() => {
+  process.stderr.write('Practice network probe failed. Check opt-in, local proxy, trusted CA, builds, policy and output path.\n');
+  process.exitCode = 2;
+});

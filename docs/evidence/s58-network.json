@@ -1,0 +1,525 @@
+{
+  "base": "404557c9fdd8801990c4f19885b621a26d277767",
+  "sha256": {
+    "scripts/diagnose-practice-proxy.mjs": "e93cee29d5e6ac46f6941b4919933fe0db9af210cfc73023fb5e113e9f70cc73",
+    "scripts/verify-real-sources.mjs": "b0183a066b2f096a82a4a5b587205451ea573d7f449f74aa5b1c375d30c21029",
+    "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1",
+    "src/backends/guard-proxy.ts": "03d967a5adc988e4c3d85e19bc10fca65cb44a650bd7e894a2ef18c70b87bbe3"
+  },
+  "network_control": {
+    "exit_code": 1,
+    "report_sha256": "6c974ae11319b4f1b58e09c4c672b09f3bcbccf2a55432479572dac9c8f56085",
+    "report": {
+      "diagnostic_only": true,
+      "collector_executed": false,
+      "acceptance": "NOT_EVALUATED",
+      "site": "https://www.scrapingcourse.com",
+      "via": "explicit loopback HTTP proxy",
+      "tls_verify": true,
+      "temporary_extra_root": true,
+      "robots_http": 200,
+      "min_interval_ms": 1500,
+      "started_at": "2026-12-12T04:27:51.356Z",
+      "finished_at": "2026-12-12T04:28:40.047Z",
+      "platform": "linux",
+      "arch": "x64",
+      "versions": {
+        "node": "v24.24.0",
+        "@crawlee/basic": "4.0.0",
+        "@crawlee/fs-storage": "4.0.0",
+        "@crawlee/fs-storage-native": "0.2.2",
+        "impit": "0.14.10",
+        "cheerio": "1.2.0",
+        "zod": "4.6.7",
+        "playwright": "1.62.0",
+        "camoufox-js": "0.14.0",
+        "better-sqlite3": "13.2.0",
+        "tough-cookie": "6.1.0",
+        "sax": "1.6.1"
+      },
+      "samples": [
+        {
+          "kind": "static",
+          "backend": "impit",
+          "http": 200,
+          "result": "CONTENT"
+        },
+        {
+          "kind": "dynamic",
+          "backend": "chromium",
+          "repeat": 1,
+          "started_at": "2026-12-12T04:27:58.320Z",
+          "records": 12,
+          "version": "151.0.7922.34",
+          "http": 200,
+          "json_received": true,
+          "result": "CONTENT",
+          "elapsed_ms": 6374
+        },
+        {
+          "kind": "dynamic",
+          "backend": "camoufox",
+          "repeat": 1,
+          "started_at": "2026-12-12T04:28:04.694Z",
+          "records": 12,
+          "version": "152.0.4-beta.30",
+          "http": 200,
+          "json_received": true,
+          "result": "CONTENT",
+          "elapsed_ms": 7568
+        },
+        {
+          "kind": "challenge",
+          "backend": "chromium",
+          "repeat": 1,
+          "started_at": "2026-12-12T04:28:12.262Z",
+          "records": 0,
+          "version": "151.0.7922.34",
+          "http": 403,
+          "result": "CHALLENGE",
+          "elapsed_ms": 5435
+        },
+        {
+          "kind": "challenge",
+          "backend": "camoufox",
+          "repeat": 1,
+          "started_at": "2026-12-12T04:28:17.697Z",
+          "records": 0,
+          "version": "152.0.4-beta.30",
+          "http": 403,
+          "result": "CHALLENGE",
+          "elapsed_ms": 4997
+        },
+        {
+          "kind": "challenge",
+          "backend": "chromium",
+          "repeat": 2,
+          "started_at": "2026-12-12T04:28:22.694Z",
+          "records": 0,
+          "version": "151.0.7922.34",
+          "http": 403,
+          "result": "CHALLENGE",
+          "elapsed_ms": 3529
+        },
+        {
+          "kind": "challenge",
+          "backend": "camoufox",
+          "repeat": 2,
+          "started_at": "2026-12-12T04:28:26.223Z",
+          "records": 0,
+          "version": "152.0.4-beta.30",
+          "http": 403,
+          "result": "CHALLENGE",
+          "elapsed_ms": 5292
+        },
+        {
+          "kind": "challenge",
+          "backend": "chromium",
+          "repeat": 3,
+          "started_at": "2026-12-12T04:28:31.515Z",
+          "records": 0,
+          "version": "151.0.7922.34",
+          "http": 403,
+          "result": "CHALLENGE",
+          "elapsed_ms": 3631
+        },
+        {
+          "kind": "challenge",
+          "backend": "camoufox",
+          "repeat": 3,
+          "started_at": "2026-12-12T04:28:35.146Z",
+          "records": 0,
+          "version": "152.0.4-beta.30",
+          "http": 403,
+          "result": "CHALLENGE",
+          "elapsed_ms": 4900
+        }
+      ]
+    }
+  },
+  "collector": {
+    "exit_code": 1,
+    "acceptance": "NOT_PASSED",
+    "started_at": "2026-12-12T04:29:51.482Z",
+    "finished_at": "2026-12-12T04:29:58.135Z",
+    "versions": {
+      "node": "v24.24.0",
+      "@crawlee/basic": "4.0.0",
+      "@crawlee/fs-storage": "4.0.0",
+      "@crawlee/fs-storage-native": "0.2.2",
+      "impit": "0.14.10",
+      "cheerio": "1.2.0",
+      "zod": "4.6.7",
+      "playwright": "1.62.0",
+      "camoufox-js": "0.14.0",
+      "better-sqlite3": "13.2.0",
+      "tough-cookie": "6.1.0",
+      "sax": "1.6.1"
+    },
+    "aggregate": [
+      {
+        "kind": "static",
+        "mode": "http",
+        "trials": 1,
+        "valid": 0,
+        "partial": 0,
+        "blocked": 0,
+        "human_required": 0,
+        "network_error": 1,
+        "elapsed_ms": 185
+      },
+      {
+        "kind": "dynamic",
+        "mode": "browser",
+        "trials": 1,
+        "valid": 0,
+        "partial": 0,
+        "blocked": 0,
+        "human_required": 0,
+        "network_error": 1,
+        "elapsed_ms": 791
+      },
+      {
+        "kind": "dynamic",
+        "mode": "stealth",
+        "trials": 1,
+        "valid": 0,
+        "partial": 0,
+        "blocked": 0,
+        "human_required": 0,
+        "network_error": 1,
+        "elapsed_ms": 972
+      },
+      {
+        "kind": "antibot",
+        "mode": "browser",
+        "trials": 3,
+        "valid": 0,
+        "partial": 0,
+        "blocked": 0,
+        "human_required": 0,
+        "network_error": 3,
+        "elapsed_ms": 2122
+      },
+      {
+        "kind": "antibot",
+        "mode": "stealth",
+        "trials": 3,
+        "valid": 0,
+        "partial": 0,
+        "blocked": 0,
+        "human_required": 0,
+        "network_error": 3,
+        "elapsed_ms": 2578
+      }
+    ],
+    "samples": [
+      {
+        "kind": "static",
+        "mode": "http",
+        "repeat": 1,
+        "started_at": "2026-12-12T04:29:51.483Z",
+        "duration_ms": 185,
+        "records": 0,
+        "valid_content": false,
+        "error": "NETWORK_ERROR",
+        "stage": "dns"
+      },
+      {
+        "kind": "dynamic",
+        "mode": "browser",
+        "repeat": 1,
+        "started_at": "2026-12-12T04:29:51.668Z",
+        "duration_ms": 791,
+        "records": 0,
+        "valid_content": false,
+        "error": "NETWORK_ERROR",
+        "stage": "dns"
+      },
+      {
+        "kind": "dynamic",
+        "mode": "stealth",
+        "repeat": 1,
+        "started_at": "2026-12-12T04:29:52.459Z",
+        "duration_ms": 972,
+        "records": 0,
+        "valid_content": false,
+        "error": "NETWORK_ERROR",
+        "stage": "dns"
+      },
+      {
+        "kind": "antibot",
+        "mode": "browser",
+        "repeat": 1,
+        "started_at": "2026-12-12T04:29:53.431Z",
+        "duration_ms": 654,
+        "records": 0,
+        "valid_content": false,
+        "error": "NETWORK_ERROR",
+        "stage": "dns"
+      },
+      {
+        "kind": "antibot",
+        "mode": "stealth",
+        "repeat": 1,
+        "started_at": "2026-12-12T04:29:54.085Z",
+        "duration_ms": 766,
+        "records": 0,
+        "valid_content": false,
+        "error": "NETWORK_ERROR",
+        "stage": "dns"
+      },
+      {
+        "kind": "antibot",
+        "mode": "browser",
+        "repeat": 2,
+        "started_at": "2026-12-12T04:29:54.852Z",
+        "duration_ms": 793,
+        "records": 0,
+        "valid_content": false,
+        "error": "NETWORK_ERROR",
+        "stage": "dns"
+      },
+      {
+        "kind": "antibot",
+        "mode": "stealth",
+        "repeat": 2,
+        "started_at": "2026-12-12T04:29:55.645Z",
+        "duration_ms": 835,
+        "records": 0,
+        "valid_content": false,
+        "error": "NETWORK_ERROR",
+        "stage": "dns"
+      },
+      {
+        "kind": "antibot",
+        "mode": "browser",
+        "repeat": 3,
+        "started_at": "2026-12-12T04:29:56.481Z",
+        "duration_ms": 675,
+        "records": 0,
+        "valid_content": false,
+        "error": "NETWORK_ERROR",
+        "stage": "dns"
+      },
+      {
+        "kind": "antibot",
+        "mode": "stealth",
+        "repeat": 3,
+        "started_at": "2026-12-12T04:29:57.157Z",
+        "duration_ms": 977,
+        "records": 0,
+        "valid_content": false,
+        "error": "NETWORK_ERROR",
+        "stage": "dns"
+      }
+    ]
+  },
+  "architecture": {
+    "status": "PASS",
+    "baseline": "972bdee2e6651ae9901317528ec282e23beeb612",
+    "checks": [
+      "dependency-and-browser-locks",
+      "all-rf4-schema-fields-preserved",
+      "rf4-root-reexports-preserved",
+      "prior-test-files-byte-identical",
+      "no-new-source-cycles-including-types",
+      "acyclic-compiled-static-and-literal-dynamic-imports",
+      "one-page-and-event-protocol-and-three-decision-boundaries"
+    ],
+    "adapters": [
+      "s52",
+      "s53",
+      "s54"
+    ],
+    "cycles": [
+      "src/adapters/plugin-contract.ts -> src/contracts/schemas.ts",
+      "src/contracts/schemas.ts -> src/adapters/plugin-contract.ts"
+    ],
+    "modules": 54,
+    "unchanged_test_files": 54,
+    "schemas": 11,
+    "limits": "Static calls and literal imports only. Runtime compatibility requires separate executable tests."
+  },
+  "archived_stability_recheck": {
+    "sha256": "62603471def2c2ac75c2537620eb198cb9c8e30889267397165d51f6913fda40",
+    "structural_checks": "PASS",
+    "rounds": 35,
+    "pages": 420,
+    "elapsed_ms": 7359909,
+    "per_backend": 140,
+    "resources": {
+      "type": "resources",
+      "elapsed_s": 7361.9,
+      "samples": 14658,
+      "peak_rss": 1374953472,
+      "peak_processes": 14,
+      "peak_cpu_pct": 305.59,
+      "observed_processes": 823,
+      "surviving": 0,
+      "zombies": 0,
+      "exit_code": 0,
+      "smoke": false,
+      "duration_and_pages_met": true,
+      "inputs_unchanged": true,
+      "checks_ok": true
+    },
+    "node_rss": {
+      "quarter_samples": 8,
+      "first_median": 235155456,
+      "last_median": 242272256
+    },
+    "window_rss": {
+      "quarter_samples": 30,
+      "first_median": 1330964480,
+      "last_median": 1277460480
+    },
+    "window_processes": {
+      "quarter_samples": 30,
+      "first_median": 13,
+      "last_median": 13
+    },
+    "limits": "Review trends and provenance separately. Input and consistency checks do not attest to a host or prove no leaks."
+  },
+  "loopback_fault_probes": [
+    {
+      "name": "no-opt-in",
+      "exit": 2,
+      "connections": 0,
+      "leaks": 0,
+      "report_created": false
+    },
+    {
+      "name": "embedded-login",
+      "exit": 2,
+      "connections": 0,
+      "leaks": 0,
+      "report_created": false
+    },
+    {
+      "name": "auth-required",
+      "exit": 2,
+      "connections": 1,
+      "leaks": 0,
+      "report_created": false
+    }
+  ],
+  "compatibility": [
+    {
+      "status": "PASS",
+      "previous_runtime": "rf3",
+      "current_runtime": "s54",
+      "previous_commit": "972bdee2e6651ae9901317528ec282e23beeb612",
+      "journal_format": 4,
+      "checks": [
+        "old-terminal-inspect",
+        "old-terminal-export-on-copy",
+        "old-terminal-cleanup-on-copy",
+        "original-state-and-content-unchanged",
+        "new-runtime-rejects-old-paused-binding",
+        "rejected-resume-preserves-old-state-and-content",
+        "old-runtime-can-still-resume",
+        "old-runtime-session-committed",
+        "current-runtime-reuses-old-cookie-session",
+        "session-remains-readable-utf8-object"
+      ],
+      "terminal_content_sha256": {
+        "events.jsonl": "bae436b1112bafff18cebd45d425b48a566f55a0f1dbb11cfa90f90cec787f8d",
+        "records.jsonl": "77d87252ca41cb573a08ff1132ff1bfa3f3744e7012692fa81bad81049daa0b4",
+        "run.sqlite": "0ef1806130ecb27d736720ff05654217015b9051401d1f154eea795d571d70a0"
+      },
+      "paused_content_sha256": {
+        "events.jsonl": "6f62501bc8b0f2f807ae30314ce514bbbf7d3e71235785afc8a18a4d2977f9ad",
+        "records.jsonl": "6a7ac683a905685cb59728e68da04c7143b7d29d1016227300439a665791b69d",
+        "run.sqlite": "225e9aeaf9d1cd5a405573c4c3644595695f75f58b5e2cd996847a5a291498c8"
+      }
+    },
+    {
+      "status": "PASS",
+      "previous_runtime": "s4.3.6",
+      "current_runtime": "s54",
+      "previous_commit": "5176513b5a813606da77c14eca0d930b35dc6dd2",
+      "journal_format": 4,
+      "checks": [
+        "old-terminal-inspect",
+        "old-terminal-export-on-copy",
+        "old-terminal-cleanup-on-copy",
+        "original-state-and-content-unchanged",
+        "new-runtime-rejects-old-paused-binding",
+        "rejected-resume-preserves-old-state-and-content",
+        "old-runtime-can-still-resume",
+        "old-runtime-session-committed",
+        "current-runtime-reuses-old-cookie-session",
+        "session-remains-readable-utf8-object"
+      ],
+      "terminal_content_sha256": {
+        "events.jsonl": "487bd3a0caacbcefc6a163aa97eac7bf4f51210bc86b8a7f6d297b63f6af9df5",
+        "records.jsonl": "409bf524294d334c8eb6cc91e55ca03568b932cb2003a0aba214dcea09b26f0d",
+        "run.sqlite": "085f1c79c644e5a389967bc9b3287809db65863a19c98a60a13b49a8b340ca2b"
+      },
+      "paused_content_sha256": {
+        "events.jsonl": "47b93bbbe3d86cf5026543282a2c9150ea62ae33a1ceeb2bd676fe0509aace7c",
+        "records.jsonl": "adf4479c146641d5997e17ca2d9b77df167e5f5fd383ac81bd64772c351d074d",
+        "run.sqlite": "0769627ad34831cab6f379df0feec5f4b4a46d6214de6301cecf1ab05a2cd667"
+      }
+    },
+    {
+      "status": "PASS",
+      "previous_runtime": "s52",
+      "current_runtime": "s54",
+      "previous_commit": "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+      "journal_format": 4,
+      "checks": [
+        "old-terminal-inspect",
+        "old-terminal-export-on-copy",
+        "old-terminal-cleanup-on-copy",
+        "original-state-and-content-unchanged",
+        "new-runtime-rejects-old-paused-binding",
+        "rejected-resume-preserves-old-state-and-content",
+        "old-runtime-can-still-resume",
+        "old-runtime-session-committed",
+        "current-runtime-reuses-old-cookie-session",
+        "session-remains-readable-utf8-object"
+      ],
+      "terminal_content_sha256": {
+        "events.jsonl": "250a1fbcab7744d55966afcf4071dfa72019f932bb8d5f60d481bf7326fd3e26",
+        "records.jsonl": "f2abd4b2711d1fd05cbd1665a677b85d4b217561a63b0516e02fd849786d1406",
+        "run.sqlite": "0147467b34d6664a54e0256809cbda36ed9c6a4271fcc30fbc0603e9640ae664"
+      },
+      "paused_content_sha256": {
+        "events.jsonl": "a5daa19dce74661ebb221de749e0a48126f8ffc06b660c25acdf6d10fdac2b38",
+        "records.jsonl": "67ff2540d5dc7acbc327cabab3c83e818098599e7a18ab282ee5f95441650344",
+        "run.sqlite": "fc85e470b2a83b142fed1bd1596ee3383caccd18f740e2d6927d47f9824e3451"
+      }
+    },
+    {
+      "status": "PASS",
+      "previous_runtime": "s53",
+      "current_runtime": "s54",
+      "previous_commit": "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+      "journal_format": 4,
+      "checks": [
+        "old-terminal-inspect",
+        "old-terminal-export-on-copy",
+        "old-terminal-cleanup-on-copy",
+        "original-state-and-content-unchanged",
+        "new-runtime-rejects-old-paused-binding",
+        "rejected-resume-preserves-old-state-and-content",
+        "old-runtime-can-still-resume",
+        "old-runtime-session-committed",
+        "current-runtime-reuses-old-cookie-session",
+        "session-remains-readable-utf8-object"
+      ],
+      "terminal_content_sha256": {
+        "events.jsonl": "d06138704499bd311baca0ca170066d4b17bfee1acab9e9223df4b0626ca5ab4",
+        "records.jsonl": "bafb2cc1a9067286b2166a272185b884f81a4cc4e79bc72e309e7f00f20ebbf4",
+        "run.sqlite": "a58a306bd62b768469c49ab8102e05dd9367ca04f03f120a367644e21e210f7d"
+      },
+      "paused_content_sha256": {
+        "events.jsonl": "d9a0a3f88c0432e6dff2fe202ea404071209a1826ac2d322cd6e52ca019d080b",
+        "records.jsonl": "316a0486619c06a1f129351febaf2f81c37744c25b403ff5812ab3a75d09ebba",
+        "run.sqlite": "09c8639a0b5f384a0f9a50edd78d705fe0101cc33d109e552c58f47da7ea1da1"
+      }
+    }
+  ]
+}
