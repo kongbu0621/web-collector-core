@@ -230,6 +230,8 @@ export class RunStore {
             .run(event.data.record_key, event.data.content_hash);
           if (marked.changes !== 1) throw storageError();
         } else if (event.type === 'run_finished' || event.type === 'run_paused') {
+          if (event.type === 'run_paused' && event.data.not_before)
+            this.put('not_before', Math.max(this.notBefore, Date.parse(event.data.not_before)));
           this.put('lifecycle', event.data); this.put('paused_at', event.type === 'run_paused' ? (this.meta<number>('paused_at') || Date.parse(event.timestamp)) : 0);
         } else if (event.type === 'run_resumed') {
           const pausedAt = this.meta<number>('paused_at') ?? 0;

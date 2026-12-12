@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { collectMany, readRun, hash, eventSchema, versions } from '../dist/index.js';
+import { fixture, source } from '../tests/fixture.mjs';
+
+const smoke = process.argv.includes('--smoke');
+const browser_manifest = process.env.COLLECTOR_TEST_BROWSER_MANIFEST;
+assert.ok(browser_manifest, 'Explicit real browser manifest required');
+const site = await fixture(), data_dir = await mkdtemp(join(tmpdir(), 'collector-stability-'));
+const limits = { concurrency: 3, per_origin_concurrency: 1, max_browsers: 2, max_total_attempts: 12 };
+const started = performance.now();
+const elapsed = () => Math.round(performance.now() - started);
+let rounds = 0, pages = 0;
+const engines = ['http', 'browser', 'stealth'];
+const emit = item => console.log(JSON.stringify(item));
+try {
+  emit({ type: 'start', smoke, limits, versions: versions(), platform: process.platform, arch: process.arch });
+  do {
+    site.hits.length = 0;
+    const jobs = engines.map(mode => {
+      const source_id = 'probe-' + mode;
+      return {
+        source: source({ source_id, mode, respect_robots_txt: false, browser: { wait_selector: 'h1' },
+          limits: { run_timeout_ms: 480000, min_interval_ms: smoke ? 50 : 14000, http_timeout_ms: 60000,
+            max_attempts_per_request: 1, max_total_attempts: 4, browser_timeout_ms: 90000 } }),
+        request: { schema_version: '4', source_id, seed_urls: Array.from({length:4}, (_, i) =>
+          site.base + (mode === 'http' ? '/ok' : '/dynamic') + '?mode=' + mode + '&round=' + rounds + '&i=' + i) },
+      };
+    });
+    const streams = new Map();
+    let active = 0, peak = 0;
+    for await (const {source_id, event} of collectMany(jobs, { data_dir, browser_manifest, limits })) {
+      eventSchema.parse(event);
+      if (event.type === 'attempt_result' && event.data.error)
+        emit({ type: 'failure', source_id, elapsed_ms: elapsed(), code: event.data.error.code, stage: event.data.error.stage });
+      if (event.type === 'run_finished' && event.data.status !== 'success')
+        emit({ type: 'incomplete', source_id, elapsed_ms: elapsed(), reason: event.data.stop_reason, counts: event.data.counts, errors: event.data.errors });
+      if (!streams.has(source_id)) streams.set(source_id, []);
+      const events = streams.get(source_id);
+      assert.equal(event.seq, events.length + 1);
+      if (event.type === 'attempt_started') peak = Math.max(peak, ++active);
+      if (event.type === 'attempt_result') active--;
+      events.push(event);
+    }
+    assert.equal(active, 0);
+    assert.equal(peak, 1);
+    const counts = {};
+    for (const {source: config, request} of jobs) {
+      const events = streams.get(config.source_id);
+      const last = events.at(-1);
+      assert.equal(last.type, 'run_finished');
+      assert.equal(last.data.status, 'success');
+      assert.equal(last.data.counts.succeeded_pages, 4);
+      assert.equal(last.data.counts.attempts, 4);
+      assert.equal(last.data.counts.records, 4);
+      const state = await readRun(last.run_id, {data_dir});
+      assert.deepEqual(state.counts, last.data.counts);
+      const journal = join(data_dir, state.output.records);
+      const rows = (await readFile(journal, 'utf8')).trim().split('\n').map(JSON.parse);
+      assert.deepEqual(rows, events.filter(e => e.type === 'record_committed').map(e => e.data));
+      assert.deepEqual(rows.map(r => r.url).sort(), request.seed_urls.slice().sort());
+      for (const row of rows) {
+        assert.equal(row.content_hash, hash(row.payload));
+        assert.equal(row.payload.title, config.mode === 'http' ? '测试项目 Café' : 'Rendered by JavaScript');
+      }
+      counts[config.mode] = rows.length;
+      pages += rows.length;
+    }
+    rounds++;
+    emit({ type: 'round', rounds, elapsed_ms: elapsed(), pages, counts, peak, node_rss: process.memoryUsage().rss });
+  } while (!smoke && (elapsed() < 7200000 || pages < 200));
+} finally {
+  await site.close(); await rm(data_dir, {recursive:true, force:true});
+}
+emit({ type: 'end', rounds, pages, elapsed_ms: elapsed(), smoke });

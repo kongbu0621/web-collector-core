@@ -74,7 +74,13 @@ export class GuardProxy {
     return this.startOnce();
   }
   private async initialize(): Promise<void> {
-    this.server.on('connection', socket => { this.track(socket); socket.setTimeout(this.source.limits.http_timeout_ms, () => { this.last_error = new CollectorError('TIMEOUT', 'transport', 'Transport deadline reached.', true); socket.destroy(); }); });
+    // Socket idle timeouts also occur after a successful response (keep-alive)
+    // and on unused connections. They do not belong to the active page.
+    // Only a request-owned deadline can classify a transport timeout.
+    this.server.on('connection', socket => {
+      this.track(socket);
+      socket.setTimeout(this.source.limits.http_timeout_ms, () => socket.destroy());
+    });
     this.server.on('clientError', (_error, socket) => socket.destroy());
     this.server.on('request', (req, res) => {
       if (this.stopped) { req.destroy(); res.destroy(); return; }
@@ -126,7 +132,9 @@ export class GuardProxy {
         if (this.stopped || client.destroyed) return;
         const upstream = net.connect({ host: address, port: Number(url.port || 443) });
         this.track(upstream); this.countBytes(upstream);
-        upstream.setTimeout(this.source.limits.http_timeout_ms, () => { this.last_error = new CollectorError('TIMEOUT', 'transport', 'Transport deadline reached.', true); upstream.destroy(); });
+        // A CONNECT tunnel may be idle across pages. Its socket lifetime cannot
+        // be used as the request clock for another navigation.
+        upstream.setTimeout(this.source.limits.http_timeout_ms, () => upstream.destroy());
         upstream.once('connect', () => {
           client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
           if (head.length) upstream.write(head);
