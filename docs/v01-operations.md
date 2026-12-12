@@ -32,10 +32,13 @@ python3 examples/python-consumer.py --jobs /absolute/jobs.json --data-dir /absol
 npm run check
 npm run test:browsers
 npm run verify:package
+node scripts/verify-readonly.mjs
 node scripts/verify-dependencies.mjs
 node scripts/verify-architecture.mjs /absolute/built-rf4
 node docs/evidence/refactor-compatibility.mjs /absolute/built-rf4
 ```
+
+verify-readonly 使用普通 Linux 用户在独立临时目录验证真实的写入拒绝。先要求系统返回 EACCES，再核对 doctor、采集错误、原文件及请求计数。特权用户若仍能写入，检查失败。另在核心回归中注入 EROFS 与写入一个字节后的 ENOSPC，验证第二页存储故障前后的恢复。无需填满实际磁盘。
 
 应使用同一份浏览器清单，核实独立包报告实际包含两个真实浏览器分支。架构对照为已构建的 RF4 主干提交 972bdee2e6651ae9901317528ec282e23beeb612。其他旧版本可分别作为兼容脚本参数。许可证检查记录锁定版本声明、可见许可和 NOTICE 文件摘要、未安装可选依赖及外部浏览器归档摘要。ua-parser-js 2.0.11 由 camoufox-js 引入，声明为 AGPL-3.0-or-later。另列 MPL 和 CC-BY 条目。清单仅核对本地材料，未做再分发授权结论，未捆绑浏览器或依赖副本，未公开发布。
 
