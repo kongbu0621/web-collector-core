@@ -99,3 +99,9 @@ F12、F13、F16、A09、A15–A19、A23、A25 经共享限额、并发计数、�
 F01、F16、F17、F19、F20 的[使用与复验](v01-operations.md)。保留原 23 项独立包检查并新增 5 项，真实独立安装包 JS、编译后 TS、CLI、Python 的批量记录键、内容哈希、载荷和失败码校验通过。48 项相关回归通过。安装器拒绝缓存目录别名、被替换的构建目录，使用私有临时目录发布清单。145 个锁定依赖逐项核对，见[清单](evidence/s55-dependencies.json)。[架构与联网记录](evidence/s55-acceptance.json)包含无厂商密钥的 12 页回环抽样和真实来源 9 次 DNS 失败。A07 仍阻塞。A28 为已连接套接字抽样，未宣称完整抓包。上述工具及示例变更没有改变 S5.4 运行时。
 
 [执行记录](evidence/s55.json)。输入摘要按 src、schemas、tests、scripts、examples 下的文件，根目录 tsconfig.json、package.json、package-lock.json、browsers.lock.json 及 docs/evidence 下的 mjs、py 文件计算。使用相对路径到 SHA-256 的有序紧凑 JSON 再取 SHA-256。
+
+### S5.6 证书和存储失败交叉检查
+
+主干 2703282 干净重装后核心 635 项、双浏览器 94 项、独立包 28 项通过。补入[八项回归](../tests/release-policy.test.mjs)，两种 HTTP 配置与 GET、HEAD、只读 POST 交叉覆盖了无效证书。六例均到达本机 TLS 服务，未向应用发送 HTTP 请求。另两例在第二页材料打开和部分写入后注入故障，确认旧材料、记录内容和恢复计数。[真实只读目录](../scripts/verify-readonly.mjs)另行以普通用户实测。核心 643 项、双浏览器 94 项和独立包 28 项全部通过，旧回归按名称与重复次数完整保留。仅新增测试、复验程序和文档。架构复查与 RF4 对照无新增环，未改调度、提交、依赖或运行绑定。A07 和跨平台不计入该阶段结论。
+
+[执行记录](evidence/s56a.json)。输入摘要按 src、schemas、tests、scripts、examples 下的文件，根目录 tsconfig.json、package.json、package-lock.json、browsers.lock.json 及 docs/evidence 下的 mjs、py 文件计算。使用相对路径到 SHA-256 的有序紧凑 JSON 再取 SHA-256。
