@@ -4,6 +4,8 @@
 
 **开发中。** 已实现 HTTP、Chromium、Camoufox、受控 auto 切换、本地会话、恢复、分页、RSS/Atom、来源适配插件、导出、清理、留存与 HTTPS 逐跳检查。完整 v0.1 仍有真实来源、跨平台与长时验收待完成。
 
+[安装、升级、跨语言调用与验收命令](docs/v01-operations.md) · [依赖与许可清单](docs/evidence/s55-dependencies.json)
+
 当前 v0.1 开发进度见 [F01–F20 与 A01–A30 对照表](docs/v01-matrix.md)。doctor 的 path 表示 Impit 模块入口或校验并启动成功的浏览器可执行文件。诊断含本机绝对路径，对外分享前请脱敏。
 
 **RF0 至 RF4 本地重构验收通过。** Linux x64 核心 607 项、真实浏览器 87 项、独立包 23 项全部通过。详见 [RF4 验收矩阵](docs/rf4-validation.md) 和[逐项执行记录](docs/evidence/rf4-validation.json)。保留本地 v4 日志，旧暂停任务须在原运行时继续。

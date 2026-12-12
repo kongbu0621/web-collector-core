@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
@@ -104,18 +105,59 @@ try {
   const sdk=await exec(process.execPath,[sdkPath,manifestPath,config,data_dir],{cwd:consumer,encoding:'utf8',timeout:20000});
   const sdkEvents=sdk.stdout.trim().split('\n').map(JSON.parse);assert.equal(sdkEvents.at(-1).data.status,'success');
   assert.deepEqual(comparable(sdkEvents.filter(e=>e.type==='record_committed').map(e=>e.data)),expected);
+  const pythonBin = process.platform === 'win32' ? 'python' : 'python3';
   const python=join(consumer,'node_modules','web-collector-core','examples','python-consumer.py');
-  const py=await exec('python3',[python,'--cli',cli,'--source',config,'--adapters',manifestPath,'--data-dir',data_dir],{cwd:consumer,encoding:'utf8',timeout:20000});
+  const py=await exec(pythonBin,[python,'--cli',cli,'--source',config,'--adapters',manifestPath,'--data-dir',data_dir],{cwd:consumer,encoding:'utf8',timeout:20000});
   assert.deepEqual(comparable(py.stdout.trim().split('\n').map(JSON.parse)),expected);
   assert.equal(JSON.parse(py.stderr.trim().split('\n').at(-1)).status,'success');
   await writeFile(config,JSON.stringify(pluginSource({extraction:{adapter:'plugin',id:'missing',version:'1'}})));
-  await assert.rejects(()=>exec('python3',[python,'--cli',cli,'--source',config,'--adapters',manifestPath,'--data-dir',data_dir],{cwd:consumer,encoding:'utf8',timeout:15000}),error=>error.code===2&&error.stdout==='');
+  await assert.rejects(()=>exec(pythonBin,[python,'--cli',cli,'--source',config,'--adapters',manifestPath,'--data-dir',data_dir],{cwd:consumer,encoding:'utf8',timeout:15000}),error=>error.code===2&&error.stdout==='');
   const types=join(consumer,'adapter-types.ts');
   await writeFile(types,`import {loadAdapterRegistry, collect, executeCleanup, type CleanupResult, type SourceAdapter} from 'web-collector-core';
     const cleanup:Promise<CleanupResult>=executeCleanup({data_dir:'/temporary',retain_days:7,run_ids:['00000000-0000-0000-0000-000000000000']});void cleanup;
     const adapter: SourceAdapter={api_version:'1',id:'typed',version:'1',parse(context){const records=context.extract({adapter:'html',fields:{title:{selector:'h1'}},required_fields:['title']});return {api_version:'1',validation:'valid',records,links:[]};}};
     void adapter;void collect(undefined,{source:{},data_dir:'/temporary',adapter_registry:await loadAdapterRegistry('/temporary/adapters.json')});`);
-  await exec(process.execPath,[new URL('../node_modules/typescript/bin/tsc',import.meta.url).pathname,types,'--noEmit','--module','nodenext','--moduleResolution','nodenext','--target','es2023','--strict','--skipLibCheck'],{cwd:consumer,encoding:'utf8',timeout:20000});
+  await exec(process.execPath,[fileURLToPath(new URL('../node_modules/typescript/bin/tsc',import.meta.url)),types,'--noEmit','--module','nodenext','--moduleResolution','nodenext','--target','es2023','--strict','--skipLibCheck'],{cwd:consumer,encoding:'utf8',timeout:20000});
+  // Compile and execute the installed declarations from a fresh consumer.
+  const batchFile = join(consumer, 'jobs.json');
+  const jobs = ['GET', 'HEAD'].map(method => ({
+    source: source({ source_id: method, http_request: { method },
+      ...(method === 'HEAD' ? { extraction: { adapter: 'json', fields: { status: ['status'] }, required_fields: ['status'] } } : {}) }),
+    request: { schema_version: '4', source_id: method, seed_urls: [site.base + '/ok'] },
+  }));
+  await writeFile(batchFile, JSON.stringify({ jobs }));
+  const typedBatch = join(consumer, 'batch.ts');
+  const program = "import { collectMany } from 'web-collector-core';\n"
+    + 'for await (const item of collectMany(' + JSON.stringify(jobs) + ', {data_dir:' + JSON.stringify(data_dir) +
+    '})) console.log(JSON.stringify(item));';
+  await writeFile(typedBatch, program);
+  await exec(process.execPath, [fileURLToPath(new URL('../node_modules/typescript/bin/tsc',import.meta.url)), typedBatch,
+    '--module','nodenext','--moduleResolution','nodenext','--target','es2023','--strict','--skipLibCheck'],
+    { cwd:consumer, encoding:'utf8', timeout:20000 });
+  const batchOptions = { cwd: consumer, encoding: 'utf8', timeout: 30000 };
+  const normalize = records => records.map(r => [r.source_id, r.payload, r.content_hash, r.record_key])
+    .sort((a,b) => a[0].localeCompare(b[0]));
+  function accepted(stdout) {
+    const items = stdout.trim().split('\n').map(JSON.parse);
+    assert.equal(items.filter(x => x.event.type === 'run_finished' && x.event.data.status === 'success').length, 2);
+    return normalize(items.filter(x => x.event.type === 'record_committed').map(x => x.event.data));
+  }
+  const jsBatch = accepted((await exec(process.execPath, ['--input-type=module','-e',program], batchOptions)).stdout);
+  assert.deepEqual(jsBatch.map(row => row.slice(0,2)), [['GET',{title:'测试项目 Café'}],['HEAD',{status:200}]]);
+  assert.deepEqual(accepted((await exec(process.execPath, [join(consumer,'batch.js')], batchOptions)).stdout), jsBatch);
+  assert.deepEqual(accepted((await exec(process.execPath, [cli,'batch','--jobs',batchFile,'--data-dir',data_dir], batchOptions)).stdout), jsBatch);
+  const pyBatch = await exec(pythonBin,[python,'--cli',cli,'--jobs',batchFile,'--data-dir',data_dir],batchOptions);
+  assert.deepEqual(normalize(pyBatch.stdout.trim().split('\n').map(JSON.parse)), jsBatch);
+  jobs[1].request.seed_urls = [site.base + '/status/403'];
+  await writeFile(batchFile, JSON.stringify({ jobs }));
+  await assert.rejects(exec(pythonBin,[python,'--cli',cli,'--jobs',batchFile,'--data-dir',data_dir],batchOptions), error => {
+    if (error.code !== 4 || !error.stdout) return false;
+    const summaries = JSON.parse(error.stderr.trim().split('\n').at(-1));
+    assert.equal(summaries.HEAD.errors.POLICY_DENIED, 1);
+    assert.equal(summaries.GET.status, 'success');
+    return JSON.parse(error.stdout.trim()).source_id === 'GET';
+  });
+
   const browserChecks = [];
   if (process.env.COLLECTOR_TEST_BROWSER_MANIFEST) {
     await npm(['rebuild', '--prefix', consumer, 'better-sqlite3', '--no-audit', '--no-fund']);
@@ -153,5 +195,7 @@ try {
   }
   const tarball = await readFile(join(temporary, pack.filename));
   console.log(JSON.stringify({ status: 'PASS', package: pack.filename, sha256: createHash('sha256').update(tarball).digest('hex'),
-    files: pack.files.length, checks: ['package-allowlist', 'fresh-consumer-install', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-rss-atom', 'relocated-cleanup-preview','relocated-cleanup-apply','relocated-cleanup-sdk', 'relocated-plugin-cli', 'relocated-plugin-sdk-equivalence', 'relocated-plugin-python-equivalence', 'relocated-plugin-python-error', 'relocated-plugin-types', ...browserChecks] }));
+    files: pack.files.length, checks: ['package-allowlist', 'fresh-consumer-install', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-rss-atom', 'relocated-cleanup-preview','relocated-cleanup-apply','relocated-cleanup-sdk', 'relocated-plugin-cli', 'relocated-plugin-sdk-equivalence', 'relocated-plugin-python-equivalence', 'relocated-plugin-python-error', 'relocated-plugin-types',
+      'relocated-batch-js','relocated-batch-typescript-runtime','relocated-batch-cli',
+      'relocated-batch-python','relocated-batch-python-error', ...browserChecks] }));
 } finally { await tlsSite?.close();await feedSite?.close(); await paginationSite?.close(); await site?.close(); await rm(temporary, { recursive: true, force: true }); }

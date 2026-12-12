@@ -1,0 +1,238 @@
+{
+  "runtime_commit": "5ed9d0fca1c097e63e30714486e4501c67b47796",
+  "architecture": {
+    "status": "PASS",
+    "baseline": "972bdee2e6651ae9901317528ec282e23beeb612",
+    "checks": [
+      "dependency-and-browser-locks",
+      "all-rf4-schema-fields-preserved",
+      "rf4-root-reexports-preserved",
+      "prior-test-files-byte-identical",
+      "no-new-source-cycles-including-types",
+      "acyclic-compiled-static-and-literal-dynamic-imports",
+      "one-page-and-event-protocol-and-three-decision-boundaries"
+    ],
+    "adapters": [
+      "s52",
+      "s53",
+      "s54"
+    ],
+    "cycles": [
+      "src/adapters/plugin-contract.ts -> src/contracts/schemas.ts",
+      "src/contracts/schemas.ts -> src/adapters/plugin-contract.ts"
+    ],
+    "modules": 54,
+    "unchanged_test_files": 54,
+    "schemas": 11,
+    "limits": "Static calls and literal imports only. Runtime compatibility requires separate executable tests."
+  },
+  "real": {
+    "date": "2026-12-12",
+    "started_at": "2026-12-12T02:01:43.843Z",
+    "finished_at": "2026-12-12T02:01:50.273Z",
+    "platform": "linux",
+    "architecture": "x64",
+    "permission_source": "https://www.scrapingcourse.com/",
+    "robots_respected": true,
+    "versions": {
+      "node": "v24.24.0",
+      "@crawlee/basic": "4.0.0",
+      "@crawlee/fs-storage": "4.0.0",
+      "@crawlee/fs-storage-native": "0.2.2",
+      "impit": "0.14.10",
+      "cheerio": "1.2.0",
+      "zod": "4.6.7",
+      "playwright": "1.62.0",
+      "camoufox-js": "0.14.0",
+      "better-sqlite3": "13.2.0",
+      "tough-cookie": "6.1.0",
+      "sax": "1.6.1"
+    },
+    "aggregate": [
+      {
+        "kind": "static",
+        "mode": "http",
+        "trials": 1,
+        "valid": 0,
+        "partial": 0,
+        "blocked": 0,
+        "human_required": 0,
+        "network_error": 1,
+        "elapsed_ms": 168
+      },
+      {
+        "kind": "dynamic",
+        "mode": "browser",
+        "trials": 1,
+        "valid": 0,
+        "partial": 0,
+        "blocked": 0,
+        "human_required": 0,
+        "network_error": 1,
+        "elapsed_ms": 669
+      },
+      {
+        "kind": "dynamic",
+        "mode": "stealth",
+        "trials": 1,
+        "valid": 0,
+        "partial": 0,
+        "blocked": 0,
+        "human_required": 0,
+        "network_error": 1,
+        "elapsed_ms": 795
+      },
+      {
+        "kind": "antibot",
+        "mode": "browser",
+        "trials": 3,
+        "valid": 0,
+        "partial": 0,
+        "blocked": 0,
+        "human_required": 0,
+        "network_error": 3,
+        "elapsed_ms": 2146
+      },
+      {
+        "kind": "antibot",
+        "mode": "stealth",
+        "trials": 3,
+        "valid": 0,
+        "partial": 0,
+        "blocked": 0,
+        "human_required": 0,
+        "network_error": 3,
+        "elapsed_ms": 2650
+      }
+    ],
+    "acceptance": "NOT_PASSED",
+    "note": "A failed transport or preflight is not evidence of browser anti-bot effectiveness. No cloud service or proxy fallback was used.",
+    "samples": [
+      {
+        "kind": "static",
+        "mode": "http",
+        "repeat": 1,
+        "started_at": "2026-12-12T02:01:43.843Z",
+        "duration_ms": 168,
+        "valid_content": false,
+        "records": 0,
+        "error": "NETWORK_ERROR",
+        "stage": "dns"
+      },
+      {
+        "kind": "dynamic",
+        "mode": "browser",
+        "repeat": 1,
+        "started_at": "2026-12-12T02:01:44.011Z",
+        "duration_ms": 669,
+        "valid_content": false,
+        "records": 0,
+        "error": "NETWORK_ERROR",
+        "stage": "dns"
+      },
+      {
+        "kind": "dynamic",
+        "mode": "stealth",
+        "repeat": 1,
+        "started_at": "2026-12-12T02:01:44.680Z",
+        "duration_ms": 795,
+        "valid_content": false,
+        "records": 0,
+        "error": "NETWORK_ERROR",
+        "stage": "dns"
+      },
+      {
+        "kind": "antibot",
+        "mode": "browser",
+        "repeat": 1,
+        "started_at": "2026-12-12T02:01:45.475Z",
+        "duration_ms": 685,
+        "valid_content": false,
+        "records": 0,
+        "error": "NETWORK_ERROR",
+        "stage": "dns"
+      },
+      {
+        "kind": "antibot",
+        "mode": "stealth",
+        "repeat": 1,
+        "started_at": "2026-12-12T02:01:46.160Z",
+        "duration_ms": 932,
+        "valid_content": false,
+        "records": 0,
+        "error": "NETWORK_ERROR",
+        "stage": "dns"
+      },
+      {
+        "kind": "antibot",
+        "mode": "browser",
+        "repeat": 2,
+        "started_at": "2026-12-12T02:01:47.092Z",
+        "duration_ms": 656,
+        "valid_content": false,
+        "records": 0,
+        "error": "NETWORK_ERROR",
+        "stage": "dns"
+      },
+      {
+        "kind": "antibot",
+        "mode": "stealth",
+        "repeat": 2,
+        "started_at": "2026-12-12T02:01:47.749Z",
+        "duration_ms": 844,
+        "valid_content": false,
+        "records": 0,
+        "error": "NETWORK_ERROR",
+        "stage": "dns"
+      },
+      {
+        "kind": "antibot",
+        "mode": "browser",
+        "repeat": 3,
+        "started_at": "2026-12-12T02:01:48.593Z",
+        "duration_ms": 805,
+        "valid_content": false,
+        "records": 0,
+        "error": "NETWORK_ERROR",
+        "stage": "dns"
+      },
+      {
+        "kind": "antibot",
+        "mode": "stealth",
+        "repeat": 3,
+        "started_at": "2026-12-12T02:01:49.398Z",
+        "duration_ms": 874,
+        "valid_content": false,
+        "records": 0,
+        "error": "NETWORK_ERROR",
+        "stage": "dns"
+      }
+    ],
+    "source_script": "scripts/verify-real-sources.mjs",
+    "exit_code": 1,
+    "gate": "BLOCKED",
+    "audit": "No eligible real content. DNS lookup also returned EAI_AGAIN independently."
+  },
+  "network": {
+    "status": "PASS_SAMPLE",
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "process_count": 23,
+    "sample_count": 214,
+    "denied_live": 0,
+    "exited_observations": 3,
+    "loopback_observations": 377,
+    "external_observations": 0,
+    "code": 0,
+    "pages": {
+      "http": 4,
+      "browser": 4,
+      "stealth": 4
+    },
+    "vendor_credentials_injected": false,
+    "limitations": "Connected sockets sampled per process. Short-lived connections and unconnected UDP may be missed."
+  },
+  "observation_limits": {
+    "ptrace": "unavailable",
+    "initial_probe": "Nonzero on inaccessible process entries. Reproduction identified zombie processes. The sampler distinguishes departed processes from access denied on a running process and reports both counts."
+  }
+}

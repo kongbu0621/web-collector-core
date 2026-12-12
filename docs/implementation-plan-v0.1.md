@@ -21,7 +21,7 @@ PR #1 已合并至 `main`（`5176513b5a813606da77c14eca0d930b35dc6dd2`）。按 
 | S1 | 包/CLI 骨架、Schema、配置、数据目录、Impit、HTML/JSON 最小路径 | F01–F03、F09、F10、F14、F16、F18 | 一个本地 fixture 从输入到有效记录；错误和输出合同可检查 | HTTP 子集已实现；Linux x64 三后端版本/构建已锁定 |
 | S2 | Chromium、Camoufox、来源会话、后端策略、拦截分类 | F04–F07、F10、F12 | 三后端真实执行；200 挑战页不算成功；真实反自动化样本证据 | IN_PROGRESS：真实浏览器本地测试通过；外网验收 BLOCKED |
 | S3 | 持久队列、去重、全局预算、取消暂停恢复、输出提交/导出 | F08、F11–F17 | 强制退出后恢复，已确认输出不丢，预算和 seq 不重置 | IN_PROGRESS：恢复、链接发现、HTML/JSON 分页与导出已实现；清理预览、Linux 清理执行与来源留存已实现，[会话过期和材料留存](v01-retention.md) 已接入，[多来源调度](v01-batch.md) 已接入，整体验收待完成 |
-| S4 | HTML/JSON/RSS 三类适配器、插件合同、JS/TS/Python 示例 | F02、F09、F16、F19 | 新来源不改核心；两个调用方式结果语义等价 | IN_PROGRESS：HTML/JSON/RSS/Atom、来源插件与 SDK/CLI/Python 调用已实现；本地真实浏览器和独立包验证通过，完整跨平台验收仍待完成 |
+| S4 | HTML/JSON/RSS 三类适配器、插件合同、JS/TS/Python 示例 | F02、F09、F16、F19 | 新来源不改核心；两个调用方式结果语义等价 | IN_PROGRESS：HTML/JSON/RSS/Atom、来源插件与 SDK/CLI/Python 调用已实现；本地真实浏览器和独立包验证通过，完整跨平台验收仍待完成，见[复验步骤](v01-operations.md) |
 | S5 | 平台、长时、真实来源、无云依赖检查和发布材料 | F01–F20 | A01–A30 的真实结果、版本和证据齐全 | IN_PROGRESS，见[追踪矩阵](v01-matrix.md) |
 
 阶段中实现后即可补充相关测试；S5 负责最终复验和完整性检查。S1 原型不是完整 v0.1，S2 的 Camoufox 与反反爬不得改为可选后置。
@@ -63,7 +63,7 @@ S1 当时提供 Node 24、Crawlee 4、Impit 锁文件、6 类 Schema、包接口
 
 首期平台目标为 Linux x86_64、Windows x86_64。ARM64、macOS 根据真实运行记录声明支持，不由语言可移植性推断浏览器可用。
 
-长时验收至少 2 小时且处理至少 200 个 fixture 页面；单独记录真实网站结果。本文未执行这些测试。
+长时验收至少 2 小时且处理至少 200 个 fixture 页面；单独记录真实网站结果。运行与外网结果见[追踪矩阵](v01-matrix.md)。
 
 ## 发布前材料
 
