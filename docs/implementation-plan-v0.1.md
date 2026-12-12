@@ -1,14 +1,14 @@
 # web-collector-core v0.1 开发计划
 
 日期：2026-12-12（Asia/Shanghai）\
-**RF0 至 RF3 验收通过，RF4 待实施。** 见[RF3 · 统一结果提交与交付边界](rf3-result-commit.md)。以下为产品阶段历史进度：S4.3.6 复查修复 2 类失败恢复与浏览器收尾问题，核心 215 项、真实浏览器 71 项及独立包 23 项检查通过；S4.3.5 的停止判定、取消优先级及 doctor 修复继续保留；S4.3.4 的资源收尾、导出和限速修复继续保留；S4.3.3 的本地 I/O 修复继续保留；S4.3.2 的一致性修复继续保留；S4.3.1 的 5 类边界修复继续保留；S4.3 已修复捕获到的 Camoufox 页面绑定竞态，60 次独立启动为该版历史证据；S4.2 已加入 Linux 本地清理、来源留存及中断恢复，S4.1 已加入 HTTPS 逐跳检查，S4.0 已加入来源适配插件。分页、RSS/Atom、三格式导出和本地三后端已实现；真实来源、跨平台和完整长时验收仍待完成。见 [第六轮复查报告](review-pr1-s4.3.6.md)、[第五轮复查报告](review-pr1-s4.3.5.md)、[第四轮复查报告](review-pr1-s4.3.4.md)、[第三轮复查报告](review-pr1-s4.3.3.md)、[第二轮复查报告](review-pr1-s4.3.2.md)、[PR #1 审查报告](review-pr1-s4.3.1.md)、[S4.3 报告](validation-s4.3.md)、[S4.2 报告](validation-s4.2.md)、[S4.1 报告](validation-s4.1.md)、[S4.0 报告](validation-s4.md)、[S3.2 报告](validation-s3.2.md)、[S3.1 报告](validation-s3.1.md) 和 [S3 报告](validation-s3.md)。
+**RF0 至 RF4 验收通过，产品 G12 仍待验证。** 见[RF4 · 整体验收与架构收敛](rf4-validation.md)。以下为产品阶段历史进度：S4.3.6 复查修复 2 类失败恢复与浏览器收尾问题，核心 215 项、真实浏览器 71 项及独立包 23 项检查通过；S4.3.5 的停止判定、取消优先级及 doctor 修复继续保留；S4.3.4 的资源收尾、导出和限速修复继续保留；S4.3.3 的本地 I/O 修复继续保留；S4.3.2 的一致性修复继续保留；S4.3.1 的 5 类边界修复继续保留；S4.3 已修复捕获到的 Camoufox 页面绑定竞态，60 次独立启动为该版历史证据；S4.2 已加入 Linux 本地清理、来源留存及中断恢复，S4.1 已加入 HTTPS 逐跳检查，S4.0 已加入来源适配插件。分页、RSS/Atom、三格式导出和本地三后端已实现；真实来源、跨平台和完整长时验收仍待完成。见 [第六轮复查报告](review-pr1-s4.3.6.md)、[第五轮复查报告](review-pr1-s4.3.5.md)、[第四轮复查报告](review-pr1-s4.3.4.md)、[第三轮复查报告](review-pr1-s4.3.3.md)、[第二轮复查报告](review-pr1-s4.3.2.md)、[PR #1 审查报告](review-pr1-s4.3.1.md)、[S4.3 报告](validation-s4.3.md)、[S4.2 报告](validation-s4.2.md)、[S4.1 报告](validation-s4.1.md)、[S4.0 报告](validation-s4.md)、[S3.2 报告](validation-s3.2.md)、[S3.1 报告](validation-s3.1.md) 和 [S3 报告](validation-s3.md)。
 需求权威：[requirements-v0.1.md](requirements-v0.1.md)。功能 F01–F20、验收 A01–A30 的完整定义以该文件为准。
 
 ## 实施顺序
 
-### 当前优先任务：内部职责重构
+### 内部职责重构验收记录
 
-PR #1 已合并至 `main`（`5176513b5a813606da77c14eca0d930b35dc6dd2`）。在继续新增功能前，按 [内部职责重构方案](runtime-refactor-plan.md) 推进 RF0–RF4：基线及入口清单 → 统一运行状态决策 → 统一资源所有权 → 统一结果提交 → 整体复验。RF0 已随 PR #3 合并，详见 [RF0 基线](rf0-baseline.md)；RF1 已随 PR #4 合并，详见 [RF1](rf1-run-decision.md)。阶段进度见[重构阶段表](runtime-refactor-plan.md#7-分步实施与交付)。RF0 至 RF3 验收通过，RF4 待实施。
+PR #1 已合并至 `main`（`5176513b5a813606da77c14eca0d930b35dc6dd2`）。按 [内部职责重构方案](runtime-refactor-plan.md) 完成 RF0–RF4。基线及入口清单 → 统一运行状态决策 → 统一资源所有权 → 统一结果提交 → 整体复验。RF0 已随 PR #3 合并，详见 [RF0 基线](rf0-baseline.md)；RF1 已随 PR #4 合并，详见 [RF1](rf1-run-decision.md)。阶段进度见[重构阶段表](runtime-refactor-plan.md#7-分步实施与交付)。RF0 至 RF4 验收通过，产品 G12 仍待验证。
 
 每步独立 PR，保留现有公开接口、SQLite 权威日志及回归测试；不增加仓库，不更换 Crawlee，不升级依赖或引入云服务。关键验收按运行阶段、停止信号、故障位置与提交前后交叉核对，并检查所有适用入口。具体规则与完成条件只在重构方案维护，此处不复制第二套定义。
 
@@ -38,7 +38,7 @@ PR #1 已合并至 `main`（`5176513b5a813606da77c14eca0d930b35dc6dd2`）。在�
 
 S1 当时提供 Node 24、Crawlee 4、Impit 锁文件、6 类 Schema、包接口、4 个 CLI 命令和本地 HTML/JSON fixture。S3 已增加暂停恢复、持久预算及本地 SQLite 日志。认证输入暂不开放，不以明文凭据代替引用机制。
 
-三后端版本/构建已锁定并在 Linux x64 实际启动，详见 [S2 依赖](dependencies-s2.md) 和 [S2 验证](validation-s2.md)。HTTPS 浏览器逐跳策略已由 S4.1 本地测试验证；当前先完成 RF0–RF4，之后继续解决真实来源网络，取得外网对照样本后再关闭 S2。S1 不代表 F01–F20 或 A01–A30 全部通过。
+三后端版本/构建已锁定并在 Linux x64 实际启动，详见 [S2 依赖](dependencies-s2.md) 和 [S2 验证](validation-s2.md)。HTTPS 浏览器逐跳策略已由 S4.1 本地测试验证；RF4 已通过，真实来源网络问题仍待解决，取得外网对照样本后再关闭 S2。S1 不代表 F01–F20 或 A01–A30 全部通过。
 
 ## S2 的反反爬完成定义
 

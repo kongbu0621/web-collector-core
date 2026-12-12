@@ -2,9 +2,9 @@
 
 独立、可复用的本地网页采集组件，面向静态页面、动态页面和结构化接口。
 
-**开发中：已实现 HTTP、Chromium、真实 Camoufox、受控 auto 切换、本地会话、崩溃恢复、分页、RSS/Atom、来源适配插件、结果导出、可恢复清理、来源留存与 HTTPS 逐跳检查；完整 v0.1 尚未交付。** 浏览器后端已有本地实测；S4.3 已修复捕获到的 Camoufox 页面绑定竞态；S4.3.1 已修复配置恢复与解析边界；S4.3.2 已修复数据哈希、分页和会话边界；S4.3.3 已修复本地文件读取、状态校验及输出堵塞；S4.3.4 已修复异常收尾、导出取消、临时文件所有权、日志读写竞争及 HTTPS 重定向限速；S4.3.5 已修复收尾阶段的停止判定、取消优先级及 doctor 资源清理；此前 S4.3.6 修复失败页面的存储错误传播和浏览器采集异常清理，核心与浏览器共 286 项通过；真实网站反反爬验收仍受网络限制阻塞。
+**开发中。** 已实现 HTTP、Chromium、Camoufox、受控 auto 切换、本地会话、恢复、分页、RSS/Atom、来源适配插件、导出、清理、留存与 HTTPS 逐跳检查。完整 v0.1 仍有真实来源、跨平台与长时验收待完成。
 
-**RF0 至 RF3 验收通过，RF4 待实施。** 见[RF3 · 统一结果提交与交付边界](docs/rf3-result-commit.md)和[重构方案](docs/runtime-refactor-plan.md)。本地运行，保留 v4 日志格式。
+**RF0 至 RF4 本地重构验收通过。** Linux x64 核心 607 项、真实浏览器 87 项、独立包 23 项全部通过。详见 [RF4 验收矩阵](docs/rf4-validation.md) 和[逐项执行记录](docs/evidence/rf4-validation.json)。保留本地 v4 日志，旧暂停任务须在原运行时继续。
 
 ## 本地快速验证
 
@@ -53,11 +53,12 @@ node examples/local-browser-demo.mjs /absolute/collector-browsers/manifest.json
 - [完整需求规格](docs/requirements-v0.1.md)：20 项功能、30 项验收标准、配置与接口语义。
 - [第一版开发计划](docs/implementation-plan-v0.1.md)：S1–S5 的实施顺序、交付物与状态。
 - [内部职责重构方案](docs/runtime-refactor-plan.md) 记录状态决策、资源归属、提交阶段和验收矩阵。
+- [RF3 统一结果提交](docs/rf3-result-commit.md) 说明 SQLite 提交、文件同步、SDK 交付和主机消费的区别。
 - [RF2f 导出、清理和 CLI 资源归属](docs/rf2f-ownership.md) 汇总 R01–R24。
 - [RF2e 实施与验证](docs/rf2e-database-lock-ownership.md)：数据库与锁归属、同步快照释放、故障对照及剩余入口。
 - [RF2d 实施与验证](docs/rf2d-file-doctor-ownership.md)：诊断与基础文件归属、发布边界、故障对照及剩余入口。
 - [RF2c 实施与验证](docs/rf2c-http-worker-ownership.md)：HTTP 请求、响应流及插件 Worker 归属、错误修正与剩余入口。
-- [PR #2 方案复查](docs/review-pr2-runtime-plan.md)：退出、归属、关闭、恢复、验收规则及第二轮预算区间核对；各轮证据分别记录，未实施重构。
+- [PR #2 方案复查](docs/review-pr2-runtime-plan.md) 保留实施前的边界讨论。
 - [PR #1 第六轮复查与修复](docs/review-pr1-s4.3.6.md)：2 类问题、286 项回归与失败恢复边界。
 - [PR #1 第五轮复查与修复](docs/review-pr1-s4.3.5.md)：3 类问题、269 项回归与终态提交边界。
 - [PR #1 第四轮复查与修复](docs/review-pr1-s4.3.4.md)：6 类新问题、247 项回归与资源收尾边界。
@@ -92,8 +93,8 @@ node examples/local-browser-demo.mjs /absolute/collector-browsers/manifest.json
 | --- | --- |
 | 需求和组件边界 | 已整理入库 |
 | 开发计划 | 已整理入库 |
-| 内部职责重构 RF0–RF4 | RF0 至 RF3 验收通过，RF4 待实施。见[RF3 · 统一结果提交与交付边界](docs/rf3-result-commit.md) |
-| 源码、包配置、CLI、Schema | 保留 S4.3.6 修复和运行绑定检查。统一结果提交与交付边界已完成 |
+| 内部职责重构 RF0–RF4 | RF0 至 RF4 验收通过，产品 G12 仍待验证。见[RF4 · 整体验收与架构收敛](docs/rf4-validation.md) |
+| 源码、包配置、CLI、Schema | 保留 S4.3.6 修复和运行绑定检查。整体验收与架构收敛已完成 |
 | HTTP | 已实现并通过本地 fixture 验证 |
 | Chromium / Camoufox / auto / 本地会话 | 已实现；最新真实浏览器回归 87/87 通过；连续启动历史证据见 S4.3 报告 |
 | 暂停恢复、持久预算、可选退避重试 | 已实现；本地 SQLite 日志和进程锁 |
@@ -102,7 +103,7 @@ node examples/local-browser-demo.mjs /absolute/collector-browsers/manifest.json
 | 来源适配插件 | 显式本地注册、代码哈希固定、可终止 Worker；受信任代码，不是安全沙箱 |
 | HTTPS 浏览器逐跳检查 | 已实现；原生 TLS，文档/资源范围、robots、预算、限速在发送前检查 |
 | 清理与来源留存 | 只读预览；Linux 显式 apply；收据与中断续删；保护活动任务、未知文件和链接 |
-| 编译、单元与集成测试 | Linux x64 核心 595/595，11 份 Schema 一致。见[RF3 · 统一结果提交与交付边界](docs/rf3-result-commit.md) |
+| 编译、单元与集成测试 | Linux x64 核心 607/607，11 份 Schema 一致。见[RF4 · 整体验收与架构收敛](docs/rf4-validation.md) |
 | Windows / ARM64 / macOS | NOT_RUN |
 | 真实来源反爬验收 | BLOCKED：采集进程网络连接失败，无有效网站对照样本 |
 | 两小时稳定性验收 | NOT_RUN |
