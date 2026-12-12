@@ -41,7 +41,7 @@ export async function capabilities(options: { data_dir?: string; browser_manifes
           : 'Pinned files, native libraries, or browser launch unavailable; no download attempted.' };
     } catch { browsers[backend] = { available: false, launch_verified: false, request_guard_verified: false, version: null, reason: 'Pinned files, native libraries, or browser launch unavailable; no download attempted.' }; }
   }
-  return { schema_version: '4', milestone: 'RF2f development', platform: process.platform, architecture: process.arch,
+  return { schema_version: '4', milestone: 'RF3 development', platform: process.platform, architecture: process.arch,
     node_supported: node, versions: versions(), storage_available: storage, data_directory: { checked: writable !== null, writable },
     backends: {
       impit: { available: impit && storage && node, reason: impit && storage && node ? null : 'Node 24 or required native dependencies are unavailable.' },

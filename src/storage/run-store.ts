@@ -15,6 +15,9 @@ export { syncDirectory } from './file-resources.js';
 import { StorageOwner, closeDatabase, createDatabaseFile } from './storage-owner.js';
 import { closeFile } from './file-resources.js';
 
+// Written synchronously at the SQLite boundary and after each derived sync.
+// Owned by the caller for this one operation, including rejected operations.
+export interface WriteProgress { committed: boolean; derived: number }
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 function storageError(): CollectorError { return new CollectorError('STORAGE_ERROR', 'storage', 'Local storage operation failed; no successful completion may be assumed.'); }
 function inside(parent: string, child: string): boolean { const path = relative(parent, child); return path === '' || (!path.startsWith('..' + sep) && path !== '..' && !isAbsolute(path)); }
@@ -81,8 +84,8 @@ export class RunStore {
     return row ? JSON.parse(String(row.value)) as T : undefined;
   }
   private put(key: string, value: unknown): void { this.db!.prepare('INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, JSON.stringify(value)); }
-  private transaction(work: () => void): void {
-    try { this.db!.exec('BEGIN IMMEDIATE'); work(); this.db!.exec('COMMIT'); }
+  private transaction(work: () => void, progress?: WriteProgress): void {
+    try { this.db!.exec('BEGIN IMMEDIATE'); work(); this.db!.exec('COMMIT'); if (progress) progress.committed = true; }
     catch { try { this.db!.exec('ROLLBACK'); } catch {} throw storageError(); }
   }
   async initialize(data_dir: string, config: FrozenRun): Promise<void> {
@@ -164,7 +167,7 @@ export class RunStore {
   unreportedPages(): import('../contracts/schemas.js').PageResult[] {
     return this.db!.prepare("SELECT result FROM jobs WHERE status!='pending' AND reported=0 ORDER BY position").all().map(row => JSON.parse(String(row.result)));
   }
-  async commitPage(result: import('../contracts/schemas.js').PageResult, records: CollectedRecord[], batch?: DiscoveryBatch): Promise<Job[]> {
+  async commitPage(result: import('../contracts/schemas.js').PageResult, records: CollectedRecord[], batch?: DiscoveryBatch, progress?: WriteProgress): Promise<Job[]> {
     return this.owner.run(async () => {
       const added: string[] = [];
       const fresh = records.filter((record, index) => !this.hasRecord(record) && records.findIndex(r => r.record_key === record.record_key && r.content_hash === record.content_hash) === index);
@@ -191,15 +194,20 @@ export class RunStore {
           const text = JSON.stringify(record); if (Buffer.byteLength(text) > 67108864) throw storageError();
           this.db!.prepare('INSERT INTO records(record_key,content_hash,json) VALUES (?,?,?)').run(record.record_key, record.content_hash, text);
         }
-        this.db!.prepare('UPDATE jobs SET status=?,result=? WHERE id=?').run(result.page_status === 'success' ? 'success' : 'failed', JSON.stringify(result), result.request_id);
-      });
-      for (const record of fresh) await this.append(this.records, record);
+        const update = this.db!.prepare('UPDATE jobs SET status=?,result=? WHERE id=? AND status=?').run(result.page_status === 'success' ? 'success' : 'failed', JSON.stringify(result), result.request_id, 'pending');
+        if (update.changes !== 1) throw storageError();
+      }, progress);
+      for (const record of fresh) {
+        await this.append(this.records, record, progress);
+      }
       return added.map(id => this.job(id));
     });
   }
-  async appendEvent(event: CollectEvent): Promise<void> {
+  async appendEvent(event: CollectEvent, progress?: WriteProgress, admit?: () => boolean): Promise<false | void> {
     return this.owner.run(async () => {
       eventSchema.parse(event);
+      // owner.run defers admission. No await between this check and COMMIT.
+      if (admit && !admit()) return false as const;
       this.transaction(() => {
         if (event.seq !== this.seq + 1) throw storageError();
         this.db!.prepare('INSERT INTO events VALUES (?,?)').run(event.seq, JSON.stringify(event));
@@ -211,9 +219,14 @@ export class RunStore {
           this.db!.prepare('UPDATE jobs SET last_attempt=? WHERE id=?').run(JSON.stringify(event), event.data.request_id);
           if (event.data.error?.code === 'RATE_LIMITED') this.put('not_before', event.data.not_before ? Date.parse(event.data.not_before) : 0);
         } else if (event.type === 'page_result') {
-          this.db!.prepare('UPDATE jobs SET status=?,result=?,reported=1 WHERE id=?').run(event.data.page_status === 'success' ? 'success' : 'failed', JSON.stringify(event.data), event.data.request_id);
+          // Only P1 may write page data. P2 acknowledges that exact job once.
+          const marked = this.db!.prepare('UPDATE jobs SET reported=1 WHERE id=? AND status=? AND reported=0')
+            .run(event.data.request_id, event.data.page_status === 'success' ? 'success' : 'failed');
+          if (marked.changes !== 1) throw storageError();
         } else if (event.type === 'record_committed') {
-          this.db!.prepare('UPDATE records SET acknowledged=1 WHERE record_key=? AND content_hash=?').run(event.data.record_key, event.data.content_hash);
+          const marked = this.db!.prepare('UPDATE records SET acknowledged=1 WHERE record_key=? AND content_hash=? AND acknowledged=0')
+            .run(event.data.record_key, event.data.content_hash);
+          if (marked.changes !== 1) throw storageError();
         } else if (event.type === 'run_finished' || event.type === 'run_paused') {
           this.put('lifecycle', event.data); this.put('paused_at', event.type === 'run_paused' ? (this.meta<number>('paused_at') || Date.parse(event.timestamp)) : 0);
         } else if (event.type === 'run_resumed') {
@@ -222,8 +235,8 @@ export class RunStore {
           this.put('paused_at', 0); this.put('not_before', 0);
           this.put('lifecycle', { lifecycle_state: 'running', status: null, stop_reason: 'running', coverage: 'unknown', resumable: true, finished_at: null });
         }
-      });
-      await this.append(this.events, event);
+      }, progress);
+      await this.append(this.events, event, progress);
     });
   }
   setElapsed(value: number): void { this.transaction(() => this.put('elapsed_ms', Math.max(0, Math.ceil(value)))); }
@@ -274,8 +287,8 @@ export class RunStore {
     });
   }
 
-  private async append(file: FileHandle | undefined, data: unknown): Promise<void> {
-    try { if (!file) throw storageError(); await file.writeFile(JSON.stringify(data) + '\n'); await file.sync(); }
+  private async append(file: FileHandle | undefined, data: unknown, progress?: WriteProgress): Promise<void> {
+    try { if (!file) throw storageError(); await file.writeFile(JSON.stringify(data) + '\n'); await file.sync(); if (progress) progress.derived++; }
     catch { throw storageError(); }
   }
   close(): Promise<void> { return this.owner.close(); }

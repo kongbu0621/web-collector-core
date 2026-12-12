@@ -1,19 +1,19 @@
 // Rendezvous channel: the producer cannot outrun the event consumer.
 export class Channel<T> {
-  private pending?: { value: T; resolve: () => void; reject: (error: Error) => void };
+  private pending?: { value: T; receipt?: { accepted: boolean }; resolve: () => void; reject: (error: Error) => void };
   private reader?: () => void;
   private ended = false;
   private error?: unknown;
-  async put(value: T): Promise<void> {
+  async put(value: T, receipt?: { accepted: boolean }): Promise<void> {
     if (this.ended) throw new Error('Event consumer closed.');
-    await new Promise<void>((resolve, reject) => { this.pending = { value, resolve, reject }; this.reader?.(); });
+    await new Promise<void>((resolve, reject) => { this.pending = { value, receipt, resolve, reject }; this.reader?.(); });
   }
   finish(error?: unknown): void { this.error = error; this.ended = true; this.reader?.(); }
   close(): void { this.ended = true; this.pending?.reject(new Error('Event consumer closed.')); this.pending = undefined; this.reader?.(); }
   async next(): Promise<IteratorResult<T>> {
     while (!this.pending && !this.ended) await new Promise<void>(resolve => { this.reader = resolve; });
     this.reader = undefined;
-    if (this.pending) { const item = this.pending; this.pending = undefined; item.resolve(); return { done: false, value: item.value }; }
+    if (this.pending) { const item = this.pending; this.pending = undefined; if (item.receipt) item.receipt.accepted = true; item.resolve(); return { done: false, value: item.value }; }
     if (this.error) throw this.error;
     return { done: true, value: undefined };
   }

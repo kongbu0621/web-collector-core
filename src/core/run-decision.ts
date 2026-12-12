@@ -22,7 +22,8 @@ interface CompletionFacts {
   nextSeq: number;
   finishedAt: string;
 }
-export type RunDecisionFacts = (FailureFacts & { phase: 'before_cleanup' }) | StopFacts | CompletionFacts;
+export type RunDecisionFacts = BeforeCleanup | StopFacts | CompletionFacts;
+type BeforeCleanup = FailureFacts & { phase: 'before_cleanup'; deliveryFailure?: CollectorError; callerStopped?: boolean };
 type Stop = { kind: 'ready'; effectiveFailure?: CollectorError };
 type Fault = { kind: 'error'; error: CollectorError };
 type Completion = {
@@ -40,7 +41,7 @@ export function decideOperationFailure(primary: CollectorError | undefined, caug
     ?? primary ?? observedStop ?? caught;
 }
 
-export function decideRun(facts: FailureFacts & { phase: 'before_cleanup' }): Fault | { kind: 'drain' };
+export function decideRun(facts: BeforeCleanup): Fault | { kind: 'drain' };
 export function decideRun(facts: StopFacts): Fault | Stop;
 export function decideRun(facts: CompletionFacts): Completion;
 export function decideRun(facts: RunDecisionFacts): Fault | Stop | Completion | { kind: 'drain' } {
@@ -49,7 +50,7 @@ export function decideRun(facts: RunDecisionFacts): Fault | Stop | Completion | 
     // after cleanup but before reading the summary. Cleanup outcomes are
     // classified by the pure cleanup decision before reaching this boundary.
     if (facts.primaryFailure?.code === 'STORAGE_ERROR') return { kind: 'error', error: facts.primaryFailure };
-    if (facts.phase === 'before_cleanup') return { kind: 'drain' };
+    if (facts.phase === 'before_cleanup') return facts.deliveryFailure && !facts.callerStopped ? { kind: 'error', error: facts.deliveryFailure } : { kind: 'drain' };
     if (facts.budgetStop?.code === 'STORAGE_ERROR') return { kind: 'error', error: facts.budgetStop };
     if (facts.observedStop?.code === 'STORAGE_ERROR') return { kind: 'error', error: facts.observedStop };
     // observedStop is the first merged stop. Explicit cancellation can supersede
