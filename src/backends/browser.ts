@@ -216,10 +216,27 @@ export class BrowserBackend {
       if (await challenge(body)) throw new CollectorError('BLOCKED', 'validation', 'A challenge appeared after page interaction.');
       const finalError = statusError(body); if (finalError) throw finalError;
       if (Buffer.byteLength(body.text) > this.source.limits.max_response_bytes) throw new CollectorError('CONTENT_TOO_LARGE', 'browser', 'Rendered DOM exceeds the byte budget.');
+      if (this.source.evidence?.screenshot) {
+        body.screenshot = await currentPage.screenshot({ type: 'png', fullPage: false, timeout: this.source.limits.browser_timeout_ms });
+        await this.gate.idle(); checkAbort(signal);
+        if (failure) throw failure;
+        if (this.proxy.last_error) throw this.proxy.last_error;
+        if (currentPage.url() !== body.url) throw new CollectorError('CONTENT_INVALID', 'browser', 'Page changed during capture.');
+      }
       await this.saveSession(currentPage);
       return body;
     } catch (error) {
-      const caught = browserError(error, !!this.browser?.isConnected());
+      let caught = browserError(error, !!this.browser?.isConnected());
+      if (caught.code === 'AUTH_REQUIRED' && this.source.session_clear_on_auth_failure) {
+        // Drop the whole generation after page release. Clearing cookies alone
+        // would leave DOM storage available to the next page.
+        owner.defer('invalidate-generation', async () => {
+          const failure = decideCleanup(undefined, await this.generation.interrupt());
+          if (failure) throw failure;
+        }, 50);
+        try { await this.session.invalidate(); }
+        catch { caught = new CollectorError('STORAGE_ERROR', 'session', 'Could not invalidate private browser state.'); }
+      }
       const deadline = timer.signal.aborted ? abortError(timer.signal) : undefined;
       const observed = runSignal.aborted ? abortError(runSignal) : failure ?? deadline ?? this.proxy.last_error ?? undefined;
       primary = decideOperationFailure(undefined, caught, observed, [failure, deadline, this.proxy.last_error ?? undefined]);

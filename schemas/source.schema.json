@@ -99,6 +99,48 @@
       "type": "string",
       "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$"
     },
+    "session_clear_on_auth_failure": {
+      "type": "boolean"
+    },
+    "session_idle_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 31536000
+    },
+    "evidence": {
+      "type": "object",
+      "properties": {
+        "raw": {
+          "default": false,
+          "type": "boolean"
+        },
+        "screenshot": {
+          "default": false,
+          "type": "boolean"
+        },
+        "max_files": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2000
+        },
+        "max_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1073741824
+        },
+        "retain_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 31536000
+        }
+      },
+      "required": [
+        "max_files",
+        "max_bytes",
+        "retain_seconds"
+      ],
+      "additionalProperties": false
+    },
     "credential_ref": {
       "type": "object",
       "properties": {

@@ -33,6 +33,13 @@ export function validateConfig(input: unknown): SourceConfig {
     throw new CollectorError('CONFIG_INVALID', 'config', 'Private-network exceptions must be exact IP addresses.');
   const extraction = source.extraction;
   const spec = source.http_request;
+  if ((source.session_idle_seconds || source.session_clear_on_auth_failure) && !source.session_ref)
+    throw new CollectorError('CONFIG_INVALID', 'config', 'Session expiry requires a session reference.');
+  const evidence = source.evidence;
+  if (evidence && (!(evidence.raw || evidence.screenshot) || source.credential_ref || source.session_ref ||
+      spec?.method === 'HEAD' || (source.mode === 'http' && evidence.screenshot) ||
+      source.retention?.source_max_days === 0 || source.retention?.retain_days === 0))
+    throw new CollectorError('CONFIG_INVALID', 'config', 'Evidence requires a permitted, non-session source and applicable capture type.');
   if ((spec || source.credential_ref) && source.mode !== 'http')
     throw new CollectorError('CONFIG_INVALID', 'config', 'Explicit HTTP requests require HTTP mode.');
   if (spec?.method === 'HEAD' && (extraction.adapter !== 'json' || source.discovery))

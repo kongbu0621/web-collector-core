@@ -1,3 +1,4 @@
+import { retainEvidence } from '../storage/evidence.js';
 import { resolveCredential, rejectReflection } from '../config/credentials.js';
 import { BaseCrawleeLogger, Configuration, CriticalError } from '@crawlee/core';
 import { readBoundedUtf8 } from '../storage/bounded-file.js';
@@ -34,7 +35,7 @@ async function binding(): Promise<string> {
   let browser_lock: string;
   try { browser_lock = await readBoundedUtf8(new URL('../../browsers.lock.json', import.meta.url), 1048576); }
   catch { throw new CollectorError('CAPABILITY_UNAVAILABLE', 'preflight', 'Browser build lock must be a regular UTF-8 file no larger than 1 MiB.'); }
-  return hash({ adapter: 's52', versions: versions(), browser_lock });
+  return hash({ adapter: 's53', versions: versions(), browser_lock });
 }
 async function preflight(source: SourceConfig, manifest?: string): Promise<void> {
   if (source.mode === 'browser' || source.mode === 'stealth') await browserFiles(manifest, source.mode === 'browser' ? 'chromium' : 'camoufox');
@@ -142,7 +143,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
     if (!resumed) {
       await store.initialize(options.data_dir, config);
       await emit('run_started', { config_hash, source_id: source.source_id, source_version: source.source_version,
-        adapter_version: 's52', source_adapter: config.source_adapter, hash_algorithm: 'sha256', normalization_version: 'sorted-json-v1', versions: versions(), lifecycle_state: 'running', status: null });
+        adapter_version: 's53', source_adapter: config.source_adapter, hash_algorithm: 'sha256', normalization_version: 'sorted-json-v1', versions: versions(), lifecycle_state: 'running', status: null });
     } else if (Date.now() < store.notBefore) pausedReason = 'rate_limited';
     else {
       await emit('run_resumed', { config_hash, epoch: store.epoch, previous_state: store.inspect().lifecycle_state, elapsed_ms: store.elapsed });
@@ -190,7 +191,9 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
                   let page;
                   if (selected === 'impit') {
                     page = await backend!.fetch(job.url, signal);
-                    httpSession.state.cookies = await backend!.cookieJar.serialize(); await httpSession.save();
+                    if (source.session_clear_on_auth_failure && page.status === 401) {
+                      await httpSession.invalidate(); await backend!.cookieJar.removeAllCookies();
+                    } else { httpSession.state.cookies = await backend!.cookieJar.serialize(); await httpSession.save(); }
                   } else {
                     let browser = browsers.get(selected);
                     if (!browser) {
@@ -206,6 +209,10 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
                   records = parsed ? makeRecords(page.url, source, store.run_id, parsed.records.map(r=>r.payload), parsed.records.map(r=>r.id)) : extract(page, source, store.run_id);
                   rejectReflection(records, credential);
                   const discovered = parsed ? discoverPlugin(page, source, parsed.links) : discover(page, source);
+                  if (source.evidence) {
+                    result.evidence = await retainEvidence(store, source, page);
+                    checkAbort(signal); budget!.check();
+                  }
                   await emit('attempt_result', { request_id: job.id, backend: selected, attempt_count: result.attempt_count,
                     duration_ms: Date.now() - started, browser_version: browsers.get(selected)?.running_version ?? null, outcome: 'valid', error: null, not_before: null });
                   result.page_status = 'success'; result.validation = records.length ? 'valid' : 'valid_empty'; result.record_count = records.length;

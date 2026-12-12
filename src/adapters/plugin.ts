@@ -15,7 +15,7 @@ export async function parsePlugin(page: HttpPage, source: SourceConfig, entry: R
     let settled = false;
     const invalid = () => new CollectorError('PARSE_ERROR','adapter','The registered adapter failed its bounded output contract.');
     const worker = new Worker(new URL('./plugin-worker.js', import.meta.url), {
-      workerData:{page,source,entry}, execArgv:[], env:{}, stdout:true, stderr:true,
+      workerData:{page:{url:page.url, status:page.status, media_type:page.media_type, text:page.text, retry_after:page.retry_after},source,entry}, execArgv:[], env:{}, stdout:true, stderr:true,
       resourceLimits:{maxOldGenerationSizeMb:128,maxYoungGenerationSizeMb:16,stackSizeMb:4},
     });
     owner.defer('worker', async () => {

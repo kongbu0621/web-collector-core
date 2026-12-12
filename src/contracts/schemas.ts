@@ -20,6 +20,13 @@ export const sourceSchema = z.strictObject({
   resource_hosts: z.array(z.string().min(1).max(253)).max(100).default([]),
   allowed_backends: z.array(backendSchema).min(1).max(3).default(['impit', 'chromium', 'camoufox']),
   session_ref: identifier.optional(),
+  session_clear_on_auth_failure: z.boolean().optional(),
+  session_idle_seconds: z.number().int().min(1).max(31536000).optional(),
+  evidence: z.strictObject({
+    raw: z.boolean().default(false), screenshot: z.boolean().default(false),
+    max_files: z.number().int().min(1).max(2000), max_bytes: z.number().int().min(1).max(1073741824),
+    retain_seconds: z.number().int().min(1).max(31536000),
+  }).optional(),
   credential_ref: z.strictObject({ id: identifier, version: identifier }).optional(),
   http_request: z.discriminatedUnion('method', [
     z.strictObject({ method: z.literal('GET') }),
@@ -113,6 +120,11 @@ export const pageSchema = z.strictObject({ request_id: z.string(), url: z.string
   backend: backendSchema, attempt_count: z.number().int().nonnegative(), http_status: z.number().int().nullable(),
   page_status: z.enum(['success', 'failed', 'cancelled']), validation: z.enum(['valid', 'valid_empty', 'invalid', 'not_run']),
   depth: z.number().int().nonnegative(), discovery: discoveryStatsSchema,
+  evidence: z.strictObject({
+    files: z.array(z.strictObject({ kind: z.enum(['raw','png']), path: z.string(), bytes: z.number().int().nonnegative(),
+      sha256: z.string().regex(/^[a-f0-9]{64}$/), expires_at: z.string().datetime() })).max(2),
+    omitted: z.array(z.strictObject({ kind: z.enum(['raw','png']), reason: z.enum(['capacity','not_applicable']) })).max(2),
+  }).optional(),
   record_count: z.number().int().nonnegative(), error: errorSchema.nullable() });
 export const summarySchema = z.strictObject({ schema_version: z.literal('4'), run_id: z.string().uuid(),
   lifecycle_state: z.enum(['running', 'paused', 'completed', 'failed', 'cancelled']), status: z.enum(['success', 'partial', 'failed', 'cancelled']).nullable(),
@@ -129,7 +141,7 @@ export const pausedSchema = summarySchema.extend({ lifecycle_state: z.literal('p
 const envelope = { schema_version: z.literal('4'), run_id: z.string().uuid(), seq: z.number().int().positive(), timestamp: z.string().datetime() };
 export const eventSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...envelope, type: z.literal('run_started'), data: z.strictObject({ config_hash: z.string(), source_id: identifier,
-    source_version: identifier, source_adapter: adapterBindingSchema.nullable().optional(), adapter_version: z.enum(['s3.1', 's3.2', 's4.0', 's4.1', 's4.2', 's4.3', 's4.3.1', 's4.3.2', 's4.3.3', 's4.3.4', 's4.3.5', 's4.3.6', 'rf1', 'rf2a', 'rf2b', 'rf2c', 'rf2d', 'rf2e', 'rf2f', 'rf3', 's52']), hash_algorithm: z.literal('sha256'),
+    source_version: identifier, source_adapter: adapterBindingSchema.nullable().optional(), adapter_version: z.enum(['s3.1', 's3.2', 's4.0', 's4.1', 's4.2', 's4.3', 's4.3.1', 's4.3.2', 's4.3.3', 's4.3.4', 's4.3.5', 's4.3.6', 'rf1', 'rf2a', 'rf2b', 'rf2c', 'rf2d', 'rf2e', 'rf2f', 'rf3', 's52', 's53']), hash_algorithm: z.literal('sha256'),
     normalization_version: z.literal('sorted-json-v1'), versions: z.record(z.string(), z.string()),
     lifecycle_state: z.literal('running'), status: z.null() }) }),
   z.strictObject({ ...envelope, type: z.literal('run_resumed'), data: z.strictObject({ config_hash: z.string(), epoch: z.string().uuid(), previous_state: z.enum(['running', 'paused']), elapsed_ms: z.number().int().nonnegative() }) }),
