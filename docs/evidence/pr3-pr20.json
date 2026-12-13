@@ -6,24 +6,24 @@
   "node": "24.24.0",
   "npm": "11.21.3",
   "python": "3.12.3",
-  "input_count": 204,
-  "inputs_sha256": "eda539b7f2b1a2560e25d99e58f3ffa58c6c54bde9c7f00b336f4a77817ca498",
-  "dist_sha256": "a8112a4c01b87f9eb623359fbc2bac3f726dd9232a73f3e1c9547e48a3a16d9f",
+  "input_count": 205,
+  "inputs_sha256": "7e1b4f437d45a863d034edcea3f7c1177116d398cd778f4e8cb6bfe147544078",
+  "dist_sha256": "faf3da3cd38eaaa358c29aed699b614956a874ed0d13fa5fa20e6b46f0c85100",
   "s58_inputs_sha256": "809178c181dbcdedfa25eb2b599e0103c0b2505a4a50bc4e742cefeb774a9aef",
   "install": "npm ci --offline --ignore-scripts --no-fund --no-audit",
   "core": {
     "command": "npm run check",
-    "tests": 1002,
+    "tests": 1035,
     "suites": 0,
-    "pass": 1002,
+    "pass": 1035,
     "fail": 0,
     "cancelled": 0,
     "skipped": 0,
     "todo": 0,
-    "duration_ms": 646320.907461,
-    "log_sha256": "492d4e9d414005271803cd0295da721d1dc91c60cc6c0dfe2a0df87a0ffb6a0a",
-    "started_utc": "2026-12-13T07:18:21Z",
-    "finished_utc": "2026-12-13T07:29:10Z",
+    "duration_ms": 648403.448747,
+    "log_sha256": "b30c298d4eec24a48bc55746e4861fd60025e67c92e0bb05dddbf978eabae7d1",
+    "started_utc": "2026-12-13T07:37:05Z",
+    "finished_utc": "2026-12-13T07:47:56Z",
     "schemas": 11,
     "prior_tests": 647,
     "added": [
@@ -381,9 +381,42 @@
       "an inconsistent stored pagination edge blocks recovery, export and removal: wrong count",
       "an inconsistent stored pagination edge blocks recovery, export and removal: checksum",
       "cleanup protects a completed journal with missing pagination evidence",
-      "page deduplication reads keys linearly and keeps the first occurrence of each version"
+      "page deduplication reads keys linearly and keeps the first occurrence of each version",
+      "ambiguous feed rejects RSS identity",
+      "ambiguous feed rejects RSS fallback link",
+      "ambiguous feed rejects Atom entry identity",
+      "ambiguous feed rejects Atom feed identity",
+      "ambiguous feed rejects aliased Atom identity",
+      "ambiguous feed rejects Atom content",
+      "ambiguous feed rejects external and inline Atom content",
+      "feed XML rejects link attribute",
+      "feed XML rejects same value twice",
+      "feed XML rejects two prefixes for one attribute",
+      "feed XML rejects repeated XML base",
+      "feed XML rejects two namespace declarations",
+      "feed XML rejects mixed case entity",
+      "feed XML rejects unknown entity with inherited name",
+      "feed XML rejects uppercase hexadecimal marker",
+      "feed XML rejects invalid element name",
+      "feed XML rejects invalid attribute name",
+      "feed XML rejects CDATA before root",
+      "feed XML rejects CDATA after root",
+      "feed XML rejects unsupported declaration",
+      "text trims at the field boundary and preserves internal separators",
+      "XML references, CDATA and comments retain distinct meanings",
+      "namespaces distinguish repeatable links, authors, categories and extensions",
+      "XML attribute budget counts each element separately at 128 and 129",
+      "no prefix or overwritten value is published from /bad-id",
+      "no prefix or overwritten value is published from /bad-link",
+      "valid implicit, positional and configured IDs remain readable across resume",
+      "export and removal reject disagreement with the feed default ID",
+      "export and removal reject disagreement with the feed renamed ID",
+      "export and removal reject disagreement with the feed second mapped ID",
+      "export and removal reject disagreement with the feed missing mapped ID",
+      "export and removal reject disagreement with the feed positional fallback",
+      "resume verifies mapped feed identity before repair or the next request"
     ],
-    "test_names_sha256": "af17bf6e136af854229f8f620c3ab6b51552da8259fa6bc6a2a329a5f7922e4c"
+    "test_names_sha256": "caf7e0d393f35944f9382ce73d464e9c982df67ff941e5bd30bb219c7a457de6"
   },
   "second_review": {
     "test_file": "tests/review-storage-isolation.test.mjs",
@@ -5469,16 +5502,16 @@
     "dist_sha256": "deaff901665d585a1cf8a0d032efda5056ecae20c4ef6590f54782f2289b59cb"
   },
   "regression": {
-    "command": "node --test --test-concurrency=1 tests/review-pagination-graph.test.mjs tests/review-json-members.test.mjs tests/review-page-events.test.mjs tests/review-input-boundaries.test.mjs tests/plugins.test.mjs tests/review-attempt-accounting.test.mjs tests/review-stream-contract.test.mjs tests/review-record-integrity.test.mjs tests/review-precision.test.mjs tests/review-publication.test.mjs tests/review-cleanup-scope.test.mjs tests/review-cooldown.test.mjs tests/review-ledger.test.mjs tests/review-dispatch.test.mjs tests/review-journal-contract.test.mjs tests/batch.test.mjs tests/rf2b-browser-lifecycle.test.mjs tests/http-ownership.test.mjs tests/review-pr3-pr20.test.mjs tests/proxy-diagnostic.test.mjs",
-    "tests": 402,
+    "command": "node --test --test-concurrency=1 tests/review-feed-fields.test.mjs tests/feed.test.mjs tests/review-pagination-graph.test.mjs tests/review-json-members.test.mjs tests/review-page-events.test.mjs tests/review-input-boundaries.test.mjs tests/plugins.test.mjs tests/review-attempt-accounting.test.mjs tests/review-stream-contract.test.mjs tests/review-record-integrity.test.mjs tests/review-precision.test.mjs tests/review-publication.test.mjs tests/review-cleanup-scope.test.mjs tests/review-cooldown.test.mjs tests/review-ledger.test.mjs tests/review-dispatch.test.mjs tests/review-journal-contract.test.mjs tests/batch.test.mjs tests/rf2b-browser-lifecycle.test.mjs tests/http-ownership.test.mjs tests/review-pr3-pr20.test.mjs tests/proxy-diagnostic.test.mjs",
+    "tests": 448,
     "suites": 0,
-    "pass": 402,
+    "pass": 448,
     "fail": 0,
     "cancelled": 0,
     "skipped": 0,
     "todo": 0,
-    "duration_ms": 234332.01497,
-    "log_sha256": "0446f2b45ebd7a9fcebe6b8d8b5491c37c9c64705c9260935cddaf2dd5a5a379"
+    "duration_ms": 268549.002777,
+    "log_sha256": "f4aeba88ca6f4d066dba1c2a8087fe918e2c7247563dd61266bd61b032b7b0bb"
   },
   "timing": {
     "tests": [
@@ -5501,8 +5534,8 @@
         "cancelled": 0,
         "skipped": 0,
         "todo": 0,
-        "duration_ms": 18670.214707,
-        "log_sha256": "b130fd035fc0784f0002efd014171f98ca84e2b04e293f6cbfe80d6659a21502"
+        "duration_ms": 17768.213013,
+        "log_sha256": "1f162083d43ad97472a3626d9f47623a035211ce33c0060ed460d29b5444d3f2"
       },
       {
         "tests": 9,
@@ -5512,8 +5545,8 @@
         "cancelled": 0,
         "skipped": 0,
         "todo": 0,
-        "duration_ms": 18299.02529,
-        "log_sha256": "8ae8255de0681fda846d88b62656c9e283de8782b7dd0907080f71effbd3669b"
+        "duration_ms": 17873.653356,
+        "log_sha256": "bab4a3a2862ff9783d089773bf17d2c2b48e9a5ab53dafbd80c358fef7738675"
       },
       {
         "tests": 9,
@@ -5523,8 +5556,8 @@
         "cancelled": 0,
         "skipped": 0,
         "todo": 0,
-        "duration_ms": 18647.99484,
-        "log_sha256": "fdeaca0009b36261c63b2822ca05b2a6e9af14db776eb3ef22e5b18af99a7748"
+        "duration_ms": 18074.652398,
+        "log_sha256": "c4364d80d41ac31877ad713e02c6089a08b87a3904f53649cc4011b37ff965ce"
       }
     ]
   },
@@ -5653,7 +5686,7 @@
   "package": {
     "status": "PASS",
     "package": "web-collector-core-0.1.0-s54.2.tgz",
-    "sha256": "ff349122d4af963de69f497f98d81c1b9807503519e865791413f8111617b542",
+    "sha256": "eeadf084665c378f8acdb91096103a218926f341cc39a7dca230ed5981092a6f",
     "files": 401,
     "checks": [
       "package-allowlist",
@@ -7697,6 +7730,871 @@
       "export": "equal",
       "cleanup": "copy only",
       "original": "unchanged"
+    },
+    "page_grid": {
+      "status": "PASS",
+      "http_values_per_reader": 501,
+      "coverage_masks": 32,
+      "decisions": 384,
+      "cancelled": [
+        "attempt_started",
+        "attempt_result",
+        "record_committed",
+        "page_result"
+      ]
+    },
+    "page_probe": {
+      "status": "PASS",
+      "runs": [
+        {
+          "pages": 4,
+          "status": "success",
+          "code": 0,
+          "rows": 2,
+          "formats": 3
+        },
+        {
+          "pages": 1,
+          "status": "success",
+          "code": 0,
+          "rows": 0,
+          "formats": 3
+        },
+        {
+          "pages": 2,
+          "status": "partial",
+          "code": 3,
+          "rows": 1,
+          "formats": 3
+        },
+        {
+          "pages": 1,
+          "status": "failed",
+          "code": 4,
+          "rows": 0,
+          "formats": 3
+        }
+      ],
+      "requests": 8
+    },
+    "python_resume": {
+      "status": "PASS",
+      "cases": [
+        {
+          "ack": 0,
+          "after_page": false,
+          "delivered": 17,
+          "records": 17
+        },
+        {
+          "ack": 1,
+          "after_page": false,
+          "delivered": 16,
+          "records": 17
+        },
+        {
+          "ack": 8,
+          "after_page": false,
+          "delivered": 9,
+          "records": 17
+        },
+        {
+          "ack": 16,
+          "after_page": false,
+          "delivered": 1,
+          "records": 17
+        },
+        {
+          "ack": 17,
+          "after_page": false,
+          "delivered": 0,
+          "records": 17
+        },
+        {
+          "ack": 17,
+          "after_page": true,
+          "delivered": 0,
+          "records": 17
+        }
+      ],
+      "requests": 6
+    },
+    "pin_check": {
+      "status": "PASS",
+      "modified_rejected_and_original_accepted": [
+        "tests/cleanup-execute.test.mjs",
+        "tests/cleanup.test.mjs",
+        "tests/collector.test.mjs",
+        "tests/review-finalization.test.mjs",
+        "tests/run-decision.test.mjs",
+        "tests/fixture.mjs"
+      ]
+    },
+    "budget_matrix": {
+      "status": "PASS",
+      "singles": 48,
+      "batches": 14,
+      "snapshots": 98,
+      "results": [
+        {
+          "mode": "single",
+          "language": "cli",
+          "exit": 3,
+          "pending": 1
+        },
+        {
+          "mode": "single",
+          "language": "python",
+          "exit": 3,
+          "pending": 1
+        },
+        {
+          "mode": "batch",
+          "language": "cli",
+          "exit": 4,
+          "pending": 8
+        },
+        {
+          "mode": "batch",
+          "language": "python",
+          "exit": 4,
+          "pending": 8
+        }
+      ]
+    },
+    "transport_clocks": {
+      "status": "PASS",
+      "cases": [
+        {
+          "path": "/fast",
+          "hits": [
+            "/fast",
+            "/slow"
+          ],
+          "status": "success",
+          "reason": "queue_exhausted",
+          "errors": {}
+        },
+        {
+          "path": "/half",
+          "hits": [
+            "/half",
+            "/slow"
+          ],
+          "status": "failed",
+          "reason": "page_failures",
+          "errors": {
+            "TIMEOUT": 1
+          }
+        },
+        {
+          "path": "/stall",
+          "hits": [
+            "/robots.txt",
+            "/stall"
+          ],
+          "status": "failed",
+          "reason": "page_failures",
+          "errors": {
+            "TIMEOUT": 1
+          }
+        },
+        {
+          "path": "/ok",
+          "hits": [
+            "/robots.txt"
+          ],
+          "status": null,
+          "reason": "caller_paused",
+          "errors": {}
+        },
+        {
+          "path": "/ok",
+          "hits": [
+            "/robots.txt"
+          ],
+          "status": "cancelled",
+          "reason": "caller_cancelled",
+          "errors": {}
+        }
+      ],
+      "resumed": true
+    },
+    "session_roundtrip": {
+      "status": "PASS",
+      "requests": 7,
+      "old_jar_read": true,
+      "path_isolation": true,
+      "expiry": true,
+      "refresh_after_redirect": true,
+      "invalidation": true,
+      "no_cookie_in_events": true
+    },
+    "record_cut": {
+      "status": "PASS",
+      "signal": "SIGKILL",
+      "records": 1000,
+      "acknowledged": 137,
+      "recovered": 863,
+      "requests": 1,
+      "damaged_events": 0,
+      "damaged_export_rejected": true,
+      "distinct_keys": 1000
+    },
+    "precision_plugin": {
+      "status": "PASS",
+      "cases": [
+        {
+          "mode": "numeric",
+          "records": 0,
+          "status": "failed",
+          "error": "CONTENT_INVALID",
+          "identity": null
+        },
+        {
+          "mode": "string",
+          "records": 1,
+          "status": "success",
+          "error": null,
+          "identity": "9007199254740993"
+        },
+        {
+          "mode": "helper",
+          "records": 1,
+          "status": "success",
+          "error": null,
+          "identity": "9007199254740993"
+        }
+      ]
+    },
+    "cursor_grid": {
+      "status": "PASS",
+      "dimensions": {
+        "prefix": 12,
+        "suffix": 12,
+        "keys": 4,
+        "values": 9
+      },
+      "cases": 5184,
+      "comparisons": 15552
+    },
+    "historical_multi_page_count": 19,
+    "historical_endings": 76,
+    "history_sha256": {
+      "history-epochs.jsonl": "2a2cf4c238933389f942361ce068c497a0cd281cd3ac46241dad6885f269e9a2",
+      "history-discovery.jsonl": "5501d269889a03c0a951dd460ab05fee631607cbaea896b80bce3c20894f3343"
+    },
+    "timing_command": "node --test --test-concurrency=1 --test-name-pattern='^(A15 global and shared host capacity measured by local server, FIFO across pages|A15 pacing shared across jobs using the most conservative origin interval|A15 one slot released during retry backoff, different host finishes before retry|A15 shared 429 prevents sibling dispatch and survives immediate resume, unrelated origin proceeds|abort during request returns cancelled and preserves prior committed records|a short read transaction cannot abort an active journal writer|consumer return propagates an independent producer storage failure after joining|target cookie expiry is honored on 401 even without whole-session invalidation|shared cooldown uses exactly the journal deadline despite delayed delivery and a spent budget)$' tests/collector.test.mjs tests/review-finalization.test.mjs tests/review-pr3-pr20.test.mjs tests/batch.test.mjs",
+    "inputs_sha256": "eda539b7f2b1a2560e25d99e58f3ffa58c6c54bde9c7f00b336f4a77817ca498",
+    "dist_sha256": "a8112a4c01b87f9eb623359fbc2bac3f726dd9232a73f3e1c9547e48a3a16d9f"
+  },
+  "fifteenth_review": {
+    "test_files": {
+      "tests/review-feed-fields.test.mjs": "979b0856ad1aaf02394062ae85822ee9115d4a4edfb5db33cc85e25ad0e20799"
+    },
+    "command": "node --test --test-concurrency=1 tests/review-feed-fields.test.mjs",
+    "pr20_original": {
+      "commit": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+      "failed": 28,
+      "passed": 5,
+      "log_sha256": "5427e1211dd57bf9ecbf4e2256139f587906509ca75415f60c8bcb60d87be8f0"
+    },
+    "fourteenth_review": {
+      "commit": "88dac719b261cea4dd83dabf50af5d9c4a9df35c",
+      "inputs_sha256": "eda539b7f2b1a2560e25d99e58f3ffa58c6c54bde9c7f00b336f4a77817ca498",
+      "dist_sha256": "a8112a4c01b87f9eb623359fbc2bac3f726dd9232a73f3e1c9547e48a3a16d9f",
+      "failed": 28,
+      "passed": 5,
+      "log_sha256": "2192a4d2423a10911f9dc6e79f9d3cd4df43b8f03d2db99c98eed7b52949f528"
+    },
+    "fixed": {
+      "tests": 33,
+      "suites": 0,
+      "pass": 33,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 8843.612767,
+      "log_sha256": "131e3ad8c206e1841d0ca28ada49ba2d8cb88304bee5c78694f3c58e676a8641"
+    },
+    "prior_feed_tests": {
+      "tests": 13,
+      "suites": 0,
+      "pass": 13,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 22681.090069,
+      "log_sha256": "003267a070e32faa851997403298382ea83a3c7af0075466e79a536faa52a437"
+    },
+    "versions": {
+      "baseline": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+      "before": "88dac719b261cea4dd83dabf50af5d9c4a9df35c",
+      "verified": "current build"
+    },
+    "feed_controls": {
+      "status": "PASS",
+      "checks": [
+        {
+          "control": "RSS identity",
+          "case": "ambiguous feed rejects RSS identity",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "RSS fallback",
+          "case": "ambiguous feed rejects RSS fallback link",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "Atom root",
+          "case": "ambiguous feed rejects Atom feed identity",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "Atom ID",
+          "case": "ambiguous feed rejects aliased Atom identity",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "Atom content",
+          "case": "ambiguous feed rejects Atom content",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "inline",
+          "case": "ambiguous feed rejects external and inline Atom content",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "attribute",
+          "case": "feed XML rejects link attribute",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "expanded name",
+          "case": "feed XML rejects two prefixes",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "empty CDATA",
+          "case": "feed XML rejects CDATA after root",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "name syntax",
+          "case": "feed XML rejects invalid element name",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "unknown declaration",
+          "case": "feed XML rejects unsupported declaration",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "entity spelling",
+          "case": "feed XML rejects mixed case entity",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "text join",
+          "case": "text trims at",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "attribute budget",
+          "case": "XML attribute budget counts",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "mapped ID",
+          "case": "export and removal reject disagreement with the feed renamed ID",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "alias check",
+          "case": "export and removal reject disagreement with the feed second mapped ID",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "before repair",
+          "case": "resume verifies mapped feed",
+          "omitted": "rejected",
+          "restored": "passed"
+        }
+      ]
+    },
+    "feed_crash": {
+      "status": "PASS",
+      "signal": "SIGKILL",
+      "requests": 6,
+      "cases": [
+        {
+          "ack": 0,
+          "delivered": 3,
+          "exported": 3,
+          "damaged_blocked": true,
+          "additional_requests_on_failure": 0
+        },
+        {
+          "ack": 1,
+          "delivered": 2,
+          "exported": 3,
+          "damaged_blocked": true,
+          "additional_requests_on_failure": 0
+        },
+        {
+          "ack": 2,
+          "delivered": 1,
+          "exported": 3,
+          "damaged_blocked": true,
+          "additional_requests_on_failure": 0
+        }
+      ]
+    },
+    "feed_grid": {
+      "status": "PASS",
+      "reference": "xml.etree.ElementTree",
+      "valid": 3578,
+      "invalid": 1658,
+      "groups": {
+        "entity": {
+          "valid": 5,
+          "invalid": 43
+        },
+        "codepoint": {
+          "valid": 741,
+          "invalid": 423
+        },
+        "attribute": {
+          "valid": 832,
+          "invalid": 192
+        },
+        "mixed": {
+          "valid": 1000,
+          "invalid": 0
+        },
+        "aliased": {
+          "valid": 0,
+          "invalid": 1000
+        },
+        "distinct": {
+          "valid": 1000,
+          "invalid": 0
+        }
+      }
+    },
+    "feed_flow": {
+      "status": "PASS",
+      "requests": 24,
+      "cases": [
+        {
+          "version": "baseline",
+          "plugin": false,
+          "path": "/id",
+          "code": 0,
+          "records": 2,
+          "formats": 3
+        },
+        {
+          "version": "baseline",
+          "plugin": false,
+          "path": "/attr",
+          "code": 0,
+          "records": 1,
+          "formats": 3
+        },
+        {
+          "version": "baseline",
+          "plugin": false,
+          "path": "/ok",
+          "code": 0,
+          "records": 2,
+          "formats": 3
+        },
+        {
+          "version": "baseline",
+          "plugin": false,
+          "path": "/alt",
+          "code": 0,
+          "records": 1,
+          "formats": 3
+        },
+        {
+          "version": "baseline",
+          "plugin": true,
+          "path": "/id",
+          "code": 0,
+          "records": 2,
+          "formats": 3
+        },
+        {
+          "version": "baseline",
+          "plugin": true,
+          "path": "/attr",
+          "code": 0,
+          "records": 1,
+          "formats": 3
+        },
+        {
+          "version": "baseline",
+          "plugin": true,
+          "path": "/ok",
+          "code": 0,
+          "records": 2,
+          "formats": 3
+        },
+        {
+          "version": "baseline",
+          "plugin": true,
+          "path": "/alt",
+          "code": 0,
+          "records": 1,
+          "formats": 3
+        },
+        {
+          "version": "before",
+          "plugin": false,
+          "path": "/id",
+          "code": 0,
+          "records": 2,
+          "formats": 3
+        },
+        {
+          "version": "before",
+          "plugin": false,
+          "path": "/attr",
+          "code": 0,
+          "records": 1,
+          "formats": 3
+        },
+        {
+          "version": "before",
+          "plugin": false,
+          "path": "/ok",
+          "code": 0,
+          "records": 2,
+          "formats": 3
+        },
+        {
+          "version": "before",
+          "plugin": false,
+          "path": "/alt",
+          "code": 0,
+          "records": 1,
+          "formats": 3
+        },
+        {
+          "version": "before",
+          "plugin": true,
+          "path": "/id",
+          "code": 0,
+          "records": 2,
+          "formats": 3
+        },
+        {
+          "version": "before",
+          "plugin": true,
+          "path": "/attr",
+          "code": 0,
+          "records": 1,
+          "formats": 3
+        },
+        {
+          "version": "before",
+          "plugin": true,
+          "path": "/ok",
+          "code": 0,
+          "records": 2,
+          "formats": 3
+        },
+        {
+          "version": "before",
+          "plugin": true,
+          "path": "/alt",
+          "code": 0,
+          "records": 1,
+          "formats": 3
+        },
+        {
+          "version": "verified",
+          "plugin": false,
+          "path": "/id",
+          "code": 4,
+          "records": 0,
+          "formats": 3
+        },
+        {
+          "version": "verified",
+          "plugin": false,
+          "path": "/attr",
+          "code": 4,
+          "records": 0,
+          "formats": 3
+        },
+        {
+          "version": "verified",
+          "plugin": false,
+          "path": "/ok",
+          "code": 0,
+          "records": 2,
+          "formats": 3
+        },
+        {
+          "version": "verified",
+          "plugin": false,
+          "path": "/alt",
+          "code": 0,
+          "records": 1,
+          "formats": 3
+        },
+        {
+          "version": "verified",
+          "plugin": true,
+          "path": "/id",
+          "code": 4,
+          "records": 0,
+          "formats": 3
+        },
+        {
+          "version": "verified",
+          "plugin": true,
+          "path": "/attr",
+          "code": 4,
+          "records": 0,
+          "formats": 3
+        },
+        {
+          "version": "verified",
+          "plugin": true,
+          "path": "/ok",
+          "code": 0,
+          "records": 2,
+          "formats": 3
+        },
+        {
+          "version": "verified",
+          "plugin": true,
+          "path": "/alt",
+          "code": 0,
+          "records": 1,
+          "formats": 3
+        }
+      ]
+    },
+    "feed_limits": {
+      "status": "PASS",
+      "cases": [
+        [
+          "depth",
+          63,
+          "accepted"
+        ],
+        [
+          "depth",
+          64,
+          "accepted"
+        ],
+        [
+          "depth",
+          65,
+          "BUDGET_EXCEEDED"
+        ],
+        [
+          "attributes",
+          127,
+          "accepted"
+        ],
+        [
+          "attributes",
+          128,
+          "accepted"
+        ],
+        [
+          "attributes",
+          129,
+          "BUDGET_EXCEEDED"
+        ],
+        [
+          "elements",
+          99999,
+          "accepted"
+        ],
+        [
+          "elements",
+          100000,
+          "accepted"
+        ],
+        [
+          "elements",
+          100001,
+          "BUDGET_EXCEEDED"
+        ],
+        [
+          "text_fragments",
+          99999,
+          "accepted"
+        ],
+        [
+          "text_fragments",
+          100000,
+          "accepted"
+        ],
+        [
+          "text_fragments",
+          100001,
+          "BUDGET_EXCEEDED"
+        ],
+        [
+          "items",
+          9999,
+          "accepted"
+        ],
+        [
+          "items",
+          10000,
+          "accepted"
+        ],
+        [
+          "items",
+          10001,
+          "BUDGET_EXCEEDED"
+        ]
+      ]
+    },
+    "feed_legacy": {
+      "status": "PASS",
+      "requests": 84,
+      "rows": [
+        {
+          "version": "a566a89",
+          "records": 5,
+          "keys": 4
+        },
+        {
+          "version": "8618b63",
+          "records": 5,
+          "keys": 4
+        },
+        {
+          "version": "a8b3e4c",
+          "records": 5,
+          "keys": 4
+        },
+        {
+          "version": "72a55a9",
+          "records": 5,
+          "keys": 4
+        },
+        {
+          "version": "bc96d63",
+          "records": 5,
+          "keys": 4
+        },
+        {
+          "version": "f58195c",
+          "records": 5,
+          "keys": 4
+        },
+        {
+          "version": "8439e9b",
+          "records": 5,
+          "keys": 4
+        },
+        {
+          "version": "5b4883c",
+          "records": 5,
+          "keys": 4
+        },
+        {
+          "version": "621e578",
+          "records": 5,
+          "keys": 4
+        },
+        {
+          "version": "972bdee",
+          "records": 5,
+          "keys": 4
+        },
+        {
+          "version": "a20233d",
+          "records": 5,
+          "keys": 4
+        },
+        {
+          "version": "a2f0cad",
+          "records": 5,
+          "keys": 4
+        },
+        {
+          "version": "d6a58a1",
+          "records": 5,
+          "keys": 4
+        },
+        {
+          "version": "5ed9d0f",
+          "records": 5,
+          "keys": 4
+        },
+        {
+          "version": "2703282",
+          "records": 5,
+          "keys": 4
+        },
+        {
+          "version": "c4d3118",
+          "records": 5,
+          "keys": 4
+        },
+        {
+          "version": "404557c",
+          "records": 5,
+          "keys": 4
+        },
+        {
+          "version": "5e08dbb",
+          "records": 5,
+          "keys": 4
+        },
+        {
+          "version": "5176513",
+          "records": 5,
+          "keys": 4
+        },
+        {
+          "version": "before",
+          "records": 5,
+          "keys": 4
+        },
+        {
+          "version": "verified",
+          "records": 5,
+          "keys": 4
+        }
+      ],
+      "original": "unchanged",
+      "exports": [
+        "json",
+        "jsonl"
+      ],
+      "damaged_protected": 21
     },
     "page_grid": {
       "status": "PASS",

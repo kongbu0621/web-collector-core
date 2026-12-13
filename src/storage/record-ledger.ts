@@ -13,8 +13,15 @@ export class RecordLedger {
   private readonly pages = new Map<string, PageRows>();
   private positions?: { page: PageRows; keys: Set<string> };
   private ordinal = 0;
+  private readonly feedIds: string[];
 
-  constructor(private readonly source: SourceConfig, private readonly count: number) {}
+  constructor(private readonly source: SourceConfig, private readonly count: number) {
+    const rule = source.extraction;
+    // Each projection of the normalized feed ID independently witnesses the
+    // automatic identity. An explicit id_field may select a different value.
+    this.feedIds = rule.adapter === 'feed' && !rule.id_field
+      ? Object.keys(rule.fields).filter(key => rule.fields[key] === 'id') : [];
+  }
 
   include(result: PageResult): void {
     const { final_url: url, record_count: n, http_status: status, error } = result;
@@ -39,6 +46,8 @@ export class RecordLedger {
     const field = rule.adapter === 'plugin' ? undefined : rule.id_field;
     const mixed = rule.adapter === 'feed' || rule.adapter === 'plugin';
     const id = record.source_record_id;
+    for (const key of this.feedIds)
+      if (!Object.hasOwn(record.payload, key) || record.payload[key] !== id) throw storageFailure();
     // Historical payloads can contain already-rounded numeric IDs. Validate
     // their stored spelling without pretending that the lost digits exist.
     const raw = field ? record.payload[field] : mixed ? id : null;

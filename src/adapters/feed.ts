@@ -12,7 +12,15 @@ type Payload = CollectedRecord['payload'];
 const invalid = (message: string): never => { throw new CollectorError('CONTENT_INVALID', 'feed', message); };
 const children = (node: Element, local: string, uri = '') => node.parts.filter((part): part is Element => typeof part !== 'string' && part.local === local && part.uri === uri);
 const first = (node: Element, local: string, uri = '') => children(node, local, uri)[0];
-const text = (node?: Element): string | null => node ? node.parts.map(p => typeof p === 'string' ? p : text(p) ?? '').join('').trim() || null : null;
+function single(node: Element, local: string, uri = ''): Element | undefined {
+  const matches = children(node, local, uri);
+  if (matches.length > 1) invalid('Feed contains an ambiguous identity, link or content element.');
+  return matches[0];
+}
+// Only trim the complete field. Whitespace at nested element boundaries may
+// be the only separator between two words.
+const innerText = (node: Element): string => node.parts.map(p => typeof p === 'string' ? p : innerText(p)).join('');
+const text = (node?: Element): string | null => node ? innerText(node).trim() || null : null;
 const attr = (node: Element, local: string, uri = '') => node.attrs.find(a => a.local === local && a.uri === uri)?.value;
 const escapeXml = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 interface TextBudget { remaining: number }
@@ -43,23 +51,62 @@ function link(value: string | undefined | null, base: string): string | null {
     return invalid('Feed link uses an unsupported protocol or contains credentials.');
   return url.href;
 }
+function malformed(): never {
+  throw new CollectorError('PARSE_ERROR', 'feed', 'Feed XML is not well formed.');
+}
+function checkName(name: string): void {
+  // SAX checks XML Name characters but splits qualified names at colons.
+  // Require one local name and at most one nonempty prefix.
+  const split = name.indexOf(':');
+  if (split < 0) return;
+  if (!split || split !== name.lastIndexOf(':') || split === name.length - 1 ||
+      /[.0-9\-\u00b7\u0300-\u036f\u203f-\u2040]/.test(name[split + 1]!)) malformed();
+}
 function parse(page: HttpPage): Element {
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff\ufffe\uffff]/u.test(page.text))
     throw new CollectorError('PARSE_ERROR', 'feed', 'Feed contains characters forbidden in XML 1.0.');
   let root: Element | undefined, count = 0, parts = 0; const stack: Element[] = [];
   const options = { xmlns: true, strictEntities: true, position: false };
   const parser = sax.parser(true, options);
-  parser.onerror = () => { throw new CollectorError('PARSE_ERROR', 'feed', 'Feed XML is not well formed.'); };
+  parser.onerror = malformed;
+  // Even in strict mode SAX retries an unknown entity in lowercase. Check
+  // its original spelling at lookup, leaving CDATA and comments untouched.
+  parser.ENTITIES = new Proxy(parser.ENTITIES, {
+    get(table, key) {
+      if (typeof key !== 'string') return undefined;
+      if (/^#(?:[0-9]+|x[0-9a-fA-F]+)$/.test(key)) return undefined;
+      if (!['amp', 'lt', 'gt', 'quot', 'apos'].includes(key)) malformed();
+      return table[key];
+    }
+  });
+  parser.onopencdata = () => { if (!stack.length) malformed(); };
+  parser.onsgmldeclaration = malformed;
   parser.ondoctype = () => invalid('DTD and entity declarations are not supported.');
+  // The tag's attribute object has already overwritten duplicate names.
+  // Attribute events still expose every value with its resolved namespace.
+  let attributes: QualifiedAttribute[] = [];
+  const names = new Set<string>();
+  parser.onattribute = raw => {
+    const attribute = raw as QualifiedAttribute;
+    checkName(attribute.name);
+    const name = attribute.uri + '\0' + attribute.local;
+    if (names.has(name)) malformed();
+    if (attributes.length >= 128) throw new CollectorError('BUDGET_EXCEEDED', 'feed', 'Feed XML exceeds structural limits.');
+    names.add(name);
+    attributes.push(attribute);
+  };
   parser.onopentag = raw => {
     const tag = raw as QualifiedTag;
-    if (++count > 100000 || stack.length >= 64 || Object.keys(tag.attributes).length > 128)
+    checkName(tag.name);
+    if (++count > 100000 || stack.length >= 64)
       throw new CollectorError('BUDGET_EXCEEDED', 'feed', 'Feed XML exceeds structural limits.');
-    const parent = stack.at(-1), attributes = Object.values(tag.attributes);
+    const parent = stack.at(-1);
     let base = parent?.base ?? page.url;
     const xmlBase = attributes.find(a => a.local === 'base' && a.uri === XML)?.value;
     if (xmlBase !== undefined) { try { base = new URL(xmlBase, base).href; } catch { invalid('Feed xml:base is invalid.'); } }
     const node: Element = { name: tag.name, local: tag.local, prefix: tag.prefix, uri: tag.uri, attrs: attributes, base, parts: [] };
+    attributes = [];
+    names.clear();
     if (parent) parent.parts.push(node); else { if (root) invalid('Feed XML must have one root element.'); root = node; }
     stack.push(node);
   };
@@ -88,7 +135,7 @@ export function extractFeed(page: HttpPage, source: SourceConfig): { payloads: P
     items = children(channel, 'item');
   } else if (root.local === 'feed' && root.uri === ATOM) {
     atom = true; items = children(root, 'entry', ATOM);
-    if (!text(first(root, 'id', ATOM)) || !first(root, 'title', ATOM) || !text(first(root, 'updated', ATOM))) return invalid('Atom feed metadata is incomplete.');
+    if (!text(single(root, 'id', ATOM)) || !first(root, 'title', ATOM) || !text(first(root, 'updated', ATOM))) return invalid('Atom feed metadata is incomplete.');
   } else return invalid('Only RSS 2.0 and Atom 1.0 feeds are supported.');
   if (items.length > source.limits.max_records_per_page) throw new CollectorError('BUDGET_EXCEEDED', 'feed', 'Feed exceeds the record limit.');
   const ids: Array<string | null> = [];
@@ -99,9 +146,11 @@ export function extractFeed(page: HttpPage, source: SourceConfig): { payloads: P
       const links = children(item, 'link', ATOM).filter(e => !attr(e, 'rel') || attr(e, 'rel') === 'alternate');
       const selected = links.find(e => attr(e, 'type') === 'text/html') ?? links[0];
       const url = selected ? link(attr(selected, 'href'), selected.base) : null;
-      const id = text(first(item, 'id', ATOM)), title = first(item, 'title', ATOM), updated = text(first(item, 'updated', ATOM));
+      const id = text(single(item, 'id', ATOM)), title = first(item, 'title', ATOM), updated = text(first(item, 'updated', ATOM));
       if (!id || !title || !updated) return invalid('Atom entry metadata is incomplete.');
-      const content = first(item, 'content', ATOM), summary = first(item, 'summary', ATOM);
+      const content = single(item, 'content', ATOM), summary = first(item, 'summary', ATOM);
+      if (content && attr(content, 'src') !== undefined && content.parts.some(p => typeof p !== 'string' || p.trim()))
+        return invalid('External Atom content cannot also carry an inline body.');
       const authors = children(item, 'author', ATOM); const inherited = authors.length ? authors : children(root, 'author', ATOM);
       normalized = { id, link: url, title: body(title, xhtmlBudget), summary: body(summary, xhtmlBudget), content: content && !attr(content, 'src') ? body(content, xhtmlBudget) : null,
         content_type: content ? attr(content, 'type') ?? 'text' : null, content_url: content ? link(attr(content, 'src'), content.base) : null,
@@ -111,7 +160,7 @@ export function extractFeed(page: HttpPage, source: SourceConfig): { payloads: P
     } else {
       const title = text(first(item, 'title')), summary = text(first(item, 'description'));
       if (!title && !summary) return invalid('RSS item requires a title or description.');
-      const itemLink = first(item, 'link'), guid = first(item, 'guid');
+      const itemLink = single(item, 'link'), guid = single(item, 'guid');
       const url = itemLink ? link(text(itemLink), itemLink.base) : guid && attr(guid, 'isPermaLink') !== 'false' ? link(text(guid), guid.base) : null;
       normalized = { id: text(guid) ?? url, link: url, title, summary, content: text(first(item, 'encoded', CONTENT)) ?? summary,
         content_type: 'html', content_url: null, published: text(first(item, 'pubDate')) ?? text(first(item, 'date', DC)), updated: null,
