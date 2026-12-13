@@ -1,3 +1,4 @@
+import { parseUniqueJson } from './plain-json.js';
 import { realpath } from 'node:fs/promises';
 import { readBoundedFile } from '../storage/bounded-file.js';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
@@ -17,7 +18,7 @@ export class AdapterRegistry {
     if(!isAbsolute(manifestPath))throw new CollectorError('CONFIG_INVALID','adapter_registry','Adapter manifest must be an absolute local path.');
     try{
       const path=await realpath(manifestPath),root=dirname(path);
-      const manifest=adapterManifestSchema.parse(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await boundedRead(path))));
+      const manifest=adapterManifestSchema.parse(parseUniqueJson(new TextDecoder('utf-8',{fatal:true}).decode(await boundedRead(path))));
       const entries=new Map<string,RegisteredAdapter>();
       for(const entry of manifest.adapters){
         const key=entry.id+'@'+entry.version;

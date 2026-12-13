@@ -21,6 +21,39 @@ export function roundTripsAsNumber(value: number, token: string): boolean {
   return token === serialized || decimalForm(token) === decimalForm(serialized);
 }
 
+// Native JSON.parse keeps only the last occurrence of a member, including
+// escaped aliases. In valid JSON each colon outside strings introduces one
+// member. Comparing this count with the decoded tree catches lost members
+// without a second grammar, a key set per object, or decoding keys by hand.
+export function parseUniqueJson(text: string, convert?: (value: number, token: string) => unknown): unknown {
+  if (!convert) {
+    // The journal writer uses JSON.stringify. Its exact output is unambiguous,
+    // including historical numbers already rounded by earlier collectors.
+    const stored: unknown = JSON.parse(text);
+    if (JSON.stringify(stored) === text) return stored;
+  }
+  let members = 0;
+  const value: unknown = JSON.parse(text, (_key: string, item: unknown, context?: { source?: string }) => {
+    if (item && typeof item === 'object' && !Array.isArray(item)) members += Object.keys(item).length;
+    if (typeof item !== 'number') return item;
+    const token = context?.source;
+    if (!token) throw new SyntaxError('Missing JSON number token.');
+    if (convert) return convert(item, token);
+    if (!Number.isFinite(item) || (token !== String(item) && decimalForm(token) !== decimalForm(String(item))))
+      throw new SyntaxError('JSON number would lose precision.');
+    return item;
+  });
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted && ch === '\\') i++;
+    else if (ch === '"') quoted = !quoted;
+    else if (!quoted && ch === ':') members--;
+  }
+  if (members !== 0) throw new SyntaxError('Duplicate JSON member.');
+  return value;
+}
+
 // Validate before Zod/stringify: no getters, toJSON, nonfinite numbers, holes or deep/cyclic graphs.
 // The byte count is a lower bound; the serialized byte count is checked separately.
 export function checkPlainJson(value: unknown, maxBytes: number, maxDepth = 48): void {

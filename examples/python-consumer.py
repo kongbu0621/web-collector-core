@@ -1,11 +1,28 @@
 """Run the local CLI without a shell, validating its exit and terminal event."""
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 import stat
 import subprocess
 import sys
+
+
+def decode_json(text):
+    def unique(pairs):
+        fields = dict(pairs)
+        if len(fields) != len(pairs):
+            raise ValueError("Duplicate JSON member")
+        return fields
+
+    def finite(token):
+        value = float(token)
+        if not math.isfinite(value):
+            raise ValueError("Non-finite JSON number")
+        return value
+
+    return json.loads(text, object_pairs_hook=unique, parse_constant=finite, parse_float=finite)
 
 
 def read_input(path):
@@ -22,7 +39,7 @@ def read_input(path):
         os.close(fd)
     if len(raw) > limit:
         raise ValueError()
-    return json.loads(raw.decode("utf-8-sig"))
+    return decode_json(raw.decode("utf-8-sig"))
 
 
 def batch_sources(path):
@@ -200,7 +217,7 @@ def main():
     with subprocess.Popen(command, stdout=subprocess.PIPE, text=True, encoding="utf-8") as process:
         try:
             for line in process.stdout:
-                event = json.loads(line)
+                event = decode_json(line)
                 if event.get("type") == "error":
                     preflight_error = True
                     continue

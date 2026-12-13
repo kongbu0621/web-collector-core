@@ -1,3 +1,4 @@
+import { parseUniqueJson } from '../adapters/plain-json.js';
 import { mkdir, unlink, lstat } from 'node:fs/promises';
 import { readBoundedUtf8 } from './bounded-file.js';
 import { join } from 'node:path';
@@ -49,18 +50,18 @@ export class SessionStore {
       const file = join(directory, 'state.json');
       try {
         await noSymlink(file);
-        const saved = JSON.parse(await readBoundedUtf8(file, 8 * 1024 * 1024));
+        const saved = parseUniqueJson(await readBoundedUtf8(file, 8 * 1024 * 1024)) as Record<string, unknown> | null;
         if (!saved || typeof saved !== 'object' || Array.isArray(saved)) throw new Error();
         if (saved.schema_version !== '1' || saved.binding !== this.binding)
           throw new CollectorError('RESUME_INCOMPATIBLE', 'session', 'Session configuration or browser build changed; use a new session_ref.');
         if (!saved.state || typeof saved.state !== 'object' || Array.isArray(saved.state)) throw new Error();
         const stat = await lstat(file);
         if (!stat.isFile() || stat.nlink !== 1 || (saved.expires_at !== undefined && !Number.isSafeInteger(saved.expires_at))) throw storageFailure();
-        const expiry = Math.min(saved.expires_at ?? Infinity, this.idle ? stat.mtimeMs + this.idle * 1000 : Infinity);
+        const expiry = Math.min(typeof saved.expires_at === 'number' ? saved.expires_at : Infinity, this.idle ? stat.mtimeMs + this.idle * 1000 : Infinity);
         if (Date.now() >= expiry) {
           await unlink(file); await syncDirectory(directory);
         } else {
-          this.state = saved.state;
+          this.state = saved.state as Record<string, unknown>;
           this.restored = true;
         }
       } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }

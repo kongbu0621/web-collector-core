@@ -1,3 +1,4 @@
+import { parseUniqueJson } from '../adapters/plain-json.js';
 import {lstat,opendir} from 'node:fs/promises';
 import type { Dirent } from 'node:fs';
 import { ResourceScope } from '../core/resource-scope.js';
@@ -81,7 +82,7 @@ export async function readReceipt(root:string,id:string):Promise<CleanupReceipt>
   await directory(join(root,'cleanup'));await directory(join(root,'cleanup',id));const path=join(root,'cleanup',id,'receipt.json');
   const s=await info(path);if(!s?.isFile()||s.isSymbolicLink()||s.nlink!==1n||s.size>BigInt(receiptByteLimit))throw new CleanupIssue('invalid_cleanup_record');
   try{
-    const value=receiptSchema.parse(JSON.parse(await readBoundedUtf8(path,receiptByteLimit)));
+    const value=receiptSchema.parse(parseUniqueJson(await readBoundedUtf8(path,receiptByteLimit)));
     if(value.run_id!==id||new Set(value.items.map(x=>x.area+'/'+x.path)).size!==value.items.length)throw new Error();
     if(value.state!=='completed'&&(!value.items.some(x=>x.area==='run'&&x.path===''&&x.kind==='directory')||value.items.filter(x=>x.kind==='file').reduce((n,x)=>n+x.size,0)!==value.bytes||value.items.filter(x=>x.kind==='file').length!==value.files))throw new Error();
     if(value.state==='completed'&&(value.items.length||!value.finished_at||await info(join(root,'cleanup',id,'run'))||await info(join(root,'cleanup',id,'exports'))||await info(join(root,'runs',id))||await info(join(root,'exports',id))))throw new Error();

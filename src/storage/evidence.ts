@@ -1,3 +1,4 @@
+import { parseUniqueJson } from '../adapters/plain-json.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -107,11 +108,11 @@ export async function pruneLocal(options: { data_dir: string; target: PruneTarge
       const path = join(dir, 'state.json'), stat = await info(path);
       if (stat) {
         if (!stat.isFile() || stat.nlink !== 1n) throw storageFailure();
-        const state = JSON.parse(await readBoundedUtf8(path, 8388608));
+        const state = parseUniqueJson(await readBoundedUtf8(path, 8388608)) as Record<string, unknown> | null;
         if (state?.schema_version !== '1' || typeof state.binding !== 'string' || !/^[a-f0-9]{64}$/.test(state.binding) ||
             !state.state || typeof state.state !== 'object' || Array.isArray(state.state) ||
             (state.expires_at !== undefined && !Number.isSafeInteger(state.expires_at))) throw storageFailure();
-        if (state.expires_at <= now) expired.push(item('state.json', state.expires_at, stat));
+        if (typeof state.expires_at === 'number' && state.expires_at <= now) expired.push(item('state.json', state.expires_at, stat));
       }
     }
     if (apply && expired.length) {

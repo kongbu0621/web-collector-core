@@ -1,5 +1,5 @@
 import { CollectorError } from '../contracts/errors.js';
-import { roundTripsAsNumber } from './plain-json.js';
+import { parseUniqueJson, roundTripsAsNumber } from './plain-json.js';
 
 // Keep discovery numbers distinct from URL strings. Private storage also
 // prevents a configured JSON path from traversing into the token.
@@ -17,17 +17,14 @@ export class ExactNumber {
 export function parseResponseJson(text: string, purpose: 'records' | 'discovery' = 'records'): unknown {
   let value: unknown;
   try {
-    value = JSON.parse(text, (_key: string, item: unknown, context?: { source?: string }) => {
-      if (typeof item !== 'number' || !Number.isFinite(item)) return item;
-      // Node 24 supplies the original numeric token, before binary64 rounding.
-      if (!context?.source) throw new Error('Missing numeric token');
-      if (roundTripsAsNumber(item, context.source)) return item;
-      return purpose === 'records' ? context.source : new ExactNumber(context.source);
+    value = parseUniqueJson(text, (item, token) => {
+      if (!Number.isFinite(item) || roundTripsAsNumber(item, token)) return item;
+      return purpose === 'records' ? token : new ExactNumber(token);
     });
   } catch (error) {
     if (error instanceof RangeError)
       throw new CollectorError('BUDGET_EXCEEDED', 'parse', 'JSON response exceeds structural limits.');
-    throw new CollectorError('PARSE_ERROR', 'parse', 'The JSON response is malformed.');
+    throw new CollectorError('PARSE_ERROR', 'parse', 'The JSON response is malformed or has duplicate members.');
   }
   let nodes = 0;
   const visit = (item: unknown, depth: number): void => {

@@ -1,3 +1,4 @@
+import { parseUniqueJson } from '../adapters/plain-json.js';
 import { mkdir, open, realpath, lstat } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -55,6 +56,11 @@ export async function probeDataDirectory(data_dir: string): Promise<void> {
     const root = await safeDirectory(data_dir, true);
     await probeWritableFile(join(root, '.write-probe-' + randomUUID()));
   } catch (error) { if (error instanceof CollectorError) throw error; throw storageError(); }
+}
+function journalValue<T>(text: unknown): T {
+  if (typeof text !== 'string') throw storageError();
+  try { return parseUniqueJson(text) as T; }
+  catch { throw storageError(); }
 }
 export interface Job {
   id: string; url: string; position: number; depth: number; pagination_chain: string[]; status: string; attempts: number; backend: BackendName | null;
@@ -119,14 +125,14 @@ export class RunStore {
   }
   startedAt(sourceId: string, expectedHash?: string): string {
     const row = this.db!.prepare('SELECT json FROM events WHERE seq=1').get();
-    const first = eventSchema.parse(JSON.parse(String(row?.json)));
+    const first = eventSchema.parse(journalValue(row?.json));
     if (first.type !== 'run_started' || first.seq !== 1 || first.run_id !== this.run_id || first.data.source_id !== sourceId ||
         (expectedHash !== undefined && first.data.config_hash !== expectedHash)) throw storageError();
     return first.timestamp;
   }
   private meta<T>(key: string): T | undefined {
     const row = this.db!.prepare('SELECT value FROM meta WHERE key=?').get(key);
-    return row ? JSON.parse(String(row.value)) as T : undefined;
+    return row ? journalValue<T>(row.value) : undefined;
   }
   private put(key: string, value: unknown): void { this.db!.prepare('INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, JSON.stringify(value)); }
   private transaction(work: () => void, progress?: WriteProgress): void {
@@ -201,7 +207,12 @@ export class RunStore {
     const temp = join(this.directory, name + '.' + randomUUID() + '.tmp');
     try {
       await writeAtomicFile(temp, join(this.directory, name), async file => {
-        for (const row of this.db!.prepare(query).iterate()) { const text = String(row.json); validate(JSON.parse(text), row); await file.writeFile(text + '\n'); }
+        for (const row of this.db!.prepare(query).iterate()) {
+          const value = journalValue(row.json);
+          validate(value, row);
+          // SQLite may hold formatted JSON. JSONL must have one physical line per entry.
+          await file.writeFile(JSON.stringify(value) + '\n');
+        }
       });
     } catch (error) { if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error; throw storageError(); }
   }
@@ -211,14 +222,14 @@ export class RunStore {
     return this.decodeJob(row);
   }
   private decodeJob(row: Record<string, unknown>): Job {
-    return { id: String(row.id), url: String(row.url), position: Number(row.position), depth: Number(row.depth), pagination_chain: JSON.parse(String(row.pagination_chain)), status: String(row.status), attempts: Number(row.attempts),
-      backend: row.backend as BackendName | null, last_attempt: row.last_attempt ? JSON.parse(String(row.last_attempt)) : null, result: row.result ? JSON.parse(String(row.result)) : null };
+    return { id: String(row.id), url: String(row.url), position: Number(row.position), depth: Number(row.depth), pagination_chain: journalValue(row.pagination_chain), status: String(row.status), attempts: Number(row.attempts),
+      backend: row.backend as BackendName | null, last_attempt: row.last_attempt ? journalValue(row.last_attempt) : null, result: row.result ? journalValue(row.result) : null };
   }
   pending(maxPages: number): Job[] { return this.db!.prepare("SELECT id FROM jobs WHERE status='pending' AND position<? ORDER BY position").all(maxPages).map(row => this.job(String(row.id))); }
-  unacknowledgedRecords(): CollectedRecord[] { return this.db!.prepare('SELECT json FROM records WHERE acknowledged=0 ORDER BY id').all().map(row => recordSchema.parse(JSON.parse(String(row.json)))); }
+  unacknowledgedRecords(): CollectedRecord[] { return this.db!.prepare('SELECT json FROM records WHERE acknowledged=0 ORDER BY id').all().map(row => recordSchema.parse(journalValue(row.json))); }
   hasRecord(record: CollectedRecord): boolean { return !!this.db!.prepare('SELECT 1 FROM records WHERE record_key=? AND content_hash=?').get(record.record_key, record.content_hash); }
   unreportedPages(): import('../contracts/schemas.js').PageResult[] {
-    return this.db!.prepare("SELECT result FROM jobs WHERE status!='pending' AND reported=0 ORDER BY position").all().map(row => JSON.parse(String(row.result)));
+    return this.db!.prepare("SELECT result FROM jobs WHERE status!='pending' AND reported=0 ORDER BY position").all().map(row => journalValue(row.result));
   }
   async commitPage(result: import('../contracts/schemas.js').PageResult, records: CollectedRecord[], batch?: DiscoveryBatch, progress?: WriteProgress): Promise<Job[]> {
     return this.owner.run(async () => {
@@ -343,7 +354,7 @@ export class RunStore {
   *committedRecords(): Generator<CollectedRecord> {
     const sourceId = this.meta<FrozenRun>('config')!.source.source_id;
     for (const row of this.db!.prepare('SELECT record_key, content_hash, json FROM records ORDER BY id').iterate()) {
-      try { yield this.checkedRecord(sourceId, JSON.parse(String(row.json)), row); } catch { throw storageError(); }
+      try { yield this.checkedRecord(sourceId, journalValue(row.json), row); } catch { throw storageError(); }
     }
   }
   async snapshot(name: 'config.json' | 'state.json', data: unknown): Promise<void> {
@@ -381,7 +392,7 @@ export class RunStore {
       jobs.set(String(row.id), { attempts: 0, backend: null, last: null, page: null });
     const records = this.db!.prepare('SELECT id, record_key, content_hash, json, acknowledged FROM records ORDER BY id').iterate();
     const read = (row: Record<string, unknown>) => {
-      const record = this.checkedRecord(config.source.source_id, JSON.parse(String(row.json)), row);
+      const record = this.checkedRecord(config.source.source_id, journalValue(row.json), row);
       ledger.accept(row.id, record);
       return record;
     };
@@ -394,7 +405,7 @@ export class RunStore {
     const warnings = new Set<string>();
     try {
       for (const row of this.db!.prepare('SELECT seq, json FROM events ORDER BY seq').iterate()) {
-        const event = eventSchema.parse(JSON.parse(String(row.json)));
+        const event = eventSchema.parse(journalValue(row.json));
         if (last?.type === 'run_finished' || ++seq !== row.seq || event.seq !== seq || event.run_id !== this.run_id ||
             (event.type === 'run_started') !== (seq === 1)) throw storageError();
         const paused = last?.type === 'run_paused';

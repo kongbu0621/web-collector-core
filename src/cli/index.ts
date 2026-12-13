@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { ResourceScope } from '../core/resource-scope.js';
 import { collectMany, pruneLocal, collect, resume, capabilities, validateConfig, validateRequest, readRun, exportRun, planCleanup, executeCleanup, loadAdapterRegistry } from '../index.js';
 import { resolveAdapter } from '../adapters/registry.js';
-import { roundTripsAsNumber } from '../adapters/plain-json.js';
+import { parseUniqueJson, roundTripsAsNumber } from '../adapters/plain-json.js';
 import { CollectorError, safeError } from '../contracts/errors.js';
 import type { RunSummary } from '../contracts/schemas.js';
 
@@ -62,14 +62,14 @@ async function write(value: unknown): Promise<void> {
 async function json(path: string | undefined): Promise<unknown> {
   if (!path) throw new CollectorError('CONFIG_INVALID', 'cli', 'Missing required file option.');
   try {
-    return JSON.parse(await readBoundedUtf8(path, 1048576), (_key: string, value: unknown, context?: { source?: string }) => {
-      if (typeof value === 'number' && (!context?.source || !roundTripsAsNumber(value, context.source)))
+    return parseUniqueJson(await readBoundedUtf8(path, 1048576), (value, token) => {
+      if (!roundTripsAsNumber(value, token))
         throw new CollectorError('CONFIG_INVALID', 'cli', 'JSON number would lose precision. Use strings for long identifiers.');
       return value;
     });
   } catch (error) {
     if (error instanceof CollectorError && error.code === 'CONFIG_INVALID') throw error;
-    throw new CollectorError('CONFIG_INVALID', 'cli', 'Input must be a readable regular UTF-8 JSON file no larger than 1 MiB.');
+    throw new CollectorError('CONFIG_INVALID', 'cli', 'Input must be a readable regular UTF-8 JSON file no larger than 1 MiB with unique member names.');
   }
 }
 function exitCode(summary: RunSummary): number {
