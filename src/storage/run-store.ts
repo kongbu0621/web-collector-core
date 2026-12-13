@@ -19,6 +19,7 @@ export { syncDirectory } from './file-resources.js';
 import { StorageOwner, closeDatabase, createDatabaseFile } from './storage-owner.js';
 import { closeFile } from './file-resources.js';
 import { RecordLedger } from './record-ledger.js';
+import { Pagination, type PageOrigin, type PaginationEdge } from './pagination.js';
 import { discoveryStopReason } from '../core/run-decision.js';
 
 // Written synchronously at the SQLite boundary and after each derived sync.
@@ -74,6 +75,7 @@ export class RunStore {
   private records?: FileHandle;
   private events?: FileHandle;
   private db?: DatabaseSync;
+  private pagination = new Pagination();
   private readonly owner = new StorageOwner();
   private readonly lock = this.owner.resources.own('writer-lock', new LocalLock(), lock => lock.close(), 30);
   private started = false;
@@ -234,7 +236,14 @@ export class RunStore {
   async commitPage(result: import('../contracts/schemas.js').PageResult, records: CollectedRecord[], batch?: DiscoveryBatch, progress?: WriteProgress): Promise<Job[]> {
     return this.owner.run(async () => {
       const added: string[] = [];
-      const fresh = records.filter((record, index) => !this.hasRecord(record) && records.findIndex(r => r.record_key === record.record_key && r.content_hash === record.content_hash) === index);
+      const seen = new Set<string>();
+      const fresh = records.filter(record => {
+        const key = record.record_key + ':' + record.content_hash;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return !this.hasRecord(record);
+      });
+      let accepted: PaginationEdge | undefined;
       this.transaction(() => {
         if (batch) {
           const config = this.meta<FrozenRun>('config')!;
@@ -243,13 +252,25 @@ export class RunStore {
           let position = Number(this.db!.prepare('SELECT COUNT(*) AS n FROM jobs').get()!.n);
           for (const target of batch.urls) {
             const id = requestKey(config.source, target.url);
-            if (target.kind === 'next' && (parent.pagination_chain.includes(id) || batch.final_key === id)) { result.discovery.pagination_loops++; continue; }
-            if (this.db!.prepare('SELECT 1 FROM jobs WHERE id=?').get(id)) { result.discovery.duplicates++; continue; }
+            const edge = target.kind === 'next' ? { id: parent.id, finalKey: batch.final_key, target: id } : undefined;
+            if (edge && this.pagination.closesLoop(edge)) { result.discovery.pagination_loops++; continue; }
+            if (this.db!.prepare('SELECT 1 FROM jobs WHERE id=?').get(id)) {
+              // Only a newly inserted job carries this edge in its chain.
+              // Store the other case atomically with its source page.
+              if (edge) {
+                this.put('pagination_next:' + parent.id, { target: id, checksum: hash([parent.id, id]) });
+                this.put('pagination_next_count', (this.meta<number>('pagination_next_count') ?? 0) + 1);
+                accepted = edge;
+              }
+              result.discovery.duplicates++;
+              continue;
+            }
             const depth = parent.depth + (target.kind === 'link' ? 1 : 0);
             if (depth > config.source.limits.max_depth) { result.discovery.depth_limited++; continue; }
             if (position >= config.source.limits.max_queued_urls) { result.discovery.queue_limited++; continue; }
             const chain = target.kind === 'next' ? [...parent.pagination_chain, batch.final_key, id] : [id];
             this.db!.prepare('INSERT INTO jobs(id,url,position,depth,pagination_chain) VALUES (?,?,?,?,?)').run(id, target.url, position++, depth, JSON.stringify([...new Set(chain)]));
+            if (edge) accepted = edge;
             added.push(id); result.discovery.enqueued++;
           }
         }
@@ -261,6 +282,7 @@ export class RunStore {
         const update = this.db!.prepare('UPDATE jobs SET status=?,result=? WHERE id=? AND status=?').run(result.page_status === 'success' ? 'success' : 'failed', JSON.stringify(result), result.request_id, 'pending');
         if (update.changes !== 1) throw storageError();
       }, progress);
+      if (accepted) this.pagination.add(accepted);
       for (const record of fresh) {
         await this.append(this.records, record, progress);
       }
@@ -506,7 +528,20 @@ export class RunStore {
     // A page can enqueue one distinct next target and zero or more links.
     // Track possible next prefixes (including redirect destinations) and
     // remaining child counts by parent depth, independent of completion order.
-    const nextPrefixes = new Set<string>();
+    const nextPrefixes = new Map<string, PageOrigin>();
+    const graph = new Pagination();
+    const duplicates = new Map<string, string>();
+    const extraEdges: PaginationEdge[] = [];
+    const prefix = 'pagination_next:';
+    for (const row of this.db!.prepare('SELECT key,value FROM meta WHERE key GLOB ?').iterate(prefix + '*')) {
+      const id = String(row.key).slice(prefix.length);
+      const edge = journalValue<{ target: string; checksum: string }>(row.value);
+      if (typeof edge?.target !== 'string' || edge.checksum !== hash([id, edge.target]) ||
+          !this.db!.prepare('SELECT 1 FROM jobs WHERE id=?').get(edge.target)) throw storageError();
+      duplicates.set(id, edge.target);
+    }
+    const count = this.meta<number>('pagination_next_count');
+    if (duplicates.size !== (count === undefined ? 0 : count)) throw storageError();
     const remaining = new Map<number, number>();
     let position = 0;
     for (const row of this.db!.prepare('SELECT * FROM jobs ORDER BY position').iterate()) {
@@ -524,19 +559,42 @@ export class RunStore {
             (rule && !rule.include_path_prefixes.some(prefix => target.pathname.startsWith(prefix)))) throw storageError();
         const parentDepth = chain.length === 1 ? depth - 1 : depth;
         const count = remaining.get(parentDepth);
-        if (!count || (chain.length > 1 && !nextPrefixes.delete(hash([depth, chain.slice(0, -1)])))) throw storageError();
+        if (!count) throw storageError();
+        if (chain.length > 1) {
+          const key = hash([depth, chain.slice(0, -1)]);
+          const parent = nextPrefixes.get(key);
+          if (!parent) throw storageError();
+          graph.add({ ...parent, target: id });
+          nextPrefixes.delete(key);
+        }
         remaining.set(parentDepth, count - 1);
       }
       if (result) ledger.include(result);
-      if (result?.discovery.enqueued) {
-        if (result.page_status !== 'success' || !result.final_url) throw storageError();
-        const prefix = [...new Set([...chain, requestKey(source, result.final_url)])];
-        nextPrefixes.add(hash([depth, prefix]));
+      if (result?.discovery.enqueued || duplicates.has(id)) {
+        if (result?.page_status !== 'success' || !result.final_url) throw storageError();
+        const finalKey = requestKey(source, result.final_url);
+        const target = duplicates.get(id);
+        if (target !== undefined) {
+          if (!pagination || !result.discovery.duplicates || result.discovery.pagination_loops ||
+              result.discovery.pagination_rejected) throw storageError();
+          extraEdges.push({ id, finalKey, target });
+          duplicates.delete(id);
+        } else {
+          const chainPrefix = [...new Set([...chain, finalKey])];
+          nextPrefixes.set(hash([depth, chainPrefix]), { id, finalKey });
+        }
         remaining.set(depth, (remaining.get(depth) ?? 0) + result.discovery.enqueued);
       }
       position++;
     }
-    if (position !== seeds.length + state.discovery.enqueued || position > source.limits.max_queued_urls) throw storageError();
+    if (duplicates.size || position !== seeds.length + state.discovery.enqueued || position > source.limits.max_queued_urls) throw storageError();
+    // A duplicate can point forward in queue order. Validate against all
+    // original chains, including the jobs encountered after its source.
+    for (const edge of extraEdges) {
+      if (graph.closesLoop(edge)) throw storageError();
+      graph.add(edge);
+    }
+    this.pagination = graph;
   }
   private verifySnapshot(config: FrozenRun, state: RunSummary): void {
     const {source, request, source_adapter} = config;

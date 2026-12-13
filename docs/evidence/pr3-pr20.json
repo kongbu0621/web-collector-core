@@ -6,24 +6,24 @@
   "node": "24.24.0",
   "npm": "11.21.3",
   "python": "3.12.3",
-  "input_count": 202,
-  "inputs_sha256": "8fa4ed8864397307bbcaf9a40d1751c3d5c7817fb44fd1c67293886961264b86",
-  "dist_sha256": "5b94e81113f1eba593afe19d102537fcd9cc9c1d8493f2109d37deed454b290c",
+  "input_count": 204,
+  "inputs_sha256": "eda539b7f2b1a2560e25d99e58f3ffa58c6c54bde9c7f00b336f4a77817ca498",
+  "dist_sha256": "a8112a4c01b87f9eb623359fbc2bac3f726dd9232a73f3e1c9547e48a3a16d9f",
   "s58_inputs_sha256": "809178c181dbcdedfa25eb2b599e0103c0b2505a4a50bc4e742cefeb774a9aef",
   "install": "npm ci --offline --ignore-scripts --no-fund --no-audit",
   "core": {
     "command": "npm run check",
-    "tests": 979,
+    "tests": 1002,
     "suites": 0,
-    "pass": 979,
+    "pass": 1002,
     "fail": 0,
     "cancelled": 0,
     "skipped": 0,
     "todo": 0,
-    "duration_ms": 638172.126101,
-    "log_sha256": "8ab2e6a62f16fde58123ed12ab70a4cbad3089240cc81c8db1710a02dc20c1c9",
-    "started_utc": "2026-12-13T06:54:33Z",
-    "finished_utc": "2026-12-13T07:05:13Z",
+    "duration_ms": 646320.907461,
+    "log_sha256": "492d4e9d414005271803cd0295da721d1dc91c60cc6c0dfe2a0df87a0ffb6a0a",
+    "started_utc": "2026-12-13T07:18:21Z",
+    "finished_utc": "2026-12-13T07:29:10Z",
     "schemas": 11,
     "prior_tests": 647,
     "added": [
@@ -358,9 +358,32 @@
       "Python rejects ambiguous source",
       "Python rejects ambiguous event",
       "Python rejects ambiguous summary",
-      "Python rejects ambiguous nonfinite payload"
+      "Python rejects ambiguous nonfinite payload",
+      "a loop inside the initial queue /a /b",
+      "a loop inside the initial queue /b /a",
+      "a loop inside the initial queue /e /d /c",
+      "a duplicate next before a new job survives two pauses",
+      "a newly enqueued next before a duplicate survives two pauses",
+      "ordinary links can enqueue both ends of a later pagination cycle",
+      "two disjoint cycles each close once",
+      "a redirected ancestor is recognized before fetching its final URL again",
+      "converging chains and ordinary back links do not form a pagination loop",
+      "bidirectional detail links are ordinary duplicates",
+      "repeated seeds and a single chain still close once",
+      "self pagination does not need a second request",
+      "JSON next preserves pagination between seeds across a restart",
+      "JSON cursor zero preserves pagination between seeds across a restart",
+      "adapter next preserves pagination between seeds across a restart",
+      "an inconsistent stored pagination edge blocks recovery, export and removal: missing",
+      "an inconsistent stored pagination edge blocks recovery, export and removal: foreign",
+      "an inconsistent stored pagination edge blocks recovery, export and removal: self",
+      "an inconsistent stored pagination edge blocks recovery, export and removal: orphan",
+      "an inconsistent stored pagination edge blocks recovery, export and removal: wrong count",
+      "an inconsistent stored pagination edge blocks recovery, export and removal: checksum",
+      "cleanup protects a completed journal with missing pagination evidence",
+      "page deduplication reads keys linearly and keeps the first occurrence of each version"
     ],
-    "test_names_sha256": "91b819570e2cf942f5492f61aad5e1521519daa0b148eed27506035738bfa5c8"
+    "test_names_sha256": "af17bf6e136af854229f8f620c3ab6b51552da8259fa6bc6a2a329a5f7922e4c"
   },
   "second_review": {
     "test_file": "tests/review-storage-isolation.test.mjs",
@@ -5446,16 +5469,16 @@
     "dist_sha256": "deaff901665d585a1cf8a0d032efda5056ecae20c4ef6590f54782f2289b59cb"
   },
   "regression": {
-    "command": "node --test --test-concurrency=1 tests/review-json-members.test.mjs tests/review-page-events.test.mjs tests/review-input-boundaries.test.mjs tests/plugins.test.mjs tests/review-attempt-accounting.test.mjs tests/review-stream-contract.test.mjs tests/review-record-integrity.test.mjs tests/review-precision.test.mjs tests/review-publication.test.mjs tests/review-cleanup-scope.test.mjs tests/review-cooldown.test.mjs tests/review-ledger.test.mjs tests/review-dispatch.test.mjs tests/review-journal-contract.test.mjs tests/batch.test.mjs tests/rf2b-browser-lifecycle.test.mjs tests/http-ownership.test.mjs tests/review-pr3-pr20.test.mjs tests/proxy-diagnostic.test.mjs",
-    "tests": 379,
+    "command": "node --test --test-concurrency=1 tests/review-pagination-graph.test.mjs tests/review-json-members.test.mjs tests/review-page-events.test.mjs tests/review-input-boundaries.test.mjs tests/plugins.test.mjs tests/review-attempt-accounting.test.mjs tests/review-stream-contract.test.mjs tests/review-record-integrity.test.mjs tests/review-precision.test.mjs tests/review-publication.test.mjs tests/review-cleanup-scope.test.mjs tests/review-cooldown.test.mjs tests/review-ledger.test.mjs tests/review-dispatch.test.mjs tests/review-journal-contract.test.mjs tests/batch.test.mjs tests/rf2b-browser-lifecycle.test.mjs tests/http-ownership.test.mjs tests/review-pr3-pr20.test.mjs tests/proxy-diagnostic.test.mjs",
+    "tests": 402,
     "suites": 0,
-    "pass": 379,
+    "pass": 402,
     "fail": 0,
     "cancelled": 0,
     "skipped": 0,
     "todo": 0,
-    "duration_ms": 190145.80042,
-    "log_sha256": "01456f938c8dc3241c061ed4f1255ab5b4d22fcaa279ae1694b17437bcb39b2f"
+    "duration_ms": 234332.01497,
+    "log_sha256": "0446f2b45ebd7a9fcebe6b8d8b5491c37c9c64705c9260935cddaf2dd5a5a379"
   },
   "timing": {
     "tests": [
@@ -5478,8 +5501,8 @@
         "cancelled": 0,
         "skipped": 0,
         "todo": 0,
-        "duration_ms": 18102.110668,
-        "log_sha256": "ed7db803c2ee100914472675d7298cfa1f1a07c944b63b2c4adaf4205d5ecb69"
+        "duration_ms": 18670.214707,
+        "log_sha256": "b130fd035fc0784f0002efd014171f98ca84e2b04e293f6cbfe80d6659a21502"
       },
       {
         "tests": 9,
@@ -5489,8 +5512,8 @@
         "cancelled": 0,
         "skipped": 0,
         "todo": 0,
-        "duration_ms": 18210.211278,
-        "log_sha256": "ac2459c648dfa8bed7ab283fcf33d604087e5372d10b86383ce7ebc4d8271afa"
+        "duration_ms": 18299.02529,
+        "log_sha256": "8ae8255de0681fda846d88b62656c9e283de8782b7dd0907080f71effbd3669b"
       },
       {
         "tests": 9,
@@ -5500,8 +5523,8 @@
         "cancelled": 0,
         "skipped": 0,
         "todo": 0,
-        "duration_ms": 16949.144789,
-        "log_sha256": "8ac81c9ddd1db090ad471bc164cd93ca0d70392e8306d3ab93ad727c554fd5ed"
+        "duration_ms": 18647.99484,
+        "log_sha256": "fdeaca0009b36261c63b2822ca05b2a6e9af14db776eb3ef22e5b18af99a7748"
       }
     ]
   },
@@ -5605,7 +5628,7 @@
       "src/adapters/plugin-contract.ts -> src/contracts/schemas.ts",
       "src/contracts/schemas.ts -> src/adapters/plugin-contract.ts"
     ],
-    "modules": 55,
+    "modules": 56,
     "unchanged_test_files": 49,
     "revised_test_files": [
       "tests/cleanup-execute.test.mjs",
@@ -5630,8 +5653,8 @@
   "package": {
     "status": "PASS",
     "package": "web-collector-core-0.1.0-s54.2.tgz",
-    "sha256": "a36aa6ce0e6d643e24db137b163cf4623ec7af8be9f492a6cbd5595c559114fa",
-    "files": 399,
+    "sha256": "ff349122d4af963de69f497f98d81c1b9807503519e865791413f8111617b542",
+    "files": 401,
     "checks": [
       "package-allowlist",
       "fresh-consumer-install",
@@ -6896,6 +6919,784 @@
         200001
       ],
       "punctuation_bytes": 6000000
+    },
+    "page_grid": {
+      "status": "PASS",
+      "http_values_per_reader": 501,
+      "coverage_masks": 32,
+      "decisions": 384,
+      "cancelled": [
+        "attempt_started",
+        "attempt_result",
+        "record_committed",
+        "page_result"
+      ]
+    },
+    "page_probe": {
+      "status": "PASS",
+      "runs": [
+        {
+          "pages": 4,
+          "status": "success",
+          "code": 0,
+          "rows": 2,
+          "formats": 3
+        },
+        {
+          "pages": 1,
+          "status": "success",
+          "code": 0,
+          "rows": 0,
+          "formats": 3
+        },
+        {
+          "pages": 2,
+          "status": "partial",
+          "code": 3,
+          "rows": 1,
+          "formats": 3
+        },
+        {
+          "pages": 1,
+          "status": "failed",
+          "code": 4,
+          "rows": 0,
+          "formats": 3
+        }
+      ],
+      "requests": 8
+    },
+    "python_resume": {
+      "status": "PASS",
+      "cases": [
+        {
+          "ack": 0,
+          "after_page": false,
+          "delivered": 17,
+          "records": 17
+        },
+        {
+          "ack": 1,
+          "after_page": false,
+          "delivered": 16,
+          "records": 17
+        },
+        {
+          "ack": 8,
+          "after_page": false,
+          "delivered": 9,
+          "records": 17
+        },
+        {
+          "ack": 16,
+          "after_page": false,
+          "delivered": 1,
+          "records": 17
+        },
+        {
+          "ack": 17,
+          "after_page": false,
+          "delivered": 0,
+          "records": 17
+        },
+        {
+          "ack": 17,
+          "after_page": true,
+          "delivered": 0,
+          "records": 17
+        }
+      ],
+      "requests": 6
+    },
+    "pin_check": {
+      "status": "PASS",
+      "modified_rejected_and_original_accepted": [
+        "tests/cleanup-execute.test.mjs",
+        "tests/cleanup.test.mjs",
+        "tests/collector.test.mjs",
+        "tests/review-finalization.test.mjs",
+        "tests/run-decision.test.mjs",
+        "tests/fixture.mjs"
+      ]
+    },
+    "budget_matrix": {
+      "status": "PASS",
+      "singles": 48,
+      "batches": 14,
+      "snapshots": 98,
+      "results": [
+        {
+          "mode": "single",
+          "language": "cli",
+          "exit": 3,
+          "pending": 1
+        },
+        {
+          "mode": "single",
+          "language": "python",
+          "exit": 3,
+          "pending": 1
+        },
+        {
+          "mode": "batch",
+          "language": "cli",
+          "exit": 4,
+          "pending": 8
+        },
+        {
+          "mode": "batch",
+          "language": "python",
+          "exit": 4,
+          "pending": 8
+        }
+      ]
+    },
+    "transport_clocks": {
+      "status": "PASS",
+      "cases": [
+        {
+          "path": "/fast",
+          "hits": [
+            "/fast",
+            "/slow"
+          ],
+          "status": "success",
+          "reason": "queue_exhausted",
+          "errors": {}
+        },
+        {
+          "path": "/half",
+          "hits": [
+            "/half",
+            "/slow"
+          ],
+          "status": "failed",
+          "reason": "page_failures",
+          "errors": {
+            "TIMEOUT": 1
+          }
+        },
+        {
+          "path": "/stall",
+          "hits": [
+            "/robots.txt",
+            "/stall"
+          ],
+          "status": "failed",
+          "reason": "page_failures",
+          "errors": {
+            "TIMEOUT": 1
+          }
+        },
+        {
+          "path": "/ok",
+          "hits": [
+            "/robots.txt"
+          ],
+          "status": null,
+          "reason": "caller_paused",
+          "errors": {}
+        },
+        {
+          "path": "/ok",
+          "hits": [
+            "/robots.txt"
+          ],
+          "status": "cancelled",
+          "reason": "caller_cancelled",
+          "errors": {}
+        }
+      ],
+      "resumed": true
+    },
+    "session_roundtrip": {
+      "status": "PASS",
+      "requests": 7,
+      "old_jar_read": true,
+      "path_isolation": true,
+      "expiry": true,
+      "refresh_after_redirect": true,
+      "invalidation": true,
+      "no_cookie_in_events": true
+    },
+    "record_cut": {
+      "status": "PASS",
+      "signal": "SIGKILL",
+      "records": 1000,
+      "acknowledged": 137,
+      "recovered": 863,
+      "requests": 1,
+      "damaged_events": 0,
+      "damaged_export_rejected": true,
+      "distinct_keys": 1000
+    },
+    "precision_plugin": {
+      "status": "PASS",
+      "cases": [
+        {
+          "mode": "numeric",
+          "records": 0,
+          "status": "failed",
+          "error": "CONTENT_INVALID",
+          "identity": null
+        },
+        {
+          "mode": "string",
+          "records": 1,
+          "status": "success",
+          "error": null,
+          "identity": "9007199254740993"
+        },
+        {
+          "mode": "helper",
+          "records": 1,
+          "status": "success",
+          "error": null,
+          "identity": "9007199254740993"
+        }
+      ]
+    },
+    "cursor_grid": {
+      "status": "PASS",
+      "dimensions": {
+        "prefix": 12,
+        "suffix": 12,
+        "keys": 4,
+        "values": 9
+      },
+      "cases": 5184,
+      "comparisons": 15552
+    },
+    "historical_multi_page_count": 19,
+    "historical_endings": 76,
+    "history_sha256": {
+      "history-epochs.jsonl": "2a2cf4c238933389f942361ce068c497a0cd281cd3ac46241dad6885f269e9a2",
+      "history-discovery.jsonl": "5501d269889a03c0a951dd460ab05fee631607cbaea896b80bce3c20894f3343"
+    },
+    "timing_command": "node --test --test-concurrency=1 --test-name-pattern='^(A15 global and shared host capacity measured by local server, FIFO across pages|A15 pacing shared across jobs using the most conservative origin interval|A15 one slot released during retry backoff, different host finishes before retry|A15 shared 429 prevents sibling dispatch and survives immediate resume, unrelated origin proceeds|abort during request returns cancelled and preserves prior committed records|a short read transaction cannot abort an active journal writer|consumer return propagates an independent producer storage failure after joining|target cookie expiry is honored on 401 even without whole-session invalidation|shared cooldown uses exactly the journal deadline despite delayed delivery and a spent budget)$' tests/collector.test.mjs tests/review-finalization.test.mjs tests/review-pr3-pr20.test.mjs tests/batch.test.mjs",
+    "inputs_sha256": "8fa4ed8864397307bbcaf9a40d1751c3d5c7817fb44fd1c67293886961264b86",
+    "dist_sha256": "5b94e81113f1eba593afe19d102537fcd9cc9c1d8493f2109d37deed454b290c"
+  },
+  "fourteenth_review": {
+    "test_files": {
+      "tests/review-pagination-graph.test.mjs": "4612686d64ceea8dc768682e641410173a7e2718414fbb653421bb59e75958ef"
+    },
+    "command": "node --test --test-concurrency=1 tests/review-pagination-graph.test.mjs",
+    "pr20_original": {
+      "commit": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+      "failed": 19,
+      "passed": 4,
+      "log_sha256": "017503ddd69f1f07917b0731d67b098e30081728a5ddf43124954db9061afd07"
+    },
+    "thirteenth_review": {
+      "commit": "e7f3d3ea8205c01633ead0d1a25f74c85e13acfa",
+      "inputs_sha256": "8fa4ed8864397307bbcaf9a40d1751c3d5c7817fb44fd1c67293886961264b86",
+      "dist_sha256": "5b94e81113f1eba593afe19d102537fcd9cc9c1d8493f2109d37deed454b290c",
+      "failed": 19,
+      "passed": 4,
+      "log_sha256": "3a6be0d4c7b85ed19f767276db76fc46d4f6440cb8123e60055432a9c5fd9bf0"
+    },
+    "fixed": {
+      "tests": 23,
+      "suites": 0,
+      "pass": 23,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 32296.736442,
+      "log_sha256": "07cf8718cddfc8946e91b5c98b742f9e753eac8e8ceb42357b7817838ec934a3"
+    },
+    "versions": {
+      "baseline": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+      "before": "e7f3d3ea8205c01633ead0d1a25f74c85e13acfa",
+      "verified": "current build"
+    },
+    "graph_controls": {
+      "status": "PASS",
+      "checks": [
+        {
+          "control": "recognize queued target",
+          "case": "a loop inside the initial queue /a /b",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "live edge",
+          "case": "a loop inside the initial queue /b /a",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "next only",
+          "case": "bidirectional detail links",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "redirect key",
+          "case": "a redirected ancestor",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "transitive search",
+          "case": "a loop inside the initial queue /a /b",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "recovered chain",
+          "case": "a duplicate next before a new job",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "recovered duplicate",
+          "case": "JSON cursor zero",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "edge count",
+          "case": "an inconsistent stored pagination edge blocks recovery, export and removal: missing",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "foreign target",
+          "case": "an inconsistent stored pagination edge blocks recovery, export and removal: foreign",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "replay cycle",
+          "case": "an inconsistent stored pagination edge blocks recovery, export and removal: self",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "orphan source",
+          "case": "an inconsistent stored pagination edge blocks recovery, export and removal: orphan",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "target integrity",
+          "case": "an inconsistent stored pagination edge blocks recovery, export and removal: checksum",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "distinct record versions",
+          "case": "page deduplication reads keys linearly",
+          "omitted": "rejected",
+          "restored": "passed"
+        }
+      ]
+    },
+    "graph_grid": {
+      "status": "PASS",
+      "graphs": 8476,
+      "cyclic": 7035,
+      "cases": 948524,
+      "checks": 3936889,
+      "aliasChecks": 13186,
+      "depth": 10000
+    },
+    "graph_cut": {
+      "status": "PASS",
+      "signal": "SIGKILL",
+      "requests": 36,
+      "cases": [
+        {
+          "version": "baseline",
+          "stage": "record_committed",
+          "kind": "loop",
+          "code": 0,
+          "status": "success",
+          "reason": "queue_exhausted",
+          "loops": 0,
+          "requests": 3,
+          "delivered": 3,
+          "exported": 3
+        },
+        {
+          "version": "baseline",
+          "stage": "record_committed",
+          "kind": "chain",
+          "code": 0,
+          "status": "success",
+          "reason": "queue_exhausted",
+          "loops": 0,
+          "requests": 3,
+          "delivered": 3,
+          "exported": 3
+        },
+        {
+          "version": "baseline",
+          "stage": "page_result",
+          "kind": "loop",
+          "code": 0,
+          "status": "success",
+          "reason": "queue_exhausted",
+          "loops": 0,
+          "requests": 3,
+          "delivered": 2,
+          "exported": 3
+        },
+        {
+          "version": "baseline",
+          "stage": "page_result",
+          "kind": "chain",
+          "code": 0,
+          "status": "success",
+          "reason": "queue_exhausted",
+          "loops": 0,
+          "requests": 3,
+          "delivered": 2,
+          "exported": 3
+        },
+        {
+          "version": "before",
+          "stage": "record_committed",
+          "kind": "loop",
+          "code": 0,
+          "status": "success",
+          "reason": "queue_exhausted",
+          "loops": 0,
+          "requests": 3,
+          "delivered": 3,
+          "exported": 3
+        },
+        {
+          "version": "before",
+          "stage": "record_committed",
+          "kind": "chain",
+          "code": 0,
+          "status": "success",
+          "reason": "queue_exhausted",
+          "loops": 0,
+          "requests": 3,
+          "delivered": 3,
+          "exported": 3
+        },
+        {
+          "version": "before",
+          "stage": "page_result",
+          "kind": "loop",
+          "code": 0,
+          "status": "success",
+          "reason": "queue_exhausted",
+          "loops": 0,
+          "requests": 3,
+          "delivered": 2,
+          "exported": 3
+        },
+        {
+          "version": "before",
+          "stage": "page_result",
+          "kind": "chain",
+          "code": 0,
+          "status": "success",
+          "reason": "queue_exhausted",
+          "loops": 0,
+          "requests": 3,
+          "delivered": 2,
+          "exported": 3
+        },
+        {
+          "version": "verified",
+          "stage": "record_committed",
+          "kind": "loop",
+          "code": 3,
+          "status": "partial",
+          "reason": "pagination_loop",
+          "loops": 1,
+          "requests": 3,
+          "delivered": 3,
+          "exported": 3
+        },
+        {
+          "version": "verified",
+          "stage": "record_committed",
+          "kind": "chain",
+          "code": 0,
+          "status": "success",
+          "reason": "queue_exhausted",
+          "loops": 0,
+          "requests": 3,
+          "delivered": 3,
+          "exported": 3
+        },
+        {
+          "version": "verified",
+          "stage": "page_result",
+          "kind": "loop",
+          "code": 3,
+          "status": "partial",
+          "reason": "pagination_loop",
+          "loops": 1,
+          "requests": 3,
+          "delivered": 2,
+          "exported": 3
+        },
+        {
+          "version": "verified",
+          "stage": "page_result",
+          "kind": "chain",
+          "code": 0,
+          "status": "success",
+          "reason": "queue_exhausted",
+          "loops": 0,
+          "requests": 3,
+          "delivered": 2,
+          "exported": 3
+        }
+      ]
+    },
+    "graph_store": {
+      "status": "PASS",
+      "keyReads": [
+        {
+          "version": "baseline",
+          "n": 128,
+          "reads": 16512
+        },
+        {
+          "version": "baseline",
+          "n": 1024,
+          "reads": 1049600
+        },
+        {
+          "version": "baseline",
+          "n": 10000,
+          "reads": 100010000
+        },
+        {
+          "version": "before",
+          "n": 128,
+          "reads": 16512
+        },
+        {
+          "version": "before",
+          "n": 1024,
+          "reads": 1049600
+        },
+        {
+          "version": "before",
+          "n": 10000,
+          "reads": 100010000
+        },
+        {
+          "version": "verified",
+          "n": 128,
+          "reads": 128
+        },
+        {
+          "version": "verified",
+          "n": 1024,
+          "reads": 1024
+        },
+        {
+          "version": "verified",
+          "n": 10000,
+          "reads": 10000
+        }
+      ],
+      "rollbacks": [
+        "meta",
+        "jobs"
+      ],
+      "batch": {
+        "cycle": [
+          "pagination_loop",
+          2,
+          1,
+          1
+        ],
+        "plain": [
+          "queue_exhausted",
+          2,
+          1,
+          0
+        ],
+        "capped": [
+          "max_queued_urls",
+          1,
+          0,
+          0
+        ],
+        "mixed": [
+          "pagination_loop",
+          3,
+          1,
+          1
+        ],
+        "new": [
+          "queue_exhausted",
+          2,
+          0,
+          0
+        ]
+      },
+      "requests": 10
+    },
+    "graph_legacy": {
+      "status": "PASS",
+      "requests": 42,
+      "rows": [
+        {
+          "version": "a566a89",
+          "status": "success",
+          "duplicates": 2,
+          "loops": 0,
+          "records": 2
+        },
+        {
+          "version": "8618b63",
+          "status": "success",
+          "duplicates": 2,
+          "loops": 0,
+          "records": 2
+        },
+        {
+          "version": "a8b3e4c",
+          "status": "success",
+          "duplicates": 2,
+          "loops": 0,
+          "records": 2
+        },
+        {
+          "version": "72a55a9",
+          "status": "success",
+          "duplicates": 2,
+          "loops": 0,
+          "records": 2
+        },
+        {
+          "version": "bc96d63",
+          "status": "success",
+          "duplicates": 2,
+          "loops": 0,
+          "records": 2
+        },
+        {
+          "version": "f58195c",
+          "status": "success",
+          "duplicates": 2,
+          "loops": 0,
+          "records": 2
+        },
+        {
+          "version": "8439e9b",
+          "status": "success",
+          "duplicates": 2,
+          "loops": 0,
+          "records": 2
+        },
+        {
+          "version": "5b4883c",
+          "status": "success",
+          "duplicates": 2,
+          "loops": 0,
+          "records": 2
+        },
+        {
+          "version": "621e578",
+          "status": "success",
+          "duplicates": 2,
+          "loops": 0,
+          "records": 2
+        },
+        {
+          "version": "972bdee",
+          "status": "success",
+          "duplicates": 2,
+          "loops": 0,
+          "records": 2
+        },
+        {
+          "version": "a20233d",
+          "status": "success",
+          "duplicates": 2,
+          "loops": 0,
+          "records": 2
+        },
+        {
+          "version": "a2f0cad",
+          "status": "success",
+          "duplicates": 2,
+          "loops": 0,
+          "records": 2
+        },
+        {
+          "version": "d6a58a1",
+          "status": "success",
+          "duplicates": 2,
+          "loops": 0,
+          "records": 2
+        },
+        {
+          "version": "5ed9d0f",
+          "status": "success",
+          "duplicates": 2,
+          "loops": 0,
+          "records": 2
+        },
+        {
+          "version": "2703282",
+          "status": "success",
+          "duplicates": 2,
+          "loops": 0,
+          "records": 2
+        },
+        {
+          "version": "c4d3118",
+          "status": "success",
+          "duplicates": 2,
+          "loops": 0,
+          "records": 2
+        },
+        {
+          "version": "404557c",
+          "status": "success",
+          "duplicates": 2,
+          "loops": 0,
+          "records": 2
+        },
+        {
+          "version": "5e08dbb",
+          "status": "success",
+          "duplicates": 2,
+          "loops": 0,
+          "records": 2
+        },
+        {
+          "version": "5176513",
+          "status": "success",
+          "duplicates": 2,
+          "loops": 0,
+          "records": 2
+        },
+        {
+          "version": "before",
+          "status": "success",
+          "duplicates": 2,
+          "loops": 0,
+          "records": 2
+        },
+        {
+          "version": "verified",
+          "status": "partial",
+          "duplicates": 1,
+          "loops": 1,
+          "records": 2
+        }
+      ],
+      "export": "equal",
+      "cleanup": "copy only",
+      "original": "unchanged"
     },
     "page_grid": {
       "status": "PASS",
