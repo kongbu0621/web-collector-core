@@ -999,5 +999,225 @@
       "added_here": 21,
       "added_since_pr20": 508
     }
+  },
+  "consumer_review": {
+    "date": "2026-12-13",
+    "parent": "2e254bc9a1639ff7293c3e6e2d46803a5e50a481",
+    "input_count": 211,
+    "inputs_sha256": "c863628c7f92f351c6723662a388437122581ea32724f6f1080eadca7843c665",
+    "compiled_files": 112,
+    "dist_sha256": "2eb710ac7d7e89ea70aca1d430e3a7412b0e55ac51421e2c24c7c18d4e2a74a9",
+    "changed_input_sha256": {
+      "tests/review-rf0-consumer.test.mjs": "73afa60a3b78d7a479f9be191ecfa70304c646abfe9e2612fb6cc02d2255a7ac",
+      "examples/python-consumer.py": "b303cf753a10c8c1251948935d6c39879ac92cd946751b0d338b57a2b6b5d276"
+    },
+    "command": "node --test tests/review-rf0-consumer.test.mjs",
+    "pr20": {
+      "tests": 18,
+      "passed": 1,
+      "failed": 17,
+      "log_sha256": "71601caaf9ab97e76a2a031881981c8c01f3cc7fcab8815f09f1f3dc1062d37e"
+    },
+    "parent_build": {
+      "tests": 18,
+      "passed": 1,
+      "failed": 17,
+      "log_sha256": "bf4c8ed80a20b418fbb2ba2f07683ffc2f1fb1013f89b019263a1768c9f194bc"
+    },
+    "current": {
+      "tests": 18,
+      "passed": 18,
+      "failed": 0,
+      "log_sha256": "c8e506849467c44769fb3c50d59356f683a1a19f01c0690bf57a90d323de56ad"
+    },
+    "control_inputs": "Only the new test file copied. Both previous builds failed the same 17 cases.",
+    "rf0_tests_at_merge": {
+      "tests": 11,
+      "passed": 11,
+      "failed": 0,
+      "log_sha256": "1e2f16adf4c20e5c5e4158d5c459c9a4ccb0aec6a5ebdfebee01fe2a5536d0b7"
+    },
+    "parent_reproduction": {
+      "single_and_group_sigint": "exit by SIGINT, stored caller_cancelled",
+      "small_record_closed_pipe": "success summary then exit 120"
+    },
+    "linux_pipe": {
+      "commands": [
+        "collect",
+        "resume",
+        "batch"
+      ],
+      "cases_per_command": [
+        "closed",
+        "slow",
+        "SIGINT-released",
+        "SIGINT-blocked",
+        "SIGINT-trickle",
+        "SIGTERM-released",
+        "SIGTERM-blocked",
+        "SIGTERM-trickle"
+      ],
+      "passed": 24,
+      "pipe_capacity_bytes": 65536,
+      "payload_bytes_per_record": 1048576,
+      "source": "Replayed real loopback CLI event streams including two sources for batch. Compared all complete rows and summaries with the original events.",
+      "healthy_slow_wait_ms": 1300,
+      "trickle_read_bytes": 4096,
+      "trickle_interval_ms": 40,
+      "stop_grace_per_record_ms": 1000,
+      "delivered_exit_0": 9,
+      "interrupted_exit_130": 15,
+      "log_sha256": "802575d0dc412c7a55085de31c4d14bd5ecf432fe49e80a29a88496f2b17defd"
+    },
+    "commit_windows": {
+      "commands": [
+        "collect",
+        "resume"
+      ],
+      "timings": [
+        "before",
+        "after"
+      ],
+      "signals": {
+        "I": "SIGINT",
+        "T": "SIGTERM"
+      },
+      "combinations": [
+        {
+          "signals": "I",
+          "close_error": false
+        },
+        {
+          "signals": "T",
+          "close_error": false
+        },
+        {
+          "signals": "IT",
+          "close_error": false
+        },
+        {
+          "signals": "TI",
+          "close_error": false
+        },
+        {
+          "signals": "II",
+          "close_error": false
+        },
+        {
+          "signals": "TT",
+          "close_error": false
+        },
+        {
+          "signals": "I",
+          "close_error": true
+        },
+        {
+          "signals": "T",
+          "close_error": true
+        }
+      ],
+      "passed": 32,
+      "stored": {
+        "success": 16,
+        "cancelled": 10,
+        "paused": 6
+      },
+      "storage_errors_reported": 8,
+      "inspected_and_exported": 32,
+      "resumed_without_new_requests": 6,
+      "requests": 32,
+      "log_sha256": "059c8e6aeeccab785bfebac4fe315181c0aed82e381ce221a334bbb64509cc5a"
+    },
+    "combined_failures": {
+      "storage_close_error_reported": 16,
+      "false_success_summaries": 0,
+      "broken_pipe_exit_130": 8,
+      "full_device_exit_4": 8,
+      "inspected_and_exported": 16,
+      "log_sha256": "e4e5bdeb85a5cfc47fb0890fffef324f3e906043e7bb8cb427291a3bc3ce5704"
+    },
+    "resource_checks": {
+      "rounds": 3,
+      "verified": {
+        "ok": 3,
+        "full": 3,
+        "closed": 3,
+        "invalid": 3,
+        "empty": 3,
+        "spawn-error": 3
+      },
+      "child_leaks": 0,
+      "descriptor_leaks": 0,
+      "timer_leaks": 0,
+      "handler_changes": 0,
+      "descriptor_flag_changes": 0
+    },
+    "relocated_consumer_tests": {
+      "tests": 18,
+      "passed": 18,
+      "failed": 0,
+      "log_sha256": "df18126849ce7f664ea61d5fd4280b2c3384a42c7ada5c454cdc6e87425fd0c2"
+    },
+    "delivery_combinations": {
+      "cases": 256,
+      "valid": 13,
+      "invalid_rejected": 243,
+      "extra_requests": 0,
+      "invalid_terminal_runs_protected": 123
+    },
+    "mutation_controls_rejected_and_restored": [
+      "drop-interrupt",
+      "cancel-pause",
+      "pause-cancel",
+      "buffer-rows",
+      "wrong-exit",
+      "publish-on-loss",
+      "unconditional-deadline",
+      "no-reap",
+      "no-stop-delay"
+    ],
+    "architecture_checks_passed": 7,
+    "repeated_checks_matching_prior_results": [
+      "process_interruption",
+      "python_recovery",
+      "pr3_pagination",
+      "pr3_endings"
+    ],
+    "compatibility": {
+      "from_pr": 3,
+      "to_pr": 20,
+      "compiled_snapshots": 18,
+      "checks_per_snapshot": 10,
+      "passed": 180,
+      "separate_pr1_passed": 10
+    },
+    "local_examples": [
+      "local-demo",
+      "local-feed-demo",
+      "local-pagination-demo",
+      "local-adapter-demo",
+      "local-cleanup-demo"
+    ],
+    "independent_pre_doc_package_checks": 23,
+    "focused_including_new_cases": {
+      "tests": 504,
+      "passed": 504,
+      "failed": 0,
+      "log_sha256": "666576b0ecd823340c8cea739734494f8284fa48814e8dc2cedf3a4ccb0e957d"
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1173,
+      "passed": 1173,
+      "failed": 0,
+      "log_sha256": "e38f0914d2c7e32c85558f4361bbbb6b7390b4ef10c61b197eb780145993aa45",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "parent_cases_retained": 1155,
+      "added_here": 18,
+      "added_since_pr20": 526
+    }
   }
 }

@@ -1,13 +1,21 @@
 """Run the local CLI without a shell, validating its exit and terminal event."""
 import argparse
+from contextlib import ExitStack
 from hashlib import sha256
 import json
 import math
 import os
 from pathlib import Path
+import select
+import signal
 import stat
 import subprocess
 import sys
+from threading import Timer
+import time
+
+
+CLEANUP_SECONDS = 5
 
 
 def decode_json(text):
@@ -219,6 +227,34 @@ class Observed:
             raise RuntimeError("Inconsistent terminal result")
 
 
+def write_record(record, stopping):
+    # ASCII escapes also preserve lone UTF-16 surrogates from JSON.
+    line = json.dumps(record)
+    if os.name != "posix":
+        print(line, flush=True)
+        return
+    # A blocking print may be restarted after a signal and never return.
+    # Keep inherited descriptor flags intact. Limit each write to the size
+    # guaranteed to fit in a pipe after select reports it writable.
+    fd = sys.stdout.fileno()
+    remaining = memoryview((line + "\n").encode("ascii"))
+    deadline = None
+    while remaining:
+        if deadline is None and stopping():
+            deadline = time.monotonic() + 1
+        wait = 0.1
+        if deadline is not None:
+            wait = min(wait, deadline - time.monotonic())
+            if wait <= 0:
+                raise BrokenPipeError()
+        if not select.select([], [fd], [], wait)[1]:
+            continue
+        written = os.write(fd, remaining[:select.PIPE_BUF])
+        if not written:
+            raise BrokenPipeError()
+        remaining = remaining[written:]
+
+
 def main():
     parser = argparse.ArgumentParser(allow_abbrev=False)
     for name in ("source", "credentials", "jobs", "request", "run-id", "data-dir", "browser-manifest", "adapters", "cli"):
@@ -270,8 +306,26 @@ def main():
     observed = {}
     types = {"run_started", "run_resumed", "attempt_started", "attempt_result",
              "record_committed", "page_result", "warning", "run_paused", "run_finished"}
-    with subprocess.Popen(command, stdout=subprocess.PIPE, text=True, encoding="utf-8") as process:
+    process = stop = output_error = None
+
+    def forward(signum, _frame):
+        nonlocal stop
+        if stop != signal.SIGTERM:
+            stop = signum
+            if process is not None:
+                process.send_signal(signum)
+
+    with ExitStack() as owner:
+        # Forward the original intent and keep reading until the CLI reports
+        # the durable decision. In particular, Ctrl+C must not become SIGTERM.
+        if os.name == "posix":
+            for sig in (signal.SIGINT, signal.SIGTERM):
+                previous = signal.signal(sig, forward)
+                owner.callback(signal.signal, sig, previous)
+        process = owner.enter_context(subprocess.Popen(command, stdout=subprocess.PIPE, text=True, encoding="utf-8"))
         try:
+            if stop is not None:
+                process.send_signal(stop)
             for line in process.stdout:
                 event = decode_json(line)
                 if event.get("type") == "error":
@@ -316,8 +370,19 @@ def main():
                 if kind == "record_committed":
                     if event["data"]["run_id"] != run_id:
                         raise RuntimeError("Mismatched record envelope")
-                    # ASCII escapes also preserve lone UTF-16 surrogates from JSON.
-                    print(json.dumps(event["data"]))
+                    if output_error is None:
+                        try:
+                            write_record(event["data"], lambda: stop is not None)
+                        except OSError as error:
+                            output_error = 130 if isinstance(error, (BrokenPipeError, ConnectionResetError)) else 4
+                            # Drain the remaining CLI events without publishing
+                            # more rows or changing an earlier pause to cancel.
+                            if stop is None:
+                                process.terminate()
+                            # A CLI that ignores the stop may keep stdout open.
+                            watchdog = Timer(CLEANUP_SECONDS, process.kill)
+                            owner.callback(watchdog.cancel)
+                            watchdog.start()
                 elif event["type"] in ("run_finished", "run_paused"):
                     summary = event["data"]
                     states = {"success": "completed", "partial": "completed", "failed": "failed",
@@ -333,13 +398,18 @@ def main():
         except BaseException:
             process.terminate()
             try:
-                process.wait(timeout=5)
+                process.wait(timeout=CLEANUP_SECONDS)
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait()
             raise
+    if output_error is not None:
+        print("Record output failed. Inspect local state.", file=sys.stderr)
+        return output_error
     if preflight_error or set(summaries) != expected_sources:
         print("Collector did not deliver a complete terminal summary; inspect local state.", file=sys.stderr)
+        if stop is not None and code in (-signal.SIGINT, -signal.SIGTERM):
+            return 130
         return code if code else 4
     exits = {"success": 0, "partial": 3, "failed": 4, "cancelled": 130, None: 5}
     codes = {exits[summary["status"]] for summary in summaries.values()}
