@@ -584,5 +584,256 @@
       "added_here": 30,
       "added_since_pr20": 459
     }
+  },
+  "clock_review": {
+    "inflight_process_kill": [
+      {
+        "when": "dispatch",
+        "limit": 1000,
+        "saved": 1000,
+        "end": 1000,
+        "status": "failed",
+        "requests": 1,
+        "exported": 0
+      },
+      {
+        "when": "afterTick",
+        "limit": 1000,
+        "saved": 1000,
+        "end": 1000,
+        "status": "failed",
+        "requests": 1,
+        "exported": 0
+      },
+      {
+        "when": "dispatch",
+        "limit": 30000,
+        "saved": 1133,
+        "end": 1505,
+        "status": "success",
+        "requests": 2,
+        "exported": 1
+      },
+      {
+        "when": "afterTick",
+        "limit": 30000,
+        "saved": 1420,
+        "end": 1686,
+        "status": "success",
+        "requests": 2,
+        "exported": 1
+      }
+    ],
+    "date": "2026-12-13",
+    "parent": "632c19b1c9a7c08fd03ffe3eb7d8adff17edc160",
+    "input_count": 209,
+    "inputs_sha256": "964141d23db61d8b825af0c621bfe4f2ba3f83dbf175b673d30859a4dddbd8f5",
+    "compiled_files": 112,
+    "dist_sha256": "25f51339f0784f51e6f07a2ef4976b06fc08883766678a49aaac0438ebf48582",
+    "changed_input_sha256": {
+      "tests/review-rf0-clocks.test.mjs": "3615bc0da0064117a39401e644f4e78ce0f8ee58c2aeb6608c89709aec75d45c",
+      "examples/python-consumer.py": "6af586ae6d6841a1bc37e0984162a4c8f77d34e25c6ccb82d35b1d2e6c6057a9",
+      "src/storage/run-store.ts": "258fb9fc9891dff9d520e74f4aeebdb5ed4a2fc6faf22e3d2c98aefe0570bd4a"
+    },
+    "command": "node --test tests/review-rf0-clocks.test.mjs",
+    "pr20": {
+      "tests": 28,
+      "passed": 2,
+      "failed": 26,
+      "log_sha256": "a75bba3e3139758364fe61e013643bf287c2248b57043191efb048c4102afc72"
+    },
+    "parent_build": {
+      "tests": 28,
+      "passed": 4,
+      "failed": 24,
+      "log_sha256": "2caa201f37691d6cb049298266a5f47a884cf921ae2bb0af322ac883f0a46030"
+    },
+    "current": {
+      "tests": 28,
+      "passed": 28,
+      "failed": 0,
+      "log_sha256": "1db2a6f786dd2ce1f53e6075e9d079af4ebacb7bc0d9eaba5ae92cad714cecfe"
+    },
+    "control_inputs": "Only the new tests copied. Six PR20 tests fail at setup because the 429 deadline does not yet exist before the result event.",
+    "rf0_tests_at_merge": {
+      "tests": 11,
+      "passed": 11,
+      "failed": 0,
+      "log_sha256": "22d0ab2db9f3beaec91837eaa0a117d5fc6a1643653e3fa87210c4404dff82a2"
+    },
+    "time_request_cooldown_grid": {
+      "running": {
+        "total": 12,
+        "valid": 3,
+        "rejected": 9,
+        "old_accepted_invalid": 9
+      },
+      "paused": {
+        "total": 27,
+        "valid": 1,
+        "rejected": 26,
+        "old_accepted_invalid": 17
+      },
+      "cancelled": {
+        "total": 27,
+        "valid": 1,
+        "rejected": 26,
+        "old_accepted_invalid": 17
+      }
+    },
+    "history": {
+      "builds": [
+        "5176513",
+        "a566a89",
+        "8618b63",
+        "a8b3e4c",
+        "72a55a9",
+        "bc96d63",
+        "f58195c",
+        "8439e9b",
+        "5b4883c",
+        "621e578",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "d6a58a1",
+        "5ed9d0f",
+        "2703282",
+        "c4d3118",
+        "404557c",
+        "5e08dbb",
+        "final"
+      ],
+      "runs": 40,
+      "pause_or_end_snapshots": 120,
+      "cooldown_requests_per_run": 1,
+      "pause_then_complete_requests_per_run": 2,
+      "damaged_originals": 0
+    },
+    "sqlite_rollback": {
+      "faults": [
+        "before attempt_result committed on HTTP 429",
+        "after run_resumed committed, before next attempt_started"
+      ],
+      "intact": [
+        {
+          "kind": "429",
+          "extra_requests": 0
+        },
+        {
+          "kind": "resume",
+          "extra_requests": 1
+        }
+      ],
+      "damaged": [
+        {
+          "type": "429",
+          "key": "not_before",
+          "old_requests": 1,
+          "new_requests": 0
+        },
+        {
+          "type": "resume",
+          "key": "elapsed_ms",
+          "old_requests": 1,
+          "new_requests": 0
+        },
+        {
+          "type": "resume",
+          "key": "network_requests",
+          "old_requests": 1,
+          "new_requests": 0
+        },
+        {
+          "type": "terminal",
+          "key": "elapsed_ms",
+          "old_candidate": true,
+          "new_requests": 0
+        },
+        {
+          "type": "terminal",
+          "key": "network_requests",
+          "old_candidate": true,
+          "new_requests": 0
+        }
+      ],
+      "parent_exports_allowed": 5,
+      "cli_invocations": 25,
+      "export_exit_4": 15,
+      "resume_exit_4": 3,
+      "python_exit_4": 3,
+      "cleanup_exit_0": 4,
+      "runs_deleted": 0,
+      "original_files_unchanged": true
+    },
+    "delivery_combinations": {
+      "cases": 256,
+      "valid": 13,
+      "invalid_rejected": 243,
+      "extra_requests": 0,
+      "invalid_terminal_runs_protected": 123
+    },
+    "mutation_controls_rejected_and_restored": [
+      "null-fallback",
+      "missing-cooldown",
+      "integer",
+      "resume-floor",
+      "elapsed-floor",
+      "requests-floor",
+      "cooldown-elapsed",
+      "cooldown-network",
+      "cooldown-until",
+      "stored-elapsed",
+      "stored-network",
+      "upper-limit",
+      "exact-limit",
+      "forbid-recovery",
+      "python-resume",
+      "python-final",
+      "python-paused"
+    ],
+    "architecture_checks_passed": 7,
+    "repeated_checks_matching_prior_results": [
+      "process_interruption",
+      "python_recovery",
+      "pr3_pagination",
+      "pr3_endings"
+    ],
+    "compatibility": {
+      "from_pr": 3,
+      "to_pr": 20,
+      "compiled_snapshots": 18,
+      "checks_per_snapshot": 10,
+      "passed": 180,
+      "separate_pr1_passed": 10
+    },
+    "local_examples": [
+      "local-demo",
+      "local-feed-demo",
+      "local-pagination-demo",
+      "local-adapter-demo",
+      "local-cleanup-demo"
+    ],
+    "independent_pre_doc_package_checks": 23,
+    "focused_including_new_cases": {
+      "tests": 284,
+      "passed": 284,
+      "failed": 0,
+      "log_sha256": "5b0cee657e32e10be123c83d50db8ac8bba9af8a17ecfefbeba3d8e1e0a2496e"
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1134,
+      "passed": 1134,
+      "failed": 0,
+      "log_sha256": "ade5c7c6fbf0272e8433c4860f773a1143078cf5b88366be69c204fc98e913bf",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "parent_cases_retained": 1106,
+      "added_here": 28,
+      "added_since_pr20": 487
+    }
   }
 }

@@ -113,13 +113,20 @@ export class RunStore {
   get evidenceDirectory(): string { return join(this.directory, 'artifacts'); }
   get crawlerDirectory(): string { return join(this.directory, 'crawlee', this.epoch); }
   get seq(): number { return Number(this.db!.prepare('SELECT COALESCE(MAX(seq),0) AS n FROM events').get()!.n); }
-  get elapsed(): number { return this.meta<number>('elapsed_ms') ?? 0; }
+  // Initialization writes these four entries together, before run_started.
+  // A missing value cannot be interpreted as unused budget or no cooldown.
+  private counter(key: 'elapsed_ms' | 'paused_ms' | 'network_requests' | 'not_before'): number {
+    const value = this.meta<unknown>(key);
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw storageError();
+    return value;
+  }
+  get elapsed(): number { return this.counter('elapsed_ms'); }
   get attempts(): number {
     try { return Number(this.db!.prepare('SELECT COALESCE(SUM(attempts),0) AS n FROM jobs').get()!.n); }
     catch { throw storageError(); }
   }
-  get paused(): number { return this.meta<number>('paused_ms') ?? 0; }
-  get notBefore(): number { return this.meta<number>('not_before') ?? 0; }
+  get paused(): number { return this.counter('paused_ms'); }
+  get notBefore(): number { return this.counter('not_before'); }
   // A 429 is actionable before the response's cookies or attempt result are
   // committed. Recovery after either operation fails must honor this deadline.
   deferUntil(until: number): void {
@@ -333,7 +340,7 @@ export class RunStore {
   setElapsed(value: number): void { this.transaction(() => this.put('elapsed_ms', Math.max(0, Math.ceil(value)))); }
   paceAt(origin: string): number { return this.meta<number>('pace:' + origin) ?? 0; }
   setPace(origin: string, value: number): void { this.transaction(() => this.put('pace:' + origin, value)); }
-  networkRequest(): void { this.transaction(() => this.put('network_requests', (this.meta<number>('network_requests') ?? 0) + 1)); }
+  networkRequest(): void { this.transaction(() => this.put('network_requests', this.counter('network_requests') + 1)); }
   inspect(): RunSummary {
     const config = this.meta<FrozenRun>('config'); if (!config) throw storageError();
     const lifecycle = this.meta<Partial<RunSummary>>('lifecycle')!;
@@ -346,7 +353,7 @@ export class RunStore {
     return summarySchema.parse({ ...lifecycle, schema_version: '4', run_id: this.run_id,
       counts: { requested_pages: config.request.seed_urls.length, unique_pages: jobs.length, succeeded_pages: jobs.filter(j => j.status === 'success').length,
         failed_pages: jobs.filter(j => j.status === 'failed').length, pending_pages: jobs.filter(j => j.status === 'pending').length,
-        records: Number(this.db!.prepare('SELECT COUNT(*) AS n FROM records').get()!.n), attempts: jobs.reduce((n,j) => n + j.attempts, 0), network_requests: this.meta('network_requests') ?? 0 },
+        records: Number(this.db!.prepare('SELECT COUNT(*) AS n FROM records').get()!.n), attempts: jobs.reduce((n,j) => n + j.attempts, 0), network_requests: this.counter('network_requests') },
       discovery, errors: { ...lifecycle.errors, ...errors }, resumable: ['running','paused'].includes(lifecycle.lifecycle_state!), next_cursor: null,
       elapsed_ms: this.elapsed, paused_ms: this.paused, seq: this.seq, not_before: this.notBefore ? new Date(this.notBefore).toISOString() : null,
       output: this.output, finished_at: lifecycle.finished_at ?? null });
@@ -435,6 +442,9 @@ export class RunStore {
     };
     let seq = 0, last: CollectEvent | undefined;
     let pausedAt = 0, pausedMs = 0, cooldown = 0;
+    // TimeBudget can refund an active reservation at shutdown. Only compare
+    // durable pause/resume boundaries, never wall time or attempt durations.
+    let elapsed = 0, requests = 0;
     const errors: Record<string, number> = {};
     const warnings = new Set<string>();
     try {
@@ -450,15 +460,22 @@ export class RunStore {
               !isDeepStrictEqual(event.data.source_adapter ?? null, config.source_adapter ?? null)) throw storageError();
         } else if (event.type === 'run_resumed') {
           if (event.data.config_hash !== config.config_hash || event.data.previous_state !== (paused ? 'paused' : 'running') ||
-              (last?.type === 'run_paused' && event.data.elapsed_ms !== last.data.elapsed_ms)) throw storageError();
+              event.data.elapsed_ms < elapsed || (paused && event.data.elapsed_ms !== elapsed)) throw storageError();
+          elapsed = event.data.elapsed_ms;
           if (pausedAt) pausedMs += Math.max(0, Date.parse(event.timestamp) - pausedAt);
           pausedAt = cooldown = 0;
           warnings.clear();
         } else if (event.type === 'run_paused' || event.type === 'run_finished') {
           const data = event.data;
           const until = data.not_before ? Date.parse(data.not_before) : 0;
-          if (data.seq !== seq || data.run_id !== this.run_id || data.paused_ms !== pausedMs ||
-              until < cooldown || (paused && !cooldown)) throw storageError();
+          // A second pause or cancellation without run_resumed can only
+          // observe the same cooldown. No timer or backend has been started.
+          if (data.seq !== seq || data.run_id !== this.run_id || data.paused_ms !== pausedMs || until < cooldown ||
+              data.elapsed_ms < elapsed || data.counts.network_requests < requests ||
+              (paused && (!cooldown || until !== cooldown || data.elapsed_ms !== elapsed || data.counts.network_requests !== requests)))
+            throw storageError();
+          elapsed = data.elapsed_ms;
+          requests = data.counts.network_requests;
           cooldown = until;
           pausedAt = event.type === 'run_paused' ? pausedAt || Date.parse(event.timestamp) : 0;
         } else if (event.type === 'warning') warnings.add(event.data.code);
@@ -498,7 +515,8 @@ export class RunStore {
     // The response can extend the deadline before its attempt is journaled,
     // so the event history is a lower bound, unlike the exact pause clock.
     if ((this.meta('paused_at') ?? 0) !== pausedAt || state.paused_ms !== pausedMs ||
-        this.notBefore < cooldown || state.counts.network_requests < 0) throw storageError();
+        this.notBefore < cooldown || state.counts.network_requests < requests ||
+        state.elapsed_ms < elapsed || state.elapsed_ms > config.source.limits.run_timeout_ms) throw storageError();
     ledger.finish(this.db!.prepare("SELECT seq FROM sqlite_sequence WHERE name='records'").get()?.seq);
     let unreported: PageResult | undefined;
     for (const row of this.db!.prepare('SELECT * FROM jobs').iterate()) {

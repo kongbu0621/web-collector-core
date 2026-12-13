@@ -68,6 +68,7 @@ class Observed:
 
     def __init__(self, full):
         self.full = full
+        self.elapsed = 0
         self.counts = dict(records=0, attempts=0, succeeded_pages=0, failed_pages=0)
         self.attempts = {}
         self.pages = set()
@@ -120,6 +121,10 @@ class Observed:
     def observe(self, kind, data):
         if kind == "run_started":
             self.source_id = data["source_id"]
+        if kind == "run_resumed":
+            self.elapsed = data["elapsed_ms"]
+            if type(self.elapsed) is not int or self.elapsed < 0:
+                raise RuntimeError("Invalid cumulative time")
         if kind == "record_committed":
             key = data.get("record_key")
             if (data["schema_version"] != "4" or not isinstance(data["payload"], dict)
@@ -188,6 +193,9 @@ class Observed:
             self.counts["succeeded_pages" if success else "failed_pages"] += 1
 
     def check(self, summary):
+        if (type(summary["elapsed_ms"]) is not int or summary["elapsed_ms"] < self.elapsed
+                or type(summary["paused_ms"]) is not int or summary["paused_ms"] < 0):
+            raise RuntimeError("Invalid cumulative time")
         counts = summary["counts"]
         fields = (*self.counts, "requested_pages", "unique_pages", "pending_pages", "network_requests")
         if (any(type(counts[k]) is not int or counts[k] < 0 for k in fields)
