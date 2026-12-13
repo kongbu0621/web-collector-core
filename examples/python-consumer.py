@@ -45,42 +45,80 @@ class Once(argparse.Action):
 class Observed:
     """Track per-source counts without buffering payloads or the event stream."""
 
+    caps = ("depth_limited", "queue_limited", "link_limited", "pagination_rejected", "pagination_loops")
+
     def __init__(self, full):
         self.full = full
         self.counts = dict(records=0, attempts=0, succeeded_pages=0, failed_pages=0)
         self.attempts = {}
         self.pages = set()
+        self.discovery = dict.fromkeys(("enqueued", "duplicates", "excluded_scope", "invalid_urls", *self.caps), 0)
+        self.recovering = not full
+        self.validated = None
+        self.fresh = self.max_page_rows = 0
+        self.response_url = None
 
     def observe(self, kind, data):
         if kind == "record_committed":
-            if data["schema_version"] != "4" or not isinstance(data["payload"], dict):
+            if (data["schema_version"] != "4" or not isinstance(data["payload"], dict)
+                    or not isinstance(data["url"], str) or not data["url"]
+                    or (not self.recovering and self.validated is None)
+                    or (self.fresh and self.response_url != data["url"])):
                 raise RuntimeError("Invalid record")
+            self.response_url = data["url"]
+            self.fresh += 1
             self.counts["records"] += 1
         if kind not in ("attempt_started", "attempt_result", "page_result"):
             return
         request, n = data["request_id"], data["attempt_count"]
-        if request in self.pages or type(n) is not int or n < 0:
+        if not isinstance(request, str) or not request or request in self.pages or type(n) is not int or n < 0:
             raise RuntimeError("Invalid or already completed request")
         prior = self.attempts.get(request)
         if kind == "attempt_started":
-            if n < 1 or (prior and n != prior[0] + 1) or (self.full and not prior and n != 1):
+            if self.fresh or n < 1 or (prior and n != prior[0] + 1) or (self.full and not prior and n != 1):
                 raise RuntimeError("Invalid attempt sequence")
+            self.recovering = False
+            self.validated = None
             self.attempts[request] = (n, data["backend"], None)
             self.counts["attempts"] += 1
         elif kind == "attempt_result":
-            outcome = data["outcome"]
+            outcome, error = data["outcome"], data["error"]
             if (prior != (n, data["backend"], None) or outcome not in ("valid", "failed")
-                    or (outcome == "valid") != (data["error"] is None)):
+                    or (outcome == "valid") != (error is None)
+                    or (error is not None and (not isinstance(error, dict) or error["backend"] != data["backend"]
+                        or type(error["attempt_count"]) is not int or error["attempt_count"] != n))):
                 raise RuntimeError("Invalid attempt result")
             self.attempts[request] = (n, data["backend"], outcome)
+            self.validated = request if outcome == "valid" else None
         else:
             # Recovery can acknowledge a page committed before this stream.
             success = data["page_status"] == "success"
+            count, error = data["record_count"], data["error"]
             if (data["page_status"] not in ("success", "failed", "cancelled")
-                    or (prior and n != prior[0]) or (self.full and not prior and n)
-                    or (success and (not n or data["error"] is not None or
-                                     (prior and prior != (n, data["backend"], "valid"))))):
+                    or type(count) is not int or count < self.fresh
+                    or (prior and (n, data["backend"]) != prior[:2]) or (self.full and not prior and n)):
                 raise RuntimeError("Invalid page result")
+            if success:
+                status, url = data["http_status"], data["final_url"]
+                if (not n or error is not None or type(status) is not int or not 200 <= status < 300
+                        or data["validation"] != ("valid" if count else "valid_empty")
+                        or not isinstance(url, str) or not url or (self.fresh and self.response_url != url)
+                        or (not self.recovering and self.validated != request)):
+                    raise RuntimeError("Invalid successful page")
+            elif (count or not isinstance(error, dict) or error["backend"] != data["backend"]
+                  or type(error["attempt_count"]) is not int or error["attempt_count"] != n
+                  or data["validation"] not in ("invalid", "not_run")):
+                raise RuntimeError("Invalid failed page")
+            for key in self.discovery:
+                value = data["discovery"][key]
+                if type(value) is not int or value < 0:
+                    raise RuntimeError("Invalid discovery count")
+                self.discovery[key] += value
+            # Pages may share deduplicated records. Each page has unique keys.
+            self.max_page_rows = max(self.max_page_rows, count)
+            self.recovering = False
+            self.validated = self.response_url = None
+            self.fresh = 0
             self.pages.add(request)
             self.counts["succeeded_pages" if success else "failed_pages"] += 1
 
@@ -88,10 +126,16 @@ class Observed:
         counts = summary["counts"]
         fields = (*self.counts, "requested_pages", "unique_pages", "pending_pages", "network_requests")
         if (any(type(counts[k]) is not int or counts[k] < 0 for k in fields)
+                or self.fresh or self.max_page_rows > counts["records"]
                 or counts["unique_pages"] != counts["succeeded_pages"] + counts["failed_pages"] + counts["pending_pages"]
                 or any(counts[k] < v or (self.full and counts[k] != v) for k, v in self.counts.items())):
             raise RuntimeError("Event counts and terminal result disagree")
         status, coverage = summary["status"], summary["coverage"]
+        totals = summary["discovery"]
+        if (any(type(totals[k]) is not int or totals[k] < v or (self.full and totals[k] != v)
+                for k, v in self.discovery.items())
+                or (status == "success" and any(totals[k] for k in self.caps))):
+            raise RuntimeError("Inconsistent discovery totals")
         if (summary["schema_version"] != "4" or coverage not in ("complete", "capped", "unknown")
                 or (status is None) != (summary["finished_at"] is None)
                 or (status is not None and (status == "success") != (coverage == "complete"))

@@ -41,6 +41,12 @@ export function decideOperationFailure(primary: CollectorError | undefined, caug
     ?? primary ?? observedStop ?? caught;
 }
 
+export function discoveryStopReason(discovery: RunSummary['discovery']) {
+  return discovery.pagination_rejected ? 'pagination_target_rejected' : discovery.pagination_loops ? 'pagination_loop' :
+    discovery.queue_limited ? 'max_queued_urls' : discovery.depth_limited ? 'max_depth' :
+    discovery.link_limited ? 'max_links_per_page' : null;
+}
+
 export function decideRun(facts: BeforeCleanup): Fault | { kind: 'drain' };
 export function decideRun(facts: StopFacts): Fault | Stop;
 export function decideRun(facts: CompletionFacts): Completion;
@@ -64,16 +70,14 @@ export function decideRun(facts: RunDecisionFacts): Fault | Stop | Completion | 
   const pausedReason = failure?.code === 'PAUSED' ? 'caller_paused' : facts.cooldownReason;
   const cancelled = failure?.code === 'CANCELLED';
   const paused = !cancelled && !!pausedReason;
-  const discovery = current.discovery;
-  const discoveryStop = discovery.pagination_rejected ? 'pagination_target_rejected' : discovery.pagination_loops ? 'pagination_loop' : discovery.queue_limited ? 'max_queued_urls' :
-    discovery.depth_limited ? 'max_depth' : discovery.link_limited ? 'max_links_per_page' : null;
+  const discoveryStop = discoveryStopReason(current.discovery);
   const attemptsCapped = !paused && !cancelled && current.counts.pending_pages > 0 &&
     (current.counts.attempts >= facts.limits.max_total_attempts ||
       (failure?.code === 'BUDGET_EXCEEDED' && failure.stage === 'batch'));
   // The stored elapsed time is rounded up. Reaching the displayed limit
   // alone does not mean the monotonic deadline stopped the run.
   const timedOut = facts.elapsedMs >= facts.limits.run_timeout_ms &&
-    (failure?.code === 'BUDGET_EXCEEDED' || !!current.errors.BUDGET_EXCEEDED);
+    failure?.code === 'BUDGET_EXCEEDED' && failure.stage === 'runtime';
   const capped = attemptsCapped || !!current.errors.BUDGET_EXCEEDED || current.counts.unique_pages > facts.limits.max_pages || !!discoveryStop;
   const incomplete = current.counts.failed_pages > 0 || current.counts.pending_pages > 0 || !!failure || capped;
   const status = cancelled ? 'cancelled' : !incomplete ? 'success' : current.counts.succeeded_pages > 0 ? 'partial' : 'failed';

@@ -6,24 +6,24 @@
   "node": "24.24.0",
   "npm": "11.21.3",
   "python": "3.12.3",
-  "input_count": 200,
-  "inputs_sha256": "63c50b92fb863550c7d1a6ec797ea2e93d7ac8d6146dc6e5746d1151e760d40d",
-  "dist_sha256": "490bbb347d6a5f37cdcbc021bc1e48305842edbcb70e9f2d46333c6b66908aa2",
+  "input_count": 201,
+  "inputs_sha256": "fe9021817467cd9ccd384a0497d2c2e157851fced071844fc404f8dae4cdce2a",
+  "dist_sha256": "09dc5a9c1cdf5ae5e1c577bb04b1f187b9d200196206cab35d63e46c8705f765",
   "s58_inputs_sha256": "809178c181dbcdedfa25eb2b599e0103c0b2505a4a50bc4e742cefeb774a9aef",
   "install": "npm ci --offline --ignore-scripts --no-fund --no-audit",
   "core": {
     "command": "npm run check",
-    "tests": 913,
+    "tests": 949,
     "suites": 0,
-    "pass": 913,
+    "pass": 949,
     "fail": 0,
     "cancelled": 0,
     "skipped": 0,
     "todo": 0,
-    "duration_ms": 581375.340235,
-    "log_sha256": "8e4db2c35def2b44dee498b9697a703f21ceb64f8ba63feb03ae0889500a4d31",
-    "started_utc": "2026-12-13T05:53:23Z",
-    "finished_utc": "2026-12-13T06:03:07Z",
+    "duration_ms": 651757.039154,
+    "log_sha256": "c9bc8f3d34f461f4f5e6066015d604ae4074e0bc52a03c267c6f30f212481cb4",
+    "started_utc": "2026-12-13T06:33:55Z",
+    "finished_utc": "2026-12-13T06:44:49Z",
     "schemas": 11,
     "prior_tests": 647,
     "added": [
@@ -292,9 +292,45 @@
       "invalid Unicode seed is not merged with U+FFFD 57343",
       "JSON and plugin reject the same malformed Unicode next URL",
       "JSON and plugin reject the same malformed Unicode link URL",
-      "repeated identical next links consume one slot just as in HTML discovery"
+      "repeated identical next links consume one slot just as in HTML discovery",
+      "export and cleanup reject non-success HTTP status",
+      "export and cleanup reject missing HTTP status",
+      "export and cleanup reject record before validation",
+      "export and cleanup reject record after page",
+      "export and cleanup reject negative discovery counter",
+      "export and cleanup reject success despite lost pagination",
+      "export and cleanup reject unreported successful page",
+      "export and cleanup reject unacknowledged completed record",
+      "export and cleanup reject missing page error",
+      "export and cleanup reject contradictory error backend",
+      "export and cleanup reject failure contradicting attempted backend",
+      "export and cleanup reject contradictory error ordinal",
+      "export and cleanup reject failed page marked valid",
+      "resume rejects record before validation before output repair",
+      "resume rejects record after page before output repair",
+      "resume rejects non-success HTTP status before output repair",
+      "Python refuses exit zero with non-success HTTP status",
+      "Python refuses exit zero with missing HTTP status",
+      "Python refuses exit zero with record before validation",
+      "Python refuses exit zero with record after page",
+      "Python refuses exit zero with negative discovery counter",
+      "Python refuses exit zero with success despite lost pagination",
+      "Python refuses exit zero with negative record count",
+      "Python refuses exit zero with record on declared empty page",
+      "Python refuses exit zero with record for different response",
+      "Python refuses exit zero with success marked invalid",
+      "Python refuses exit zero with fictitious additional rows",
+      "Python refuses exit zero with missing discovery totals",
+      "Python rejects failure stream with missing page error",
+      "Python rejects failure stream with contradictory error backend",
+      "Python rejects failure stream with failure contradicting attempted backend",
+      "Python rejects failure stream with contradictory error ordinal",
+      "Python rejects failure stream with failed page marked valid",
+      "Python rejects failure stream with contradictory attempt error",
+      "rounded elapsed time does not override the page budget",
+      "rounded elapsed time does not override the batch budget"
     ],
-    "test_names_sha256": "31dc3d6557ab21ea61108d8419a9cf3df65e0922782888ba9a126a9422170bd1"
+    "test_names_sha256": "d239b7a763010f92c90903e7e7880b1ce7ea47085c250c08df48ce484bbcd1d9"
   },
   "second_review": {
     "test_file": "tests/review-storage-isolation.test.mjs",
@@ -5380,16 +5416,16 @@
     "dist_sha256": "deaff901665d585a1cf8a0d032efda5056ecae20c4ef6590f54782f2289b59cb"
   },
   "regression": {
-    "command": "node --test --test-concurrency=1 tests/review-input-boundaries.test.mjs tests/plugins.test.mjs tests/review-attempt-accounting.test.mjs tests/review-stream-contract.test.mjs tests/review-record-integrity.test.mjs tests/review-precision.test.mjs tests/review-publication.test.mjs tests/review-cleanup-scope.test.mjs tests/review-cooldown.test.mjs tests/review-ledger.test.mjs tests/review-dispatch.test.mjs tests/review-journal-contract.test.mjs tests/batch.test.mjs tests/rf2b-browser-lifecycle.test.mjs tests/http-ownership.test.mjs tests/review-pr3-pr20.test.mjs tests/proxy-diagnostic.test.mjs",
-    "tests": 313,
+    "command": "node --test --test-concurrency=1 tests/review-page-events.test.mjs tests/review-input-boundaries.test.mjs tests/plugins.test.mjs tests/review-attempt-accounting.test.mjs tests/review-stream-contract.test.mjs tests/review-record-integrity.test.mjs tests/review-precision.test.mjs tests/review-publication.test.mjs tests/review-cleanup-scope.test.mjs tests/review-cooldown.test.mjs tests/review-ledger.test.mjs tests/review-dispatch.test.mjs tests/review-journal-contract.test.mjs tests/batch.test.mjs tests/rf2b-browser-lifecycle.test.mjs tests/http-ownership.test.mjs tests/review-pr3-pr20.test.mjs tests/proxy-diagnostic.test.mjs",
+    "tests": 349,
     "suites": 0,
-    "pass": 313,
+    "pass": 349,
     "fail": 0,
     "cancelled": 0,
     "skipped": 0,
     "todo": 0,
-    "duration_ms": 150461.86568,
-    "log_sha256": "694b66b053b323ad8006fb825e2edf4db64a807262c9a0672bea359d6a6701fc"
+    "duration_ms": 206230.139666,
+    "log_sha256": "3a67a2c6cffee5662400169e123a6f8c8cd25e652c63d2a53c9448d2b8076990"
   },
   "timing": {
     "tests": [
@@ -5412,8 +5448,8 @@
         "cancelled": 0,
         "skipped": 0,
         "todo": 0,
-        "duration_ms": 15995.880904,
-        "log_sha256": "be51482e733e7e84795b9b28e046a0bbc4ed9ad588d85c0195086b970ea59432"
+        "duration_ms": 18842.321561,
+        "log_sha256": "1c2fd5bec6f616e522672d596f04bb9787650c9fc298edb4741e4a78aa6c45ab"
       },
       {
         "tests": 9,
@@ -5423,8 +5459,8 @@
         "cancelled": 0,
         "skipped": 0,
         "todo": 0,
-        "duration_ms": 15390.954274,
-        "log_sha256": "191ee71d0481fd47f35d548fb4afb4c134bfcdd679c0ea0d128472fc98910d65"
+        "duration_ms": 19076.836786,
+        "log_sha256": "0b05c44c6c4670a82697e3d82560b5a3086c50178c9da1d88a296cbf0ed5f40e"
       },
       {
         "tests": 9,
@@ -5434,8 +5470,8 @@
         "cancelled": 0,
         "skipped": 0,
         "todo": 0,
-        "duration_ms": 14584.203584,
-        "log_sha256": "77b17495ba503ec1f710a085ed7fcc059533be07769c87fe654c37e406a5f916"
+        "duration_ms": 18794.366953,
+        "log_sha256": "6dd7e458f2180aac984a247e10cde4d711bde2a153c814df3a629cad625d774a"
       }
     ]
   },
@@ -5540,12 +5576,13 @@
       "src/contracts/schemas.ts -> src/adapters/plugin-contract.ts"
     ],
     "modules": 55,
-    "unchanged_test_files": 50,
+    "unchanged_test_files": 49,
     "revised_test_files": [
       "tests/cleanup-execute.test.mjs",
       "tests/cleanup.test.mjs",
       "tests/collector.test.mjs",
-      "tests/review-finalization.test.mjs"
+      "tests/review-finalization.test.mjs",
+      "tests/run-decision.test.mjs"
     ],
     "schemas": 11,
     "limits": "Static calls and literal imports only. Runtime compatibility requires separate executable tests."
@@ -5563,7 +5600,7 @@
   "package": {
     "status": "PASS",
     "package": "web-collector-core-0.1.0-s54.2.tgz",
-    "sha256": "fa6b6f682d1aa310bd82b6dd06868635f6e4b60ca7e10c331a724c7c65a5bcf0",
+    "sha256": "385dd8cae1446b094da62ed2043debfbd165c63b2891a7557387e84163d13b8e",
     "files": 399,
     "checks": [
       "package-allowlist",
@@ -5982,6 +6019,406 @@
           0
         ]
       }
+    },
+    "budget_matrix": {
+      "status": "PASS",
+      "singles": 48,
+      "batches": 14,
+      "snapshots": 98,
+      "results": [
+        {
+          "mode": "single",
+          "language": "cli",
+          "exit": 3,
+          "pending": 1
+        },
+        {
+          "mode": "single",
+          "language": "python",
+          "exit": 3,
+          "pending": 1
+        },
+        {
+          "mode": "batch",
+          "language": "cli",
+          "exit": 4,
+          "pending": 8
+        },
+        {
+          "mode": "batch",
+          "language": "python",
+          "exit": 4,
+          "pending": 8
+        }
+      ]
+    },
+    "transport_clocks": {
+      "status": "PASS",
+      "cases": [
+        {
+          "path": "/fast",
+          "hits": [
+            "/fast",
+            "/slow"
+          ],
+          "status": "success",
+          "reason": "queue_exhausted",
+          "errors": {}
+        },
+        {
+          "path": "/half",
+          "hits": [
+            "/half",
+            "/slow"
+          ],
+          "status": "failed",
+          "reason": "page_failures",
+          "errors": {
+            "TIMEOUT": 1
+          }
+        },
+        {
+          "path": "/stall",
+          "hits": [
+            "/robots.txt",
+            "/stall"
+          ],
+          "status": "failed",
+          "reason": "page_failures",
+          "errors": {
+            "TIMEOUT": 1
+          }
+        },
+        {
+          "path": "/ok",
+          "hits": [
+            "/robots.txt"
+          ],
+          "status": null,
+          "reason": "caller_paused",
+          "errors": {}
+        },
+        {
+          "path": "/ok",
+          "hits": [
+            "/robots.txt"
+          ],
+          "status": "cancelled",
+          "reason": "caller_cancelled",
+          "errors": {}
+        }
+      ],
+      "resumed": true
+    },
+    "session_roundtrip": {
+      "status": "PASS",
+      "requests": 7,
+      "old_jar_read": true,
+      "path_isolation": true,
+      "expiry": true,
+      "refresh_after_redirect": true,
+      "invalidation": true,
+      "no_cookie_in_events": true
+    },
+    "record_cut": {
+      "status": "PASS",
+      "signal": "SIGKILL",
+      "records": 1000,
+      "acknowledged": 137,
+      "recovered": 863,
+      "requests": 1,
+      "damaged_events": 0,
+      "damaged_export_rejected": true,
+      "distinct_keys": 1000
+    },
+    "precision_plugin": {
+      "status": "PASS",
+      "cases": [
+        {
+          "mode": "numeric",
+          "records": 0,
+          "status": "failed",
+          "error": "CONTENT_INVALID",
+          "identity": null
+        },
+        {
+          "mode": "string",
+          "records": 1,
+          "status": "success",
+          "error": null,
+          "identity": "9007199254740993"
+        },
+        {
+          "mode": "helper",
+          "records": 1,
+          "status": "success",
+          "error": null,
+          "identity": "9007199254740993"
+        }
+      ]
+    },
+    "cursor_grid": {
+      "status": "PASS",
+      "dimensions": {
+        "prefix": 12,
+        "suffix": 12,
+        "keys": 4,
+        "values": 9
+      },
+      "cases": 5184,
+      "comparisons": 15552
+    },
+    "historical_multi_page_count": 19,
+    "historical_endings": 76,
+    "history_sha256": {
+      "history-epochs.jsonl": "2a2cf4c238933389f942361ce068c497a0cd281cd3ac46241dad6885f269e9a2",
+      "history-discovery.jsonl": "5501d269889a03c0a951dd460ab05fee631607cbaea896b80bce3c20894f3343"
+    },
+    "timing_command": "node --test --test-concurrency=1 --test-name-pattern='^(A15 global and shared host capacity measured by local server, FIFO across pages|A15 pacing shared across jobs using the most conservative origin interval|A15 one slot released during retry backoff, different host finishes before retry|A15 shared 429 prevents sibling dispatch and survives immediate resume, unrelated origin proceeds|abort during request returns cancelled and preserves prior committed records|a short read transaction cannot abort an active journal writer|consumer return propagates an independent producer storage failure after joining|target cookie expiry is honored on 401 even without whole-session invalidation|shared cooldown uses exactly the journal deadline despite delayed delivery and a spent budget)$' tests/collector.test.mjs tests/review-finalization.test.mjs tests/review-pr3-pr20.test.mjs tests/batch.test.mjs",
+    "inputs_sha256": "63c50b92fb863550c7d1a6ec797ea2e93d7ac8d6146dc6e5746d1151e760d40d",
+    "dist_sha256": "490bbb347d6a5f37cdcbc021bc1e48305842edbcb70e9f2d46333c6b66908aa2"
+  },
+  "twelfth_review": {
+    "test_files": {
+      "tests/review-page-events.test.mjs": "d220ca1b7e9ddd1dd8908f3c572cc9290452f3ae0c048060b3e203f4371ad2d0"
+    },
+    "command": "node --test --test-concurrency=1 tests/review-page-events.test.mjs",
+    "pr20_original": {
+      "commit": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+      "failed": 35,
+      "passed": 1,
+      "log_sha256": "2632bc2f71645370333f8145ef5dc62edb2b736c07317c8ad167b782aa5f6e9c"
+    },
+    "eleventh_review": {
+      "commit": "6d320e12f540a22b6c74d785697e7e8268ccc41d",
+      "inputs_sha256": "63c50b92fb863550c7d1a6ec797ea2e93d7ac8d6146dc6e5746d1151e760d40d",
+      "dist_sha256": "490bbb347d6a5f37cdcbc021bc1e48305842edbcb70e9f2d46333c6b66908aa2",
+      "failed": 35,
+      "passed": 1,
+      "log_sha256": "74caa9f4b10723e9cd436a02c8db80af1e64b9f6cf0871b2918ec6fe951d9374"
+    },
+    "fixed": {
+      "tests": 36,
+      "suites": 0,
+      "pass": 36,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 7861.435542,
+      "log_sha256": "27651bc0ab7843cdaa0259534e320187e3f87bc69332a8cf05f4c5b3cd4e3981"
+    },
+    "page_controls": {
+      "status": "PASS",
+      "checks": [
+        {
+          "control": "attempted backend",
+          "case": "export and cleanup reject failure contradicting attempted backend",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "consumer backend",
+          "case": "Python rejects failure stream with failure contradicting attempted backend",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "attempt error",
+          "case": "Python rejects failure stream with contradictory attempt error",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "page time",
+          "case": "rounded elapsed time does not override the page budget",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "batch time",
+          "case": "rounded elapsed time does not override the batch budget",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "HTTP range",
+          "case": "export and cleanup reject non-success HTTP status",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "error backend",
+          "case": "export and cleanup reject contradictory error backend",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "error attempt",
+          "case": "export and cleanup reject contradictory error ordinal",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "failure validation",
+          "case": "export and cleanup reject failed page marked valid",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "reporting",
+          "case": "export and cleanup reject unreported successful page",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "acknowledgement",
+          "case": "export and cleanup reject unacknowledged completed record",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "coverage",
+          "case": "export and cleanup reject success despite lost pagination",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "URL binding",
+          "case": "Python refuses exit zero with record for different response",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "page lower bound",
+          "case": "Python refuses exit zero with record on declared empty page",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "page upper bound",
+          "case": "Python refuses exit zero with fictitious additional rows",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "discovery counts",
+          "case": "Python refuses exit zero with missing discovery totals",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "consumer HTTP status",
+          "case": "Python refuses exit zero with non-success HTTP status",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "consumer event order",
+          "case": "Python refuses exit zero with record before validation",
+          "omitted": "rejected",
+          "restored": "passed"
+        }
+      ]
+    },
+    "page_grid": {
+      "status": "PASS",
+      "http_values_per_reader": 501,
+      "coverage_masks": 32,
+      "decisions": 384,
+      "cancelled": [
+        "attempt_started",
+        "attempt_result",
+        "record_committed",
+        "page_result"
+      ]
+    },
+    "page_probe": {
+      "status": "PASS",
+      "runs": [
+        {
+          "pages": 4,
+          "status": "success",
+          "code": 0,
+          "rows": 2,
+          "formats": 3
+        },
+        {
+          "pages": 1,
+          "status": "success",
+          "code": 0,
+          "rows": 0,
+          "formats": 3
+        },
+        {
+          "pages": 2,
+          "status": "partial",
+          "code": 3,
+          "rows": 1,
+          "formats": 3
+        },
+        {
+          "pages": 1,
+          "status": "failed",
+          "code": 4,
+          "rows": 0,
+          "formats": 3
+        }
+      ],
+      "requests": 8
+    },
+    "python_resume": {
+      "status": "PASS",
+      "cases": [
+        {
+          "ack": 0,
+          "after_page": false,
+          "delivered": 17,
+          "records": 17
+        },
+        {
+          "ack": 1,
+          "after_page": false,
+          "delivered": 16,
+          "records": 17
+        },
+        {
+          "ack": 8,
+          "after_page": false,
+          "delivered": 9,
+          "records": 17
+        },
+        {
+          "ack": 16,
+          "after_page": false,
+          "delivered": 1,
+          "records": 17
+        },
+        {
+          "ack": 17,
+          "after_page": false,
+          "delivered": 0,
+          "records": 17
+        },
+        {
+          "ack": 17,
+          "after_page": true,
+          "delivered": 0,
+          "records": 17
+        }
+      ],
+      "requests": 6
+    },
+    "pin_check": {
+      "status": "PASS",
+      "modified_rejected_and_original_accepted": [
+        "tests/cleanup-execute.test.mjs",
+        "tests/cleanup.test.mjs",
+        "tests/collector.test.mjs",
+        "tests/review-finalization.test.mjs",
+        "tests/run-decision.test.mjs",
+        "tests/fixture.mjs"
+      ]
     },
     "budget_matrix": {
       "status": "PASS",

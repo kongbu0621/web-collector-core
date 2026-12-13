@@ -17,12 +17,13 @@ export class RecordLedger {
   constructor(private readonly source: SourceConfig, private readonly count: number) {}
 
   include(result: PageResult): void {
-    const { final_url: url, record_count: n } = result;
+    const { final_url: url, record_count: n, http_status: status, error } = result;
     if (result.page_status !== 'success') {
-      if (n !== 0) throw storageFailure();
+      if (n !== 0 || !error || error.attempt_count !== result.attempt_count || error.backend !== result.backend ||
+          (result.validation !== 'invalid' && result.validation !== 'not_run')) throw storageFailure();
       return;
     }
-    if (!url || result.error || result.validation !== (n ? 'valid' : 'valid_empty') ||
+    if (!url || status === null || status < 200 || status >= 300 || error || result.validation !== (n ? 'valid' : 'valid_empty') ||
         !Number.isSafeInteger(n) || n < 0 || n > this.source.limits.max_records_per_page || n > this.count)
       throw storageFailure();
     const page = this.pages.get(url) ?? { max: 0, total: 0, seen: 0, key: pageRecordKey(this.source, url) };

@@ -18,6 +18,7 @@ export { syncDirectory } from './file-resources.js';
 import { StorageOwner, closeDatabase, createDatabaseFile } from './storage-owner.js';
 import { closeFile } from './file-resources.js';
 import { RecordLedger } from './record-ledger.js';
+import { discoveryStopReason } from '../core/run-decision.js';
 
 // Written synchronously at the SQLite boundary and after each derived sync.
 // Owned by the caller for this one operation, including rejected operations.
@@ -385,6 +386,9 @@ export class RunStore {
       return record;
     };
     let seq = 0, last: CollectEvent | undefined;
+    // A single writer delivers fresh rows before the page. A crash can put
+    // run_resumed anywhere in this sequence, including between two rows.
+    let validated: { id: string; url?: string; fresh: number } | undefined;
     let pausedAt = 0, pausedMs = 0, cooldown = 0;
     const errors: Record<string, number> = {};
     const warnings = new Set<string>();
@@ -415,30 +419,40 @@ export class RunStore {
         } else if (event.type === 'warning') warnings.add(event.data.code);
         last = event;
         if (event.type === 'record_committed') {
+          if (!validated || (validated.fresh && validated.url !== event.data.url)) throw storageError();
+          validated.url = event.data.url;
+          validated.fresh++;
           const record = records.next().value;
           if (!record || record.acknowledged !== 1 || !isDeepStrictEqual(event.data, read(record))) throw storageError();
         } else if (event.type === 'attempt_started' || event.type === 'attempt_result' || event.type === 'page_result') {
           const job = jobs.get(event.data.request_id);
           if (!job || job.page !== null) throw storageError();
           if (event.type === 'attempt_started') {
-            if (event.data.attempt_count !== ++job.attempts) throw storageError();
+            if (validated?.fresh || event.data.attempt_count !== ++job.attempts) throw storageError();
+            validated = undefined;
             job.backend = event.data.backend;
             job.last = null;
           } else if (event.type === 'attempt_result') {
             const { error, outcome, not_before } = event.data;
-            if (job.last !== null || event.data.attempt_count !== job.attempts || event.data.backend !== job.backend ||
+            if (validated || job.last !== null || event.data.attempt_count !== job.attempts || event.data.backend !== job.backend ||
                 (outcome === 'valid') !== !error || (!error && not_before) ||
                 (error && (error.attempt_count !== job.attempts || error.backend !== job.backend)))
               throw storageError();
             if (error?.code === 'RATE_LIMITED' && not_before) cooldown = Math.max(cooldown, Date.parse(not_before));
             job.last = hash(event);
+            if (outcome === 'valid') validated = { id: event.data.request_id, fresh: 0 };
           } else {
+            if (event.data.page_status === 'success') {
+              if (validated?.id !== event.data.request_id || validated.fresh > event.data.record_count ||
+                  (validated.fresh && validated.url !== event.data.final_url)) throw storageError();
+            } else if (validated?.fresh) throw storageError();
+            validated = undefined;
             job.page = hash(event.data);
           }
         }
       }
       for (const row of records) {
-        if (row.acknowledged !== 0) throw storageError();
+        if (row.acknowledged !== 0 || (last?.type === 'run_finished' && last.data.status !== 'cancelled')) throw storageError();
         read(row);
       }
     } finally { records.return?.(); }
@@ -454,10 +468,12 @@ export class RunStore {
           row.reported !== Number(history.page !== null)) throw storageError();
       if (!job.result) {
         if (job.status !== 'pending' || history.page !== null) throw storageError();
-      } else if (!pageSchema.safeParse(job.result).success || job.result.request_id !== job.id || job.result.url !== job.url ||
+      } else if ((history.page === null && last?.type === 'run_finished' && last.data.status !== 'cancelled') ||
+          !pageSchema.safeParse(job.result).success || job.result.request_id !== job.id || job.result.url !== job.url ||
           job.result.attempt_count !== job.attempts || job.result.depth !== job.depth ||
           job.status !== (job.result.page_status === 'success' ? 'success' : 'failed') ||
-          (job.status === 'success' && (job.last_attempt?.data.outcome !== 'valid' || job.backend !== job.result.backend)) ||
+          (job.attempts > 0 && job.backend !== job.result.backend) ||
+          (job.status === 'success' && job.last_attempt?.data.outcome !== 'valid') ||
           (history.page !== null && history.page !== hash(job.result))) throw storageError();
       const error = job.result?.error;
       if (error) errors[error.code] = (errors[error.code] ?? 0) + 1;
@@ -543,7 +559,7 @@ export class RunStore {
         (status === 'success') !== (coverage === 'complete') ||
         (status === 'failed' && counts.succeeded_pages) || (status === 'partial' && !counts.succeeded_pages) ||
         (status === 'success' && (!counts.succeeded_pages || counts.failed_pages || counts.pending_pages ||
-          Object.keys(state.errors).length || (stop_reason !== 'queue_exhausted' &&
+          discoveryStopReason(state.discovery) || Object.keys(state.errors).length || (stop_reason !== 'queue_exhausted' &&
             !(stop_reason === 'run_timeout' && state.elapsed_ms === source.limits.run_timeout_ms))))) throw storageError();
   }
   static async retentionInfo(runId:string,dataDir:string){
