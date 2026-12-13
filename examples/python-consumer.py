@@ -72,6 +72,7 @@ class Observed:
     """Track per-source counts without buffering payloads or the event stream."""
 
     max_rows = 10000  # SourceConfig.limits.max_records_per_page upper bound
+    non_warning_codes = ("STORAGE_ERROR", "CANCELLED", "PAUSED")
     caps = {"pagination_rejected": "pagination_target_rejected", "pagination_loops": "pagination_loop",
             "queue_limited": "max_queued_urls", "depth_limited": "max_depth", "link_limited": "max_links_per_page"}
 
@@ -83,6 +84,7 @@ class Observed:
         self.pages = set()
         self.errors = {}
         self.warning = None
+        self.early_resume = not full
         self.discovery = dict.fromkeys(("enqueued", "duplicates", "excluded_scope", "invalid_urls", *self.caps), 0)
         self.recovering = not full
         self.validated = None
@@ -130,12 +132,14 @@ class Observed:
             raise RuntimeError("Invalid successful page")
 
     def observe(self, kind, data):
+        if kind not in ("run_paused", "run_finished"):
+            self.early_resume = False
         if self.warning and kind not in ("run_paused", "run_finished"):
             raise RuntimeError("Unexpected event after run warning")
         if kind == "warning":
             code = data["code"]
             if (not isinstance(code, str) or not code or code in self.errors
-                    or code in ("STORAGE_ERROR", "CANCELLED", "PAUSED") or data["backend"] is not None
+                    or code in self.non_warning_codes or data["backend"] is not None
                     or type(data["attempt_count"]) is not int or data["attempt_count"] != 0):
                 raise RuntimeError("Invalid run warning")
             self.warning = (code, data["stage"])
@@ -232,6 +236,10 @@ class Observed:
         if any(type(totals[k]) is not int or totals[k] < v or (self.full and totals[k] != v)
                for k, v in self.discovery.items()):
             raise RuntimeError("Inconsistent discovery totals")
+        # Duplicate seed URLs collapse before discovery. A resumed stream
+        # need not carry the original request, but these bounds still hold.
+        if not 1 <= counts["unique_pages"] - totals["enqueued"] <= counts["requested_pages"]:
+            raise RuntimeError("Inconsistent seed count")
         discovery = next((value for k, value in self.caps.items() if totals[k]), None)
         reason, errors = summary["stop_reason"], summary["errors"]
         # A resumed suffix can omit previous page errors and the warning
@@ -241,6 +249,14 @@ class Observed:
                 or (self.full and errors != self.errors)
                 or any(errors.get(k, 0) < v for k, v in self.errors.items())
                 or (self.warning and errors.get(self.warning[0]) != 1)):
+            raise RuntimeError("Inconsistent error counts")
+        # Each failed page contributes exactly one error. A cooldown-only
+        # reply can include one warning from before this invocation. Once
+        # run_resumed is emitted, any run warning must be visible here.
+        extra = sum(errors.values()) - counts["failed_pages"]
+        hidden_warning = self.early_resume and extra == 1 and any(
+            code and code not in self.non_warning_codes and n == 1 for code, n in errors.items())
+        if extra != int(self.warning is not None) and not hidden_warning:
             raise RuntimeError("Inconsistent error counts")
         all_done = counts["succeeded_pages"] > 0 and not (counts["failed_pages"] or counts["pending_pages"] or errors)
         # Early resume after the last page can still be cooling down.

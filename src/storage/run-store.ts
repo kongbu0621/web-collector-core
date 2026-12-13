@@ -68,6 +68,80 @@ export interface Job {
   last_attempt: Extract<CollectEvent, { type: 'attempt_result' }> | null; result: import('../contracts/schemas.js').PageResult | null;
 }
 export interface FrozenRun { source: import('../contracts/schemas.js').SourceConfig; request: import('../contracts/schemas.js').CollectRequest; config_hash: string; binding: string; source_adapter: import('../adapters/plugin-contract.js').AdapterBinding | null }
+
+// Reconstruct each pause from the events available at that point. The final
+// jobs table alone cannot tell which work preceded a particular pause.
+class JournalProgress {
+  private attempts = 0;
+  records = 0;
+  private succeeded = 0;
+  private failed = 0;
+  private readonly discovery = emptyDiscovery();
+  private readonly errors: Record<string, number> = {};
+  private readonly seeds: number;
+  private pending?: { summary: RunSummary; warning?: ErrorInfo };
+
+  constructor(private readonly request: FrozenRun['request'], private readonly output: RunSummary['output']) {
+    this.seeds = new Set(request.seed_urls).size;
+  }
+
+  attempt(): void {
+    if (this.pending) throw storageError();
+    this.attempts++;
+  }
+
+  page(page: PageResult): void {
+    if (page.page_status === 'success') this.succeeded++;
+    else this.failed++;
+    if (page.error) this.errors[page.error.code] = (this.errors[page.error.code] ?? 0) + 1;
+    for (const key of Object.keys(this.discovery) as Array<keyof typeof this.discovery>)
+      this.discovery[key] += page.discovery[key];
+    if (this.pending) {
+      this.check(this.pending.summary, this.pending.warning);
+      this.pending = undefined;
+    }
+  }
+
+  // P1 writes the whole page before P2 acknowledges its records. A pause
+  // can therefore be one page ahead. Keep only that checkpoint until the
+  // corresponding page_result or the unreported page at the end of replay.
+  pause(summary: RunSummary, warning?: ErrorInfo): void {
+    if (this.pending) {
+      const previous = this.pending.summary;
+      if (!isDeepStrictEqual(summary.counts, previous.counts) || !isDeepStrictEqual(summary.errors, previous.errors) ||
+          !isDeepStrictEqual(summary.discovery, previous.discovery) || !isDeepStrictEqual(summary.output, previous.output))
+        throw storageError();
+    } else if (summary.counts.succeeded_pages + summary.counts.failed_pages === this.succeeded + this.failed + 1) {
+      this.pending = { summary, warning };
+    } else {
+      this.check(summary, warning);
+    }
+  }
+
+  get awaitingPage(): boolean { return !!this.pending; }
+
+  finish(state: RunSummary, warning?: ErrorInfo): void {
+    if (this.pending) throw storageError();
+    this.check(state, warning);
+  }
+
+  private check(summary: RunSummary, warning?: ErrorInfo): void {
+    const { counts } = summary;
+    const unique = this.seeds + this.discovery.enqueued;
+    const errors = { ...this.errors };
+    if (warning) {
+      if (errors[warning.code]) throw storageError();
+      errors[warning.code] = 1;
+    }
+    if (counts.requested_pages !== this.request.seed_urls.length || counts.unique_pages !== unique ||
+        counts.succeeded_pages !== this.succeeded || counts.failed_pages !== this.failed ||
+        counts.pending_pages !== unique - this.succeeded - this.failed || counts.pending_pages < 0 ||
+        counts.attempts !== this.attempts || counts.records !== this.records ||
+        !isDeepStrictEqual(summary.discovery, this.discovery) || !isDeepStrictEqual(summary.errors, errors) ||
+        !isDeepStrictEqual(summary.output, this.output)) throw storageError();
+  }
+}
+
 export class RunStore {
   readonly run_id: string;
   readonly epoch = randomUUID();
@@ -428,6 +502,7 @@ export class RunStore {
   // order. An interrupted P1 may have a pending suffix without P2 events.
   // Keep only per-job facts in memory and stream the two large tables.
   private verifyHistory(config: FrozenRun, ledger: RecordLedger, state: RunSummary): CollectEvent | undefined {
+    const progress = new JournalProgress(config.request, this.output);
     const jobs = new Map<string, { attempts: number; backend: BackendName | null; last: string | null; page: string | null }>();
     for (const row of this.db!.prepare('SELECT id FROM jobs').iterate())
       jobs.set(String(row.id), { attempts: 0, backend: null, last: null, page: null });
@@ -440,6 +515,7 @@ export class RunStore {
       const record = this.checkedRecord(config.source.source_id, journalValue(row.json), row);
       if (!validated || (validated.fresh && validated.url !== record.url)) throw storageError();
       ledger.accept(row.id, record);
+      progress.records++;
       validated.url = record.url;
       validated.fresh++;
       return record;
@@ -451,13 +527,13 @@ export class RunStore {
             (validated.fresh && validated.url !== page.final_url)) throw storageError();
         ledger.completePage(page.final_url, page.record_count);
       } else if (validated?.fresh) throw storageError();
+      progress.page(page);
     };
     let seq = 0, last: CollectEvent | undefined;
     let pausedAt = 0, pausedMs = 0, cooldown = 0;
     // TimeBudget can refund an active reservation at shutdown. Only compare
     // durable pause/resume boundaries, never wall time or attempt durations.
     let elapsed = 0, requests = 0;
-    const errors: Record<string, number> = {};
     let warning: ErrorInfo | undefined;
     try {
       for (const row of this.db!.prepare('SELECT seq, json FROM events ORDER BY seq').iterate()) {
@@ -491,6 +567,13 @@ export class RunStore {
               data.elapsed_ms < elapsed || data.counts.network_requests < requests ||
               (paused && (!cooldown || until !== cooldown || data.elapsed_ms !== elapsed || data.counts.network_requests !== requests)))
             throw storageError();
+          if (event.type === 'run_paused') progress.pause(data, warning);
+          if (event.type === 'run_paused' && !progress.awaitingPage) {
+            // No committed page awaits delivery. An interrupted validation
+            // without P1 cannot authorize records in the next epoch.
+            if (validated?.fresh) throw storageError();
+            validated = undefined;
+          }
           elapsed = data.elapsed_ms;
           requests = data.counts.network_requests;
           cooldown = until;
@@ -508,13 +591,14 @@ export class RunStore {
           const job = jobs.get(event.data.request_id);
           if (!job || job.page !== null) throw storageError();
           if (event.type === 'attempt_started') {
+            progress.attempt();
             if (validated?.fresh || event.data.attempt_count !== ++job.attempts) throw storageError();
             validated = undefined;
             job.backend = event.data.backend;
             job.last = null;
           } else if (event.type === 'attempt_result') {
             const { error, outcome, not_before } = event.data;
-            if (validated || job.last !== null || event.data.attempt_count !== job.attempts || event.data.backend !== job.backend ||
+            if (progress.awaitingPage || validated || job.last !== null || event.data.attempt_count !== job.attempts || event.data.backend !== job.backend ||
                 (outcome === 'valid') !== !error || (!error && not_before) ||
                 (error && (error.attempt_count !== job.attempts || error.backend !== job.backend)))
               throw storageError();
@@ -558,18 +642,12 @@ export class RunStore {
         if (unreported) throw storageError();
         unreported = job.result;
       }
-      const error = job.result?.error;
-      if (error) errors[error.code] = (errors[error.code] ?? 0) + 1;
     }
     // A validated attempt alone may still be waiting for P1. Once a record
     // exists, P1 must have committed its page in the very same transaction.
     if (unreported) checkPage(unreported);
     else if (validated?.fresh) throw storageError();
-    if (warning) {
-      if (errors[warning.code]) throw storageError();
-      errors[warning.code] = 1;
-    }
-    if (!isDeepStrictEqual(state.errors, errors)) throw storageError();
+    progress.finish(state, warning);
     return last;
   }
   private verifyQueue(config: FrozenRun, state: RunSummary, ledger: RecordLedger): void {

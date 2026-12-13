@@ -1166,5 +1166,354 @@
       "added_here": 27,
       "added_since_pr20": 583
     }
+  },
+  "pause_review": {
+    "scope": "PR #4 RF1 pause history and incremental recovery on PR #21",
+    "date": "2026-12-13",
+    "parent": "e4020f4f66b145f3d3df877291ba386b1763d54a",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "input_count": 214,
+    "inputs_sha256": "5f7e4c07154420922df190bc159eb612e162ebf593689fa1550350140c5f11bc",
+    "compiled_files": 112,
+    "dist_sha256": "32063512ffaaf063279de2307f927f7266ddee09d910e0fbb02d52e6c9c25eda",
+    "changed_input_sha256": {
+      "tests/review-rf1-pauses.test.mjs": "176964d18d82ae89bbc4d6756a782fb5df69514709e99620096eba3a9dd98028",
+      "examples/python-consumer.py": "bf489ad0d966fe6dd86c356d2ad443dadd8c0ef9ccd00f68c5b58a6d6f285e8c",
+      "src/storage/run-store.ts": "9c06db96e38c0ce44c9bab8e07d4468ac1e0b4edc161acf601eef91bbeee0738"
+    },
+    "changed_dist": [
+      "storage/run-store.js"
+    ],
+    "regression": {
+      "command": "node --test tests/review-rf1-pauses.test.mjs",
+      "parent_build": {
+        "tests": 23,
+        "passed": 2,
+        "failed": 21,
+        "log_sha256": "547e21285d4f55f1e99d3d850cacf6b0df5d46435dd71cfcfd62cafd428e11a2"
+      },
+      "current": {
+        "tests": 23,
+        "passed": 23,
+        "failed": 0,
+        "log_sha256": "5f9e4a095de577194e0df3f6a16384745dbaa83c4acf1d5617b1e3cd6650148d"
+      },
+      "installed": {
+        "tests": 23,
+        "passed": 23,
+        "failed": 0,
+        "log_sha256": "eff4eac742820bcb6dfa233c53d8364a5084736a6859c682ff4e014c4cb9de88"
+      },
+      "control_inputs": "Copied only the new test file to the parent. Its 21 failures are assertion failures.",
+      "mutation_checks_rejected_and_restored": [
+        "no-attempt-recount",
+        "no-request-recount",
+        "no-record-recount",
+        "no-pending-recount",
+        "no-error-recount",
+        "no-discovery-recount",
+        "no-output-check",
+        "no-delay-check",
+        "no-failed-delay-check",
+        "py-no-seeds",
+        "py-no-accounting",
+        "py-no-reset",
+        "py-no-visible-warning-limit",
+        "py-no-singleton",
+        "py-no-early-warning"
+      ]
+    },
+    "checks": {
+      "earlier_pause": {
+        "method": "Keep the final pause or terminal summary intact. Alter the first pause after one failed and one successful page. Test recovery and cleanup on separate copies.",
+        "fields": [
+          "attempts",
+          "records",
+          "requested",
+          "future",
+          "missing",
+          "errors",
+          "discovery",
+          "output"
+        ],
+        "parent": {
+          "accepted_exports": 16,
+          "extra_requests": 8,
+          "copies_removed": 8
+        },
+        "current": {
+          "rejected_exports": 16,
+          "rejected_resumes": 8,
+          "extra_requests": 0,
+          "copies_removed": 0,
+          "protected": 8
+        },
+        "python_changes": [
+          "invented",
+          "dropped",
+          "ghost"
+        ],
+        "python_exit_parent": [
+          3,
+          3,
+          3
+        ],
+        "python_exit_current": [
+          1,
+          1,
+          1
+        ],
+        "valid_control": {
+          "name": "control",
+          "terminal": "partial",
+          "cleanup": "candidate",
+          "removed": 1,
+          "resume": "partial",
+          "extra": 1
+        }
+      },
+      "repeated_cooldown": {
+        "method": "Extend two genuine 429 pauses to 1025 on copies. Point zero is the intact control. Change the records total at just one numbered checkpoint on each remaining copy.",
+        "outcomes": [
+          {
+            "point": 0,
+            "emitted": 1
+          },
+          {
+            "point": 1,
+            "emitted": 0
+          },
+          {
+            "point": 512,
+            "emitted": 0
+          },
+          {
+            "point": 1024,
+            "emitted": 0
+          }
+        ],
+        "pauses": 1025,
+        "extra_requests": 0,
+        "original_unchanged": true
+      },
+      "interrupted_reader": {
+        "method": "Request pause and break the parent iterator while the successful page is being delivered. Resume separate copies via installed SDK and Python. Compare both suffixes with SQLite and both complete exports, including payloads in order.",
+        "rows": [
+          {
+            "received": 0,
+            "sqlite": 1,
+            "incremental": 999,
+            "exported": 1000
+          },
+          {
+            "received": 1,
+            "sqlite": 2,
+            "incremental": 998,
+            "exported": 1000
+          },
+          {
+            "received": 137,
+            "sqlite": 138,
+            "incremental": 862,
+            "exported": 1000
+          },
+          {
+            "received": 999,
+            "sqlite": 1000,
+            "incremental": 0,
+            "exported": 1000
+          },
+          {
+            "received": 1000,
+            "sqlite": 1000,
+            "incremental": 0,
+            "exported": 1000
+          }
+        ],
+        "pause_and_drain_control": {
+          "pauseAt": 137,
+          "received": 1000,
+          "sqlite": 1000,
+          "incremental": 0,
+          "exported": 1000
+        },
+        "additional_requests": 0,
+        "original_unchanged": true
+      },
+      "legacy_pauses": {
+        "method": "Each historical build requested three seeds with one duplicate, one failed page and two newly discovered URLs. Pause after each of the four pages and pause again before new work. Compare all intermediate and terminal exports with the original records. Change the first error type, a discovery count and a historical record total on three separate copies per build.",
+        "versions": 19,
+        "commits": [
+          "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+          "a566a8993b9adaec4693357da203fce56f594fa4",
+          "5176513b5a813606da77c14eca0d930b35dc6dd2",
+          "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+          "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+          "bc96d63932a99b1aed6fec3353d95502637323c9",
+          "f58195c7f97d687108902e132eb126fc2f6bb175",
+          "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+          "5b4883c666666d86c9436e2ff5722a6987ebde1a",
+          "621e578fca1db72adb086ac68af8088866d689fa",
+          "972bdee2e6651ae9901317528ec282e23beeb612",
+          "a20233d7a292d66d996fd7a77d9d427c271d2860",
+          "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+          "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+          "5ed9d0fca1c097e63e30714486e4501c67b47796",
+          "270328283af190cce72ea8f652e8cb6b2ceeed7b",
+          "c4d3118df566bd10fed994ed49f6a3a08b309819",
+          "404557c9fdd8801990c4f19885b621a26d277767",
+          "5e08dbb752311439cd537a6bb76b6f15b85e36a1"
+        ],
+        "pauses": 152,
+        "readbacks": 171,
+        "rejected_and_protected": 57,
+        "originals_unchanged": 19,
+        "requests_per_run": 4
+      },
+      "error_counts": {
+        "method": "Enumerate all multisets of 0 to 4 failed pages over four codes plus at most one distinct run warning. Compare the expected membership of all error count vectors from 0 to 3 per code for a cooldown-only reply and a resumed suffix. Synthetic cases.",
+        "immediate": {
+          "cases": 1280,
+          "valid": 145,
+          "rejected": 1135,
+          "previous_false_acceptances": 1135
+        },
+        "resume": {
+          "cases": 6400,
+          "valid": 194,
+          "rejected": 6206,
+          "previous_false_acceptances": 2366
+        }
+      },
+      "decisions": {
+        "method": "Compare frozen inputs to the parent. Replay the resulting summaries with the observed warning. Also compare eligible combinations with PR #4. Synthetic cases are separate from the core test total.",
+        "cleanup": 98,
+        "stops": 686,
+        "completion": 48384,
+        "post_warning": 24192,
+        "accepted": 47872,
+        "legacy": 39808,
+        "python_summaries": 36352,
+        "python_variants_rejected_per_summary": [
+          "additional error",
+          "zero requested seeds",
+          "zero unique seeds",
+          "wrong coverage"
+        ]
+      },
+      "delivery_combinations": {
+        "valid": 13,
+        "invalid_rejected": 243,
+        "resumed": 8,
+        "invalid_terminal_runs_protected": 123
+      },
+      "process_interruption": {
+        "status": "PASS",
+        "signal": "SIGKILL",
+        "records": 1000,
+        "acknowledged": 137,
+        "recovered": 863,
+        "requests": 1,
+        "damaged_events": 0,
+        "damaged_export_rejected": true,
+        "distinct_keys": 1000
+      },
+      "python_recovery_positions": 6,
+      "warning_interruption": {
+        "positions": [
+          "before_warning",
+          "warning_sqlite",
+          "snapshot",
+          "ending_sqlite"
+        ],
+        "cooldown_seconds": 45,
+        "recovered": 4,
+        "timeouts_after_expiry": 4,
+        "requests": 4,
+        "additional_requests": 0,
+        "originals_unchanged": 4
+      },
+      "batch": {
+        "installed_python_batches": 4,
+        "sources": 8,
+        "requests": 10
+      },
+      "installed_cli": {
+        "calls": 13,
+        "exit_codes": [
+          0,
+          3,
+          4,
+          5,
+          130
+        ],
+        "historical_pause_mutation_invocations": 12,
+        "invalid_journal_exit_4": 6,
+        "protected_previews": 3,
+        "protected_cleanup": 3,
+        "additional_requests": 0,
+        "sqlite_and_event_bytes_unchanged": true
+      },
+      "independent_package_checks": 23,
+      "local_demos": 5,
+      "architecture_checks": 7,
+      "historical": {
+        "pr4": {
+          "base": "a566a8993b9adaec4693357da203fce56f594fa4",
+          "head": "626be54243625352310970c9203ed581467372ad",
+          "merge": "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+          "source": 106,
+          "documents": 4,
+          "evidence": 10
+        },
+        "pr4_original": {
+          "tests": 42,
+          "passed": 42,
+          "failed": 0,
+          "log_sha256": "671d84da2fa5d62d2135dbe333ccb896595f2f470c13f8e3ab470f6767272487"
+        },
+        "pr4_integration_on_pr3": {
+          "tests": 17,
+          "passed": 17,
+          "failed": 0,
+          "log_sha256": "65592e1ce37eb6839e3bdc1eb667dc8e9696a661e8a6a7a1a52f1aa75c30361f"
+        },
+        "compiled_merges_3_to_20": 18,
+        "compatibility_passed": 180,
+        "pr1_extra_passed": 10,
+        "pr4_endings": 4,
+        "pr4_pagination_records": 5
+      }
+    },
+    "not_run": [
+      "real browsers",
+      "external sites or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "focused_including_new_cases": {
+      "tests": 624,
+      "passed": 624,
+      "failed": 0,
+      "log_sha256": "9d901645f7efb2b14b45202b119e1f49b838f7b3ee9cf63726d3f01d46cc4124"
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1253,
+      "passed": 1253,
+      "failed": 0,
+      "log_sha256": "a6d71f6468829853456dc451703cc9963896f6731c569f3386062f17ddbd3209",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "parent_cases_retained": 1230,
+      "added_here": 23,
+      "added_since_pr20": 606
+    }
   }
 }
