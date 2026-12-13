@@ -428,9 +428,9 @@ export class RunStore {
     const checkPage = (page: PageResult) => {
       // Deduplication can reuse earlier records, never records from a later page.
       if (page.page_status === 'success') {
-        if (validated?.id !== page.request_id || validated.fresh > page.record_count ||
-            !page.final_url || page.record_count > ledger.availableAt(page.final_url) ||
+        if (validated?.id !== page.request_id || !page.final_url ||
             (validated.fresh && validated.url !== page.final_url)) throw storageError();
+        ledger.completePage(page.final_url, page.record_count);
       } else if (validated?.fresh) throw storageError();
     };
     let seq = 0, last: CollectEvent | undefined;

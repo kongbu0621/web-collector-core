@@ -383,5 +383,206 @@
       "added_here": 19,
       "added_since_pr20": 429
     }
+  },
+  "key_review": {
+    "date": "2026-12-13",
+    "parent": "539639e554a0b20566120067f9c5cd81880cbda5",
+    "input_count": 208,
+    "inputs_sha256": "a998ca962abc043cb496bd8077b1a2a8036abe792af5e9e0549d8c7b28b24285",
+    "compiled_files": 112,
+    "dist_sha256": "bdcdad46f0e1f0f29e59f1f7d9332cd472e38e6ec2dee75dcb5aaaccf5977f54",
+    "changed_input_sha256": {
+      "tests/review-rf0-keys.test.mjs": "f34a87f36ba0e19cf3f52e1d52f4b1a74818afbdbe04b1ded379add24da5d98f",
+      "examples/python-consumer.py": "e54c76924bed8de51ac4f9d0280f3c4a6c2e3926e3e92784fcd5116d026f6f3f",
+      "src/storage/record-ledger.ts": "beac7dbfbc75b099a88b82f8c56f981b72abc902d98666eb7954b66321ce8a50",
+      "src/storage/run-store.ts": "303e16425c74c8ece8d6588de49d67a61f67d798357acb821dc965b64c2033bd"
+    },
+    "command": "node --test tests/review-rf0-keys.test.mjs",
+    "pr20": {
+      "tests": 30,
+      "passed": 9,
+      "failed": 21,
+      "log_sha256": "596f2cdf1f88b2af353e10c94b7a7fb32626dd9ee203e4910ecc4afd3706cee1"
+    },
+    "parent_build": {
+      "tests": 30,
+      "passed": 9,
+      "failed": 21,
+      "log_sha256": "79bc0a4d61b7c961453a7b3feca55e9a2c32ac2556fd4bbab2099a529f7123a2"
+    },
+    "current": {
+      "tests": 30,
+      "passed": 30,
+      "failed": 0,
+      "log_sha256": "37c04e16cf094f323c19b3cfd6c2ed84c0d93b7f34f7b7a7f8a0e59f9523b465"
+    },
+    "control_inputs": "Only the new test file copied. Each build uses its own fixture and Python consumer.",
+    "rf0_tests_at_merge": {
+      "tests": 11,
+      "passed": 11,
+      "failed": 0,
+      "log_sha256": "89038c1cf0406ca05c5fc7844deddb8528d02eff5fd2493017c152131bc11391"
+    },
+    "two_pages_four_records": {
+      "combinations": 256,
+      "per_state": {
+        "running": {
+          "valid": 4,
+          "rejected": 60,
+          "previously_accepted_invalid": 0,
+          "resumes": 4,
+          "protected": 0
+        },
+        "paused": {
+          "valid": 4,
+          "rejected": 60,
+          "previously_accepted_invalid": 0,
+          "resumes": 4,
+          "protected": 0
+        },
+        "cancelled": {
+          "valid": 4,
+          "rejected": 60,
+          "previously_accepted_invalid": 0,
+          "resumes": 0,
+          "protected": 60
+        },
+        "success": {
+          "valid": 1,
+          "rejected": 63,
+          "previously_accepted_invalid": 0,
+          "resumes": 0,
+          "protected": 63
+        }
+      }
+    },
+    "forward_enumeration": {
+      "previous_page": "0..3 rows from A, B or current position, no duplicate ID",
+      "next_page": "0..3 rows from A, B, C or current position, no duplicate ID",
+      "fresh_candidates": "All sequences up to next page length over A, B, C, 0, 1, 2, 3. A key present on the previous page can be omitted or updated.",
+      "previous_layouts": 24,
+      "cases_per_reader": 11184,
+      "accepted": 1961,
+      "rejected": 9223,
+      "typescript_mismatches": 0,
+      "python_mismatches": 0
+    },
+    "in_memory_limit_per_reader": {
+      "max_records_per_page": 10000,
+      "stable": {
+        "records": 20002,
+        "pages": 6
+      },
+      "positions": {
+        "records": 20002,
+        "pages": 6
+      },
+      "mixed": {
+        "records": 20002,
+        "pages": 6
+      },
+      "rejected": 3
+    },
+    "repeat_interruption": {
+      "builds": [
+        "a566a8993b9adaec4693357da203fce56f594fa4",
+        "current"
+      ],
+      "cases": 12,
+      "modes": [
+        "stable",
+        "positional",
+        "feed"
+      ],
+      "cut": [
+        "before",
+        "after"
+      ],
+      "interruptions_on_page_2": 3,
+      "pages": 4,
+      "redirects": 4,
+      "http_requests": 8,
+      "delivered_when_interrupted_before_ack": 5,
+      "delivered_when_interrupted_after_ack": 3,
+      "rows_exported": 5
+    },
+    "cli": {
+      "damaged_copies": 8,
+      "exports_accepted_by_parent": 8,
+      "resumed_as_success_by_parent": 4,
+      "eligible_for_deletion_by_parent": 4,
+      "checks": 40,
+      "export_exit_4": 24,
+      "resume_exit_4": 4,
+      "python_exit_4": 4,
+      "cleanup_exit_0": 8,
+      "deleted_runs": 0,
+      "files_unchanged": true
+    },
+    "multi_resume_negative_controls": {
+      "tests": 4,
+      "passed": 4,
+      "failed": 0,
+      "log_sha256": "30418bed1e4568e37799106853964947278ab8839c29274efc1b4304b575f532"
+    },
+    "mutation_controls_rejected_and_restored": [
+      "version-as-id",
+      "order",
+      "count-range",
+      "gap-minimum",
+      "positional-history",
+      "double-count-gap",
+      "no-updates",
+      "no-positions",
+      "python-duplicate",
+      "python-version-as-id",
+      "python-mixed-gap",
+      "python-post-scope",
+      "python-head-redirect",
+      "python-forget-history"
+    ],
+    "architecture_checks_passed": 7,
+    "repeated_checks_matching_prior_results": [
+      "process_interruption",
+      "python_recovery",
+      "pr3_pagination",
+      "pr3_endings"
+    ],
+    "compatibility": {
+      "from_pr": 3,
+      "to_pr": 20,
+      "compiled_snapshots": 18,
+      "checks_per_snapshot": 10,
+      "passed": 180,
+      "separate_pr1_passed": 10
+    },
+    "local_examples": [
+      "local-demo",
+      "local-feed-demo",
+      "local-pagination-demo",
+      "local-adapter-demo",
+      "local-cleanup-demo"
+    ],
+    "independent_pre_doc_package_checks": 23,
+    "focused_including_new_cases": {
+      "tests": 256,
+      "passed": 256,
+      "failed": 0,
+      "log_sha256": "dd0d23c905afb4eaa3859ffee393a6afb356cfb870797e907af3819aeeebb478"
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1106,
+      "passed": 1106,
+      "failed": 0,
+      "log_sha256": "39a5004700833824ee7a5529576fd344a5cd08d96bbb331fc599961b73e6f6c2",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "parent_cases_retained": 1076,
+      "added_here": 30,
+      "added_since_pr20": 459
+    }
   }
 }

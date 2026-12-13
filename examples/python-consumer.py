@@ -1,5 +1,6 @@
 """Run the local CLI without a shell, validating its exit and terminal event."""
 import argparse
+from hashlib import sha256
 import json
 import math
 import os
@@ -62,6 +63,7 @@ class Once(argparse.Action):
 class Observed:
     """Track per-source counts without buffering payloads or the event stream."""
 
+    max_rows = 10000  # SourceConfig.limits.max_records_per_page upper bound
     caps = ("depth_limited", "queue_limited", "link_limited", "pagination_rejected", "pagination_loops")
 
     def __init__(self, full):
@@ -72,25 +74,63 @@ class Observed:
         self.discovery = dict.fromkeys(("enqueued", "duplicates", "excluded_scope", "invalid_urls", *self.caps), 0)
         self.recovering = not full
         self.validated = None
-        self.fresh = self.max_page_rows = 0
-        self.identified = 0
+        self.fresh = {}
+        self.max_page_rows = 0
+        self.identified = {}
         self.positional = {}
         self.response_url = None
 
+    def check_keys(self, page):
+        """Match fresh keys in order, allowing gaps for previously seen rows."""
+        url, count = page["final_url"], page["record_count"]
+        request = page["request_id"]
+
+        def digest(*parts):
+            return sha256(json.dumps(parts, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+
+        # GET shares IDs across URLs. HEAD binds to the final URL. POST
+        # cannot redirect, so its request ID already includes the body hash.
+        scope = self.source_id
+        if request == digest(scope, "HEAD", page["url"]):
+            scope = digest(scope, "HEAD", url)
+        elif request != digest(scope, "GET", page["url"]):
+            scope = request
+        keys = self.identified.setdefault(scope, set())
+        slots = self.positional.setdefault(url, bytearray())
+        slots.extend(bytes(max(0, count - len(slots))))
+        start = ids = required = 0
+        for key, positional in self.fresh.items():
+            if not positional:
+                if len(keys) < self.max_rows:
+                    keys.add(key)
+                ids += 1
+                continue
+            # Only slots without a previous positional row require an ID.
+            for index in range(start + ids, count):
+                if key == digest(scope, "url-position", url, index):
+                    required += max(ids, slots.count(0, start, index))
+                    slots[index] = 1
+                    start, ids = index + 1, 0
+                    break
+            else:
+                raise RuntimeError("Invalid successful page")
+        if start + ids > count or required + max(ids, slots.count(0, start, count)) > len(keys):
+            raise RuntimeError("Invalid successful page")
+
     def observe(self, kind, data):
+        if kind == "run_started":
+            self.source_id = data["source_id"]
         if kind == "record_committed":
+            key = data.get("record_key")
             if (data["schema_version"] != "4" or not isinstance(data["payload"], dict)
+                    or not isinstance(key, str) or len(key) != 64 or key in self.fresh or len(self.fresh) >= self.max_rows
                     or not isinstance(data["url"], str) or not data["url"]
                     or (not self.recovering and self.validated is None)
                     or (self.fresh and self.response_url != data["url"])):
                 raise RuntimeError("Invalid record")
             self.response_url = data["url"]
-            self.fresh += 1
+            self.fresh[key] = data.get("source_record_id") is None
             self.counts["records"] += 1
-            if data.get("source_record_id") is None:
-                self.positional[data["url"]] = self.positional.get(data["url"], 0) + 1
-            else:
-                self.identified += 1
         if kind not in ("attempt_started", "attempt_result", "page_result"):
             return
         request, n = data["request_id"], data["attempt_count"]
@@ -118,7 +158,7 @@ class Observed:
             success = data["page_status"] == "success"
             count, error = data["record_count"], data["error"]
             if (data["page_status"] not in ("success", "failed", "cancelled")
-                    or type(count) is not int or count < self.fresh
+                    or type(count) is not int or not len(self.fresh) <= count <= self.max_rows
                     or (prior and (n, data["backend"]) != prior[:2]) or (self.full and not prior and n)):
                 raise RuntimeError("Invalid page result")
             if success:
@@ -126,9 +166,10 @@ class Observed:
                 if (not n or error is not None or type(status) is not int or not 200 <= status < 300
                         or data["validation"] != ("valid" if count else "valid_empty")
                         or not isinstance(url, str) or not url or (self.fresh and self.response_url != url)
-                        or (self.full and count > self.identified + self.positional.get(url, 0))
                         or (not self.recovering and self.validated != request)):
                     raise RuntimeError("Invalid successful page")
+                if self.full:
+                    self.check_keys(data)
             elif (count or not isinstance(error, dict) or error["backend"] != data["backend"]
                   or type(error["attempt_count"]) is not int or error["attempt_count"] != n
                   or data["validation"] not in ("invalid", "not_run")):
@@ -142,7 +183,7 @@ class Observed:
             self.max_page_rows = max(self.max_page_rows, count)
             self.recovering = False
             self.validated = self.response_url = None
-            self.fresh = 0
+            self.fresh.clear()
             self.pages.add(request)
             self.counts["succeeded_pages" if success else "failed_pages"] += 1
 

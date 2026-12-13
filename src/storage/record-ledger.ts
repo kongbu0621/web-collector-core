@@ -3,7 +3,8 @@ import type { CollectedRecord, PageResult, SourceConfig } from '../contracts/sch
 import { storageFailure } from './storage-owner.js';
 
 type PageRows = {
-  max: number; total: number; seen: number; positional: number;
+  max: number; total: number; seen: number;
+  identified: Set<string>; slots?: Uint8Array;
   key: ReturnType<typeof pageRecordKey>;
 };
 
@@ -11,9 +12,11 @@ type PageRows = {
 // records, so the sum of page counts is an upper bound, not an equality.
 export class RecordLedger {
   private readonly pages = new Map<string, PageRows>();
-  private positions?: { page: PageRows; keys: Set<string> };
+  private positions?: { page: PageRows; keys: Map<string, number> };
+  // Preserve insertion order across a recovery boundary within the same P1.
+  private readonly fresh = new Map<string, number | null>();
+  private readonly sourceIds = new Set<string>();
   private ordinal = 0;
-  private identified = 0;
   private readonly feedIds: string[];
 
   constructor(private readonly source: SourceConfig, private readonly count: number) {
@@ -34,7 +37,10 @@ export class RecordLedger {
     if (!url || status === null || status < 200 || status >= 300 || error || result.validation !== (n ? 'valid' : 'valid_empty') ||
         !Number.isSafeInteger(n) || n < 0 || n > this.source.limits.max_records_per_page || n > this.count)
       throw storageFailure();
-    const page = this.pages.get(url) ?? { max: 0, total: 0, seen: 0, positional: 0, key: pageRecordKey(this.source, url) };
+    // Match pageRecordKey: only GET identities can be reused at another URL.
+    const shared = (this.source.http_request?.method ?? 'GET') === 'GET';
+    const page = this.pages.get(url) ?? { max: 0, total: 0, seen: 0,
+      identified: shared ? this.sourceIds : new Set<string>(), key: pageRecordKey(this.source, url) };
     page.max = Math.max(page.max, n);
     page.total += n;
     this.pages.set(url, page);
@@ -42,7 +48,8 @@ export class RecordLedger {
 
   accept(rowId: unknown, record: CollectedRecord): void {
     const page = this.pages.get(record.url);
-    if (rowId !== ++this.ordinal || !page || page.seen >= page.total) throw storageFailure();
+    if (rowId !== ++this.ordinal || !page || page.seen >= page.total ||
+        this.fresh.size >= page.max || this.fresh.has(record.record_key)) throw storageFailure();
     const rule = this.source.extraction;
     const field = rule.adapter === 'plugin' ? undefined : rule.id_field;
     const mixed = rule.adapter === 'feed' || rule.adapter === 'plugin';
@@ -58,36 +65,59 @@ export class RecordLedger {
     catch { throw storageFailure(); }
     if (expected !== id) throw storageFailure();
 
-    if (id !== null || (!mixed && page.total === page.max)) {
+    let index: number | null = null;
+    if (id !== null) {
       if (record.record_key !== page.key(id, page.seen)) throw storageFailure();
+      // No page can require more distinct identities than this limit.
+      if (page.identified.size < this.source.limits.max_records_per_page) page.identified.add(record.record_key);
+    } else if (!mixed && page.total === page.max) {
+      index = page.seen;
+      if (record.record_key !== page.key(null, index)) throw storageFailure();
     } else {
       // Feed/plugin IDs may be absent on individual rows. Redirects can put
       // several pages at the same URL, and deduplication leaves index gaps.
       // Keep possible positions for just the current URL, never all records.
       if (this.positions?.page !== page) {
-        const keys = new Set<string>();
-        for (let i = 0; i < page.max; i++) keys.add(page.key(null, i));
+        const keys = new Map<string, number>();
+        for (let i = 0; i < page.max; i++) keys.set(page.key(null, i), i);
         this.positions = { page, keys };
       }
-      if (!this.positions.keys.has(record.record_key)) throw storageFailure();
+      const position = this.positions.keys.get(record.record_key);
+      if (position === undefined) throw storageFailure();
+      index = position;
     }
+    this.fresh.set(record.record_key, index);
     page.seen++;
-    if (id === null) page.positional++;
-    else this.identified++;
   }
 
-  // Stable IDs can repeat across responses. Positional keys can only repeat
-  // at the same final URL. Count the rows available at this point in P2.
-  availableAt(url: string): number {
-    return this.identified + (this.pages.get(url)?.positional ?? 0);
+  completePage(url: string, count: number): void {
+    const page = this.pages.get(url);
+    if (!page || count > page.max) throw storageFailure();
+    // Between two fresh positional rows, every fresh ID needs a slot, and
+    // every slot without an earlier positional key needs an ID. The same ID
+    // can meet both requirements, but cannot fill two slots on this page.
+    let start = 0, ids = 0, required = 0;
+    const gap = (end: number) => {
+      if (end < start + ids || end > count) throw storageFailure();
+      let missing = end - start;
+      if (page.slots) for (let i = start; i < end; i++) missing -= page.slots[i]!;
+      required += Math.max(ids, missing);
+      ids = 0;
+    };
+    for (const index of this.fresh.values()) {
+      if (index === null) { ids++; continue; }
+      gap(index);
+      (page.slots ??= new Uint8Array(page.max))[index] = 1;
+      start = index + 1;
+    }
+    gap(count);
+    if (required > page.identified.size) throw storageFailure();
+    this.fresh.clear();
   }
 
   finish(highWaterMark: unknown): void {
     // Each insert is fresh, in a page transaction. The collector never
     // deletes individual rows. The sequence also detects a lost final suffix.
     if (this.ordinal !== this.count || (highWaterMark ?? 0) !== this.count) throw storageFailure();
-    const rule = this.source.extraction;
-    if ((rule.adapter === 'html' || rule.adapter === 'json') && !rule.id_field)
-      for (const page of this.pages.values()) if (page.seen < page.max) throw storageFailure();
   }
 }
