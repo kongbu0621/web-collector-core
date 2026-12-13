@@ -1,0 +1,458 @@
+{
+  "scope": "PR #4 RF1 follow-up on PR #21",
+  "date": "2026-12-13",
+  "platform": "Ubuntu 24.04 ARM64 GX10",
+  "node": "24.24.0",
+  "npm": "11.21.3",
+  "python": "3.12.3",
+  "parent": "e8b2e8d72ff1d1f66d23edb9ee15a376daea0dc7",
+  "input_count": 212,
+  "inputs_sha256": "d5bf0dd9b0451893c29dc341260f3241b8aebccc56f511ffd7ec6ff5c5b612e5",
+  "compiled_files": 112,
+  "dist_sha256": "ba5b138c0fcdb36e60d43ec9d468f8a5f4d28fc4b33b4f3c353f6b57c5ec7206",
+  "changed_input_sha256": {
+    "tests/review-rf1-decision.test.mjs": "9ef3a6dee9478dbf8736544acc431f716567e02d20860da7b54d13e27634de76",
+    "examples/python-consumer.py": "c077cb14d21f292b18d7b530bfe21355612e6eed11e56376f505620a66e5a691",
+    "src/core/collect.ts": "362730c27b928927e2705bc7f434920bccb1c0d2bf24b8a6a0991e0c71484bee",
+    "src/core/run-decision.ts": "e5ba493e617750a8f1552258e66354e76d8dbbeb7cfb5fd1bebe734741a68a36",
+    "src/storage/run-store.ts": "5b7449cf6afc874af8736c6997522d9d0fcbf5598c39b20c068e41e430c78b93"
+  },
+  "historical": {
+    "pr4": {
+      "base": "a566a8993b9adaec4693357da203fce56f594fa4",
+      "head": "626be54243625352310970c9203ed581467372ad",
+      "merge": "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+      "source": 106,
+      "documents": 4,
+      "evidence": 10
+    },
+    "manifest_check": "SHA-256 checked on the original merge. The head and merge trees match.",
+    "at_merge": {
+      "tests": 42,
+      "passed": 42,
+      "failed": 0,
+      "log_sha256": "b739f734f6db3a9f29e9aa32a7b79ef2bcafe07b0e578b9bf61d5b7dc83dfe9f"
+    },
+    "integration_on_pr3": {
+      "tests": 17,
+      "passed": 17,
+      "failed": 0,
+      "log_sha256": "a090a65c6f90e622bcfa89e120f7d2f5fb074a10802695a0dfdc7f4c97b9fc2a"
+    },
+    "endings": [
+      {
+        "status": "partial",
+        "pauses": 0,
+        "records": 1
+      },
+      {
+        "status": "failed",
+        "pauses": 0,
+        "records": 0
+      },
+      {
+        "status": "cancelled",
+        "pauses": 2,
+        "records": 0
+      },
+      {
+        "status": "success",
+        "pauses": 2,
+        "records": 1
+      }
+    ],
+    "pagination": {
+      "commit": "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+      "records": 5,
+      "enqueued": 4,
+      "export": "equal",
+      "cleanup": 1,
+      "original": "unchanged"
+    }
+  },
+  "regression": {
+    "command": "node --test tests/review-rf1-decision.test.mjs",
+    "pr20": {
+      "tests": 30,
+      "passed": 2,
+      "failed": 28,
+      "log_sha256": "cf67cd940b451de6734241d2d99f0f29a934b5ae193998079d34ecd529f20db9"
+    },
+    "parent_build": {
+      "tests": 30,
+      "passed": 3,
+      "failed": 27,
+      "log_sha256": "3f2529c954099b8a9fe478a959a6594edea3bc0fa630ab946dc845bb68fa5904"
+    },
+    "current": {
+      "tests": 30,
+      "passed": 30,
+      "failed": 0,
+      "log_sha256": "cf928f36da53660bf9cf3634eab760bfb19d742f0c24b9c8a254cd31c79632c7"
+    },
+    "separate_package_install": {
+      "tests": 30,
+      "passed": 30,
+      "failed": 0,
+      "log_sha256": "f210817fa84ced8f63fc982de8f394761bfee617076af2bb9b2df7675a9f9c87"
+    },
+    "control_inputs": "Copied only the new test file to both previous builds. The two post-commit and shorter-peer controls passed on both. The parent also passed the rounded-timeout control.",
+    "mutation_controls_rejected_and_restored": [
+      "no-deadline-resample",
+      "no-final-admission",
+      "lose-on-cancel",
+      "lose-on-fault",
+      "no-defer",
+      "no-late-pause",
+      "no-old-pause-check",
+      "no-terminal-check",
+      "wrong-rounding",
+      "no-complete-cooldown",
+      "no-python-cause",
+      "no-python-cap",
+      "no-python-deadline"
+    ]
+  },
+  "checks": {
+    "installed_python_to_cli": {
+      "cases": [
+        {
+          "name": "ok",
+          "exit": 0,
+          "status": "success",
+          "coverage": "complete",
+          "reason": "queue_exhausted"
+        },
+        {
+          "name": "fail",
+          "exit": 4,
+          "status": "failed",
+          "coverage": "unknown",
+          "reason": "page_failures"
+        },
+        {
+          "name": "mixed",
+          "exit": 3,
+          "status": "partial",
+          "coverage": "unknown",
+          "reason": "page_failures"
+        },
+        {
+          "name": "pages",
+          "exit": 3,
+          "status": "partial",
+          "coverage": "capped",
+          "reason": "max_pages"
+        },
+        {
+          "name": "attempts",
+          "exit": 3,
+          "status": "partial",
+          "coverage": "capped",
+          "reason": "max_total_attempts"
+        },
+        {
+          "name": "depth",
+          "exit": 3,
+          "status": "partial",
+          "coverage": "capped",
+          "reason": "max_depth"
+        },
+        {
+          "name": "links",
+          "exit": 3,
+          "status": "partial",
+          "coverage": "capped",
+          "reason": "max_links_per_page"
+        },
+        {
+          "name": "timeout",
+          "exit": 4,
+          "status": "failed",
+          "coverage": "capped",
+          "reason": "run_timeout"
+        },
+        {
+          "name": "pause",
+          "exit": 5,
+          "status": null,
+          "coverage": "unknown",
+          "reason": "caller_paused"
+        },
+        {
+          "name": "cancel",
+          "exit": 130,
+          "status": "cancelled",
+          "coverage": "unknown",
+          "reason": "caller_cancelled"
+        },
+        {
+          "name": "cool",
+          "exit": 5,
+          "status": null,
+          "coverage": "unknown",
+          "reason": "rate_limited"
+        },
+        {
+          "name": "early",
+          "exit": 5,
+          "additional_requests": 0
+        },
+        {
+          "name": "batch",
+          "exit": 4,
+          "reasons": [
+            "max_total_attempts",
+            "queue_exhausted"
+          ]
+        }
+      ],
+      "verification": "Loopback HTTP, exact readback and export, cleanup preview. Sent signals to the Python parent while the request was in flight."
+    },
+    "simultaneous_http_429": {
+      "retry_after_seconds": [
+        0,
+        90
+      ],
+      "overlap": "second response during first snapshot",
+      "requests_before": 3,
+      "requests_after": 2,
+      "early_resume": [
+        "run_paused"
+      ],
+      "same_not_before": true,
+      "snapshot_failure": "STORAGE_ERROR",
+      "early_resume_after_failure": [
+        "run_paused"
+      ]
+    },
+    "last_page_pause": {
+      "pending_pages": 0,
+      "first_reason": "caller_paused",
+      "early_resume": [
+        "run_paused",
+        null,
+        "complete",
+        "rate_limited"
+      ],
+      "after_expiry_on_copy_of_parent_journal": {
+        "old": [
+          "paused",
+          "rate_limited",
+          "complete"
+        ],
+        "follow": [
+          "run_resumed",
+          "run_finished"
+        ],
+        "result": "success",
+        "additional_requests": 0,
+        "exported": 1,
+        "removed_on_copy": 1,
+        "original": "unchanged"
+      }
+    },
+    "invalid_journal_cli": {
+      "invocations": 12,
+      "storage_error_exit_4": 6,
+      "cleanup_previews_protected": 3,
+      "cleanup_applications": 3,
+      "removed": 0,
+      "additional_requests": 0,
+      "sqlite_and_event_bytes_unchanged": true,
+      "log_sha256": "5f61aa198f4ef160b298dbe79b9e91fe27491ebe47e3a626f0b0925044669767"
+    },
+    "matching_conflicting_summaries": {
+      "parent_extra_requests": 1,
+      "parent_eligible_for_removal": 3,
+      "fixed": [
+        {
+          "kind": "paused",
+          "original": [
+            "paused",
+            null,
+            "unknown",
+            "caller_paused"
+          ],
+          "changed": [
+            "complete",
+            "caller_paused"
+          ],
+          "exp": "STORAGE_ERROR",
+          "follow": "STORAGE_ERROR",
+          "extra": 0
+        },
+        {
+          "kind": "failed",
+          "original": [
+            "failed",
+            "failed",
+            "unknown",
+            "page_failures"
+          ],
+          "changed": [
+            "capped",
+            "page_failures"
+          ],
+          "exp": "STORAGE_ERROR",
+          "cleanup": "protected",
+          "extra": 0
+        },
+        {
+          "kind": "partial",
+          "original": [
+            "completed",
+            "partial",
+            "unknown",
+            "page_failures"
+          ],
+          "changed": [
+            "unknown",
+            "queue_exhausted"
+          ],
+          "exp": "STORAGE_ERROR",
+          "cleanup": "protected",
+          "extra": 0
+        },
+        {
+          "kind": "cancelled",
+          "original": [
+            "cancelled",
+            "cancelled",
+            "unknown",
+            "caller_cancelled"
+          ],
+          "changed": [
+            "capped",
+            "caller_cancelled"
+          ],
+          "exp": "STORAGE_ERROR",
+          "cleanup": "protected",
+          "extra": 0
+        }
+      ]
+    },
+    "transaction_windows": {
+      "method": "Loopback 429 and injected host deadline with optional stop and optional fault at each boundary. Read back SQLite and count requests on recovery of resumable runs.",
+      "boundaries": [
+        "snapshot",
+        "admission",
+        "derived append",
+        "event delivery"
+      ],
+      "host_overlap": [
+        true,
+        false
+      ],
+      "action": [
+        "none",
+        "cancel",
+        "pause"
+      ],
+      "fault": [
+        false,
+        true
+      ],
+      "cases": 48,
+      "uncommitted": 12,
+      "committed_once": 36,
+      "cancelled": 4,
+      "paused": 32,
+      "additional_requests": 0,
+      "log_sha256": "43377ad5b8be613b6691b19f077e1cac0ccea6c8d383cc1ae5d229725e627c17"
+    },
+    "decision_comparison": {
+      "method": "Frozen inputs, including synthetic combinations. Compared serialized decisions to the parent across seven page outcomes, three page limits, three attempt limits, two times, all 32 discovery masks, six failure choices and two cooldown choices. Repeated after warning accounting. Filtered unexplained pending work for readback. Legacy check excludes batch failures.",
+      "results": {
+        "cleanup": 98,
+        "stops": 686,
+        "completion": 48384,
+        "post_warning": 24192,
+        "accepted": 47872,
+        "legacy": 39808
+      },
+      "tally": {
+        "queue_exhausted": 18,
+        "rate_limited": 16128,
+        "caller_paused": 8064,
+        "caller_cancelled": 8064,
+        "INTERNAL_ERROR": 64,
+        "page_budget": 80,
+        "max_depth": 384,
+        "pagination_loop": 1536,
+        "max_queued_urls": 768,
+        "pagination_target_rejected": 3072,
+        "max_links_per_page": 192,
+        "run_timeout": 1536,
+        "page_failures": 30,
+        "max_pages": 3840,
+        "max_total_attempts": 4096
+      },
+      "python_summary_pairs": 36352,
+      "python_scope": "Subset excluding impossible no-pending limits and stops. Accepted original summaries and rejected the same summaries with conflicting coverage. Counts overlap the TypeScript matrix."
+    },
+    "delivery_combinations": {
+      "cases": 256,
+      "valid": 13,
+      "invalid_rejected": 243,
+      "extra_requests": 0,
+      "invalid_terminal_runs_protected": 123
+    },
+    "process_interruption": {
+      "status": "PASS",
+      "signal": "SIGKILL",
+      "records": 1000,
+      "acknowledged": 137,
+      "recovered": 863,
+      "requests": 1,
+      "damaged_events": 0,
+      "damaged_export_rejected": true,
+      "distinct_keys": 1000
+    },
+    "python_recovery_positions": 6,
+    "architecture_checks_passed": 7,
+    "compatibility": {
+      "from_pr": 3,
+      "to_pr": 20,
+      "compiled_snapshots": 18,
+      "checks_per_snapshot": 10,
+      "passed": 180,
+      "separate_pr1_passed": 10
+    },
+    "local_examples": [
+      "local-demo",
+      "local-feed-demo",
+      "local-pagination-demo",
+      "local-adapter-demo",
+      "local-cleanup-demo"
+    ],
+    "independent_pre_doc_package_checks": 23
+  },
+  "not_run": [
+    "real browsers",
+    "external sites or proxies",
+    "Windows",
+    "macOS",
+    "two-hour soak"
+  ],
+  "focused_including_new_cases": {
+    "tests": 574,
+    "passed": 574,
+    "failed": 0,
+    "log_sha256": "3aed2e17405fa4b7bfeb38c65553db153a89924658d8ca9fdac411869cc6042d"
+  },
+  "core": {
+    "command": "npm run check",
+    "tests": 1203,
+    "passed": 1203,
+    "failed": 0,
+    "log_sha256": "c8b3cf844b6a50871eb21726637d6c360494c9ea5cb2323de2e2ef517b93762e",
+    "skipped": 0,
+    "cancelled": 0,
+    "todo": 0,
+    "schemas": 11,
+    "parent_cases_retained": 1173,
+    "added_here": 30,
+    "added_since_pr20": 556
+  }
+}

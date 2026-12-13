@@ -198,6 +198,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
   let storage: InstanceType<typeof FileSystemStorageBackend> | undefined;
   let fatal: CollectorError | undefined;
   let pausedReason: string | undefined;
+  let preserveCooldown: (() => void) | undefined;
   let signal = callerSignal;
   const stop = () => { if (crawler?.running) crawler.stop(); };
   try {
@@ -380,10 +381,6 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
     };
     const initialFailure = observeStop();
     const current = store.inspect();
-    if (pool && (pausedReason || initialFailure?.code === 'PAUSED')) {
-      const until = pool.cooldownUntil(hosts);
-      if (until > store.notBefore) current.not_before = new Date(until).toISOString();
-    }
     const completion = (effectiveFailure: CollectorError | undefined) => decideRun({
       phase: 'before_commit', effectiveFailure, current, cooldownReason: pausedReason,
       limits: source.limits, elapsedMs: store.elapsed, nextSeq: store.seq + 1, finishedAt: new Date().toISOString(),
@@ -394,17 +391,41 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
     if (initial.warning) {
       current.errors[initial.warning.code] = 1; await emit('warning', initial.warning.toJSON());
     }
+    // A peer can extend a shared cooldown while the snapshot is being
+    // written or the ending transaction is queued. Keep a sampled deadline
+    // even when a later cancellation supersedes the pause.
+    let cooling = !!pausedReason || initialFailure?.code === 'PAUSED';
+    let until = current.not_before ? Date.parse(current.not_before) : 0;
+    const sharedDeadline = () => cooling && pool ? pool.cooldownUntil(hosts) : 0;
+    preserveCooldown = () => {
+      const shared = sharedDeadline();
+      if (shared > until) {
+        until = shared;
+        store.deferUntil(until);
+        current.not_before = new Date(until).toISOString();
+      }
+    };
     while (true) {
-      const decision = completion(observeStop());
+      const failure = observeStop();
+      if (failure?.code === 'PAUSED') cooling = true;
+      preserveCooldown();
+      const decision = completion(failure);
+      const stillCurrent = () => observeStop()?.code === failure?.code && sharedDeadline() <= until;
       await store.snapshot('state.json', decision.summary);
-      const latestFailure = observeStop();
       // Only pre-commit snapshots are reconsidered. appendEvent commits SQLite
       // before derived output/delivery; a failure there must never re-decide.
-      if (latestFailure?.code !== decision.effectiveFailure?.code) continue;
-      if (await emit(decision.eventType, decision.summary, () => observeStop()?.code === decision.effectiveFailure?.code)) break;
+      if (!stillCurrent()) continue;
+      if (await emit(decision.eventType, decision.summary, stillCurrent)) break;
     }
-  } catch (error) { primary = safeError(error); }
-  finally {
+  } catch (error) {
+    primary = safeError(error);
+    // A newer 429 can arrive during a failing snapshot. Preserve only the
+    // recovery deadline, never retry the ending or modify a committed run.
+    if (!commits.ending?.committed) {
+      try { preserveCooldown?.(); }
+      catch (error) { primary = decideCleanup(primary, [{ resource: 'batch/cooldown', error }]); }
+    }
+  } finally {
     const failures = await owner.close();
     const operation = primary ?? fatal;
     // The interval records a failed reservation on its own signal. A caller

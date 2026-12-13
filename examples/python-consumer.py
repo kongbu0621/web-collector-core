@@ -72,7 +72,8 @@ class Observed:
     """Track per-source counts without buffering payloads or the event stream."""
 
     max_rows = 10000  # SourceConfig.limits.max_records_per_page upper bound
-    caps = ("depth_limited", "queue_limited", "link_limited", "pagination_rejected", "pagination_loops")
+    caps = {"pagination_rejected": "pagination_target_rejected", "pagination_loops": "pagination_loop",
+            "queue_limited": "max_queued_urls", "depth_limited": "max_depth", "link_limited": "max_links_per_page"}
 
     def __init__(self, full):
         self.full = full
@@ -213,18 +214,48 @@ class Observed:
             raise RuntimeError("Event counts and terminal result disagree")
         status, coverage = summary["status"], summary["coverage"]
         totals = summary["discovery"]
-        if (any(type(totals[k]) is not int or totals[k] < v or (self.full and totals[k] != v)
-                for k, v in self.discovery.items())
-                or (status == "success" and any(totals[k] for k in self.caps))):
+        if any(type(totals[k]) is not int or totals[k] < v or (self.full and totals[k] != v)
+               for k, v in self.discovery.items()):
             raise RuntimeError("Inconsistent discovery totals")
+        discovery = next((value for k, value in self.caps.items() if totals[k]), None)
+        reason, errors = summary["stop_reason"], summary["errors"]
+        all_done = counts["succeeded_pages"] > 0 and not (counts["failed_pages"] or counts["pending_pages"] or errors)
+        # Early resume after the last page can still be cooling down.
+        complete = status == "success" or (status is None and reason == "rate_limited" and all_done and not discovery)
         if (summary["schema_version"] != "4" or coverage not in ("complete", "capped", "unknown")
                 or (status is None) != (summary["finished_at"] is None)
-                or (status is not None and (status == "success") != (coverage == "complete"))
-                or (status == "success" and (not counts["succeeded_pages"] or counts["failed_pages"]
-                    or counts["pending_pages"] or summary["errors"] or summary["stop_reason"] != "queue_exhausted"))
+                or complete != (coverage == "complete")
+                or (status == "success" and not all_done)
                 or (status == "partial" and not counts["succeeded_pages"])
                 or (status == "failed" and counts["succeeded_pages"])):
             raise RuntimeError("Inconsistent terminal result")
+        # A resume stream need not include the frozen source or batch limits.
+        # Check only the priorities observable in the summary itself.
+        budget = bool(errors.get("BUDGET_EXCEEDED"))
+        # A stopped run can also exceed max_pages, whose minimum is one.
+        pages_possible = counts["unique_pages"] > 1 and counts["pending_pages"] > 0
+        if ((discovery or budget) and coverage != "capped") or (
+                coverage == "capped" and not (discovery or budget or pages_possible)
+                and status in (None, "cancelled")):
+            raise RuntimeError("Inconsistent coverage")
+        if status is None:
+            valid = reason == "caller_paused" or (reason == "rate_limited" and summary.get("not_before"))
+        elif status == "cancelled":
+            valid = reason == "caller_cancelled"
+        elif status == "success":
+            valid = reason == "queue_exhausted"
+        elif reason == "max_pages":
+            valid = coverage == "capped" and pages_possible
+        elif reason == "max_total_attempts":
+            valid = coverage == "capped" and counts["pending_pages"] > 0
+        elif reason == "run_timeout":
+            valid = coverage == "capped" and budget
+        elif discovery or budget:
+            valid = reason == (discovery or "page_budget")
+        else:
+            valid = coverage == "unknown" and (counts["failed_pages"] > 0 if reason == "page_failures" else reason in errors)
+        if not valid:
+            raise RuntimeError("Inconsistent stop reason")
 
 
 def write_record(record, stopping):

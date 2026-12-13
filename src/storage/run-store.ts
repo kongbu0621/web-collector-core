@@ -20,7 +20,7 @@ import { StorageOwner, closeDatabase, createDatabaseFile } from './storage-owner
 import { closeFile } from './file-resources.js';
 import { RecordLedger } from './record-ledger.js';
 import { Pagination, type PageOrigin, type PaginationEdge } from './pagination.js';
-import { discoveryStopReason } from '../core/run-decision.js';
+import { matchesEnding } from '../core/run-decision.js';
 
 // Written synchronously at the SQLite boundary and after each derived sync.
 // Owned by the caller for this one operation, including rejected operations.
@@ -470,7 +470,8 @@ export class RunStore {
           const until = data.not_before ? Date.parse(data.not_before) : 0;
           // A second pause or cancellation without run_resumed can only
           // observe the same cooldown. No timer or backend has been started.
-          if (data.seq !== seq || data.run_id !== this.run_id || data.paused_ms !== pausedMs || until < cooldown ||
+          if (!matchesEnding(data, config.source.limits) ||
+              data.seq !== seq || data.run_id !== this.run_id || data.paused_ms !== pausedMs || until < cooldown ||
               data.elapsed_ms < elapsed || data.counts.network_requests < requests ||
               (paused && (!cooldown || until !== cooldown || data.elapsed_ms !== elapsed || data.counts.network_requests !== requests)))
             throw storageError();
@@ -651,18 +652,6 @@ export class RunStore {
     // The ending transaction stores the same summary in both places. Compare
     // it also to the reconstructed counts, output paths and budget clocks.
     if (!isDeepStrictEqual(last.data, this.meta('lifecycle')) || !isDeepStrictEqual(last.data, state)) throw storageError();
-    const { status, lifecycle_state, counts, coverage, stop_reason } = state;
-    if (last.type === 'run_paused') {
-      if (stop_reason !== 'rate_limited' && stop_reason !== 'caller_paused') throw storageError();
-      return;
-    }
-    if (lifecycle_state !== (status === 'cancelled' || status === 'failed' ? status : 'completed') ||
-        (status === 'cancelled') !== (stop_reason === 'caller_cancelled') ||
-        (status === 'success') !== (coverage === 'complete') ||
-        (status === 'failed' && counts.succeeded_pages) || (status === 'partial' && !counts.succeeded_pages) ||
-        (status === 'success' && (!counts.succeeded_pages || counts.failed_pages || counts.pending_pages ||
-          discoveryStopReason(state.discovery) || Object.keys(state.errors).length || (stop_reason !== 'queue_exhausted' &&
-            !(stop_reason === 'run_timeout' && state.elapsed_ms === source.limits.run_timeout_ms))))) throw storageError();
   }
   static async retentionInfo(runId:string,dataDir:string){
     const store=new RunStore(runId);
