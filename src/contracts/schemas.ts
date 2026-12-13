@@ -2,6 +2,9 @@ import { z } from 'zod';
 import { adapterBindingSchema } from '../adapters/plugin-contract.js';
 
 const identifier = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/);
+// Directory names are canonical lowercase UUIDs. A hex-shaped but invalid
+// UUID must not turn an unknown directory into an invalid cleanup report.
+export const runIdSchema = z.string().uuid().lowercase();
 const fieldName = z.string().regex(/^(?!__proto__$|constructor$|prototype$)[a-zA-Z][a-zA-Z0-9_]{0,79}$/);
 const fields = <T extends z.ZodType>(value: T) => z.record(fieldName, value);
 const htmlField = z.strictObject({ selector: z.string().min(1).max(500), attribute: z.string().min(1).max(80).default('text') });
@@ -141,7 +144,7 @@ export const pausedSchema = summarySchema.extend({ lifecycle_state: z.literal('p
 const envelope = { schema_version: z.literal('4'), run_id: z.string().uuid(), seq: z.number().int().positive(), timestamp: z.string().datetime() };
 export const eventSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...envelope, type: z.literal('run_started'), data: z.strictObject({ config_hash: z.string(), source_id: identifier,
-    source_version: identifier, source_adapter: adapterBindingSchema.nullable().optional(), adapter_version: z.enum(['s3.1', 's3.2', 's4.0', 's4.1', 's4.2', 's4.3', 's4.3.1', 's4.3.2', 's4.3.3', 's4.3.4', 's4.3.5', 's4.3.6', 'rf1', 'rf2a', 'rf2b', 'rf2c', 'rf2d', 'rf2e', 'rf2f', 'rf3', 's52', 's53', 's54']), hash_algorithm: z.literal('sha256'),
+    source_version: identifier, source_adapter: adapterBindingSchema.nullable().optional(), adapter_version: z.enum(['s3.1', 's3.2', 's4.0', 's4.1', 's4.2', 's4.3', 's4.3.1', 's4.3.2', 's4.3.3', 's4.3.4', 's4.3.5', 's4.3.6', 'rf1', 'rf2a', 'rf2b', 'rf2c', 'rf2d', 'rf2e', 'rf2f', 'rf3', 's52', 's53', 's54', 's54.1', 's54.2']), hash_algorithm: z.literal('sha256'),
     normalization_version: z.literal('sorted-json-v1'), versions: z.record(z.string(), z.string()),
     lifecycle_state: z.literal('running'), status: z.null() }) }),
   z.strictObject({ ...envelope, type: z.literal('run_resumed'), data: z.strictObject({ config_hash: z.string(), epoch: z.string().uuid(), previous_state: z.enum(['running', 'paused']), elapsed_ms: z.number().int().nonnegative() }) }),

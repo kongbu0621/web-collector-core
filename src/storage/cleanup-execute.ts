@@ -96,14 +96,14 @@ async function publishReceipt(owner: StorageOwner, root: string, receipt: Cleanu
   pending.disown();
 }
 
-export async function executeCleanup(options:CleanupOptions):Promise<CleanupResult>{
+export async function executeCleanup(input:CleanupOptions):Promise<CleanupResult>{
   if(process.platform!=='linux')throw new CollectorError('CAPABILITY_UNAVAILABLE','cleanup','Cleanup execution is currently enabled only on Linux. Preview remains available.');
-  const {limit,signal}=cleanupOptions(options);checkAbort(signal);let root:string;
+  const {options,limit,signal}=cleanupOptions(input);checkAbort(signal);let root:string;
   try{root=await safeDirectory(options.data_dir,false);}catch(error){if(error instanceof CollectorError)throw error;throw new CollectorError('STORAGE_ERROR','cleanup','Cannot read the data directory.');}
   return withMaintenanceLock(root, async () => {
     const entries:ResultEntry[]=[];let complete=true,cancelled=false,remaining=limit;
     const consume=()=>{checkAbort(signal);if(--remaining<0)throw new CleanupIssue('scan_limit');};
-    const preview=await planCleanup({...options,signal});complete=preview.scan_complete;
+    const preview=await planCleanup({...options,data_dir:root,signal});complete=preview.scan_complete;
     if(!complete){for(const entry of preview.entries){const result=resultEntry(entry);if(entry.decision==='candidate')result.reason='scan_limit';entries.push(result);}}
     else for(const entry of preview.entries){
       const pending=entry.reason==='cleanup_pending'&&entry.paths[0]?.startsWith('cleanup/');

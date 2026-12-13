@@ -21,7 +21,7 @@ for (const path of ['package.json', 'package-lock.json']) {
 }
 assert.equal(sha('browsers.lock.json'), sha(join(prior, 'browsers.lock.json')));
 checks.push('dependency-and-browser-locks');
-const adapters = ['s52','s53','s54'];
+const adapters = ['s52','s53','s54', 's54.1', 's54.2'];
 const schemas = readdirSync('schemas').sort();
 assert.deepEqual(schemas, readdirSync(join(prior, 'schemas')).sort());
 assert.equal(schemas.length, 11);
@@ -47,12 +47,41 @@ for (const name of schemas) {
 checks.push('all-rf4-schema-fields-preserved');
 const root = 'dist/index.d.ts';
 for (const line of read(join(prior,root)).trim().split('\n')) assert.ok(read(root).includes(line),line);
+// Pin both sides of the timing, timestamp and exclusive-open fixture
+// changes. No test file is excluded.
+const testRevisions = new Map([
+  [join('tests', 'cleanup.test.mjs'), {
+    rf4: 'c06fd41892aace1810cebf9e7b551ca299607c08dfb8bfe96847da6ba51b78f2',
+    current: '3dd346d0de47572d5b0774bf074340f8226b7b484328df57b9fdcbed321a2e04',
+  }],
+  [join('tests', 'cleanup-execute.test.mjs'), {
+    rf4: 'fa7911a921cff4894fe844c7bb1f54ca3a9d0985404a8a689e5e2e79ab010e10',
+    current: '6cfb0514f0f5667319e662e716116469acfa97580571c0392e98153e40b887c8',
+  }],
+  [join('tests', 'collector.test.mjs'), {
+    rf4: 'aabfcb4c403a332ae2259218ada7356f28e29b24b9ea29d1b0ad9f82613db6e4',
+    current: '953470529b30f2c02a8731d3b31b99d33ffd1e8a0980807e39b2f01c4fabe7d6',
+  }],
+  [join('tests', 'review-finalization.test.mjs'), {
+    rf4: 'c99e9f92ce53cca263dfe3d5032e08f3fd9a247b02c50df00ba3ac345523212b',
+    current: 'fbb2f694ee8201f95fb259222bad5587589043b55b3d1a05470a8b2515b98f32',
+  }],
+]);
 const priorTests = readdirSync(join(prior,'tests'), { recursive:true, withFileTypes:true }).filter(e=>e.isFile());
+assert.equal(priorTests.length, 54, 'Expected the complete RF4 test tree');
+const revisedTests = [];
 for (const entry of priorTests) {
   const path = join(entry.parentPath,entry.name);
-  assert.equal(sha(path),sha(relative(prior,path)));
+  const name = relative(prior, path), revision = testRevisions.get(name);
+  const original = sha(path);
+  if (revision) {
+    assert.equal(original, revision.rf4, path);
+    revisedTests.push(name);
+  }
+  assert.equal(sha(name), revision?.current ?? original, name);
 }
-checks.push('rf4-root-reexports-preserved', 'prior-test-files-byte-identical');
+assert.equal(revisedTests.length, testRevisions.size);
+checks.push('rf4-root-reexports-preserved', 'rf4-test-files-and-pinned-revisions');
 function cycleEdges(edges) {
   const result = [];
   for (const [file, deps] of edges) for (const dep of deps) {
@@ -109,5 +138,5 @@ assert.deepEqual(calls.get('decideRun').map(([file]) => file), Array(3).fill('sr
 assert.deepEqual([...graph.get('src/core/run-decision.ts')].sort(), ['src/contracts/errors.ts', 'src/contracts/schemas.ts']);
 checks.push('one-page-and-event-protocol-and-three-decision-boundaries');
 console.log(JSON.stringify({status:'PASS',baseline:commit,checks,adapters,cycles,modules:graph.size,
-  unchanged_test_files:priorTests.length, schemas:schemas.length,
+  unchanged_test_files:priorTests.length - revisedTests.length, revised_test_files:revisedTests, schemas:schemas.length,
   limits:'Static calls and literal imports only. Runtime compatibility requires separate executable tests.'},null,2));

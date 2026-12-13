@@ -1,20 +1,31 @@
 import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { z } from 'zod';
 import { safeDirectory, RunStore } from './run-store.js';
 import { CollectorError, checkAbort } from '../contracts/errors.js';
-import { cleanupSchema, type CleanupReport, type CleanupEntry } from '../contracts/schemas.js';
+import { runIdSchema, cleanupSchema, type CleanupReport, type CleanupEntry } from '../contracts/schemas.js';
 import {decideCleanup} from '../core/cleanup-decision.js';
 import { ResourceScope } from '../core/resource-scope.js';
 import {closeDatabase} from './storage-owner.js';
-import {CleanupIssue,visitDirectory,runIdPattern,inventory,directory,info,readReceipt,type CleanupItem} from './cleanup-files.js';
+import {CleanupIssue,visitDirectory,inventory,directory,info,readReceipt,type CleanupItem} from './cleanup-files.js';
 
 export interface CleanupOptions { data_dir: string; retain_days?: number; max_entries?: number; run_ids?:string[]; signal?: AbortSignal }
-export function cleanupOptions(options:CleanupOptions){
-  const limit=options.max_entries??10000,days=options.retain_days;
-  if(days!==undefined&&(!Number.isSafeInteger(days)||days<0||days>36500)||!Number.isSafeInteger(limit)||limit<1||limit>100000||options.run_ids!==undefined&&(!Array.isArray(options.run_ids)||!options.run_ids.length||options.run_ids.length>1000||options.run_ids.some(id=>!runIdPattern.test(id))))
+const selection = z.strictObject({
+  data_dir: z.string().min(1),
+  retain_days: z.number().int().min(0).max(36500).optional(),
+  max_entries: z.number().int().min(1).max(100000).default(10000),
+  run_ids: z.array(runIdSchema).min(1).max(1000).optional(),
+  signal: z.instanceof(AbortSignal).optional(),
+});
+export function cleanupOptions(input: CleanupOptions) {
+  // Parse before the first await. This also copies run_ids, so the caller
+  // cannot accidentally change the selection between preview and deletion.
+  const parsed = selection.safeParse(input);
+  if (!parsed.success)
     throw new CollectorError('CONFIG_INVALID','cleanup','Invalid retention, scan limit or run selection.');
-  return {limit,signal:options.signal??new AbortController().signal};
+  const options = parsed.data;
+  return {options, limit:options.max_entries, signal:options.signal ?? new AbortController().signal};
 }
 export const protectedEntry=(paths:string[],reason:CleanupEntry['reason'],id:string|null=null):CleanupEntry=>({run_id:id,paths,decision:'protected',reason,bytes:null,files:null,eligible_after:null,lifecycle_state:null,snapshot_seq:null,source_id:null,local_retain_days:null,source_max_days:null});
 async function checkWriter(path:string):Promise<void>{
@@ -36,7 +47,7 @@ export async function assessRun(root:string,id:string,options:CleanupOptions,con
     entry.local_retain_days=options.retain_days??before.retention.retain_days;entry.source_max_days=before.retention.source_max_days??null;
     if(state.resumable||['running','paused'].includes(state.lifecycle_state)){entry.reason='active_or_resumable';return {entry,items};}
     if(!state.finished_at||!['completed','failed','cancelled'].includes(state.lifecycle_state))return {entry,items};
-    items=await inventory(join(root,'runs',id),'run',consume,signal);
+    items=await inventory(join(root,'runs',id),'run',consume,signal,before.evidence,before.requestIds);
     if(paths.length===2)items.push(...await inventory(join(root,'exports',id),'exports',consume,signal));
     if(!held)await checkWriter(join(root,'runs',id,'writer.sqlite'));
     const after=await RunStore.retentionInfo(id,root);if(JSON.stringify(after)!==JSON.stringify(before))throw new CleanupIssue('busy');
@@ -50,8 +61,8 @@ export async function assessRun(root:string,id:string,options:CleanupOptions,con
   }catch(error){if(error instanceof CollectorError&&error.code==='CANCELLED')throw error;entry.reason=error instanceof CleanupIssue?error.reason:error instanceof CollectorError?'invalid_journal':'unreadable';}
   return {entry,items};
 }
-export async function planCleanup(options: CleanupOptions): Promise<CleanupReport> {
-  const {limit,signal}=cleanupOptions(options);checkAbort(signal);let root:string;
+export async function planCleanup(input: CleanupOptions): Promise<CleanupReport> {
+  const {options,limit,signal}=cleanupOptions(input);checkAbort(signal);let root:string;
   try{root=await safeDirectory(options.data_dir,false);}catch(error){if(error instanceof CollectorError)throw error;throw new CollectorError('STORAGE_ERROR','cleanup','Cannot read the data directory.');}
   const now=Date.now(),entries:CleanupEntry[]=[];let scanned=0,complete=true;
   const consume=()=>{checkAbort(signal);if(scanned>=limit){complete=false;throw new CleanupIssue('scan_limit');}scanned++;};
@@ -68,26 +79,41 @@ export async function planCleanup(options: CleanupOptions): Promise<CleanupRepor
     }
     for(const [id,isDirectory]of runs){
       checkAbort(signal);const paths=['runs/'+id];if(exports.has(id))paths.push('exports/'+id);
-      if(!isDirectory||!runIdPattern.test(id)){entries.push(protectedEntry(paths,'unknown_entry'));continue;}
+      if(!isDirectory||!runIdSchema.safeParse(id).success){entries.push(protectedEntry(paths,'unknown_entry'));continue;}
       if(options.run_ids&&!options.run_ids.includes(id)){entries.push(protectedEntry(paths,'not_selected',id));continue;}
       if(unsafeExports){entries.push(protectedEntry(paths,'unsafe_entry',id));continue;}
       const {entry}=await assessRun(root,id,{...options,signal},consume);entries.push(entry);if(entry.reason==='scan_limit'){complete=false;break;}
     }
-    for(const [id]of exports)if(!runs.has(id)||!runIdPattern.test(id))entries.push(protectedEntry(['exports/'+id],'unknown_entry'));
+    // A run entry already includes its exports, even for an unknown run ID.
+    for(const [id]of exports)if(!runs.has(id))entries.push(protectedEntry(['exports/'+id],'unknown_entry'));
     if(top.has('cleanup')){
+      const previous = new Map<string, CleanupEntry>();
+      for (const entry of entries) {
+        const path = entry.paths[0];
+        if (path?.startsWith('runs/') || path?.startsWith('exports/')) previous.set(path.slice(path.indexOf('/') + 1),entry);
+      }
       if(!top.get('cleanup'))entries.push(protectedEntry(['cleanup'],'unsafe_entry'));
       else for(const [id,isDirectory]of await list(join(root,'cleanup'))){
-        const e=protectedEntry(['cleanup/'+id],'invalid_cleanup_record',runIdPattern.test(id)?id:null);entries.push(e);
-        if(isDirectory&&runIdPattern.test(id))try{
-          const r=await readReceipt(root,id);for(const _item of r.items)consume();e.reason=r.state==='completed'?'cleanup_completed':'cleanup_pending';e.source_id=r.source_id;e.snapshot_seq=r.snapshot_seq;
-          if(r.state!=='completed'){
-            // A crash can leave the run moved but its exports at the old path.
-            // Report one cleanup group, not a misleading protected orphan too.
-            const owned=new Set(['runs/'+id,'exports/'+id]);
-            if(runs.has(id))e.paths.push('runs/'+id);if(exports.has(id))e.paths.push('exports/'+id);
-            for(let i=entries.length-1;i>=0;i--)if(entries[i]!==e&&entries[i]!.paths.length&&entries[i]!.paths.every(p=>owned.has(p)))entries.splice(i,1);
+        const valid = runIdSchema.safeParse(id).success;
+        const e=protectedEntry(['cleanup/'+id],'invalid_cleanup_record',valid?id:null);
+        // Keep any original paths with their receipt after a partial move.
+        // Do not read or charge an unrelated receipt's potentially large inventory.
+        const group = () => {
+          const original = previous.get(id);
+          if (!original) entries.push(e);
+          else {
+            e.paths.push(...original.paths);
+            Object.assign(original,e);
           }
+        };
+        if (valid && isDirectory && options.run_ids && !options.run_ids.includes(id)) {
+          e.reason='not_selected'; group(); continue;
+        }
+        if(isDirectory&&valid)try{
+          const r=await readReceipt(root,id);for(const _item of r.items)consume();e.reason=r.state==='completed'?'cleanup_completed':'cleanup_pending';e.source_id=r.source_id;e.snapshot_seq=r.snapshot_seq;
+          if(r.state!=='completed'){ group(); continue; }
         }catch(error){if(error instanceof CollectorError||error instanceof CleanupIssue&&error.reason==='scan_limit')throw error;}
+        entries.push(e);
       }
     }
   }catch(error){if(error instanceof CollectorError)throw error;complete=false;entries.push(protectedEntry([],error instanceof CleanupIssue?error.reason:'unreadable'));}

@@ -3,9 +3,9 @@ import { mkdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { HttpPage } from '../backends/impit.js';
-import type { PageResult, SourceConfig } from '../contracts/schemas.js';
+import { runIdSchema, type PageResult, type SourceConfig } from '../contracts/schemas.js';
 import { CollectorError } from '../contracts/errors.js';
-import { directory, info, runIdPattern, visitDirectory } from './cleanup-files.js';
+import { artifactName, directory, info, visitDirectory } from './cleanup-files.js';
 import { syncDirectory, writeAtomicFile } from './file-resources.js';
 import { readBoundedUtf8 } from './bounded-file.js';
 import { LocalLock } from './local-lock.js';
@@ -14,18 +14,21 @@ import { safeDirectory, type RunStore } from './run-store.js';
 import { classifyStorage, StorageOwner, storageFailure } from './storage-owner.js';
 
 type Evidence = NonNullable<PageResult['evidence']>;
-const filename = /^(\d{13})-([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\.(raw|png)(?:\.tmp)?$/;
-type Item = { name: string; bytes: number; expires: number; dev: bigint; ino: bigint };
+type Item = { name: string; bytes: number; expires: number; dev: bigint; ino: bigint; mtime: bigint; ctime: bigint };
+
+function item(name: string, expires: number, stat: import('node:fs').BigIntStats): Item {
+  return { name, expires, bytes: Number(stat.size), dev: stat.dev, ino: stat.ino, mtime: stat.mtimeNs, ctime: stat.ctimeNs };
+}
 
 async function inventory(dir: string): Promise<Item[]> {
   const files: Item[] = [];
   if (!await info(dir)) return files;
   await directory(dir);
   await visitDirectory(dir, async entry => {
-    const stat = await info(join(dir, entry.name)), match = filename.exec(entry.name);
+    const stat = await info(join(dir, entry.name)), match = artifactName.exec(entry.name);
     if (!match || files.length >= 2000 || !stat?.isFile() || stat.nlink !== 1n || stat.size > 1073741824n)
       throw storageFailure();
-    files.push({ name: entry.name, bytes: Number(stat.size), expires: Number(match[1]), dev: stat.dev, ino: stat.ino });
+    files.push(item(entry.name, Number(match[1]), stat));
   });
   return files;
 }
@@ -39,16 +42,19 @@ export async function retainEvidence(store: RunStore, source: SourceConfig, page
     await mkdir(dir, { recursive: true, mode: 0o700 });
     const files = await inventory(dir);
     let used = files.reduce((sum, file) => sum + file.bytes, 0);
-    const lifetime = Math.min(policy.retain_seconds, (source.retention?.retain_days ?? 7) * 86400,
-      (source.retention?.source_max_days ?? Infinity) * 86400);
+    const lifetime = Math.min(policy.retain_seconds, (source.retention?.retain_days ?? 7) * 86400);
+    const maxDays = source.retention?.source_max_days;
+    const deadline = maxDays === undefined ? Infinity : Date.parse(store.startedAt(source.source_id)) + maxDays * 86400000;
     for (const kind of ['raw', 'png'] as const) {
       if (kind === 'raw' ? !policy.raw : !policy.screenshot) continue;
+      const now = Date.now();
+      if (now >= deadline) { evidence.omitted.push({ kind, reason: 'not_applicable' }); continue; }
       const bytes = kind === 'raw' ? Buffer.from(page.text, 'utf8') : page.screenshot;
       if (!bytes) { evidence.omitted.push({ kind, reason: 'not_applicable' }); continue; }
       if (files.length + evidence.files.length >= policy.max_files || used + bytes.length > policy.max_bytes) {
         evidence.omitted.push({ kind, reason: 'capacity' }); continue;
       }
-      const expires = Date.now() + lifetime * 1000;
+      const expires = Math.min(deadline, now + lifetime * 1000);
       const name = expires + '-' + randomUUID() + '.' + kind;
       const file = join(dir, name);
       if (await info(file)) throw storageFailure();
@@ -63,20 +69,21 @@ export async function retainEvidence(store: RunStore, source: SourceConfig, page
 
 const id = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/);
 const selection = z.union([
-  z.strictObject({ run_id: z.string().regex(runIdPattern) }),
+  z.strictObject({ run_id: runIdSchema }),
   z.strictObject({ source_id: id, backend: z.enum(['impit', 'chromium', 'camoufox']), session_ref: id }),
 ]);
 export type PruneTarget = z.infer<typeof selection>;
+const pruneOptions = z.strictObject({ data_dir: z.string().min(1), target: selection, apply: z.boolean().default(false) });
 
 // Only expired optional files. No access to run.sqlite, outputs or live browser state.
 export async function pruneLocal(options: { data_dir: string; target: PruneTarget; apply?: boolean }) {
-  const parsed = selection.safeParse(options.target);
-  if (!parsed.success || (options.apply !== undefined && typeof options.apply !== 'boolean'))
+  const parsed = pruneOptions.safeParse(options);
+  if (!parsed.success)
     throw new CollectorError('CONFIG_INVALID', 'prune', 'Expected one run or one scoped session.');
-  const target = parsed.data, apply = options.apply === true;
+  const { data_dir, target, apply } = parsed.data;
   const owner = new StorageOwner();
   try {
-    const root = await safeDirectory(options.data_dir, false);
+    const root = await safeDirectory(data_dir, false);
     const parts = 'run_id' in target ? ['runs', target.run_id] : ['sessions', target.source_id, target.backend, target.session_ref];
     const dir = join(root, ...parts);
     const acquire = async () => {
@@ -101,17 +108,17 @@ export async function pruneLocal(options: { data_dir: string; target: PruneTarge
       if (stat) {
         if (!stat.isFile() || stat.nlink !== 1n) throw storageFailure();
         const state = JSON.parse(await readBoundedUtf8(path, 8388608));
-        if (state?.schema_version !== '1' || typeof state.binding !== 'string' ||
+        if (state?.schema_version !== '1' || typeof state.binding !== 'string' || !/^[a-f0-9]{64}$/.test(state.binding) ||
+            !state.state || typeof state.state !== 'object' || Array.isArray(state.state) ||
             (state.expires_at !== undefined && !Number.isSafeInteger(state.expires_at))) throw storageFailure();
-        if (state.expires_at <= now) expired.push({ name: 'state.json', bytes: Number(stat.size),
-          expires: state.expires_at, dev: stat.dev, ino: stat.ino });
+        if (state.expires_at <= now) expired.push(item('state.json', state.expires_at, stat));
       }
     }
     if (apply && expired.length) {
       for (const item of expired) {
         const path = join(area, item.name), stat = await info(path);
         if (!stat?.isFile() || stat.nlink !== 1n || stat.dev !== item.dev || stat.ino !== item.ino ||
-            Number(stat.size) !== item.bytes) throw storageFailure();
+            Number(stat.size) !== item.bytes || stat.mtimeNs !== item.mtime || stat.ctimeNs !== item.ctime) throw storageFailure();
         await unlink(path);
       }
       await syncDirectory(area);

@@ -2,6 +2,8 @@ import { mkdir, unlink, lstat } from 'node:fs/promises';
 import { readBoundedUtf8 } from './bounded-file.js';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { CookieJar } from 'tough-cookie';
 import { safeDirectory, noSymlink } from './run-store.js';
 import { CollectorError } from '../contracts/errors.js';
 import { LocalLock } from './local-lock.js';
@@ -16,16 +18,18 @@ export class SessionStore {
   private directory = '';
   private lock?: LocalLock;
   private invalidated = false;
+  private restored = false;
   private idle?: number;
   private binding = '';
   private owner?: StorageOwner;
   async open(dataDir: string, source: SourceConfig, backend: BackendName, version: string): Promise<void> {
     const sessionRef = source.session_ref;
-    if (!sessionRef) return;
     if (this.owner && !this.owner.closed) throw storageFailure();
     this.invalidated = false;
+    this.restored = false;
     this.idle = source.session_idle_seconds;
     this.state = {};
+    if (!sessionRef) return;
     const owner = this.owner = new StorageOwner();
     try { await owner.run(async () => {
       this.binding = hash({ source_id: source.source_id, source_version: source.source_version,
@@ -55,11 +59,36 @@ export class SessionStore {
         const expiry = Math.min(saved.expires_at ?? Infinity, this.idle ? stat.mtimeMs + this.idle * 1000 : Infinity);
         if (Date.now() >= expiry) {
           await unlink(file); await syncDirectory(directory);
-        } else this.state = saved.state;
+        } else {
+          this.state = saved.state;
+          this.restored = true;
+        }
       } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
     }); } catch (error) {
       return owner.fail(error instanceof CollectorError ? error : new CollectorError('STORAGE_ERROR', 'session', 'Cannot read the private session state.'));
     }
+  }
+  async restoreHttpCookies(): Promise<CookieJar> {
+    const empty = new CookieJar();
+    if (!this.restored || this.invalidated) return empty;
+    try {
+      const saved = this.state.cookies;
+      if (!saved || typeof saved !== 'object' || !('cookies' in saved) || !Array.isArray(saved.cookies))
+        throw storageFailure();
+      // deserialize() can silently omit unreadable entries or merge duplicates.
+      // Only accept the lossless format written by our default in-memory jar.
+      if (!isDeepStrictEqual({ ...saved, cookies: [] }, await empty.serialize())) throw storageFailure();
+      const jar = await CookieJar.deserialize(saved);
+      if (!isDeepStrictEqual(saved, await jar.serialize())) throw storageFailure();
+      return jar;
+    } catch { throw storageFailure(); }
+  }
+  async saveHttpCookies(jar: CookieJar): Promise<void> {
+    if (this.lock && !this.invalidated) {
+      try { this.state.cookies = await jar.serialize(); }
+      catch { throw storageFailure(); }
+    }
+    await this.save();
   }
   async invalidate(): Promise<void> {
     if (!this.lock || this.invalidated) return;

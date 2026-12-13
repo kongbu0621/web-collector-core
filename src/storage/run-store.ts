@@ -3,18 +3,21 @@ import type { FileHandle } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import { isDeepStrictEqual } from 'node:util';
 import { LocalLock } from './local-lock.js';
 import {withMaintenanceLock,assertRunAvailable} from './maintenance.js';
 import { emptyDiscovery, type DiscoveryBatch } from '../adapters/discover.js';
 import { requestKey } from '../contracts/request-key.js';
+import { checkedUrl } from '../config/index.js';
 import { hash } from '../contracts/hash.js';
 import { randomUUID } from 'node:crypto';
 import { CollectorError } from '../contracts/errors.js';
-import { summarySchema, recordSchema, eventSchema, sourceSchema, type BackendName, type CollectedRecord, type CollectEvent, type RunSummary } from '../contracts/schemas.js';
+import { runIdSchema, summarySchema, recordSchema, eventSchema, pageSchema, sourceSchema, type BackendName, type CollectedRecord, type CollectEvent, type RunSummary } from '../contracts/schemas.js';
 import { probeWritableFile, writeAtomicFile, syncDirectory } from './file-resources.js';
 export { syncDirectory } from './file-resources.js';
 import { StorageOwner, closeDatabase, createDatabaseFile } from './storage-owner.js';
 import { closeFile } from './file-resources.js';
+import { RecordLedger } from './record-ledger.js';
 
 // Written synchronously at the SQLite boundary and after each derived sync.
 // Owned by the caller for this one operation, including rejected operations.
@@ -23,9 +26,24 @@ const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 function storageError(): CollectorError { return new CollectorError('STORAGE_ERROR', 'storage', 'Local storage operation failed; no successful completion may be assumed.'); }
 function inside(parent: string, child: string): boolean { const path = relative(parent, child); return path === '' || (!path.startsWith('..' + sep) && path !== '..' && !isAbsolute(path)); }
 export async function safeDirectory(path: string, create: boolean): Promise<string> {
-  if (!isAbsolute(path)) throw new CollectorError('CONFIG_INVALID', 'storage', 'data_dir must be an absolute path outside the installed package.');
+  if (typeof path !== 'string' || !isAbsolute(path)) throw new CollectorError('CONFIG_INVALID', 'storage', 'data_dir must be an absolute path outside the installed package.');
   if (inside(packageRoot, resolve(path))) throw new CollectorError('CONFIG_INVALID', 'storage', 'Run data must be outside the installed package directory.');
-  if (create) await mkdir(path, { recursive: true, mode: 0o700 });
+  if (create) {
+    // Check aliases before mkdir can create even an empty directory inside
+    // the package. Keep the final realpath check for changes during creation.
+    let parent = path;
+    while (true) {
+      try { await lstat(parent); break; }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || dirname(parent) === parent) throw error;
+        parent = dirname(parent);
+      }
+    }
+    const existing = await realpath(parent), installed = await realpath(packageRoot);
+    if (inside(installed, existing) || inside(installed, resolve(existing, relative(parent, path))))
+      throw new CollectorError('CONFIG_INVALID', 'storage', 'Run data resolves inside the installed package.');
+    await mkdir(path, { recursive: true, mode: 0o700 });
+  }
   const root = await realpath(path);
   if (inside(await realpath(packageRoot), root)) throw new CollectorError('CONFIG_INVALID', 'storage', 'Run data resolves inside the installed package.');
   return root;
@@ -73,14 +91,38 @@ export class RunStore {
         file => { this[name] = undefined; return closeFile(file); }, 10);
     }
   }
-  constructor(runId: string = randomUUID()) { validateRunId(runId); this.run_id = runId; }
+  constructor(...args: [] | [string]) {
+    const runId = args.length ? args[0] : randomUUID();
+    validateRunId(runId);
+    this.run_id = runId;
+  }
   get output() { return { records: `runs/${this.run_id}/records.jsonl`, events: `runs/${this.run_id}/events.jsonl` }; }
+  get dataDirectory(): string {
+    if (!this.directory) throw storageError();
+    return dirname(dirname(this.directory));
+  }
   get evidenceDirectory(): string { return join(this.directory, 'artifacts'); }
   get crawlerDirectory(): string { return join(this.directory, 'crawlee', this.epoch); }
   get seq(): number { return Number(this.db!.prepare('SELECT COALESCE(MAX(seq),0) AS n FROM events').get()!.n); }
   get elapsed(): number { return this.meta<number>('elapsed_ms') ?? 0; }
+  get attempts(): number {
+    try { return Number(this.db!.prepare('SELECT COALESCE(SUM(attempts),0) AS n FROM jobs').get()!.n); }
+    catch { throw storageError(); }
+  }
   get paused(): number { return this.meta<number>('paused_ms') ?? 0; }
   get notBefore(): number { return this.meta<number>('not_before') ?? 0; }
+  // A 429 is actionable before the response's cookies or attempt result are
+  // committed. Recovery after either operation fails must honor this deadline.
+  deferUntil(until: number): void {
+    this.transaction(() => { if (until > this.notBefore) this.put('not_before', until); });
+  }
+  startedAt(sourceId: string, expectedHash?: string): string {
+    const row = this.db!.prepare('SELECT json FROM events WHERE seq=1').get();
+    const first = eventSchema.parse(JSON.parse(String(row?.json)));
+    if (first.type !== 'run_started' || first.seq !== 1 || first.run_id !== this.run_id || first.data.source_id !== sourceId ||
+        (expectedHash !== undefined && first.data.config_hash !== expectedHash)) throw storageError();
+    return first.timestamp;
+  }
   private meta<T>(key: string): T | undefined {
     const row = this.db!.prepare('SELECT value FROM meta WHERE key=?').get(key);
     return row ? JSON.parse(String(row.value)) as T : undefined;
@@ -114,13 +156,17 @@ export class RunStore {
     });
   }
   async reopen(data_dir: string): Promise<FrozenRun> {
-    return this.opening(data_dir, false, async () => {
-      this.directory = await runDirectory(data_dir, this.run_id);
+    return this.opening(data_dir, false, async root => {
+      this.directory = await runDirectory(root, this.run_id);
       const path = join(this.directory, 'run.sqlite');
       try { await noSymlink(path); } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new CollectorError('RESUME_INCOMPATIBLE', 'recovery', 'This run has no v4 recovery journal.'); throw error;
       }
       await this.lock.acquire(join(this.directory, 'writer.sqlite'));
+      // The writer lock belongs to one directory. A journal shared with
+      // another directory could be updated under two independent locks.
+      const journal = await lstat(path);
+      if (!journal.isFile() || journal.nlink !== 1) throw storageError();
       // Separate writer locks remain fail-fast. This journal timeout only lets
       // brief read-only inspection snapshots finish before an atomic commit.
       this.db = this.ownDatabase(new DatabaseSync(path)); this.db.exec('PRAGMA synchronous=FULL; PRAGMA busy_timeout=1000;');
@@ -129,6 +175,7 @@ export class RunStore {
       const config = this.meta<FrozenRun>('config'); if (!config) throw storageError();
       const state = this.inspect();
       if (!['running', 'paused'].includes(state.lifecycle_state)) throw new CollectorError('RESUME_INCOMPATIBLE', 'recovery', 'A terminal run cannot be resumed. Start a new run explicitly.');
+      this.verifySnapshot(config, state);
       return config;
     });
   }
@@ -139,9 +186,9 @@ export class RunStore {
     if (this.outputsOpened || this.repairStarted) throw storageError();
     this.repairStarted = true;
     return this.owner.run(async () => {
-      await this.rebuild('records.jsonl', 'SELECT json FROM records ORDER BY id', value => {
-        const record = recordSchema.parse(value); if (record.run_id !== this.run_id || record.content_hash !== hash(record.payload)) throw storageError();
-      });
+      const sourceId = this.meta<FrozenRun>('config')!.source.source_id;
+      await this.rebuild('records.jsonl', 'SELECT record_key, content_hash, json FROM records ORDER BY id',
+        (value, row) => this.checkedRecord(sourceId, value, row));
       let seq = 0;
       await this.rebuild('events.jsonl', 'SELECT json FROM events ORDER BY seq', value => {
         const event = eventSchema.parse(value); if (event.run_id !== this.run_id || event.seq !== ++seq) throw storageError();
@@ -149,17 +196,20 @@ export class RunStore {
       await this.openOutputs('a');
     });
   }
-  private async rebuild(name: string, query: string, validate: (value: unknown) => void): Promise<void> {
+  private async rebuild(name: string, query: string, validate: (value: unknown, row: Record<string, unknown>) => void): Promise<void> {
     const temp = join(this.directory, name + '.' + randomUUID() + '.tmp');
     try {
       await writeAtomicFile(temp, join(this.directory, name), async file => {
-        for (const row of this.db!.prepare(query).iterate()) { const text = String(row.json); validate(JSON.parse(text)); await file.writeFile(text + '\n'); }
+        for (const row of this.db!.prepare(query).iterate()) { const text = String(row.json); validate(JSON.parse(text), row); await file.writeFile(text + '\n'); }
       });
     } catch (error) { if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error; throw storageError(); }
   }
 
   job(id: string): Job {
     const row = this.db!.prepare('SELECT * FROM jobs WHERE id=?').get(id); if (!row) throw storageError();
+    return this.decodeJob(row);
+  }
+  private decodeJob(row: Record<string, unknown>): Job {
     return { id: String(row.id), url: String(row.url), position: Number(row.position), depth: Number(row.depth), pagination_chain: JSON.parse(String(row.pagination_chain)), status: String(row.status), attempts: Number(row.attempts),
       backend: row.backend as BackendName | null, last_attempt: row.last_attempt ? JSON.parse(String(row.last_attempt)) : null, result: row.result ? JSON.parse(String(row.result)) : null };
   }
@@ -219,7 +269,8 @@ export class RunStore {
           this.db!.prepare('UPDATE jobs SET attempts=?,backend=?,last_attempt=NULL WHERE id=?').run(event.data.attempt_count, event.data.backend, job.id);
         } else if (event.type === 'attempt_result') {
           this.db!.prepare('UPDATE jobs SET last_attempt=? WHERE id=?').run(JSON.stringify(event), event.data.request_id);
-          if (event.data.error?.code === 'RATE_LIMITED') this.put('not_before', event.data.not_before ? Date.parse(event.data.not_before) : 0);
+          if (event.data.error?.code === 'RATE_LIMITED' && event.data.not_before)
+            this.put('not_before', Math.max(this.notBefore, Date.parse(event.data.not_before)));
         } else if (event.type === 'page_result') {
           // Only P1 may write page data. P2 acknowledges that exact job once.
           const marked = this.db!.prepare('UPDATE jobs SET reported=1 WHERE id=? AND status=? AND reported=0')
@@ -230,7 +281,9 @@ export class RunStore {
             .run(event.data.record_key, event.data.content_hash);
           if (marked.changes !== 1) throw storageError();
         } else if (event.type === 'run_finished' || event.type === 'run_paused') {
-          if (event.type === 'run_paused' && event.data.not_before)
+          // A late cancellation can supersede a pause after the shared
+          // cooldown was sampled. Persist the deadline in either transaction.
+          if (event.data.not_before)
             this.put('not_before', Math.max(this.notBefore, Date.parse(event.data.not_before)));
           this.put('lifecycle', event.data); this.put('paused_at', event.type === 'run_paused' ? (this.meta<number>('paused_at') || Date.parse(event.timestamp)) : 0);
         } else if (event.type === 'run_resumed') {
@@ -265,8 +318,8 @@ export class RunStore {
       output: this.output, finished_at: lifecycle.finished_at ?? null });
   }
   async openForExport(dataDir: string): Promise<void> {
-    return this.opening(dataDir, false, async () => {
-      this.directory = await runDirectory(dataDir, this.run_id);
+    return this.opening(dataDir, false, async root => {
+      this.directory = await runDirectory(root, this.run_id);
       await noSymlink(join(this.directory, 'run.sqlite'));
       await this.lock.acquire(join(this.directory, 'writer.sqlite'));
       this.db = this.ownDatabase(new DatabaseSync(join(this.directory, 'run.sqlite'), { readOnly: true }));
@@ -275,12 +328,21 @@ export class RunStore {
       if (this.db.prepare('PRAGMA quick_check').get()!.quick_check !== 'ok') throw storageError();
     });
   }
+  exportSnapshot(): RunSummary {
+    const state = this.inspect();
+    this.verifySnapshot(this.meta<FrozenRun>('config')!, state);
+    return state;
+  }
+  private checkedRecord(sourceId: string, value: unknown, row: Record<string, unknown>): CollectedRecord {
+    const record = recordSchema.parse(value);
+    if (record.run_id !== this.run_id || record.source_id !== sourceId || record.record_key !== row.record_key ||
+        record.content_hash !== row.content_hash || record.content_hash !== hash(record.payload)) throw storageError();
+    return record;
+  }
   *committedRecords(): Generator<CollectedRecord> {
-    for (const row of this.db!.prepare('SELECT json FROM records ORDER BY id').iterate()) {
-      let record: CollectedRecord;
-      try { record = recordSchema.parse(JSON.parse(String(row.json))); } catch { throw storageError(); }
-      if (record.run_id !== this.run_id || record.content_hash !== hash(record.payload)) throw storageError();
-      yield record;
+    const sourceId = this.meta<FrozenRun>('config')!.source.source_id;
+    for (const row of this.db!.prepare('SELECT record_key, content_hash, json FROM records ORDER BY id').iterate()) {
+      try { yield this.checkedRecord(sourceId, JSON.parse(String(row.json)), row); } catch { throw storageError(); }
     }
   }
   async snapshot(name: 'config.json' | 'state.json', data: unknown): Promise<void> {
@@ -309,6 +371,181 @@ export class RunStore {
     await store.close();
     return result;
   }
+  // P1 commits pages and records. P2 acknowledges each once, in record ID
+  // order. An interrupted P1 may have a pending suffix without P2 events.
+  // Keep only per-job facts in memory and stream the two large tables.
+  private verifyHistory(config: FrozenRun, ledger: RecordLedger, state: RunSummary): CollectEvent | undefined {
+    const jobs = new Map<string, { attempts: number; backend: BackendName | null; last: string | null; page: string | null }>();
+    for (const row of this.db!.prepare('SELECT id FROM jobs').iterate())
+      jobs.set(String(row.id), { attempts: 0, backend: null, last: null, page: null });
+    const records = this.db!.prepare('SELECT id, record_key, content_hash, json, acknowledged FROM records ORDER BY id').iterate();
+    const read = (row: Record<string, unknown>) => {
+      const record = this.checkedRecord(config.source.source_id, JSON.parse(String(row.json)), row);
+      ledger.accept(row.id, record);
+      return record;
+    };
+    let seq = 0, last: CollectEvent | undefined;
+    let pausedAt = 0, pausedMs = 0, cooldown = 0;
+    const errors: Record<string, number> = {};
+    const warnings = new Set<string>();
+    try {
+      for (const row of this.db!.prepare('SELECT seq, json FROM events ORDER BY seq').iterate()) {
+        const event = eventSchema.parse(JSON.parse(String(row.json)));
+        if (last?.type === 'run_finished' || ++seq !== row.seq || event.seq !== seq || event.run_id !== this.run_id ||
+            (event.type === 'run_started') !== (seq === 1)) throw storageError();
+        const paused = last?.type === 'run_paused';
+        if (paused && event.type !== 'run_resumed' && event.type !== 'run_paused' &&
+            !(event.type === 'run_finished' && event.data.status === 'cancelled')) throw storageError();
+        if (event.type === 'run_started') {
+          if (event.data.source_version !== config.source.source_version ||
+              !isDeepStrictEqual(event.data.source_adapter ?? null, config.source_adapter ?? null)) throw storageError();
+        } else if (event.type === 'run_resumed') {
+          if (event.data.config_hash !== config.config_hash || event.data.previous_state !== (paused ? 'paused' : 'running') ||
+              (last?.type === 'run_paused' && event.data.elapsed_ms !== last.data.elapsed_ms)) throw storageError();
+          if (pausedAt) pausedMs += Math.max(0, Date.parse(event.timestamp) - pausedAt);
+          pausedAt = cooldown = 0;
+          warnings.clear();
+        } else if (event.type === 'run_paused' || event.type === 'run_finished') {
+          const data = event.data;
+          const until = data.not_before ? Date.parse(data.not_before) : 0;
+          if (data.seq !== seq || data.run_id !== this.run_id || data.paused_ms !== pausedMs ||
+              until < cooldown || (paused && !cooldown)) throw storageError();
+          cooldown = until;
+          pausedAt = event.type === 'run_paused' ? pausedAt || Date.parse(event.timestamp) : 0;
+        } else if (event.type === 'warning') warnings.add(event.data.code);
+        last = event;
+        if (event.type === 'record_committed') {
+          const record = records.next().value;
+          if (!record || record.acknowledged !== 1 || !isDeepStrictEqual(event.data, read(record))) throw storageError();
+        } else if (event.type === 'attempt_started' || event.type === 'attempt_result' || event.type === 'page_result') {
+          const job = jobs.get(event.data.request_id);
+          if (!job || job.page !== null) throw storageError();
+          if (event.type === 'attempt_started') {
+            if (event.data.attempt_count !== ++job.attempts) throw storageError();
+            job.backend = event.data.backend;
+            job.last = null;
+          } else if (event.type === 'attempt_result') {
+            const { error, outcome, not_before } = event.data;
+            if (job.last !== null || event.data.attempt_count !== job.attempts || event.data.backend !== job.backend ||
+                (outcome === 'valid') !== !error || (!error && not_before) ||
+                (error && (error.attempt_count !== job.attempts || error.backend !== job.backend)))
+              throw storageError();
+            if (error?.code === 'RATE_LIMITED' && not_before) cooldown = Math.max(cooldown, Date.parse(not_before));
+            job.last = hash(event);
+          } else {
+            job.page = hash(event.data);
+          }
+        }
+      }
+      for (const row of records) {
+        if (row.acknowledged !== 0) throw storageError();
+        read(row);
+      }
+    } finally { records.return?.(); }
+    // The response can extend the deadline before its attempt is journaled,
+    // so the event history is a lower bound, unlike the exact pause clock.
+    if ((this.meta('paused_at') ?? 0) !== pausedAt || state.paused_ms !== pausedMs ||
+        this.notBefore < cooldown || state.counts.network_requests < 0) throw storageError();
+    ledger.finish(this.db!.prepare("SELECT seq FROM sqlite_sequence WHERE name='records'").get()?.seq);
+    for (const row of this.db!.prepare('SELECT * FROM jobs').iterate()) {
+      const job = this.decodeJob(row), history = jobs.get(job.id)!;
+      if (job.attempts !== history.attempts || job.backend !== history.backend ||
+          (job.last_attempt ? hash(job.last_attempt) : null) !== history.last ||
+          row.reported !== Number(history.page !== null)) throw storageError();
+      if (!job.result) {
+        if (job.status !== 'pending' || history.page !== null) throw storageError();
+      } else if (!pageSchema.safeParse(job.result).success || job.result.request_id !== job.id || job.result.url !== job.url ||
+          job.result.attempt_count !== job.attempts || job.result.depth !== job.depth ||
+          job.status !== (job.result.page_status === 'success' ? 'success' : 'failed') ||
+          (job.status === 'success' && (job.last_attempt?.data.outcome !== 'valid' || job.backend !== job.result.backend)) ||
+          (history.page !== null && history.page !== hash(job.result))) throw storageError();
+      const error = job.result?.error;
+      if (error) errors[error.code] = (errors[error.code] ?? 0) + 1;
+    }
+    if (last?.type === 'run_paused' || last?.type === 'run_finished') {
+      for (const code of warnings) errors[code] ??= 1;
+      if (!isDeepStrictEqual(state.errors, errors)) throw storageError();
+    }
+    return last;
+  }
+  private verifyQueue(config: FrozenRun, state: RunSummary, ledger: RecordLedger): void {
+    // Use frozen values, not the defaults of a newer schema. Seeds are always
+    // inserted first. Discovered jobs follow in monotonically increasing order.
+    const {source, request} = config;
+    const seeds = [...new Set(request.seed_urls)];
+    const rule = source.discovery, plugin = source.extraction.adapter === 'plugin';
+    const links = plugin || rule?.link_selectors.length || rule?.json_links_path;
+    const pagination = plugin || rule?.next_selector || rule?.json_next_path || rule?.json_cursor;
+    // A page can enqueue one distinct next target and zero or more links.
+    // Track possible next prefixes (including redirect destinations) and
+    // remaining child counts by parent depth, independent of completion order.
+    const nextPrefixes = new Set<string>();
+    const remaining = new Map<number, number>();
+    let position = 0;
+    for (const row of this.db!.prepare('SELECT * FROM jobs ORDER BY position').iterate()) {
+      const {id, url, depth, pagination_chain: chain, result} = this.decodeJob(row);
+      if (row.position !== position || typeof row.url !== 'string' || id !== requestKey(source, url) ||
+          !Number.isInteger(depth) || depth < 0 || depth > source.limits.max_depth ||
+          !Array.isArray(chain) || chain.length > 2 * position + 1 || chain.at(-1) !== id ||
+          !chain.every(key => typeof key === 'string') || new Set(chain).size !== chain.length) throw storageError();
+      if (position < seeds.length) {
+        if (url !== seeds[position] || depth !== 0 || chain.length !== 1) throw storageError();
+      } else {
+        let target: URL;
+        try { target = checkedUrl(url, source); } catch { throw storageError(); }
+        if (target.href !== url || url.length > 8192 || (chain.length === 1 ? !links : !pagination) ||
+            (rule && !rule.include_path_prefixes.some(prefix => target.pathname.startsWith(prefix)))) throw storageError();
+        const parentDepth = chain.length === 1 ? depth - 1 : depth;
+        const count = remaining.get(parentDepth);
+        if (!count || (chain.length > 1 && !nextPrefixes.delete(hash([depth, chain.slice(0, -1)])))) throw storageError();
+        remaining.set(parentDepth, count - 1);
+      }
+      if (result) ledger.include(result);
+      if (result?.discovery.enqueued) {
+        if (result.page_status !== 'success' || !result.final_url) throw storageError();
+        const prefix = [...new Set([...chain, requestKey(source, result.final_url)])];
+        nextPrefixes.add(hash([depth, prefix]));
+        remaining.set(depth, (remaining.get(depth) ?? 0) + result.discovery.enqueued);
+      }
+      position++;
+    }
+    if (position !== seeds.length + state.discovery.enqueued || position > source.limits.max_queued_urls) throw storageError();
+  }
+  private verifySnapshot(config: FrozenRun, state: RunSummary): void {
+    const {source, request, source_adapter} = config;
+    const ledger = new RecordLedger(source, state.counts.records);
+    this.verifyQueue(config, state, ledger);
+    const last = this.verifyHistory(config, ledger, state);
+    if (state.seq === 0) {
+      // Only a freshly initialized journal may have no events.
+      if (last || state.discovery.enqueued || state.lifecycle_state !== 'running' || state.elapsed_ms ||
+          state.paused_ms || state.not_before || state.counts.attempts || state.counts.network_requests ||
+          state.counts.records || state.counts.succeeded_pages || state.counts.failed_pages) throw storageError();
+      return;
+    }
+    if (!last || last.seq !== state.seq) throw storageError();
+    if (config.config_hash !== hash({source, request, source_adapter})) throw storageError();
+    this.startedAt(source.source_id, config.config_hash);
+    if (last.type !== 'run_finished' && last.type !== 'run_paused') {
+      if (state.lifecycle_state !== 'running') throw storageError();
+      return;
+    }
+    // The ending transaction stores the same summary in both places. Compare
+    // it also to the reconstructed counts, output paths and budget clocks.
+    if (!isDeepStrictEqual(last.data, this.meta('lifecycle')) || !isDeepStrictEqual(last.data, state)) throw storageError();
+    const { status, lifecycle_state, counts, coverage, stop_reason } = state;
+    if (last.type === 'run_paused') {
+      if (stop_reason !== 'rate_limited' && stop_reason !== 'caller_paused') throw storageError();
+      return;
+    }
+    if (lifecycle_state !== (status === 'cancelled' || status === 'failed' ? status : 'completed') ||
+        (status === 'cancelled') !== (stop_reason === 'caller_cancelled') ||
+        (status === 'success') !== (coverage === 'complete') ||
+        (status === 'failed' && counts.succeeded_pages) || (status === 'partial' && !counts.succeeded_pages) ||
+        (status === 'success' && (!counts.succeeded_pages || counts.failed_pages || counts.pending_pages ||
+          Object.keys(state.errors).length || (stop_reason !== 'queue_exhausted' &&
+            !(stop_reason === 'run_timeout' && state.elapsed_ms === source.limits.run_timeout_ms))))) throw storageError();
+  }
   static async retentionInfo(runId:string,dataDir:string){
     const store=new RunStore(runId);
     let result;
@@ -316,17 +553,20 @@ export class RunStore {
       store.directory=await runDirectory(dataDir,runId);const path=join(store.directory,'run.sqlite');await noSymlink(path);
       store.db=store.ownDatabase(new DatabaseSync(path,{readOnly:true}));store.db.exec('PRAGMA busy_timeout=0; BEGIN;');
       if(store.meta('format')!==4)throw storageError();
-      const config=store.meta<FrozenRun>('config');const source=sourceSchema.parse(config?.source);
-      const row=store.db.prepare('SELECT json FROM events WHERE seq=1').get();const first=eventSchema.parse(JSON.parse(String(row?.json)));
-      if(first.type!=='run_started'||first.run_id!==runId||first.data.source_id!==source.source_id)throw storageError();
-      result = {state:store.inspect(),source_id:source.source_id,retention:source.retention??{retain_days:7},started_at:first.timestamp};
+      const config=store.meta<FrozenRun>('config');if(!config)throw storageError();
+      const source=sourceSchema.parse(config.source),state=store.inspect();
+      if(!state.resumable)store.verifySnapshot(config,state);
+      const requestIds = state.resumable ? [] :
+        store.db.prepare('SELECT id FROM jobs ORDER BY position').all().map(row => String(row.id));
+      result = {state,requestIds,source_id:source.source_id,retention:source.retention??{retain_days:7},
+        started_at:store.startedAt(source.source_id,state.resumable?undefined:config.config_hash),evidence:source.evidence};
     }catch(error){return store.owner.fail(error);}
     await store.close();
     return result;
   }
 }
 function validateRunId(runId: string): void {
-  if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(runId)) throw new CollectorError('CONFIG_INVALID', 'storage', 'Invalid run_id.');
+  if (!runIdSchema.safeParse(runId).success) throw new CollectorError('CONFIG_INVALID', 'storage', 'Invalid run_id.');
 }
 async function runDirectory(dataDir: string, runId: string): Promise<string> {
   validateRunId(runId); const root = await safeDirectory(dataDir, false);

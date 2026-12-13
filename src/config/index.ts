@@ -15,13 +15,37 @@ export function checkedUrl(input: string, source: SourceConfig): URL {
       throw new CollectorError('POLICY_DENIED', 'scope', 'Credential-bearing URLs are not supported in this schema.');
   }
   // HTTP cannot resolve SPA hash routes; silently dropping them would merge distinct pages.
-  if (url.hash) throw new CollectorError('POLICY_DENIED', 'scope', 'This version does not support URL fragment routes; they are not silently discarded.');
+  if (url.href.includes('#')) throw new CollectorError('POLICY_DENIED', 'scope', 'This version does not support URL fragment routes; they are not silently discarded.');
   return url;
 }
-export function validateConfig(input: unknown): SourceConfig {
-  if (input && typeof input === 'object' && 'extraction' in input && input.extraction && typeof input.extraction === 'object' && 'adapter' in input.extraction && input.extraction.adapter === 'plugin' && 'options' in input.extraction && input.extraction.options !== undefined) {
-    try { checkPlainJson(input.extraction.options, 1048576); } catch { throw new CollectorError('CONFIG_INVALID','config','Plugin options must be bounded plain JSON.'); }
+function normalizedPath(value: string): boolean {
+  if (!value.startsWith('/') || value.startsWith('//') || /[\\?#]/.test(value)) return false;
+  try { return new URL(value, 'https://scope.invalid').pathname === value; }
+  catch { return false; }
+}
+// Check the original data before schema normalization can omit a reserved
+// member, read a getter or turn a non-plain POST body into a different request.
+function validateJsonInputs(input: unknown): void {
+  const field = (parent: unknown, key: string): unknown => {
+    if (!parent || typeof parent !== 'object' || !(key in parent)) return undefined;
+    const descriptor = Object.getOwnPropertyDescriptor(parent, key);
+    if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) throw new Error();
+    return descriptor.value;
+  };
+  try {
+    const body = field(field(input, 'http_request'), 'json');
+    if (body !== undefined) checkPlainJson(body, 65536, 1);
+    const rule = field(input, 'extraction');
+    const options = field(rule, 'options');
+    if (options !== undefined) checkPlainJson(options, 1048576);
+    const fields = field(rule, 'fields');
+    if (fields && Object.hasOwn(fields, '__proto__')) throw new Error();
+  } catch {
+    throw new CollectorError('CONFIG_INVALID', 'config', 'Invalid POST fields, extraction mapping or plugin options.');
   }
+}
+export function validateConfig(input: unknown): SourceConfig {
+  validateJsonInputs(input);
   const parsed = sourceSchema.safeParse(input);
   if (!parsed.success) throw new CollectorError('CONFIG_INVALID', 'config', 'Source configuration does not match the source schema.');
   const source = parsed.data;
@@ -70,31 +94,43 @@ export function validateConfig(input: unknown): SourceConfig {
     if ((source.extraction.adapter === 'html' && (rule.json_links_path || rule.json_next_path || rule.json_cursor)) ||
       (source.extraction.adapter === 'json' && (rule.next_selector || rule.link_selectors.length)) || (rule.json_cursor && rule.json_next_path))
       throw new CollectorError('CONFIG_INVALID', 'config', 'Discovery rules must match the extraction adapter and use one pagination mechanism.');
-    if (rule.include_path_prefixes.some(p => !p.startsWith('/') || p.includes('?') || p.includes('#') || new URL(p, 'https://scope.invalid').pathname !== p || p.startsWith('//')))
+    if (rule.include_path_prefixes.some(p => !normalizedPath(p)))
       throw new CollectorError('CONFIG_INVALID', 'config', 'Discovery path prefixes must be normalized absolute URL paths.');
     if (rule.json_cursor && /(token|password|passwd|secret|signature|api[-_]?key|authorization|credential)/i.test(rule.json_cursor.parameter))
       throw new CollectorError('CONFIG_INVALID', 'config', 'Cursor parameter cannot be a credential-bearing query name.');
     try { const $ = load('<html></html>'); for (const selector of [...rule.link_selectors, rule.next_selector]) if (selector) $(selector); }
     catch { throw new CollectorError('CONFIG_INVALID', 'config', 'A discovery selector is invalid.'); }
   }
-  if (source.read_only_post_endpoints.some(e => ![...source.allowed_hosts, ...source.resource_hosts].includes(e.host) || new URL(e.path_prefix, 'https://scope.invalid').pathname !== e.path_prefix))
+  if (source.read_only_post_endpoints.some(e => ![...source.allowed_hosts, ...source.resource_hosts].includes(e.host) || !normalizedPath(e.path_prefix)))
     throw new CollectorError('CONFIG_INVALID', 'config', 'POST endpoint rules must use allowed hosts and normalized path prefixes.');
   if (new Set(source.allowed_backends).size !== source.allowed_backends.length) throw new CollectorError('CONFIG_INVALID', 'config', 'allowed_backends must not repeat entries.');
   if (source.mode !== 'http' && !['html', 'plugin'].includes(source.extraction.adapter)) throw new CollectorError('CONFIG_INVALID', 'config', 'Browser and auto modes require HTML or plugin extraction.');
   // Freeze the same representation that JSON journals and CLI inputs retain.
   // Zod preserves explicitly undefined optional keys from SDK callers.
-  return JSON.parse(JSON.stringify({ ...source, schema_version: '4' })) as SourceConfig;
+  return JSON.parse(JSON.stringify({ ...source, schema_version: '4' }, (_key, value: unknown) => {
+    // SDK callers may already have lost digits in POST fields or nested
+    // plugin options. Never silently send a rounded ID or change its type.
+    if (typeof value === 'number' && Number.isInteger(value) && !Number.isSafeInteger(value))
+      throw new CollectorError('CONFIG_INVALID', 'config', 'Supply integers outside the safe range as strings.');
+    return value;
+  })) as SourceConfig;
 }
 export function validateRequest(input: unknown, source: SourceConfig): CollectRequest {
   const parsed = requestSchema.safeParse(input);
   if (!parsed.success || parsed.data.source_id !== source.source_id)
     throw new CollectorError('CONFIG_INVALID', 'config', 'Request must match the source schema and source_id.');
+  const seeds = new Set<string>();
   for (const input of parsed.data.seed_urls) {
+    if (/[\uD800-\uDFFF]/u.test(input))
+      throw new CollectorError('CONFIG_INVALID', 'config', 'Seed URL contains an unpaired surrogate.');
     const url = checkedUrl(input, source);
+    // The canonical URL is persisted and must pass this same check on resume.
+    if (url.href.length > 8192) throw new CollectorError('CONFIG_INVALID', 'config', 'Normalized seed URL exceeds 8192 characters.');
+    seeds.add(url.href);
     if (source.http_request?.method === 'POST' && url.href !== source.http_request.endpoint)
       throw new CollectorError('CONFIG_INVALID', 'config', 'POST seed must match the exact read-only endpoint.');
   }
-  if (new Set(parsed.data.seed_urls.map(url => checkedUrl(url, source).href)).size > source.limits.max_queued_urls)
+  if (seeds.size > source.limits.max_queued_urls)
     throw new CollectorError('CONFIG_INVALID', 'config', 'The unique seeds exceed max_queued_urls.');
   return { ...parsed.data, schema_version: '4' };
 }

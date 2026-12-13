@@ -1,4 +1,5 @@
-import { open, rename, unlink, type FileHandle } from 'node:fs/promises';
+import { lstat, open, rename, unlink, type FileHandle } from 'node:fs/promises';
+import type { BigIntStats } from 'node:fs';
 import { dirname } from 'node:path';
 import { CollectorError } from '../contracts/errors.js';
 import { ResourceScope } from '../core/resource-scope.js';
@@ -24,25 +25,64 @@ export async function syncDirectory(path: string): Promise<void> {
   }
 }
 
+export function sameFile(expected: BigIntStats, actual: BigIntStats): boolean {
+  return actual.isFile() && expected.dev === actual.dev && expected.ino === actual.ino;
+}
+
+function changedFile(): CollectorError {
+  return new CollectorError('STORAGE_ERROR', 'storage', 'A local file changed during publication.');
+}
+
+async function destinationState(path: string): Promise<BigIntStats | undefined> {
+  try {
+    const value = await lstat(path, {bigint:true});
+    if (!value.isFile() || value.nlink !== 1n) throw changedFile();
+    return value;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+}
+
+function unchanged(before: BigIntStats | undefined, current: BigIntStats | undefined): boolean {
+  if (!before || !current) return before === current;
+  return sameFile(before, current) && before.size === current.size &&
+    before.mtimeNs === current.mtimeNs && before.ctimeNs === current.ctimeNs;
+}
+
 /** One exclusive temporary path. Rename transfers its ownership only after
  * success; a failed close still reaches unlink. No persistent target rollback.
  * Hard-link exports have a different publication contract and do not use this. */
 async function writeOwnedFile(path: string, destination: string | undefined, write: (file: FileHandle) => Promise<void>): Promise<void> {
-  const owner = new ResourceScope(); let file: FileHandle | undefined, owned = false, primary: unknown;
+  const previous = destination === undefined ? undefined : await destinationState(destination);
+  const owner = new ResourceScope(); let file: FileHandle | undefined, owned: BigIntStats | undefined, primary: unknown;
   const close = onceAsync(async () => { if (file) await closeFile(file); });
   owner.defer('temporary-path', async () => {
     if (!owned) return;
-    try { await unlink(path); }
+    try {
+      // A replacement at the same name belongs to another writer.
+      if (!sameFile(owned, await lstat(path, {bigint:true}))) throw changedFile();
+      await unlink(path);
+    }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new CollectorError('STORAGE_ERROR', 'storage', 'Cannot remove an owned temporary file.'); }
   }, 20);
   try {
     file = await owner.acquire('temporary-handle', async () => {
-      const acquired = await open(path, 'wx', 0o600); owned = true; file = acquired; return acquired;
+      const acquired = await open(path, 'wx', 0o600); file = acquired; return acquired;
     }, () => close(), 10);
-    await write(file); await file.sync(); await close();
+    owned = await file.stat({bigint:true});
+    await write(file);
+    const written = await file.stat({bigint:true});
+    await file.sync(); await close();
     if (destination !== undefined) {
-      await rename(path, destination); owned = false;
+      if (!unchanged(previous, await destinationState(destination)) ||
+          !unchanged(written, await destinationState(path))) throw changedFile();
+      await rename(path, destination); owned = undefined;
       await syncDirectory(dirname(destination));
+      const published = await destinationState(destination);
+      // A rename can change ctime without changing the file contents.
+      if (!published || !sameFile(written, published) || published.size !== written.size ||
+          published.mtimeNs !== written.mtimeNs) throw changedFile();
     }
   } catch (error) { primary = error; throw error; }
   finally { const failures = await owner.close(); if (failures.length) throw decideCleanup(primary, failures)!; }

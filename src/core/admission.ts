@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { CollectorError, abortError, checkAbort } from '../contracts/errors.js';
 import type { SourceConfig } from '../contracts/schemas.js';
 
@@ -20,6 +21,7 @@ export class Admission {
   private readonly last = new Map<string, number>();
   private readonly spacing = new Map<string, number>();
   private readonly cooldown = new Map<string, number>();
+  private readonly sleeping = new Set<{ hosts: string[]; wake: AbortController }>();
   constructor(private readonly limits: BatchLimits, sources: SourceConfig[]) {
     for (const source of sources) for (const host of [...source.allowed_hosts, ...source.resource_hosts]) {
       this.spacing.set(host, Math.max(this.spacing.get(host) ?? 0, source.limits.min_interval_ms));
@@ -36,21 +38,42 @@ export class Admission {
   mark(origin: string, time: number): void { this.last.set(origin, Math.max(time, this.seen(origin))); }
   limited(hosts: string[], until: number): void {
     for (const host of hosts) this.cooldown.set(host, Math.max(until, this.cooldown.get(host) ?? 0));
+    const now = Date.now();
+    for (const sleeper of this.sleeping) {
+      if (this.cooldownUntil(sleeper.hosts) > now) sleeper.wake.abort();
+    }
+    this.dispatch();
+  }
+  // Only interrupt waits before dispatch. The caller rechecks the shared
+  // deadline on wake. Requests already on the wire keep their original signal.
+  async wait(hosts: string[], ms: number, signal: AbortSignal): Promise<void> {
+    checkAbort(signal);
+    if (this.cooldownUntil(hosts) > Date.now()) return;
+    const sleeper = { hosts, wake: new AbortController() };
+    this.sleeping.add(sleeper);
+    try { await sleep(ms, undefined, { signal: AbortSignal.any([signal, sleeper.wake.signal]) }); }
+    catch (error) { checkAbort(signal); if (!sleeper.wake.signal.aborted) throw error; }
+    finally { this.sleeping.delete(sleeper); }
+  }
+  cooldownUntil(hosts: string[]): number {
+    return Math.max(0, ...hosts.map(host => this.cooldown.get(host) ?? 0));
   }
   private dispatch(): void {
-    for (let index = 0; index < this.queue.length && this.running < this.limits.concurrency;) {
+    for (let index = 0; index < this.queue.length;) {
       const next = this.queue[index]!;
-      if (next.hosts.some(host => (this.active.get(host) ?? 0) >= this.limits.per_origin_concurrency)) {
+      const until = this.cooldownUntil(next.hosts), now = Date.now();
+      if (until > now) {
+        this.queue.splice(index, 1);
+        next.reject(new CollectorError('RATE_LIMITED', 'batch', 'Another source is cooling down.', true, until - now));
+        continue;
+      }
+      if (this.running >= this.limits.concurrency ||
+          next.hosts.some(host => (this.active.get(host) ?? 0) >= this.limits.per_origin_concurrency)) {
         index++; continue;
       }
       this.queue.splice(index, 1);
       if (this.attempts >= this.limits.max_total_attempts) {
         next.reject(new CollectorError('BUDGET_EXCEEDED', 'batch', 'Batch attempt budget exhausted.'));
-        continue;
-      }
-      const until = Math.max(...next.hosts.map(host => this.cooldown.get(host) ?? 0));
-      if (until > Date.now()) {
-        next.reject(new CollectorError('RATE_LIMITED', 'batch', 'Another source is cooling down.', true, until - Date.now()));
         continue;
       }
       this.running++; this.attempts++;

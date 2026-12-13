@@ -1,0 +1,208 @@
+{
+  "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+  "working_tree_input_count": 186,
+  "inputs_sha256": "8068bc5e2090f1a8fb23d6e5218bb17a11ea9dc99ed821abb17ae4c184ae583a",
+  "revised_inputs_sha256": {
+    "scripts/verify-architecture.mjs": "62fc54fedbe4d037524c7ee3697446d17f0d383c7e6ceb57b42656653faf6a65",
+    "tests/batch.test.mjs": "cb8f423f2b038a546abd417d723898eef2a0eedd02c44409b86bf3f68f0e6c86",
+    "tests/collector.test.mjs": "953470529b30f2c02a8731d3b31b99d33ffd1e8a0980807e39b2f01c4fabe7d6",
+    "tests/review-finalization.test.mjs": "f352433553a63816fbd0375fe76c63349a66e1ea85f9de000ca06d49b4709646"
+  },
+  "locks_sha256": {
+    "package-lock.json": "a91d6dfba689628e54c136cb05ddb29089fcb54ca4e7ee04591404da4ffd2e77",
+    "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1"
+  },
+  "environment": {
+    "os": "Ubuntu 24.04.4 LTS",
+    "platform": "linux-arm64",
+    "node": "v24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "site": "local HTTP fixtures",
+    "browser_manifest": null
+  },
+  "original": {
+    "command": "npm run check",
+    "inputs_sha256": "809178c181dbcdedfa25eb2b599e0103c0b2505a4a50bc4e742cefeb774a9aef",
+    "started_utc": "2026-12-12T12:41:38Z",
+    "finished_utc": "2026-12-12T12:48:42Z",
+    "log_sha256": "39e30a209f1d70c8ec1a46b1fef62e0f334acb123732e3f8ca2d234e5b9d1a0f",
+    "counts": {
+      "tests": 647,
+      "suites": 0,
+      "pass": 644,
+      "fail": 3,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "exit_code": 1,
+    "failed_tests": [
+      "A15 global and shared host capacity measured by local server, FIFO across pages",
+      "abort during request returns cancelled and preserves prior committed records",
+      "a short read transaction cannot abort an active journal writer"
+    ]
+  },
+  "targeted": {
+    "command": "node --test --test-concurrency=1 --test-name-pattern='^A15 global|^abort during request|^a short read transaction|^backend teardown failure still|^a CLI-hosted SDK process' tests/batch.test.mjs tests/collector.test.mjs tests/review-finalization.test.mjs",
+    "runs": [
+      {
+        "started_utc": "2026-12-12T13:00:50Z",
+        "finished_utc": "2026-12-12T13:01:00Z",
+        "log_sha256": "79ac1a601f865166fb261341b1c9fccf0ad426b27668a3b6dcd8f21ec591869f",
+        "counts": {
+          "tests": 5,
+          "suites": 0,
+          "pass": 5,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      {
+        "started_utc": "2026-12-12T13:01:00Z",
+        "finished_utc": "2026-12-12T13:01:11Z",
+        "log_sha256": "df538ce3eb16e76a93b3bdd2048d5c56033e0ee5cab981a3985497d612120c4b",
+        "counts": {
+          "tests": 5,
+          "suites": 0,
+          "pass": 5,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      {
+        "started_utc": "2026-12-12T13:01:11Z",
+        "finished_utc": "2026-12-12T13:01:22Z",
+        "log_sha256": "93c5706f05a18f58585f795f6a48979ecdb27a2f6fe5c16445658a8f3f6ab9e9",
+        "counts": {
+          "tests": 5,
+          "suites": 0,
+          "pass": 5,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      }
+    ]
+  },
+  "core": {
+    "command": "npm run check",
+    "started_utc": "2026-12-12T13:01:22Z",
+    "finished_utc": "2026-12-12T13:09:15Z",
+    "log_sha256": "bd2fa58979e69a641720f9588a4a76cefb539cc2d9f15bb8b69eda09acdd3a33",
+    "counts": {
+      "tests": 647,
+      "suites": 0,
+      "pass": 647,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "exit_code": 0,
+    "schemas": 11,
+    "test_names_in_order": "s58.json#/results/core/tests",
+    "test_names_sha256": "73c52c57a74232872809f78b6bbc35c75bca94c37329bc9a6b0a564f6cb06a42"
+  },
+  "architecture": {
+    "command": "node scripts/verify-architecture.mjs <built-rf4>",
+    "status": "PASS",
+    "baseline": "972bdee2e6651ae9901317528ec282e23beeb612",
+    "checks": [
+      "dependency-and-browser-locks",
+      "all-rf4-schema-fields-preserved",
+      "rf4-root-reexports-preserved",
+      "rf4-test-files-and-pinned-timing-revisions",
+      "no-new-source-cycles-including-types",
+      "acyclic-compiled-static-and-literal-dynamic-imports",
+      "one-page-and-event-protocol-and-three-decision-boundaries"
+    ],
+    "adapters": [
+      "s52",
+      "s53",
+      "s54"
+    ],
+    "cycles": [
+      "src/adapters/plugin-contract.ts -> src/contracts/schemas.ts",
+      "src/contracts/schemas.ts -> src/adapters/plugin-contract.ts"
+    ],
+    "modules": 54,
+    "unchanged_test_files": 52,
+    "revised_test_files": [
+      "tests/collector.test.mjs",
+      "tests/review-finalization.test.mjs"
+    ],
+    "schemas": 11,
+    "limits": "Static calls and literal imports only. Runtime compatibility requires separate executable tests.",
+    "drift_rejected_in_temporary_copy": [
+      "tests/collector.test.mjs",
+      "tests/review-finalization.test.mjs",
+      "tests/fixture.mjs"
+    ],
+    "restored_copy_verified": true,
+    "log_sha256": "0b21e21a14570d43ae51de6464ddcd2f97271c97eaefa9906db4c226aee7d3e2"
+  },
+  "package": {
+    "command": "node scripts/verify-package.mjs",
+    "started_utc": "2026-12-12T13:05:31Z",
+    "finished_utc": "2026-12-12T13:06:30Z",
+    "status": "PASS",
+    "package": "web-collector-core-0.1.0-s54.tgz",
+    "sha256": "5625d19fd45b8b7d522d4674e0eb1a2ae60f9e171d306439b5b7540234c84878",
+    "files": 394,
+    "checks": [
+      "package-allowlist",
+      "fresh-consumer-install",
+      "public-package-import",
+      "relocated-cli",
+      "real-HTTP",
+      "persisted-record-readback",
+      "relocated-pause-resume",
+      "relocated-pagination",
+      "relocated-jsonl-json-csv-export",
+      "relocated-rss-atom",
+      "relocated-cleanup-preview",
+      "relocated-cleanup-apply",
+      "relocated-cleanup-sdk",
+      "relocated-plugin-cli",
+      "relocated-plugin-sdk-equivalence",
+      "relocated-plugin-python-equivalence",
+      "relocated-plugin-python-error",
+      "relocated-plugin-types",
+      "relocated-batch-js",
+      "relocated-batch-typescript-runtime",
+      "relocated-batch-cli",
+      "relocated-batch-python",
+      "relocated-batch-python-error"
+    ],
+    "log_sha256": "75b389ea69c19d1241e3aab939d24c7fe18efd686e47e9523ea94eb6fa631163"
+  },
+  "readonly": {
+    "command": "node scripts/verify-readonly.mjs",
+    "test": "A21",
+    "access": "EACCES",
+    "mode": "0500",
+    "writable": false,
+    "status": "STORAGE_ERROR",
+    "events": 0,
+    "network": 0,
+    "existing_file_unchanged": true
+  },
+  "inventory": {
+    "command": "node scripts/verify-dependencies.mjs",
+    "status": "INVENTORY_VERIFIED",
+    "installed": 130,
+    "dependency_count": 145
+  },
+  "not_run": [
+    "real browsers",
+    "real source acceptance",
+    "Windows x86_64",
+    "long-run stability"
+  ]
+}

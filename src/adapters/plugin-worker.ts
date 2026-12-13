@@ -28,7 +28,9 @@ try {
     limits: Object.freeze({max_records_per_page:source.limits.max_records_per_page, max_links_per_page:source.limits.max_links_per_page}),
     extract(rule: BuiltinExtraction) {
       checkPlainJson(rule, 1048576);
-      const config = validateConfig({...source, mode:'http', discovery:undefined, extraction:rule});
+      // The helper only parses the page. The original backend owns evidence
+      // capture, including screenshots that do not apply to HTTP mode.
+      const config = validateConfig({...source, mode:'http', discovery:undefined, evidence:undefined, extraction:rule});
       if (config.extraction.adapter === 'plugin') throw new Error('Recursive adapter');
       return extract(page, config, '00000000-0000-4000-8000-000000000000').map(record => ({id:record.source_record_id ?? record.record_key, payload:record.payload}));
     },

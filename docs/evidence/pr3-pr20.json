@@ -1,0 +1,6142 @@
+{
+  "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+  "version": "0.1.0-s54.2",
+  "date": "2026-12-13",
+  "platform": "Ubuntu 24.04 ARM64 GX10",
+  "node": "24.24.0",
+  "npm": "11.21.3",
+  "python": "3.12.3",
+  "input_count": 200,
+  "inputs_sha256": "63c50b92fb863550c7d1a6ec797ea2e93d7ac8d6146dc6e5746d1151e760d40d",
+  "dist_sha256": "490bbb347d6a5f37cdcbc021bc1e48305842edbcb70e9f2d46333c6b66908aa2",
+  "s58_inputs_sha256": "809178c181dbcdedfa25eb2b599e0103c0b2505a4a50bc4e742cefeb774a9aef",
+  "install": "npm ci --offline --ignore-scripts --no-fund --no-audit",
+  "core": {
+    "command": "npm run check",
+    "tests": 913,
+    "suites": 0,
+    "pass": 913,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0,
+    "duration_ms": 581375.340235,
+    "log_sha256": "8e4db2c35def2b44dee498b9697a703f21ceb64f8ba63feb03ae0889500a4d31",
+    "started_utc": "2026-12-13T05:53:23Z",
+    "finished_utc": "2026-12-13T06:03:07Z",
+    "schemas": 11,
+    "prior_tests": 647,
+    "added": [
+      "a late 429 outlives a DOM timeout or a provisional content result",
+      "discovery rejects an invalid URL prefix with a classified configuration error",
+      "POST rejects an invalid URL prefix with a classified configuration error",
+      "an explicit blank cleanup selector or retention must never broaden an apply operation",
+      "full cleanup accepts only owned evidence and protects foreign entries and linked files",
+      "pruning the last artifact leaves a cleanable terminal run",
+      "source retention is anchored at the original start across pause and resume",
+      "a malformed expired session stays protected during explicit prune",
+      "consumer return propagates an independent producer storage failure after joining",
+      "a malformed 401 invalidates the saved session without decoding its body",
+      "anonymous robots responses cannot seed cookies for a target request",
+      "target cookie expiry is honored on 401 even without whole-session invalidation",
+      "/429 preserves a valid cooling deadline through immediate resume",
+      "/huge preserves a valid cooling deadline through immediate resume",
+      "malformed delay seconds are not parsed as calendar dates or immediate retries",
+      "shared cooldown uses exactly the journal deadline despite delayed delivery and a spent budget",
+      "doctor rejects a data directory through a package alias before mkdir",
+      "no new evidence is retained if the source deadline is past",
+      "an unconfigured artifacts directory stays protected during complete cleanup",
+      "Python consumer checks requested sources, run identity and terminal metadata independently of exit 0",
+      "cleanup rejects unsupported options, ambiguous selectors and sparse arrays before deleting anything",
+      "cleanup preview snapshots the supplied IDs and retention before asynchronous scans",
+      "cleanup applies only the original selection when the caller reuses the options object",
+      "export snapshots the original destination and format with its SQLite read",
+      "session writes stay with the opened journal after a change to options",
+      "session writes stay with the opened journal after a change to alias",
+      "cleanup protects an unexpected entry at exports-file",
+      "cleanup protects an unexpected entry at malformed-export-id",
+      "cleanup protects an unexpected entry at malformed-snapshot-id",
+      "cleanup protects an unexpected entry at crawlee-file",
+      "cleanup protects inconsistent journal with missing-end",
+      "cleanup protects inconsistent journal with changed-retention",
+      "cleanup protects inconsistent journal with different-run",
+      "cleanup protects inconsistent journal with missing-sequence",
+      "recovery of a newly initialized journal commits its first start exactly once before capture",
+      "a malformed batch job cannot silently drop a per-job option and start other jobs",
+      "recovery leaves a damaged paused journal and prior outputs alone with empty-log",
+      "recovery leaves a damaged paused journal and prior outputs alone with wrong-start-hash",
+      "a pending cleanup receipt cannot expand the set of owned filenames",
+      "session prune refuses contradictory SDK options before deleting expired state",
+      "session prune preserves a renewed file of the same size changed just before unlink",
+      "validate the stored URL length as well as the original input length",
+      "a paused run must never be created with a seed its own resume rejects",
+      "empty URL fragments cannot duplicate the same HTTP request under a different key",
+      "batch does not silently ignore budgets at the wrong SDK level",
+      "a same-host permit must observe a 429 before sending during session-save",
+      "a same-host permit must observe a 429 before sending during attempt-commit",
+      "browser handles 401 during navigation and detaches its page listeners",
+      "browser handles 401 during save and detaches its page listeners",
+      "browser handles 401 during close and detaches its page listeners",
+      "browser handles 401 during timeout-close and detaches its page listeners",
+      "browser handles 429 during navigation and detaches its page listeners",
+      "browser handles 429 during save and detaches its page listeners",
+      "browser handles 429 during close and detaches its page listeners",
+      "browser handles 429 during timeout-close and detaches its page listeners",
+      "resume rejects missing queued seed before any new request",
+      "resume rejects mismatched request key before any new request",
+      "resume rejects changed seed position before any new request",
+      "resume rejects SQLite and JSON sequence mismatch before any new request",
+      "resume rejects missing pause event before any new request",
+      "resume rejects inconsistent pause deadline before any new request",
+      "a committed terminal event cannot be resumed after lifecycle metadata is rewound",
+      "export refuses missing committed row without publishing a file",
+      "export refuses wrong record source without publishing a file",
+      "export refuses mismatched record key without publishing a file",
+      "export refuses mismatched content hash column without publishing a file",
+      "cleanup leaves a terminal journal with inconsistent request identity in place",
+      "Python rejects exit 0 with unexpected source",
+      "Python rejects exit 0 with unrelated record",
+      "Python rejects exit 0 with dropped record",
+      "Python rejects exit 0 with duplicate start",
+      "Python rejects exit 0 with unknown event",
+      "Python rejects exit 0 with fractional record count",
+      "Retry-After interprets all HTTP dates in UTC in non-UTC time zones",
+      "Retry-After uses a moving fifty year cutoff for two-digit years",
+      "invalid calendar dates and malformed HTTP days retain the default cooldown",
+      "queued same-host attempts learn of a cooldown before the busy permit is released",
+      "an invalid past date from a real HTTP response does not allow an immediate retry",
+      "cooldown survives a storage failure during session save",
+      "cooldown survives a storage failure during result commit",
+      "shared cooldown interrupts a pacing wait longer than the HTTP timeout",
+      "no recovery output when record acknowledgement removed",
+      "no recovery output when page acknowledgement removed",
+      "no recovery output when saved elapsed time differs",
+      "no recovery output when paused time differs",
+      "no recovery output when last attempt switched to another request",
+      "no recovery output when committed page attributed to another request",
+      "no recovery output when record event for another source",
+      "export and cleanup both reject changed completion time",
+      "export and cleanup both reject changed coverage",
+      "export and cleanup both reject changed terminal output path",
+      "export and cleanup both reject changed record identity with an intact payload hash",
+      "export and cleanup both reject different page URL in the event",
+      "export and cleanup both reject wrong attempt ordinal",
+      "export and cleanup both reject wrong result sequence",
+      "Python resume rejects a suffix without a recovery boundary before printing records",
+      "full cleanup protects user note in scheduler root",
+      "full cleanup protects unknown epoch",
+      "full cleanup protects another run’s queue alias",
+      "full cleanup protects unrelated queue id",
+      "full cleanup protects misplaced metadata",
+      "full cleanup protects foreign statistics",
+      "full cleanup protects foreign session metadata",
+      "full cleanup protects nested directory instead of a file",
+      "a stale receipt cannot classify a note as scheduler data",
+      "cleanup protects malformed UUID filenames in exports",
+      "cleanup protects malformed UUID filenames in snapshot",
+      "cleanup protects malformed UUID filenames in artifacts",
+      "prune refuses an expired-looking artifact with a malformed UUID",
+      "a non-UUID directory under runs does not break a valid selection",
+      "a non-UUID directory under cleanup does not break a valid selection",
+      "preview rejects a malformed UUID before opening storage",
+      "prune rejects a malformed UUID before opening storage",
+      "read rejects a malformed UUID before opening storage",
+      "resume rejects a malformed UUID before opening storage",
+      "export rejects a malformed UUID before opening storage",
+      "export rejects misspelled limit before publication",
+      "export rejects null limit before publication",
+      "export rejects invalid signal before publication",
+      "export rejects wrong destination option before publication",
+      "atomic write keeps a replaced temporary path on success",
+      "atomic write keeps a replaced temporary path on write failure",
+      "atomic write keeps a replaced temporary path on close",
+      "write probe does not unlink a substituted name during teardown",
+      "atomic write preserves a destination that was created",
+      "atomic write preserves a destination that was replaced",
+      "atomic write preserves a destination that was modified",
+      "atomic write preserves a destination that was hardlinked",
+      "atomic write preserves a destination that was symlinked",
+      "atomic write preserves a destination that was removed",
+      "atomic write refuses an extra hard link to the temporary file",
+      "resume refuses to update a shared SQLite recovery journal",
+      "export rejects a changed file at short write",
+      "export rejects a changed file at same length write",
+      "export rejects a changed file at sync",
+      "export rejects a changed file at close",
+      "export rejects a changed file at first directory sync",
+      "export rejects a changed file at last directory sync",
+      "export rejects a changed file at third link",
+      "resumed deletion preserves a rewritten file with restored size and mtime",
+      "selecting a different run excludes unrelated receipt inventories from the scan limit",
+      "an unknown run and matching exports count as one protected group",
+      "adjacent 64-bit IDs stay distinct on a single page and match their quoted forms",
+      "large nested JSON values keep their tokens without changing normal numeric payloads",
+      "exact cursor handling never promotes a numeric link or next URL to a string",
+      "a plugin cannot submit a rounded numeric identity as an exact source ID",
+      "exact IDs survive cursor pagination, pause, recovery, deduplication and export",
+      "reject changed seed depth before recovery or export",
+      "reject empty seed chain before recovery or export",
+      "reject null seed chain before recovery or export",
+      "reject repeated ancestor before recovery or export",
+      "reject unrelated ancestor before recovery or export",
+      "reject changed pagination depth before recovery or export",
+      "reject fractional depth before recovery or export",
+      "reject missing pagination ancestor before recovery or export",
+      "a valid request key cannot authorize discovery outside the frozen path prefix",
+      "a running journal cannot silently drop an enqueued page after a crash",
+      "batch processes the bounded array even when its iterator hides the only job",
+      "invalid signal=false fails before collection or batch creation",
+      "invalid pause_signal=null fails before collection or batch creation",
+      "invalid signal={} fails before collection or batch creation",
+      "invalid pause signal cannot start recovery",
+      "CLI refuses to round a POST field before dispatch 9007199254740993",
+      "CLI refuses to round a POST field before dispatch -9223372036854775809",
+      "CLI refuses to round a POST field before dispatch 0.10000000000000001",
+      "CLI refuses to round a POST field before dispatch 1e-400",
+      "CLI retention rejects underflow to zero while accepting equivalent integral decimal spellings",
+      "SDK rejects unsafe numeric IDs before request hashing or creating the run",
+      "nested plugin options cannot silently freeze an unsafe integer",
+      "JSON numeric tokens survive rounding into a safe integer, short decimal or zero",
+      "collect rejects a misplaced option limits before starting",
+      "collect rejects a misplaced option max_total_attempts before starting",
+      "collect rejects a misplaced option pauseSignal before starting",
+      "resume rejects an attempt to override the frozen budget via options",
+      "interrupted page refuses lost unacknowledged record before delivery",
+      "interrupted page refuses record row moved to another position before delivery",
+      "interrupted page refuses lost final record sequence before delivery",
+      "interrupted page refuses invented implicit source ID before delivery",
+      "interrupted page refuses unrelated response URL before delivery",
+      "interrupted page refuses false empty validation before delivery",
+      "interrupted page refuses inconsistent page size before delivery",
+      "interrupted page refuses false zero record count before delivery",
+      "matching record and event still reject impossible URL position",
+      "matching record and event still reject wrong key for the configured ID",
+      "matching record and event still reject ID and key disagree with the payload",
+      "matching record and event still reject missing required value with recomputed hash",
+      "cursor pagination preserves request identity for flag&x=1&&x=2&q=a%20b&",
+      "cursor pagination preserves request identity for %63ursor=0&path=%2f~&cursor=1",
+      "cursor pagination preserves request identity for ?tag=1&bad%zz=&cursor=old",
+      "cursor pagination preserves request identity for flag&cursor=%30",
+      "cursor rejects an unpaired surrogate instead of requesting a different value",
+      "rounded elapsed time alone cannot turn a completed queue into a timeout",
+      "shared deadline survives cancellation during the final pause snapshot",
+      "resume replays the pause clock before writing or fetching after DELETE FROM meta WHERE key='paused_at'",
+      "resume replays the pause clock before writing or fetching after UPDATE meta SET value='1' WHERE key='paused_at'",
+      "a second pause cannot erase a rate limit even if both summary copies agree",
+      "recovery must name the actual preceding lifecycle state",
+      "export and cleanup check independently reconstructed coverage",
+      "export and cleanup check independently reconstructed status",
+      "export and cleanup check independently reconstructed lifecycle_state",
+      "export and cleanup check independently reconstructed errors.HTTP_ERROR",
+      "export and cleanup check independently reconstructed stop_reason",
+      "export and cleanup check independently reconstructed paused_ms",
+      "a successful page cannot point to a failed attempt in both saved copies",
+      "Python rejects exit zero with missing page result",
+      "Python rejects exit zero with missing attempt result",
+      "Python rejects exit zero with contradictory attempt",
+      "Python rejects exit zero with wrong attempt count",
+      "Python rejects exit zero with negative network count",
+      "Python rejects exit zero with inconsistent pending count",
+      "Python rejects exit zero with capped success",
+      "Python rejects exit zero with missing completion time",
+      "Python rejects exit zero with wrong record version",
+      "Python rejects ambiguous option --data-dir",
+      "Python rejects ambiguous option --data-d",
+      "Python prints lossless JSON on an ASCII output stream",
+      "source attempt cap after success preserves untouched work on complete",
+      "source attempt cap after success preserves untouched work on pause",
+      "source attempt cap after success preserves untouched work on retry",
+      "source attempt cap after success preserves untouched work on interrupted acknowledgement",
+      "newly discovered work remains pending when the final permitted page succeeds",
+      "batch cap does not invent unsent page failures at limit 1",
+      "batch cap does not invent unsent page failures at limit 2",
+      "batch cap does not invent unsent page failures at limit 3",
+      "batch refuses a retry without changing the last real attempt into a page failure",
+      "local pacing cannot consume the HTTP transport deadline between pages",
+      "local pacing cannot consume the HTTP transport deadline between robots",
+      "local pacing cannot consume the HTTP transport deadline between redirect",
+      "local pacing cannot consume the HTTP transport deadline between retry",
+      "run deadline stays active while the transport clock is suspended",
+      "HTTP session is preserved on missing jar",
+      "HTTP session is preserved on null jar",
+      "HTTP session is preserved on malformed jar",
+      "HTTP session is preserved on missing cookie list",
+      "HTTP session is preserved on dropped cookie",
+      "HTTP session is preserved on duplicate cookie",
+      "HTTP session is preserved on inconsistent settings",
+      "cookie serialization faults cannot publish a terminal run or leak the cause",
+      "cookie expiry survives a malformed body",
+      "cookie expiry survives a oversized body",
+      "cookie expiry survives a bad redirect",
+      "deadline before admission leaves the page pending after 0 successes",
+      "deadline before admission leaves the page pending after 1 successes",
+      "inherited toString cannot satisfy a required plugin field",
+      "inherited valueOf cannot satisfy a required plugin field",
+      "inherited hasOwnProperty cannot satisfy a required plugin field",
+      "worker rejects lossy integers in nested payloads 9007199254740993",
+      "worker rejects lossy integers in nested payloads -9223372036854775808",
+      "the built-in helper accepts screenshot evidence in auto mode",
+      "the built-in helper accepts screenshot evidence in browser mode",
+      "the built-in helper accepts screenshot evidence in stealth mode",
+      "auto HTTP fallback commits and exports a helper record with inapplicable screenshot evidence",
+      "source validation rejects silently discarded fields in reserved POST key",
+      "source validation rejects silently discarded fields in non-enumerable POST key",
+      "source validation rejects silently discarded fields in non-plain POST body",
+      "source validation rejects silently discarded fields in reserved extraction key",
+      "POST validation never evaluates a body field getter",
+      "validation never evaluates a getter for json",
+      "validation never evaluates a getter for options",
+      "validation never evaluates a getter for fields",
+      "CLI validate rejects a POST field that would disappear during normalization",
+      "invalid Unicode seed is not merged with U+FFFD 55296",
+      "invalid Unicode seed is not merged with U+FFFD 57343",
+      "JSON and plugin reject the same malformed Unicode next URL",
+      "JSON and plugin reject the same malformed Unicode link URL",
+      "repeated identical next links consume one slot just as in HTML discovery"
+    ],
+    "test_names_sha256": "31dc3d6557ab21ea61108d8419a9cf3df65e0922782888ba9a126a9422170bd1"
+  },
+  "second_review": {
+    "test_file": "tests/review-storage-isolation.test.mjs",
+    "test_file_sha256": "8529bdd032d7f1bc0f5de7f338741a80f2e1049af841556c3b20e0f64d84a124",
+    "pr20_original": {
+      "failed": 21,
+      "passed": 0,
+      "log_sha256": "422a1df89b3bd4ef91a163cdeb16e0661970f8a2190016a3a5b143db0928ad2d"
+    },
+    "first_review": {
+      "inputs_sha256": "f1e878fd65b5aad7b2872e84ea69770e63fd5f84e2b1e5af3ff2fc99d506bab8",
+      "dist_sha256": "f332306867ce8e93d52a93761bbbea707199958dcb0598d2d2ac610dc2f93e8c",
+      "failed": 21,
+      "passed": 0,
+      "log_sha256": "75a95087014ca3e2fd8bc0545a5faab079ee6818d29544c88441ae6e37591bb0"
+    },
+    "fixed": {
+      "tests": 21,
+      "suites": 0,
+      "pass": 21,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 10587.888325,
+      "log_sha256": "bd5b82613fa40597b14a870512d3945bef65ec87d55f65a30aceb6736243bd64"
+    },
+    "process_crashes": [
+      {
+        "killed": "before_start_commit",
+        "journal_seq": 0,
+        "first_recovered_event": "run_started",
+        "single_start": true,
+        "terminal_status": "success",
+        "requests": 1,
+        "evidence_files": 1,
+        "eligible_for_cleanup": true
+      },
+      {
+        "killed": "after_start_commit",
+        "journal_seq": 1,
+        "first_recovered_event": "run_resumed",
+        "single_start": true,
+        "terminal_status": "success",
+        "requests": 1,
+        "evidence_files": 1,
+        "eligible_for_cleanup": true
+      }
+    ],
+    "storage_regression": {
+      "command": "node --test --test-concurrency=1 tests/review-storage-isolation.test.mjs tests/cleanup*.test.mjs tests/storage-ownership.test.mjs tests/batch.test.mjs",
+      "tests": 97,
+      "suites": 0,
+      "pass": 97,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 69093.059965,
+      "log_sha256": "7823ba8a12bceb21f5f839d56671656dc4523d82fb0bf49a052892f0c8ec116c"
+    },
+    "inputs_sha256": "f0c4264c4774e14f4baafe0f13d9e17678fe325e8abdf35100b94a1016cfc791",
+    "dist_sha256": "871f40f682d4150426fc98a53e1e9e8518fcfc68e472f205e543488a72c7dd79"
+  },
+  "third_review": {
+    "test_files": {
+      "tests/review-dispatch.test.mjs": "49715490d390fe2c1b4f9df7b53c1601b8f9ae89b07b1b948ca8e09f9486c7c7",
+      "tests/review-journal-contract.test.mjs": "b983853c26f8acab9b40b11724364e5ce5f5e2a60d65bf7c0dcec6ad929b1929"
+    },
+    "command": "node --test --test-concurrency=1 tests/review-dispatch.test.mjs tests/review-journal-contract.test.mjs",
+    "pr20_original": {
+      "failed": 32,
+      "passed": 0,
+      "log_sha256": "78c0b923a46893a6f357183943c6f3a1b00847737e70c853acf4065ce8d5e773"
+    },
+    "second_review": {
+      "inputs_sha256": "f0c4264c4774e14f4baafe0f13d9e17678fe325e8abdf35100b94a1016cfc791",
+      "dist_sha256": "871f40f682d4150426fc98a53e1e9e8518fcfc68e472f205e543488a72c7dd79",
+      "failed": 32,
+      "passed": 0,
+      "log_sha256": "c80c6935108cd9c48d40fa67e3c02e55ad0860c257aea9eda34446d85da95d3e"
+    },
+    "fixed": {
+      "tests": 32,
+      "suites": 0,
+      "pass": 32,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 11889.397038,
+      "log_sha256": "a4c6890641928257fff7271f77f1761fd3ea4dd70b6cc95170f8e36577862936"
+    },
+    "loopback_concurrency": {
+      "status": "PASS",
+      "seed_length": 8192,
+      "seed_resume": "paused",
+      "concurrency": 2,
+      "per_origin_concurrency": 2,
+      "interval_ms": 1400,
+      "attempts_and_requests": [
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "paused": 2,
+      "shared_deadline": true,
+      "requests": 1,
+      "resume_requests": 0
+    },
+    "process_crashes": [
+      {
+        "killed": "before_start_commit",
+        "journal_seq": 0,
+        "first_recovered_event": "run_started",
+        "single_start": true,
+        "terminal_status": "success",
+        "requests": 1,
+        "evidence_files": 1,
+        "eligible_for_cleanup": true
+      },
+      {
+        "killed": "after_start_commit",
+        "journal_seq": 1,
+        "first_recovered_event": "run_resumed",
+        "single_start": true,
+        "terminal_status": "success",
+        "requests": 1,
+        "evidence_files": 1,
+        "eligible_for_cleanup": true
+      }
+    ],
+    "storage_regression": {
+      "command": "node --test --test-concurrency=1 tests/review-storage-isolation.test.mjs tests/cleanup*.test.mjs tests/storage-ownership.test.mjs tests/batch.test.mjs",
+      "tests": 97,
+      "suites": 0,
+      "pass": 97,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 57236.014861,
+      "log_sha256": "fe07ef4005dd266896e32b220758145fe15be949b4a03e6b42fb2be0f4503b83"
+    },
+    "inputs_sha256": "ebd3cc6fb51a629005a41f1f1145a675327dccdfe58704e98715ecd6ef2c90af",
+    "dist_sha256": "c2a17439401ec0a1e3a1a71515592b00656ec3e3b43afde0311c7baa4ba6e428"
+  },
+  "fourth_review": {
+    "test_files": {
+      "tests/review-cooldown.test.mjs": "df11dbe3d9f93393a5882d7d3bdc079f106e9cd1dc5320979ebc2a198884eea2",
+      "tests/review-ledger.test.mjs": "48f28c7c1cd2342855cc4f1f39c1bdcfcdf46ecd0f94d3883ebbe3089158fa36"
+    },
+    "command": "node --test --test-concurrency=1 tests/review-cooldown.test.mjs tests/review-ledger.test.mjs",
+    "pr20_original": {
+      "failed": 23,
+      "passed": 0,
+      "log_sha256": "81971289fdecf3e47a2ddcfbf1a6e489932cad555ba9e65ab647058c79f80c6a"
+    },
+    "third_review": {
+      "inputs_sha256": "ebd3cc6fb51a629005a41f1f1145a675327dccdfe58704e98715ecd6ef2c90af",
+      "dist_sha256": "c2a17439401ec0a1e3a1a71515592b00656ec3e3b43afde0311c7baa4ba6e428",
+      "failed": 23,
+      "passed": 0,
+      "log_sha256": "52a3c5addd3496049fc041196bd060d6b0d87f8cfb7fb6415138fc3042758688"
+    },
+    "fixed": {
+      "tests": 23,
+      "suites": 0,
+      "pass": 23,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 12531.631151,
+      "log_sha256": "6e6688aa13bc6baf301daecf0b1483bd663dc8f9cd81fc417ef27a8285c61eef"
+    },
+    "loopback_concurrency": {
+      "status": "PASS",
+      "seed_length": 8192,
+      "seed_resume": "paused",
+      "concurrency": 2,
+      "per_origin_concurrency": 2,
+      "interval_ms": 1400,
+      "attempts_and_requests": [
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "paused": 2,
+      "shared_deadline": true,
+      "requests": 1,
+      "resume_requests": 0
+    },
+    "backoff_and_cooldown": {
+      "status": "PASS",
+      "real_http": true,
+      "transient_retry_ms": 25000,
+      "run_timeout_ms": 12000,
+      "paused": 2,
+      "unrelated_success": 1,
+      "requests": 3,
+      "early_resume_requests": 0,
+      "permits_reused": 1000,
+      "abort_listeners": 0
+    },
+    "http_date_checks": {
+      "status": "PASS",
+      "clock": "2026-01-01T00:00:00.000Z",
+      "first": "1976-01-01T12:34:56.000Z",
+      "end_exclusive": "2076-01-01T00:00:00.000Z",
+      "zones": [
+        "UTC",
+        "Asia/Shanghai",
+        "America/New_York",
+        "Asia/Kathmandu"
+      ],
+      "dates_per_zone": 36525,
+      "leap_days_per_zone": 25,
+      "formats": 3,
+      "samples": 438300,
+      "positive": 219144
+    },
+    "crash_boundaries": [
+      {
+        "phase": "after_ack",
+        "signal": "SIGKILL",
+        "cooldown": false,
+        "immediate_additional_requests": 0,
+        "requests_total": 1,
+        "resumed_records": 0,
+        "ledger_records": 1,
+        "exported_records": 1,
+        "final_status": "success",
+        "cleanup_preview": "candidate"
+      },
+      {
+        "phase": "before_ack",
+        "signal": "SIGKILL",
+        "cooldown": false,
+        "immediate_additional_requests": 0,
+        "requests_total": 1,
+        "resumed_records": 1,
+        "ledger_records": 1,
+        "exported_records": 1,
+        "final_status": "success",
+        "cleanup_preview": "candidate"
+      },
+      {
+        "phase": "attempt_commit",
+        "signal": "SIGKILL",
+        "cooldown": true,
+        "immediate_additional_requests": 0,
+        "requests_total": 2,
+        "resumed_records": 1,
+        "ledger_records": 1,
+        "exported_records": 1,
+        "final_status": "success",
+        "cleanup_preview": "candidate"
+      },
+      {
+        "phase": "session_save",
+        "signal": "SIGKILL",
+        "cooldown": true,
+        "immediate_additional_requests": 0,
+        "requests_total": 2,
+        "resumed_records": 1,
+        "ledger_records": 1,
+        "exported_records": 1,
+        "final_status": "success",
+        "cleanup_preview": "candidate"
+      }
+    ],
+    "architecture_controls": {
+      "status": "PASS",
+      "rejected": [
+        "tests/cleanup-execute.test.mjs",
+        "tests/cleanup.test.mjs",
+        "tests/collector.test.mjs",
+        "tests/review-finalization.test.mjs",
+        "tests/fixture.mjs"
+      ],
+      "original_and_restored_match": true
+    },
+    "process_crashes": [
+      {
+        "killed": "before_start_commit",
+        "journal_seq": 0,
+        "first_recovered_event": "run_started",
+        "single_start": true,
+        "terminal_status": "success",
+        "requests": 1,
+        "evidence_files": 1,
+        "eligible_for_cleanup": true
+      },
+      {
+        "killed": "after_start_commit",
+        "journal_seq": 1,
+        "first_recovered_event": "run_resumed",
+        "single_start": true,
+        "terminal_status": "success",
+        "requests": 1,
+        "evidence_files": 1,
+        "eligible_for_cleanup": true
+      }
+    ],
+    "storage_regression": {
+      "command": "node --test --test-concurrency=1 tests/review-storage-isolation.test.mjs tests/cleanup*.test.mjs tests/storage-ownership.test.mjs tests/batch.test.mjs",
+      "tests": 97,
+      "suites": 0,
+      "pass": 97,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 59409.666264,
+      "log_sha256": "f5ed18e891b71c16f1a1b7df77a395143a4d3d040c3cf1ed41bd644c9e9719cd"
+    },
+    "inputs_sha256": "261cd10eb72a9da0a5576f395807cb80dca2f530d09b6cb6f089300968b8294d",
+    "dist_sha256": "b66b522d5aad92ce44660ec6b821de71b4a35941eb4f3cab3e11d020a94321bc"
+  },
+  "fifth_review": {
+    "filename_controls": {
+      "pr20_original": {
+        "exports": {
+          "before": "expired",
+          "after": "expired",
+          "outcome": 1,
+          "kept": false
+        },
+        "snapshot": {
+          "before": "expired",
+          "after": "expired",
+          "outcome": 1,
+          "kept": false
+        },
+        "artifacts": {
+          "before": "unknown_entry",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "prune": {
+          "before": "unknown_entry",
+          "after": "unknown_entry",
+          "outcome": 1,
+          "kept": false
+        }
+      },
+      "fourth_review": {
+        "exports": {
+          "before": "expired",
+          "after": "expired",
+          "outcome": 1,
+          "kept": false
+        },
+        "snapshot": {
+          "before": "expired",
+          "after": "expired",
+          "outcome": 1,
+          "kept": false
+        },
+        "artifacts": {
+          "before": "expired",
+          "after": "expired",
+          "outcome": 1,
+          "kept": false
+        },
+        "prune": {
+          "before": "expired",
+          "after": "expired",
+          "outcome": 1,
+          "kept": false
+        }
+      },
+      "fixed": {
+        "exports": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "snapshot": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "artifacts": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "prune": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": "STORAGE_ERROR",
+          "kept": true
+        }
+      },
+      "pr20_fixture_stopped_before_malformed_filename": 4
+    },
+    "invalid_options": {
+      "status": "PASS",
+      "invalid_ids": 13,
+      "entry_points": 6,
+      "invalid_export_limits": 12,
+      "rejected": 90,
+      "files_created": 0
+    },
+    "scheduler_inventory": {
+      "status": "PASS",
+      "epochs": 2,
+      "queues": [
+        "alias",
+        "default"
+      ],
+      "queue_files_verified": 31,
+      "unique_keys": 16,
+      "records": 16,
+      "export_verified_twice": true,
+      "mixed_cleanup_deleted": [
+        1,
+        1,
+        0
+      ]
+    },
+    "test_files": {
+      "tests/review-cleanup-scope.test.mjs": "44e095d505460d368203e8492457f92d953c2abb7923a0d0e467d2fbf1b37f1e"
+    },
+    "command": "node --test --test-concurrency=1 tests/review-cleanup-scope.test.mjs",
+    "pr20_original": {
+      "failed": 24,
+      "passed": 0,
+      "log_sha256": "4204ad6120d354cc5977830310a5d714785ba247abd8a78f68c652f1b80d4ecd"
+    },
+    "fourth_review": {
+      "inputs_sha256": "261cd10eb72a9da0a5576f395807cb80dca2f530d09b6cb6f089300968b8294d",
+      "dist_sha256": "b66b522d5aad92ce44660ec6b821de71b4a35941eb4f3cab3e11d020a94321bc",
+      "failed": 24,
+      "passed": 0,
+      "log_sha256": "283394efbf14d8f47ff1809ebb914197fcab9f655618ae889029b387c7c2ad8c"
+    },
+    "fixed": {
+      "tests": 24,
+      "suites": 0,
+      "pass": 24,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 11874.334588,
+      "log_sha256": "b10850c604ab73d011dd820d1888e2cc80712d1aa2d860281a9c0b2d50ee05c3"
+    },
+    "loopback_concurrency": {
+      "status": "PASS",
+      "seed_length": 8192,
+      "seed_resume": "paused",
+      "concurrency": 2,
+      "per_origin_concurrency": 2,
+      "interval_ms": 1400,
+      "attempts_and_requests": [
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "paused": 2,
+      "shared_deadline": true,
+      "requests": 1,
+      "resume_requests": 0
+    },
+    "backoff_and_cooldown": {
+      "status": "PASS",
+      "real_http": true,
+      "transient_retry_ms": 25000,
+      "run_timeout_ms": 12000,
+      "paused": 2,
+      "unrelated_success": 1,
+      "requests": 3,
+      "early_resume_requests": 0,
+      "permits_reused": 1000,
+      "abort_listeners": 0
+    },
+    "http_date_checks": {
+      "status": "PASS",
+      "clock": "2026-01-01T00:00:00.000Z",
+      "first": "1976-01-01T12:34:56.000Z",
+      "end_exclusive": "2076-01-01T00:00:00.000Z",
+      "zones": [
+        "UTC",
+        "Asia/Shanghai",
+        "America/New_York",
+        "Asia/Kathmandu"
+      ],
+      "dates_per_zone": 36525,
+      "leap_days_per_zone": 25,
+      "formats": 3,
+      "samples": 438300,
+      "positive": 219144
+    },
+    "crash_boundaries": [
+      {
+        "phase": "after_ack",
+        "signal": "SIGKILL",
+        "cooldown": false,
+        "immediate_additional_requests": 0,
+        "requests_total": 1,
+        "resumed_records": 0,
+        "ledger_records": 1,
+        "exported_records": 1,
+        "final_status": "success",
+        "cleanup_preview": "candidate"
+      },
+      {
+        "phase": "before_ack",
+        "signal": "SIGKILL",
+        "cooldown": false,
+        "immediate_additional_requests": 0,
+        "requests_total": 1,
+        "resumed_records": 1,
+        "ledger_records": 1,
+        "exported_records": 1,
+        "final_status": "success",
+        "cleanup_preview": "candidate"
+      },
+      {
+        "phase": "attempt_commit",
+        "signal": "SIGKILL",
+        "cooldown": true,
+        "immediate_additional_requests": 0,
+        "requests_total": 2,
+        "resumed_records": 1,
+        "ledger_records": 1,
+        "exported_records": 1,
+        "final_status": "success",
+        "cleanup_preview": "candidate"
+      },
+      {
+        "phase": "session_save",
+        "signal": "SIGKILL",
+        "cooldown": true,
+        "immediate_additional_requests": 0,
+        "requests_total": 2,
+        "resumed_records": 1,
+        "ledger_records": 1,
+        "exported_records": 1,
+        "final_status": "success",
+        "cleanup_preview": "candidate"
+      }
+    ],
+    "architecture_controls": {
+      "status": "PASS",
+      "rejected": [
+        "tests/cleanup-execute.test.mjs",
+        "tests/cleanup.test.mjs",
+        "tests/collector.test.mjs",
+        "tests/review-finalization.test.mjs",
+        "tests/fixture.mjs"
+      ],
+      "original_and_restored_match": true
+    },
+    "process_crashes": [
+      {
+        "killed": "before_start_commit",
+        "journal_seq": 0,
+        "first_recovered_event": "run_started",
+        "single_start": true,
+        "terminal_status": "success",
+        "requests": 1,
+        "evidence_files": 1,
+        "eligible_for_cleanup": true
+      },
+      {
+        "killed": "after_start_commit",
+        "journal_seq": 1,
+        "first_recovered_event": "run_resumed",
+        "single_start": true,
+        "terminal_status": "success",
+        "requests": 1,
+        "evidence_files": 1,
+        "eligible_for_cleanup": true
+      }
+    ],
+    "storage_regression": {
+      "command": "node --test --test-concurrency=1 tests/review-storage-isolation.test.mjs tests/cleanup*.test.mjs tests/storage-ownership.test.mjs tests/batch.test.mjs",
+      "tests": 97,
+      "suites": 0,
+      "pass": 97,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 62707.740671,
+      "log_sha256": "9139957899a7a30c8c77b71a1f165834095a53197f20a3b602e02b224af5531e"
+    },
+    "inputs_sha256": "7d654a96b39b58a3f87921e2c27c4c527bf6b3be88bcfcf576223fe954a63900",
+    "dist_sha256": "bd9ad265d00ee4ead48a53641f35f1b99fd0ee9e16693af780fd63f2bcc32ff3"
+  },
+  "sixth_review": {
+    "publication_regression": {
+      "command": "node --test --test-concurrency=2 tests/review-publication.test.mjs tests/file-ownership.test.mjs tests/storage-ownership.test.mjs tests/rf2f-ownership.test.mjs tests/cleanup*.test.mjs tests/export.test.mjs tests/review-cleanup-scope.test.mjs tests/review-storage-isolation.test.mjs",
+      "tests": 179,
+      "suites": 0,
+      "pass": 179,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 44778.587556,
+      "log_sha256": "0a02e4a62af7172f7c3cf6c4991be8cd7b94b71e0247d4b6d9c27fabe0563fe3"
+    },
+    "cleanup_crashes": {
+      "status": "PASS",
+      "checks": [
+        {
+          "version": "before",
+          "signal": "SIGKILL",
+          "before_first_unlink": true,
+          "has_ctime": false,
+          "changed_export": false,
+          "deleted": 1,
+          "pending": 0
+        },
+        {
+          "version": "verified",
+          "signal": "SIGKILL",
+          "before_first_unlink": true,
+          "has_ctime": true,
+          "changed_export": false,
+          "deleted": 1,
+          "pending": 0
+        },
+        {
+          "version": "verified",
+          "signal": "SIGKILL",
+          "before_first_unlink": true,
+          "has_ctime": true,
+          "changed_export": true,
+          "deleted": 0,
+          "pending": 1
+        }
+      ]
+    },
+    "export_blocks": {
+      "status": "PASS",
+      "formats": [
+        {
+          "format": "json",
+          "bytes": 396402,
+          "reads": 49
+        },
+        {
+          "format": "jsonl",
+          "bytes": 396398,
+          "reads": 49
+        },
+        {
+          "format": "csv",
+          "bytes": 396823,
+          "reads": 49
+        }
+      ],
+      "max_requested": 131072,
+      "short_read_cap": 8191,
+      "original_exports": 6,
+      "empty_jsonl": true,
+      "rollback": [
+        "truncated",
+        "io_error",
+        "cancel"
+      ],
+      "temporary_files": 0,
+      "cleanup": 1
+    },
+    "publication_clients": {
+      "status": "PASS",
+      "checks": [
+        {
+          "kind": "records",
+          "code": "STORAGE_ERROR",
+          "original_unchanged": true,
+          "replacement_preserved": true,
+          "retry": true
+        },
+        {
+          "kind": "events",
+          "code": "STORAGE_ERROR",
+          "original_unchanged": true,
+          "replacement_preserved": true,
+          "retry": true
+        },
+        {
+          "kind": "session",
+          "code": "STORAGE_ERROR",
+          "original_unchanged": true,
+          "replacement_preserved": true,
+          "retry": true
+        },
+        {
+          "kind": "receipt",
+          "code": "STORAGE_ERROR",
+          "original_unchanged": true,
+          "replacement_preserved": true,
+          "retry": true
+        }
+      ]
+    },
+    "overlapping_processes": {
+      "status": "PASS",
+      "checks": [
+        {
+          "op": "cancel",
+          "reader": "success",
+          "preview": "busy",
+          "apply": "busy",
+          "conflicting_export": "RESUME_INCOMPATIBLE",
+          "released": true
+        },
+        {
+          "op": "complete",
+          "reader": "success",
+          "preview": "busy",
+          "apply": "busy",
+          "conflicting_export": "RESUME_INCOMPATIBLE",
+          "released": true
+        }
+      ],
+      "cleanup": 1
+    },
+    "negative_controls": {
+      "status": "PASS",
+      "checks": [
+        {
+          "control": "exclusive open",
+          "case": "export exclusive-open collision",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "actual digest",
+          "case": "export rejects a changed file at same length write",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "link count",
+          "case": "export rejects a changed file at third link",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "file change time",
+          "case": "resumed deletion preserves a rewritten file",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "journal link count",
+          "case": "resume refuses to update a shared SQLite recovery journal",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "destination version",
+          "case": "atomic write preserves a destination that was modified",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "probe identity",
+          "case": "write probe does not unlink a substituted name",
+          "omitted": "rejected",
+          "restored": "passed"
+        }
+      ]
+    },
+    "fixture": {
+      "initial_log_sha256": "1227eeb18635443aab655c7f5ae9a61b2c2d1201587ca0b49cdef2a5c950bb25",
+      "initial_pass": 788,
+      "initial_fail": 1,
+      "initial_inputs_sha256": "18afa751b348986c1a07001186a5cdfc9eabc213b4015d42d68c544be7d122ba",
+      "collision": {
+        "tests": 4,
+        "suites": 0,
+        "pass": 4,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "duration_ms": 3372.174951,
+        "log_sha256": "be412da45efed3a098d1b9845b228253f130238c2689b9c0b248c6d34109e2ba"
+      },
+      "dist_identical": true,
+      "changed_inputs": {
+        "scripts/verify-architecture.mjs": [
+          "7234ed9e0d23251ad491c287016a67851323e3ec7f10e7a7c993f1850abcdc98",
+          "50f41af007a2e138987b3eb89fc40152efd64d4f92445f3073602bb8f8143eb6"
+        ],
+        "tests/review-finalization.test.mjs": [
+          "f352433553a63816fbd0375fe76c63349a66e1ea85f9de000ca06d49b4709646",
+          "fbb2f694ee8201f95fb259222bad5587589043b55b3d1a05470a8b2515b98f32"
+        ]
+      }
+    },
+    "filename_controls": {
+      "pr20_original": {
+        "exports": {
+          "before": "expired",
+          "after": "expired",
+          "outcome": 1,
+          "kept": false
+        },
+        "snapshot": {
+          "before": "expired",
+          "after": "expired",
+          "outcome": 1,
+          "kept": false
+        },
+        "artifacts": {
+          "before": "unknown_entry",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "prune": {
+          "before": "unknown_entry",
+          "after": "unknown_entry",
+          "outcome": 1,
+          "kept": false
+        }
+      },
+      "fifth_review": {
+        "exports": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "snapshot": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "artifacts": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "prune": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": "STORAGE_ERROR",
+          "kept": true
+        }
+      },
+      "fixed": {
+        "exports": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "snapshot": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "artifacts": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "prune": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": "STORAGE_ERROR",
+          "kept": true
+        }
+      }
+    },
+    "invalid_options": {
+      "status": "PASS",
+      "invalid_ids": 13,
+      "entry_points": 6,
+      "invalid_export_limits": 12,
+      "rejected": 90,
+      "files_created": 0
+    },
+    "scheduler_inventory": {
+      "status": "PASS",
+      "epochs": 2,
+      "queues": [
+        "alias",
+        "default"
+      ],
+      "queue_files_verified": 31,
+      "unique_keys": 16,
+      "records": 16,
+      "export_verified_twice": true,
+      "mixed_cleanup_deleted": [
+        1,
+        1,
+        0
+      ]
+    },
+    "test_files": {
+      "tests/review-publication.test.mjs": "f3c541da5bc6a20089c7f5f9b87877f22f66ee7afebe18003bea86a52a72a1ef"
+    },
+    "command": "node --test --test-concurrency=1 tests/review-publication.test.mjs",
+    "pr20_original": {
+      "failed": 22,
+      "passed": 0,
+      "log_sha256": "345160f16f701b6ffc2439309146cc4a6addc154e4e32ba65e37e621dd3001d1"
+    },
+    "fifth_review": {
+      "inputs_sha256": "7d654a96b39b58a3f87921e2c27c4c527bf6b3be88bcfcf576223fe954a63900",
+      "dist_sha256": "bd9ad265d00ee4ead48a53641f35f1b99fd0ee9e16693af780fd63f2bcc32ff3",
+      "failed": 22,
+      "passed": 0,
+      "log_sha256": "4a38d2a185be990ff51b425c79b2f0b03ac86c1930734acb520cfb5d055e8643"
+    },
+    "fixed": {
+      "tests": 22,
+      "suites": 0,
+      "pass": 22,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 7649.287097,
+      "log_sha256": "f7cc69724cd5b21d56df87040968d558f17227982eee5cea6e0a078b21a1c7f2"
+    },
+    "loopback_concurrency": {
+      "status": "PASS",
+      "seed_length": 8192,
+      "seed_resume": "paused",
+      "concurrency": 2,
+      "per_origin_concurrency": 2,
+      "interval_ms": 1400,
+      "attempts_and_requests": [
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "paused": 2,
+      "shared_deadline": true,
+      "requests": 1,
+      "resume_requests": 0
+    },
+    "backoff_and_cooldown": {
+      "status": "PASS",
+      "real_http": true,
+      "transient_retry_ms": 25000,
+      "run_timeout_ms": 12000,
+      "paused": 2,
+      "unrelated_success": 1,
+      "requests": 3,
+      "early_resume_requests": 0,
+      "permits_reused": 1000,
+      "abort_listeners": 0
+    },
+    "http_date_checks": {
+      "status": "PASS",
+      "clock": "2026-01-01T00:00:00.000Z",
+      "first": "1976-01-01T12:34:56.000Z",
+      "end_exclusive": "2076-01-01T00:00:00.000Z",
+      "zones": [
+        "UTC",
+        "Asia/Shanghai",
+        "America/New_York",
+        "Asia/Kathmandu"
+      ],
+      "dates_per_zone": 36525,
+      "leap_days_per_zone": 25,
+      "formats": 3,
+      "samples": 438300,
+      "positive": 219144
+    },
+    "crash_boundaries": [
+      {
+        "phase": "after_ack",
+        "signal": "SIGKILL",
+        "cooldown": false,
+        "immediate_additional_requests": 0,
+        "requests_total": 1,
+        "resumed_records": 0,
+        "ledger_records": 1,
+        "exported_records": 1,
+        "final_status": "success",
+        "cleanup_preview": "candidate"
+      },
+      {
+        "phase": "before_ack",
+        "signal": "SIGKILL",
+        "cooldown": false,
+        "immediate_additional_requests": 0,
+        "requests_total": 1,
+        "resumed_records": 1,
+        "ledger_records": 1,
+        "exported_records": 1,
+        "final_status": "success",
+        "cleanup_preview": "candidate"
+      },
+      {
+        "phase": "attempt_commit",
+        "signal": "SIGKILL",
+        "cooldown": true,
+        "immediate_additional_requests": 0,
+        "requests_total": 2,
+        "resumed_records": 1,
+        "ledger_records": 1,
+        "exported_records": 1,
+        "final_status": "success",
+        "cleanup_preview": "candidate"
+      },
+      {
+        "phase": "session_save",
+        "signal": "SIGKILL",
+        "cooldown": true,
+        "immediate_additional_requests": 0,
+        "requests_total": 2,
+        "resumed_records": 1,
+        "ledger_records": 1,
+        "exported_records": 1,
+        "final_status": "success",
+        "cleanup_preview": "candidate"
+      }
+    ],
+    "architecture_controls": {
+      "status": "PASS",
+      "rejected": [
+        "tests/cleanup-execute.test.mjs",
+        "tests/cleanup.test.mjs",
+        "tests/collector.test.mjs",
+        "tests/review-finalization.test.mjs",
+        "tests/fixture.mjs"
+      ],
+      "original_and_restored_match": true
+    },
+    "process_crashes": [
+      {
+        "killed": "before_start_commit",
+        "journal_seq": 0,
+        "first_recovered_event": "run_started",
+        "single_start": true,
+        "terminal_status": "success",
+        "requests": 1,
+        "evidence_files": 1,
+        "eligible_for_cleanup": true
+      },
+      {
+        "killed": "after_start_commit",
+        "journal_seq": 1,
+        "first_recovered_event": "run_resumed",
+        "single_start": true,
+        "terminal_status": "success",
+        "requests": 1,
+        "evidence_files": 1,
+        "eligible_for_cleanup": true
+      }
+    ],
+    "storage_regression": {
+      "command": "node --test --test-concurrency=1 tests/review-storage-isolation.test.mjs tests/cleanup*.test.mjs tests/storage-ownership.test.mjs tests/batch.test.mjs",
+      "tests": 97,
+      "suites": 0,
+      "pass": 97,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 57956.417934,
+      "log_sha256": "a8bdd7cb385679c508b5630a6414e7559bb03016e6bb8f5edf478a05acc02615"
+    },
+    "inputs_sha256": "f9d2621067c8719d292cbb313a5bb384a734c7d78b3f1c9fbecad6dec74fe416",
+    "dist_sha256": "43d75cadb6fdb9aaad88b48d6d5ab6680d038f24026f3f5ebbf67a39572e9246"
+  },
+  "seventh_review": {
+    "numeric_integration": {
+      "status": "PASS",
+      "integers": 3084,
+      "distinct_keys": 3084,
+      "depth": [
+        48,
+        49,
+        10000
+      ],
+      "cursor_length": [
+        2048,
+        2049
+      ],
+      "results": [
+        {
+          "method": "Python/CLI",
+          "requests": [
+            "/start",
+            "/data",
+            "/data?cursor=9007199254740993",
+            "/detail",
+            "/data?cursor=18446744073709551615",
+            "/detail?cursor=-9223372036854775809"
+          ],
+          "record_count": 5,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "cleanup": 1
+        },
+        {
+          "method": "SDK",
+          "requests": [
+            "/start",
+            "/data",
+            "/data?cursor=9007199254740993",
+            "/detail",
+            "/data?cursor=18446744073709551615",
+            "/detail?cursor=-9223372036854775809"
+          ],
+          "record_count": 5,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "cleanup": 1
+        }
+      ]
+    },
+    "plugin_worker": {
+      "status": "PASS",
+      "cases": [
+        {
+          "mode": "numeric",
+          "records": 0,
+          "status": "failed",
+          "error": "CONTENT_INVALID",
+          "identity": null
+        },
+        {
+          "mode": "string",
+          "records": 1,
+          "status": "success",
+          "error": null,
+          "identity": "9007199254740993"
+        },
+        {
+          "mode": "helper",
+          "records": 1,
+          "status": "success",
+          "error": null,
+          "identity": "9007199254740993"
+        }
+      ]
+    },
+    "numeric_and_queue_controls": {
+      "status": "PASS",
+      "checks": [
+        {
+          "control": "preserve numeric token",
+          "case": "large nested JSON values",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "numeric URL type",
+          "case": "exact cursor handling",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "numeric identity",
+          "case": "a plugin cannot submit",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "parent chain",
+          "case": "reject unrelated ancestor",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "discovery scope",
+          "case": "a valid request key",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "queue conservation",
+          "case": "a running journal cannot silently",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "batch length",
+          "case": "batch processes the bounded",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "pause signal validation",
+          "case": "invalid pause signal cannot",
+          "omitted": "rejected",
+          "restored": "passed"
+        }
+      ]
+    },
+    "discovery_compatibility": [
+      {
+        "commit": "a566a8993b9adaec4693357da203fce56f594fa4",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "bc96d63932a99b1aed6fec3353d95502637323c9",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "f58195c7f97d687108902e132eb126fc2f6bb175",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "5b4883c666666d86c9436e2ff5722a6987ebde1a",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "621e578fca1db72adb086ac68af8088866d689fa",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "972bdee2e6651ae9901317528ec282e23beeb612",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "a20233d7a292d66d996fd7a77d9d427c271d2860",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "5ed9d0fca1c097e63e30714486e4501c67b47796",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "270328283af190cce72ea8f652e8cb6b2ceeed7b",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "c4d3118df566bd10fed994ed49f6a3a08b309819",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "404557c9fdd8801990c4f19885b621a26d277767",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      }
+    ],
+    "publication_regression": {
+      "command": "node --test --test-concurrency=2 tests/review-publication.test.mjs tests/file-ownership.test.mjs tests/storage-ownership.test.mjs tests/rf2f-ownership.test.mjs tests/cleanup*.test.mjs tests/export.test.mjs tests/review-cleanup-scope.test.mjs tests/review-storage-isolation.test.mjs",
+      "tests": 179,
+      "suites": 0,
+      "pass": 179,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 49480.286606,
+      "log_sha256": "f8b1f8cf568e0bd4f7454e0152a98c88bffe96b2801837e8d046ee4e6ebd5a56"
+    },
+    "cleanup_crashes": {
+      "status": "PASS",
+      "checks": [
+        {
+          "version": "legacy",
+          "signal": "SIGKILL",
+          "before_first_unlink": true,
+          "has_ctime": false,
+          "changed_export": false,
+          "deleted": 1,
+          "pending": 0
+        },
+        {
+          "version": "verified",
+          "signal": "SIGKILL",
+          "before_first_unlink": true,
+          "has_ctime": true,
+          "changed_export": false,
+          "deleted": 1,
+          "pending": 0
+        },
+        {
+          "version": "verified",
+          "signal": "SIGKILL",
+          "before_first_unlink": true,
+          "has_ctime": true,
+          "changed_export": true,
+          "deleted": 0,
+          "pending": 1
+        }
+      ]
+    },
+    "export_blocks": {
+      "status": "PASS",
+      "formats": [
+        {
+          "format": "json",
+          "bytes": 396402,
+          "reads": 49
+        },
+        {
+          "format": "jsonl",
+          "bytes": 396398,
+          "reads": 49
+        },
+        {
+          "format": "csv",
+          "bytes": 396823,
+          "reads": 49
+        }
+      ],
+      "max_requested": 131072,
+      "short_read_cap": 8191,
+      "original_exports": 6,
+      "empty_jsonl": true,
+      "rollback": [
+        "truncated",
+        "io_error",
+        "cancel"
+      ],
+      "temporary_files": 0,
+      "cleanup": 1
+    },
+    "publication_clients": {
+      "status": "PASS",
+      "checks": [
+        {
+          "kind": "records",
+          "code": "STORAGE_ERROR",
+          "original_unchanged": true,
+          "replacement_preserved": true,
+          "retry": true
+        },
+        {
+          "kind": "events",
+          "code": "STORAGE_ERROR",
+          "original_unchanged": true,
+          "replacement_preserved": true,
+          "retry": true
+        },
+        {
+          "kind": "session",
+          "code": "STORAGE_ERROR",
+          "original_unchanged": true,
+          "replacement_preserved": true,
+          "retry": true
+        },
+        {
+          "kind": "receipt",
+          "code": "STORAGE_ERROR",
+          "original_unchanged": true,
+          "replacement_preserved": true,
+          "retry": true
+        }
+      ]
+    },
+    "overlapping_processes": {
+      "status": "PASS",
+      "checks": [
+        {
+          "op": "cancel",
+          "reader": "success",
+          "preview": "busy",
+          "apply": "busy",
+          "conflicting_export": "RESUME_INCOMPATIBLE",
+          "released": true
+        },
+        {
+          "op": "complete",
+          "reader": "success",
+          "preview": "busy",
+          "apply": "busy",
+          "conflicting_export": "RESUME_INCOMPATIBLE",
+          "released": true
+        }
+      ],
+      "cleanup": 1
+    },
+    "negative_controls": {
+      "status": "PASS",
+      "checks": [
+        {
+          "control": "exclusive open",
+          "case": "export exclusive-open collision",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "actual digest",
+          "case": "export rejects a changed file at same length write",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "link count",
+          "case": "export rejects a changed file at third link",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "file change time",
+          "case": "resumed deletion preserves a rewritten file",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "journal link count",
+          "case": "resume refuses to update a shared SQLite recovery journal",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "destination version",
+          "case": "atomic write preserves a destination that was modified",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "probe identity",
+          "case": "write probe does not unlink a substituted name",
+          "omitted": "rejected",
+          "restored": "passed"
+        }
+      ]
+    },
+    "filename_controls": {
+      "pr20_original": {
+        "exports": {
+          "before": "expired",
+          "after": "expired",
+          "outcome": 1,
+          "kept": false
+        },
+        "snapshot": {
+          "before": "expired",
+          "after": "expired",
+          "outcome": 1,
+          "kept": false
+        },
+        "artifacts": {
+          "before": "unknown_entry",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "prune": {
+          "before": "unknown_entry",
+          "after": "unknown_entry",
+          "outcome": 1,
+          "kept": false
+        }
+      },
+      "sixth_review": {
+        "exports": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "snapshot": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "artifacts": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "prune": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": "STORAGE_ERROR",
+          "kept": true
+        }
+      },
+      "fixed": {
+        "exports": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "snapshot": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "artifacts": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "prune": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": "STORAGE_ERROR",
+          "kept": true
+        }
+      }
+    },
+    "invalid_options": {
+      "status": "PASS",
+      "invalid_ids": 13,
+      "entry_points": 6,
+      "invalid_export_limits": 12,
+      "rejected": 90,
+      "files_created": 0
+    },
+    "scheduler_inventory": {
+      "status": "PASS",
+      "epochs": 2,
+      "queues": [
+        "alias",
+        "default"
+      ],
+      "queue_files_verified": 31,
+      "unique_keys": 16,
+      "records": 16,
+      "export_verified_twice": true,
+      "mixed_cleanup_deleted": [
+        1,
+        1,
+        0
+      ]
+    },
+    "test_files": {
+      "tests/review-precision.test.mjs": "2a8ec23cb36d98af59cbdc5c0b5ba56f2b9fad38f5957e5747eb0cbfb7c4d21f"
+    },
+    "command": "node --test --test-concurrency=1 tests/review-precision.test.mjs",
+    "pr20_original": {
+      "failed": 20,
+      "passed": 0,
+      "log_sha256": "c2a7ace489f3979747340c7c02a08a3c219f35bd9c4d4bbba038e0f56c063c5a"
+    },
+    "sixth_review": {
+      "inputs_sha256": "f9d2621067c8719d292cbb313a5bb384a734c7d78b3f1c9fbecad6dec74fe416",
+      "dist_sha256": "43d75cadb6fdb9aaad88b48d6d5ab6680d038f24026f3f5ebbf67a39572e9246",
+      "failed": 20,
+      "passed": 0,
+      "log_sha256": "d6b08744a90e3e3574003cdea2c163ce8e7ff9be4cd2098fc047fe8640e9dbda"
+    },
+    "fixed": {
+      "tests": 20,
+      "suites": 0,
+      "pass": 20,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 6362.778617,
+      "log_sha256": "4248814859f548595d6ca6ea7f1fb5144ed3970dd78c325db223142a9bc790e6"
+    },
+    "loopback_concurrency": {
+      "status": "PASS",
+      "seed_length": 8192,
+      "seed_resume": "paused",
+      "concurrency": 2,
+      "per_origin_concurrency": 2,
+      "interval_ms": 1400,
+      "attempts_and_requests": [
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "paused": 2,
+      "shared_deadline": true,
+      "requests": 1,
+      "resume_requests": 0
+    },
+    "backoff_and_cooldown": {
+      "status": "PASS",
+      "real_http": true,
+      "transient_retry_ms": 25000,
+      "run_timeout_ms": 12000,
+      "paused": 2,
+      "unrelated_success": 1,
+      "requests": 3,
+      "early_resume_requests": 0,
+      "permits_reused": 1000,
+      "abort_listeners": 0
+    },
+    "http_date_checks": {
+      "status": "PASS",
+      "clock": "2026-01-01T00:00:00.000Z",
+      "first": "1976-01-01T12:34:56.000Z",
+      "end_exclusive": "2076-01-01T00:00:00.000Z",
+      "zones": [
+        "UTC",
+        "Asia/Shanghai",
+        "America/New_York",
+        "Asia/Kathmandu"
+      ],
+      "dates_per_zone": 36525,
+      "leap_days_per_zone": 25,
+      "formats": 3,
+      "samples": 438300,
+      "positive": 219144
+    },
+    "crash_boundaries": [
+      {
+        "phase": "after_ack",
+        "signal": "SIGKILL",
+        "cooldown": false,
+        "immediate_additional_requests": 0,
+        "requests_total": 1,
+        "resumed_records": 0,
+        "ledger_records": 1,
+        "exported_records": 1,
+        "final_status": "success",
+        "cleanup_preview": "candidate"
+      },
+      {
+        "phase": "before_ack",
+        "signal": "SIGKILL",
+        "cooldown": false,
+        "immediate_additional_requests": 0,
+        "requests_total": 1,
+        "resumed_records": 1,
+        "ledger_records": 1,
+        "exported_records": 1,
+        "final_status": "success",
+        "cleanup_preview": "candidate"
+      },
+      {
+        "phase": "attempt_commit",
+        "signal": "SIGKILL",
+        "cooldown": true,
+        "immediate_additional_requests": 0,
+        "requests_total": 2,
+        "resumed_records": 1,
+        "ledger_records": 1,
+        "exported_records": 1,
+        "final_status": "success",
+        "cleanup_preview": "candidate"
+      },
+      {
+        "phase": "session_save",
+        "signal": "SIGKILL",
+        "cooldown": true,
+        "immediate_additional_requests": 0,
+        "requests_total": 2,
+        "resumed_records": 1,
+        "ledger_records": 1,
+        "exported_records": 1,
+        "final_status": "success",
+        "cleanup_preview": "candidate"
+      }
+    ],
+    "architecture_controls": {
+      "status": "PASS",
+      "rejected": [
+        "tests/cleanup-execute.test.mjs",
+        "tests/cleanup.test.mjs",
+        "tests/collector.test.mjs",
+        "tests/review-finalization.test.mjs",
+        "tests/fixture.mjs"
+      ],
+      "original_and_restored_match": true
+    },
+    "process_crashes": [
+      {
+        "killed": "before_start_commit",
+        "journal_seq": 0,
+        "first_recovered_event": "run_started",
+        "single_start": true,
+        "terminal_status": "success",
+        "requests": 1,
+        "evidence_files": 1,
+        "eligible_for_cleanup": true
+      },
+      {
+        "killed": "after_start_commit",
+        "journal_seq": 1,
+        "first_recovered_event": "run_resumed",
+        "single_start": true,
+        "terminal_status": "success",
+        "requests": 1,
+        "evidence_files": 1,
+        "eligible_for_cleanup": true
+      }
+    ],
+    "storage_regression": {
+      "command": "node --test --test-concurrency=1 tests/review-storage-isolation.test.mjs tests/cleanup*.test.mjs tests/storage-ownership.test.mjs tests/batch.test.mjs",
+      "tests": 97,
+      "suites": 0,
+      "pass": 97,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 65530.303603,
+      "log_sha256": "8810cf24c3238a701d69fcacd86da712caf11ee7858bab6d400069eac4f5ddc5"
+    },
+    "inputs_sha256": "107ef250a147d0e888160b3d96e6c4391279c73f49b55b5537e564b8bcecc6a2",
+    "dist_sha256": "804388fe933aea524df4afbafad92dafc8fd3837947daabc47b543a501380bea"
+  },
+  "eighth_review": {
+    "old_runtime": "s54.1",
+    "mixed_records": {
+      "status": "PASS",
+      "results": [
+        {
+          "version": "s54.1",
+          "mode": "stable",
+          "read": 6,
+          "stored": 3,
+          "keys": 2,
+          "resume_original": true,
+          "rejected_new_resume": true,
+          "export_equal": true,
+          "cleanup": 1
+        },
+        {
+          "version": "s54.1",
+          "mode": "positional",
+          "read": 6,
+          "stored": 3,
+          "keys": 2,
+          "resume_original": true,
+          "rejected_new_resume": true,
+          "export_equal": true,
+          "cleanup": 1
+        },
+        {
+          "version": "s54.1",
+          "mode": "mixed",
+          "read": 6,
+          "stored": 3,
+          "keys": 2,
+          "resume_original": true,
+          "rejected_new_resume": true,
+          "export_equal": true,
+          "cleanup": 1
+        },
+        {
+          "version": "s54.2",
+          "mode": "stable",
+          "read": 6,
+          "stored": 3,
+          "keys": 2,
+          "resume_original": true,
+          "rejected_new_resume": false,
+          "export_equal": true,
+          "cleanup": 1
+        },
+        {
+          "version": "s54.2",
+          "mode": "positional",
+          "read": 6,
+          "stored": 3,
+          "keys": 2,
+          "resume_original": true,
+          "rejected_new_resume": false,
+          "export_equal": true,
+          "cleanup": 1
+        },
+        {
+          "version": "s54.2",
+          "mode": "mixed",
+          "read": 6,
+          "stored": 3,
+          "keys": 2,
+          "resume_original": true,
+          "rejected_new_resume": false,
+          "export_equal": true,
+          "cleanup": 1
+        }
+      ]
+    },
+    "decimal_oracle": {
+      "status": "PASS",
+      "samples": 12017,
+      "sha256": "bd35ef9fc5abce2b889e22f76b19ec8bf884908eda3e074768cb3f32f5439d5e",
+      "ordinary": 3475,
+      "preserved": 8032,
+      "overflow": 510
+    },
+    "request_wire": {
+      "status": "PASS",
+      "results": [
+        {
+          "client": "SDK",
+          "id": "9007199254740992",
+          "transmissions": 2,
+          "wire": "{\"id\":\"9007199254740992\",\"z\":1.2}",
+          "record_key": "e1eb7f95782abb546b96095e417894287c7ea3a605ab7283c143ecd63e608bec"
+        },
+        {
+          "client": "Python/CLI",
+          "id": "9007199254740993",
+          "transmissions": 2,
+          "wire": "{\"id\":\"9007199254740993\",\"z\":1.2}",
+          "record_key": "25521402aaa10be8dc18edd20ee1a658edb25b771b40535d588cb2f104ce186b"
+        }
+      ],
+      "invalid_batch_requests": 0,
+      "old_value_unmodified": true,
+      "cleanup": 3
+    },
+    "record_controls": {
+      "status": "PASS",
+      "checks": [
+        {
+          "control": "decimal spelling",
+          "case": "JSON numeric tokens survive",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "CLI retention",
+          "case": "CLI retention rejects",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "SDK request body",
+          "case": "SDK rejects unsafe numeric IDs",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "option names",
+          "case": "collect rejects a misplaced option max_total_attempts",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "SQLite sequence",
+          "case": "interrupted page refuses lost final record sequence",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "page shape",
+          "case": "interrupted page refuses false empty validation",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "payload identity",
+          "case": "matching record and event still reject ID and key",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "URL position",
+          "case": "matching record and event still reject impossible URL position",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "stable record key",
+          "case": "matching record and event still reject wrong key",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "mandatory payload field",
+          "case": "matching record and event still reject missing required value",
+          "omitted": "rejected",
+          "restored": "passed"
+        }
+      ]
+    },
+    "interrupted_page": {
+      "status": "PASS",
+      "signal": "SIGKILL",
+      "records": 1000,
+      "acknowledged": 137,
+      "recovered": 863,
+      "requests": 1,
+      "damaged_events": 0,
+      "damaged_export_rejected": true,
+      "distinct_keys": 1000
+    },
+    "numeric_integration": {
+      "status": "PASS",
+      "integers": 3084,
+      "distinct_keys": 3084,
+      "depth": [
+        48,
+        49,
+        10000
+      ],
+      "cursor_length": [
+        2048,
+        2049
+      ],
+      "results": [
+        {
+          "method": "Python/CLI",
+          "requests": [
+            "/start",
+            "/data",
+            "/data?cursor=9007199254740993",
+            "/detail",
+            "/data?cursor=18446744073709551615",
+            "/detail?cursor=-9223372036854775809"
+          ],
+          "record_count": 5,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "cleanup": 1
+        },
+        {
+          "method": "SDK",
+          "requests": [
+            "/start",
+            "/data",
+            "/data?cursor=9007199254740993",
+            "/detail",
+            "/data?cursor=18446744073709551615",
+            "/detail?cursor=-9223372036854775809"
+          ],
+          "record_count": 5,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "cleanup": 1
+        }
+      ]
+    },
+    "plugin_worker": {
+      "status": "PASS",
+      "cases": [
+        {
+          "mode": "numeric",
+          "records": 0,
+          "status": "failed",
+          "error": "CONTENT_INVALID",
+          "identity": null
+        },
+        {
+          "mode": "string",
+          "records": 1,
+          "status": "success",
+          "error": null,
+          "identity": "9007199254740993"
+        },
+        {
+          "mode": "helper",
+          "records": 1,
+          "status": "success",
+          "error": null,
+          "identity": "9007199254740993"
+        }
+      ]
+    },
+    "numeric_and_queue_controls": {
+      "status": "PASS",
+      "checks": [
+        {
+          "control": "preserve numeric token",
+          "case": "large nested JSON values",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "numeric URL type",
+          "case": "exact cursor handling",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "numeric identity",
+          "case": "a plugin cannot submit",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "parent chain",
+          "case": "reject unrelated ancestor",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "discovery scope",
+          "case": "a valid request key",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "queue conservation",
+          "case": "a running journal cannot silently",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "batch length",
+          "case": "batch processes the bounded",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "pause signal validation",
+          "case": "invalid pause signal cannot",
+          "omitted": "rejected",
+          "restored": "passed"
+        }
+      ]
+    },
+    "discovery_compatibility": [
+      {
+        "commit": "a566a8993b9adaec4693357da203fce56f594fa4",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "bc96d63932a99b1aed6fec3353d95502637323c9",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "f58195c7f97d687108902e132eb126fc2f6bb175",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "5b4883c666666d86c9436e2ff5722a6987ebde1a",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "621e578fca1db72adb086ac68af8088866d689fa",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "972bdee2e6651ae9901317528ec282e23beeb612",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "a20233d7a292d66d996fd7a77d9d427c271d2860",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "5ed9d0fca1c097e63e30714486e4501c67b47796",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "270328283af190cce72ea8f652e8cb6b2ceeed7b",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "c4d3118df566bd10fed994ed49f6a3a08b309819",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "404557c9fdd8801990c4f19885b621a26d277767",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      }
+    ],
+    "publication_regression": {
+      "command": "node --test --test-concurrency=2 tests/review-publication.test.mjs tests/file-ownership.test.mjs tests/storage-ownership.test.mjs tests/rf2f-ownership.test.mjs tests/cleanup*.test.mjs tests/export.test.mjs tests/review-cleanup-scope.test.mjs tests/review-storage-isolation.test.mjs",
+      "tests": 179,
+      "suites": 0,
+      "pass": 179,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 49289.446088,
+      "log_sha256": "7018c2844a7d815ce0160a8e532206255c976b8a2504e70da1a2f43e8c1acdde"
+    },
+    "cleanup_crashes": {
+      "status": "PASS",
+      "checks": [
+        {
+          "version": "legacy",
+          "signal": "SIGKILL",
+          "before_first_unlink": true,
+          "has_ctime": false,
+          "changed_export": false,
+          "deleted": 1,
+          "pending": 0
+        },
+        {
+          "version": "verified",
+          "signal": "SIGKILL",
+          "before_first_unlink": true,
+          "has_ctime": true,
+          "changed_export": false,
+          "deleted": 1,
+          "pending": 0
+        },
+        {
+          "version": "verified",
+          "signal": "SIGKILL",
+          "before_first_unlink": true,
+          "has_ctime": true,
+          "changed_export": true,
+          "deleted": 0,
+          "pending": 1
+        }
+      ]
+    },
+    "export_blocks": {
+      "status": "PASS",
+      "formats": [
+        {
+          "format": "json",
+          "bytes": 396402,
+          "reads": 49
+        },
+        {
+          "format": "jsonl",
+          "bytes": 396398,
+          "reads": 49
+        },
+        {
+          "format": "csv",
+          "bytes": 396823,
+          "reads": 49
+        }
+      ],
+      "max_requested": 131072,
+      "short_read_cap": 8191,
+      "original_exports": 6,
+      "empty_jsonl": true,
+      "rollback": [
+        "truncated",
+        "io_error",
+        "cancel"
+      ],
+      "temporary_files": 0,
+      "cleanup": 1
+    },
+    "publication_clients": {
+      "status": "PASS",
+      "checks": [
+        {
+          "kind": "records",
+          "code": "STORAGE_ERROR",
+          "original_unchanged": true,
+          "replacement_preserved": true,
+          "retry": true
+        },
+        {
+          "kind": "events",
+          "code": "STORAGE_ERROR",
+          "original_unchanged": true,
+          "replacement_preserved": true,
+          "retry": true
+        },
+        {
+          "kind": "session",
+          "code": "STORAGE_ERROR",
+          "original_unchanged": true,
+          "replacement_preserved": true,
+          "retry": true
+        },
+        {
+          "kind": "receipt",
+          "code": "STORAGE_ERROR",
+          "original_unchanged": true,
+          "replacement_preserved": true,
+          "retry": true
+        }
+      ]
+    },
+    "overlapping_processes": {
+      "status": "PASS",
+      "checks": [
+        {
+          "op": "cancel",
+          "reader": "success",
+          "preview": "busy",
+          "apply": "busy",
+          "conflicting_export": "RESUME_INCOMPATIBLE",
+          "released": true
+        },
+        {
+          "op": "complete",
+          "reader": "success",
+          "preview": "busy",
+          "apply": "busy",
+          "conflicting_export": "RESUME_INCOMPATIBLE",
+          "released": true
+        }
+      ],
+      "cleanup": 1
+    },
+    "negative_controls": {
+      "status": "PASS",
+      "checks": [
+        {
+          "control": "exclusive open",
+          "case": "export exclusive-open collision",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "actual digest",
+          "case": "export rejects a changed file at same length write",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "link count",
+          "case": "export rejects a changed file at third link",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "file change time",
+          "case": "resumed deletion preserves a rewritten file",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "journal link count",
+          "case": "resume refuses to update a shared SQLite recovery journal",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "destination version",
+          "case": "atomic write preserves a destination that was modified",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "probe identity",
+          "case": "write probe does not unlink a substituted name",
+          "omitted": "rejected",
+          "restored": "passed"
+        }
+      ]
+    },
+    "filename_controls": {
+      "pr20_original": {
+        "exports": {
+          "before": "expired",
+          "after": "expired",
+          "outcome": 1,
+          "kept": false
+        },
+        "snapshot": {
+          "before": "expired",
+          "after": "expired",
+          "outcome": 1,
+          "kept": false
+        },
+        "artifacts": {
+          "before": "unknown_entry",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "prune": {
+          "before": "unknown_entry",
+          "after": "unknown_entry",
+          "outcome": 1,
+          "kept": false
+        }
+      },
+      "seventh_review": {
+        "exports": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "snapshot": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "artifacts": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "prune": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": "STORAGE_ERROR",
+          "kept": true
+        }
+      },
+      "fixed": {
+        "exports": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "snapshot": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "artifacts": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "prune": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": "STORAGE_ERROR",
+          "kept": true
+        }
+      }
+    },
+    "invalid_options": {
+      "status": "PASS",
+      "invalid_ids": 13,
+      "entry_points": 6,
+      "invalid_export_limits": 12,
+      "rejected": 90,
+      "files_created": 0
+    },
+    "scheduler_inventory": {
+      "status": "PASS",
+      "epochs": 2,
+      "queues": [
+        "alias",
+        "default"
+      ],
+      "queue_files_verified": 31,
+      "unique_keys": 16,
+      "records": 16,
+      "export_verified_twice": true,
+      "mixed_cleanup_deleted": [
+        1,
+        1,
+        0
+      ]
+    },
+    "test_files": {
+      "tests/review-record-integrity.test.mjs": "a019f0be1dc6266d5f75cfc09a1f655b94b7bf285418ff844325531204909c00"
+    },
+    "command": "node --test --test-concurrency=1 tests/review-record-integrity.test.mjs",
+    "pr20_original": {
+      "failed": 24,
+      "passed": 0,
+      "log_sha256": "ea809a19c9c0dbfbd30346eee6e7cfcf3300dd4a914358a08846efbf4885c1fb"
+    },
+    "seventh_review": {
+      "inputs_sha256": "107ef250a147d0e888160b3d96e6c4391279c73f49b55b5537e564b8bcecc6a2",
+      "dist_sha256": "804388fe933aea524df4afbafad92dafc8fd3837947daabc47b543a501380bea",
+      "failed": 24,
+      "passed": 0,
+      "log_sha256": "b03d30653e2c16d5d93460c97de4b368f6916bf37da18223f286b9e04535e84e"
+    },
+    "fixed": {
+      "tests": 24,
+      "suites": 0,
+      "pass": 24,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 9618.579099,
+      "log_sha256": "7950f2356ec52214711e0e577ff59129f7896dc88395671de7e779701c13095b"
+    },
+    "loopback_concurrency": {
+      "status": "PASS",
+      "seed_length": 8192,
+      "seed_resume": "paused",
+      "concurrency": 2,
+      "per_origin_concurrency": 2,
+      "interval_ms": 1400,
+      "attempts_and_requests": [
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "paused": 2,
+      "shared_deadline": true,
+      "requests": 1,
+      "resume_requests": 0
+    },
+    "backoff_and_cooldown": {
+      "status": "PASS",
+      "real_http": true,
+      "transient_retry_ms": 25000,
+      "run_timeout_ms": 12000,
+      "paused": 2,
+      "unrelated_success": 1,
+      "requests": 3,
+      "early_resume_requests": 0,
+      "permits_reused": 1000,
+      "abort_listeners": 0
+    },
+    "http_date_checks": {
+      "status": "PASS",
+      "clock": "2026-01-01T00:00:00.000Z",
+      "first": "1976-01-01T12:34:56.000Z",
+      "end_exclusive": "2076-01-01T00:00:00.000Z",
+      "zones": [
+        "UTC",
+        "Asia/Shanghai",
+        "America/New_York",
+        "Asia/Kathmandu"
+      ],
+      "dates_per_zone": 36525,
+      "leap_days_per_zone": 25,
+      "formats": 3,
+      "samples": 438300,
+      "positive": 219144
+    },
+    "crash_boundaries": [
+      {
+        "phase": "after_ack",
+        "signal": "SIGKILL",
+        "cooldown": false,
+        "immediate_additional_requests": 0,
+        "requests_total": 1,
+        "resumed_records": 0,
+        "ledger_records": 1,
+        "exported_records": 1,
+        "final_status": "success",
+        "cleanup_preview": "candidate"
+      },
+      {
+        "phase": "before_ack",
+        "signal": "SIGKILL",
+        "cooldown": false,
+        "immediate_additional_requests": 0,
+        "requests_total": 1,
+        "resumed_records": 1,
+        "ledger_records": 1,
+        "exported_records": 1,
+        "final_status": "success",
+        "cleanup_preview": "candidate"
+      },
+      {
+        "phase": "attempt_commit",
+        "signal": "SIGKILL",
+        "cooldown": true,
+        "immediate_additional_requests": 0,
+        "requests_total": 2,
+        "resumed_records": 1,
+        "ledger_records": 1,
+        "exported_records": 1,
+        "final_status": "success",
+        "cleanup_preview": "candidate"
+      },
+      {
+        "phase": "session_save",
+        "signal": "SIGKILL",
+        "cooldown": true,
+        "immediate_additional_requests": 0,
+        "requests_total": 2,
+        "resumed_records": 1,
+        "ledger_records": 1,
+        "exported_records": 1,
+        "final_status": "success",
+        "cleanup_preview": "candidate"
+      }
+    ],
+    "architecture_controls": {
+      "status": "PASS",
+      "rejected": [
+        "tests/cleanup-execute.test.mjs",
+        "tests/cleanup.test.mjs",
+        "tests/collector.test.mjs",
+        "tests/review-finalization.test.mjs",
+        "tests/fixture.mjs"
+      ],
+      "original_and_restored_match": true
+    },
+    "process_crashes": [
+      {
+        "killed": "before_start_commit",
+        "journal_seq": 0,
+        "first_recovered_event": "run_started",
+        "single_start": true,
+        "terminal_status": "success",
+        "requests": 1,
+        "evidence_files": 1,
+        "eligible_for_cleanup": true
+      },
+      {
+        "killed": "after_start_commit",
+        "journal_seq": 1,
+        "first_recovered_event": "run_resumed",
+        "single_start": true,
+        "terminal_status": "success",
+        "requests": 1,
+        "evidence_files": 1,
+        "eligible_for_cleanup": true
+      }
+    ],
+    "storage_regression": {
+      "command": "node --test --test-concurrency=1 tests/review-storage-isolation.test.mjs tests/cleanup*.test.mjs tests/storage-ownership.test.mjs tests/batch.test.mjs",
+      "tests": 97,
+      "suites": 0,
+      "pass": 97,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 60340.422927,
+      "log_sha256": "51e06179d3cb91a23c5c33ea5a4bcd2acbc3aca0b3a70e40c1775330233cec9e"
+    },
+    "inputs_sha256": "189c904f6b5202f93938354856d5388b5f4bf97024bb0cc6ff5635da19978843",
+    "dist_sha256": "4187bc9c3729b21f77c55cc306a7e87fe254e008e9b397646d34482956b55351"
+  },
+  "ninth_review": {
+    "old_runtime": "s54.2",
+    "stream_controls": {
+      "status": "PASS",
+      "checks": [
+        {
+          "control": "opaque query",
+          "case": "cursor pagination preserves request identity for flag&x",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "encoded cursor",
+          "case": "cursor pagination preserves request identity for flag&cursor",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "timeout rounding",
+          "case": "rounded elapsed time",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "cancelled deadline",
+          "case": "shared deadline survives",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "pause start",
+          "case": "resume replays the pause clock before writing or fetching after DELETE",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "previous state",
+          "case": "recovery must name the actual preceding lifecycle state",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "coverage",
+          "case": "export and cleanup check independently reconstructed coverage",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "Python counts",
+          "case": "Python rejects exit zero with wrong attempt count",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "Python sequence",
+          "case": "Python rejects exit zero with missing attempt result",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "Python options",
+          "case": "Python rejects ambiguous option --data-d$",
+          "omitted": "rejected",
+          "restored": "passed"
+        }
+      ]
+    },
+    "stream_roundtrip": {
+      "status": "PASS",
+      "baseline": {
+        "hits": [
+          "/json-loop?flag&path=%2f~&q=x%20y&&x=1&x=2&%63ursor=%30",
+          "/json-loop?flag=&path=%2F%7E&q=x+y&x=1&x=2&cursor=0"
+        ],
+        "reason": "pagination_loop"
+      },
+      "before": {
+        "hits": [
+          "/json-loop?flag&path=%2f~&q=x%20y&&x=1&x=2&%63ursor=%30",
+          "/json-loop?flag=&path=%2F%7E&q=x+y&x=1&x=2&cursor=0"
+        ],
+        "reason": "pagination_loop"
+      },
+      "verified": {
+        "hits": [
+          "/json-loop?flag&path=%2f~&q=x%20y&&x=1&x=2&%63ursor=%30"
+        ],
+        "reason": "pagination_loop"
+      },
+      "resume": {
+        "hits": [
+          "/json-cursor?flag&path=%2f~&q=x%20y&&x=1&x=2",
+          "/json-cursor?flag&path=%2f~&q=x%20y&&x=1&x=2&cursor=0",
+          "/json-cursor?flag&path=%2f~&q=x%20y&&x=1&x=2&cursor=1"
+        ],
+        "delivered": 2,
+        "total": 3
+      },
+      "batch": {
+        "exit": 3,
+        "delivered": 4,
+        "first": "partial",
+        "second": "success"
+      },
+      "clock_success": {
+        "rollback_ms": 60000,
+        "duration_ms": 102,
+        "outcome": "valid"
+      },
+      "clock_failed": {
+        "rollback_ms": 60000,
+        "duration_ms": 89,
+        "outcome": "failed"
+      }
+    },
+    "cursor_grid": {
+      "status": "PASS",
+      "dimensions": {
+        "prefix": 12,
+        "suffix": 12,
+        "keys": 4,
+        "values": 9
+      },
+      "cases": 5184,
+      "comparisons": 15552
+    },
+    "history_epochs": {
+      "builds": [
+        "2703282",
+        "404557c",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c",
+        "verified"
+      ],
+      "checks_per_build": [
+        {
+          "status": "partial",
+          "pauses": 0,
+          "records": 1
+        },
+        {
+          "status": "failed",
+          "pauses": 0,
+          "records": 0
+        },
+        {
+          "status": "cancelled",
+          "pauses": 2,
+          "records": 0
+        },
+        {
+          "status": "success",
+          "pauses": 2,
+          "records": 1
+        }
+      ],
+      "total": 76,
+      "log_sha256": "adfc29090c5904eca8f05ec9835c2cd752a1d3afd7fb1dfc35052f3c4e7cbb70"
+    },
+    "mixed_records": {
+      "status": "PASS",
+      "results": [
+        {
+          "version": "s54.1",
+          "mode": "stable",
+          "read": 6,
+          "stored": 3,
+          "keys": 2,
+          "resume_original": true,
+          "rejected_new_resume": true,
+          "export_equal": true,
+          "cleanup": 1
+        },
+        {
+          "version": "s54.1",
+          "mode": "positional",
+          "read": 6,
+          "stored": 3,
+          "keys": 2,
+          "resume_original": true,
+          "rejected_new_resume": true,
+          "export_equal": true,
+          "cleanup": 1
+        },
+        {
+          "version": "s54.1",
+          "mode": "mixed",
+          "read": 6,
+          "stored": 3,
+          "keys": 2,
+          "resume_original": true,
+          "rejected_new_resume": true,
+          "export_equal": true,
+          "cleanup": 1
+        },
+        {
+          "version": "s54.2",
+          "mode": "stable",
+          "read": 6,
+          "stored": 3,
+          "keys": 2,
+          "resume_original": true,
+          "rejected_new_resume": false,
+          "export_equal": true,
+          "cleanup": 1
+        },
+        {
+          "version": "s54.2",
+          "mode": "positional",
+          "read": 6,
+          "stored": 3,
+          "keys": 2,
+          "resume_original": true,
+          "rejected_new_resume": false,
+          "export_equal": true,
+          "cleanup": 1
+        },
+        {
+          "version": "s54.2",
+          "mode": "mixed",
+          "read": 6,
+          "stored": 3,
+          "keys": 2,
+          "resume_original": true,
+          "rejected_new_resume": false,
+          "export_equal": true,
+          "cleanup": 1
+        }
+      ]
+    },
+    "decimal_oracle": {
+      "status": "PASS",
+      "samples": 12017,
+      "sha256": "bd35ef9fc5abce2b889e22f76b19ec8bf884908eda3e074768cb3f32f5439d5e",
+      "ordinary": 3475,
+      "preserved": 8032,
+      "overflow": 510
+    },
+    "request_wire": {
+      "status": "PASS",
+      "results": [
+        {
+          "client": "SDK",
+          "id": "9007199254740992",
+          "transmissions": 2,
+          "wire": "{\"id\":\"9007199254740992\",\"z\":1.2}",
+          "record_key": "a234d12882ce0b8fa77bb542963629ac29ec8146d44985ad8cc706537f84fd05"
+        },
+        {
+          "client": "Python/CLI",
+          "id": "9007199254740993",
+          "transmissions": 2,
+          "wire": "{\"id\":\"9007199254740993\",\"z\":1.2}",
+          "record_key": "3634a8e1d8a35cdcc76ff1efd0566a181cae9267c9a58e4d15a4fb8b68466855"
+        }
+      ],
+      "invalid_batch_requests": 0,
+      "old_value_unmodified": true,
+      "cleanup": 3
+    },
+    "record_controls": {
+      "status": "PASS",
+      "checks": [
+        {
+          "control": "decimal spelling",
+          "case": "JSON numeric tokens survive",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "CLI retention",
+          "case": "CLI retention rejects",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "SDK request body",
+          "case": "SDK rejects unsafe numeric IDs",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "option names",
+          "case": "collect rejects a misplaced option max_total_attempts",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "SQLite sequence",
+          "case": "interrupted page refuses lost final record sequence",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "page shape",
+          "case": "interrupted page refuses false empty validation",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "payload identity",
+          "case": "matching record and event still reject ID and key",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "URL position",
+          "case": "matching record and event still reject impossible URL position",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "stable record key",
+          "case": "matching record and event still reject wrong key",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "mandatory payload field",
+          "case": "matching record and event still reject missing required value",
+          "omitted": "rejected",
+          "restored": "passed"
+        }
+      ]
+    },
+    "interrupted_page": {
+      "status": "PASS",
+      "signal": "SIGKILL",
+      "records": 1000,
+      "acknowledged": 137,
+      "recovered": 863,
+      "requests": 1,
+      "damaged_events": 0,
+      "damaged_export_rejected": true,
+      "distinct_keys": 1000
+    },
+    "numeric_integration": {
+      "status": "PASS",
+      "integers": 3084,
+      "distinct_keys": 3084,
+      "depth": [
+        48,
+        49,
+        10000
+      ],
+      "cursor_length": [
+        2048,
+        2049
+      ],
+      "results": [
+        {
+          "method": "Python/CLI",
+          "requests": [
+            "/start",
+            "/data",
+            "/data?cursor=9007199254740993",
+            "/detail",
+            "/data?cursor=18446744073709551615",
+            "/detail?cursor=-9223372036854775809"
+          ],
+          "record_count": 5,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "cleanup": 1
+        },
+        {
+          "method": "SDK",
+          "requests": [
+            "/start",
+            "/data",
+            "/data?cursor=9007199254740993",
+            "/detail",
+            "/data?cursor=18446744073709551615",
+            "/detail?cursor=-9223372036854775809"
+          ],
+          "record_count": 5,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "cleanup": 1
+        }
+      ]
+    },
+    "plugin_worker": {
+      "status": "PASS",
+      "cases": [
+        {
+          "mode": "numeric",
+          "records": 0,
+          "status": "failed",
+          "error": "CONTENT_INVALID",
+          "identity": null
+        },
+        {
+          "mode": "string",
+          "records": 1,
+          "status": "success",
+          "error": null,
+          "identity": "9007199254740993"
+        },
+        {
+          "mode": "helper",
+          "records": 1,
+          "status": "success",
+          "error": null,
+          "identity": "9007199254740993"
+        }
+      ]
+    },
+    "numeric_and_queue_controls": {
+      "status": "PASS",
+      "checks": [
+        {
+          "control": "preserve numeric token",
+          "case": "large nested JSON values",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "numeric URL type",
+          "case": "exact cursor handling",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "numeric identity",
+          "case": "a plugin cannot submit",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "parent chain",
+          "case": "reject unrelated ancestor",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "discovery scope",
+          "case": "a valid request key",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "queue conservation",
+          "case": "a running journal cannot silently",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "batch length",
+          "case": "batch processes the bounded",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "pause signal validation",
+          "case": "invalid pause signal cannot",
+          "omitted": "rejected",
+          "restored": "passed"
+        }
+      ]
+    },
+    "discovery_compatibility": [
+      {
+        "commit": "a566a8993b9adaec4693357da203fce56f594fa4",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "bc96d63932a99b1aed6fec3353d95502637323c9",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "f58195c7f97d687108902e132eb126fc2f6bb175",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "5b4883c666666d86c9436e2ff5722a6987ebde1a",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "621e578fca1db72adb086ac68af8088866d689fa",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "972bdee2e6651ae9901317528ec282e23beeb612",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "a20233d7a292d66d996fd7a77d9d427c271d2860",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "5ed9d0fca1c097e63e30714486e4501c67b47796",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "270328283af190cce72ea8f652e8cb6b2ceeed7b",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "c4d3118df566bd10fed994ed49f6a3a08b309819",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "404557c9fdd8801990c4f19885b621a26d277767",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      }
+    ],
+    "publication_regression": {
+      "command": "node --test --test-concurrency=2 tests/review-publication.test.mjs tests/file-ownership.test.mjs tests/storage-ownership.test.mjs tests/rf2f-ownership.test.mjs tests/cleanup*.test.mjs tests/export.test.mjs tests/review-cleanup-scope.test.mjs tests/review-storage-isolation.test.mjs",
+      "tests": 179,
+      "suites": 0,
+      "pass": 179,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 50270.682752,
+      "log_sha256": "d0eb8d675d8a2c9a1dc68a0a9682390d9801368e995c72aa253c48ab118a9fa4"
+    },
+    "cleanup_crashes": {
+      "status": "PASS",
+      "checks": [
+        {
+          "version": "legacy",
+          "signal": "SIGKILL",
+          "before_first_unlink": true,
+          "has_ctime": false,
+          "changed_export": false,
+          "deleted": 1,
+          "pending": 0
+        },
+        {
+          "version": "verified",
+          "signal": "SIGKILL",
+          "before_first_unlink": true,
+          "has_ctime": true,
+          "changed_export": false,
+          "deleted": 1,
+          "pending": 0
+        },
+        {
+          "version": "verified",
+          "signal": "SIGKILL",
+          "before_first_unlink": true,
+          "has_ctime": true,
+          "changed_export": true,
+          "deleted": 0,
+          "pending": 1
+        }
+      ]
+    },
+    "export_blocks": {
+      "status": "PASS",
+      "formats": [
+        {
+          "format": "json",
+          "bytes": 396402,
+          "reads": 49
+        },
+        {
+          "format": "jsonl",
+          "bytes": 396398,
+          "reads": 49
+        },
+        {
+          "format": "csv",
+          "bytes": 396823,
+          "reads": 49
+        }
+      ],
+      "max_requested": 131072,
+      "short_read_cap": 8191,
+      "original_exports": 6,
+      "empty_jsonl": true,
+      "rollback": [
+        "truncated",
+        "io_error",
+        "cancel"
+      ],
+      "temporary_files": 0,
+      "cleanup": 1
+    },
+    "publication_clients": {
+      "status": "PASS",
+      "checks": [
+        {
+          "kind": "records",
+          "code": "STORAGE_ERROR",
+          "original_unchanged": true,
+          "replacement_preserved": true,
+          "retry": true
+        },
+        {
+          "kind": "events",
+          "code": "STORAGE_ERROR",
+          "original_unchanged": true,
+          "replacement_preserved": true,
+          "retry": true
+        },
+        {
+          "kind": "session",
+          "code": "STORAGE_ERROR",
+          "original_unchanged": true,
+          "replacement_preserved": true,
+          "retry": true
+        },
+        {
+          "kind": "receipt",
+          "code": "STORAGE_ERROR",
+          "original_unchanged": true,
+          "replacement_preserved": true,
+          "retry": true
+        }
+      ]
+    },
+    "overlapping_processes": {
+      "status": "PASS",
+      "checks": [
+        {
+          "op": "cancel",
+          "reader": "success",
+          "preview": "busy",
+          "apply": "busy",
+          "conflicting_export": "RESUME_INCOMPATIBLE",
+          "released": true
+        },
+        {
+          "op": "complete",
+          "reader": "success",
+          "preview": "busy",
+          "apply": "busy",
+          "conflicting_export": "RESUME_INCOMPATIBLE",
+          "released": true
+        }
+      ],
+      "cleanup": 1
+    },
+    "negative_controls": {
+      "status": "PASS",
+      "checks": [
+        {
+          "control": "exclusive open",
+          "case": "export exclusive-open collision",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "actual digest",
+          "case": "export rejects a changed file at same length write",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "link count",
+          "case": "export rejects a changed file at third link",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "file change time",
+          "case": "resumed deletion preserves a rewritten file",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "journal link count",
+          "case": "resume refuses to update a shared SQLite recovery journal",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "destination version",
+          "case": "atomic write preserves a destination that was modified",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "probe identity",
+          "case": "write probe does not unlink a substituted name",
+          "omitted": "rejected",
+          "restored": "passed"
+        }
+      ]
+    },
+    "filename_controls": {
+      "pr20_original": {
+        "exports": {
+          "before": "expired",
+          "after": "expired",
+          "outcome": 1,
+          "kept": false
+        },
+        "snapshot": {
+          "before": "expired",
+          "after": "expired",
+          "outcome": 1,
+          "kept": false
+        },
+        "artifacts": {
+          "before": "unknown_entry",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "prune": {
+          "before": "unknown_entry",
+          "after": "unknown_entry",
+          "outcome": 1,
+          "kept": false
+        }
+      },
+      "eighth_review": {
+        "exports": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "snapshot": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "artifacts": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "prune": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": "STORAGE_ERROR",
+          "kept": true
+        }
+      },
+      "fixed": {
+        "exports": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "snapshot": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "artifacts": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "prune": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": "STORAGE_ERROR",
+          "kept": true
+        }
+      }
+    },
+    "invalid_options": {
+      "status": "PASS",
+      "invalid_ids": 13,
+      "entry_points": 6,
+      "invalid_export_limits": 12,
+      "rejected": 90,
+      "files_created": 0
+    },
+    "scheduler_inventory": {
+      "status": "PASS",
+      "epochs": 2,
+      "queues": [
+        "alias",
+        "default"
+      ],
+      "queue_files_verified": 31,
+      "unique_keys": 16,
+      "records": 16,
+      "export_verified_twice": true,
+      "mixed_cleanup_deleted": [
+        1,
+        1,
+        0
+      ]
+    },
+    "test_files": {
+      "tests/review-stream-contract.test.mjs": "e5f6316ca17a36552431ff0908a29a1cffa9a01cea9d911f4ffe805383216742"
+    },
+    "command": "node --test --test-concurrency=1 tests/review-stream-contract.test.mjs",
+    "pr20_original": {
+      "failed": 30,
+      "passed": 0,
+      "log_sha256": "e38e185532fe5071a6266ea8d38e3b4a1c506d98e60ac9c3edfda38dc14b54e2"
+    },
+    "eighth_review": {
+      "inputs_sha256": "189c904f6b5202f93938354856d5388b5f4bf97024bb0cc6ff5635da19978843",
+      "dist_sha256": "4187bc9c3729b21f77c55cc306a7e87fe254e008e9b397646d34482956b55351",
+      "failed": 30,
+      "passed": 0,
+      "log_sha256": "095fc12e7c99080f8363166568e7964d809d00de875199ebecb97cabc90853a7"
+    },
+    "fixed": {
+      "tests": 30,
+      "suites": 0,
+      "pass": 30,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 15204.714182,
+      "log_sha256": "693f6159e70ce5a6ec3a44f45beb317ca9d80bdccd5ea49af1fce44eb39c523c"
+    },
+    "loopback_concurrency": {
+      "status": "PASS",
+      "seed_length": 8192,
+      "seed_resume": "paused",
+      "concurrency": 2,
+      "per_origin_concurrency": 2,
+      "interval_ms": 1400,
+      "attempts_and_requests": [
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "paused": 2,
+      "shared_deadline": true,
+      "requests": 1,
+      "resume_requests": 0
+    },
+    "backoff_and_cooldown": {
+      "status": "PASS",
+      "real_http": true,
+      "transient_retry_ms": 25000,
+      "run_timeout_ms": 12000,
+      "paused": 2,
+      "unrelated_success": 1,
+      "requests": 3,
+      "early_resume_requests": 0,
+      "permits_reused": 1000,
+      "abort_listeners": 0
+    },
+    "http_date_checks": {
+      "status": "PASS",
+      "clock": "2026-01-01T00:00:00.000Z",
+      "first": "1976-01-01T12:34:56.000Z",
+      "end_exclusive": "2076-01-01T00:00:00.000Z",
+      "zones": [
+        "UTC",
+        "Asia/Shanghai",
+        "America/New_York",
+        "Asia/Kathmandu"
+      ],
+      "dates_per_zone": 36525,
+      "leap_days_per_zone": 25,
+      "formats": 3,
+      "samples": 438300,
+      "positive": 219144
+    },
+    "crash_boundaries": [
+      {
+        "phase": "after_ack",
+        "signal": "SIGKILL",
+        "cooldown": false,
+        "immediate_additional_requests": 0,
+        "requests_total": 1,
+        "resumed_records": 0,
+        "ledger_records": 1,
+        "exported_records": 1,
+        "final_status": "success",
+        "cleanup_preview": "candidate"
+      },
+      {
+        "phase": "before_ack",
+        "signal": "SIGKILL",
+        "cooldown": false,
+        "immediate_additional_requests": 0,
+        "requests_total": 1,
+        "resumed_records": 1,
+        "ledger_records": 1,
+        "exported_records": 1,
+        "final_status": "success",
+        "cleanup_preview": "candidate"
+      },
+      {
+        "phase": "attempt_commit",
+        "signal": "SIGKILL",
+        "cooldown": true,
+        "immediate_additional_requests": 0,
+        "requests_total": 2,
+        "resumed_records": 1,
+        "ledger_records": 1,
+        "exported_records": 1,
+        "final_status": "success",
+        "cleanup_preview": "candidate"
+      },
+      {
+        "phase": "session_save",
+        "signal": "SIGKILL",
+        "cooldown": true,
+        "immediate_additional_requests": 0,
+        "requests_total": 2,
+        "resumed_records": 1,
+        "ledger_records": 1,
+        "exported_records": 1,
+        "final_status": "success",
+        "cleanup_preview": "candidate"
+      }
+    ],
+    "architecture_controls": {
+      "status": "PASS",
+      "rejected": [
+        "tests/cleanup-execute.test.mjs",
+        "tests/cleanup.test.mjs",
+        "tests/collector.test.mjs",
+        "tests/review-finalization.test.mjs",
+        "tests/fixture.mjs"
+      ],
+      "original_and_restored_match": true
+    },
+    "process_crashes": [
+      {
+        "killed": "before_start_commit",
+        "journal_seq": 0,
+        "first_recovered_event": "run_started",
+        "single_start": true,
+        "terminal_status": "success",
+        "requests": 1,
+        "evidence_files": 1,
+        "eligible_for_cleanup": true
+      },
+      {
+        "killed": "after_start_commit",
+        "journal_seq": 1,
+        "first_recovered_event": "run_resumed",
+        "single_start": true,
+        "terminal_status": "success",
+        "requests": 1,
+        "evidence_files": 1,
+        "eligible_for_cleanup": true
+      }
+    ],
+    "storage_regression": {
+      "command": "node --test --test-concurrency=1 tests/review-storage-isolation.test.mjs tests/cleanup*.test.mjs tests/storage-ownership.test.mjs tests/batch.test.mjs",
+      "tests": 97,
+      "suites": 0,
+      "pass": 97,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 60120.368695,
+      "log_sha256": "54e4b88fce9a5a7234ca745126e6c511cda50bb0d12204c94532fc5dd19fda78"
+    },
+    "inputs_sha256": "97c59675a1f49e92c4c86b9b8f47153414a99139bff730c8b615f6f8215341ed",
+    "dist_sha256": "6b15f887e47edba126807e732a66b7b8f28cac9ec0a01ee32dedab1d452373fd"
+  },
+  "tenth_review": {
+    "old_runtime": "s54.2",
+    "attempt_controls": {
+      "status": "PASS",
+      "checks": [
+        {
+          "control": "exhausted source",
+          "case": "source attempt cap after success preserves untouched work on complete",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "batch rejection",
+          "case": "batch cap does not invent unsent page failures at limit 1",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "batch stop reason",
+          "case": "batch refuses a retry",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "pace exclusion",
+          "case": "local pacing cannot consume the HTTP transport deadline between pages",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "parent deadline",
+          "case": "run deadline stays active",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "session settings",
+          "case": "HTTP session is preserved on inconsistent settings",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "lost cookies",
+          "case": "HTTP session is preserved on dropped cookie",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "duplicate cookies",
+          "case": "HTTP session is preserved on duplicate cookie",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "response headers",
+          "case": "cookie expiry survives a bad redirect",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "body failure",
+          "case": "cookie expiry survives a malformed body",
+          "omitted": "rejected",
+          "restored": "passed"
+        }
+      ]
+    },
+    "budget_matrix": {
+      "status": "PASS",
+      "singles": 48,
+      "batches": 14,
+      "snapshots": 98,
+      "results": [
+        {
+          "mode": "single",
+          "language": "cli",
+          "exit": 3,
+          "pending": 1
+        },
+        {
+          "mode": "single",
+          "language": "python",
+          "exit": 3,
+          "pending": 1
+        },
+        {
+          "mode": "batch",
+          "language": "cli",
+          "exit": 4,
+          "pending": 8
+        },
+        {
+          "mode": "batch",
+          "language": "python",
+          "exit": 4,
+          "pending": 8
+        }
+      ]
+    },
+    "transport_clocks": {
+      "status": "PASS",
+      "cases": [
+        {
+          "path": "/fast",
+          "hits": [
+            "/fast",
+            "/slow"
+          ],
+          "status": "success",
+          "reason": "queue_exhausted",
+          "errors": {}
+        },
+        {
+          "path": "/half",
+          "hits": [
+            "/half",
+            "/slow"
+          ],
+          "status": "failed",
+          "reason": "page_failures",
+          "errors": {
+            "TIMEOUT": 1
+          }
+        },
+        {
+          "path": "/stall",
+          "hits": [
+            "/robots.txt",
+            "/stall"
+          ],
+          "status": "failed",
+          "reason": "page_failures",
+          "errors": {
+            "TIMEOUT": 1
+          }
+        },
+        {
+          "path": "/ok",
+          "hits": [
+            "/robots.txt"
+          ],
+          "status": null,
+          "reason": "caller_paused",
+          "errors": {}
+        },
+        {
+          "path": "/ok",
+          "hits": [
+            "/robots.txt"
+          ],
+          "status": "cancelled",
+          "reason": "caller_cancelled",
+          "errors": {}
+        }
+      ],
+      "resumed": true
+    },
+    "session_roundtrip": {
+      "status": "PASS",
+      "requests": 7,
+      "old_jar_read": true,
+      "path_isolation": true,
+      "expiry": true,
+      "refresh_after_redirect": true,
+      "invalidation": true,
+      "no_cookie_in_events": true
+    },
+    "stream_controls": {
+      "status": "PASS",
+      "checks": [
+        {
+          "control": "opaque query",
+          "case": "cursor pagination preserves request identity for flag&x",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "encoded cursor",
+          "case": "cursor pagination preserves request identity for flag&cursor",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "timeout rounding",
+          "case": "rounded elapsed time",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "cancelled deadline",
+          "case": "shared deadline survives",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "pause start",
+          "case": "resume replays the pause clock before writing or fetching after DELETE",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "previous state",
+          "case": "recovery must name the actual preceding lifecycle state",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "coverage",
+          "case": "export and cleanup check independently reconstructed coverage",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "Python counts",
+          "case": "Python rejects exit zero with wrong attempt count",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "Python sequence",
+          "case": "Python rejects exit zero with missing attempt result",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "Python options",
+          "case": "Python rejects ambiguous option --data-d$",
+          "omitted": "rejected",
+          "restored": "passed"
+        }
+      ]
+    },
+    "stream_roundtrip": {
+      "status": "PASS",
+      "baseline": {
+        "hits": [
+          "/json-loop?flag&path=%2f~&q=x%20y&&x=1&x=2&%63ursor=%30",
+          "/json-loop?flag=&path=%2F%7E&q=x+y&x=1&x=2&cursor=0"
+        ],
+        "reason": "pagination_loop"
+      },
+      "before": {
+        "hits": [
+          "/json-loop?flag&path=%2f~&q=x%20y&&x=1&x=2&%63ursor=%30"
+        ],
+        "reason": "pagination_loop"
+      },
+      "verified": {
+        "hits": [
+          "/json-loop?flag&path=%2f~&q=x%20y&&x=1&x=2&%63ursor=%30"
+        ],
+        "reason": "pagination_loop"
+      },
+      "resume": {
+        "hits": [
+          "/json-cursor?flag&path=%2f~&q=x%20y&&x=1&x=2",
+          "/json-cursor?flag&path=%2f~&q=x%20y&&x=1&x=2&cursor=0",
+          "/json-cursor?flag&path=%2f~&q=x%20y&&x=1&x=2&cursor=1"
+        ],
+        "delivered": 2,
+        "total": 3
+      },
+      "batch": {
+        "exit": 3,
+        "delivered": 4,
+        "first": "partial",
+        "second": "success"
+      },
+      "clock_success": {
+        "rollback_ms": 60000,
+        "duration_ms": 102,
+        "outcome": "valid"
+      },
+      "clock_failed": {
+        "rollback_ms": 60000,
+        "duration_ms": 113,
+        "outcome": "failed"
+      }
+    },
+    "cursor_grid": {
+      "status": "PASS",
+      "dimensions": {
+        "prefix": 12,
+        "suffix": 12,
+        "keys": 4,
+        "values": 9
+      },
+      "cases": 5184,
+      "comparisons": 15552
+    },
+    "history_epochs": {
+      "builds": [
+        "2703282",
+        "404557c",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c",
+        "verified"
+      ],
+      "checks_per_build": [
+        {
+          "status": "partial",
+          "pauses": 0,
+          "records": 1
+        },
+        {
+          "status": "failed",
+          "pauses": 0,
+          "records": 0
+        },
+        {
+          "status": "cancelled",
+          "pauses": 2,
+          "records": 0
+        },
+        {
+          "status": "success",
+          "pauses": 2,
+          "records": 1
+        }
+      ],
+      "total": 76,
+      "log_sha256": "adfc29090c5904eca8f05ec9835c2cd752a1d3afd7fb1dfc35052f3c4e7cbb70"
+    },
+    "mixed_records": {
+      "status": "PASS",
+      "results": [
+        {
+          "version": "s54.1",
+          "mode": "stable",
+          "read": 6,
+          "stored": 3,
+          "keys": 2,
+          "resume_original": true,
+          "rejected_new_resume": true,
+          "export_equal": true,
+          "cleanup": 1
+        },
+        {
+          "version": "s54.1",
+          "mode": "positional",
+          "read": 6,
+          "stored": 3,
+          "keys": 2,
+          "resume_original": true,
+          "rejected_new_resume": true,
+          "export_equal": true,
+          "cleanup": 1
+        },
+        {
+          "version": "s54.1",
+          "mode": "mixed",
+          "read": 6,
+          "stored": 3,
+          "keys": 2,
+          "resume_original": true,
+          "rejected_new_resume": true,
+          "export_equal": true,
+          "cleanup": 1
+        },
+        {
+          "version": "s54.2",
+          "mode": "stable",
+          "read": 6,
+          "stored": 3,
+          "keys": 2,
+          "resume_original": true,
+          "rejected_new_resume": false,
+          "export_equal": true,
+          "cleanup": 1
+        },
+        {
+          "version": "s54.2",
+          "mode": "positional",
+          "read": 6,
+          "stored": 3,
+          "keys": 2,
+          "resume_original": true,
+          "rejected_new_resume": false,
+          "export_equal": true,
+          "cleanup": 1
+        },
+        {
+          "version": "s54.2",
+          "mode": "mixed",
+          "read": 6,
+          "stored": 3,
+          "keys": 2,
+          "resume_original": true,
+          "rejected_new_resume": false,
+          "export_equal": true,
+          "cleanup": 1
+        }
+      ]
+    },
+    "decimal_oracle": {
+      "status": "PASS",
+      "samples": 12017,
+      "sha256": "bd35ef9fc5abce2b889e22f76b19ec8bf884908eda3e074768cb3f32f5439d5e",
+      "ordinary": 3475,
+      "preserved": 8032,
+      "overflow": 510
+    },
+    "request_wire": {
+      "status": "PASS",
+      "results": [
+        {
+          "client": "SDK",
+          "id": "9007199254740992",
+          "transmissions": 2,
+          "wire": "{\"id\":\"9007199254740992\",\"z\":1.2}",
+          "record_key": "ca8e401a38c621c5f4357d8b8c0b336a04b53fc126069941c1b5763e950affa3"
+        },
+        {
+          "client": "Python/CLI",
+          "id": "9007199254740993",
+          "transmissions": 2,
+          "wire": "{\"id\":\"9007199254740993\",\"z\":1.2}",
+          "record_key": "21e13b73c687ff4765df5adfb462e9aa61124ee4e6128ed8cc6dc89619a2ab54"
+        }
+      ],
+      "invalid_batch_requests": 0,
+      "old_value_unmodified": true,
+      "cleanup": 3
+    },
+    "record_controls": {
+      "status": "PASS",
+      "checks": [
+        {
+          "control": "decimal spelling",
+          "case": "JSON numeric tokens survive",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "CLI retention",
+          "case": "CLI retention rejects",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "SDK request body",
+          "case": "SDK rejects unsafe numeric IDs",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "option names",
+          "case": "collect rejects a misplaced option max_total_attempts",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "SQLite sequence",
+          "case": "interrupted page refuses lost final record sequence",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "page shape",
+          "case": "interrupted page refuses false empty validation",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "payload identity",
+          "case": "matching record and event still reject ID and key",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "URL position",
+          "case": "matching record and event still reject impossible URL position",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "stable record key",
+          "case": "matching record and event still reject wrong key",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "mandatory payload field",
+          "case": "matching record and event still reject missing required value",
+          "omitted": "rejected",
+          "restored": "passed"
+        }
+      ]
+    },
+    "interrupted_page": {
+      "status": "PASS",
+      "signal": "SIGKILL",
+      "records": 1000,
+      "acknowledged": 137,
+      "recovered": 863,
+      "requests": 1,
+      "damaged_events": 0,
+      "damaged_export_rejected": true,
+      "distinct_keys": 1000
+    },
+    "numeric_integration": {
+      "status": "PASS",
+      "integers": 3084,
+      "distinct_keys": 3084,
+      "depth": [
+        48,
+        49,
+        10000
+      ],
+      "cursor_length": [
+        2048,
+        2049
+      ],
+      "results": [
+        {
+          "method": "Python/CLI",
+          "requests": [
+            "/start",
+            "/data",
+            "/data?cursor=9007199254740993",
+            "/detail",
+            "/data?cursor=18446744073709551615",
+            "/detail?cursor=-9223372036854775809"
+          ],
+          "record_count": 5,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "cleanup": 1
+        },
+        {
+          "method": "SDK",
+          "requests": [
+            "/start",
+            "/data",
+            "/data?cursor=9007199254740993",
+            "/detail",
+            "/data?cursor=18446744073709551615",
+            "/detail?cursor=-9223372036854775809"
+          ],
+          "record_count": 5,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "cleanup": 1
+        }
+      ]
+    },
+    "plugin_worker": {
+      "status": "PASS",
+      "cases": [
+        {
+          "mode": "numeric",
+          "records": 0,
+          "status": "failed",
+          "error": "CONTENT_INVALID",
+          "identity": null
+        },
+        {
+          "mode": "string",
+          "records": 1,
+          "status": "success",
+          "error": null,
+          "identity": "9007199254740993"
+        },
+        {
+          "mode": "helper",
+          "records": 1,
+          "status": "success",
+          "error": null,
+          "identity": "9007199254740993"
+        }
+      ]
+    },
+    "numeric_and_queue_controls": {
+      "status": "PASS",
+      "checks": [
+        {
+          "control": "preserve numeric token",
+          "case": "large nested JSON values",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "numeric URL type",
+          "case": "exact cursor handling",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "numeric identity",
+          "case": "a plugin cannot submit",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "parent chain",
+          "case": "reject unrelated ancestor",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "discovery scope",
+          "case": "a valid request key",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "queue conservation",
+          "case": "a running journal cannot silently",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "batch length",
+          "case": "batch processes the bounded",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "pause signal validation",
+          "case": "invalid pause signal cannot",
+          "omitted": "rejected",
+          "restored": "passed"
+        }
+      ]
+    },
+    "discovery_compatibility": [
+      {
+        "commit": "a566a8993b9adaec4693357da203fce56f594fa4",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "bc96d63932a99b1aed6fec3353d95502637323c9",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "f58195c7f97d687108902e132eb126fc2f6bb175",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "5b4883c666666d86c9436e2ff5722a6987ebde1a",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "621e578fca1db72adb086ac68af8088866d689fa",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "972bdee2e6651ae9901317528ec282e23beeb612",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "a20233d7a292d66d996fd7a77d9d427c271d2860",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "5ed9d0fca1c097e63e30714486e4501c67b47796",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "270328283af190cce72ea8f652e8cb6b2ceeed7b",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "c4d3118df566bd10fed994ed49f6a3a08b309819",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "404557c9fdd8801990c4f19885b621a26d277767",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      },
+      {
+        "commit": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+        "records": 5,
+        "enqueued": 4,
+        "export": "equal",
+        "cleanup": 1,
+        "original": "unchanged"
+      }
+    ],
+    "publication_regression": {
+      "command": "node --test --test-concurrency=2 tests/review-publication.test.mjs tests/file-ownership.test.mjs tests/storage-ownership.test.mjs tests/rf2f-ownership.test.mjs tests/cleanup*.test.mjs tests/export.test.mjs tests/review-cleanup-scope.test.mjs tests/review-storage-isolation.test.mjs",
+      "tests": 179,
+      "suites": 0,
+      "pass": 179,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 49819.972115,
+      "log_sha256": "6681ea68f9e117d84aa311a298c45a1466b7f1643710a3a60b13224b44e5fc2e"
+    },
+    "cleanup_crashes": {
+      "status": "PASS",
+      "checks": [
+        {
+          "version": "legacy",
+          "signal": "SIGKILL",
+          "before_first_unlink": true,
+          "has_ctime": false,
+          "changed_export": false,
+          "deleted": 1,
+          "pending": 0
+        },
+        {
+          "version": "verified",
+          "signal": "SIGKILL",
+          "before_first_unlink": true,
+          "has_ctime": true,
+          "changed_export": false,
+          "deleted": 1,
+          "pending": 0
+        },
+        {
+          "version": "verified",
+          "signal": "SIGKILL",
+          "before_first_unlink": true,
+          "has_ctime": true,
+          "changed_export": true,
+          "deleted": 0,
+          "pending": 1
+        }
+      ]
+    },
+    "export_blocks": {
+      "status": "PASS",
+      "formats": [
+        {
+          "format": "json",
+          "bytes": 396402,
+          "reads": 49
+        },
+        {
+          "format": "jsonl",
+          "bytes": 396398,
+          "reads": 49
+        },
+        {
+          "format": "csv",
+          "bytes": 396823,
+          "reads": 49
+        }
+      ],
+      "max_requested": 131072,
+      "short_read_cap": 8191,
+      "original_exports": 6,
+      "empty_jsonl": true,
+      "rollback": [
+        "truncated",
+        "io_error",
+        "cancel"
+      ],
+      "temporary_files": 0,
+      "cleanup": 1
+    },
+    "publication_clients": {
+      "status": "PASS",
+      "checks": [
+        {
+          "kind": "records",
+          "code": "STORAGE_ERROR",
+          "original_unchanged": true,
+          "replacement_preserved": true,
+          "retry": true
+        },
+        {
+          "kind": "events",
+          "code": "STORAGE_ERROR",
+          "original_unchanged": true,
+          "replacement_preserved": true,
+          "retry": true
+        },
+        {
+          "kind": "session",
+          "code": "STORAGE_ERROR",
+          "original_unchanged": true,
+          "replacement_preserved": true,
+          "retry": true
+        },
+        {
+          "kind": "receipt",
+          "code": "STORAGE_ERROR",
+          "original_unchanged": true,
+          "replacement_preserved": true,
+          "retry": true
+        }
+      ]
+    },
+    "overlapping_processes": {
+      "status": "PASS",
+      "checks": [
+        {
+          "op": "cancel",
+          "reader": "success",
+          "preview": "busy",
+          "apply": "busy",
+          "conflicting_export": "RESUME_INCOMPATIBLE",
+          "released": true
+        },
+        {
+          "op": "complete",
+          "reader": "success",
+          "preview": "busy",
+          "apply": "busy",
+          "conflicting_export": "RESUME_INCOMPATIBLE",
+          "released": true
+        }
+      ],
+      "cleanup": 1
+    },
+    "negative_controls": {
+      "status": "PASS",
+      "checks": [
+        {
+          "control": "exclusive open",
+          "case": "export exclusive-open collision",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "actual digest",
+          "case": "export rejects a changed file at same length write",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "link count",
+          "case": "export rejects a changed file at third link",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "file change time",
+          "case": "resumed deletion preserves a rewritten file",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "journal link count",
+          "case": "resume refuses to update a shared SQLite recovery journal",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "destination version",
+          "case": "atomic write preserves a destination that was modified",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "probe identity",
+          "case": "write probe does not unlink a substituted name",
+          "omitted": "rejected",
+          "restored": "passed"
+        }
+      ]
+    },
+    "filename_controls": {
+      "pr20_original": {
+        "exports": {
+          "before": "expired",
+          "after": "expired",
+          "outcome": 1,
+          "kept": false
+        },
+        "snapshot": {
+          "before": "expired",
+          "after": "expired",
+          "outcome": 1,
+          "kept": false
+        },
+        "artifacts": {
+          "before": "unknown_entry",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "prune": {
+          "before": "unknown_entry",
+          "after": "unknown_entry",
+          "outcome": 1,
+          "kept": false
+        }
+      },
+      "ninth_review": {
+        "exports": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "snapshot": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "artifacts": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "prune": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": "STORAGE_ERROR",
+          "kept": true
+        }
+      },
+      "fixed": {
+        "exports": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "snapshot": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "artifacts": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": 0,
+          "kept": true
+        },
+        "prune": {
+          "before": "expired",
+          "after": "unknown_entry",
+          "outcome": "STORAGE_ERROR",
+          "kept": true
+        }
+      }
+    },
+    "invalid_options": {
+      "status": "PASS",
+      "invalid_ids": 13,
+      "entry_points": 6,
+      "invalid_export_limits": 12,
+      "rejected": 90,
+      "files_created": 0
+    },
+    "scheduler_inventory": {
+      "status": "PASS",
+      "epochs": 2,
+      "queues": [
+        "alias",
+        "default"
+      ],
+      "queue_files_verified": 31,
+      "unique_keys": 16,
+      "records": 16,
+      "export_verified_twice": true,
+      "mixed_cleanup_deleted": [
+        1,
+        1,
+        0
+      ]
+    },
+    "test_files": {
+      "tests/review-attempt-accounting.test.mjs": "e498dc829d39cd50f8a57c775aa690a87c1085f75e28e08bc07d5f49212b057d"
+    },
+    "command": "node --test --test-concurrency=1 tests/review-attempt-accounting.test.mjs",
+    "pr20_original": {
+      "failed": 25,
+      "passed": 0,
+      "log_sha256": "76fce1e414bb024da13e1618ade83a886e0a44cd1794b65e77bb2e7b294fe923"
+    },
+    "ninth_review": {
+      "inputs_sha256": "97c59675a1f49e92c4c86b9b8f47153414a99139bff730c8b615f6f8215341ed",
+      "dist_sha256": "6b15f887e47edba126807e732a66b7b8f28cac9ec0a01ee32dedab1d452373fd",
+      "failed": 25,
+      "passed": 0,
+      "log_sha256": "e151a4780e56f3222f6f5260b8087065addd93642f88c8df36d17f91289ceb00"
+    },
+    "fixed": {
+      "tests": 25,
+      "suites": 0,
+      "pass": 25,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 27874.40483,
+      "log_sha256": "760a1cd7398d1afc55829a906f386f85e652a5cd26c2869a50984bda8379088f"
+    },
+    "loopback_concurrency": {
+      "status": "PASS",
+      "seed_length": 8192,
+      "seed_resume": "paused",
+      "concurrency": 2,
+      "per_origin_concurrency": 2,
+      "interval_ms": 1400,
+      "attempts_and_requests": [
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "paused": 2,
+      "shared_deadline": true,
+      "requests": 1,
+      "resume_requests": 0
+    },
+    "backoff_and_cooldown": {
+      "status": "PASS",
+      "real_http": true,
+      "transient_retry_ms": 25000,
+      "run_timeout_ms": 12000,
+      "paused": 2,
+      "unrelated_success": 1,
+      "requests": 3,
+      "early_resume_requests": 0,
+      "permits_reused": 1000,
+      "abort_listeners": 0
+    },
+    "http_date_checks": {
+      "status": "PASS",
+      "clock": "2026-01-01T00:00:00.000Z",
+      "first": "1976-01-01T12:34:56.000Z",
+      "end_exclusive": "2076-01-01T00:00:00.000Z",
+      "zones": [
+        "UTC",
+        "Asia/Shanghai",
+        "America/New_York",
+        "Asia/Kathmandu"
+      ],
+      "dates_per_zone": 36525,
+      "leap_days_per_zone": 25,
+      "formats": 3,
+      "samples": 438300,
+      "positive": 219144
+    },
+    "crash_boundaries": [
+      {
+        "phase": "after_ack",
+        "signal": "SIGKILL",
+        "cooldown": false,
+        "immediate_additional_requests": 0,
+        "requests_total": 1,
+        "resumed_records": 0,
+        "ledger_records": 1,
+        "exported_records": 1,
+        "final_status": "success",
+        "cleanup_preview": "candidate"
+      },
+      {
+        "phase": "before_ack",
+        "signal": "SIGKILL",
+        "cooldown": false,
+        "immediate_additional_requests": 0,
+        "requests_total": 1,
+        "resumed_records": 1,
+        "ledger_records": 1,
+        "exported_records": 1,
+        "final_status": "success",
+        "cleanup_preview": "candidate"
+      },
+      {
+        "phase": "attempt_commit",
+        "signal": "SIGKILL",
+        "cooldown": true,
+        "immediate_additional_requests": 0,
+        "requests_total": 2,
+        "resumed_records": 1,
+        "ledger_records": 1,
+        "exported_records": 1,
+        "final_status": "success",
+        "cleanup_preview": "candidate"
+      },
+      {
+        "phase": "session_save",
+        "signal": "SIGKILL",
+        "cooldown": true,
+        "immediate_additional_requests": 0,
+        "requests_total": 2,
+        "resumed_records": 1,
+        "ledger_records": 1,
+        "exported_records": 1,
+        "final_status": "success",
+        "cleanup_preview": "candidate"
+      }
+    ],
+    "architecture_controls": {
+      "status": "PASS",
+      "rejected": [
+        "tests/cleanup-execute.test.mjs",
+        "tests/cleanup.test.mjs",
+        "tests/collector.test.mjs",
+        "tests/review-finalization.test.mjs",
+        "tests/fixture.mjs"
+      ],
+      "original_and_restored_match": true
+    },
+    "process_crashes": [
+      {
+        "killed": "before_start_commit",
+        "journal_seq": 0,
+        "first_recovered_event": "run_started",
+        "single_start": true,
+        "terminal_status": "success",
+        "requests": 1,
+        "evidence_files": 1,
+        "eligible_for_cleanup": true
+      },
+      {
+        "killed": "after_start_commit",
+        "journal_seq": 1,
+        "first_recovered_event": "run_resumed",
+        "single_start": true,
+        "terminal_status": "success",
+        "requests": 1,
+        "evidence_files": 1,
+        "eligible_for_cleanup": true
+      }
+    ],
+    "storage_regression": {
+      "command": "node --test --test-concurrency=1 tests/review-storage-isolation.test.mjs tests/cleanup*.test.mjs tests/storage-ownership.test.mjs tests/batch.test.mjs",
+      "tests": 97,
+      "suites": 0,
+      "pass": 97,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 74502.629955,
+      "log_sha256": "fd35f4fa1701833e622546115eca9e9c9866eff679e4c14793759df11e11814d"
+    },
+    "inputs_sha256": "b3aaba4f077788fcba1b8a5fc4c8332e92a20c890a6989d3cefc0c4e42512093",
+    "dist_sha256": "deaff901665d585a1cf8a0d032efda5056ecae20c4ef6590f54782f2289b59cb"
+  },
+  "regression": {
+    "command": "node --test --test-concurrency=1 tests/review-input-boundaries.test.mjs tests/plugins.test.mjs tests/review-attempt-accounting.test.mjs tests/review-stream-contract.test.mjs tests/review-record-integrity.test.mjs tests/review-precision.test.mjs tests/review-publication.test.mjs tests/review-cleanup-scope.test.mjs tests/review-cooldown.test.mjs tests/review-ledger.test.mjs tests/review-dispatch.test.mjs tests/review-journal-contract.test.mjs tests/batch.test.mjs tests/rf2b-browser-lifecycle.test.mjs tests/http-ownership.test.mjs tests/review-pr3-pr20.test.mjs tests/proxy-diagnostic.test.mjs",
+    "tests": 313,
+    "suites": 0,
+    "pass": 313,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0,
+    "duration_ms": 150461.86568,
+    "log_sha256": "694b66b053b323ad8006fb825e2edf4db64a807262c9a0672bea359d6a6701fc"
+  },
+  "timing": {
+    "tests": [
+      "A15 global and shared host capacity measured by local server, FIFO across pages",
+      "A15 pacing shared across jobs using the most conservative origin interval",
+      "A15 one slot released during retry backoff, different host finishes before retry",
+      "A15 shared 429 prevents sibling dispatch and survives immediate resume, unrelated origin proceeds",
+      "abort during request returns cancelled and preserves prior committed records",
+      "a short read transaction cannot abort an active journal writer",
+      "consumer return propagates an independent producer storage failure after joining",
+      "target cookie expiry is honored on 401 even without whole-session invalidation",
+      "shared cooldown uses exactly the journal deadline despite delayed delivery and a spent budget"
+    ],
+    "repeats": [
+      {
+        "tests": 9,
+        "suites": 0,
+        "pass": 9,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "duration_ms": 15995.880904,
+        "log_sha256": "be51482e733e7e84795b9b28e046a0bbc4ed9ad588d85c0195086b970ea59432"
+      },
+      {
+        "tests": 9,
+        "suites": 0,
+        "pass": 9,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "duration_ms": 15390.954274,
+        "log_sha256": "191ee71d0481fd47f35d548fb4afb4c134bfcdd679c0ea0d128472fc98910d65"
+      },
+      {
+        "tests": 9,
+        "suites": 0,
+        "pass": 9,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "duration_ms": 14584.203584,
+        "log_sha256": "77b17495ba503ec1f710a085ed7fcc059533be07769c87fe654c37e406a5f916"
+      }
+    ]
+  },
+  "boundaries": {
+    "status": "PASS",
+    "invalid_batch_sizes": [
+      0,
+      17
+    ],
+    "invalid_network_requests": 0,
+    "paused": 16,
+    "immediate_resumes": 16,
+    "shared_deadlines": 1,
+    "rate_limited_requests": 1,
+    "successes": 16,
+    "cleanup_counts": [
+      1,
+      15,
+      0
+    ],
+    "protected_paused": 16,
+    "changed_export_alias_isolated": true,
+    "mutated_selection_ignored": true
+  },
+  "additional_edges": {
+    "status": "PASS",
+    "invalid_cleanup_inputs": 36,
+    "rejections": 72,
+    "valid_edges": 4,
+    "cancellations": 2,
+    "cli_rejections": 10,
+    "original_sqlite_unchanged": true,
+    "export_formats": [
+      "json",
+      "jsonl",
+      "csv"
+    ],
+    "byte_limit_equal_and_one_less": true,
+    "verified_hashes": 6,
+    "terminal_mutations": [
+      "$.data.status",
+      "$.data.counts.attempts",
+      "$.data.run_id",
+      "$.seq",
+      "$.data.seq"
+    ],
+    "successful_cleanup_after_restore": true
+  },
+  "demos": {
+    "local-demo": {
+      "status": "success",
+      "records": 1
+    },
+    "local-pagination-demo": {
+      "status": "success",
+      "records": 3
+    },
+    "local-feed-demo": {
+      "status": "success",
+      "records": 2
+    },
+    "local-adapter-demo": {
+      "status": "success",
+      "records": 2
+    },
+    "local-cleanup-demo": [
+      "real-local-HTTP",
+      "source-maximum-expires-fresh-export",
+      "run-and-export-removed",
+      "receipt-completed",
+      "session-and-note-preserved",
+      "idempotent-repeat"
+    ]
+  },
+  "locked_dependencies": {
+    "installed": 130,
+    "dependency_count": 145,
+    "lock_sha256": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9",
+    "browser_lock_sha256": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1"
+  },
+  "architecture": {
+    "status": "PASS",
+    "baseline": "972bdee2e6651ae9901317528ec282e23beeb612",
+    "checks": [
+      "dependency-and-browser-locks",
+      "all-rf4-schema-fields-preserved",
+      "rf4-root-reexports-preserved",
+      "rf4-test-files-and-pinned-revisions",
+      "no-new-source-cycles-including-types",
+      "acyclic-compiled-static-and-literal-dynamic-imports",
+      "one-page-and-event-protocol-and-three-decision-boundaries"
+    ],
+    "adapters": [
+      "s52",
+      "s53",
+      "s54",
+      "s54.1",
+      "s54.2"
+    ],
+    "cycles": [
+      "src/adapters/plugin-contract.ts -> src/contracts/schemas.ts",
+      "src/contracts/schemas.ts -> src/adapters/plugin-contract.ts"
+    ],
+    "modules": 55,
+    "unchanged_test_files": 50,
+    "revised_test_files": [
+      "tests/cleanup-execute.test.mjs",
+      "tests/cleanup.test.mjs",
+      "tests/collector.test.mjs",
+      "tests/review-finalization.test.mjs"
+    ],
+    "schemas": 11,
+    "limits": "Static calls and literal imports only. Runtime compatibility requires separate executable tests."
+  },
+  "readonly": {
+    "test": "A21",
+    "access": "EACCES",
+    "mode": "0500",
+    "writable": false,
+    "status": "STORAGE_ERROR",
+    "events": 0,
+    "network": 0,
+    "existing_file_unchanged": true
+  },
+  "package": {
+    "status": "PASS",
+    "package": "web-collector-core-0.1.0-s54.2.tgz",
+    "sha256": "fa6b6f682d1aa310bd82b6dd06868635f6e4b60ca7e10c331a724c7c65a5bcf0",
+    "files": 399,
+    "checks": [
+      "package-allowlist",
+      "fresh-consumer-install",
+      "public-package-import",
+      "relocated-cli",
+      "real-HTTP",
+      "persisted-record-readback",
+      "relocated-pause-resume",
+      "relocated-pagination",
+      "relocated-jsonl-json-csv-export",
+      "relocated-rss-atom",
+      "relocated-cleanup-preview",
+      "relocated-cleanup-apply",
+      "relocated-cleanup-sdk",
+      "relocated-plugin-cli",
+      "relocated-plugin-sdk-equivalence",
+      "relocated-plugin-python-equivalence",
+      "relocated-plugin-python-error",
+      "relocated-plugin-types",
+      "relocated-batch-js",
+      "relocated-batch-typescript-runtime",
+      "relocated-batch-cli",
+      "relocated-batch-python",
+      "relocated-batch-python-error"
+    ],
+    "scope": "Non-browser checks. Archive built before the final evidence and documentation edits."
+  },
+  "compatibility": {
+    "command": "node docs/evidence/refactor-compatibility.mjs <built-checkout>",
+    "checks_per_snapshot": [
+      "old-terminal-inspect",
+      "old-terminal-export-on-copy",
+      "old-terminal-cleanup-on-copy",
+      "original-state-and-content-unchanged",
+      "new-runtime-rejects-old-paused-binding",
+      "rejected-resume-preserves-old-state-and-content",
+      "old-runtime-can-still-resume",
+      "old-runtime-session-committed",
+      "current-runtime-reuses-old-cookie-session",
+      "session-remains-readable-utf8-object"
+    ],
+    "pr3_to_pr20": [
+      {
+        "pr": 3,
+        "commit": "a566a8993b9adaec4693357da203fce56f594fa4",
+        "version": "0.1.0-s4.3.6",
+        "compiled_modules": 38,
+        "compatibility_passed": 10
+      },
+      {
+        "pr": 4,
+        "commit": "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+        "version": "0.1.0-rf1",
+        "compiled_modules": 39,
+        "compatibility_passed": 10
+      },
+      {
+        "pr": 5,
+        "commit": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+        "version": "0.1.0-rf2a",
+        "compiled_modules": 41,
+        "compatibility_passed": 10
+      },
+      {
+        "pr": 6,
+        "commit": "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+        "version": "0.1.0-rf2b",
+        "compiled_modules": 44,
+        "compatibility_passed": 10
+      },
+      {
+        "pr": 7,
+        "commit": "bc96d63932a99b1aed6fec3353d95502637323c9",
+        "version": "0.1.0-rf2c",
+        "compiled_modules": 45,
+        "compatibility_passed": 10
+      },
+      {
+        "pr": 8,
+        "commit": "f58195c7f97d687108902e132eb126fc2f6bb175",
+        "version": "0.1.0-rf2d",
+        "compiled_modules": 47,
+        "compatibility_passed": 10
+      },
+      {
+        "pr": 9,
+        "commit": "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+        "version": "0.1.0-rf2e",
+        "compiled_modules": 48,
+        "compatibility_passed": 10
+      },
+      {
+        "pr": 10,
+        "commit": "5b4883c666666d86c9436e2ff5722a6987ebde1a",
+        "version": "0.1.0-rf2f",
+        "compiled_modules": 48,
+        "compatibility_passed": 10
+      },
+      {
+        "pr": 11,
+        "commit": "621e578fca1db72adb086ac68af8088866d689fa",
+        "version": "0.1.0-rf3",
+        "compiled_modules": 49,
+        "compatibility_passed": 10
+      },
+      {
+        "pr": 12,
+        "commit": "972bdee2e6651ae9901317528ec282e23beeb612",
+        "version": "0.1.0-rf3",
+        "compiled_modules": 49,
+        "compatibility_passed": 10
+      },
+      {
+        "pr": 13,
+        "commit": "a20233d7a292d66d996fd7a77d9d427c271d2860",
+        "version": "0.1.0-rf3",
+        "compiled_modules": 49,
+        "compatibility_passed": 10
+      },
+      {
+        "pr": 14,
+        "commit": "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+        "version": "0.1.0-s52",
+        "compiled_modules": 51,
+        "compatibility_passed": 10
+      },
+      {
+        "pr": 15,
+        "commit": "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+        "version": "0.1.0-s53",
+        "compiled_modules": 52,
+        "compatibility_passed": 10
+      },
+      {
+        "pr": 16,
+        "commit": "5ed9d0fca1c097e63e30714486e4501c67b47796",
+        "version": "0.1.0-s54",
+        "compiled_modules": 54,
+        "compatibility_passed": 10
+      },
+      {
+        "pr": 17,
+        "commit": "270328283af190cce72ea8f652e8cb6b2ceeed7b",
+        "version": "0.1.0-s54",
+        "compiled_modules": 54,
+        "compatibility_passed": 10
+      },
+      {
+        "pr": 18,
+        "commit": "c4d3118df566bd10fed994ed49f6a3a08b309819",
+        "version": "0.1.0-s54",
+        "compiled_modules": 54,
+        "compatibility_passed": 10
+      },
+      {
+        "pr": 19,
+        "commit": "404557c9fdd8801990c4f19885b621a26d277767",
+        "version": "0.1.0-s54",
+        "compiled_modules": 54,
+        "compatibility_passed": 10
+      },
+      {
+        "pr": 20,
+        "commit": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+        "version": "0.1.0-s54",
+        "compiled_modules": 54,
+        "compatibility_passed": 10
+      }
+    ],
+    "total_passed": 180,
+    "additional_control": {
+      "pr": 1,
+      "commit": "5176513b5a813606da77c14eca0d930b35dc6dd2",
+      "passed": 10
+    }
+  },
+  "stability": {
+    "input_build": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "archive_sha256": "62603471def2c2ac75c2537620eb198cb9c8e30889267397165d51f6913fda40",
+    "archive_structure": "PASS",
+    "rejected_mutations": [
+      "smoke",
+      "different_inputs",
+      "missing_platform",
+      "missing_cpu_count",
+      "missing_versions",
+      "wrong_engine_version",
+      "fractional_processes",
+      "fractional_bytes",
+      "impossible_early_rounds",
+      "missing_window_progress",
+      "missing_sample_window",
+      "regressed_time",
+      "missing_round",
+      "backend_loss",
+      "count_drift",
+      "short_run",
+      "short_observation",
+      "missing_peak",
+      "impossible_peak",
+      "live_child",
+      "zombie",
+      "nonzero_exit",
+      "incomplete"
+    ],
+    "archive_rejected_on_current_build": true,
+    "current_workload_run": false,
+    "mutation_scope": "23 mutations rechecked on PR #20. Archive inputs verified against both the original build and current build."
+  },
+  "not_run": [
+    "live browser engines",
+    "external collection",
+    "live proxy exercise",
+    "Windows",
+    "macOS",
+    "new two-hour stability workload"
+  ],
+  "eleventh_review": {
+    "test_files": {
+      "tests/review-input-boundaries.test.mjs": "d4c34bbf6fda5ca060f41c6860626032c267ba4b0a5fb4bf195d9850d4914f40"
+    },
+    "command": "node --test --test-concurrency=1 tests/review-input-boundaries.test.mjs",
+    "pr20_original": {
+      "commit": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+      "failed": 25,
+      "passed": 0,
+      "log_sha256": "c2f8bbb8681314588cadae54736963746d2e149bc1362aa66db853fd13e455a3"
+    },
+    "tenth_review": {
+      "inputs_sha256": "b3aaba4f077788fcba1b8a5fc4c8332e92a20c890a6989d3cefc0c4e42512093",
+      "dist_sha256": "deaff901665d585a1cf8a0d032efda5056ecae20c4ef6590f54782f2289b59cb",
+      "failed": 25,
+      "passed": 0,
+      "log_sha256": "21fb448e83e13df6e5edc7ab05f355db7f2f01305f8116964f563192871e1599"
+    },
+    "fixed": {
+      "tests": 25,
+      "suites": 0,
+      "pass": 25,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "duration_ms": 7841.931746,
+      "log_sha256": "19655915a672617b9ff9761bcffa478d91f8e680bbd5df3fdbf103c890f7f54f"
+    },
+    "input_controls": {
+      "status": "PASS",
+      "checks": [
+        {
+          "control": "pending queue",
+          "case": "deadline before admission leaves the page pending after 1 successes",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "required field",
+          "case": "inherited toString cannot satisfy a required plugin field",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "integer fidelity",
+          "case": "worker rejects lossy integers in nested payloads 9007199254740993",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "helper evidence",
+          "case": "auto HTTP fallback commits and exports",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "POST body",
+          "case": "POST validation never evaluates a body field getter",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "reserved POST key",
+          "case": "CLI validate rejects a POST field",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "extraction mapping",
+          "case": "source validation rejects silently discarded fields in reserved extraction key",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "getter",
+          "case": "validation never evaluates a getter for options",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "seed",
+          "case": "invalid Unicode seed is not merged with U+FFFD 55296",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "discovery",
+          "case": "JSON and plugin reject the same malformed Unicode next URL",
+          "omitted": "rejected",
+          "restored": "passed"
+        },
+        {
+          "control": "next deduplication",
+          "case": "repeated identical next links consume one slot",
+          "omitted": "rejected",
+          "restored": "passed"
+        }
+      ]
+    },
+    "input_grid": {
+      "status": "PASS",
+      "invalid_surrogates": 2048,
+      "scalar_pairs": 2048,
+      "pagination": 600,
+      "own_fields": 60,
+      "post_fields": 45,
+      "post_byte_boundaries": 3
+    },
+    "legacy_fields": {
+      "status": "PASS",
+      "cases": [
+        {
+          "version": "pr20",
+          "own": false,
+          "captured": 1,
+          "export": "STORAGE_ERROR",
+          "candidates": 0,
+          "unchanged": true
+        },
+        {
+          "version": "pr20",
+          "own": true,
+          "captured": 1,
+          "export": 1,
+          "candidates": 1,
+          "unchanged": true
+        },
+        {
+          "version": "tenth",
+          "own": false,
+          "captured": 1,
+          "export": "STORAGE_ERROR",
+          "candidates": 0,
+          "unchanged": true
+        },
+        {
+          "version": "tenth",
+          "own": true,
+          "captured": 1,
+          "export": 1,
+          "candidates": 1,
+          "unchanged": true
+        },
+        {
+          "version": "current",
+          "own": false,
+          "captured": 0,
+          "export": 0,
+          "candidates": 1,
+          "unchanged": true
+        },
+        {
+          "version": "current",
+          "own": true,
+          "captured": 1,
+          "export": 1,
+          "candidates": 1,
+          "unchanged": true
+        }
+      ]
+    },
+    "real_queue": {
+      "status": "PASS",
+      "queue": [
+        {
+          "method": "sdk",
+          "runs": 5,
+          "never_admitted": 4,
+          "requests": 1,
+          "phantom_pages": 0
+        },
+        {
+          "method": "cli",
+          "runs": 5,
+          "never_admitted": 4,
+          "requests": 1,
+          "phantom_pages": 0
+        }
+      ],
+      "plugin": {
+        "rows": [
+          "/list",
+          "/next",
+          "/detail"
+        ],
+        "pauses": 1,
+        "resumes": 1,
+        "raw": 3,
+        "png_not_applicable": 3,
+        "formats": [
+          "json",
+          "jsonl",
+          "csv"
+        ],
+        "cleanup": [
+          1,
+          0
+        ]
+      }
+    },
+    "budget_matrix": {
+      "status": "PASS",
+      "singles": 48,
+      "batches": 14,
+      "snapshots": 98,
+      "results": [
+        {
+          "mode": "single",
+          "language": "cli",
+          "exit": 3,
+          "pending": 1
+        },
+        {
+          "mode": "single",
+          "language": "python",
+          "exit": 3,
+          "pending": 1
+        },
+        {
+          "mode": "batch",
+          "language": "cli",
+          "exit": 4,
+          "pending": 8
+        },
+        {
+          "mode": "batch",
+          "language": "python",
+          "exit": 4,
+          "pending": 8
+        }
+      ]
+    },
+    "transport_clocks": {
+      "status": "PASS",
+      "cases": [
+        {
+          "path": "/fast",
+          "hits": [
+            "/fast",
+            "/slow"
+          ],
+          "status": "success",
+          "reason": "queue_exhausted",
+          "errors": {}
+        },
+        {
+          "path": "/half",
+          "hits": [
+            "/half",
+            "/slow"
+          ],
+          "status": "failed",
+          "reason": "page_failures",
+          "errors": {
+            "TIMEOUT": 1
+          }
+        },
+        {
+          "path": "/stall",
+          "hits": [
+            "/robots.txt",
+            "/stall"
+          ],
+          "status": "failed",
+          "reason": "page_failures",
+          "errors": {
+            "TIMEOUT": 1
+          }
+        },
+        {
+          "path": "/ok",
+          "hits": [
+            "/robots.txt"
+          ],
+          "status": null,
+          "reason": "caller_paused",
+          "errors": {}
+        },
+        {
+          "path": "/ok",
+          "hits": [
+            "/robots.txt"
+          ],
+          "status": "cancelled",
+          "reason": "caller_cancelled",
+          "errors": {}
+        }
+      ],
+      "resumed": true
+    },
+    "session_roundtrip": {
+      "status": "PASS",
+      "requests": 7,
+      "old_jar_read": true,
+      "path_isolation": true,
+      "expiry": true,
+      "refresh_after_redirect": true,
+      "invalidation": true,
+      "no_cookie_in_events": true
+    },
+    "record_cut": {
+      "status": "PASS",
+      "signal": "SIGKILL",
+      "records": 1000,
+      "acknowledged": 137,
+      "recovered": 863,
+      "requests": 1,
+      "damaged_events": 0,
+      "damaged_export_rejected": true,
+      "distinct_keys": 1000
+    },
+    "precision_plugin": {
+      "status": "PASS",
+      "cases": [
+        {
+          "mode": "numeric",
+          "records": 0,
+          "status": "failed",
+          "error": "CONTENT_INVALID",
+          "identity": null
+        },
+        {
+          "mode": "string",
+          "records": 1,
+          "status": "success",
+          "error": null,
+          "identity": "9007199254740993"
+        },
+        {
+          "mode": "helper",
+          "records": 1,
+          "status": "success",
+          "error": null,
+          "identity": "9007199254740993"
+        }
+      ]
+    },
+    "cursor_grid": {
+      "status": "PASS",
+      "dimensions": {
+        "prefix": 12,
+        "suffix": 12,
+        "keys": 4,
+        "values": 9
+      },
+      "cases": 5184,
+      "comparisons": 15552
+    },
+    "historical_multi_page_count": 19,
+    "historical_endings": 76,
+    "history_sha256": {
+      "history-epochs.jsonl": "2a2cf4c238933389f942361ce068c497a0cd281cd3ac46241dad6885f269e9a2",
+      "history-discovery.jsonl": "5501d269889a03c0a951dd460ab05fee631607cbaea896b80bce3c20894f3343"
+    },
+    "timing_command": "node --test --test-concurrency=1 --test-name-pattern='^(A15 global and shared host capacity measured by local server, FIFO across pages|A15 pacing shared across jobs using the most conservative origin interval|A15 one slot released during retry backoff, different host finishes before retry|A15 shared 429 prevents sibling dispatch and survives immediate resume, unrelated origin proceeds|abort during request returns cancelled and preserves prior committed records|a short read transaction cannot abort an active journal writer|consumer return propagates an independent producer storage failure after joining|target cookie expiry is honored on 401 even without whole-session invalidation|shared cooldown uses exactly the journal deadline despite delayed delivery and a spent budget)$' tests/collector.test.mjs tests/review-finalization.test.mjs tests/review-pr3-pr20.test.mjs tests/batch.test.mjs"
+  }
+}

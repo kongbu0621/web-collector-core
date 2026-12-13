@@ -49,6 +49,15 @@ export function outcome(status, flagged, valid) {
   return valid ? 'CONTENT' : 'UNVERIFIED';
 }
 
+// A subrequest may return 429 while waiting for the DOM or closing the
+// context. Keep that observation even if a timeout or an earlier result follows.
+export function finalOutcome(row, error) {
+  if (row.rate_limited || row.http === 429) return 'RATE_LIMITED';
+  if (!error) return row.result ?? 'PROBE_ERROR';
+  if (/ERR_CERT_|SEC_ERROR_|SSL_ERROR_/.test(error.message)) return 'TLS_ERROR';
+  return error.name === 'TimeoutError' ? 'TIMEOUT' : 'PROBE_ERROR';
+}
+
 async function trustRoot(dir, pem) {
   await mkdir(dir, { recursive: true, mode: 0o700 });
   const db = 'sql:' + dir;
@@ -158,13 +167,12 @@ async function main() {
       const row = { kind: index ? 'challenge' : 'dynamic', backend: build.backend, repeat: index || 1,
         started_at: new Date(start).toISOString(), records: 0 };
       rows.push(row);
-      try { await visit(build, url, proxy, pem, rules, pace, row); }
-      catch (error) {
-        row.result = /ERR_CERT_|SEC_ERROR_|SSL_ERROR_/.test(error.message) ? 'TLS_ERROR' :
-          error.name === 'TimeoutError' ? 'TIMEOUT' : 'PROBE_ERROR';
-      }
+      try {
+        await visit(build, url, proxy, pem, rules, pace, row);
+        row.result = finalOutcome(row);
+      } catch (error) { row.result = finalOutcome(row, error); }
       row.elapsed_ms = Date.now() - start;
-      if (row.rate_limited || ['AUTH_REQUIRED', 'DENIED', 'PROBE_ERROR'].includes(row.result)) break trials;
+      if (['RATE_LIMITED', 'AUTH_REQUIRED', 'DENIED', 'PROBE_ERROR'].includes(row.result)) break trials;
     }
   }
   const report = { diagnostic_only: true, collector_executed: false, acceptance: 'NOT_EVALUATED',

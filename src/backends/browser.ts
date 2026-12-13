@@ -1,4 +1,4 @@
-import type { Page, Download, Dialog } from 'playwright';
+import type { Page, Download, Dialog, Response } from 'playwright';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { SourceConfig } from '../contracts/schemas.js';
 import { checkedUrl, allowedMethod } from '../config/index.js';
@@ -37,7 +37,8 @@ export class BrowserBackend {
   get running_version(): string | null { return this.generation.version; }
   last_page: { url: string | null; status: number | null } = { url: null, status: null };
   constructor(private readonly source: SourceConfig, private readonly files: BrowserFiles,
-    private readonly policy: ImpitBackend, private readonly dataDir: string, private readonly onRequest: () => void = () => {}) {
+    private readonly policy: ImpitBackend, private readonly dataDir: string, private readonly onRequest: () => void = () => {},
+    private readonly limited?: (retryAfterMs: number | null) => void) {
     this.scope = { ...source, allowed_hosts: [...new Set([...source.allowed_hosts, ...source.resource_hosts])] };
     this.generation = this.createGeneration();
     this.owner.defer('stop', () => { this.operations.stop(); this.stopped.abort(new CollectorError('CANCELLED', 'browser', 'The browser backend is closing.')); }, 0);
@@ -127,7 +128,18 @@ export class BrowserBackend {
     owner.defer('interrupt', async () => {
       if (interrupted) { const failure = decideCleanup(undefined, await interrupt.close()); if (failure) throw failure; }
     }, 5);
-    const fail = (error: CollectorError) => { failure ??= error; timer.abort(error); };
+    let authFailed = false;
+    const fail = (error: CollectorError) => {
+      if (error.code === 'AUTH_REQUIRED') authFailed = true;
+      if (error.code === 'RATE_LIMITED') {
+        // This callback can run inside a Playwright event listener. Propagate
+        // journal failures through the operation instead of throwing from it.
+        try { this.limited?.(error.retry_after_ms); }
+        catch { failure = new CollectorError('STORAGE_ERROR', 'storage', 'Could not persist browser cooldown.'); }
+      }
+      failure ??= error;
+      timer.abort(error);
+    };
     const abort = () => {
       interrupted = true; void interrupt.close();
     };
@@ -135,6 +147,18 @@ export class BrowserBackend {
     owner.defer('authorization', () => { this.authorizeRequest = undefined; this.guardFailure = undefined; }, 0);
     owner.defer('gate-drain', () => this.gate.idle(), 40);
     owner.defer('proxy-dispatch', () => this.dispatchChain, 40);
+    // A 401 can be observed while goto rejects, the session is being saved,
+    // or the page is closing. Invalidate only after these operations settle.
+    owner.defer('invalidate-session', async () => {
+      if (!authFailed || !this.source.session_clear_on_auth_failure) return;
+      try { await this.session.invalidate(); }
+      catch { throw new CollectorError('STORAGE_ERROR', 'session', 'Could not invalidate private browser state.'); }
+    }, 45);
+    owner.defer('invalidate-generation', async () => {
+      if (!authFailed || !this.source.session_clear_on_auth_failure) return;
+      const error = decideCleanup(undefined, await this.generation.interrupt());
+      if (error) throw error;
+    }, 50);
     owner.defer('request-signal', () => { this.requestSignal = undefined; }, 50);
     owner.defer('routes', async () => { await this.context?.unrouteAll({ behavior: 'wait' }); }, 60);
     signal.addEventListener('abort', abort, { once: true });
@@ -170,19 +194,23 @@ export class BrowserBackend {
         dispatch=work.catch(()=>{});return work;
       };
       await this.gate.bind(page,signal);
-      page.on('response', response => {
+      const onResponse = (response: Response) => {
         if (response.request().isNavigationRequest() && response.frame() === currentPage.mainFrame()) {
           this.last_page.status = response.status();
           try { this.last_page.url = checkedUrl(response.url(), this.source).href; } catch { this.last_page.url = null; }
           mainStatus = response.status(); mediaType = (response.headers()['content-type'] ?? '').split(';')[0]!.trim().toLowerCase(); retryAfter = response.headers()['retry-after'] ?? null;
         }
         if ([401, 429].includes(response.status())) fail(statusError({ status: response.status(), text: '', media_type: '', retry_after: response.headers()['retry-after'] ?? null, url: '' })!);
-      });
+      };
+      const onCrash = () => fail(new CollectorError('BROWSER_CRASH', 'browser', 'Browser page crashed.'));
+      owner.defer('response-listener', () => { currentPage.off('response', onResponse); }, 35);
+      owner.defer('crash-listener', () => { currentPage.off('crash', onCrash); }, 35);
+      page.on('response', onResponse);
+      page.on('crash', onCrash);
       const download = (download: Download) => { owner.task('download-cancel', () => download.cancel()); fail(new CollectorError('POLICY_DENIED', 'browser', 'Downloads are not enabled.')); };
       const dialog = (dialog: Dialog) => { owner.task('dialog-dismiss', () => dialog.dismiss()); };
       page.on('download', download); owner.defer('download-listener', () => { currentPage.off('download', download); }, 35);
       page.on('dialog', dialog); owner.defer('dialog-listener', () => { currentPage.off('dialog', dialog); }, 35);
-      page.on('crash', () => fail(new CollectorError('BROWSER_CRASH', 'browser', 'Browser page crashed.')));
       await page.goto(input, { waitUntil: 'domcontentloaded', timeout: this.source.limits.browser_timeout_ms });
       const snapshot = async (): Promise<HttpPage> => ({ url: checkedUrl(currentPage.url(), this.source).href,
         status: mainStatus, media_type: mediaType, text: await currentPage.content(), retry_after: retryAfter });
@@ -224,25 +252,23 @@ export class BrowserBackend {
         if (currentPage.url() !== body.url) throw new CollectorError('CONTENT_INVALID', 'browser', 'Page changed during capture.');
       }
       await this.saveSession(currentPage);
+      checkAbort(signal);
       return body;
     } catch (error) {
-      let caught = browserError(error, !!this.browser?.isConnected());
-      if (caught.code === 'AUTH_REQUIRED' && this.source.session_clear_on_auth_failure) {
-        // Drop the whole generation after page release. Clearing cookies alone
-        // would leave DOM storage available to the next page.
-        owner.defer('invalidate-generation', async () => {
-          const failure = decideCleanup(undefined, await this.generation.interrupt());
-          if (failure) throw failure;
-        }, 50);
-        try { await this.session.invalidate(); }
-        catch { caught = new CollectorError('STORAGE_ERROR', 'session', 'Could not invalidate private browser state.'); }
-      }
+      const caught = browserError(error, !!this.browser?.isConnected());
+      if (caught.code === 'AUTH_REQUIRED') authFailed = true;
       const deadline = timer.signal.aborted ? abortError(timer.signal) : undefined;
       const observed = runSignal.aborted ? abortError(runSignal) : failure ?? deadline ?? this.proxy.last_error ?? undefined;
       primary = decideOperationFailure(undefined, caught, observed, [failure, deadline, this.proxy.last_error ?? undefined]);
       throw primary;
     } finally {
-      const failure = decideCleanup(primary, await owner.close()); if (failure) throw failure;
+      const releases = await owner.close();
+      // Closing a page may deliver an outstanding response after navigation
+      // has already failed. Do not retry a known 401/429 as a transport error.
+      const lateStatus = failure?.code === 'RATE_LIMITED' || failure?.code === 'AUTH_REQUIRED';
+      const transport = primary && ['TIMEOUT', 'NETWORK_ERROR', 'BROWSER_CRASH', 'CONTENT_INVALID'].includes(primary.code);
+      const error = decideCleanup(failure?.code === 'STORAGE_ERROR' || (lateStatus && transport) ? failure : primary ?? failure, releases);
+      if (error) throw error;
     }
   }
 

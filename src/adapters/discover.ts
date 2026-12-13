@@ -1,4 +1,4 @@
-import { parseResponseJson } from './response-json.js';
+import { ExactNumber, parseResponseJson } from './response-json.js';
 import { load } from 'cheerio';
 import { checkedUrl } from '../config/index.js';
 import type { SourceConfig, DiscoveryStats } from '../contracts/schemas.js';
@@ -11,20 +11,56 @@ export const emptyDiscovery = (): DiscoveryStats => ({ enqueued: 0, duplicates: 
   depth_limited: 0, queue_limited: 0, link_limited: 0, pagination_rejected: 0, pagination_loops: 0 });
 export interface DiscoveredUrl { url: string; kind: 'next' | 'link' }
 export interface DiscoveryBatch { urls: DiscoveredUrl[]; stats: DiscoveryStats; final_key: string }
+
+// URLSearchParams.set reserializes unrelated fields, changing both the HTTP
+// target and its request key. Replace only the configured ASCII field.
+function cursorUrl(current: string, parameter: string, value: string): string {
+  if (/[\uD800-\uDFFF]/u.test(value))
+    throw new CollectorError('CONTENT_INVALID', 'discovery', 'JSON cursor contains an unpaired surrogate.');
+  const url = new URL(current);
+  const prior = url.searchParams.getAll(parameter);
+  if (prior.length === 1 && prior[0] === value) return url.href;
+  const pair = new URLSearchParams([[parameter, value]]).toString();
+  const fields: string[] = [];
+  let replaced = false;
+  for (const field of url.search ? url.search.slice(1).split('&') : []) {
+    const key = field.split('=', 1)[0]!;
+    // Only ASCII escapes can contribute to a valid parameter name. Leave
+    // even malformed escapes on unrelated fields byte-for-byte intact.
+    if (key.replace(/%([0-9a-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16))) !== parameter) {
+      fields.push(field);
+    } else if (!replaced) {
+      fields.push(pair);
+      replaced = true;
+    }
+  }
+  if (!replaced) fields.push(pair);
+  url.search = '?' + fields.join('&');
+  return url.href;
+}
+
+function acceptTarget(result: DiscoveryBatch, source: SourceConfig, base: string, input: unknown, kind: DiscoveredUrl['kind']): void {
+  const reject = (reason: 'invalid_urls' | 'excluded_scope') => {
+    result.stats[reason]++;
+    if (kind === 'next') result.stats.pagination_rejected++;
+  };
+  // URL replaces unpaired surrogates with U+FFFD, merging distinct inputs.
+  if (typeof input !== 'string' || input.length > 8192 || !input.trim() || /[\uD800-\uDFFF]/u.test(input))
+    return reject('invalid_urls');
+  let url: URL;
+  try { url = new URL(input, base); } catch { return reject('invalid_urls'); }
+  if (url.href.length > 8192) return reject('invalid_urls');
+  try { checkedUrl(url.href, source); } catch { return reject('excluded_scope'); }
+  const prefixes = source.discovery?.include_path_prefixes;
+  if (prefixes && !prefixes.some(prefix => url.pathname.startsWith(prefix))) return reject('excluded_scope');
+  result.urls.push({ url: url.href, kind });
+}
+
 export function discover(page: HttpPage, source: SourceConfig): DiscoveryBatch {
   const result: DiscoveryBatch = { urls: [], stats: emptyDiscovery(), final_key: requestKey(source, page.url) };
   const rule = source.discovery; if (!rule) return result;
   let base = page.url;
-  const accept = (input: unknown, kind: DiscoveredUrl['kind']) => {
-    const rejected = () => { if (kind === 'next') result.stats.pagination_rejected++; };
-    if (typeof input !== 'string' || input.length > 8192 || !input.trim()) { result.stats.invalid_urls++; rejected(); return; }
-    let url: URL;
-    try { url = new URL(input, base); } catch { result.stats.invalid_urls++; rejected(); return; }
-    if (url.href.length > 8192) { result.stats.invalid_urls++; rejected(); return; }
-    try { checkedUrl(url.href, source); } catch { result.stats.excluded_scope++; rejected(); return; }
-    if (!rule.include_path_prefixes.some(prefix => url.pathname.startsWith(prefix))) { result.stats.excluded_scope++; rejected(); return; }
-    result.urls.push({ url: url.href, kind });
-  };
+  const accept = (input: unknown, kind: DiscoveredUrl['kind']) => acceptTarget(result, source, base, input, kind);
   try {
     if (source.extraction.adapter === 'html') {
       const $ = load(page.text); const baseHref = $('base[href]').first().attr('href');
@@ -44,7 +80,7 @@ export function discover(page: HttpPage, source: SourceConfig): DiscoveryBatch {
         }
       }
     } else {
-      const json: unknown = parseResponseJson(page.text);
+      const json: unknown = parseResponseJson(page.text, 'discovery');
       let examined = 0;
       if (rule.json_next_path) {
         const next = atPath(json, rule.json_next_path);
@@ -54,12 +90,13 @@ export function discover(page: HttpPage, source: SourceConfig): DiscoveryBatch {
           accept(next, 'next');
         }
       } else if (rule.json_cursor) {
-        const cursor = atPath(json, rule.json_cursor.path);
+        const value = atPath(json, rule.json_cursor.path);
+        const cursor = value instanceof ExactNumber ? value.toString() : value;
         if (cursor !== null && cursor !== '') {
           examined++;
           if (!['string','number'].includes(typeof cursor) || (typeof cursor === 'number' && !Number.isFinite(cursor)) || String(cursor).length > 2048)
             throw new CollectorError('CONTENT_INVALID', 'discovery', 'JSON cursor must be a bounded string, number or null.');
-          const next = new URL(page.url); next.searchParams.set(rule.json_cursor.parameter, String(cursor)); accept(next.href, 'next');
+          accept(cursorUrl(page.url, rule.json_cursor.parameter, String(cursor)), 'next');
         }
       }
       if (rule.json_links_path) {
@@ -79,22 +116,17 @@ export function discover(page: HttpPage, source: SourceConfig): DiscoveryBatch {
 
 // Plugins only return candidates. The core retains all URL/scope/pagination decisions.
 export function discoverPlugin(page: HttpPage, source: SourceConfig, candidates: DiscoveredUrl[]): DiscoveryBatch {
-  const result: DiscoveryBatch = {urls:[],stats:emptyDiscovery(),final_key:requestKey(source, page.url)};
-  const next = candidates.filter(candidate => candidate.kind === 'next');
-  if (new Set(next.map(candidate => candidate.url)).size > 1)
-    throw new CollectorError('CONTENT_INVALID','discovery','The adapter returned multiple different next-page targets.');
-  // Pagination has priority over ordinary links, matching built-in discovery.
-  const ordered = [...next, ...candidates.filter(candidate => candidate.kind === 'link')];
-  for (let index = 0; index < ordered.length; index++) {
-    const candidate = ordered[index]!;
-    const rejected = () => {if(candidate.kind === 'next')result.stats.pagination_rejected++;};
-    if(index >= source.limits.max_links_per_page){result.stats.link_limited++;rejected();continue;}
-    let url: URL;
-    try {if(!candidate.url.trim())throw new Error();url=new URL(candidate.url,page.url);if(url.href.length>8192)throw new Error();}
-    catch {result.stats.invalid_urls++;rejected();continue;}
-    try {checkedUrl(url.href,source);if(!(source.discovery?.include_path_prefixes ?? ['/']).some(prefix => url.pathname.startsWith(prefix)))throw new Error();}
-    catch {result.stats.excluded_scope++;rejected();continue;}
-    result.urls.push({url:url.href,kind:candidate.kind});
+  const result: DiscoveryBatch = { urls: [], stats: emptyDiscovery(), final_key: requestKey(source, page.url) };
+  const next = new Set(candidates.filter(candidate => candidate.kind === 'next').map(candidate => candidate.url));
+  if (next.size > 1)
+    throw new CollectorError('CONTENT_INVALID', 'discovery', 'The adapter returned multiple different next-page targets.');
+  // The same pagination control may occur above and below the list.
+  for (const url of next) acceptTarget(result, source, page.url, url, 'next');
+  let examined = next.size;
+  for (const candidate of candidates) {
+    if (candidate.kind !== 'link') continue;
+    if (examined++ >= source.limits.max_links_per_page) { result.stats.link_limited++; continue; }
+    acceptTarget(result, source, page.url, candidate.url, 'link');
   }
   return result;
 }

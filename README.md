@@ -6,6 +6,10 @@
 
 [安装、升级、跨语言调用与验收命令](docs/v01-operations.md) · [依赖与许可清单](docs/evidence/s55-dependencies.json)
 
+**升级提示**　[PR #3 至 #20 复核](docs/review-pr3-pr20.md)修复了清理范围意外扩大、会话或导出目录错位、首条事件缺失及批量限流恢复等问题。当前开发版为 `0.1.0-s54.2`。旧暂停任务请保留原运行时完成。执行完整清理前先用 `--dry-run` 核对范围。未知调度文件会使整个任务及其导出受到保护。SDK 导出会拒绝拼错的参数，具体见[调用与升级](docs/v01-operations.md#调用与升级)。
+
+内置 JSON 提取器把超出安全整数范围或转成 JavaScript 数字再写回时会变值的有限数字保留为字符串，包括编号和游标。POST 参数中的长编号请显式使用字符串。已发生舍入的历史编号需要从原始数据重新获取。
+
 当前 v0.1 开发进度见 [F01–F20 与 A01–A30 对照表](docs/v01-matrix.md)。doctor 的 path 表示 Impit 模块入口或校验并启动成功的浏览器可执行文件。诊断含本机绝对路径，对外分享前请脱敏。
 
 **RF0 至 RF4 本地重构验收通过。** Linux x64 核心 607 项、真实浏览器 87 项、独立包 23 项全部通过。详见 [RF4 验收矩阵](docs/rf4-validation.md) 和[逐项执行记录](docs/evidence/rf4-validation.json)。保留本地 v4 日志，旧暂停任务须在原运行时继续。
@@ -100,20 +104,21 @@ node examples/local-browser-demo.mjs /absolute/collector-browsers/manifest.json
 | 需求和组件边界 | 已整理入库 |
 | 开发计划 | 已整理入库 |
 | 内部职责重构 RF0–RF4 | RF0 至 RF4 验收通过，产品 G12 仍待验证。见[RF4 · 整体验收与架构收敛](docs/rf4-validation.md) |
-| 源码、包配置、CLI、Schema | 开发包 0.1.0-s54，保留 SQLite v4 及运行绑定检查 |
+| 源码、包配置、CLI、Schema | 开发包 0.1.0-s54.2，保留 SQLite v4 及运行绑定检查 |
 | HTTP | [GET、HEAD、显式只读 POST 与凭据引用](docs/v01-http.md) 通过本地验证 |
 | 多来源调度 | [collectMany 与 batch](docs/v01-batch.md) 支持来源间共享并发、限速、浏览器和尝试预算 |
-| Chromium / Camoufox / auto / 本地会话 | 真实浏览器回归 94/94 通过，含隔离、过期、登录失效和恢复 |
+| Chromium / Camoufox / auto / 本地会话 | s54 在 Linux x64 的真实浏览器回归 94/94 通过，s54.2 尚未复验真实浏览器 |
 | 暂停恢复、持久预算、可选退避重试 | 已实现；本地 SQLite 日志和进程锁 |
 | HTML/JSON 分页、JSONL/JSON/CSV 导出 | 已实现并验证 |
 | RSS 2.0 / Atom 1.0 | 已实现；HTTP 条目解析，文章链接仅为元数据 |
 | 来源适配插件 | 显式本地注册、代码哈希固定、可终止 Worker；受信任代码，不是安全沙箱 |
 | HTTPS 浏览器逐跳检查 | 已实现；原生 TLS，文档/资源范围、robots、预算、限速在发送前检查 |
 | 清理与来源留存 | [正文、截图、容量和过期清理](docs/v01-retention.md)。Linux 支持终态任务清理和中断续删 |
-| 编译、单元与集成测试 | Linux x64 核心 647/647，11 份 Schema 一致，独立包 28/28。见[执行记录](docs/evidence/s58.json) |
-| Windows x86_64 / GX10 ARM64 / macOS | 前两项 BLOCKED，macOS NOT_RUN。仅 Linux x64 有已验证浏览器构建锁 |
+| 编译、单元与集成测试 | s54 在 Linux x64 核心 647/647，11 份 Schema 一致，独立包 28/28。见[历史记录](docs/evidence/s58.json) |
+| GX10 ARM64 | [s54.2 合并后复核](docs/review-pr3-pr20.md)核心 913/913，11 份 Schema 一致，独立包非浏览器检查 23/23。双浏览器仍待适配 |
+| Windows x86_64 / macOS | Windows BLOCKED，macOS NOT_RUN。仅 Linux x64 有已验证浏览器构建锁 |
 | 真实来源反爬验收 | BLOCKED，采集器 9 次本机 DNS 失败。[独立代理诊断](docs/v01-validation.md#本机代理对照)取得静态和动态内容，挑战页 6 次均为 403 |
-| 两小时稳定性验收 | [A29 通过](docs/v01-validation.md)，连续 7,359.909 秒，420 页，未发现残留或僵尸进程 |
+| 两小时稳定性验收 | [s54 的 A29 记录](docs/v01-validation.md)覆盖 7,359.909 秒、420 页。s54.2 需要重新计时 |
 | npm 发布 | 未发布 |
 
 需求文档描述完整目标；当前命令见 [v0.1 使用说明](docs/v01-operations.md) 及 S4.3 / S4.2 / S4.1 / S4.0 使用说明；JSON 结构上限见 S4.3.1 报告，状态语义见 S4.3.2 报告，输入边界和输出堵塞退出见 S4.3.3 报告；资源收尾和导出取消见 S4.3.4 报告；停止优先级、终态提交和 doctor 行为见 S4.3.5 复查报告；历史失败页面恢复和浏览器采集清理见 S4.3.6 复查报告；资源所有权见 RF2a 至 RF2f 报告；RF2a 错误优先级修正继续保留。正常输出下 Ctrl+C 暂停并保留 run_id，resume 接续事件序号、队列、预算和输出；终态任务不恢复。输出堵塞时收到停止信号则清理后退出 130，需 inspect 确认持久状态。反反爬的本地后端已实现，真实来源效果仍是完整 v0.1 的必需验收内容。package.json 的 private 用于阻止误发布 npm，不改变本仓库 Public 属性。

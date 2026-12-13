@@ -1,28 +1,136 @@
 """Run the local CLI without a shell, validating its exit and terminal event."""
 import argparse
 import json
+import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 
 
+def read_input(path):
+    """Read configuration with the CLI's regular-file limit."""
+    limit = 1024 * 1024
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
+            raise ValueError()
+        with os.fdopen(fd, "rb", closefd=False) as stream:
+            raw = stream.read(limit + 1)
+    finally:
+        os.close(fd)
+    if len(raw) > limit:
+        raise ValueError()
+    return json.loads(raw.decode("utf-8-sig"))
+
+
+def batch_sources(path):
+    jobs = read_input(path)["jobs"]
+    if not isinstance(jobs, list) or not 1 <= len(jobs) <= 16:
+        raise ValueError()
+    ids = {job["source"]["source_id"] for job in jobs}
+    if len(ids) != len(jobs) or not all(isinstance(key, str) and key for key in ids):
+        raise ValueError()
+    return ids
+
+
+class Once(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest) is not None:
+            parser.error(f"Repeated option {option_string}")
+        setattr(namespace, self.dest, values)
+
+
+class Observed:
+    """Track per-source counts without buffering payloads or the event stream."""
+
+    def __init__(self, full):
+        self.full = full
+        self.counts = dict(records=0, attempts=0, succeeded_pages=0, failed_pages=0)
+        self.attempts = {}
+        self.pages = set()
+
+    def observe(self, kind, data):
+        if kind == "record_committed":
+            if data["schema_version"] != "4" or not isinstance(data["payload"], dict):
+                raise RuntimeError("Invalid record")
+            self.counts["records"] += 1
+        if kind not in ("attempt_started", "attempt_result", "page_result"):
+            return
+        request, n = data["request_id"], data["attempt_count"]
+        if request in self.pages or type(n) is not int or n < 0:
+            raise RuntimeError("Invalid or already completed request")
+        prior = self.attempts.get(request)
+        if kind == "attempt_started":
+            if n < 1 or (prior and n != prior[0] + 1) or (self.full and not prior and n != 1):
+                raise RuntimeError("Invalid attempt sequence")
+            self.attempts[request] = (n, data["backend"], None)
+            self.counts["attempts"] += 1
+        elif kind == "attempt_result":
+            outcome = data["outcome"]
+            if (prior != (n, data["backend"], None) or outcome not in ("valid", "failed")
+                    or (outcome == "valid") != (data["error"] is None)):
+                raise RuntimeError("Invalid attempt result")
+            self.attempts[request] = (n, data["backend"], outcome)
+        else:
+            # Recovery can acknowledge a page committed before this stream.
+            success = data["page_status"] == "success"
+            if (data["page_status"] not in ("success", "failed", "cancelled")
+                    or (prior and n != prior[0]) or (self.full and not prior and n)
+                    or (success and (not n or data["error"] is not None or
+                                     (prior and prior != (n, data["backend"], "valid"))))):
+                raise RuntimeError("Invalid page result")
+            self.pages.add(request)
+            self.counts["succeeded_pages" if success else "failed_pages"] += 1
+
+    def check(self, summary):
+        counts = summary["counts"]
+        fields = (*self.counts, "requested_pages", "unique_pages", "pending_pages", "network_requests")
+        if (any(type(counts[k]) is not int or counts[k] < 0 for k in fields)
+                or counts["unique_pages"] != counts["succeeded_pages"] + counts["failed_pages"] + counts["pending_pages"]
+                or any(counts[k] < v or (self.full and counts[k] != v) for k, v in self.counts.items())):
+            raise RuntimeError("Event counts and terminal result disagree")
+        status, coverage = summary["status"], summary["coverage"]
+        if (summary["schema_version"] != "4" or coverage not in ("complete", "capped", "unknown")
+                or (status is None) != (summary["finished_at"] is None)
+                or (status is not None and (status == "success") != (coverage == "complete"))
+                or (status == "success" and (not counts["succeeded_pages"] or counts["failed_pages"]
+                    or counts["pending_pages"] or summary["errors"] or summary["stop_reason"] != "queue_exhausted"))
+                or (status == "partial" and not counts["succeeded_pages"])
+                or (status == "failed" and counts["succeeded_pages"])):
+            raise RuntimeError("Inconsistent terminal result")
+
+
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--source")
-    parser.add_argument("--credentials")
-    parser.add_argument("--jobs")
-    parser.add_argument("--request")
-    parser.add_argument("--run-id")
-    parser.add_argument("--data-dir", required=True)
-    parser.add_argument("--browser-manifest")
-    parser.add_argument("--adapters")
-    parser.add_argument("--cli", default=str(Path(__file__).resolve().parents[1] / "dist" / "cli" / "index.js"))
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    for name in ("source", "credentials", "jobs", "request", "run-id", "data-dir", "browser-manifest", "adapters", "cli"):
+        parser.add_argument("--" + name, required=name == "data-dir", action=Once)
     args = parser.parse_args()
+    if args.cli is None:
+        args.cli = str(Path(__file__).resolve().parents[1] / "dist" / "cli" / "index.js")
+    if any(value is not None and not value.strip() for value in vars(args).values()):
+        parser.error("Options cannot be empty")
+    expected_sources = {None}
+    source_id = None
+    if args.source:
+        try:
+            source_id = read_input(args.source)["source_id"]
+            if not isinstance(source_id, str) or not source_id:
+                raise ValueError()
+        except (OSError, ValueError, TypeError, KeyError, RecursionError):
+            parser.error("Expected a bounded source file with a source_id")
     if args.jobs:
         if args.source or args.run_id or args.request:
             parser.error("--jobs cannot be combined with single-source options")
+        try:
+            expected_sources = batch_sources(args.jobs)
+        except (OSError, ValueError, TypeError, KeyError, RecursionError):
+            parser.error("Expected a bounded batch file with distinct sources")
         command = ["node", args.cli, "batch", "--jobs", args.jobs, "--data-dir", args.data_dir]
     elif args.run_id:
+        if args.request:
+            parser.error("--request cannot replace the frozen request during resume")
         command = ["node", args.cli, "resume", "--run-id", args.run_id, "--data-dir", args.data_dir]
         if args.source:
             command += ["--source", args.source]
@@ -42,6 +150,9 @@ def main():
     preflight_error = False
     streams = {}
     summaries = {}
+    observed = {}
+    types = {"run_started", "run_resumed", "attempt_started", "attempt_result",
+             "record_committed", "page_result", "warning", "run_paused", "run_finished"}
     with subprocess.Popen(command, stdout=subprocess.PIPE, text=True, encoding="utf-8") as process:
         try:
             for line in process.stdout:
@@ -53,22 +164,54 @@ def main():
                 if args.jobs:
                     key = event["source_id"]
                     event = event["event"]
-                    if not isinstance(key, str) or not key:
+                    if key not in expected_sources:
                         raise RuntimeError("Invalid source envelope")
-                run_id, seq = streams.get(key, (event["run_id"], None if args.run_id else 0))
-                if event.get("schema_version") != "4" or type(event.get("seq")) is not int or (seq is not None and event["seq"] != seq + 1):
+                run_id, seq = streams.get(key, (args.run_id or event["run_id"], None if args.run_id else 0))
+                if (event.get("schema_version") != "4" or type(event.get("seq")) is not int
+                        or event["seq"] < 1 or (seq is not None and event["seq"] != seq + 1)):
                     raise RuntimeError("Invalid event version or sequence")
-                if args.jobs and seq == 0 and (event["type"] != "run_started" or event["data"]["source_id"] != key):
+                kind = event["type"]
+                if kind not in types or (kind in ("run_started", "run_resumed") and key in streams):
+                    raise RuntimeError("Unknown event or repeated start")
+                if (event["seq"] == 1) != (kind == "run_started"):
                     raise RuntimeError("Unexpected first source event")
-                if event["run_id"] != run_id or key in summaries:
+                # A cooldown can immediately pause again or be cancelled. A
+                # resumed stream delivering records must begin a new epoch.
+                if args.run_id and key not in streams and kind not in ("run_started", "run_resumed"):
+                    if (kind not in ("run_paused", "run_finished") or not event["data"].get("not_before")
+                            or (kind == "run_finished" and event["data"]["status"] != "cancelled")):
+                        raise RuntimeError("Missing recovery boundary")
+                if kind in ("run_started", "record_committed"):
+                    identity = event["data"]["source_id"]
+                    if not isinstance(identity, str) or not identity:
+                        raise RuntimeError("Missing source identity")
+                    if not args.jobs and source_id is None:
+                        source_id = identity
+                    if identity != (key if args.jobs else source_id):
+                        raise RuntimeError("Mismatched source identity")
+                if (not isinstance(run_id, str) or not run_id or event["run_id"] != run_id or key in summaries
+                        or (key not in streams and any(previous[0] == run_id for previous in streams.values()))):
                     raise RuntimeError("Mixed runs or events after terminal summary")
+                if key not in streams:
+                    observed[key] = Observed(kind == "run_started")
                 streams[key] = (run_id, event["seq"])
-                if event["type"] == "record_committed":
-                    if args.jobs and event["data"]["source_id"] != key:
+                observed[key].observe(kind, event["data"])
+                if kind == "record_committed":
+                    if event["data"]["run_id"] != run_id:
                         raise RuntimeError("Mismatched record envelope")
-                    print(json.dumps(event["data"], ensure_ascii=False))
+                    # ASCII escapes also preserve lone UTF-16 surrogates from JSON.
+                    print(json.dumps(event["data"]))
                 elif event["type"] in ("run_finished", "run_paused"):
-                    summaries[key] = event["data"]
+                    summary = event["data"]
+                    states = {"success": "completed", "partial": "completed", "failed": "failed",
+                              "cancelled": "cancelled", None: "paused"}
+                    paused = event["type"] == "run_paused"
+                    observed[key].check(summary)
+                    if (summary["run_id"] != run_id or type(summary["seq"]) is not int or summary["seq"] != event["seq"]
+                            or summary["lifecycle_state"] != states[summary["status"]]
+                            or paused != (summary["status"] is None) or summary["resumable"] is not paused):
+                        raise RuntimeError("Terminal summary and event disagree")
+                    summaries[key] = summary
             code = process.wait()
         except BaseException:
             process.terminate()
@@ -78,7 +221,7 @@ def main():
                 process.kill()
                 process.wait()
             raise
-    if preflight_error or not streams or set(summaries) != set(streams):
+    if preflight_error or set(summaries) != expected_sources:
         print("Collector did not deliver a complete terminal summary; inspect local state.", file=sys.stderr)
         return code if code else 4
     exits = {"success": 0, "partial": 3, "failed": 4, "cancelled": 130, None: 5}
@@ -86,7 +229,7 @@ def main():
     expected = next(value for value in [130, 4, 5, 3, 0] if value in codes)
     if code != expected:
         raise RuntimeError("Exit code and terminal result disagree")
-    print(json.dumps(summaries if args.jobs else summaries[None], ensure_ascii=False), file=sys.stderr)
+    print(json.dumps(summaries if args.jobs else summaries[None]), file=sys.stderr)
     return code
 
 

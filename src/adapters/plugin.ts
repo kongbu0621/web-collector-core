@@ -44,7 +44,7 @@ export async function parsePlugin(page: HttpPage, source: SourceConfig, entry: R
       if (settled) return;
       try {
         if (message && typeof message === 'object' && 'ok' in message && message.ok === false && 'code' in message && (message.code === 'CONTENT_INVALID' || message.code === 'BUDGET_EXCEEDED')) {
-          finish(new CollectorError(message.code,'adapter','The built-in extraction helper rejected the page content or its record budget.')); return;
+          finish(new CollectorError(message.code,'adapter','The adapter rejected the page content, numeric precision or record budget.')); return;
         }
         if (!message || typeof message !== 'object' || !('ok' in message) || message.ok !== true || !('text' in message) || typeof message.text !== 'string' || Buffer.byteLength(message.text) > source.limits.max_adapter_output_bytes) throw new Error();
         const value:unknown = JSON.parse(message.text); checkPlainJson(value, source.limits.max_adapter_output_bytes);

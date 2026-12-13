@@ -69,12 +69,16 @@ test('a short read transaction cannot abort an active journal writer',async t=>{
  const {root,config,request}=await setup(t),iterator=collect(request,{source:config,data_dir:root});
  const first=await iterator.next(),id=first.value.run_id;
  const child=spawn(process.execPath,['--input-type=module','-e',`import {DatabaseSync} from 'node:sqlite';
-const db=new DatabaseSync(process.argv[1],{readOnly:true});db.exec('BEGIN');db.prepare('SELECT count(*) AS n FROM meta').get();
+const db=new DatabaseSync(process.argv[1],{readOnly:true});
+// Match readRun's bounded wait when a commit is already in progress.
+db.exec('PRAGMA busy_timeout=250; BEGIN');db.prepare('SELECT count(*) AS n FROM meta').get();
 console.log('ready');setTimeout(()=>db.close(),150);`,join(root,'runs',id,'run.sqlite')],{stdio:['ignore','pipe','pipe']});
+ let readerError='';
+ child.stderr.setEncoding('utf8').on('data',chunk=>{readerError+=chunk;});
  const exited=new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',(code,signal)=>resolve({code,signal}));});
  const guard=setTimeout(()=>child.kill('SIGKILL'),5000);
  try{
-  await new Promise((resolve,reject)=>{child.stdout.once('data',data=>String(data).includes('ready')?resolve():reject(new Error('Reader failed to acquire its snapshot')));child.once('error',reject);child.once('exit',code=>reject(new Error('Reader exited before ready: '+code)));});
+  await new Promise((resolve,reject)=>{child.stdout.once('data',data=>String(data).includes('ready')?resolve():reject(new Error('Reader failed to acquire its snapshot')));child.once('error',reject);child.once('close',code=>reject(new Error('Reader exited before ready: '+code+' '+readerError.trim())));});
   const events=[];for await(const event of iterator)events.push(event);
   assert.equal(events.at(-1).data.status,'success');assert.equal(events.at(-1).data.counts.attempts,1);
   assert.equal(events.at(-1).data.counts.records,1);assert.equal((await exited).code,0);
@@ -158,7 +162,8 @@ for(const operation of ['export','snapshot','session','probe'])test(operation+' 
  else if(operation==='probe')invoke=()=>probeDataDirectory(root);
  else if(operation==='export')invoke=()=>exportRun(id,{data_dir:root,format:'json'});
  else{await store.openForExport(root);invoke=()=>store.snapshot('state.json',{probe:true});}
- fs.promises.open=async(...args)=>{const path=String(args[0]);if(args[1]==='wx'&&path.startsWith(root+'/')&&(path.endsWith('.tmp')||path.includes('/.write-probe-'))){collision=path;const other=await original(...args);await other.writeFile('pre-existing fixture');await other.close();throw Object.assign(new Error('Fixture collision'),{code:'EEXIST'});}return original(...args);};syncBuiltinESMExports();
+ // Create the colliding file, then let the real exclusive open report EEXIST.
+ fs.promises.open=async(...args)=>{const path=String(args[0]);if((args[1]==='wx'||args[1]==='wx+')&&path.startsWith(root+'/')&&(path.endsWith('.tmp')||path.includes('/.write-probe-'))){collision=path;const other=await original(...args);await other.writeFile('pre-existing fixture');await other.close();}return original(...args);};syncBuiltinESMExports();
  try{await assert.rejects(invoke,{code:'STORAGE_ERROR'});assert.equal(await readFile(collision,'utf8'),'pre-existing fixture');}
  finally{fs.promises.open=original;syncBuiltinESMExports();await session.close();await store.close();}
 });

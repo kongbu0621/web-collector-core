@@ -3,13 +3,14 @@ import { validateConfig, validateRequest } from '../config/index.js';
 import type { CollectEvent } from '../contracts/schemas.js';
 import { CollectorError } from '../contracts/errors.js';
 import { Admission, admission, type BatchLimits } from './admission.js';
-import { collect, type ResumeOptions } from './collect.js';
+import { collect, validateSignals, type ResumeOptions } from './collect.js';
 import { decideCleanup } from './cleanup-decision.js';
 import { ResourceScope } from './resource-scope.js';
 
 export interface SourceJob { source: unknown; request: unknown }
 export type BatchOptions = Omit<ResumeOptions, 'source'> & { limits?: Partial<BatchLimits> };
 export interface BatchEvent { source_id: string; event: CollectEvent }
+const optionKeys = new Set(['data_dir', 'signal', 'pause_signal', 'adapter_registry', 'credential_manifest', 'browser_manifest', 'limits']);
 
 const limitsSchema = z.strictObject({
   concurrency: z.number().int().min(1).max(16).default(4),
@@ -21,12 +22,23 @@ const limitsSchema = z.strictObject({
 // At most one unread event per run. A browser reservation is held until the
 // owning stream finishes cleanup, including when the consumer exits early.
 export async function* collectMany(jobs: readonly SourceJob[], options: BatchOptions): AsyncGenerator<BatchEvent> {
+  if (!options || typeof options !== 'object' || Array.isArray(options) || Object.keys(options).some(key => !optionKeys.has(key)))
+    throw new CollectorError('CONFIG_INVALID', 'batch', 'Unknown batch option. Put shared budgets in limits.');
+  options = { ...options };
+  validateSignals(options);
   const parsed = limitsSchema.safeParse(options.limits === undefined ? {} : options.limits);
-  if (!parsed.success || !Array.isArray(jobs) || !jobs.length || jobs.length > 16)
+  const length = Array.isArray(jobs) ? jobs.length : 0;
+  if (!parsed.success || !Number.isInteger(length) || length < 1 || length > 16)
     throw new CollectorError('CONFIG_INVALID', 'batch', 'Expected 1 to 16 independent sources and bounded limits.');
   const limits = parsed.data;
   const ids = new Set<string>();
-  const pending = Array.from(jobs, (job: SourceJob) => {
+  // Validate exactly the bounded, indexed jobs. An array can override its
+  // iterator and silently omit jobs or produce an unbounded sequence.
+  const pending = Array.from({ length }, (_, index) => {
+    const job = Object.hasOwn(jobs, index) ? jobs[index] : undefined;
+    if (!job || typeof job !== 'object' || Array.isArray(job) ||
+        Object.keys(job).some(key => key !== 'source' && key !== 'request'))
+      throw new CollectorError('CONFIG_INVALID', 'batch', 'Each job must contain only source and request.');
     const source = validateConfig(job?.source);
     const request = validateRequest(job?.request, source);
     const cost = source.mode === 'auto' ? source.allowed_backends.filter(b => b !== 'impit').length : Number(source.mode !== 'http');
@@ -38,7 +50,8 @@ export async function* collectMany(jobs: readonly SourceJob[], options: BatchOpt
   const pool = new Admission(limits, pending.map(item => item.source));
   const owner = new ResourceScope(), control = new AbortController();
   owner.defer('abort-streams', () => control.abort(), 0);
-  const shared = { ...options, [admission]: pool,
+  const { limits: _batchLimits, ...common } = options;
+  const shared = { ...common, [admission]: pool,
     signal: options.signal ? AbortSignal.any([control.signal, options.signal]) : control.signal };
   type Stream = { iterator: AsyncGenerator<CollectEvent>; source_id: string; cost: number; done: boolean; failed?: unknown };
   const queue: { stream: Stream; step?: IteratorResult<CollectEvent> }[] = [];

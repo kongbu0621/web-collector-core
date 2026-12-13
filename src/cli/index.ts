@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import { ResourceScope } from '../core/resource-scope.js';
 import { collectMany, pruneLocal, collect, resume, capabilities, validateConfig, validateRequest, readRun, exportRun, planCleanup, executeCleanup, loadAdapterRegistry } from '../index.js';
 import { resolveAdapter } from '../adapters/registry.js';
+import { roundTripsAsNumber } from '../adapters/plain-json.js';
 import { CollectorError, safeError } from '../contracts/errors.js';
 import type { RunSummary } from '../contracts/schemas.js';
 
@@ -61,21 +62,47 @@ async function write(value: unknown): Promise<void> {
 async function json(path: string | undefined): Promise<unknown> {
   if (!path) throw new CollectorError('CONFIG_INVALID', 'cli', 'Missing required file option.');
   try {
-    return JSON.parse(await readBoundedUtf8(path, 1048576));
-  } catch { throw new CollectorError('CONFIG_INVALID', 'cli', 'Input must be a readable regular UTF-8 JSON file no larger than 1 MiB.'); }
+    return JSON.parse(await readBoundedUtf8(path, 1048576), (_key: string, value: unknown, context?: { source?: string }) => {
+      if (typeof value === 'number' && (!context?.source || !roundTripsAsNumber(value, context.source)))
+        throw new CollectorError('CONFIG_INVALID', 'cli', 'JSON number would lose precision. Use strings for long identifiers.');
+      return value;
+    });
+  } catch (error) {
+    if (error instanceof CollectorError && error.code === 'CONFIG_INVALID') throw error;
+    throw new CollectorError('CONFIG_INVALID', 'cli', 'Input must be a readable regular UTF-8 JSON file no larger than 1 MiB.');
+  }
 }
 function exitCode(summary: RunSummary): number {
   return summary.status === null ? 5 : ({ success: 0, partial: 3, failed: 4, cancelled: 130 })[summary.status];
 }
 async function main(): Promise<void> {
   let args: ReturnType<typeof parseArgs>;
-  try { args = parseArgs({ allowPositionals: true, options: { jobs: { type: 'string' }, target: { type: 'string' }, credentials: { type: 'string' }, adapters: { type: 'string' }, source: { type: 'string' }, request: { type: 'string' }, 'data-dir': { type: 'string' }, 'run-id': { type: 'string' }, 'browser-manifest': { type: 'string' }, format: { type: 'string' }, 'max-bytes': { type: 'string' }, apply: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, 'retain-days': { type: 'string' }, 'max-entries': { type: 'string' } } }); }
+  try {
+    const parsed = parseArgs({ allowPositionals: true, tokens: true, options: {
+      jobs: { type: 'string' }, target: { type: 'string' }, credentials: { type: 'string' },
+      adapters: { type: 'string' }, source: { type: 'string' }, request: { type: 'string' },
+      'data-dir': { type: 'string' }, 'run-id': { type: 'string' }, 'browser-manifest': { type: 'string' },
+      format: { type: 'string' }, 'max-bytes': { type: 'string' }, apply: { type: 'boolean' },
+      'dry-run': { type: 'boolean' }, 'retain-days': { type: 'string' }, 'max-entries': { type: 'string' },
+    } });
+    // parseArgs would silently keep the last duplicate. Never turn an explicit
+    // but empty selector into an unrestricted operation, or blank days into 0.
+    const seen = new Set<string>();
+    for (const token of parsed.tokens) {
+      if (token.kind !== 'option') continue;
+      if (seen.has(token.name) || token.value?.trim() === '' ||
+          (['retain-days', 'max-entries', 'max-bytes'].includes(token.name) && !/^\d+$/.test(token.value ?? '')))
+        throw new Error();
+      seen.add(token.name);
+    }
+    args = parsed;
+  }
   catch { throw new CollectorError('CONFIG_INVALID', 'cli', 'Invalid command-line options.'); }
   const [command, ...extra] = args.positionals;
   const values = args.values as Record<string, string | undefined>;
   if (extra.length) throw new CollectorError('CONFIG_INVALID', 'cli', 'Unexpected positional arguments.');
   const accepted: Record<string, string[]> = { batch: ['data-dir', 'browser-manifest', 'adapters', 'jobs', 'credentials'], prune: ['data-dir', 'target', 'dry-run', 'apply'], cleanup: ['data-dir', 'dry-run', 'apply', 'run-id', 'retain-days', 'max-entries'], doctor: ['data-dir', 'browser-manifest'], validate: ['source', 'request', 'adapters'], collect: ['source', 'request', 'data-dir', 'browser-manifest', 'adapters', 'credentials'], export: ['run-id', 'data-dir', 'format', 'max-bytes'], inspect: ['run-id', 'data-dir'], resume: ['run-id', 'data-dir', 'source', 'browser-manifest', 'adapters', 'credentials'] };
-  if (command && accepted[command] && Object.keys(values).some(key => !accepted[command]!.includes(key)))
+  if (command && Object.hasOwn(accepted, command) && Object.keys(values).some(key => !accepted[command]!.includes(key)))
     throw new CollectorError('CONFIG_INVALID', 'cli', 'This command does not accept one of the supplied options.');
   if (command === 'doctor') { const result = await capabilities({ data_dir: values['data-dir'], browser_manifest: values['browser-manifest'] }); await write(result); process.exitCode = result.backends.impit.available && result.data_directory.writable !== false && (!values['browser-manifest'] || (result.backends.chromium.available && result.backends.camoufox.available)) ? 0 : 2; return; }
   if (command === 'validate') {
@@ -97,7 +124,7 @@ async function main(): Promise<void> {
   }
   if (command === 'cleanup') {
     if ((args.values['dry-run'] === true) === (args.values.apply === true)) throw new CollectorError('CAPABILITY_UNAVAILABLE','cli','Select exactly one of cleanup --dry-run or cleanup --apply.');
-    const options={data_dir:values['data-dir'],retain_days:values['retain-days']===undefined?undefined:Number(values['retain-days']),max_entries:values['max-entries']===undefined?undefined:Number(values['max-entries']),run_ids:values['run-id']?[values['run-id']]:undefined,signal:AbortSignal.any([control.signal,pause.signal])};
+    const options={data_dir:values['data-dir'],retain_days:values['retain-days']===undefined?undefined:Number(values['retain-days']),max_entries:values['max-entries']===undefined?undefined:Number(values['max-entries']),run_ids:values['run-id']===undefined?undefined:[values['run-id']],signal:AbortSignal.any([control.signal,pause.signal])};
     if(args.values.apply===true){const result=await executeCleanup(options);await write(result);process.exitCode=result.status==='completed'?0:result.status==='cancelled'?130:3;}
     else {const report=await planCleanup(options);await write(report);process.exitCode=report.scan_complete?0:3;}
     return;

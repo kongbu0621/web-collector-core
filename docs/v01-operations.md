@@ -15,7 +15,53 @@ node dist/cli/index.js doctor --browser-manifest "$COLLECTOR_TEST_BROWSER_MANIFE
 
 安装器支持显式传入 `--archive-dir /absolute/archives` 使用已下载且摘要匹配的归档。仅在安装步骤下载，运行时不自动下载或退回云服务。缓存目录及其父目录应由可信用户控制。不能把浏览器可执行文件改名冒充已校验版本。目前浏览器锁为 Linux x64。Windows、ARM64 和 macOS 还需实际构建清单、平台原生模块和实机验证。
 
+### GX10 ARM64 核心复验
+
+进入本机的项目独立环境，在仓库根目录核对 Node.js 与 `.nvmrc` 一致，确认 `python3` 可用。在干净检出上运行以下命令，已有锁定依赖时可省略第一行。
+
+```bash
+npm ci --ignore-scripts --no-audit --no-fund
+npm run check
+env -u COLLECTOR_TEST_BROWSER_MANIFEST node scripts/verify-package.mjs
+node scripts/verify-readonly.mjs
+node scripts/verify-dependencies.mjs
+```
+
+测试需要在本机回环地址监听临时端口。独立安装会在临时目录安装受测包及依赖。此处明确只验证非浏览器路径，统计时分开记录核心用例、Schema 和独立安装结果。浏览器仍需对应平台的构建锁和实际启动验证。
+
 ## 调用与升级
+
+内置 JSON 提取器将超出安全整数范围或经 JavaScript 数字往返后改变十进制数值的有限数字按原文保存为字符串。比如 `9007199254740993`、`0.10000000000000001`、`1e-999`，包括嵌套字段和分页游标。`0.1200e1` 仍是数值 `1.2`，溢出为无穷大的数字会触发 `PARSE_ERROR`。历史记录中已经丢失的位数只能通过原始数据恢复。
+
+`json_cursor` 只更新指定的查询参数，保留其他字段的顺序、重复项和编码。参数有多个同名值时，将它们合并到首次出现的位置。当前地址只有一个游标且解码后与返回值相同，采集器会报告 `pagination_loop` 并停止这条分页链。含未配对 UTF-16 代理项的游标会触发 `CONTENT_INVALID`。
+
+CLI 配置文件中有损的数值会导致 `CONFIG_INVALID`，防止保留天数下溢为零或发错请求。SDK 和 CLI 均拒绝 POST 参数和插件选项中的不安全整数。SDK 收到的普通 JavaScript 数字可能在调用前就已舍入，需精确表示的编号请从源头使用字符串。插件自行解析时也应直接传递原始字符串。
+
+旧版插件若遗漏了与对象原型方法同名的必填字段（例如 `toString`），旧摘要可能仍显示成功。新版读取摘要会保留原状态，导出时逐条核验会返回 `STORAGE_ERROR`，清理预览会保护该任务。请保留原始数据，核查必填映射并由插件显式返回字段，再启动新任务。详见[插件输入校验](usage-s4.md#当前开发版的输入校验)。
+
+`collect` 和 `resume` 拒绝未知选项。单来源预算应写入 `source.limits`，恢复时继续使用已冻结的预算。批量调用的共享预算仍使用 `collectMany` 的 `options.limits`。
+
+`collect`、`resume` 和 `collectMany` 的 `signal`、`pause_signal` 可省略。显式传入时请使用 `AbortController.signal`，传入 `null`、布尔值或普通对象会在启动前返回 `CONFIG_INVALID`。
+
+从 `0.1.0-s54.1` 起，CLI 拒绝重复或空白选项值，数值选项只接受十进制整数。完整清理时省略 `--run-id` 会检查所有运行。按单个运行清理前先核对 ID，保留天数为 0 时要显式写出 `--retain-days 0`。
+
+SDK 用 `planCleanup({ data_dir, run_ids: [runId] })` 预览，用 `executeCleanup` 执行。两者只接受 `data_dir`、`run_ids`、`retain_days`、`max_entries` 和 `signal`。省略 `run_ids` 会检查全部运行。误写为 `run_id`、传空数组或混入 `dry_run` 等未知字段会返回 `CONFIG_INVALID`。每次调用各自读取一份参数，预览和执行之间仍需传入相同的选择范围。运行期间修改原数组不会扩大本次删除范围。
+
+读取、恢复、导出、清理和按运行 ID 删除过期材料时，请原样传入程序返回的小写 UUID。格式不合法的选择参数会返回 `CONFIG_INVALID`。扫描目录时遇到不合法的运行 ID，会保护对应目录，继续检查其他任务。
+
+`exportRun(runId, { data_dir, format, max_bytes, signal })` 必须指定数据目录和格式。格式为 `json`、`jsonl` 或 `csv`。`max_bytes` 可省略，默认 512 MiB。显式传入时必须是 1 至 1,099,511,627,776 的整数字节数。可选的 `signal` 必须是 `AbortSignal`。传入 `maxBytes`、`output_dir` 等未知字段或将上限设为 `null` 会在写文件前返回 `CONFIG_INVALID`。实际输出超出有效上限时返回 `BUDGET_EXCEEDED`。
+
+导出在同步临时文件后，通过原句柄按最多 128 KiB 一块回读，核对长度及 SHA-256，再发布正式文件。大文件会多读一遍。校验阶段收到取消时停止发布，校验或读盘失败时报告 `STORAGE_ERROR`。创建正式硬链接后继续完成发布或故障回滚。收到报告后如需长期保存，请记录其摘要，后续移动或复制后可再次核对。
+
+不要通过硬链接共享可写的 `run.sqlite`。任务锁只约束单个目录，新版发现日志有多个硬链接时拒绝恢复。请先停止所有写入，核对日志和备份，使用独立副本。写入快照、会话及清理回执时，若检测到临时路径被替换或目标文件已被其他写入者改动，程序停止发布。请保留异常文件并核查并发写入来源。
+
+会话和导出使用运行日志打开时确定的数据根目录。导出开始后再修改格式或切换目录别名不会改变本次导出的去向。若首次初始化已提交且尚未产生事件或采集进度，恢复会先写入序号 1 的 `run_started`。已暂停的日志若丢失首条事件或其配置摘要不符，恢复会停止，请先保留现场并核对备份。
+
+恢复、导出及完整清理会逐行核对 SQLite 事件与记录，并检查任务顺序、请求键、发现范围、深度、分页链、入队总数、尝试次数、页面结果、交付确认以及暂停或终态摘要。核对范围也包括尚未交付的记录、SQLite 写入序号、响应地址、来源 ID 与记录键。页面计数包含跨页重复项，同一记录键下的新内容会另存一条。已提交但尚未确认的记录可在恢复时补交。发现队列或记录缺失、确认标记与事件冲突或已用时间不一致时，恢复和导出返回 `STORAGE_ERROR`，清理保留该运行。请保留原目录并核对备份。检查耗时随日志大小增加，`inspect` 只读摘要，不能代替这项检查。
+
+Python 示例要求使用完整选项名，每项只能传一次。它从单来源配置或批次文件读取预期来源，按来源核对运行 ID、事件序号、尝试和页面结果、记录归属、覆盖范围与退出码。新任务的尝试、成功页、失败页和记录计数须与事件一致。恢复时不要传入 `--request`，该任务使用原先冻结的请求。恢复只交付增量事件，终态累计数可以大于本次交付数。
+
+Python 示例逐行输出 JSON，非 ASCII 字符使用 JSON 转义，解析后保留原文。发现较晚的事件缺失时，程序无法撤回已输出的记录。调用方应在进程结束后检查退出码并核对摘要，再决定是否接受整批结果。
 
 使用 [HTTP 方法和凭据](v01-http.md)、[批量采集](v01-batch.md)、[会话与留存](v01-retention.md)、[适配器与版本](usage-s4.md)。Python 消费器通过本地子进程读取 CLI，无需安装 Python 包。以下两种模式分别按一个运行和一组来源核对事件序列与退出码。带授权的单一接口按需添加 `--credentials /absolute/grant.json`。含浏览器的批次还需提供 `--browser-manifest`。
 
@@ -41,6 +87,8 @@ node docs/evidence/refactor-compatibility.mjs /absolute/built-rf4
 verify-readonly 使用普通 Linux 用户在独立临时目录验证真实的写入拒绝。先要求系统返回 EACCES，再核对 doctor、采集错误、原文件及请求计数。特权用户若仍能写入，检查失败。另在核心回归中注入 EROFS 与写入一个字节后的 ENOSPC，验证第二页存储故障前后的恢复。无需填满实际磁盘。
 
 应使用同一份浏览器清单，核实独立包报告实际包含两个真实浏览器分支。架构对照为已构建的 RF4 主干提交 972bdee2e6651ae9901317528ec282e23beeb612。其他旧版本可分别作为兼容脚本参数。许可证检查记录锁定版本声明、可见许可和 NOTICE 文件摘要、未安装可选依赖及外部浏览器归档摘要。ua-parser-js 2.0.11 由 camoufox-js 引入，声明为 AGPL-3.0-or-later。另列 MPL 和 CC-BY 条目。清单仅核对本地材料，未做再分发授权结论，未捆绑浏览器或依赖副本，未公开发布。
+
+架构脚本逐字节比较 50 个未修订的 RF4 测试文件。另对两份时序测试 `collector.test.mjs`、`review-finalization.test.mjs` 和两份清理测试 `cleanup.test.mjs`、`cleanup-execute.test.mjs` 分别核对 RF4 与当前版本的 SHA-256。清理测试模拟过期时同步调整两份完成时间。任何一侧的文件内容与登记值不符都会失败。
 
 ## 联网观察与长时测试
 

@@ -15,12 +15,38 @@ import { OperationGroup, onceAsync } from '../core/lifecycle.js';
 import { decideCleanup } from '../core/cleanup-decision.js';
 import { decideOperationFailure } from '../core/run-decision.js';
 
-export interface PaceState { interval?(origin: string): number; get(origin: string): number; set(origin: string, value: number): void }
+export interface PaceState {
+  interval?(origin: string): number;
+  get(origin: string): number;
+  set(origin: string, value: number): void;
+  checkCooldown?(): void;
+  wait?(ms: number, signal: AbortSignal): Promise<void>;
+  limited?(retryAfterMs: number | null): void;
+}
 export interface HttpPage { screenshot?: Buffer; url: string; status: number; media_type: string; text: string; retry_after: string | null }
 export function retryAfter(value: string | null): number | null {
   if (!value) return null;
-  if (/^\d+$/.test(value.trim())) return Math.min(Number(value) * 1000, Number.MAX_SAFE_INTEGER);
-  const date = Date.parse(value); return Number.isFinite(date) ? Math.max(0, date - Date.now()) : null;
+  value = value.trim();
+  if (/^\d+$/.test(value)) return Math.min(Number(value) * 1000, Number.MAX_SAFE_INTEGER);
+  // RFC 9110 §5.6.7. Convert the two legacy forms to IMF-fixdate in UTC.
+  // Date.parse alone treats asctime as local time and rolls invalid days forward.
+  const now = Date.now();
+  const asc = /^([A-Za-z]{3}) ([A-Za-z]{3}) ([ \d]\d) (\d\d:\d\d:\d\d) (\d{4})$/.exec(value);
+  const old = /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), (\d\d)-([A-Za-z]{3})-(\d\d) (\d\d:\d\d:\d\d) GMT$/.exec(value);
+  if (asc) {
+    value = asc[1] + ', ' + asc[3]!.replace(' ', '0') + ' ' + asc[2] + ' ' + asc[5] + ' ' + asc[4] + ' GMT';
+  } else if (old) {
+    const cutoff = new Date(now);
+    cutoff.setUTCFullYear(cutoff.getUTCFullYear() + 50);
+    const year = cutoff.getUTCFullYear();
+    const candidate = year - ((year - Number(old[4])) % 100);
+    const format = (y: number) => old[1]!.slice(0, 3) + ', ' + old[2] + ' ' + old[3] + ' ' + y + ' ' + old[5] + ' GMT';
+    value = format(candidate);
+    if (Date.parse(value) > cutoff.getTime()) value = format(candidate - 100);
+  }
+  if (!/^[A-Za-z]{3}, \d\d [A-Za-z]{3} \d{4} \d\d:\d\d:\d\d GMT$/.test(value)) return null;
+  const date = new Date(value);
+  return date.toUTCString() === value ? Math.max(0, date.getTime() - now) : null;
 }
 export function isChallenge(text: string, media: string): boolean {
   if (!media.includes('html')) return false;
@@ -55,7 +81,8 @@ export class ImpitBackend {
   private readonly finish = onceAsync(async () => {
     const failure = decideCleanup(undefined, await this.owner.close()); if (failure) throw failure;
   });
-  constructor(private readonly source: SourceConfig, readonly cookieJar = new CookieJar(), private readonly onRequest: () => void = () => {}, private readonly paceState?: PaceState, private readonly credential?: string) {
+  constructor(private readonly source: SourceConfig, readonly cookieJar = new CookieJar(), private readonly onRequest: () => void = () => {}, private readonly paceState?: PaceState, private readonly credential?: string,
+    private readonly sessionHeaders?: (status: number) => void) {
     this.proxy = new GuardProxy(source);
     this.owner.defer('stop', () => { this.operations.stop(); this.stopped.abort(new CollectorError('CANCELLED', 'http', 'The HTTP backend is closing.')); }, 0);
     this.owner.own('proxy', this.proxy, proxy => proxy.close(), 10);
@@ -69,19 +96,24 @@ export class ImpitBackend {
     return this.startOnce();
   }
   close(): Promise<void> { return this.finish(); }
-  pace(url: URL, signal: AbortSignal, observedRedirectAt = 0): Promise<void> {
-    return this.operations.run(() => this.waitForPace(url, AbortSignal.any([signal, this.stopped.signal]), observedRedirectAt));
+  pace(url: URL, signal: AbortSignal, observedRedirectAt = 0, beforeWait?: () => void): Promise<void> {
+    return this.operations.run(() => this.waitForPace(url, AbortSignal.any([signal, this.stopped.signal]), observedRedirectAt, beforeWait));
   }
-  private async waitForPace(url: URL, signal: AbortSignal, observedRedirectAt: number): Promise<void> {
+  private async waitForPace(url: URL, signal: AbortSignal, observedRedirectAt: number, beforeWait?: () => void): Promise<void> {
     const delay = Math.max(this.source.limits.min_interval_ms, this.paceState?.interval?.(url.origin) ?? 0,
       (this.robots.get(url.origin)?.getCrawlDelay('web-collector-core') ?? 0) * 1000);
     const due = () => Math.max(this.paceState?.get(url.origin) ?? this.lastRequest.get(url.origin) ?? 0, observedRedirectAt) + delay;
     while (due() > Date.now()) {
+      this.paceState?.checkCooldown?.();
+      beforeWait?.();
       // Node clamps an overflowing timer to 1 ms. Chunk long source delays
       // without shortening them, and keep the caller's deadline/cancel active.
-      try { await sleep(Math.min(due() - Date.now(), 2147483647), undefined, { signal }); } catch { throw abortError(signal); }
+      const ms = Math.min(due() - Date.now(), 2147483647);
+      if (this.paceState?.wait) await this.paceState.wait(ms, signal);
+      else try { await sleep(ms, undefined, { signal }); } catch { throw abortError(signal); }
     }
-    checkAbort(signal); this.lastRequest.set(url.origin, Date.now()); this.paceState?.set(url.origin, Date.now());
+    checkAbort(signal); this.paceState?.checkCooldown?.();
+    this.lastRequest.set(url.origin, Date.now()); this.paceState?.set(url.origin, Date.now());
   }
   ensureRobots(url: URL, signal: AbortSignal): Promise<void> {
     return this.operations.run(() => this.checkRobots(url, AbortSignal.any([signal, this.stopped.signal])));
@@ -91,7 +123,8 @@ export class ImpitBackend {
     if (!this.source.respect_robots_txt) return;
     if (!this.robots.has(url.origin)) {
       const robotsUrl = new URL('/robots.txt', url.origin).href;
-      const response = await this.fetch(robotsUrl, signal, false, Math.min(this.source.limits.max_response_bytes, 524288));
+      // ensureRobots owns this operation, including all anonymous redirects.
+      const response = await this.fetchPage(robotsUrl, signal, false, Math.min(this.source.limits.max_response_bytes, 524288), false);
       if (response.status !== 404 && response.status !== 410) {
         const error = statusError(response);
         if (error) throw error;
@@ -105,11 +138,24 @@ export class ImpitBackend {
   fetch(input: string, runSignal: AbortSignal, checkRobots = true, byteLimit = this.source.limits.max_response_bytes): Promise<HttpPage> {
     return this.operations.run(() => this.fetchPage(input, AbortSignal.any([runSignal, this.stopped.signal]), checkRobots, byteLimit));
   }
-  private async fetchPage(input: string, runSignal: AbortSignal, checkRobots: boolean, byteLimit: number): Promise<HttpPage> {
+  private async fetchPage(input: string, runSignal: AbortSignal, checkRobots: boolean, byteLimit: number, acceptCookies = true): Promise<HttpPage> {
     const owner = new ResourceScope(), deadline = new AbortController();
-    const timeout = setTimeout(() => deadline.abort(new CollectorError('TIMEOUT', 'http', 'HTTP request exceeded its deadline.', true)), this.source.limits.http_timeout_ms);
+    // Redirects share one transport budget. Local pacing and an independent
+    // robots fetch use the run deadline and remain interruptible throughout.
+    const expire = () => deadline.abort(new CollectorError('TIMEOUT', 'http', 'HTTP request exceeded its deadline.', true));
+    let remaining = this.source.limits.http_timeout_ms;
+    let activeSince: number | undefined = performance.now();
+    let timeout = setTimeout(expire, remaining);
     owner.defer('deadline', () => clearTimeout(timeout));
     const signal = AbortSignal.any([runSignal, deadline.signal]);
+    const suspend = () => {
+      if (activeSince === undefined) return;
+      clearTimeout(timeout);
+      remaining -= performance.now() - activeSince;
+      activeSince = undefined;
+      if (remaining <= 0) expire();
+      checkAbort(signal);
+    };
     let primary: CollectorError | undefined;
     try {
       let url = checkedUrl(input, this.source);
@@ -120,16 +166,23 @@ export class ImpitBackend {
         throw new CollectorError('POLICY_DENIED', 'http', 'POST endpoint is outside the declared scope.');
       for (let redirects = 0; ; redirects++) {
         checkAbort(signal);
-        if (checkRobots) await this.ensureRobots(url, signal);
-        await this.pace(url, signal);
+        if (checkRobots) {
+          if (this.source.respect_robots_txt && !this.robots.has(url.origin)) suspend();
+          await this.ensureRobots(url, signal);
+        }
+        await this.pace(url, signal, 0, suspend);
+        if (activeSince === undefined) {
+          activeSince = performance.now();
+          timeout = setTimeout(expire, Math.ceil(remaining));
+        }
         this.proxy.last_error = null;
-        this.onRequest(); this.network_requests++;
         const cookie = checkRobots && !credential ? await this.cookieJar.getCookieString(url.href) : '';
         const headers: Record<string, string> = {};
         if (cookie) headers.cookie = cookie;
         if (credential) headers.authorization = 'Bearer ' + credential;
         if (spec?.method === 'POST') headers['content-type'] = 'application/json';
         checkAbort(signal);
+        this.onRequest(); this.network_requests++;
         const exchange = new HttpExchange(signal); let hopFailure: CollectorError | undefined;
         try {
           const response = await exchange.receive(signal => this.client!.fetch(url.href, { method, redirect: 'manual', signal, headers,
@@ -137,10 +190,20 @@ export class ImpitBackend {
             timeout: this.source.limits.http_timeout_ms }));
           checkAbort(signal);
           if (this.proxy.last_error) throw this.proxy.last_error;
+          if (response.status === 429) this.paceState?.limited?.(retryAfter(response.headers.get('retry-after')));
           // A response proves dispatch completed; keep later arrivals conservatively
           // spaced even when journal fsync delayed the previous request.
           this.lastRequest.set(url.origin, Date.now()); this.paceState?.set(url.origin, Date.now());
-          if (!credential) for (const value of response.headers.getSetCookie()) await this.cookieJar.setCookie(value, url.href, { ignoreError: true });
+          // Target responses may expire existing cookies even on 401 or 429.
+          if (acceptCookies && !credential) {
+            const cookies = response.headers.getSetCookie();
+            for (const value of cookies) await this.cookieJar.setCookie(value, url.href, { ignoreError: true });
+            if (cookies.length || response.status === 401) this.sessionHeaders?.(response.status);
+          }
+          // These statuses control session invalidation and pause independently
+          // of the response body. The exchange owner cancels any unread stream.
+          if (response.status === 401 || response.status === 429)
+            return { url: url.href, status: response.status, media_type: '', text: '', retry_after: response.headers.get('retry-after') };
           if ([301, 302, 303, 307, 308].includes(response.status)) {
             if (credential || method === 'POST')
               throw new CollectorError('POLICY_DENIED', 'http', 'Credentialed and POST requests cannot redirect.');

@@ -67,7 +67,13 @@ export function decideRun(facts: RunDecisionFacts): Fault | Stop | Completion | 
   const discovery = current.discovery;
   const discoveryStop = discovery.pagination_rejected ? 'pagination_target_rejected' : discovery.pagination_loops ? 'pagination_loop' : discovery.queue_limited ? 'max_queued_urls' :
     discovery.depth_limited ? 'max_depth' : discovery.link_limited ? 'max_links_per_page' : null;
-  const attemptsCapped = !paused && !cancelled && current.counts.pending_pages > 0 && current.counts.attempts >= facts.limits.max_total_attempts;
+  const attemptsCapped = !paused && !cancelled && current.counts.pending_pages > 0 &&
+    (current.counts.attempts >= facts.limits.max_total_attempts ||
+      (failure?.code === 'BUDGET_EXCEEDED' && failure.stage === 'batch'));
+  // The stored elapsed time is rounded up. Reaching the displayed limit
+  // alone does not mean the monotonic deadline stopped the run.
+  const timedOut = facts.elapsedMs >= facts.limits.run_timeout_ms &&
+    (failure?.code === 'BUDGET_EXCEEDED' || !!current.errors.BUDGET_EXCEEDED);
   const capped = attemptsCapped || !!current.errors.BUDGET_EXCEEDED || current.counts.unique_pages > facts.limits.max_pages || !!discoveryStop;
   const incomplete = current.counts.failed_pages > 0 || current.counts.pending_pages > 0 || !!failure || capped;
   const status = cancelled ? 'cancelled' : !incomplete ? 'success' : current.counts.succeeded_pages > 0 ? 'partial' : 'failed';
@@ -79,7 +85,7 @@ export function decideRun(facts: RunDecisionFacts): Fault | Stop | Completion | 
       ...current, seq: facts.nextSeq,
       lifecycle_state: paused ? 'paused' : cancelled ? 'cancelled' : status === 'failed' ? 'failed' : 'completed', status: paused ? null : status,
       coverage: capped ? 'capped' : incomplete ? 'unknown' : 'complete', resumable: paused,
-      stop_reason: paused ? pausedReason! : cancelled ? 'caller_cancelled' : current.counts.unique_pages > facts.limits.max_pages ? 'max_pages' : facts.elapsedMs >= facts.limits.run_timeout_ms ? 'run_timeout' : attemptsCapped ? 'max_total_attempts' : discoveryStop ?? (capped ? 'page_budget' : failure ? failure.code : current.counts.failed_pages ? 'page_failures' : 'queue_exhausted'),
+      stop_reason: paused ? pausedReason! : cancelled ? 'caller_cancelled' : current.counts.unique_pages > facts.limits.max_pages ? 'max_pages' : timedOut ? 'run_timeout' : attemptsCapped ? 'max_total_attempts' : discoveryStop ?? (capped ? 'page_budget' : failure ? failure.code : current.counts.failed_pages ? 'page_failures' : 'queue_exhausted'),
       finished_at: paused ? null : facts.finishedAt,
     },
   };
