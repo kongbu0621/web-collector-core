@@ -13,30 +13,58 @@ const control = new AbortController();
 const pause = new AbortController();
 const outputSignal = AbortSignal.any([control.signal, pause.signal]);
 const owner = new ResourceScope();
+const STOP_FLUSH_MS = 1000;
+let pipeClosed = false;
+let interruptedOutput = false;
 let pendingWrites = 0;
 let released: (() => void) | undefined;
-function written(): void {
+function broken(): void {
+  pipeClosed = true;
+  control.abort();
+}
+function written(error?: Error | null): void {
+  // A true return from write() only means the buffer is below its limit.
+  if (error) broken();
   if (--pendingWrites === 0) released?.();
+}
+async function flushOutput(): Promise<void> {
+  if (!pendingWrites || interruptedOutput) return;
+  // A small final write may stall without ever requesting 'drain'. Only
+  // bound the wait on stop, allowing a flowing pipe to deliver the summary.
+  let deadline: NodeJS.Timeout | undefined;
+  const onStop = () => {
+    deadline = setTimeout(() => {
+      interruptedOutput = true;
+      released?.();
+    }, STOP_FLUSH_MS);
+  };
+  try {
+    await new Promise<void>(resolve => {
+      released = resolve;
+      if (outputSignal.aborted) onStop();
+      else outputSignal.addEventListener('abort', onStop, { once: true });
+    });
+  } finally {
+    clearTimeout(deadline);
+    outputSignal.removeEventListener('abort', onStop);
+    released = undefined;
+  }
 }
 function listen(): void {
   const interrupt = () => pause.abort(), terminate = () => control.abort();
-  const broken = () => { pipeClosed = true; control.abort(); };
   owner.defer('SIGINT', () => { process.off('SIGINT', interrupt); }, 10);
-  process.once('SIGINT', interrupt);
+  process.on('SIGINT', interrupt);
   owner.defer('SIGTERM', () => { process.off('SIGTERM', terminate); }, 10);
-  process.once('SIGTERM', terminate);
-  owner.defer('stdout-error', () => { process.stdout.off('error', broken); }, 10);
+  process.on('SIGTERM', terminate);
+  owner.defer('stdout-error', async () => {
+    // Writable can schedule its 'error' event on nextTick after the failed
+    // callback. Keep the listener through that turn even inside a microtask.
+    if (pipeClosed) await new Promise<void>(resolve => setImmediate(resolve));
+    process.stdout.off('error', broken);
+  }, 5);
   process.stdout.on('error', broken);
-  // Keep error handling live until accepted writes have finished. A real
-  // interrupted drain explicitly abandons the outstanding buffer at exit.
-  owner.defer('stdout-writes', async () => {
-    if (pendingWrites && !interruptedOutput) {
-      await new Promise<void>(resolve => { released = resolve; });
-    }
-  }, 0);
+  owner.defer('stdout-writes', flushOutput, 0);
 }
-let pipeClosed = false;
-let interruptedOutput = false;
 async function write(value: unknown): Promise<void> {
   if (pipeClosed) throw new CollectorError('CANCELLED', 'output', 'Output consumer closed.');
   const line = JSON.stringify(value) + '\n';
@@ -180,6 +208,8 @@ catch (error) {
 }
 finally {
   const failures = await owner.close();
+  // A late pipe failure can arrive after main selected a successful exit.
+  if (pipeClosed) process.exitCode = 130;
   if (failures.length) {
     process.stderr.write('INTERNAL_ERROR: CLI resource cleanup failed.\n');
     if (!process.exitCode) process.exitCode = 4;

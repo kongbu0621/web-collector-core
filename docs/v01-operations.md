@@ -55,6 +55,10 @@ CLI 配置文件中有损的数值会导致 `CONFIG_INVALID`，防止保留天�
 
 `collect`、`resume` 和 `collectMany` 的 `signal`、`pause_signal` 可省略。显式传入时请使用 `AbortController.signal`，传入 `null`、布尔值或普通对象会在启动前返回 `CONFIG_INVALID`。
 
+CLI 采集期间，`SIGINT` 请求暂停，`SIGTERM` 请求取消。运行结果一旦提交，后到的信号不会改写它。正常交付暂停摘要时退出码为 5。输出断管时退出码为 130，即使丢失的只有最后一行。遇到 130 时，请用 `inspect --run-id ID --data-dir DIR` 查看已保存的状态，确认可以恢复后再调用 `resume`。
+
+接收端读取较慢时，CLI 会等待已接受的写入完成。收到停止信号后，如果收尾时仍有小量输出等待写入，CLI 最多再等 1 秒。期间恢复读取会保留原退出码，持续堵塞则退出 130。已经在等待 `drain` 的写入被停止信号打断时，CLI 仍会在迭代器收尾后直接退出 130。
+
 从 `0.1.0-s54.1` 起，CLI 拒绝重复或空白选项值，数值选项只接受十进制整数。完整清理时省略 `--run-id` 会检查所有运行。按单个运行清理前先核对 ID，保留天数为 0 时要显式写出 `--retain-days 0`。
 
 SDK 用 `planCleanup({ data_dir, run_ids: [runId] })` 预览，用 `executeCleanup` 执行。两者只接受 `data_dir`、`run_ids`、`retain_days`、`max_entries` 和 `signal`。省略 `run_ids` 会检查全部运行。误写为 `run_id`、传空数组或混入 `dry_run` 等未知字段会返回 `CONFIG_INVALID`。每次调用各自读取一份参数，预览和执行之间仍需传入相同的选择范围。运行期间修改原数组不会扩大本次删除范围。

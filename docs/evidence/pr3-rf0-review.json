@@ -835,5 +835,169 @@
       "added_here": 28,
       "added_since_pr20": 487
     }
+  },
+  "output_review": {
+    "date": "2026-12-13",
+    "parent": "2a63abcdaba732cbc1a1b0ddd1cb850bcca247da",
+    "input_count": 210,
+    "inputs_sha256": "c87f2204e168b0e263756145f7b372e37dea8843b808970ee94bd42c0e407ad3",
+    "compiled_files": 112,
+    "dist_sha256": "2eb710ac7d7e89ea70aca1d430e3a7412b0e55ac51421e2c24c7c18d4e2a74a9",
+    "changed_input_sha256": {
+      "tests/review-rf0-output.test.mjs": "e8543ac570203048f59793c2988262daf914f7f804655d8fd3216d884f3b3f2f",
+      "src/cli/index.ts": "289802bc6762a0cb8681f908eb9c8519d2bc18f08092b51c28752cca3e6fb2d1"
+    },
+    "command": "node --test tests/review-rf0-output.test.mjs",
+    "pr20": {
+      "tests": 21,
+      "passed": 6,
+      "failed": 15,
+      "log_sha256": "9b2abaeb30abed43a1d8fc2f6cd4c43e665b7739ddcf6a6690544d183d40ba8b"
+    },
+    "parent_build": {
+      "tests": 21,
+      "passed": 6,
+      "failed": 15,
+      "log_sha256": "d75be8d2e09a18050ba163254cbcd498431fb996527e58ca7b07b028cbb80b26"
+    },
+    "current": {
+      "tests": 21,
+      "passed": 21,
+      "failed": 0,
+      "log_sha256": "c711dc9d05cc779e9bceaa77a579bf5f5abbb4f204774590bd92151ef1648b61"
+    },
+    "control_inputs": "Only the new test file copied. Both previous builds failed the same 15 cases.",
+    "rf0_tests_at_merge": {
+      "tests": 11,
+      "passed": 11,
+      "failed": 0,
+      "log_sha256": "73b4efa72b256b0727c3f5884c324e89ba97999627b8bface1712dced677efa8"
+    },
+    "small_write_stop_grace_ms": 1000,
+    "linux_pipe": {
+      "mechanism": "Fill an anonymous pipe to its kernel capacity before starting the CLI. Check write() accepted the final line. Use the real receiver to release or close the pipe.",
+      "parent_validate": {
+        "epipe_exit": 0,
+        "timed_out_after_ms": 2400,
+        "timed_out_signals": [
+          "SIGINT",
+          "SIGTERM"
+        ]
+      },
+      "commands": [
+        "collect",
+        "batch",
+        "inspect",
+        "export",
+        "validate"
+      ],
+      "scenarios_per_command": [
+        "close",
+        "SIGINT",
+        "SIGTERM",
+        "SIGINT-twice-flow",
+        "SIGTERM-twice-flow",
+        "flow"
+      ],
+      "passed": 30,
+      "exit_130": 15,
+      "exit_0": 15,
+      "runs_inspected_and_exported": 12,
+      "requests": 12,
+      "log_sha256": "f34021324c96f3524cc62d2f29f6e41ac1391129bed347e0cd083a35406282cd"
+    },
+    "closing_order": {
+      "commands": [
+        "collect",
+        "resume"
+      ],
+      "legend": {
+        "I": "SIGINT",
+        "T": "SIGTERM",
+        "B": "1500 ms run deadline"
+      },
+      "signals_during_backend_close": [
+        "IT",
+        "TI",
+        "IB",
+        "BI",
+        "IBT",
+        "BIT"
+      ],
+      "output": [
+        "released",
+        "closed"
+      ],
+      "passed": 24,
+      "requests": 24,
+      "durable_status": {
+        "cancelled": 16,
+        "paused": 4,
+        "partial": 4
+      },
+      "log_sha256": "4d13853121c42bdbe920bd73392c3e06ba11edce13068735f0b81686690de9d5"
+    },
+    "delivery_combinations": {
+      "cases": 256,
+      "valid": 13,
+      "invalid_rejected": 243,
+      "extra_requests": 0,
+      "invalid_terminal_runs_protected": 123
+    },
+    "mutation_controls_rejected_and_restored": [
+      "ignore-callback",
+      "ignore-event",
+      "stale-success",
+      "early-unlisten",
+      "initial-abort",
+      "late-abort",
+      "slow-pipe",
+      "zero-grace",
+      "repeat-interrupt",
+      "repeat-terminate"
+    ],
+    "architecture_checks_passed": 7,
+    "repeated_checks_matching_prior_results": [
+      "process_interruption",
+      "python_recovery",
+      "pr3_pagination",
+      "pr3_endings"
+    ],
+    "compatibility": {
+      "from_pr": 3,
+      "to_pr": 20,
+      "compiled_snapshots": 18,
+      "checks_per_snapshot": 10,
+      "passed": 180,
+      "separate_pr1_passed": 10
+    },
+    "local_examples": [
+      "local-demo",
+      "local-feed-demo",
+      "local-pagination-demo",
+      "local-adapter-demo",
+      "local-cleanup-demo"
+    ],
+    "independent_pre_doc_package_checks": 23,
+    "focused_including_new_cases": {
+      "tests": 401,
+      "passed": 401,
+      "failed": 0,
+      "log_sha256": "3fd5b239151c99a1fb487d2c9ec496b1775beaf18eb82a7861b4f5221f577be3"
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1155,
+      "passed": 1155,
+      "failed": 0,
+      "log_sha256": "a498da3d9ae889e5dee3f19933cda25c166a2271c33a45575fb014c24b4c6baf",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "parent_cases_retained": 1134,
+      "added_here": 21,
+      "added_since_pr20": 508
+    }
   }
 }
