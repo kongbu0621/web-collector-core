@@ -4,7 +4,7 @@ export interface ResourceHandle { release(): Promise<void>; disown(): void }
 interface Entry {
   name: string; phase: number; index: number;
   action: () => void | Promise<void>;
-  started: boolean; done: boolean; pending?: Promise<void>;
+  started: boolean; done: boolean;
   completed: Promise<void>; complete: () => void;
   failures: CleanupFailure[];
 }
@@ -32,17 +32,16 @@ export class ResourceScope {
     if (this.closing || this.closed) throw new Error('Resource scope is closing.');
   }
   private release(entry: Entry): void | Promise<void> {
-    if (entry.started) return entry.done ? undefined : entry.pending;
+    if (entry.started) return entry.done ? undefined : entry.completed;
     entry.started = true;
-    // Publish the in-flight release BEFORE calling it: synchronous callbacks
-    // may trigger another close path before the action returns its promise.
-    entry.pending = entry.completed;
     const finish = () => { entry.done = true; entry.complete(); };
     try {
       const pending = entry.action();
-      if (pending) {
+      // A synchronous callback can return the result of re-entering release().
+      // That promise is resolved by finish() itself, so it cannot be awaited here.
+      if (pending && pending !== entry.completed) {
         void pending.then(finish, error => { entry.failures.push({ resource: entry.name, error }); finish(); });
-        return entry.pending;
+        return entry.completed;
       }
     } catch (error) { entry.failures.push({ resource: entry.name, error }); }
     finish();
@@ -50,9 +49,8 @@ export class ResourceScope {
   defer(name: string, action: Entry['action'], phase = 0): ResourceHandle {
     this.assertOpen();
     const entry = this.register(name, action, phase);
-    let released: Promise<void> | undefined;
     return {
-      release: () => released ??= Promise.resolve(this.release(entry)),
+      release: () => { this.release(entry); return entry.completed; },
       disown: () => {
         this.assertOpen();
         if (entry.started) throw new Error('Resource release already started.');

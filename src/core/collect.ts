@@ -362,16 +362,12 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
         await crawler.run(pending.map(job => ({ url: job.url, uniqueKey: job.id })));
       }
     } catch (error) { fatal = decideOperationFailure(fatal, safeError(error), signal.aborted ? abortError(signal) : undefined); }
-    finally {
-      const failures = await scheduler.close();
-      if (failures.length) throw decideCleanup(fatal, failures)!;
-    }
+    // A failed release rules out a terminal commit. The outer finally joins
+    // every child and classifies its report once, after the last budget tick.
+    if ((await scheduler.close()).length) return;
     const beforeCleanup = decideRun({ phase: 'before_cleanup', primaryFailure: fatal, deliveryFailure: commits.deliveryFailure, callerStopped: callerSignal.aborted });
     if (beforeCleanup.kind === 'error') throw beforeCleanup.error;
-    const backendFailures = await backends.close();
-    const budgetFailures = await timing.close();
-    const cleanupFailure = decideCleanup(fatal, [...backendFailures, ...budgetFailures]);
-    if (backendFailures.length || budgetFailures.length) throw cleanupFailure!;
+    if ((await owner.close()).length) return;
     const observeStop = () => {
       const decision = decideRun({
         phase: 'stops', primaryFailure: fatal,
@@ -410,7 +406,12 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
   } catch (error) { primary = safeError(error); }
   finally {
     const failures = await owner.close();
-    const failure = decideCleanup(primary ?? fatal, failures);
-    if (failure && (primary || failures.length)) throw failure;
+    const operation = primary ?? fatal;
+    // The interval records a failed reservation on its own signal. A caller
+    // stop can mask it on the merged signal, and finish() can succeed on retry.
+    const reason = budget?.control.signal.reason;
+    const report = reason instanceof CollectorError && reason.code === 'STORAGE_ERROR' && reason !== operation
+      ? [{ resource: 'budget/reservation', error: reason }, ...failures] : failures;
+    if (primary || report.length) throw decideCleanup(operation, report)!;
   }
 }

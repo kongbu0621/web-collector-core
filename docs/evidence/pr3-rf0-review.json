@@ -1,0 +1,245 @@
+{
+  "scope": "PR #3 RF0 follow-up on PR #21",
+  "date": "2026-12-13",
+  "platform": "Ubuntu 24.04 ARM64 GX10",
+  "node": "24.24.0",
+  "npm": "11.21.3",
+  "python": "3.12.3",
+  "historical": {
+    "base": "f5fb034fa68582d0508e84108374483fa299990e",
+    "head": "ffaf52f751f79f2c4c1e97faecca3f0704ddc87f",
+    "merge": "a566a8993b9adaec4693357da203fce56f594fa4",
+    "head_and_merge_tree": "3273e80a083e0cee97daaf7ac33affebdfeeb189",
+    "changed_files": 9,
+    "production_changes": false,
+    "verified": {
+      "base_blobs": 293,
+      "unchanged_inputs": 102,
+      "new_test_file": 1,
+      "documents": 4,
+      "logs": 3,
+      "states": 16,
+      "resources": 24,
+      "acceptance_gaps": 12
+    },
+    "rf0": {
+      "tests": 11,
+      "passed": 11,
+      "failed": 0,
+      "log_sha256": "b5aa517e3bcde3a74e6cfe376a9af1bd035ec9b8137c08cf7a2ee0c12dc4cf85"
+    },
+    "all_including_rf0": {
+      "tests": 226,
+      "passed": 225,
+      "failed": 1,
+      "log_sha256": "4930842dc039a9e9c963aee4a2a404c6c4bac8ce12b47630d23664240f3325d9"
+    },
+    "failure": "abort during request returns cancelled and preserves prior committed records",
+    "cancel_probe_repeats": {
+      "attempts_per_case": 3,
+      "fixed_200ms_passed": 0,
+      "on_second_request_passed_on_pr3": 3,
+      "on_second_request_passed_on_fix": 3
+    },
+    "D01_cross_check": {
+      "current_assertion_on_pr3": "failed as expected: INTERNAL_ERROR",
+      "pr3_assertion_on_38128e9": "failed as expected: STORAGE_ERROR"
+    }
+  },
+  "parent": "38128e98c700927cfc224fc872f35eb8dac7fe68",
+  "input_count": 206,
+  "inputs_sha256": "0b030e364041683838afb9199e1879704c64e5c5bd1414967a245a97717c99f4",
+  "compiled_files": 112,
+  "dist_sha256": "43e6bf9f59da6da2ee6ad37789ef6deab86bf2c2e874ec89a6a9c7e3051ddde6",
+  "changed_input_sha256": {
+    "src/core/collect.ts": "767f55a51d210567a5fc66d9ec0d98f769d38baa1bc3a985bac02b1d79004d36",
+    "src/core/resource-scope.ts": "4cda0030976cd6bae31d63694365a65d9c977a7a9a515219d72f4e3c733b8c96",
+    "tests/review-rf0-cleanup.test.mjs": "cee4463176c33901fc8fdcfcdadd460f8df83db3217eeb3c380c7f78ce4e2429"
+  },
+  "regression": {
+    "command": "node --test tests/review-rf0-cleanup.test.mjs",
+    "pr20": {
+      "tests": 22,
+      "passed": 1,
+      "failed": 21,
+      "log_sha256": "9f2fdafaf56d378cb21c0cdb8d0c0d67f8e073dabe4a925e665fde012766c189"
+    },
+    "parent": {
+      "tests": 22,
+      "passed": 1,
+      "failed": 21,
+      "log_sha256": "c635de848ec0429bb8eced6b6efdc2c105e9e743e0e3ee7012c554c90c0d0143"
+    },
+    "failures_per_control": {
+      "wrong_storage_classification": 18,
+      "reentrant_promise_identity": 2,
+      "direct_self_wait": 1
+    },
+    "focused_including_rf0_and_regression": {
+      "tests": 124,
+      "passed": 124,
+      "failed": 0,
+      "log_sha256": "e6d3c93fe6c6c5dc2de9d4dd034a78a2ef4e40798a76d707434503a765b57dbb"
+    },
+    "sqlite_abort": {
+      "tests": 12,
+      "passed": 12,
+      "failed": 0,
+      "log_sha256": "98079814305f88d1685e55606adbcedddec6c7e297e8c0c056eee44508867eb2"
+    },
+    "multiple_faults_across_commit": {
+      "tests": 18,
+      "passed": 18,
+      "failed": 0,
+      "log_sha256": "960d5b68f805bfb7f6ded980eadf36a7b1e6fe0ce6b4eccbc6a83c01fae012f2"
+    },
+    "pure_function_combinations": {
+      "cleanups": 10885,
+      "stops": 180,
+      "ops": 450,
+      "status": "PASS"
+    },
+    "mutation_controls": [
+      "skip-reservation",
+      "merged-signal",
+      "ignore-close",
+      "drop-cleanup",
+      "skip-abort-gate",
+      "wait-for-self",
+      "replace-completion",
+      "skip-finish",
+      "invert-priority"
+    ],
+    "passed_in_current_suite": 22
+  },
+  "architecture": {
+    "baseline": "972bdee2e6651ae9901317528ec282e23beeb612",
+    "checks": [
+      "dependency-and-browser-locks",
+      "all-rf4-schema-fields-preserved",
+      "rf4-root-reexports-preserved",
+      "rf4-test-files-and-pinned-revisions",
+      "no-new-source-cycles-including-types",
+      "acyclic-compiled-static-and-literal-dynamic-imports",
+      "one-page-and-event-protocol-and-three-decision-boundaries"
+    ],
+    "modules": 56
+  },
+  "pr3_compatibility": [
+    "old-terminal-inspect",
+    "old-terminal-export-on-copy",
+    "old-terminal-cleanup-on-copy",
+    "original-state-and-content-unchanged",
+    "new-runtime-rejects-old-paused-binding",
+    "rejected-resume-preserves-old-state-and-content",
+    "old-runtime-can-still-resume",
+    "old-runtime-session-committed",
+    "current-runtime-reuses-old-cookie-session",
+    "session-remains-readable-utf8-object"
+  ],
+  "pr3_pagination": {
+    "commit": "a566a8993b9adaec4693357da203fce56f594fa4",
+    "records": 5,
+    "enqueued": 4,
+    "export": "equal",
+    "cleanup": 1,
+    "original": "unchanged"
+  },
+  "pr3_endings": [
+    {
+      "status": "partial",
+      "pauses": 0,
+      "records": 1
+    },
+    {
+      "status": "failed",
+      "pauses": 0,
+      "records": 0
+    },
+    {
+      "status": "cancelled",
+      "pauses": 2,
+      "records": 0
+    },
+    {
+      "status": "success",
+      "pauses": 2,
+      "records": 1
+    }
+  ],
+  "process_interruption": {
+    "status": "PASS",
+    "signal": "SIGKILL",
+    "records": 1000,
+    "acknowledged": 137,
+    "recovered": 863,
+    "requests": 1,
+    "damaged_events": 0,
+    "damaged_export_rejected": true,
+    "distinct_keys": 1000
+  },
+  "python_recovery": {
+    "status": "PASS",
+    "cases": [
+      {
+        "ack": 0,
+        "after_page": false,
+        "delivered": 17,
+        "records": 17
+      },
+      {
+        "ack": 1,
+        "after_page": false,
+        "delivered": 16,
+        "records": 17
+      },
+      {
+        "ack": 8,
+        "after_page": false,
+        "delivered": 9,
+        "records": 17
+      },
+      {
+        "ack": 16,
+        "after_page": false,
+        "delivered": 1,
+        "records": 17
+      },
+      {
+        "ack": 17,
+        "after_page": false,
+        "delivered": 0,
+        "records": 17
+      },
+      {
+        "ack": 17,
+        "after_page": true,
+        "delivered": 0,
+        "records": 17
+      }
+    ],
+    "requests": 6
+  },
+  "independent_pre_doc_package_checks": 23,
+  "not_run": [
+    "live browser binaries on GX10",
+    "external sites",
+    "other operating systems",
+    "physical disk failure",
+    "two-hour stability on the current build"
+  ],
+  "core": {
+    "command": "npm run check",
+    "tests": 1057,
+    "passed": 1057,
+    "failed": 0,
+    "log_sha256": "2b88fa53eb96649a84eea372aa1c62e344eb37f3d46b32e7a47437adf9398898",
+    "skipped": 0,
+    "cancelled": 0,
+    "todo": 0,
+    "schemas": 11,
+    "parent_cases_retained": 1035,
+    "added_here": 22,
+    "added_since_pr20": 410
+  }
+}
