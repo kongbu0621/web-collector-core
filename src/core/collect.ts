@@ -198,7 +198,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
   let storage: InstanceType<typeof FileSystemStorageBackend> | undefined;
   let fatal: CollectorError | undefined;
   let pausedReason: string | undefined;
-  let preserveCooldown: (() => void) | undefined;
+  let started = false;
   let signal = callerSignal;
   const stop = () => { if (crawler?.running) crawler.stop(); };
   try {
@@ -214,6 +214,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
       await emit('run_resumed', { config_hash, epoch: store.epoch, previous_state: store.inspect().lifecycle_state, elapsed_ms: store.elapsed });
       await commits.acknowledge();
     }
+    started = true;
     try {
       checkAbort(callerSignal);
       // A fresh queue entry cannot become a failed page without an attempt.
@@ -397,18 +398,15 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
     let cooling = !!pausedReason || initialFailure?.code === 'PAUSED';
     let until = current.not_before ? Date.parse(current.not_before) : 0;
     const sharedDeadline = () => cooling && pool ? pool.cooldownUntil(hosts) : 0;
-    preserveCooldown = () => {
+    while (true) {
+      const failure = observeStop();
+      if (failure?.code === 'PAUSED') cooling = true;
       const shared = sharedDeadline();
       if (shared > until) {
         until = shared;
         store.deferUntil(until);
         current.not_before = new Date(until).toISOString();
       }
-    };
-    while (true) {
-      const failure = observeStop();
-      if (failure?.code === 'PAUSED') cooling = true;
-      preserveCooldown();
       const decision = completion(failure);
       const stillCurrent = () => observeStop()?.code === failure?.code && sharedDeadline() <= until;
       await store.snapshot('state.json', decision.summary);
@@ -417,15 +415,8 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
       if (!stillCurrent()) continue;
       if (await emit(decision.eventType, decision.summary, stillCurrent)) break;
     }
-  } catch (error) {
-    primary = safeError(error);
-    // A newer 429 can arrive during a failing snapshot. Preserve only the
-    // recovery deadline, never retry the ending or modify a committed run.
-    if (!commits.ending?.committed) {
-      try { preserveCooldown?.(); }
-      catch (error) { primary = decideCleanup(primary, [{ resource: 'batch/cooldown', error }]); }
-    }
-  } finally {
+  } catch (error) { primary = safeError(error); }
+  finally {
     const failures = await owner.close();
     const operation = primary ?? fatal;
     // The interval records a failed reservation on its own signal. A caller
@@ -433,6 +424,17 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
     const reason = budget?.control.signal.reason;
     const report = reason instanceof CollectorError && reason.code === 'STORAGE_ERROR' && reason !== operation
       ? [{ resource: 'budget/reservation', error: reason }, ...failures] : failures;
-    if (primary || report.length) throw decideCleanup(operation, report)!;
+    if (primary || report.length) {
+      // A peer may extend the deadline during teardown or a failed warning
+      // write, before the snapshot loop even starts. Keep that fact for
+      // recovery without retrying the ending or changing a committed run.
+      if (pool && started && !commits.ending?.committed) {
+        try {
+          const shared = pool.cooldownUntil(hosts);
+          if (shared && shared > store.notBefore) store.deferUntil(shared);
+        } catch (error) { throw decideCleanup(operation, [...report, { resource: 'batch/cooldown', error }])!; }
+      }
+      throw decideCleanup(operation, report)!;
+    }
   }
 }

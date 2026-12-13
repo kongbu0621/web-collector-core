@@ -1,5 +1,5 @@
 import { CollectorError } from '../contracts/errors.js';
-import type { RunSummary, SourceConfig } from '../contracts/schemas.js';
+import type { ErrorInfo, RunSummary, SourceConfig } from '../contracts/schemas.js';
 
 /** Facts are sampled by the orchestrator. This module performs no I/O, reads no
  * clock or AbortSignal, and never mutates the supplied journal snapshot. */
@@ -62,12 +62,17 @@ function limitDecision(current: RunSummary, limits: CompletionFacts['limits'],
 /** Check what can be reconstructed without the live AbortSignals. A shared
  * attempt budget is not frozen in a single source's config. Older runtimes
  * also reported run_timeout when rounding alone reached the limit. */
-export function matchesEnding(state: RunSummary, limits: CompletionFacts['limits']): boolean {
+export function matchesEnding(state: RunSummary, limits: CompletionFacts['limits'], warning?: ErrorInfo): boolean {
   const { status, counts, stop_reason: reason, errors } = state;
+  if (warning && errors[warning.code] !== 1) return false;
+  // A page error of the same code can suppress the run warning. When
+  // present, its stage is independent evidence of which budget stopped us.
+  const budgetStage = warning?.code === 'BUDGET_EXCEEDED' ? warning.stage : undefined;
   const limit = limitDecision(state, limits, {
     stopped: status === null || status === 'cancelled',
-    batchLimit: reason === 'max_total_attempts' && !!errors.BUDGET_EXCEEDED,
-    timedOut: reason === 'run_timeout' && state.elapsed_ms === limits.run_timeout_ms,
+    batchLimit: budgetStage === 'batch' || (!warning && reason === 'max_total_attempts' && !!errors.BUDGET_EXCEEDED),
+    timedOut: state.elapsed_ms === limits.run_timeout_ms &&
+      (budgetStage === 'runtime' || (budgetStage !== 'batch' && reason === 'run_timeout')),
   });
   // A pause can arrive after the final page. Early resume then observes
   // only the cooldown, with all pages complete and no active stop signal.
@@ -81,6 +86,7 @@ export function matchesEnding(state: RunSummary, limits: CompletionFacts['limits
   if ((status === 'failed') !== (counts.succeeded_pages === 0)) return false;
   if (status === 'success') return !limit.capped && allDone && reason === (limit.reason ?? 'queue_exhausted');
   if (limit.reason) return reason === limit.reason;
+  if (warning) return reason === warning.code;
   return reason === 'page_failures' ? counts.failed_pages > 0 : Object.hasOwn(errors, reason);
 }
 
@@ -115,7 +121,8 @@ export function decideRun(facts: RunDecisionFacts): Fault | Stop | Completion | 
     stopped: paused || cancelled, timedOut,
     batchLimit: failure?.code === 'BUDGET_EXCEEDED' && failure.stage === 'batch',
   });
-  const incomplete = current.counts.failed_pages > 0 || current.counts.pending_pages > 0 || !!failure || capped;
+  const incomplete = current.counts.failed_pages > 0 || current.counts.pending_pages > 0 || !!failure || capped ||
+    (paused && Object.keys(current.errors).length > 0);
   const status = cancelled ? 'cancelled' : !incomplete ? 'success' : current.counts.succeeded_pages > 0 ? 'partial' : 'failed';
   const warning = failure && !['PAUSED', 'CANCELLED'].includes(failure.code) && !current.errors[failure.code] ? failure : undefined;
   return {

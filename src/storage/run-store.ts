@@ -13,7 +13,7 @@ import { checkedUrl } from '../config/index.js';
 import { hash } from '../contracts/hash.js';
 import { randomUUID } from 'node:crypto';
 import { CollectorError } from '../contracts/errors.js';
-import { runIdSchema, summarySchema, recordSchema, eventSchema, pageSchema, sourceSchema, type BackendName, type CollectedRecord, type CollectEvent, type PageResult, type RunSummary } from '../contracts/schemas.js';
+import { runIdSchema, summarySchema, recordSchema, eventSchema, pageSchema, sourceSchema, type BackendName, type CollectedRecord, type CollectEvent, type ErrorInfo, type PageResult, type RunSummary } from '../contracts/schemas.js';
 import { probeWritableFile, writeAtomicFile, syncDirectory } from './file-resources.js';
 export { syncDirectory } from './file-resources.js';
 import { StorageOwner, closeDatabase, createDatabaseFile } from './storage-owner.js';
@@ -350,12 +350,24 @@ export class RunStore {
     const discovery = emptyDiscovery();
     for (const job of jobs) if (job.result) for (const key of Object.keys(discovery) as Array<keyof typeof discovery>) discovery[key] += job.result.discovery[key];
     for (const job of jobs) if (job.result?.error) errors[job.result.error.code] = (errors[job.result.error.code] ?? 0) + 1;
+    // The warning commits before the ending. A crash in between can leave
+    // it as the last event of a running journal. Early cooldown recovery
+    // stays in that same epoch, whereas run_resumed starts a fresh one.
+    const seq = this.seq;
+    if (seq && lifecycle.lifecycle_state === 'running') {
+      const row = this.db!.prepare("SELECT json FROM events WHERE seq=? AND json_extract(json,'$.type')='warning'").get(seq);
+      if (row) {
+        const event = eventSchema.parse(journalValue(row.json));
+        if (event.type !== 'warning') throw storageError();
+        errors[event.data.code] ??= 1;
+      }
+    }
     return summarySchema.parse({ ...lifecycle, schema_version: '4', run_id: this.run_id,
       counts: { requested_pages: config.request.seed_urls.length, unique_pages: jobs.length, succeeded_pages: jobs.filter(j => j.status === 'success').length,
         failed_pages: jobs.filter(j => j.status === 'failed').length, pending_pages: jobs.filter(j => j.status === 'pending').length,
         records: Number(this.db!.prepare('SELECT COUNT(*) AS n FROM records').get()!.n), attempts: jobs.reduce((n,j) => n + j.attempts, 0), network_requests: this.counter('network_requests') },
       discovery, errors: { ...lifecycle.errors, ...errors }, resumable: ['running','paused'].includes(lifecycle.lifecycle_state!), next_cursor: null,
-      elapsed_ms: this.elapsed, paused_ms: this.paused, seq: this.seq, not_before: this.notBefore ? new Date(this.notBefore).toISOString() : null,
+      elapsed_ms: this.elapsed, paused_ms: this.paused, seq, not_before: this.notBefore ? new Date(this.notBefore).toISOString() : null,
       output: this.output, finished_at: lifecycle.finished_at ?? null });
   }
   async openForExport(dataDir: string): Promise<void> {
@@ -446,13 +458,17 @@ export class RunStore {
     // durable pause/resume boundaries, never wall time or attempt durations.
     let elapsed = 0, requests = 0;
     const errors: Record<string, number> = {};
-    const warnings = new Set<string>();
+    let warning: ErrorInfo | undefined;
     try {
       for (const row of this.db!.prepare('SELECT seq, json FROM events ORDER BY seq').iterate()) {
         const event = eventSchema.parse(journalValue(row.json));
         if (last?.type === 'run_finished' || ++seq !== row.seq || event.seq !== seq || event.run_id !== this.run_id ||
             (event.type === 'run_started') !== (seq === 1)) throw storageError();
         const paused = last?.type === 'run_paused';
+        // RF1 emits at most one run warning, after page processing. A
+        // crash may lead straight to run_resumed without a prior ending.
+        if (last?.type === 'warning' && event.type !== 'run_resumed' &&
+            event.type !== 'run_paused' && event.type !== 'run_finished') throw storageError();
         if (paused && event.type !== 'run_resumed' && event.type !== 'run_paused' &&
             !(event.type === 'run_finished' && event.data.status === 'cancelled')) throw storageError();
         if (event.type === 'run_started') {
@@ -464,13 +480,13 @@ export class RunStore {
           elapsed = event.data.elapsed_ms;
           if (pausedAt) pausedMs += Math.max(0, Date.parse(event.timestamp) - pausedAt);
           pausedAt = cooldown = 0;
-          warnings.clear();
+          warning = undefined;
         } else if (event.type === 'run_paused' || event.type === 'run_finished') {
           const data = event.data;
           const until = data.not_before ? Date.parse(data.not_before) : 0;
           // A second pause or cancellation without run_resumed can only
           // observe the same cooldown. No timer or backend has been started.
-          if (!matchesEnding(data, config.source.limits) ||
+          if (!matchesEnding(data, config.source.limits, warning) ||
               data.seq !== seq || data.run_id !== this.run_id || data.paused_ms !== pausedMs || until < cooldown ||
               data.elapsed_ms < elapsed || data.counts.network_requests < requests ||
               (paused && (!cooldown || until !== cooldown || data.elapsed_ms !== elapsed || data.counts.network_requests !== requests)))
@@ -479,7 +495,11 @@ export class RunStore {
           requests = data.counts.network_requests;
           cooldown = until;
           pausedAt = event.type === 'run_paused' ? pausedAt || Date.parse(event.timestamp) : 0;
-        } else if (event.type === 'warning') warnings.add(event.data.code);
+        } else if (event.type === 'warning') {
+          warning = event.data;
+          if (warning.backend !== null || warning.attempt_count !== 0 ||
+              ['PAUSED', 'CANCELLED', 'STORAGE_ERROR'].includes(warning.code)) throw storageError();
+        }
         last = event;
         if (event.type === 'record_committed') {
           const record = records.next().value;
@@ -545,10 +565,11 @@ export class RunStore {
     // exists, P1 must have committed its page in the very same transaction.
     if (unreported) checkPage(unreported);
     else if (validated?.fresh) throw storageError();
-    if (last?.type === 'run_paused' || last?.type === 'run_finished') {
-      for (const code of warnings) errors[code] ??= 1;
-      if (!isDeepStrictEqual(state.errors, errors)) throw storageError();
+    if (warning) {
+      if (errors[warning.code]) throw storageError();
+      errors[warning.code] = 1;
     }
+    if (!isDeepStrictEqual(state.errors, errors)) throw storageError();
     return last;
   }
   private verifyQueue(config: FrozenRun, state: RunSummary, ledger: RecordLedger): void {

@@ -81,6 +81,8 @@ class Observed:
         self.counts = dict(records=0, attempts=0, succeeded_pages=0, failed_pages=0)
         self.attempts = {}
         self.pages = set()
+        self.errors = {}
+        self.warning = None
         self.discovery = dict.fromkeys(("enqueued", "duplicates", "excluded_scope", "invalid_urls", *self.caps), 0)
         self.recovering = not full
         self.validated = None
@@ -128,6 +130,16 @@ class Observed:
             raise RuntimeError("Invalid successful page")
 
     def observe(self, kind, data):
+        if self.warning and kind not in ("run_paused", "run_finished"):
+            raise RuntimeError("Unexpected event after run warning")
+        if kind == "warning":
+            code = data["code"]
+            if (not isinstance(code, str) or not code or code in self.errors
+                    or code in ("STORAGE_ERROR", "CANCELLED", "PAUSED") or data["backend"] is not None
+                    or type(data["attempt_count"]) is not int or data["attempt_count"] != 0):
+                raise RuntimeError("Invalid run warning")
+            self.warning = (code, data["stage"])
+            self.errors[code] = 1
         if kind == "run_started":
             self.source_id = data["source_id"]
         if kind == "run_resumed":
@@ -188,6 +200,9 @@ class Observed:
                   or type(error["attempt_count"]) is not int or error["attempt_count"] != n
                   or data["validation"] not in ("invalid", "not_run")):
                 raise RuntimeError("Invalid failed page")
+            else:
+                code = error["code"]
+                self.errors[code] = self.errors.get(code, 0) + 1
             for key in self.discovery:
                 value = data["discovery"][key]
                 if type(value) is not int or value < 0:
@@ -219,6 +234,14 @@ class Observed:
             raise RuntimeError("Inconsistent discovery totals")
         discovery = next((value for k, value in self.caps.items() if totals[k]), None)
         reason, errors = summary["stop_reason"], summary["errors"]
+        # A resumed suffix can omit previous page errors and the warning
+        # committed before an interrupted pause. Never count failed attempts
+        # that were retried successfully as failed pages.
+        if (not isinstance(errors, dict) or any(type(v) is not int or v < 1 for v in errors.values())
+                or (self.full and errors != self.errors)
+                or any(errors.get(k, 0) < v for k, v in self.errors.items())
+                or (self.warning and errors.get(self.warning[0]) != 1)):
+            raise RuntimeError("Inconsistent error counts")
         all_done = counts["succeeded_pages"] > 0 and not (counts["failed_pages"] or counts["pending_pages"] or errors)
         # Early resume after the last page can still be cooling down.
         complete = status == "success" or (status is None and reason == "rate_limited" and all_done and not discovery)
@@ -246,12 +269,16 @@ class Observed:
             valid = reason == "queue_exhausted"
         elif reason == "max_pages":
             valid = coverage == "capped" and pages_possible
+        elif self.warning == ("BUDGET_EXCEEDED", "batch") and counts["pending_pages"]:
+            valid = reason == "max_total_attempts"
         elif reason == "max_total_attempts":
             valid = coverage == "capped" and counts["pending_pages"] > 0
         elif reason == "run_timeout":
             valid = coverage == "capped" and budget
         elif discovery or budget:
             valid = reason == (discovery or "page_budget")
+        elif self.warning:
+            valid = coverage == "unknown" and reason == self.warning[0]
         else:
             valid = coverage == "unknown" and (counts["failed_pages"] > 0 if reason == "page_failures" else reason in errors)
         if not valid:
