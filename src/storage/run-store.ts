@@ -13,7 +13,7 @@ import { checkedUrl } from '../config/index.js';
 import { hash } from '../contracts/hash.js';
 import { randomUUID } from 'node:crypto';
 import { CollectorError } from '../contracts/errors.js';
-import { runIdSchema, summarySchema, recordSchema, eventSchema, pageSchema, sourceSchema, type BackendName, type CollectedRecord, type CollectEvent, type RunSummary } from '../contracts/schemas.js';
+import { runIdSchema, summarySchema, recordSchema, eventSchema, pageSchema, sourceSchema, type BackendName, type CollectedRecord, type CollectEvent, type PageResult, type RunSummary } from '../contracts/schemas.js';
 import { probeWritableFile, writeAtomicFile, syncDirectory } from './file-resources.js';
 export { syncDirectory } from './file-resources.js';
 import { StorageOwner, closeDatabase, createDatabaseFile } from './storage-owner.js';
@@ -413,15 +413,27 @@ export class RunStore {
     for (const row of this.db!.prepare('SELECT id FROM jobs').iterate())
       jobs.set(String(row.id), { attempts: 0, backend: null, last: null, page: null });
     const records = this.db!.prepare('SELECT id, record_key, content_hash, json, acknowledged FROM records ORDER BY id').iterate();
+    // P2 publishes one page at a time. Validate the unacknowledged suffix
+    // against the same attempt as the already delivered prefix, even if a
+    // run_resumed event separates the two.
+    let validated: { id: string; url?: string; fresh: number } | undefined;
     const read = (row: Record<string, unknown>) => {
       const record = this.checkedRecord(config.source.source_id, journalValue(row.json), row);
+      if (!validated || (validated.fresh && validated.url !== record.url)) throw storageError();
       ledger.accept(row.id, record);
+      validated.url = record.url;
+      validated.fresh++;
       return record;
     };
+    const checkPage = (page: PageResult) => {
+      // Deduplication can reuse earlier records, never records from a later page.
+      if (page.page_status === 'success') {
+        if (validated?.id !== page.request_id || validated.fresh > page.record_count ||
+            !page.final_url || page.record_count > ledger.availableAt(page.final_url) ||
+            (validated.fresh && validated.url !== page.final_url)) throw storageError();
+      } else if (validated?.fresh) throw storageError();
+    };
     let seq = 0, last: CollectEvent | undefined;
-    // A single writer delivers fresh rows before the page. A crash can put
-    // run_resumed anywhere in this sequence, including between two rows.
-    let validated: { id: string; url?: string; fresh: number } | undefined;
     let pausedAt = 0, pausedMs = 0, cooldown = 0;
     const errors: Record<string, number> = {};
     const warnings = new Set<string>();
@@ -452,9 +464,6 @@ export class RunStore {
         } else if (event.type === 'warning') warnings.add(event.data.code);
         last = event;
         if (event.type === 'record_committed') {
-          if (!validated || (validated.fresh && validated.url !== event.data.url)) throw storageError();
-          validated.url = event.data.url;
-          validated.fresh++;
           const record = records.next().value;
           if (!record || record.acknowledged !== 1 || !isDeepStrictEqual(event.data, read(record))) throw storageError();
         } else if (event.type === 'attempt_started' || event.type === 'attempt_result' || event.type === 'page_result') {
@@ -475,10 +484,7 @@ export class RunStore {
             job.last = hash(event);
             if (outcome === 'valid') validated = { id: event.data.request_id, fresh: 0 };
           } else {
-            if (event.data.page_status === 'success') {
-              if (validated?.id !== event.data.request_id || validated.fresh > event.data.record_count ||
-                  (validated.fresh && validated.url !== event.data.final_url)) throw storageError();
-            } else if (validated?.fresh) throw storageError();
+            checkPage(event.data);
             validated = undefined;
             job.page = hash(event.data);
           }
@@ -494,6 +500,7 @@ export class RunStore {
     if ((this.meta('paused_at') ?? 0) !== pausedAt || state.paused_ms !== pausedMs ||
         this.notBefore < cooldown || state.counts.network_requests < 0) throw storageError();
     ledger.finish(this.db!.prepare("SELECT seq FROM sqlite_sequence WHERE name='records'").get()?.seq);
+    let unreported: PageResult | undefined;
     for (const row of this.db!.prepare('SELECT * FROM jobs').iterate()) {
       const job = this.decodeJob(row), history = jobs.get(job.id)!;
       if (job.attempts !== history.attempts || job.backend !== history.backend ||
@@ -508,9 +515,17 @@ export class RunStore {
           (job.attempts > 0 && job.backend !== job.result.backend) ||
           (job.status === 'success' && job.last_attempt?.data.outcome !== 'valid') ||
           (history.page !== null && history.page !== hash(job.result))) throw storageError();
+      if (job.result && history.page === null) {
+        if (unreported) throw storageError();
+        unreported = job.result;
+      }
       const error = job.result?.error;
       if (error) errors[error.code] = (errors[error.code] ?? 0) + 1;
     }
+    // A validated attempt alone may still be waiting for P1. Once a record
+    // exists, P1 must have committed its page in the very same transaction.
+    if (unreported) checkPage(unreported);
+    else if (validated?.fresh) throw storageError();
     if (last?.type === 'run_paused' || last?.type === 'run_finished') {
       for (const code of warnings) errors[code] ??= 1;
       if (!isDeepStrictEqual(state.errors, errors)) throw storageError();

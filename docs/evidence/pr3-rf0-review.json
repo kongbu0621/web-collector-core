@@ -241,5 +241,147 @@
     "parent_cases_retained": 1035,
     "added_here": 22,
     "added_since_pr20": 410
+  },
+  "delivery_review": {
+    "date": "2026-12-13",
+    "parent": "9cb52c90361199b20f5bc18305c22e210c4b1d91",
+    "input_count": 207,
+    "inputs_sha256": "1c02f734d4d2b677f73a027d950fcef2dd662793a00dc4fdf1c1ef268ffab939",
+    "compiled_files": 112,
+    "dist_sha256": "ef4fa68fb01af48516357d870c80013323e6c1749b96e3c6ce8ec105fc1d4710",
+    "changed_input_sha256": {
+      "tests/review-rf0-delivery.test.mjs": "25f687e2aa7741af2cd65a6c7ca055e82e071ede05d67c6d6675048c66a594b2",
+      "examples/python-consumer.py": "270d3b117a29bfb6ff30ae834f8dd3040a1b2ca0ec1b34519fc5d41ee9474497",
+      "src/storage/record-ledger.ts": "0bc820c6c75b167346f4efb1118f34ef070434b16788c68ed1c2d40b86111c26",
+      "src/storage/run-store.ts": "91321a10bd9408fe2c4b140cb03e787e40c4d77995e0aac327737a21b08f2d62"
+    },
+    "command": "node --test tests/review-rf0-delivery.test.mjs",
+    "pr20": {
+      "tests": 19,
+      "passed": 6,
+      "failed": 13,
+      "log_sha256": "e951a04c01b9268ad276ff112ea3938737d26f6210b6f8c0268cbc2cdfdde188"
+    },
+    "parent_build": {
+      "tests": 19,
+      "passed": 6,
+      "failed": 13,
+      "log_sha256": "8d93e8d085a7989d32035d0d771542f140bae27b1572f256fc3f376e95d89fae"
+    },
+    "current": {
+      "tests": 19,
+      "passed": 19,
+      "failed": 0,
+      "log_sha256": "6b3c615593237b476f814e01c4399294e78585a4f99f1c5a47e335deac583e55"
+    },
+    "control_inputs": "Same new test file, each checkout retains its original fixture and Python example.",
+    "rf0_tests_at_merge": {
+      "tests": 11,
+      "passed": 11,
+      "failed": 0,
+      "log_sha256": "42cde38f1def7ec63b29827de0e8bb13e3d1311ca32423dd89bb556e29232628"
+    },
+    "two_pages_four_records": {
+      "combinations": 256,
+      "per_state": {
+        "running": {
+          "valid": 4,
+          "rejected": 60,
+          "previously_accepted_invalid": 8,
+          "resumes": 4,
+          "protected": 0
+        },
+        "paused": {
+          "valid": 4,
+          "rejected": 60,
+          "previously_accepted_invalid": 8,
+          "resumes": 4,
+          "protected": 0
+        },
+        "cancelled": {
+          "valid": 4,
+          "rejected": 60,
+          "previously_accepted_invalid": 8,
+          "resumes": 0,
+          "protected": 60
+        },
+        "success": {
+          "valid": 1,
+          "rejected": 63,
+          "previously_accepted_invalid": 0,
+          "resumes": 0,
+          "protected": 63
+        }
+      },
+      "old_invalid_exports": 24,
+      "valid_exports": 13,
+      "invalid_exports_rejected": 243,
+      "resumed_without_network": 8,
+      "invalid_terminal_runs_protected": 123
+    },
+    "mutation_controls_rejected_and_restored": [
+      "url",
+      "owner",
+      "rows",
+      "unreported",
+      "deferred",
+      "late",
+      "python",
+      "wrong-url-sql",
+      "wrong-url-py",
+      "no-global-key",
+      "no-global-key-py",
+      "deduplication",
+      "recovery",
+      "cancel"
+    ],
+    "architecture_checks_passed": 7,
+    "repeated_checks_matching_prior_results": [
+      "process_interruption",
+      "python_recovery",
+      "pr3_pagination",
+      "pr3_endings"
+    ],
+    "cli_invalid_journal": {
+      "export_cases_exit_4": 6,
+      "resume_cli_exit": 4,
+      "resume_python_exit": 4,
+      "cleanup_preview_exit": 0,
+      "cleanup_apply_exit": 0,
+      "cleanup_deleted_runs": 0,
+      "preserved_files": [
+        "run.sqlite",
+        "events.jsonl",
+        "records.jsonl",
+        "state.json"
+      ]
+    },
+    "compatibility": {
+      "from_pr": 3,
+      "to_pr": 20,
+      "compiled_snapshots": 18,
+      "checks_per_snapshot": 10,
+      "passed": 180
+    },
+    "focused_including_new_cases": {
+      "tests": 226,
+      "passed": 226,
+      "failed": 0,
+      "log_sha256": "aa85ec33e4e2fae5e5570c55a8e6759bb526041c3f4ce355bd8138d0f29b4ef7"
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1076,
+      "passed": 1076,
+      "failed": 0,
+      "log_sha256": "6aa57b018a4401f94de13fa81786a3db20d9f3e0e0c26912518b7a97f74f29bb",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "parent_cases_retained": 1057,
+      "added_here": 19,
+      "added_since_pr20": 429
+    }
   }
 }

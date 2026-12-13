@@ -73,6 +73,8 @@ class Observed:
         self.recovering = not full
         self.validated = None
         self.fresh = self.max_page_rows = 0
+        self.identified = 0
+        self.positional = {}
         self.response_url = None
 
     def observe(self, kind, data):
@@ -85,6 +87,10 @@ class Observed:
             self.response_url = data["url"]
             self.fresh += 1
             self.counts["records"] += 1
+            if data.get("source_record_id") is None:
+                self.positional[data["url"]] = self.positional.get(data["url"], 0) + 1
+            else:
+                self.identified += 1
         if kind not in ("attempt_started", "attempt_result", "page_result"):
             return
         request, n = data["request_id"], data["attempt_count"]
@@ -120,6 +126,7 @@ class Observed:
                 if (not n or error is not None or type(status) is not int or not 200 <= status < 300
                         or data["validation"] != ("valid" if count else "valid_empty")
                         or not isinstance(url, str) or not url or (self.fresh and self.response_url != url)
+                        or (self.full and count > self.identified + self.positional.get(url, 0))
                         or (not self.recovering and self.validated != request)):
                     raise RuntimeError("Invalid successful page")
             elif (count or not isinstance(error, dict) or error["backend"] != data["backend"]

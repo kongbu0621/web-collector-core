@@ -3,7 +3,7 @@ import type { CollectedRecord, PageResult, SourceConfig } from '../contracts/sch
 import { storageFailure } from './storage-owner.js';
 
 type PageRows = {
-  max: number; total: number; seen: number;
+  max: number; total: number; seen: number; positional: number;
   key: ReturnType<typeof pageRecordKey>;
 };
 
@@ -13,6 +13,7 @@ export class RecordLedger {
   private readonly pages = new Map<string, PageRows>();
   private positions?: { page: PageRows; keys: Set<string> };
   private ordinal = 0;
+  private identified = 0;
   private readonly feedIds: string[];
 
   constructor(private readonly source: SourceConfig, private readonly count: number) {
@@ -33,7 +34,7 @@ export class RecordLedger {
     if (!url || status === null || status < 200 || status >= 300 || error || result.validation !== (n ? 'valid' : 'valid_empty') ||
         !Number.isSafeInteger(n) || n < 0 || n > this.source.limits.max_records_per_page || n > this.count)
       throw storageFailure();
-    const page = this.pages.get(url) ?? { max: 0, total: 0, seen: 0, key: pageRecordKey(this.source, url) };
+    const page = this.pages.get(url) ?? { max: 0, total: 0, seen: 0, positional: 0, key: pageRecordKey(this.source, url) };
     page.max = Math.max(page.max, n);
     page.total += n;
     this.pages.set(url, page);
@@ -71,6 +72,14 @@ export class RecordLedger {
       if (!this.positions.keys.has(record.record_key)) throw storageFailure();
     }
     page.seen++;
+    if (id === null) page.positional++;
+    else this.identified++;
+  }
+
+  // Stable IDs can repeat across responses. Positional keys can only repeat
+  // at the same final URL. Count the rows available at this point in P2.
+  availableAt(url: string): number {
+    return this.identified + (this.pages.get(url)?.positional ?? 0);
   }
 
   finish(highWaterMark: unknown): void {
