@@ -1515,5 +1515,413 @@
       "added_here": 23,
       "added_since_pr20": 606
     }
+  },
+  "return_review": {
+    "scope": "PR #4 RF1 iterator return during recovery, warning delivery and timeout finalization on PR #21",
+    "date": "2026-12-13",
+    "parent": "0c6a72b99e3596181d1e7aaf1b3825c0e9cf1371",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "input_count": 215,
+    "inputs_sha256": "8d840ecaeaedd35d4fd459c0c49faf56d463324f635c4bdbce054b6595223a6d",
+    "compiled_files": 112,
+    "dist_sha256": "a4a10bfcdbd47453d10c43b1d376756f5eb0fee20bb670fb70216a51daae1049",
+    "changed_input_sha256": {
+      "tests/review-rf1-return.test.mjs": "d40601063b34ecc8c109ad3aa3782aad207c5e8f97ece724fca7efdd111facea",
+      "src/core/channel.ts": "bd74514039a1352c3fde8e2f692cd566cee3e7a9c94078767f7c2f269013090e",
+      "src/core/collect.ts": "7841e348c95a5fab3bd8c5a86b05dd6d4d782d3f4392f580fe6286d741bf65a3",
+      "src/core/result-commit.ts": "3a9dcbb15dd4a1b9cb4c43b4ccb695cf01602d27e6424d172a20af27b53e4a20"
+    },
+    "changed_dist": [
+      "core/channel.d.ts",
+      "core/channel.js",
+      "core/collect.js",
+      "core/result-commit.js"
+    ],
+    "regression": {
+      "command": "node --test tests/review-rf1-return.test.mjs",
+      "parent_build": {
+        "tests": 28,
+        "passed": 13,
+        "failed": 15,
+        "log_sha256": "6fd42cfe4b6c5efa3dd39fdea8d229e4df784fbd6d5c6c837ae1b6be03226d57"
+      },
+      "current": {
+        "tests": 28,
+        "passed": 28,
+        "failed": 0,
+        "log_sha256": "c094506bfe7311be3cf7b72a62960b14381171c9918d87b9935697213cfc445b"
+      },
+      "installed": {
+        "tests": 28,
+        "passed": 28,
+        "failed": 0,
+        "log_sha256": "b23cafd04847ea30ba09903f31cce2519d307bbec6e407627eccf9f577ab9ae9"
+      },
+      "parent_assertions_failed": 15,
+      "same_cases": true,
+      "individual_reversions_detected_and_restored": [
+        "no-resume-stop",
+        "no-warning-stop",
+        "swallow-same-message",
+        "lose-stop-priority",
+        "skip-batch-cancel",
+        "no-storage-report",
+        "no-pending-close-signal",
+        "skip-p2",
+        "send-after-reader-left",
+        "consume-pause-suffix",
+        "consume-cancel-suffix",
+        "ignore-committed-warning"
+      ]
+    },
+    "public_api": {
+      "method": "Use a local HTTP fixture and compare one run per combination with the parent. Inspect and export after the iterator closes. No fault injection in this comparison.",
+      "pairs": 37,
+      "parent_left_running": 20,
+      "fixed_left_running": 0,
+      "unchanged_controls": 17,
+      "resume": {
+        "cuts": [
+          "run_resumed",
+          "record_committed",
+          "page_result"
+        ],
+        "actions": [
+          "break",
+          "pause then break",
+          "cancel then break",
+          "pause and cancel then break",
+          "pause and drain"
+        ],
+        "pairs": 15,
+        "parent_left_running": 8,
+        "fixed_paused": 6,
+        "fixed_cancelled": 9,
+        "additional_requests": 0,
+        "records_each": 2,
+        "same_parent_results_by_merge": [
+          "a566a89",
+          "8618b63",
+          "a8b3e4c",
+          "72a55a9",
+          "bc96d63",
+          "f58195c",
+          "8439e9b",
+          "5b4883c",
+          "621e578",
+          "972bdee",
+          "a20233d",
+          "a2f0cad",
+          "d6a58a1",
+          "5ed9d0f",
+          "2703282",
+          "c4d3118",
+          "404557c",
+          "5e08dbb"
+        ]
+      },
+      "batch": {
+        "method": "Wait for the warning transaction after page_result. Close with each of four stop sequences, drain a pause or cancel after the ending transaction.",
+        "pairs": 6,
+        "parent_left_running": 4,
+        "warnings_per_run": 1,
+        "cancelled_on_close": 4,
+        "drained_pause": 1,
+        "completed_before_cancel": 1
+      },
+      "deadline": {
+        "limit_ms": 1300,
+        "hold_ms": 1500,
+        "cuts": [
+          "attempt_started",
+          "attempt_result",
+          "first record",
+          "second record"
+        ],
+        "actions": [
+          "break",
+          "pause then break",
+          "cancel then break",
+          "pause and drain"
+        ],
+        "pairs": 16,
+        "parent_left_running": 8,
+        "parent_success_on_subsequent_resume": 6,
+        "fixed_timeout": 12,
+        "fixed_cancelled": 4,
+        "same_parent_results_by_merge": [
+          "a566a89",
+          "8618b63",
+          "5e08dbb"
+        ]
+      }
+    },
+    "controlled_ordering": {
+      "method": "Block either before Channel.put or inside the rendezvous. Return the iterator with pause. Inject cancellation or storage failure on either side of the ending transaction. Verify receipts, SQLite, JSONL and complete export. Resume after each pre-commit error.",
+      "events": [
+        "record_committed",
+        "page_result",
+        "warning"
+      ],
+      "orders": 2,
+      "actions": [
+        "none",
+        "cancel before",
+        "cancel after",
+        "write failure before",
+        "write failure after"
+      ],
+      "cases": 30,
+      "unreceived_marked_accepted": 0,
+      "storage_failures_reported": 12,
+      "single_ending": 24,
+      "uncommitted_then_recovered": 6
+    },
+    "thousand_record_page": {
+      "method": "Start with one durable page using the parent build. Use the installed SDK and Python reader on separate copies. Check exact suffixes and all exported rows.",
+      "timeout_on_installed_sdk": {
+        "method": "Stop reading after attempt_result. Let the 5500 ms limit expire, then pause and close. Track delivery receipts, ending and exported rows. On a second run, explicitly cancel after the 500th record transaction. Zero means no explicit cancellation.",
+        "cases": [
+          {
+            "cancel_at": 0,
+            "received": 3,
+            "records_accepted": 0,
+            "puts": 1,
+            "exported": 1000,
+            "events": 1006,
+            "status": "partial",
+            "reason": "run_timeout",
+            "hits": 1
+          },
+          {
+            "cancel_at": 500,
+            "received": 3,
+            "records_accepted": 0,
+            "puts": 1,
+            "exported": 1000,
+            "events": 1006,
+            "status": "cancelled",
+            "reason": "caller_cancelled",
+            "hits": 1
+          }
+        ]
+      },
+      "pause_and_break": [
+        {
+          "received": 0,
+          "sqlite": 1,
+          "incremental": 999,
+          "exported": 1000
+        },
+        {
+          "received": 1,
+          "sqlite": 2,
+          "incremental": 998,
+          "exported": 1000
+        },
+        {
+          "received": 137,
+          "sqlite": 138,
+          "incremental": 862,
+          "exported": 1000
+        },
+        {
+          "received": 999,
+          "sqlite": 1000,
+          "incremental": 0,
+          "exported": 1000
+        },
+        {
+          "received": 1000,
+          "sqlite": 1000,
+          "incremental": 0,
+          "exported": 1000
+        }
+      ],
+      "pause_and_drain": {
+        "pauseAt": 137,
+        "received": 1000,
+        "sqlite": 1000,
+        "incremental": 0,
+        "exported": 1000
+      },
+      "repeated_resume": {
+        "checkpoints": [
+          {
+            "received": 0,
+            "confirmed": 2
+          },
+          {
+            "received": 1,
+            "confirmed": 4
+          },
+          {
+            "received": 137,
+            "confirmed": 142
+          },
+          {
+            "received": 0,
+            "confirmed": 143
+          },
+          {
+            "received": 511,
+            "confirmed": 655
+          },
+          {
+            "received": 0,
+            "confirmed": 656
+          },
+          {
+            "received": 203,
+            "confirmed": 860
+          }
+        ],
+        "hits": 1,
+        "confirmed": 860,
+        "incremental": 140,
+        "exported": 1000,
+        "cancelled_copies_exported_and_cleaned": 7,
+        "additional_requests": 0,
+        "sdk_and_python_equal": true
+      }
+    },
+    "verification": {
+      "legacy_pauses": {
+        "versions": 19,
+        "pauses": 152,
+        "readbacks": 171,
+        "rejected_and_protected": 57,
+        "originals_unchanged": 19
+      },
+      "decisions": {
+        "method": "Compare frozen inputs to the parent. Replay the resulting summaries with the observed warning. Also compare eligible combinations with PR #4. Synthetic cases are separate from the core test total.",
+        "cleanup": 98,
+        "stops": 686,
+        "completion": 48384,
+        "post_warning": 24192,
+        "accepted": 47872,
+        "legacy": 39808,
+        "python_summaries": 36352,
+        "python_variants_rejected_per_summary": [
+          "additional error",
+          "zero requested seeds",
+          "zero unique seeds",
+          "wrong coverage"
+        ]
+      },
+      "delivery_combinations": {
+        "valid": 13,
+        "invalid_rejected": 243,
+        "resumed": 8,
+        "invalid_terminal_runs_protected": 123
+      },
+      "process_interruption": {
+        "status": "PASS",
+        "signal": "SIGKILL",
+        "records": 1000,
+        "acknowledged": 137,
+        "recovered": 863,
+        "requests": 1,
+        "damaged_events": 0,
+        "damaged_export_rejected": true,
+        "distinct_keys": 1000
+      },
+      "python_recovery_positions": 6,
+      "warning_interruption": {
+        "positions": [
+          "before_warning",
+          "warning_sqlite",
+          "snapshot",
+          "ending_sqlite"
+        ],
+        "cooldown_seconds": 45,
+        "recovered": 4,
+        "timeouts_after_expiry": 4,
+        "requests": 4,
+        "additional_requests": 0,
+        "originals_unchanged": 4
+      },
+      "batch": {
+        "installed_python_batches": 4,
+        "sources": 8,
+        "requests": 10
+      },
+      "installed_cli": {
+        "calls": 13,
+        "exit_codes": [
+          0,
+          3,
+          4,
+          5,
+          130
+        ],
+        "historical_pause_mutation_invocations": 12,
+        "invalid_journal_exit_4": 6,
+        "protected_previews": 3,
+        "protected_cleanup": 3,
+        "additional_requests": 0,
+        "sqlite_and_event_bytes_unchanged": true
+      },
+      "independent_package_checks": 23,
+      "local_demos": 5,
+      "architecture_checks": 7,
+      "historical": {
+        "pr4": {
+          "base": "a566a8993b9adaec4693357da203fce56f594fa4",
+          "head": "626be54243625352310970c9203ed581467372ad",
+          "merge": "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+          "source": 106,
+          "documents": 4,
+          "evidence": 10
+        },
+        "pr4_original": {
+          "tests": 42,
+          "passed": 42,
+          "failed": 0,
+          "log_sha256": "42d4b448f3f698ff54b1573e21eaf168414052973d4436528ac3b3bfcff65380"
+        },
+        "pr4_integration_on_pr3": {
+          "tests": 17,
+          "passed": 17,
+          "failed": 0,
+          "log_sha256": "a66af01bb85ae8bde01f80e1eaf26248688e6b63b363dc49111c1cd2b116bbcb"
+        },
+        "compiled_merges_3_to_20": 18,
+        "compatibility_passed": 180,
+        "pr1_extra_passed": 10,
+        "pr4_endings": 4,
+        "pr4_pagination_records": 5
+      }
+    },
+    "not_run": [
+      "real browsers",
+      "external sites or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "focused_including_new_cases": {
+      "tests": 652,
+      "passed": 652,
+      "failed": 0,
+      "log_sha256": "057b6100d927d3075e19f594450363cf13a71ca2184c09ae480dbc619f6e9201"
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1281,
+      "passed": 1281,
+      "failed": 0,
+      "log_sha256": "8cd2871080166b7fecf655e3de7814a45801c9dede8fabfa44d2061ddfa53341",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "parent_cases_retained": 1253,
+      "added_here": 28,
+      "added_since_pr20": 634
+    }
   }
 }

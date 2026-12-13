@@ -3,6 +3,7 @@ import { eventSchema, type CollectEvent, type CollectedRecord, type PageResult }
 import { safeError, type CollectorError } from '../contracts/errors.js';
 import type { RunStore, Job, WriteProgress } from '../storage/run-store.js';
 import { classifyStorage } from '../storage/storage-owner.js';
+import { ConsumerClosed } from './channel.js';
 
 interface EventProgress extends WriteProgress {
   run_id: string;
@@ -42,6 +43,9 @@ export class ResultCommit {
     if (type === 'run_finished' || type === 'run_paused') this.ending = fact;
     const admitted = await this.storage(() => this.store.appendEvent(event, fact, admit));
     if (admitted === false) return false; // superseded before the ending transaction
+    // After iterator return there is no reader for subsequent journal
+    // entries. The transaction still counts, the delivery receipt stays false.
+    if (this.deliveryFailure instanceof ConsumerClosed) return true;
     try { await this.send(event, fact); }
     catch (error) {
       this.deliveryFailure = safeError(error, 'output');

@@ -18,7 +18,7 @@ import { capabilities, versions } from './capabilities.js';
 import { browserFiles } from '../backends/browser-files.js';
 import { BrowserBackend } from '../backends/browser.js';
 import { SessionStore } from '../storage/session-store.js';
-import { Channel } from './channel.js';
+import { Channel, ConsumerClosed } from './channel.js';
 import { ResultCommit } from './result-commit.js';
 import { TimeBudget } from './time-budget.js';
 import { ResourceScope } from './resource-scope.js';
@@ -212,7 +212,10 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
     } else if (Date.now() < store.notBefore) pausedReason = 'rate_limited';
     else {
       await emit('run_resumed', { config_hash, epoch: store.epoch, previous_state: store.inspect().lifecycle_state, elapsed_ms: store.elapsed });
-      await commits.acknowledge();
+      // return() stops the producer before closing the channel. End replay
+      // at the first unreceived event, then sample that stop before any work.
+      try { await commits.acknowledge(); }
+      catch (error) { if (!(error instanceof ConsumerClosed && callerSignal.aborted)) throw error; }
     }
     started = true;
     try {
@@ -387,10 +390,19 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
       limits: source.limits, elapsedMs: store.elapsed, nextSeq: store.seq + 1, finishedAt: new Date().toISOString(),
     });
     const initial = completion(initialFailure);
+    // A deadline can win before the reader closes mid-page. A timeout
+    // ending, unlike pause or cancellation, requires a complete P2 journal.
+    // Finish only the already persisted page, before any run warning.
+    if (commits.deliveryFailure instanceof ConsumerClosed && commits.currentEvent?.type === 'record_committed' &&
+        initial.eventType === 'run_finished' && initial.summary.status !== 'cancelled') {
+      await commits.acknowledge();
+    }
     // Preserve the existing warning checkpoint. A stop admitted by later
     // snapshot I/O changes the decision, not the already journaled warning.
     if (initial.warning) {
-      current.errors[initial.warning.code] = 1; await emit('warning', initial.warning.toJSON());
+      current.errors[initial.warning.code] = 1;
+      try { await emit('warning', initial.warning.toJSON()); }
+      catch (error) { if (!(error instanceof ConsumerClosed && callerSignal.aborted)) throw error; }
     }
     // A peer can extend a shared cooldown while the snapshot is being
     // written or the ending transaction is queued. Keep a sampled deadline
