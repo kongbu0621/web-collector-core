@@ -1923,5 +1923,977 @@
       "added_here": 28,
       "added_since_pr20": 634
     }
+  },
+  "timeout_review": {
+    "scope": "PR #4 RF1 deadline settlement, interrupted completion and stop ordering on resume",
+    "date": "2026-12-14",
+    "parent": "1f3c220b6252b5dd14901400c6b8527389df0358",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "input_count": 216,
+    "inputs_sha256": "c6a90b786e2efdc3156f43050c5c977307edf776c479b5c7044eb321ba77e652",
+    "compiled_files": 112,
+    "dist_sha256": "3653f6362a5ee51f701498cce8ae68d107802a62a578bee1b3c71461e440a325",
+    "changed_input_sha256": {
+      "tests/review-rf1-timeout.test.mjs": "929bed0757f0cdf4f2fe98a155d4a28740f4101d4e45dfe8aa5947bae672a660",
+      "src/core/collect.ts": "11eb9bd0a9cd7ec4e2e15ad3d8fdc27757bed0f06316c67fa083c7fb9259005d",
+      "src/core/run-decision.ts": "088b3cf8a992281b509311e8477759955131905b9a5c068db1d493af3ecec2d1",
+      "src/core/time-budget.ts": "6ac87643b844764a3500a4343b33a719d75ed0a7e8c9a81e169298469705d2bb",
+      "src/storage/run-store.ts": "0c21fd0becfef854fa3fb85f915377448b533a98a6818e3925dc135a76027883"
+    },
+    "changed_dist": [
+      "core/collect.js",
+      "core/run-decision.d.ts",
+      "core/run-decision.js",
+      "core/time-budget.d.ts",
+      "core/time-budget.js",
+      "storage/run-store.d.ts",
+      "storage/run-store.js"
+    ],
+    "regression": {
+      "command": "node --test tests/review-rf1-timeout.test.mjs",
+      "parent_build": {
+        "tests": 27,
+        "passed": 5,
+        "failed": 22,
+        "log_sha256": "d7cf8d176bee7371d2d7aa8231edc11991438a6e6cdfa1afda2288a061351438"
+      },
+      "current": {
+        "tests": 27,
+        "passed": 27,
+        "failed": 0,
+        "log_sha256": "7a1f1e68477d4166e60ca885dfad346e27699b3e35644bc076d3707d084a2501"
+      },
+      "installed": {
+        "tests": 27,
+        "passed": 27,
+        "failed": 0,
+        "log_sha256": "48dfaa811e43cc14a78a925763ab56810f798b7a0687a18f52b153fe8b9ae27a"
+      },
+      "individual_reversions_detected_and_restored": [
+        "ignore-suppressed-warning",
+        "ignore-batch-contradiction",
+        "drop-settlement",
+        "ignore-timeout-history",
+        "forget-after-second-recovery",
+        "accept-batch-as-expiry",
+        "count-pause-as-timeout",
+        "charge-rounded-time",
+        "lose-first-stop",
+        "lose-cancel",
+        "untyped-marker",
+        "unverified-time",
+        "allow-success",
+        "split-transaction"
+      ],
+      "reversion_method": "Thirteen checks use the repository tests. The allow-success guard is independently exercised on a copy with the old success/run_timeout combination and a new marker. With queue_exhausted the separate reason check also rejects it."
+    },
+    "resume": {
+      "method": "Hold attempt_result past a 1200 ms deadline. Interrupt before run_finished or before warning. For pause controls stop before the deadline. Compare exported records, requests, run warnings, status and stop reason.",
+      "actions": [
+        "drain",
+        "early-pause",
+        "early-cancel",
+        "warning-pause",
+        "warning-cancel",
+        "warning-both",
+        "warning-break",
+        "warning-pause-break"
+      ],
+      "plans": [
+        "pending",
+        "done",
+        "paused-done",
+        "paused-pending"
+      ],
+      "after_warning_or_paused": 32,
+      "changed_after_warning_or_paused": 12,
+      "before_warning_first_two_plans": 16,
+      "changed_before_warning": 9,
+      "preserved_controls": 27,
+      "extra_requests": 0,
+      "exported_per_run": 2,
+      "expected": [
+        {
+          "plan": "pending",
+          "at": "drain",
+          "reason": "run_timeout",
+          "status": "partial",
+          "warnings": 1,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "pending",
+          "at": "early-pause",
+          "reason": "caller_paused",
+          "status": null,
+          "warnings": 0,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "pending",
+          "at": "early-cancel",
+          "reason": "caller_cancelled",
+          "status": "cancelled",
+          "warnings": 0,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "pending",
+          "at": "warning-pause",
+          "reason": "run_timeout",
+          "status": "partial",
+          "warnings": 1,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "pending",
+          "at": "warning-cancel",
+          "reason": "caller_cancelled",
+          "status": "cancelled",
+          "warnings": 1,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "pending",
+          "at": "warning-both",
+          "reason": "caller_cancelled",
+          "status": "cancelled",
+          "warnings": 1,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "pending",
+          "at": "warning-break",
+          "reason": "run_timeout",
+          "status": "partial",
+          "warnings": 1,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "pending",
+          "at": "warning-pause-break",
+          "reason": "run_timeout",
+          "status": "partial",
+          "warnings": 1,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "done",
+          "at": "drain",
+          "reason": "run_timeout",
+          "status": "partial",
+          "warnings": 1,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "done",
+          "at": "early-pause",
+          "reason": "caller_paused",
+          "status": null,
+          "warnings": 0,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "done",
+          "at": "early-cancel",
+          "reason": "caller_cancelled",
+          "status": "cancelled",
+          "warnings": 0,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "done",
+          "at": "warning-pause",
+          "reason": "run_timeout",
+          "status": "partial",
+          "warnings": 1,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "done",
+          "at": "warning-cancel",
+          "reason": "caller_cancelled",
+          "status": "cancelled",
+          "warnings": 1,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "done",
+          "at": "warning-both",
+          "reason": "caller_cancelled",
+          "status": "cancelled",
+          "warnings": 1,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "done",
+          "at": "warning-break",
+          "reason": "run_timeout",
+          "status": "partial",
+          "warnings": 1,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "done",
+          "at": "warning-pause-break",
+          "reason": "run_timeout",
+          "status": "partial",
+          "warnings": 1,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "paused-done",
+          "at": "drain",
+          "reason": "queue_exhausted",
+          "status": "success",
+          "warnings": 0,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "paused-done",
+          "at": "early-pause",
+          "reason": "caller_paused",
+          "status": null,
+          "warnings": 0,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "paused-done",
+          "at": "early-cancel",
+          "reason": "caller_cancelled",
+          "status": "cancelled",
+          "warnings": 0,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "paused-done",
+          "at": "warning-pause",
+          "reason": "queue_exhausted",
+          "status": "success",
+          "warnings": 0,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "paused-done",
+          "at": "warning-cancel",
+          "reason": "queue_exhausted",
+          "status": "success",
+          "warnings": 0,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "paused-done",
+          "at": "warning-both",
+          "reason": "queue_exhausted",
+          "status": "success",
+          "warnings": 0,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "paused-done",
+          "at": "warning-break",
+          "reason": "queue_exhausted",
+          "status": "success",
+          "warnings": 0,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "paused-done",
+          "at": "warning-pause-break",
+          "reason": "queue_exhausted",
+          "status": "success",
+          "warnings": 0,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "paused-pending",
+          "at": "drain",
+          "reason": "run_timeout",
+          "status": "partial",
+          "warnings": 1,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "paused-pending",
+          "at": "early-pause",
+          "reason": "caller_paused",
+          "status": null,
+          "warnings": 0,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "paused-pending",
+          "at": "early-cancel",
+          "reason": "caller_cancelled",
+          "status": "cancelled",
+          "warnings": 0,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "paused-pending",
+          "at": "warning-pause",
+          "reason": "run_timeout",
+          "status": "partial",
+          "warnings": 1,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "paused-pending",
+          "at": "warning-cancel",
+          "reason": "caller_cancelled",
+          "status": "cancelled",
+          "warnings": 1,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "paused-pending",
+          "at": "warning-both",
+          "reason": "caller_cancelled",
+          "status": "cancelled",
+          "warnings": 1,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "paused-pending",
+          "at": "warning-break",
+          "reason": "run_timeout",
+          "status": "partial",
+          "warnings": 1,
+          "exported": 2,
+          "extra": 0
+        },
+        {
+          "plan": "paused-pending",
+          "at": "warning-pause-break",
+          "reason": "run_timeout",
+          "status": "partial",
+          "warnings": 1,
+          "exported": 2,
+          "extra": 0
+        }
+      ],
+      "legacy_without_marker_or_warning": "The elapsed counter alone cannot distinguish a reservation, rounding or a pause from a timeout on an empty queue. Six old last-page results therefore stay successful.",
+      "historical_merges": 18,
+      "cases_per_merge": 32,
+      "identical_to_pr4": 18,
+      "pr4_success_with_timeout_reason": 12
+    },
+    "clock_boundaries": {
+      "method": "Simulate a monotonic clock at seven offsets in ms. Compare pause, cancellation, timer and storage fault order. Repeated finish must settle only once. No HTTP requests in this set.",
+      "limit": 4000,
+      "bases": [
+        0,
+        275,
+        3999
+      ],
+      "offsets": [
+        -1,
+        -0.999,
+        -0.001,
+        0,
+        0.001,
+        1,
+        2200
+      ],
+      "order": [
+        "quiet",
+        "pause",
+        "cancel",
+        "pause-timer",
+        "cancel-timer",
+        "timer",
+        "timer-pause",
+        "timer-cancel",
+        "storage",
+        "pause-storage"
+      ],
+      "cases": 210,
+      "expired": 75,
+      "unmarkedLimit": 114,
+      "storages": 42,
+      "earlySimulatedTimer": 27
+    },
+    "suppressed_warning": {
+      "method": "Trigger a per-page record limit before expiry, then change only the stop reason in both SQLite summaries. Check export and cleanup preview on copies.",
+      "accepted_in_first_draft": 2,
+      "accepted_in_final": 0,
+      "correct_originals": 3,
+      "protected": [
+        {
+          "name": "single",
+          "reason": "page_budget",
+          "exported": "STORAGE_ERROR",
+          "cleanup": "invalid_journal"
+        },
+        {
+          "name": "single",
+          "reason": "max_total_attempts",
+          "exported": "STORAGE_ERROR",
+          "cleanup": "invalid_journal"
+        },
+        {
+          "name": "attempts",
+          "reason": "page_budget",
+          "exported": "STORAGE_ERROR",
+          "cleanup": "invalid_journal"
+        },
+        {
+          "name": "attempts",
+          "reason": "max_total_attempts",
+          "exported": "STORAGE_ERROR",
+          "cleanup": "invalid_journal"
+        },
+        {
+          "name": "pages",
+          "reason": "page_budget",
+          "exported": "STORAGE_ERROR",
+          "cleanup": "invalid_journal"
+        },
+        {
+          "name": "pages",
+          "reason": "max_total_attempts",
+          "exported": "STORAGE_ERROR",
+          "cleanup": "invalid_journal"
+        },
+        {
+          "name": "pages",
+          "reason": "run_timeout",
+          "exported": "STORAGE_ERROR",
+          "cleanup": "invalid_journal"
+        }
+      ]
+    },
+    "interruption": {
+      "method": "SIGKILL after the named SQLite commit or just before warning. Check three copies of each original. For run_finished verify that the terminal journal cannot resume. Null rc means no subprocess exit check.",
+      "runs": [
+        {
+          "build": "before",
+          "cut": "suffix",
+          "marker": false,
+          "tail": "record_committed",
+          "rows": [
+            {
+              "mode": "sdk",
+              "rc": null,
+              "reason": "queue_exhausted"
+            },
+            {
+              "mode": "cli",
+              "rc": 0,
+              "reason": "queue_exhausted"
+            },
+            {
+              "mode": "python",
+              "rc": 0,
+              "reason": "queue_exhausted"
+            }
+          ],
+          "extra": 0,
+          "original_unchanged": true
+        },
+        {
+          "build": "before",
+          "cut": "before_warning",
+          "marker": false,
+          "tail": "page_result",
+          "rows": [
+            {
+              "mode": "sdk",
+              "rc": null,
+              "reason": "queue_exhausted"
+            },
+            {
+              "mode": "cli",
+              "rc": 0,
+              "reason": "queue_exhausted"
+            },
+            {
+              "mode": "python",
+              "rc": 0,
+              "reason": "queue_exhausted"
+            }
+          ],
+          "extra": 0,
+          "original_unchanged": true
+        },
+        {
+          "build": "before",
+          "cut": "warning",
+          "marker": false,
+          "tail": "warning",
+          "rows": [
+            {
+              "mode": "sdk",
+              "rc": null,
+              "reason": "run_timeout"
+            },
+            {
+              "mode": "cli",
+              "rc": 3,
+              "reason": "run_timeout"
+            },
+            {
+              "mode": "python",
+              "rc": 3,
+              "reason": "run_timeout"
+            }
+          ],
+          "extra": 0,
+          "original_unchanged": true
+        },
+        {
+          "build": "before",
+          "cut": "run_finished",
+          "marker": false,
+          "tail": "run_finished",
+          "rows": [
+            {
+              "mode": "sdk",
+              "rc": null,
+              "reason": "run_timeout"
+            },
+            {
+              "mode": "cli",
+              "rc": null,
+              "reason": "run_timeout"
+            },
+            {
+              "mode": "python",
+              "rc": null,
+              "reason": "run_timeout"
+            }
+          ],
+          "extra": 0,
+          "original_unchanged": true
+        },
+        {
+          "build": "final",
+          "cut": "settled",
+          "marker": true,
+          "tail": "page_result",
+          "rows": [
+            {
+              "mode": "sdk",
+              "rc": null,
+              "reason": "run_timeout"
+            },
+            {
+              "mode": "cli",
+              "rc": 3,
+              "reason": "run_timeout"
+            },
+            {
+              "mode": "python",
+              "rc": 3,
+              "reason": "run_timeout"
+            }
+          ],
+          "extra": 0,
+          "original_unchanged": true
+        },
+        {
+          "build": "final",
+          "cut": "suffix",
+          "marker": true,
+          "tail": "record_committed",
+          "rows": [
+            {
+              "mode": "sdk",
+              "rc": null,
+              "reason": "run_timeout"
+            },
+            {
+              "mode": "cli",
+              "rc": 3,
+              "reason": "run_timeout"
+            },
+            {
+              "mode": "python",
+              "rc": 3,
+              "reason": "run_timeout"
+            }
+          ],
+          "extra": 0,
+          "original_unchanged": true
+        },
+        {
+          "build": "final",
+          "cut": "before_warning",
+          "marker": true,
+          "tail": "page_result",
+          "rows": [
+            {
+              "mode": "sdk",
+              "rc": null,
+              "reason": "run_timeout"
+            },
+            {
+              "mode": "cli",
+              "rc": 3,
+              "reason": "run_timeout"
+            },
+            {
+              "mode": "python",
+              "rc": 3,
+              "reason": "run_timeout"
+            }
+          ],
+          "extra": 0,
+          "original_unchanged": true
+        },
+        {
+          "build": "final",
+          "cut": "warning",
+          "marker": true,
+          "tail": "warning",
+          "rows": [
+            {
+              "mode": "sdk",
+              "rc": null,
+              "reason": "run_timeout"
+            },
+            {
+              "mode": "cli",
+              "rc": 3,
+              "reason": "run_timeout"
+            },
+            {
+              "mode": "python",
+              "rc": 3,
+              "reason": "run_timeout"
+            }
+          ],
+          "extra": 0,
+          "original_unchanged": true
+        },
+        {
+          "build": "final",
+          "cut": "run_finished",
+          "marker": true,
+          "tail": "run_finished",
+          "rows": [
+            {
+              "mode": "sdk",
+              "rc": null,
+              "reason": "run_timeout"
+            },
+            {
+              "mode": "cli",
+              "rc": null,
+              "reason": "run_timeout"
+            },
+            {
+              "mode": "python",
+              "rc": null,
+              "reason": "run_timeout"
+            }
+          ],
+          "extra": 0,
+          "original_unchanged": true
+        }
+      ],
+      "copies": 27,
+      "unchanged_originals": 9,
+      "additional_requests": 0
+    },
+    "limits": {
+      "method": "Delay backend release past 2300 ms. Interrupt before the ending. Compare SDK, pause or explicit cancellation during snapshot, and installed Python consumer. Verify counts, errors, coverage, elapsed time, export and network requests. Explicit cancellation wins before commit.",
+      "cases": [
+        {
+          "k": "success",
+          "reason": "run_timeout",
+          "status": "partial",
+          "errors": {
+            "BUDGET_EXCEEDED": 1
+          },
+          "warnings": 1,
+          "records": 1,
+          "copies": 4,
+          "hits": 1
+        },
+        {
+          "k": "http",
+          "reason": "run_timeout",
+          "status": "failed",
+          "errors": {
+            "HTTP_ERROR": 1,
+            "BUDGET_EXCEEDED": 1
+          },
+          "warnings": 1,
+          "records": 0,
+          "copies": 4,
+          "hits": 1
+        },
+        {
+          "k": "records",
+          "reason": "run_timeout",
+          "status": "failed",
+          "errors": {
+            "BUDGET_EXCEEDED": 1
+          },
+          "warnings": 0,
+          "records": 0,
+          "copies": 4,
+          "hits": 1
+        },
+        {
+          "k": "mixed",
+          "reason": "run_timeout",
+          "status": "partial",
+          "errors": {
+            "HTTP_ERROR": 1,
+            "BUDGET_EXCEEDED": 1
+          },
+          "warnings": 1,
+          "records": 1,
+          "copies": 4,
+          "hits": 2
+        },
+        {
+          "k": "mixed-budget",
+          "reason": "run_timeout",
+          "status": "partial",
+          "errors": {
+            "BUDGET_EXCEEDED": 1
+          },
+          "warnings": 0,
+          "records": 1,
+          "copies": 4,
+          "hits": 2
+        },
+        {
+          "k": "pages",
+          "reason": "max_pages",
+          "status": "partial",
+          "errors": {
+            "BUDGET_EXCEEDED": 1
+          },
+          "warnings": 1,
+          "records": 1,
+          "copies": 4,
+          "hits": 1
+        },
+        {
+          "k": "attempts",
+          "reason": "run_timeout",
+          "status": "partial",
+          "errors": {
+            "BUDGET_EXCEEDED": 1
+          },
+          "warnings": 1,
+          "records": 1,
+          "copies": 4,
+          "hits": 1
+        },
+        {
+          "k": "both",
+          "reason": "max_pages",
+          "status": "partial",
+          "errors": {
+            "BUDGET_EXCEEDED": 1
+          },
+          "warnings": 1,
+          "records": 1,
+          "copies": 4,
+          "hits": 1
+        },
+        {
+          "k": "pages-http",
+          "reason": "max_pages",
+          "status": "failed",
+          "errors": {
+            "HTTP_ERROR": 1,
+            "BUDGET_EXCEEDED": 1
+          },
+          "warnings": 1,
+          "records": 0,
+          "copies": 4,
+          "hits": 1
+        },
+        {
+          "k": "attempts-http",
+          "reason": "run_timeout",
+          "status": "failed",
+          "errors": {
+            "HTTP_ERROR": 1,
+            "BUDGET_EXCEEDED": 1
+          },
+          "warnings": 1,
+          "records": 0,
+          "copies": 4,
+          "hits": 1
+        }
+      ],
+      "copies": 40,
+      "additional_requests": 0
+    },
+    "verification": {
+      "legacy_pauses": {
+        "versions": 19,
+        "pauses": 152,
+        "readbacks": 171,
+        "rejected_and_protected": 57,
+        "originals_unchanged": 19
+      },
+      "decisions": {
+        "method": "Compare frozen inputs to the parent. Replay the resulting summaries with the observed warning. Also compare eligible combinations with PR #4. Synthetic cases are separate from the core test total.",
+        "cleanup": 98,
+        "stops": 686,
+        "completion": 48384,
+        "post_warning": 24192,
+        "accepted": 47872,
+        "legacy": 39808,
+        "python_summaries": 36352,
+        "python_variants_rejected_per_summary": [
+          "additional error",
+          "zero requested seeds",
+          "zero unique seeds",
+          "wrong coverage"
+        ]
+      },
+      "delivery_combinations": {
+        "valid": 13,
+        "invalid_rejected": 243,
+        "resumed": 8,
+        "invalid_terminal_runs_protected": 123
+      },
+      "process_interruption": {
+        "status": "PASS",
+        "signal": "SIGKILL",
+        "records": 1000,
+        "acknowledged": 137,
+        "recovered": 863,
+        "requests": 1,
+        "damaged_events": 0,
+        "damaged_export_rejected": true,
+        "distinct_keys": 1000
+      },
+      "python_recovery_positions": 6,
+      "warning_interruption": {
+        "positions": [
+          "before_warning",
+          "warning_sqlite",
+          "snapshot",
+          "ending_sqlite"
+        ],
+        "cooldown_seconds": 45,
+        "recovered": 4,
+        "timeouts_after_expiry": 4,
+        "requests": 4,
+        "additional_requests": 0,
+        "originals_unchanged": 4
+      },
+      "batch": {
+        "installed_python_batches": 4,
+        "sources": 8,
+        "requests": 10
+      },
+      "installed_cli": {
+        "calls": 13,
+        "exit_codes": [
+          0,
+          3,
+          4,
+          5,
+          130
+        ],
+        "historical_pause_mutation_invocations": 12,
+        "invalid_journal_exit_4": 6,
+        "protected_previews": 3,
+        "protected_cleanup": 3,
+        "additional_requests": 0,
+        "sqlite_and_event_bytes_unchanged": true
+      },
+      "independent_package_checks": 23,
+      "local_demos": 5,
+      "architecture_checks": 7,
+      "historical": {
+        "pr4": {
+          "base": "a566a8993b9adaec4693357da203fce56f594fa4",
+          "head": "626be54243625352310970c9203ed581467372ad",
+          "merge": "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+          "source": 106,
+          "documents": 4,
+          "evidence": 10
+        },
+        "pr4_original": {
+          "tests": 42,
+          "passed": 42,
+          "failed": 0,
+          "log_sha256": "7a72ef8e5e8887dca85dcf55f47b0a7317ad175940899b15337257ecf1e11320"
+        },
+        "pr4_integration_on_pr3": {
+          "tests": 17,
+          "passed": 17,
+          "failed": 0,
+          "log_sha256": "5c08f5a4be2f1980030a60bd4870371c4c66719d9b3e09624c733529c02ad2f9"
+        },
+        "compiled_merges_3_to_20": 18,
+        "compatibility_passed": 180,
+        "pr1_extra_passed": 10,
+        "pr4_endings": 4,
+        "pr4_pagination_records": 5
+      }
+    },
+    "not_run": [
+      "real browsers",
+      "external sites or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "focused_including_new_cases": {
+      "tests": 679,
+      "passed": 679,
+      "failed": 0,
+      "log_sha256": "eb6d696ab4c9019f827dbed0da8583c3f300c039032a5a55ade1d4d4ef177a5a"
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1308,
+      "passed": 1308,
+      "failed": 0,
+      "log_sha256": "976d162f909c93c5ce56e2a62e938492bc0844d6e41aac182774205b330a84b7",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "parent_cases_retained": 1281,
+      "added_here": 27,
+      "added_since_pr20": 661
+    }
   }
 }

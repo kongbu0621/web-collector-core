@@ -19,20 +19,25 @@ export class TimeBudget {
     try { this.tick = setInterval(() => { try { this.check(); } catch { /* reason is in control.signal */ } }, 200); }
     catch (error) { clearTimeout(this.deadline); throw error; }
   }
-  private expire(): void { this.control.abort(new CollectorError('BUDGET_EXCEEDED', 'runtime', 'Cumulative run deadline reached.')); }
+  static timeout(): CollectorError { return new CollectorError('BUDGET_EXCEEDED', 'runtime', 'Cumulative run deadline reached.'); }
+  private expire(): void { this.control.abort(TimeBudget.timeout()); }
   check(): void {
     if (this.base + performance.now() - this.start >= this.limit) this.expire();
     checkAbort(this.control.signal);
     try { this.store.setElapsed(Math.min(this.limit, this.base + performance.now() - this.start + 1000)); }
     catch (error) { this.control.abort(error); throw error; }
   }
-  finish(): void {
+  finish(observed: AbortSignal = this.control.signal): void {
     if (this.finished) return; this.finished = true;
     const elapsed = this.base + performance.now() - this.start;
     // Synchronous cleanup can outlast the deadline before its timer gets a turn.
     // Check elapsed time before clearing timers, so cleanup cannot erase expiry.
     if (elapsed >= this.limit) this.expire();
     clearInterval(this.tick); clearTimeout(this.deadline);
-    this.store.setElapsed(Math.min(this.limit, Math.ceil(elapsed)));
+    // A deadline reached during teardown must not replace an earlier pause.
+    // Record the winning deadline atomically with the final time charge.
+    const timedOut = observed.reason === this.control.signal.reason &&
+      observed.reason instanceof CollectorError && observed.reason.code === 'BUDGET_EXCEEDED';
+    this.store.setElapsed(timedOut ? this.limit : Math.min(this.limit, Math.ceil(elapsed)), timedOut);
   }
 }

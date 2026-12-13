@@ -155,6 +155,7 @@ export class RunStore {
   private started = false;
   private outputsOpened = false;
   private repairStarted = false;
+  private priorTimeout = false;
   private async opening<T>(dataDir: string, create: boolean, work: (root: string) => Promise<T>): Promise<T> {
     if (this.started) throw storageError();
     this.started = true;
@@ -195,6 +196,7 @@ export class RunStore {
     return value;
   }
   get elapsed(): number { return this.counter('elapsed_ms'); }
+  get recoveredTimeout(): boolean { return this.priorTimeout; }
   get attempts(): number {
     try { return Number(this.db!.prepare('SELECT COALESCE(SUM(attempts),0) AS n FROM jobs').get()!.n); }
     catch { throw storageError(); }
@@ -411,7 +413,12 @@ export class RunStore {
       await this.append(this.events, event, progress);
     });
   }
-  setElapsed(value: number): void { this.transaction(() => this.put('elapsed_ms', Math.max(0, Math.ceil(value)))); }
+  setElapsed(value: number, timedOut = false): void {
+    this.transaction(() => {
+      this.put('elapsed_ms', Math.max(0, Math.ceil(value)));
+      if (timedOut) this.put('run_timeout', true);
+    });
+  }
   paceAt(origin: string): number { return this.meta<number>('pace:' + origin) ?? 0; }
   setPace(origin: string, value: number): void { this.transaction(() => this.put('pace:' + origin, value)); }
   networkRequest(): void { this.transaction(() => this.put('network_requests', this.counter('network_requests') + 1)); }
@@ -535,6 +542,12 @@ export class RunStore {
     // durable pause/resume boundaries, never wall time or attempt durations.
     let elapsed = 0, requests = 0;
     let warning: ErrorInfo | undefined;
+    // Older journals have no timeout marker. A committed runtime warning
+    // survives an interrupted resume even though each epoch counts its own.
+    const timeout = this.meta<unknown>('run_timeout');
+    const atLimit = state.elapsed_ms === config.source.limits.run_timeout_ms;
+    if (timeout !== undefined && (timeout !== true || !atLimit || state.status === 'success')) throw storageError();
+    let timeoutWarning = false;
     try {
       for (const row of this.db!.prepare('SELECT seq, json FROM events ORDER BY seq').iterate()) {
         const event = eventSchema.parse(journalValue(row.json));
@@ -562,7 +575,8 @@ export class RunStore {
           const until = data.not_before ? Date.parse(data.not_before) : 0;
           // A second pause or cancellation without run_resumed can only
           // observe the same cooldown. No timer or backend has been started.
-          if (!matchesEnding(data, config.source.limits, warning) ||
+          // The settlement belongs to the final run, never an earlier pause.
+          if (!matchesEnding(data, config.source.limits, warning, event.type === 'run_finished' && timeout === true) ||
               data.seq !== seq || data.run_id !== this.run_id || data.paused_ms !== pausedMs || until < cooldown ||
               data.elapsed_ms < elapsed || data.counts.network_requests < requests ||
               (paused && (!cooldown || until !== cooldown || data.elapsed_ms !== elapsed || data.counts.network_requests !== requests)))
@@ -580,6 +594,7 @@ export class RunStore {
           pausedAt = event.type === 'run_paused' ? pausedAt || Date.parse(event.timestamp) : 0;
         } else if (event.type === 'warning') {
           warning = event.data;
+          if (warning.code === 'BUDGET_EXCEEDED' && warning.stage === 'runtime') timeoutWarning = true;
           if (warning.backend !== null || warning.attempt_count !== 0 ||
               ['PAUSED', 'CANCELLED', 'STORAGE_ERROR'].includes(warning.code)) throw storageError();
         }
@@ -648,6 +663,7 @@ export class RunStore {
     if (unreported) checkPage(unreported);
     else if (validated?.fresh) throw storageError();
     progress.finish(state, warning);
+    this.priorTimeout = timeout === true || (timeoutWarning && atLimit);
     return last;
   }
   private verifyQueue(config: FrozenRun, state: RunSummary, ledger: RecordLedger): void {

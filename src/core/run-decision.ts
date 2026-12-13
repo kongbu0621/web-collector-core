@@ -62,17 +62,18 @@ function limitDecision(current: RunSummary, limits: CompletionFacts['limits'],
 /** Check what can be reconstructed without the live AbortSignals. A shared
  * attempt budget is not frozen in a single source's config. Older runtimes
  * also reported run_timeout when rounding alone reached the limit. */
-export function matchesEnding(state: RunSummary, limits: CompletionFacts['limits'], warning?: ErrorInfo): boolean {
+export function matchesEnding(state: RunSummary, limits: CompletionFacts['limits'], warning?: ErrorInfo, recordedTimeout = false): boolean {
   const { status, counts, stop_reason: reason, errors } = state;
   if (warning && errors[warning.code] !== 1) return false;
   // A page error of the same code can suppress the run warning. When
   // present, its stage is independent evidence of which budget stopped us.
   const budgetStage = warning?.code === 'BUDGET_EXCEEDED' ? warning.stage : undefined;
+  if (recordedTimeout && warning && budgetStage !== 'runtime') return false;
   const limit = limitDecision(state, limits, {
     stopped: status === null || status === 'cancelled',
     batchLimit: budgetStage === 'batch' || (!warning && reason === 'max_total_attempts' && !!errors.BUDGET_EXCEEDED),
     timedOut: state.elapsed_ms === limits.run_timeout_ms &&
-      (budgetStage === 'runtime' || (budgetStage !== 'batch' && reason === 'run_timeout')),
+      (recordedTimeout || budgetStage === 'runtime' || (budgetStage !== 'batch' && reason === 'run_timeout')),
   });
   // A pause can arrive after the final page. Early resume then observes
   // only the cooldown, with all pages complete and no active stop signal.

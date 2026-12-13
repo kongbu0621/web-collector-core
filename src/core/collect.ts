@@ -224,9 +224,15 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
       // An interrupted job may still need its durable outcome committed even
       // when the last attempt consumed the entire budget.
       const pending = pausedReason ? [] : store.pending(source.limits.max_pages);
-      if (pending.length && (store.attempts < source.limits.max_total_attempts ||
-          pending.some(job => job.attempts > 0))) {
-        budget = timing.own('timer', new TimeBudget(store, source.limits.run_timeout_ms), budget => budget.finish());
+      const runnable = pending.length > 0 && (store.attempts < source.limits.max_total_attempts ||
+        pending.some(job => job.attempts > 0));
+      // An exhausted budget stops new work. With an empty queue, only a
+      // proven timeout survives recovery, never rounding or a reservation.
+      // Latch it like the live timer so a later pause cannot supersede it.
+      if (!pausedReason && (store.recoveredTimeout || (runnable && store.elapsed >= source.limits.run_timeout_ms))) {
+        signal = AbortSignal.abort(TimeBudget.timeout());
+      } else if (runnable) {
+        budget = timing.own('timer', new TimeBudget(store, source.limits.run_timeout_ms), budget => budget.finish(signal));
         signal = AbortSignal.any([callerSignal, budget.control.signal]);
         if (order.includes('impit')) {
           await httpSession.open(store.dataDirectory, source, 'impit', versions().impit!);
