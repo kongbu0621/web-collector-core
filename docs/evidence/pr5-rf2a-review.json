@@ -533,5 +533,273 @@
       "added_here": 36,
       "added_since_pr20": 882
     }
+  },
+  "startup_review": {
+    "date": "2026-12-14",
+    "parent": "e3abc0575fdef45c3e75ddd2a24a91891f5145fa",
+    "pr5_merge": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+    "scope": "PR #5 follow-up on stopping between acquisitions and reporting HTTP storage failures during session cleanup",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "input_count": 228,
+    "inputs_sha256": "4e338b7043378689a39be2ebf8790516e4dca4aa87f9eb5fca0975fd0c11ae6e",
+    "compiled_files": 114,
+    "dist_sha256": "bc46e6838e9be912debf99b639f6ef3e02f1e2bcf78c0c92fc4ac9723f3e8739",
+    "changed_input_sha256": {
+      "src/core/collect.ts": "7a75341aa5ec22deb729ba4970736e13337a9a1fe0413b47cd96a2d2ea0a7039",
+      "src/core/crawler-services.ts": "76fdc50db4befe4a764a006c8ff0ae364fd9223612988548fbd6fce1f78a0ee8",
+      "tests/review-rf1-epochs.test.mjs": "4967be257f7f49b543b4ad65f9db934d5d78af420ab9334136f01d188595dfff",
+      "tests/review-rf1-outcomes.test.mjs": "ef38b1d367419c414e2ed5a4fd8f71a7cb4d8ecc92a6858d22f54879e278ccd7",
+      "tests/review-rf2-startup.test.mjs": "4134b791f1ba0cdb03bdf416b4ccb85c9978f9425c477d6d50c8c21479890d99"
+    },
+    "changed_dist": [
+      "core/collect.js",
+      "core/crawler-services.d.ts",
+      "core/crawler-services.js"
+    ],
+    "baseline": {
+      "rebuilt": [
+        "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+        "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+        "e3abc0575fdef45c3e75ddd2a24a91891f5145fa"
+      ],
+      "pr5_focused": {
+        "tests": 53,
+        "passed": 53,
+        "failed": 0,
+        "log_sha256": "3bc28b17a1a7a34f10bb48105e201a840d29c047d1b0c35b2f591ef3a6242475"
+      },
+      "pr5_compatibility_with_pr4": 10,
+      "faults": [
+        "commit failure with backend close failure",
+        "startup storage failure during cancellation"
+      ],
+      "pr4_results": [
+        "INTERNAL_ERROR",
+        "cancelled without error, not resumable"
+      ],
+      "pr5_parent_and_current": [
+        "STORAGE_ERROR, resumable, restored",
+        "STORAGE_ERROR, resumable, restored"
+      ]
+    },
+    "regression": {
+      "command": "node --test tests/review-rf2-startup.test.mjs",
+      "parent_build": {
+        "tests": 39,
+        "passed": 2,
+        "failed": 37,
+        "log_sha256": "1b2cf7eb15a937e99f630dcf263faf0f141ad1ceb4780e9e0609421170420766"
+      },
+      "current_build": {
+        "tests": 39,
+        "passed": 39,
+        "failed": 0,
+        "log_sha256": "2b9eb3c2deb62dca99b49abe3425cdbc58cd5f98856d0a2510e8b0bff9f47942"
+      },
+      "independent_install_including_prior_cases": {
+        "tests": 284,
+        "passed": 284,
+        "failed": 0,
+        "log_sha256": "5fe6c2f892fc8bc2ccf1d4eaee259c8cc91e396f7252a983b68b0c19d1bb612d"
+      },
+      "individual_reversals_detected_and_restored": [
+        "startup-open",
+        "startup-restore",
+        "startup-http",
+        "startup-deadline",
+        "startup-signal",
+        "startup-queue",
+        "keep-primary",
+        "storage-order",
+        "only-page",
+        "session-status",
+        "save",
+        "invalidate",
+        "clear",
+        "release-order"
+      ]
+    },
+    "startup": {
+      "regression_cases": 15,
+      "stages": [
+        "open",
+        "restore",
+        "http",
+        "policy",
+        "queue"
+      ],
+      "stop": [
+        "pause",
+        "cancel",
+        "deadline advanced before timer dispatch"
+      ],
+      "parent_failing": 13,
+      "parent_passing": [
+        "pause after queue",
+        "cancel after queue"
+      ],
+      "additional_probes_per_build": 72,
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "method": "Pause or cancel at each stage before queue open. Compare no failure, a storage error at that stage plus a session close failure, and a storage error set to occur only at the next stage. Check release order, listener removal, pending jobs, events, requests and exported records after resumption.",
+      "parent": {
+        "entered_next_stage": 48,
+        "reached_next_fault": 24,
+        "preserved_current_fault": 24,
+        "paused": 12,
+        "cancelled": 12,
+        "resumed": 60
+      },
+      "current": {
+        "entered_next_stage": 0,
+        "reached_next_fault": 0,
+        "preserved_current_fault": 24,
+        "paused": 24,
+        "cancelled": 24,
+        "resumed": 48
+      },
+      "requests_before_resume_per_build": 0,
+      "requests_and_records_per_resumed_run": [
+        1,
+        1
+      ]
+    },
+    "http_session": {
+      "regression_cases": 24,
+      "parent_failing": 24,
+      "method": "Inject a storage failure on closing a local 401 response, then an ordinary or storage failure on save, invalidate, in-memory clear or both clear steps. Repeat without a stop, with pause or with cancellation. Check error ordering, journal, resume and export.",
+      "current": {
+        "first_storage_error_retained": 24,
+        "resumed": 24,
+        "requests_per_run_including_recovery": 2,
+        "records_per_run": 1
+      },
+      "isolated_probes_per_build": {
+        "startup_with_stop": 8,
+        "startup_controls": 4,
+        "combined_fetch_and_save_failures": 6
+      },
+      "first_storage_error_retained_on_combined_failures": {
+        "parent": 0,
+        "current": 6
+      }
+    },
+    "request_counter": {
+      "method": "In CLI and Python processes fail the second request reservation on a local redirect. Combine with successful session save, ordinary error or storage error. Verify the journal and request counts, resume recoverable runs and export. Check the error stage in CLI output.",
+      "per_build": 6,
+      "exit_code_all_cases": 4,
+      "parent": {
+        "failed_terminal": 2,
+        "resumed": 4,
+        "cli_first_error_stage_retained": 1
+      },
+      "current": {
+        "failed_terminal": 0,
+        "resumed": 6,
+        "cli_first_error_stage_retained": 3,
+        "requests_per_run_including_recovery": 3,
+        "records_per_run": 1
+      }
+    },
+    "replay": {
+      "operation_and_cleanup_decisions": {
+        "decisions": 750,
+        "operations": 6480,
+        "storageWins": 615,
+        "joins": 128,
+        "reads": 128
+      },
+      "loopback_exit_cases": 108,
+      "simulated_page_failures": 384,
+      "cli_and_python_process_cases": 12,
+      "concurrent_return_batches": 15,
+      "concurrent_return_sources": 110,
+      "failed_releases_restored": 18,
+      "shared_signal_cases": 12,
+      "shared_signal_batches": 12,
+      "shared_signal_sources": 88,
+      "individual_release_probes": 18,
+      "release_combinations": 2268
+    },
+    "verification": {
+      "architecture_checks": 7,
+      "compiled_modules": 57,
+      "tsc_no_emit": true,
+      "files_parsed_by_node_and_python": {
+        ".mjs": 141,
+        ".py": 10
+      },
+      "locked_packages": 145,
+      "historical_merge_snapshots": 18,
+      "compatibility_passed": 180,
+      "pr1_extra_passed": 10,
+      "package_files": 406,
+      "independent_package_checks": 23,
+      "local_demos": 5
+    },
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "recovery_fixtures": {
+      "initial_core_failures": 21,
+      "initial_focused_failures": 21,
+      "same_failed_cases": true,
+      "method": "Expire only after a journaled attempt in two pre-existing RF1 fixtures. Their earlier unconditional clock override triggered at startup and missed the intended interruption in 21 cases. All existing assertions were retained.",
+      "parent_build": {
+        "tests": 31,
+        "passed": 31,
+        "failed": 0,
+        "log_sha256": "bf41eeb519f9cca54787322117f440bc42dee0b718203040649d45c3b44501d2"
+      },
+      "current_build": {
+        "tests": 31,
+        "passed": 31,
+        "failed": 0,
+        "log_sha256": "f1b0931eedf2109ffa16e755bdd32e546ae277a5ace1b39549278726a1aa9bd7"
+      }
+    },
+    "sqlite_and_filesystem": {
+      "method": "Use an anonymous local redirect with or without a language preference. In a temporary directory, abort the second network counter write using a SQLite trigger, place a directory at the session file path, try both or neither. Remove the faults before resuming. No runtime methods replaced.",
+      "per_build": 8,
+      "controls_completed": 2,
+      "resumed": 6,
+      "exported_records_per_run": 1,
+      "counter_failed_after_unchanged_headers": "No unnecessary session save was attempted after the redirect.",
+      "counter_failed_after_changed_headers": {
+        "parent": "Only the later session failure was reported.",
+        "current": "The counter failure was reported and the diagnostic cause retained both errors in order."
+      }
+    },
+    "focused_including_new_cases": {
+      "tests": 1074,
+      "passed": 1074,
+      "failed": 0,
+      "log_sha256": "fbffd8f2e22ec841021d77d8dac903c676da6c1ef07eaea6c0898f750741610f",
+      "files": 50
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1568,
+      "passed": 1568,
+      "failed": 0,
+      "log_sha256": "02d0af1322430eccbf87743eac38789f49f85a39e7a67786450df04d1ce1fb7c",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1529,
+      "added_here": 39,
+      "added_since_pr20": 921
+    }
   }
 }

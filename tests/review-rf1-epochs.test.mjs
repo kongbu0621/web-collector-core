@@ -35,7 +35,8 @@ async function setup(t, paths = ['/ok']) {
 async function interrupted(t, env, cut, elapsed) {
   const { checkDeadline } = TimeBudget.prototype;
   const clock = t.mock.method(TimeBudget.prototype, 'checkDeadline', function () {
-    this.expire();
+    // Expire at request admission, after the attempt has been journaled.
+    if (this.store.attempts > 0) this.expire();
     checkDeadline.call(this);
   });
   const { appendEvent } = RunStore.prototype;

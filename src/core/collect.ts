@@ -249,20 +249,27 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
       } else if (runnable) {
         budget = timing.own('timer', new TimeBudget(store, source.limits.run_timeout_ms), budget => budget.finish(signal));
         signal = AbortSignal.any([callerSignal, budget.control.signal]);
-        checkAbort(signal);
+        // A stop can arrive during an acquisition. Synchronous startup work
+        // can also consume the deadline before its timer gets a turn.
+        const checkStartup = () => { checkAbort(signal); budget!.checkDeadline(); };
+        checkStartup();
         if (order.includes('impit')) {
           await httpSession.open(store.dataDirectory, source, 'impit', versions().impit!);
+          checkStartup();
           const jar = await httpSession.restoreHttpCookies();
+          checkStartup();
           backend = backends.own('http', new ImpitBackend(source, jar, onRequest, paceState, credential,
             status => { sessionStatus = status; }), backend => backend.close(), 10);
           await backend.start();
+          checkStartup();
         }
         await policy.start();
+        checkStartup();
         const storage = scheduler.own('storage', new FileSystemStorageBackend({ localDataDirectory: store.crawlerDirectory, logger: new SilentLogger() }), storage => storage.teardown(), 20);
         const configuration = new Configuration({ purgeOnStart: false, persistStorage: true, storageDir: store.crawlerDirectory,
           memoryMbytes: 256, internalTimeoutMillis: source.limits.run_timeout_ms + 30000 });
         const services = new SchedulerServices(configuration, storage, new SilentLogger());
-        crawler = await openScheduler(services, scheduler, signal, requestManager => new BasicCrawler({
+        crawler = await openScheduler(services, scheduler, checkStartup, requestManager => new BasicCrawler({
           id: store.run_id, requestManager,
           minConcurrency: 1, maxConcurrency: 1, maxRequestRetries: 0, respectRobotsTxtFile: false,
           requestHandlerTimeoutSecs: source.limits.run_timeout_ms / 1000 + 30,
@@ -305,11 +312,22 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
                       // An expiry or refresh on a redirect or a rejected body
                       // already changed the jar. Keep the next run consistent.
                       sessionStatus = undefined;
-                      try { page = await backend!.fetch(job.url, signal); }
+                      const client = backend!;
+                      let fetchFailure: CollectorError | undefined;
+                      try { page = await client.fetch(job.url, signal); }
+                      catch (error) { fetchFailure = safeError(error); throw fetchFailure; }
                       finally {
-                        if (source.session_clear_on_auth_failure && (page?.status ?? sessionStatus) === 401) {
-                          await httpSession.invalidate(); await backend!.cookieJar.removeAllCookies();
-                        } else if (page || sessionStatus !== undefined) await httpSession.saveHttpCookies(backend!.cookieJar);
+                        if (page || sessionStatus !== undefined) {
+                          // Preserve a failed journal write across session cleanup.
+                          // Disk and in-memory cleanup must both be attempted.
+                          const updates = new ResourceScope();
+                          if (source.session_clear_on_auth_failure && (page?.status ?? sessionStatus) === 401) {
+                            updates.defer('invalidate', () => httpSession.invalidate());
+                            updates.defer('clear', () => client.cookieJar.removeAllCookies());
+                          } else updates.defer('save', () => httpSession.saveHttpCookies(client.cookieJar));
+                          const failures = await updates.close();
+                          if (failures.length) throw decideCleanup(fetchFailure, failures)!;
+                        }
                       }
                     } else {
                       let browser = browsers.get(selected);
@@ -393,7 +411,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
           failedRequestHandler: async () => { fatal ??= new CollectorError('INTERNAL_ERROR', 'scheduler', 'The scheduler failed to process a request.'); stop(); },
         }));
         scheduler.defer('stop-listener', () => signal.removeEventListener('abort', stop), 0);
-        signal.addEventListener('abort', stop, { once: true }); checkAbort(signal);
+        signal.addEventListener('abort', stop, { once: true }); checkStartup();
         await crawler.run(pending.map(job => ({ url: job.url, uniqueKey: job.id })));
       }
     } catch (error) { fatal = decideOperationFailure(fatal, safeError(error), signal.aborted ? abortError(signal) : undefined); }
