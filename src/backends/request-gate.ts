@@ -19,6 +19,13 @@ const checkSchema=decisionSchema.extend({binding_id:bindingIdSchema});
 export type BrowserDispatch = z.infer<typeof decisionSchema> & {main_document:boolean};
 export interface LocalProxyHandler { accepts(url:string):boolean; handle(req:http.IncomingMessage,res:http.ServerResponse):Promise<void> }
 
+// A completed interception may no longer have a valid id. Failure to cancel
+// that id must not mask the dispatch error or skip other pending requests.
+async function cancelPausedRequest(session: CDPSession, requestId: string, errorReason: 'Aborted' | 'BlockedByClient'): Promise<void> {
+  try { await session.send('Fetch.failRequest', { requestId, errorReason }); }
+  catch { /* Best effort, including a synchronous failure during detach. */ }
+}
+
 // Browser-native pause points. TLS remains end-to-end; no response refetch or local CA.
 export class BrowserRequestGate implements LocalProxyHandler {
   readonly controlUrl = 'http://collector-guard.invalid/' + randomBytes(32).toString('hex');
@@ -26,6 +33,9 @@ export class BrowserRequestGate implements LocalProxyHandler {
   private session?: CDPSession;
   private ownerSession?: CDPSession;
   private page?: Page;
+  // Each bind has its own signal, even if the page or caller signal is reused.
+  // Unbind aborts it before clearing the page and detaching its listeners.
+  private pageSignal?: AbortSignal;
   private mainFrame = '';
   private binding?:{id:string;url:string;acknowledged:boolean;tabId:number|null;ready:Promise<void>;resolve:()=>void};
   private readonly ownedFrames=new Set<string>();
@@ -117,7 +127,11 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
         }
       }, 10);
       checkAbort(this.stopped.signal); this.session=session;
-      const paused = (event: unknown) => { this.callbacks.task('dispatch', () => this.dispatches.run(() => this.dispatchChromium(event))); };
+      const paused = (event: unknown) => {
+        if (this.stopped.signal.aborted) return;
+        const owner = this.pageSignal;
+        this.callbacks.task('dispatch', () => this.dispatches.run(() => this.dispatchChromium(event, owner)));
+      };
       this.cdp.defer('listener', () => { session.off('Fetch.requestPaused', paused); }, 0);
       session.on('Fetch.requestPaused', paused);
       checkAbort(this.stopped.signal);
@@ -125,8 +139,13 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       checkAbort(this.stopped.signal);
     });
   }
-  private async dispatchChromium(event:any):Promise<void>{
-    const session=this.session;if(!session)return;this.pending.add(event.requestId);
+  private async dispatchChromium(event:any, owner: AbortSignal | undefined):Promise<void>{
+    const session=this.session;if(!session)return;
+    if (!owner || owner.aborted) {
+      await cancelPausedRequest(session, event.requestId, owner ? 'Aborted' : 'BlockedByClient');
+      return;
+    }
+    this.pending.add(event.requestId);
     try{
       if(!this.page||!this.ownerSession)throw new CollectorError('POLICY_DENIED','browser_guard','No page owns this browser request.');
       const count=event.redirectedRequestId ? (this.redirects.get(event.redirectedRequestId)??0)+1 : 0;
@@ -140,12 +159,16 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       const body_bytes=body?.every((part:any)=>typeof part.bytes==='string') ? body.reduce((n:number,part:any)=>n+Buffer.from(part.bytes,'base64').length,0) :
         typeof event.request.postData==='string' ? Buffer.byteLength(event.request.postData) : event.request.hasPostData ? -1 : 0;
       await this.authorize({...decisionSchema.parse({url:event.request.url,method:event.request.method,type:event.resourceType,redirect_count:count,body_bytes}),main_document:main});
+      checkAbort(owner);
       if(this.pending.delete(event.requestId))await session.send('Fetch.continueRequest',{requestId:event.requestId});
     }catch(error){
+      // Unbind already took the old pending ids. A new page can use the same
+      // id while an earlier authorization or protocol reply is still pending.
+      if (owner !== this.pageSignal) return;
       const failure=error instanceof CollectorError?error:new CollectorError('POLICY_DENIED','browser_guard','Browser request guard could not validate a request.');
-      if(this.pending.delete(event.requestId))await session.send('Fetch.failRequest',{requestId:event.requestId,errorReason:'BlockedByClient'}).catch(()=>{});
-      if(this.page)this.fail(failure);
-    }finally{this.pending.delete(event.requestId);}
+      if (this.pending.delete(event.requestId)) await cancelPausedRequest(session, event.requestId, owner.aborted ? 'Aborted' : 'BlockedByClient');
+      if(!owner.aborted)this.fail(failure);
+    }
   }
   bind(page: Page, signal: AbortSignal): Promise<void> {
     if (this.stopped.signal.aborted) return Promise.reject(abortError(this.stopped.signal));
@@ -163,12 +186,14 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       const cdp = new ResourceScope();
       let pending: string[] = [];
       scope.defer('clear-page', () => {
+        this.pageSignal = undefined;
         this.page=undefined;this.binding=undefined;this.mainFrame='';this.redirects.clear();this.ownedFrames.clear();
         pending=[...this.pending];this.pending.clear();
       }, 0);
-      // A request already completed by the browser may no longer have a valid
-      // interception id. Preserve best-effort cancellation of these protocol ids.
-      scope.defer('pending-dispatches', async () => { const session=this.session; if(session)await Promise.allSettled(pending.map(requestId=>session.send('Fetch.failRequest',{requestId,errorReason:'Aborted'}))); }, 5);
+      scope.defer('pending-dispatches', async () => {
+        const session = this.session;
+        if (session) await Promise.all(pending.map(id => cancelPausedRequest(session, id, 'Aborted')));
+      }, 5);
       scope.child('page-cdp', cdp, 10);
       try { await this.bindPage(page, combined, cdp); checkAbort(combined); }
       catch (error) {
@@ -188,6 +213,7 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
   }
   private async bindPage(page:Page,signal:AbortSignal,owner:ResourceScope):Promise<void>{
     checkAbort(signal);this.redirects.clear();this.binding=undefined;this.page=page;
+    this.pageSignal = signal;
     if(this.backend==='chromium'){
       const session=await owner.acquire('session', () => page.context().newCDPSession(page), async session => {
         if(this.ownerSession===session)this.ownerSession=undefined;
@@ -197,8 +223,8 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
         }
       },10);
       checkAbort(signal); this.ownerSession=session;
-      const attached=(event:any)=>{if(this.ownedFrames.has(event.parentFrameId))this.ownedFrames.add(event.frameId);};
-      const detached=(event:any)=>{if(event.reason!=='swap')this.ownedFrames.delete(event.frameId);};
+      const attached=(event:any)=>{if(!signal.aborted&&this.ownedFrames.has(event.parentFrameId))this.ownedFrames.add(event.frameId);};
+      const detached=(event:any)=>{if(!signal.aborted&&event.reason!=='swap')this.ownedFrames.delete(event.frameId);};
       owner.defer('frame-attached-listener',()=>{session.off('Page.frameAttached',attached);},0);
       session.on('Page.frameAttached',attached);
       owner.defer('frame-detached-listener',()=>{session.off('Page.frameDetached',detached);},0);
@@ -236,10 +262,11 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
   async idle(): Promise<void> { await this.dispatches.drain(); }
   handle(req:http.IncomingMessage,res:http.ServerResponse):Promise<void>{
     if(this.stopped.signal.aborted){res.destroy();return Promise.resolve();}
-    const work=this.dispatches.run(()=>this.decide(req,res));
+    const owner = this.pageSignal;
+    const work=this.dispatches.run(()=>this.decide(req,res,owner));
     this.callbacks.task('local-decision',()=>work);return work;
   }
-  private async decide(req:http.IncomingMessage,res:http.ServerResponse):Promise<void>{
+  private async decide(req:http.IncomingMessage,res:http.ServerResponse,owner:AbortSignal|undefined):Promise<void>{
     res.setHeader('content-type','application/json');res.setHeader('cache-control','no-store');
     if(req.url===this.controlUrl+'/ready'&&req.method==='POST'){this.readyResolve();res.end('{}');return;}
     if(req.url===this.binding?.url&&req.method==='GET'){res.end('{}');return;}
@@ -248,6 +275,7 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
     try{
       let length=0;const chunks:Buffer[]=[];
       for await(const chunk of req){length+=chunk.length;if(length>16384)throw new Error();chunks.push(chunk);}
+      if (!owner || owner.aborted) { res.end('{"allow":false}'); return; }
       const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
       if(acknowledgement){
         const value=acknowledgementSchema.parse(body),binding=this.binding;
@@ -259,9 +287,9 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       // budget or fail its run. They remain denied without affecting its owner.
       if(!this.page||!binding?.acknowledged||binding_id!==binding.id){res.end('{"allow":false}');return;}
       await this.authorize({...value,main_document:value.type==='main_frame'});
-      res.end('{"allow":true}');
+      res.end(owner.aborted ? '{"allow":false}' : '{"allow":true}');
     }catch(error){
-      if(this.page&&!acknowledgement)this.fail(error instanceof CollectorError?error:new CollectorError('POLICY_DENIED','browser_guard','The local request guard rejected an invalid decision request.'));
+      if(owner&&!owner.aborted&&!acknowledgement)this.fail(error instanceof CollectorError?error:new CollectorError('POLICY_DENIED','browser_guard','The local request guard rejected an invalid decision request.'));
       res.end('{"allow":false}');
     }
   }
