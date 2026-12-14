@@ -2957,5 +2957,446 @@
       "final-once55.jsonl": "e3e1f002edacbc78ab6fc4ba106af2d946e22cbe1aebc99b7584eff0faf52240",
       "final-cam55.jsonl": "fb24db0aad9e530bc9fcb25a7a2e087885d6c00b9320f4e7f9a884f9f54f8534"
     }
+  },
+  "proxy_transfer_review": {
+    "date": "2026-12-15",
+    "pr6_merge": "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+    "parent": "cb2f49e4dd83bc62dde2065124fc6bd7ddc2ab5b",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "platform": "GX10 Linux ARM64",
+    "node": "v24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "scope": "Retire proxy work on browser page close or completion of an HTTP hop, preserve established tunnels and isolate concurrent Impit exchanges",
+    "limits": [
+      "Real loopback HTTP servers, Impit, GuardProxy, SQLite, SDK and JSON exports with controlled DNS timing.",
+      "Browser cases use simulated Chromium and CDP. CONNECT reuse tested using a local byte stream. The pinned Linux x64 browsers were not run on ARM64.",
+      "No requests to external sources. Injected timing and failures do not estimate production rates."
+    ],
+    "input_count": 239,
+    "inputs_sha256": "623f1f78c25b5b1d7c606d2d9473039d1c0319bc3300f6d40dbf3fb365751c51",
+    "changed_input_sha256": {
+      "tests/review-rf2b-proxy-pages.test.mjs": "bd80783584af690da85305e2e2e491d6093e481d6533f7e9c36cf9bcec57eecf",
+      "src/backends/browser.ts": "773d8df178b20a8e5fb9c1b0ab89ffaa48a8d52899c135a73b4aa62b421540d3",
+      "src/backends/guard-proxy.ts": "ef7a241bf1a539f58c95a759dd4ee52ba06553316457b637813cd61d68a58d36",
+      "src/backends/impit.ts": "7344fc5db3209dae75afea0023e5e179fa37b8ca4bcb8dcf8473e01f0f31491b"
+    },
+    "compiled_files": 114,
+    "dist_sha256": "02166a18001039a099231c28e8cd2a86ceffba009af13ff480712ba5330737d5",
+    "changed_dist": [
+      "backends/browser.js",
+      "backends/guard-proxy.d.ts",
+      "backends/guard-proxy.js",
+      "backends/impit.d.ts",
+      "backends/impit.js"
+    ],
+    "declarations": {
+      "unchanged": 55,
+      "backend_only": [
+        "guard-proxy.d.ts",
+        "impit.d.ts"
+      ],
+      "package_root_changed": false
+    },
+    "regression": {
+      "file": "tests/review-rf2b-proxy-pages.test.mjs",
+      "pr6_original_with_gate": {
+        "tests": 93,
+        "passed": 93,
+        "failed": 0,
+        "log_sha256": "485a1a934f1ccb7db2039166b3985e5529e308f2cd0e3ce8a3ef7aabbadc9359"
+      },
+      "pr6_original_full": {
+        "tests": 352,
+        "passed": 350,
+        "failed": 2,
+        "log_sha256": "f8b5e2f54d8f5cf73ac6971b7a7c0842a3c9883b20a844f0bed98b5c86d60b47"
+      },
+      "pr6_original_failure": [
+        "abort during request returns cancelled and preserves prior committed records",
+        "a short read transaction cannot abort an active journal writer"
+      ],
+      "legacy_reruns": {
+        "72a55a9": {
+          "tests_per_round": 2,
+          "passed": [
+            1,
+            1,
+            1
+          ]
+        },
+        "parent": {
+          "tests_per_round": 2,
+          "passed": [
+            2,
+            2,
+            2
+          ]
+        },
+        "final": {
+          "tests_per_round": 2,
+          "passed": [
+            2,
+            2,
+            2
+          ]
+        }
+      },
+      "blocked_output": {
+        "observed": "One STORAGE_ERROR in readRun before SIGTERM on an interim browser-only build. Cause unconfirmed.",
+        "interim_serial": {
+          "tests": 2062,
+          "passed": 2061,
+          "failed": 1,
+          "log_sha256": "ab773eb0c8003000cab827de334cb372de987405aee6f8d54189650445f7701b"
+        },
+        "prior_is_interim": true,
+        "isolated_SIGTERM_and_SIGINT": {
+          "prior": {
+            "tests_per_round": 2,
+            "passed": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2
+            ]
+          },
+          "parent": {
+            "tests_per_round": 2,
+            "passed": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2
+            ]
+          },
+          "final": {
+            "tests_per_round": 2,
+            "passed": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2
+            ]
+          }
+        }
+      },
+      "historical_snapshots": [
+        "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+        "bc96d63932a99b1aed6fec3353d95502637323c9",
+        "f58195c7f97d687108902e132eb126fc2f6bb175",
+        "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+        "5b4883c666666d86c9436e2ff5722a6987ebde1a",
+        "621e578fca1db72adb086ac68af8088866d689fa",
+        "972bdee2e6651ae9901317528ec282e23beeb612",
+        "a20233d7a292d66d996fd7a77d9d427c271d2860",
+        "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+        "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+        "5ed9d0fca1c097e63e30714486e4501c67b47796",
+        "270328283af190cce72ea8f652e8cb6b2ceeed7b",
+        "c4d3118df566bd10fed994ed49f6a3a08b309819",
+        "404557c9fdd8801990c4f19885b621a26d277767",
+        "5e08dbb752311439cd537a6bb76b6f15b85e36a1"
+      ],
+      "snapshots_grouped_by_failed_count": {
+        "25": [
+          "72a55a9",
+          "bc96d63",
+          "f58195c",
+          "8439e9b",
+          "5b4883c",
+          "621e578",
+          "972bdee",
+          "a20233d",
+          "a2f0cad",
+          "d6a58a1"
+        ],
+        "24": [
+          "5ed9d0f",
+          "2703282",
+          "c4d3118",
+          "404557c",
+          "5e08dbb"
+        ]
+      },
+      "before": {
+        "tests": 31,
+        "passed": 7,
+        "failed": 24,
+        "log_sha256": "e750536f2b37f5247bac1d5059747ae188eda7111783262b44f8a0a805bc4337"
+      },
+      "after": {
+        "tests": 31,
+        "passed": 31,
+        "failed": 0,
+        "log_sha256": "d81231f4c6f98ecae68806496a51fefe67ed69197cb9f84374070b48ebeaf5a6"
+      },
+      "additional_passes": 5,
+      "failures_per_temporary_change": {
+        "handoff": 4,
+        "ignore-budget": 2,
+        "tunnel-bytes": 1,
+        "reject-reuse": 1,
+        "ignore-dns": 5,
+        "no-timeout": 1,
+        "late-timeout": 1,
+        "page-finish": 4,
+        "shared-errors": 3,
+        "no-reuse": 1,
+        "startup-release": 1,
+        "never-retire": 4,
+        "same-client": 4
+      },
+      "restored_all_passed": true,
+      "focused_with_prior_tests": {
+        "tests": 747,
+        "passed": 747,
+        "failed": 0,
+        "log_sha256": "3503ccc24c5ad136256caa1c54a9a4d6ba598d5ab51898ce99fd1087857c3fa0"
+      }
+    },
+    "http_overlap": {
+      "boundary": "Impit, controlled name resolution and actual loopback HTTP. Successful, cancelled and failing lookups, same and different paths, forward and reverse completion order.",
+      "concurrency": [
+        2,
+        4,
+        8
+      ],
+      "batches_per_width_and_path_mode": 24,
+      "measured_after_each_batch": "No occupied origin. Idle proxy count matched overlap minus one. All listeners and sockets closed on backend shutdown.",
+      "parent": {
+        "batches": 144,
+        "operations": 672,
+        "expected_requests": 336,
+        "received_requests": 504,
+        "batches_with_unexpected_requests": 116,
+        "wrong_outcome": 168,
+        "results": {
+          "200": 168,
+          "NETWORK_ERROR": 336,
+          "CANCELLED": 168
+        }
+      },
+      "current": {
+        "batches": 144,
+        "operations": 672,
+        "expected_requests": 336,
+        "received_requests": 336,
+        "batches_with_unexpected_requests": 0,
+        "wrong_outcome": 0,
+        "results": {
+          "200": 336,
+          "NETWORK_ERROR": 168,
+          "CANCELLED": 168
+        }
+      }
+    },
+    "http_sdk": {
+      "boundary": "Time out the first page. Resolve or fail its pending lookup after the second page reaches the target. Compare committed events with readRun and JSON.",
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "same_origin": [
+        false,
+        true
+      ],
+      "redirect_before_second_page": [
+        false,
+        true
+      ],
+      "old_lookup": [
+        "success",
+        "failure"
+      ],
+      "expected": "One TIMEOUT and one exported record per run. No request to /old.",
+      "parent": {
+        "cases": 24,
+        "status": {
+          "partial": 12,
+          "failed": 12
+        },
+        "second_page_missing": 12,
+        "exported_records": 12
+      },
+      "current": {
+        "cases": 24,
+        "status": {
+          "partial": 24
+        },
+        "second_page_missing": 0,
+        "exported_records": 24
+      }
+    },
+    "browser_sdk": {
+      "boundary": "Simulated launch and page events. Real GuardProxy and local target. Check readRun, committed events and JSON.",
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "persistent": [
+        false,
+        true
+      ],
+      "method": [
+        "GET",
+        "CONNECT"
+      ],
+      "extra_event_loop_turns": [
+        0,
+        2
+      ],
+      "lookup": [
+        "control",
+        "late failure",
+        "late success",
+        "current failure",
+        "current success"
+      ],
+      "expected": "Only the 24 current lookup failure cases lose the second record, each with one NETWORK_ERROR. No target connections from retired lookups.",
+      "parent": {
+        "cases": 120,
+        "status": {
+          "success": 72,
+          "partial": 48
+        },
+        "connections_after_late_lookup": 24,
+        "incorrect_second_page_failures": 24,
+        "exported_records": 192
+      },
+      "current": {
+        "cases": 120,
+        "status": {
+          "success": 96,
+          "partial": 24
+        },
+        "connections_after_late_lookup": 0,
+        "incorrect_second_page_failures": 0,
+        "exported_records": 216
+      }
+    },
+    "replayed_previous_checks": {
+      "stages55": 1680,
+      "locks55": 72,
+      "cam55": 36,
+      "sdk55": 60,
+      "once55": 60,
+      "matrix54": 576,
+      "signals54": 120,
+      "local54": 60,
+      "cleanup54": 10,
+      "sdk54": 30,
+      "matrix50": 1500,
+      "matrix52": 2400,
+      "rollback52": 432,
+      "sdk52": 60,
+      "client53": 96,
+      "drain53": 384,
+      "matrix53": 1152,
+      "sdk53": 72
+    },
+    "verification": {
+      "schemas": 11,
+      "architecture": [
+        "dependency-and-browser-locks",
+        "all-rf4-schema-fields-preserved",
+        "rf4-root-reexports-preserved",
+        "rf4-test-files-and-pinned-revisions",
+        "no-new-source-cycles-including-types",
+        "acyclic-compiled-static-and-literal-dynamic-imports",
+        "one-page-and-event-protocol-and-three-decision-boundaries"
+      ],
+      "dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "budget": [
+        {
+          "event": "run_started",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        },
+        {
+          "event": "record_committed",
+          "status": "partial",
+          "coverage": "capped",
+          "stop_reason": "run_timeout",
+          "records": 1
+        },
+        {
+          "event": "run_finished",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        }
+      ],
+      "pr3_to_pr20_compatibility": 180,
+      "pr1_compatibility": 10,
+      "native_build": {
+        "tests": 750,
+        "passed": 750,
+        "failed": 0,
+        "log_sha256": "8ea62ab5458b21a95deedcaa8b2ae07994fe5a0e75a54ecff9a86cb7beca20a9"
+      },
+      "installed": {
+        "tests": 798,
+        "passed": 798,
+        "failed": 0,
+        "log_sha256": "e012ea168492e694b414a183be6cde7601d7edaab3f34b901bd652d7c1d3b70b"
+      },
+      "package_checks": 23,
+      "demos": 5
+    },
+    "focused_including_new_cases": {
+      "tests": 1588,
+      "passed": 1588,
+      "failed": 0,
+      "log_sha256": "b6d87e54fc709caacfa9da7b92a755540373c3531314f114da20d7ce58aae5dd"
+    },
+    "parallel": {
+      "tests": 2074,
+      "passed": 2074,
+      "failed": 0,
+      "log_sha256": "24fd478b103d8dbfd979b1906f09f49db8b9c8c7a80f6429c67ff978b0c3f711"
+    },
+    "core": {
+      "tests": 2074,
+      "passed": 2074,
+      "failed": 0,
+      "log_sha256": "1d536d7b64a3b63fd61a1031bfe203caeaef6d980906b36e17f13ac30a6a39e9"
+    },
+    "prior_tests_retained": 2043,
+    "main_tests_retained": 647,
+    "result_sha256": {
+      "arch.json": "83a77d32e3308cca58c6029becf2fcf6e5c98e0faaf9cd155afdac2643002d25",
+      "locks.json": "9e8aff1650f1f91e34e055bd2f5134200857bc39538194682f0ba373abd05ccd",
+      "budget.json": "f0500301962027c578c82c687de20bd1ece3aacfcf0c45371642efaa0d2449df",
+      "readonly.log": "9dbf0afe2832a0de9dad609240618b7ba68d16ff5da847c6ce2e5fc86d280a11",
+      "mutations.json": "5269bc35e81d860f519bf6e6d4cdc525414e5e8189a64c66b5cbe3428601b99e",
+      "parent-sdk56.jsonl": "5aba005d52dba144071d7e7f6bffb14c9e5922d89721e6ab28bb6e7c48b0dacc",
+      "parent-public56.jsonl": "95d6f8cab86b13b0f228aef6cfff389a40357ed235065709c0a43ffa6859bf6d",
+      "parent-waves56.jsonl": "31b17023357af6c4799c7006e34fb3eecc6b07422a366d1432293104d1047570",
+      "final-sdk56.jsonl": "32c192df11e20565c287441dd7fa0876de4ceb90e15966ccd4ae51e64e249dc3",
+      "final-public56.jsonl": "eb7f571c267f6a7c9db59de7ffd0e56e08d875c3c3391c8fc7cd5a27169ca2e0",
+      "final-waves56.jsonl": "9baccf03a71e203193cf9f675ffc405c03e8c5d0da1d98c703e6c9c9eb0301a4"
+    }
   }
 }

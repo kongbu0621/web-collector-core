@@ -211,6 +211,7 @@ export class BrowserBackend {
       this.dispatchSignal = undefined;
       this.guardFailure = observeDispatch;
       stopDispatch.abort(new CollectorError('POLICY_DENIED', 'scope', 'No active page owns this request.'));
+      activeProxy?.endByteBudget();
     }, 0);
     owner.defer('failure-listener', () => { this.guardFailure = undefined; }, 50);
     owner.defer('gate-drain', () => this.gate.idle(), 40);
@@ -241,7 +242,6 @@ export class BrowserBackend {
       signal.addEventListener('abort', abort, { once: true });
       await this.start(signal); checkAbort(signal);
       activeProxy = this.proxy;
-      activeProxy.last_error = null;
       activeProxy.beginByteBudget(this.source.limits.max_response_bytes);
       page = await owner.acquire('page', () => this.generation.newPage(), page => page.close(), 30);
       // Interrupting the browser is asynchronous. A late page or navigation

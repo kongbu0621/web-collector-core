@@ -71,6 +71,7 @@ export function statusError(page: HttpPage): CollectorError | null {
 export class ImpitBackend {
   private client?: Impit;
   private readonly proxy: GuardProxy;
+  private readonly idle: { proxy: GuardProxy; client: Impit }[] = [];
   private readonly robots = new Map<string, ReturnType<typeof robotsParser>>();
   private readonly lastRequest = new Map<string, number>();
   network_requests = 0;
@@ -79,8 +80,7 @@ export class ImpitBackend {
   private readonly stopped = new AbortController();
   private readonly startOnce = onceAsync(() => this.operations.run(async () => {
     await this.proxy.start(); checkAbort(this.stopped.signal);
-    this.client = new Impit({ browser: this.source.http.browser, proxyUrl: this.proxy.url,
-      http3: false, followRedirects: false, ignoreTlsErrors: false, vanillaFallback: false });
+    this.client = this.createClient(this.proxy);
   }));
   private readonly finish = onceAsync(async () => {
     const failure = decideCleanup(undefined, await this.owner.close()); if (failure) throw failure;
@@ -93,7 +93,26 @@ export class ImpitBackend {
     this.owner.defer('operations', () => this.operations.drain(), 20);
     // Impit has no public close/dispose API. Drop our reference after operations
     // finish; do not claim deterministic native client pool destruction.
-    this.owner.defer('client-reference', () => { this.client = undefined; }, 30);
+    this.owner.defer('client-reference', () => { this.client = undefined; this.idle.length = 0; }, 30);
+  }
+  private createClient(proxy: GuardProxy): Impit {
+    return new Impit({ browser: this.source.http.browser, proxyUrl: proxy.url,
+      http3: false, followRedirects: false, ignoreTlsErrors: false, vanillaFallback: false });
+  }
+  // Only overlapping hops to the same origin require a separate transport.
+  // Reuse it after the response has been released. Backend shutdown owns
+  // every listener, including one that is still starting.
+  private async additionalTransport() {
+    const proxy = new GuardProxy(this.source);
+    const handle = this.owner.defer('additional-proxy', () => proxy.close(), 10);
+    try {
+      await proxy.start();
+      checkAbort(this.stopped.signal);
+      return { proxy, client: this.createClient(proxy) };
+    } catch (error) {
+      await handle.release();
+      throw error;
+    }
   }
   start(): Promise<void> {
     if (this.stopped.signal.aborted) return Promise.reject(abortError(this.stopped.signal));
@@ -199,10 +218,15 @@ export class ImpitBackend {
         if (spec?.method === 'POST') headers['content-type'] = 'application/json';
         checkAbort(admission);
         const body = spec?.method === 'POST' ? { body: canonicalJson(spec.json) } : {};
+        const primaryTransfer = this.proxy.openExchange(url);
+        const extra = primaryTransfer ? undefined : this.idle.pop() ?? await this.additionalTransport();
+        const transfer = primaryTransfer ?? extra!.proxy.openExchange(url)!;
+        const proxyError = () => transfer.error ?? (extra?.proxy ?? this.proxy).last_error;
         const exchange = new HttpExchange(signal); let hopFailure: CollectorError | undefined;
         let rejected: { page: HttpPage; error: CollectorError } | undefined;
         const observeHeaders = async (response: ImpitResponse) => {
-          if (this.proxy.last_error) throw this.proxy.last_error;
+          const failure = proxyError();
+          if (failure) throw failure;
           // Remember a required invalidation before header parsing or the
           // pacing write can fail. The caller clears the session after close.
           const invalidate = updateSession && response.status === 401 && this.source.session_clear_on_auth_failure;
@@ -229,7 +253,7 @@ export class ImpitBackend {
             response = await exchange.receive(async signal => {
               this.onRequest(checkTransport);
               this.network_requests++;
-              const reply = await this.client!.fetch(url.href, { method, redirect: 'manual', signal, headers, ...body,
+              const reply = await (extra?.client ?? this.client!).fetch(url.href, { method, redirect: 'manual', signal, headers, ...body,
                 timeout: this.source.limits.http_timeout_ms });
               // A stop can close the exchange before it hands us the body.
               // Start header work on arrival, but always give the owner the
@@ -245,7 +269,8 @@ export class ImpitBackend {
           // A transport deadline cannot turn a received 401/429 into a retry.
           if (rejected) return rejected.page;
           if (!response || signal.aborted) throw abortError(signal);
-          if (this.proxy.last_error) throw this.proxy.last_error;
+          const failure = proxyError();
+          if (failure) throw failure;
           if ([301, 302, 303, 307, 308].includes(response.status)) {
             if (credential || method === 'POST')
               throw new CollectorError('POLICY_DENIED', 'http', 'Credentialed and POST requests cannot redirect.');
@@ -273,11 +298,13 @@ export class ImpitBackend {
           return { url: url.href, status: response.status, media_type: contentType.split(';')[0]!.trim().toLowerCase(), text,
             retry_after: response.headers.get('retry-after') };
         } catch (error) {
-          hopFailure = this.failure(error, runSignal, deadline.signal); throw hopFailure;
+          hopFailure = this.failure(error, runSignal, deadline.signal, proxyError()); throw hopFailure;
         } finally {
           // Unread body cancellation is secondary to an observed 401/429.
           // A failed write still takes precedence over either status.
-          const failure = decideCleanup(hopFailure ?? rejected?.error, await exchange.close());
+          const released = await exchange.close().finally(transfer.close);
+          if (extra) this.idle.push(extra);
+          const failure = decideCleanup(hopFailure ?? rejected?.error, released);
           if (failure) {
             if (hopFailure || !rejected || failure.code === 'STORAGE_ERROR') throw failure;
             Object.defineProperty(rejected.page, receivedFailure, { value: failure });
@@ -290,13 +317,14 @@ export class ImpitBackend {
       const failure = decideCleanup(primary, await owner.close()); if (failure) throw failure;
     }
   }
-  private failure(error: unknown, runSignal: AbortSignal, deadline: AbortSignal): CollectorError {
+  private failure(error: unknown, runSignal: AbortSignal, deadline: AbortSignal,
+    proxyError?: CollectorError | null): CollectorError {
     const message = error instanceof Error ? error.message : '';
     const caught = error instanceof CollectorError ? error
       : /timed?\s*out|timeout/i.test(message) ? new CollectorError('TIMEOUT', 'http', 'HTTP transport deadline reached.', true)
       : /certificate|tls|ssl/i.test(message) ? new CollectorError('TLS_ERROR', 'http', 'TLS certificate or handshake validation failed.')
       : new CollectorError('NETWORK_ERROR', 'http', 'HTTP transport failed.', true);
-    const observed = runSignal.aborted ? abortError(runSignal) : deadline.aborted ? abortError(deadline) : this.proxy.last_error ?? undefined;
-    return decideOperationFailure(undefined, caught, observed, [this.proxy.last_error ?? undefined]);
+    const observed = runSignal.aborted ? abortError(runSignal) : deadline.aborted ? abortError(deadline) : proxyError ?? undefined;
+    return decideOperationFailure(undefined, caught, observed, [proxyError ?? undefined]);
   }
 }
