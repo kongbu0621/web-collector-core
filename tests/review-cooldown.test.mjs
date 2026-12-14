@@ -106,6 +106,70 @@ for (const stage of ['session save', 'result commit']) {
   });
 }
 
+for (const entry of ['collect', 'resume', 'batch']) for (const robots of [false, true]) {
+  test('RF2a ' + entry + ' retains a rolled-back 429 deadline from ' + (robots ? 'robots' : 'target'), async t => {
+    const { data_dir, hits, job } = await local(t);
+    const item = job('limited', { respect_robots_txt: robots });
+    let id;
+    if (entry === 'resume') {
+      const rows = await Array.fromAsync(collect(item.request, { data_dir, source: item.source, pause_signal: AbortSignal.abort() }));
+      id = rows.at(-1).run_id;
+    }
+    // Fail after the write but before SQLite COMMIT. The next transaction
+    // must use the original deadline, even if cleanup takes time.
+    const deadlines = [], put = RunStore.prototype.put;
+    t.mock.method(RunStore.prototype, 'put', function (key, value) {
+      put.call(this, key, value);
+      if (key !== 'not_before' || !value) return;
+      deadlines.push(value);
+      if (deadlines.length === 1) throw new Error('rollback');
+    });
+    const reader = entry === 'batch' ? collectMany([item], { data_dir }) : entry === 'resume'
+      ? resume(id, { data_dir }) : collect(item.request, { data_dir, source: item.source });
+    const events = [];
+    await assert.rejects(async () => {
+      for await (const row of reader) events.push(row.event ?? row);
+    }, { code: 'STORAGE_ERROR' });
+    t.mock.restoreAll();
+    assert.equal(events.at(-1).type, 'attempt_started');
+    const state = await readRun(events[0].run_id, { data_dir });
+    assert.equal(state.lifecycle_state, 'running');
+    assert.equal(state.counts.attempts, 1);
+    assert.equal(state.resumable, true);
+    const end = (await Array.fromAsync(resume(state.run_id, { data_dir }))).at(-1).data;
+    assert.deepEqual(hits, [robots ? '/robots.txt' : '/limited']);
+    assert.deepEqual(deadlines, [deadlines[0], deadlines[0]]);
+    assert.equal(Date.parse(state.not_before), deadlines[0]);
+    assert.equal(end.not_before, state.not_before);
+    assert.equal(end.stop_reason, 'rate_limited');
+  });
+}
+
+for (const committed of [false, true]) {
+  test('RF2a 429 write fails ' + (committed ? 'after commit' : 'persistently') + ' during pause', async t => {
+    const { data_dir, hits, job } = await local(t);
+    const { request, source } = job('limited');
+    const pause = new AbortController(), defer = RunStore.prototype.deferUntil;
+    const deadlines = [];
+    t.mock.method(RunStore.prototype, 'deferUntil', function (until) {
+      deadlines.push(until);
+      if (committed) defer.call(this, until);
+      pause.abort();
+      throw new CollectorError('STORAGE_ERROR', deadlines.length === 1 ? 'first' : 'second', 'Write failed.');
+    });
+    let id;
+    await assert.rejects(async () => {
+      for await (const event of collect(request, { source, data_dir, pause_signal: pause.signal })) id = event.run_id;
+    }, { code: 'STORAGE_ERROR', stage: 'first' });
+    assert.equal(deadlines.length, committed ? 1 : 2);
+    assert.equal(new Set(deadlines).size, 1);
+    const state = await readRun(id, { data_dir });
+    assert.equal(state.lifecycle_state, 'running');
+    assert.equal(state.not_before, committed ? new Date(deadlines[0]).toISOString() : null);
+    assert.deepEqual(hits, ['/limited']);
+  });
+}
+
 test('shared cooldown interrupts a pacing wait longer than the HTTP timeout', { timeout: 15000 }, async t => {
   const { data_dir, hits, job } = await local(t);
   const pace = ImpitBackend.prototype.pace;

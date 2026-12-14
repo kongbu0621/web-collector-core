@@ -3640,5 +3640,234 @@
       "added_here": 22,
       "added_since_pr20": 1202
     }
+  },
+  "cooldown_rollback_review": {
+    "pr5_merge": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "date": "2026-12-15",
+    "parent": "4556822959ec452193a35a33b1ae3ec96d466cd0",
+    "scope": "After cleanup and before releasing the run store, compare the observed attempt deadline and the shared deadline to the SQLite journal. On failure before a committed ending, make at most one additional write of a missing later deadline and propagate the original error.",
+    "input_count": 232,
+    "inputs_sha256": "e6645e8e1a106892ef0251d25d74d01bb476e64432e8561e271801de8503610d",
+    "compiled_files": 114,
+    "dist_sha256": "50987255de9cd2bfd24cf8293fb097d039870315ed42ed83f58f7e528fadbeb8",
+    "changed_input_sha256": {
+      "src/core/collect.ts": "06dd80c4cdabc6d8554e2dcc885aee1c6aa715647fb37ee65b729a5fb270bbf3",
+      "tests/review-cooldown.test.mjs": "041336d11ee2149b67c54dc1be092fc098c1cf9791ac06d832bf192c32100511"
+    },
+    "changed_dist": [
+      "core/collect.js"
+    ],
+    "unchanged_type_declarations": 57,
+    "historical_pr5": {
+      "focused": {
+        "tests": 53,
+        "passed": 53,
+        "failed": 0,
+        "log_sha256": "0d8236eca6c67b59890b8a69b55136dce5b5fd150649787e0da704ccb762657b"
+      },
+      "full_before_schema_check": {
+        "tests": 310,
+        "passed": 309,
+        "failed": 1,
+        "log_sha256": "02a190cba1b4000e498b38441ba9107412562fac4e06b543e89a70d25012ea3b"
+      },
+      "failure": "abort during request returns cancelled and preserves prior committed records",
+      "existing_fix": "6d320e12f540a22b6c74d785697e7e8268ccc41d",
+      "isolated_repeats_per_version": 3,
+      "historical_failures": 3,
+      "current_failures": 0,
+      "current_collector": {
+        "tests": 24,
+        "passed": 24,
+        "failed": 0,
+        "log_sha256": "1d1f0985d587111d79b83b323db919766b6bc1f6391988218509743143fc38e8"
+      },
+      "matched_prior_D01_and_startup_storage_cancel_results": true
+    },
+    "regression": {
+      "file": "tests/review-cooldown.test.mjs",
+      "new": 8,
+      "parent": {
+        "tests": 16,
+        "passed": 11,
+        "failed": 5,
+        "log_sha256": "cebb8986e9efee46eec55a102bfe5da673e7d60f94ac150e5f48b94ea3def106"
+      },
+      "current": true,
+      "failures_per_mutation": {
+        "batch_only": 5,
+        "skip_resume": 2,
+        "ignore_local": 5,
+        "drop_after_pause": 1,
+        "rewrite_saved": 1,
+        "shift_deadline": 7,
+        "replace_error": 1,
+        "repeat_failure": 1
+      },
+      "tests_per_mutation": 8,
+      "restored_failures": 0
+    },
+    "lineage": {
+      "versions": [
+        "final",
+        "parent",
+        "a8b3e4c",
+        "a566a89",
+        "8618b63",
+        "72a55a9",
+        "bc96d63",
+        "f58195c",
+        "8439e9b",
+        "5b4883c",
+        "621e578",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "d6a58a1",
+        "5ed9d0f",
+        "2703282",
+        "c4d3118",
+        "404557c",
+        "5e08dbb",
+        "5176513"
+      ],
+      "cases_each": 4,
+      "method": "Local HTTP 429. Force rollback of the first positive not_before write. Stop and inspect the run, then immediately resume. Test initial collect and resume with the 429 on the target or on robots.txt.",
+      "prior_versions_with_premature_requests": 20,
+      "current_extra_requests": 0
+    },
+    "storage": {
+      "method": "Use temporary SQLite triggers to abort the first or every deadline insert. Also inject an error after COMMIT. Test collect, resume, collectMany, target and anonymous robots responses with pause, cancel and no caller interruption.",
+      "cases_per_fault_per_build": 18,
+      "parent": {
+        "cases": 54,
+        "once_deadline_saved": 6,
+        "early_resume_requests": 18,
+        "persistent_failure": 18,
+        "post_commit_no_repeat": 18,
+        "results_sha256": "cfa3d2e0c9e46ebcc761e868a17ab4b490c7620a806abd624624daf583b15b39"
+      },
+      "final": {
+        "cases": 54,
+        "once_deadline_saved": 18,
+        "early_resume_requests": 0,
+        "persistent_failure": 18,
+        "post_commit_no_repeat": 18,
+        "results_sha256": "55ebaf9d34a2ed5c2c41bbf39eaaa5115398c7623719423d21a771aad512904c"
+      },
+      "persistent_failure": "No deadline can be guaranteed if storage remains unavailable. The first storage error is returned and the cleanup write is bounded to one attempt."
+    },
+    "same_host": {
+      "batches": 24,
+      "affected_jobs": 32,
+      "premature_requests": 0,
+      "method": "Two local requests on the same host. Change the order of the 429 replies and roll back the first write for either job or both. Resume affected jobs against the later observed deadline."
+    },
+    "concurrent_robots": {
+      "cases": 84,
+      "unchanged": 68,
+      "early_resumes_now_held": 16,
+      "method": "Repeat the earlier simulated browser close scenario with two concurrent robots responses on local HTTP. Compare the previous results, including the single failed write of the longer deadline and both response orders."
+    },
+    "timing": {
+      "cases": 36,
+      "early_resumes_held_twice": 24,
+      "zero_or_past_immediate_success": 12,
+      "successful_exports_after_four_seconds": 6,
+      "retry_after": [
+        "4",
+        "0",
+        "past HTTP date",
+        "oversized integer",
+        "invalid",
+        "absent"
+      ]
+    },
+    "cli_python": {
+      "cases": 8,
+      "exit_codes": [
+        4,
+        5,
+        0
+      ],
+      "exports_with_one_record": 8,
+      "method": "Fail one SQLite write in collect or resume. Switch between CLI and Python for the early resume and switch back after the nine-second wait."
+    },
+    "focused_including_new_cases": {
+      "tests": 1371,
+      "passed": 1371,
+      "failed": 0,
+      "log_sha256": "83faf8f8e7fcdd89b5db70f1e61ad2a9c6a31ce10b2e487d69eb05b243cbcd77",
+      "files": 55,
+      "concurrency": 3
+    },
+    "result_sha256": {
+      "final-pair48.jsonl": "163031a9cb1c2dd724375b394fd7e3521e3ea52694cdfa3c9d3dfd8156acf964",
+      "final-dual48.jsonl": "9bccc5c82db9429e9ba6dc898ac83ee6b97f714366c4f6bad6c85380b93702b9",
+      "final-clock48.jsonl": "f9156e6fbf5ef20597596c35f4724c763222565e07716d9a1f4ca2546d5eb208",
+      "cli48.jsonl": "25f6ea5080f8b792b0304b683f1e348816b8db136db7ed436ca6dbb97959cc93"
+    },
+    "verification": {
+      "architecture": "PASS",
+      "locked_dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "compatibility_pr3_to_pr20": 180,
+      "compatibility_pr1": 10,
+      "fresh_native_build": {
+        "tests": 491,
+        "passed": 491,
+        "failed": 0,
+        "log_sha256": "40fe4a8443026267de94cc06acc74b4ca028ed8a84fa6ff3e043ab626355549a"
+      },
+      "installed": {
+        "tests": 581,
+        "passed": 581,
+        "failed": 0,
+        "log_sha256": "8a23d48a16a389469fed5329635bac18312297d2f1c8cedc92abcc5857b2dfc9"
+      },
+      "package_checks": 23,
+      "demos": 5,
+      "parallel_full_run_concurrency_4": {
+        "tests": 1857,
+        "passed": 1857,
+        "failed": 0,
+        "log_sha256": "4e3c0fe8610cf1632cdffd2eec54a66f7d3d62931bac6231a4ae48a750f24cf7"
+      },
+      "count_note": "The focused, installed and full test runs overlap. Temporary scenarios are reported separately."
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1857,
+      "passed": 1857,
+      "failed": 0,
+      "log_sha256": "512d83332ea692c287d86cd467f0ae93ff7f62018128733af9edad3d16df2829",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1849,
+      "added_here": 8,
+      "added_since_pr20": 1210
+    }
   }
 }

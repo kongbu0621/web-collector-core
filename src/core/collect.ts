@@ -494,14 +494,14 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
     let report = reason instanceof CollectorError && reason.code === 'STORAGE_ERROR' && reason !== operation
       ? [{ resource: 'budget/reservation', error: reason }, ...failures] : failures;
     if (primary || report.length) {
-      // A peer may extend the deadline during teardown or a failed warning
-      // write, before the snapshot loop even starts. Keep that fact for
-      // recovery without retrying the ending or changing a committed run.
-      if (pool && started && !commits.ending?.committed) {
+      // A 429 write can roll back, or a peer can extend the cooldown during
+      // teardown. While the store is still open, try once to persist the
+      // latest observed deadline. Keep the original failure and any ending.
+      if (started && !commits.ending?.committed) {
         try {
-          const shared = pool.cooldownUntil(hosts);
-          if (shared && shared > store.notBefore) store.deferUntil(shared);
-        } catch (error) { report = [...report, { resource: 'batch/cooldown', error }]; }
+          const until = Math.max(attemptDeadline ?? 0, pool?.cooldownUntil(hosts) ?? 0);
+          if (until && until > store.notBefore) store.deferUntil(until);
+        } catch (error) { report = [...report, { resource: 'cooldown', error }]; }
       }
       // A batch can stop a source with next() in flight, before its channel
       // closes. Neither the caller's own stop nor a closed delivery is an
