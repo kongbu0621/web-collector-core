@@ -543,9 +543,9 @@ export class RunStore {
   // Keep only per-job facts in memory and stream the two large tables.
   private verifyHistory(config: FrozenRun, ledger: RecordLedger, state: RunSummary): CollectEvent | undefined {
     const progress = new JournalProgress(config.request, this.output);
-    const jobs = new Map<string, { attempts: number; backend: BackendName | null; last: string | null; page: string | null }>();
+    const jobs = new Map<string, { attempts: number; started: number; backend: BackendName | null; last: string | null; page: string | null }>();
     for (const row of this.db!.prepare('SELECT id FROM jobs').iterate())
-      jobs.set(String(row.id), { attempts: 0, backend: null, last: null, page: null });
+      jobs.set(String(row.id), { attempts: 0, started: 0, backend: null, last: null, page: null });
     const records = this.db!.prepare('SELECT id, record_key, content_hash, json, acknowledged FROM records ORDER BY id').iterate();
     // P2 publishes one page at a time. Validate the unacknowledged suffix
     // against the same attempt as the already delivered prefix, even if a
@@ -563,8 +563,12 @@ export class RunStore {
     // Older journals may stop after a failed attempt or page, before the
     // warning or even before page_result delivery. Require the full time charge too.
     let timeoutEvidence = false;
+    let lastResumeSeq = 0, lastResumeWithTimeSeq = 0;
     const checkPage = (page: PageResult) => {
-      if (isRunTimeout(page.error)) timeoutEvidence = true;
+      // Recovery may deliver a page or rethrow an older attempt's error.
+      // Its delivery sequence alone cannot prove a new deadline.
+      if (isRunTimeout(page.error) && (!lastResumeWithTimeSeq || jobs.get(page.request_id)!.started > lastResumeWithTimeSeq))
+        timeoutEvidence = true;
       // Deduplication can reuse earlier records, never records from a later page.
       if (page.page_status === 'success') {
         if (validated?.id !== page.request_id || !page.final_url ||
@@ -601,6 +605,13 @@ export class RunStore {
           if (event.data.config_hash !== config.config_hash || event.data.previous_state !== (paused ? 'paused' : 'running') ||
               event.data.elapsed_ms < elapsed || (paused && event.data.elapsed_ms !== elapsed)) throw storageError();
           elapsed = event.data.elapsed_ms;
+          lastResumeSeq = seq;
+          // A resume with time left rules out an earlier, unmarked timeout.
+          // A resume at the limit must preserve evidence through further cuts.
+          if (elapsed < config.source.limits.run_timeout_ms) {
+            timeoutEvidence = false;
+            lastResumeWithTimeSeq = seq;
+          }
           if (pausedAt) pausedMs += Math.max(0, Date.parse(event.timestamp) - pausedAt);
           pausedAt = cooldown = 0;
           warning = undefined;
@@ -642,14 +653,20 @@ export class RunStore {
           const job = jobs.get(event.data.request_id);
           if (!job || job.page !== null) throw storageError();
           if (event.type === 'attempt_started') {
+            // At the limit only previously committed output can be replayed.
+            if (elapsed >= config.source.limits.run_timeout_ms) throw storageError();
             progress.attempt();
             if (validated?.fresh || event.data.attempt_count !== ++job.attempts) throw storageError();
             validated = undefined;
+            job.started = seq;
             job.backend = event.data.backend;
             job.last = null;
           } else if (event.type === 'attempt_result') {
             const { error, outcome, not_before } = event.data;
-            if (progress.awaitingPage || validated || job.last !== null || event.data.attempt_count !== job.attempts || event.data.backend !== job.backend ||
+            // Only records and pages are redelivered on resume. An attempt
+            // result must have a start in the same invocation.
+            if (job.started <= lastResumeSeq || progress.awaitingPage || validated || job.last !== null ||
+                event.data.attempt_count !== job.attempts || event.data.backend !== job.backend ||
                 (outcome === 'valid') !== !error || (!error && not_before) ||
                 (error && (error.attempt_count !== job.attempts || error.backend !== job.backend)))
               throw storageError();

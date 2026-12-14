@@ -3648,5 +3648,225 @@
       "added_here": 14,
       "added_since_pr20": 709
     }
+  },
+  "epoch_review": {
+    "scope": "PR #4 RF1 evidence across repeated recovery and attempt chronology",
+    "date": "2026-12-14",
+    "parent": "6782c1433c3f52e219d22ceb26740280c5372cab",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "input_count": 220,
+    "inputs_sha256": "42d2ffd367660290dc5e29dbbbd3cb5ff1734ac04b25d4a1de40ce22ff7326dc",
+    "compiled_files": 112,
+    "dist_sha256": "2c0802054e12eaf65b926b4fb99a594cbc33c646a1fdc7ffcb8921ee0626f0bc",
+    "changed_input_sha256": {
+      "examples/python-consumer.py": "b47022085def389503e721a3f89844ea6d419b9bb0312b09b59ac5f1fabf5203",
+      "src/storage/run-store.ts": "dd581777efbea59ce9857d7ff5851c07454863c7db6cd36a27eabe7117d5f3fa",
+      "tests/review-rf1-epochs.test.mjs": "1e09421d86b040fc80bc93d3aabee3ecb7048b056ac8f9e7fe41c2b93d18a297"
+    },
+    "changed_dist": [
+      "storage/run-store.js"
+    ],
+    "regression": {
+      "command": "node --test tests/review-rf1-epochs.test.mjs",
+      "parent_build": {
+        "tests": 17,
+        "passed": 6,
+        "failed": 11,
+        "log_sha256": "e9b699fe27e0488913ec1e282c8e4eae7f8de5fa28aad29bebef59b439151ebd"
+      },
+      "current_build": {
+        "tests": 17,
+        "passed": 17,
+        "failed": 0,
+        "log_sha256": "fb44653155bb78ae2025666d7c57a953ca28102cfc0f8978d005284c2f5abee1"
+      },
+      "independent_install_including_prior_timeout_cases": {
+        "tests": 92,
+        "passed": 92,
+        "failed": 0,
+        "log_sha256": "6b48cd661eba6f591c08815c8d31caa5b60403dd45a655e01ca530e2a9476a67"
+      },
+      "individual_reversals_detected_and_restored": [
+        "stale-attempt",
+        "stale-page",
+        "cut-page",
+        "live-page",
+        "equal",
+        "crossed",
+        "at-limit",
+        "premature",
+        "python-at-limit",
+        "python-premature"
+      ]
+    },
+    "time_boundary": {
+      "method": "Replay copies of a legacy attempt with a short time charge. Pause before settlement at the four specified offsets relative to the limit. A separate control expires before any pause.",
+      "pause_offset_ms": [
+        -1,
+        -0.125,
+        0,
+        1
+      ],
+      "parent_false_timeouts": 3,
+      "current_false_timeouts": 0,
+      "control": "run_timeout"
+    },
+    "two_interruptions": {
+      "original_writer": "a247d81fd22194c69b9772f4cc9501eb549fa20d",
+      "second_writer": "6782c1433c3f52e219d22ceb26740280c5372cab",
+      "method": "Advance the monotonic clock during a legacy reservation and exit after one selected write. Resume a copy with the parent build and exit a second time at each cut. Compare independent copies via parent SDK, patched SDK, CLI and Python. Check original bytes, counters, export, cleanup and local requests.",
+      "run_timeout_ms": 90000,
+      "first_charge_ms": 2000,
+      "first_cut_and_seed_count": [
+        [
+          "attempt_result",
+          1
+        ],
+        [
+          "attempt_result",
+          2
+        ],
+        [
+          "p1",
+          2
+        ],
+        [
+          "page_result",
+          2
+        ]
+      ],
+      "second_cut_or_control": [
+        "p1",
+        "page_result",
+        "settled",
+        "pause",
+        "below",
+        "timeout"
+      ],
+      "definitions": {
+        "p1": "after atomic page commit",
+        "page_result": "after page acknowledgement",
+        "settled": "before ending with 89999.875 ms rounded up",
+        "pause": "after pause with 89999.875 ms rounded up",
+        "below": "before ending at 88999 ms",
+        "timeout": "before ending with an actual deadline and durable marker"
+      },
+      "originals_unchanged": 4,
+      "second_checkpoints_unchanged": 24,
+      "parent_false_timeouts": 16,
+      "current_false_timeouts": 0,
+      "current_endings": {
+        "page_budget": 60,
+        "run_timeout": 12
+      },
+      "additional_requests_on_final_recovery": 0,
+      "current_exports_and_cleanup_on_copies": 72
+    },
+    "recovery_boundary": {
+      "method": "Place a resume after each event listed, preserving sequence copies, the last attempt, elapsed time and the summary. Verify successful and paused runs via SDK and Python with an explicit source. Verify invalid paused journals before any new delivery and protect invalid terminal journals during cleanup.",
+      "after": [
+        "run_started",
+        "attempt_started",
+        "attempt_result",
+        "record_committed",
+        "page_result"
+      ],
+      "resume_elapsed_ms": [
+        0,
+        89999,
+        90000
+      ],
+      "total": 30,
+      "accepted_valid": 22,
+      "rejected_invalid": 8,
+      "parent_export_accepted_invalid": 8,
+      "extra_requests": 0
+    },
+    "synthetic": {
+      "method": "Compare frozen stop decisions and replay summary facts with explicit limits. Negative checks vary only the claimed stop reason. These cases are separate from the recovery tests.",
+      "typescript": {
+        "cases": 6518,
+        "visible": 618,
+        "hidden": 624,
+        "bad": 3726,
+        "tally": {
+          "run_timeout": 932,
+          "caller_cancelled": 2484,
+          "caller_paused": 1242,
+          "rate_limited": 1242,
+          "max_pages": 310,
+          "page_failures": 24,
+          "page_budget": 36,
+          "queue_exhausted": 8,
+          "max_depth": 48,
+          "max_links_per_page": 48,
+          "max_queued_urls": 48,
+          "pagination_target_rejected": 48,
+          "pagination_loop": 48
+        }
+      },
+      "python": {
+        "valid": 6518,
+        "wrong_accepted_before": 0,
+        "wrong_rejected": 3726
+      }
+    },
+    "verification": {
+      "architecture_checks": 7,
+      "compiled_modules": 56,
+      "files_parsed_by_node_and_python": {
+        ".mjs": 134,
+        ".py": 10
+      },
+      "tsc_no_emit": true,
+      "pr4_merge": "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+      "pr4_original": {
+        "tests": 42,
+        "passed": 42,
+        "failed": 0,
+        "log_sha256": "a897585d4b40c60f963b50ba0a7289a0d9f73a43bf872c7ebbfafc499fed5513"
+      },
+      "pr4_integration_on_pr3": {
+        "tests": 17,
+        "passed": 17,
+        "failed": 0,
+        "log_sha256": "456fba5b6f6fc3a823e84a8601fbca41f36fba1408c0a752c949882faa248213"
+      },
+      "compiled_merges_3_to_20": 18,
+      "compatibility_passed": 180,
+      "pr1_extra_passed": 10,
+      "independent_package_checks": 23,
+      "local_demos": 5
+    },
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "focused_including_new_cases": {
+      "tests": 788,
+      "passed": 788,
+      "failed": 0,
+      "log_sha256": "4e56e77afdef6a26d2db5cdeb69d4f23602663ab52d6dd8258bbdf0c6ddeb7ca"
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1373,
+      "passed": 1373,
+      "failed": 0,
+      "log_sha256": "63b42f759c76e6719f0d2c6c6796ddc5a0b4a5b2ef2d5c742f9c21abbb3213db",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1356,
+      "added_here": 17,
+      "added_since_pr20": 726
+    }
   }
 }

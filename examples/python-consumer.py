@@ -172,6 +172,11 @@ class Observed:
             raise RuntimeError("Invalid or already completed request")
         prior = self.attempts.get(request)
         if kind == "attempt_started":
+            # A resume at the deadline may deliver committed output, but
+            # cannot start an attempt. The source is optional on resume.
+            deadline = self.limits.get("run_timeout_ms")
+            if deadline is not None and self.elapsed >= deadline:
+                raise RuntimeError("Attempt after run deadline")
             if self.fresh or n < 1 or (prior and n != prior[0] + 1) or (self.full and not prior and n != 1):
                 raise RuntimeError("Invalid attempt sequence")
             self.recovering = False
