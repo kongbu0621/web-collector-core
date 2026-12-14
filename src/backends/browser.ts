@@ -82,7 +82,7 @@ export class BrowserBackend {
     }
     await this.generation.start(signal);
   }
-  private async saveSession(page:Page):Promise<void>{
+  private async saveSession(page: Page, signal: AbortSignal): Promise<void> {
     // Playwright storageState can open hidden pages and navigate each iframe
     // origin. Read the owned frames directly, without creating unguarded traffic
     // or changing page ownership. Keep earlier origins in this private session.
@@ -90,19 +90,24 @@ export class BrowserBackend {
     const prior=this.session.state.browser_state as {origins?:OriginState[]}|undefined;
     const origins=new Map((prior?.origins??[]).map(state=>[state.origin,state]));
     for(const frame of page.frames()){
+      checkAbort(signal);
       if(!/^https?:/.test(frame.url()))continue;
       let state:OriginState|null;
       try{state=await frame.evaluate(()=>{
         try{return {origin:location.origin,localStorage:Array.from({length:localStorage.length},(_,index)=>{
           const name=localStorage.key(index)!;return {name,value:localStorage.getItem(name)!};
         })};}catch(error){if(error instanceof DOMException&&error.name==='SecurityError')return null;throw error;}
-      });}catch{
+      });}catch(error){
+        if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error;
         if(frame.isDetached())continue;
         throw new CollectorError('STORAGE_ERROR','session','Cannot read the owned browser frame storage.');
       }
       if(state){checkedUrl(state.origin+'/',this.scope);origins.set(state.origin,state);}
     }
-    this.session.state.browser_state={cookies:await this.context!.cookies(),origins:[...origins.values()].sort((a,b)=>a.origin.localeCompare(b.origin))};
+    checkAbort(signal);
+    const cookies = await this.context!.cookies();
+    checkAbort(signal);
+    this.session.state.browser_state={cookies,origins:[...origins.values()].sort((a,b)=>a.origin.localeCompare(b.origin))};
     await this.session.save();
   }
   fetch(input: string, runSignal: AbortSignal): Promise<HttpPage> {
@@ -174,8 +179,9 @@ export class BrowserBackend {
     }, 50);
     owner.defer('request-signal', () => { this.requestSignal = undefined; }, 50);
     owner.defer('routes', async () => { await this.context?.unrouteAll({ behavior: 'wait' }); }, 60);
-    signal.addEventListener('abort', abort, { once: true });
     try {
+      signal.addEventListener('abort', abort, { once: true });
+      checkAbort(signal);
       checkedUrl(input, this.source);
       await this.policy.ensureRobots(new URL(input), signal);
       await this.start(signal); checkAbort(signal);
@@ -183,6 +189,9 @@ export class BrowserBackend {
       activeProxy.last_error = null;
       activeProxy.beginByteBudget(this.source.limits.max_response_bytes);
       page = await owner.acquire('page', () => this.context!.newPage(), page => page.close(), 30);
+      // Interrupting the browser is asynchronous. A late page or navigation
+      // can still resolve successfully. Keep ownership but stop issuing work.
+      checkAbort(signal);
       const currentPage = page;
       this.guardFailure=fail;
       let dispatch=Promise.resolve();
@@ -208,7 +217,7 @@ export class BrowserBackend {
         dispatch = work.catch(rememberStorage);
         return work;
       };
-      await this.gate.bind(page,signal);
+      await this.gate.bind(page,signal); checkAbort(signal);
       const onResponse = (response: Response) => {
         if (response.request().isNavigationRequest() && response.frame() === currentPage.mainFrame()) {
           this.last_page.status = response.status();
@@ -228,7 +237,9 @@ export class BrowserBackend {
       page.on('download', download);
       owner.defer('dialog-listener', () => { currentPage.off('dialog', dialog); }, 35);
       page.on('dialog', dialog);
+      checkAbort(signal);
       await page.goto(input, { waitUntil: 'domcontentloaded', timeout: this.source.limits.browser_timeout_ms });
+      checkAbort(signal);
       const snapshot = async (): Promise<HttpPage> => ({ url: checkedUrl(currentPage.url(), this.source).href,
         status: mainStatus, media_type: mediaType, text: await currentPage.content(), retry_after: retryAfter });
       const challenge = async (body: HttpPage) => isChallenge(body.text, body.media_type) ||
@@ -237,13 +248,17 @@ export class BrowserBackend {
         if (this.source.browser.auth_selector && await currentPage.locator(this.source.browser.auth_selector).count())
           throw new CollectorError('AUTH_REQUIRED', 'browser', 'Configured login marker was found.');
       };
-      await requireAuth();
+      await requireAuth(); checkAbort(signal);
       let body = await snapshot();
+      checkAbort(signal);
       const waitUntil = Date.now() + this.source.limits.challenge_wait_ms;
       while (await challenge(body) && Date.now() < waitUntil) {
-        checkAbort(signal); await sleep(Math.min(100, Math.max(1, waitUntil - Date.now())), undefined, { signal }); body = await snapshot();
+        checkAbort(signal); await sleep(Math.min(100, Math.max(1, waitUntil - Date.now())), undefined, { signal });
+        checkAbort(signal); body = await snapshot(); checkAbort(signal);
       }
+      checkAbort(signal);
       if (await challenge(body)) throw new CollectorError(this.files.backend === 'camoufox' ? 'HUMAN_REQUIRED' : 'BLOCKED', 'validation', 'Challenge remains after bounded local processing; no target content was accepted.');
+      checkAbort(signal);
       const statusFailure = statusError(body); if (statusFailure) throw statusFailure;
       for (const action of this.source.browser.actions) {
         if (action.type === 'click') await page.locator(action.selector).click({ timeout: this.source.limits.browser_timeout_ms });
@@ -252,23 +267,31 @@ export class BrowserBackend {
       }
       if (this.source.browser.wait_selector) {
         try { await page.locator(this.source.browser.wait_selector).first().waitFor({ state: 'attached', timeout: Math.min(5000, this.source.limits.browser_timeout_ms) }); }
-        catch { if (signal.aborted) throw abortError(signal); throw new CollectorError('CONTENT_INVALID', 'validation', 'Required browser selector did not appear.'); }
+        catch (error) {
+          if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error;
+          if (signal.aborted) throw abortError(signal);
+          throw new CollectorError('CONTENT_INVALID', 'validation', 'Required browser selector did not appear.');
+        }
+        checkAbort(signal);
       }
       await this.gate.idle(); checkAbort(signal);
       if (failure) throw failure;
       if (this.proxy.last_error) throw this.proxy.last_error;
-      await requireAuth(); body = await snapshot();
+      await requireAuth(); checkAbort(signal);
+      body = await snapshot(); checkAbort(signal);
       if (await challenge(body)) throw new CollectorError('BLOCKED', 'validation', 'A challenge appeared after page interaction.');
+      checkAbort(signal);
       const finalError = statusError(body); if (finalError) throw finalError;
       if (Buffer.byteLength(body.text) > this.source.limits.max_response_bytes) throw new CollectorError('CONTENT_TOO_LARGE', 'browser', 'Rendered DOM exceeds the byte budget.');
       if (this.source.evidence?.screenshot) {
         body.screenshot = await currentPage.screenshot({ type: 'png', fullPage: false, timeout: this.source.limits.browser_timeout_ms });
+        checkAbort(signal);
         await this.gate.idle(); checkAbort(signal);
         if (failure) throw failure;
         if (this.proxy.last_error) throw this.proxy.last_error;
         if (currentPage.url() !== body.url) throw new CollectorError('CONTENT_INVALID', 'browser', 'Page changed during capture.');
       }
-      await this.saveSession(currentPage);
+      await this.saveSession(currentPage, signal);
       checkAbort(signal);
       return body;
     } catch (error) {
