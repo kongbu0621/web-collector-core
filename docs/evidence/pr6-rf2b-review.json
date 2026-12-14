@@ -861,5 +861,391 @@
       "limit49.jsonl": "bc774221d44c7415965543f18ca45d81f67a9c5023d5a8f6bb72ee5d6d5dd810",
       "wire49.jsonl": "3778fc0e56eddfa7a21f23f591bc11de3904be74ef022b34b5298386e1af94b4"
     }
+  },
+  "launch_helper_review": {
+    "date": "2026-12-15",
+    "pr6_merge": "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+    "parent": "5a492761554933f770a2804e6fd317c7e899cfb7",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "platform": "GX10 Linux ARM64",
+    "node": "v24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "scope": "RF2b helper input and output, close and exit status, browser handoff after version checks",
+    "limits": [
+      "Real child processes with synthetic replies or a stub options generator and simulated browser launches",
+      "No pinned Linux x64 browsers on ARM64",
+      "No external sites or long soak"
+    ],
+    "input_count": 234,
+    "inputs_sha256": "6626b4f77635682637c585d2b10a49fd1ad540b9cade386d380ec01cc617ecbf",
+    "changed_input_sha256": {
+      "tests/review-rf2b-launch.test.mjs": "9c18d092a4a33d43cdd4d69c96a76229ce2f5ef65b1f3c8a47547096f48af042",
+      "src/backends/browser-launch.ts": "380a6cc120055849cb4f1bcbb87460897adb5b2bea2ecbac5e5d4dae9678c12a",
+      "src/backends/camoufox-options-worker.ts": "9884e0455ce7c1f06f7ebe9fa856759b17b0b24aef109467d06a66c03a30a705"
+    },
+    "compiled_files": 114,
+    "dist_sha256": "03bdfb769ed69791052bfab1c3ada8557124233e10d59b6cde9b234198ac0e67",
+    "changed_dist": [
+      "backends/browser-launch.js",
+      "backends/camoufox-options-worker.js"
+    ],
+    "declarations": {
+      "unchanged": 57,
+      "public_api_changed": false
+    },
+    "regression": {
+      "file": "tests/review-rf2b-launch.test.mjs",
+      "cases": [
+        "RF2b a complete reply cannot mask abort after output",
+        "RF2b a complete reply cannot mask deadline",
+        "RF2b a complete reply cannot mask nonzero",
+        "RF2b a complete reply cannot mask signal",
+        "RF2b a complete reply cannot mask stderr",
+        "RF2b a complete reply cannot mask stdin",
+        "RF2b a complete reply cannot mask stdout",
+        "RF2b bounds serialized input before opening pipes",
+        "RF2b cancellation inside spawn skips the write and joins the helper",
+        "RF2b cancellation inside version, storage failure false",
+        "RF2b cancellation inside version, storage failure true",
+        "RF2b launch rollback: kill throws",
+        "RF2b launch rollback: partial setup",
+        "RF2b output byte boundary + 0",
+        "RF2b output byte boundary + 1",
+        "RF2b preserves UTF-8 across every byte boundary and waits for close before launching",
+        "RF2b rejects invalid configuration before launch: config",
+        "RF2b rejects invalid configuration before launch: env",
+        "RF2b rejects invalid configuration before launch: executable",
+        "RF2b rejects invalid configuration before launch: headless",
+        "RF2b rejects invalid configuration before launch: missing",
+        "RF2b rejects invalid configuration before launch: null",
+        "RF2b rejects invalid configuration before launch: options",
+        "RF2b rejects invalid configuration before launch: prefs",
+        "RF2b rejects invalid configuration before launch: truncated",
+        "RF2b rejects invalid configuration before launch: utf8",
+        "RF2b worker input byte boundary + 0",
+        "RF2b worker input byte boundary + 1"
+      ],
+      "original_pr6_with_gate": {
+        "tests": 93,
+        "passed": 93,
+        "failed": 0,
+        "log_sha256": "a0c7770baf932fc26c7ac651d21cb3d0894f749d549997fd58bb1ae0de677862"
+      },
+      "pr6_through_pr20": [
+        "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+        "bc96d63932a99b1aed6fec3353d95502637323c9",
+        "f58195c7f97d687108902e132eb126fc2f6bb175",
+        "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+        "5b4883c666666d86c9436e2ff5722a6987ebde1a",
+        "621e578fca1db72adb086ac68af8088866d689fa",
+        "972bdee2e6651ae9901317528ec282e23beeb612",
+        "a20233d7a292d66d996fd7a77d9d427c271d2860",
+        "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+        "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+        "5ed9d0fca1c097e63e30714486e4501c67b47796",
+        "270328283af190cce72ea8f652e8cb6b2ceeed7b",
+        "c4d3118df566bd10fed994ed49f6a3a08b309819",
+        "404557c9fdd8801990c4f19885b621a26d277767",
+        "5e08dbb752311439cd537a6bb76b6f15b85e36a1"
+      ],
+      "failed_per_historical_snapshot": 23,
+      "before": {
+        "tests": 28,
+        "passed": 5,
+        "failed": 23,
+        "log_sha256": "8ceea39bf7789a32c66297d52d42c6518bf15733f313f89f1adf2198059ee4eb"
+      },
+      "after": {
+        "tests": 28,
+        "passed": 28,
+        "failed": 0,
+        "log_sha256": "e35ce502a6a18dbc596f8181cf0e4158fdde2c47b90f223d05eb645b56f1970f"
+      },
+      "additional_passes": 5,
+      "failures_per_temporary_change": {
+        "allow_signal_exit": 1,
+        "accept_late_output": 1,
+        "ignore_input_error": 1,
+        "ignore_bytes_over": 1,
+        "reject_exact_limit": 1,
+        "corrupt_split_output": 2,
+        "replace_invalid_utf8": 1,
+        "skip_launch_validation": 1,
+        "skip_mode_validation": 1,
+        "skip_write_limit": 1,
+        "write_after_abort": 1,
+        "skip_close_on_kill_exception": 1,
+        "miss_partial_rollback": 23,
+        "late_transfer": 1,
+        "swallow_storage": 1,
+        "worker_char_limit": 1,
+        "worker_reject_boundary": 1,
+        "worker_split_input": 1
+      },
+      "restored_all_passed": true,
+      "focused_with_prior_tests": {
+        "tests": 216,
+        "passed": 216,
+        "failed": 0,
+        "log_sha256": "1f0867e78a4fefa9b7d595281b60066815e5a5f352745e0bc34263977f88327b"
+      }
+    },
+    "messages": {
+      "max_bytes_per_direction": 1048576,
+      "accepted_exact_size": true,
+      "rejected_one_more_byte": true,
+      "real_pipes": [
+        "complete",
+        "SIGTERM after complete output",
+        "truncated JSON",
+        "UTF-8 character split across writes",
+        "oversize multibyte output"
+      ],
+      "compiled_worker_with_stub_generator": {
+        "round_trips": 12,
+        "headless": [
+          true,
+          false
+        ],
+        "saved_config_padding_bytes": [
+          0,
+          2047,
+          65537,
+          131071,
+          490000
+        ],
+        "fresh_config_in_each_mode": true,
+        "closed_before_browser_launch": true
+      }
+    },
+    "real_deadlines": {
+      "72a55a9": {
+        "ms": 15006,
+        "child_close_observed": true,
+        "result": "success",
+        "browser_launch_calls": 1,
+        "also_preserved": [
+          "PAUSED",
+          "CANCELLED",
+          "TIMEOUT"
+        ]
+      },
+      "parent": {
+        "ms": 15005,
+        "child_close_observed": true,
+        "result": "success",
+        "browser_launch_calls": 1,
+        "also_preserved": [
+          "PAUSED",
+          "CANCELLED",
+          "TIMEOUT"
+        ]
+      },
+      "final": {
+        "ms": 15006,
+        "child_close_observed": true,
+        "result": "CAPABILITY_UNAVAILABLE",
+        "browser_launch_calls": 0,
+        "also_preserved": [
+          "PAUSED",
+          "CANCELLED",
+          "TIMEOUT"
+        ]
+      }
+    },
+    "simulated_ordering": {
+      "headless": [
+        true,
+        false
+      ],
+      "stops": [
+        "none",
+        "PAUSED",
+        "CANCELLED",
+        "TIMEOUT"
+      ],
+      "faults": [
+        "none",
+        "child",
+        "stdin",
+        "stdout",
+        "stderr",
+        "deadline",
+        "invalid JSON"
+      ],
+      "exit_codes": [
+        0,
+        1,
+        null
+      ],
+      "injection": [
+        "begin",
+        "during",
+        "end"
+      ],
+      "split_offsets_in_four_byte_character": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "measurement": "Count calls to the simulated browser and compare the decoded text to the original. Changed text can overlap with an incorrect launch.",
+      "pr6_and_parent_each": {
+        "cases": 2520,
+        "normal": 30,
+        "incorrect_launches": 150,
+        "syntax_errors": 60,
+        "changed_text": 108,
+        "changed_text_on_valid_input": 18
+      },
+      "current": {
+        "cases": 2520,
+        "normal": 30,
+        "incorrect_launches": 0,
+        "syntax_errors": 0,
+        "changed_text": 0,
+        "changed_text_on_valid_input": 0
+      }
+    },
+    "sdk": {
+      "boundary": "Real Node pipes, SDK, SQLite, readRun and JSON export with synthetic helper output and simulated browser launch.",
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "cases_per_build": 18,
+      "outcomes": [
+        "SIGTERM",
+        "truncated JSON",
+        "oversize output",
+        "nonzero exit",
+        "pause",
+        "cancel"
+      ],
+      "parent_unexpected_launches": 6,
+      "current_unexpected_launches": 0,
+      "parent_incorrect_browser_crash": 3,
+      "current_incorrect_browser_crash": 0,
+      "current_capability_unavailable": 12,
+      "current_resumable": 3,
+      "current_cancelled": 3,
+      "records_published": 0
+    },
+    "replayed_previous_checks": {
+      "binding_orderings": 1500,
+      "two_pages": 48,
+      "three_generations": 96,
+      "pause_or_return": 24,
+      "byte_limit_and_release": 27,
+      "tcp_connections_closed": 2164
+    },
+    "verification": {
+      "schemas": 11,
+      "architecture": [
+        "dependency-and-browser-locks",
+        "all-rf4-schema-fields-preserved",
+        "rf4-root-reexports-preserved",
+        "rf4-test-files-and-pinned-revisions",
+        "no-new-source-cycles-including-types",
+        "acyclic-compiled-static-and-literal-dynamic-imports",
+        "one-page-and-event-protocol-and-three-decision-boundaries"
+      ],
+      "dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "budget": [
+        {
+          "event": "run_started",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        },
+        {
+          "event": "record_committed",
+          "status": "partial",
+          "coverage": "capped",
+          "stop_reason": "run_timeout",
+          "records": 1
+        },
+        {
+          "event": "run_finished",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        }
+      ],
+      "pr3_to_pr20_compatibility": 180,
+      "pr1_compatibility": 10,
+      "rf2b_previous_probes_unchanged": true,
+      "historical_abort_200ms_failures_in_3": 3,
+      "current_abort_at_second_request_failures_in_3": 0,
+      "native_build": {
+        "tests": 592,
+        "passed": 592,
+        "failed": 0,
+        "log_sha256": "6e46b8e9b657e5a6982eeab5dd8917b1ef35bc0ff2fda8680fc13b0788693165"
+      },
+      "installed": {
+        "tests": 640,
+        "passed": 640,
+        "failed": 0,
+        "log_sha256": "8ba09023a600470fac3458bb42f5e3515e3242b8383c5768e83ce282cb48e672"
+      },
+      "package_checks": 23,
+      "demos": 5
+    },
+    "focused_including_new_cases": {
+      "tests": 1430,
+      "passed": 1430,
+      "failed": 0,
+      "log_sha256": "3155dbdb3bb4f243c0b9dc8063f33fc0dfe7a17a6198be27431ccc9968a66e24"
+    },
+    "parallel": {
+      "tests": 1916,
+      "passed": 1916,
+      "failed": 0,
+      "log_sha256": "beaf10fb649beb395cf91cd12fc7412a36d48ebc5165693f602856371d01d0e6"
+    },
+    "core": {
+      "tests": 1916,
+      "passed": 1916,
+      "failed": 0,
+      "log_sha256": "d287cd5ca4d26b81ce22d11f0512b731f5c3495d2457af334871d07727a7781c"
+    },
+    "prior_tests_retained": 1888,
+    "main_tests_retained": 647,
+    "result_sha256": {
+      "arch.json": "83a77d32e3308cca58c6029becf2fcf6e5c98e0faaf9cd155afdac2643002d25",
+      "locks.json": "9e8aff1650f1f91e34e055bd2f5134200857bc39538194682f0ba373abd05ccd",
+      "budget.json": "f2380d45c400dbc5576b8430299676c27334f85dcdf61384d413dbf2a66c2f0c",
+      "readonly.log": "9dbf0afe2832a0de9dad609240618b7ba68d16ff5da847c6ce2e5fc86d280a11",
+      "mutations.json": "f8a6f3e1040eea3c63094d26112c7dafae6eee13f2d88fd8edca6edd3690eb31",
+      "roundtrip51.jsonl": "acf273f87c234dd0a69a8246fb95dcad55e83643297af4a5c1b96ebf6c46ec5c",
+      "final-matrix.jsonl": "88491683b68eecdf8bc35659c4c7db5fef18c47ed7e9d4990a221f4ad059c300",
+      "parent-sdk51.jsonl": "07a2180ca069db17b92cf52d8218a52dd86b714f79273bf3032244ef3ae6a1b5",
+      "final-sdk51.jsonl": "8ca63683f3b74fe8496054e3177b5ade6f7f7c27ad7060acc56373d46d8eae55",
+      "72a55a9-matrix51.jsonl": "d077513ce514da46618d4de7c7fc295b785872ddf795bd8e217b08970783fd61",
+      "72a55a9-wall51.jsonl": "4a9645c3959bc855a87d11d97ac159f5dfb9e472098d7acb095ab138bde8a4e0",
+      "72a55a9-probe51.jsonl": "8bcf2114b2810e928ec54f6b6f7b7fc06168b62ee6f9fe91db8d63dba7142d27",
+      "parent-matrix51.jsonl": "d077513ce514da46618d4de7c7fc295b785872ddf795bd8e217b08970783fd61",
+      "parent-wall51.jsonl": "6ae88d425d0cceca27dc3217f4b2d4257c80d073385a3e6f7c7c6999da3e8858",
+      "parent-probe51.jsonl": "8bcf2114b2810e928ec54f6b6f7b7fc06168b62ee6f9fe91db8d63dba7142d27",
+      "final-matrix51.jsonl": "f2de7df8691125dea03b9ae37b3c41cf5914eca557d3c9328ce07c2c65eb70e0",
+      "final-wall51.jsonl": "4a2ed9fc920c4de4427453653fe6094015f745738ed856a201caefbcadd2e4aa",
+      "final-probe51.jsonl": "55e84bdd69e9fc238037de4c32fe312d9c1d91f153efe2106f235117a6df3537"
+    }
   }
 }

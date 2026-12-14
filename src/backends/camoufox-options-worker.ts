@@ -2,8 +2,15 @@
 // Avoid mutating the caller's environment or sharing fingerprints between runs.
 import { launchOptions } from 'camoufox-js';
 try {
-  let input = '';
-  for await (const chunk of process.stdin) { input += chunk; if (input.length > 1048576) throw new Error(); }
+  // Pipe boundaries can split a UTF-8 sequence. Bound the bytes before decoding.
+  const parts: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of process.stdin) {
+    size += chunk.length;
+    if (size > 1_048_576) throw new Error();
+    parts.push(chunk);
+  }
+  const input = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(parts, size));
   const { executable, headless, config, prefs } = JSON.parse(input);
   const frozenConfig = config === undefined ? undefined : structuredClone(config);
   const frozenPrefs = prefs === undefined ? undefined : structuredClone(prefs);
