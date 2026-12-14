@@ -1512,5 +1512,281 @@
       "added_here": 40,
       "added_since_pr20": 1052
     }
+  },
+  "dispatch_stop_review": {
+    "date": "2026-12-14",
+    "parent": "ee7e49c2f1e26415b0b861743565da8cf3545312",
+    "pr5_merge": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+    "scope": "PR #5 follow-up on closing browser dispatch queues, pacing and request accounting",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "input_count": 232,
+    "inputs_sha256": "874410ec7fdd303a67d6e682c409885aaa4ae5760859fe4f5e57ba97ea73989b",
+    "compiled_files": 114,
+    "dist_sha256": "8bd3e464ad6803aae5d9aca93178db656ff348571b6192e70d3e4cbd057ba916",
+    "changed_input_sha256": {
+      "src/backends/browser.ts": "50b1b1790abab2790afc8a1d0bbd84deb85f93d6898d88fd241a50c168d1916c",
+      "tests/review-rf2-dispatch-stop.test.mjs": "45b3e49928cd3a4076834cc4ac03b660d01aaa3b3f7207de3594cf4eec6b6889"
+    },
+    "changed_dist": [
+      "backends/browser.d.ts",
+      "backends/browser.js"
+    ],
+    "baseline": {
+      "rebuilt": [
+        "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+        "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+        "ee7e49c2f1e26415b0b861743565da8cf3545312"
+      ],
+      "pr5_focused": {
+        "tests": 53,
+        "passed": 53,
+        "failed": 0,
+        "log_sha256": "377749796a258ae539220ed0addf353bb2be7904f5942328a7e49364334bc3c9"
+      },
+      "pr5_compatibility_with_pr4": 10,
+      "faults": [
+        "commit failure with backend close failure",
+        "startup storage failure during cancellation"
+      ],
+      "pr4_results": [
+        "INTERNAL_ERROR",
+        "cancelled without error, not resumable"
+      ],
+      "pr5_parent_and_current": [
+        "STORAGE_ERROR, resumable, restored",
+        "STORAGE_ERROR, resumable, restored"
+      ]
+    },
+    "regression": {
+      "command": "node --test --test-isolation=none tests/review-rf2-dispatch-stop.test.mjs",
+      "parent_build": {
+        "tests": 41,
+        "passed": 16,
+        "failed": 25,
+        "log_sha256": "15f383610b2448e6aae15d4ca17ce4724ebb6abd0c938943055e5d089305e632"
+      },
+      "current_build": {
+        "tests": 41,
+        "passed": 41,
+        "failed": 0,
+        "log_sha256": "3fc28e3f1f5563685a57002d4c0f118786dab46dc4b6854893e645ee80672f83"
+      },
+      "independent_install_including_prior_cases": {
+        "tests": 456,
+        "passed": 456,
+        "failed": 0,
+        "log_sha256": "9ae33d6a770a8b95e6d6346f87f87d5256e7e8442f7f9fac8352603f79646ad8"
+      },
+      "individual_reversals_detected_and_restored": [
+        "RF2a unowned dispatch proxy at start",
+        "RF2a dispatch stop proxy robots queue",
+        "RF2a dispatch stop proxy robots RATE_LIMITED",
+        "RF2a dispatch stop proxy robots close",
+        "RF2a dispatch stop proxy pace close",
+        "RF2a dispatch stop proxy pace queue",
+        "RF2a unowned dispatch gate at drain",
+        "RF2a a saved dispatch callback cannot use the next page",
+        "RF2a dispatch stop gate robots CANCELLED",
+        "RF2a dispatch stop gate robots queue",
+        "RF2a dispatch stop gate robots STORAGE_ERROR",
+        "RF2a dispatch stop gate robots close",
+        "RF2a dispatch stop gate pace close",
+        "RF2a dispatch stop gate pace queue"
+      ]
+    },
+    "dispatch_stop": {
+      "method": "Finish a policy or pacing operation while the page is active or after it closes. Check both queues, queued requests and callbacks outside the page lifetime. Verify that failed writes and late rate limits still propagate and the previous page cannot spend the next page request budget.",
+      "history": {
+        "versions": [
+          "a566a8993b9adaec4693357da203fce56f594fa4",
+          "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+          "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+          "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+          "bc96d63932a99b1aed6fec3353d95502637323c9",
+          "f58195c7f97d687108902e132eb126fc2f6bb175",
+          "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+          "5b4883c666666d86c9436e2ff5722a6987ebde1a",
+          "621e578fca1db72adb086ac68af8088866d689fa",
+          "972bdee2e6651ae9901317528ec282e23beeb612",
+          "a20233d7a292d66d996fd7a77d9d427c271d2860",
+          "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+          "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+          "5ed9d0fca1c097e63e30714486e4501c67b47796",
+          "270328283af190cce72ea8f652e8cb6b2ceeed7b",
+          "c4d3118df566bd10fed994ed49f6a3a08b309819",
+          "404557c9fdd8801990c4f19885b621a26d277767",
+          "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+          "ee7e49c2f1e26415b0b861743565da8cf3545312",
+          "current"
+        ],
+        "cases_per_version": 12,
+        "method": "On each path, hold robots or pacing for a single request or a pair queued together. Release before or during close. The simulator records each accepted continuation separately from the page result.",
+        "accepted_after_close_per_version": {
+          "pr3_through_pr20": 12,
+          "parent": 12,
+          "current": 0
+        }
+      },
+      "concurrent": {
+        "method": "Enqueue two requests per path. Release the first on each path in both orders at close. Cross both browser modes, robots and pacing, success, storage, rate and ordinary errors, caller stops and page events. Check page decision, first storage error, invalidation, detached callbacks, policy calls and request accounting.",
+        "metrics": "continued counts cases with an accepted request after close. lateChecks counts cases with extra policy calls. extraCounts is the total number of request counter increments.",
+        "parent": {
+          "total": 1536,
+          "wrong": 0,
+          "continued": 400,
+          "lateChecks": 380,
+          "extraCounts": 48,
+          "counts": {
+            "STORAGE_ERROR": 672,
+            "PAUSED": 288,
+            "CANCELLED": 288,
+            "RATE_LIMITED": 192,
+            "ok": 32,
+            "BROWSER_CRASH": 32,
+            "AUTH_REQUIRED": 32
+          }
+        },
+        "current": {
+          "total": 1536,
+          "wrong": 0,
+          "continued": 0,
+          "lateChecks": 0,
+          "extraCounts": 0,
+          "counts": {
+            "STORAGE_ERROR": 672,
+            "PAUSED": 288,
+            "CANCELLED": 288,
+            "RATE_LIMITED": 192,
+            "ok": 32,
+            "BROWSER_CRASH": 32,
+            "AUTH_REQUIRED": 32
+          }
+        }
+      }
+    },
+    "sdk": {
+      "method": "Use actual SDK, scheduling, HTTP requests to loopback robots fixtures, journal, SQLite, readRun and JSON export. Simulate the page, subresource dispatch and session operations. Map the secure fixture URL to the local robots server. Count accepted checks, not actual browser network transfers.",
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "simulated_modes": [
+        "browser",
+        "stealth"
+      ],
+      "paths": [
+        "gate",
+        "proxy"
+      ],
+      "two_seeds": {
+        "cases_per_build": 48,
+        "parent": {
+          "cases_continuing_after_close": 30,
+          "accepted_after_close": 42,
+          "logical_requests": 114
+        },
+        "current": {
+          "cases_continuing_after_close": 0,
+          "accepted_after_close": 0,
+          "logical_requests": 90
+        },
+        "removed": {
+          "late_robots_requests": 6,
+          "subresource_request_increments": 18
+        },
+        "records_exported_per_run": 2,
+        "assertions": "The final snapshot matched the delivered summary. The journal suffix matched the delivered events. Each run finished after two attempts and exported both records."
+      },
+      "timers": {
+        "method": "Supply a recent request time to force a real 350 ms pacing wait. Compare an active request with closure while waiting. Track wait completion, pacing writes and logical requests.",
+        "cases_per_build": 24,
+        "active_controls_completed": 12,
+        "writes_after_close": {
+          "parent": 12,
+          "current": 0
+        },
+        "interrupted_waits_on_close": 12
+      }
+    },
+    "replay": {
+      "operation_and_cleanup_decisions": {
+        "decisions": 750,
+        "operations": 6480,
+        "storageWins": 615,
+        "joins": 128,
+        "reads": 128
+      },
+      "loopback_exit_cases": 108,
+      "simulated_page_failures": 384,
+      "cli_and_python_process_cases": 12,
+      "concurrent_return_batches": 15,
+      "concurrent_return_sources": 110,
+      "failed_releases_restored": 18,
+      "shared_signal_cases": 12,
+      "shared_signal_batches": 12,
+      "shared_signal_sources": 88,
+      "individual_release_probes": 18,
+      "release_combinations": 2268,
+      "startup_cases": 72,
+      "redirect_process_cases": 6,
+      "sqlite_and_filesystem_cases": 8,
+      "isolated_startup_and_fetch_cases": 18,
+      "page_stop_sdk_cases": 96,
+      "abort_listener_cases": 24,
+      "page_response_sequences": 3184,
+      "single_and_double_seed_page_probes": 20,
+      "two_seed_recovery": 42,
+      "concurrent_stops_and_writes": 48,
+      "late_policy_sdk": 54,
+      "concurrent_dispatch_cases": 1728
+    },
+    "verification": {
+      "architecture_checks": 7,
+      "compiled_modules": 57,
+      "tsc_no_emit": true,
+      "files_parsed_by_node_and_python": {
+        ".mjs": 145,
+        ".py": 10
+      },
+      "locked_packages": 145,
+      "historical_merge_snapshots": 18,
+      "compatibility_passed": 180,
+      "pr1_extra_passed": 10,
+      "package_files": 406,
+      "independent_package_checks": 23,
+      "local_demos": 5
+    },
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "focused_including_new_cases": {
+      "tests": 1246,
+      "passed": 1246,
+      "failed": 0,
+      "log_sha256": "c4c07520f143086fbaec46a80103d17ae375769b321ad9c8e63d8bce4cceee9e",
+      "files": 54
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1740,
+      "passed": 1740,
+      "failed": 0,
+      "log_sha256": "a7c3776402b517980fe28a2c2edd8d3aa6bdf6ae38cc8fda170ce3a2235c51a8",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1699,
+      "added_here": 41,
+      "added_since_pr20": 1093
+    }
   }
 }

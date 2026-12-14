@@ -51,6 +51,7 @@ export class BrowserBackend {
   private readonly session = new SessionStore();
   private readonly scope: SourceConfig;
   private requestSignal?: AbortSignal;
+  private dispatchSignal?: AbortSignal;
   private dispatchChain: Promise<void> = Promise.resolve();
   network_requests = 0;
   get running_version(): string | null { return this.generation.version; }
@@ -77,14 +78,20 @@ export class BrowserBackend {
   }
   private createProxy(gate: BrowserRequestGate): GuardProxy {
     return new GuardProxy(this.scope, async (url, headers) => {
+      // Capture the owning page before joining the queue. A later page must
+      // never supply a signal to a request left over from this one.
+      const signal = this.requestSignal, dispatchSignal = this.dispatchSignal;
+      if (!signal || !dispatchSignal) throw new CollectorError('POLICY_DENIED', 'scope', 'No active page owns this request.');
       const report = this.guardFailure;
       const work = this.dispatchChain.then(async () => {
-        const signal = this.requestSignal; if (!signal) throw new CollectorError('POLICY_DENIED', 'scope', 'No active page owns this request.');
-        checkAbort(signal);
+        checkAbort(dispatchSignal);
         // No fetch metadata: conservatively use the narrower document scope.
         const resource = headers['sec-fetch-dest'];
         checkedUrl(url.href, resource && !['document', 'iframe', 'frame'].includes(String(resource)) ? this.scope : this.source);
-        await this.policy.ensureRobots(url, signal); await this.policy.pace(url, signal);
+        await this.policy.ensureRobots(url, signal);
+        checkAbort(dispatchSignal);
+        await this.policy.pace(url, dispatchSignal);
+        checkAbort(dispatchSignal);
       });
       this.dispatchChain = work.catch(error => {
         if (isDispatchFailure(error)) report?.(error);
@@ -190,8 +197,16 @@ export class BrowserBackend {
     const abort = () => {
       interrupted = true; void interrupt.close();
     };
+    // Closing stops queued requests and pacing. Keep joining any robots
+    // fetch already in flight so a late 429 or failed write is still observed.
+    const stopDispatch = new AbortController();
     owner.defer('abort-listener', () => signal.removeEventListener('abort', abort), 0);
-    owner.defer('authorization', () => { this.authorizeRequest = undefined; this.guardFailure = observeDispatch; }, 0);
+    owner.defer('authorization', () => {
+      this.authorizeRequest = undefined;
+      this.dispatchSignal = undefined;
+      this.guardFailure = observeDispatch;
+      stopDispatch.abort(new CollectorError('POLICY_DENIED', 'scope', 'No active page owns this request.'));
+    }, 0);
     owner.defer('failure-listener', () => { this.guardFailure = undefined; }, 50);
     owner.defer('gate-drain', () => this.gate.idle(), 40);
     owner.defer('proxy-dispatch', () => this.dispatchChain, 40);
@@ -227,11 +242,13 @@ export class BrowserBackend {
       checkAbort(signal);
       const currentPage = page;
       this.guardFailure=fail;
+      const dispatchSignal = AbortSignal.any([signal, stopDispatch.signal]);
+      this.dispatchSignal = dispatchSignal;
       let dispatch=Promise.resolve();
       owner.defer('gate-dispatch', () => dispatch, 40);
       this.authorizeRequest=request=>{
         const work=dispatch.then(async()=>{
-          checkAbort(signal);
+          checkAbort(dispatchSignal);
           const document=['Document','main_frame','sub_frame'].includes(request.type);
           const url=checkedUrl(request.url,document?this.source:this.scope);
           if(!allowedMethod(request.method,url,this.source))throw new CollectorError('POLICY_DENIED','browser_guard','Request method is outside configured read-only endpoints.');
@@ -241,11 +258,12 @@ export class BrowserBackend {
           if(++requestCount>this.source.limits.max_browser_requests)throw new CollectorError('BUDGET_EXCEEDED','browser_guard','Browser request budget reached.');
           if(url.protocol==='https:'){
             await this.policy.ensureRobots(url,signal);
+            checkAbort(dispatchSignal);
             // A native redirect pause proves the previous response arrived.
             // Journal work before dispatch must not consume the next interval.
-            await this.policy.pace(url,signal,request.redirect_count>0?Date.now():0);
+            await this.policy.pace(url,dispatchSignal,request.redirect_count>0?Date.now():0);
           }
-          checkAbort(signal);this.onRequest();this.network_requests++;
+          checkAbort(dispatchSignal);this.onRequest();this.network_requests++;
         });
         dispatch = work.catch(observeDispatch);
         return work;
