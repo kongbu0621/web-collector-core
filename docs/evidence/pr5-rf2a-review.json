@@ -2030,5 +2030,294 @@
       "added_here": 15,
       "added_since_pr20": 1108
     }
+  },
+  "response_close_review": {
+    "date": "2026-12-14",
+    "parent": "34c17e9cf3501abe83354b93227c9a724205a818",
+    "pr5_merge": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+    "scope": "Apply PR #5 cleanup precedence when releasing an unread HTTP 401 or 429. Preserve status, final URL and the delay measured at receipt. Keep storage failures first.",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "input_count": 232,
+    "inputs_sha256": "80e89b42098b8570b594ead12e093e0e9f9d4bb05b06111fbefec3cde71fc33b",
+    "compiled_files": 114,
+    "dist_sha256": "a91b1ff662c3ae48ebef657435b4fe690281253f75b0c8b046765b84ca583e14",
+    "changed_input_sha256": {
+      "src/backends/impit.ts": "634ed5dd6b0e398c1fe32186ccf5ad52c64e0bc67e305e9b044c92c77722ee27",
+      "tests/review-rf2-dispatch-close.test.mjs": "2aeb0eef91eaf91cf5a68618c7849109e5108606635e4ad252d4f4a672a6a5d8"
+    },
+    "changed_dist": [
+      "backends/impit.js"
+    ],
+    "baseline": {
+      "rebuilt": [
+        "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+        "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+        "6d320e12f540a22b6c74d785697e7e8268ccc41d",
+        "34c17e9cf3501abe83354b93227c9a724205a818"
+      ],
+      "pr5_focused": {
+        "tests": 53,
+        "passed": 53,
+        "failed": 0,
+        "log_sha256": "96e3d364d559fe0b9a9a1441236edb47e4a699f843fb2507aab3cfd58bf02986"
+      },
+      "pr5_compatibility_with_pr4": 10,
+      "pr3_to_pr20_compatibility": 180,
+      "pr1_compatibility": 10,
+      "D01_and_startup_storage_cancel": "PR #5, parent and fixed version returned STORAGE_ERROR and allowed recovery."
+    },
+    "regression": {
+      "file": "tests/review-rf2-dispatch-close.test.mjs",
+      "before": {
+        "tests": 71,
+        "passed": 62,
+        "failed": 9,
+        "log_sha256": "def2d1f12f6a8e0b89d055f0fa75ca2d32310de7ae082d0658f76efa53247d7b"
+      },
+      "after": {
+        "tests": 71,
+        "passed": 71,
+        "failed": 0,
+        "log_sha256": "11db42f26e885be0f9f447944a0a38c5c823e95864c1917b001a3cf9baf8f927"
+      },
+      "added": 16,
+      "added_failing_on_parent": 9,
+      "reverse_checks": {
+        "single_changes": 12,
+        "detected": 12,
+        "restored": 12,
+        "cases_per_check": 16,
+        "failures_per_change": {
+          "drop401": 4,
+          "drop429": 10,
+          "limit": 10,
+          "session": 10,
+          "unread": 10,
+          "first": 2,
+          "primary": 9,
+          "storage": 2,
+          "late": 4,
+          "discard": 7,
+          "enumerable": 8,
+          "skip_cancel": 16
+        },
+        "scope": "Status selection, cooldown and session updates, closing an unread body, error precedence, computing the delay after cleanup, preserving the internal error and keeping it out of enumerable properties."
+      }
+    },
+    "lineage": {
+      "setup": "Simulated 401 and 429, with and without a body cancellation error. All PR #3 through #20 merge snapshots read the body. The first PR #21 commit and parent cancel it but replace the status on failure. This revision still cancels once and keeps the status.",
+      "cases": 84,
+      "first_unread_path": "6d320e12f540a22b6c74d785697e7e8268ccc41d",
+      "cases_per_version": 4,
+      "additional_paired_boundary_cases": 24
+    },
+    "direct_http": {
+      "setup": "Real loopback HTTP and Impit. After actual body cancellation, inject an ordinary error, a storage error or no error. Compare SDK events, stored runs, journal prefixes, session updates and recovery.",
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "cases_per_version": 45,
+      "retry_after_seconds": [
+        0,
+        120,
+        null
+      ],
+      "session_clear_on_auth_failure": [
+        true,
+        false
+      ],
+      "ordinary_failure": {
+        "parent_terminal_internal_error": 15,
+        "fixed_auth_required_with_final_url_and_401": 6,
+        "fixed_rate_limited_paused": 9
+      },
+      "unchanged_controls": {
+        "storage_error_resumable": 15,
+        "successful_release": 15
+      }
+    },
+    "browser_policy": {
+      "setup": "Simulated browser pages and events with a late robots.txt 429, real Impit, loopback HTTP, SQLite, journals and JSON export. Gate fixture maps HTTPS policy lookup to local HTTP. Inject failure after cancellation.",
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "modes": [
+        "browser",
+        "stealth"
+      ],
+      "paths": [
+        "gate",
+        "proxy"
+      ],
+      "retry_after_seconds": [
+        120,
+        0,
+        null
+      ],
+      "cases_per_version": 108,
+      "ordinary_failure": {
+        "parent_runs_with_premature_records": 36,
+        "parent_premature_records": 64,
+        "parent_completed_both_pages": 28,
+        "parent_paused_after_one": 8,
+        "fixed_paused_before_first_commit": 36,
+        "fixed_premature_records": 0
+      },
+      "unchanged_controls": {
+        "storage_error_resumable": 36,
+        "successful_release_paused": 36
+      },
+      "fixed_early_resume_no_new_navigation": 72,
+      "fixed_zero_delay_resume_completed": 36,
+      "exported_per_completed_run": 2
+    },
+    "real_clock": {
+      "setup": "Loopback service with HTTP-date Retry-After and a 650 ms cleanup delay, with and without a release error. Eight 401 responses retained their final URL and status. All eight 429 responses reported delay measured at receipt.",
+      "methods": [
+        "GET",
+        "GET via 302",
+        "HEAD",
+        "read-only POST"
+      ],
+      "cases": 16,
+      "early_resume_additional_requests": 0,
+      "resumed_after_deadline": 8,
+      "records_per_recovery": 1,
+      "persisted_deadline_minus_http_date_ms": [
+        0,
+        1
+      ]
+    },
+    "sqlite_faults": {
+      "setup": "Temporary SQLite trigger rejects the pacing write after 401 or 429, or the cooldown write after 429. During cleanup combine caller stops and a second failure. Remove trigger before resume.",
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "stops": [
+        "none",
+        "cancel",
+        "pause"
+      ],
+      "release": [
+        "none",
+        "ordinary",
+        "storage"
+      ],
+      "cases": 81,
+      "primary_storage_error_preserved": 81,
+      "terminal_events_before_resume": 0,
+      "recovered_with_one_record": 81
+    },
+    "replay": {
+      "release_combinations": 2268,
+      "page_storage_faults": 384,
+      "concurrent_faults": 1728,
+      "queue_interleavings": 1536,
+      "extra_counts": 0,
+      "active_and_closing_requests": 48,
+      "real_pacing_timers": 24,
+      "robots_429": 54,
+      "late_status": 42,
+      "stop_and_write_failure": 48,
+      "iterator_exit": 108,
+      "consumers": 12,
+      "http_disk_fault_controls": 4,
+      "two_pages": 120,
+      "two_sources": 40,
+      "sqlite_faults": 36
+    },
+    "verification": {
+      "offline_install_with_project_node_headers": true,
+      "sqlite_loaded": "linux-arm64 prebuild 3.54.1",
+      "native_install_tests": {
+        "tests": 397,
+        "passed": 397,
+        "failed": 0,
+        "log_sha256": "18fa28f792d60e31fabad9c647ff1f594bbd47272ebd3e9063c4df2d297d2bc6"
+      },
+      "typescript_build_and_no_emit": true,
+      "unchanged_type_declarations": 57,
+      "syntax": {
+        ".json": 92,
+        ".mjs": 145,
+        ".py": 10
+      },
+      "compiled_modules_without_cycles": 57,
+      "dependency_lock_entries": 145,
+      "read_only": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "installed_tests": {
+        "tests": 487,
+        "passed": 487,
+        "failed": 0,
+        "log_sha256": "1264c45b31e381a9e4d6f3491d08116fdadf76be288524c3d3b70bb940adc9d3"
+      },
+      "package_files": 406,
+      "package_checks": 23,
+      "examples": 5
+    },
+    "consumer_checks": {
+      "clients": [
+        "CLI",
+        "Python"
+      ],
+      "cases": 12,
+      "auth_required_exit_4": 4,
+      "rate_limited_exit_5": 4,
+      "storage_error_exit_4": 4,
+      "successful_resume_and_export": 8
+    },
+    "reentrant_close": {
+      "setup": "Simulated target and robots responses with caller abort, backend close, both or neither during release. Test successful release, ordinary or storage rejection, a throwing then getter and repeated thenable settlement. Repeat with a failed pacing write.",
+      "cases": 160,
+      "releases_per_response": 1,
+      "active_operations_after_close": 0,
+      "unhandled_rejections": 0
+    },
+    "focused_including_new_cases": {
+      "tests": 1277,
+      "passed": 1277,
+      "failed": 0,
+      "log_sha256": "f422bbf6fc1b465cd6c961faac25da6a3450b2a5b376267fe10885f2ef2f12d7",
+      "files": 54
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1771,
+      "passed": 1771,
+      "failed": 0,
+      "log_sha256": "0aee9c08c7726889f57e97cc26b0ffc0be9a5ce550700eaee5f2b2228e7a7e22",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1755,
+      "added_here": 16,
+      "added_since_pr20": 1124
+    }
   }
 }

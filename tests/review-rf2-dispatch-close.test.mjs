@@ -4,7 +4,7 @@ import { EventEmitter, once } from 'node:events';
 import { createServer } from 'node:http';
 import { CollectorError, validateConfig } from '../dist/index.js';
 import { BrowserBackend } from '../dist/backends/browser.js';
-import { ImpitBackend } from '../dist/backends/impit.js';
+import { ImpitBackend, statusError } from '../dist/backends/impit.js';
 import { source } from './fixture.mjs';
 
 const url = 'http://127.0.0.1/page';
@@ -159,6 +159,92 @@ async function closingResponse(t, redirect) {
 
 test('RF2a closing robots response records a single cooldown', { timeout: 15000 }, t => closingResponse(t, false));
 test('RF2a closing robots redirect never contacts the next URL', { timeout: 15000 }, t => closingResponse(t, true));
+
+// A 401 or 429 owns an unread body. Cleanup may fail even when all headers
+// arrived successfully. Keep the status, session updates and original delay.
+for (const status of [401, 429]) for (const fault of ['none', 'getter', 'throw', 'reject', 'storage', 'both']) {
+  test('RF2a unread HTTP response ' + status + ' ' + fault, async t => {
+    let now = Date.UTC(2026, 0, 1), releases = 0, stamps = 0;
+    t.mock.method(Date, 'now', () => now);
+    const headers = new Headers({ 'retry-after': new Date(now + 9000).toUTCString(), 'set-cookie': 'item=1; Path=/' });
+    const limits = [], updates = [];
+    const backend = new ImpitBackend(validateConfig(source({ respect_robots_txt: false })), undefined, undefined, {
+      get: () => 0, limited: delay => limits.push(delay),
+      set: () => { if (++stamps === 2 && fault === 'both') throw storage('journal'); },
+    }, undefined, code => updates.push(code));
+    t.after(() => backend.close());
+    const cancel = () => {
+      releases++;
+      now += 4000;
+      if (fault === 'none') return Promise.resolve();
+      if (fault === 'storage' || fault === 'both') return Promise.reject(storage('release'));
+      if (fault === 'reject') return Promise.reject(new Error('private detail'));
+      throw new Error('private detail');
+    };
+    backend.client = { fetch: async () => ({
+      status, headers, get body() { if (fault === 'getter') cancel(); return { cancel }; },
+    }) };
+    const work = backend.fetch(url, new AbortController().signal);
+    if (fault === 'storage' || fault === 'both') {
+      await assert.rejects(work, { code: 'STORAGE_ERROR', stage: fault === 'both' ? 'journal' : 'release' });
+    } else {
+      const page = await work;
+      assert.deepEqual(page, { status, url, retry_after: headers.get('retry-after'), media_type: '', text: '' });
+      const error = statusError(page);
+      assert.equal(error.code, status === 429 ? 'RATE_LIMITED' : 'AUTH_REQUIRED');
+      assert.equal(error.retry_after_ms, status === 429 ? 9000 : null);
+      if (fault !== 'none') {
+        assert.deepEqual(error.cause.errors.map(e => e.code), [error.code, 'INTERNAL_ERROR']);
+        assert.doesNotMatch(JSON.stringify([page, error, error.cause.errors]), /private detail/);
+      }
+    }
+    assert.equal(releases, 1);
+    assert.deepEqual(limits, status === 429 ? [9000] : []);
+    assert.deepEqual(updates, fault === 'both' ? [] : [status]);
+    assert.equal(await backend.cookieJar.getCookieString(url), fault === 'both' ? '' : 'item=1');
+    assert.equal(backend.operations.size, 0);
+  });
+}
+
+for (const path of ['gate', 'proxy']) for (const fault of ['ordinary', 'storage']) {
+  test('RF2a late robots 429 with failed cancellation ' + path + ' ' + fault, { timeout: 5000 }, async t => {
+    const entered = Promise.withResolvers(), release = Promise.withResolvers(), limits = [];
+    const config = validateConfig(source({ mode: 'browser', respect_robots_txt: true }));
+    const policy = new ImpitBackend(config, undefined, undefined, {
+      get: () => 0, set: () => {}, limited: delay => limits.push(delay),
+    });
+    t.after(() => policy.close());
+    let cancellations = 0, result;
+    policy.client = { fetch: async () => {
+      entered.resolve();
+      await release.promise;
+      return { status: 429, headers: new Headers({ 'retry-after': '0' }), body: { cancel: async () => {
+        cancellations++;
+        throw fault === 'storage' ? storage('release') : new Error('private detail');
+      } } };
+    } };
+    const f = fixturePage(t, {
+      ensureRobots: (target, ...signals) => target.href === url ? undefined : policy.ensureRobots(target, ...signals),
+    }, config);
+    f.generation.session.save = async () => {
+      const sent = path === 'gate'
+        ? f.generation.gate.authorize({ url: 'https://127.0.0.1/image', method: 'GET', type: 'Image', body_bytes: 0, redirect_count: 0 })
+        : f.generation.proxy.authorize(new URL('http://127.0.0.1/image'), {});
+      const done = sent.catch(error => { result = error; });
+      await Promise.race([entered.promise, done]);
+    };
+    const close = f.page.close;
+    f.page.close = async () => { await close(); release.resolve(); };
+    const expected = fault === 'storage' ? { code: 'STORAGE_ERROR', stage: 'release' } : { code: 'RATE_LIMITED', retry_after_ms: 0 };
+    await assert.rejects(f.fetch(), expected);
+    assert.equal(result.code, expected.code);
+    assert.equal(cancellations, 1);
+    assert.deepEqual(limits, [0]);
+    assert.deepEqual(f.writes, []);
+    assert.equal(policy.operations.size, 0);
+    f.cleaned();
+  });
+}
 
 // Hold the first or second hop of an anonymous robots lookup. Releasing a
 // page must stop its pending sends without discarding an outstanding response.

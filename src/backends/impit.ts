@@ -55,7 +55,11 @@ export function isChallenge(text: string, media: string): boolean {
   return /^(just a moment|verify you are human|attention required)/i.test($('title').text().trim()) ||
     $('#challenge-form, #cf-challenge-running, #cf-challenge-stage, .cf-browser-verification').length > 0;
 }
+// Keep the header-time decision with the page so callers still receive the
+// final URL and status. A delayed cleanup must not shorten an HTTP-date delay.
+const receivedFailure = Symbol('receivedFailure');
 export function statusError(page: HttpPage): CollectorError | null {
+  if (receivedFailure in page && page[receivedFailure] instanceof CollectorError) return page[receivedFailure];
   if (page.status === 429) return new CollectorError('RATE_LIMITED', 'http', 'Source rate limit reached.', true, retryAfter(page.retry_after));
   if (page.status === 401) return new CollectorError('AUTH_REQUIRED', 'http', 'Source requires a valid authenticated session.');
   if (isChallenge(page.text, page.media_type)) return new CollectorError('BLOCKED', 'validation', 'A challenge page was detected; no content was accepted.');
@@ -195,6 +199,7 @@ export class ImpitBackend {
         checkAbort(admission);
         const body = spec?.method === 'POST' ? { body: canonicalJson(spec.json) } : {};
         const exchange = new HttpExchange(signal); let hopFailure: CollectorError | undefined;
+        let rejected: { page: HttpPage; error: CollectorError } | undefined;
         try {
           const response = await exchange.receive(signal => {
             this.onRequest(checkTransport);
@@ -204,7 +209,11 @@ export class ImpitBackend {
           });
           checkAbort(signal);
           if (this.proxy.last_error) throw this.proxy.last_error;
-          if (response.status === 429) this.paceState?.limited?.(retryAfter(response.headers.get('retry-after')));
+          if (response.status === 401 || response.status === 429) {
+            const page = { url: url.href, status: response.status, media_type: '', text: '', retry_after: response.headers.get('retry-after') };
+            rejected = { page, error: statusError(page)! };
+            if (response.status === 429) this.paceState?.limited?.(rejected.error.retry_after_ms);
+          }
           // A response proves dispatch completed; keep later arrivals conservatively
           // spaced even when journal fsync delayed the previous request.
           this.lastRequest.set(url.origin, Date.now()); this.paceState?.set(url.origin, Date.now());
@@ -216,8 +225,7 @@ export class ImpitBackend {
           }
           // These statuses control session invalidation and pause independently
           // of the response body. The exchange owner cancels any unread stream.
-          if (response.status === 401 || response.status === 429)
-            return { url: url.href, status: response.status, media_type: '', text: '', retry_after: response.headers.get('retry-after') };
+          if (rejected) return rejected.page;
           if ([301, 302, 303, 307, 308].includes(response.status)) {
             if (credential || method === 'POST')
               throw new CollectorError('POLICY_DENIED', 'http', 'Credentialed and POST requests cannot redirect.');
@@ -247,7 +255,13 @@ export class ImpitBackend {
         } catch (error) {
           hopFailure = this.failure(error, runSignal, deadline.signal); throw hopFailure;
         } finally {
-          const failure = decideCleanup(hopFailure, await exchange.close()); if (failure) throw failure;
+          // Unread body cancellation is secondary to an observed 401/429.
+          // A failed write still takes precedence over either status.
+          const failure = decideCleanup(hopFailure ?? rejected?.error, await exchange.close());
+          if (failure) {
+            if (hopFailure || !rejected || failure.code === 'STORAGE_ERROR') throw failure;
+            Object.defineProperty(rejected.page, receivedFailure, { value: failure });
+          }
         }
       }
     } catch (error) {
