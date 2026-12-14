@@ -28,6 +28,12 @@ function pageOutcome(primary?: CollectorError, reported?: CollectorError): Colle
   return primary;
 }
 
+// An in-flight robots or pacing check can settle after the page is unbound.
+// Transport errors during shutdown are expected, but these results remain binding.
+function isDispatchFailure(error: unknown): error is CollectorError {
+  return error instanceof CollectorError && (error.code === 'STORAGE_ERROR' || error.code === 'RATE_LIMITED');
+}
+
 export class BrowserBackend {
   private generation: BrowserResources;
   private readonly owner = new ResourceScope();
@@ -81,7 +87,7 @@ export class BrowserBackend {
         await this.policy.ensureRobots(url, signal); await this.policy.pace(url, signal);
       });
       this.dispatchChain = work.catch(error => {
-        if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') report?.(error);
+        if (isDispatchFailure(error)) report?.(error);
       });
       await work;
     },gate);
@@ -160,6 +166,16 @@ export class BrowserBackend {
     };
     const fail = (error: CollectorError) => {
       if (error.code === 'AUTH_REQUIRED') authFailed = true;
+      rememberStorage(error);
+      failure = pageOutcome(failure, error);
+      timer.abort(error);
+    };
+    const observeDispatch = (error: unknown) => {
+      if (isDispatchFailure(error)) fail(error);
+    };
+    const failResponse = (error: CollectorError) => {
+      // Policy and batch dispatches already recorded their deadline. Only
+      // a response from the page itself starts a new cooldown here.
       if (error.code === 'RATE_LIMITED') {
         // This callback can run inside a Playwright event listener. Propagate
         // journal failures through the operation instead of throwing from it.
@@ -169,15 +185,13 @@ export class BrowserBackend {
             : new CollectorError('STORAGE_ERROR', 'storage', 'Could not persist browser cooldown.'));
         }
       }
-      rememberStorage(error);
-      failure = pageOutcome(failure, error);
-      timer.abort(error);
+      fail(error);
     };
     const abort = () => {
       interrupted = true; void interrupt.close();
     };
     owner.defer('abort-listener', () => signal.removeEventListener('abort', abort), 0);
-    owner.defer('authorization', () => { this.authorizeRequest = undefined; this.guardFailure = rememberStorage; }, 0);
+    owner.defer('authorization', () => { this.authorizeRequest = undefined; this.guardFailure = observeDispatch; }, 0);
     owner.defer('failure-listener', () => { this.guardFailure = undefined; }, 50);
     owner.defer('gate-drain', () => this.gate.idle(), 40);
     owner.defer('proxy-dispatch', () => this.dispatchChain, 40);
@@ -233,7 +247,7 @@ export class BrowserBackend {
           }
           checkAbort(signal);this.onRequest();this.network_requests++;
         });
-        dispatch = work.catch(rememberStorage);
+        dispatch = work.catch(observeDispatch);
         return work;
       };
       await this.gate.bind(page,signal); checkAbort(signal);
@@ -243,7 +257,7 @@ export class BrowserBackend {
           try { this.last_page.url = checkedUrl(response.url(), this.source).href; } catch { this.last_page.url = null; }
           mainStatus = response.status(); mediaType = (response.headers()['content-type'] ?? '').split(';')[0]!.trim().toLowerCase(); retryAfter = response.headers()['retry-after'] ?? null;
         }
-        if ([401, 429].includes(response.status())) fail(statusError({ status: response.status(), text: '', media_type: '', retry_after: response.headers()['retry-after'] ?? null, url: '' })!);
+        if ([401, 429].includes(response.status())) failResponse(statusError({ status: response.status(), text: '', media_type: '', retry_after: response.headers()['retry-after'] ?? null, url: '' })!);
       };
       const onCrash = () => fail(new CollectorError('BROWSER_CRASH', 'browser', 'Browser page crashed.'));
       owner.defer('response-listener', () => { currentPage.off('response', onResponse); }, 35);
@@ -324,7 +338,7 @@ export class BrowserBackend {
       throw primary;
     } finally {
       const releases = await owner.close();
-      rememberStorage(activeProxy?.last_error);
+      observeDispatch(activeProxy?.last_error);
       // Re-evaluate after page.close() has delivered any remaining responses.
       const error = decideCleanup(failure?.code === 'STORAGE_ERROR' ? failure : pageOutcome(primary, failure), releases);
       if (error) throw error;
