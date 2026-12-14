@@ -76,11 +76,12 @@ for (const stage of stages) for (const stop of ['pause', 'cancel', 'deadline']) 
   });
 }
 
-async function responses(t) {
+async function responses(t, status = 401) {
   const requests = [];
   const server = createServer((req, res) => {
     requests.push(req.url);
-    res.writeHead(requests.length === 1 ? 401 : 200, { 'content-type': 'text/html' });
+    if (status === 429 && requests.length === 1) res.setHeader('retry-after', '120');
+    res.writeHead(requests.length === 1 ? status : 200, { 'content-type': 'text/html' });
     res.end('<h1>Fixture</h1>');
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -89,6 +90,74 @@ async function responses(t) {
     await new Promise(resolve => server.close(resolve));
   });
   return { requests, url: 'http://127.0.0.1:' + server.address().port + '/page' };
+}
+
+for (const stop of ['pause', 'cancel']) for (const [target, method] of [
+  [HttpExchange.prototype, 'close'], [SessionStore.prototype, 'invalidate'],
+  [CookieJar.prototype, 'removeAllCookies'], [SessionStore.prototype, 'saveHttpCookies'],
+]) {
+  test('RF2a HTTP 401 ' + stop + ' during ' + method, async t => {
+    const { url, requests } = await responses(t);
+    const { start, data_dir } = await setup(t, url, {
+      session_ref: 'fixture', session_clear_on_auth_failure: method !== 'saveHttpCookies',
+    });
+    const control = new AbortController(), original = target[method];
+    t.mock.method(target, method, async function (...args) {
+      const result = await original.apply(this, args);
+      if (requests.length) control.abort();
+      return result;
+    });
+    const rows = await Array.fromAsync(start({ [stop === 'pause' ? 'pause_signal' : 'signal']: control.signal }));
+    t.mock.restoreAll();
+    const end = rows.at(-1).data;
+    assert.deepEqual(rows.filter(e => e.type === 'attempt_result').map(e => e.data.error?.code),
+      [stop === 'pause' ? 'PAUSED' : 'CANCELLED']);
+    assert.equal(end.stop_reason, stop === 'pause' ? 'caller_paused' : 'caller_cancelled');
+    assert.equal(end.resumable, stop === 'pause');
+    assert.equal(end.counts.attempts, 1);
+    assert.equal(end.counts.pending_pages, 1);
+    assert.deepEqual(await readRun(end.run_id, { data_dir }), end);
+    assert.deepEqual(requests, ['/page']);
+    if (stop === 'pause') {
+      const last = (await Array.fromAsync(resume(end.run_id, { data_dir }))).at(-1).data;
+      assert.equal(last.status, 'success');
+      assert.equal(last.counts.attempts, 2);
+      assert.equal(last.counts.records, 1);
+      assert.deepEqual(requests, ['/page', '/page']);
+    }
+  });
+}
+
+// Interrupt the writer on either side of the authoritative transaction.
+for (const status of [200, 401, 429]) for (const before of [true, false]) {
+  test('RF2a pause ' + (before ? 'before' : 'after') + ' attempt commit for ' + status, async t => {
+    const { url, requests } = await responses(t, status);
+    const { start, data_dir } = await setup(t, url);
+    const control = new AbortController(), append = RunStore.prototype.appendEvent;
+    t.mock.method(RunStore.prototype, 'appendEvent', async function (event, ...args) {
+      if (event.type !== 'attempt_result' || control.signal.aborted) return append.call(this, event, ...args);
+      if (before) control.abort();
+      const result = await append.call(this, event, ...args);
+      if (!before) control.abort();
+      return result;
+    });
+    const rows = await Array.fromAsync(start({ pause_signal: control.signal }));
+    t.mock.restoreAll();
+    const end = rows.at(-1).data;
+    const original = { 200: undefined, 401: 'AUTH_REQUIRED', 429: 'RATE_LIMITED' }[status];
+    assert.deepEqual(rows.filter(e => e.type === 'attempt_result').map(e => e.data.error?.code), [before ? 'PAUSED' : original]);
+    assert.equal(end.stop_reason, 'caller_paused');
+    assert.equal(end.counts.attempts, 1);
+    assert.equal(end.counts.records, !before && status === 200 ? 1 : 0);
+    assert.deepEqual(await readRun(end.run_id, { data_dir }), end);
+    const next = (await Array.fromAsync(resume(end.run_id, { data_dir }))).at(-1).data;
+    if (status === 429) {
+      assert.ok(end.not_before);
+      assert.equal(next.not_before, end.not_before);
+      assert.equal(next.stop_reason, 'rate_limited');
+    } else assert.equal(next.status, !before && status === 401 ? 'failed' : 'success');
+    assert.equal(requests.length, before && status !== 429 ? 2 : 1);
+  });
 }
 
 // A target 401 can require invalidation before fetch returns a page. Fail

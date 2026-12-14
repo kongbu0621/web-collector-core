@@ -3060,5 +3060,289 @@
       "added_here": 12,
       "added_since_pr20": 1152
     }
+  },
+  "attempt_commit_stop_review": {
+    "date": "2026-12-14",
+    "pr5_merge": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "parent": "229c3df169bd477d9215cac194fe3d639909c827",
+    "scope": "Recheck the run stop after browser page cleanup. Recheck the winning caller signal at SQLite admission for successful and failed attempt results. An interrupted attempt stays charged. A previously committed result is never replaced.",
+    "input_count": 232,
+    "inputs_sha256": "c1b705a935f5b379ba389638677f05a8841dadd646f594fe4c9c4299fb0eea35",
+    "compiled_files": 114,
+    "dist_sha256": "c144529fb93d27e2e00ab5002b0247530ec54bf94cc96534acaf909c575e18a0",
+    "changed_input_sha256": {
+      "src/backends/browser.ts": "6da1cbb2b0480a29c03c9648b119c07018e7212b2c112dfcf8310d41363f0129",
+      "src/core/collect.ts": "a2b6cbb6c23ccb6a9cdee9289422d9cb7f6108343bf8c07ae41aed9ef1fbcfeb",
+      "tests/review-rf2-page-status.test.mjs": "5aba26ab5e3569757ca208a4370bd9af18376e5a3bf25322098900e1e7ac3771",
+      "tests/review-rf2-startup.test.mjs": "c6979ab829f7aefbcad3620786c670340353e358b6ebb3a67653d6b72c4236c0"
+    },
+    "changed_dist": [
+      "backends/browser.js",
+      "core/collect.js"
+    ],
+    "unchanged_type_declarations": 57,
+    "historical_pr5": {
+      "structure_checks": 6,
+      "compatibility_checks_against_pr4": 10,
+      "focused": {
+        "tests": 53,
+        "passed": 53,
+        "failed": 0,
+        "log_sha256": "6b65930e9a356bc520f5f0b8b2225a541fcb3fea8a467391ad29130a2f576600"
+      },
+      "full_before_schema_check": {
+        "tests": 310,
+        "passed": 309,
+        "failed": 1,
+        "log_sha256": "c8d53ea5d10d3fe09c37ec34586c4eed84e30a37d5c18d1a11f00866bde54f44"
+      },
+      "failure": "abort during request returns cancelled and preserves prior committed records",
+      "observed": "On GX10 the original 200 ms timer fired before the first durable record. The second-request trigger already present in #21 passed all three isolated reruns.",
+      "existing_fix": "6d320e12f540a22b6c74d785697e7e8268ccc41d",
+      "isolated_repeats_per_version": 3,
+      "historical_failures": 3,
+      "current_failures": 0,
+      "current_collector": {
+        "tests": 24,
+        "passed": 24,
+        "failed": 0,
+        "log_sha256": "165e645d1ac5e46f6f3b44a9d77e18bd052ecd65ebeb06e58ca86fd610194577"
+      },
+      "matched_prior_D01_and_startup_storage_cancel_results": true
+    },
+    "regression": {
+      "files": [
+        "tests/review-rf2-page-status.test.mjs",
+        "tests/review-rf2-startup.test.mjs"
+      ],
+      "new": 28,
+      "parent": {
+        "tests": 129,
+        "passed": 106,
+        "failed": 23,
+        "log_sha256": "e13fc8c9c3ca5c7c1d0c94b0ba914565a4f68578ff339a466d3287a433eea384"
+      },
+      "current": {
+        "tests": 129,
+        "passed": 129,
+        "failed": 0,
+        "log_sha256": "a14b0743f4b87ed851874bd12f994b98fedc61a59385b5a7bec4efde85a34046"
+      },
+      "failures_per_mutation": {
+        "stop_on_close": 12,
+        "storage_precedence": 1,
+        "release_failure": 1,
+        "http_stop": 11,
+        "valid_before_commit": 1,
+        "rejected_before_commit": 2,
+        "double_append": 11,
+        "drop_cooldown": 1,
+        "lost_budget": 6
+      },
+      "tests_per_mutation": 28,
+      "restored_failures": 0
+    },
+    "lineage": {
+      "versions": [
+        "final",
+        "parent",
+        "a566a89",
+        "8618b63",
+        "a8b3e4c",
+        "72a55a9",
+        "bc96d63",
+        "f58195c",
+        "8439e9b",
+        "5b4883c",
+        "621e578",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "d6a58a1",
+        "5ed9d0f",
+        "2703282",
+        "c4d3118",
+        "404557c",
+        "5e08dbb",
+        "5176513"
+      ],
+      "cases_each": 6,
+      "method": "Local HTTP 200 and 401. Request pause while saving the session or immediately before or after committing the attempt result. Explicitly resume the same run with a 200 response available.",
+      "older_versions_with_failed_resume_after_401_during_session_save": 20,
+      "older_versions_with_failed_resume_after_401_before_commit": 20,
+      "current_failed_resumes_in_these_two_cases": 0,
+      "all_versions_retain_committed_401_without_another_request": true,
+      "all_versions_retain_committed_success_without_another_request": true
+    },
+    "sdk": {
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "http": {
+        "pairs": 48,
+        "pause": 24,
+        "cancel": 24,
+        "prior_stop_code_mismatches": 42,
+        "current_stop_code_mismatches": 0,
+        "prior_failed_explicit_resumes": 18,
+        "current_failed_explicit_resumes": 0,
+        "records_exported_after_resume": 24
+      },
+      "browser": {
+        "pairs": 96,
+        "pause": 48,
+        "cancel": 48,
+        "prior_stop_code_mismatches": 36,
+        "current_stop_code_mismatches": 0,
+        "prior_failed_explicit_resumes": 12,
+        "current_failed_explicit_resumes": 0,
+        "records_exported_after_resume": 48
+      },
+      "method": "Local Impit HTTP and simulated browser events with the real run store. Stop during HTTP exchange close, session updates, page navigation or page close. Compare the attempt code and stored stop, then explicitly resume each pause and export.",
+      "http_cases": "401 at close, invalidate, clear or save. Also 403, 429, 503 or 200 at save.",
+      "browser_cases": "Stop before or after a 401, a zero-delay 429, a crash or normal completion during goto or close. Each page 401 invalidated the session once.",
+      "bounds": {
+        "attempt_budget_exhausted_no_extra_request": 20,
+        "pause_then_cancel_terminal_cancel": 10,
+        "storage_fault_recovered": 10,
+        "four_second_cooldown_early_resume_blocked_then_success": 2
+      },
+      "cli_python": {
+        "cases": 24,
+        "signals": [
+          "SIGINT",
+          "SIGTERM"
+        ],
+        "exit_codes": [
+          5,
+          130
+        ],
+        "opposite_consumer_resumed_pauses": 12,
+        "statuses": [
+          200,
+          401,
+          429
+        ],
+        "cut": [
+          "before",
+          "after"
+        ]
+      },
+      "session_files": {
+        "cases": 52,
+        "two_fixture_cookies": true,
+        "both_cleared_after_401": 16,
+        "single_expired": 18,
+        "both_preserved": 18
+      },
+      "page_event_orders": {
+        "tests": 2880,
+        "passed": 2880,
+        "failed": 0,
+        "log_sha256": "e970564d595a242eeecc349b260be83e1380b6e4a1727afc42ca7483ee93f2c6",
+        "method": "Four initial outcomes, two session policies, three run stop reasons, all 24 orders of stop/401/429/crash during close and five cleanup fault combinations."
+      },
+      "result_sha256": {
+        "parent-h46": "2de6888a8e0d41eb28dee8b5e96b7f18a35c5fb80f60cd3dbfdfb1f8a4ce6a42",
+        "final-h46": "60436f42dfbe513c54af225d1d65bc0fb620183781804ba239b8c92c716a6039",
+        "parent-browser46": "e2e07eb7527bf892ef1b7b7c56551215db1277d542bce1bfa0745737c96dba21",
+        "final-browser46": "e0609520f1be2ff8bdcd0a117f5704356fda34c42514de47feab920fd6c900e5",
+        "final-bounds46": "52ebda1362d61b415d9ff61d1a2d5110380765ab4a23e35ea1f374ad1bc2e06f",
+        "cli46": "8cc4fb0a0a5934676fb87bf46df6be1a634369ac6aa3b18cc6975b0c86f175b4",
+        "confirmed-session46": "19398dabea3e260859e610ca6a329f5270d45c9b35d33c1e94d2cf8ba608c8be"
+      }
+    },
+    "previous_scenarios": {
+      "round_44_unchanged": {
+        "combined-sdk44": 48,
+        "combined-time44": 24,
+        "combined-transport44": 24,
+        "final-fixed-full": 189,
+        "final-dual44": 72
+      },
+      "round_45_unchanged": {
+        "sdk45": 144,
+        "dualsdk45": 84,
+        "sessions45": 72,
+        "expiry45": 24
+      }
+    },
+    "verification": {
+      "syntax": {
+        ".json": 92,
+        ".mjs": 145,
+        ".py": 10
+      },
+      "architecture": "PASS",
+      "locked_dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "compatibility_pr3_to_pr20": 180,
+      "compatibility_pr1": 10,
+      "fresh_native_build": {
+        "tests": 453,
+        "passed": 453,
+        "failed": 0,
+        "log_sha256": "054d7f4c3d319aa654bce57b0ccd46ce9dac266e6ffd6ccc9b91c1fc2b66d563"
+      },
+      "installed": {
+        "tests": 543,
+        "passed": 543,
+        "failed": 0,
+        "log_sha256": "c0c371316737b33f3af18e445b60d4d2a5bbba3eb26ade2a8f825170eafc07e1"
+      },
+      "package_checks": 23,
+      "demos": 5,
+      "count_note": "Focused, package and full test runs overlap. Counts are reported separately.",
+      "second_full_run_concurrency_4": {
+        "tests": 1827,
+        "passed": 1827,
+        "failed": 0,
+        "log_sha256": "46b9dcb306d545acbb6e48e93e984dc960da151813a704720aa4fb0931b40a2b"
+      },
+      "comparison": "The serial run and second fresh build differ only in one source comment identifying the abort listener in browser.ts, retained in browser.js. Compared the other 231 inputs and 113 outputs byte for byte. Final hashes correspond to the second build."
+    },
+    "focused_including_new_cases": {
+      "tests": 1333,
+      "passed": 1333,
+      "failed": 0,
+      "log_sha256": "0feab38e58a6b97af8736916e109546fe9753cd29957bb83fc9381ce349336a1",
+      "files": 54
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1827,
+      "passed": 1827,
+      "failed": 0,
+      "log_sha256": "278c3607a4174611e5f176f364d0b93eb87797a4951f87f347a53c36aa64bcc8",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1799,
+      "added_here": 28,
+      "added_since_pr20": 1180
+    }
   }
 }

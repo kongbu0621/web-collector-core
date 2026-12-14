@@ -166,7 +166,15 @@ test('RF2a last retry zero', t => checkPage(t, [limited], [zero], 'RATE_LIMITED'
 for (const stop of ['PAUSED', 'CANCELLED', 'BUDGET_EXCEEDED']) {
   test('RF2a ' + stop + ' before limit', t => checkPage(t, [stop], [limited, auth], stop));
   test('RF2a ' + stop + ' after limit', t => checkPage(t, [limited, stop], [auth], stop));
+  test('RF2a close ' + stop + ' on a valid page', t => checkPage(t, [], [stop], stop));
+  test('RF2a close ' + stop + ' before auth', t => checkPage(t, [], [stop, auth], stop));
+  test('RF2a close ' + stop + ' after limit', t => checkPage(t, [], [limited, stop], stop));
+  test('RF2a close ' + stop + ' after crash', t => checkPage(t, ['BROWSER_CRASH'], [stop], stop));
 }
+test('RF2a close pause retains the first failed write', t => checkPage(t, [], ['PAUSED', limited, auth],
+  'STORAGE_ERROR', { cooldown: storage('journal'), invalidate: storage('later'), stage: 'journal' }));
+test('RF2a close cancel retains a release failure', t => checkPage(t, [], ['CANCELLED'],
+  'INTERNAL_ERROR', { release: new Error('private detail') }));
 test('RF2a internal failure stays primary', t => checkPage(t, ['INTERNAL_ERROR'], [limited], 'INTERNAL_ERROR'));
 test('RF2a first storage failure survives limit and release', t => checkPage(t, [storage('first')], [limited, auth],
   'STORAGE_ERROR', { cooldown: storage('later'), release: storage('release'), stage: 'first' }));

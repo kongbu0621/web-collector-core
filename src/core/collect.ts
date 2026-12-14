@@ -305,6 +305,13 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
                   attemptDeadline = undefined;
                   result.attempt_count = attempt_count; result.backend = selected; result.final_url = null; result.http_status = null;
                   const started = performance.now();
+                  // A caller stop can arrive during cleanup or while the writer
+                  // is queued. Keep a budget fault that won the race unchanged.
+                  const admitResult = () => !callerSignal.aborted || signal.reason !== callerSignal.reason;
+                  const attemptResult = (error: ErrorInfo | null, until: number | null, admit?: () => boolean) =>
+                    emit('attempt_result', { request_id: job.id, backend: selected, attempt_count,
+                      duration_ms: Math.floor(performance.now() - started), browser_version: browsers.get(selected)?.running_version ?? null,
+                      outcome: error ? 'failed' : 'valid', error, not_before: until === null ? null : new Date(until).toISOString() }, admit);
                   try {
                     checkAbort(signal);
                     let page;
@@ -348,8 +355,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
                       result.evidence = await retainEvidence(store, source, page);
                       checkAbort(signal); budget!.check();
                     }
-                    await emit('attempt_result', { request_id: job.id, backend: selected, attempt_count: result.attempt_count,
-                      duration_ms: Math.floor(performance.now() - started), browser_version: browsers.get(selected)?.running_version ?? null, outcome: 'valid', error: null, not_before: null });
+                    if (!await attemptResult(null, null, admitResult)) throw abortError(signal);
                     result.page_status = 'success'; result.validation = records.length ? 'valid' : 'valid_empty'; result.record_count = records.length;
                     batch = discovered;
                     break;
@@ -365,9 +371,12 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
                     const until = failure.code === 'RATE_LIMITED' ? attemptDeadline! :
                       source.limits.retry_transient_errors && transient(info)
                         ? deadline(Math.min(source.limits.max_retry_delay_ms, source.limits.retry_base_ms * 2 ** (result.attempt_count - 1))) : null;
-                    await emit('attempt_result', { request_id: job.id, backend: selected, attempt_count: result.attempt_count,
-                      duration_ms: Math.floor(performance.now() - started), browser_version: browsers.get(selected)?.running_version ?? null, outcome: 'failed', error: info,
-                      not_before: until === null ? null : new Date(until).toISOString() });
+                    if (!admitResult() || !await attemptResult(info, until, admitResult)) {
+                      // nextBackend reads this durable result on explicit resume.
+                      const stopped = abortError(signal);
+                      await attemptResult(stopped.toJSON(attempt_count, selected), null);
+                      throw stopped;
+                    }
                     if (failure.code === 'RATE_LIMITED') { pausedReason = 'rate_limited'; stop(); return; }
                     if (signal.aborted) throw abortError(signal);
                     // nextBackend makes the retry/escalation decision from the durable result.

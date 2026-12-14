@@ -366,6 +366,9 @@ export class BrowserBackend {
       observeDispatch(activeProxy?.last_error);
       // Re-evaluate after page.close() has delivered any remaining responses.
       const error = decideCleanup(failure?.code === 'STORAGE_ERROR' ? failure : pageOutcome(primary, failure), releases);
+      // The abort listener is detached before close. A run stop can still
+      // arrive while responses drain or the session is being invalidated.
+      if (error?.code !== 'STORAGE_ERROR' && error?.code !== 'INTERNAL_ERROR') checkAbort(runSignal);
       if (error) throw error;
     }
   }
