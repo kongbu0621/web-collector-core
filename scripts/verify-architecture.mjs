@@ -47,9 +47,13 @@ for (const name of schemas) {
 checks.push('all-rf4-schema-fields-preserved');
 const root = 'dist/index.d.ts';
 for (const line of read(join(prior,root)).trim().split('\n')) assert.ok(read(root).includes(line),line);
-// Pin both sides of the timing, deadline, timestamp and exclusive-open fixture
-// changes. No test file is excluded.
+// Pin both sides of the timing, deadline, timestamp, exclusive-open and
+// browser lifecycle fixture changes. No test file is excluded.
 const testRevisions = new Map([
+  [join('tests', 'rf2b-browser-lifecycle.test.mjs'), {
+    rf4: '8d5277b33763ed4877d237b63458f4e18b9e0e496561bed86de50cbf4b0104a4',
+    current: '75d863c4b4bcae1eb9e5c6520eee538c6809d901e04d9dc9cc9493c8ca8de356',
+  }],
   [join('tests', 'run-decision.test.mjs'), {
     rf4: '0b8ff4619bad35ac6b7f047108fdf557692d283ab29f154cff04c3827297abd5',
     current: '2a921416e6b48257e9acb06c54c8a36c2280f3f0f34d672046fc281648c05c01',

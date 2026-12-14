@@ -1,13 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHook } from 'node:async_hooks';
 import { EventEmitter, getEventListeners } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate as tick } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { collect, collectMany, CollectorError, exportRun, readRun, resume, validateConfig } from '../dist/index.js';
 import { BrowserBackend } from '../dist/backends/browser.js';
+import { GuardProxy } from '../dist/backends/guard-proxy.js';
 import { BrowserRequestGate } from '../dist/backends/request-gate.js';
 import { ResourceScope } from '../dist/core/resource-scope.js';
 import { RunStore } from '../dist/storage/run-store.js';
@@ -16,6 +19,55 @@ import { fixture, source } from './fixture.mjs';
 
 const storage = () => new CollectorError('STORAGE_ERROR', 'journal', 'Failed write.');
 const url = 'http://127.0.0.1/page';
+
+test('RF2b completed sockets settle their shutdown waits before proxy close', async t => {
+  const proxy = new GuardProxy(validateConfig(source()));
+  t.after(() => proxy.close());
+  // Observe only promises created synchronously by track(), including the
+  // losing branch of a race that would otherwise live until proxy shutdown.
+  const pending = new Set();
+  let tracking = false, closing = false, late = 0;
+  const hook = createHook({
+    init(id, type) { if (tracking && type === 'PROMISE') pending.add(id); },
+    promiseResolve(id) { if (pending.delete(id) && closing) late++; },
+  }).enable();
+  try {
+    for (let i = 0; i < 32; i++) {
+      const socket = new Socket();
+      tracking = true;
+      try { proxy.track(socket); } finally { tracking = false; }
+      socket.destroy();
+    }
+    await tick();
+    assert.equal(proxy.sockets.size, 0);
+    assert.equal(proxy.socketWork.entries.length, 0);
+    closing = true;
+    await proxy.close();
+    await tick();
+    assert.equal(late, 0);
+  } finally { hook.disable(); }
+});
+
+test('RF2b proxy waits for active and late sockets even after shutdown starts', async () => {
+  const proxy = new GuardProxy(validateConfig(source()));
+  const socket = () => Object.assign(new EventEmitter(), { destroys: 0, destroy() { this.destroys++; } });
+  const active = socket(), late = socket();
+  proxy.track(active);
+  proxy.track(active);
+  let done = false;
+  const closing = proxy.close().then(() => { done = true; });
+  proxy.track(late);
+  await tick();
+  assert.equal(active.destroys, 1);
+  assert.equal(late.destroys, 1);
+  active.emit('close');
+  await tick();
+  assert.equal(done, false);
+  late.emit('close');
+  await closing;
+  assert.equal(proxy.sockets.size, 0);
+});
+
 async function directory(t) {
   const root = await mkdtemp(join(tmpdir(), 'rf2-owner-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -354,7 +406,7 @@ for (const event of ['page', 'close', 'off']) {
     Object.assign(generation.session, { open: async () => {} });
     Object.assign(generation.gate, { prepare: async () => {}, attach: async () => {} });
     Object.assign(generation.proxy, { url: 'http://127.0.0.1:1', start: async () => {} });
-    const context = Object.assign(new EventEmitter(), { close: async () => {}, routeWebSocket: async () => {} });
+    const context = Object.assign(new EventEmitter(), { close: async () => {}, isClosed: () => false, routeWebSocket: async () => {} });
     const browser = { version: () => files.version, isConnected: () => true, close: async () => {}, newContext: async () => context };
     t.mock.method(chromium, 'launch', async () => browser);
     if (event === 'off') {

@@ -1,0 +1,450 @@
+{
+  "date": "2026-12-15",
+  "pr6_merge": "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+  "parent": "e22c1a86a43b4300e0cec307ffab17b6e08f25f3",
+  "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+  "platform": "GX10 Linux ARM64",
+  "node": "v24.24.0",
+  "npm": "11.21.3",
+  "python": "3.12.3",
+  "scope": "RF2b browser generation state, startup and reuse checks, socket lifetime through proxy shutdown",
+  "not_run": [
+    "Linux x64 pinned Chromium and Camoufox on ARM64",
+    "external sites",
+    "long soak"
+  ],
+  "input_count": 232,
+  "inputs_sha256": "3dd74ed35a87c49671cc0812f146a2a295e14d16a1300e822de6f90ca0d9d0e4",
+  "changed_input_sha256": {
+    "scripts/verify-architecture.mjs": "bbe216a1bbb3a609c8aef5d1c52027faade608b0fdd2aa27c1790ddc51ee71ca",
+    "src/backends/browser-resources.ts": "5a6e61f14b917382dfe137030391e7607a2ba511f593759b4a37c9ec7daca72d",
+    "src/backends/guard-proxy.ts": "f86efa4a93667012661355ffe755a7abaf9d78dab09c5826bf61b88ba74fa5da",
+    "tests/review-rf2-ownership.test.mjs": "60526c4bf4a8895e6ec9aa321b7b7ba54acd9b20a2e17424244391314028f783",
+    "tests/rf2b-browser-lifecycle.test.mjs": "75d863c4b4bcae1eb9e5c6520eee538c6809d901e04d9dc9cc9493c8ca8de356"
+  },
+  "compiled_files": 114,
+  "dist_sha256": "3eac2c5e8462f03ca3b66705e554c012b7269f4ffb69f46829878da0f0b0b3df",
+  "changed_dist": [
+    "backends/browser-resources.js",
+    "backends/guard-proxy.d.ts",
+    "backends/guard-proxy.js"
+  ],
+  "declarations": {
+    "unchanged": 56,
+    "private_fields_removed": [
+      "GuardProxy.wakeSockets",
+      "GuardProxy.stopping"
+    ],
+    "public_api_changed": false
+  },
+  "historical_pr6": {
+    "structure_checks": 6,
+    "compatibility_checks_against_pr5": 10,
+    "focused": {
+      "tests": 84,
+      "passed": 84,
+      "failed": 0,
+      "log_sha256": "b4581b75a9fb2b36c9fa60dc052b61d003714f49f7fb4afcc81140d4d17d4097"
+    },
+    "original_suite": {
+      "tests": 352,
+      "passed": 351,
+      "failed": 1,
+      "log_sha256": "9cbcc53006a5cf668f8a960c31ed7dc7a99500cda5d7029583cffb0f22330185"
+    },
+    "original_failure": "abort during request returns cancelled and preserves prior committed records",
+    "abort_after_200ms_failures_in_3_repeats": 3,
+    "abort_at_second_request_failures_in_3_repeats": 0,
+    "collector_file": {
+      "tests": 24,
+      "passed": 24,
+      "failed": 0,
+      "log_sha256": "05ef34203cc3a83a44c234effc6bd5e3a4e4019317b21574d9ebe9c27297e5f9"
+    },
+    "release_probes": {
+      "pr5": {
+        "runtime": "0.1.0-rf2a",
+        "launchCode": "CAPABILITY_UNAVAILABLE",
+        "postCreateBrowserCloses": 0,
+        "proxyClosedBeforeAuthorizationFinished": true,
+        "sharedBackendClose": false,
+        "backendProxyCloses": 2
+      },
+      "pr6": {
+        "runtime": "0.1.0-rf2b",
+        "launchCode": "CAPABILITY_UNAVAILABLE",
+        "postCreateBrowserCloses": 1,
+        "proxyClosedBeforeAuthorizationFinished": false,
+        "sharedBackendClose": true,
+        "backendProxyCloses": 1
+      },
+      "current": {
+        "runtime": "0.1.0-s54.2",
+        "launchCode": "CAPABILITY_UNAVAILABLE",
+        "postCreateBrowserCloses": 1,
+        "proxyClosedBeforeAuthorizationFinished": false,
+        "sharedBackendClose": true,
+        "backendProxyCloses": 1
+      }
+    }
+  },
+  "regression": {
+    "tests": [
+      "RF2b completed sockets settle their shutdown waits before proxy close",
+      "RF2b proxy waits for active and late sockets even after shutdown starts",
+      "RF2b refuses a context lost during acquire and restarts next page",
+      "RF2b refuses a context lost during disconnect and restarts next page",
+      "RF2b refuses a context lost during reject and restarts next page",
+      "RF2b refuses a context lost during route and restarts next page",
+      "RF2b restart after browser with disk state",
+      "RF2b restart after browser with memory state",
+      "RF2b restart after closing with disk state",
+      "RF2b restart after closing with memory state",
+      "RF2b restart after context with disk state",
+      "RF2b restart after context with memory state"
+    ],
+    "historical_snapshots": [
+      "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+      "bc96d63932a99b1aed6fec3353d95502637323c9",
+      "f58195c7f97d687108902e132eb126fc2f6bb175",
+      "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+      "5b4883c666666d86c9436e2ff5722a6987ebde1a",
+      "621e578fca1db72adb086ac68af8088866d689fa",
+      "972bdee2e6651ae9901317528ec282e23beeb612",
+      "a20233d7a292d66d996fd7a77d9d427c271d2860",
+      "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+      "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+      "5ed9d0fca1c097e63e30714486e4501c67b47796",
+      "270328283af190cce72ea8f652e8cb6b2ceeed7b",
+      "c4d3118df566bd10fed994ed49f6a3a08b309819",
+      "404557c9fdd8801990c4f19885b621a26d277767",
+      "5e08dbb752311439cd537a6bb76b6f15b85e36a1"
+    ],
+    "failures_on_each_pr6_through_pr20": [
+      "RF2b completed sockets settle their shutdown waits before proxy close",
+      "RF2b refuses a context lost during acquire and restarts next page",
+      "RF2b refuses a context lost during disconnect and restarts next page",
+      "RF2b refuses a context lost during reject and restarts next page",
+      "RF2b refuses a context lost during route and restarts next page",
+      "RF2b restart after closing with disk state",
+      "RF2b restart after closing with memory state"
+    ],
+    "additional_failures_at": "6d320e12f540a22b6c74d785697e7e8268ccc41d",
+    "additional_failures_also_on_parent": [
+      "RF2b restart after browser with memory state",
+      "RF2b restart after context with memory state"
+    ],
+    "failed_on_parent": 9,
+    "failed_after": 0,
+    "with_ownership_and_lifecycle": {
+      "tests": 144,
+      "passed": 144,
+      "failed": 0,
+      "log_sha256": "e06cb3ccb60caefbd7955cb58cf2e8fcebcbe42faf57b7a0097b181873c8b5e2"
+    },
+    "failures_per_temporary_change": {
+      "clear_memory": 3,
+      "never_reopen": 3,
+      "drop_saved_state": 6,
+      "reuse_closing": 2,
+      "skip_initial": 1,
+      "skip_final": 2,
+      "ignore_disconnect": 3,
+      "wrong_error": 1,
+      "leave_close_listener": 9,
+      "leave_page_listener": 9,
+      "restore_shared": 1,
+      "forget_active": 2,
+      "skip_late": 1,
+      "forget_wait": 1
+    },
+    "restored_all_passed": true
+  },
+  "simulated_browsers": {
+    "boundary": "Synthetic state and simulated browser launch, context, page and protocol bindings. SDK, local storage, SQLite read and export exercised for two-page and resume cases.",
+    "two_pages": {
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "modes": [
+        "browser",
+        "stealth"
+      ],
+      "persistent": [
+        true,
+        false
+      ],
+      "interruptions": [
+        "browser",
+        "closed",
+        "closing",
+        "none"
+      ],
+      "per_version": 48,
+      "parent_missing_records": 12,
+      "parent_lost_state_only": 12,
+      "current_passed": 48
+    },
+    "three_generations": {
+      "cases": 96,
+      "state": [
+        "memory",
+        "disk",
+        "expired",
+        "cleared"
+      ],
+      "route": [
+        "resolved",
+        "reject",
+        "storage"
+      ],
+      "stop": [
+        "none",
+        "CANCELLED",
+        "PAUSED",
+        "TIMEOUT"
+      ],
+      "second_start_error": {
+        "BROWSER_CRASH": 16,
+        "CANCELLED": 16,
+        "PAUSED": 16,
+        "TIMEOUT": 16,
+        "STORAGE_ERROR": 32
+      },
+      "third_start_passed": 96
+    },
+    "after_first_page": {
+      "cases": 24,
+      "pause_resume_exported_two": 12,
+      "early_exit_cancelled_exported_one": 12
+    }
+  },
+  "proxy": {
+    "unchanged_byte_limit_cases": 24,
+    "unchanged_destroy_failure_cases": 3,
+    "measurement": "Node V8 queryObjects(Promise) counts for the entire process after GC. Compare within each process. Counts vary with environment.",
+    "socket_objects": {
+      "closed_while_proxy_active": [
+        0,
+        1000,
+        2000,
+        3000,
+        4000
+      ],
+      "live_promises": {
+        "pr6": [
+          457,
+          2455,
+          4455,
+          6455,
+          8455
+        ],
+        "parent": [
+          471,
+          2469,
+          4469,
+          6469,
+          8469
+        ],
+        "fixed": [
+          470,
+          469,
+          468,
+          468,
+          468
+        ]
+      }
+    },
+    "loopback_tcp": {
+      "warmup": 100,
+      "additional": 2000,
+      "active_at_shutdown": 64,
+      "parent": [
+        {
+          "accepted": 100,
+          "completed": 100,
+          "live": 670,
+          "listening": true
+        },
+        {
+          "accepted": 600,
+          "completed": 600,
+          "live": 1670,
+          "listening": true
+        },
+        {
+          "accepted": 1100,
+          "completed": 1100,
+          "live": 2670,
+          "listening": true
+        },
+        {
+          "accepted": 1600,
+          "completed": 1600,
+          "live": 3670,
+          "listening": true
+        },
+        {
+          "accepted": 2100,
+          "completed": 2100,
+          "live": 4670,
+          "listening": true
+        },
+        {
+          "accepted": 2164,
+          "completed": 2164,
+          "live": 474,
+          "listening": false
+        }
+      ],
+      "fixed": [
+        {
+          "accepted": 100,
+          "completed": 100,
+          "live": 469,
+          "listening": true
+        },
+        {
+          "accepted": 600,
+          "completed": 600,
+          "live": 469,
+          "listening": true
+        },
+        {
+          "accepted": 1100,
+          "completed": 1100,
+          "live": 469,
+          "listening": true
+        },
+        {
+          "accepted": 1600,
+          "completed": 1600,
+          "live": 469,
+          "listening": true
+        },
+        {
+          "accepted": 2100,
+          "completed": 2100,
+          "live": 469,
+          "listening": true
+        },
+        {
+          "accepted": 2164,
+          "completed": 2164,
+          "live": 473,
+          "listening": false
+        }
+      ]
+    }
+  },
+  "verification": {
+    "schemas": 11,
+    "architecture": [
+      "dependency-and-browser-locks",
+      "all-rf4-schema-fields-preserved",
+      "rf4-root-reexports-preserved",
+      "rf4-test-files-and-pinned-revisions",
+      "no-new-source-cycles-including-types",
+      "acyclic-compiled-static-and-literal-dynamic-imports",
+      "one-page-and-event-protocol-and-three-decision-boundaries"
+    ],
+    "unchanged_rf4_tests": 47,
+    "pinned_revisions": [
+      "tests/cleanup-execute.test.mjs",
+      "tests/cleanup.test.mjs",
+      "tests/collector.test.mjs",
+      "tests/recovery.test.mjs",
+      "tests/review-finalization.test.mjs",
+      "tests/rf2b-browser-lifecycle.test.mjs",
+      "tests/run-decision.test.mjs"
+    ],
+    "checksum_negative_controls": 8,
+    "dependencies": 145,
+    "readonly": {
+      "test": "A21",
+      "access": "EACCES",
+      "mode": "0500",
+      "writable": false,
+      "status": "STORAGE_ERROR",
+      "events": 0,
+      "network": 0,
+      "existing_file_unchanged": true
+    },
+    "budget": [
+      {
+        "event": "run_started",
+        "status": "success",
+        "coverage": "complete",
+        "stop_reason": "queue_exhausted",
+        "records": 1
+      },
+      {
+        "event": "record_committed",
+        "status": "partial",
+        "coverage": "capped",
+        "stop_reason": "run_timeout",
+        "records": 1
+      },
+      {
+        "event": "run_finished",
+        "status": "success",
+        "coverage": "complete",
+        "stop_reason": "queue_exhausted",
+        "records": 1
+      }
+    ],
+    "pr3_to_pr20_compatibility": 180,
+    "pr1_compatibility": 10,
+    "native_build": {
+      "tests": 545,
+      "passed": 545,
+      "failed": 0,
+      "log_sha256": "2a7124bcd4e23dc5c86375a3a3da92439e5abfaf38f477e77a9942e9adb453e2"
+    },
+    "installed": {
+      "tests": 593,
+      "passed": 593,
+      "failed": 0,
+      "log_sha256": "e63d749612fb93c1114e1e87cb5ac43119363fe3cf42df1fb1257c9372db1277"
+    },
+    "package_checks": 23,
+    "demos": 5
+  },
+  "focused_including_new_cases": {
+    "tests": 1383,
+    "passed": 1383,
+    "failed": 0,
+    "log_sha256": "65c60a2c71cc635b97ab7a529902ca5bb73c7f262feca7ff14226c97df9ebd37"
+  },
+  "parallel": {
+    "tests": 1869,
+    "passed": 1869,
+    "failed": 0,
+    "log_sha256": "fd402c014a4abcfa54e007635be1ef9a6e408920d1850a657985548c7d5427b0"
+  },
+  "core": {
+    "tests": 1869,
+    "passed": 1869,
+    "failed": 0,
+    "log_sha256": "716b6fd7f4ebbe82951150ce18fbbe99ccac01c566f32bbcb185322183150b8b"
+  },
+  "prior_tests_retained": 1857,
+  "main_tests_retained": 647,
+  "result_sha256": {
+    "fixed-limit49.jsonl": "bc774221d44c7415965543f18ca45d81f67a9c5023d5a8f6bb72ee5d6d5dd810",
+    "newproof/arch.json": "83a77d32e3308cca58c6029becf2fcf6e5c98e0faaf9cd155afdac2643002d25",
+    "newproof/locks.json": "9e8aff1650f1f91e34e055bd2f5134200857bc39538194682f0ba373abd05ccd",
+    "newproof/budget.json": "2654f547be30ff6a2d6311349982a1322ed941c44952eca11ff01765f0376412",
+    "newproof/readonly.log": "9dbf0afe2832a0de9dad609240618b7ba68d16ff5da847c6ce2e5fc86d280a11",
+    "parent-marker49.jsonl": "1db9b75aac5a04a72fe350e1e17fc2e3eef5e341e504ffce346442458d85134f",
+    "fixed-marker49.jsonl": "4ecfd0de6d47ee5e061176c8a3de14caca353b26debd6eec6919bdddf06d3d5f",
+    "fixed-rounds49.jsonl": "cd2e1938f0a805f59a3d27312ab95ea3fd2876e4c0e67000f141bd4a3c33419b",
+    "fixed-resume49.jsonl": "4432094a7b121e2016bbdf508134a96055699a351b7d14ffa22718bd5313f704",
+    "parent-wire49.jsonl": "c88b7f4fb0c45be95faabcf6d9faeed3b000813ad2d06609f381e69f3e3dcd6a",
+    "fixed-wire49.jsonl": "3778fc0e56eddfa7a21f23f591bc11de3904be74ef022b34b5298386e1af94b4",
+    "mutations-fixed.json": "83a84ef5b18107af0a824497192a2b6113d0a08b310f2b058841499aaac7024a",
+    "mutations-wire.json": "e3f70ebfdcbf69ba5418c8a1fe4f0db9705b3a24991032d0075badad30176dd5"
+  }
+}

@@ -33,7 +33,7 @@ export async function resolveTarget(url: URL, source: SourceConfig,
 // proxy connects to the validated numeric address, closing the DNS rebinding gap.
 // CONNECT forwards encrypted TLS unchanged: target certificate validation stays in Impit.
 export class GuardProxy {
-  private readonly sockets = new Set<Socket>();
+  private readonly sockets = new Map<Socket, () => void>();
   private readonly password = randomBytes(32).toString('hex');
   private readonly authorization = 'Basic ' + Buffer.from('collector:' + this.password).toString('base64');
   private stopped = false;
@@ -41,8 +41,6 @@ export class GuardProxy {
   private readonly callbacks = new ResourceScope();
   private readonly socketWork = new ResourceScope();
   private readonly initialization = new OperationGroup();
-  private wakeSockets!: () => void;
-  private readonly stopping = new Promise<void>(resolve => { this.wakeSockets = resolve; });
   private readonly startOnce = onceAsync(() => this.initialization.run(() => this.initialize()));
   private readonly finish = onceAsync(async () => {
     const failure = decideCleanup(undefined, await this.owner.close()); if (failure) throw failure;
@@ -56,11 +54,14 @@ export class GuardProxy {
     this.remainingBytes -= chunk.length;
     if (this.remainingBytes < 0) {
       this.last_error = new CollectorError('CONTENT_TOO_LARGE', 'transport', 'Browser transfer byte budget reached.');
-      for (const active of this.sockets) active.destroy();
+      for (const active of this.sockets.keys()) active.destroy();
     }
   }); }
   constructor(private readonly source: SourceConfig, private readonly authorize?: (url: URL, headers: http.IncomingHttpHeaders) => Promise<void>, private readonly localHandler?: LocalProxyHandler) {
-    this.owner.defer('stop', () => { this.stopped = true; this.initialization.stop(); this.wakeSockets(); }, 0);
+    this.owner.defer('stop', () => {
+      this.stopped = true; this.initialization.stop();
+      for (const wake of this.sockets.values()) wake();
+    }, 0);
     this.owner.defer('initialization', () => this.initialization.drain(), 10);
     this.owner.defer('server', async () => {
       if (this.server.listening) await new Promise<void>((resolve, reject) => this.server.close(error => error ? reject(error) : resolve()));
@@ -156,11 +157,16 @@ export class GuardProxy {
   }
   private track(socket: Socket): void {
     if (socket.closed || this.sockets.has(socket)) return;
-    this.sockets.add(socket);
-    const closed = socket.closed ? Promise.resolve() : new Promise<void>(resolve => socket.once('close', () => resolve()));
-    socket.once('close', () => this.sockets.delete(socket));
     this.socketWork.task('socket', async () => {
-      if (!this.stopped) await Promise.race([closed, this.stopping]);
+      // A race against one shared shutdown promise retains a reaction for
+      // every past socket. Keep a wake-up only while this socket is live.
+      const wake = new Promise<void>(resolve => this.sockets.set(socket, resolve));
+      const closed = new Promise<void>(resolve => socket.once('close', () => {
+        this.sockets.get(socket)?.();
+        this.sockets.delete(socket);
+        resolve();
+      }));
+      if (!this.stopped) await wake;
       if (!socket.closed) socket.destroy();
       await closed;
     });
