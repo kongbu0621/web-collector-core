@@ -27,6 +27,8 @@ export class BrowserResources {
   private readonly interruption = new ResourceScope();
   private readonly callbacks = new ResourceScope();
   private readonly owner = new ResourceScope();
+  private readonly claimedPages = new WeakSet<Page>();
+  private openingPages?: Set<Page>;
   browser?: Browser;
   context?: BrowserContext;
   version: string | null = null;
@@ -52,6 +54,31 @@ export class BrowserResources {
   }
   private startSignal?: AbortSignal;
   get usable(): boolean { return this.ready && isConnected(this.browser, this.context); }
+
+  // Only one fetch can open a page. Context events can precede the newPage()
+  // reply, and an older popup may still be closing. Match by identity once the
+  // reply arrives. If creation fails, every observed page needs cleanup.
+  async newPage(): Promise<Page> {
+    const candidates = this.openingPages = new Set<Page>();
+    try {
+      const page = await this.context!.newPage();
+      this.claimedPages.add(page);
+      return page;
+    } finally {
+      this.openingPages = undefined;
+      for (const page of candidates) this.observePage(page);
+    }
+  }
+  private observePage(page: Page): void {
+    if (this.claimedPages.has(page)) return;
+    if (this.openingPages) {
+      this.openingPages.add(page);
+      return;
+    }
+    this.claimedPages.add(page);
+    this.callbacks.task('extra-page', () => page.close());
+  }
+
   start(signal: AbortSignal): Promise<void> {
     if (this.stopped.signal.aborted) return Promise.reject(abortError(this.stopped.signal));
     if (!this.started) { this.started = true; this.startSignal = AbortSignal.any([signal, this.stopped.signal]); }
@@ -88,14 +115,17 @@ export class BrowserResources {
           throw new CollectorError('BROWSER_CRASH', 'browser', 'Browser context closed during startup.');
       };
       checkContext();
-      const extraPage = (page: Page) => {
-        if (context.pages().length > 1) this.callbacks.task('extra-page', () => page.close());
-      };
+      const onPage = (page: Page) => this.observePage(page);
       const closed = () => { this.ready = false; };
-      this.contexts.defer('page-listener', () => { context.off('page', extraPage); }, 30);
-      context.on('page', extraPage);
+      this.contexts.defer('page-listener', () => { context.off('page', onPage); }, 30);
+      context.on('page', onPage);
+      checkAbort(signal);
       this.contexts.defer('close-listener', () => { context.off('close', closed); }, 30);
       context.on('close', closed);
+      checkAbort(signal);
+      for (const page of context.pages?.() ?? []) this.observePage(page);
+      checkAbort(signal);
+      checkContext();
       await context.routeWebSocket('**/*', socket => socket.close()); checkAbort(signal);
       checkContext();
       this.ready = true;

@@ -243,7 +243,7 @@ export class BrowserBackend {
       activeProxy = this.proxy;
       activeProxy.last_error = null;
       activeProxy.beginByteBudget(this.source.limits.max_response_bytes);
-      page = await owner.acquire('page', () => this.context!.newPage(), page => page.close(), 30);
+      page = await owner.acquire('page', () => this.generation.newPage(), page => page.close(), 30);
       // Interrupting the browser is asynchronous. A late page or navigation
       // can still resolve successfully. Keep ownership but stop issuing work.
       checkAbort(signal);
