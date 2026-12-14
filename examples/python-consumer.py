@@ -72,13 +72,20 @@ def read_input(path):
 
 
 def batch_sources(path):
-    jobs = read_input(path)["jobs"]
+    batch = read_input(path)
+    jobs = batch["jobs"]
     if not isinstance(jobs, list) or not 1 <= len(jobs) <= 16:
         raise ValueError()
     sources = {job["source"]["source_id"]: job["source"] for job in jobs}
     if len(sources) != len(jobs) or not all(isinstance(key, str) and key for key in sources):
         raise ValueError()
-    return sources
+    limits = batch.get("limits", {})
+    if not isinstance(limits, dict):
+        raise ValueError()
+    cap = limits.get("max_total_attempts", 300)
+    if type(cap) not in (int, float) or not 1 <= cap <= 48000 or cap != int(cap):
+        raise ValueError()
+    return sources, int(cap)
 
 
 class Once(argparse.Action):
@@ -404,6 +411,7 @@ def main():
         parser.error("Options cannot be empty")
     source_id = None
     sources = {None: None}
+    remaining = None
     if args.source:
         try:
             sources[None] = read_input(args.source)
@@ -416,7 +424,7 @@ def main():
         if args.source or args.run_id or args.request:
             parser.error("--jobs cannot be combined with single-source options")
         try:
-            sources = batch_sources(args.jobs)
+            sources, remaining = batch_sources(args.jobs)
         except (OSError, ValueError, TypeError, KeyError, RecursionError):
             parser.error("Expected a bounded batch file with distinct sources")
         command = ["node", args.cli, "batch", "--jobs", args.jobs, "--data-dir", args.data_dir]
@@ -506,6 +514,10 @@ def main():
                     observed[key] = Observed(kind == "run_started", sources[key], bool(args.jobs))
                 streams[key] = (run_id, event["seq"])
                 observed[key].observe(kind, event["data"])
+                if remaining is not None and kind == "attempt_started":
+                    if not remaining:
+                        raise RuntimeError("Batch attempt limit exceeded")
+                    remaining -= 1
                 if kind == "record_committed":
                     if event["data"]["run_id"] != run_id:
                         raise RuntimeError("Mismatched record envelope")
@@ -550,6 +562,15 @@ def main():
         if stop is not None and code in (-signal.SIGINT, -signal.SIGTERM):
             return 130
         return code if code else 4
+    # A peer's committed start may arrive after another source's warning.
+    # Only the complete batch can establish that the shared limit was reached.
+    if remaining:
+        for key, summary in summaries.items():
+            state = observed[key]
+            if (state.warning == ("BUDGET_EXCEEDED", "batch") or
+                    (summary["stop_reason"] == "max_total_attempts" and
+                     state.counts["attempts"] != state.limits.get("max_total_attempts", 300))):
+                raise RuntimeError("Batch attempt limit not reached")
     exits = {"success": 0, "partial": 3, "failed": 4, "cancelled": 130, None: 5}
     codes = {exits[summary["status"]] for summary in summaries.values()}
     expected = next(value for value in [130, 4, 5, 3, 0] if value in codes)

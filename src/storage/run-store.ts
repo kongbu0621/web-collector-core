@@ -379,7 +379,7 @@ export class RunStore {
       return added.map(id => this.job(id));
     });
   }
-  async appendEvent(event: CollectEvent, progress?: WriteProgress, admit?: () => boolean): Promise<false | void> {
+  async appendEvent(event: CollectEvent, progress?: WriteProgress & { onCommitted?: () => void }, admit?: () => boolean): Promise<false | void> {
     return this.owner.run(async () => {
       eventSchema.parse(event);
       // owner.run defers admission. No await between this check and COMMIT.
@@ -418,6 +418,8 @@ export class RunStore {
           this.put('lifecycle', { lifecycle_state: 'running', status: null, stop_reason: 'running', coverage: 'unknown', resumable: true, finished_at: null });
         }
       }, progress);
+      // The start is authoritative even if the derived log or delivery fails.
+      progress?.onCommitted?.();
       await this.append(this.events, event, progress);
     });
   }

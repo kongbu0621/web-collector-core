@@ -281,10 +281,16 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
                 checkAbort(signal); budget!.check();
                 const release = pool ? await pool.acquire(hosts, signal) : undefined;
                 try {
-                  checkAbort(signal); budget!.check();
+                  checkAbort(signal);
+                  // The writer can defer admission. Recheck the stop at the
+                  // transaction and charge the batch only after SQLite COMMIT.
+                  const attempt_count = job.attempts + 1;
+                  await emit('attempt_started', { request_id: job.id, backend: selected, attempt_count }, () => {
+                    checkAbort(signal); budget!.check();
+                    return true;
+                  }, release?.commit);
                   attemptDeadline = undefined;
-                  result.attempt_count = job.attempts + 1; result.backend = selected; result.final_url = null; result.http_status = null;
-                  await emit('attempt_started', { request_id: job.id, backend: selected, attempt_count: result.attempt_count });
+                  result.attempt_count = attempt_count; result.backend = selected; result.final_url = null; result.http_status = null;
                   const started = performance.now();
                   try {
                     checkAbort(signal);

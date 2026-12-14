@@ -10,6 +10,7 @@ export interface BatchLimits {
   max_total_attempts: number;
 }
 type Waiter = { hosts: string[]; grant(): void; reject(error: CollectorError): void };
+type Permit = { (): void; commit(): void };
 
 // A permit covers one logical attempt including redirects, subresources and
 // commit of its outcome. No permit is held while waiting for a retry deadline.
@@ -17,6 +18,7 @@ export class Admission {
   private readonly queue: Waiter[] = [];
   private readonly active = new Map<string, number>();
   private running = 0;
+  private reserved = 0;
   private attempts = 0;
   private readonly last = new Map<string, number>();
   private readonly spacing = new Map<string, number>();
@@ -71,17 +73,23 @@ export class Admission {
           next.hosts.some(host => (this.active.get(host) ?? 0) >= this.limits.per_origin_concurrency)) {
         index++; continue;
       }
-      this.queue.splice(index, 1);
       if (this.attempts >= this.limits.max_total_attempts) {
+        this.queue.splice(index, 1);
         next.reject(new CollectorError('BUDGET_EXCEEDED', 'batch', 'Batch attempt budget exhausted.'));
         continue;
       }
-      this.running++; this.attempts++;
+      // A holder can still time out before its start is journaled. Keep
+      // eligible peers queued until that reservation commits or returns.
+      if (this.attempts + this.reserved >= this.limits.max_total_attempts) {
+        index++; continue;
+      }
+      this.queue.splice(index, 1);
+      this.running++; this.reserved++;
       for (const host of next.hosts) this.active.set(host, (this.active.get(host) ?? 0) + 1);
       next.grant();
     }
   }
-  acquire(hosts: string[], signal: AbortSignal): Promise<() => void> {
+  acquire(hosts: string[], signal: AbortSignal): Promise<Permit> {
     checkAbort(signal);
     return new Promise((resolve, reject) => {
       const abort = () => {
@@ -94,13 +102,21 @@ export class Admission {
         hosts, reject(error) { done(); reject(error); },
         grant: () => {
           done();
-          let released = false;
-          resolve(() => {
-            if (released) return;
-            released = true; this.running--;
+          let state: 'reserved' | 'committed' | 'released' = 'reserved';
+          const commit = () => {
+            if (state !== 'reserved') return;
+            state = 'committed';
+            this.reserved--; this.attempts++;
+            if (this.attempts === this.limits.max_total_attempts) this.dispatch();
+          };
+          const release = () => {
+            if (state === 'released') return;
+            if (state === 'reserved') this.reserved--;
+            state = 'released'; this.running--;
             for (const host of hosts) this.active.set(host, this.active.get(host)! - 1);
             this.dispatch();
-          });
+          };
+          resolve(Object.assign(release, { commit }));
         },
       };
       this.queue.push(waiter);

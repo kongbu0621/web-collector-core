@@ -4517,5 +4517,361 @@
       "added_here": 22,
       "added_since_pr20": 765
     }
+  },
+  "admission_review": {
+    "scope": "PR #4 RF1 batch attempt accounting at the SQLite start transaction, deferred stops and Python stream totals",
+    "date": "2026-12-14",
+    "parent": "df7dfdf7bbc97ec625a77ea00efcf2c25e1ecd31",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "input_count": 223,
+    "inputs_sha256": "1371c0b1b2a8054261466beabc4b069b3632b3e85d3340f39c33e42b4153a732",
+    "compiled_files": 112,
+    "dist_sha256": "c04b36018c28eef72ce8861da141ad771b825b846aacf6c2e9f7bec1c2410680",
+    "changed_input_sha256": {
+      "examples/python-consumer.py": "c301250751ff5379ff7dea397aa8b05e79f642a0a803dd2d186bf55b4d13326a",
+      "src/core/admission.ts": "9f8ae2711de03d81552cd046eb87856bf4a99efa7c86c12355a3dd287270559e",
+      "src/core/collect.ts": "d57ed60c8fb63fa2e61ab785f4ddc76b61506615c8052911f3541c825029d282",
+      "src/core/result-commit.ts": "4414d324e25dd23272fe5ed4d24474af9e0daf4d5470f11dc5a34d641669554e",
+      "src/storage/run-store.ts": "a23c97693fde805b4cc8c8b23c2d1d4b15ad95daa48e7316be7ac24bc6d3b3f4",
+      "tests/review-rf1-admission.test.mjs": "fa8eb2368a6474fe2f20bf360b5b2b29a92f98ba52d75a174b784e052fbdd9c6"
+    },
+    "changed_dist": [
+      "core/admission.d.ts",
+      "core/admission.js",
+      "core/collect.js",
+      "core/result-commit.d.ts",
+      "core/result-commit.js",
+      "storage/run-store.d.ts",
+      "storage/run-store.js"
+    ],
+    "regression": {
+      "command": "node --test tests/review-rf1-admission.test.mjs",
+      "parent_build": {
+        "tests": 19,
+        "passed": 5,
+        "failed": 14,
+        "log_sha256": "6904c80ed73082e3613ad2d8740f564d08e6eec011f5e5a54818c71b69f652b6"
+      },
+      "current_build": {
+        "tests": 19,
+        "passed": 19,
+        "failed": 0,
+        "log_sha256": "2527ba6fc3fc5d02de67c6b549b287b1b31f0734f0f35dc20234c2c797d353a2"
+      },
+      "independent_install_including_prior_cases": {
+        "tests": 150,
+        "passed": 150,
+        "failed": 0,
+        "log_sha256": "5c4da3aaf236a0c672d0d09beb124de4723124697a1e82e122670cffa86f1386"
+      },
+      "individual_reversals_detected_and_restored": [
+        "reserve",
+        "queue",
+        "abort",
+        "cooldown",
+        "one-release",
+        "late-commit",
+        "double-charge",
+        "timeout",
+        "pause",
+        "cancel",
+        "rollback",
+        "propagate",
+        "notify",
+        "derived",
+        "python-over",
+        "python-unused",
+        "python-deferred",
+        "python-source"
+      ]
+    },
+    "loopback": {
+      "method": "Run the Python example with the actual CLI, a local HTTP server and a three-second deadline on the first source. Delay a granted permit, block the writer before the start transaction or delay its return after COMMIT by 3.2 seconds. Keep the actual monotonic clock. Check the SQLite journal against JSONL, Python summaries, stdout and HTTP hits.",
+      "batch_limit": 1,
+      "concurrency": [
+        1,
+        2
+      ],
+      "sources": 2,
+      "cases": 12,
+      "parent": {
+        "starts_by_cut": [
+          0,
+          1,
+          1
+        ],
+        "peer_successes": 0
+      },
+      "current": {
+        "starts_by_cut": [
+          1,
+          1,
+          1
+        ],
+        "peer_successes": 4
+      },
+      "cut_order": [
+        "grant",
+        "writer",
+        "committed"
+      ],
+      "exit_code_all_cases": 4
+    },
+    "consumer_replay": {
+      "method": "Replay the two per-source streams from each of the 12 runs in both orders. Compare the parent and revised Python consumers with JSON limits 1, 1.0, 2, omitted and 48000. Inconsistent batch exhaustion must be rejected after all summaries arrive.",
+      "before_accepted_valid": 64,
+      "release_accepted_valid": 64,
+      "before_accepted_wrong": 56,
+      "release_rejected_wrong": 56
+    },
+    "queue": {
+      "method": "Compare permits to an independent queue model using six arrivals, identical, disjoint and overlapping hosts, concurrency 1 to 4, per-host limits 1 to 3, attempt limits 1 to 4 and 32 operation patterns. Check release and commit idempotence, dispatch order, abort listeners and all counters after each step.",
+      "scenarios": 4608,
+      "arrivals": 27648,
+      "snapshots": 57861,
+      "commit": 8407,
+      "refund": 8791,
+      "budget": 5610,
+      "cooldown": 2536,
+      "abort": 2304
+    },
+    "full_batches": {
+      "method": "Start 16 HTTP sources in each batch. Wait for all to enter admission and expire the first N permits before the start transaction. Check the loopback requests, summaries, exports, abort listeners and return of all concurrency and unused budget slots. Drop denotes an injected deadline before the start.",
+      "totals": {
+        "runs": 144,
+        "attempts": 66,
+        "drop": 67,
+        "blocked": 11
+      },
+      "cases": [
+        {
+          "width": 1,
+          "per": 1,
+          "cap": 1,
+          "drop": 15,
+          "attempts": 1,
+          "blocked": 0,
+          "runs": 16
+        },
+        {
+          "width": 16,
+          "per": 1,
+          "cap": 3,
+          "drop": 8,
+          "attempts": 3,
+          "blocked": 5,
+          "runs": 16
+        },
+        {
+          "width": 16,
+          "per": 16,
+          "cap": 1,
+          "drop": 15,
+          "attempts": 1,
+          "blocked": 0,
+          "runs": 16
+        },
+        {
+          "width": 16,
+          "per": 16,
+          "cap": 8,
+          "drop": 8,
+          "attempts": 8,
+          "blocked": 0,
+          "runs": 16
+        },
+        {
+          "width": 16,
+          "per": 16,
+          "cap": 7,
+          "drop": 4,
+          "attempts": 7,
+          "blocked": 5,
+          "runs": 16
+        },
+        {
+          "width": 16,
+          "per": 16,
+          "cap": 15,
+          "drop": 0,
+          "attempts": 15,
+          "blocked": 1,
+          "runs": 16
+        },
+        {
+          "width": 16,
+          "per": 16,
+          "cap": 16,
+          "drop": 0,
+          "attempts": 16,
+          "blocked": 0,
+          "runs": 16
+        },
+        {
+          "width": 16,
+          "per": 16,
+          "cap": 17,
+          "drop": 1,
+          "attempts": 15,
+          "blocked": 0,
+          "runs": 16
+        },
+        {
+          "width": 8,
+          "per": 4,
+          "cap": 8,
+          "drop": 16,
+          "attempts": 0,
+          "blocked": 0,
+          "runs": 16
+        }
+      ]
+    },
+    "diagnostics": {
+      "signal_order": [
+        "SIGINT",
+        "SIGTERM"
+      ],
+      "process_listeners": {
+        "before": [
+          0,
+          0
+        ],
+        "during": [
+          16,
+          0
+        ],
+        "after": [
+          0,
+          0
+        ]
+      },
+      "shared_migration_listener": "Crawlee 4.0.0 retains one migrating listener per request queue. Reproduced using standalone in-memory queues after drop, PR #3, PR #4, parent and candidate in isolated processes. No process-wide listener changes made.",
+      "observation_order": [
+        "migrating",
+        "aborting",
+        "SIGINT"
+      ],
+      "initial_and_after_each_queue": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          2,
+          0,
+          0
+        ],
+        [
+          3,
+          0,
+          0
+        ],
+        [
+          4,
+          0,
+          0
+        ]
+      ],
+      "compared": [
+        "Crawlee 4.0.0",
+        "a566a8993b9adaec4693357da203fce56f594fa4",
+        "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+        "df7dfdf7bbc97ec625a77ea00efcf2c25e1ecd31",
+        "candidate"
+      ]
+    },
+    "synthetic": {
+      "method": "Check the original RF1 stop decisions and replay summary facts with explicit limits. Negative checks vary only the claimed stop reason.",
+      "typescript": {
+        "cases": 6518,
+        "visible": 618,
+        "hidden": 624,
+        "bad": 3726,
+        "tally": {
+          "run_timeout": 932,
+          "caller_cancelled": 2484,
+          "caller_paused": 1242,
+          "rate_limited": 1242,
+          "max_pages": 310,
+          "page_failures": 24,
+          "page_budget": 36,
+          "queue_exhausted": 8,
+          "max_depth": 48,
+          "max_links_per_page": 48,
+          "max_queued_urls": 48,
+          "pagination_target_rejected": 48,
+          "pagination_loop": 48
+        }
+      },
+      "python": {
+        "valid": 6518,
+        "wrong_accepted_before": 0,
+        "wrong_rejected": 3726
+      }
+    },
+    "verification": {
+      "architecture_checks": 7,
+      "compiled_modules": 56,
+      "files_parsed_by_node_and_python": {
+        ".mjs": 137,
+        ".py": 10
+      },
+      "tsc_no_emit": true,
+      "pr4_merge": "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+      "pr4_original": {
+        "tests": 42,
+        "passed": 42,
+        "failed": 0,
+        "log_sha256": "090a8de1128aa84a9ad77fd19f53fff4964c3903f65770a4d8f848ae291010ed"
+      },
+      "pr4_integration_on_pr3": {
+        "tests": 17,
+        "passed": 17,
+        "failed": 0,
+        "log_sha256": "82282eda072e8b03c760ec0f9f9854c3d5a8b9cd0ced7a3da5cf62e5f3171799"
+      },
+      "compiled_merges_3_to_20": 18,
+      "compatibility_passed": 180,
+      "pr1_extra_passed": 10,
+      "independent_package_checks": 23,
+      "local_demos": 5
+    },
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "focused_including_new_cases": {
+      "tests": 846,
+      "passed": 846,
+      "failed": 0,
+      "log_sha256": "a64f57fec95c70fc327ff255abb909d53754e2cb1dc44cdd1ac6e9ed5518bfe8"
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1431,
+      "passed": 1431,
+      "failed": 0,
+      "log_sha256": "8a1966249bc0262c276933eb06b253ce6ceebd2d659ea74db8eb6a67e1bc78f1",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1412,
+      "added_here": 19,
+      "added_since_pr20": 784
+    }
   }
 }
