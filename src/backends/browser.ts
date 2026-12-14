@@ -172,7 +172,6 @@ export class BrowserBackend {
         failure = error;
     };
     const fail = (error: CollectorError) => {
-      if (error.code === 'AUTH_REQUIRED') authFailed = true;
       rememberStorage(error);
       failure = pageOutcome(failure, error);
       timer.abort(error);
@@ -181,6 +180,9 @@ export class BrowserBackend {
       if (isDispatchFailure(error)) fail(error);
     };
     const failResponse = (error: CollectorError) => {
+      // An anonymous robots check can also report AUTH_REQUIRED. Only a
+      // response from this page is evidence about its browser session.
+      if (error.code === 'AUTH_REQUIRED') authFailed = true;
       // Policy and batch dispatches already recorded their deadline. Only
       // a response from the page itself starts a new cooldown here.
       if (error.code === 'RATE_LIMITED') {
@@ -228,10 +230,12 @@ export class BrowserBackend {
     owner.defer('request-signal', () => { this.requestSignal = undefined; }, 50);
     owner.defer('routes', async () => { await this.context?.unrouteAll({ behavior: 'wait' }); }, 60);
     try {
-      signal.addEventListener('abort', abort, { once: true });
       checkAbort(signal);
       checkedUrl(input, this.source);
       await this.policy.ensureRobots(new URL(input), signal);
+      // The policy client handles its own cancellation. Interrupting a
+      // generation before start would leave the next page a stopped browser.
+      signal.addEventListener('abort', abort, { once: true });
       await this.start(signal); checkAbort(signal);
       activeProxy = this.proxy;
       activeProxy.last_error = null;
@@ -347,7 +351,7 @@ export class BrowserBackend {
       return body;
     } catch (error) {
       const caught = browserError(error, !!this.browser?.isConnected());
-      if (caught.code === 'AUTH_REQUIRED') authFailed = true;
+      if (caught.code === 'AUTH_REQUIRED' && caught.stage === 'browser') authFailed = true;
       const deadline = timer.signal.aborted ? abortError(timer.signal) : undefined;
       const proxyFailure = activeProxy?.last_error ?? undefined;
       const observed = runSignal.aborted ? abortError(runSignal) : failure ?? deadline ?? proxyFailure;

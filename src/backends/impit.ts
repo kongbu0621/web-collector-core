@@ -177,6 +177,7 @@ export class ImpitBackend {
       // Internal robots fetches always use anonymous GET, including redirects.
       const spec = checkRobots ? this.source.http_request : undefined;
       const method = spec?.method ?? 'GET', credential = checkRobots ? this.credential : undefined;
+      const updateSession = acceptCookies && !credential;
       if (spec?.method === 'POST' && spec.endpoint !== url.href)
         throw new CollectorError('POLICY_DENIED', 'http', 'POST endpoint is outside the declared scope.');
       for (let redirects = 0; ; redirects++) {
@@ -209,6 +210,10 @@ export class ImpitBackend {
           });
           checkAbort(signal);
           if (this.proxy.last_error) throw this.proxy.last_error;
+          // Remember a required invalidation before header parsing or the
+          // pacing write can fail. The caller clears the session after close.
+          const invalidate = updateSession && response.status === 401 && this.source.session_clear_on_auth_failure;
+          if (invalidate) this.sessionHeaders?.(401);
           if (response.status === 401 || response.status === 429) {
             const page = { url: url.href, status: response.status, media_type: '', text: '', retry_after: response.headers.get('retry-after') };
             rejected = { page, error: statusError(page)! };
@@ -218,10 +223,10 @@ export class ImpitBackend {
           // spaced even when journal fsync delayed the previous request.
           this.lastRequest.set(url.origin, Date.now()); this.paceState?.set(url.origin, Date.now());
           // Target responses may expire existing cookies even on 401 or 429.
-          if (acceptCookies && !credential) {
+          if (updateSession) {
             const cookies = response.headers.getSetCookie();
             for (const value of cookies) await this.cookieJar.setCookie(value, url.href, { ignoreError: true });
-            if (cookies.length || response.status === 401) this.sessionHeaders?.(response.status);
+            if (!invalidate && (cookies.length || response.status === 401)) this.sessionHeaders?.(response.status);
           }
           // These statuses control session invalidation and pause independently
           // of the response body. The exchange owner cancels any unread stream.

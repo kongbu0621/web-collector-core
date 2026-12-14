@@ -2319,5 +2319,441 @@
       "added_here": 16,
       "added_since_pr20": 1124
     }
+  },
+  "session_invalidation_review": {
+    "date": "2026-12-14",
+    "pr5_merge": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "parent": "42f16f5d8457ebd7221e3a054c096add5d6f8459",
+    "scope": "Apply PR #5 cleanup ordering to session invalidation and prelaunch cancellation. Separate anonymous policy responses from target responses. Preserve the first storage error.",
+    "input_count": 232,
+    "inputs_sha256": "ca5c4d41fba7079ab2d2fe1166d0f9c6fd980405d84c8f6f5bd5ccdffacbcf2c",
+    "compiled_files": 114,
+    "dist_sha256": "cb446382f3f7926f5b1b8d3988ae632408b68d837df6524feb46e9ac75b07fe7",
+    "changed_input_sha256": {
+      "src/backends/browser.ts": "cedc9d880e73692d8fe2ed0b847b11d7b9dc4da16cb807260d3c3b4bf5bc4746",
+      "src/backends/impit.ts": "e87339f8c2771efb03ee199c8ed663575dfa08141cb9844e33339fa63d59ceb7",
+      "tests/review-rf2-page-status.test.mjs": "b3ac8d1d0878922eeac1305548946d95a64a59e50d0591505ef09c92c28bc838",
+      "tests/review-rf2-startup.test.mjs": "4b34b2ac4b8864642e5a8fce933c7a8984d20580c1cf011c086c7034c630ddbd"
+    },
+    "changed_dist": [
+      "backends/browser.js",
+      "backends/impit.js"
+    ],
+    "unchanged_type_declarations": 57,
+    "historical_pr5": {
+      "structure_checks": 6,
+      "budget_cases_matching_current": [
+        {
+          "event": "run_started",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        },
+        {
+          "event": "record_committed",
+          "status": "partial",
+          "coverage": "capped",
+          "stop_reason": "run_timeout",
+          "records": 1
+        },
+        {
+          "event": "run_finished",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        }
+      ],
+      "focused": {
+        "tests": 53,
+        "passed": 53,
+        "failed": 0,
+        "log_sha256": "7eef8e773c0801baa0547f3549999bb16166be56258faede8d653ade770d561e"
+      },
+      "full_before_schema_check": {
+        "tests": 310,
+        "passed": 309,
+        "failed": 1,
+        "log_sha256": "8376509e7876f2bc927243775e6dcd4e391a335d277d78177923a6a9ff5a5dd7"
+      },
+      "failure": "abort during request returns cancelled and preserves prior committed records",
+      "reason": "The fixed 200 ms cancellation timer fired before the first record was committed on GX10. The original test expected one record and observed zero.",
+      "existing_fix": "6d320e12f540a22b6c74d785697e7e8268ccc41d",
+      "trigger": "Cancel when the server receives the second request.",
+      "isolated_repeats_per_version": 3,
+      "historical_failures": 3,
+      "current_failures": 0,
+      "historical_collector": {
+        "tests": 24,
+        "passed": 23,
+        "failed": 1,
+        "log_sha256": "1c2f33ec897d8837c292ca58fa63acfa09d96022deee48f9ca0d2c09948397f8"
+      },
+      "current_collector": {
+        "tests": 24,
+        "passed": 24,
+        "failed": 0,
+        "log_sha256": "862fc5a02ccfd40ad2654c4956f2e449ca801f20acb215e5494182d021c4dcfd"
+      },
+      "rf1_comparison": {
+        "status": "PASS",
+        "previous_commit": "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+        "observations": [
+          {
+            "runtime": "rf1",
+            "scenario": "D01",
+            "injected": true,
+            "error": "INTERNAL_ERROR",
+            "lifecycle": "running",
+            "resumable": true,
+            "terminal_emitted": false
+          },
+          {
+            "runtime": "rf1",
+            "scenario": "startup-storage-cancel",
+            "injected": true,
+            "error": null,
+            "lifecycle": "cancelled",
+            "resumable": false,
+            "terminal_emitted": true
+          },
+          {
+            "runtime": "rf2a",
+            "scenario": "D01",
+            "injected": true,
+            "error": "STORAGE_ERROR",
+            "lifecycle": "running",
+            "resumable": true,
+            "terminal_emitted": false,
+            "resume_status": "success"
+          },
+          {
+            "runtime": "rf2a",
+            "scenario": "startup-storage-cancel",
+            "injected": true,
+            "error": "STORAGE_ERROR",
+            "lifecycle": "running",
+            "resumable": true,
+            "terminal_emitted": false,
+            "resume_status": "success"
+          }
+        ]
+      },
+      "decision_parity": {
+        "codes": 22,
+        "decisions": 267674,
+        "releases": 14904,
+        "sha256": "231eab9e87524e28093c44f72a21da1844cbd91b4615a8d2ac8700abb747edf0",
+        "operation_inputs": "All 22 caught codes. Primary, reported and observed errors may each be absent or have any of the 22 codes. Check the chosen object by identity.",
+        "cleanup_inputs": "Three releases, six registration orders, common or distinct phases, sync or async, success or ordinary or storage failure, with each primary error or none. Verify order, single close promise, selected stage, public schema, hidden causes and preserved retry delay.",
+        "count_note": "In-process combinations per version, separate from the Node test count."
+      }
+    },
+    "regression": {
+      "http": {
+        "file": "tests/review-rf2-startup.test.mjs",
+        "new": 10,
+        "parent": {
+          "tests": 49,
+          "passed": 45,
+          "failed": 4,
+          "log_sha256": "fe60aa3edb867afe7981f9064877df4efffffccbf57bc819c312ece1b18e8553"
+        },
+        "current": {
+          "tests": 49,
+          "passed": 49,
+          "failed": 0,
+          "log_sha256": "be67022c17f316fab3c3d3a097f6680c73bf7321ba8819477dc655818634c77a"
+        },
+        "failures_per_mutation": {
+          "omit": 5,
+          "anonymous": 1,
+          "disabled": 1,
+          "forbidden": 1,
+          "limit": 1,
+          "duplicate": 1,
+          "wrong_status": 5,
+          "after_headers": 1,
+          "drop_status": 1,
+          "drop_fallback": 1,
+          "keep_file": 1
+        },
+        "cases_per_mutation": 10
+      },
+      "browser": {
+        "file": "tests/review-rf2-page-status.test.mjs",
+        "new": 6,
+        "parent": {
+          "tests": 52,
+          "passed": 47,
+          "failed": 5,
+          "log_sha256": "54027d4c3868ee54829329d82b56c4c7701cd50241b1b9c768beb44b0b9c1f51"
+        },
+        "current": {
+          "tests": 52,
+          "passed": 52,
+          "failed": 0,
+          "log_sha256": "807b0278d910562ba19d2eeaa04b175e8e2269c9cd59aa14c38aff99f720a639"
+        },
+        "failures_per_mutation": {
+          "policy": 1,
+          "stage": 3,
+          "page": 28,
+          "marker": 2,
+          "interrupt": 2,
+          "invalidate": 30
+        },
+        "cases_per_mutation": 93
+      },
+      "restored_failures": 0
+    },
+    "lineage": {
+      "browser_cases": 240,
+      "snapshots": [
+        "a566a89",
+        "8618b63",
+        "a8b3e4c",
+        "72a55a9",
+        "bc96d63",
+        "f58195c",
+        "8439e9b",
+        "5b4883c",
+        "621e578",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "d6a58a1",
+        "5ed9d0f",
+        "2703282",
+        "c4d3118",
+        "404557c",
+        "5e08dbb",
+        "6d320e1",
+        "42f16f5",
+        "current"
+      ],
+      "prelaunch_abort_first_cancelled_next_page": "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+      "clear_option_first_present": "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+      "http_cases": 18,
+      "http_versions": [
+        "d6a58a1",
+        "5ed9d0f",
+        "2703282",
+        "c4d3118",
+        "404557c",
+        "5e08dbb",
+        "6d320e1",
+        "42f16f5",
+        "current"
+      ],
+      "http_omitted_invalidation_before_fix_with_option_enabled": 8,
+      "browser_policy_401_wrong_invalidation_before_fix_with_option_enabled": 8
+    },
+    "direct_http": {
+      "method": "Real loopback HTTP, Impit and SQLite. Reject response-side pacing writes or inject a failed header read. Compare synthetic session markers, lifecycle, recovery and export.",
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "pairs": 189,
+      "target_401_clear_enabled": 81,
+      "direct_pace": 27,
+      "redirect_pace": 27,
+      "header_read": 27,
+      "old_marker_on_resume": {
+        "parent": 81,
+        "current": 0
+      },
+      "unchanged_controls": {
+        "disabled": 27,
+        "robots_401": 27,
+        "target_403": 27,
+        "target_429": 27
+      },
+      "preserved_storage_error_and_recovered": 189,
+      "combined_failures": {
+        "cases": 72,
+        "order": [
+          "response",
+          "disk",
+          "memory"
+        ],
+        "injection": "Additional failures after disk and memory removal.",
+        "preserved_storage_error_and_recovered": 72
+      },
+      "cli_and_python": {
+        "pairs": 12,
+        "failed_exit": 4,
+        "resume_exit": 0,
+        "old_marker_removed": 4,
+        "controls": 8
+      }
+    },
+    "browser_policy": {
+      "method": "Mocked browser launches and page events with real loopback robots services, SQLite, session files and exports.",
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "modes": [
+        "browser",
+        "stealth"
+      ],
+      "pairs": 48,
+      "first_policy_401_cancelled_runs": {
+        "parent": 6,
+        "current": 0
+      },
+      "last_policy_401_deleted_saved_sessions": {
+        "parent": 6,
+        "current": 0
+      },
+      "unchanged_pairs": 36,
+      "target_401_with_clear_still_invalidated": 6,
+      "page_timeout": {
+        "pairs": 24,
+        "deadline_ms": 350,
+        "subsequent_pages_cancelled": {
+          "parent": 12,
+          "current": 0
+        },
+        "retryable": false
+      },
+      "transport_timeout": {
+        "pairs": 24,
+        "deadline_ms": 300,
+        "retryable": true,
+        "unchanged_pairs": 24
+      },
+      "prelaunch_interleavings": {
+        "cases": 192,
+        "modes": [
+          "browser",
+          "stealth"
+        ],
+        "already_started": [
+          false,
+          true
+        ],
+        "clear": [
+          false,
+          true
+        ],
+        "stops": [
+          "close",
+          "CANCELLED",
+          "PAUSED",
+          "TIMEOUT"
+        ],
+        "policy_results": [
+          "allowed",
+          "AUTH_REQUIRED",
+          "STORAGE_ERROR"
+        ],
+        "ordering": [
+          "stop before policy resolves",
+          "stop after policy resolves but before continuation"
+        ],
+        "storage_errors_preserved": 64,
+        "closed_with_shared_promise": 48,
+        "next_page_succeeded_without_relaunch_or_stale_stop": 144,
+        "session_invalidations": 0,
+        "method": "Deferred policy operation with a simulated page. Check that close joins late work, repeated close shares its promise, stopped signals release their listeners and closed backends refuse further work.",
+        "results_sha256": "fec6ebef76d41e770070d2feea3d21c66b817a9d0c14664c21576acf8fcd7c9a"
+      }
+    },
+    "replay": {
+      "joined43": {
+        "rows": 160,
+        "sha256": "7ce4b9443e4af473593048c5ad230b033df1666ae69cabfbbcd7e181ae4abf19"
+      },
+      "probe-fixed": {
+        "rows": 24,
+        "sha256": "47895a27f7ce08ae862692c1b6e786229a93e26a491c62592b037bd263419d66"
+      },
+      "fixed-http": {
+        "rows": 45,
+        "sha256": "a9c68cd686618a9cf12a892fad4aed13f9f90293f6dc487c358d572286ca394c"
+      },
+      "fixed-sdk": {
+        "rows": 108,
+        "sha256": "85bd21078919bb79025e920e5c676a7fde325bf8948b678fed92ebae2427121a"
+      },
+      "fault43": {
+        "rows": 81,
+        "sha256": "a6de3e2b864c4ff99ae7ff493ce628de7f2ac39883ed468fe79d0ff99f246693"
+      }
+    },
+    "verification": {
+      "syntax": {
+        ".json": 92,
+        ".mjs": 145,
+        ".py": 10
+      },
+      "architecture": "PASS",
+      "locked_dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "compatibility_pr3_to_pr20": 180,
+      "compatibility_pr1": 10,
+      "fresh_native_build": {
+        "tests": 413,
+        "passed": 413,
+        "failed": 0,
+        "log_sha256": "519cda26bdd3df45e2558728619a56e2b502f7372711ecb315abbec926cd1115"
+      },
+      "installed": {
+        "tests": 503,
+        "passed": 503,
+        "failed": 0,
+        "log_sha256": "b3cbce129ffbdf88fa9a9750eda25d02f850f433679c8b752d17b3e2760de508"
+      },
+      "package_checks": 23,
+      "demos": 5,
+      "count_note": "Focused, package and full test runs overlap. Counts are reported separately."
+    },
+    "focused_including_new_cases": {
+      "tests": 1293,
+      "passed": 1293,
+      "failed": 0,
+      "log_sha256": "de5ef059674e37b7542e29bfeebd9fb3740ea198aaa79dd7bc59229f2988ce08",
+      "files": 54
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1787,
+      "passed": 1787,
+      "failed": 0,
+      "log_sha256": "ce4446b71549d8918ff55d51bebbcdced0f76d23b0323256dc5735f8d625d55c",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1771,
+      "added_here": 16,
+      "added_since_pr20": 1140
+    }
   }
 }

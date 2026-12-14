@@ -3,10 +3,83 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { CollectorError, validateConfig } from '../dist/index.js';
 import { BrowserBackend } from '../dist/backends/browser.js';
+import { ImpitBackend } from '../dist/backends/impit.js';
 import { source } from './fixture.mjs';
 
 const url = 'http://127.0.0.1/page';
 const storage = stage => new CollectorError('STORAGE_ERROR', stage, 'Write failed.');
+
+// The initial robots request runs before the browser starts. A failed check
+// must leave the backend usable for a different origin in the same run.
+for (const cut of ['401', 'abort', 'timeout']) {
+  test('RF2a initial robots ' + cut + ' leaves the next page usable', async t => {
+    const config = validateConfig(source({
+      mode: 'browser', session_ref: 'fixture', session_clear_on_auth_failure: true, respect_robots_txt: true,
+    }));
+    const policy = new ImpitBackend(config);
+    const backend = new BrowserBackend(config, { backend: 'chromium', version: 'fixture' }, policy, '.');
+    t.after(() => backend.close());
+    t.after(() => policy.close());
+    const generation = backend.generation, control = new AbortController();
+    const invalidations = t.mock.method(generation.session, 'invalidate');
+    policy.client = { fetch: async address => {
+      if (new URL(address).port) return new Response('User-agent: *\nAllow: /');
+      if (cut === '401') return new Response('', { status: 401 });
+      control.abort(cut === 'timeout' ? new CollectorError('TIMEOUT', 'browser', 'Deadline.') : undefined);
+      return new Response('');
+    } };
+    const next = 'http://127.0.0.1:8080/page';
+    const page = Object.assign(new EventEmitter(), {
+      goto: async () => {}, url: () => next, frames: () => [], content: async () => '<h1>Next</h1>', close: async () => {},
+    });
+    // Exercise the real generation start and stop checks without launching a browser.
+    const launch = t.mock.method(generation, 'initialize', async () => {
+      generation.context = { newPage: async () => page, cookies: async () => [], unrouteAll: async () => {} };
+    });
+    generation.gate.bind = async () => {};
+    await assert.rejects(backend.fetch(url, control.signal), {
+      code: { '401': 'AUTH_REQUIRED', abort: 'CANCELLED', timeout: 'TIMEOUT' }[cut],
+    });
+    assert.equal(launch.mock.callCount(), 0);
+    assert.equal(invalidations.mock.callCount(), 0);
+    assert.equal((await backend.fetch(next, new AbortController().signal)).url, next);
+    assert.equal(launch.mock.callCount(), 1);
+    assert.equal(page.eventNames().length, 0);
+  });
+}
+
+for (const path of ['gate', 'proxy', 'gate with page 401']) {
+  test('RF2a anonymous robots auth during ' + path, async t => {
+    const config = validateConfig(source({
+      mode: 'browser', session_ref: 'fixture', session_clear_on_auth_failure: true, respect_robots_txt: true,
+    }));
+    const auth = new CollectorError('AUTH_REQUIRED', 'http', 'Authentication required.');
+    const policy = { ensureRobots: async target => { if (target.href !== url) throw auth; } };
+    const backend = new BrowserBackend(config, { backend: 'chromium', version: 'fixture' }, policy, '.');
+    t.after(() => backend.close());
+    const generation = backend.generation;
+    const invalidations = t.mock.method(generation.session, 'invalidate');
+    const page = Object.assign(new EventEmitter(), {
+      goto: async () => {
+        if (path === 'proxy') return generation.proxy.authorize(new URL('http://127.0.0.1/image'), {});
+        try {
+          await generation.gate.authorize({ url: 'https://127.0.0.1/image', method: 'GET', type: 'Image', body_bytes: 0, redirect_count: 0 });
+        } catch (error) { generation.gate.fail(error); }
+      },
+      close: async () => {
+        if (path === 'gate with page 401') page.emit('response', {
+          request: () => ({ isNavigationRequest: () => false }), status: () => 401, headers: () => ({}),
+        });
+      },
+    });
+    generation.start = async () => {};
+    generation.context = { newPage: async () => page, unrouteAll: async () => {} };
+    generation.gate.bind = async () => {};
+    await assert.rejects(backend.fetch(url, new AbortController().signal), { code: 'AUTH_REQUIRED' });
+    assert.equal(invalidations.mock.callCount(), path === 'gate with page 401' ? 1 : 0);
+    assert.deepEqual(page.eventNames(), []);
+  });
+}
 
 // Deliver real page events before goto resolves and while close still owns
 // the listeners. Session invalidation and cooldown writes are independent.

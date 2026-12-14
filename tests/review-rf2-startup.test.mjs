@@ -8,10 +8,11 @@ import { performance } from 'node:perf_hooks';
 import { BasicCrawler } from '@crawlee/basic';
 import { RequestQueue } from '@crawlee/core';
 import { CookieJar } from 'tough-cookie';
-import { collect, CollectorError, exportRun, readRun, resume } from '../dist/index.js';
+import { collect, CollectorError, exportRun, readRun, resume, validateConfig } from '../dist/index.js';
 import { HttpExchange } from '../dist/backends/http-exchange.js';
 import { ImpitBackend } from '../dist/backends/impit.js';
 import { SessionStore } from '../dist/storage/session-store.js';
+import { RunStore } from '../dist/storage/run-store.js';
 import { fixture, source } from './fixture.mjs';
 
 async function setup(t, url, extra = {}) {
@@ -88,6 +89,70 @@ async function responses(t) {
     await new Promise(resolve => server.close(resolve));
   });
   return { requests, url: 'http://127.0.0.1:' + server.address().port + '/page' };
+}
+
+// A target 401 can require invalidation before fetch returns a page. Fail
+// the response-side pacing write, then inspect the next request on resume.
+for (const clear of [true, false]) {
+  test('RF2a HTTP 401 pacing failure on resume with clear=' + clear, async t => {
+    const site = await fixture();
+    t.after(() => site.close());
+    const { data_dir, start } = await setup(t, site.base + '/status/401', {
+      session_ref: 'fixture', session_clear_on_auth_failure: clear,
+    });
+    const seed = await Array.fromAsync(collect({
+      schema_version: '4', source_id: 'fixture', seed_urls: [site.base + '/set-session'],
+    }, { data_dir, source: source({ session_ref: 'fixture', respect_robots_txt: false }) }));
+    assert.equal(seed.at(-1).data.status, 'success');
+    const setPace = RunStore.prototype.setPace;
+    const write = t.mock.method(RunStore.prototype, 'setPace', function (...args) {
+      if (site.hits.at(-1).url === '/status/401') throw new CollectorError('STORAGE_ERROR', 'pace', 'Write failed.');
+      return setPace.apply(this, args);
+    });
+    const events = [];
+    await assert.rejects(async () => {
+      for await (const event of start()) events.push(event);
+    }, { code: 'STORAGE_ERROR', stage: 'pace' });
+    write.mock.restore();
+    assert.equal(events.at(-1).type, 'attempt_started');
+    assert.ok(site.hits.at(-1).headers.cookie);
+    const id = events[0].run_id;
+    assert.equal((await readRun(id, { data_dir })).resumable, true);
+    const retried = await Array.fromAsync(resume(id, { data_dir }));
+    assert.equal(retried.find(event => event.type === 'page_result').data.error.code, 'AUTH_REQUIRED');
+    assert.equal(Boolean(site.hits.at(-1).headers.cookie), !clear);
+  });
+}
+
+for (const [status, cut, expected] of [
+  [401, 'pace', [401]], [401, 'headers', [401]], [401, 'cookies', [401]], [401, 'normal', [401]],
+  [401, 'robots', []], [401, 'disabled', []], [403, 'pace', []], [429, 'pace', []],
+]) {
+  test('RF2a HTTP session notification ' + status + ' ' + cut, async t => {
+    const url = 'http://127.0.0.1/page', updates = [];
+    const failure = () => { throw new CollectorError('STORAGE_ERROR', cut, 'Write failed.'); };
+    const config = validateConfig(source({
+      session_ref: 'fixture', session_clear_on_auth_failure: cut !== 'disabled', respect_robots_txt: cut === 'robots',
+    }));
+    let writes = 0, releases = 0;
+    const backend = new ImpitBackend(config, undefined, undefined, {
+      get: () => 0, set: () => { if (++writes === 2 && !['normal', 'cookies'].includes(cut)) failure(); },
+    }, undefined, code => updates.push(code));
+    t.after(() => backend.close());
+    backend.client = { fetch: async () => ({
+      status, headers: {
+        get: () => cut === 'headers' ? failure() : null,
+        getSetCookie: () => cut === 'cookies' ? failure() : ['item=1; Path=/'],
+      },
+      body: { cancel: async () => { releases++; } },
+    }) };
+    const work = backend.fetch(url, new AbortController().signal);
+    if (cut === 'normal') assert.equal((await work).status, status);
+    else await assert.rejects(work, { code: 'STORAGE_ERROR', stage: cut });
+    assert.deepEqual(updates, expected);
+    assert.equal(releases, 1);
+    assert.equal(backend.operations.size, 0);
+  });
 }
 
 // The first response has headers, but closing the exchange can still fail.
