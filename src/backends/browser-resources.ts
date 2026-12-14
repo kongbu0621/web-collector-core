@@ -115,9 +115,13 @@ export class BrowserResources {
           throw new CollectorError('BROWSER_CRASH', 'browser', 'Browser context closed during startup.');
       };
       checkContext();
-      const onPage = (page: Page) => this.observePage(page);
+      let acceptingPages = true;
+      const onPage = (page: Page) => { if (acceptingPages) this.observePage(page); };
       const closed = () => { this.ready = false; };
-      this.contexts.defer('page-listener', () => { context.off('page', onPage); }, 30);
+      this.contexts.defer('page-listener', () => {
+        acceptingPages = false;
+        context.off('page', onPage);
+      }, 30);
       context.on('page', onPage);
       checkAbort(signal);
       this.contexts.defer('close-listener', () => { context.off('close', closed); }, 30);

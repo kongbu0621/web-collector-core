@@ -1649,5 +1649,457 @@
       "final-matrix.jsonl": "88491683b68eecdf8bc35659c4c7db5fef18c47ed7e9d4990a221f4ad059c300",
       "wire49.jsonl": "3778fc0e56eddfa7a21f23f591bc11de3904be74ef022b34b5298386e1af94b4"
     }
+  },
+  "page_event_review": {
+    "date": "2026-12-15",
+    "pr6_merge": "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+    "parent": "c1c222f43803bf6233a62952c41543ccb32471b1",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "platform": "GX10 Linux ARM64",
+    "node": "v24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "scope": "RF2b page event lifetime, response delivery during navigation and close, browser retirement on release failure",
+    "limits": [
+      "Synthetic pages, browser contexts and browser protocol in the SDK fixture. Pinned Linux x64 browsers were not run on ARM64.",
+      "The SDK fixture caught listener exceptions at the event source so the old caller could finish and the stored result could be inspected.",
+      "Faults and late callbacks were deliberately injected. These counts do not estimate production rates. No external sites or long soak."
+    ],
+    "input_count": 236,
+    "inputs_sha256": "dfffa488a8e63f7fba9e681736d0ba569dc0972f2740d0b2f06b0c13bcf71c6b",
+    "changed_input_sha256": {
+      "tests/review-rf2b-page-events.test.mjs": "9631084486a3c9409667a863db36832af88a79cbc99f59d8923bef69a80540e7",
+      "src/backends/browser-resources.ts": "3bfe293b9b6a1ef6737dce0c48c9fc9298307480583badc858dd6ac2fc26dcbe",
+      "src/backends/browser.ts": "8d976e896c523b0db42282b2cdfd108be4fa975ad1c9b5217c69cb593a033d5f"
+    },
+    "compiled_files": 114,
+    "dist_sha256": "68348baf672ca41c60ae4c89c68019cb7bc75308e9f24932a9a5a2df1f004840",
+    "changed_dist": [
+      "backends/browser-resources.js",
+      "backends/browser.js"
+    ],
+    "declarations": {
+      "unchanged": 57,
+      "package_root_changed": false
+    },
+    "regression": {
+      "file": "tests/review-rf2b-page-events.test.mjs",
+      "cases": [
+        "RF2b context page notifications after listener removal cannot start new work",
+        "RF2b cooldown and session invalidation both survive missing frame information",
+        "RF2b failed crash cleanup retires the generation before retry",
+        "RF2b failed dialog cleanup retires the generation before retry",
+        "RF2b failed download cleanup retires the generation before retry",
+        "RF2b failed page cleanup retires the generation before retry",
+        "RF2b failed response cleanup retires the generation before retry",
+        "RF2b failed routes cleanup retires the generation before retry",
+        "RF2b first page storage error outranks a second failure during retirement",
+        "RF2b keeps 401 and storage failure at frame",
+        "RF2b keeps 401 and storage failure at headers",
+        "RF2b keeps 401 and storage failure at request",
+        "RF2b keeps 429 and storage failure at frame",
+        "RF2b keeps 429 and storage failure at headers",
+        "RF2b keeps 429 and storage failure at request",
+        "RF2b observes 401 without an attached frame at close",
+        "RF2b observes 401 without an attached frame at goto",
+        "RF2b observes 429 without an attached frame at close",
+        "RF2b observes 429 without an attached frame at goto",
+        "RF2b ordinary metadata failure is contained at frame",
+        "RF2b ordinary metadata failure is contained at headers",
+        "RF2b ordinary metadata failure is contained at request",
+        "RF2b ordinary metadata failure is contained at status",
+        "RF2b ordinary navigation failure with clean releases keeps the context reusable",
+        "RF2b preserves a failed cooldown write when frame lookup also fails",
+        "RF2b records a default cooldown if the 429 headers are unavailable",
+        "RF2b retirement waits for context release and reports the storage error",
+        "RF2b revokes all page callbacks before the first listener is detached",
+        "RF2b snapshots status and headers once and keeps subframe metadata separate",
+        "RF2b stale dialog callback cannot affect the next page",
+        "RF2b stale download callback cannot affect the next page",
+        "RF2b stale response callback cannot affect the next page"
+      ],
+      "pr6_original_with_gate": {
+        "tests": 93,
+        "passed": 93,
+        "failed": 0,
+        "log_sha256": "0bc8de2cefd8cc2925143e040c9bc0a294d0e2b2e03bb25aefe98e01c77aac0c"
+      },
+      "pr6_through_pr20": [
+        "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+        "bc96d63932a99b1aed6fec3353d95502637323c9",
+        "f58195c7f97d687108902e132eb126fc2f6bb175",
+        "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+        "5b4883c666666d86c9436e2ff5722a6987ebde1a",
+        "621e578fca1db72adb086ac68af8088866d689fa",
+        "972bdee2e6651ae9901317528ec282e23beeb612",
+        "a20233d7a292d66d996fd7a77d9d427c271d2860",
+        "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+        "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+        "5ed9d0fca1c097e63e30714486e4501c67b47796",
+        "270328283af190cce72ea8f652e8cb6b2ceeed7b",
+        "c4d3118df566bd10fed994ed49f6a3a08b309819",
+        "404557c9fdd8801990c4f19885b621a26d277767",
+        "5e08dbb752311439cd537a6bb76b6f15b85e36a1"
+      ],
+      "failed_per_historical_snapshot": 30,
+      "historical_config": "Use the session invalidation option only in snapshots that support it.",
+      "before_previous_review": {
+        "tests": 32,
+        "passed": 2,
+        "failed": 30,
+        "log_sha256": "11411e89e6252a88c80cda07853f834505402b2b3aa7a8c0030fac4e3042f3e5"
+      },
+      "additional_failure_in_parent": [
+        "RF2b context page notifications after listener removal cannot start new work"
+      ],
+      "before": {
+        "tests": 32,
+        "passed": 1,
+        "failed": 31,
+        "log_sha256": "cfe87651f82f99568353011ef8afedd430c8a3ffd60fda2023a16e21a03ac722"
+      },
+      "after": {
+        "tests": 32,
+        "passed": 32,
+        "failed": 0,
+        "log_sha256": "2f92860dbdad17ff7e621a3173e635d7cb320baa3f7d2469217eb488359fc70e"
+      },
+      "additional_passes": 5,
+      "failures_per_temporary_change": {
+        "allow_late_context_page": 1,
+        "allow_late_events": 7,
+        "detach_before_revocation": 1,
+        "revoke_before_close": 10,
+        "let_old_response_through": 3,
+        "let_old_crash_through": 1,
+        "let_old_dialog_through": 3,
+        "let_old_download_through": 3,
+        "miss_retry_after": 6,
+        "read_status_twice": 1,
+        "read_headers_twice": 1,
+        "accept_missing_metadata": 4,
+        "miss_metadata_failure": 6,
+        "miss_late_401": 6,
+        "miss_late_429": 8,
+        "reuse_on_failed_release": 8,
+        "retire_even_on_success": 2,
+        "lose_retirement_error": 1,
+        "reverse_storage_priority": 1
+      },
+      "restored_all_passed": true,
+      "focused_with_prior_tests": {
+        "tests": 271,
+        "passed": 271,
+        "failed": 0,
+        "log_sha256": "55d184601ad1ef6734702e1a2cb141580992621035f15a081e3f92635fe3f96b"
+      }
+    },
+    "response_delivery": {
+      "per_build": 1152,
+      "status": [
+        200,
+        401,
+        429
+      ],
+      "phase": [
+        "goto",
+        "close"
+      ],
+      "fault_location": [
+        "none",
+        "headers",
+        "request",
+        "frame",
+        "mainFrame",
+        "status"
+      ],
+      "stop": [
+        "none",
+        "CANCELLED",
+        "PAUSED",
+        "TIMEOUT"
+      ],
+      "cooldown_write_failure": [
+        false,
+        true
+      ],
+      "failure": [
+        "ordinary",
+        "storage"
+      ],
+      "retry_after_seconds": [
+        0,
+        17
+      ],
+      "parent_listener_exceptions": 960,
+      "current_listener_exceptions": 0,
+      "current_wrong_outcomes": 0,
+      "current_outcomes": {
+        "ok": 16,
+        "CANCELLED": 144,
+        "PAUSED": 144,
+        "TIMEOUT": 144,
+        "NETWORK_ERROR": 56,
+        "STORAGE_ERROR": 576,
+        "AUTH_REQUIRED": 48,
+        "RATE_LIMITED": 24
+      }
+    },
+    "playwright_client": {
+      "version": "1.62.0",
+      "scope": "Playwright Frame, Request and Response objects initialized from synthetic payloads. Page event delivery was injected, not observed from a running browser.",
+      "per_build": 96,
+      "phase": [
+        "goto",
+        "close"
+      ],
+      "status": [
+        200,
+        401,
+        429
+      ],
+      "relation": [
+        "main",
+        "subframe",
+        "unavailable",
+        "resource"
+      ],
+      "retry_after": [
+        "17",
+        "0",
+        null,
+        "abc"
+      ],
+      "parent_listener_exceptions": 24,
+      "current_listener_exceptions": 0
+    },
+    "release_and_reuse": {
+      "per_build": 384,
+      "phase": [
+        "page",
+        "routes",
+        "response",
+        "dialog",
+        "download",
+        "crash",
+        "dismiss",
+        "none"
+      ],
+      "navigation": [
+        "success",
+        "ordinary failure",
+        "storage failure"
+      ],
+      "release": [
+        "ordinary",
+        "storage"
+      ],
+      "stop": [
+        "none",
+        "PAUSED",
+        "CANCELLED",
+        "close"
+      ],
+      "event_loop_turns": [
+        0,
+        2
+      ],
+      "measurement": "Replay previously captured callbacks after cleanup. For 288 cases request a second page. For 96 cases close the backend directly.",
+      "parent": {
+        "cases": 384,
+        "reusable_after_failed_cleanup": 252,
+        "stale_cooldown_writes": 384,
+        "stale_callback_errors": 768,
+        "second_page_outcomes": {
+          "200": 252,
+          "closed": 96,
+          "INTERNAL_ERROR": 18,
+          "STORAGE_ERROR": 18
+        }
+      },
+      "current": {
+        "cases": 384,
+        "reusable_after_failed_cleanup": 0,
+        "stale_cooldown_writes": 0,
+        "stale_callback_errors": 0,
+        "second_page_outcomes": {
+          "200": 288,
+          "closed": 96
+        }
+      }
+    },
+    "sdk": {
+      "boundary": "Real SDK, SQLite, readRun and JSON exports. Compare exported records to every record_committed payload.",
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "modes": [
+        "browser",
+        "stealth"
+      ],
+      "phase": [
+        "goto",
+        "close"
+      ],
+      "status": [
+        200,
+        401,
+        429
+      ],
+      "frame_lookup_throws": [
+        true,
+        false
+      ],
+      "retry_after_seconds": 120,
+      "parent": {
+        "cases": 72,
+        "records": 48,
+        "listener_exceptions": 36,
+        "invalidations": 12,
+        "cooldowns": 12,
+        "records_on_401_or_429": 24
+      },
+      "current": {
+        "cases": 72,
+        "records": 12,
+        "listener_exceptions": 0,
+        "invalidations": 24,
+        "cooldowns": 24,
+        "records_on_401_or_429": 0
+      },
+      "current_outcomes": {
+        "normal_200": 12,
+        "unknown_frame_200_network_error": 12,
+        "401_auth_required": 24,
+        "429_paused_with_cooldown": 24
+      }
+    },
+    "replayed_previous_checks": {
+      "popup_orderings": 2400,
+      "page_rollback": 432,
+      "page_sdk_cases": 60,
+      "page_heap_samples": 4,
+      "helper_orderings": 2520,
+      "helper_round_trips": 12,
+      "helper_sdk_cases": 18,
+      "helper_deadline_ms": 15005,
+      "binding_orderings": 1500,
+      "two_pages": 48,
+      "three_generations": 96,
+      "pause_or_return": 24,
+      "byte_limit_and_release": 27,
+      "tcp_connections_closed": 2164
+    },
+    "verification": {
+      "schemas": 11,
+      "architecture": [
+        "dependency-and-browser-locks",
+        "all-rf4-schema-fields-preserved",
+        "rf4-root-reexports-preserved",
+        "rf4-test-files-and-pinned-revisions",
+        "no-new-source-cycles-including-types",
+        "acyclic-compiled-static-and-literal-dynamic-imports",
+        "one-page-and-event-protocol-and-three-decision-boundaries"
+      ],
+      "dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "budget": [
+        {
+          "event": "run_started",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        },
+        {
+          "event": "record_committed",
+          "status": "partial",
+          "coverage": "capped",
+          "stop_reason": "run_timeout",
+          "records": 1
+        },
+        {
+          "event": "run_finished",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        }
+      ],
+      "pr3_to_pr20_compatibility": 180,
+      "pr1_compatibility": 10,
+      "rf2b_previous_probes_unchanged": true,
+      "historical_abort_200ms_failures_in_3": 3,
+      "current_abort_at_second_request_failures_in_3": 0,
+      "native_build": {
+        "tests": 647,
+        "passed": 647,
+        "failed": 0,
+        "log_sha256": "63e5d6b126f486220023f1d84e816699dd2e5b7c0c0857e95548da197a08dac7"
+      },
+      "installed": {
+        "tests": 695,
+        "passed": 695,
+        "failed": 0,
+        "log_sha256": "45b1d066b7d609b659adc6b425ba0bb5f00c9c2d45028becee2c2fb317b9b1ed"
+      },
+      "package_checks": 23,
+      "demos": 5
+    },
+    "focused_including_new_cases": {
+      "tests": 1485,
+      "passed": 1485,
+      "failed": 0,
+      "log_sha256": "231d8d80c8d81cbae2f6e9f9c0580dc47c7729933bb1e9029be959d854fa3a33"
+    },
+    "parallel": {
+      "tests": 1971,
+      "passed": 1971,
+      "failed": 0,
+      "log_sha256": "78e68bb26cae7074f072850600e466cf55d752da75637d65e8b536714b3972e8"
+    },
+    "core": {
+      "tests": 1971,
+      "passed": 1971,
+      "failed": 0,
+      "log_sha256": "87ec540936fb2d203bd8096dd803ca5c7e9fde6a5dc7b83d552451e4575d3ab4"
+    },
+    "prior_tests_retained": 1939,
+    "main_tests_retained": 647,
+    "result_sha256": {
+      "arch.json": "83a77d32e3308cca58c6029becf2fcf6e5c98e0faaf9cd155afdac2643002d25",
+      "locks.json": "9e8aff1650f1f91e34e055bd2f5134200857bc39538194682f0ba373abd05ccd",
+      "budget.json": "790e6118368be2b123cc3f8894321134fab2c5fb56e8d9642a40b29157324fb8",
+      "readonly.log": "9dbf0afe2832a0de9dad609240618b7ba68d16ff5da847c6ce2e5fc86d280a11",
+      "mutations.json": "e12ebc112dd10a5dc7c01559508ae70f385d32f5e7828f01fd9d4ad5ebc498a0",
+      "parent-client53.jsonl": "32635117fa570bbb21a04a205f8194f2b53c511ff5667c4c8f2f5599a27ca403",
+      "final-client53.jsonl": "8cfb8f88d3f6c3e6a40d0983a6c39a2bd862b5ab3b45092416a4b455aec75398",
+      "parent-matrix53.jsonl": "381e70a514f13015fa05a4110b397cd0d65f69950a91ea9a2bf4489e2ca73df0",
+      "final-matrix53.jsonl": "080367a2348369c66ac27fd69478e16dd77d2173f7bef5ddd03cc98dfdcf5c72",
+      "parent-sdk53.jsonl": "dea1c42d354cf42759c42e2f61cbd20f0582d4db90880210766a17c326f9741c",
+      "final-sdk53.jsonl": "2a7d8db2d83286403f59b7b92baa3108693c228dc46242a2cab763d8d536ac98",
+      "parent-drain53.jsonl": "854f2e7d05eb975dc40701d5d212d7211341c22b5fa56ef0c8b3fc3f3e677f18",
+      "final-drain53.jsonl": "1f8b021b5d26b27d0d39446752afb9c8978bdfc8b6cacb138c420c7eb625515e",
+      "matrix52.jsonl": "dd8f255c6158d7f4e46579fb7376a9c6c5ad1fee52f06598b10ceb53eab8b5d8",
+      "rollback52.jsonl": "4f5f10282fa07cd2222e8466d0a35a0b698bca9b87be1533dd811bbcfc6b156b",
+      "sdk52.jsonl": "47d1591cf3d1a662935c287c2aac6f595113b585ce9947c72535cf3dc505472d",
+      "heap52.jsonl": "370b5122898efb6f9a35548203b2a37b23b38f47afb09a2b5b6d0acba3c08fec",
+      "matrix51.jsonl": "f2de7df8691125dea03b9ae37b3c41cf5914eca557d3c9328ce07c2c65eb70e0",
+      "wall51.jsonl": "1046c0fad64d9c9d4f8036bde894c6fea09aed1e6c5f5d57a94d3e7c5c5ff47f",
+      "sdk51.jsonl": "8ca63683f3b74fe8496054e3177b5ade6f7f7c27ad7060acc56373d46d8eae55",
+      "final-matrix.jsonl": "88491683b68eecdf8bc35659c4c7db5fef18c47ed7e9d4990a221f4ad059c300",
+      "wire49.jsonl": "3778fc0e56eddfa7a21f23f591bc11de3904be74ef022b34b5298386e1af94b4"
+    }
   }
 }

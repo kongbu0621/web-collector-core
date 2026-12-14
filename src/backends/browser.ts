@@ -276,21 +276,54 @@ export class BrowserBackend {
         return work;
       };
       await this.gate.bind(page,signal); checkAbort(signal);
+      // Keep events during page.close(), then revoke the callbacks before
+      // detaching them. A queued callback may outlive a failed off() call.
+      let acceptingEvents = true;
+      owner.defer('page-events', () => { acceptingEvents = false; }, 35);
       const onResponse = (response: Response) => {
-        if (response.request().isNavigationRequest() && response.frame() === currentPage.mainFrame()) {
-          this.last_page.status = response.status();
-          try { this.last_page.url = checkedUrl(response.url(), this.source).href; } catch { this.last_page.url = null; }
-          mainStatus = response.status(); mediaType = (response.headers()['content-type'] ?? '').split(';')[0]!.trim().toLowerCase(); retryAfter = response.headers()['retry-after'] ?? null;
+        if (!acceptingEvents) return;
+        let status: number | undefined, delay: string | null = null;
+        try {
+          // Navigation can precede frame creation. Capture a page-wide 401
+          // or 429 before asking Playwright for the owning frame.
+          status = response.status();
+          const headers = status === 401 || status === 429 ? response.headers() : undefined;
+          delay = headers?.['retry-after'] ?? null;
+          if (response.request().isNavigationRequest() && response.frame() === currentPage.mainFrame()) {
+            this.last_page.status = mainStatus = status;
+            try { this.last_page.url = checkedUrl(response.url(), this.source).href; } catch { this.last_page.url = null; }
+            const fields = headers ?? response.headers();
+            mediaType = (fields['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
+            retryAfter = fields['retry-after'] ?? null;
+          }
+        } catch (error) {
+          // Event emitters do not propagate failures to the awaiting fetch.
+          // An unreadable navigation must not silently inherit status 200.
+          if (status !== 401 && status !== 429) {
+            fail(error instanceof CollectorError ? error
+              : new CollectorError('NETWORK_ERROR', 'browser', 'Browser response metadata is unavailable.'));
+            return;
+          }
+          rememberStorage(error);
         }
-        if ([401, 429].includes(response.status())) failResponse(statusError({ status: response.status(), text: '', media_type: '', retry_after: response.headers()['retry-after'] ?? null, url: '' })!);
+        if (status === 401 || status === 429)
+          failResponse(statusError({ status, text: '', media_type: '', retry_after: delay, url: '' })!);
       };
-      const onCrash = () => fail(new CollectorError('BROWSER_CRASH', 'browser', 'Browser page crashed.'));
+      const onCrash = () => {
+        if (acceptingEvents) fail(new CollectorError('BROWSER_CRASH', 'browser', 'Browser page crashed.'));
+      };
       owner.defer('response-listener', () => { currentPage.off('response', onResponse); }, 35);
       owner.defer('crash-listener', () => { currentPage.off('crash', onCrash); }, 35);
       page.on('response', onResponse);
       page.on('crash', onCrash);
-      const download = (download: Download) => { owner.task('download-cancel', () => download.cancel()); fail(new CollectorError('POLICY_DENIED', 'browser', 'Downloads are not enabled.')); };
-      const dialog = (dialog: Dialog) => { owner.task('dialog-dismiss', () => dialog.dismiss()); };
+      const download = (download: Download) => {
+        if (!acceptingEvents) return;
+        owner.task('download-cancel', () => download.cancel());
+        fail(new CollectorError('POLICY_DENIED', 'browser', 'Downloads are not enabled.'));
+      };
+      const dialog = (dialog: Dialog) => {
+        if (acceptingEvents) owner.task('dialog-dismiss', () => dialog.dismiss());
+      };
       owner.defer('download-listener', () => { currentPage.off('download', download); }, 35);
       page.on('download', download);
       owner.defer('dialog-listener', () => { currentPage.off('dialog', dialog); }, 35);
@@ -362,7 +395,11 @@ export class BrowserBackend {
       rememberStorage(primary);
       throw primary;
     } finally {
-      const releases = await owner.close();
+      const pageReleases = await owner.close();
+      // A failed release can leave a live page or listener in a connected
+      // context. Interrupt it before another fetch can reuse the generation.
+      const releases = pageReleases.length && this.generation.usable
+        ? [...pageReleases, ...await this.generation.interrupt()] : pageReleases;
       observeDispatch(activeProxy?.last_error);
       // Re-evaluate after page.close() has delivered any remaining responses.
       const error = decideCleanup(failure?.code === 'STORAGE_ERROR' ? failure : pageOutcome(primary, failure), releases);
