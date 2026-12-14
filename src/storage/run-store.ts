@@ -567,7 +567,11 @@ export class RunStore {
     // Each run processes one request at a time, even in a concurrent batch.
     // A failed attempt may retry that request before its page is committed.
     let activeRequest: string | undefined;
+    // A rate limit ends dispatch even if the deadline has already passed.
+    // Only a new invocation may retry, or settle an exhausted attempt budget.
+    let rateLimited = false;
     const checkPage = (page: PageResult) => {
+      if (rateLimited) throw storageError();
       const job = jobs.get(page.request_id)!;
       if (activeRequest !== undefined && (activeRequest !== page.request_id || job.last === null ||
           (page.page_status === 'success') !== !!validated)) throw storageError();
@@ -615,6 +619,7 @@ export class RunStore {
           // Attempts cannot cross this boundary. Keep the validated page
           // for any record and page acknowledgements still due on replay.
           activeRequest = undefined;
+          rateLimited = false;
           // A resume with time left rules out an earlier, unmarked timeout.
           // A resume at the limit must preserve evidence through further cuts.
           if (elapsed < config.source.limits.run_timeout_ms) {
@@ -630,7 +635,8 @@ export class RunStore {
           // A second pause or cancellation without run_resumed can only
           // observe the same cooldown. No timer or backend has been started.
           // The settlement only describes the current epoch, never an earlier pause.
-          if (!matchesEnding(data, config.source.limits, warning, seq === state.seq && timeout === true) ||
+          if ((rateLimited && data.status !== null && data.status !== 'cancelled') ||
+              !matchesEnding(data, config.source.limits, warning, seq === state.seq && timeout === true) ||
               data.seq !== seq || data.run_id !== this.run_id || data.paused_ms !== pausedMs || until < cooldown ||
               data.elapsed_ms < elapsed || data.counts.network_requests < requests ||
               (paused && (!cooldown || until !== cooldown || data.elapsed_ms !== elapsed || data.counts.network_requests !== requests)))
@@ -663,7 +669,7 @@ export class RunStore {
           if (!job || job.page !== null) throw storageError();
           if (event.type === 'attempt_started') {
             // At the limit only previously committed output can be replayed.
-            if (elapsed >= config.source.limits.run_timeout_ms) throw storageError();
+            if (rateLimited || elapsed >= config.source.limits.run_timeout_ms) throw storageError();
             if (activeRequest !== undefined && (activeRequest !== event.data.request_id ||
                 job.last === null || validated)) throw storageError();
             progress.attempt();
@@ -682,7 +688,12 @@ export class RunStore {
                 (outcome === 'valid') !== !error || (!error && not_before) ||
                 (error && (error.attempt_count !== job.attempts || error.backend !== job.backend)))
               throw storageError();
-            if (error?.code === 'RATE_LIMITED' && not_before) cooldown = Math.max(cooldown, Date.parse(not_before));
+            if (error?.code === 'RATE_LIMITED') {
+              const until = not_before ? Date.parse(not_before) : 0;
+              if (!(until > 0)) throw storageError();
+              rateLimited = true;
+              cooldown = Math.max(cooldown, until);
+            }
             if (isRunTimeout(error)) timeoutEvidence = true;
             job.last = hash(event);
             if (outcome === 'valid') validated = { id: event.data.request_id, fresh: 0 };

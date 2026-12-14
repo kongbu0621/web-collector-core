@@ -4218,5 +4218,304 @@
       "added_here": 17,
       "added_since_pr20": 743
     }
+  },
+  "cooldown_order_review": {
+    "scope": "PR #4 RF1 rate-limit ordering, cooldown deadlines and interrupted recovery",
+    "date": "2026-12-14",
+    "parent": "171b0ce85260397944e58f5290859f1d2e355ab5",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "input_count": 222,
+    "inputs_sha256": "0dcb136b64e52548b08ac520bb1dbb770200096130ac924f231dc5e04b642255",
+    "compiled_files": 112,
+    "dist_sha256": "439d8cea5de27e9049584ee6e44f13108cfd2dd1adc8084779ff1a9d270387fd",
+    "changed_input_sha256": {
+      "examples/python-consumer.py": "df797f9dfeb94da5160f082aafdb6208c188ae2069da304f61bdf1177cfca00f",
+      "scripts/verify-architecture.mjs": "07e659e7b403ba890d611d9006d92f407401fa89876c0d1617ad37e0b348e799",
+      "src/storage/run-store.ts": "81ba585fe826d21db0f8413628ea01eabd7cce1820a0e48a085a88daeff8854a",
+      "tests/recovery.test.mjs": "821e42d3d6924cffabc615ca449b32fedce982fdfcf3c6c39795080dcc8615e0",
+      "tests/review-rf1-rate-limit.test.mjs": "d7261ce3ecaeb1950d961cf37cc2b4d2446a2a107e20328b956839f0b600d595"
+    },
+    "changed_dist": [
+      "storage/run-store.js"
+    ],
+    "regression": {
+      "command": "node --test tests/review-rf1-rate-limit.test.mjs",
+      "parent_build": {
+        "tests": 22,
+        "passed": 5,
+        "failed": 17,
+        "log_sha256": "9e6f1dbd5f6bae595bfc16568dd54713dc9d7bb41d076f72e5031526989c6dc2"
+      },
+      "current_build": {
+        "tests": 22,
+        "passed": 22,
+        "failed": 0,
+        "log_sha256": "1ff9d0aa066f55f4a38fc9a147591ddb44dfa72e7bf1e5dad50dbbed7b24cadb"
+      },
+      "independent_install_including_prior_cases": {
+        "tests": 131,
+        "passed": 131,
+        "failed": 0,
+        "log_sha256": "a855ddcc28ceba7b822e50f05521cc27ec17ac0977b94488a58fcac8b9ff4c4f"
+      },
+      "individual_reversals_detected_and_restored": [
+        "missing",
+        "epoch",
+        "delay",
+        "retry",
+        "unreported",
+        "terminal",
+        "resume",
+        "py-epoch",
+        "py-no-clock",
+        "py-retry",
+        "py-short",
+        "py-terminal",
+        "py-equal",
+        "py-valid"
+      ]
+    },
+    "journal_copies": {
+      "method": "Replay 429, 503 with a retry, and 404 from a loopback HTTP server. Change local copies of result, summary, lifecycle, clock and last_attempt. Only the first case erased both deadlines and claimed a caller pause. No original journal was repaired.",
+      "actions": [
+        "erased",
+        "short",
+        "missing",
+        "retry",
+        "failed"
+      ],
+      "parent_early_requests": 1,
+      "current_early_requests": 0,
+      "current_exports_rejected": 5,
+      "current_python_rejected_before_output": 5,
+      "current_unchanged_databases": 5,
+      "terminal_copies_protected": 2
+    },
+    "deadline_pairs": {
+      "method": "Cross eight attempt deadlines with seven stored summary deadlines in each of three endings. A positive UTC millisecond value is required for a rate limit. The summary can extend the deadline. Do not infer wall time from the event timestamp.",
+      "attempt_values": [
+        "absent",
+        "epoch - 1 ms",
+        "epoch",
+        "epoch + 1 ms",
+        "original - 1 ms",
+        "original",
+        "original + 1 ms",
+        "end of year 9999"
+      ],
+      "summary_values": "same except negative epoch",
+      "by_stop_reason": {
+        "rate_limited": {
+          "total": 56,
+          "valid": 15,
+          "invalid": 41,
+          "old_sdk_accepted_invalid": 15,
+          "old_python_accepted_invalid": 33,
+          "protected_terminal": 0
+        },
+        "caller_paused": {
+          "total": 56,
+          "valid": 15,
+          "invalid": 41,
+          "old_sdk_accepted_invalid": 18,
+          "old_python_accepted_invalid": 41,
+          "protected_terminal": 0
+        },
+        "caller_cancelled": {
+          "total": 56,
+          "valid": 15,
+          "invalid": 41,
+          "old_sdk_accepted_invalid": 18,
+          "old_python_accepted_invalid": 41,
+          "protected_terminal": 41
+        }
+      },
+      "total": 168,
+      "accepted_per_reader": 45,
+      "rejected_per_reader": 123,
+      "parent_sdk_accepted_invalid": 51,
+      "parent_python_accepted_invalid": 115,
+      "unchanged_databases": 168
+    },
+    "process_interruptions": {
+      "method": "Stop the parent writer subprocess at one durable boundary after HTTP 429. Keep the system clock running. Resume a separate copy per reader during the 60-second cooldown, then resume the same copy at expiry. Compare counts and summaries, export, clean up copies, check original database bytes.",
+      "cuts": [
+        "before_result",
+        "attempt_result",
+        "run_paused"
+      ],
+      "attempt_limits": [
+        1,
+        2
+      ],
+      "readers": [
+        "sdk",
+        "cli",
+        "python"
+      ],
+      "originals_unchanged": 6,
+      "early_pauses": 18,
+      "requests_before_deadline": 0,
+      "page_budget_without_retry": 9,
+      "successful_single_retries": 9,
+      "full_exports": 36,
+      "cleanup_on_copies": 18
+    },
+    "historical_429": {
+      "method": "Use the matching historical writer to collect and resume. Retry-After 0 pauses then succeeds. Retry-After 60 pauses twice then cancels. Verify every checkpoint via current SDK export and Python replay.",
+      "writers": [
+        "5176513",
+        "a566a89",
+        "8618b63",
+        "a8b3e4c",
+        "72a55a9",
+        "bc96d63",
+        "f58195c",
+        "8439e9b",
+        "5b4883c",
+        "621e578",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "d6a58a1",
+        "5ed9d0f",
+        "2703282",
+        "c4d3118",
+        "404557c",
+        "5e08dbb"
+      ],
+      "journals": 38,
+      "verified_checkpoints": 95,
+      "requests_while_cooling": 0
+    },
+    "timing_regression": {
+      "method": "Delay return from the committed 429 result by the indicated milliseconds. Compare the two original clocks. The revised test exercises both early calls at the last pre-admission millisecond, waits for the real deadline and a full pause interval, and checks the exact difference between run_resumed and the first run_paused timestamp.",
+      "original_test_paused_ms_by_delay": {
+        "parent": {
+          "0": 915,
+          "350": 552
+        },
+        "current": {
+          "0": 880,
+          "350": 581
+        }
+      },
+      "updated_test_paused_ms_by_delay": {
+        "parent": {
+          "0": 1065,
+          "350": 1060,
+          "1200": 1059
+        },
+        "current": {
+          "0": 1071,
+          "350": 1066,
+          "1200": 1067
+        }
+      },
+      "original_threshold_ms_exclusive": 900,
+      "rf4_files_unchanged": 48,
+      "rf4_files_pinned_both_revisions": 6,
+      "isolated_file_changes_rejected_and_restored": [
+        "tests/cleanup-execute.test.mjs",
+        "tests/cleanup.test.mjs",
+        "tests/collector.test.mjs",
+        "tests/recovery.test.mjs",
+        "tests/review-finalization.test.mjs",
+        "tests/run-decision.test.mjs",
+        "tests/fixture.mjs"
+      ],
+      "first_suite_before_test_revision": {
+        "tests": 1412,
+        "passed": 1411,
+        "failed": 1,
+        "log_sha256": "4d963491368004cc81909070d0f9c38d17962ad9fb6c11bc0d2e5d99b96f21e0"
+      }
+    },
+    "synthetic": {
+      "method": "Compare frozen stop decisions and replay summary facts with explicit limits. Negative checks vary only the claimed stop reason.",
+      "typescript": {
+        "cases": 6518,
+        "visible": 618,
+        "hidden": 624,
+        "bad": 3726,
+        "tally": {
+          "run_timeout": 932,
+          "caller_cancelled": 2484,
+          "caller_paused": 1242,
+          "rate_limited": 1242,
+          "max_pages": 310,
+          "page_failures": 24,
+          "page_budget": 36,
+          "queue_exhausted": 8,
+          "max_depth": 48,
+          "max_links_per_page": 48,
+          "max_queued_urls": 48,
+          "pagination_target_rejected": 48,
+          "pagination_loop": 48
+        }
+      },
+      "python": {
+        "valid": 6518,
+        "wrong_accepted_before": 0,
+        "wrong_rejected": 3726
+      }
+    },
+    "verification": {
+      "architecture_checks": 7,
+      "compiled_modules": 56,
+      "files_parsed_by_node_and_python": {
+        ".mjs": 136,
+        ".py": 10
+      },
+      "tsc_no_emit": true,
+      "pr4_merge": "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+      "pr4_original": {
+        "tests": 42,
+        "passed": 42,
+        "failed": 0,
+        "log_sha256": "8789c018c0e55125cfe8b8e77463c9b13a321ad705bb0a2859b63967ae59dd89"
+      },
+      "pr4_integration_on_pr3": {
+        "tests": 17,
+        "passed": 17,
+        "failed": 0,
+        "log_sha256": "fa3736695f00195272d2a665e7f918b2b2782a6d41d517d060ea4c6c6428fad2"
+      },
+      "compiled_merges_3_to_20": 18,
+      "compatibility_passed": 180,
+      "pr1_extra_passed": 10,
+      "independent_package_checks": 23,
+      "local_demos": 5
+    },
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "focused_including_new_cases": {
+      "tests": 827,
+      "passed": 827,
+      "failed": 0,
+      "log_sha256": "47a93b955ffb72cc4632effb3faf7f6191cbe78042c0f179627392bb18665e62"
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1412,
+      "passed": 1412,
+      "failed": 0,
+      "log_sha256": "47352ed368a3e068dbd9e729b9abcda03727b8bedc7377844a87e94cb71d5aef",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1390,
+      "added_here": 22,
+      "added_since_pr20": 765
+    }
   }
 }

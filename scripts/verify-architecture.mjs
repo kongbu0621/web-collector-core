@@ -70,6 +70,10 @@ const testRevisions = new Map([
     rf4: 'c99e9f92ce53cca263dfe3d5032e08f3fd9a247b02c50df00ba3ac345523212b',
     current: 'fbb2f694ee8201f95fb259222bad5587589043b55b3d1a05470a8b2515b98f32',
   }],
+  [join('tests', 'recovery.test.mjs'), {
+    rf4: '078a7f7335d00fe468e8cce90c0fe50becdd42755be7a50dfc6821e2e8235f3a',
+    current: '821e42d3d6924cffabc615ca449b32fedce982fdfcf3c6c39795080dcc8615e0',
+  }],
 ]);
 const priorTests = readdirSync(join(prior,'tests'), { recursive:true, withFileTypes:true }).filter(e=>e.isFile());
 assert.equal(priorTests.length, 54, 'Expected the complete RF4 test tree');

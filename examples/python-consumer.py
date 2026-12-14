@@ -2,11 +2,13 @@
 import argparse
 from collections import namedtuple
 from contextlib import ExitStack
+from datetime import datetime
 from hashlib import sha256
 import json
 import math
 import os
 from pathlib import Path
+import re
 import select
 import signal
 import stat
@@ -18,6 +20,22 @@ import time
 
 CLEANUP_SECONDS = 5
 Attempt = namedtuple("Attempt", "request_id count backend outcome")
+
+
+def cooldown_deadline(value):
+    # Compare UTC instants at the journal's millisecond precision. An expired
+    # deadline still has to be present, including for Retry-After: 0.
+    pattern = r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?Z"
+    if not isinstance(value, str) or not re.fullmatch(pattern, value):
+        raise RuntimeError("Invalid cooldown deadline")
+    try:
+        instant = datetime.fromisoformat(value[:-1])
+    except ValueError:
+        raise RuntimeError("Invalid cooldown deadline") from None
+    instant = instant.replace(microsecond=instant.microsecond // 1000 * 1000)
+    if instant <= datetime(1970, 1, 1):
+        raise RuntimeError("Invalid cooldown deadline")
+    return instant
 
 
 def decode_json(text):
@@ -86,6 +104,7 @@ class Observed:
         self.elapsed = 0
         self.counts = dict(records=0, attempts=0, succeeded_pages=0, failed_pages=0)
         self.attempt = None
+        self.cooldown = None
         self.pages = set()
         self.errors = {}
         self.warning = None
@@ -140,6 +159,8 @@ class Observed:
             self.early_resume = False
         if self.warning and kind not in ("run_paused", "run_finished"):
             raise RuntimeError("Unexpected event after run warning")
+        if self.cooldown is not None and kind not in ("warning", "run_paused", "run_finished"):
+            raise RuntimeError("Unexpected event after rate limit")
         if kind == "warning":
             code = data["code"]
             if (not isinstance(code, str) or not code or code in self.errors
@@ -193,9 +214,12 @@ class Observed:
             outcome, error = data["outcome"], data["error"]
             if (prior != Attempt(request, n, data["backend"], None) or outcome not in ("valid", "failed")
                     or (outcome == "valid") != (error is None)
+                    or (error is None and data.get("not_before") is not None)
                     or (error is not None and (not isinstance(error, dict) or error["backend"] != data["backend"]
                         or type(error["attempt_count"]) is not int or error["attempt_count"] != n))):
                 raise RuntimeError("Invalid attempt result")
+            if error and error["code"] == "RATE_LIMITED":
+                self.cooldown = cooldown_deadline(data.get("not_before"))
             self.attempt = prior._replace(outcome=outcome)
         else:
             # Recovery can acknowledge a page committed before this stream.
@@ -241,6 +265,10 @@ class Observed:
             self.timed_out = True
 
     def check(self, summary):
+        until = cooldown_deadline(summary["not_before"]) if summary.get("not_before") is not None else None
+        if self.cooldown is not None and (until is None or until < self.cooldown
+                                          or summary["status"] not in (None, "cancelled")):
+            raise RuntimeError("Inconsistent rate limit")
         if (type(summary["elapsed_ms"]) is not int or summary["elapsed_ms"] < self.elapsed
                 or type(summary["paused_ms"]) is not int or summary["paused_ms"] < 0):
             raise RuntimeError("Invalid cumulative time")
