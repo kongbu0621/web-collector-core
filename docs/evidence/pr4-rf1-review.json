@@ -4873,5 +4873,364 @@
       "added_here": 19,
       "added_since_pr20": 784
     }
+  },
+  "scheduler_review": {
+    "scope": "PR #4 RF1 scheduler lifetime, migration listener ownership, cleanup failures and recovery",
+    "date": "2026-12-14",
+    "parent": "868363ba6b81b5cf5ddc7fe2d23177332f4a7b41",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "input_count": 225,
+    "inputs_sha256": "57a301bcabd6d011846a356a46de9ca0f4b2679d68274221e7f413fdaf2747cf",
+    "compiled_files": 114,
+    "dist_sha256": "e5c7a35738e50cdd3a8e99bf7b4b58514b6819a7a9d6fe191f385296cfc63e55",
+    "changed_input_sha256": {
+      "src/core/collect.ts": "8ae075f06136b1b5a1f69bec0df23f5db5505ea969416b4495ce9da0b67cf0be",
+      "src/core/crawler-services.ts": "158472dfe6b808cc752c36aeaaefdb70e63422c7672c3525ac47c43c89a1e911",
+      "src/storage/cleanup-files.ts": "b9b412e36ea51dc4777ff3943f84f030b1a9c87d298b9106dc082e977a64d3ba",
+      "tests/review-rf1-scheduler.test.mjs": "8198aa80e2d91946cd04d2d93a6fd0be300b1424e5fdd923c98ba2235ac5a1aa"
+    },
+    "changed_dist": [
+      "core/collect.js",
+      "core/crawler-services.d.ts",
+      "core/crawler-services.js",
+      "storage/cleanup-files.js"
+    ],
+    "regression": {
+      "command": "node --test tests/review-rf1-scheduler.test.mjs",
+      "parent_build": {
+        "tests": 14,
+        "passed": 1,
+        "failed": 13,
+        "log_sha256": "052cdb0bcf195ffc286a55db0cc8a2e2a7df9aabbb6bf3675c10461fe9e89ae1"
+      },
+      "current_build": {
+        "tests": 14,
+        "passed": 14,
+        "failed": 0,
+        "log_sha256": "415a85994a3f13ccf73fec8481e5ef9a8d9a82eabd3bb44311cb424ad25acfc8"
+      },
+      "independent_install_including_prior_cases": {
+        "tests": 164,
+        "passed": 164,
+        "failed": 0,
+        "log_sha256": "1a4b25461f853e74b8d47aa9936de3c300df81ccfadc4c1b2a1a9eb4144b10c1"
+      },
+      "individual_reversals_detected_and_restored": [
+        "unregister",
+        "unregister-all",
+        "unregister-wrong",
+        "register",
+        "after-register",
+        "miss-open",
+        "destroy",
+        "suppress",
+        "shared-store",
+        "skip-clear",
+        "second-locator",
+        "wrong-off"
+      ]
+    },
+    "migration": {
+      "method": "Count shared migrating listeners at baseline and after each of four runs. The standalone control opens and drops queues using Crawlee 4.0.0 in memory. History controls use PR #3 and #4 merge builds.",
+      "after_each_run_including_baseline": {
+        "standalone": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "history/a566a89": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "history/8618b63": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "before": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "release": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "lifetime": {
+      "method": "One node --expose-gc process per build. Repeat three successes and one HTTP 404 forty times against loopback. Check one attempt per run, readRun and JSON export. At each checkpoint wait 1500 ms, then run seven GC cycles 30 ms apart. Observe unique objects through WeakRef.",
+      "runs_per_build": 160,
+      "successful": 120,
+      "http_404": 40,
+      "columns": [
+        "runs",
+        "migrating_listeners",
+        "queues_retained",
+        "key_value_stores_retained",
+        "crawlers_retained"
+      ],
+      "before": [
+        [
+          1,
+          1,
+          1,
+          1,
+          0
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0
+        ],
+        [
+          40,
+          40,
+          40,
+          40,
+          0
+        ],
+        [
+          80,
+          80,
+          80,
+          80,
+          0
+        ],
+        [
+          150,
+          150,
+          150,
+          150,
+          0
+        ],
+        [
+          160,
+          160,
+          160,
+          160,
+          0
+        ]
+      ],
+      "release": [
+        [
+          1,
+          0,
+          0,
+          1,
+          0
+        ],
+        [
+          8,
+          0,
+          0,
+          1,
+          0
+        ],
+        [
+          40,
+          0,
+          0,
+          1,
+          0
+        ],
+        [
+          80,
+          0,
+          0,
+          1,
+          0
+        ],
+        [
+          150,
+          0,
+          0,
+          1,
+          0
+        ],
+        [
+          160,
+          0,
+          0,
+          1,
+          0
+        ]
+      ],
+      "observations": "The parent warned at 151 migration listeners. The revised process retained the first key-value store at all six checkpoints. This observation does not establish a general memory bound."
+    },
+    "batch": {
+      "method": "Wait until all 16 sources request admission. Expire the first N granted attempts before the start transaction. Check hits, readRun, JSON export, pending pages, limits and released permits.",
+      "listener_order": [
+        "SIGINT",
+        "SIGTERM",
+        "migrating",
+        "aborting"
+      ],
+      "before_and_after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "during_admission": [
+        16,
+        0,
+        32,
+        16
+      ],
+      "temporary_sigint_warnings": 3,
+      "runs": 48,
+      "columns": [
+        "limit",
+        "expired",
+        "successful",
+        "blocked_by_batch_limit"
+      ],
+      "results": [
+        [
+          1,
+          15,
+          1,
+          0
+        ],
+        [
+          7,
+          4,
+          7,
+          5
+        ],
+        [
+          16,
+          0,
+          16,
+          0
+        ]
+      ]
+    },
+    "recovery": {
+      "method": "Pause two-page runs on the parent after committing the first page. Resume independent copies through SDK, CLI and Python. Compare the original files and prior scheduler directories. Preview and execute cleanup on copies only.",
+      "parent_queues": [
+        "default",
+        "run-specific alias",
+        "run-specific alias after a 503 retry"
+      ],
+      "readers": [
+        "sdk",
+        "cli",
+        "python"
+      ],
+      "copies": 9,
+      "requests_per_copy": 1,
+      "records_exported_per_copy": 2,
+      "copies_cleaned": 9
+    },
+    "cleanup_faults": {
+      "method": "Inject four classified errors per run, one STORAGE_ERROR and three INTERNAL_ERRORs. First fail queue open after registration or fail crawler destroy after work. Then fail after detaching, storage teardown and cache clear. Vary which stage reports STORAGE_ERROR. With work completed, also test pause, cancel and both during destroy. Check the selected error, ordered causes and absence of terminal events. Verify an unrelated memory queue, key-value store, value and migration listener before and after resume.",
+      "cases": 20,
+      "resumable": 20,
+      "requests_per_run_including_resume": 1,
+      "exported_per_run": 1,
+      "caller_cache_unchanged": true
+    },
+    "synthetic": {
+      "method": "Check RF1 stop decisions and replay summaries with explicit limits. Negative checks vary only the claimed stop reason.",
+      "typescript": {
+        "cases": 6518,
+        "visible": 618,
+        "hidden": 624,
+        "bad": 3726,
+        "tally": {
+          "run_timeout": 932,
+          "caller_cancelled": 2484,
+          "caller_paused": 1242,
+          "rate_limited": 1242,
+          "max_pages": 310,
+          "page_failures": 24,
+          "page_budget": 36,
+          "queue_exhausted": 8,
+          "max_depth": 48,
+          "max_links_per_page": 48,
+          "max_queued_urls": 48,
+          "pagination_target_rejected": 48,
+          "pagination_loop": 48
+        }
+      },
+      "python": {
+        "valid": 6518,
+        "wrong_accepted_before": 0,
+        "wrong_rejected": 3726
+      }
+    },
+    "verification": {
+      "architecture_checks": 7,
+      "compiled_modules": 57,
+      "files_parsed_by_node_and_python": {
+        ".mjs": 138,
+        ".py": 10
+      },
+      "tsc_no_emit": true,
+      "pr4_merge": "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+      "pr4_original": {
+        "tests": 42,
+        "passed": 42,
+        "failed": 0,
+        "log_sha256": "b5f2f2a0050483aee9c5e1872aa08e2742b9cfc4272cb3811a473856a99b0dd0"
+      },
+      "pr4_integration_on_pr3": {
+        "tests": 17,
+        "passed": 17,
+        "failed": 0,
+        "log_sha256": "73913ebac00545c7bb0a34b1ebf17b0ffc46a6cc63c1ec0dc516a7c370a7514a"
+      },
+      "compiled_merges_3_to_20": 18,
+      "compatibility_passed": 180,
+      "pr1_extra_passed": 10,
+      "independent_package_checks": 23,
+      "local_demos": 5
+    },
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "focused_including_new_cases": {
+      "tests": 860,
+      "passed": 860,
+      "failed": 0,
+      "log_sha256": "11b0fc4544c111fe37a03baba1e2d5759ee1e8e6e9ea190ee2d305c33a4cc059"
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1445,
+      "passed": 1445,
+      "failed": 0,
+      "log_sha256": "afc3dd14583df87cfd672f7e655c7d8c7daeaeb35d2be58d0ce50857f195fe0f",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1431,
+      "added_here": 14,
+      "added_since_pr20": 798
+    }
   }
 }

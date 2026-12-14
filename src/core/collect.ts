@@ -2,6 +2,7 @@ import { admission, type Admission } from './admission.js';
 import { retainEvidence } from '../storage/evidence.js';
 import { resolveCredential, rejectReflection } from '../config/credentials.js';
 import { BaseCrawleeLogger, Configuration, CriticalError } from '@crawlee/core';
+import { openScheduler, SchedulerServices } from './crawler-services.js';
 import { readBoundedUtf8 } from '../storage/bounded-file.js';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { validateConfig, validateRequest, checkedUrl } from '../config/index.js';
@@ -29,6 +30,7 @@ class SilentLogger extends BaseCrawleeLogger {
   logWithLevel(): void { /* Public diagnostics come from sanitized events. */ }
   protected createChild(): SilentLogger { return new SilentLogger(); }
 }
+
 export interface ResumeOptions { credential_manifest?: string; data_dir: string; source?: unknown; signal?: AbortSignal; pause_signal?: AbortSignal; browser_manifest?: string; adapter_registry?: AdapterRegistry }
 export interface CollectOptions extends ResumeOptions { source: unknown }
 export function validateSignals(options: ResumeOptions): void {
@@ -202,8 +204,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
   const policy = backends.own('policy', new ImpitBackend({ ...source, allowed_hosts: [...new Set([...source.allowed_hosts, ...source.resource_hosts])] }, undefined, onRequest, paceState), backend => backend.close(), 20);
   const browsers = new Map<BackendName, BrowserBackend>();
   const order: BackendName[] = source.mode === 'auto' ? source.allowed_backends : [source.mode === 'http' ? 'impit' : source.mode === 'browser' ? 'chromium' : 'camoufox'];
-  let crawler: InstanceType<typeof BasicCrawler> | undefined;
-  let storage: InstanceType<typeof FileSystemStorageBackend> | undefined;
+  let crawler: import('@crawlee/basic').BasicCrawler | undefined;
   let fatal: CollectorError | undefined;
   let pausedReason: string | undefined;
   let started = false;
@@ -254,10 +255,12 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
           await backend.start();
         }
         await policy.start();
-        storage = scheduler.own('storage', new FileSystemStorageBackend({ localDataDirectory: store.crawlerDirectory, logger: new SilentLogger() }), storage => storage.teardown(), 20);
-        crawler = scheduler.own('crawler', new BasicCrawler({ id: store.run_id, storageBackend: storage, logger: new SilentLogger(),
-          configuration: new Configuration({ purgeOnStart: false, persistStorage: true, storageDir: store.crawlerDirectory,
-            memoryMbytes: 256, internalTimeoutMillis: source.limits.run_timeout_ms + 30000 }),
+        const storage = scheduler.own('storage', new FileSystemStorageBackend({ localDataDirectory: store.crawlerDirectory, logger: new SilentLogger() }), storage => storage.teardown(), 20);
+        const configuration = new Configuration({ purgeOnStart: false, persistStorage: true, storageDir: store.crawlerDirectory,
+          memoryMbytes: 256, internalTimeoutMillis: source.limits.run_timeout_ms + 30000 });
+        const services = new SchedulerServices(configuration, storage, new SilentLogger());
+        crawler = await openScheduler(services, scheduler, signal, requestManager => new BasicCrawler({
+          id: store.run_id, requestManager,
           minConcurrency: 1, maxConcurrency: 1, maxRequestRetries: 0, respectRobotsTxtFile: false,
           requestHandlerTimeoutSecs: source.limits.run_timeout_ms / 1000 + 30,
           requestHandler: async ({ request: item }) => {
@@ -385,7 +388,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
             }
           },
           failedRequestHandler: async () => { fatal ??= new CollectorError('INTERNAL_ERROR', 'scheduler', 'The scheduler failed to process a request.'); stop(); },
-        }), crawler => crawler.destroy(), 10);
+        }));
         scheduler.defer('stop-listener', () => signal.removeEventListener('abort', stop), 0);
         signal.addEventListener('abort', stop, { once: true }); checkAbort(signal);
         await crawler.run(pending.map(job => ({ url: job.url, uniqueKey: job.id })));

@@ -40,7 +40,8 @@ function schedulerEntry(item: CleanupItem, runId: string, queueFiles?: ReadonlyS
   const [, epoch, store, bucket, name] = parts;
   if (!epoch || !epochName.test(epoch) || parts.length > 5) return false;
   if (parts.length >= 3 && store !== 'request_queues' && store !== 'key_value_stores') return false;
-  // BasicCrawler uses a run-specific queue alias after the first instance in a process.
+  // Earlier BasicCrawler-managed queues used a run-specific alias. Keep
+  // accepting that run's own directory alongside the explicit default queue.
   if (parts.length >= 4 && bucket !== 'default' &&
       !(store === 'request_queues' && bucket === `__default_${runId}__`)) return false;
   if (parts.length < 5) return item.kind === 'directory';
