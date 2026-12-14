@@ -81,7 +81,7 @@ export class ImpitBackend {
   private readonly finish = onceAsync(async () => {
     const failure = decideCleanup(undefined, await this.owner.close()); if (failure) throw failure;
   });
-  constructor(private readonly source: SourceConfig, readonly cookieJar = new CookieJar(), private readonly onRequest: () => void = () => {}, private readonly paceState?: PaceState, private readonly credential?: string,
+  constructor(private readonly source: SourceConfig, readonly cookieJar = new CookieJar(), private readonly onRequest: (check: () => void) => void = check => check(), private readonly paceState?: PaceState, private readonly credential?: string,
     private readonly sessionHeaders?: (status: number) => void) {
     this.proxy = new GuardProxy(source);
     this.owner.defer('stop', () => { this.operations.stop(); this.stopped.abort(new CollectorError('CANCELLED', 'http', 'The HTTP backend is closing.')); }, 0);
@@ -148,6 +148,11 @@ export class ImpitBackend {
     let timeout = setTimeout(expire, remaining);
     owner.defer('deadline', () => clearTimeout(timeout));
     const signal = AbortSignal.any([runSignal, deadline.signal]);
+    const checkTransport = () => {
+      // Synchronous preparation and journaling can keep the timer from firing.
+      if (activeSince !== undefined && performance.now() - activeSince >= remaining) expire();
+      checkAbort(signal);
+    };
     const suspend = () => {
       if (activeSince === undefined) return;
       clearTimeout(timeout);
@@ -182,12 +187,15 @@ export class ImpitBackend {
         if (credential) headers.authorization = 'Bearer ' + credential;
         if (spec?.method === 'POST') headers['content-type'] = 'application/json';
         checkAbort(signal);
-        this.onRequest(); this.network_requests++;
+        const body = spec?.method === 'POST' ? { body: canonicalJson(spec.json) } : {};
         const exchange = new HttpExchange(signal); let hopFailure: CollectorError | undefined;
         try {
-          const response = await exchange.receive(signal => this.client!.fetch(url.href, { method, redirect: 'manual', signal, headers,
-            ...(spec?.method === 'POST' ? { body: canonicalJson(spec.json) } : {}),
-            timeout: this.source.limits.http_timeout_ms }));
+          const response = await exchange.receive(signal => {
+            this.onRequest(checkTransport);
+            this.network_requests++;
+            return this.client!.fetch(url.href, { method, redirect: 'manual', signal, headers, ...body,
+              timeout: this.source.limits.http_timeout_ms });
+          });
           checkAbort(signal);
           if (this.proxy.last_error) throw this.proxy.last_error;
           if (response.status === 429) this.paceState?.limited?.(retryAfter(response.headers.get('retry-after')));

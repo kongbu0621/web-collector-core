@@ -181,7 +181,15 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
       try { await sleep(ms, undefined, { signal }); } catch { throw abortError(signal); }
     }
   };
-  const onRequest = () => { budget?.check(); checkCooldown(); store.networkRequest(); };
+  const onRequest = (checkTransport?: () => void) => {
+    budget?.check();
+    checkCooldown();
+    store.admitNetworkRequest(() => {
+      checkAbort(signal);
+      budget?.checkDeadline();
+      checkTransport?.();
+    });
+  };
   const paceState = {
     limited, checkCooldown, wait,
     get: (origin: string) => Math.max(pool?.seen(origin) ?? 0, store.paceAt(origin)),

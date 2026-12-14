@@ -3162,5 +3162,310 @@
       "added_here": 14,
       "added_since_pr20": 675
     }
+  },
+  "dispatch_review": {
+    "scope": "PR #4 RF1 deadline between durable request accounting and client dispatch; recovery after the last page",
+    "date": "2026-12-14",
+    "parent": "a247d81fd22194c69b9772f4cc9501eb549fa20d",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "input_count": 218,
+    "inputs_sha256": "790ba15c7d932e69324bb3664198d3d5ec3167e7559bb0e59bd02cfb45da1358",
+    "compiled_files": 112,
+    "dist_sha256": "b255310e53fd01a96bf50125989c4719f728604eea177715cdcdafdfb4bc0f00",
+    "changed_input_sha256": {
+      "tests/review-rf1-dispatch.test.mjs": "6ebf3d226cf1d569ed0a97441d1cfcefaa899c9a482de8dcb545a1f3863e6252",
+      "src/backends/impit.ts": "e8340a9d38505155c602eb611546bf7f4794d778c3b4e642da036059c5b94d95",
+      "src/core/collect.ts": "aa59c5d00cbdb585747a0e6230674cc2f4b17db50c6f498ffa461cb7731aaa6d",
+      "src/core/time-budget.ts": "7d45afefdf68b277d09156659b7377308b9893a5be97fdfe731d5bafbdff5f74",
+      "src/storage/run-store.ts": "00577a675c5577b3279330b7bcf4f3fbceddf8fd529faf20cae713f2093d7a5f",
+      "tests/evidence.test.mjs": "4a1a8486d30612277eabc7f8df792ae5bcf5b40021576be650c9af00eb7e31a5"
+    },
+    "changed_dist": [
+      "backends/impit.d.ts",
+      "backends/impit.js",
+      "core/collect.js",
+      "core/time-budget.d.ts",
+      "core/time-budget.js",
+      "storage/run-store.d.ts",
+      "storage/run-store.js"
+    ],
+    "regression": {
+      "command": "node --test tests/review-rf1-dispatch.test.mjs",
+      "parent_build": {
+        "tests": 20,
+        "passed": 0,
+        "failed": 20,
+        "log_sha256": "733c0fc5d925f9a04a32b933cf528a06fbf6ed83543ed0792b1035ec642edbad"
+      },
+      "parent_note": "17 behavior cases failed. The other three target the new clock method, unavailable in the parent.",
+      "current": {
+        "tests": 20,
+        "passed": 20,
+        "failed": 0,
+        "log_sha256": "7c6dcd0700d48edb9417f37a7205f4abde31209e014528d4ae185e65a552afae"
+      },
+      "installed_with_two_previous_timeout_suites": {
+        "tests": 61,
+        "passed": 61,
+        "failed": 0,
+        "log_sha256": "a78a2d9ba21c600154fb4a6f69c3c64bb45d4d16e7019f606fc922bfdd0063f1"
+      },
+      "individual_reversions_detected_and_restored": [
+        "no-precheck",
+        "no-recheck",
+        "keep-undispatched",
+        "drop-earlier-count",
+        "swallow-storage",
+        "swallow-stop",
+        "new-reservation",
+        "late-equality",
+        "disable-run",
+        "disable-transport",
+        "skip-transport-clock",
+        "skip-abort",
+        "no-timeout-write",
+        "discard-legacy",
+        "trust-short",
+        "trust-parse"
+      ],
+      "reversion_method": "Change an isolated compiled copy, assert a test assertion fails, restore and run that case again. The short-charge experiment uses an extra pending page and a 1000 ms charge against a 15000 ms limit so a wrong recovery decision would suppress the next request. The other 15 use the checked-in file.",
+      "session_expiration": {
+        "change": "Compare the first saved expiration at -1 ms and exactly at expiry. Verify the second session is still present before reuse and check lock protection.",
+        "control": "Insert 1350 ms between two sessions using a one-second session lifetime in a separate test copy. The parent assumes the first source has not expired.",
+        "parent_failed": 3,
+        "current_passed": 3
+      }
+    },
+    "dispatch": {
+      "method": "Block the counter commit in collect and resume before the direct page, robots.txt, the page after robots.txt, or a redirect target. Delay 1350 ms for a 1300 ms run budget or 900 ms for an 800 ms transport budget. An earlier 150 ms probe could expire on the preceding hop under load. Repeat both builds with time for that hop and assert that the intended delay was reached. Compare native calls, server arrivals and persisted counts. Controls fetch robots.txt, redirect and target.",
+      "run": {
+        "delayed_per_build": 8,
+        "parent_requests": 12,
+        "current_requests": 4,
+        "normal_controls_per_build": 2,
+        "requests_each_control": 3
+      },
+      "http": {
+        "delayed_per_build": 8,
+        "parent_requests": 12,
+        "current_requests": 4,
+        "normal_controls_per_build": 2,
+        "requests_each_control": 3
+      },
+      "previous_startup_cases": 20
+    },
+    "sqlite_wait": {
+      "method": "An independent read transaction waits 60, 570 or 1400 ms. The run-timeout case aligns reader startup 350 ms before the limit. Measure networkRequest from entry through COMMIT or failure on a temporary database. Check resume as well as first collect.",
+      "cases": 16,
+      "timed_out_requests_parent": 4,
+      "timed_out_requests_current": 0,
+      "successful_controls": 4,
+      "busy_errors_preserved": 4,
+      "commit_wait_ms": {
+        "short": [
+          93,
+          96,
+          96,
+          96
+        ],
+        "http": [
+          663,
+          646,
+          648,
+          647
+        ],
+        "run": [
+          652,
+          650,
+          654,
+          642
+        ],
+        "busy": [
+          1004,
+          1003,
+          1002,
+          1002
+        ]
+      }
+    },
+    "crash_recovery": {
+      "method": "Terminate only the local fixture process with SIGKILL. Compare copies of the same original journal using the parent and the current SDK. Then interrupt the current build at seven points each for direct and redirected requests. Use the independently installed package to read, resume and export each copy and check original SQLite bytes.",
+      "same_parent_journal": [
+        {
+          "phase": "direct",
+          "build": "before",
+          "earlier": 1,
+          "extra": 0,
+          "reason": "page_budget",
+          "errors": {
+            "BUDGET_EXCEEDED": 1
+          }
+        },
+        {
+          "phase": "direct",
+          "build": "release",
+          "earlier": 1,
+          "extra": 0,
+          "reason": "run_timeout",
+          "errors": {
+            "BUDGET_EXCEEDED": 1
+          }
+        },
+        {
+          "phase": "redirect",
+          "build": "before",
+          "earlier": 2,
+          "extra": 0,
+          "reason": "page_budget",
+          "errors": {
+            "BUDGET_EXCEEDED": 1
+          }
+        },
+        {
+          "phase": "redirect",
+          "build": "release",
+          "earlier": 2,
+          "extra": 0,
+          "reason": "run_timeout",
+          "errors": {
+            "BUDGET_EXCEEDED": 1
+          }
+        }
+      ],
+      "current_cuts": [
+        "charged",
+        "correcting",
+        "corrected",
+        "attempt_result",
+        "page_result",
+        "settled",
+        "run_finished"
+      ],
+      "current_process_interruptions": 14,
+      "resumed_copies": 36,
+      "terminal_resumes_refused": 2,
+      "sdk_resumed": 12,
+      "cli_exit_4": 12,
+      "python_exit_4": 12,
+      "resumed_reason": "run_timeout",
+      "extra_requests": 0,
+      "until_correction_commits": "In the charged and correcting cases the durable request count includes one reservation. No transport call was made for that reservation. Recovery does not guess or subtract it.",
+      "originals_unchanged": 14
+    },
+    "synthetic": {
+      "method": "Use an in-memory SQLite store, the real TimeBudget and decision function, a controlled monotonic clock and a simulated transport stop. Trigger errors on count increment, count correction and timeout marker write. Compare the first stop and the final decision under cancellation. These are combinations, not separate network calls.",
+      "bases": [
+        0,
+        777,
+        2499
+      ],
+      "origins": [
+        0,
+        1000000000.25
+      ],
+      "initial": [
+        0,
+        1,
+        300
+      ],
+      "shifts": [
+        -0.125,
+        0,
+        0.125
+      ],
+      "http": [
+        "live",
+        "expired"
+      ],
+      "stop": [
+        "none",
+        "paused",
+        "cancelled",
+        "pause-cancel",
+        "later-pause",
+        "later-cancel"
+      ],
+      "faults": [
+        "none",
+        "charge",
+        "correction",
+        "marker"
+      ],
+      "cases": 2592,
+      "admitted": 162,
+      "failures": {
+        "STORAGE_ERROR": 1458,
+        "PAUSED": 432,
+        "CANCELLED": 216,
+        "TIMEOUT": 108,
+        "BUDGET_EXCEEDED": 216
+      },
+      "first": {
+        "none": 54,
+        "STORAGE_ERROR": 1458,
+        "PAUSED": 306,
+        "CANCELLED": 594,
+        "TIMEOUT": 36,
+        "BUDGET_EXCEEDED": 144
+      },
+      "markers": 216
+    },
+    "verification": {
+      "architecture_checks": 7,
+      "compiled_modules": 56,
+      "files_parsed_by_node_and_python": {
+        ".py": 10,
+        ".mjs": 132
+      },
+      "tsc_no_emit": true,
+      "pr4_merge": "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+      "pr4_original": {
+        "tests": 42,
+        "passed": 42,
+        "failed": 0,
+        "log_sha256": "5a7fcf044f663a446c40787a58da58229d159174dab0636b704ee1f7b3397748"
+      },
+      "pr4_integration_on_pr3": {
+        "tests": 17,
+        "passed": 17,
+        "failed": 0,
+        "log_sha256": "d9f4275e11c9d29cd40f1ccbba4da0df8f75812e3fd327a3df7f5d3caff18057"
+      },
+      "compiled_merges_3_to_20": 18,
+      "compatibility_passed": 180,
+      "pr1_extra_passed": 10,
+      "independent_package_checks": 23,
+      "local_demos": 5
+    },
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "focused_including_new_cases": {
+      "tests": 757,
+      "passed": 757,
+      "failed": 0,
+      "log_sha256": "b72211ad73c10beaf3e7e0b9416e367158b37ffdbef0445a2f96292ef241426d"
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1342,
+      "passed": 1342,
+      "failed": 0,
+      "log_sha256": "5b6cea771de2e312abee26ba8e01fc607e7eaa7a9a9f0da4c8345dfadbca5d25",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1322,
+      "added_here": 20,
+      "added_since_pr20": 695
+    }
   }
 }

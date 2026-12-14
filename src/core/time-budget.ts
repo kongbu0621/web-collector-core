@@ -42,6 +42,12 @@ export class TimeBudget {
     this.reserve();
     checkAbort(this.control.signal);
   }
+  // The request counter is another synchronous commit. Recheck the clock
+  // after it without starting yet another potentially blocking reservation.
+  checkDeadline(): void {
+    if (this.elapsed() >= this.limit) this.expire();
+    checkAbort(this.control.signal);
+  }
   finish(observed: AbortSignal = this.control.signal): void {
     if (this.finished) return; this.finished = true;
     const elapsed = this.elapsed();

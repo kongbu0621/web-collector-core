@@ -27,6 +27,9 @@ import { matchesEnding } from '../core/run-decision.js';
 export interface WriteProgress { committed: boolean; derived: number }
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 function storageError(): CollectorError { return new CollectorError('STORAGE_ERROR', 'storage', 'Local storage operation failed; no successful completion may be assumed.'); }
+function isRunTimeout(error?: Pick<ErrorInfo, 'code' | 'stage'> | null): boolean {
+  return error?.code === 'BUDGET_EXCEEDED' && error.stage === 'runtime';
+}
 function inside(parent: string, child: string): boolean { const path = relative(parent, child); return path === '' || (!path.startsWith('..' + sep) && path !== '..' && !isAbsolute(path)); }
 export async function safeDirectory(path: string, create: boolean): Promise<string> {
   if (typeof path !== 'string' || !isAbsolute(path)) throw new CollectorError('CONFIG_INVALID', 'storage', 'data_dir must be an absolute path outside the installed package.');
@@ -364,6 +367,7 @@ export class RunStore {
         }
         const update = this.db!.prepare('UPDATE jobs SET status=?,result=? WHERE id=? AND status=?').run(result.page_status === 'success' ? 'success' : 'failed', JSON.stringify(result), result.request_id, 'pending');
         if (update.changes !== 1) throw storageError();
+        this.noteTimeout(result.error);
       }, progress);
       if (accepted) this.pagination.add(accepted);
       for (const record of fresh) {
@@ -386,6 +390,7 @@ export class RunStore {
           this.db!.prepare('UPDATE jobs SET attempts=?,backend=?,last_attempt=NULL WHERE id=?').run(event.data.attempt_count, event.data.backend, job.id);
         } else if (event.type === 'attempt_result') {
           this.db!.prepare('UPDATE jobs SET last_attempt=? WHERE id=?').run(JSON.stringify(event), event.data.request_id);
+          this.noteTimeout(event.data.error);
           if (event.data.error?.code === 'RATE_LIMITED' && event.data.not_before)
             this.put('not_before', Math.max(this.notBefore, Date.parse(event.data.not_before)));
         } else if (event.type === 'page_result') {
@@ -413,15 +418,40 @@ export class RunStore {
       await this.append(this.events, event, progress);
     });
   }
+  private writeElapsed(value: number, timedOut: boolean): void {
+    this.put('elapsed_ms', Math.max(0, Math.ceil(value)));
+    if (timedOut) this.put('run_timeout', true);
+  }
+  // Persist a proven deadline in the same transaction as its first durable
+  // effect. The last page can empty the queue before timer cleanup runs.
+  private noteTimeout(error: ErrorInfo | CollectorError | null): void {
+    if (isRunTimeout(error) && this.meta('run_timeout') !== true)
+      this.writeElapsed(this.meta<FrozenRun>('config')!.source.limits.run_timeout_ms, true);
+  }
   setElapsed(value: number, timedOut = false): void {
-    this.transaction(() => {
-      this.put('elapsed_ms', Math.max(0, Math.ceil(value)));
-      if (timedOut) this.put('run_timeout', true);
-    });
+    this.transaction(() => this.writeElapsed(value, timedOut));
   }
   paceAt(origin: string): number { return this.meta<number>('pace:' + origin) ?? 0; }
   setPace(origin: string, value: number): void { this.transaction(() => this.put('pace:' + origin, value)); }
-  networkRequest(): void { this.transaction(() => this.put('network_requests', this.counter('network_requests') + 1)); }
+  private networkRequest(): void {
+    this.transaction(() => this.put('network_requests', this.counter('network_requests') + 1));
+  }
+  admitNetworkRequest(check: () => void): void {
+    check();
+    this.networkRequest();
+    // The counter must be durable before dispatch. A slow COMMIT can outlast
+    // either deadline. No other sender can run during this synchronous check.
+    try { check(); }
+    catch (error) {
+      this.transaction(() => {
+        const count = this.counter('network_requests');
+        if (!count) throw storageError();
+        this.put('network_requests', count - 1);
+        if (error instanceof CollectorError) this.noteTimeout(error);
+      });
+      throw error;
+    }
+  }
   inspect(): RunSummary {
     const config = this.meta<FrozenRun>('config'); if (!config) throw storageError();
     const lifecycle = this.meta<Partial<RunSummary>>('lifecycle')!;
@@ -527,7 +557,11 @@ export class RunStore {
       validated.fresh++;
       return record;
     };
+    // Older journals may stop after a failed attempt or page, before the
+    // warning or even before page_result delivery. Require the full time charge too.
+    let timeoutEvidence = false;
     const checkPage = (page: PageResult) => {
+      if (isRunTimeout(page.error)) timeoutEvidence = true;
       // Deduplication can reuse earlier records, never records from a later page.
       if (page.page_status === 'success') {
         if (validated?.id !== page.request_id || !page.final_url ||
@@ -545,10 +579,6 @@ export class RunStore {
     const timeout = this.meta<unknown>('run_timeout');
     const atLimit = state.elapsed_ms === config.source.limits.run_timeout_ms;
     if (timeout !== undefined && (timeout !== true || !atLimit || state.status === 'success')) throw storageError();
-    // Older journals have no timeout marker. A committed runtime warning
-    // survives an interrupted resume even though each epoch counts its own.
-    const isTimeout = (info: ErrorInfo) => info.code === 'BUDGET_EXCEEDED' && info.stage === 'runtime';
-    let timeoutWarning = false;
     try {
       for (const row of this.db!.prepare('SELECT seq, json FROM events ORDER BY seq').iterate()) {
         const event = eventSchema.parse(journalValue(row.json));
@@ -595,7 +625,7 @@ export class RunStore {
           pausedAt = event.type === 'run_paused' ? pausedAt || Date.parse(event.timestamp) : 0;
         } else if (event.type === 'warning') {
           warning = event.data;
-          if (isTimeout(warning)) timeoutWarning = true;
+          if (isRunTimeout(warning)) timeoutEvidence = true;
           // A crash may leave the warning without an ending to validate it.
           else if (seq === state.seq && timeout === true) throw storageError();
           if (warning.backend !== null || warning.attempt_count !== 0 ||
@@ -621,6 +651,7 @@ export class RunStore {
                 (error && (error.attempt_count !== job.attempts || error.backend !== job.backend)))
               throw storageError();
             if (error?.code === 'RATE_LIMITED' && not_before) cooldown = Math.max(cooldown, Date.parse(not_before));
+            if (isRunTimeout(error)) timeoutEvidence = true;
             job.last = hash(event);
             if (outcome === 'valid') validated = { id: event.data.request_id, fresh: 0 };
           } else {
@@ -666,7 +697,7 @@ export class RunStore {
     if (unreported) checkPage(unreported);
     else if (validated?.fresh) throw storageError();
     progress.finish(state, warning);
-    this.priorTimeout = timeout === true || (timeoutWarning && atLimit);
+    this.priorTimeout = timeout === true || (timeoutEvidence && atLimit);
     return last;
   }
   private verifyQueue(config: FrozenRun, state: RunSummary, ledger: RecordLedger): void {

@@ -79,12 +79,25 @@ test('idle sessions expire on reuse or explicit prune, isolated by ref and prote
   const { data_dir, run } = await setup(t);
   const target = { source_id: 'fixture', backend: 'impit', session_ref: 'one' };
   const config = { session_ref: 'one', session_idle_seconds: 1 };
-  for (const session_ref of ['one','two']) await Array.fromAsync(run({ ...config, session_ref }, ['/set-session']));
+  const expiry = {};
+  for (const session_ref of ['one','two']) {
+    const before = Date.now();
+    await Array.fromAsync(run({ ...config, session_ref }, ['/set-session']));
+    const path = join(data_dir, 'sessions', target.source_id, target.backend, session_ref, 'state.json');
+    expiry[session_ref] = JSON.parse(await readFile(path, 'utf8')).expires_at;
+    assert.ok(expiry[session_ref] >= before + 1000 && expiry[session_ref] <= Date.now() + 1000);
+  }
+  // The second crawl may itself take longer than the first session's lifetime.
+  // Check both sides of the persisted boundary independently of machine load.
+  const clock = t.mock.method(Date, 'now', () => expiry.one - 1);
   assert.equal((await pruneLocal({ data_dir, target })).expired_files, 0);
-  await wait(1100);
+  clock.mock.mockImplementation(() => expiry.one);
   assert.equal((await pruneLocal({ data_dir, target })).expired_files, 1);
   assert.equal((await pruneLocal({ data_dir, target, apply: true })).removed, 1);
   assert.equal((await pruneLocal({ data_dir, target, apply: true })).removed, 0);
+  clock.mock.restore();
+  await wait(Math.max(0, expiry.two - Date.now() + 1));
+  assert.equal((await pruneLocal({ data_dir, target: { ...target, session_ref: 'two' } })).expired_files, 1);
   const events = await Array.fromAsync(run({ ...config, session_ref: 'two' }, ['/read-http-session']));
   assert.equal(events.find(e => e.type === 'record_committed').data.payload.title, 'cookie:no');
   for await (const e of run(config)) if (e.type === 'attempt_started')
