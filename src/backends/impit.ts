@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { CookieJar } from 'tough-cookie';
 import robotsParser from 'robots-parser';
 import { load } from 'cheerio';
-import { Impit } from 'impit';
+import { Impit, type ImpitResponse } from 'impit';
 import type { SourceConfig } from '../contracts/schemas.js';
 import { CollectorError, abortError, checkAbort } from '../contracts/errors.js';
 import { checkedUrl } from '../config/index.js';
@@ -201,14 +201,7 @@ export class ImpitBackend {
         const body = spec?.method === 'POST' ? { body: canonicalJson(spec.json) } : {};
         const exchange = new HttpExchange(signal); let hopFailure: CollectorError | undefined;
         let rejected: { page: HttpPage; error: CollectorError } | undefined;
-        try {
-          const response = await exchange.receive(signal => {
-            this.onRequest(checkTransport);
-            this.network_requests++;
-            return this.client!.fetch(url.href, { method, redirect: 'manual', signal, headers, ...body,
-              timeout: this.source.limits.http_timeout_ms });
-          });
-          checkAbort(signal);
+        const observeHeaders = async (response: ImpitResponse) => {
           if (this.proxy.last_error) throw this.proxy.last_error;
           // Remember a required invalidation before header parsing or the
           // pacing write can fail. The caller clears the session after close.
@@ -228,9 +221,31 @@ export class ImpitBackend {
             for (const value of cookies) await this.cookieJar.setCookie(value, url.href, { ignoreError: true });
             if (!invalidate && (cookies.length || response.status === 401)) this.sessionHeaders?.(response.status);
           }
-          // These statuses control session invalidation and pause independently
-          // of the response body. The exchange owner cancels any unread stream.
+        };
+        try {
+          let headerWork: Promise<void> | undefined;
+          let response: ImpitResponse | undefined;
+          try {
+            response = await exchange.receive(async signal => {
+              this.onRequest(checkTransport);
+              this.network_requests++;
+              const reply = await this.client!.fetch(url.href, { method, redirect: 'manual', signal, headers, ...body,
+                timeout: this.source.limits.http_timeout_ms });
+              // A stop can close the exchange before it hands us the body.
+              // Start header work on arrival, but always give the owner the
+              // response to release, even if processing the headers fails.
+              headerWork = observeHeaders(reply);
+              void headerWork.catch(() => {});
+              return reply;
+            });
+          } catch (error) {
+            if (!headerWork || !signal.aborted || error instanceof CollectorError) throw error;
+          } finally { await headerWork; }
+          checkAbort(runSignal);
+          // A transport deadline cannot turn a received 401/429 into a retry.
           if (rejected) return rejected.page;
+          if (!response || signal.aborted) throw abortError(signal);
+          if (this.proxy.last_error) throw this.proxy.last_error;
           if ([301, 302, 303, 307, 308].includes(response.status)) {
             if (credential || method === 'POST')
               throw new CollectorError('POLICY_DENIED', 'http', 'Credentialed and POST requests cannot redirect.');

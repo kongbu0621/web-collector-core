@@ -3344,5 +3344,301 @@
       "added_here": 28,
       "added_since_pr20": 1180
     }
+  },
+  "http_header_stop_review": {
+    "date": "2026-12-15",
+    "pr5_merge": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "parent": "a33fd1640debcb127afe2a13dfec8442629738d4",
+    "scope": "Preserve 401 session policy, target cookie updates and the 429 deadline if the request stops during HTTP response acquisition. Stop body reads and redirects. Join header processing and release the response even if either fails.",
+    "input_count": 232,
+    "inputs_sha256": "035a8f7330d13607ea46c77a9dff64e70d8c36588016683d44a7ccb312a22e30",
+    "compiled_files": 114,
+    "dist_sha256": "0c35d50e0ff3c094073771e99232c74f9f9915981cc10cdb11300d755e992f56",
+    "changed_input_sha256": {
+      "src/backends/impit.ts": "af1ca33eb9cc898d8dd81c9865d737d014bf80b710ba31ff001d689053d47847",
+      "tests/review-rf2-startup.test.mjs": "67f6d97bf2d4baa8b900b676fa5ffcd0e19a9c9e0d790cd81e6c8b44f64960a3"
+    },
+    "changed_dist": [
+      "backends/impit.js"
+    ],
+    "unchanged_type_declarations": 57,
+    "historical_pr5": {
+      "structure_checks": 6,
+      "compatibility_checks_against_pr4": 10,
+      "focused": {
+        "tests": 53,
+        "passed": 53,
+        "failed": 0,
+        "log_sha256": "4d6574fc34ebc66230b9d1ed6591a2775099e672ac117fd0186b346f9af3768f"
+      },
+      "full_before_schema_check": {
+        "tests": 310,
+        "passed": 309,
+        "failed": 1,
+        "log_sha256": "cd3ebe673f948404be173683d00fb09b692e3fac7644cac405d0706f4672a3e9"
+      },
+      "failure": "abort during request returns cancelled and preserves prior committed records",
+      "observed": "On GX10 the original 200 ms timer fired before the first durable record. The second-request trigger already present in #21 passed all three isolated reruns.",
+      "existing_fix": "6d320e12f540a22b6c74d785697e7e8268ccc41d",
+      "isolated_repeats_per_version": 3,
+      "historical_failures": 3,
+      "current_failures": 0,
+      "current_collector": {
+        "tests": 24,
+        "passed": 24,
+        "failed": 0,
+        "log_sha256": "e08da415600cedc5eb897a27feaa9476afb1fdb15c5f0c2b6a0feca97e1843d0"
+      },
+      "matched_prior_D01_and_startup_storage_cancel_results": true
+    },
+    "regression": {
+      "file": "tests/review-rf2-startup.test.mjs",
+      "new": 22,
+      "parent": {
+        "tests": 85,
+        "passed": 64,
+        "failed": 21,
+        "log_sha256": "b9813f4bb30760650a4dbece97c67297789414b9d109c1522e1d3d9150a368a4"
+      },
+      "current": true,
+      "failures_per_mutation": {
+        "skip_late_headers": 14,
+        "unjoined_headers": 12,
+        "skip_cooldown": 8,
+        "skip_auth": 4,
+        "adopt_anonymous_cookies": 2,
+        "skip_cookies": 12,
+        "ignore_stop": 2,
+        "deadline_wins": 2,
+        "reject_late_arrival": 2,
+        "bad_retry_delay": 6
+      },
+      "tests_per_mutation": 22,
+      "restored_failures": 0
+    },
+    "lineage": {
+      "versions": [
+        "final",
+        "parent",
+        "a566a89",
+        "8618b63",
+        "a8b3e4c",
+        "72a55a9",
+        "bc96d63",
+        "f58195c",
+        "8439e9b",
+        "5b4883c",
+        "621e578",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "d6a58a1",
+        "5ed9d0f",
+        "2703282",
+        "c4d3118",
+        "404557c",
+        "5e08dbb",
+        "5176513"
+      ],
+      "cases_each": 6,
+      "method": "Local HTTP 200, 401 and 429 with one of two fixture cookies expiring. Pause or cancel at response arrival. Resume each paused run immediately.",
+      "older_versions_missing_429_deadline_and_cookie_expiration": 20,
+      "current_preserved_429_deadlines": 2,
+      "current_honored_expirations": 6,
+      "current_early_resume_extra_requests_on_429": 0
+    },
+    "sdk": {
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "method": "Local HTTP, real Impit and SQLite. Stop at native response delivery or after exchange acquisition. Pause or cancel on 200, 403, 429 and 401 with both session policies. Check both fixture cookies and try to resume paused runs.",
+      "parent": {
+        "cases": 60,
+        "held_429_deadlines": 0,
+        "early_resume_extra_requests": 6,
+        "cleared_401_sessions": 0,
+        "only_expired_cookie_removed": 0
+      },
+      "final": {
+        "cases": 60,
+        "held_429_deadlines": 12,
+        "early_resume_extra_requests": 0,
+        "cleared_401_sessions": 12,
+        "only_expired_cookie_removed": 48
+      }
+    },
+    "same_origin_batches": {
+      "method": "16 batches per version with two or three jobs, one origin slot, first response 429 and Retry-After 120. Interrupt at arrival or handoff by pause or transport deadline, with and without retries.",
+      "fields": "n counts jobs, cool counts jobs with a saved deadline, extra counts requests on immediate resume of caller pauses.",
+      "parent": {
+        "n": 40,
+        "requests": 32,
+        "attempts": 32,
+        "records": 16,
+        "cool": 0,
+        "extra": 20,
+        "paused": 20
+      },
+      "final": {
+        "n": 40,
+        "requests": 16,
+        "attempts": 16,
+        "records": 0,
+        "cool": 40,
+        "extra": 0,
+        "paused": 40
+      }
+    },
+    "real_time": {
+      "method": "Local HTTP target or anonymous robots request. Interrupt 401 and 429 responses by pause or transport deadline before or after exchange acquisition with retries enabled. For each saved deadline resume immediately and again after expiry, then export.",
+      "parent": {
+        "cases": 16,
+        "unexpected_automatic_retries": 8,
+        "early_resumes_held": 0,
+        "successful_exports_after_4_seconds": 0
+      },
+      "final": {
+        "cases": 16,
+        "unexpected_automatic_retries": 0,
+        "early_resumes_held": 8,
+        "successful_exports_after_4_seconds": 8
+      }
+    },
+    "simulated_faults": {
+      "cases": 768,
+      "statuses": [
+        200,
+        302,
+        401,
+        403,
+        429,
+        503
+      ],
+      "method": "Target or robots request with a simulated native client. Stop during fetch, in a microtask or at handoff by pause, cancel, budget or backend close. Delay stream cancellation and inject individual or combined errors in pacing, cookie updates, cooldown or release.",
+      "one_request_and_one_release_each": true,
+      "reads": 0,
+      "redirects_followed": 0,
+      "storage_errors": 624,
+      "wrong_primary_error": 0,
+      "pending_operations": 0
+    },
+    "result_sha256": {
+      "parent-sdk47": "ab0d5a0cc6e209fcc777e95a5fd39fdf777313590af5b83c0092b94ab50b0f40",
+      "final-sdk47": "0e9dd538f26a5f6a6d63b5126e30ad0b46f4341c0bdc4a77ede81488a2c12e05",
+      "parent-batch47": "f5ceae249fdc91b9bb85c8e003fa3fe2ebaefac0e6cdf6943cd9bc42b824d801",
+      "final-batch47": "3fff427d60bd02a9a511fddde6b86e2ae6c3f8c12671b02766af72e3e759086c",
+      "parent-expiry47": "621dfe0b0605c4071eeff3703d86afaa28eee684ab32828321b2e5695ba0848d",
+      "final-expiry47": "a96c918eb0ee14febde3196be2b4cf6bc5b196a668adad86871916d2c5b0eba7",
+      "final-fault47": "236a71438981a6fc7b8802b46b4f5bfab12c08a02ed88448fae25767da0eb712"
+    },
+    "previous_scenarios": {
+      "round_45_unchanged": {
+        "sdk45": 144,
+        "dualsdk45": 84,
+        "sessions45": 72,
+        "expiry45": 24
+      },
+      "round_46_unchanged": {
+        "h46": 48,
+        "session46": 52,
+        "bounds46": 42,
+        "cli46": 24,
+        "browser46": 96
+      }
+    },
+    "verification": {
+      "syntax": {
+        ".json": 92,
+        ".mjs": 145,
+        ".py": 10
+      },
+      "architecture": "PASS",
+      "locked_dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "compatibility_pr3_to_pr20": 180,
+      "compatibility_pr1": 10,
+      "fresh_native_build": {
+        "tests": 475,
+        "passed": 475,
+        "failed": 0,
+        "log_sha256": "7a0f8e8c6432a2b2b9ce5593b0d0655a20a7529e825f0890eb18eebe9b04b3b5"
+      },
+      "installed": {
+        "tests": 565,
+        "passed": 565,
+        "failed": 0,
+        "log_sha256": "b121e30c171477559e128322c6989b846093713b07d3bdd8805c39a630228c45"
+      },
+      "package_checks": 23,
+      "demos": 5,
+      "count_note": "Focused, package and full test runs overlap. Counts are reported separately.",
+      "second_full_run_concurrency_4": {
+        "tests": 1849,
+        "passed": 1849,
+        "failed": 0,
+        "log_sha256": "3c060bae97ced2be46396a34bdebd49c2ece3c389af0941bc69dd7cee18672bb"
+      },
+      "comparison": "Identical test names and multiplicities, 232 matching inputs and 114 matching compiler outputs across both builds."
+    },
+    "redirect": {
+      "cases": 56,
+      "method": "Local HTTP 302 followed by a 429 from the target or anonymous robots path. Interrupt by pause or timeout at delivery or handoff and immediately resume.",
+      "retry_after": [
+        "seconds",
+        "HTTP date",
+        "missing",
+        "invalid",
+        "out-of-range integer",
+        "zero",
+        "past HTTP date"
+      ],
+      "early_resumes_held": 40,
+      "zero_or_past_resumes_succeeded": 16,
+      "result_sha256": "8f40d40ab11747c2b8eee968431d84218bf70d81b90810f69dcf1492524194f7"
+    },
+    "focused_including_new_cases": {
+      "tests": 1355,
+      "passed": 1355,
+      "failed": 0,
+      "log_sha256": "637e5594d9884257c2c7f4df24545f627208e892139b50dd427e1d331b0f5c69",
+      "files": 54,
+      "concurrency": 3
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1849,
+      "passed": 1849,
+      "failed": 0,
+      "log_sha256": "8de9f14f76aa9136deb71b6ebe4fb13b247ab278371333c1fdbc703499282edd",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1827,
+      "added_here": 22,
+      "added_since_pr20": 1202
+    }
   }
 }

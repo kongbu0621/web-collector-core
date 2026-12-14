@@ -92,6 +92,46 @@ async function responses(t, status = 401) {
   return { requests, url: 'http://127.0.0.1:' + server.address().port + '/page' };
 }
 
+// Stop after the server has replied, on either side of the exchange accepting
+// ownership. A stopped attempt can still have a binding cooldown or logout.
+for (const status of [401, 429]) for (const cut of ['arrival', 'handoff']) for (const stop of ['pause', 'cancel']) {
+  test('RF2a HTTP ' + status + ' ' + stop + ' at ' + cut, async t => {
+    const { url, requests } = await responses(t, status);
+    const { start, data_dir } = await setup(t, url, {
+      session_ref: 'fixture', session_clear_on_auth_failure: true,
+    });
+    const control = new AbortController(), receive = HttpExchange.prototype.receive;
+    const invalidate = t.mock.method(SessionStore.prototype, 'invalidate');
+    t.mock.method(HttpExchange.prototype, 'receive', async function (factory) {
+      const response = await receive.call(this, async signal => {
+        const reply = await factory(signal);
+        if (cut === 'arrival') control.abort();
+        return reply;
+      });
+      if (cut === 'handoff') control.abort();
+      return response;
+    });
+    const rows = await Array.fromAsync(start({ [stop === 'pause' ? 'pause_signal' : 'signal']: control.signal }));
+    const end = rows.at(-1).data;
+    assert.equal(invalidate.mock.callCount(), status === 401 ? 1 : 0);
+    t.mock.restoreAll();
+    assert.equal(end.stop_reason, stop === 'pause' ? 'caller_paused' : 'caller_cancelled');
+    assert.equal(end.counts.attempts, 1);
+    assert.equal(end.counts.records, 0);
+    assert.equal(Boolean(end.not_before), status === 429);
+    assert.deepEqual(await readRun(end.run_id, { data_dir }), end);
+    if (stop === 'pause') {
+      const next = (await Array.fromAsync(resume(end.run_id, { data_dir }))).at(-1).data;
+      if (status === 401) assert.equal(next.status, 'success');
+      else {
+        assert.equal(next.stop_reason, 'rate_limited');
+        assert.equal(next.not_before, end.not_before);
+      }
+    }
+    assert.equal(requests.length, stop === 'pause' && status === 401 ? 2 : 1);
+  });
+}
+
 for (const stop of ['pause', 'cancel']) for (const [target, method] of [
   [HttpExchange.prototype, 'close'], [SessionStore.prototype, 'invalidate'],
   [CookieJar.prototype, 'removeAllCookies'], [SessionStore.prototype, 'saveHttpCookies'],
@@ -221,6 +261,73 @@ for (const [status, cut, expected] of [
     assert.deepEqual(updates, expected);
     assert.equal(releases, 1);
     assert.equal(backend.operations.size, 0);
+  });
+}
+
+for (const status of [200, 302, 401, 429]) for (const cut of ['pause', 'timeout', 'write']) {
+  test('RF2a late HTTP headers ' + status + ' during ' + cut, { timeout: 5000 }, async t => {
+    const url = 'http://127.0.0.1/page', control = new AbortController();
+    const trace = [], config = validateConfig(source({
+      respect_robots_txt: false, limits: { min_interval_ms: 0, http_timeout_ms: cut === 'timeout' ? 100 : 3000 },
+    }));
+    const jar = new CookieJar();
+    await jar.setCookie('item=1; Path=/', url);
+    const backend = new ImpitBackend(config, jar, undefined, {
+      get: () => 0, set: () => {}, limited: delay => trace.push(delay),
+    }, undefined, code => trace.push(code));
+    t.after(() => backend.close());
+    // The caller stops before the native fetch promise resolves. Wait for
+    // the header write even when a concurrent body cancellation also fails.
+    const setCookie = jar.setCookie.bind(jar);
+    t.mock.method(jar, 'setCookie', async (...args) => {
+      await new Promise(resolve => setImmediate(resolve));
+      if (cut === 'write') throw new CollectorError('STORAGE_ERROR', 'cookie', 'Write failed.');
+      return setCookie(...args);
+    });
+    backend.client = { fetch: async (_, { signal }) => {
+      if (cut === 'timeout') await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+      else control.abort(new CollectorError('PAUSED', 'runtime', 'Paused.'));
+      return {
+        status, headers: new Headers({ 'set-cookie': 'item=; Max-Age=0; Path=/', 'retry-after': '9', location: '/next' }),
+        body: { cancel: async () => {
+          trace.push('cancel');
+          if (cut === 'write') throw new CollectorError('STORAGE_ERROR', 'release', 'Release failed.');
+        } },
+      };
+    } };
+    const work = backend.fetch(url, control.signal);
+    if (cut === 'write') await assert.rejects(work, { code: 'STORAGE_ERROR', stage: 'cookie' });
+    else if (cut === 'timeout' && [401, 429].includes(status)) assert.equal((await work).status, status);
+    else await assert.rejects(work, { code: cut === 'timeout' ? 'TIMEOUT' : 'PAUSED' });
+    assert.equal(await jar.getCookieString(url), cut === 'write' ? 'item=1' : '');
+    assert.equal(backend.network_requests, 1);
+    assert.equal(backend.operations.size, 0);
+    assert.deepEqual(trace, [...(status === 429 ? [9000] : []), 'cancel', ...(cut === 'write' ? [] : [status])]);
+  });
+}
+
+for (const status of [401, 429]) {
+  test('RF2a late robots headers ' + status + ' on pause', async t => {
+    const control = new AbortController(), trace = [];
+    const config = validateConfig(source({
+      respect_robots_txt: true, session_ref: 'fixture', session_clear_on_auth_failure: true,
+    }));
+    const backend = new ImpitBackend(config, undefined, undefined, {
+      get: () => 0, set: () => {}, limited: delay => trace.push(delay),
+    }, undefined, code => trace.push(code));
+    t.after(() => backend.close());
+    backend.client = { fetch: async url => {
+      trace.push(new URL(url).pathname);
+      control.abort(new CollectorError('PAUSED', 'runtime', 'Paused.'));
+      return {
+        status, headers: new Headers({ 'set-cookie': 'item=1; Path=/', 'retry-after': '9' }),
+        body: { cancel: async () => { trace.push('cancel'); } },
+      };
+    } };
+    const url = 'http://127.0.0.1/page';
+    await assert.rejects(backend.fetch(url, control.signal), { code: 'PAUSED' });
+    assert.deepEqual(trace, ['/robots.txt', ...(status === 429 ? [9000] : []), 'cancel']);
+    assert.equal(await backend.cookieJar.getCookieString(url), '');
   });
 }
 
