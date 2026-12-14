@@ -78,8 +78,10 @@ export class BrowserResources {
         if (context.pages().length > 1) this.callbacks.task('extra-page', () => page.close());
       };
       const closed = () => { this.ready = false; };
-      context.on('page', extraPage); context.on('close', closed);
-      this.contexts.defer('context-listeners', () => { context.off('page', extraPage); context.off('close', closed); }, 30);
+      this.contexts.defer('page-listener', () => { context.off('page', extraPage); }, 30);
+      context.on('page', extraPage);
+      this.contexts.defer('close-listener', () => { context.off('close', closed); }, 30);
+      context.on('close', closed);
       await context.routeWebSocket('**/*', socket => socket.close()); checkAbort(signal);
       this.ready = true;
       return;

@@ -1,0 +1,326 @@
+{
+  "scope": "PR #5 RF2a ownership, producer shutdown, page callbacks and cleanup errors",
+  "date": "2026-12-14",
+  "parent": "c325b4df02fede673ac528a9d6b26bb737853ac4",
+  "pr5_merge": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+  "platform": "Ubuntu 24.04 ARM64 GX10",
+  "node": "24.24.0",
+  "npm": "11.21.3",
+  "python": "3.12.3",
+  "baseline": {
+    "rebuilt": [
+      "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+      "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+      "c325b4df02fede673ac528a9d6b26bb737853ac4"
+    ],
+    "pr5_source_hashes": 56,
+    "pr5_validation_input_hashes": 101,
+    "pr5_tests": [
+      "resource-scope",
+      "rf2-ownership",
+      "rf0-baseline"
+    ],
+    "pr5_focused": {
+      "tests": 53,
+      "passed": 53,
+      "failed": 0,
+      "log_sha256": "ccd62b38efd7a2b836d329747a601970541462a3d7d8a8f1332cb6594e3b8896"
+    },
+    "pr5_compatibility_with_pr4": 10,
+    "comparison": "Replay the RF2a harness on PR #4 and #5. In each of the two cases, #5, the parent and the revision give identical results.",
+    "scenarios": [
+      "commit failure with backend close failure",
+      "startup storage failure during cancellation"
+    ],
+    "pr4_results": [
+      "INTERNAL_ERROR",
+      "cancelled without error, not resumable"
+    ],
+    "pr5_and_later": [
+      "STORAGE_ERROR, resumable, restored",
+      "STORAGE_ERROR, resumable, restored"
+    ]
+  },
+  "input_count": 226,
+  "inputs_sha256": "0704f715b9e20eee23b34624371ecece343704d16ecdcf367932f85096e4b139",
+  "compiled_files": 114,
+  "dist_sha256": "a2326902ab05e182fd30f26549953bc0680e309a578c2b5584b6c647fd4521f5",
+  "changed_input_sha256": {
+    "src/backends/browser-resources.ts": "05a45920a522251ffc509d7a8b66902ff8258aa842dc3dee646e3de2adbbd816",
+    "src/backends/browser.ts": "ca13e295bbc3d9aa0ce979b95f98d8ca6dc866236cb1472af2a9eb68540cd379",
+    "src/backends/request-gate.ts": "4ddc48041ab141967dcb18bc31a7bee5d2c3d28e8618cc6ab41c8af27c169f6e",
+    "src/core/collect.ts": "0ee870d63c4a1047cf7cc16f91f051bbe22ce3f4897df4caf272d0e5ee41741b",
+    "src/core/resource-scope.ts": "6c1766d4ab0399953ba69de164797fcb3079678f83bc4931cc35bf22a571ed5c",
+    "tests/review-rf2-ownership.test.mjs": "6ee9d70b47b78ca4ce12ccba880158ee209287c94a4738cf316f105a6f86fb64"
+  },
+  "changed_dist": [
+    "backends/browser-resources.js",
+    "backends/browser.js",
+    "backends/request-gate.js",
+    "core/collect.js",
+    "core/resource-scope.js"
+  ],
+  "regression": {
+    "command": "node --test tests/review-rf2-ownership.test.mjs",
+    "parent_build": {
+      "tests": 48,
+      "passed": 7,
+      "failed": 41,
+      "log_sha256": "5790015bd19ce8cb60508e3eaff07201d272b6e964ac7952c31d0c8b469ad736"
+    },
+    "current_build": {
+      "tests": 48,
+      "passed": 48,
+      "failed": 0,
+      "log_sha256": "604055c7b2afade50dba6c6a73ed992114e248d86857295932c1f25ece181f55"
+    },
+    "independent_install_including_prior_cases": {
+      "tests": 209,
+      "passed": 209,
+      "failed": 0,
+      "log_sha256": "653b431a8fb291d3e59da2df7fbb15a24ffa70bc23d7b7b39c633619e09498b0"
+    },
+    "intermediate_install": {
+      "tests": 200,
+      "passed": 199,
+      "failed": 1,
+      "log_sha256": "5bc5900b7b6c04df4005f95b55af3d789cab7f6f9293d6b9bce6ad88a452d5d8"
+    },
+    "second_intermediate_install": {
+      "tests": 203,
+      "passed": 203,
+      "failed": 0,
+      "log_sha256": "75ebf25d8e41055e2d66300899b0a26202ee8ce1c26b6d3cc42b19eee3040f52"
+    },
+    "additional_promise_cases_on_second_intermediate_build": {
+      "tests": 6,
+      "passed": 0,
+      "failed": 6,
+      "log_sha256": "715b29b7dae8fa03dbc58af61c52b1afff0062e4ecfd361067753bdc34836824"
+    },
+    "timing": "An intermediate promise wrapper deferred removal of a completed task. The unchanged RF2b test found three entries instead of two. Direct observation of ordinary promises restores first-microtask removal. The final package reran all 200 installed tests and nine additional cases covering concurrent batches and abnormal promise objects.",
+    "individual_reversals_detected_and_restored": [
+      "acquisition",
+      "task",
+      "thenable",
+      "receiver",
+      "constructor",
+      "timing",
+      "join",
+      "cancel",
+      "channel",
+      "pending",
+      "cleanup-order",
+      "overwrite",
+      "direct",
+      "report-end",
+      "gate-catch",
+      "proxy-catch",
+      "proxy-close",
+      "late-ordinary",
+      "download",
+      "dialog",
+      "browser-session",
+      "frame",
+      "context"
+    ]
+  },
+  "early_return": {
+    "method": "Exit at the start or resume event, record delivery or page result on a one-page loopback job. Cross the three APIs with four stop sequences and three session release outcomes. Check session then run release, the stop listeners, the event journal, readRun, resumption and export. Both builds retain the same durable states.",
+    "apis": [
+      "collect",
+      "resume",
+      "collectMany"
+    ],
+    "stop_before_return": [
+      "none",
+      "pause",
+      "cancel",
+      "pause then cancel"
+    ],
+    "per_build": 108,
+    "per_release_outcome": 36,
+    "outcomes": [
+      "success",
+      "ordinary failure",
+      "storage failure"
+    ],
+    "parent": [
+      "returned",
+      "returned",
+      "STORAGE_ERROR"
+    ],
+    "current": [
+      "returned",
+      "INTERNAL_ERROR",
+      "STORAGE_ERROR"
+    ],
+    "states": {
+      "cancelled": 30,
+      "running": 72,
+      "paused": 6
+    },
+    "resumed": 78,
+    "requests": 98,
+    "exported": 98,
+    "additional_probe": "In a separate loopback probe, break at run_started, attempt_started, attempt_result, record_committed or page_result. The SDK and batch iterator now report all ten ordinary session close failures. Twelve controls with no fault, including two after the ending, still return normally."
+  },
+  "concurrent_return": {
+    "method": "Hold all sources in session startup. Exit collectMany with earlier sources awaiting next() and the last source still yielding. Fail the first, last or both session releases, combine a normal error with a storage failure, or allow all releases. An intermediate implementation only handled the closed channel and could report cancellation in place of the failed release. The final build checks the origin of the stop.",
+    "widths": [
+      2,
+      4,
+      16
+    ],
+    "batches": 15,
+    "sources": 110,
+    "normal_returns": 3,
+    "ordinary_errors": 9,
+    "storage_errors": 3,
+    "sources_restored": 18,
+    "requests_before_recovery": 0
+  },
+  "page_callbacks": {
+    "method": "Simulated pages only. Use both configured backend modes. For each write failure location combine no previous failure, network error, rate limit or authentication error with no stop, cancellation or pause, with and without an ordinary page close failure. Verify listener removal, page closure, authentication invalidation and pending callback completion.",
+    "locations": [
+      "report",
+      "goto",
+      "page",
+      "drain",
+      "proxy",
+      "dialog",
+      "request",
+      "pace"
+    ],
+    "per_build": 384,
+    "parent": {
+      "STORAGE_ERROR": 108,
+      "NETWORK_ERROR": 24,
+      "CANCELLED": 92,
+      "PAUSED": 92,
+      "RATE_LIMITED": 24,
+      "AUTH_REQUIRED": 24,
+      "success": 6,
+      "INTERNAL_ERROR": 6,
+      "BROWSER_CRASH": 8
+    },
+    "current": {
+      "STORAGE_ERROR": 384
+    }
+  },
+  "processes": {
+    "method": "Use separate CLI and Python processes with a temporary preload to inject faults against a loopback fixture. Simulate a pipe failure on the page result. Check stderr, exit codes, unchanged journal prefix and export after recovery. The page commit case fails before persistence and needs a new request.",
+    "readers": [
+      "cli",
+      "python"
+    ],
+    "cases": 12,
+    "identical_results_per_reader": [
+      {
+        "test": "page",
+        "code": 4,
+        "error": "STORAGE_ERROR",
+        "before": "running",
+        "hits": 1,
+        "total": 2,
+        "records": 1
+      },
+      {
+        "test": "startup",
+        "code": 4,
+        "error": "STORAGE_ERROR",
+        "before": "running",
+        "hits": 0,
+        "total": 1,
+        "records": 1
+      },
+      {
+        "test": "session",
+        "code": 4,
+        "error": "INTERNAL_ERROR",
+        "before": "running",
+        "hits": 1,
+        "total": 1,
+        "records": 1
+      },
+      {
+        "test": "storage",
+        "code": 4,
+        "error": "STORAGE_ERROR",
+        "before": "running",
+        "hits": 1,
+        "total": 1,
+        "records": 1
+      },
+      {
+        "test": "ending",
+        "code": 4,
+        "error": "STORAGE_ERROR",
+        "before": "completed",
+        "hits": 1,
+        "total": 1,
+        "records": 1
+      },
+      {
+        "test": "pipe",
+        "code": 130,
+        "error": "INTERNAL_ERROR",
+        "before": "running",
+        "hits": 1,
+        "total": 1,
+        "records": 1
+      }
+    ]
+  },
+  "ownership_model": {
+    "method": "Choose the first storage error before other errors. Compare six primary and stop options with five caught errors and two independent six-way reports. Exercise three ordered releases with five outcomes each and six possible primary conditions. Cross acquisition and callback settlement with four close timings, four dependency outcomes, early release and failing release.",
+    "decisions": 750,
+    "operations": 6480,
+    "storageWins": 615,
+    "joins": 128,
+    "reads": 128
+  },
+  "verification": {
+    "architecture_checks": 7,
+    "compiled_modules": 57,
+    "files_parsed_by_node_and_python": {
+      ".mjs": 139,
+      ".py": 10
+    },
+    "tsc_no_emit": true,
+    "locked_packages": 145,
+    "historical_merge_snapshots": 18,
+    "compatibility_passed": 180,
+    "pr1_extra_passed": 10,
+    "independent_package_checks": 23,
+    "local_demos": 5
+  },
+  "not_run": [
+    "real browsers",
+    "external collection targets or proxies",
+    "Windows",
+    "macOS",
+    "two-hour soak"
+  ],
+  "focused_including_new_cases": {
+    "tests": 999,
+    "passed": 999,
+    "failed": 0,
+    "log_sha256": "086c8fbc75919336de8adb7a649453b7cf0eca6ba0ff8cc3d16a48d6642717c1",
+    "files": 48
+  },
+  "core": {
+    "command": "npm run check",
+    "tests": 1493,
+    "passed": 1493,
+    "failed": 0,
+    "log_sha256": "d42df6fceedbe52aec5ff0885b299ddfeb8518c66190fb5e79e0b0c378aa667a",
+    "skipped": 0,
+    "cancelled": 0,
+    "todo": 0,
+    "schemas": 11,
+    "prior_test_names_retained": 1445,
+    "added_here": 48,
+    "added_since_pr20": 846
+  }
+}

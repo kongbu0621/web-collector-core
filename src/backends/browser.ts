@@ -58,6 +58,7 @@ export class BrowserBackend {
   }
   private createProxy(gate: BrowserRequestGate): GuardProxy {
     return new GuardProxy(this.scope, async (url, headers) => {
+      const report = this.guardFailure;
       const work = this.dispatchChain.then(async () => {
         const signal = this.requestSignal; if (!signal) throw new CollectorError('POLICY_DENIED', 'scope', 'No active page owns this request.');
         checkAbort(signal);
@@ -66,7 +67,10 @@ export class BrowserBackend {
         checkedUrl(url.href, resource && !['document', 'iframe', 'frame'].includes(String(resource)) ? this.scope : this.source);
         await this.policy.ensureRobots(url, signal); await this.policy.pace(url, signal);
       });
-      this.dispatchChain = work.catch(() => {}); await work;
+      this.dispatchChain = work.catch(error => {
+        if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') report?.(error);
+      });
+      await work;
     },gate);
   }
   private async start(signal: AbortSignal): Promise<void> {
@@ -117,6 +121,7 @@ export class BrowserBackend {
     this.requestSignal = signal;
     let page: Page | undefined;
     let failure: CollectorError | undefined;
+    let activeProxy: GuardProxy | undefined;
     let mainStatus = 200, mediaType = 'text/html', retryAfter: string | null = null, requestCount = 0, navigations = 0;
     const unbind = owner.defer('gate-binding', () => this.gate.unbind(), 10);
     const interrupt = new ResourceScope();
@@ -129,14 +134,21 @@ export class BrowserBackend {
       if (interrupted) { const failure = decideCleanup(undefined, await interrupt.close()); if (failure) throw failure; }
     }, 5);
     let authFailed = false;
+    // The transport may report a different error, or stop reporting entirely
+    // after unbind. Keep the first failed write until all page work has joined.
+    const rememberStorage = (error: unknown) => {
+      if (error instanceof CollectorError && error.code === 'STORAGE_ERROR' && failure?.code !== 'STORAGE_ERROR')
+        failure = error;
+    };
     const fail = (error: CollectorError) => {
       if (error.code === 'AUTH_REQUIRED') authFailed = true;
       if (error.code === 'RATE_LIMITED') {
         // This callback can run inside a Playwright event listener. Propagate
         // journal failures through the operation instead of throwing from it.
         try { this.limited?.(error.retry_after_ms); }
-        catch { failure = new CollectorError('STORAGE_ERROR', 'storage', 'Could not persist browser cooldown.'); }
+        catch { rememberStorage(new CollectorError('STORAGE_ERROR', 'storage', 'Could not persist browser cooldown.')); }
       }
+      rememberStorage(error);
       failure ??= error;
       timer.abort(error);
     };
@@ -144,7 +156,8 @@ export class BrowserBackend {
       interrupted = true; void interrupt.close();
     };
     owner.defer('abort-listener', () => signal.removeEventListener('abort', abort), 0);
-    owner.defer('authorization', () => { this.authorizeRequest = undefined; this.guardFailure = undefined; }, 0);
+    owner.defer('authorization', () => { this.authorizeRequest = undefined; this.guardFailure = rememberStorage; }, 0);
+    owner.defer('failure-listener', () => { this.guardFailure = undefined; }, 50);
     owner.defer('gate-drain', () => this.gate.idle(), 40);
     owner.defer('proxy-dispatch', () => this.dispatchChain, 40);
     // A 401 can be observed while goto rejects, the session is being saved,
@@ -166,8 +179,9 @@ export class BrowserBackend {
       checkedUrl(input, this.source);
       await this.policy.ensureRobots(new URL(input), signal);
       await this.start(signal); checkAbort(signal);
-      this.proxy.last_error = null;
-      this.proxy.beginByteBudget(this.source.limits.max_response_bytes);
+      activeProxy = this.proxy;
+      activeProxy.last_error = null;
+      activeProxy.beginByteBudget(this.source.limits.max_response_bytes);
       page = await owner.acquire('page', () => this.context!.newPage(), page => page.close(), 30);
       const currentPage = page;
       this.guardFailure=fail;
@@ -191,7 +205,8 @@ export class BrowserBackend {
           }
           checkAbort(signal);this.onRequest();this.network_requests++;
         });
-        dispatch=work.catch(()=>{});return work;
+        dispatch = work.catch(rememberStorage);
+        return work;
       };
       await this.gate.bind(page,signal);
       const onResponse = (response: Response) => {
@@ -209,8 +224,10 @@ export class BrowserBackend {
       page.on('crash', onCrash);
       const download = (download: Download) => { owner.task('download-cancel', () => download.cancel()); fail(new CollectorError('POLICY_DENIED', 'browser', 'Downloads are not enabled.')); };
       const dialog = (dialog: Dialog) => { owner.task('dialog-dismiss', () => dialog.dismiss()); };
-      page.on('download', download); owner.defer('download-listener', () => { currentPage.off('download', download); }, 35);
-      page.on('dialog', dialog); owner.defer('dialog-listener', () => { currentPage.off('dialog', dialog); }, 35);
+      owner.defer('download-listener', () => { currentPage.off('download', download); }, 35);
+      page.on('download', download);
+      owner.defer('dialog-listener', () => { currentPage.off('dialog', dialog); }, 35);
+      page.on('dialog', dialog);
       await page.goto(input, { waitUntil: 'domcontentloaded', timeout: this.source.limits.browser_timeout_ms });
       const snapshot = async (): Promise<HttpPage> => ({ url: checkedUrl(currentPage.url(), this.source).href,
         status: mainStatus, media_type: mediaType, text: await currentPage.content(), retry_after: retryAfter });
@@ -258,11 +275,14 @@ export class BrowserBackend {
       const caught = browserError(error, !!this.browser?.isConnected());
       if (caught.code === 'AUTH_REQUIRED') authFailed = true;
       const deadline = timer.signal.aborted ? abortError(timer.signal) : undefined;
-      const observed = runSignal.aborted ? abortError(runSignal) : failure ?? deadline ?? this.proxy.last_error ?? undefined;
-      primary = decideOperationFailure(undefined, caught, observed, [failure, deadline, this.proxy.last_error ?? undefined]);
+      const proxyFailure = activeProxy?.last_error ?? undefined;
+      const observed = runSignal.aborted ? abortError(runSignal) : failure ?? deadline ?? proxyFailure;
+      primary = decideOperationFailure(undefined, caught, observed, [failure, deadline, proxyFailure]);
+      rememberStorage(primary);
       throw primary;
     } finally {
       const releases = await owner.close();
+      rememberStorage(activeProxy?.last_error);
       // Closing a page may deliver an outstanding response after navigation
       // has already failed. Do not retry a known 401/429 as a transport error.
       const lateStatus = failure?.code === 'RATE_LIMITED' || failure?.code === 'AUTH_REQUIRED';

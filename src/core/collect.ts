@@ -117,10 +117,10 @@ async function* stream(store: RunStore, config: FrozenRun, options: ResumeOption
         return failure;
       });
     owner.defer('producer-join', async () => {
-      // return() closes the channel before the producer finishes. There is no
-      // next() left to observe a storage failure during that final write.
+      // There is no next() after return(). Only the channel's own close is
+      // expected here. A failed producer or release still belongs to the caller.
       const failure = await work;
-      if (failure?.code === 'STORAGE_ERROR' && primary !== failure) throw failure;
+      if (failure && primary !== failure && !(failure instanceof ConsumerClosed)) throw failure;
     }, 10);
     while (true) { const item = await channel.next(); if (item.done) break; yield item.value; }
   }
@@ -461,7 +461,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
     // The interval records a failed reservation on its own signal. A caller
     // stop can mask it on the merged signal, and finish() can succeed on retry.
     const reason = budget?.control.signal.reason;
-    const report = reason instanceof CollectorError && reason.code === 'STORAGE_ERROR' && reason !== operation
+    let report = reason instanceof CollectorError && reason.code === 'STORAGE_ERROR' && reason !== operation
       ? [{ resource: 'budget/reservation', error: reason }, ...failures] : failures;
     if (primary || report.length) {
       // A peer may extend the deadline during teardown or a failed warning
@@ -471,9 +471,13 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
         try {
           const shared = pool.cooldownUntil(hosts);
           if (shared && shared > store.notBefore) store.deferUntil(shared);
-        } catch (error) { throw decideCleanup(operation, [...report, { resource: 'batch/cooldown', error }])!; }
+        } catch (error) { report = [...report, { resource: 'batch/cooldown', error }]; }
       }
-      throw decideCleanup(operation, report)!;
+      // A batch can stop a source with next() in flight, before its channel
+      // closes. Neither the caller's own stop nor a closed delivery is an
+      // operation failure that should mask an independent release error.
+      const exiting = operation instanceof ConsumerClosed || (callerSignal.aborted && operation === callerSignal.reason);
+      throw decideCleanup(exiting && report.length ? undefined : operation, report)!;
     }
   }
 }

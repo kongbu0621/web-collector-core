@@ -30,7 +30,8 @@ CLI 用 `node dist/cli/index.js batch --jobs /absolute/batch.json --data-dir /ab
 - 当来源的 `max_total_attempts` 正好用完，已完成的页照常计数。尚未开始的页仍计入 `pending_pages`，不会产生尝试次数为零的失败页。若此时还有待执行页面，运行通常以 `coverage=capped`、`stop_reason=max_total_attempts` 结束。暂停、取消和优先级更高的限制仍按既有规则处理。队列已清空时，恰好用完额度不会单独造成失败。
 - 批次共享额度拒绝下一次尝试时，该来源保留待执行页面，在运行级别报告 `BUDGET_EXCEEDED`。此前已经发生的尝试和错误仍可从事件中查看。终态中 `pending_pages` 表示未覆盖页数，是否允许恢复请看 `resumable`。已有成功页的来源返回 `partial`，没有成功页的来源返回 `failed`。
 - 等待批次名额计入来源的 `run_timeout_ms`。某页在首次尝试前用完运行时间时，该页仍计入 `pending_pages`，不会产生 `page_result`，也不增加 `failed_pages`。运行以 `stop_reason=run_timeout`、`coverage=capped` 结束，错误在运行级别报告。已开始的尝试仍按实际结果计数。
-- 当消费者退出、内部异常或中断时，统一取消并等待活动流释放。提前退出迭代时也需处理最终写入的 STORAGE_ERROR。普通页面失败按来源汇总。通过 run_id 和 seq 核对各来源，不能把多个运行的 seq 拼成一条流水号。版本 0.1.0-s54.2 仍保留 v4 终态读回，旧暂停任务使用原版本恢复。
+- 当消费者退出、内部异常或中断时，统一取消并等待活动流释放。提前退出迭代时也需处理清理错误。普通释放异常可能返回 `INTERNAL_ERROR`，存储失败优先返回 `STORAGE_ERROR`。按各来源的 `run_id` 检查是否已结束或可恢复，详见[运行说明](v01-operations.md)。
+- 普通页面失败按来源汇总。通过 `run_id` 和 `seq` 核对各来源，不能把多个运行的 `seq` 拼成一条流水号。版本 0.1.0-s54.2 仍保留 v4 终态读回，旧暂停任务使用原版本恢复。
 
 ## 同一进程内多次运行
 

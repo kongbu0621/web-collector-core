@@ -1,3 +1,5 @@
+import { isPromise } from 'node:util/types';
+
 export interface CleanupFailure { readonly resource: string; readonly error: unknown }
 export type CleanupReport = readonly CleanupFailure[];
 export interface ResourceHandle { release(): Promise<void>; disown(): void }
@@ -7,6 +9,21 @@ interface Entry {
   started: boolean; done: boolean;
   completed: Promise<void>; complete: () => void;
   failures: CleanupFailure[];
+}
+
+// Invoke immediately after registration, including for reentrant close().
+// Normalize a dependency's return once. A throwing then getter must reject
+// the work instead of stranding the reserved entry before we can observe it.
+function invoke<T>(action: () => Promise<T>): Promise<T> {
+  try {
+    const result = action();
+    // Observe ordinary promises directly so completed tasks leave the queue
+    // on the first microtask. A proxy can share the prototype without the
+    // promise's internal state. A custom then or constructor can throw.
+    if (isPromise(result) && Object.getPrototypeOf(result) === Promise.prototype
+      && !Object.hasOwn(result, 'then') && !Object.hasOwn(result, 'constructor')) return result;
+    return new Promise<T>(resolve => resolve(result));
+  } catch (error) { return Promise.reject(error); }
 }
 
 /** One owner, explicit release phases, and an observed, shared close promise.
@@ -79,8 +96,7 @@ export class ResourceScope {
     let settle!: () => void;
     const settled = new Promise<void>(resolve => { settle = resolve; });
     const entry = this.register(name, async () => { await settled; if (acquired) await release(value); }, phase);
-    let raw: Promise<T>;
-    try { raw = factory(); } catch (error) { raw = Promise.reject(error); }
+    const raw = invoke(factory);
     void raw.then(result => { value = result; acquired = true; settle(); }, settle);
     const result = raw.then(async result => {
       if (this.closing || this.closed) {
@@ -103,9 +119,7 @@ export class ResourceScope {
     let complete!: () => void;
     const settled = new Promise<void>(resolve => { complete = resolve; });
     const entry = this.register(name, () => settled, phase);
-    let pending: Promise<void>;
-    try { pending = action(); } catch (error) { pending = Promise.reject(error); }
-    void pending.then(() => {
+    void invoke(action).then(() => {
       // A long-lived proxy can finish many callbacks before its final close.
       // Successful settled tasks own nothing; retain only active tasks and
       // failures, rather than growing a history entry for every request/socket.
