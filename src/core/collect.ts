@@ -239,6 +239,9 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
       // Latch it like the live timer so a later pause cannot supersede it.
       if (!pausedReason && (store.recoveredTimeout || (runnable && store.elapsed >= source.limits.run_timeout_ms))) {
         signal = AbortSignal.abort(TimeBudget.timeout());
+        // No live timer will settle this epoch. Preserve the decision even
+        // when a previous page error suppresses the runtime warning.
+        store.setElapsed(source.limits.run_timeout_ms, true);
       } else if (runnable) {
         budget = timing.own('timer', new TimeBudget(store, source.limits.run_timeout_ms), budget => budget.finish(signal));
         signal = AbortSignal.any([callerSignal, budget.control.signal]);
@@ -368,7 +371,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
                 try {
                   await (await crawler!.addRequests(eligible.map(job => ({ url: job.url, uniqueKey: job.id })))).waitForAllRequestsToBeAdded;
                 } catch { throw new CollectorError('STORAGE_ERROR', 'scheduler', 'Discovered work is journaled but could not be added to the active queue; resume this run.'); }
-              });
+              }, signal.aborted ? abortError(signal) : undefined);
               if (signal.aborted || store.attempts >= source.limits.max_total_attempts) stop();
             } catch (error) {
               fatal = safeError(error);

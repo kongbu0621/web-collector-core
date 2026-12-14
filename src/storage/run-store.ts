@@ -319,7 +319,8 @@ export class RunStore {
   unreportedPages(): import('../contracts/schemas.js').PageResult[] {
     return this.db!.prepare("SELECT result FROM jobs WHERE status!='pending' AND reported=0 ORDER BY position").all().map(row => journalValue(row.result));
   }
-  async commitPage(result: import('../contracts/schemas.js').PageResult, records: CollectedRecord[], batch?: DiscoveryBatch, progress?: WriteProgress): Promise<Job[]> {
+  async commitPage(result: PageResult, records: CollectedRecord[], batch?: DiscoveryBatch,
+    progress?: WriteProgress, observedStop?: CollectorError): Promise<Job[]> {
     return this.owner.run(async () => {
       const added: string[] = [];
       const seen = new Set<string>();
@@ -367,7 +368,9 @@ export class RunStore {
         }
         const update = this.db!.prepare('UPDATE jobs SET status=?,result=? WHERE id=? AND status=?').run(result.page_status === 'success' ? 'success' : 'failed', JSON.stringify(result), result.request_id, 'pending');
         if (update.changes !== 1) throw storageError();
-        this.noteTimeout(result.error);
+        // nextBackend can replay an old attempt error while this epoch
+        // still has time left. Only the live stop proves a new deadline.
+        this.noteTimeout(observedStop ?? null);
       }, progress);
       if (accepted) this.pagination.add(accepted);
       for (const record of fresh) {
@@ -704,6 +707,7 @@ export class RunStore {
     // Use frozen values, not the defaults of a newer schema. Seeds are always
     // inserted first. Discovered jobs follow in monotonically increasing order.
     const {source, request} = config;
+    if (state.counts.attempts > source.limits.max_total_attempts) throw storageError();
     const seeds = [...new Set(request.seed_urls)];
     const rule = source.discovery, plugin = source.extraction.adapter === 'plugin';
     const links = plugin || rule?.link_selectors.length || rule?.json_links_path;
@@ -728,7 +732,11 @@ export class RunStore {
     const remaining = new Map<number, number>();
     let position = 0;
     for (const row of this.db!.prepare('SELECT * FROM jobs ORDER BY position').iterate()) {
-      const {id, url, depth, pagination_chain: chain, result} = this.decodeJob(row);
+      const {id, url, depth, pagination_chain: chain, result, attempts} = this.decodeJob(row);
+      // The queue may exceed max_pages, but jobs outside that prefix
+      // must remain untouched, including across interrupted attempts.
+      if (attempts > source.limits.max_attempts_per_request ||
+          (position >= source.limits.max_pages && (attempts || result))) throw storageError();
       if (row.position !== position || typeof row.url !== 'string' || id !== requestKey(source, url) ||
           !Number.isInteger(depth) || depth < 0 || depth > source.limits.max_depth ||
           !Array.isArray(chain) || chain.length > 2 * position + 1 || chain.at(-1) !== id ||

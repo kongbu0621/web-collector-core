@@ -59,10 +59,11 @@ export class ResultCommit {
     for (const page of await this.storage(() => this.store.unreportedPages())) await this.emit('page_result', page);
   }
 
-  async page(result: PageResult, records: CollectedRecord[], batch: DiscoveryBatch | undefined, enqueue: (jobs: Job[]) => Promise<void>) {
+  async page(result: PageResult, records: CollectedRecord[], batch: DiscoveryBatch | undefined,
+    enqueue: (jobs: Job[]) => Promise<void>, observedStop?: CollectorError) {
     const fact = { request_id: result.request_id, committed: false, derived: 0 };
     this.currentPage = fact;
-    const added = await this.storage(() => this.store.commitPage(result, records, batch, fact));
+    const added = await this.storage(() => this.store.commitPage(result, records, batch, fact, observedStop));
     await enqueue(added);
     await this.acknowledge();
     return { fact, added };

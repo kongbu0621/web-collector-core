@@ -55,10 +55,10 @@ def batch_sources(path):
     jobs = read_input(path)["jobs"]
     if not isinstance(jobs, list) or not 1 <= len(jobs) <= 16:
         raise ValueError()
-    ids = {job["source"]["source_id"] for job in jobs}
-    if len(ids) != len(jobs) or not all(isinstance(key, str) and key for key in ids):
+    sources = {job["source"]["source_id"]: job["source"] for job in jobs}
+    if len(sources) != len(jobs) or not all(isinstance(key, str) and key for key in sources):
         raise ValueError()
-    return ids
+    return sources
 
 
 class Once(argparse.Action):
@@ -76,8 +76,11 @@ class Observed:
     caps = {"pagination_rejected": "pagination_target_rejected", "pagination_loops": "pagination_loop",
             "queue_limited": "max_queued_urls", "depth_limited": "max_depth", "link_limited": "max_links_per_page"}
 
-    def __init__(self, full):
+    def __init__(self, full, source=None, batch=False):
         self.full = full
+        self.limits = source.get("limits", {}) if source else {}
+        self.batch = batch
+        self.timed_out = False
         self.elapsed = 0
         self.counts = dict(records=0, attempts=0, succeeded_pages=0, failed_pages=0)
         self.attempts = {}
@@ -164,7 +167,8 @@ class Observed:
         if kind not in ("attempt_started", "attempt_result", "page_result"):
             return
         request, n = data["request_id"], data["attempt_count"]
-        if not isinstance(request, str) or not request or request in self.pages or type(n) is not int or n < 0:
+        if (not isinstance(request, str) or not request or request in self.pages or type(n) is not int
+                or n < 0 or n > self.limits.get("max_attempts_per_request", n)):
             raise RuntimeError("Invalid or already completed request")
         prior = self.attempts.get(request)
         if kind == "attempt_started":
@@ -174,7 +178,8 @@ class Observed:
             self.validated = None
             self.attempts[request] = (n, data["backend"], None)
             self.counts["attempts"] += 1
-        elif kind == "attempt_result":
+            return
+        if kind == "attempt_result":
             outcome, error = data["outcome"], data["error"]
             if (prior != (n, data["backend"], None) or outcome not in ("valid", "failed")
                     or (outcome == "valid") != (error is None)
@@ -219,6 +224,10 @@ class Observed:
             self.fresh.clear()
             self.pages.add(request)
             self.counts["succeeded_pages" if success else "failed_pages"] += 1
+        # A live timeout can suppress the same-code run warning. A page
+        # replayed without a new attempt may carry an older epoch's error.
+        if prior and error and error["code"] == "BUDGET_EXCEEDED" and error["stage"] == "runtime":
+            self.timed_out = True
 
     def check(self, summary):
         if (type(summary["elapsed_ms"]) is not int or summary["elapsed_ms"] < self.elapsed
@@ -268,12 +277,23 @@ class Observed:
                 or (status == "partial" and not counts["succeeded_pages"])
                 or (status == "failed" and counts["succeeded_pages"])):
             raise RuntimeError("Inconsistent terminal result")
-        # A resume stream need not include the frozen source or batch limits.
-        # Check only the priorities observable in the summary itself.
+        # Use the caller's explicit bounds. A resume can omit the source,
+        # and a shared attempt limit can stop a batch before a source's cap.
+        pages = self.limits.get("max_pages")
+        attempts = self.limits.get("max_total_attempts")
+        deadline = self.limits.get("run_timeout_ms")
+        pending = counts["pending_pages"] > 0
+        timeout = self.timed_out or self.warning == ("BUDGET_EXCEEDED", "runtime")
+        if ((pages is not None and counts["unique_pages"] - counts["pending_pages"] > pages)
+                or (attempts is not None and counts["attempts"] > attempts)
+                or (deadline is not None and (summary["elapsed_ms"] > deadline or
+                    ((timeout or reason == "run_timeout") and summary["elapsed_ms"] != deadline)))):
+            raise RuntimeError("Inconsistent terminal result")
         budget = bool(errors.get("BUDGET_EXCEEDED"))
-        # A stopped run can also exceed max_pages, whose minimum is one.
-        pages_possible = counts["unique_pages"] > 1 and counts["pending_pages"] > 0
-        if ((discovery or budget) and coverage != "capped") or (
+        page_cap = pages is not None and counts["unique_pages"] > pages
+        pages_possible = page_cap or (pages is None and counts["unique_pages"] > 1 and pending)
+        attempt_cap = attempts is not None and counts["attempts"] == attempts and pending
+        if ((discovery or budget or page_cap) and coverage != "capped") or (
                 coverage == "capped" and not (discovery or budget or pages_possible)
                 and status in (None, "cancelled")):
             raise RuntimeError("Inconsistent coverage")
@@ -283,16 +303,19 @@ class Observed:
             valid = reason == "caller_cancelled"
         elif status == "success":
             valid = reason == "queue_exhausted"
+        elif page_cap:
+            valid = reason == "max_pages"
         elif reason == "max_pages":
             valid = coverage == "capped" and pages_possible
-        elif self.warning == ("BUDGET_EXCEEDED", "runtime"):
-            valid = reason == "run_timeout"
-        elif self.warning == ("BUDGET_EXCEEDED", "batch") and counts["pending_pages"]:
+        elif timeout:
+            valid = reason == "run_timeout" and budget
+        elif self.warning == ("BUDGET_EXCEEDED", "batch") and pending:
             valid = reason == "max_total_attempts"
-        elif reason == "max_total_attempts":
-            valid = coverage == "capped" and counts["pending_pages"] > 0
         elif reason == "run_timeout":
             valid = coverage == "capped" and budget
+        elif attempt_cap or reason == "max_total_attempts":
+            valid = (reason == "max_total_attempts" and coverage == "capped" and pending
+                     and (attempt_cap or attempts is None or (self.batch and budget)))
         elif discovery or budget:
             valid = reason == (discovery or "page_budget")
         elif self.warning:
@@ -340,11 +363,12 @@ def main():
         args.cli = str(Path(__file__).resolve().parents[1] / "dist" / "cli" / "index.js")
     if any(value is not None and not value.strip() for value in vars(args).values()):
         parser.error("Options cannot be empty")
-    expected_sources = {None}
     source_id = None
+    sources = {None: None}
     if args.source:
         try:
-            source_id = read_input(args.source)["source_id"]
+            sources[None] = read_input(args.source)
+            source_id = sources[None]["source_id"]
             if not isinstance(source_id, str) or not source_id:
                 raise ValueError()
         except (OSError, ValueError, TypeError, KeyError, RecursionError):
@@ -353,7 +377,7 @@ def main():
         if args.source or args.run_id or args.request:
             parser.error("--jobs cannot be combined with single-source options")
         try:
-            expected_sources = batch_sources(args.jobs)
+            sources = batch_sources(args.jobs)
         except (OSError, ValueError, TypeError, KeyError, RecursionError):
             parser.error("Expected a bounded batch file with distinct sources")
         command = ["node", args.cli, "batch", "--jobs", args.jobs, "--data-dir", args.data_dir]
@@ -411,7 +435,7 @@ def main():
                 if args.jobs:
                     key = event["source_id"]
                     event = event["event"]
-                    if key not in expected_sources:
+                    if key not in sources:
                         raise RuntimeError("Invalid source envelope")
                 run_id, seq = streams.get(key, (args.run_id or event["run_id"], None if args.run_id else 0))
                 if (event.get("schema_version") != "4" or type(event.get("seq")) is not int
@@ -440,7 +464,7 @@ def main():
                         or (key not in streams and any(previous[0] == run_id for previous in streams.values()))):
                     raise RuntimeError("Mixed runs or events after terminal summary")
                 if key not in streams:
-                    observed[key] = Observed(kind == "run_started")
+                    observed[key] = Observed(kind == "run_started", sources[key], bool(args.jobs))
                 streams[key] = (run_id, event["seq"])
                 observed[key].observe(kind, event["data"])
                 if kind == "record_committed":
@@ -482,7 +506,7 @@ def main():
     if output_error is not None:
         print("Record output failed. Inspect local state.", file=sys.stderr)
         return output_error
-    if preflight_error or set(summaries) != expected_sources:
+    if preflight_error or summaries.keys() != sources.keys():
         print("Collector did not deliver a complete terminal summary; inspect local state.", file=sys.stderr)
         if stop is not None and code in (-signal.SIGINT, -signal.SIGTERM):
             return 130

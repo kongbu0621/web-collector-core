@@ -3467,5 +3467,186 @@
       "added_here": 20,
       "added_since_pr20": 695
     }
+  },
+  "outcomes_review": {
+    "scope": "PR #4 RF1 recovery of legacy attempts, durable stop evidence and agreement on source budgets",
+    "date": "2026-12-14",
+    "parent": "b365b1f39f3b44d2e04b2d43af177e1de8138d19",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "input_count": 219,
+    "inputs_sha256": "70d0ea77655438ca7325c6a4faf7503c18063e30b1872a1be48cbade89f0d3b8",
+    "compiled_files": 112,
+    "dist_sha256": "c15ff49804de277251518023e1544b687b1c9e91beac5db26fd75fff45c8674d",
+    "changed_input_sha256": {
+      "examples/python-consumer.py": "890b5e2a16cf099cf0b273f2eea061ff4e6832fe8bcb3feea6a5eac2e1ec7070",
+      "src/core/collect.ts": "04e7a2d4fba8acc8e1b11e4582b69ca21c34706f649f8a2e2d3bff1cf9e1bff5",
+      "src/core/result-commit.ts": "8b061e6c4ef78c356e3073367a474a65cf019b67fe817fa3ccc2756691b85da8",
+      "src/storage/run-store.ts": "3a4cf4901dcc968f3b973cf584a80b06c90936e0b60a7c67d7366f8424fa0744",
+      "tests/review-rf1-outcomes.test.mjs": "079a2a21ec5c30cf0304596609c22f5e4570b72a3e6cc5ccb8e0778433db9052"
+    },
+    "changed_dist": [
+      "core/collect.js",
+      "core/result-commit.d.ts",
+      "core/result-commit.js",
+      "storage/run-store.d.ts",
+      "storage/run-store.js"
+    ],
+    "regression": {
+      "command": "node --test tests/review-rf1-outcomes.test.mjs",
+      "parent_build": {
+        "tests": 14,
+        "passed": 0,
+        "failed": 14,
+        "log_sha256": "0bdc66f5562ef348decd54f0a3fc321da565240fdf7c541489a0403bf11f474d"
+      },
+      "current_build": {
+        "tests": 14,
+        "passed": 14,
+        "failed": 0,
+        "log_sha256": "2cdfcd7328b836734e142a59cf53c5638db723c26b6103a3c99382b2bb2162d7"
+      },
+      "independent_install_including_prior_timeout_cases": {
+        "tests": 75,
+        "passed": 75,
+        "failed": 0,
+        "log_sha256": "bd4d685cfe2807e376a02104fdda8a43d3c0d156260334fe9e947e11ace468ce"
+      },
+      "individual_reversals_detected_and_restored": [
+        "replay",
+        "live",
+        "charge",
+        "unmarked",
+        "attempts",
+        "request",
+        "position",
+        "python-prior",
+        "python-epoch",
+        "python-time",
+        "python-job",
+        "python-cap",
+        "python-request",
+        "python-pages"
+      ]
+    },
+    "interrupted_recovery": {
+      "producer_commit": "a247d81fd22194c69b9772f4cc9501eb549fa20d",
+      "method": "Advance the monotonic clock during the reservation before HTTP dispatch. Exit the legacy child after each selected write. Resume copies of each original via the parent SDK and patched SDK, CLI and Python client. Compare readRun, export and retention results and check original bytes.",
+      "run_timeout_ms": 90000,
+      "stored_elapsed_ms": [
+        2000,
+        90000
+      ],
+      "seed_counts": [
+        1,
+        2
+      ],
+      "cut_after": [
+        "attempt_result",
+        "commitPage",
+        "page_result"
+      ],
+      "originals_unchanged": 12,
+      "parent_sdk_exports_rejected_after_replay": 2,
+      "current_successful_exports_and_cleanup_on_copies": 36,
+      "repeated_first_page_requests": 0,
+      "further_requests_only_for_remaining_budget_and_second_seed": 9,
+      "stop_order": {
+        "method": "Pause, cancel or pause then cancel at entry, run_resumed, recovered timeout settlement, state snapshot and after the ending commit. Resume each paused result once more.",
+        "cases": 90,
+        "endings": {
+          "caller_paused": 12,
+          "caller_cancelled": 48,
+          "run_timeout": 30
+        },
+        "second_resumes_ending_in_run_timeout": 12,
+        "http_client_starts": 0
+      }
+    },
+    "synthetic": {
+      "method": "Compare frozen decision inputs with the parent across page counts, discovery limits, matching page errors, rounded time, deadlines, cooldown and caller stops. Replay summary facts in Python with explicit source limits. Vary only stop_reason for negative checks. These are synthetic inputs, separate from the process replay.",
+      "typescript": {
+        "cases": 6518,
+        "visible": 618,
+        "hidden": 624,
+        "bad": 3726,
+        "tally": {
+          "run_timeout": 932,
+          "caller_cancelled": 2484,
+          "caller_paused": 1242,
+          "rate_limited": 1242,
+          "max_pages": 310,
+          "page_failures": 24,
+          "page_budget": 36,
+          "queue_exhausted": 8,
+          "max_depth": 48,
+          "max_links_per_page": 48,
+          "max_queued_urls": 48,
+          "pagination_target_rejected": 48,
+          "pagination_loop": 48
+        }
+      },
+      "python": {
+        "valid": 6518,
+        "wrong_accepted_before": 1542,
+        "wrong_rejected": 3726
+      }
+    },
+    "verification": {
+      "architecture_checks": 7,
+      "compiled_modules": 56,
+      "files_parsed_by_node_and_python": {
+        ".mjs": 133,
+        ".py": 10
+      },
+      "tsc_no_emit": true,
+      "pr4_merge": "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+      "pr4_original": {
+        "tests": 42,
+        "passed": 42,
+        "failed": 0,
+        "log_sha256": "f0a7900fbcbf0fc97b943e09738992bbffccde790eb137fd6e1e84b4e4b2d636"
+      },
+      "pr4_integration_on_pr3": {
+        "tests": 17,
+        "passed": 17,
+        "failed": 0,
+        "log_sha256": "6a77da4f803ea9363e94712c6bdb187b84aed67096ab2925f500004744967892"
+      },
+      "compiled_merges_3_to_20": 18,
+      "compatibility_passed": 180,
+      "pr1_extra_passed": 10,
+      "independent_package_checks": 23,
+      "local_demos": 5
+    },
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "focused_including_new_cases": {
+      "tests": 771,
+      "passed": 771,
+      "failed": 0,
+      "log_sha256": "d0101f507bd600d2510694a489ab7b0fe76dc8c9c9747c81bd06fe97b303943f"
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1356,
+      "passed": 1356,
+      "failed": 0,
+      "log_sha256": "499525d5269dc8fc52692ac7d5cddf5642a323965bebd4642698f6b57c15f611",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1342,
+      "added_here": 14,
+      "added_since_pr20": 709
+    }
   }
 }
