@@ -14,7 +14,10 @@ import type { SessionStore } from '../storage/session-store.js';
 
 // A context can be closing before its close event reaches the listener.
 function isConnected(browser?: Browser, context?: BrowserContext): boolean {
-  return !!browser?.isConnected() && !context?.isClosed();
+  // Unknown connection state rules out reuse. A failing status read must
+  // also leave the original exception intact while rolling back startup.
+  try { return !!browser?.isConnected() && !context?.isClosed(); }
+  catch { return false; }
 }
 
 /** A single browser generation. A new generation is created after a crash or
@@ -53,7 +56,10 @@ export class BrowserResources {
     this.launchOnce = onceAsync(() => this.initialize(this.startSignal!));
   }
   private startSignal?: AbortSignal;
-  get usable(): boolean { return this.ready && isConnected(this.browser, this.context); }
+  get usable(): boolean {
+    if (this.ready && !isConnected(this.browser, this.context)) this.ready = false;
+    return this.ready;
+  }
 
   // Only one fetch can open a page. Context events can precede the newPage()
   // reply, and an older popup may still be closing. Match by identity once the
@@ -86,6 +92,13 @@ export class BrowserResources {
   }
   private async initialize(signal: AbortSignal): Promise<void> {
     let primary: unknown;
+    let contextClosed = false;
+    const connected = () => isConnected(this.browser, this.context) && !contextClosed;
+    const checkConnection = () => {
+      if (!connected())
+        throw new CollectorError('BROWSER_CRASH', 'browser', 'Browser or context unavailable during startup.');
+      checkAbort(signal);
+    };
     try {
       checkAbort(signal);
       await this.gate.prepare(); checkAbort(signal);
@@ -101,7 +114,9 @@ export class BrowserResources {
         { config: this.session.state.config, prefs: this.session.state.prefs }, this.gate.addonDirectory),
       launched => launched.browser.close(), 20);
       this.browser = launched.browser; this.version = this.browser.version(); checkAbort(signal);
+      checkConnection();
       await this.gate.attach(this.browser); checkAbort(signal);
+      checkConnection();
       if (this.files.backend === 'camoufox') { this.session.state.config = launched.config; this.session.state.prefs = launched.prefs; }
       this.context = await this.contexts.acquire('context', () => this.browser!.newContext({
         serviceWorkers: 'block', acceptDownloads: false, ignoreHTTPSErrors: false,
@@ -110,14 +125,10 @@ export class BrowserResources {
       }), context => context.close(), 10);
       checkAbort(signal);
       const context = this.context;
-      const checkContext = () => {
-        if (!isConnected(this.browser, context))
-          throw new CollectorError('BROWSER_CRASH', 'browser', 'Browser context closed during startup.');
-      };
-      checkContext();
+      checkConnection();
       let acceptingPages = true;
       const onPage = (page: Page) => { if (acceptingPages) this.observePage(page); };
-      const closed = () => { this.ready = false; };
+      const closed = () => { contextClosed = true; this.ready = false; };
       this.contexts.defer('page-listener', () => {
         acceptingPages = false;
         context.off('page', onPage);
@@ -129,13 +140,13 @@ export class BrowserResources {
       checkAbort(signal);
       for (const page of context.pages?.() ?? []) this.observePage(page);
       checkAbort(signal);
-      checkContext();
+      checkConnection();
       await context.routeWebSocket('**/*', socket => socket.close()); checkAbort(signal);
-      checkContext();
+      checkConnection();
       this.ready = true;
       return;
     } catch (error) {
-      primary = decideOperationFailure(undefined, browserError(error, isConnected(this.browser, this.context)), signal.aborted ? abortError(signal) : undefined);
+      primary = decideOperationFailure(undefined, browserError(error, connected()), signal.aborted ? abortError(signal) : undefined);
     }
     throw decideCleanup(primary, await this.close())!;
   }

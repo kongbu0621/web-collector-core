@@ -7,7 +7,7 @@ import type http from 'node:http';
 import type { Browser, Page, CDPSession } from 'playwright';
 import { z } from 'zod';
 import { CollectorError, abortError, checkAbort } from '../contracts/errors.js';
-import { ResourceScope } from '../core/resource-scope.js';
+import { ResourceScope, type CleanupFailure } from '../core/resource-scope.js';
 import { decideCleanup } from '../core/cleanup-decision.js';
 import { OperationGroup, onceAsync } from '../core/lifecycle.js';
 
@@ -24,6 +24,24 @@ export interface LocalProxyHandler { accepts(url:string):boolean; handle(req:htt
 async function cancelPausedRequest(session: CDPSession, requestId: string, errorReason: 'Aborted' | 'BlockedByClient'): Promise<void> {
   try { await session.send('Fetch.failRequest', { requestId, errorReason }); }
   catch { /* Best effort, including a synchronous failure during detach. */ }
+}
+
+// Only a confirmed disconnect releases the native session implicitly.
+// A failed status read still requires a detach attempt and a cleanup report.
+async function detachSession(session: CDPSession, connected: () => boolean): Promise<void> {
+  const failures: CleanupFailure[] = [];
+  const disconnected = () => {
+    try { return !connected(); }
+    catch (error) { failures.push({ resource: 'connection-status', error }); return false; }
+  };
+  if (disconnected()) return;
+  try { await session.detach(); }
+  catch (error) {
+    // A disconnect can explain a native protocol error, never a failed write.
+    if ((error instanceof CollectorError && error.code === 'STORAGE_ERROR') || !disconnected())
+      failures.unshift({ resource: 'detach', error });
+  }
+  if (failures.length) throw decideCleanup(undefined, failures);
 }
 
 // Browser-native pause points. TLS remains end-to-end; no response refetch or local CA.
@@ -120,11 +138,9 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
     return this.initialization.run(async () => {
       checkAbort(this.stopped.signal);
       if(this.backend!=='chromium')return;
-      const session=await this.cdp.acquire('session', () => browser.newBrowserCDPSession(), async session => {
+      const session=await this.cdp.acquire('session', () => browser.newBrowserCDPSession(), session => {
         if (this.session === session) this.session = undefined;
-        if (browser.isConnected()) {
-          try { await session.detach(); } catch (error) { if (browser.isConnected()) throw error; }
-        }
+        return detachSession(session, () => browser.isConnected());
       }, 10);
       checkAbort(this.stopped.signal); this.session=session;
       const paused = (event: unknown) => {
@@ -215,12 +231,9 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
     checkAbort(signal);this.redirects.clear();this.binding=undefined;this.page=page;
     this.pageSignal = signal;
     if(this.backend==='chromium'){
-      const session=await owner.acquire('session', () => page.context().newCDPSession(page), async session => {
+      const session=await owner.acquire('session', () => page.context().newCDPSession(page), session => {
         if(this.ownerSession===session)this.ownerSession=undefined;
-        const connected=()=>!page.isClosed() && !!page.context().browser()?.isConnected();
-        if (connected()) {
-          try { await session.detach(); } catch (error) { if (connected()) throw error; }
-        }
+        return detachSession(session, () => !page.isClosed() && !!page.context().browser()?.isConnected());
       },10);
       checkAbort(signal); this.ownerSession=session;
       const attached=(event:any)=>{if(!signal.aborted&&this.ownedFrames.has(event.parentFrameId))this.ownedFrames.add(event.frameId);};

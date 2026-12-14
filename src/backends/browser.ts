@@ -386,7 +386,7 @@ export class BrowserBackend {
       checkAbort(signal);
       return body;
     } catch (error) {
-      const caught = browserError(error, !!this.browser?.isConnected());
+      const caught = browserError(error, this.generation.usable);
       if (caught.code === 'AUTH_REQUIRED' && caught.stage === 'browser') authFailed = true;
       const deadline = timer.signal.aborted ? abortError(timer.signal) : undefined;
       const proxyFailure = activeProxy?.last_error ?? undefined;
