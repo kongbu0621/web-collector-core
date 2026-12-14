@@ -446,5 +446,420 @@
     "fixed-wire49.jsonl": "3778fc0e56eddfa7a21f23f591bc11de3904be74ef022b34b5298386e1af94b4",
     "mutations-fixed.json": "83a84ef5b18107af0a824497192a2b6113d0a08b310f2b058841499aaac7024a",
     "mutations-wire.json": "e3f70ebfdcbf69ba5418c8a1fe4f0db9705b3a24991032d0075badad30176dd5"
+  },
+  "binding_handoff_review": {
+    "date": "2026-12-15",
+    "pr6_merge": "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+    "parent": "9a5a3fbdeba9b48ce52fcd358124c8759f44c05e",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "platform": "GX10 Linux ARM64",
+    "node": "v24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "scope": "RF2b page binding handoff, in-flight setup, cleanup errors and lifetime of one-shot actions",
+    "limits": [
+      "Synthetic browser and protocol objects",
+      "No pinned Linux x64 browsers on ARM64",
+      "No live external sites or long soak"
+    ],
+    "input_count": 233,
+    "inputs_sha256": "1fa8d1789654ef97fd140b096642309bfb7cd05a6f387104e3740640d696da01",
+    "changed_input_sha256": {
+      "tests/review-rf2b-binding.test.mjs": "17f844fccd97165362f9c8eb828f2996bd69ae0ccc4ed0e8f37b24329638fe4d",
+      "src/backends/request-gate.ts": "1e3cb6db33bb7cd03dae78b7ac00f64ceac5a55d88080d7108337a70bfe5458f",
+      "src/core/lifecycle.ts": "b5072edca4734340dccb46e6932e7ae1e5d08659f0ec60969ac25dbcedda5249"
+    },
+    "compiled_files": 114,
+    "dist_sha256": "7e7f046699a23e41fadcd09f93a1b44fb4982d60c6947f5c26e01cfa73203ec9",
+    "changed_dist": [
+      "backends/request-gate.d.ts",
+      "backends/request-gate.js",
+      "core/lifecycle.js"
+    ],
+    "declarations": {
+      "unchanged": 56,
+      "private_members_removed": [
+        "BrowserRequestGate.bindingOwner",
+        "BrowserRequestGate.finishBinding"
+      ],
+      "public_api_changed": false
+    },
+    "regression": {
+      "file": "tests/review-rf2b-binding.test.mjs",
+      "cases": [
+        "RF2b browser detach failure reports once without retaining the handle",
+        "RF2b browser listener can stop setup before the first command",
+        "RF2b close during Network.setCacheDisabled stops remaining page setup",
+        "RF2b close during Page.enable stops remaining page setup",
+        "RF2b close during Page.getFrameTree stops remaining page setup",
+        "RF2b immediate unbind cancels queued camoufox page setup",
+        "RF2b immediate unbind cancels queued chromium page setup",
+        "RF2b page detach failure reports once without retaining the handle",
+        "RF2b page listener can stop setup before the first command",
+        "RF2b page setup retains a storage failure concurrent with caller cancellation",
+        "RF2b pause during Network.setCacheDisabled stops remaining page setup",
+        "RF2b pause during Page.enable stops remaining page setup",
+        "RF2b pause during Page.getFrameTree stops remaining page setup",
+        "RF2b unbind detaches to unblock setup and joins the final reply",
+        "RF2b unbind during Network.setCacheDisabled stops remaining page setup",
+        "RF2b unbind during Page.enable stops remaining page setup",
+        "RF2b unbind during Page.getFrameTree stops remaining page setup",
+        "RF2b unbind during page handoff joins previous detach, failure=false",
+        "RF2b unbind during page handoff joins previous detach, failure=true"
+      ],
+      "pr6_original_with_gate": {
+        "tests": 93,
+        "passed": 93,
+        "failed": 0,
+        "log_sha256": "5be32bde11bc271c729b552235e9ce678d60cad2790c081da92451a0bdf99eb8"
+      },
+      "pr6_through_pr20": [
+        "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+        "bc96d63932a99b1aed6fec3353d95502637323c9",
+        "f58195c7f97d687108902e132eb126fc2f6bb175",
+        "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+        "5b4883c666666d86c9436e2ff5722a6987ebde1a",
+        "621e578fca1db72adb086ac68af8088866d689fa",
+        "972bdee2e6651ae9901317528ec282e23beeb612",
+        "a20233d7a292d66d996fd7a77d9d427c271d2860",
+        "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+        "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+        "5ed9d0fca1c097e63e30714486e4501c67b47796",
+        "270328283af190cce72ea8f652e8cb6b2ceeed7b",
+        "c4d3118df566bd10fed994ed49f6a3a08b309819",
+        "404557c9fdd8801990c4f19885b621a26d277767",
+        "5e08dbb752311439cd537a6bb76b6f15b85e36a1"
+      ],
+      "failed_per_historical_snapshot": 18,
+      "before": {
+        "tests": 19,
+        "passed": 1,
+        "failed": 18,
+        "log_sha256": "cbfffa56ee73af31c6875131d8b6745356619d00684d86fc22df77ddb0ffed1f"
+      },
+      "after": {
+        "tests": 19,
+        "passed": 19,
+        "failed": 0,
+        "log_sha256": "e36f6b5d2bec8d3ba71a548960fa883bb2755372994a224d0a84d8f283902a5c"
+      },
+      "additional_passes": 5,
+      "failures_per_temporary_change": {
+        "do_not_abort_binding": 7,
+        "keep_main_frame": 6,
+        "keep_page_session": 14,
+        "keep_browser_session": 1,
+        "ignore_abort_after_page_enable": 4,
+        "ignore_abort_after_frame_tree": 3,
+        "ignore_abort_after_browser_listener": 1,
+        "ignore_abort_after_page_listener": 1,
+        "drop_storage": 1,
+        "skip_join": 1,
+        "drop_previous_failure": 1,
+        "forget_clear_page": 14
+      },
+      "restored_all_passed": true,
+      "focused_with_prior_tests": {
+        "tests": 188,
+        "passed": 188,
+        "failed": 0,
+        "log_sha256": "24cc6fde6f76cf5125ea67b6c892ef7f07bf4860beb1ada1bbd7bcf4a80a9ff4"
+      }
+    },
+    "setup_order": {
+      "prior_states": [
+        "none",
+        "bound",
+        "unbinding"
+      ],
+      "stop": [
+        "unbind",
+        "close",
+        "pause",
+        "cancel",
+        "timeout"
+      ],
+      "microtask_delays": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "stop_turns_inclusive": [
+        0,
+        24
+      ],
+      "measurement": "Count new page protocol acquisitions and initialization commands after the stop, then inspect ownership after unbind or close. Cases can overlap.",
+      "pr6_and_parent": {
+        "cases": 1500,
+        "cases_with_late_setup": 326,
+        "late_acquisitions_or_commands": 883,
+        "held_page_or_handle": 156,
+        "stale_frame_sets": 224,
+        "outstanding_detaches": 156
+      },
+      "current": {
+        "cases": 1500,
+        "cases_with_late_setup": 0,
+        "late_acquisitions_or_commands": 0,
+        "held_page_or_handle": 0,
+        "stale_frame_sets": 0,
+        "outstanding_detaches": 0
+      }
+    },
+    "handoff": {
+      "cases": 108,
+      "prior_detach_outcomes": [
+        "ok",
+        "INTERNAL_ERROR",
+        "STORAGE_ERROR"
+      ],
+      "actions": [
+        "unbind",
+        "close",
+        "abort"
+      ],
+      "release_reports_match_prior_detach": 108
+    },
+    "camoufox_simulated": {
+      "cases": 64,
+      "boundaries": [
+        "queue",
+        "readiness",
+        "evaluation",
+        "after-evaluation"
+      ],
+      "actions": [
+        "close",
+        "unbind",
+        "pause",
+        "timeout"
+      ],
+      "unexpected_active_bindings": 0
+    },
+    "sdk": {
+      "boundary": "Synthetic browser and protocol, real BrowserRequestGate, SDK, SQLite, resume, readRun and JSON export.",
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "stops": [
+        "pause",
+        "cancel"
+      ],
+      "timing": [
+        "immediate reply",
+        "next event-loop turn"
+      ],
+      "commands": [
+        "Page.enable",
+        "Page.getFrameTree",
+        "Network.setCacheDisabled"
+      ],
+      "per_build": 36,
+      "parent_cases_with_late_commands": 12,
+      "parent_late_commands": 18,
+      "current_late_commands": 0,
+      "per_build_paused_then_resumed_and_exported_once": 18,
+      "per_build_cancelled_without_records": 18
+    },
+    "retention": {
+      "measurement": "V8 queryObjects after GC, counts of synthetic page and protocol instances with gate live. 500-operation sampling interval. No inference about the real browser heap.",
+      "operations_per_variant": 2000,
+      "samples_per_variant": 4,
+      "final_samples": {
+        "parent": [
+          {
+            "variant": "normal",
+            "pages": 1,
+            "handles": 1,
+            "active": 0
+          },
+          {
+            "variant": "cancel",
+            "pages": 0,
+            "handles": 0,
+            "active": 0
+          },
+          {
+            "variant": "handoff",
+            "pages": 1,
+            "handles": 1,
+            "active": 0
+          }
+        ],
+        "final": [
+          {
+            "variant": "normal",
+            "pages": 0,
+            "handles": 0,
+            "active": 0
+          },
+          {
+            "variant": "cancel",
+            "pages": 0,
+            "handles": 0,
+            "active": 0
+          },
+          {
+            "variant": "handoff",
+            "pages": 0,
+            "handles": 0,
+            "active": 0
+          }
+        ]
+      }
+    },
+    "replayed_previous_checks": {
+      "two_pages": 48,
+      "three_generations": 96,
+      "pause_or_return": 24,
+      "byte_limit_and_release": 27,
+      "tcp_loopback": [
+        {
+          "accepted": 100,
+          "completed": 100,
+          "live": 469,
+          "listening": true
+        },
+        {
+          "accepted": 600,
+          "completed": 600,
+          "live": 469,
+          "listening": true
+        },
+        {
+          "accepted": 1100,
+          "completed": 1100,
+          "live": 469,
+          "listening": true
+        },
+        {
+          "accepted": 1600,
+          "completed": 1600,
+          "live": 469,
+          "listening": true
+        },
+        {
+          "accepted": 2100,
+          "completed": 2100,
+          "live": 469,
+          "listening": true
+        },
+        {
+          "accepted": 2164,
+          "completed": 2164,
+          "live": 473,
+          "listening": false
+        }
+      ]
+    },
+    "verification": {
+      "schemas": 11,
+      "architecture": [
+        "dependency-and-browser-locks",
+        "all-rf4-schema-fields-preserved",
+        "rf4-root-reexports-preserved",
+        "rf4-test-files-and-pinned-revisions",
+        "no-new-source-cycles-including-types",
+        "acyclic-compiled-static-and-literal-dynamic-imports",
+        "one-page-and-event-protocol-and-three-decision-boundaries"
+      ],
+      "dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "budget": [
+        {
+          "event": "run_started",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        },
+        {
+          "event": "record_committed",
+          "status": "partial",
+          "coverage": "capped",
+          "stop_reason": "run_timeout",
+          "records": 1
+        },
+        {
+          "event": "run_finished",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        }
+      ],
+      "pr3_to_pr20_compatibility": 180,
+      "pr1_compatibility": 10,
+      "rf2b_previous_probes_unchanged": true,
+      "historical_abort_200ms_failures_in_3": 3,
+      "current_abort_at_second_request_failures_in_3": 0,
+      "native_build": {
+        "tests": 564,
+        "passed": 564,
+        "failed": 0,
+        "log_sha256": "613051ca257673a5c8f6a5c01b34be0c8b49cc991a76a1c72c9147269c20cd5e"
+      },
+      "installed": {
+        "tests": 612,
+        "passed": 612,
+        "failed": 0,
+        "log_sha256": "7f37e333e20b46f70cc3e8491f0a9d8ffef3f044e5520402c4f09e72ee8e8a72"
+      },
+      "package_checks": 23,
+      "demos": 5
+    },
+    "focused_including_new_cases": {
+      "tests": 1402,
+      "passed": 1402,
+      "failed": 0,
+      "log_sha256": "35be85abea1969249ddfd9c37c7cfc91c14814ba5c786375039e485b28fbc28d"
+    },
+    "parallel": {
+      "tests": 1888,
+      "passed": 1888,
+      "failed": 0,
+      "log_sha256": "0b1bfd91af347903f33ef8229129117318bbd5c6d82768c24f07227d7da717da"
+    },
+    "core": {
+      "tests": 1888,
+      "passed": 1888,
+      "failed": 0,
+      "log_sha256": "29ac98b75062d46dc24ec591b1facf2a01740506a3b7aa866cdd85ce057b7d23"
+    },
+    "prior_tests_retained": 1869,
+    "main_tests_retained": 647,
+    "result_sha256": {
+      "arch.json": "83a77d32e3308cca58c6029becf2fcf6e5c98e0faaf9cd155afdac2643002d25",
+      "locks.json": "9e8aff1650f1f91e34e055bd2f5134200857bc39538194682f0ba373abd05ccd",
+      "budget.json": "991fbe6e427bd7e2df7ccb77709a2292d8a56afb876079906cc5703cd84093e0",
+      "readonly.log": "9dbf0afe2832a0de9dad609240618b7ba68d16ff5da847c6ce2e5fc86d280a11",
+      "72a55a9-matrix.jsonl": "ed4236a0f4012b57456143ba6fcbb72ca97e4705297a1f25119bfc49c753eeaf",
+      "parent-matrix.jsonl": "ed4236a0f4012b57456143ba6fcbb72ca97e4705297a1f25119bfc49c753eeaf",
+      "final-matrix.jsonl": "88491683b68eecdf8bc35659c4c7db5fef18c47ed7e9d4990a221f4ad059c300",
+      "parent-sdk50.jsonl": "0138afe1ab6d8e5144294a44e9f74495cbc50c6f06bc942c3618246e7d14ea39",
+      "final-sdk50.jsonl": "0ee7d1e6045c41e7f2a41b1437e8746ee4c8fcd1d30a00fb036a9cb53916b18e",
+      "final-cam50.jsonl": "3ef7f9a707ca50ea17704ea941c1e8a0320af30301cea7a19ca740ab2259bb5b",
+      "final-handoff50.jsonl": "2db302c31d3efaff6329417900948cbc0f40ee81d61deefdb4dae52f7e5f684b",
+      "parent-heap.jsonl": "4c1326678ffb6217bc25cf06d08582adb1a9bcba0d0b9571f37df195d81987d0",
+      "final-heap.jsonl": "b013525569e291e1befaadf9fada0f75a12c6d054d7129ed6be0bb268ba1423a",
+      "mutations.json": "148097ed7facb166dfb3edb7d8874fe6f4204777eb30c3d37fbe63e47956569d",
+      "marker49.jsonl": "4ecfd0de6d47ee5e061176c8a3de14caca353b26debd6eec6919bdddf06d3d5f",
+      "rounds49.jsonl": "cd2e1938f0a805f59a3d27312ab95ea3fd2876e4c0e67000f141bd4a3c33419b",
+      "resume49.jsonl": "4432094a7b121e2016bbdf508134a96055699a351b7d14ffa22718bd5313f704",
+      "limit49.jsonl": "bc774221d44c7415965543f18ca45d81f67a9c5023d5a8f6bb72ee5d6d5dd810",
+      "wire49.jsonl": "3778fc0e56eddfa7a21f23f591bc11de3904be74ef022b34b5298386e1af94b4"
+    }
   }
 }

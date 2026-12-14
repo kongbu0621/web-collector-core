@@ -38,8 +38,7 @@ export class BrowserRequestGate implements LocalProxyHandler {
   private readonly dispatches = new OperationGroup();
   private readonly stopped = new AbortController();
   private bindingStarting = false;
-  private bindingOwner?: { scope: ResourceScope; cdp: ResourceScope; work: OperationGroup; stop: AbortController };
-  private unbindOnce = onceAsync(() => this.finishBinding());
+  private unbindOnce = onceAsync(async () => {});
   private readonly prepareOnce = onceAsync(() => this.initialization.run(() => this.prepareFiles()));
   private readonly finish = onceAsync(async () => {
     const failure = decideCleanup(undefined, await this.owner.close()); if (failure) throw failure;
@@ -112,15 +111,16 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       checkAbort(this.stopped.signal);
       if(this.backend!=='chromium')return;
       const session=await this.cdp.acquire('session', () => browser.newBrowserCDPSession(), async session => {
+        if (this.session === session) this.session = undefined;
         if (browser.isConnected()) {
           try { await session.detach(); } catch (error) { if (browser.isConnected()) throw error; }
         }
-        if (this.session === session) this.session = undefined;
       }, 10);
       checkAbort(this.stopped.signal); this.session=session;
       const paused = (event: unknown) => { this.callbacks.task('dispatch', () => this.dispatches.run(() => this.dispatchChromium(event))); };
       this.cdp.defer('listener', () => { session.off('Fetch.requestPaused', paused); }, 0);
       session.on('Fetch.requestPaused', paused);
+      checkAbort(this.stopped.signal);
       await session.send('Fetch.enable',{patterns:[{urlPattern:'*',requestStage:'Request'}]});
       checkAbort(this.stopped.signal);
     });
@@ -148,42 +148,53 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
     }finally{this.pending.delete(event.requestId);}
   }
   bind(page: Page, signal: AbortSignal): Promise<void> {
+    if (this.stopped.signal.aborted) return Promise.reject(abortError(this.stopped.signal));
     if (this.bindingStarting) return Promise.reject(new CollectorError('INTERNAL_ERROR', 'browser_guard', 'Another page binding is still starting.'));
     this.bindingStarting = true;
+    // Capture the old release and publish the new one before either operation
+    // can run. An immediate unbind must cancel this handoff and join both sides.
+    const previous = Promise.resolve().then(this.unbindOnce);
+    const scope = new ResourceScope(), stop = new AbortController();
+    const combined = AbortSignal.any([signal, this.stopped.signal, stop.signal]);
+    scope.defer('stop', () => stop.abort(new CollectorError('CANCELLED', 'browser_guard', 'The page binding is closing.')), 0);
+    scope.defer('previous-binding', () => previous, 1);
     const operation = this.initialization.run(async () => {
-      await this.unbind(); checkAbort(signal); checkAbort(this.stopped.signal);
-      const scope = new ResourceScope(), cdp = new ResourceScope(), work = new OperationGroup(), stop = new AbortController();
-      const bindingOwner = { scope, cdp, work, stop }; this.bindingOwner = bindingOwner;
+      await previous; checkAbort(combined);
+      const cdp = new ResourceScope();
       let pending: string[] = [];
-      scope.defer('stop', () => {
-        work.stop(); stop.abort(new CollectorError('CANCELLED', 'browser_guard', 'The page binding is closing.'));
-        this.page=undefined;this.binding=undefined;this.redirects.clear();this.ownedFrames.clear();
+      scope.defer('clear-page', () => {
+        this.page=undefined;this.binding=undefined;this.mainFrame='';this.redirects.clear();this.ownedFrames.clear();
         pending=[...this.pending];this.pending.clear();
       }, 0);
       // A request already completed by the browser may no longer have a valid
       // interception id. Preserve best-effort cancellation of these protocol ids.
       scope.defer('pending-dispatches', async () => { const session=this.session; if(session)await Promise.allSettled(pending.map(requestId=>session.send('Fetch.failRequest',{requestId,errorReason:'Aborted'}))); }, 5);
       scope.child('page-cdp', cdp, 10);
-      scope.defer('binding-initialization', () => work.drain(), 20);
-      this.unbindOnce = onceAsync(() => this.finishBinding());
-      const combined = AbortSignal.any([signal, this.stopped.signal, stop.signal]);
-      return work.run(async () => {
-        try { await this.bindPage(page, combined, cdp); }
-        catch (error) { if(combined.aborted)throw abortError(combined);throw error; }
-      });
+      try { await this.bindPage(page, combined, cdp); checkAbort(combined); }
+      catch (error) {
+        if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error;
+        checkAbort(combined);
+        throw error;
+      }
     });
-    void operation.then(() => { this.bindingStarting=false; }, () => { this.bindingStarting=false; });
+    const done = () => { this.bindingStarting = false; };
+    const settled = operation.then(done, done);
+    // Detaching CDP can unblock setup. Join it only after the detach phase.
+    scope.defer('binding-initialization', () => settled, 20);
+    this.unbindOnce = onceAsync(async () => {
+      const failure = decideCleanup(undefined, await scope.close()); if (failure) throw failure;
+    });
     return operation;
   }
   private async bindPage(page:Page,signal:AbortSignal,owner:ResourceScope):Promise<void>{
     checkAbort(signal);this.redirects.clear();this.binding=undefined;this.page=page;
     if(this.backend==='chromium'){
       const session=await owner.acquire('session', () => page.context().newCDPSession(page), async session => {
+        if(this.ownerSession===session)this.ownerSession=undefined;
         const connected=()=>!page.isClosed() && !!page.context().browser()?.isConnected();
         if (connected()) {
           try { await session.detach(); } catch (error) { if (connected()) throw error; }
         }
-        if(this.ownerSession===session)this.ownerSession=undefined;
       },10);
       checkAbort(signal); this.ownerSession=session;
       const attached=(event:any)=>{if(this.ownedFrames.has(event.parentFrameId))this.ownedFrames.add(event.frameId);};
@@ -192,10 +203,12 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       session.on('Page.frameAttached',attached);
       owner.defer('frame-detached-listener',()=>{session.off('Page.frameDetached',detached);},0);
       session.on('Page.frameDetached',detached);
-      await this.ownerSession.send('Page.enable');
-      const {frameTree}=await this.ownerSession.send('Page.getFrameTree');this.mainFrame=frameTree.frame.id;
+      checkAbort(signal);
+      await session.send('Page.enable'); checkAbort(signal);
+      const {frameTree}=await session.send('Page.getFrameTree'); checkAbort(signal);
+      this.mainFrame=frameTree.frame.id;
       const remember=(tree:any)=>{this.ownedFrames.add(tree.frame.id);for(const child of tree.childFrames??[])remember(child);};remember(frameTree);
-      await this.ownerSession.send('Network.setCacheDisabled',{cacheDisabled:true});checkAbort(signal);return;
+      await session.send('Network.setCacheDisabled',{cacheDisabled:true});checkAbort(signal);return;
     }
     let timeout:ReturnType<typeof setTimeout>|undefined;let aborted:()=>void=()=>{};
     try{
@@ -220,10 +233,6 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
     finally{clearTimeout(timeout);signal.removeEventListener('abort',aborted);}
   }
   unbind(): Promise<void> { return this.unbindOnce(); }
-  private async finishBinding(): Promise<void> {
-    if (!this.bindingOwner) { this.page=undefined; this.binding=undefined; return; }
-    const failure=decideCleanup(undefined,await this.bindingOwner.scope.close());if(failure)throw failure;
-  }
   async idle(): Promise<void> { await this.dispatches.drain(); }
   handle(req:http.IncomingMessage,res:http.ServerResponse):Promise<void>{
     if(this.stopped.signal.aborted){res.destroy();return Promise.resolve();}

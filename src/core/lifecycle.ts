@@ -3,12 +3,17 @@ import { CollectorError } from '../contracts/errors.js';
 /** Publish the shared promise before invoking code that can reenter close. */
 export function onceAsync<T>(action: () => Promise<T>): () => Promise<T> {
   let result: Promise<T> | undefined;
+  let pending: typeof action | undefined = action;
   return () => {
     if (result) return result;
     let resolve!: (value: T | PromiseLike<T>) => void, reject!: (error: unknown) => void;
     result = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
     void result.catch(() => {});
-    try { void action().then(resolve, reject); } catch (error) { reject(error); }
+    // Repeated callers need only the result. The action can capture a whole
+    // page and its protocol handles even after their release has completed.
+    const invoke = pending!;
+    pending = undefined;
+    try { void invoke().then(resolve, reject); } catch (error) { reject(error); }
     return result;
   };
 }
