@@ -322,5 +322,216 @@
     "prior_test_names_retained": 1445,
     "added_here": 48,
     "added_since_pr20": 846
+  },
+  "shutdown_review": {
+    "date": "2026-12-14",
+    "parent": "3b4c99f29f1a5e60763d706f0d98ad0ce5bc4c8f",
+    "pr5_merge": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+    "scope": "PR #5 follow-up on caller stop delivery and release settlement",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "input_count": 227,
+    "inputs_sha256": "45bb6828775c15bf32b924680de4587af1a0a3e9debf015db612373062aa346a",
+    "compiled_files": 114,
+    "dist_sha256": "f0a09c2b8e317b06f83795f6bf4d380a43c4e80e624595f3e5a028d364685c29",
+    "changed_input_sha256": {
+      "src/core/collect.ts": "eb39bf6093f1cf7813a29887bf58ba6409cd3713dbc5718b8d26703de9913a6c",
+      "src/core/resource-scope.ts": "4189898d2d0d41c67a6c5f20bf4c09ee8daaf439ce720c66e88ec7cd91601c42",
+      "tests/review-rf2-shutdown.test.mjs": "d94e0e9178ade8b0e16f93407eb4b95301a884342a9eb2291dee4a68c408fa3e"
+    },
+    "changed_dist": [
+      "core/collect.js",
+      "core/resource-scope.js"
+    ],
+    "baseline": {
+      "rebuilt": [
+        "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+        "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+        "3b4c99f29f1a5e60763d706f0d98ad0ce5bc4c8f"
+      ],
+      "pr5_focused": {
+        "tests": 53,
+        "passed": 53,
+        "failed": 0,
+        "log_sha256": "d81bfb74dee010fbdbd069e859b34e585b717dc5199e00f919142c648a91a5d6"
+      },
+      "pr5_compatibility_with_pr4": 10,
+      "faults": [
+        "commit failure with backend close failure",
+        "startup storage failure during cancellation"
+      ],
+      "pr4_results": [
+        "INTERNAL_ERROR",
+        "cancelled without error, not resumable"
+      ],
+      "pr5_parent_and_current": [
+        "STORAGE_ERROR, resumable, restored",
+        "STORAGE_ERROR, resumable, restored"
+      ]
+    },
+    "regression": {
+      "command": "node --test tests/review-rf2-shutdown.test.mjs",
+      "parent_build": {
+        "tests": 36,
+        "passed": 14,
+        "failed": 22,
+        "log_sha256": "69668bda6ebb11a42f4468898d5f52049b7413f39939e79bb0ed3a9dc676e29a"
+      },
+      "current_build": {
+        "tests": 36,
+        "passed": 36,
+        "failed": 0,
+        "log_sha256": "a87598ef013eb83fd2e1d98adbb51c2563b430ac1f9f13e1534934f76984ba24"
+      },
+      "existing_resource_budget_partial_setup": {
+        "tests": 68,
+        "passed": 68,
+        "failed": 0,
+        "log_sha256": "e45afa3392eb60ad844503c382e1693a9e6c3f1d591980c2b2b06587804c913b"
+      },
+      "independent_install_including_prior_cases": {
+        "tests": 245,
+        "passed": 245,
+        "failed": 0,
+        "log_sha256": "a26ba7d34885b2c93d174fb8f1a3c122e106d52a66d9518ca08025c2ffaad251"
+      },
+      "individual_reversals_detected_and_restored": [
+        "cancel",
+        "pause",
+        "release-listener",
+        "pre-abort",
+        "nested",
+        "return",
+        "reject",
+        "resolve",
+        "acquire",
+        "receiver",
+        "getter",
+        "sync",
+        "timing",
+        "reentrant"
+      ]
+    },
+    "shared_signals": {
+      "method": "Abort at run_started or run_resumed, with or without a previously attached listener that calls stopImmediatePropagation. Drain the iterator, then compare loopback requests, journal state and remaining listeners.",
+      "apis": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "stop": [
+        "cancel",
+        "pause"
+      ],
+      "per_build": 12,
+      "requests_after_stop": {
+        "parent": 5,
+        "current": 0
+      },
+      "parent": "Two cancellations reached the terminal status after fetching a page. Three pauses were lost. Batch cancellation already used a composite signal.",
+      "current": "All six pauses led to a paused run. All six cancellations led to a cancelled run. No caller-owned listener was removed."
+    },
+    "batch_signals": {
+      "method": "Hold every source at session open. Block notification propagation on the shared signals. Abort, release all sources and drain the batch. Inspect every source and resume paused runs. Check exported counts, remaining caller listeners and exact requests.",
+      "sources_per_batch": [
+        2,
+        4,
+        16
+      ],
+      "stop": [
+        "pause",
+        "cancel",
+        "pause then cancel",
+        "one signal in both options"
+      ],
+      "per_build": {
+        "batches": 12,
+        "source_runs": 88,
+        "cancelled": 66
+      },
+      "pause_only": {
+        "parent_completed": 22,
+        "parent_requests": 22,
+        "current_paused": 22,
+        "current_requests_before_resume": 0,
+        "resumed": 22,
+        "requests_after_resume": 22,
+        "records_exported": 22
+      }
+    },
+    "release": {
+      "method": "Exercise defer, own and acquire with synchronous returns, nested promises, repeated signals and exceptions during or after settlement. Check the completion of the inner write before the store is released. For acquisition, add reentrant close. For a release handle, also allow early release. Compare raw errors and the public selection against the ordered outcomes.",
+      "individual_release_probes_per_build": 18,
+      "combinations": {
+        "total": 2268,
+        "storage": 1596,
+        "internal": 588,
+        "success": 84,
+        "reads": 5292,
+        "releases": 2268
+      },
+      "integration": "Inject a nested session write failure during normal consumption or early return. A subsequent resume finishes with one loopback request in total and one exported record in each case."
+    },
+    "replay": {
+      "operation_and_cleanup_decisions": {
+        "decisions": 750,
+        "operations": 6480,
+        "storageWins": 615,
+        "joins": 128,
+        "reads": 128
+      },
+      "loopback_exit_cases": 108,
+      "simulated_page_failures": 384,
+      "cli_and_python_process_cases": 12,
+      "concurrent_return_batches": 15,
+      "concurrent_return_sources": 110,
+      "failed_releases_restored": 18
+    },
+    "verification": {
+      "architecture_checks": 7,
+      "compiled_modules": 57,
+      "tsc_no_emit": true,
+      "files_parsed_by_node_and_python": {
+        ".mjs": 140,
+        ".py": 10
+      },
+      "locked_packages": 145,
+      "historical_merge_snapshots": 18,
+      "compatibility_passed": 180,
+      "pr1_extra_passed": 10,
+      "package_files": 406,
+      "independent_package_checks": 23,
+      "local_demos": 5
+    },
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "focused_including_new_cases": {
+      "tests": 1035,
+      "passed": 1035,
+      "failed": 0,
+      "log_sha256": "33396ccecf976fc41471c3fcd029022d72d98b073c66c94e33af8836af1e8b4f",
+      "files": 49
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1529,
+      "passed": 1529,
+      "failed": 0,
+      "log_sha256": "73076b1fb7582dc895f2d0b9dc79ff02e1b0d4358ada3597af7ced491fbc3e00",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1493,
+      "added_here": 36,
+      "added_since_pr20": 882
+    }
   }
 }

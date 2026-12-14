@@ -55,6 +55,8 @@ CLI 配置文件中有损的数值会导致 `CONFIG_INVALID`，防止保留天�
 
 `collect`、`resume` 和 `collectMany` 的 `signal`、`pause_signal` 可省略。显式传入时请使用 `AbortController.signal`，传入 `null`、布尔值或普通对象会在启动前返回 `CONFIG_INVALID`。
 
+SDK 可与应用的其他组件共用同一个停止信号。调用 `abort()` 后，即使其他监听器调用了 `stopImmediatePropagation()`，采集器也会收到停止请求。需要暂停时请使用独立的 `pause_signal`。如果两个选项引用同一个信号，触发后按取消处理。恢复时请省略已触发的信号，或改用新的控制器。已经发出的请求无法撤回。
+
 CLI 采集期间，`SIGINT` 请求暂停，`SIGTERM` 请求取消。运行结果一旦提交，后到的信号不会改写它。正常交付暂停摘要时退出码为 5。输出断管时退出码为 130，即使丢失的只有最后一行。遇到 130 时，请用 `inspect --run-id ID --data-dir DIR` 查看已保存的状态，确认可以恢复后再调用 `resume`。
 
 接收端读取较慢时，CLI 会等待已接受的写入完成。收到停止信号后，如果收尾时仍有小量输出等待写入，CLI 最多再等 1 秒。期间恢复读取会保留原退出码，持续堵塞则退出 130。已经在等待 `drain` 的写入被停止信号打断时，CLI 仍会在迭代器收尾后直接退出 130。

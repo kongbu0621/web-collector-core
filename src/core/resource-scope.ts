@@ -11,19 +11,31 @@ interface Entry {
   failures: CleanupFailure[];
 }
 
+// Observe ordinary promises directly so completed tasks leave the queue on
+// the first microtask. A proxy can share the prototype without the promise's
+// internal state. A custom then or constructor can throw.
+function ordinaryPromise(value: unknown): boolean {
+  return isPromise(value) && Object.getPrototypeOf(value) === Promise.prototype
+    && !Object.hasOwn(value, 'then') && !Object.hasOwn(value, 'constructor');
+}
+
 // Invoke immediately after registration, including for reentrant close().
-// Normalize a dependency's return once. A throwing then getter must reject
-// the work instead of stranding the reserved entry before we can observe it.
+// A throwing then getter must reject the work instead of stranding its entry.
 function invoke<T>(action: () => Promise<T>): Promise<T> {
   try {
     const result = action();
-    // Observe ordinary promises directly so completed tasks leave the queue
-    // on the first microtask. A proxy can share the prototype without the
-    // promise's internal state. A custom then or constructor can throw.
-    if (isPromise(result) && Object.getPrototypeOf(result) === Promise.prototype
-      && !Object.hasOwn(result, 'then') && !Object.hasOwn(result, 'constructor')) return result;
+    if (ordinaryPromise(result)) return result;
     return new Promise<T>(resolve => resolve(result));
   } catch (error) { return Promise.reject(error); }
+}
+
+// A synchronous release must stay synchronous. Read a custom then only once
+// and let a native promise adopt nested work and enforce single settlement.
+function observeRelease(result: void | Promise<void>): void | Promise<void> {
+  if (!result || ordinaryPromise(result)) return result;
+  const then = result.then;
+  if (typeof then !== 'function') return;
+  return new Promise<void>((resolve, reject) => { Reflect.apply(then, result, [resolve, reject]); });
 }
 
 /** One owner, explicit release phases, and an observed, shared close promise.
@@ -53,10 +65,11 @@ export class ResourceScope {
     entry.started = true;
     const finish = () => { entry.done = true; entry.complete(); };
     try {
-      const pending = entry.action();
+      const result = entry.action();
       // A synchronous callback can return the result of re-entering release().
       // That promise is resolved by finish() itself, so it cannot be awaited here.
-      if (pending && pending !== entry.completed) {
+      const pending = result !== entry.completed && observeRelease(result);
+      if (pending) {
         void pending.then(finish, error => { entry.failures.push({ resource: entry.name, error }); finish(); });
         return entry.completed;
       }
@@ -95,7 +108,7 @@ export class ResourceScope {
     let value: T, acquired = false;
     let settle!: () => void;
     const settled = new Promise<void>(resolve => { settle = resolve; });
-    const entry = this.register(name, async () => { await settled; if (acquired) await release(value); }, phase);
+    const entry = this.register(name, async () => { await settled; if (acquired) await observeRelease(release(value)); }, phase);
     const raw = invoke(factory);
     void raw.then(result => { value = result; acquired = true; settle(); }, settle);
     const result = raw.then(async result => {

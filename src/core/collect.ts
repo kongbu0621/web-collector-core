@@ -4,6 +4,7 @@ import { resolveCredential, rejectReflection } from '../config/credentials.js';
 import { BaseCrawleeLogger, Configuration, CriticalError } from '@crawlee/core';
 import { openScheduler, SchedulerServices } from './crawler-services.js';
 import { readBoundedUtf8 } from '../storage/bounded-file.js';
+import { addAbortListener } from 'node:events';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { validateConfig, validateRequest, checkedUrl } from '../config/index.js';
 import { type CollectEvent, type PageResult, type SourceConfig, type BackendName, type ErrorInfo } from '../contracts/schemas.js';
@@ -106,8 +107,10 @@ async function* stream(store: RunStore, config: FrozenRun, options: ResumeOption
   owner.defer('pause-listener', () => options.pause_signal?.removeEventListener('abort', pause), 20);
   let primary: unknown;
   try {
-    options.signal?.addEventListener('abort', cancel, { once: true });
-    options.pause_signal?.addEventListener('abort', pause, { once: true });
+    // Another user of a shared signal can stop event propagation. Observe
+    // the abort anyway, keeping the pre-registered removals for partial setup.
+    if (options.signal && !options.signal.aborted) addAbortListener(options.signal, cancel);
+    if (options.pause_signal && !options.pause_signal.aborted) addAbortListener(options.pause_signal, pause);
     if (options.signal?.aborted) cancel(); else if (options.pause_signal?.aborted) pause();
     const channel = owner.own('channel', new Channel<CollectEvent>(), channel => channel.close(), 0);
     const work = run(store, config, options, resumed, control.signal, (event, receipt) => channel.put(event, receipt))
