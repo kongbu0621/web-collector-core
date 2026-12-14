@@ -1,5 +1,6 @@
 """Run the local CLI without a shell, validating its exit and terminal event."""
 import argparse
+from collections import namedtuple
 from contextlib import ExitStack
 from hashlib import sha256
 import json
@@ -16,6 +17,7 @@ import time
 
 
 CLEANUP_SECONDS = 5
+Attempt = namedtuple("Attempt", "request_id count backend outcome")
 
 
 def decode_json(text):
@@ -83,14 +85,13 @@ class Observed:
         self.timed_out = False
         self.elapsed = 0
         self.counts = dict(records=0, attempts=0, succeeded_pages=0, failed_pages=0)
-        self.attempts = {}
+        self.attempt = None
         self.pages = set()
         self.errors = {}
         self.warning = None
         self.early_resume = not full
         self.discovery = dict.fromkeys(("enqueued", "duplicates", "excluded_scope", "invalid_urls", *self.caps), 0)
         self.recovering = not full
-        self.validated = None
         self.fresh = {}
         self.max_page_rows = 0
         self.identified = {}
@@ -158,7 +159,7 @@ class Observed:
             if (data["schema_version"] != "4" or not isinstance(data["payload"], dict)
                     or not isinstance(key, str) or len(key) != 64 or key in self.fresh or len(self.fresh) >= self.max_rows
                     or not isinstance(data["url"], str) or not data["url"]
-                    or (not self.recovering and self.validated is None)
+                    or (not self.recovering and (not self.attempt or self.attempt.outcome != "valid"))
                     or (self.fresh and self.response_url != data["url"])):
                 raise RuntimeError("Invalid record")
             self.response_url = data["url"]
@@ -170,47 +171,52 @@ class Observed:
         if (not isinstance(request, str) or not request or request in self.pages or type(n) is not int
                 or n < 0 or n > self.limits.get("max_attempts_per_request", n)):
             raise RuntimeError("Invalid or already completed request")
-        prior = self.attempts.get(request)
+        # Each source is serial. Other sources in a batch have their own
+        # Observed instance and can make progress independently.
+        prior = self.attempt
+        if prior and prior.request_id != request:
+            raise RuntimeError("Interleaved page attempts")
         if kind == "attempt_started":
             # A resume at the deadline may deliver committed output, but
             # cannot start an attempt. The source is optional on resume.
             deadline = self.limits.get("run_timeout_ms")
             if deadline is not None and self.elapsed >= deadline:
                 raise RuntimeError("Attempt after run deadline")
-            if self.fresh or n < 1 or (prior and n != prior[0] + 1) or (self.full and not prior and n != 1):
+            if (self.fresh or n < 1 or (prior and (n != prior.count + 1 or prior.outcome != "failed"))
+                    or (self.full and not prior and n != 1)):
                 raise RuntimeError("Invalid attempt sequence")
             self.recovering = False
-            self.validated = None
-            self.attempts[request] = (n, data["backend"], None)
+            self.attempt = Attempt(request, n, data["backend"], None)
             self.counts["attempts"] += 1
             return
         if kind == "attempt_result":
             outcome, error = data["outcome"], data["error"]
-            if (prior != (n, data["backend"], None) or outcome not in ("valid", "failed")
+            if (prior != Attempt(request, n, data["backend"], None) or outcome not in ("valid", "failed")
                     or (outcome == "valid") != (error is None)
                     or (error is not None and (not isinstance(error, dict) or error["backend"] != data["backend"]
                         or type(error["attempt_count"]) is not int or error["attempt_count"] != n))):
                 raise RuntimeError("Invalid attempt result")
-            self.attempts[request] = (n, data["backend"], outcome)
-            self.validated = request if outcome == "valid" else None
+            self.attempt = prior._replace(outcome=outcome)
         else:
             # Recovery can acknowledge a page committed before this stream.
             success = data["page_status"] == "success"
             count, error = data["record_count"], data["error"]
             if (data["page_status"] not in ("success", "failed", "cancelled")
                     or type(count) is not int or not len(self.fresh) <= count <= self.max_rows
-                    or (prior and (n, data["backend"]) != prior[:2]) or (self.full and not prior and n)):
+                    or (prior and (n != prior.count or data["backend"] != prior.backend))
+                    or (self.full and not prior and n)):
                 raise RuntimeError("Invalid page result")
             if success:
                 status, url = data["http_status"], data["final_url"]
                 if (not n or error is not None or type(status) is not int or not 200 <= status < 300
                         or data["validation"] != ("valid" if count else "valid_empty")
                         or not isinstance(url, str) or not url or (self.fresh and self.response_url != url)
-                        or (not self.recovering and self.validated != request)):
+                        or (not self.recovering and (not prior or prior.outcome != "valid"))):
                     raise RuntimeError("Invalid successful page")
                 if self.full:
                     self.check_keys(data)
-            elif (count or not isinstance(error, dict) or error["backend"] != data["backend"]
+            elif (count or (prior and prior.outcome != "failed")
+                  or not isinstance(error, dict) or error["backend"] != data["backend"]
                   or type(error["attempt_count"]) is not int or error["attempt_count"] != n
                   or data["validation"] not in ("invalid", "not_run")):
                 raise RuntimeError("Invalid failed page")
@@ -225,7 +231,7 @@ class Observed:
             # Pages may share deduplicated records. Each page has unique keys.
             self.max_page_rows = max(self.max_page_rows, count)
             self.recovering = False
-            self.validated = self.response_url = None
+            self.attempt = self.response_url = None
             self.fresh.clear()
             self.pages.add(request)
             self.counts["succeeded_pages" if success else "failed_pages"] += 1

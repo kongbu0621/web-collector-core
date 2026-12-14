@@ -563,11 +563,18 @@ export class RunStore {
     // Older journals may stop after a failed attempt or page, before the
     // warning or even before page_result delivery. Require the full time charge too.
     let timeoutEvidence = false;
-    let lastResumeSeq = 0, lastResumeWithTimeSeq = 0;
+    let lastResumeWithTimeSeq = 0;
+    // Each run processes one request at a time, even in a concurrent batch.
+    // A failed attempt may retry that request before its page is committed.
+    let activeRequest: string | undefined;
     const checkPage = (page: PageResult) => {
+      const job = jobs.get(page.request_id)!;
+      if (activeRequest !== undefined && (activeRequest !== page.request_id || job.last === null ||
+          (page.page_status === 'success') !== !!validated)) throw storageError();
+      activeRequest = undefined;
       // Recovery may deliver a page or rethrow an older attempt's error.
       // Its delivery sequence alone cannot prove a new deadline.
-      if (isRunTimeout(page.error) && (!lastResumeWithTimeSeq || jobs.get(page.request_id)!.started > lastResumeWithTimeSeq))
+      if (isRunTimeout(page.error) && (!lastResumeWithTimeSeq || job.started > lastResumeWithTimeSeq))
         timeoutEvidence = true;
       // Deduplication can reuse earlier records, never records from a later page.
       if (page.page_status === 'success') {
@@ -605,7 +612,9 @@ export class RunStore {
           if (event.data.config_hash !== config.config_hash || event.data.previous_state !== (paused ? 'paused' : 'running') ||
               event.data.elapsed_ms < elapsed || (paused && event.data.elapsed_ms !== elapsed)) throw storageError();
           elapsed = event.data.elapsed_ms;
-          lastResumeSeq = seq;
+          // Attempts cannot cross this boundary. Keep the validated page
+          // for any record and page acknowledgements still due on replay.
+          activeRequest = undefined;
           // A resume with time left rules out an earlier, unmarked timeout.
           // A resume at the limit must preserve evidence through further cuts.
           if (elapsed < config.source.limits.run_timeout_ms) {
@@ -655,9 +664,12 @@ export class RunStore {
           if (event.type === 'attempt_started') {
             // At the limit only previously committed output can be replayed.
             if (elapsed >= config.source.limits.run_timeout_ms) throw storageError();
+            if (activeRequest !== undefined && (activeRequest !== event.data.request_id ||
+                job.last === null || validated)) throw storageError();
             progress.attempt();
             if (validated?.fresh || event.data.attempt_count !== ++job.attempts) throw storageError();
             validated = undefined;
+            activeRequest = event.data.request_id;
             job.started = seq;
             job.backend = event.data.backend;
             job.last = null;
@@ -665,7 +677,7 @@ export class RunStore {
             const { error, outcome, not_before } = event.data;
             // Only records and pages are redelivered on resume. An attempt
             // result must have a start in the same invocation.
-            if (job.started <= lastResumeSeq || progress.awaitingPage || validated || job.last !== null ||
+            if (activeRequest !== event.data.request_id || progress.awaitingPage || validated || job.last !== null ||
                 event.data.attempt_count !== job.attempts || event.data.backend !== job.backend ||
                 (outcome === 'valid') !== !error || (!error && not_before) ||
                 (error && (error.attempt_count !== job.attempts || error.backend !== job.backend)))

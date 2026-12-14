@@ -3868,5 +3868,355 @@
       "added_here": 17,
       "added_since_pr20": 726
     }
+  },
+  "serial_review": {
+    "scope": "PR #4 RF1 serial attempts, page outcomes and recovery",
+    "date": "2026-12-14",
+    "parent": "b5a958b9639ec837fdeddeae3163c9a924b9a4ee",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "input_count": 221,
+    "inputs_sha256": "8362fa9abc8e4d3cfd587661d71758ad4723b40fcc2c55015b8bdfef91deda71",
+    "compiled_files": 112,
+    "dist_sha256": "8c65534db36ee0842435a80859127a36331efb5660e91955b77996ef50649df3",
+    "changed_input_sha256": {
+      "examples/python-consumer.py": "d06422d21f4776324703df6d575188394f2969fda38939cbc45648ae238e63d8",
+      "src/storage/run-store.ts": "4c45a746dddd4a49e15a6a262db52faf814500a8a3f3f14b3918ebde54d0cc62",
+      "tests/review-rf1-serial.test.mjs": "2aa8260d6b30a37b85450df3de1fa81806b60614e787179ab014b62e9bf74549"
+    },
+    "changed_dist": [
+      "storage/run-store.js"
+    ],
+    "regression": {
+      "command": "node --test tests/review-rf1-serial.test.mjs",
+      "parent_build": {
+        "tests": 17,
+        "passed": 3,
+        "failed": 14,
+        "log_sha256": "a48d5d220f579423454fd49cd560b16a087e4365f1d94e0649d8ec9b286ce6c1"
+      },
+      "current_build": {
+        "tests": 17,
+        "passed": 17,
+        "failed": 0,
+        "log_sha256": "31d4b3e72df738893e55799fd53c948734ed82ca5511a11f67d2401352ecc510"
+      },
+      "independent_install_including_prior_timeout_cases": {
+        "tests": 109,
+        "passed": 109,
+        "failed": 0,
+        "log_sha256": "4634f5208572e3eea1a1dce140faec119678a4a92984533fdf301558bb17cb2c"
+      },
+      "individual_reversals_detected_and_restored": [
+        "missing-before-retry",
+        "valid-before-retry",
+        "missing-before-failure",
+        "valid-before-failure",
+        "retain-start-on-resume",
+        "retain-result-on-resume",
+        "python-missing-before-retry",
+        "python-valid-before-retry",
+        "python-missing-before-failure",
+        "python-valid-before-failure",
+        "python-cross-request"
+      ]
+    },
+    "two_page_event_order": {
+      "method": "Use local HTTP success/success, failure/success and failure/failure runs. Keep each page in order, enumerate all interleavings, renumber the journal, update last_attempt and order the stored records by delivery. Compare SDK export, Python Observed and cleanup preview. The control allows either serial order.",
+      "by_terminal_status": {
+        "success": {
+          "total": 70,
+          "serial": 2,
+          "overlap": 68,
+          "accepted_overlap_before_ts": 4,
+          "accepted_overlap_before_py": 4
+        },
+        "partial": {
+          "total": 35,
+          "serial": 2,
+          "overlap": 33,
+          "accepted_overlap_before_ts": 8,
+          "accepted_overlap_before_py": 8
+        },
+        "failed": {
+          "total": 20,
+          "serial": 2,
+          "overlap": 18,
+          "accepted_overlap_before_ts": 18,
+          "accepted_overlap_before_py": 18
+        }
+      },
+      "total": 125,
+      "valid_serial_per_reader": 6,
+      "invalid_overlaps_per_reader": 119,
+      "parent_accepted_overlaps_per_reader": 30,
+      "current_accepted_overlaps_per_reader": 0,
+      "protected_during_cleanup_preview": 119,
+      "unchanged_journals_after_inspection": 125,
+      "early_second_start": {
+        "parent": [
+          {
+            "paths": [
+              "/ok",
+              "/query?id=next"
+            ],
+            "status": "success",
+            "exported": 2,
+            "reason": "expired",
+            "py": 0,
+            "printed": 2
+          },
+          {
+            "paths": [
+              "/status/404",
+              "/ok"
+            ],
+            "status": "partial",
+            "exported": 1,
+            "reason": "expired",
+            "py": 3,
+            "printed": 1
+          },
+          {
+            "paths": [
+              "/status/404",
+              "/status/400"
+            ],
+            "status": "failed",
+            "exported": 0,
+            "reason": "expired",
+            "py": 4,
+            "printed": 0
+          }
+        ],
+        "current": [
+          {
+            "paths": [
+              "/ok",
+              "/query?id=next"
+            ],
+            "status": "success",
+            "exported": "STORAGE_ERROR",
+            "reason": "invalid_journal",
+            "py": 1,
+            "printed": 0
+          },
+          {
+            "paths": [
+              "/status/404",
+              "/ok"
+            ],
+            "status": "partial",
+            "exported": "STORAGE_ERROR",
+            "reason": "invalid_journal",
+            "py": 1,
+            "printed": 0
+          },
+          {
+            "paths": [
+              "/status/404",
+              "/status/400"
+            ],
+            "status": "failed",
+            "exported": "STORAGE_ERROR",
+            "reason": "invalid_journal",
+            "py": 1,
+            "printed": 0
+          }
+        ]
+      }
+    },
+    "process_interruption": {
+      "writer": "b5a958b9639ec837fdeddeae3163c9a924b9a4ee",
+      "method": "Exit the parent build process at a selected durable write on the first of two pages. Resume separate copies with the current SDK, CLI and Python. Compare loopback requests, incremental deliveries and full JSON against committed events. Delete only test copies, check the original database bytes.",
+      "cut_positions": [
+        "attempt_started",
+        "attempt_result",
+        "commitPage",
+        "record_committed",
+        "page_result"
+      ],
+      "cases": [
+        "success",
+        "404 without record",
+        "503 then success with both starts and results",
+        "single attempt budget with interruption before page commit"
+      ],
+      "originals_unchanged": 18,
+      "resumed_copies": 54,
+      "already_committed_first_page_copies": 24,
+      "reissued_committed_pages": 0,
+      "endings": {
+        "queue_exhausted": 36,
+        "page_failures": 12,
+        "page_budget": 6
+      },
+      "incremental_rows": 78,
+      "full_export_rows": 90
+    },
+    "historical_serial_runs": {
+      "method": "Run a transient retry, a 404 and a successful page with each compiled historical writer. Compare both JSON and JSONL exports, feed each saved event stream to the Python CLI example, verify the final summary and original database bytes.",
+      "writers": [
+        "5176513",
+        "a566a89",
+        "8618b63",
+        "a8b3e4c",
+        "72a55a9",
+        "bc96d63",
+        "f58195c",
+        "8439e9b",
+        "5b4883c",
+        "621e578",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "d6a58a1",
+        "5ed9d0f",
+        "2703282",
+        "c4d3118",
+        "404557c",
+        "5e08dbb"
+      ],
+      "attempts_per_run": 4,
+      "records_per_run": 2,
+      "matching_exports": 38,
+      "matching_python_replays": 19
+    },
+    "live_python_batch": {
+      "method": "Hold the first HTTP replies until all sources overlap. Return 503 once per source, retry successfully and collect one more page. Compare stdout with each SQLite export and the final stderr line with the stored summaries.",
+      "runs": [
+        {
+          "sources": 1,
+          "peak": 1,
+          "attempts": 3,
+          "records": 2,
+          "success": 1
+        },
+        {
+          "sources": 2,
+          "peak": 2,
+          "attempts": 6,
+          "records": 4,
+          "success": 2
+        },
+        {
+          "sources": 16,
+          "peak": 16,
+          "attempts": 48,
+          "records": 32,
+          "success": 16
+        }
+      ],
+      "extra_maximum_batch_listener_measurement": {
+        "names": [
+          "SIGINT",
+          "SIGTERM"
+        ],
+        "initial": [
+          0,
+          0
+        ],
+        "peak": [
+          17,
+          1
+        ],
+        "final": [
+          0,
+          0
+        ],
+        "warnings": [
+          [
+            "MaxListenersExceededWarning",
+            "SIGINT",
+            11
+          ]
+        ]
+      }
+    },
+    "synthetic": {
+      "method": "Compare frozen stop decisions and replay summary facts with explicit limits. Negative checks vary only the claimed stop reason.",
+      "typescript": {
+        "cases": 6518,
+        "visible": 618,
+        "hidden": 624,
+        "bad": 3726,
+        "tally": {
+          "run_timeout": 932,
+          "caller_cancelled": 2484,
+          "caller_paused": 1242,
+          "rate_limited": 1242,
+          "max_pages": 310,
+          "page_failures": 24,
+          "page_budget": 36,
+          "queue_exhausted": 8,
+          "max_depth": 48,
+          "max_links_per_page": 48,
+          "max_queued_urls": 48,
+          "pagination_target_rejected": 48,
+          "pagination_loop": 48
+        }
+      },
+      "python": {
+        "valid": 6518,
+        "wrong_accepted_before": 0,
+        "wrong_rejected": 3726
+      }
+    },
+    "verification": {
+      "architecture_checks": 7,
+      "compiled_modules": 56,
+      "files_parsed_by_node_and_python": {
+        ".mjs": 135,
+        ".py": 10
+      },
+      "tsc_no_emit": true,
+      "pr4_merge": "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+      "pr4_original": {
+        "tests": 42,
+        "passed": 42,
+        "failed": 0,
+        "log_sha256": "d9f4dfcd269395cad7df9198dd3483a895dba1025a31bfdd71a335a9f93cc985"
+      },
+      "pr4_integration_on_pr3": {
+        "tests": 17,
+        "passed": 17,
+        "failed": 0,
+        "log_sha256": "09008a5ac2acf5e2fc54a90e44c6df4b9d4b829e1379ed3181fccd4dc4396361"
+      },
+      "compiled_merges_3_to_20": 18,
+      "compatibility_passed": 180,
+      "pr1_extra_passed": 10,
+      "independent_package_checks": 23,
+      "local_demos": 5
+    },
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "focused_including_new_cases": {
+      "tests": 805,
+      "passed": 805,
+      "failed": 0,
+      "log_sha256": "9e9df970a8ce62ec0cc62fb6999e713573e481cc4549681581cb9ea254ea3ed7"
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1390,
+      "passed": 1390,
+      "failed": 0,
+      "log_sha256": "bf91850c0fd391f056e2a5c6ffcd47ac68f8ef2be23c2f9016cbf2f3eed16484",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1373,
+      "added_here": 17,
+      "added_since_pr20": 743
+    }
   }
 }
