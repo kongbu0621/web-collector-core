@@ -100,6 +100,7 @@ export class ImpitBackend {
     return this.operations.run(() => this.waitForPace(url, AbortSignal.any([signal, this.stopped.signal]), observedRedirectAt, beforeWait));
   }
   private async waitForPace(url: URL, signal: AbortSignal, observedRedirectAt: number, beforeWait?: () => void): Promise<void> {
+    checkAbort(signal);
     const delay = Math.max(this.source.limits.min_interval_ms, this.paceState?.interval?.(url.origin) ?? 0,
       (this.robots.get(url.origin)?.getCrawlDelay('web-collector-core') ?? 0) * 1000);
     const due = () => Math.max(this.paceState?.get(url.origin) ?? this.lastRequest.get(url.origin) ?? 0, observedRedirectAt) + delay;
@@ -115,16 +116,17 @@ export class ImpitBackend {
     checkAbort(signal); this.paceState?.checkCooldown?.();
     this.lastRequest.set(url.origin, Date.now()); this.paceState?.set(url.origin, Date.now());
   }
-  ensureRobots(url: URL, signal: AbortSignal): Promise<void> {
-    return this.operations.run(() => this.checkRobots(url, AbortSignal.any([signal, this.stopped.signal])));
+  ensureRobots(url: URL, signal: AbortSignal, dispatchSignal?: AbortSignal): Promise<void> {
+    return this.operations.run(() => this.checkRobots(url, AbortSignal.any([signal, this.stopped.signal]), dispatchSignal));
   }
-  private async checkRobots(url: URL, signal: AbortSignal): Promise<void> {
+  private async checkRobots(url: URL, signal: AbortSignal, dispatchSignal?: AbortSignal): Promise<void> {
     checkAbort(signal);
     if (!this.source.respect_robots_txt) return;
     if (!this.robots.has(url.origin)) {
       const robotsUrl = new URL('/robots.txt', url.origin).href;
       // ensureRobots owns this operation, including all anonymous redirects.
-      const response = await this.fetchPage(robotsUrl, signal, false, Math.min(this.source.limits.max_response_bytes, 524288), false);
+      const response = await this.fetchPage(robotsUrl, signal, false, Math.min(this.source.limits.max_response_bytes, 524288),
+        { acceptCookies: false, dispatchSignal });
       if (response.status !== 404 && response.status !== 410) {
         const error = statusError(response);
         if (error) throw error;
@@ -138,7 +140,8 @@ export class ImpitBackend {
   fetch(input: string, runSignal: AbortSignal, checkRobots = true, byteLimit = this.source.limits.max_response_bytes): Promise<HttpPage> {
     return this.operations.run(() => this.fetchPage(input, AbortSignal.any([runSignal, this.stopped.signal]), checkRobots, byteLimit));
   }
-  private async fetchPage(input: string, runSignal: AbortSignal, checkRobots: boolean, byteLimit: number, acceptCookies = true): Promise<HttpPage> {
+  private async fetchPage(input: string, runSignal: AbortSignal, checkRobots: boolean, byteLimit: number,
+    { acceptCookies = true, dispatchSignal }: { acceptCookies?: boolean; dispatchSignal?: AbortSignal } = {}): Promise<HttpPage> {
     const owner = new ResourceScope(), deadline = new AbortController();
     // Redirects share one transport budget. Local pacing and an independent
     // robots fetch use the run deadline and remain interruptible throughout.
@@ -148,10 +151,13 @@ export class ImpitBackend {
     let timeout = setTimeout(expire, remaining);
     owner.defer('deadline', () => clearTimeout(timeout));
     const signal = AbortSignal.any([runSignal, deadline.signal]);
+    // A page can close while a robots hop is pacing or returning a redirect.
+    // Stop admission for each hop without aborting a response already on the wire.
+    const admission = dispatchSignal ? AbortSignal.any([signal, dispatchSignal]) : signal;
     const checkTransport = () => {
       // Synchronous preparation and journaling can keep the timer from firing.
       if (activeSince !== undefined && performance.now() - activeSince >= remaining) expire();
-      checkAbort(signal);
+      checkAbort(admission);
     };
     const suspend = () => {
       if (activeSince === undefined) return;
@@ -170,12 +176,12 @@ export class ImpitBackend {
       if (spec?.method === 'POST' && spec.endpoint !== url.href)
         throw new CollectorError('POLICY_DENIED', 'http', 'POST endpoint is outside the declared scope.');
       for (let redirects = 0; ; redirects++) {
-        checkAbort(signal);
+        checkAbort(admission);
         if (checkRobots) {
           if (this.source.respect_robots_txt && !this.robots.has(url.origin)) suspend();
           await this.ensureRobots(url, signal);
         }
-        await this.pace(url, signal, 0, suspend);
+        await this.pace(url, admission, 0, suspend);
         if (activeSince === undefined) {
           activeSince = performance.now();
           timeout = setTimeout(expire, Math.ceil(remaining));
@@ -186,7 +192,7 @@ export class ImpitBackend {
         if (cookie) headers.cookie = cookie;
         if (credential) headers.authorization = 'Bearer ' + credential;
         if (spec?.method === 'POST') headers['content-type'] = 'application/json';
-        checkAbort(signal);
+        checkAbort(admission);
         const body = spec?.method === 'POST' ? { body: canonicalJson(spec.json) } : {};
         const exchange = new HttpExchange(signal); let hopFailure: CollectorError | undefined;
         try {

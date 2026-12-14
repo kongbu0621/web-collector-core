@@ -88,7 +88,7 @@ export class BrowserBackend {
         // No fetch metadata: conservatively use the narrower document scope.
         const resource = headers['sec-fetch-dest'];
         checkedUrl(url.href, resource && !['document', 'iframe', 'frame'].includes(String(resource)) ? this.scope : this.source);
-        await this.policy.ensureRobots(url, signal);
+        await this.policy.ensureRobots(url, signal, dispatchSignal);
         checkAbort(dispatchSignal);
         await this.policy.pace(url, dispatchSignal);
         checkAbort(dispatchSignal);
@@ -197,8 +197,8 @@ export class BrowserBackend {
     const abort = () => {
       interrupted = true; void interrupt.close();
     };
-    // Closing stops queued requests and pacing. Keep joining any robots
-    // fetch already in flight so a late 429 or failed write is still observed.
+    // Closing stops new sends, including redirects inside a robots check.
+    // Join the current exchange so a late 429 or failed write is still observed.
     const stopDispatch = new AbortController();
     owner.defer('abort-listener', () => signal.removeEventListener('abort', abort), 0);
     owner.defer('authorization', () => {
@@ -257,7 +257,7 @@ export class BrowserBackend {
           if(request.main_document&&++navigations>this.source.limits.max_redirects+1+this.source.browser.actions.length)throw new CollectorError('REDIRECT_LIMIT','browser_guard','Browser navigation budget reached.');
           if(++requestCount>this.source.limits.max_browser_requests)throw new CollectorError('BUDGET_EXCEEDED','browser_guard','Browser request budget reached.');
           if(url.protocol==='https:'){
-            await this.policy.ensureRobots(url,signal);
+            await this.policy.ensureRobots(url,signal,dispatchSignal);
             checkAbort(dispatchSignal);
             // A native redirect pause proves the previous response arrived.
             // Journal work before dispatch must not consume the next interval.

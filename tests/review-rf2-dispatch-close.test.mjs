@@ -112,9 +112,13 @@ for (const stage of ['unbind', 'drain', 'proxy']) {
   });
 }
 
-test('RF2a closing robots response records a single cooldown', { timeout: 15000 }, async t => {
+async function closingResponse(t, redirect) {
   const entered = Promise.withResolvers(), requests = [], deadlines = [];
-  const server = createServer((req, res) => { requests.push(req.url); entered.resolve(res); });
+  const server = createServer((req, res) => {
+    requests.push(req.url);
+    if (req.url === '/robots.txt') entered.resolve(res);
+    else res.writeHead(429, { 'retry-after': '120' }).end();
+  });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(async () => {
@@ -129,7 +133,7 @@ test('RF2a closing robots response records a single cooldown', { timeout: 15000 
   t.after(() => policy.close());
   await policy.start();
   const f = fixturePage(t, {
-    ensureRobots: async (target, signal) => { if (target.href !== url) await policy.ensureRobots(target, signal); },
+    ensureRobots: async (target, ...signals) => { if (target.href !== url) await policy.ensureRobots(target, ...signals); },
   }, config);
   let response, rejected;
   f.generation.session.save = async () => {
@@ -140,12 +144,103 @@ test('RF2a closing robots response records a single cooldown', { timeout: 15000 
   const close = f.page.close;
   f.page.close = async () => {
     await close();
-    response.writeHead(429, { 'retry-after': '120' }).end();
+    if (redirect) response.writeHead(302, { location: '/rules' }).end();
+    else response.writeHead(429, { 'retry-after': '120' }).end();
   };
-  await assert.rejects(f.fetch(), { code: 'RATE_LIMITED', stage: 'http', retry_after_ms: 120000 });
-  assert.equal(rejected.code, 'RATE_LIMITED');
+  if (redirect) assert.equal((await f.fetch()).status, 200);
+  else await assert.rejects(f.fetch(), { code: 'RATE_LIMITED', stage: 'http', retry_after_ms: 120000 });
+  assert.equal(rejected.code, redirect ? 'POLICY_DENIED' : 'RATE_LIMITED');
   assert.deepEqual(requests, ['/robots.txt']);
-  assert.deepEqual(deadlines, [120000]);
+  assert.equal(policy.network_requests, 1);
+  assert.deepEqual(deadlines, redirect ? [] : [120000]);
   assert.deepEqual(f.writes, []);
   f.cleaned();
+}
+
+test('RF2a closing robots response records a single cooldown', { timeout: 15000 }, t => closingResponse(t, false));
+test('RF2a closing robots redirect never contacts the next URL', { timeout: 15000 }, t => closingResponse(t, true));
+
+// Hold the first or second hop of an anonymous robots lookup. Releasing a
+// page must stop its pending sends without discarding an outstanding response.
+for (const path of ['gate', 'proxy']) for (const cut of ['first wait', 'redirect wait', 'redirect response', 'sent', 'write']) {
+  test('RF2a robots page release ' + path + ' ' + cut, { timeout: 5000 }, async t => {
+    const entered = Promise.withResolvers(), release = Promise.withResolvers();
+    const config = validateConfig(source({ mode: 'browser', respect_robots_txt: true, limits: { min_interval_ms: 1000 } }));
+    const requests = [], deadlines = [];
+    let stamps = 0, waiting, result, retry = false;
+    const waitAt = cut === 'first wait' ? 0 : cut === 'redirect wait' ? 2 : -1;
+    const policy = new ImpitBackend(config, undefined, undefined, {
+      get: () => !waiting && stamps === waitAt ? Date.now() : 0,
+      set: () => { stamps++; },
+      wait: async (_, signal) => { waiting = signal; entered.resolve(); await release.promise; },
+      limited: delay => { deadlines.push(delay); if (cut === 'write') throw storage('cooldown'); },
+    });
+    t.after(() => policy.close());
+    policy.client = { fetch: async address => {
+      requests.push(new URL(address).pathname);
+      if (retry) return new Response('User-agent: *\nDisallow: /image\n');
+      if (requests.length === 1) {
+        if (cut === 'redirect response') { entered.resolve(); await release.promise; }
+        return new Response('', { status: 307, headers: { location: '/rules' } });
+      }
+      entered.resolve();
+      await release.promise;
+      return new Response('', { status: 429, headers: { 'retry-after': '3' } });
+    } };
+    const asset = new URL('https://127.0.0.1/image');
+    const f = fixturePage(t, {
+      ensureRobots: (target, ...signals) => target.href === url ? undefined : policy.ensureRobots(target, ...signals),
+    }, config);
+    f.generation.session.save = async () => {
+      const work = path === 'gate'
+        ? f.generation.gate.authorize({ url: asset.href, method: 'GET', type: 'Image', body_bytes: 0, redirect_count: 0 })
+        : f.generation.proxy.authorize(asset, {});
+      const done = work.catch(error => { result = error; });
+      await Promise.race([entered.promise, done]);
+    };
+    const close = f.page.close;
+    f.page.close = async () => { await close(); release.resolve(); };
+    const sent = cut === 'sent' || cut === 'write';
+    if (cut === 'write') await assert.rejects(f.fetch(), { code: 'STORAGE_ERROR', stage: 'cooldown' });
+    else if (sent) await assert.rejects(f.fetch(), { code: 'RATE_LIMITED', retry_after_ms: 3000 });
+    else assert.equal((await f.fetch()).status, 200);
+    assert.equal(result.code, cut === 'write' ? 'STORAGE_ERROR' : sent ? 'RATE_LIMITED' : 'POLICY_DENIED');
+    assert.deepEqual(requests, sent ? ['/robots.txt', '/rules'] : waitAt === 0 ? [] : ['/robots.txt']);
+    assert.equal(policy.network_requests, requests.length);
+    assert.equal(stamps, requests.length * 2 - Number(cut === 'write'));
+    if (waitAt >= 0) assert.equal(waiting.aborted, true);
+    assert.deepEqual(deadlines, sent ? [3000] : []);
+    assert.equal(policy.operations.size, 0);
+    f.cleaned();
+
+    // An incomplete policy is never cached as permission for the next page.
+    retry = true;
+    const before = requests.length;
+    await assert.rejects(policy.ensureRobots(asset, new AbortController().signal), { code: 'POLICY_DENIED', stage: 'robots' });
+    assert.deepEqual(requests.slice(before), ['/robots.txt']);
+  });
+}
+
+for (const cut of ['queued', 'pacing', 'paced', 'commit']) test('RF2a robots stopped when ' + cut, async t => {
+  const stop = new AbortController(), calls = [];
+  const close = () => stop.abort(new CollectorError('POLICY_DENIED', 'scope', 'Page closed.'));
+  const config = validateConfig(source({ respect_robots_txt: true }));
+  const policy = new ImpitBackend(config, undefined, check => {
+    calls.push('admit'); check(); calls.push('commit'); close(); check();
+  }, {
+    get: () => { calls.push('read'); return 0; },
+    set: () => { calls.push('pace'); if (cut === 'paced') close(); },
+  });
+  t.after(() => policy.close());
+  const pace = policy.pace.bind(policy);
+  policy.pace = (...args) => { calls.push('start'); return pace(...args); };
+  policy.client = { fetch: async () => { calls.push('send'); return new Response(''); } };
+  const work = policy.ensureRobots(new URL(url), new AbortController().signal, stop.signal);
+  if (cut === 'queued') close();
+  // Let the first hop queue pace(), then close before its worker starts.
+  if (cut === 'pacing') queueMicrotask(close);
+  await assert.rejects(work, { code: 'POLICY_DENIED', stage: 'scope' });
+  const expected = ['start', 'read', 'pace', 'admit', 'commit'];
+  assert.deepEqual(calls, expected.slice(0, { queued: 0, pacing: 1, paced: 3, commit: 5 }[cut]));
+  assert.equal(policy.network_requests, 0);
 });

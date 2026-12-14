@@ -1788,5 +1788,247 @@
       "added_here": 41,
       "added_since_pr20": 1093
     }
+  },
+  "robots_dispatch_review": {
+    "date": "2026-12-14",
+    "parent": "ed5a218026ea46a91bdd87d9f4f3770862772e99",
+    "pr5_merge": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+    "scope": "Stop unsent robots requests and redirects when their page closes. Continue handling the response of the current hop.",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "input_count": 232,
+    "inputs_sha256": "3c3c71045e90cd814e45ef7d12f08075bfd4699d1ef9dc3f31d762c5384d5cff",
+    "compiled_files": 114,
+    "dist_sha256": "04f16919c76c87c3ab6d329f5d7d95b9df13a1520625eb242567c38fa9e71542",
+    "changed_input_sha256": {
+      "src/backends/browser.ts": "51706a019028cf5b55fecbe9dda5210d443bff58b5c995e4d6ff2bf3eb0c48e8",
+      "src/backends/impit.ts": "564d2ac3d55ddaeddb31494e40dea5855b37d1b4ec6b522a1c70ebc379074b67",
+      "tests/review-rf2-dispatch-close.test.mjs": "2e9da3c81ed9415f4ec9dfb32e2ac936f62e4306c28783629db58346e41d19ef"
+    },
+    "changed_dist": [
+      "backends/browser.js",
+      "backends/impit.d.ts",
+      "backends/impit.js"
+    ],
+    "baseline": {
+      "rebuilt": [
+        "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+        "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+        "ed5a218026ea46a91bdd87d9f4f3770862772e99"
+      ],
+      "pr5_focused": {
+        "tests": 53,
+        "passed": 53,
+        "failed": 0,
+        "log_sha256": "6706f02f7d2d5d48b978589b5db624d36e8e91ec867b2af688704d970847ba6b"
+      },
+      "pr5_compatibility_with_pr4": 10,
+      "pr3_to_pr20_compatibility": 180,
+      "pr1_compatibility": 10,
+      "D01_and_startup_storage_cancel": "PR #5, parent and fixed version returned STORAGE_ERROR and allowed recovery."
+    },
+    "regression": {
+      "file": "tests/review-rf2-dispatch-close.test.mjs",
+      "before": {
+        "tests": 55,
+        "passed": 44,
+        "failed": 11,
+        "log_sha256": "2b9c6656b76a39b20a3748947ff3c0584409c7fc3d59fc56045e106228d61bf0"
+      },
+      "after": {
+        "tests": 55,
+        "passed": 55,
+        "failed": 0,
+        "log_sha256": "0c13ee4b33e0fd27657dc04b50679f80bb1c95d26949fe21560e47410dcd0fc7"
+      },
+      "added": 15,
+      "added_failing_on_parent": 11,
+      "reverse_checks": {
+        "single_changes": 13,
+        "detected": 13,
+        "restored": 13,
+        "cases_per_check": 16,
+        "scope": "Two browser dispatch paths, propagation into the HTTP loop, each pacing and commit boundary, joining responses and preserving 429."
+      }
+    },
+    "redirects": {
+      "cases": 400,
+      "per_version": 20,
+      "versions": "PR #3 to #20 merge snapshots, parent, fixed",
+      "statuses": [
+        301,
+        302,
+        303,
+        307,
+        308
+      ],
+      "setup": "Simulated browser pages and HTTP client, two request paths, redirects arriving before or during page close.",
+      "active_followed_per_version": 10,
+      "after_close_followed_per_historical_version": 10,
+      "after_close_followed_on_parent": 10,
+      "after_close_followed_on_fixed": 0
+    },
+    "two_pages": {
+      "setup": "Simulated browser and page events, real loopback HTTP policy service, Impit, SQLite, events and JSON exports. HTTPS gate fixture maps its policy URL to loopback HTTP. Late counts are requests arriving at the server after page close, not authorization counts.",
+      "per_version": 120,
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "modes": [
+        "browser",
+        "stealth"
+      ],
+      "paths": [
+        "gate",
+        "proxy"
+      ],
+      "cases_per_combination": [
+        "first hop waiting",
+        "first hop waiting, would receive 429",
+        "redirect waiting",
+        "redirect waiting, would receive 429",
+        "redirect received during close",
+        "redirect received during close, would receive 429",
+        "first hop already sent, 429",
+        "next hop already sent, 429",
+        "first hop already sent, 200",
+        "active redirect"
+      ],
+      "parent": {
+        "late": 72,
+        "network": 318,
+        "records": 120,
+        "exported": 120,
+        "attempts": 180,
+        "end": {
+          "rate_limited": 60,
+          "queue_exhausted": 60
+        },
+        "early_resume_paused": 60
+      },
+      "fixed": {
+        "late": 0,
+        "network": 246,
+        "records": 192,
+        "exported": 192,
+        "attempts": 216,
+        "end": {
+          "queue_exhausted": 96,
+          "rate_limited": 24
+        },
+        "early_resume_paused": 24
+      },
+      "avoided_pauses": 36,
+      "valid_rate_limits_retained": 24,
+      "records_per_completed_run": 2,
+      "journal_and_export_checked": true
+    },
+    "two_sources": {
+      "per_version": 40,
+      "same_host": true,
+      "browser_slots_and_concurrency": [
+        1,
+        2
+      ],
+      "per_origin_concurrency": 1,
+      "both_sources_paused_before": 40,
+      "both_sources_paused_after": 16,
+      "both_completed_after": 24,
+      "early_resume_during_cooldown_no_new_attempts": true
+    },
+    "sqlite_write_failure": {
+      "cases": 36,
+      "injection": "A trigger in a temporary run database rejects a nonzero not_before write. The local service sends Retry-After 0.",
+      "unsent_redirects_no_write": 12,
+      "storage_errors": 24,
+      "resumable_without_terminal": 24,
+      "recovered_after_trigger_removal": 24,
+      "distinct_records_per_recovery": 2,
+      "terminal_events_per_recovery": 1
+    },
+    "replay": {
+      "release_combinations": 2268,
+      "page_storage_faults": 384,
+      "concurrent_faults": 1728,
+      "queue_interleavings": 1536,
+      "extra_counts": 0,
+      "active_and_closing_requests": 48,
+      "real_pacing_timers": 24,
+      "robots_429": 54,
+      "late_status": 42,
+      "stop_and_write_failure": 48,
+      "iterator_exit": 108,
+      "consumers": 12,
+      "http_disk_fault_controls": 4
+    },
+    "verification": {
+      "offline_install_with_project_node_headers": true,
+      "native_install_tests": {
+        "tests": 381,
+        "passed": 381,
+        "failed": 0,
+        "log_sha256": "0ccf499d21fb794c2a15d072ae64298f69ce9fb78c9a19d85fae3a1651c00d8a"
+      },
+      "typescript_build_and_no_emit": true,
+      "public_sdk_types_unchanged": true,
+      "syntax": {
+        ".json": 92,
+        ".mjs": 145,
+        ".py": 10
+      },
+      "compiled_modules_without_cycles": 57,
+      "dependency_lock_entries": 145,
+      "read_only": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "installed_tests": {
+        "tests": 471,
+        "passed": 471,
+        "failed": 0,
+        "log_sha256": "f464810572293369a7bc4cb432486a55b812369584f4c4d91a23c12c4915928f"
+      },
+      "package_files": 406,
+      "package_checks": 23,
+      "examples": 5
+    },
+    "focused_including_new_cases": {
+      "tests": 1261,
+      "passed": 1261,
+      "failed": 0,
+      "log_sha256": "679dccc8180c65efed44e71f905914b2438e36c37daf702cce0f52297ffa16f4",
+      "files": 54
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1755,
+      "passed": 1755,
+      "failed": 0,
+      "log_sha256": "ba702374b9ff34a3426ff3d09783ad37410fa8d185155b0c6946b45dcb86be2b",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1740,
+      "added_here": 15,
+      "added_since_pr20": 1108
+    }
   }
 }
