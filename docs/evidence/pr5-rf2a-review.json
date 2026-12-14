@@ -1012,5 +1012,251 @@
       "added_here": 45,
       "added_since_pr20": 966
     }
+  },
+  "page_status_review": {
+    "date": "2026-12-14",
+    "parent": "da47974ca52add5da2f3adb2b9ccc526c3e89d2d",
+    "pr5_merge": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+    "scope": "PR #5 follow-up on competing page errors, late 401/429 responses, durable cooldown and session invalidation",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "input_count": 230,
+    "inputs_sha256": "2474f5cb612a047b2126d1a8d17c482bfc4f606b34d492507af89709cd312516",
+    "compiled_files": 114,
+    "dist_sha256": "fbaf432cfd0dfc4d81720d481e062d77cb0e56bc72b71f799990d66a24695c0a",
+    "changed_input_sha256": {
+      "src/backends/browser.ts": "5a8a2f4c854b3323addf2bdb632ab1221ba3d59c0905698f24735127f874d454",
+      "tests/review-rf2-page-status.test.mjs": "aa6eff50fe67bc9862a63ce21f24198325fbe7894d70ae88d6c723480d9e071b"
+    },
+    "changed_dist": [
+      "backends/browser.js"
+    ],
+    "baseline": {
+      "rebuilt": [
+        "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+        "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+        "da47974ca52add5da2f3adb2b9ccc526c3e89d2d"
+      ],
+      "pr5_focused": {
+        "tests": 53,
+        "passed": 53,
+        "failed": 0,
+        "log_sha256": "2c01da865abf0bc659a13d22268fc876a7a7f7649af4c79e918c0d1623228d79"
+      },
+      "pr5_compatibility_with_pr4": 10,
+      "faults": [
+        "commit failure with backend close failure",
+        "startup storage failure during cancellation"
+      ],
+      "pr4_results": [
+        "INTERNAL_ERROR",
+        "cancelled without error, not resumable"
+      ],
+      "pr5_parent_and_current": [
+        "STORAGE_ERROR, resumable, restored",
+        "STORAGE_ERROR, resumable, restored"
+      ]
+    },
+    "regression": {
+      "command": "node --test --test-isolation=none tests/review-rf2-page-status.test.mjs",
+      "parent_build": {
+        "tests": 46,
+        "passed": 17,
+        "failed": 29,
+        "log_sha256": "547b5d845a6836904831b21677493211848de45c97aeb25664d6658a8f1eb977"
+      },
+      "current_build": {
+        "tests": 46,
+        "passed": 46,
+        "failed": 0,
+        "log_sha256": "fadb732d1ab045669b084192079f40e7676a050230bd0d0f1bfeb41a8e8a6745"
+      },
+      "independent_install_including_prior_cases": {
+        "tests": 375,
+        "passed": 375,
+        "failed": 0,
+        "log_sha256": "0c7e7a6a0b3e6cef339f7a3531967200470bc03ca4f0a83889f91e561bcd46ae"
+      },
+      "individual_reversals_detected_and_restored": [
+        "RF2a close BROWSER_CRASH then 429",
+        "RF2a close TIMEOUT then 401",
+        "RF2a auth then limit",
+        "RF2a goto BROWSER_CRASH then 401",
+        "RF2a first retry zero",
+        "RF2a CANCELLED before limit",
+        "RF2a PAUSED before limit",
+        "RF2a BUDGET_EXCEEDED before limit",
+        "RF2a internal failure stays primary",
+        "RF2a invalidation write failure",
+        "RF2a late limit write failure",
+        "RF2a limit then auth",
+        "RF2a auth clear disabled",
+        "RF2a first storage failure survives limit and release"
+      ]
+    },
+    "page_status": {
+      "method": "Deliver a crash, transport or validation failure and HTTP 401 or 429 during navigation or close. Check the selected error, cooldown writes, opt-in session invalidation, release count, cleared callbacks and detached listeners. Combine caller stops, runtime budget, storage failures and failed cleanup.",
+      "lineage": {
+        "versions": [
+          "a566a8993b9adaec4693357da203fce56f594fa4",
+          "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+          "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+          "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+          "bc96d63932a99b1aed6fec3353d95502637323c9",
+          "f58195c7f97d687108902e132eb126fc2f6bb175",
+          "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+          "5b4883c666666d86c9436e2ff5722a6987ebde1a",
+          "621e578fca1db72adb086ac68af8088866d689fa",
+          "972bdee2e6651ae9901317528ec282e23beeb612",
+          "a20233d7a292d66d996fd7a77d9d427c271d2860",
+          "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+          "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+          "5ed9d0fca1c097e63e30714486e4501c67b47796",
+          "270328283af190cce72ea8f652e8cb6b2ceeed7b",
+          "c4d3118df566bd10fed994ed49f6a3a08b309819",
+          "404557c9fdd8801990c4f19885b621a26d277767",
+          "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+          "da47974ca52add5da2f3adb2b9ccc526c3e89d2d",
+          "current"
+        ],
+        "cases_per_version": 8,
+        "method": "Simulated page emits crash then 429, crash then 401, 401 then 429 or 429 then 401. Emit both during goto or hold the second until close. At #3 and #4 the interrupted path skips explicit page.close, so only goto delivered both. From #5 each close ran once.",
+        "first_error_retained_during_goto": "#3 through #20 and parent",
+        "first_error_retained_during_close": "#5 through #20 and parent",
+        "current_each_phase": [
+          "RATE_LIMITED",
+          "AUTH_REQUIRED",
+          "RATE_LIMITED",
+          "RATE_LIMITED"
+        ]
+      },
+      "ordering": {
+        "method": "Enumerate sequences of one to four crash, 401, 429 with zero seconds and 429 with 120 seconds. Split at every boundary between goto and close and repeat for main-frame and subresource responses. Check first 429 details and every deadline callback, or 401 then crash in priority order when no 429 arrives.",
+        "cases": 3184,
+        "outcomes": {
+          "BROWSER_CRASH": 28,
+          "AUTH_REQUIRED": 228,
+          "RATE_LIMITED": 2928
+        }
+      }
+    },
+    "sdk": {
+      "method": "Real SDK, scheduler, SQLite, journal, readRun, resume and export with simulated browser startup, page, and session operations. Check log prefixes and compare delivered events with the journal.",
+      "direct_comparison": {
+        "single_seed_per_build": 10,
+        "two_seeds_per_build": 10,
+        "changed_per_set": 4,
+        "cases_with_120s_cooldown_and_an_extra_navigation_before_fix": [
+          "crash then 429",
+          "401 then 429",
+          "crash and 429 during close"
+        ],
+        "extra_navigations_after_fix": 0,
+        "crash_then_401": {
+          "parent": "BROWSER_CRASH",
+          "current": "AUTH_REQUIRED"
+        }
+      },
+      "two_seed_recovery": {
+        "entries": [
+          "collect",
+          "resume",
+          "collectMany"
+        ],
+        "simulated_modes": [
+          "browser",
+          "stealth"
+        ],
+        "cases": 42,
+        "paused_after_one_attempt_with_both_seeds_pending": 36,
+        "early_resumes_still_paused": 30,
+        "navigations_during_early_resume": 0,
+        "zero_second_resumes_completed": 6,
+        "records_exported_per_completed_run": 2,
+        "auth_only_runs_with_two_failed_seeds": 6
+      },
+      "concurrent_stops_and_faults": {
+        "method": "Combine page crash, 401 and 429 with a pause, cancellation or no external stop. Inject cooldown write failure, session invalidation failure, both or neither, in both simulated modes. Repeat each control for stops at goto and close.",
+        "cases": 48,
+        "storage_error_no_terminal_event": 36,
+        "cancelled": 4,
+        "paused": 8,
+        "resume_with_durable_deadline_still_paused": 20,
+        "resume_without_durable_deadline_completed_in_fixture": 24,
+        "limitation": "If persisting the deadline itself fails, the journal cannot enforce it after restart. Wait for the source cooldown before resuming."
+      }
+    },
+    "replay": {
+      "operation_and_cleanup_decisions": {
+        "decisions": 750,
+        "operations": 6480,
+        "storageWins": 615,
+        "joins": 128,
+        "reads": 128
+      },
+      "loopback_exit_cases": 108,
+      "simulated_page_failures": 384,
+      "cli_and_python_process_cases": 12,
+      "concurrent_return_batches": 15,
+      "concurrent_return_sources": 110,
+      "failed_releases_restored": 18,
+      "shared_signal_cases": 12,
+      "shared_signal_batches": 12,
+      "shared_signal_sources": 88,
+      "individual_release_probes": 18,
+      "release_combinations": 2268,
+      "startup_cases": 72,
+      "redirect_process_cases": 6,
+      "sqlite_and_filesystem_cases": 8,
+      "isolated_startup_and_fetch_cases": 18,
+      "page_stop_sdk_cases": 96,
+      "abort_listener_cases": 24
+    },
+    "verification": {
+      "architecture_checks": 7,
+      "compiled_modules": 57,
+      "tsc_no_emit": true,
+      "files_parsed_by_node_and_python": {
+        ".mjs": 143,
+        ".py": 10
+      },
+      "locked_packages": 145,
+      "historical_merge_snapshots": 18,
+      "compatibility_passed": 180,
+      "pr1_extra_passed": 10,
+      "package_files": 406,
+      "independent_package_checks": 23,
+      "local_demos": 5
+    },
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "focused_including_new_cases": {
+      "tests": 1165,
+      "passed": 1165,
+      "failed": 0,
+      "log_sha256": "112e06f87e737ddd90dd8150bf15dfa51588d020ed6c6b87951aef7d8c219b82",
+      "files": 52
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1659,
+      "passed": 1659,
+      "failed": 0,
+      "log_sha256": "5bf2899dc6e2f97780ae75dafa4454a941bc01bd8b3745535603bf0ca1f4b7d4",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1613,
+      "added_here": 46,
+      "added_since_pr20": 1012
+    }
   }
 }

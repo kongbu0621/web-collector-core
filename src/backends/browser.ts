@@ -15,6 +15,19 @@ import { OperationGroup, onceAsync } from '../core/lifecycle.js';
 import { BrowserResources } from './browser-resources.js';
 import { browserError } from './browser-errors.js';
 
+// A page can report a crash before the last response arrives. The first
+// interrupt stops the browser, but the run still has to honor a known 429.
+function pageOutcome(primary?: CollectorError, reported?: CollectorError): CollectorError | undefined {
+  if (!primary) return reported;
+  if (!reported || ['STORAGE_ERROR', 'INTERNAL_ERROR', 'PAUSED', 'CANCELLED', 'RATE_LIMITED'].includes(primary.code) ||
+      (primary.code === 'BUDGET_EXCEEDED' && primary.stage === 'runtime')) return primary;
+  if (reported.code === 'RATE_LIMITED') return reported;
+  if (reported.code === 'AUTH_REQUIRED' &&
+      ['TIMEOUT', 'NETWORK_ERROR', 'BROWSER_CRASH', 'CONTENT_INVALID', 'BLOCKED', 'CAPABILITY_UNAVAILABLE'].includes(primary.code))
+    return reported;
+  return primary;
+}
+
 export class BrowserBackend {
   private generation: BrowserResources;
   private readonly owner = new ResourceScope();
@@ -151,10 +164,13 @@ export class BrowserBackend {
         // This callback can run inside a Playwright event listener. Propagate
         // journal failures through the operation instead of throwing from it.
         try { this.limited?.(error.retry_after_ms); }
-        catch { rememberStorage(new CollectorError('STORAGE_ERROR', 'storage', 'Could not persist browser cooldown.')); }
+        catch (cause) {
+          rememberStorage(cause instanceof CollectorError && cause.code === 'STORAGE_ERROR' ? cause
+            : new CollectorError('STORAGE_ERROR', 'storage', 'Could not persist browser cooldown.'));
+        }
       }
       rememberStorage(error);
-      failure ??= error;
+      failure = pageOutcome(failure, error);
       timer.abort(error);
     };
     const abort = () => {
@@ -170,7 +186,10 @@ export class BrowserBackend {
     owner.defer('invalidate-session', async () => {
       if (!authFailed || !this.source.session_clear_on_auth_failure) return;
       try { await this.session.invalidate(); }
-      catch { throw new CollectorError('STORAGE_ERROR', 'session', 'Could not invalidate private browser state.'); }
+      catch (cause) {
+        if (cause instanceof CollectorError && cause.code === 'STORAGE_ERROR') throw cause;
+        throw new CollectorError('STORAGE_ERROR', 'session', 'Could not invalidate private browser state.');
+      }
     }, 45);
     owner.defer('invalidate-generation', async () => {
       if (!authFailed || !this.source.session_clear_on_auth_failure) return;
@@ -306,11 +325,8 @@ export class BrowserBackend {
     } finally {
       const releases = await owner.close();
       rememberStorage(activeProxy?.last_error);
-      // Closing a page may deliver an outstanding response after navigation
-      // has already failed. Do not retry a known 401/429 as a transport error.
-      const lateStatus = failure?.code === 'RATE_LIMITED' || failure?.code === 'AUTH_REQUIRED';
-      const transport = primary && ['TIMEOUT', 'NETWORK_ERROR', 'BROWSER_CRASH', 'CONTENT_INVALID'].includes(primary.code);
-      const error = decideCleanup(failure?.code === 'STORAGE_ERROR' || (lateStatus && transport) ? failure : primary ?? failure, releases);
+      // Re-evaluate after page.close() has delivered any remaining responses.
+      const error = decideCleanup(failure?.code === 'STORAGE_ERROR' ? failure : pageOutcome(primary, failure), releases);
       if (error) throw error;
     }
   }
