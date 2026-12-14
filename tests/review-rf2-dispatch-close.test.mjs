@@ -206,10 +206,12 @@ for (const status of [401, 429]) for (const fault of ['none', 'getter', 'throw',
   });
 }
 
-for (const path of ['gate', 'proxy']) for (const fault of ['ordinary', 'storage']) {
-  test('RF2a late robots 429 with failed cancellation ' + path + ' ' + fault, { timeout: 5000 }, async t => {
+for (const path of ['gate', 'proxy']) for (const status of [401, 429]) for (const fault of ['ordinary', 'storage']) {
+  test('RF2a late robots ' + status + ' with failed cancellation ' + path + ' ' + fault, { timeout: 5000 }, async t => {
     const entered = Promise.withResolvers(), release = Promise.withResolvers(), limits = [];
-    const config = validateConfig(source({ mode: 'browser', respect_robots_txt: true }));
+    const config = validateConfig(source({
+      mode: 'browser', respect_robots_txt: true, session_ref: 'fixture', session_clear_on_auth_failure: true,
+    }));
     const policy = new ImpitBackend(config, undefined, undefined, {
       get: () => 0, set: () => {}, limited: delay => limits.push(delay),
     });
@@ -218,7 +220,7 @@ for (const path of ['gate', 'proxy']) for (const fault of ['ordinary', 'storage'
     policy.client = { fetch: async () => {
       entered.resolve();
       await release.promise;
-      return { status: 429, headers: new Headers({ 'retry-after': '0' }), body: { cancel: async () => {
+      return { status, headers: new Headers({ 'retry-after': '0' }), body: { cancel: async () => {
         cancellations++;
         throw fault === 'storage' ? storage('release') : new Error('private detail');
       } } };
@@ -226,6 +228,7 @@ for (const path of ['gate', 'proxy']) for (const fault of ['ordinary', 'storage'
     const f = fixturePage(t, {
       ensureRobots: (target, ...signals) => target.href === url ? undefined : policy.ensureRobots(target, ...signals),
     }, config);
+    const invalidate = t.mock.method(f.generation.session, 'invalidate');
     f.generation.session.save = async () => {
       const sent = path === 'gate'
         ? f.generation.gate.authorize({ url: 'https://127.0.0.1/image', method: 'GET', type: 'Image', body_bytes: 0, redirect_count: 0 })
@@ -235,11 +238,65 @@ for (const path of ['gate', 'proxy']) for (const fault of ['ordinary', 'storage'
     };
     const close = f.page.close;
     f.page.close = async () => { await close(); release.resolve(); };
-    const expected = fault === 'storage' ? { code: 'STORAGE_ERROR', stage: 'release' } : { code: 'RATE_LIMITED', retry_after_ms: 0 };
+    const expected = fault === 'storage' ? { code: 'STORAGE_ERROR', stage: 'release' }
+      : status === 401 ? { code: 'AUTH_REQUIRED', stage: 'http' } : { code: 'RATE_LIMITED', retry_after_ms: 0 };
     await assert.rejects(f.fetch(), expected);
     assert.equal(result.code, expected.code);
     assert.equal(cancellations, 1);
-    assert.deepEqual(limits, [0]);
+    assert.equal(invalidate.mock.callCount(), 0);
+    assert.deepEqual(limits, status === 429 ? [0] : []);
+    assert.deepEqual(f.writes, []);
+    assert.equal(policy.operations.size, 0);
+    f.cleaned();
+  });
+}
+
+// Both checks were sent before the page closed. A late result on one
+// transport must not cancel the other's response or hide its longer cooldown.
+for (const first of ['gate', 'proxy']) for (const status of [401, 429]) for (const write of [false, true]) {
+  test('RF2a concurrent robots on close ' + first + ' ' + status + ' write=' + write, { timeout: 5000 }, async t => {
+    const config = validateConfig(source({
+      mode: 'browser', respect_robots_txt: true, session_ref: 'fixture', session_clear_on_auth_failure: true,
+    }));
+    const limits = [], pending = new Map(), ready = Promise.withResolvers();
+    const policy = new ImpitBackend(config, undefined, undefined, {
+      get: () => 0, set: () => {}, limited: delay => {
+        limits.push(delay);
+        if (write && delay === 9000) throw storage('second');
+      },
+    });
+    t.after(() => policy.close());
+    policy.client = { fetch: async address => {
+      const reply = Promise.withResolvers();
+      pending.set(new URL(address).protocol === 'https:' ? 'gate' : 'proxy', reply);
+      if (pending.size === 2) ready.resolve();
+      return reply.promise;
+    } };
+    const f = fixturePage(t, {
+      ensureRobots: (target, ...signals) => target.href === url ? undefined : policy.ensureRobots(target, ...signals),
+    }, config);
+    const invalidate = t.mock.method(f.generation.session, 'invalidate');
+    let gate, proxy;
+    f.generation.session.save = async () => {
+      gate = f.generation.gate.authorize({
+        url: 'https://127.0.0.1/image', method: 'GET', type: 'Image', body_bytes: 0, redirect_count: 0,
+      }).catch(error => error.code);
+      proxy = f.generation.proxy.authorize(new URL('http://127.0.0.1/image'), {}).catch(error => error.code);
+      await ready.promise;
+    };
+    const close = f.page.close;
+    f.page.close = async () => {
+      await close();
+      pending.get(first).resolve(new Response('', { status, headers: { 'retry-after': '2' } }));
+      await (first === 'gate' ? gate : proxy);
+      pending.get(first === 'gate' ? 'proxy' : 'gate').resolve(new Response('', { status: 429, headers: { 'retry-after': '9' } }));
+    };
+    await assert.rejects(f.fetch(), write ? { code: 'STORAGE_ERROR', stage: 'second' }
+      : { code: 'RATE_LIMITED', retry_after_ms: status === 429 ? 2000 : 9000 });
+    assert.equal(await (first === 'gate' ? gate : proxy), status === 401 ? 'AUTH_REQUIRED' : 'RATE_LIMITED');
+    assert.equal(await (first === 'gate' ? proxy : gate), write ? 'STORAGE_ERROR' : 'RATE_LIMITED');
+    assert.deepEqual(limits, status === 429 ? [2000, 9000] : [9000]);
+    assert.equal(invalidate.mock.callCount(), 0);
     assert.deepEqual(f.writes, []);
     assert.equal(policy.operations.size, 0);
     f.cleaned();

@@ -2755,5 +2755,310 @@
       "added_here": 16,
       "added_since_pr20": 1140
     }
+  },
+  "concurrent_policy_review": {
+    "date": "2026-12-14",
+    "pr5_merge": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "parent": "dad27ac29adc9b659af7205bfc1eaa04f4c0a08c",
+    "scope": "Apply PR #5 resource ownership and error precedence to concurrent browser policy checks. Once page cleanup has stopped admission, record late authentication and rate-limit results without cancelling the remaining policy responses.",
+    "input_count": 232,
+    "inputs_sha256": "0621efdf515f7ff9365d1c50f883d8df92f02e8732433ad8e84882e689235edd",
+    "compiled_files": 114,
+    "dist_sha256": "9545096440b68d499761ef5157a7c13aa57ef23ef18c6c548b17a3a998514762",
+    "changed_input_sha256": {
+      "src/backends/browser.ts": "a8468092cd8e6c49e2c3006cf49f77a1d75b1e3bc02c32202934697234dd768d",
+      "tests/review-rf2-dispatch-close.test.mjs": "728b96c3a4f3edc42d8a4ccadc3862ab939c51215d6ed2fafbfa2aa5c954f521"
+    },
+    "changed_dist": [
+      "backends/browser.js"
+    ],
+    "unchanged_type_declarations": 57,
+    "historical_pr5": {
+      "structure_checks": 6,
+      "compatibility_checks_against_pr4": 10,
+      "focused": {
+        "tests": 53,
+        "passed": 53,
+        "failed": 0,
+        "log_sha256": "0ee33edab874c5670b4ef062abf258af961448ad0dca5c15482ae9c798378f25"
+      },
+      "full_before_schema_check": {
+        "tests": 310,
+        "passed": 309,
+        "failed": 1,
+        "log_sha256": "48e47a0e0e0b98a6f29e45d8330189d8f008ecd5282f2c2fb9e810b83c03e98e"
+      },
+      "failure": "abort during request returns cancelled and preserves prior committed records",
+      "observed": "On GX10 the original 200 ms timer fired before the first durable record. The second-request trigger already present in #21 passed all three isolated reruns.",
+      "existing_fix": "6d320e12f540a22b6c74d785697e7e8268ccc41d",
+      "isolated_repeats_per_version": 3,
+      "historical_failures": 3,
+      "current_failures": 0,
+      "current_collector": {
+        "tests": 24,
+        "passed": 24,
+        "failed": 0,
+        "log_sha256": "fc76c962579af00406e9cb8179c8e35f37bce4e63e4f98466f9c344d029423b1"
+      },
+      "matched_prior_D01_and_startup_storage_cancel_results": true
+    },
+    "regression": {
+      "file": "tests/review-rf2-dispatch-close.test.mjs",
+      "new": 12,
+      "parent": {
+        "tests": 83,
+        "passed": 77,
+        "failed": 6,
+        "log_sha256": "81bae2786d6bb58ff62f810504037c004ca71d3c97b260d7e3850c0cd5b1374a"
+      },
+      "current": {
+        "tests": 83,
+        "passed": 83,
+        "failed": 0,
+        "log_sha256": "59cdf55b6968a5faa3d8ddb9ac0f50fde7ab870a32e61a27d7ee6a16a1be704d"
+      },
+      "failures_per_mutation": {
+        "omit_auth": 2,
+        "abort_on_close": 8,
+        "gate": 18,
+        "proxy": 19,
+        "storage": 4,
+        "invalidate": 8,
+        "priority": 21,
+        "latest_error": 4,
+        "cooldown": 31,
+        "teardown": 2
+      },
+      "tests_per_mutation": 135,
+      "restored_failures": 0
+    },
+    "lineage": {
+      "method": "Simulated pages, retained BrowserBackend and ImpitBackend policy logic, controlled responses after unbind. Compare gate and proxy first for single 401, single 429, two 429s, 401 then 429, and success.",
+      "snapshots": [
+        "a566a89",
+        "8618b63",
+        "a8b3e4c",
+        "72a55a9",
+        "bc96d63",
+        "f58195c",
+        "8439e9b",
+        "5b4883c",
+        "621e578",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "d6a58a1",
+        "5ed9d0f",
+        "2703282",
+        "c4d3118",
+        "404557c",
+        "5e08dbb",
+        "5176513",
+        "6d320e1",
+        "3b4c99f",
+        "da47974",
+        "b41be12",
+        "ee7e49c",
+        "ed5a218",
+        "34c17e9",
+        "parent",
+        "final"
+      ],
+      "cases_per_snapshot": 10,
+      "total": 280,
+      "first_sample_missing_late_401": "5176513b5a813606da77c14eca0d930b35dc6dd2",
+      "first_sample_interrupted_second_429": "ee7e49c2f1e26415b0b861743565da8cf3545312",
+      "deadline_delays_ms": {
+        "two_429s_before_interruption": [
+          2000,
+          9000
+        ],
+        "two_429s_parent": [
+          2000
+        ],
+        "two_429s_current": [
+          2000,
+          9000
+        ]
+      },
+      "note": "The two-deadline comparison uses #21 builds after independent cooldown writes were introduced. Older snapshots also omitted late 401 outcomes."
+    },
+    "sdk": {
+      "method": "Simulated browser launches and page events, real loopback HTTP policy services, Impit, SQLite, event logs, inspection, resume and JSON export. The HTTPS gate maps its policy lookup to a separate local HTTP fixture.",
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "modes": [
+        "browser",
+        "stealth"
+      ],
+      "paths": [
+        "gate",
+        "proxy"
+      ],
+      "anonymous_401": {
+        "two_page_pairs": 144,
+        "incorrect_first_page_exports": {
+          "parent": 48,
+          "current": 0
+        },
+        "active_controls_unchanged": 48,
+        "storage_failures_unchanged_and_recovered": 48,
+        "session_file_pairs": 72,
+        "single_page_false_successes": {
+          "parent": 24,
+          "current": 0
+        },
+        "cases_including_target_401": 24,
+        "target_401_invalidated_when_enabled": 12,
+        "target_429_pauses": 24,
+        "anonymous_only_invalidations": 0
+      },
+      "parallel_requests": {
+        "pairs": 84,
+        "delays_seconds": [
+          [
+            0,
+            120
+          ],
+          [
+            60,
+            120
+          ],
+          [
+            60,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            null,
+            120
+          ]
+        ],
+        "longer_second_deadlines_written": 24,
+        "zero_then_120_seconds": {
+          "pairs": 12,
+          "immediate_resume_pages": {
+            "parent": 24,
+            "current": 0
+          },
+          "immediate_resume_requests": {
+            "parent": 12,
+            "current": 0
+          }
+        },
+        "both_zero_resume_exports_two": 12,
+        "injected_storage_failure_cases": 24,
+        "storage_errors_hidden_on_parent": 12,
+        "storage_errors_hidden_on_current": 0,
+        "failure_model": "Fail one attempt to persist the longer deadline before its SQLite write. All 24 preserve STORAGE_ERROR and a resumable journal. The batch owner can persist its shared deadline during cleanup. A standalone resume can only enforce a deadline that was saved.",
+        "clock": {
+          "cases": 24,
+          "delay_seconds": 4,
+          "early_new_pages": 0,
+          "early_new_requests": 0,
+          "exported_after_expiry": 48
+        }
+      },
+      "result_sha256": {
+        "final-dualsdk45": "6c9147ef9cf5aa0c0e1926b69da6b4477b7536ec115e17435fe7b308d21a750f",
+        "final-expiry45": "995670c4c97d569b5ffd6200db62610571ba16cf88c11a8196fdba3728e27b21",
+        "final-sdk45": "5e03e4eac6f26444975d10231c3a46f4730c2301b942770391af0e5a0ce3ca2d",
+        "final-sessions45": "48dcbdf707ddc5c0e171412a3060599170464be8727b040e44b9eb15960a1489",
+        "parent-dualsdk45": "7492bbdc45d8222bc3b88e25b97e93c63237dae131864c9181e3f34e25e0c36d",
+        "parent-sdk45": "dab0d3df5ab5671ec8aa3ca3fa6fc8b7fe90aad7460710eef656653574f850f8",
+        "parent-sessions45": "fcebbefbc463f668fa0214b260319dd9d02e3a393ab9cef6de2ac9e7974303fc"
+      }
+    },
+    "previous_scenarios": {
+      "round_43": {
+        "joined43": 160,
+        "probe-fixed": 24,
+        "fixed-http": 45,
+        "fixed-sdk": 108,
+        "fault43": 81
+      },
+      "round_43_changed": "Four late anonymous 401 results previously reported page success. They now match the policy AUTH_REQUIRED error. Remaining 414 outcomes unchanged.",
+      "round_44_unchanged": {
+        "combined-sdk44": 48,
+        "combined-time44": 24,
+        "combined-transport44": 24,
+        "final-fixed-full": 189,
+        "final-dual44": 72
+      }
+    },
+    "verification": {
+      "syntax": {
+        ".json": 92,
+        ".mjs": 145,
+        ".py": 10
+      },
+      "architecture": "PASS",
+      "locked_dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "compatibility_pr3_to_pr20": 180,
+      "compatibility_pr1": 10,
+      "fresh_native_build": {
+        "tests": 425,
+        "passed": 425,
+        "failed": 0,
+        "log_sha256": "7b04180ecf24463a0f6679d4ecdfa9e88c455ccf196a2504452baed15ca9ec80"
+      },
+      "installed": {
+        "tests": 515,
+        "passed": 515,
+        "failed": 0,
+        "log_sha256": "ef8fea9dc8ffb14d82ee986a844578bc5e577d4856344e42a3e747c62a50deae"
+      },
+      "package_checks": 23,
+      "demos": 5,
+      "count_note": "Focused, package and full test runs overlap. Counts are reported separately."
+    },
+    "focused_including_new_cases": {
+      "tests": 1305,
+      "passed": 1305,
+      "failed": 0,
+      "log_sha256": "4bd3183cd9dc3a2999eba8a38bf529d037b46d3259b66d1cea491e34a3ed752e",
+      "files": 54
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1799,
+      "passed": 1799,
+      "failed": 0,
+      "log_sha256": "8d26af15fa51da2b29c7f18b6adb3152d6b687ba6975a83731d6aa8641e27d36",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1787,
+      "added_here": 12,
+      "added_since_pr20": 1152
+    }
   }
 }

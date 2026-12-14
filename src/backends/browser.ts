@@ -31,7 +31,8 @@ function pageOutcome(primary?: CollectorError, reported?: CollectorError): Colle
 // An in-flight robots or pacing check can settle after the page is unbound.
 // Transport errors during shutdown are expected, but these results remain binding.
 function isDispatchFailure(error: unknown): error is CollectorError {
-  return error instanceof CollectorError && (error.code === 'STORAGE_ERROR' || error.code === 'RATE_LIMITED');
+  return error instanceof CollectorError &&
+    (error.code === 'STORAGE_ERROR' || error.code === 'RATE_LIMITED' || error.code === 'AUTH_REQUIRED');
 }
 
 export class BrowserBackend {
@@ -171,10 +172,13 @@ export class BrowserBackend {
       if (error instanceof CollectorError && error.code === 'STORAGE_ERROR' && failure?.code !== 'STORAGE_ERROR')
         failure = error;
     };
+    const stopDispatch = new AbortController();
     const fail = (error: CollectorError) => {
       rememberStorage(error);
       failure = pageOutcome(failure, error);
-      timer.abort(error);
+      // During close, admission is already stopped. Aborting the page here
+      // would discard other in-flight policy responses and their deadlines.
+      if (!stopDispatch.signal.aborted) timer.abort(error);
     };
     const observeDispatch = (error: unknown) => {
       if (isDispatchFailure(error)) fail(error);
@@ -201,7 +205,6 @@ export class BrowserBackend {
     };
     // Closing stops new sends, including redirects inside a robots check.
     // Join the current exchange so a late 429 or failed write is still observed.
-    const stopDispatch = new AbortController();
     owner.defer('abort-listener', () => signal.removeEventListener('abort', abort), 0);
     owner.defer('authorization', () => {
       this.authorizeRequest = undefined;
