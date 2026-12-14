@@ -234,6 +234,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
       } else if (runnable) {
         budget = timing.own('timer', new TimeBudget(store, source.limits.run_timeout_ms), budget => budget.finish(signal));
         signal = AbortSignal.any([callerSignal, budget.control.signal]);
+        checkAbort(signal);
         if (order.includes('impit')) {
           await httpSession.open(store.dataDirectory, source, 'impit', versions().impit!);
           const jar = await httpSession.restoreHttpCookies();

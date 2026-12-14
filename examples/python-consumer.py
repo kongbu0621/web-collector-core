@@ -285,6 +285,8 @@ class Observed:
             valid = reason == "queue_exhausted"
         elif reason == "max_pages":
             valid = coverage == "capped" and pages_possible
+        elif self.warning == ("BUDGET_EXCEEDED", "runtime"):
+            valid = reason == "run_timeout"
         elif self.warning == ("BUDGET_EXCEEDED", "batch") and counts["pending_pages"]:
             valid = reason == "max_total_attempts"
         elif reason == "max_total_attempts":

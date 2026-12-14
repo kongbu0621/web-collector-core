@@ -69,6 +69,9 @@ export function matchesEnding(state: RunSummary, limits: CompletionFacts['limits
   // present, its stage is independent evidence of which budget stopped us.
   const budgetStage = warning?.code === 'BUDGET_EXCEEDED' ? warning.stage : undefined;
   if (recordedTimeout && warning && budgetStage !== 'runtime') return false;
+  // A timeout that reached a non-cancelled terminal commit always counted
+  // the budget error, either on a page or at the warning checkpoint.
+  if (recordedTimeout && status !== null && status !== 'cancelled' && !errors.BUDGET_EXCEEDED) return false;
   const limit = limitDecision(state, limits, {
     stopped: status === null || status === 'cancelled',
     batchLimit: budgetStage === 'batch' || (!warning && reason === 'max_total_attempts' && !!errors.BUDGET_EXCEEDED),

@@ -2895,5 +2895,272 @@
       "added_here": 27,
       "added_since_pr20": 661
     }
+  },
+  "startup_review": {
+    "scope": "PR #4 RF1 initial budget reservation, deadline at dispatch and warning consistency",
+    "date": "2026-12-14",
+    "parent": "1e7bf6ffdcc13a6d59ae428b3a96b2f76b1d1763",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "input_count": 217,
+    "inputs_sha256": "741e56b91f2050159ea9b66a862c0e835072d2f9d2cb7061bd51caca798f4efd",
+    "compiled_files": 112,
+    "dist_sha256": "31359fd90c6e547578585a515500ba5d2471acf0ccb6b4995f0c00491e6a3ce3",
+    "changed_input_sha256": {
+      "tests/review-rf1-startup.test.mjs": "93460ac6c5733d3852b5a6215de92f6312c2767efe4db09facfba21c05e175cf",
+      "examples/python-consumer.py": "7c9927a7aab19c2028de1f90f052a1ca666a93c8293fe639b628cf05d181bad6",
+      "src/core/collect.ts": "f65e0d392c167ddcee5acdd40ca3adacdaad47768f348114173ba610e6642213",
+      "src/core/run-decision.ts": "f054a79cdaa770dae9aac02b06985a9ba50d022cf7f2edec8963c1c3d0800a3e",
+      "src/core/time-budget.ts": "6371ec88d13d2d9782049128e3225da8f1b85d3119e87bc6401877d7f9f5c1a1",
+      "src/storage/run-store.ts": "77f728dd23355ad7de7367d5009045c55e2039b40681b06a7a7664324f3b29d7"
+    },
+    "changed_dist": [
+      "core/collect.js",
+      "core/run-decision.js",
+      "core/time-budget.d.ts",
+      "core/time-budget.js",
+      "storage/run-store.js"
+    ],
+    "regression": {
+      "command": "node --test tests/review-rf1-startup.test.mjs",
+      "parent_build": {
+        "tests": 14,
+        "passed": 1,
+        "failed": 13,
+        "log_sha256": "51ddba786968f148cfa6739bbe704679d607d1f90d67282f42b688ed84389446"
+      },
+      "current": {
+        "tests": 14,
+        "passed": 14,
+        "failed": 0,
+        "log_sha256": "11681a610358d138e982085c501395bdcc50419f7335c29d5cf0470fd9a614a7"
+      },
+      "installed_including_previous_timeout_suite": {
+        "tests": 41,
+        "passed": 41,
+        "failed": 0,
+        "log_sha256": "4ecece50e0170f221148355b46698ccb3f4a0315bc96b5e92b7501fd46bb72ad"
+      },
+      "individual_reversions_detected_and_restored": [
+        "discard-expired-instance",
+        "start-session-too-early",
+        "charge-late",
+        "skip-reservation-cost",
+        "allow-equality",
+        "use-rounded-deadline",
+        "accept-unfinished-inconsistency",
+        "ignore-warning-code",
+        "lose-error-count",
+        "trust-incorrect-reason"
+      ]
+    },
+    "startup": {
+      "method": "Block the elapsed read or first synchronous SQLite reservation for 45 ms with a 30 ms run limit. Check collect and resume with drain, pause, iterator return, explicit cancellation and interrupted warning. Compare summary, elapsed, marker, session opens, hits and export.",
+      "historical_merge_count": 18,
+      "cases_per_merge": 20,
+      "historical_missing_read_time_per_merge": 10,
+      "historical_session_opens_after_write_per_merge": 10,
+      "parent_elapsed_zero": 10,
+      "parent_opens": 10,
+      "current_elapsed_zero": 0,
+      "current_opens": 0,
+      "current_recorded_timeouts": 20,
+      "current_end_reasons": {
+        "run_timeout": 12,
+        "caller_cancelled": 4,
+        "running": 4
+      },
+      "http_requests_per_build": 0
+    },
+    "clock": {
+      "method": "Use two monotonic clock origins, a 1000 ms total budget, four prior balances and eight offsets from the deadline. Check the first stop, dispatch decision, timer release and idempotent settlement. Storage faults counted separately.",
+      "count": 1536,
+      "expired": 480,
+      "initiallyBlocked": 480,
+      "firstStop": {
+        "none": 96,
+        "PAUSED": 352,
+        "CANCELLED": 768,
+        "BUDGET_EXCEEDED": 320
+      },
+      "rounded": 864,
+      "storage": 40,
+      "offsets": [
+        -1,
+        -0.875,
+        -0.125,
+        0,
+        0.125,
+        0.875,
+        1,
+        200
+      ],
+      "bases": [
+        0,
+        1,
+        250,
+        999
+      ],
+      "stages": [
+        "read",
+        "initial-write",
+        "dispatch",
+        "tick"
+      ],
+      "orders": [
+        "quiet",
+        "pause-first",
+        "cancel-first",
+        "pause-last",
+        "cancel-last",
+        "pause-then-cancel"
+      ]
+    },
+    "dispatch": {
+      "method": "Block the reservation immediately before a direct request, robots.txt, the page after robots.txt or the redirect target. Compare client calls, network_requests and loopback HTTP arrivals. Repeat on resume. Controls follow robots.txt, redirect, target.",
+      "delayed_cases_per_build": 8,
+      "requests_parent": 12,
+      "requests_current": 4,
+      "additional_requests_after_expired_reservation": 0,
+      "unchanged_controls_per_build": 2,
+      "controls_requests_each": 3
+    },
+    "process_interruption": {
+      "method": "SIGKILL only the fixture process at the specified point. Use independent copies with the installed SDK, CLI and Python consumer for interrupted runs. After run_finished, check the SDK refuses another resume. Check export and cleanup on copies and compare the original database bytes.",
+      "parent_cuts": [
+        "prewarning",
+        "warning"
+      ],
+      "parent_copies": 6,
+      "parent_extra_requests": 6,
+      "parent_stop_reason": "queue_exhausted",
+      "parent_exit_code": 0,
+      "current_phases": [
+        "initial_read",
+        "initial_write"
+      ],
+      "current_cuts": [
+        "settled",
+        "prewarning",
+        "warning",
+        "run_finished"
+      ],
+      "current_resumed_copies": 18,
+      "current_terminal_copies_rejected": 2,
+      "current_extra_requests": 0,
+      "current_stop_reason": "run_timeout",
+      "current_exit_code": 4,
+      "originals_unchanged": 10
+    },
+    "consistency": {
+      "storage_and_stream_cases": 7,
+      "changed_cases": [
+        "wrong-page",
+        "drop",
+        "before-wrong-stage",
+        "before-wrong-code"
+      ],
+      "method": "Freeze synthetic counters and combinations of page, attempt, discovery and stop conditions. Recompute before and after the warning. Compare with the parent and validate each summary and its resumed Python view. Negative variants change only the stop reason.",
+      "synthetic_decisions": {
+        "cases": 6518,
+        "visible": 618,
+        "hidden": 624,
+        "bad": 3726,
+        "tally": {
+          "run_timeout": 932,
+          "caller_cancelled": 2484,
+          "caller_paused": 1242,
+          "rate_limited": 1242,
+          "max_pages": 310,
+          "page_failures": 24,
+          "page_budget": 36,
+          "queue_exhausted": 8,
+          "max_depth": 48,
+          "max_links_per_page": 48,
+          "max_queued_urls": 48,
+          "pagination_target_rejected": 48,
+          "pagination_loop": 48
+        }
+      },
+      "python_resume": {
+        "valid": 6518,
+        "wrong_rejected": 1236,
+        "wrong_accepted_before": 604
+      }
+    },
+    "verification": {
+      "architecture_checks": 7,
+      "compiled_modules": 56,
+      "pr4_merge": "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+      "pr4_original": {
+        "tests": 42,
+        "passed": 42,
+        "failed": 0,
+        "log_sha256": "faa37cd2e119a8e944145f2b5ed9264a650d836f94af3c4eecd8e40bd296ea0b"
+      },
+      "pr4_integration_on_pr3": {
+        "tests": 17,
+        "passed": 17,
+        "failed": 0,
+        "log_sha256": "bdb0b864699f3dd95beca29adc61cfb2fd0cfc52df69963fbc57d7bf70132030"
+      },
+      "compiled_merges_3_to_20": 18,
+      "compatibility_passed": 180,
+      "pr1_extra_passed": 10,
+      "independent_package_checks": 23,
+      "local_demos": 5,
+      "pr20_additional_parallel_run": {
+        "command": "node --test --test-concurrency=2 tests/*.test.mjs",
+        "tests": 647,
+        "passed": 644,
+        "failed": 3,
+        "log_sha256": "46d20ceb9d510f90ebf4ccbc7ba6d9fa61593b36118ea2a29b02f69dfd879d88",
+        "failed_names": [
+          "A15 global and shared host capacity measured by local server, FIFO across pages",
+          "abort during request returns cancelled and preserves prior committed records",
+          "idle sessions expire on reuse or explicit prune, isolated by ref and protected while open"
+        ],
+        "repeated_individually_three_times": {
+          "5e08dbb": {
+            "passed": 2,
+            "failed": 7
+          },
+          "final": {
+            "passed": 9,
+            "failed": 0
+          }
+        },
+        "all_647_names_retained": true
+      }
+    },
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "focused_including_new_cases": {
+      "tests": 693,
+      "passed": 693,
+      "failed": 0,
+      "log_sha256": "783120cb4e9f0224613f8d5a82df337ffc4a9b80568006599fd6c3fa8e123d0b"
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1322,
+      "passed": 1322,
+      "failed": 0,
+      "log_sha256": "72cbd3fe5007ace26b192eae8ec7401ad90df9d2a85d44df689294a468ea85be",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_files_unchanged": true,
+      "added_here": 14,
+      "added_since_pr20": 675
+    }
   }
 }

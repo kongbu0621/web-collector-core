@@ -13,23 +13,38 @@ export class TimeBudget {
   private finished = false;
   constructor(private readonly store: RunStore, private readonly limit: number) {
     this.base = store.elapsed;
-    this.check();
-    const remaining = Math.max(0, limit - this.base);
-    this.deadline = setTimeout(() => this.expire(), remaining);
+    // Keep an expired budget available to its owner for signal merging and
+    // settlement, even when the initial SQLite read consumed the last ms.
+    const remaining = this.reserve();
+    if (!remaining) return;
+    this.deadline = setTimeout(() => this.expire(), Math.ceil(remaining));
     try { this.tick = setInterval(() => { try { this.check(); } catch { /* reason is in control.signal */ } }, 200); }
     catch (error) { clearTimeout(this.deadline); throw error; }
   }
   static timeout(): CollectorError { return new CollectorError('BUDGET_EXCEEDED', 'runtime', 'Cumulative run deadline reached.'); }
   private expire(): void { this.control.abort(TimeBudget.timeout()); }
+  private elapsed(): number { return this.base + (performance.now() - this.start); }
+  private reserve(): number {
+    if (this.control.signal.aborted) return 0;
+    const elapsed = this.elapsed();
+    if (elapsed < this.limit) {
+      try { this.store.setElapsed(Math.min(this.limit, elapsed + 1000)); }
+      catch (error) { this.control.abort(error); throw error; }
+      // A synchronous reservation can itself cross the deadline. Do not
+      // start a backend or dispatch a request with the old time remaining.
+      const remaining = this.limit - this.elapsed();
+      if (remaining > 0) return remaining;
+    }
+    this.expire();
+    return 0;
+  }
   check(): void {
-    if (this.base + performance.now() - this.start >= this.limit) this.expire();
+    this.reserve();
     checkAbort(this.control.signal);
-    try { this.store.setElapsed(Math.min(this.limit, this.base + performance.now() - this.start + 1000)); }
-    catch (error) { this.control.abort(error); throw error; }
   }
   finish(observed: AbortSignal = this.control.signal): void {
     if (this.finished) return; this.finished = true;
-    const elapsed = this.base + performance.now() - this.start;
+    const elapsed = this.elapsed();
     // Synchronous cleanup can outlast the deadline before its timer gets a turn.
     // Check elapsed time before clearing timers, so cleanup cannot erase expiry.
     if (elapsed >= this.limit) this.expire();

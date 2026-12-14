@@ -542,11 +542,12 @@ export class RunStore {
     // durable pause/resume boundaries, never wall time or attempt durations.
     let elapsed = 0, requests = 0;
     let warning: ErrorInfo | undefined;
-    // Older journals have no timeout marker. A committed runtime warning
-    // survives an interrupted resume even though each epoch counts its own.
     const timeout = this.meta<unknown>('run_timeout');
     const atLimit = state.elapsed_ms === config.source.limits.run_timeout_ms;
     if (timeout !== undefined && (timeout !== true || !atLimit || state.status === 'success')) throw storageError();
+    // Older journals have no timeout marker. A committed runtime warning
+    // survives an interrupted resume even though each epoch counts its own.
+    const isTimeout = (info: ErrorInfo) => info.code === 'BUDGET_EXCEEDED' && info.stage === 'runtime';
     let timeoutWarning = false;
     try {
       for (const row of this.db!.prepare('SELECT seq, json FROM events ORDER BY seq').iterate()) {
@@ -575,8 +576,8 @@ export class RunStore {
           const until = data.not_before ? Date.parse(data.not_before) : 0;
           // A second pause or cancellation without run_resumed can only
           // observe the same cooldown. No timer or backend has been started.
-          // The settlement belongs to the final run, never an earlier pause.
-          if (!matchesEnding(data, config.source.limits, warning, event.type === 'run_finished' && timeout === true) ||
+          // The settlement only describes the current epoch, never an earlier pause.
+          if (!matchesEnding(data, config.source.limits, warning, seq === state.seq && timeout === true) ||
               data.seq !== seq || data.run_id !== this.run_id || data.paused_ms !== pausedMs || until < cooldown ||
               data.elapsed_ms < elapsed || data.counts.network_requests < requests ||
               (paused && (!cooldown || until !== cooldown || data.elapsed_ms !== elapsed || data.counts.network_requests !== requests)))
@@ -594,7 +595,9 @@ export class RunStore {
           pausedAt = event.type === 'run_paused' ? pausedAt || Date.parse(event.timestamp) : 0;
         } else if (event.type === 'warning') {
           warning = event.data;
-          if (warning.code === 'BUDGET_EXCEEDED' && warning.stage === 'runtime') timeoutWarning = true;
+          if (isTimeout(warning)) timeoutWarning = true;
+          // A crash may leave the warning without an ending to validate it.
+          else if (seq === state.seq && timeout === true) throw storageError();
           if (warning.backend !== null || warning.attempt_count !== 0 ||
               ['PAUSED', 'CANCELLED', 'STORAGE_ERROR'].includes(warning.code)) throw storageError();
         }
