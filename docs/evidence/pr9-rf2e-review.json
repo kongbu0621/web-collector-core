@@ -6653,5 +6653,308 @@
       "Local ARM64, loopback and temporary data. No real browser pair, external site, cross-platform run, power cut or two-hour soak. Test selections overlap.",
       "The named in-memory reservation covers participating copies using the same SQLite instance within a process. It needs SQLite shared cache and compile-option diagnostics. Unrelated open descriptors, mixed versions and arbitrary path changes remain outside this coordination."
     ]
+  },
+  "resume_review": {
+    "date": "2026-12-16",
+    "timezone": "Asia/Shanghai",
+    "pr9_merge": "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+    "parent": "28917b88d5ff3a8a1267ea6bc8d9ff9db75851ac",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "platform": "GX10 Ubuntu 24.04 ARM64",
+    "node": "v24.24.0",
+    "sqlite": "3.54.1",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "scope": "Check the pause and warning immediately before run_resumed, including a failed page committed on either side of recovery. Full replay must check warning collisions before it forgets a previous invocation.",
+    "input_count": 244,
+    "inputs_sha256": "6c9d23033ee7c7fcc62a5b653a1d651c06775deba7e212acf9da795da6603e31",
+    "changed_input_sha256": {
+      "src/storage/run-store.ts": "7adf7d061a4e79f3c89807fd49680fd9cc1682a7c2787eb65d14d93245ba6315",
+      "tests/review-rf2e-ownership.test.mjs": "ee87c1f1be5cf9184334a8315f55ae363acf9a4fd01e33a347eaeadc0ab7aa7d"
+    },
+    "compiled_files": 114,
+    "dist_sha256": "ca2fc784aefcd62d020761d6bceeea7a2af057c787cc36b4931aec79b46eca4a",
+    "changed_dist": [
+      "storage/run-store.d.ts",
+      "storage/run-store.js"
+    ],
+    "digest_method": "SHA-256 of sorted relative sha256sum lines. Inputs include tracked files outside docs except .gitignore, .nvmrc, README.md and LICENSE, plus scripts in docs with mjs, py or sh extensions. Compiled paths are relative to dist.",
+    "original_checks": {
+      "ownership": 36,
+      "structure": 6,
+      "compatibility": 10,
+      "probes": 5,
+      "baseline_failures": 17,
+      "shared_cases": 18
+    },
+    "regression": {
+      "command": "node --test --test-isolation=none tests/review-rf2e-ownership.test.mjs",
+      "fixed": {
+        "tests": 337,
+        "passed": 337,
+        "failed": 0,
+        "log_sha256": "a546e2984496f9b0ff411aa923e759ef2aae92b03b7e9a78afe05832640f4220"
+      },
+      "rounds_passed": 6,
+      "combined_with_original": {
+        "tests": 373,
+        "passed": 373,
+        "failed": 0,
+        "log_sha256": "249bfd27d16dc140a421f48c16874a8e6651897a603f9c6c76fb5e940eac66bc"
+      }
+    },
+    "added_cases": {
+      "scope": "Compare the 25 new tests against the PR head before this patch, a clean build and a separately installed package.",
+      "runs": {
+        "before": {
+          "tests": 25,
+          "passed": 5,
+          "failed": 20,
+          "log_sha256": "14655ca8fc00653e5e56d5747648497ed405308a8e4e9c029b5111f0d49c9a60"
+        },
+        "final": {
+          "tests": 25,
+          "passed": 25,
+          "failed": 0,
+          "log_sha256": "07fb14a11866488634f68b2a092f810178e686fda6d94c73a0a187228a58ccdb"
+        },
+        "installed": {
+          "tests": 25,
+          "passed": 25,
+          "failed": 0,
+          "log_sha256": "4b15ff9843d0ba2e8d64e33d41c63068b61bd0bd4402c6c85782eb49debe71d7"
+        }
+      },
+      "parent_passed": [
+        "RF2e previous invocation later page paused=false",
+        "RF2e previous invocation later page paused=true",
+        "RF2e previous invocation two pages committed before pause=false",
+        "RF2e previous invocation two pages committed before pause=true",
+        "RF2e previous invocation allows a new network reservation"
+      ]
+    },
+    "resume_matrix": {
+      "scope": "Use the parent SDK with a 404 and a 429, with or without a deadline forced at settlement. Stop after the resume transaction. In the orphan case stop after a warning on a failed page, then after the resume. Include repeated early retries. Compare the same journal across builds. Each check group leaves SQLite bytes and request counts unchanged.",
+      "normal_per_build": 12,
+      "abnormal_per_build": 54,
+      "abnormal_inputs_accepted": {
+        "before": {
+          "readRun": 54,
+          "retentionInfo": 54,
+          "exportRun": 1,
+          "reopen": 1
+        },
+        "final": {
+          "readRun": 0,
+          "retentionInfo": 0,
+          "exportRun": 0,
+          "reopen": 0
+        },
+        "installed": {
+          "readRun": 0,
+          "retentionInfo": 0,
+          "exportRun": 0,
+          "reopen": 0
+        }
+      },
+      "loopback_requests": 7,
+      "cases": {
+        "plain": [
+          "control",
+          "legacy",
+          "reservation",
+          "extra",
+          "lost-page",
+          "inflated",
+          "requested",
+          "unique",
+          "failed",
+          "succeeded",
+          "pending",
+          "attempts",
+          "requests",
+          "negative",
+          "records",
+          "links",
+          "output",
+          "reason",
+          "coverage"
+        ],
+        "warned": [
+          "control",
+          "legacy",
+          "reservation",
+          "extra",
+          "lost-page",
+          "inflated",
+          "requested",
+          "unique",
+          "failed",
+          "succeeded",
+          "pending",
+          "attempts",
+          "requests",
+          "negative",
+          "records",
+          "links",
+          "output",
+          "reason",
+          "coverage",
+          "collision"
+        ],
+        "repeated": [
+          "control",
+          "legacy",
+          "reservation",
+          "extra",
+          "lost-page",
+          "inflated",
+          "requested",
+          "unique",
+          "failed",
+          "succeeded",
+          "pending",
+          "attempts",
+          "requests",
+          "negative",
+          "records",
+          "links",
+          "output",
+          "reason",
+          "coverage",
+          "collision",
+          "middle-output",
+          "middle-reason",
+          "middle-coverage"
+        ],
+        "orphan": [
+          "control",
+          "legacy",
+          "reservation",
+          "collision"
+        ]
+      },
+      "log_sha256": "4e57ec1aabb2a4097d03fb61e618131f201580adba33293b440014e4b505c513"
+    },
+    "resume_release": {
+      "scope": "Queue an exclusive SQLite write from the previous transition lookup with busy_timeout=0. Cross three histories, both short reads, validity and a simulated error after native close. Require one close and both classified causes for combined faults. On invalid inputs check public resume, export, cleanup plan and execution. Compare five files per run and request counts.",
+      "reads": 48,
+      "exclusive_writes": 48,
+      "protected_runs": 6,
+      "deleted": 0,
+      "log_sha256": "c7bb854645d3e6518530cfe9b00c64bf77e0124d54d71f5e1c0d5e3cdb28be01"
+    },
+    "page_recovery": {
+      "scope": "Use the SDK to collect one or two distinct 404 URLs. Inject a failure after the last attempt result, pause on resume, then inject a failure after the page transaction. No SQL edits. Check the last event and outstanding page, inspect and export without changing the SQLite bytes, resume with each reader, and check the final state with the original writer.",
+      "combinations": 18,
+      "loopback_requests": 9,
+      "additional_requests": 0,
+      "missing_pages_replayed_per_case": 1,
+      "log_sha256": "241b0546814b8df180e0b27f4809f5a1aebc86ce3383e044139d422be78407ac"
+    },
+    "different_deadlines": {
+      "scope": "Use a second, valid timestamp for an earlier pause. Remove only the equality check in a compiled copy, run the same test, then restore and compare all compiled files.",
+      "results": [
+        "pass",
+        "expected rejection missing",
+        "pass"
+      ]
+    },
+    "mutations": {
+      "scope": "One fault scenario in a temporary compiled copy per run. Config overwrite, export repair and the missing cooldown deadline each require reverting two related checks. A separate non-null deadline case isolates the equality check. The named test failed each time. Restore on each iteration, compare dist byte for byte and rerun the suite.",
+      "restored": {
+        "tests": 337,
+        "passed": 337,
+        "failed": 0,
+        "log_sha256": "d82abf30f7e14999c0aa33137cfab887aced6590358ecbc527b694ed73c0d8a1"
+      },
+      "count": 134,
+      "prior": "warning_review.mutations",
+      "added": {
+        "resume_pause_totals": "previous invocation pause failed pages$",
+        "resume_pause_requests": "previous invocation pause requests$",
+        "resume_pause_discovery": "previous invocation pause discovery$",
+        "resume_pause_output": "previous invocation pause output$",
+        "resume_pause_errors": "previous invocation expires warning repeated$",
+        "resume_pause_reason": "previous invocation early retry reason$",
+        "resume_early_output": "previous invocation early retry output$",
+        "resume_code_conflict": "previous invocation collision snapshot$",
+        "history_code_conflict": "previous invocation collision replay$",
+        "resume_forget_prior": "previous invocation two pages committed before pause=false$",
+        "resume_discard_unreported": "previous invocation two pages committed before pause=true$",
+        "resume_keep_unreported": "previous invocation later page paused=true$",
+        "resume_equal_requests": "previous invocation allows a new network reservation$"
+      }
+    },
+    "large_tail_bytes": {
+      "final": 1321,
+      "installed": 1321
+    },
+    "additional_checks": {
+      "queue_anomalies": 38,
+      "record_anomalies": 32,
+      "acknowledgement_permutations": 9841,
+      "cross_build_recovery": 9,
+      "mixed_record_cases": 16,
+      "legacy_writers": 3,
+      "queue_size": 1000,
+      "prior_cli_publication": 54,
+      "prior_cli_ownership": 15,
+      "output_interruptions": 8,
+      "records_per_interruption": 1000,
+      "worker_groups": [
+        32,
+        2000
+      ],
+      "release_combinations": 48,
+      "repeated_disposals": 1024,
+      "planner_and_cleanup": 6,
+      "historical_builds": 19,
+      "compatibility_checks": 190,
+      "compiled_modules": 57,
+      "locked_entries": 145,
+      "schema_files": 11,
+      "warning_anomalies": 61,
+      "clock_anomalies": 39,
+      "prior_multiple_page_checks": 36,
+      "prior_warning_closes": 32
+    },
+    "core_command": "npm ci --offline --no-audit --no-fund, tsc -p tsconfig.json --noEmit, npm run build, node --test --test-concurrency=5 tests/*.test.mjs and node scripts/generate-schemas.mjs --check",
+    "core": {
+      "tests": 3287,
+      "passed": 3287,
+      "failed": 0,
+      "log_sha256": "10eb0706b2e0bfdca30a57e1bf5de712c390ecebd48c83b2bd13752addba636b"
+    },
+    "prior_tests_retained": 3262,
+    "focused": {
+      "tests": 1182,
+      "passed": 1182,
+      "failed": 0,
+      "log_sha256": "a5602351af9f41ec2a1ca97925c5ab3c2d1915c3118f75906d5d6cd776bd2bd7",
+      "file_count": 25,
+      "files_ref": "worker_review.focused.files"
+    },
+    "installed_consumer": {
+      "tests": 1443,
+      "passed": 1443,
+      "failed": 0,
+      "log_sha256": "d3b0bc8e3e04d01ef8efb7bbd6271efb5c0ed5e8bd9577ef30d9e332b39f3ae3",
+      "file_count": 26,
+      "files_ref": "worker_review.installed_consumer.files"
+    },
+    "cross_module": {
+      "tests": 3017,
+      "passed": 3017,
+      "failed": 0,
+      "log_sha256": "25f86365f33eff06c78b7e98996c3499d527ea5470893fc7f145ff5d5d3698e9",
+      "file_count": 81,
+      "files_ref": "worker_review.cross_module.files"
+    },
+    "limits": [
+      "A legacy journal with no stored ID and no first event has no independently recorded identity. Short reads do not replace full replay.",
+      "Local ARM64, loopback and temporary data. No real browser pair, external site, cross-platform run, power cut or two-hour soak. Test selections overlap.",
+      "The named in-memory reservation covers participating copies using the same SQLite instance within a process. It needs SQLite shared cache and compile-option diagnostics. Unrelated open descriptors, mixed versions and arbitrary path changes remain outside this coordination."
+    ]
   }
 }

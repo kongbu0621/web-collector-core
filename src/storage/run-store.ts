@@ -90,8 +90,12 @@ function checkRunWarning(warning: ErrorInfo): void {
 }
 
 // The writer suppresses a run warning already counted on a failed page.
-function addWarning(errors: Record<string, number>, warning: ErrorInfo): void {
+function checkWarningCode(errors: Record<string, number>, warning: ErrorInfo): void {
   if (Object.hasOwn(errors, warning.code)) throw storageError();
+}
+
+function addWarning(errors: Record<string, number>, warning: ErrorInfo): void {
+  checkWarningCode(errors, warning);
   errors[warning.code] = 1;
 }
 
@@ -145,6 +149,13 @@ class JournalProgress {
   }
 
   get awaitingPage(): boolean { return !!this.pending; }
+
+  warning(warning: ErrorInfo): void {
+    // A crash can leave no ending between this warning and run_resumed.
+    // Only pages already delivered here are certain to predate the warning.
+    checkRunWarning(warning);
+    checkWarningCode(this.errors, warning);
+  }
 
   finish(state: RunSummary, warning?: ErrorInfo): void {
     if (this.pending) throw storageError();
@@ -678,11 +689,12 @@ export class RunStore {
       if (event.run_id !== this.run_id || event.seq !== seq || (event.type === 'run_started') !== (seq === 1) ||
           event.type === 'run_finished' || event.type === 'run_paused') throw storageError();
       if (event.type === 'run_resumed') {
-        const { pause, since } = this.beforeTransition(seq);
+        const { pause, since, warning } = this.beforeTransition(seq, config);
         if (event.data.config_hash !== config.config_hash || this.pauseClock(true) !== 0 ||
             event.data.previous_state !== (pause ? 'paused' : 'running') || event.data.elapsed_ms > this.elapsed ||
             (pause && (event.data.elapsed_ms !== pause.elapsed_ms ||
               this.paused !== pause.paused_ms + pauseDuration(since, event.timestamp)))) throw storageError();
+        if (pause || warning) this.checkResumeProgress(pause, warning, counts, discovery, errors, unreported);
       }
       if (event.type === 'warning') {
         this.checkWarningBoundary(seq, event.data);
@@ -720,7 +732,7 @@ export class RunStore {
     // A missing ending is rejected by verifyEnding. Never interpret the
     // surviving event as the transition that was lost.
     if (state.lifecycle_state !== 'running' && lifecycle.seq === seq) {
-      const { pause, since, warning } = this.beforeTransition(seq);
+      const { pause, since, warning } = this.beforeTransition(seq, config);
       if (warning) addWarning(state.errors, warning);
       if (pause) this.checkCooldown(pause, state);
       if (state.lifecycle_state === 'paused' && this.pauseClock(true) !== (since || this.pauseTimestamp(seq))) throw storageError();
@@ -929,7 +941,7 @@ export class RunStore {
           if (isRunTimeout(warning)) timeoutEvidence = true;
           // A crash may leave the warning without an ending to validate it.
           else if (seq === state.seq && timeout) throw storageError();
-          checkRunWarning(warning);
+          progress.warning(warning);
         }
         last = event;
         if (event.type === 'record_committed') {
@@ -1113,7 +1125,34 @@ export class RunStore {
     if ((next.status !== null && next.status !== 'cancelled') || !previous.not_before ||
         previous.not_before !== next.not_before || previous.elapsed_ms !== next.elapsed_ms ||
         previous.paused_ms !== next.paused_ms || !isDeepStrictEqual(previous.counts, next.counts) ||
-        !isDeepStrictEqual(previous.discovery, next.discovery) || !isDeepStrictEqual(previous.errors, next.errors)) throw storageError();
+        !isDeepStrictEqual(previous.discovery, next.discovery) || !isDeepStrictEqual(previous.errors, next.errors) ||
+        !isDeepStrictEqual(previous.output, next.output)) throw storageError();
+  }
+  private checkResumeProgress(pause: RunSummary | undefined, warning: ErrorInfo | undefined,
+    counts: RunSummary['counts'], discovery: RunSummary['discovery'], errors: RunSummary['errors'], unreported?: PageResult): void {
+    const previousCounts = { ...counts }, previousErrors = { ...errors };
+    // Before the next event, recovery can commit a failed page from an old
+    // attempt. A pause tells us whether it already included that page. With
+    // only a warning, count just the delivered pages for the collision check.
+    if (unreported && unreported.page_status !== 'success' && (!pause || pause.counts.failed_pages < counts.failed_pages)) {
+      previousCounts.failed_pages--;
+      previousCounts.pending_pages++;
+      const code = unreported.error?.code;
+      if (code) {
+        const total = previousErrors[code];
+        if (!total) throw storageError();
+        if (total === 1) delete previousErrors[code];
+        else previousErrors[code] = total - 1;
+      }
+    }
+    if (warning) addWarning(previousErrors, warning);
+    if (!pause) return;
+    // A network reservation may already have advanced in the new invocation.
+    const requests = pause.counts.network_requests;
+    if (requests < 0 || requests > counts.network_requests ||
+        !isDeepStrictEqual(pause.counts, { ...previousCounts, network_requests: requests }) ||
+        !isDeepStrictEqual(pause.errors, previousErrors) || !isDeepStrictEqual(pause.discovery, discovery) ||
+        !isDeepStrictEqual(pause.output, this.output)) throw storageError();
   }
   private pauseTimestamp(seq: number): number {
     const last = this.db!.prepare("SELECT json_extract(json,'$.timestamp') AS timestamp FROM events WHERE seq=?").get(seq);
@@ -1127,7 +1166,7 @@ export class RunStore {
   }
   // Early retries during a cooldown retain the first pause timestamp and
   // any warning immediately before it. Stop at the first non-pause event.
-  private beforeTransition(seq: number) {
+  private beforeTransition(seq: number, config: FrozenRun) {
     const prior = this.db!.prepare(`SELECT json_extract(json,'$.type') AS type,
       CASE WHEN json_extract(json,'$.type') IN ('run_paused','warning') THEN json END AS body
       FROM events WHERE seq=? AND json_valid(json)`);
@@ -1143,7 +1182,8 @@ export class RunStore {
         warning = event.data;
         break;
       }
-      if (event.type !== 'run_paused' || event.data.seq !== seq || event.data.run_id !== this.run_id) throw storageError();
+      if (event.type !== 'run_paused' || event.data.seq !== seq || event.data.run_id !== this.run_id ||
+          !matchesEnding(event.data, config.source.limits)) throw storageError();
       if (pause) this.checkCooldown(event.data, pause);
       pause = event.data;
       since = Date.parse(event.timestamp) || since;

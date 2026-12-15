@@ -1539,3 +1539,150 @@ for (const stage of ['running', 'failed']) {
     await rejectSnapshot(root, id, journal, stage === 'running');
   });
 }
+
+// An immediate resume has not delivered another event. The pause still
+// describes the preceding invocation, including that invocation's warning.
+const previousPauseFaults = {
+  'invented warning': "'$.data.errors.TIMEOUT',1",
+  'requested pages': "'$.data.counts.requested_pages',2",
+  'unique pages': "'$.data.counts.unique_pages',2",
+  'failed pages': "'$.data.counts.failed_pages',1,'$.data.counts.pending_pages',0",
+  'successful pages': "'$.data.counts.succeeded_pages',1,'$.data.counts.pending_pages',0",
+  'pending pages': "'$.data.counts.pending_pages',0",
+  attempts: "'$.data.counts.attempts',1",
+  requests: "'$.data.counts.network_requests',1",
+  records: "'$.data.counts.records',1",
+  discovery: "'$.data.discovery.duplicates',1",
+  output: "'$.data.output.events','other'",
+  reason: "'$.data.stop_reason','page_failures'",
+  coverage: "'$.data.coverage','complete'",
+};
+for (const [fault, change] of Object.entries(previousPauseFaults)) {
+  test('RF2e previous invocation pause ' + fault, async t => {
+    const { root, id, journal } = await afterResume(t, 100);
+    editJournal(journal, `UPDATE events SET json=json_set(json,${change}) WHERE seq=2`);
+    await rejectSnapshot(root, id, journal, true);
+  });
+}
+
+for (const [fault, change] of Object.entries(previousPauseFaults).filter(([name]) =>
+  ['output', 'reason', 'coverage'].includes(name))) {
+  test('RF2e previous invocation early retry ' + fault, async t => {
+    const { root, id, journal } = await repeatedCooldown(t);
+    editJournal(journal, `UPDATE events SET json=json_set(json,${change}) WHERE seq=(SELECT MAX(seq)-1 FROM events)`);
+    await rejectSnapshot(root, id, journal, true);
+  });
+}
+
+async function resumeCheckpoint(root, id, work) {
+  const store = new RunStore(id);
+  try {
+    const { config_hash } = await store.reopen(root);
+    await store.repairOutputs();
+    const emit = (type, data) => store.appendEvent({ schema_version: '4', run_id: id, type, data,
+      seq: store.seq + 1, timestamp: new Date().toISOString() });
+    await work(store, emit, () => emit('run_resumed', { config_hash, epoch: store.epoch,
+      previous_state: store.inspect().lifecycle_state, elapsed_ms: store.elapsed }));
+  } finally { await store.close(); }
+}
+
+for (const stage of ['paused', 'repeated']) {
+  test('RF2e previous invocation expires warning ' + stage, async t => {
+    const { root, id, journal } = await warningCheckpoint(t, stage);
+    await resumeCheckpoint(root, id, async (_, __, restart) => restart());
+    const state = await readRun(id, { data_dir: root });
+    assert.deepEqual(state.errors, {});
+    assert.deepEqual((await RunStore.retentionInfo(id, root)).state, state);
+    await exportRun(id, { data_dir: root, format: 'json' });
+    editJournal(journal, `UPDATE events SET json=json_set(json,'$.data.errors.TIMEOUT',1)
+      WHERE json_extract(json,'$.type')='run_paused'`);
+    await rejectSnapshot(root, id, journal, true);
+  });
+}
+
+async function interruptedFailure(t, delivered, pages = 1) {
+  const root = await directory(t), site = await fixture();
+  t.after(() => site.close());
+  const request = { schema_version: '4', source_id: 'fixture',
+    seed_urls: Array.from({ length: pages }, (_, i) => site.base + '/status/404?page=' + i) };
+  const events = await Array.fromAsync(collect(request, { data_dir: root, source: source({ respect_robots_txt: false }) }));
+  const id = events[0].run_id, journal = join(root, 'runs', id, 'run.sqlite'), page = events.at(-2).data;
+  assert.equal(page.error.code, 'HTTP_ERROR');
+  cutAfter(journal, delivered ? 'page_result' : 'attempt_result');
+  if (!delivered) editJournal(journal, `UPDATE jobs SET status='pending',result=NULL,reported=0 WHERE position=${pages - 1}`);
+  return { root, id, journal, page, site };
+}
+
+for (const later of [false, true]) {
+  test('RF2e previous invocation collision ' + (later ? 'replay' : 'snapshot'), async t => {
+    const { root, id, journal, site } = await interruptedFailure(t, true);
+    const opts = { data_dir: root };
+    await resumeCheckpoint(root, id, async (_, emit, restart) => {
+      await emit('warning', new CollectorError('TIMEOUT', 'runtime', 'Interrupted').toJSON());
+      await restart();
+    });
+    if (later) await Array.fromAsync(resume(id, opts));
+    assert.deepEqual((await readRun(id, opts)).errors, { HTTP_ERROR: 1 });
+    await exportRun(id, { ...opts, format: 'json' });
+    editJournal(journal, `UPDATE events SET json=json_set(json,'$.data.code','HTTP_ERROR')
+      WHERE json_extract(json,'$.type')='warning'`);
+    if (later) {
+      // The warning is now inside the history. Full replay still checks it.
+      const before = await readFile(journal);
+      await assert.rejects(exportRun(id, { ...opts, format: 'json' }), storage);
+      await assert.rejects(RunStore.retentionInfo(id, root), storage);
+      assert.deepEqual(await readFile(journal), before);
+    } else await rejectSnapshot(root, id, journal, true);
+    assert.equal(site.hits.length, 1);
+  });
+}
+
+for (const paused of [false, true]) {
+  test('RF2e previous invocation later page paused=' + paused, async t => {
+    const { root, id, page, site } = await interruptedFailure(t, false);
+    const opts = { data_dir: root };
+    await resumeCheckpoint(root, id, async (store, emit, restart) => {
+      await emit('warning', new CollectorError('HTTP_ERROR', 'runtime', 'Interrupted').toJSON());
+      if (paused) await emit('run_paused', { ...store.inspect(), seq: store.seq + 1,
+        lifecycle_state: 'paused', stop_reason: 'caller_paused' });
+      await restart();
+      // nextBackend can settle a previous failed attempt without another
+      // attempt_started. P1 is durable while page_result is still outstanding.
+      await store.commitPage(page, []);
+    });
+    const state = await readRun(id, opts);
+    assert.deepEqual(state.errors, { HTTP_ERROR: 1 });
+    assert.deepEqual((await RunStore.retentionInfo(id, root)).state, state);
+    await exportRun(id, { ...opts, format: 'json' });
+    const events = await Array.fromAsync(resume(id, opts));
+    assert.deepEqual(events.map(e => e.type), ['run_resumed', 'page_result', 'run_finished']);
+    assert.deepEqual(events.at(-1).data.errors, state.errors);
+    assert.equal(site.hits.length, 1);
+  });
+}
+
+for (const before of [false, true]) {
+  test('RF2e previous invocation two pages committed before pause=' + before, async t => {
+    const { root, id, page, site } = await interruptedFailure(t, false, 2);
+    await resumeCheckpoint(root, id, async (store, emit, restart) => {
+      if (before) await store.commitPage(page, []);
+      const pause = store.inspect();
+      assert.deepEqual(pause.errors, { HTTP_ERROR: before ? 2 : 1 });
+      await emit('run_paused', { ...pause, seq: store.seq + 1, lifecycle_state: 'paused', stop_reason: 'caller_paused' });
+      await restart();
+      if (!before) await store.commitPage(page, []);
+    });
+    const state = await readRun(id, { data_dir: root });
+    assert.deepEqual(state.errors, { HTTP_ERROR: 2 });
+    assert.deepEqual((await RunStore.retentionInfo(id, root)).state, state);
+    await exportRun(id, { data_dir: root, format: 'json' });
+    assert.equal(site.hits.length, 2);
+  });
+}
+
+test('RF2e previous invocation allows a new network reservation', async t => {
+  const { root, id, journal } = await afterResume(t, 100);
+  editJournal(journal, "UPDATE meta SET value='1' WHERE key='network_requests'");
+  assert.equal((await readRun(id, { data_dir: root })).counts.network_requests, 1);
+  await exportRun(id, { data_dir: root, format: 'json' });
+});
