@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { EventEmitter, getEventListeners, once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { syncBuiltinESMExports } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { setImmediate as tick } from 'node:timers/promises';
 import threads from 'node:worker_threads';
 import { parsePlugin } from '../dist/adapters/plugin.js';
 import { ImpitBackend, statusError } from '../dist/backends/impit.js';
 import { CollectorError } from '../dist/contracts/errors.js';
-import { validateConfig } from '../dist/index.js';
+import { collect, readRun, validateConfig } from '../dist/index.js';
 import { source } from './fixture.mjs';
 import { moduleCode, pluginSource, validResult } from './plugin-fixture.mjs';
 
@@ -885,3 +888,87 @@ test('RF2c held body still times out on an unfinished 200 after saving cookies',
   assert.equal(await b.cookieJar.getCookieString(target), 'color=blue');
   await closed;
 });
+
+// The proxy's local 502 is a transport signal. Only an origin that sent
+// response headers can supply an HTTP status for the page result.
+async function disconnectSite(t) {
+  const hits = [];
+  const server = createServer((req, res) => {
+    hits.push(req.url);
+    res.setHeader('content-type', 'text/html');
+    if (req.url === '/ok') { res.end('<h1>ok</h1>'); return; }
+    if (req.url === '/redirect') { res.writeHead(302, { location: '/drop' }).end(); return; }
+    if (req.url === '/gateway') { res.writeHead(502).end('upstream'); return; }
+    if (req.url === '/retry' && hits.length > 1) { res.end('<h1>retried</h1>'); return; }
+    res.destroy();
+  });
+  t.after(async () => {
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  return { origin: 'http://127.0.0.1:' + server.address().port, hits };
+}
+
+for (const path of ['/drop', '/redirect', '/robots.txt']) {
+  test('RF2c upstream disconnect before headers on ' + path, { timeout: 5000 }, async t => {
+    const { origin, hits } = await disconnectSite(t);
+    const robots = path === '/robots.txt';
+    const b = new ImpitBackend(validateConfig(source({ respect_robots_txt: robots })));
+    t.after(() => b.close());
+    await b.start();
+    await assert.rejects(b.fetch(origin + (robots ? '/ok' : path), t.signal),
+      { code: 'NETWORK_ERROR', stage: 'proxy', retryable: true });
+    assert.deepEqual(hits, path === '/redirect' ? [path, '/drop'] : [path]);
+    assert.equal(b.network_requests, hits.length);
+    assert.equal(b.proxy.last_error, null);
+    assert.equal((await b.fetch(origin + '/ok', t.signal, false)).status, 200);
+  });
+}
+
+for (const first of ['/drop', '/gateway']) {
+  test('RF2c upstream disconnect isolated from a real 502, first ' + first, { timeout: 5000 }, async t => {
+    const { origin, hits } = await disconnectSite(t);
+    const b = new ImpitBackend(config);
+    t.after(() => b.close());
+    await b.start();
+    const paths = [first, first === '/drop' ? '/gateway' : '/drop'];
+    const results = await Promise.allSettled(paths.map(path => b.fetch(origin + path, t.signal)));
+    const bad = results[paths.indexOf('/drop')], gateway = results[paths.indexOf('/gateway')];
+    assert.equal(bad.status, 'rejected');
+    assert.equal(bad.reason.code, 'NETWORK_ERROR');
+    assert.equal(gateway.status, 'fulfilled');
+    assert.equal(gateway.value.status, 502);
+    assert.equal(gateway.value.text, 'upstream');
+    assert.equal(statusError(gateway.value).code, 'HTTP_ERROR');
+    assert.deepEqual(hits.sort(), ['/drop', '/gateway']);
+    assert.equal(b.network_requests, 2);
+    assert.equal(b.operations.size, 0);
+  });
+}
+
+for (const path of ['/drop', '/gateway', '/retry']) {
+  test('RF2c upstream disconnect in the run journal on ' + path, { timeout: 15000 }, async t => {
+    const { origin, hits } = await disconnectSite(t);
+    const data_dir = await mkdtemp(join(tmpdir(), 'collector-disconnect-'));
+    t.after(() => rm(data_dir, { recursive: true, force: true }));
+    const retry = path === '/retry', gateway = path === '/gateway';
+    const src = source({ respect_robots_txt: false, limits: {
+      min_interval_ms: 0, max_attempts_per_request: 2, retry_transient_errors: retry, retry_base_ms: 1,
+    } });
+    const request = { schema_version: '4', source_id: 'fixture', seed_urls: [origin + path] };
+    const events = await Array.fromAsync(collect(request, { source: src, data_dir }));
+    const page = events.find(e => e.type === 'page_result').data;
+    const attempts = events.filter(e => e.type === 'attempt_result').map(e => e.data.error?.code);
+    assert.deepEqual(attempts, retry ? ['NETWORK_ERROR', undefined] : [gateway ? 'HTTP_ERROR' : 'NETWORK_ERROR']);
+    assert.deepEqual(hits, retry ? [path, path] : [path]);
+    assert.equal(page.http_status, retry ? 200 : gateway ? 502 : null);
+    assert.equal(page.final_url, path === '/drop' ? null : origin + path);
+    const summary = await readRun(events.at(-1).run_id, { data_dir });
+    assert.deepEqual(summary, events.at(-1).data);
+    assert.equal(summary.counts.attempts, hits.length);
+    assert.equal(summary.counts.records, retry ? 1 : 0);
+    assert.deepEqual(summary.errors, retry ? {} : gateway ? { HTTP_ERROR: 1 } : { NETWORK_ERROR: 1 });
+  });
+}

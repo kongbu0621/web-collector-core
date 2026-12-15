@@ -189,7 +189,13 @@ export class GuardProxy {
         upstream.on('socket', socket => { this.track(socket); this.countBytes(socket, owner); });
         upstream.on('error', () => {
           if (res.destroyed) return;
-          if (!res.headersSent) res.writeHead(502).end(); else res.destroy();
+          if (res.headersSent) { res.destroy(); return; }
+          // A local 502 completes the proxy protocol, but the origin sent no
+          // status. Report this only to the owning HTTP exchange, never to a
+          // browser page shared by many requests. Keep any earlier timeout.
+          if (!owner.closed && this.exchanges.get(url.origin) === owner)
+            owner.error ??= new CollectorError('NETWORK_ERROR', 'proxy', 'Upstream request failed before response headers.', true);
+          res.writeHead(502).end();
         });
         res.on('close', () => upstream.destroy());
         upstream.setTimeout(this.source.limits.http_timeout_ms, () => {
