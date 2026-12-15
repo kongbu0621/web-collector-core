@@ -20,11 +20,15 @@ export async function assertRunAvailable(root:string,id:string):Promise<void>{
 
 // Register the admission lock before acquisition; release failures are part of
 // opening the run, so a caller cannot retain a half-open store after rejection.
-export async function withMaintenanceLock<T>(root: string, work: () => Promise<T>): Promise<T> {
+export async function withMaintenanceLock<T>(root: string, work: (lock: LocalLock) => Promise<T>): Promise<T> {
   const owner = new StorageOwner();
   const lock = owner.resources.own('maintenance-lock', new LocalLock(), lock => lock.close());
   let value: T;
-  try { await lock.acquire(join(root, 'maintenance.sqlite')); value = await work(); }
+  try {
+    await lock.acquire(join(root, 'maintenance.sqlite'));
+    value = await work(lock);
+    lock.assertHeld();
+  }
   catch (error) { return owner.fail(error); }
   await owner.close();
   return value;

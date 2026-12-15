@@ -1,0 +1,810 @@
+{
+  "date": "2026-12-16",
+  "timezone": "Asia/Shanghai",
+  "pr9_merge": "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+  "parent": "d29edbaae937a6bca7bb0e2305996f990b80fe75",
+  "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+  "platform": "GX10 Ubuntu 24.04 ARM64",
+  "node": "v24.24.0",
+  "npm": "11.21.3",
+  "python": "3.12.3",
+  "scope": "SQLite file creation and opening, exclusive writer and maintenance locks, snapshot ownership, cleanup and release.",
+  "input_count": 244,
+  "inputs_sha256": "44126f7042e903f647faf8f1148682a0dc3618ea620598f843994568eb24ba34",
+  "changed_input_sha256": {
+    "src/storage/cleanup-execute.ts": "d8523bbdeb4c0529e503799f3c47319d918f053f5d7a9d8da3c4051a553674a9",
+    "src/storage/evidence.ts": "ddca523b5f865256bcfd96834167505f7348c62b0b0638cc2b94c0c7f2e4e523",
+    "src/storage/export.ts": "70bdfe643eabaec798d348bd270cda785fc8ec9fd5bdf5723fad96fb8e34ec92",
+    "src/storage/local-lock.ts": "b81202c2bd734c74904b602a91e32ce43914d9538eda6ab026dfc1363573c486",
+    "src/storage/maintenance.ts": "8ef3e60817d388d27279bc9ed11e8a8d5afb8d2fedc49cf3ecb7e9639f8b6a70",
+    "src/storage/run-store.ts": "fd4d04df55dff3917fe48b60531f5a81c2f0949d1c316e6a5de8fc4fef4e73a4",
+    "src/storage/session-store.ts": "50b16295c953394243ea83ae4e525a86395b387a847e504ec1871f3fed7c556c",
+    "src/storage/storage-owner.ts": "0ed5d83ca03a444028d09d0c71e18eb219770d14aaa9ff72c1111a3e7b3abad7",
+    "tests/review-rf2e-ownership.test.mjs": "d2ddda876379fd7039e48fe9c9ea2f288cc68c1287fdeeec68a521bdd7d2b627"
+  },
+  "compiled_files": 114,
+  "dist_sha256": "42a5a65d1fada7212b7d2ad2dfb58aeddc52410cbf13bf2430f36331128b7d9b",
+  "changed_dist": [
+    "storage/cleanup-execute.js",
+    "storage/evidence.js",
+    "storage/export.js",
+    "storage/local-lock.d.ts",
+    "storage/local-lock.js",
+    "storage/maintenance.d.ts",
+    "storage/maintenance.js",
+    "storage/run-store.d.ts",
+    "storage/run-store.js",
+    "storage/session-store.js",
+    "storage/storage-owner.d.ts",
+    "storage/storage-owner.js"
+  ],
+  "public_index_unchanged": true,
+  "digest_method": "SHA-256 of sorted relative sha256sum lines. Inputs include tracked files outside docs except .gitignore, .nvmrc, README.md and LICENSE, plus scripts in docs with mjs, py or sh extensions. Compiled paths are relative to dist.",
+  "original": {
+    "recompiled": [
+      "f58195c",
+      "8439e9b",
+      "d29edba"
+    ],
+    "rf2e_tests": {
+      "tests": 36,
+      "passed": 36,
+      "failed": 0,
+      "log_sha256": "61e99fb8a1e6d0cdbf854a07c33aab644e48f1b8e92e98bb853100457bf3188d"
+    },
+    "structural_checks": [
+      "RF2d-input-hashes-match",
+      "public-root-and-collect-capabilities-declarations-unchanged",
+      "11-schemas-only-add-rf2e-adapter-version",
+      "package-and-lock-only-own-version-changed",
+      "compiled-local-static-import-graph-acyclic",
+      "decision-runtime-dependency-only-contract-errors"
+    ],
+    "rf2d_to_rf2e_checks": [
+      "old-terminal-inspect",
+      "old-terminal-export-on-copy",
+      "old-terminal-cleanup-on-copy",
+      "original-state-and-content-unchanged",
+      "new-runtime-rejects-old-paused-binding",
+      "rejected-resume-preserves-old-state-and-content",
+      "old-runtime-can-still-resume",
+      "old-runtime-session-committed",
+      "current-runtime-reuses-old-cookie-session",
+      "session-remains-readable-utf8-object"
+    ],
+    "rf2d": {
+      "duplicate_acquisition": {
+        "second_code": null,
+        "first_path_free_after_close": false
+      },
+      "late_acquisition": {
+        "closed_before_acquisition": true,
+        "acquisition_code": null,
+        "path_free_after_close": false
+      },
+      "repeated_close": {
+        "first": "STORAGE_ERROR",
+        "second": null,
+        "native_file_close_calls": 1
+      },
+      "admission_close": {
+        "opening_code": "EIO",
+        "journal_open_after_rejection": true
+      },
+      "file_close_collision": {
+        "acquisition_code": null
+      }
+    },
+    "rf2e": {
+      "duplicate_acquisition": {
+        "second_code": "STORAGE_ERROR",
+        "first_path_free_after_close": true
+      },
+      "late_acquisition": {
+        "closed_before_acquisition": false,
+        "acquisition_code": "STORAGE_ERROR",
+        "path_free_after_close": true
+      },
+      "repeated_close": {
+        "first": "STORAGE_ERROR",
+        "second": "STORAGE_ERROR",
+        "native_file_close_calls": 1
+      },
+      "admission_close": {
+        "opening_code": "STORAGE_ERROR",
+        "journal_open_after_rejection": false
+      },
+      "file_close_collision": {
+        "acquisition_code": "STORAGE_ERROR"
+      }
+    },
+    "same_on_parent_fixed_and_installed": true
+  },
+  "regression": {
+    "command": "node --test --test-isolation=none tests/review-rf2e-ownership.test.mjs",
+    "parent": {
+      "tests": 55,
+      "passed": 10,
+      "failed": 45,
+      "log_sha256": "1414a5a120bd6b89074a1719ad7d1392e90670e92306254346c3cc97b2c3749b"
+    },
+    "fixed": {
+      "tests": 55,
+      "passed": 55,
+      "failed": 0,
+      "log_sha256": "cf58eaece48fad281baa7055ff0b90634ec2cb77b4d8e264fbdca8c4409d9281"
+    },
+    "consecutive_passes": 6,
+    "scope": "Includes four implementation-specific tests at the new stat boundaries. Failing cases on an older build count test outcomes, not distinct defects.",
+    "historical_subset": {
+      "scope": "Identical name filter on all four builds. Remove the unused pruneLocal named import only in the two historical copies, which predate that export. No session or cleanup tests, injected stat failures, synchronous stat hook or injected close errors in this subset.",
+      "name_pattern": "RF2e (lock after lookup|SQLite name|exclusive creation .* (move|replace|link|modify)|journal |snapshot |opening |transaction rejects|export |process exclusion|failed creation)",
+      "runs": {
+        "f58195c": {
+          "tests": 43,
+          "passed": 9,
+          "failed": 34,
+          "log_sha256": "181723ccb384374789c23905ed9be7efa132ec65c183049f5b21446d9c55f643"
+        },
+        "8439e9b": {
+          "tests": 43,
+          "passed": 9,
+          "failed": 34,
+          "log_sha256": "c69d46dbe2171765cc68a8cae4ee0aecc0d37e3faa8521682d72721ab23761d3"
+        },
+        "before": {
+          "tests": 43,
+          "passed": 10,
+          "failed": 33,
+          "log_sha256": "93dac4d22c323304625dc4de413008185de56ac9d167afd07c91a72121365b8d"
+        },
+        "fixed": {
+          "tests": 43,
+          "passed": 43,
+          "failed": 0,
+          "log_sha256": "741ddb9b9164263c78f5167f5c665e3b1b2a0a8266dce96e2b3904458bfde195"
+        }
+      }
+    }
+  },
+  "mutations": {
+    "scope": "One local change to compiled code per run. The named case must fail. Restore the file on each iteration, compare dist byte for byte, rerun the whole new suite.",
+    "detected": {
+      "recreate": "SQLite open cannot",
+      "ignore_fresh_content": "exclusive creation run.sqlite modify",
+      "ignore_inode": "journal read replace",
+      "ignore_hardlinks": "journal read link",
+      "allow_concurrent": "process exclusion after competing create=true alias=false",
+      "ignore_alias": "process exclusion after competing create=false alias=true",
+      "retain_failed": "failed creation releases",
+      "skip_identity": "exclusive creation writer.sqlite replace",
+      "skip_post_begin": "transaction on a displaced lock closes once, failure=false",
+      "skip_transaction": "transaction rejects replacement of writer.sqlite",
+      "skip_read_check": "snapshot read",
+      "ignore_maintenance": "opening rejects late replacement of maintenance.sqlite",
+      "ignore_writer_at_publish": "cleanup stops before staging after loss of writer.sqlite",
+      "keep_bad_export": "export rolls back after loss of run.sqlite",
+      "save_before_check": "session displaced writer during save",
+      "prune_without_lock": "session displaced writer during prune"
+    },
+    "restored": {
+      "tests": 55,
+      "passed": 55,
+      "failed": 0,
+      "log_sha256": "1834d6bed4892351caf8c855c1dfc33c5005e78c3fca64b201edb154ab0436ee"
+    }
+  },
+  "handoff": {
+    "scope": "Move a writer file after lookup during acquire(create=false). Separately replace a new journal with a populated database at file close before SQLite initializes the schema.",
+    "observations": [
+      {
+        "build": "f58195c",
+        "changed": true,
+        "missing": "success",
+        "recreated": true,
+        "replaced": true,
+        "initialize": "success",
+        "foreign_bytes_changed": true
+      },
+      {
+        "build": "8439e9b",
+        "changed": true,
+        "missing": "success",
+        "recreated": true,
+        "replaced": true,
+        "initialize": "success",
+        "foreign_bytes_changed": true
+      },
+      {
+        "build": "before",
+        "changed": true,
+        "missing": "success",
+        "recreated": true,
+        "replaced": true,
+        "initialize": "success",
+        "foreign_bytes_changed": true
+      },
+      {
+        "build": "final",
+        "changed": true,
+        "missing": "STORAGE_ERROR",
+        "recreated": false,
+        "replaced": true,
+        "initialize": "STORAGE_ERROR",
+        "foreign_bytes_changed": false
+      },
+      {
+        "build": "sdk/node_modules/web-collector-core",
+        "changed": true,
+        "missing": "STORAGE_ERROR",
+        "recreated": false,
+        "replaced": true,
+        "initialize": "STORAGE_ERROR",
+        "foreign_bytes_changed": false
+      }
+    ]
+  },
+  "process_exclusion": {
+    "scope": "Delay closing the plain descriptor in first. B is another LocalLock in the same module. A separate process tries locking during the delay, after both acquisitions settle and finally after all holders close. No SQLite owner is expected during the delayed initial creation on the fixed builds.",
+    "observations": [
+      {
+        "version": "f58195c",
+        "first": "RESUME_INCOMPATIBLE",
+        "B": "ok",
+        "during": "RESUME_INCOMPATIBLE",
+        "after": "ok",
+        "finally": "ok"
+      },
+      {
+        "version": "8439e9b",
+        "first": "RESUME_INCOMPATIBLE",
+        "B": "ok",
+        "during": "RESUME_INCOMPATIBLE",
+        "after": "ok",
+        "finally": "ok"
+      },
+      {
+        "version": "before",
+        "first": "RESUME_INCOMPATIBLE",
+        "B": "ok",
+        "during": "RESUME_INCOMPATIBLE",
+        "after": "ok",
+        "finally": "ok"
+      },
+      {
+        "version": "current",
+        "first": "ok",
+        "B": "RESUME_INCOMPATIBLE",
+        "during": "ok",
+        "after": "RESUME_INCOMPATIBLE",
+        "finally": "ok"
+      },
+      {
+        "version": "final",
+        "first": "ok",
+        "B": "RESUME_INCOMPATIBLE",
+        "during": "ok",
+        "after": "RESUME_INCOMPATIBLE",
+        "finally": "ok"
+      },
+      {
+        "version": "sdk/node_modules/web-collector-core",
+        "first": "ok",
+        "B": "RESUME_INCOMPATIBLE",
+        "during": "ok",
+        "after": "RESUME_INCOMPATIBLE",
+        "finally": "ok"
+      }
+    ]
+  },
+  "stress": {
+    "scope": "Each round has 16 contenders through direct and alias paths, alternating fresh and existing files. Probe with Python SQLite before and after closing losing callers and after closing the winner. Retry acquisition and sample Linux file descriptor counts.",
+    "runs": [
+      {
+        "version": "fixed",
+        "count": 24,
+        "workers": 16,
+        "busy": 360,
+        "winners": 24,
+        "retry": 24,
+        "fd": [
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22
+        ]
+      },
+      {
+        "version": "installed",
+        "count": 24,
+        "workers": 16,
+        "busy": 360,
+        "winners": 24,
+        "retry": 24,
+        "fd": [
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22
+        ]
+      }
+    ]
+  },
+  "cli": {
+    "scope": "Local CLI and Python process. Use a Unicode path with spaces, #, %2F and ?mode=memory. Replace a newly created database with a populated one or copy an existing paused journal onto a new inode at lookup. In the contention control hold each listed SQLite file exclusively and try inspect, resume and export. Verify busy cleanup protection and deletion after release. Verify one request in total after resuming, exported Unicode content and SHA-256.",
+    "fields": {
+      "create": [
+        "exit",
+        "foreign database changed",
+        "requests"
+      ],
+      "inspect_resume_export": [
+        "exit",
+        "requests before retry",
+        "total requests"
+      ],
+      "contention": [
+        "inspect/resume/export exits with writer held",
+        "same three with maintenance held",
+        "same three with journal held",
+        "total requests"
+      ]
+    },
+    "rows": [
+      [
+        "before",
+        "create",
+        0,
+        true,
+        1
+      ],
+      [
+        "fixed",
+        "create",
+        4,
+        false,
+        0
+      ],
+      [
+        "installed",
+        "create",
+        4,
+        false,
+        0
+      ],
+      [
+        "before",
+        "inspect",
+        0,
+        0,
+        1
+      ],
+      [
+        "fixed",
+        "inspect",
+        4,
+        0,
+        1
+      ],
+      [
+        "installed",
+        "inspect",
+        4,
+        0,
+        1
+      ],
+      [
+        "before",
+        "resume",
+        0,
+        1,
+        1
+      ],
+      [
+        "fixed",
+        "resume",
+        4,
+        0,
+        1
+      ],
+      [
+        "installed",
+        "resume",
+        4,
+        0,
+        1
+      ],
+      [
+        "before",
+        "export",
+        0,
+        0,
+        1
+      ],
+      [
+        "fixed",
+        "export",
+        4,
+        0,
+        1
+      ],
+      [
+        "installed",
+        "export",
+        4,
+        0,
+        1
+      ],
+      [
+        "before",
+        "contention",
+        0,
+        4,
+        4,
+        0,
+        4,
+        4,
+        4,
+        4,
+        4,
+        1
+      ],
+      [
+        "fixed",
+        "contention",
+        0,
+        4,
+        4,
+        0,
+        4,
+        4,
+        4,
+        4,
+        4,
+        1
+      ],
+      [
+        "installed",
+        "contention",
+        0,
+        4,
+        4,
+        0,
+        4,
+        4,
+        4,
+        4,
+        4,
+        1
+      ]
+    ],
+    "log_sha256": "0bf8a22442f9f969ce63c807d719068299f9336928129099f4b52d8e207e9d30"
+  },
+  "prior_publication": {
+    "cli_cases": 54,
+    "matched_previous_fixed": true,
+    "log_sha256": "29e5970dfbc7381f2454e3543a176649d5b75de263961339c4a2fd989f66d977"
+  },
+  "compatibility": {
+    "reused_historical_builds": [
+      "5e08dbb",
+      "404557c",
+      "c4d3118",
+      "2703282",
+      "5ed9d0f",
+      "d6a58a1",
+      "a2f0cad",
+      "a20233d",
+      "972bdee",
+      "621e578",
+      "5b4883c",
+      "8439e9b",
+      "f58195c",
+      "bc96d63",
+      "72a55a9",
+      "a8b3e4c",
+      "8618b63",
+      "a566a89",
+      "5176513"
+    ],
+    "checks_per_version": 10,
+    "rf2c_probes": 4,
+    "compiled_modules": 57,
+    "dependency_entries": 145,
+    "budget_checks": 3,
+    "read_only": "STORAGE_ERROR"
+  },
+  "limits": [
+    "Local ARM64, loopback and temporary data. No real browser pair, external site, cross-platform run, power cut or two-hour soak. Test selections overlap.",
+    "The opening reservation is local to one loaded module. SQLite provides process exclusion after BEGIN EXCLUSIVE. Other module copies, worker isolates, unrelated descriptors and arbitrary external path changes are not coordinated by that reservation. File identity checks are observations, not an atomic filesystem lock."
+  ],
+  "focused": {
+    "tests": 900,
+    "passed": 900,
+    "failed": 0,
+    "log_sha256": "10555be246d6c05378a18f5f2f9537a2157fc22a35198dbe5d861a97cce262ea",
+    "files": [
+      "tests/storage-ownership.test.mjs",
+      "tests/review-rf2e-ownership.test.mjs",
+      "tests/review-rf2d-ownership.test.mjs",
+      "tests/rf2f-ownership.test.mjs",
+      "tests/resource-scope.test.mjs",
+      "tests/review-storage-isolation.test.mjs",
+      "tests/review-publication.test.mjs",
+      "tests/review-io.test.mjs",
+      "tests/review-cleanup-scope.test.mjs",
+      "tests/review-failure-recovery.test.mjs",
+      "tests/recovery.test.mjs",
+      "tests/cleanup.test.mjs",
+      "tests/cleanup-execute.test.mjs",
+      "tests/evidence.test.mjs",
+      "tests/export.test.mjs",
+      "tests/review-finalization.test.mjs",
+      "tests/review-journal-contract.test.mjs",
+      "tests/review-rf2-ownership.test.mjs",
+      "tests/review-rf1-admission.test.mjs",
+      "tests/review-rf1-timeout.test.mjs",
+      "tests/result-commit.test.mjs",
+      "tests/batch.test.mjs",
+      "tests/collector.test.mjs",
+      "tests/cli.test.mjs",
+      "tests/rf4-acceptance.test.mjs"
+    ]
+  },
+  "installed_consumer": {
+    "tests": 1161,
+    "passed": 1161,
+    "failed": 0,
+    "log_sha256": "19036971e6c6e916af765c99cab5f5192b1fe9adfa6d142ca5b09282d372d32f",
+    "files": [
+      "tests/bounded-file.test.mjs",
+      "tests/cleanup-execute.test.mjs",
+      "tests/cleanup.test.mjs",
+      "tests/cli.test.mjs",
+      "tests/collector.test.mjs",
+      "tests/doctor-ownership.test.mjs",
+      "tests/evidence.test.mjs",
+      "tests/export.test.mjs",
+      "tests/file-ownership.test.mjs",
+      "tests/recovery.test.mjs",
+      "tests/request-gate.test.mjs",
+      "tests/resource-scope.test.mjs",
+      "tests/review-cleanup-scope.test.mjs",
+      "tests/review-failure-recovery.test.mjs",
+      "tests/review-finalization.test.mjs",
+      "tests/review-input-boundaries.test.mjs",
+      "tests/review-io.test.mjs",
+      "tests/review-pr3-pr20.test.mjs",
+      "tests/review-publication.test.mjs",
+      "tests/review-rf2b-binding.test.mjs",
+      "tests/review-rf2b-launch.test.mjs",
+      "tests/review-rf2c-ownership.test.mjs",
+      "tests/review-rf2d-ownership.test.mjs",
+      "tests/review-rf2e-ownership.test.mjs",
+      "tests/review-storage-isolation.test.mjs",
+      "tests/storage-ownership.test.mjs"
+    ]
+  },
+  "examples": [
+    "local-demo",
+    "local-feed-demo",
+    "local-adapter-demo",
+    "local-cleanup-demo",
+    "local-pagination-demo"
+  ],
+  "output_interruption": {
+    "scope": "Terminate the CLI with code 87 after the selected file sync. Resume on the same build. Verify 1000 unique records with multilingual text and 1000 journaled record events, event sequence, SQLite, JSONL, inspect, state and export digest. Delivered on resume excludes already journaled delivery events, including any lost at the process boundary.",
+    "fields": [
+      "build",
+      "file",
+      "ordinal",
+      "total_requests",
+      "unique_records",
+      "record_events_returned_by_resume"
+    ],
+    "rows": [
+      [
+        "fixed",
+        "records",
+        1,
+        1,
+        1000,
+        1000
+      ],
+      [
+        "installed",
+        "records",
+        137,
+        1,
+        1000,
+        1000
+      ],
+      [
+        "fixed",
+        "records",
+        999,
+        1,
+        1000,
+        1000
+      ],
+      [
+        "installed",
+        "records",
+        1000,
+        1,
+        1000,
+        1000
+      ],
+      [
+        "fixed",
+        "events",
+        1,
+        1,
+        1000,
+        999
+      ],
+      [
+        "installed",
+        "events",
+        137,
+        1,
+        1000,
+        863
+      ],
+      [
+        "fixed",
+        "events",
+        999,
+        1,
+        1000,
+        1
+      ],
+      [
+        "installed",
+        "events",
+        1000,
+        1,
+        1000,
+        0
+      ]
+    ],
+    "log_sha256": "b50504d383e2bce551ba44685d7a711504e5e6d571d6c90e2c0c0f9257a6b084"
+  },
+  "core_command": "npm ci --offline --no-audit --no-fund, tsc -p tsconfig.json --noEmit, npm run build, node --test --test-concurrency=3 tests/*.test.mjs and node scripts/generate-schemas.mjs --check",
+  "core": {
+    "tests": 3005,
+    "passed": 3005,
+    "failed": 0,
+    "log_sha256": "8a459312ff0d85cf452981304ea3b0a65fb63141afb5db33d81ad23feb8dd048"
+  },
+  "prior_tests_retained": 2950,
+  "cross_module": {
+    "tests": 2735,
+    "passed": 2735,
+    "failed": 0,
+    "log_sha256": "6e7026544ae1acfade677a133915853101ce7dea04112b30cd03e2cc27d668cd",
+    "files": [
+      "tests/batch.test.mjs",
+      "tests/bounded-file.test.mjs",
+      "tests/cleanup-execute.test.mjs",
+      "tests/cleanup.test.mjs",
+      "tests/cli.test.mjs",
+      "tests/collector.test.mjs",
+      "tests/discovery.test.mjs",
+      "tests/doctor-ownership.test.mjs",
+      "tests/evidence.test.mjs",
+      "tests/export.test.mjs",
+      "tests/file-ownership.test.mjs",
+      "tests/http-ownership.test.mjs",
+      "tests/http-spec.test.mjs",
+      "tests/plugins.test.mjs",
+      "tests/recovery.test.mjs",
+      "tests/request-gate.test.mjs",
+      "tests/resource-scope.test.mjs",
+      "tests/result-commit.test.mjs",
+      "tests/review-attempt-accounting.test.mjs",
+      "tests/review-cleanup-scope.test.mjs",
+      "tests/review-cooldown.test.mjs",
+      "tests/review-dispatch.test.mjs",
+      "tests/review-failure-recovery.test.mjs",
+      "tests/review-finalization.test.mjs",
+      "tests/review-input-boundaries.test.mjs",
+      "tests/review-io.test.mjs",
+      "tests/review-lifecycle.test.mjs",
+      "tests/review-pr3-pr20.test.mjs",
+      "tests/review-publication.test.mjs",
+      "tests/review-rf0-cleanup.test.mjs",
+      "tests/review-rf0-clocks.test.mjs",
+      "tests/review-rf0-consumer.test.mjs",
+      "tests/review-rf0-delivery.test.mjs",
+      "tests/review-rf0-keys.test.mjs",
+      "tests/review-rf0-output.test.mjs",
+      "tests/review-rf1-admission.test.mjs",
+      "tests/review-rf1-decision.test.mjs",
+      "tests/review-rf1-dispatch.test.mjs",
+      "tests/review-rf1-epochs.test.mjs",
+      "tests/review-rf1-outcomes.test.mjs",
+      "tests/review-rf1-pauses.test.mjs",
+      "tests/review-rf1-rate-limit.test.mjs",
+      "tests/review-rf1-return.test.mjs",
+      "tests/review-rf1-scheduler.test.mjs",
+      "tests/review-rf1-serial.test.mjs",
+      "tests/review-rf1-startup.test.mjs",
+      "tests/review-rf1-timeout.test.mjs",
+      "tests/review-rf1-warning.test.mjs",
+      "tests/review-rf2-dispatch-close.test.mjs",
+      "tests/review-rf2-dispatch-stop.test.mjs",
+      "tests/review-rf2-ownership.test.mjs",
+      "tests/review-rf2-page-status.test.mjs",
+      "tests/review-rf2-page-stop.test.mjs",
+      "tests/review-rf2-shutdown.test.mjs",
+      "tests/review-rf2-startup.test.mjs",
+      "tests/review-rf2b-binding.test.mjs",
+      "tests/review-rf2b-capture.test.mjs",
+      "tests/review-rf2b-dispatch.test.mjs",
+      "tests/review-rf2b-launch.test.mjs",
+      "tests/review-rf2b-page-events.test.mjs",
+      "tests/review-rf2b-pages.test.mjs",
+      "tests/review-rf2b-proxy-pages.test.mjs",
+      "tests/review-rf2b-proxy-shutdown.test.mjs",
+      "tests/review-rf2b-startup-errors.test.mjs",
+      "tests/review-rf2c-ownership.test.mjs",
+      "tests/review-rf2d-ownership.test.mjs",
+      "tests/review-rf2e-ownership.test.mjs",
+      "tests/review-storage-isolation.test.mjs",
+      "tests/review-stream-contract.test.mjs",
+      "tests/rf0-baseline.test.mjs",
+      "tests/rf1-integration.test.mjs",
+      "tests/rf2-ownership.test.mjs",
+      "tests/rf2b-acquisition.test.mjs",
+      "tests/rf2b-browser-lifecycle.test.mjs",
+      "tests/rf2b-lifecycle.test.mjs",
+      "tests/rf2b-transport-lifecycle.test.mjs",
+      "tests/rf2f-ownership.test.mjs",
+      "tests/rf3-cli.test.mjs",
+      "tests/rf4-acceptance.test.mjs",
+      "tests/storage-ownership.test.mjs",
+      "tests/worker-ownership.test.mjs"
+    ]
+  }
+}

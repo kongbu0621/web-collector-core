@@ -1,10 +1,12 @@
 import { DatabaseSync } from 'node:sqlite';
+import { lstatSync, type BigIntStats } from 'node:fs';
 import { open } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
 import { ResourceScope, type CleanupReport } from '../core/resource-scope.js';
 import { OperationGroup, onceAsync } from '../core/lifecycle.js';
 import { decideCleanup } from '../core/cleanup-decision.js';
 import { CollectorError } from '../contracts/errors.js';
-import { closeFile } from './file-resources.js';
+import { closeFile, sameFile, unchanged } from './file-resources.js';
 
 export function storageFailure(): CollectorError {
   return new CollectorError('STORAGE_ERROR', 'storage', 'Local storage operation failed; no successful completion may be assumed.');
@@ -55,14 +57,40 @@ export class StorageOwner {
   }
 }
 
-/** Creating a persistent SQLite path does not transfer ownership of its handle,
- * nor does a close failure authorize unlinking the persistent database file. */
-export async function createDatabaseFile(path: string): Promise<void> {
+// SQLite opens by name, not through the file handle used for exclusive
+// creation. Never let that second open silently recreate a missing file.
+export function openDatabase(path: string, expected: BigIntStats, mode: 'new' | 'existing' | 'read'): DatabaseSync {
+  checkDatabaseFile(path, expected, mode === 'new');
+  if (mode === 'read') return new DatabaseSync(path, { readOnly: true });
+  return new DatabaseSync(pathToFileURL(path).href + '?mode=rw');
+}
+
+// Stay synchronous across SQLite open, inspection and release. In particular,
+// a queued writer must not run while we still hold a short read transaction.
+export function checkDatabaseFile(path: string, expected: BigIntStats, pristine = false): void {
+  let current: BigIntStats;
+  try { current = lstatSync(path, { bigint: true }); }
+  catch { throw storageFailure(); }
+  if (current.nlink !== 1n || !sameFile(expected, current) || (pristine && !unchanged(expected, current)))
+    throw storageFailure();
+}
+
+/** Remember the file created by this handle. A failure does not authorize
+ * unlinking the persistent database or opening a replacement. */
+export async function createDatabaseFile(path: string): Promise<BigIntStats> {
   const scope = new ResourceScope();
   let primary: unknown;
-  try { await scope.acquire('database-file', () => open(path, 'wx', 0o600), closeFile); }
-  catch (error) { primary = error; }
-  const failures = await scope.close();
-  if (failures.length) throw decideCleanup(primary === undefined ? undefined : classifyStorage(primary), failures)!;
-  if (primary !== undefined) throw primary;
+  try {
+    const file = await scope.acquire('database-file', () => open(path, 'wx', 0o600), closeFile);
+    // Only the exclusive open above can signal an existing database.
+    let created: BigIntStats;
+    try { created = await file.stat({ bigint: true }); }
+    catch { throw storageFailure(); }
+    if (!created.isFile() || created.nlink !== 1n || created.size !== 0n) throw storageFailure();
+    return created;
+  } catch (error) { primary = error; throw error; }
+  finally {
+    const failures = await scope.close();
+    if (failures.length) throw decideCleanup(primary === undefined ? undefined : classifyStorage(primary), failures)!;
+  }
 }

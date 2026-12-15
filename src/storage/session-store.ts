@@ -55,10 +55,12 @@ export class SessionStore {
       const file = join(directory, 'state.json');
       // Only the initial lookup can establish that there is no saved session.
       const before = await singleFileState(file);
+      this.lock.assertHeld();
       if (!before) return;
       const text = await readBoundedUtf8(file, 8 * 1024 * 1024);
       // Do not restore or expire a different generation using the old bytes.
       if (!unchanged(before, await singleFileState(file))) throw storageFailure();
+      this.lock.assertHeld();
       const saved = parseUniqueJson(text) as Record<string, unknown> | null;
       if (!saved || typeof saved !== 'object' || Array.isArray(saved)) throw new Error();
       if (saved.schema_version !== '1' || saved.binding !== this.binding)
@@ -117,6 +119,7 @@ export class SessionStore {
         const path = join(this.directory, 'state.json');
         const current = await singleFileState(path);
         if (!unchanged(this.revision.current, current)) throw storageFailure();
+        this.lock!.assertHeld();
         if (current) await unlink(path);
         this.revision.current = undefined;
         await syncDirectory(this.directory);
@@ -134,7 +137,9 @@ export class SessionStore {
         const content = JSON.stringify({ schema_version: '1', binding: this.binding, state: this.state,
           ...(this.idle ? { expires_at: Date.now() + this.idle * 1000 } : {}) }) + '\n';
         if (Buffer.byteLength(content) > 8 * 1024 * 1024) throw new Error();
-        await writeAtomicFile(temp, join(this.directory, 'state.json'), file => file.writeFile(content), this.revision);
+        await writeAtomicFile(temp, join(this.directory, 'state.json'), file => file.writeFile(content),
+          this.revision, async () => this.lock!.assertHeld());
+        this.lock!.assertHeld();
       } catch (error) { if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error; throw new CollectorError('STORAGE_ERROR', 'session', 'Cannot commit private session state.'); }
     });
   }

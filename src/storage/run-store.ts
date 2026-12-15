@@ -1,10 +1,10 @@
 import { parseUniqueJson } from '../adapters/plain-json.js';
 import { mkdir, open, realpath, lstat, stat } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
-import { constants } from 'node:fs';
+import { constants, type BigIntStats } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import { LocalLock } from './local-lock.js';
 import {withMaintenanceLock,assertRunAvailable} from './maintenance.js';
@@ -17,7 +17,7 @@ import { CollectorError } from '../contracts/errors.js';
 import { runIdSchema, summarySchema, recordSchema, eventSchema, pageSchema, sourceSchema, type BackendName, type CollectedRecord, type CollectEvent, type ErrorInfo, type PageResult, type RunSummary } from '../contracts/schemas.js';
 import { CheckedWriter, closeFile, probeWritableFile, sameFile, singleFileState, syncDirectory, unchanged, writeAtomicFile, type FileRevision } from './file-resources.js';
 export { syncDirectory } from './file-resources.js';
-import { StorageOwner, closeDatabase, createDatabaseFile } from './storage-owner.js';
+import { StorageOwner, checkDatabaseFile, closeDatabase, createDatabaseFile, openDatabase } from './storage-owner.js';
 import { RecordLedger } from './record-ledger.js';
 import { Pagination, type PageOrigin, type PaginationEdge } from './pagination.js';
 import { matchesEnding } from '../core/run-decision.js';
@@ -163,6 +163,7 @@ export class RunStore {
   };
   private stateRevision?: FileRevision;
   private db?: DatabaseSync;
+  private journal?: BigIntStats;
   private pagination = new Pagination();
   private readonly owner = new StorageOwner();
   private readonly lock = this.owner.resources.own('writer-lock', new LocalLock(), lock => lock.close(), 30);
@@ -175,11 +176,23 @@ export class RunStore {
     this.started = true;
     try { return await this.owner.run(async () => {
       const root = await safeDirectory(dataDir, create);
-      return withMaintenanceLock(root, async () => { await assertRunAvailable(root, this.run_id); return work(root); });
+      const value = await withMaintenanceLock(root, async () => { await assertRunAvailable(root, this.run_id); return work(root); });
+      this.checkWriter();
+      return value;
     }); } catch (error) { return this.owner.fail(error); }
   }
-  private ownDatabase(db: DatabaseSync): DatabaseSync {
-    return this.owner.resources.own('journal-database', db, value => { this.db = undefined; closeDatabase(value); }, 20);
+  private ownDatabase(identity: BigIntStats, mode: 'new' | 'existing' | 'read'): DatabaseSync {
+    const path = join(this.directory, 'run.sqlite');
+    const db = this.owner.resources.own('journal-database', openDatabase(path, identity, mode),
+      value => { this.db = undefined; this.journal = undefined; closeDatabase(value); }, 20);
+    checkDatabaseFile(path, identity, mode === 'new');
+    this.journal = identity;
+    return db;
+  }
+  checkWriter(): void {
+    this.lock.assertHeld();
+    if (!this.journal) throw storageError();
+    checkDatabaseFile(join(this.directory, 'run.sqlite'), this.journal);
   }
   private async rememberOutputs(): Promise<void> {
     // An absent output is repairable, but must stay absent until we publish it.
@@ -203,6 +216,7 @@ export class RunStore {
       if (publishing !== 'state' && this.stateRevision &&
           !unchanged(this.stateRevision.current, await singleFileState(join(this.directory, 'state.json'))))
         throw storageError();
+      this.checkWriter();
     } catch { throw storageError(); }
   }
   private async openOutputs(mode: 'create' | 'resume'): Promise<void> {
@@ -271,6 +285,7 @@ export class RunStore {
   }
   private put(key: string, value: unknown): void { this.db!.prepare('INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, JSON.stringify(value)); }
   private transaction(work: () => void, progress?: WriteProgress): void {
+    this.checkWriter();
     try { this.db!.exec('BEGIN IMMEDIATE'); work(); this.db!.exec('COMMIT'); if (progress) progress.committed = true; }
     catch { try { this.db!.exec('ROLLBACK'); } catch {} throw storageError(); }
   }
@@ -279,8 +294,9 @@ export class RunStore {
       const runs = join(root, 'runs'); await mkdir(runs, { recursive: true, mode: 0o700 }); await noSymlink(runs);
       this.directory = join(runs, this.run_id); await mkdir(this.directory, { mode: 0o700 });
       await this.lock.acquire(join(this.directory, 'writer.sqlite'));
-      await createDatabaseFile(join(this.directory, 'run.sqlite'));
-      this.db = this.ownDatabase(new DatabaseSync(join(this.directory, 'run.sqlite')));
+      const created = await createDatabaseFile(join(this.directory, 'run.sqlite'));
+      this.lock.assertHeld();
+      this.db = this.ownDatabase(created, 'new');
       this.db.exec(`PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; PRAGMA busy_timeout=1000;
         CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
         CREATE TABLE jobs(id TEXT PRIMARY KEY, url TEXT NOT NULL, position INTEGER NOT NULL, depth INTEGER NOT NULL DEFAULT 0, pagination_chain TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, backend TEXT, last_attempt TEXT, result TEXT, reported INTEGER NOT NULL DEFAULT 0);
@@ -302,17 +318,12 @@ export class RunStore {
     return this.opening(data_dir, false, async root => {
       this.directory = await runDirectory(root, this.run_id);
       const path = join(this.directory, 'run.sqlite');
-      try { await noSymlink(path); } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new CollectorError('RESUME_INCOMPATIBLE', 'recovery', 'This run has no v4 recovery journal.'); throw error;
-      }
+      const journal = await singleFileState(path);
+      if (!journal) throw new CollectorError('RESUME_INCOMPATIBLE', 'recovery', 'This run has no v4 recovery journal.');
       await this.lock.acquire(join(this.directory, 'writer.sqlite'));
-      // The writer lock belongs to one directory. A journal shared with
-      // another directory could be updated under two independent locks.
-      const journal = await lstat(path);
-      if (!journal.isFile() || journal.nlink !== 1) throw storageError();
       // Separate writer locks remain fail-fast. This journal timeout only lets
       // brief read-only inspection snapshots finish before an atomic commit.
-      this.db = this.ownDatabase(new DatabaseSync(path)); this.db.exec('PRAGMA synchronous=FULL; PRAGMA busy_timeout=1000;');
+      this.db = this.ownDatabase(journal, 'existing'); this.db.exec('PRAGMA synchronous=FULL; PRAGMA busy_timeout=1000;');
       if (this.meta('format') !== 4) throw new CollectorError('RESUME_INCOMPATIBLE', 'storage', 'This version requires a v4 journal; use the matching reader for older runs.');
       if (this.db.prepare('PRAGMA quick_check').get()!.quick_check !== 'ok') throw storageError();
       const config = this.meta<FrozenRun>('config'); if (!config) throw storageError();
@@ -551,9 +562,10 @@ export class RunStore {
   async openForExport(dataDir: string): Promise<void> {
     return this.opening(dataDir, false, async root => {
       this.directory = await runDirectory(root, this.run_id);
-      await noSymlink(join(this.directory, 'run.sqlite'));
+      const journal = await singleFileState(join(this.directory, 'run.sqlite'));
+      if (!journal) throw storageError();
       await this.lock.acquire(join(this.directory, 'writer.sqlite'));
-      this.db = this.ownDatabase(new DatabaseSync(join(this.directory, 'run.sqlite'), { readOnly: true }));
+      this.db = this.ownDatabase(journal, 'read');
       this.db.exec('PRAGMA busy_timeout=250; BEGIN;');
       if (this.meta('format') !== 4) throw new CollectorError('RESUME_INCOMPATIBLE', 'storage', 'This version requires a v4 journal; use the matching reader for older runs.');
       if (this.db.prepare('PRAGMA quick_check').get()!.quick_check !== 'ok') throw storageError();
@@ -601,6 +613,7 @@ export class RunStore {
       await file.sync();
       await writer.verify(after, before.size);
       if (!unchanged(after, await singleFileState(join(this.directory, name + '.jsonl')))) throw storageError();
+      this.checkWriter();
       this.logs[name].current = after;
       if (progress) progress.derived++;
     }
@@ -611,11 +624,14 @@ export class RunStore {
     const store = new RunStore(runId);
     let result: RunSummary;
     try {
-      store.directory = await runDirectory(dataDir, runId); const path = join(store.directory, 'run.sqlite'); await noSymlink(path);
-      store.db = store.ownDatabase(new DatabaseSync(path, { readOnly: true }));
+      store.directory = await runDirectory(dataDir, runId); const path = join(store.directory, 'run.sqlite');
+      const journal = await singleFileState(path);
+      if (!journal) throw storageError();
+      store.db = store.ownDatabase(journal, 'read');
       store.db.exec('PRAGMA busy_timeout=250; BEGIN;');
       if (store.meta('format') !== 4) throw new CollectorError('RESUME_INCOMPATIBLE', 'storage', 'This version requires a v4 journal; use the matching reader for older runs.');
       result = store.inspect();
+      checkDatabaseFile(path, journal);
     } catch (error) { return store.owner.fail(error); }
     await store.close();
     return result;
@@ -936,8 +952,10 @@ export class RunStore {
     const store=new RunStore(runId);
     let result;
     try{
-      store.directory=await runDirectory(dataDir,runId);const path=join(store.directory,'run.sqlite');await noSymlink(path);
-      store.db=store.ownDatabase(new DatabaseSync(path,{readOnly:true}));store.db.exec('PRAGMA busy_timeout=0; BEGIN;');
+      store.directory=await runDirectory(dataDir,runId);const path=join(store.directory,'run.sqlite');
+      const journal = await singleFileState(path);
+      if (!journal) throw storageError();
+      store.db=store.ownDatabase(journal, 'read');store.db.exec('PRAGMA busy_timeout=0; BEGIN;');
       if(store.meta('format')!==4)throw storageError();
       const config=store.meta<FrozenRun>('config');if(!config)throw storageError();
       const source=sourceSchema.parse(config.source),state=store.inspect();
@@ -946,6 +964,7 @@ export class RunStore {
         store.db.prepare('SELECT id FROM jobs ORDER BY position').all().map(row => String(row.id));
       result = {state,requestIds,source_id:source.source_id,retention:source.retention??{retain_days:7},
         started_at:store.startedAt(source.source_id,state.resumable?undefined:config.config_hash),evidence:source.evidence};
+      checkDatabaseFile(path, journal);
     }catch(error){return store.owner.fail(error);}
     await store.close();
     return result;

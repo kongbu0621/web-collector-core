@@ -92,13 +92,15 @@ export async function pruneLocal(options: { data_dir: string; target: PruneTarge
       for (const part of parts) { path = join(path, part); await directory(path); }
       const lock = owner.resources.own('writer', new LocalLock(), lock => lock.close());
       await lock.acquire(join(dir, 'writer.sqlite'), false);
+      return lock;
     };
-    if ('run_id' in target) await withMaintenanceLock(root, async () => {
-      await assertRunAvailable(root, target.run_id); await acquire();
+    let lock: LocalLock;
+    if ('run_id' in target) lock = await withMaintenanceLock(root, async () => {
+      await assertRunAvailable(root, target.run_id); return acquire();
     });
     else {
       if (await info(join(dir, 'writer.lock'))) throw storageFailure();
-      await acquire();
+      lock = await acquire();
     }
     const now = Date.now(), run = 'run_id' in target, area = run ? join(dir, 'artifacts') : dir;
     const expired: Item[] = [];
@@ -116,11 +118,13 @@ export async function pruneLocal(options: { data_dir: string; target: PruneTarge
         if (typeof state.expires_at === 'number' && state.expires_at <= now) expired.push(item('state.json', state.expires_at, stat));
       }
     }
+    lock.assertHeld();
     if (apply && expired.length) {
       for (const item of expired) {
         const path = join(area, item.name), stat = await info(path);
         if (!stat?.isFile() || stat.nlink !== 1n || stat.dev !== item.dev || stat.ino !== item.ino ||
             Number(stat.size) !== item.bytes || stat.mtimeNs !== item.mtime || stat.ctimeNs !== item.ctime) throw storageFailure();
+        lock.assertHeld();
         await unlink(path);
       }
       await syncDirectory(area);
