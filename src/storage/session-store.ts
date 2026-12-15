@@ -10,7 +10,7 @@ import { CollectorError } from '../contracts/errors.js';
 import { LocalLock } from './local-lock.js';
 import { hash } from '../contracts/hash.js';
 import type { BackendName, SourceConfig } from '../contracts/schemas.js';
-import { singleFileState, unchanged, writeAtomicFile, syncDirectory } from './file-resources.js';
+import { singleFileState, unchanged, writeAtomicFile, syncDirectory, type FileRevision } from './file-resources.js';
 import { StorageOwner, storageFailure } from './storage-owner.js';
 
 // Cookie jars and fingerprint state are private local data, never public events.
@@ -23,11 +23,14 @@ export class SessionStore {
   private idle?: number;
   private binding = '';
   private owner?: StorageOwner;
+  private readonly revision: FileRevision = { current: undefined };
+  private updates = Promise.resolve();
   async open(dataDir: string, source: SourceConfig, backend: BackendName, version: string): Promise<void> {
     const sessionRef = source.session_ref;
     if (this.owner && !this.owner.closed) throw storageFailure();
     this.invalidated = false;
     this.restored = false;
+    this.revision.current = undefined;
     this.idle = source.session_idle_seconds;
     this.state = {};
     if (!sessionRef) return;
@@ -65,6 +68,7 @@ export class SessionStore {
       if (Date.now() >= expiry) {
         await unlink(file); await syncDirectory(directory);
       } else {
+        this.revision.current = before;
         this.state = saved.state as Record<string, unknown>;
         this.restored = true;
       }
@@ -87,34 +91,45 @@ export class SessionStore {
       return jar;
     } catch { throw storageFailure(); }
   }
-  async saveHttpCookies(jar: CookieJar): Promise<void> {
-    if (this.lock && !this.invalidated) {
-      try { this.state.cookies = await jar.serialize(); }
-      catch { throw storageFailure(); }
-    }
-    await this.save();
+  saveHttpCookies(jar: CookieJar): Promise<void> {
+    return this.save(jar);
   }
-  async invalidate(): Promise<void> {
-    if (!this.lock || this.invalidated) return;
-    return this.owner!.run(async () => {
+  // The writer lock excludes other stores. Order operations within this
+  // store too, so an in-flight rename cannot recreate an invalidated file.
+  private update(action: () => Promise<void>): Promise<void> {
+    if (!this.lock || this.invalidated) return Promise.resolve();
+    return this.owner!.run(() => {
+      const result = this.updates.then(() => this.invalidated ? undefined : action());
+      // Each caller receives its own failure. Later cleanup must still run.
+      this.updates = result.catch(() => {});
+      return result;
+    });
+  }
+  invalidate(): Promise<void> {
+    return this.update(async () => {
       this.invalidated = true; this.state = {};
       try {
         const path = join(this.directory, 'state.json');
-        if (await singleFileState(path)) await unlink(path);
+        const current = await singleFileState(path);
+        if (!unchanged(this.revision.current, current)) throw storageFailure();
+        if (current) await unlink(path);
+        this.revision.current = undefined;
         await syncDirectory(this.directory);
       } catch { throw storageFailure(); }
     });
   }
-  async save(): Promise<void> {
-    if (!this.lock || this.invalidated) return;
-    return this.owner!.run(async () => {
+  save(jar?: CookieJar): Promise<void> {
+    return this.update(async () => {
       const temp = join(this.directory, randomUUID() + '.tmp');
       try {
+        // Serialization belongs to the same lifetime as publication.
+        // close() must join it before releasing the lock for another open.
+        if (jar) this.state.cookies = await jar.serialize();
         if (!this.state || typeof this.state !== 'object' || Array.isArray(this.state)) throw new Error();
         const content = JSON.stringify({ schema_version: '1', binding: this.binding, state: this.state,
           ...(this.idle ? { expires_at: Date.now() + this.idle * 1000 } : {}) }) + '\n';
         if (Buffer.byteLength(content) > 8 * 1024 * 1024) throw new Error();
-        await writeAtomicFile(temp, join(this.directory, 'state.json'), file => file.writeFile(content));
+        await writeAtomicFile(temp, join(this.directory, 'state.json'), file => file.writeFile(content), this.revision);
       } catch (error) { if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error; throw new CollectorError('STORAGE_ERROR', 'session', 'Cannot commit private session state.'); }
     });
   }

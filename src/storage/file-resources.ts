@@ -1,5 +1,5 @@
 import { lstat, open, rename, unlink, type FileHandle } from 'node:fs/promises';
-import type { BigIntStats } from 'node:fs';
+import { constants, type BigIntStats } from 'node:fs';
 import { dirname } from 'node:path';
 import { CollectorError } from '../contracts/errors.js';
 import { ResourceScope } from '../core/resource-scope.js';
@@ -14,7 +14,7 @@ export async function syncDirectory(path: string): Promise<void> {
   if (process.platform === 'win32') return; // Node does not provide Windows directory fsync.
   const owner = new ResourceScope(); let primary: unknown;
   try {
-    const dir = await owner.acquire('directory', () => open(path, 'r'), closeFile);
+    const dir = await owner.acquire('directory', () => open(path, constants.O_RDONLY | constants.O_DIRECTORY), closeFile);
     await dir.sync();
   } catch (error) { primary = error; throw error; }
   finally {
@@ -50,11 +50,17 @@ export function unchanged(before: BigIntStats | undefined, current: BigIntStats 
     before.mtimeNs === current.mtimeNs && before.ctimeNs === current.ctimeNs;
 }
 
+// A caller that read the destination earlier may require that same file
+// (or its continued absence) across multiple publications under one lock.
+export interface FileRevision { current: BigIntStats | undefined }
+
 /** One exclusive temporary path. Rename transfers its ownership only after
  * success; a failed close still reaches unlink. No persistent target rollback.
  * Hard-link exports have a different publication contract and do not use this. */
-async function writeOwnedFile(path: string, destination: string | undefined, write: (file: FileHandle) => Promise<void>): Promise<void> {
+async function writeOwnedFile(path: string, destination: string | undefined, write: (file: FileHandle) => Promise<void>,
+  revision?: FileRevision): Promise<void> {
   const previous = destination === undefined ? undefined : await singleFileState(destination);
+  if (revision && !unchanged(revision.current, previous)) throw changedFile();
   const owner = new ResourceScope(); let file: FileHandle | undefined, owned: BigIntStats | undefined, primary: unknown;
   const close = onceAsync(async () => { if (file) await closeFile(file); });
   owner.defer('temporary-path', async () => {
@@ -93,12 +99,14 @@ async function writeOwnedFile(path: string, destination: string | undefined, wri
       // A rename can change ctime without changing the file contents.
       if (!published || !sameFile(written, published) || published.size !== written.size ||
           published.mtimeNs !== written.mtimeNs) throw changedFile();
+      if (revision) revision.current = published;
     }
   } catch (error) { primary = error; throw error; }
   finally { const failures = await owner.close(); if (failures.length) throw decideCleanup(primary, failures)!; }
 }
-export function writeAtomicFile(temporary: string, destination: string, write: (file: FileHandle) => Promise<void>): Promise<void> {
-  return writeOwnedFile(temporary, destination, write);
+export function writeAtomicFile(temporary: string, destination: string, write: (file: FileHandle) => Promise<void>,
+  revision?: FileRevision): Promise<void> {
+  return writeOwnedFile(temporary, destination, write, revision);
 }
 export function probeWritableFile(path: string): Promise<void> {
   return writeOwnedFile(path, undefined, file => file.writeFile('probe'));

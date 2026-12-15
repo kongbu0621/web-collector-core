@@ -5,11 +5,12 @@ import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { setImmediate as tick } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { capabilities, collect, validateConfig } from '../dist/index.js';
 import { SessionStore } from '../dist/storage/session-store.js';
 import { readBoundedFile } from '../dist/storage/bounded-file.js';
-import { writeAtomicFile } from '../dist/storage/file-resources.js';
+import { syncDirectory, writeAtomicFile } from '../dist/storage/file-resources.js';
 import { probeBrowser } from '../dist/core/doctor-probe.js';
 import { BrowserRequestGate } from '../dist/backends/request-gate.js';
 import { GuardProxy } from '../dist/backends/guard-proxy.js';
@@ -131,6 +132,109 @@ test('RF2d session invalidation distinguishes missing state from a failed unlink
     await session.save();
     assert.deepEqual(await readFile(file), bytes);
   } finally { await session.close(); }
+});
+
+// A state read can be consistent yet no longer describe the file that is
+// present when the response arrives. Test updates both before and after a save.
+for (const operation of ['save', 'invalidate']) {
+  for (const change of ['created', 'removed', 'replaced', 'rewritten', 'after save', 'after expiry']) {
+    test('RF2d session revision ' + operation + ' with file ' + change, async t => {
+      const { args, file, bytes } = await savedSession(t, change === 'after expiry');
+      if (change === 'created') await rm(file);
+      const session = new SessionStore();
+      await session.open(...args);
+      try {
+        if (change === 'after save') await session.save();
+        if (change === 'removed' || change === 'replaced') await rename(file, file + '.prior');
+        const fresh = JSON.stringify({ ...JSON.parse(bytes), expires_at: undefined, state: { marker: 'newer file' } });
+        if (change !== 'removed') await writeFile(file, fresh);
+        session.state = { marker: 'stale' };
+        await assert.rejects(session[operation](), storage);
+        if (change === 'removed') await assert.rejects(readFile(file), { code: 'ENOENT' });
+        else assert.equal(await readFile(file, 'utf8'), fresh);
+        assert.ok(!(await readdir(dirname(file))).some(name => name.endsWith('.tmp')));
+      } finally { await session.close(); }
+    });
+  }
+}
+
+for (const initial of ['absent', 'present', 'expired']) {
+  test('RF2d session revision advances after each publication from ' + initial, async t => {
+    const { args, file } = await savedSession(t, initial === 'expired');
+    if (initial === 'absent') await rm(file);
+    const session = new SessionStore();
+    await session.open(...args);
+    try {
+      for (let i = 1; i <= 3; i++) {
+        session.state = { i };
+        await session.save();
+        assert.deepEqual(JSON.parse(await readFile(file)).state, { i });
+      }
+      await session.invalidate();
+      await session.save();
+      await assert.rejects(readFile(file), { code: 'ENOENT' });
+    } finally { await session.close(); }
+  });
+}
+
+test('RF2d session revision invalidation waits for an admitted first publication', async t => {
+  const { args, file } = await savedSession(t);
+  await rm(file);
+  const session = new SessionStore(), entered = Promise.withResolvers(), release = Promise.withResolvers();
+  await session.open(...args);
+  try {
+    await intercept('rename', move => async (from, to) => {
+      if (to === file) { entered.resolve(); await release.promise; }
+      return move(from, to);
+    }, async () => {
+      const publishing = session.save();
+      await entered.promise;
+      let cleared = false;
+      const clearing = session.invalidate().then(() => { cleared = true; });
+      await tick();
+      const early = cleared;
+      release.resolve();
+      await Promise.all([publishing, clearing]);
+      assert.equal(early, false);
+    });
+    await assert.rejects(readFile(file), { code: 'ENOENT' });
+  } finally { release.resolve(); await session.close(); }
+});
+
+for (const broken of [false, true]) {
+  test('RF2d session revision close joins pending serialization, broken=' + broken, async t => {
+    const { args, file } = await savedSession(t);
+    const session = new SessionStore(), entered = Promise.withResolvers(), release = Promise.withResolvers();
+    await session.open(...args);
+    const saving = session.saveHttpCookies({
+      async serialize() {
+        entered.resolve();
+        await release.promise;
+        if (broken) throw new Error('private fixture failure');
+        return { cookies: [] };
+      },
+    }).catch(error => error);
+    await entered.promise;
+    let closed = false;
+    const closing = session.close().then(() => { closed = true; });
+    await tick();
+    const early = closed;
+    release.resolve();
+    const result = await saving;
+    await closing;
+    assert.equal(early, false);
+    storage(result);
+    assert.equal(session.lock, undefined);
+    assert.equal(JSON.parse(await readFile(file)).state.marker, 'original');
+  });
+}
+
+test('RF2d directory sync rejects a regular file', { skip: process.platform === 'win32' }, async t => {
+  const root = await directory(t), path = join(root, 'regular');
+  await writeFile(path, 'retained');
+  await assert.rejects(syncDirectory(path), { code: 'ENOTDIR' });
+  assert.equal(await readFile(path, 'utf8'), 'retained');
+  await syncDirectory(root);
 });
 
 for (const entry of ['collect', 'collectMany']) {
@@ -285,3 +389,29 @@ test('RF2d doctor still aborts a binding in progress at its deadline', async t =
   assert.equal(expired, true);
   assert.deepEqual(calls, ['browser', 'page', 'context', 'gate', 'proxy']);
 });
+
+for (const phase of ['launch', 'bind']) {
+  for (const delta of [-1, 0, 1]) {
+    test('RF2d doctor elapsed ' + phase + ' at deadline ' + delta, async t => {
+      let now = 0, gate;
+      t.mock.method(performance, 'now', () => now);
+      const page = {
+        async goto(url) { calls.push('goto'); await gate.authorize({ url }); },
+        async close() { calls.push('page'); },
+      };
+      const calls = diagnostic(t, {
+        version() { if (phase === 'launch') now += 30000 + delta; return files.version; },
+        newContext: async () => ({ newPage: async () => page, close: async () => { calls.push('context'); } }),
+        async close() { calls.push('browser'); },
+      });
+      t.mock.method(BrowserRequestGate.prototype, 'bind', async function () {
+        gate = this;
+        if (phase === 'bind') now += 15000 + delta;
+      });
+      const result = await probeBrowser(files);
+      assert.deepEqual(result, { verified: delta < 0, cleanup_failed: false });
+      const acquired = phase === 'launch' && delta >= 0 ? [] : ['page', 'context'];
+      assert.deepEqual(calls, [...(delta < 0 ? ['goto'] : []), 'browser', ...acquired, 'gate', 'proxy']);
+    });
+  }
+}

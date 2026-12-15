@@ -12,11 +12,18 @@ export async function probeBrowser(files: BrowserFiles): Promise<{ verified: boo
   const owner = new ResourceScope(); let verified = false, cleanupFailed = false;
   const timed = async <T>(ms: number, operation: (signal: AbortSignal) => Promise<T>): Promise<T> => {
     const control = new AbortController();
+    const started = performance.now();
     const timer = setTimeout(() => control.abort(), ms);
     const deadline = owner.defer('deadline', () => clearTimeout(timer), 0);
     // The binding retains its signal during navigation. Its setup timer
     // must not cancel the next phase after a successful handoff.
-    try { return await operation(control.signal); }
+    try {
+      const value = await operation(control.signal);
+      // A completion microtask can run ahead of an overdue timer.
+      if (performance.now() - started >= ms) control.abort();
+      control.signal.throwIfAborted();
+      return value;
+    }
     finally { await deadline.release(); }
   };
   try {
@@ -29,8 +36,9 @@ export async function probeBrowser(files: BrowserFiles): Promise<{ verified: boo
     const guard = owner.own('proxy', new GuardProxy(validateConfig({ schema_version: '4', source_id: 'doctor', allowed_hosts: ['localhost'],
       extraction: { adapter: 'html', fields: { title: { selector: 'h1' } }, required_fields: ['title'] } }), undefined, gate), guard => guard.close(), 40);
     await gate.prepare(); await guard.start(); const u = new URL(guard.url);
-    const { browser } = await owner.acquire('browser', () => timed(30000, signal => launchBrowser(files, true, signal,
-      { server: u.origin, username: u.username, password: u.password }, undefined, gate.addonDirectory)), launched => launched.browser.close(), 10);
+    // Take ownership before the deadline check can reject a late result.
+    const { browser } = await timed(30000, signal => owner.acquire('browser', () => launchBrowser(files, true, signal,
+      { server: u.origin, username: u.username, password: u.password }, undefined, gate.addonDirectory), launched => launched.browser.close(), 10));
     await gate.attach(browser);
     const context = await owner.acquire('context', () => browser.newContext(), context => context.close(), 20);
     const page = await owner.acquire('page', () => context.newPage(), page => page.close(), 15);
