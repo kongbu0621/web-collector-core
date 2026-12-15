@@ -314,6 +314,8 @@ export class RunStore {
         CREATE TABLE records(id INTEGER PRIMARY KEY AUTOINCREMENT, record_key TEXT NOT NULL, content_hash TEXT NOT NULL, json TEXT NOT NULL, acknowledged INTEGER NOT NULL DEFAULT 0, UNIQUE(record_key,content_hash));
         CREATE TABLE events(seq INTEGER PRIMARY KEY, json TEXT NOT NULL);`);
       this.transaction(() => {
+        // Bind the journal to its directory even if the process stops before run_started.
+        this.put('run_id', this.run_id);
         this.put('format', 4); this.put('config', config); this.put('elapsed_ms', 0); this.put('paused_ms', 0); this.put('network_requests', 0); this.put('not_before', 0);
         this.put('lifecycle', { lifecycle_state: 'running', status: null, stop_reason: 'running', coverage: 'unknown', resumable: true, finished_at: null });
         const urls = [...new Set(config.request.seed_urls)];
@@ -552,6 +554,9 @@ export class RunStore {
     }
   }
   inspect(): RunSummary {
+    // Existing v4 journals can predate this optional identity field.
+    const storedId = this.meta<unknown>('run_id');
+    if (storedId !== undefined && storedId !== this.run_id) throw storageError();
     const config = this.meta<FrozenRun>('config'); if (!config) throw storageError();
     const lifecycle = this.meta<Partial<RunSummary>>('lifecycle')!;
     const rows = this.db!.prepare('SELECT id FROM jobs ORDER BY position').all();
@@ -564,10 +569,20 @@ export class RunStore {
     // it as the last event of a running journal. Early cooldown recovery
     // stays in that same epoch, whereas run_resumed starts a fresh one.
     const seq = this.seq;
+    if (lifecycle.lifecycle_state === 'running' && (lifecycle.status !== null || lifecycle.finished_at !== null ||
+        lifecycle.stop_reason !== 'running' || lifecycle.coverage !== 'unknown' || lifecycle.resumable !== true)) throw storageError();
     if (seq && lifecycle.lifecycle_state === 'running') {
-      const row = this.db!.prepare("SELECT json FROM events WHERE seq=? AND json_extract(json,'$.type')='warning'").get(seq);
-      if (row) {
-        const event = eventSchema.parse(journalValue(row.json));
+      // Read the envelope without materializing a possibly large record in JS.
+      // A committed ending and running metadata cannot coexist in one snapshot.
+      const row = this.db!.prepare(`SELECT json_extract(json,'$.type') AS type,
+        json_extract(json,'$.run_id') AS run_id, json_extract(json,'$.seq') AS seq,
+        CASE WHEN json_extract(json,'$.type')='warning' THEN json END AS warning
+        FROM events WHERE seq=?`).get(seq);
+      if (!row || row.run_id !== this.run_id || row.seq !== seq || (row.type === 'run_started') !== (seq === 1) ||
+          row.type === 'run_finished' || row.type === 'run_paused' ||
+          !eventSchema.options.some(event => event.shape.type.value === row.type)) throw storageError();
+      if (row.type === 'warning') {
+        const event = eventSchema.parse(journalValue(row.warning));
         if (event.type !== 'warning') throw storageError();
         errors[event.data.code] ??= 1;
       }
@@ -659,6 +674,7 @@ export class RunStore {
       store.db.exec('PRAGMA busy_timeout=250; BEGIN;');
       if (store.meta('format') !== 4) throw new CollectorError('RESUME_INCOMPATIBLE', 'storage', 'This version requires a v4 journal; use the matching reader for older runs.');
       result = store.inspect();
+      store.verifyReadSummary(result);
       checkDatabaseFile(path, journal);
     } catch (error) { return store.owner.fail(error); }
     await store.close();
@@ -953,17 +969,43 @@ export class RunStore {
     }
     this.pagination = graph;
   }
+  // Short reads check the two journal boundaries in the existing transaction.
+  // Full replay (resume, export, destructive cleanup) also checks every row.
+  private verifyReadSummary(state: RunSummary, config = this.meta<FrozenRun>('config')!): string | undefined {
+    if (!state.seq) {
+      if (this.db!.prepare('SELECT 1 FROM events LIMIT 1').get()) throw storageError();
+      this.verifyInitial(config, state);
+      return;
+    }
+    const started = this.startedAt(config.source.source_id);
+    if (state.lifecycle_state !== 'running') {
+      const row = this.db!.prepare('SELECT json FROM events WHERE seq=?').get(state.seq);
+      this.verifyEnding(state, eventSchema.parse(journalValue(row?.json)));
+    }
+    return started;
+  }
+  private verifyInitial(config: FrozenRun, state: RunSummary): void {
+    // Only a freshly initialized journal may have no events.
+    if (state.discovery.enqueued || state.lifecycle_state !== 'running' || state.elapsed_ms ||
+        state.paused_ms || state.not_before || state.counts.attempts || state.counts.network_requests ||
+        state.counts.records || state.counts.succeeded_pages || state.counts.failed_pages ||
+        state.counts.pending_pages !== new Set(config.request.seed_urls).size) throw storageError();
+  }
+  private verifyEnding(state: RunSummary, last: CollectEvent): void {
+    // The ending transaction stores the same summary in both places. Compare
+    // it also to the reconstructed counts, output paths and budget clocks.
+    if ((last.type !== 'run_finished' && last.type !== 'run_paused') || last.run_id !== this.run_id ||
+        last.seq !== state.seq || !isDeepStrictEqual(last.data, this.meta('lifecycle')) ||
+        !isDeepStrictEqual(last.data, state)) throw storageError();
+  }
   private verifySnapshot(config: FrozenRun, state: RunSummary): void {
     const {source, request, source_adapter} = config;
     const ledger = new RecordLedger(source, state.counts.records);
     this.verifyQueue(config, state, ledger);
     const last = this.verifyHistory(config, ledger, state);
     if (state.seq === 0) {
-      // Only a freshly initialized journal may have no events.
-      if (last || state.discovery.enqueued || state.lifecycle_state !== 'running' || state.elapsed_ms ||
-          state.paused_ms || state.not_before || state.counts.attempts || state.counts.network_requests ||
-          state.counts.records || state.counts.succeeded_pages || state.counts.failed_pages) throw storageError();
-      return;
+      if (last) throw storageError();
+      return this.verifyInitial(config, state);
     }
     if (!last || last.seq !== state.seq) throw storageError();
     if (config.config_hash !== hash({source, request, source_adapter})) throw storageError();
@@ -972,9 +1014,7 @@ export class RunStore {
       if (state.lifecycle_state !== 'running') throw storageError();
       return;
     }
-    // The ending transaction stores the same summary in both places. Compare
-    // it also to the reconstructed counts, output paths and budget clocks.
-    if (!isDeepStrictEqual(last.data, this.meta('lifecycle')) || !isDeepStrictEqual(last.data, state)) throw storageError();
+    this.verifyEnding(state, last);
   }
   static async retentionInfo(runId:string,dataDir:string){
     const store=new RunStore(runId);
@@ -988,10 +1028,12 @@ export class RunStore {
       const config=store.meta<FrozenRun>('config');if(!config)throw storageError();
       const source=sourceSchema.parse(config.source),state=store.inspect();
       if(!state.resumable)store.verifySnapshot(config,state);
+      const started = state.resumable ? store.verifyReadSummary(state,config) : store.startedAt(source.source_id,config.config_hash);
+      if(!started)throw storageError();
       const requestIds = state.resumable ? [] :
         store.db.prepare('SELECT id FROM jobs ORDER BY position').all().map(row => String(row.id));
       result = {state,requestIds,source_id:source.source_id,retention:source.retention??{retain_days:7},
-        started_at:store.startedAt(source.source_id,state.resumable?undefined:config.config_hash),evidence:source.evidence};
+        started_at:started,evidence:source.evidence};
       checkDatabaseFile(path, journal);
     }catch(error){return store.owner.fail(error);}
     await store.close();

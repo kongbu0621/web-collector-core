@@ -859,3 +859,111 @@ for (const action of ['save', 'invalidate']) for (const stage of ['start', 'look
     } finally { await store.close(); }
   });
 }
+
+function editJournal(path, sql) {
+  const db = new DatabaseSync(path);
+  try { db.exec(sql); } finally { db.close(); }
+}
+
+for (const action of ['read', 'reopen', 'export']) {
+  test('RF2e read boundary moved before first event ' + action, async t => {
+    const root = await directory(t), store = new RunStore(), other = new RunStore();
+    try {
+      await store.initialize(root, config());
+      await store.close();
+      const original = join(root, 'runs', store.run_id), moved = join(root, 'runs', other.run_id);
+      await rename(original, moved);
+      const before = await readFile(join(moved, 'run.sqlite'));
+      if (action === 'read') await assert.rejects(readRun(other.run_id, { data_dir: root }), storage);
+      if (action === 'reopen') await assert.rejects(other.reopen(root), storage);
+      if (action === 'export') await assert.rejects(exportRun(other.run_id, { data_dir: root, format: 'json' }), storage);
+      assert.deepEqual(await readFile(join(moved, 'run.sqlite')), before);
+      await claim(join(moved, 'writer.sqlite'));
+      await rename(moved, original);
+      assert.equal((await readRun(store.run_id, { data_dir: root })).seq, 0);
+    } finally { await store.close(); await other.close(); }
+  });
+}
+
+for (const legacy of [false, true]) for (const paused of [false, true]) {
+  test('RF2e read boundary relocated journal legacy=' + legacy + ' paused=' + paused, async t => {
+    const { root, id, journal, folder } = await run(t, paused);
+    if (legacy) editJournal(journal, "DELETE FROM meta WHERE key='run_id'");
+    const expected = await readRun(id, { data_dir: root });
+    const other = new RunStore().run_id, moved = join(root, 'runs', other);
+    await rename(folder, moved);
+    await assert.rejects(readRun(other, { data_dir: root }), storage);
+    await assert.rejects(RunStore.retentionInfo(other, root), storage);
+    await rename(moved, folder);
+    assert.deepEqual(await readRun(id, { data_dir: root }), expected);
+  });
+}
+
+const readFaults = {
+  'missing start': 'DELETE FROM events WHERE seq=1',
+  'wrong start source': "UPDATE events SET json=json_set(json,'$.data.source_id','other') WHERE seq=1",
+  'missing finish': 'DELETE FROM events WHERE seq=(SELECT MAX(seq) FROM events)',
+  'foreign finish': "UPDATE events SET json=json_set(json,'$.run_id','11111111-1111-4111-8111-111111111111') WHERE seq=(SELECT MAX(seq) FROM events)",
+  'wrong finish sequence': "UPDATE events SET json=json_set(json,'$.seq',99) WHERE seq=(SELECT MAX(seq) FROM events)",
+  'wrong output': "UPDATE events SET json=json_set(json,'$.data.output.events','other') WHERE seq=(SELECT MAX(seq) FROM events)",
+  'changed clock': "UPDATE meta SET value=CAST(value AS INTEGER)+1 WHERE key='elapsed_ms'",
+  'rewound end': `UPDATE meta SET value='{"lifecycle_state":"running","status":null,"stop_reason":"running","coverage":"unknown","resumable":true,"finished_at":null}' WHERE key='lifecycle'`,
+  'mixed status': "UPDATE meta SET value=json_set(value,'$.lifecycle_state','running') WHERE key='lifecycle'",
+  'hidden ID': "UPDATE meta SET value=json_set(value,'$.run_id','11111111-1111-4111-8111-111111111111') WHERE key='lifecycle'",
+  'wrong journal ID': `INSERT OR REPLACE INTO meta VALUES ('run_id','"11111111-1111-4111-8111-111111111111"')`
+};
+for (const [fault, sql] of Object.entries(readFaults)) {
+  test('RF2e read boundary ' + fault, async t => {
+    const { root, id, journal, folder } = await run(t);
+    editJournal(journal, sql);
+    const files = ['run.sqlite', 'events.jsonl', 'records.jsonl', 'state.json'];
+    const contents = () => Promise.all(files.map(name => readFile(join(folder, name))));
+    const before = await contents();
+    await assert.rejects(readRun(id, { data_dir: root }), storage);
+    await assert.rejects(RunStore.retentionInfo(id, root), storage);
+    await assert.rejects(exportRun(id, { data_dir: root, format: 'jsonl' }), storage);
+    assert.deepEqual(await contents(), before);
+  });
+}
+
+for (const method of ['read', 'retentionInfo']) for (const fault of ['missing finish', 'changed clock']) {
+  test('RF2e read boundary paused ' + method + ' ' + fault, async t => {
+    const { root, id, journal } = await run(t, true);
+    editJournal(journal, readFaults[fault]);
+    let queued;
+    await intercept(RunStore.prototype, 'inspect', inspect => function () {
+      const result = inspect.call(this);
+      queued = Promise.resolve().then(() => editJournal(journal, 'PRAGMA busy_timeout=0; BEGIN EXCLUSIVE; ROLLBACK'));
+      return result;
+    }, () => assert.rejects(RunStore[method](id, root), storage));
+    assert.ok(queued);
+    await queued;
+  });
+}
+
+for (const fault of ['foreign envelope', 'unknown type', 'changed sequence', 'second start']) {
+  test('RF2e read boundary running ' + fault, async t => {
+    const { root, id, journal } = await run(t);
+    const change = { 'foreign envelope': "'$.run_id','11111111-1111-4111-8111-111111111111'",
+      'unknown type': "'$.type','unknown'", 'changed sequence': "'$.seq',42", 'second start': "'$.type','run_started'" };
+    editJournal(journal, readFaults['missing finish'] + ';' + readFaults['rewound end']);
+    assert.equal((await readRun(id, { data_dir: root })).lifecycle_state, 'running');
+    editJournal(journal, `UPDATE events SET json=json_set(json,${change[fault]}) WHERE seq=(SELECT MAX(seq) FROM events)`);
+    await assert.rejects(readRun(id, { data_dir: root }), storage);
+    await assert.rejects(RunStore.retentionInfo(id, root), storage);
+  });
+}
+
+for (const fault of ['none', 'progress', 'missing seed', 'zero sequence']) {
+  test('RF2e read boundary legacy empty journal ' + fault, async t => {
+    const root = await directory(t), store = new RunStore();
+    try { await store.initialize(root, config()); } finally { await store.close(); }
+    const journal = join(root, 'runs', store.run_id, 'run.sqlite');
+    const change = { none: '', progress: "UPDATE meta SET value='1' WHERE key='network_requests'",
+      'missing seed': 'DELETE FROM jobs', 'zero sequence': "INSERT INTO events VALUES (0,'{}')" };
+    editJournal(journal, "DELETE FROM meta WHERE key='run_id';" + change[fault]);
+    const reading = readRun(store.run_id, { data_dir: root });
+    if (fault === 'none') assert.equal((await reading).seq, 0);
+    else await assert.rejects(reading, storage);
+  });
+}
