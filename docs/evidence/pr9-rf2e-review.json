@@ -1566,5 +1566,470 @@
         "tests/worker-ownership.test.mjs"
       ]
     }
+  },
+  "release_review": {
+    "date": "2026-12-16",
+    "timezone": "Asia/Shanghai",
+    "pr9_merge": "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+    "parent": "eeec1c2f4f2d934253578b16bad914a36710737a",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "platform": "GX10 Ubuntu 24.04 ARM64",
+    "node": "v24.24.0",
+    "sqlite": "3.54.1",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "scope": "Admission and release failure ordering, failed child lifetimes, lock and session reuse, prune diagnostics.",
+    "input_count": 244,
+    "inputs_sha256": "f392d83d38eb7d3b97f91480b82b8c7cdd72884883b8f89d8e5e19199674cb59",
+    "changed_input_sha256": {
+      "src/storage/evidence.ts": "aa8db64d99b36d9674eb6ff9936a54a8482ec0c9b292418e5f8597bcbefc8b36",
+      "src/storage/local-lock.ts": "e136c771e74623224b57dd255d2a0edf803ce7b36d3624054b472feed7f1fafb",
+      "src/storage/storage-owner.ts": "096a6588af27970b087f061ad1f122e51ba8e2a1faf71147ad9a67241fa41bcb",
+      "tests/review-rf2e-ownership.test.mjs": "746827db468e4932fcfa9e49d2fb1f7a19cc56484e4be0dafd88960d530f4572"
+    },
+    "compiled_files": 114,
+    "dist_sha256": "847db0b91272b6f6fe0c52c24c53c52c0012aeee2c9434fa276c7832532d6f80",
+    "changed_dist": [
+      "storage/evidence.js",
+      "storage/local-lock.js",
+      "storage/storage-owner.d.ts",
+      "storage/storage-owner.js"
+    ],
+    "public_index_unchanged": true,
+    "digest_method": "SHA-256 of sorted relative sha256sum lines. Inputs include tracked files outside docs except .gitignore, .nvmrc, README.md and LICENSE, plus scripts in docs with mjs, py or sh extensions. Compiled paths are relative to dist.",
+    "original": {
+      "recompiled": [
+        "f58195c",
+        "8439e9b",
+        "eeec1c2"
+      ],
+      "rf2e_tests": {
+        "tests": 36,
+        "passed": 36,
+        "failed": 0,
+        "log_sha256": "e3ff9eefffadbb96d1f9a873e611140b945ce95c28d168f7ce06f1db4777f6a3"
+      },
+      "structural_checks": [
+        "RF2d-input-hashes-match",
+        "public-root-and-collect-capabilities-declarations-unchanged",
+        "11-schemas-only-add-rf2e-adapter-version",
+        "package-and-lock-only-own-version-changed",
+        "compiled-local-static-import-graph-acyclic",
+        "decision-runtime-dependency-only-contract-errors"
+      ],
+      "rf2d_to_rf2e_checks": [
+        "old-terminal-inspect",
+        "old-terminal-export-on-copy",
+        "old-terminal-cleanup-on-copy",
+        "original-state-and-content-unchanged",
+        "new-runtime-rejects-old-paused-binding",
+        "rejected-resume-preserves-old-state-and-content",
+        "old-runtime-can-still-resume",
+        "old-runtime-session-committed",
+        "current-runtime-reuses-old-cookie-session",
+        "session-remains-readable-utf8-object"
+      ],
+      "rf2d": {
+        "duplicate_acquisition": {
+          "second_code": null,
+          "first_path_free_after_close": false
+        },
+        "late_acquisition": {
+          "closed_before_acquisition": true,
+          "acquisition_code": null,
+          "path_free_after_close": false
+        },
+        "repeated_close": {
+          "first": "STORAGE_ERROR",
+          "second": null,
+          "native_file_close_calls": 1
+        },
+        "admission_close": {
+          "opening_code": "EIO",
+          "journal_open_after_rejection": true
+        },
+        "file_close_collision": {
+          "acquisition_code": null
+        }
+      },
+      "rf2e": {
+        "duplicate_acquisition": {
+          "second_code": "STORAGE_ERROR",
+          "first_path_free_after_close": true
+        },
+        "late_acquisition": {
+          "closed_before_acquisition": false,
+          "acquisition_code": "STORAGE_ERROR",
+          "path_free_after_close": true
+        },
+        "repeated_close": {
+          "first": "STORAGE_ERROR",
+          "second": "STORAGE_ERROR",
+          "native_file_close_calls": 1
+        },
+        "admission_close": {
+          "opening_code": "STORAGE_ERROR",
+          "journal_open_after_rejection": false
+        },
+        "file_close_collision": {
+          "acquisition_code": "STORAGE_ERROR"
+        }
+      },
+      "same_on_parent_fixed_and_installed": true
+    },
+    "regression": {
+      "command": "node --test --test-isolation=none tests/review-rf2e-ownership.test.mjs",
+      "fixed": {
+        "tests": 91,
+        "passed": 91,
+        "failed": 0,
+        "log_sha256": "7b0cd366b3b706f1ac2cbe555308562df8a6507388aea03bb5327f1bcfbec6db"
+      },
+      "consecutive_passes": 6,
+      "combined_with_original": {
+        "tests": 127,
+        "passed": 127,
+        "failed": 0,
+        "log_sha256": "93bdbcbd97cc361f60cb7ed1bd3e59910aebc60e63633cc924357cf7a4b261e4"
+      }
+    },
+    "added_cases": {
+      "scope": "Compare the 18 new tests against the PR head before this patch, a clean build and a separately installed package.",
+      "runs": {
+        "before": {
+          "tests": 18,
+          "passed": 4,
+          "failed": 14,
+          "log_sha256": "a9f33ba9871ebe3b6a3f0c73590fe86badef99d6169e721a8381e3da60af0e17"
+        },
+        "final": {
+          "tests": 18,
+          "passed": 18,
+          "failed": 0,
+          "log_sha256": "022b46a9a96f47030b9f9bb6efee7fd10e96044045c9c8c3296cc031355375df"
+        },
+        "installed": {
+          "tests": 18,
+          "passed": 18,
+          "failed": 0,
+          "log_sha256": "3fa158513103cf4c384cce43bb2b36e3d2cbd2789350336de232064b2f5525ec"
+        }
+      }
+    },
+    "local_failures": {
+      "probes": [
+        "busy code on disposal",
+        "disposal",
+        "busy",
+        "busy and disposal",
+        "file close",
+        "file close and disposal"
+      ],
+      "cases_per_version": 6,
+      "log_sha256": "d3bb0a36c9dc9f0c3374e5f9f68a0908f6337fd52a05a0ddda5fadc1395970b5"
+    },
+    "prune": [
+      {
+        "version": "before",
+        "code": "STORAGE_ERROR",
+        "causes": 2,
+        "closes": 1
+      },
+      {
+        "version": "final",
+        "code": "STORAGE_ERROR",
+        "causes": 1,
+        "closes": 1
+      },
+      {
+        "version": "installed",
+        "code": "STORAGE_ERROR",
+        "causes": 1,
+        "closes": 1
+      }
+    ],
+    "repeat_disposal": {
+      "scope": "After real disposal, inject errcode 5 during memory database release, alternating a competing holder. Reenter close every other pair. Check blocked reuse, fresh acquisition and independent same-code errors. Sample FD count every 32 iterations.",
+      "fixed": {
+        "count": 512,
+        "fds": [
+          19,
+          19,
+          19,
+          19,
+          19,
+          19,
+          19,
+          19,
+          19,
+          19,
+          19,
+          19,
+          19,
+          19,
+          19,
+          19
+        ],
+        "independentPreserved": true
+      },
+      "installed": {
+        "count": 512,
+        "fds": [
+          19,
+          19,
+          19,
+          19,
+          19,
+          19,
+          19,
+          19,
+          19,
+          19,
+          19,
+          19,
+          19,
+          19,
+          19,
+          19
+        ],
+        "independentPreserved": true
+      }
+    },
+    "release_combinations": {
+      "scope": "Lock and session crossed with BUSY during admission, in-memory disposal failure and disk close failure. Both native releases run once. Errors injected after native release. Flatten classified causes only for comparison, preserving identity, order and multiplicity. Check same-object reuse and independent reacquisition.",
+      "cases_per_version": 16,
+      "final_matches_installed": true,
+      "log_sha256": {
+        "before": "6823956e2b0b8a86ec7fcfb4dcc6738ea06271a3ac982272cef225c45ae23536",
+        "final": "efc7c55574b91c2ce91781dce8f50c8d04016e42e931d28847ffd8df24282d2e",
+        "installed": "efc7c55574b91c2ce91781dce8f50c8d04016e42e931d28847ffd8df24282d2e"
+      }
+    },
+    "shared_cases": {
+      "scope": "18 common cases from the regression file, selecting process exclusion, missing directory and numeric admission tests. Omit unrelated SDK imports. Counts refer to individual scenarios.",
+      "runs": {
+        "f58195c": {
+          "tests": 18,
+          "passed": 1,
+          "failed": 17,
+          "log_sha256": "2d3f294fd3db6fb074a38e62454dd69ebdd997e2855677bd86637f99c528b4c3"
+        },
+        "8439e9b": {
+          "tests": 18,
+          "passed": 1,
+          "failed": 17,
+          "log_sha256": "02a0480c6316d9705edff454427b5f6774730c9ff574d6b7d408fc0266c24b64"
+        },
+        "before": {
+          "tests": 18,
+          "passed": 18,
+          "failed": 0,
+          "log_sha256": "159157a2925940cd4b64e6ccb9e54d5ed329858e21afed8b17b2f6d8ef3c8654"
+        },
+        "final": {
+          "tests": 18,
+          "passed": 18,
+          "failed": 0,
+          "log_sha256": "63608a00fb3d3d5ddc47872dfec8ec7e7179f843784fe4c8d27460a28d1af9ed"
+        },
+        "installed": {
+          "tests": 18,
+          "passed": 18,
+          "failed": 0,
+          "log_sha256": "7673460111f5d84e9d6c3d18d252caf5f606c799d804c3847972d07dfb50b316"
+        }
+      }
+    },
+    "mutations": {
+      "scope": "One local change to compiled code per run, the named test failed each time. Restore on each iteration, compare dist byte for byte and rerun the suite.",
+      "detected": {
+        "recreate": "SQLite open cannot",
+        "ignore_fresh_content": "exclusive creation run.sqlite modify",
+        "ignore_inode": "journal read replace",
+        "ignore_hardlinks": "journal read link",
+        "bypass_gate": "process exclusion after competing create=true alias=false$",
+        "ignore_alias": "process exclusion after competing create=false alias=true via copy$",
+        "unshared": "process exclusion after competing create=false alias=false via worker$",
+        "skip_check": "missing shared cache",
+        "allow_shared_error": "process exclusion after competing create=false alias=true via worker$",
+        "block_other_file": "process exclusion after competing create=true alias=true via copy$",
+        "ignore_extended": "admission classifies SQLite result 517 ",
+        "wrong_busy": "a missing directory",
+        "reuse_dirty": "session remembers failed reservation cleanup early=true$",
+        "ignore_failed_handle": "failed creation handle blocks reuse with disposal failure=false$",
+        "misclassify_disposal": "disposal during acquisition early=false blocked=false$",
+        "lose_primary": "disposal during acquisition early=false blocked=true$",
+        "duplicate_prune": "prune reports each close failure once apply=true invalid=false$",
+        "repeat_child_release": "nested session release blocked=true disposal=true$",
+        "skip_identity": "exclusive creation writer.sqlite replace",
+        "skip_post_begin": "transaction on a displaced lock closes once, failure=false",
+        "skip_transaction": "transaction rejects replacement of writer.sqlite",
+        "skip_read_check": "snapshot read",
+        "ignore_maintenance": "opening rejects late replacement of maintenance.sqlite",
+        "ignore_writer_at_publish": "cleanup stops before staging after loss of writer.sqlite",
+        "keep_bad_export": "export rolls back after loss of run.sqlite",
+        "save_before_check": "session displaced writer during save",
+        "prune_without_lock": "session displaced writer during prune"
+      },
+      "restored": {
+        "tests": 91,
+        "passed": 91,
+        "failed": 0,
+        "log_sha256": "58bc99e09ef45ba48c1ac01aed7ed7fdc5991d0d8bde4b37dc54d5ffff3f5d4e"
+      }
+    },
+    "module_copies": {
+      "scope": "Delay closing the first file descriptor. B imports a separate module. An independent process attempts a lock during the delay, after both calls settle and finally after both close. Before SQLite takes ownership the separate process can still enter.",
+      "count": 3
+    },
+    "previous_checks": {
+      "build_and_package_pass": true,
+      "log_sha256": "eca3cdd1f3435ced9e9e6ac06f8206aef6810245a7e02f8d383100ec23b73db6"
+    },
+    "worker_first": {
+      "scope": "Delay closing the creation descriptor in a Worker, compete from the main thread. Probe from Python at each transition. Include normal close and termination during creation or while holding the lock. Mix fresh build and installed package in either order, direct and alias paths, create on and off.",
+      "parent_cases": 12,
+      "final_cases": 24,
+      "all_final_retries_passed": true,
+      "log_sha256": "05407e2237c63e0e4d782ce11c8964d49f6dc03caae21b42c2a92a056db35f50"
+    },
+    "worker_group": {
+      "rounds": 32,
+      "worker_threads": 8,
+      "successful": 48,
+      "busy": 208,
+      "scope": "Eight Workers mixing fresh build and installed copies. Direct and alias paths. First half uses one lock, second half uses two. Alternate creation and reopen. Check each lock before and after closing losers, then after closing holders.",
+      "probe": "Independent Python SQLite every round"
+    },
+    "worker_fds": {
+      "rounds": 2000,
+      "worker_threads": 8,
+      "successful": 3000,
+      "busy": 13000,
+      "scope": "Eight Workers mixing fresh build and installed copies. Direct and alias paths. First half uses one lock, second half uses two. Alternate creation and reopen. Check each lock before and after closing losers, then after closing holders.",
+      "probe": "Linux /proc/self/fdinfo every round, independent Python SQLite every 100 rounds"
+    },
+    "external_owner": {
+      "scope": "An independent Python process takes the disk lock during the delayed initial creation. The creator reports contention and leaves the external transaction intact. Include closing during acquisition, alias paths and retry after release.",
+      "cases": 8,
+      "log_sha256": "eab54744b1fd9fbbb88d3061e0d95c07aa8970f8e76729acdcc93f2871ef5540"
+    },
+    "stress": {
+      "scope": "Each round has 16 contenders through direct and alias paths, alternating fresh and existing files. Probe with Python SQLite before and after closing losing callers and after closing the winner. Retry acquisition and sample Linux file descriptor counts.",
+      "count": 2
+    },
+    "cli": {
+      "scope": "Local CLI and Python process. Use a Unicode path with spaces, #, %2F and ?mode=memory. Replace a newly created database with a populated one or copy an existing paused journal onto a new inode at lookup. In the contention control hold each listed SQLite file exclusively and try inspect, resume and export. Verify busy cleanup protection and deletion after release. Verify one request in total after resuming, exported Unicode content and SHA-256.",
+      "fields": {
+        "create": [
+          "exit",
+          "foreign database changed",
+          "requests"
+        ],
+        "inspect_resume_export": [
+          "exit",
+          "requests before retry",
+          "total requests"
+        ],
+        "contention": [
+          "inspect/resume/export exits with writer held",
+          "same three with maintenance held",
+          "same three with journal held",
+          "total requests"
+        ]
+      },
+      "log_sha256": "7f7640532506f3d11a6f66ce08816051afe6ee3bf8c38d4c9b948ffcfbbc6170",
+      "count": 15
+    },
+    "prior_publication": {
+      "cli_cases": 54,
+      "matched_previous_fixed": true,
+      "log_sha256": "29e5970dfbc7381f2454e3543a176649d5b75de263961339c4a2fd989f66d977"
+    },
+    "compatibility": {
+      "reused_historical_builds": [
+        "5e08dbb",
+        "404557c",
+        "c4d3118",
+        "2703282",
+        "5ed9d0f",
+        "d6a58a1",
+        "a2f0cad",
+        "a20233d",
+        "972bdee",
+        "621e578",
+        "5b4883c",
+        "8439e9b",
+        "f58195c",
+        "bc96d63",
+        "72a55a9",
+        "a8b3e4c",
+        "8618b63",
+        "a566a89",
+        "5176513"
+      ],
+      "checks_per_version": 10,
+      "rf2c_probes": 4,
+      "compiled_modules": 57,
+      "dependency_entries": 145,
+      "budget_checks": 3,
+      "read_only": "STORAGE_ERROR"
+    },
+    "limits": [
+      "Local ARM64, loopback and temporary data. No real browser pair, external site, cross-platform run, power cut or two-hour soak. Test selections overlap.",
+      "The named in-memory reservation covers participating copies using the same SQLite instance within a process. It needs SQLite shared cache and compile-option diagnostics. Unrelated open descriptors, mixed versions and arbitrary path changes remain outside this coordination."
+    ],
+    "focused": {
+      "tests": 936,
+      "passed": 936,
+      "failed": 0,
+      "log_sha256": "b83349b4066be4d1f5575dfed44f095d8c698fbf02c8ce1e1baca159459808ed",
+      "file_count": 25,
+      "files_ref": "worker_review.focused.files"
+    },
+    "installed_consumer": {
+      "tests": 1197,
+      "passed": 1197,
+      "failed": 0,
+      "log_sha256": "c53b06bc7eec9f79e5b40b13a81d2517395fceb89748e431587b795f764f51c2",
+      "file_count": 26,
+      "files_ref": "worker_review.installed_consumer.files"
+    },
+    "examples": [
+      "local-demo",
+      "local-feed-demo",
+      "local-adapter-demo",
+      "local-cleanup-demo",
+      "local-pagination-demo"
+    ],
+    "output_interruption": {
+      "scope": "Terminate the CLI with code 87 after the selected file sync. Resume on the same build. Verify 1000 unique records with multilingual text and 1000 journaled record events, event sequence, SQLite, JSONL, inspect, state and export digest. Delivered on resume excludes already journaled delivery events, including any lost at the process boundary.",
+      "fields": [
+        "build",
+        "file",
+        "ordinal",
+        "total_requests",
+        "unique_records",
+        "record_events_returned_by_resume"
+      ],
+      "log_sha256": "b50504d383e2bce551ba44685d7a711504e5e6d571d6c90e2c0c0f9257a6b084",
+      "count": 8
+    },
+    "core_command": "npm ci --offline --no-audit --no-fund, tsc -p tsconfig.json --noEmit, npm run build, node --test --test-concurrency=5 tests/*.test.mjs and node scripts/generate-schemas.mjs --check",
+    "core": {
+      "tests": 3041,
+      "passed": 3041,
+      "failed": 0,
+      "log_sha256": "0e49182bf2222cc58a5cc9143ed98a0147d6f42ae4cc84b70bd46d2f1fb9f6ab"
+    },
+    "prior_tests_retained": 3023,
+    "cross_module": {
+      "tests": 2771,
+      "passed": 2771,
+      "failed": 0,
+      "log_sha256": "1337f80f00c094418825c1f6b1734c413daf7021b053fb99def4b10f340a0b8c",
+      "file_count": 81,
+      "files_ref": "worker_review.cross_module.files"
+    }
   }
 }

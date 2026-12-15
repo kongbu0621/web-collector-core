@@ -482,3 +482,167 @@ test('RF2e failed creation releases its reservation for the next caller', async 
   finally { await next.close(); }
   await claim(path);
 });
+
+// A release may fail after the native handle was actually closed. The
+// acquisition reports that failure, and only a fresh owner may try again.
+const busy = { code: 'RESUME_INCOMPATIBLE' };
+function checkCauses(error, expected) {
+  assert.equal(error.code, storage.code);
+  assert.deepEqual(error.cause.errors.map(item => item.code), expected);
+  for (const item of error.cause.errors) {
+    assert.equal(item.name, 'CollectorError');
+    assert.ok(!item.message.includes('private fixture'));
+  }
+  return true;
+}
+
+function failDisposal(work, beforeThrow = () => {}) {
+  return intercept(DatabaseSync.prototype, Symbol.dispose, dispose => function () {
+    dispose.call(this);
+    beforeThrow();
+    throw Object.assign(new Error('private fixture'), { errcode: 5 });
+  }, work);
+}
+
+for (const early of [false, true]) for (const blocked of [false, true]) {
+  test('RF2e disposal during acquisition early=' + early + ' blocked=' + blocked, async t => {
+    const root = await directory(t), path = join(root, 'writer.sqlite'), next = join(root, 'next.sqlite');
+    const lock = new LocalLock(), holder = new LocalLock();
+    if (blocked) await holder.acquire(path);
+    let closing, disposals = 0;
+    try {
+      await failDisposal(() => assert.rejects(lock.acquire(path), error =>
+        checkCauses(error, blocked ? [busy.code, storage.code] : [storage.code])), () => {
+        disposals++;
+        if (early) closing = lock.close();
+      });
+      assert.equal(disposals, 1);
+      if (early) assert.equal(lock.close(), closing);
+      await lock.close();
+      assert.throws(() => lock.assertHeld(), storage);
+      await assert.rejects(lock.acquire(next), storage);
+      await assert.rejects(lstat(next), { code: 'ENOENT' });
+      if (blocked) await assert.rejects(claim(path), busy);
+    } finally { await lock.close(); await holder.close(); }
+    await claim(path);
+  });
+}
+
+for (const both of [false, true]) {
+  test('RF2e failed creation handle blocks reuse with disposal failure=' + both, async t => {
+    const path = join(await directory(t), 'writer.sqlite'), lock = new LocalLock();
+    let closes = 0;
+    const acquire = () => intercept(fs.promises, 'open', open => async (...args) => {
+      const file = await open(...args), close = file.close.bind(file);
+      file.close = async () => { closes++; await close(); throw Object.assign(new Error('private fixture'), { code: 'EEXIST' }); };
+      return file;
+    }, () => assert.rejects(lock.acquire(path), error =>
+      checkCauses(error, both ? [storage.code, storage.code] : [storage.code])));
+    if (both) await failDisposal(acquire);
+    else await acquire();
+    await lock.close();
+    assert.equal(closes, 1);
+    try { await assert.rejects(lock.acquire(path, false), storage); }
+    finally { await lock.close(); }
+    await claim(path);
+  });
+}
+
+test('RF2e a file error carrying a SQLite number is retryable after clean release', async t => {
+  const path = join(await directory(t), 'writer.sqlite'), lock = new LocalLock();
+  await intercept(fs.promises, 'open', () => async () => {
+    throw Object.assign(new Error('private fixture'), { code: 'EIO', errcode: 5 });
+  }, () => assert.rejects(lock.acquire(path), storage));
+  try { await lock.acquire(path); }
+  finally { await lock.close(); }
+  await claim(path);
+});
+
+test('RF2e ordinary busy after a clean release permits a new lock generation', async t => {
+  const path = join(await directory(t), 'writer.sqlite'), holder = new LocalLock(), lock = new LocalLock();
+  try { await holder.acquire(path); await assert.rejects(lock.acquire(path), busy); }
+  finally { await holder.close(); }
+  try { await lock.acquire(path, false); await assert.rejects(claim(path), busy); }
+  finally { await lock.close(); }
+});
+
+for (const early of [false, true]) {
+  test('RF2e session remembers failed reservation cleanup early=' + early, async t => {
+    const root = await directory(t), session = new SessionStore();
+    const open = store => store.open(root, validateConfig(source({ session_ref: 'local' })), 'impit', 'fixture');
+    let closing;
+    await failDisposal(() => assert.rejects(open(session), storage), () => { if (early) closing = session.close(); });
+    if (early) assert.equal(session.close(), closing);
+    await session.close();
+    try { await assert.rejects(open(session), storage); }
+    finally { await session.close(); }
+    const fresh = new SessionStore();
+    try { await open(fresh); }
+    finally { await fresh.close(); }
+  });
+}
+
+for (const apply of [true, false]) for (const invalid of [true, false]) {
+  test('RF2e prune reports each close failure once apply=' + apply + ' invalid=' + invalid, async t => {
+    const root = await directory(t), dir = join(root, 'sessions', 'fixture', 'impit', 'local');
+    const target = { source_id: 'fixture', backend: 'impit', session_ref: 'local' };
+    await fs.promises.mkdir(dir, { recursive: true });
+    const path = join(dir, 'writer.sqlite');
+    await writeFile(path, '');
+    if (invalid) await writeFile(join(dir, 'state.json'), '{}');
+    let closes = 0;
+    await intercept(DatabaseSync.prototype, 'close', close => function () {
+      close.call(this); closes++;
+      throw new Error('private fixture');
+    }, () => assert.rejects(pruneLocal({ data_dir: root, target, apply }), error =>
+      checkCauses(error, invalid ? [storage.code, storage.code] : [storage.code])));
+    assert.equal(closes, 1);
+    await claim(path);
+  });
+}
+
+for (const blocked of [true, false]) for (const disposal of [true, false]) {
+  test('RF2e nested session release blocked=' + blocked + ' disposal=' + disposal, async t => {
+    const root = await directory(t), session = new SessionStore();
+    const open = store => store.open(root, validateConfig(source({ session_ref: 'local' })), 'impit', 'fixture');
+    const path = join(root, 'sessions', 'fixture', 'impit', 'local', 'writer.sqlite');
+    const holder = new LocalLock();
+    if (blocked) {
+      await fs.promises.mkdir(join(root, 'sessions', 'fixture', 'impit', 'local'), { recursive: true });
+      await holder.acquire(path);
+    }
+    let releases = 0;
+    const leaves = error => error.cause instanceof AggregateError ? error.cause.errors.flatMap(leaves) : [error];
+    const acquire = () => open(session);
+    try {
+      await intercept(DatabaseSync.prototype, 'close', close => function () {
+        close.call(this);
+        releases++;
+        throw new Error('private fixture');
+      }, async () => {
+        let failedOpen;
+        if (blocked || disposal) {
+          await assert.rejects(disposal ? failDisposal(acquire) : acquire(), error => {
+            failedOpen = leaves(error);
+            assert.equal(error.code, storage.code);
+            assert.deepEqual(failedOpen.map(e => e.code), [
+              ...(blocked ? [busy.code] : []), ...(disposal ? [storage.code] : []), storage.code
+            ]);
+            return true;
+          });
+        } else await acquire();
+        const closing = session.close();
+        assert.equal(session.close(), closing);
+        await assert.rejects(closing, error => {
+          const errors = leaves(error);
+          assert.deepEqual(errors.map(e => e.code), [storage.code]);
+          if (failedOpen) assert.equal(errors[0], failedOpen.at(-1));
+          return true;
+        });
+        assert.equal(releases, 1);
+      });
+      await assert.rejects(acquire(), storage);
+    } finally { await holder.close(); }
+    await claim(path);
+  });
+}

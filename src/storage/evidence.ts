@@ -83,6 +83,7 @@ export async function pruneLocal(options: { data_dir: string; target: PruneTarge
     throw new CollectorError('CONFIG_INVALID', 'prune', 'Expected one run or one scoped session.');
   const { data_dir, target, apply } = parsed.data;
   const owner = new StorageOwner();
+  let report;
   try {
     const root = await safeDirectory(data_dir, false);
     const parts = 'run_id' in target ? ['runs', target.run_id] : ['sessions', target.source_id, target.backend, target.session_ref];
@@ -129,10 +130,11 @@ export async function pruneLocal(options: { data_dir: string; target: PruneTarge
       }
       await syncDirectory(area);
     }
-    const report = { schema_version: '4', operation: 'prune', dry_run: !apply, target,
+    report = { schema_version: '4', operation: 'prune', dry_run: !apply, target,
       expired_files: expired.length, bytes: expired.reduce((sum, item) => sum + item.bytes, 0),
       removed: apply ? expired.length : 0 };
-    await owner.close();
-    return report;
   } catch (error) { return owner.fail(classifyStorage(error)); }
+  // Do not feed the same release failure back to its owner as a primary.
+  await owner.close();
+  return report;
 }

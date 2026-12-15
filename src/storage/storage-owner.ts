@@ -27,13 +27,22 @@ export class StorageOwner {
   readonly resources = new ResourceScope();
   private readonly operations = new OperationGroup();
   private stopping = false;
+  private nestedCleanupFailed = false;
   private finished = false;
   get closed(): boolean { return this.finished; }
   run<T>(action: () => Promise<T>): Promise<T> {
     if (this.stopping) return Promise.reject(storageFailure());
     return this.operations.run(async () => {
       if (this.stopping) throw storageFailure();
-      return action();
+      try { return await action(); }
+      catch (error) {
+        // decideCleanup attaches a classified aggregate when a shorter
+        // lifetime (e.g. exclusive creation) failed to release a resource.
+        // Record it before a concurrent close finishes draining this work.
+        if (error instanceof CollectorError && error.cause instanceof AggregateError)
+          this.nestedCleanupFailed = true;
+        throw error;
+      }
     }).then(value => {
       if (this.stopping) throw storageFailure();
       return value;
@@ -45,7 +54,7 @@ export class StorageOwner {
     if (this.operations.size) await this.operations.drain();
     const failures = await this.resources.close();
     // Failed native release cannot authorize reuse of the same owner.
-    this.finished = failures.length === 0;
+    this.finished = !this.nestedCleanupFailed && failures.length === 0;
     return failures;
   });
   readonly close = onceAsync(async (): Promise<void> => {
@@ -53,7 +62,18 @@ export class StorageOwner {
     if (error) throw error;
   });
   async fail(primary: unknown): Promise<never> {
-    throw decideCleanup(classifyStorage(primary), await this.report())!;
+    const error = classifyStorage(primary);
+    let failures = await this.report();
+    if (error.cause instanceof AggregateError && failures.length) {
+      // A child that failed to open already reported its own cleanup.
+      // Its shared close() can replay those very same errors to the parent.
+      // Compare identities, so independent failures with equal codes survive.
+      const recorded = new Set(error.cause.errors);
+      failures = failures.filter(({ error: release }) =>
+        !(release instanceof CollectorError && release.cause instanceof AggregateError &&
+          release.cause.errors.length && release.cause.errors.every(item => recorded.has(item))));
+    }
+    throw decideCleanup(error, failures)!;
   }
 }
 
