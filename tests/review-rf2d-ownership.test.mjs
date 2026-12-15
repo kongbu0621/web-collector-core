@@ -1366,3 +1366,127 @@ test('RF2d receipt report isolates a malformed source from another pending run',
   assert.equal(await readFile(path, 'utf8'), invalid);
   assert.deepEqual((await readdir(run)).sort(), ['config.json', 'state.json']);
 });
+
+// A conflicting snapshot must stop recovery before even the first log is replaced.
+for (const change of ['replace', 'rewrite', 'remove', 'appear']) {
+  test('RF2d output preflight state ' + change, async t => {
+    const { options, id, folder } = await pausedRun(t);
+    const state = join(folder, 'state.json');
+    if (change === 'appear') await rm(state);
+    const logs = ['records.jsonl', 'events.jsonl'].map(name => join(folder, name));
+    for (const path of logs) await writeFile(path, 'incomplete');
+    let verify;
+    const repair = RunStore.prototype.repairOutputs;
+    t.mock.method(RunStore.prototype, 'repairOutputs', async function () {
+      if (!verify) {
+        if (change === 'appear') {
+          await writeFile(state, 'new snapshot');
+          verify = async () => assert.equal(await readFile(state, 'utf8'), 'new snapshot');
+        } else verify = await changedOutput(state, change);
+      }
+      return repair.call(this);
+    });
+    const seen = [], opened = [];
+    await intercept('open', open => async (...args) => {
+      if (logs.some(path => String(args[0]).startsWith(path + '.'))) opened.push(args[0]);
+      return open(...args);
+    }, () => assert.rejects(Array.fromAsync(resume(id, options), e => seen.push(e.type)), storage));
+    assert.deepEqual(seen, []);
+    assert.deepEqual(opened, []);
+    await verify();
+    for (const path of logs) assert.equal(await readFile(path, 'utf8'), 'incomplete');
+    await checkRecovery(id, options, folder);
+  });
+}
+
+const outputNames = ['records.jsonl', 'events.jsonl', 'state.json'];
+for (const publishing of outputNames) for (const other of outputNames) {
+  if (publishing === other) continue;
+  for (const change of ['replace', 'rewrite', 'remove']) {
+    test('RF2d output publication ' + publishing + ' while ' + other + ' changes by ' + change, async t => {
+      const { options, id, folder } = await pausedRun(t);
+      const destination = join(folder, publishing);
+      if (publishing !== 'state.json') await writeFile(destination, 'incomplete');
+      const prior = await readFile(destination);
+      let verify, temporary;
+      const seen = [];
+      await intercept('open', open => async (...args) => {
+        const handle = await open(...args);
+        if (String(args[0]).startsWith(destination + '.') && String(args[0]).endsWith('.tmp')) {
+          temporary = args[0];
+          const close = handle.close.bind(handle);
+          handle.close = async () => {
+            await close();
+            verify = await changedOutput(join(folder, other), change);
+          };
+        }
+        return handle;
+      }, () => assert.rejects(Array.fromAsync(resume(id, options), e => seen.push(e.type)), storage));
+      assert.ok(verify);
+      await verify();
+      await assert.rejects(readFile(temporary), { code: 'ENOENT' });
+      assert.deepEqual(await readFile(destination), prior);
+      assert.deepEqual(seen, publishing === 'state.json' ? ['run_resumed'] : []);
+      assert.equal((await readRun(id, options)).lifecycle_state, publishing === 'state.json' ? 'running' : 'paused');
+      await checkRecovery(id, options, folder);
+    });
+  }
+}
+
+// At this boundary SQLite already contains the event. Suppress delivery on
+// failure, without undoing the commit or deciding on a different ending.
+for (const type of ['run_started', 'run_resumed', 'run_paused', 'run_finished']) {
+  for (const target of ['records.jsonl', 'state.json']) for (const change of ['replace', 'rewrite', 'remove']) {
+    test('RF2d output delivery ' + type + ' after ' + target + ' ' + change, async t => {
+      const prior = type === 'run_resumed' ? await pausedRun(t) : undefined;
+      const data_dir = prior?.options.data_dir ?? await directory(t);
+      const options = { data_dir, pause_signal: AbortSignal.abort() };
+      const stream = prior ? resume(prior.id, options) : collect(pausedRequest, {
+        data_dir, source: source(), [type === 'run_finished' ? 'signal' : 'pause_signal']: AbortSignal.abort(),
+      });
+      const seen = [];
+      let verify, event, folder;
+      await intercept('open', open => async (...args) => {
+        const handle = await open(...args);
+        if (String(args[0]).endsWith('events.jsonl')) {
+          const sync = handle.sync.bind(handle);
+          handle.sync = async () => {
+            await sync();
+            const line = (await readFile(args[0], 'utf8')).trimEnd().split('\n').at(-1);
+            if (!line || verify) return;
+            const last = JSON.parse(line);
+            if (last.type === type) {
+              event = last;
+              folder = dirname(args[0]);
+              verify = await changedOutput(join(folder, target), change);
+            }
+          };
+        }
+        return handle;
+      }, () => assert.rejects(Array.fromAsync(stream, e => seen.push(e.type)), storage));
+      assert.ok(verify);
+      await verify();
+      assert.deepEqual(seen, type === 'run_started' || type === 'run_resumed' ? [] : ['run_started']);
+      const summary = await readRun(event.run_id, { data_dir });
+      assert.equal(summary.seq, event.seq);
+      assert.equal(summary.lifecycle_state, type === 'run_paused' ? 'paused' : type === 'run_finished' ? 'cancelled' : 'running');
+      if (type === 'run_finished') {
+        await assert.rejects(Array.fromAsync(resume(event.run_id, options)), { code: 'RESUME_INCOMPATIBLE' });
+      } else await checkRecovery(event.run_id, options, folder);
+    });
+  }
+}
+
+for (const missing of [true, false]) {
+  test('RF2d output control unrelated update with missing files=' + missing, async t => {
+    const { options, id, folder } = await pausedRun(t);
+    if (missing) for (const name of outputNames) await rm(join(folder, name));
+    const note = join(folder, 'unrelated');
+    await intercept('rename', move => async (...args) => {
+      await move(...args);
+      if (dirname(args[1]) === folder) await writeFile(note, 'keep');
+    }, () => checkRecovery(id, options, folder));
+    assert.equal(await readFile(note, 'utf8'), 'keep');
+    assert.equal(JSON.parse(await readFile(join(folder, 'state.json'))).lifecycle_state, 'paused');
+  });
+}

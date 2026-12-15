@@ -181,16 +181,27 @@ export class RunStore {
   private ownDatabase(db: DatabaseSync): DatabaseSync {
     return this.owner.resources.own('journal-database', db, value => { this.db = undefined; closeDatabase(value); }, 20);
   }
+  private async rememberOutputs(): Promise<void> {
+    // An absent output is repairable, but must stay absent until we publish it.
+    try {
+      this.stateRevision = { current: await singleFileState(join(this.directory, 'state.json')) };
+      for (const name of ['records', 'events'] as const)
+        this.logs[name].current = await singleFileState(join(this.directory, name + '.jsonl'));
+    } catch { throw storageError(); }
+  }
   private async checkLog(name: 'records' | 'events'): Promise<void> {
     const expected = this.logs[name].current;
-    if (!expected || !unchanged(expected, await singleFileState(join(this.directory, name + '.jsonl'))))
+    if ((this.outputsOpened && !expected) || !unchanged(expected, await singleFileState(join(this.directory, name + '.jsonl'))))
       throw storageError();
   }
-  private async checkOutputs(): Promise<void> {
+  // writeAtomicFile checks its own destination after the callback. Check the
+  // other outputs here before replacing any one member of the set.
+  private async checkOutputs(publishing?: 'records' | 'events' | 'state'): Promise<void> {
     try {
-      await this.checkLog('records');
-      await this.checkLog('events');
-      if (this.stateRevision && !unchanged(this.stateRevision.current, await singleFileState(join(this.directory, 'state.json'))))
+      if (publishing !== 'records') await this.checkLog('records');
+      if (publishing !== 'events') await this.checkLog('events');
+      if (publishing !== 'state' && this.stateRevision &&
+          !unchanged(this.stateRevision.current, await singleFileState(join(this.directory, 'state.json'))))
         throw storageError();
     } catch { throw storageError(); }
   }
@@ -308,11 +319,7 @@ export class RunStore {
       const state = this.inspect();
       if (!['running', 'paused'].includes(state.lifecycle_state)) throw new CollectorError('RESUME_INCOMPATIBLE', 'recovery', 'A terminal run cannot be resumed. Start a new run explicitly.');
       this.verifySnapshot(config, state);
-      this.stateRevision = { current: await singleFileState(join(this.directory, 'state.json')) };
-      // An asynchronous runtime preflight separates reopen from repair.
-      // Remember absent logs too, so a new file cannot silently replace one.
-      for (const name of ['records', 'events'] as const)
-        this.logs[name].current = await singleFileState(join(this.directory, name + '.jsonl'));
+      await this.rememberOutputs();
       return config;
     });
   }
@@ -323,15 +330,9 @@ export class RunStore {
     if (this.outputsOpened || this.repairStarted) throw storageError();
     this.repairStarted = true;
     return this.owner.run(async () => {
-      // Check both destinations before replacing either. A separate retry
-      // may still repair logs already missing or incomplete at reopen.
-      try {
-        for (const name of ['records', 'events'] as const) {
-          const current = await singleFileState(join(this.directory, name + '.jsonl'));
-          if (this.stateRevision && !unchanged(this.logs[name].current, current)) throw storageError();
-          this.logs[name].current = current;
-        }
-      } catch { throw storageError(); }
+      // Runtime preflight can outlast any of the three observed files.
+      if (this.stateRevision) await this.checkOutputs();
+      else await this.rememberOutputs();
       const sourceId = this.meta<FrozenRun>('config')!.source.source_id;
       await this.rebuild('records', 'SELECT record_key, content_hash, json FROM records ORDER BY id',
         (value, row) => this.checkedRecord(sourceId, value, row));
@@ -353,7 +354,7 @@ export class RunStore {
           // SQLite may hold formatted JSON. JSONL must have one physical line per entry.
           await file.writeFile(JSON.stringify(value) + '\n');
         }
-      }, this.logs[name]);
+      }, this.logs[name], () => this.checkOutputs(name));
     } catch (error) { if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error; throw storageError(); }
   }
 
@@ -478,6 +479,10 @@ export class RunStore {
       // The start is authoritative even if the derived log or delivery fails.
       progress?.onCommitted?.();
       await this.append(this.events, event, progress);
+      // SQLite has committed, but syncing the event log may have taken time.
+      // Report a changed output before delivering the transition to the caller.
+      if (event.type === 'run_started' || event.type === 'run_resumed' ||
+          event.type === 'run_paused' || event.type === 'run_finished') await this.checkOutputs();
     });
   }
   private writeElapsed(value: number, timedOut: boolean): void {
@@ -576,7 +581,8 @@ export class RunStore {
       const path = join(this.directory, name + '.' + randomUUID() + '.tmp');
       try {
         await writeAtomicFile(path, join(this.directory, name), file => file.writeFile(JSON.stringify(data) + '\n'),
-          name === 'state.json' ? this.stateRevision : undefined);
+          name === 'state.json' ? this.stateRevision : undefined,
+          name === 'state.json' && this.outputsOpened ? () => this.checkOutputs('state') : undefined);
       }
       catch (error) { if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error; throw storageError(); }
     });
