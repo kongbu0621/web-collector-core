@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import fs from 'node:fs';
+import { once } from 'node:events';
+import workers from 'node:worker_threads';
 import { spawnSync } from 'node:child_process';
 import { link, lstat, mkdtemp, readFile, readdir, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
@@ -330,37 +332,145 @@ function externalWriter(path) {
   return probe.status;
 }
 
-for (const create of [true, false]) for (const alias of [true, false]) {
-  test('RF2e process exclusion after competing create=' + create + ' alias=' + alias,
-    { skip: process.platform !== 'linux' }, async t => {
-      const root = await directory(t), path = join(root, 'writer.sqlite');
-      if (alias) await fs.promises.symlink(root, join(root, 'alias'));
-      const otherPath = alias ? join(root, 'alias', 'writer.sqlite') : path;
-      const first = new LocalLock(), other = new LocalLock();
-      const entered = Promise.withResolvers(), release = Promise.withResolvers();
-      const outcome = p => p.then(() => 'acquired', error => error.code);
-      try {
-        await intercept(fs.promises, 'open', open => async (...args) => {
-          const file = await open(...args);
-          if (args[0] === path) {
-            const close = file.close.bind(file);
-            file.close = async () => { entered.resolve(); await release.promise; await close(); };
-          }
-          return file;
-        }, async () => {
-          const creating = outcome(first.acquire(path));
-          await entered.promise;
-          const competing = await outcome(other.acquire(otherPath, create));
-          release.resolve();
-          const result = await creating;
-          assert.equal(externalWriter(path), 5);
-          assert.equal(result, 'acquired');
-          assert.equal(competing, 'RESUME_INCOMPATIBLE');
-        });
-      } finally { release.resolve(); await first.close(); await other.close(); }
-      assert.equal(externalWriter(path), 0);
-      await claim(path);
+// Keep the Worker alive (and its connection open) across the external probe.
+function workerLock() {
+  const source = `
+    import { parentPort, workerData } from 'node:worker_threads';
+    const { LocalLock } = await import(workerData);
+    const lock = new LocalLock();
+    parentPort.on('message', async ([method, ...args]) => {
+      try { await lock[method](...args); parentPort.postMessage('acquired'); }
+      catch (error) { parentPort.postMessage(error.code); }
     });
+  `;
+  const worker = new workers.Worker(new URL('data:text/javascript,' + encodeURIComponent(source)), {
+    workerData: new URL('../dist/storage/local-lock.js', import.meta.url).href
+  });
+  async function call(...args) {
+    const reply = once(worker, 'message', { signal: AbortSignal.timeout(10000) });
+    worker.postMessage(args);
+    const [result] = await reply;
+    if (result !== 'acquired') throw Object.assign(new Error('Worker operation failed'), { code: result });
+  }
+  return {
+    acquire: (...args) => call('acquire', ...args),
+    release: () => call('close'),
+    close: async () => { try { await call('close'); } finally { await worker.terminate(); } }
+  };
+}
+
+async function exclusion(t, other, create, alias) {
+  const root = await directory(t), path = join(root, 'writer.sqlite');
+  if (alias) await fs.promises.symlink(root, join(root, 'alias'));
+  const otherPath = alias ? join(root, 'alias', 'writer.sqlite') : path;
+  const first = new LocalLock(), independent = new LocalLock();
+  const entered = Promise.withResolvers(), release = Promise.withResolvers();
+  const outcome = p => p.then(() => 'acquired', error => error.code);
+  try {
+    await intercept(fs.promises, 'open', open => async (...args) => {
+      const file = await open(...args);
+      if (args[0] === path) {
+        const close = file.close.bind(file);
+        file.close = async () => { entered.resolve(); await release.promise; await close(); };
+      }
+      return file;
+    }, async () => {
+      const creating = outcome(first.acquire(path));
+      await Promise.race([entered.promise, creating.then(result => assert.fail('early result: ' + result))]);
+      await independent.acquire(join(root, 'other.sqlite'));
+      const competing = await outcome(other.acquire(otherPath, create));
+      release.resolve();
+      const result = await creating;
+      assert.equal(externalWriter(path), 5);
+      assert.equal(result, 'acquired');
+      assert.equal(competing, 'RESUME_INCOMPATIBLE');
+      await assert.rejects(other.acquire(otherPath, false), { code: 'RESUME_INCOMPATIBLE' });
+      await first.close();
+      assert.equal(externalWriter(path), 0);
+      await other.acquire(otherPath, false);
+      assert.equal(externalWriter(path), 5);
+    });
+  } finally { release.resolve(); await first.close(); await independent.close(); await other.close(); }
+  assert.equal(externalWriter(path), 0);
+  await claim(path);
+}
+
+for (const mode of ['', 'copy', 'worker']) {
+  for (const create of [true, false]) for (const alias of [true, false]) {
+    const title = 'RF2e process exclusion after competing create=' + create + ' alias=' + alias;
+    test(mode ? title + ' via ' + mode : title, {
+      skip: process.platform !== 'linux', timeout: 30000
+    }, async t => {
+      if (mode === 'worker') return exclusion(t, workerLock(), create, alias);
+      if (!mode) return exclusion(t, new LocalLock(), create, alias);
+      const other = new (await import('../dist/storage/local-lock.js?copy')).LocalLock();
+      await exclusion(t, other, create, alias);
+    });
+  }
+}
+
+for (const files of [1, 2]) {
+  test('RF2e eight Workers competing for ' + files + ' lock files',
+    { skip: process.platform !== 'linux', timeout: 30000 }, async t => {
+      const root = await directory(t), alias = join(root, 'alias');
+      await fs.promises.symlink(root, alias);
+      const group = Array.from({ length: 8 }, workerLock);
+      try {
+        for (let round = 0; round < 8; round++) {
+          const names = Array.from({ length: files }, (_, i) => '锁 ? %2F#' + i + '-' + Math.floor(round / 2) + '.sqlite');
+          const results = await Promise.allSettled(group.map((lock, i) =>
+            lock.acquire(join(i % 2 ? root : alias, names[Math.floor(i * files / group.length)]), round % 2 === 0)));
+          for (const result of results) if (result.status === 'rejected')
+            assert.equal(result.reason.code, 'RESUME_INCOMPATIBLE');
+          assert.equal(results.filter(r => r.status === 'fulfilled').length, files);
+          for (const name of names) assert.equal(externalWriter(join(root, name)), 5);
+          await Promise.all(group.map(lock => lock.release()));
+          for (const name of names) assert.equal(externalWriter(join(root, name)), 0);
+        }
+      } finally { await Promise.all(group.map(lock => lock.close())); }
+    });
+}
+
+test('RF2e missing shared cache fails before exclusive creation', async t => {
+  const path = join(await directory(t), 'writer.sqlite'), lock = new LocalLock();
+  await intercept(DatabaseSync.prototype, 'prepare', prepare => function (sql) {
+    if (sql.includes('OMIT_SHARED_CACHE')) return { get: () => ({ omitted: 1 }) };
+    return prepare.call(this, sql);
+  }, () => assert.rejects(lock.acquire(path), storage));
+  await lock.close();
+  await assert.rejects(lstat(path), { code: 'ENOENT' });
+});
+
+test('RF2e reservation disposal failure releases the acquired writer', async t => {
+  const path = join(await directory(t), 'writer.sqlite'), lock = new LocalLock();
+  let disposed = 0;
+  await intercept(DatabaseSync.prototype, Symbol.dispose, dispose => function () {
+    dispose.call(this);
+    disposed++;
+    throw new Error('fixture');
+  }, () => assert.rejects(lock.acquire(path), storage));
+  assert.equal(disposed, 1);
+  await lock.close();
+  await claim(path);
+});
+
+test('RF2e a missing directory named database is locked is a storage failure', async t => {
+  const path = join(await directory(t), 'database is locked', 'writer.sqlite');
+  await assert.rejects(claim(path), storage);
+});
+
+for (const errcode of [5, 261, 517, 773, 10]) {
+  test('RF2e admission classifies SQLite result ' + errcode + ' independently of message text', async t => {
+    const path = join(await directory(t), 'writer.sqlite');
+    const lock = new LocalLock();
+    await intercept(DatabaseSync.prototype, 'exec', exec => function (sql) {
+      if (sql.includes('BEGIN EXCLUSIVE'))
+        throw Object.assign(new Error(errcode === 10 ? 'database is locked' : 'fixture'), { errcode });
+      return exec.call(this, sql);
+    }, () => assert.rejects(lock.acquire(path), errcode === 10 ? storage : { code: 'RESUME_INCOMPATIBLE' }));
+    await lock.close();
+    await claim(path);
+  });
 }
 
 test('RF2e failed creation releases its reservation for the next caller', async t => {
