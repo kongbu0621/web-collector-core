@@ -59,13 +59,14 @@ export function isChallenge(text: string, media: string): boolean {
 // Keep the header-time decision with the page so callers still receive the
 // final URL and status. A delayed cleanup must not shorten an HTTP-date delay.
 const receivedFailure = Symbol('receivedFailure');
+const unsuccessfulStatus = (status: number) => status < 200 || status >= 300;
 export function statusError(page: HttpPage): CollectorError | null {
   if (receivedFailure in page && page[receivedFailure] instanceof CollectorError) return page[receivedFailure];
   if (page.status === 429) return new CollectorError('RATE_LIMITED', 'http', 'Source rate limit reached.', true, retryAfter(page.retry_after));
   if (page.status === 401) return new CollectorError('AUTH_REQUIRED', 'http', 'Source requires a valid authenticated session.');
   if (isChallenge(page.text, page.media_type)) return new CollectorError('BLOCKED', 'validation', 'A challenge page was detected; no content was accepted.');
   if (page.status === 403) return new CollectorError('POLICY_DENIED', 'http', 'Source denied access; the reason is not established.');
-  if (page.status < 200 || page.status >= 300) return new CollectorError('HTTP_ERROR', 'http', 'Source returned an unsuccessful HTTP status.', page.status >= 500);
+  if (unsuccessfulStatus(page.status)) return new CollectorError('HTTP_ERROR', 'http', 'Source returned an unsuccessful HTTP status.', page.status >= 500);
   return null;
 }
 
@@ -341,9 +342,10 @@ export class ImpitBackend {
             try { next = new URL(location, url); } catch { throw new CollectorError('CONTENT_INVALID', 'http', 'Redirect has an invalid Location.'); }
             url = checkedUrl(next.href, this.source); continue;
           }
-          // Read complete error pages for content classification. A truncated
-          // robots response must never be cached as an absent policy.
-          if (status >= 400 && !(robotsRequest && missingRobots(status))) errorStatus = status;
+          // Followed redirects have already continued. Other 3xx responses
+          // are final rejections even if the body stream breaks. Never cache
+          // a truncated robots response as an absent policy.
+          if (unsuccessfulStatus(status) && !(robotsRequest && missingRobots(status))) errorStatus = status;
           awaitingTransport = true;
           const chunks = await exchange.read(response, byteLimit, checkElapsed);
           awaitingTransport = false;

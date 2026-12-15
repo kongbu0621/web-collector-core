@@ -975,7 +975,7 @@ for (const path of ['/drop', '/gateway', '/retry']) {
 
 // The final status is known before a body stream fails. Never pass partial
 // text to extraction or replace a non-retryable rejection with a network retry.
-for (const status of [200, 403, 404, 410, 503]) {
+for (const status of [200, 300, 399, 403, 404, 410, 503]) {
   test('RF2c interrupted body in run journal for ' + status, { timeout: 15000 }, async t => {
     const hits = [];
     const server = createServer((req, res) => {
@@ -1012,6 +1012,35 @@ for (const status of [200, 403, 404, 410, 503]) {
     const summary = await readRun(events.at(-1).run_id, { data_dir });
     assert.deepEqual(summary.errors, retry ? {} : { [code]: 1 });
     assert.equal(summary.counts.attempts, hits.length);
+  });
+}
+
+// Only the first hop is a redirect. A Location on the final response must
+// neither cause another request nor turn an HTTP rejection into a retry.
+for (const status of [299, 300, 305, 306, 309, 399]) {
+  test('RF2c terminal status after redirect ' + status, async t => {
+    const hits = [];
+    const b = backend(t, async input => {
+      hits.push(input);
+      if (input === url) return new Response('', { status: 302, headers: { location: '/final' } });
+      return new Response(new ReadableStream({
+        start(controller) { controller.error(new Error('interrupted')); },
+      }), { status, headers: { location: '/unused' } });
+    });
+    const final = new URL('/final', url).href;
+    const work = b.fetch(url, t.signal);
+    if (status === 299) await assert.rejects(work, { code: 'NETWORK_ERROR', retryable: true });
+    else {
+      const page = await work;
+      assert.equal(page.url, final);
+      assert.equal(page.status, status);
+      assert.equal(page.text, '');
+      const error = statusError(page);
+      assert.equal(error.code, 'HTTP_ERROR');
+      assert.equal(error.retryable, false);
+      assert.equal(error.cause.errors[1].code, 'NETWORK_ERROR');
+    }
+    assert.deepEqual(hits, [url, final]);
   });
 }
 

@@ -3013,5 +3013,395 @@
       "parent-late69.jsonl": "7d261afbef3f586546c36a4ccd99a55e282c35b3e592e29a539ffcd302cbc842",
       "parent-direct69.jsonl": "ef15e841d4bb76cd82e9d38d8e4392b83d473db452a896972b5fa70f0214dab6"
     }
+  },
+  "final_status_review": {
+    "date": "2026-12-15",
+    "pr7_merge": "bc96d63932a99b1aed6fec3353d95502637323c9",
+    "parent": "b1dd15c0eb90320955ce1f69f92688936dd989d2",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "platform": "GX10 Linux ARM64",
+    "node": "v24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "scope": "Classify a broken body after final 3xx headers with the same unsuccessful-status rule as a complete response. Keep redirect processing, explicit errors and the robots policy exception unchanged.",
+    "limits": [
+      "Tests use local loopback sources, real Workers and injected failures. Test groups overlap. Synthetic cases cannot estimate production failure rates.",
+      "No pinned x64 browser, external site, other platform or two-hour soak on this build."
+    ],
+    "input_count": 242,
+    "inputs_sha256": "458b9f50a05cbb25bbb4c6a369e1e114d4e07ae510855f145c79c3b6755a5d90",
+    "changed_input_sha256": {
+      "src/backends/impit.ts": "b91a623bd954c4c8d92c6151f4f2e1644435824918154e88d91deffa497e4fd6",
+      "tests/review-rf2c-ownership.test.mjs": "1bbc0e11398933b110e24bb67343a5475c76dc3a4ad834c79e07f11398a679e8"
+    },
+    "compiled_files": 114,
+    "dist_sha256": "7096e4016f83f8e8a6f1a133f0c4596e126cb7bdcec6292c5087b6df8bcf4848",
+    "changed_dist": [
+      "backends/impit.js"
+    ],
+    "declarations_unchanged": 57,
+    "regression": {
+      "file": "tests/review-rf2c-ownership.test.mjs",
+      "test_command": "node --test --test-name-pattern='RF2c (interrupted body in run journal for (300|399)|terminal status)' tests/review-rf2c-ownership.test.mjs",
+      "legacy_suites": [
+        "http-ownership",
+        "worker-ownership",
+        "plugins"
+      ],
+      "legacy_suites_passed": {
+        "original": {
+          "tests": 46,
+          "passed": 46,
+          "failed": 0,
+          "log_sha256": "a3043d1ef38c0434db165986c200298ed59680307e47a851a4e4bccc8c2871c0"
+        },
+        "parent": {
+          "tests": 46,
+          "passed": 46,
+          "failed": 0,
+          "log_sha256": "4523ee72221135593a0887721f2a2974999f0820e7adbafc699835c6e26bf721"
+        },
+        "review": {
+          "tests": 46,
+          "passed": 46,
+          "failed": 0,
+          "log_sha256": "b1e87aa350ab78d4330e82e2dbe9a6f0322a1ee0d86a9454bc2d54f741167365"
+        }
+      },
+      "rf2c_probe_equal_to_parent": true,
+      "original": {
+        "tests": 8,
+        "passed": 1,
+        "failed": 7,
+        "log_sha256": "def0dcfa8d53d07ad7b21672c647ce9258110a8176cf7ec6748798cd23410641"
+      },
+      "before": {
+        "tests": 8,
+        "passed": 1,
+        "failed": 7,
+        "log_sha256": "5553096b12794dada0e5f7132ced082e4746a92fd65e6d2085d451106c6ed94b"
+      },
+      "after": {
+        "tests": 8,
+        "passed": 8,
+        "failed": 0,
+        "log_sha256": "e3f2e60602f19028e01bde4f0d0797ccb598092ea2d6be87839da33cdfe385b4"
+      },
+      "additional_passes": 5,
+      "merge_builds_with_same_7_failures": [
+        "bc96d63932a99b1aed6fec3353d95502637323c9",
+        "f58195c7f97d687108902e132eb126fc2f6bb175",
+        "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+        "5b4883c666666d86c9436e2ff5722a6987ebde1a",
+        "621e578fca1db72adb086ac68af8088866d689fa",
+        "972bdee2e6651ae9901317528ec282e23beeb612",
+        "a20233d7a292d66d996fd7a77d9d427c271d2860",
+        "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+        "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+        "5ed9d0fca1c097e63e30714486e4501c67b47796",
+        "270328283af190cce72ea8f652e8cb6b2ceeed7b",
+        "c4d3118df566bd10fed994ed49f6a3a08b309819",
+        "404557c9fdd8801990c4f19885b621a26d277767",
+        "5e08dbb752311439cd537a6bb76b6f15b85e36a1"
+      ],
+      "failures_per_temporary_change": {
+        "old": 7,
+        "miss-300": 2,
+        "miss-399": 2,
+        "include-299": 1,
+        "follow-300": 2,
+        "drop-final": 5,
+        "drop-cause": 5
+      },
+      "all_restored_passed": true
+    },
+    "loopback": {
+      "procedure": "Return a full or truncated response using every status from 299 through 400, with and without Location. Follow a permitted redirect to a normal 200 response. Check the observed method, URL, status, retryability and server request sequence.",
+      "methods": [
+        "GET",
+        "HEAD",
+        "read-only POST"
+      ],
+      "cases_per_build": 1224,
+      "per_build": {
+        "requests": 1244,
+        "closes": 1244
+      },
+      "redirect_statuses": [
+        301,
+        302,
+        303,
+        307,
+        308
+      ],
+      "outcomes_corrected": 376,
+      "changed_request_paths": 0,
+      "additional_cases_per_build": 56,
+      "additional_controls": [
+        "challenge markup",
+        "invalid encoding",
+        "missing Location",
+        "304 with no response body"
+      ],
+      "same_origin": {
+        "rounds_per_build": 96,
+        "concurrency": [
+          2,
+          4,
+          8
+        ],
+        "requests": 448,
+        "closes": 448,
+        "pending": 0,
+        "proxies": 8,
+        "cases": {
+          "300": 56,
+          "399": 56,
+          "503": 56,
+          "200": 56,
+          "stop": 56,
+          "ok": 56,
+          "401": 56,
+          "429": 56
+        },
+        "final_3xx_previously_reported_as_network_errors": 112
+      },
+      "robots": {
+        "cases_per_build": 64,
+        "methods": [
+          "GET",
+          "read-only POST"
+        ],
+        "statuses": [
+          200,
+          300,
+          399,
+          403,
+          404,
+          410,
+          500,
+          503
+        ],
+        "procedure": "Repeat anonymous direct and redirected policy reads. Test truncation followed by a policy disallowing the target, check request logs and cookie isolation.",
+        "corrected_first_error": 8,
+        "request_sequence_unchanged": true
+      }
+    },
+    "injected": {
+      "cases_per_build": 768,
+      "statuses": [
+        299,
+        300,
+        305,
+        306,
+        309,
+        399,
+        403,
+        503
+      ],
+      "phases": [
+        "getReader",
+        "first read",
+        "next read"
+      ],
+      "failure": [
+        "generic",
+        "TLS",
+        "timeout",
+        "classified network",
+        "stop",
+        "storage",
+        "proxy",
+        "elapsed deadline"
+      ],
+      "cleanup": [
+        "ok",
+        "generic failure",
+        "storage failure",
+        "pause"
+      ],
+      "changed": 30,
+      "other_outcomes_unchanged": 738
+    },
+    "sdk": {
+      "entries": [
+        "collect",
+        "collectMany",
+        "resume"
+      ],
+      "pages": [
+        "first",
+        "second",
+        "third"
+      ],
+      "procedure": "Serve 300, 399, 503 or 200 for the first request of the second page. Compare truncation, direct or after redirect, with complete ordinary and challenge responses. Toggle retry. Verify request logs, attempts, page results, readRun and JSON export.",
+      "runs_per_build": 96,
+      "changed_runs_by_field": {
+        "attempts": 24,
+        "pages": 24,
+        "hits": 12,
+        "status": 12,
+        "titles": 12
+      },
+      "unwanted_retries_before": 12,
+      "unwanted_retries_after": 0,
+      "stop_after_event": {
+        "events": [
+          "attempt_result",
+          "page_result"
+        ],
+        "runs_per_build": 32,
+        "matches_uninterrupted": true,
+        "unwanted_retries_eliminated": 8
+      },
+      "worker": {
+        "runs_per_build": 24,
+        "joined_all_started": {
+          "before": 60,
+          "after": 54
+        },
+        "matches_builtin_results": true,
+        "pause_or_cancel_during_termination": {
+          "runs_per_build": 24,
+          "joined_all_started": {
+            "before": 84,
+            "after": 72
+          }
+        }
+      }
+    },
+    "cli": {
+      "runs_per_build": 24,
+      "statuses": [
+        200,
+        299,
+        300,
+        305,
+        306,
+        309,
+        399,
+        403,
+        404,
+        410,
+        500,
+        503
+      ],
+      "corrected_error_classification": 10,
+      "exit_code_changed_from_0_to_4": 5
+    },
+    "verification": {
+      "syntax": {
+        "mjs": 155,
+        "py": 10
+      },
+      "schemas": 11,
+      "architecture": [
+        "dependency-and-browser-locks",
+        "all-rf4-schema-fields-preserved",
+        "rf4-root-reexports-preserved",
+        "rf4-test-files-and-pinned-revisions",
+        "no-new-source-cycles-including-types",
+        "acyclic-compiled-static-and-literal-dynamic-imports",
+        "one-page-and-event-protocol-and-three-decision-boundaries"
+      ],
+      "dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "budget": [
+        {
+          "event": "run_started",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        },
+        {
+          "event": "record_committed",
+          "status": "partial",
+          "coverage": "capped",
+          "stop_reason": "run_timeout",
+          "records": 1
+        },
+        {
+          "event": "run_finished",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        }
+      ],
+      "pr3_to_pr20_compatibility": 180,
+      "pr1_compatibility": 10,
+      "original_rf2b_to_rf2c_compatibility": 10,
+      "original_structure": "PASS",
+      "install_scripts_enabled": {
+        "tests": 1245,
+        "passed": 1245,
+        "failed": 0,
+        "log_sha256": "1da4b51b6468b309f8d3b4a639ba8f2910ab3ef7ff2248f97b4b8a3c95086a8e"
+      },
+      "installed": {
+        "tests": 1277,
+        "passed": 1277,
+        "failed": 0,
+        "log_sha256": "97ce196a98dcd172f38ebc78559783a3572ccab50dcdf4679631151ad89f47f4"
+      },
+      "demos": 5
+    },
+    "replayed_previous_checks": 16044,
+    "focused_including_new_cases": {
+      "tests": 2119,
+      "passed": 2119,
+      "failed": 0,
+      "log_sha256": "16a039ed21066d86d060adb56881fe939365d80cb636310ad9404469b6c5845f"
+    },
+    "core": {
+      "tests": 2514,
+      "passed": 2514,
+      "failed": 0,
+      "log_sha256": "372c0e13d9eb5a146dc0ef2f410f09a05bc7bd22f5a01014c583fa0f37f9ea96"
+    },
+    "prior_tests_retained": 2506,
+    "main_tests_retained": 647,
+    "result_sha256": {
+      "arch.json": "83a77d32e3308cca58c6029becf2fcf6e5c98e0faaf9cd155afdac2643002d25",
+      "locks.json": "9e8aff1650f1f91e34e055bd2f5134200857bc39538194682f0ba373abd05ccd",
+      "budget.json": "779f8dcc584ed68e2f83eda1dbb3feace7c93d024e4e7f24e42b8091b3eba625",
+      "readonly.log": "9dbf0afe2832a0de9dad609240618b7ba68d16ff5da847c6ce2e5fc86d280a11",
+      "mutations.json": "94f5e4f95fa9029b2f4de068cf8935f938adfeea363a6532d951d2be4183aba4",
+      "joint-files": "9e5b62bcbe59d56a984d43835baea33b61db748338587575074142cae22d3932",
+      "native-files": "2f4ded12303e07f6f33e45a3d80ca6acff7ea3e4844a953702b780554ec8c84f",
+      "rf2c-compat.json": "ab51146711e27b4a8f75747d44ecc3a56486a86e61bee4e28e089d6e0e900b59",
+      "original-structure.json": "b20adddfeeb1c5f7e6c9161a0d80a36279b5a52c19ae3c3377780736e7c7ffff",
+      "original-probe70.jsonl": "ee420de3503fb46314d4f91558c6fa5b7581e706129e5eeae8dadae1eef615ea",
+      "sdk-probe70.jsonl": "a5c54fc3a145d7c75da15c3ef88396e29dbeb581a22dee820f85281046b3829f",
+      "sdk-tri70.jsonl": "a51f380766dae4928de854f8d0d7e07dc39c2d189f2618c25a0b1b3391937d47",
+      "sdk-worker70.jsonl": "f20cb9c616f3d5c7f8cac2e696c38aee62d1ba8261809664ea04888329f5141a",
+      "sdk-matrix70.jsonl": "e049adfcdb849dbbd525bf04e12b10e45f4a7f075692a82f6a9e3e820a899374",
+      "sdk-concurrent70.jsonl": "4f81d78a300baa0cabfa7abc0c8afe2a992e4ab84d7a2eee13d0570b9ff70683",
+      "sdk-robots70.jsonl": "b2bf1307edd9966328f46b7f5c2dedbcc170ae9ea9db2423f0f4ae61b38d9726",
+      "sdk-cli70.jsonl": "246dc18a9d06511d15d877ed8fadb2aa8f169b2a6be2f412dc80bf8eb36ec205",
+      "sdk-all70.jsonl": "1ef88cb86c1d5bd1bbbd69b5d17db2439e86769a7180efdd74b86f0d7d699619",
+      "sdk-stop70.jsonl": "974215241eb2e13e4a8c34788b5527792e0fe88cdf60bf0cc30a256c513d0e5d",
+      "sdk-join70.jsonl": "e24aff49214a795361dd26b01667e8905a778ed998e4a32ed09f4f10773d980f",
+      "parent-probe70.jsonl": "5f95831eb209c93c4e26edf967569723663b176c6c25d526c97f77a843294886",
+      "parent-tri70.jsonl": "f985cb95dcc855845449fde3df81bc2208152cbd19f5960497e2391726e0fe3d",
+      "parent-worker70.jsonl": "419adf63a46ca775751ccf552c073025d4827666e326298633191be46c5860f1",
+      "parent-matrix70.jsonl": "4ded0996823a6c5628f5ea194a76a2f4960d0139f7fbf7b5c9b2361fa7dc3b28",
+      "parent-concurrent70.jsonl": "195c0c3a4a211ea9fd2434d507237803c8d6d0f6e1f360ee302ecfb5873e17d2",
+      "parent-robots70.jsonl": "c8fd2d9d12b49c32f7da6c3a2e6b0226e38485c6d1a65006a65120ee8a790f4e",
+      "parent-cli70.jsonl": "3ea4159aa64abfb136febfc4ba649ed1e5a244614c519314f8afe0656dd75650",
+      "parent-all70.jsonl": "0ff5ed834202d01cabb480543081e5264b442731d3c1e4ea7607a4079777cf45",
+      "parent-stop70.jsonl": "01b9fc22802bba38085aa0701bbb3b875300404f095a66b4e5dc3f31cb2496d4",
+      "parent-join70.jsonl": "20c0254a7a02188bcb3476dcd9d62a000e91b842f0f95596dc309e534f274ef7"
+    }
   }
 }
