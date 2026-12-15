@@ -6,11 +6,11 @@ import { PassThrough } from 'node:stream';
 import { setImmediate as tick } from 'node:timers/promises';
 import threads from 'node:worker_threads';
 import { parsePlugin } from '../dist/adapters/plugin.js';
-import { ImpitBackend } from '../dist/backends/impit.js';
+import { ImpitBackend, statusError } from '../dist/backends/impit.js';
 import { CollectorError } from '../dist/contracts/errors.js';
 import { validateConfig } from '../dist/index.js';
 import { source } from './fixture.mjs';
-import { pluginSource } from './plugin-fixture.mjs';
+import { moduleCode, pluginSource, validResult } from './plugin-fixture.mjs';
 
 const url = 'http://127.0.0.1/page';
 const fault = code => new CollectorError(code, 'fixture', 'Classified failure.');
@@ -431,5 +431,111 @@ for (const event of ['invalid', 'CONTENT_INVALID', 'BUDGET_EXCEEDED', 'error', '
     else worker.emit(event, new Error('private detail'));
     assert.equal((await result).code, 'TIMEOUT');
     released();
+  });
+}
+
+// Node delivers Worker messages and buffered standard streams independently.
+// Use real writes so a later chunk can still be queued when parse returns.
+for (const [name, writes, oversized] of [
+  ['stdout at limit', "process.stdout.write('a'.repeat(32768));process.stdout.write('b'.repeat(32768));", false],
+  ['stdout one over', "process.stdout.write('a'.repeat(32768));process.stdout.write('b'.repeat(32769));", true],
+  ['stderr one over', "process.stderr.write('a'.repeat(32768));process.stderr.cork();process.stderr.write('b'.repeat(32769));", true],
+  ['mixed at limit', "for(let i=0;i<32;i++){console.log('a'.repeat(1023));console.error('b'.repeat(1023))}", false],
+  ['mixed one over', "for(let i=0;i<32;i++){console.log('a'.repeat(1023));console.error('b'.repeat(1023))}process.stderr.write('x');", true],
+  ['many small writes', "for(let i=0;i<128;i++)console.log('a'.repeat(512));", true],
+  ['UTF-8 bytes', "console.log('字'.repeat(11000));console.log('字'.repeat(11000));", true],
+  ['queued during import', "console.log('b'.repeat(33000));", true],
+  ['corked at limit', "process.stdout.cork();process.stdout.write('a'.repeat(65536));", false],
+  ['corked one over', "process.stdout.cork();process.stdout.write('a'.repeat(65537));", true],
+  ['already ended', "process.stderr.end('done');", false],
+]) {
+  test('RF2c buffered Worker ' + name, async t => {
+    const preamble = name === 'queued during import' ? "console.log('a'.repeat(33000));" : '';
+    const entry = { binding: { id: 'mixed-pages', version: '1.0.0' },
+      code: preamble + moduleCode(writes + 'return ' + validResult) };
+    const initial = getEventListeners(t.signal, 'abort');
+    const work = parsePlugin(page, adapter, entry, t.signal);
+    if (oversized) await assert.rejects(work, { code: 'PARSE_ERROR', stage: 'adapter', retryable: false });
+    else assert.equal((await work).records[0].id, 'one');
+    assert.deepEqual(getEventListeners(t.signal, 'abort'), initial);
+  });
+}
+
+// An ordinary header accessor failure must not turn a definite 401/429
+// into a transient request. The two header reads remain independent.
+for (const status of [401, 429]) for (const cut of ['retry', 'cookies', 'both']) {
+  for (const release of ['ok', 'ordinary', 'storage']) {
+    test('RF2c buffered HTTP ' + status + ' broken ' + cut + ' release ' + release, async t => {
+      const limits = [];
+      let cancels = 0;
+      const fail = () => { throw new Error('private header detail'); };
+      const b = backend(t, async () => ({
+        status, headers: {
+          get: () => cut === 'cookies' ? '17' : fail(),
+          getSetCookie: () => cut === 'retry' ? ['color=blue; Path=/'] : fail(),
+        },
+        body: { async cancel() {
+          cancels++;
+          if (release === 'ordinary') fail();
+          if (release === 'storage') throw fault('STORAGE_ERROR');
+        } },
+      }));
+      b.paceState = { get: () => 0, set() {}, limited: ms => limits.push(ms) };
+      const work = b.fetch(url, t.signal);
+      if (release === 'storage') await assert.rejects(work, { code: 'STORAGE_ERROR' });
+      else {
+        const response = await work;
+        assert.equal(response.status, status);
+        const error = statusError(response);
+        assert.equal(error.code, status === 401 ? 'AUTH_REQUIRED' : 'RATE_LIMITED');
+        assert.equal(error.retry_after_ms, status === 429 && cut === 'cookies' ? 17000 : null);
+        assert.deepEqual(error.cause.errors.map(e => e.code),
+          [error.code, ...Array((cut === 'both' ? 2 : 1) + Number(release === 'ordinary')).fill('INTERNAL_ERROR')]);
+        assert.doesNotMatch(JSON.stringify([response, error.cause.errors]), /private/);
+      }
+      assert.deepEqual(limits, status === 429 ? [cut === 'cookies' ? 17000 : null] : []);
+      assert.equal(await b.cookieJar.getCookieString(url), cut === 'retry' ? 'color=blue' : '');
+      assert.equal(cancels, 1);
+      assert.equal(b.network_requests, 1);
+    });
+  }
+}
+
+for (const status of [200, 302, 401, 429]) for (const classified of [false, true]) {
+  test('RF2c buffered HTTP cookie write fails after expiry ' + status + ' classified=' + classified, async t => {
+    let releases = 0;
+    const updates = [];
+    const b = backend(t, async () => ({
+      status, headers: new Headers([['set-cookie', 'color=; Max-Age=0; Path=/'], ['set-cookie', 'new=1; Path=/']]),
+      body: { async cancel() { releases++; } },
+    }));
+    b.sessionHeaders = value => updates.push(value);
+    const put = b.cookieJar.setCookie.bind(b.cookieJar);
+    await put('color=blue; Path=/', url);
+    b.cookieJar.setCookie = async (value, ...rest) => {
+      if (value.startsWith('new=')) throw classified ? fault('STORAGE_ERROR') : new Error('private cookie detail');
+      return put(value, ...rest);
+    };
+    const err = await b.fetch(url, t.signal).catch(e => e);
+    assert.equal(err.code, 'STORAGE_ERROR');
+    assert.equal(err.retryable, false);
+    if (classified) assert.equal(err.stage, 'fixture');
+    assert.doesNotMatch(err.message, /private/);
+    assert.deepEqual(updates, [status]);
+    assert.equal(await b.cookieJar.getCookieString(url), '');
+    assert.equal(releases, 1);
+    assert.equal(b.network_requests, 1);
+  });
+}
+
+for (const status of [200, 302]) {
+  test('RF2c buffered HTTP normal response still rejects unreadable headers ' + status, async t => {
+    const response = new Response('ok', { status, headers: { location: '/next' } });
+    t.mock.method(response.headers, 'getSetCookie', () => { throw new Error('private detail'); });
+    const b = backend(t, async () => response);
+    await assert.rejects(b.fetch(url, t.signal), { code: 'NETWORK_ERROR', retryable: true });
+    assert.equal(b.network_requests, 1);
+    assert.equal(response.bodyUsed, true);
+    assert.equal(response.body.locked, false);
   });
 }

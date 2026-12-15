@@ -8,7 +8,9 @@ HTTP 后端的 `http_timeout_ms` 覆盖一次获取中的重定向链和正文�
 
 robots 请求和重定向均不带会话 Cookie，其响应也不会改写目标会话。目标返回 401 或 429 时会处理适用的 Cookie 更新，直接按状态码判定并释放未读正文。即使正文超限或无法解码，认证失效与冷却仍生效。缺少或无法识别的 Retry-After 默认冷却 60 秒。超出 v4 日期范围的期限以 UTC 9999 年末为上界。
 
-如果释放未读正文时发生普通错误，目标的 401 仍报告 `AUTH_REQUIRED`，429 仍报告 `RATE_LIMITED` 并暂停。浏览器关闭页面时，已发出的 robots 请求返回 429 也会阻止本页提交。若同时发生存储错误，优先报告 `STORAGE_ERROR`。当 `Retry-After` 是 HTTP 日期时，`retry_after_ms` 按收到响应头的时间计算，恢复以已保存的 `not_before` 为准。
+如果读取 `Retry-After`、读取 `Set-Cookie` 或释放未读正文时发生普通错误，目标的 401 仍报告 `AUTH_REQUIRED`，429 仍报告 `RATE_LIMITED` 并暂停。两个响应头独立处理。读取不到 `Retry-After` 时按默认冷却期处理，读取不到的 Cookie 更新无法应用。浏览器关闭页面时，已发出的 robots 请求返回 429 也会阻止本页提交。当 `Retry-After` 是 HTTP 日期时，`retry_after_ms` 按收到响应头的时间计算，恢复以已保存的 `not_before` 为准。
+
+存储失败优先报告 `STORAGE_ERROR`。启用持久会话时，同一响应中后续 Cookie 写入失败，采集器仍会尝试保存已经生效的更新，包括过期指令。配置了 401 清除会话时，仍按配置清除。
 
 HTTP 日期按 [RFC 9110 第 5.6.7 节](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.6.7) 使用 UTC。两位年份随当前日期推算，非法日历日期按无法识别处理。收到 429 后，采集器先将冷却期限写入当前运行的 SQLite 日志，再保存会话和提交尝试结果。该期限写入成功后，即使后续步骤中断，提前恢复仍会暂停。
 

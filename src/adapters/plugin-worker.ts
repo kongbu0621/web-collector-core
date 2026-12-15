@@ -1,5 +1,6 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { registerHooks } from 'node:module';
+import { finished } from 'node:stream/promises';
 import { CollectorError } from '../contracts/errors.js';
 import { extract } from './extract.js';
 import { validateConfig } from '../config/index.js';
@@ -10,6 +11,8 @@ import type { HttpPage } from '../backends/impit.js';
 import type { SourceConfig } from '../contracts/schemas.js';
 
 const data = workerData as { entry: RegisteredAdapter; page: HttpPage; source: SourceConfig };
+if (!parentPort) throw new Error('Adapter execution requires a Worker.');
+let message: { ok: true; text: string } | { ok: false; code: string };
 try {
   const { entry, page, source } = data;
   const url = 'data:text/javascript;base64,' + Buffer.from(entry.code).toString('base64');
@@ -41,8 +44,18 @@ try {
   if ((parsed.records.length ? 'valid' : 'valid_empty') !== parsed.validation) throw new Error('Adapter empty validation');
   const text = JSON.stringify(parsed);
   if (Buffer.byteLength(text) > source.limits.max_adapter_output_bytes) throw new Error('Adapter output limit');
-  parentPort!.postMessage({ok:true,text});
+  message = {ok:true,text};
 } catch (error) {
   const code = error instanceof CollectorError && ['CONTENT_INVALID','BUDGET_EXCEEDED'].includes(error.code) ? error.code : 'PARSE_ERROR';
-  parentPort!.postMessage({ok:false,code}); // Never relay plugin exceptions, stdout or code into the event stream.
-} finally { parentPort!.close(); }
+  message = {ok:false,code}; // Never relay plugin exceptions, stdout or code into the event stream.
+}
+
+try {
+  // Worker messages can overtake queued writes. Finish both per-page streams
+  // so the parent can account for all output before choosing the result.
+  await Promise.all([process.stdout, process.stderr].map(async output => {
+    if (!output.writableEnded) output.end();
+    await finished(output, { readable: false, cleanup: true });
+  }));
+  parentPort.postMessage(message);
+} finally { parentPort.close(); }

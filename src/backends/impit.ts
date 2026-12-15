@@ -10,7 +10,8 @@ import { CollectorError, abortError, checkAbort, safeError } from '../contracts/
 import { checkedUrl } from '../config/index.js';
 import { GuardProxy } from './guard-proxy.js';
 import { HttpExchange } from './http-exchange.js';
-import { ResourceScope } from '../core/resource-scope.js';
+import { ResourceScope, type CleanupFailure } from '../core/resource-scope.js';
+import { classifyStorage } from '../storage/storage-owner.js';
 import { OperationGroup, onceAsync } from '../core/lifecycle.js';
 import { decideCleanup } from '../core/cleanup-decision.js';
 import { decideOperationFailure } from '../core/run-decision.js';
@@ -255,15 +256,28 @@ export class ImpitBackend {
         const proxyError = () => transfer.error ?? (extra?.proxy ?? this.proxy).last_error;
         const exchange = new HttpExchange(signal);
         let rejected: { page: HttpPage; error: CollectorError } | undefined;
+        const headerFailures: CleanupFailure[] = [];
         const observeHeaders = async (response: ImpitResponse) => {
           const failure = proxyError();
           if (failure) throw failure;
+          // A failed optional header read cannot make an observed rejection
+          // retryable. Keep processing independent headers and retain the cause.
+          const denied = response.status === 401 || response.status === 429;
+          const readHeader = <T>(resource: string, read: () => T, fallback: T): T => {
+            try { return read(); }
+            catch (error) {
+              if (!denied || error instanceof CollectorError) throw error;
+              headerFailures.push({ resource, error });
+              return fallback;
+            }
+          };
           // Remember a required invalidation before header parsing or the
           // pacing write can fail. The caller clears the session after close.
           const invalidate = updateSession && response.status === 401 && this.source.session_clear_on_auth_failure;
           if (invalidate) this.sessionHeaders?.(401);
-          if (response.status === 401 || response.status === 429) {
-            const page = { url: url.href, status: response.status, media_type: '', text: '', retry_after: response.headers.get('retry-after') };
+          if (denied) {
+            const retry_after = readHeader('retry-after', () => response.headers.get('retry-after'), null);
+            const page = { url: url.href, status: response.status, media_type: '', text: '', retry_after };
             rejected = { page, error: statusError(page)! };
             if (response.status === 429) this.paceState?.limited?.(rejected.error.retry_after_ms);
           }
@@ -272,9 +286,15 @@ export class ImpitBackend {
           this.lastRequest.set(url.origin, Date.now()); this.paceState?.set(url.origin, Date.now());
           // Target responses may expire existing cookies even on 401 or 429.
           if (updateSession) {
-            const cookies = response.headers.getSetCookie();
-            for (const value of cookies) await this.cookieJar.setCookie(value, url.href, { ignoreError: true });
-            if (!invalidate && (cookies.length || response.status === 401)) this.sessionHeaders?.(response.status);
+            const cookies = readHeader('set-cookie', () => response.headers.getSetCookie(), []);
+            // A later store failure must not lose an earlier expiry on disk.
+            let notified = invalidate;
+            for (const value of cookies) {
+              try { await this.cookieJar.setCookie(value, url.href, { ignoreError: true }); }
+              catch (error) { throw classifyStorage(error); }
+              if (!notified) { this.sessionHeaders?.(response.status); notified = true; }
+            }
+            if (!notified && response.status === 401) this.sessionHeaders?.(401);
           }
         };
         try {
@@ -343,7 +363,7 @@ export class ImpitBackend {
             const stop = abortError(runSignal);
             primary = decideOperationFailure(undefined, primary ?? stop, stop);
           }
-          const failure = decideCleanup(primary ?? rejected?.error, released);
+          const failure = decideCleanup(primary ?? rejected?.error, [...headerFailures, ...released]);
           if (failure) {
             if (primary || !rejected || failure.code === 'STORAGE_ERROR') {
               primary = failure;
