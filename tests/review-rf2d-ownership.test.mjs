@@ -1490,3 +1490,164 @@ for (const missing of [true, false]) {
     assert.equal(JSON.parse(await readFile(join(folder, 'state.json'))).lifecycle_state, 'paused');
   });
 }
+
+// The rename can update ctime. A second change during directory sync must
+// not become the revision that authorizes the next write.
+const renameLinux = { skip: process.platform !== 'linux' };
+async function duringDirectorySync(path, phase, action, operation) {
+  let renamed = false, called = false;
+  await intercept('rename', move => async (from, to) => {
+    await move(from, to);
+    if (to === path) renamed = true;
+  }, () => intercept('open', open => async (...args) => {
+    if (!renamed || args[0] !== dirname(path) || called) return open(...args);
+    called = true;
+    if (phase === 'open') await action();
+    const handle = await open(...args);
+    if (phase !== 'open') {
+      const real = handle[phase].bind(handle);
+      handle[phase] = async () => { await real(); await action(); };
+    }
+    return handle;
+  }, operation));
+  assert.ok(called);
+}
+
+const fileStamp = 1700000000;
+async function changePublished(path, change) {
+  const before = await fs.promises.stat(path, { bigint: true });
+  // Separate filesystem clock ticks even when all I/O hits the page cache.
+  await new Promise(resolve => setTimeout(resolve, 12));
+  if (change === 'rewrite') {
+    await writeFile(path, 'peer');
+    await utimes(path, fileStamp, fileStamp);
+  } else if (change === 'mode cycle') {
+    await fs.promises.chmod(path, 0o400);
+    await fs.promises.chmod(path, 0o600);
+  } else if (change === 'link cycle') {
+    await fs.promises.link(path, path + '.link');
+    await fs.promises.unlink(path + '.link');
+  } else if (change === 'read') await readFile(path);
+  else await writeFile(path + '.note', 'unrelated');
+  const after = await fs.promises.stat(path, { bigint: true });
+  for (const key of ['dev', 'ino', 'size', 'mtimeNs', 'mode', 'nlink']) assert.equal(after[key], before[key]);
+  return after.ctimeNs !== before.ctimeNs;
+}
+
+for (const phase of ['open', 'sync', 'close']) {
+  for (const tracked of [true, false]) for (const change of ['rewrite', 'mode cycle', 'link cycle', 'read', 'unrelated']) {
+    test('RF2d rename window ' + phase + ' ' + change + ' tracked=' + tracked, renameLinux, async t => {
+      const root = await directory(t), path = join(root, 'output'), temp = path + '.tmp';
+      const revision = tracked ? { current: undefined } : undefined;
+      const conflict = !['read', 'unrelated'].includes(change);
+      let changed;
+      await duringDirectorySync(path, phase, async () => {
+        changed = await changePublished(path, change);
+      }, async () => {
+        const write = writeAtomicFile(temp, path, async handle => {
+          await handle.writeFile('ours');
+          await utimes(temp, fileStamp, fileStamp);
+        }, revision);
+        if (conflict) await assert.rejects(write, storage);
+        else await write;
+      });
+      assert.equal(changed, conflict);
+      assert.equal(await readFile(path, 'utf8'), change === 'rewrite' ? 'peer' : 'ours');
+      await assert.rejects(readFile(temp), { code: 'ENOENT' });
+      if (conflict && tracked) {
+        assert.equal(revision.current, undefined);
+        await assert.rejects(writeAtomicFile(temp, path, file => file.writeFile('retry'), revision), storage);
+        assert.equal(await readFile(path, 'utf8'), change === 'rewrite' ? 'peer' : 'ours');
+      }
+    });
+  }
+
+  for (const conflict of [true, false]) {
+    test('RF2d rename failure ' + phase + ' changed=' + conflict, renameLinux, async t => {
+      const root = await directory(t), path = join(root, 'output'), temp = path + '.tmp';
+      await writeFile(path, 'prior');
+      const prior = await fs.promises.stat(path, { bigint: true }), revision = { current: prior };
+      let changed;
+      await duringDirectorySync(path, phase, async () => {
+        if (conflict) changed = await changePublished(path, 'rewrite');
+        throw new Error('private fixture sync');
+      }, () => assert.rejects(writeAtomicFile(temp, path, async file => {
+        await file.writeFile('ours');
+        await utimes(temp, fileStamp, fileStamp);
+      }, revision)));
+      assert.equal(await readFile(path, 'utf8'), conflict ? 'peer' : 'ours');
+      if (conflict) {
+        assert.equal(changed, true);
+        assert.equal(revision.current, prior);
+      }
+      const retry = writeAtomicFile(temp, path, file => file.writeFile('retry'), revision);
+      if (conflict) await assert.rejects(retry, storage);
+      else await retry;
+      assert.equal(await readFile(path, 'utf8'), conflict ? 'peer' : 'retry');
+      assert.deepEqual(await readdir(root), ['output']);
+    });
+  }
+}
+
+for (const change of ['permissions', 'remove', 'replace', 'stat error']) {
+  test('RF2d rename baseline ' + change + ' still syncs the directory', renameLinux, async t => {
+    const root = await directory(t), path = join(root, 'target'), temp = path + '.tmp';
+    let renamed = false, failed = false, synced = 0;
+    await intercept('rename', move => async (from, to) => {
+      await move(from, to);
+      if (to !== path) return;
+      renamed = true;
+      if (change === 'permissions') await fs.promises.chmod(path, 0o400);
+      if (change === 'remove' || change === 'replace') await move(path, path + '.saved');
+      if (change === 'replace') await writeFile(path, 'peer');
+    }, () => intercept('lstat', stat => async (...args) => {
+      if (renamed && args[0] === path && change === 'stat error' && !failed) {
+        failed = true;
+        throw Object.assign(new Error('private fixture stat'), { code: 'EIO' });
+      }
+      return stat(...args);
+    }, () => intercept('open', open => async (...args) => {
+      const handle = await open(...args);
+      if (args[0] === root) {
+        const sync = handle.sync.bind(handle);
+        handle.sync = async () => { await sync(); synced++; };
+      }
+      return handle;
+    }, () => assert.rejects(writeAtomicFile(temp, path, file => file.writeFile('ours'))))));
+    assert.equal(synced, 1);
+    assert.equal(failed, change === 'stat error');
+    await assert.rejects(readFile(temp), { code: 'ENOENT' });
+    if (change !== 'remove') assert.equal(await readFile(path, 'utf8'), change === 'replace' ? 'peer' : 'ours');
+    if (change === 'remove' || change === 'replace') assert.equal(await readFile(path + '.saved', 'utf8'), 'ours');
+  });
+}
+
+for (const phase of ['open', 'close']) {
+  for (const name of outputNames) {
+    test('RF2d rename recovery ' + name + ' directory ' + phase, renameLinux, async t => {
+      const { options, id, folder } = await pausedRun(t);
+      const path = join(folder, name), seen = [];
+      let changed;
+      await duringDirectorySync(path, phase, async () => {
+        changed = await changePublished(path, 'mode cycle');
+      }, () => assert.rejects(Array.fromAsync(resume(id, options), e => seen.push(e.type)), storage));
+      assert.equal(changed, true);
+      assert.deepEqual(seen, name === 'state.json' ? ['run_resumed'] : []);
+      assert.equal((await readRun(id, options)).lifecycle_state, name === 'state.json' ? 'running' : 'paused');
+      await checkRecovery(id, options, folder);
+    });
+  }
+
+  test('RF2d rename receipt directory ' + phase, renameLinux, async t => {
+    const { id, path, options, original } = await pendingReceipt(t);
+    const receipt = { ...JSON.parse(original), snapshot_seq: 2 };
+    let changed;
+    await duringDirectorySync(path, phase, async () => {
+      changed = await changePublished(path, 'link cycle');
+    }, () => assert.rejects(writeReceipt(options.data_dir, receipt), storage));
+    assert.equal(changed, true);
+    assert.deepEqual(await readReceipt(options.data_dir, id), receipt);
+    assert.equal((await executeCleanup(options)).totals.deleted_runs, 1);
+    assert.equal((await executeCleanup(options)).totals.deleted_runs, 0);
+  });
+}

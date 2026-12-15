@@ -143,11 +143,22 @@ async function writeOwnedFile(path: string, destination: string | undefined, wri
       if (!unchanged(previous, await singleFileState(destination)) ||
           !unchanged(written, await singleFileState(path))) throw changedFile();
       await rename(path, destination); owned = undefined;
+      // Rename can change ctime. Establish its new value before directory
+      // sync so that a later change cannot become our own file revision.
+      let published: BigIntStats;
+      try {
+        const current = await singleFileState(destination);
+        if (!current || !sameFile(written, current) || current.size !== written.size ||
+            current.mtimeNs !== written.mtimeNs || current.mode !== written.mode ||
+            current.uid !== written.uid || current.gid !== written.gid) throw changedFile();
+        published = current;
+      } catch (error) {
+        // The rename already happened. Still flush it, even if stat failed.
+        owner.defer('published-directory', () => syncDirectory(dirname(destination)));
+        throw error;
+      }
       const confirm = async () => {
-        const published = await singleFileState(destination);
-        // A rename can change ctime without changing the file contents.
-        if (!published || !sameFile(written, published) || published.size !== written.size ||
-            published.mtimeNs !== written.mtimeNs) throw changedFile();
+        if (!unchanged(published, await singleFileState(destination))) throw changedFile();
         if (revision) revision.current = published;
       };
       try { await syncDirectory(dirname(destination)); }
