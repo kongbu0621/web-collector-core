@@ -7,7 +7,7 @@ import type { SourceConfig } from '../contracts/schemas.js';
 import { CollectorError } from '../contracts/errors.js';
 import type { LocalProxyHandler } from './request-gate.js';
 import { checkedUrl, allowedMethod } from '../config/index.js';
-import { ResourceScope } from '../core/resource-scope.js';
+import { ResourceScope, type CleanupFailure } from '../core/resource-scope.js';
 import { decideCleanup } from '../core/cleanup-decision.js';
 import { OperationGroup, onceAsync } from '../core/lifecycle.js';
 
@@ -35,11 +35,22 @@ export async function resolveTarget(url: URL, source: SourceConfig,
 class Transfers {
   error: CollectorError | null = null;
   readonly pending = new Set<() => void>();
+  private readonly failures: CleanupFailure[] = [];
   closed = false;
-  close(): void {
+  // Abort listeners must not throw. Interrupt every pending request now
+  // and report any failures when the owner joins this transfer.
+  interrupt(): void {
+    if (this.closed) return;
     this.closed = true;
-    for (const cancel of this.pending) cancel();
+    for (const cancel of this.pending) {
+      try { cancel(); }
+      catch (error) { this.failures.push({ resource: 'request', error }); }
+    }
     this.pending.clear();
+  }
+  close(): void {
+    this.interrupt();
+    if (this.failures.length) throw decideCleanup(undefined, this.failures.splice(0));
   }
 }
 
@@ -85,7 +96,7 @@ export class GuardProxy {
     this.exchanges.set(origin, transfers);
     // Stop pending forwarding immediately, even if native cancellation is
     // slow. Keep the origin reserved until the response owner finishes.
-    const interrupt = () => transfers.close();
+    const interrupt = () => transfers.interrupt();
     if (signal.aborted) interrupt();
     else signal.addEventListener('abort', interrupt, { once: true });
     return {
@@ -146,7 +157,10 @@ export class GuardProxy {
       const requestOwner = new ResourceScope();
       // Interrupt both ends now. The callback's finally still joins the
       // same release and reports any cleanup failure to the proxy owner.
-      const cancel = () => { res.destroy(); void requestOwner.close(); };
+      const cancel = () => {
+        try { res.destroy(); }
+        finally { void requestOwner.close(); }
+      };
       try {
         const url = checkedUrl(req.url ?? '', this.source);
         owner = this.exchanges.get(url.origin) ?? this.page;

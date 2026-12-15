@@ -539,3 +539,101 @@ for (const status of [200, 302]) {
     assert.equal(response.body.locked, false);
   });
 }
+
+// One failure while retiring a hop must neither strand later cancellations
+// nor replace the response or stream failure with a retryable network error.
+for (const [kind, status, code] of [
+  ['success', 200], ['auth', 401, 'AUTH_REQUIRED'], ['limited', 429, 'RATE_LIMITED'],
+  ['redirect', 302], ['size', 200, 'CONTENT_TOO_LARGE'],
+]) for (const storage of ['none', 'stream', 'transfer', 'both']) {
+  test('RF2c transfer release ' + kind + ' storage ' + storage, async t => {
+    const trace = [];
+    const stream = () => {
+      trace.push('stream');
+      if (storage === 'stream' || storage === 'both') throw fault('STORAGE_ERROR');
+    };
+    const b = backend(t, async () => {
+      const owner = b.proxy.exchanges.get(new URL(url).origin);
+      owner.pending.add(() => { trace.push('first'); throw new Error('private socket detail'); });
+      owner.pending.add(() => {
+        trace.push('second');
+        if (storage === 'transfer' || storage === 'both') throw fault('STORAGE_ERROR');
+      });
+      owner.pending.add(() => trace.push('last'));
+      return {
+        status, headers: new Headers({ 'retry-after': '13', location: '/next' }),
+        body: { cancel: stream, getReader: () => ({
+          async read() { return kind === 'size' ? { done: false, value: Buffer.from('abc') } : { done: true }; },
+          cancel: stream, releaseLock: kind === 'size' ? () => trace.push('unlock') : stream,
+        }) },
+      };
+    });
+    const result = await b.fetch(url, t.signal, false, 2).then(page => {
+      assert.equal(page.status, status);
+      return statusError(page);
+    }, error => error);
+    const expected = storage === 'none' ? code ?? 'INTERNAL_ERROR' : 'STORAGE_ERROR';
+    assert.equal(result.code, expected);
+    assert.equal(result.retryable, expected === 'RATE_LIMITED');
+    assert.equal(result.retry_after_ms, expected === 'RATE_LIMITED' ? 13000 : null);
+    assert.deepEqual(result.cause.errors.map(e => e.code), [
+      ...(code ? [code] : []),
+      ...(['stream', 'both'].includes(storage) ? ['STORAGE_ERROR'] : []),
+      ['transfer', 'both'].includes(storage) ? 'STORAGE_ERROR' : 'INTERNAL_ERROR',
+    ]);
+    assert.doesNotMatch(JSON.stringify(result), /private socket/);
+    assert.deepEqual(trace, ['stream', ...(kind === 'size' ? ['unlock'] : []), 'first', 'second', 'last']);
+    assert.equal(b.network_requests, 1);
+  });
+}
+
+for (const stop of ['CANCELLED', 'PAUSED', 'close']) for (const storage of [false, true]) {
+  test('RF2c transfer abort ' + stop + ' storage ' + storage, async t => {
+    const control = new AbortController(), entered = Promise.withResolvers(), gate = Promise.withResolvers();
+    const trace = [];
+    const b = backend(t, async () => {
+      const owner = b.proxy.exchanges.get(new URL(url).origin);
+      owner.pending.add(() => { trace.push('first'); throw new Error('private socket detail'); });
+      owner.pending.add(() => { trace.push('second'); if (storage) throw fault('STORAGE_ERROR'); });
+      return { status: 200, headers: new Headers(), body: { getReader: () => ({
+        read() { entered.resolve(); return gate.promise; },
+        async cancel() { trace.push('cancel'); gate.resolve({ done: true }); },
+        releaseLock() { trace.push('unlock'); },
+      }) } };
+    });
+    const work = b.fetch(url, control.signal, false).catch(e => e);
+    await entered.promise;
+    const closing = stop === 'close' ? b.close() : control.abort(fault(stop));
+    const result = await work;
+    await closing;
+    const reason = stop === 'close' ? 'CANCELLED' : stop;
+    assert.equal(result.code, storage ? 'STORAGE_ERROR' : reason);
+    assert.deepEqual(result.cause.errors.map(e => e.code), [reason, storage ? 'STORAGE_ERROR' : 'INTERNAL_ERROR']);
+    assert.deepEqual(trace, ['first', 'second', 'cancel', 'unlock']);
+  });
+}
+
+test('RF2c transfer discards a failed extra listener and reuses its healthy replacement', async t => {
+  const b = backend(t, () => assert.fail('primary occupied'));
+  const held = b.proxy.openExchange(new URL(url), t.signal);
+  const proxies = [];
+  b.createClient = proxy => {
+    proxies.push(proxy);
+    return { fetch: async () => {
+      if (proxies.length === 1) {
+        proxy.exchanges.get(new URL(url).origin).pending.add(() => { throw new Error('socket'); });
+      }
+      return new Response('ok');
+    } };
+  };
+  try {
+    await assert.rejects(b.fetch(url, t.signal, false), { code: 'INTERNAL_ERROR', retryable: false });
+    assert.equal(proxies[0].server.listening, false);
+    assert.equal(b.proxies.size, 1);
+    assert.equal(b.idle.length, 0);
+    for (let i = 0; i < 2; i++) assert.equal((await b.fetch(url, t.signal, false)).text, 'ok');
+    assert.equal(proxies.length, 2);
+    assert.equal(b.idle.length, 1);
+    assert.equal(b.idle[0].proxy, proxies[1]);
+  } finally { held.close(); }
+});

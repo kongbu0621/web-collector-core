@@ -1145,5 +1145,270 @@
       "sdk-worker63.jsonl": "00f81a0204ff1e30251b5bb0a290df804ca89b2e3a6c47d48dc4d42c71b88341",
       "sdk-cli63.jsonl": "eda1d936affb12bb2595f92cb0c66961f8ebe89905de75158de30443d61bb284"
     }
+  },
+  "transfer_review": {
+    "date": "2026-12-15",
+    "pr7_merge": "bc96d63932a99b1aed6fec3353d95502637323c9",
+    "parent": "e82f10991e85ecb94aa790bfac8f3beefb832425",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "platform": "GX10 Linux ARM64",
+    "node": "v24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "scope": "Keep the HTTP response and stream cleanup report when proxy cancellation throws. Finish all pending cancellations. Retire failed dedicated listeners. This interaction first appears in PR 21, after the PR 7 merge.",
+    "limits": [
+      "Injected failures on loopback and controlled fixtures. Counts overlap and do not estimate how often failures occur in production.",
+      "No pinned x64 browser, external site, other platform or two-hour soak on this build."
+    ],
+    "input_count": 242,
+    "inputs_sha256": "cfb96f3dbd0f628b28cf7126f0936113c927afde357e15ff6c19676360668ce4",
+    "changed_input_sha256": {
+      "src/backends/guard-proxy.ts": "6e16f1067a22499627178d70dee76ae3a01d8d3bc9c6f972f4d2696853fd7b0c",
+      "src/backends/impit.ts": "04e69f6e685bdb7dac1a01604ab8f4515a06e23e602577ce165648d2420e7e06",
+      "tests/review-rf2c-ownership.test.mjs": "a7517f988f40f7e6966cf12b0f1e4e00dccb58e8fab19445fc3e9ed5ef38102f"
+    },
+    "compiled_files": 114,
+    "dist_sha256": "b3b0ac08e2f6afe4e45dd73cf865993004e4f5c42e0c3b955c4236361cbb1d08",
+    "changed_dist": [
+      "backends/guard-proxy.js",
+      "backends/impit.js"
+    ],
+    "declarations_unchanged": 57,
+    "regression": {
+      "file": "tests/review-rf2c-ownership.test.mjs",
+      "test_command": "node --test --test-name-pattern='RF2c transfer' tests/review-rf2c-ownership.test.mjs",
+      "legacy_suites": [
+        "http-ownership",
+        "worker-ownership",
+        "plugins"
+      ],
+      "legacy_suites_passed": {
+        "original": {
+          "tests": 46,
+          "passed": 46,
+          "failed": 0,
+          "log_sha256": "23738cf8721470cfbf6d230e15a2c3f375e34959a8631ab7255d1f523609affd"
+        },
+        "parent": {
+          "tests": 46,
+          "passed": 46,
+          "failed": 0,
+          "log_sha256": "eef8f836520debf156466bd98c370e9b2cb4e822e780cb1254309008584cb470"
+        },
+        "review": {
+          "tests": 46,
+          "passed": 46,
+          "failed": 0,
+          "log_sha256": "d2bb631760e2a16ba564e0bc14829af43833498d58ac4df0df30560c124fc3f4"
+        }
+      },
+      "rf2c_probe_equal_to_parent": true,
+      "before": {
+        "tests": 27,
+        "passed": 0,
+        "failed": 27,
+        "log_sha256": "850e882333d7097ceef856f7df9fb4d4b0c3ee1afce7604896b5415444927463"
+      },
+      "after": {
+        "tests": 27,
+        "passed": 27,
+        "failed": 0,
+        "log_sha256": "dbdc600abd59d6e5a22f98b65ccac1352720be501dffa8a4ef76670fee0c52d0"
+      },
+      "additional_passes": 5,
+      "pr21_commits_reproducing_all_27": [
+        "0de901651852b586237aa3a5522d327844d68955",
+        "82a92409ca08826dc3e81eea9e6dddb3417bea92",
+        "99f9b834432fdba01dbc7350096aba8166a0007d",
+        "62a171f981a2efe6efa3b5a7b4f4dc81f135fc21",
+        "a155f2f3e9e33b72734bece75d7d6bbc7d4fa525",
+        "93ef05ea2369d344bddc54496e65fe5c2a9dece3",
+        "1912dde536a2d6c02bb557391b88945ac7457fb2",
+        "e82f10991e85ecb94aa790bfac8f3beefb832425"
+      ],
+      "first_commit_with_six_uncaught_abort_errors": "82a92409ca08826dc3e81eea9e6dddb3417bea92",
+      "historical_control": "The 14 merge builds from PR 7 to PR 20 predate openExchange. Each reproduced the same 26 failures in the earlier 41-case RF2c elapsed suite. Transfer failures were measured separately on PR 21 commits.",
+      "failures_per_temporary_change": {
+        "stop-first": 26,
+        "swallow": 27,
+        "abort-drops": 6,
+        "lose-secondary": 13,
+        "drop-body": 10,
+        "drop-transfer": 27,
+        "lose-status": 8,
+        "leak-listener": 1,
+        "cache-broken": 1,
+        "drop-primary": 10
+      },
+      "all_restored_passed": true
+    },
+    "sdk": {
+      "entries": [
+        "collect",
+        "collectMany",
+        "resume"
+      ],
+      "runs_per_build": 24,
+      "session": [
+        "memory",
+        "persistent"
+      ],
+      "second_page_status": [
+        200,
+        302,
+        401,
+        429
+      ],
+      "injection": "First transfer cancellation throws on page two. Observe the following callback and request counts. Compare started attempts with readRun and committed records with JSON export.",
+      "results": [
+        {
+          "build": "parent",
+          "extra_requests": 22,
+          "second_callback": 0,
+          "stop_reasons": {
+            "queue_exhausted": 22,
+            "rate_limited": 2
+          }
+        },
+        {
+          "build": "sdk",
+          "extra_requests": 0,
+          "second_callback": 24,
+          "stop_reasons": {
+            "INTERNAL_ERROR": 12,
+            "page_failures": 6,
+            "rate_limited": 6
+          }
+        }
+      ],
+      "after": "Six AUTH_REQUIRED failures, six RATE_LIMITED pauses, twelve partial runs with INTERNAL_ERROR. No redirect target was fetched.",
+      "cooldown": {
+        "runs": 12,
+        "immediate_resumes_per_run": 2,
+        "delays_ms": [
+          45000,
+          60000
+        ],
+        "extra_requests": 0
+      },
+      "socket_destroy": {
+        "runs": 36,
+        "matrix": "Primary or extra listener, pause in flight or 401 or 429, before or after destroy, ordinary failure or storage failure or control. Check a subsequent GET and zero remaining proxy sockets and exchanges after close."
+      },
+      "extra_listener": {
+        "runs": 108,
+        "matrix": "200 or 401 or 429, two stream outcomes, two transfer failures, three proxy shutdown outcomes, with or without pause or backend close. Gate proxy close and assert one release, returned codes and replay of any proxy close failure."
+      },
+      "split_output": {
+        "runs": 40,
+        "writes_per_run": 128,
+        "accepted_bytes": 65536,
+        "rejected_bytes": 65664,
+        "observed": "A previous replay differed by a late message after rejection. The decision and all additional termination checks agreed."
+      },
+      "worker": {
+        "runs": 36,
+        "terminated": 36,
+        "cases": "Premature or repeated stream close, nested cork, mixed streams, multibyte strings and typed arrays around 65536 bytes."
+      }
+    },
+    "verification": {
+      "syntax": {
+        "mjs": 155,
+        "py": 10
+      },
+      "schemas": 11,
+      "architecture": [
+        "dependency-and-browser-locks",
+        "all-rf4-schema-fields-preserved",
+        "rf4-root-reexports-preserved",
+        "rf4-test-files-and-pinned-revisions",
+        "no-new-source-cycles-including-types",
+        "acyclic-compiled-static-and-literal-dynamic-imports",
+        "one-page-and-event-protocol-and-three-decision-boundaries"
+      ],
+      "dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "budget": [
+        {
+          "event": "run_started",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        },
+        {
+          "event": "record_committed",
+          "status": "partial",
+          "coverage": "capped",
+          "stop_reason": "run_timeout",
+          "records": 1
+        },
+        {
+          "event": "run_finished",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        }
+      ],
+      "pr3_to_pr20_compatibility": 180,
+      "pr1_compatibility": 10,
+      "original_rf2b_to_rf2c_compatibility": 10,
+      "install_scripts_enabled": {
+        "tests": 1131,
+        "passed": 1131,
+        "failed": 0,
+        "log_sha256": "07dc97ee3b9c6a1b44cb51da9506676d607f12c26d472c83f864383593a4cfc1"
+      },
+      "installed": {
+        "tests": 1163,
+        "passed": 1163,
+        "failed": 0,
+        "log_sha256": "d03cae90f1f98b52d96b66bea6df2cfc77d17453b6035cb8959f9ae143a622e9"
+      },
+      "demos": 5
+    },
+    "replayed_previous_checks": 12116,
+    "focused_including_new_cases": {
+      "tests": 2005,
+      "passed": 2005,
+      "failed": 0,
+      "log_sha256": "ced563bc3cff596250b833e4635ba53a1a119ef6f69e34682dfb1afee95146fe"
+    },
+    "core": {
+      "tests": 2400,
+      "passed": 2400,
+      "failed": 0,
+      "log_sha256": "1f0c13628e99cf8851171a4fc57081d9218900cefe69a84e152067dcc5c57788"
+    },
+    "prior_tests_retained": 2373,
+    "main_tests_retained": 647,
+    "result_sha256": {
+      "arch.json": "83a77d32e3308cca58c6029becf2fcf6e5c98e0faaf9cd155afdac2643002d25",
+      "locks.json": "9e8aff1650f1f91e34e055bd2f5134200857bc39538194682f0ba373abd05ccd",
+      "budget.json": "21ba931c9b138ad79b8690713d26b9fcbbf86f754b208475f4d585ad2b9461e7",
+      "readonly.log": "9dbf0afe2832a0de9dad609240618b7ba68d16ff5da847c6ce2e5fc86d280a11",
+      "mutations.json": "827086422ef813cbc16abd5c1bc9db69dad8e485d4057e9a9a9d21aba05e4821",
+      "joint-files": "9e5b62bcbe59d56a984d43835baea33b61db748338587575074142cae22d3932",
+      "native-files": "2f4ded12303e07f6f33e45a3d80ca6acff7ea3e4844a953702b780554ec8c84f",
+      "rf2c-compat.json": "3621bae66247ba4fa3128ad57c9eb8537b62f7a8b7211d5bb5c32325d63575be",
+      "parent-chain64.jsonl": "e5f3b39891539256bea56628a4f74d16d8eaf526b4cabc9788f781edbae44605",
+      "sdk-chain64.jsonl": "b341860ee15260e2f7652542761b3b9f2b125b1a04c576237935439fbe184024",
+      "sdk-resume64.jsonl": "a3a6e0b5ea4fff315214129617221783293fd66a31f75e78506f3f52e0488d23",
+      "sdk-socket64.jsonl": "b0d04776b8a26547121b9acb543ce018cc2b2165c47ba82d38ea55f6f288fba7",
+      "sdk-retire64.jsonl": "0ac300cbc3d4ff4e00d787eee96aba11abe10cd8e6f3f676024458e185b9a394",
+      "sdk-worker64.jsonl": "2ca517033af0bba1257500a714964f8f33d8911a120c942d7d1285b3fa4e07a0",
+      "sdk-timing64.jsonl": "c1b93016d9edff5e39f4943174871f8a29470d6755f54bd7fe2947069534042d"
+    }
   }
 }

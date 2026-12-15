@@ -256,7 +256,7 @@ export class ImpitBackend {
         const proxyError = () => transfer.error ?? (extra?.proxy ?? this.proxy).last_error;
         const exchange = new HttpExchange(signal);
         let rejected: { page: HttpPage; error: CollectorError } | undefined;
-        const headerFailures: CleanupFailure[] = [];
+        const failures: CleanupFailure[] = [];
         const observeHeaders = async (response: ImpitResponse) => {
           const failure = proxyError();
           if (failure) throw failure;
@@ -267,7 +267,7 @@ export class ImpitBackend {
             try { return read(); }
             catch (error) {
               if (!denied || error instanceof CollectorError) throw error;
-              headerFailures.push({ resource, error });
+              failures.push({ resource, error });
               return fallback;
             }
           };
@@ -355,15 +355,28 @@ export class ImpitBackend {
         } finally {
           // Unread body cancellation is secondary to an observed 401/429.
           // A failed write still takes precedence over either status.
-          const released = await exchange.close().finally(transfer.close);
-          if (extra) this.idle.push(extra);
+          // A throwing transfer release must not discard the stream report.
+          try { failures.push(...await exchange.close()); }
+          catch (error) { failures.push({ resource: 'exchange', error }); }
+          try {
+            transfer.close();
+            if (extra) this.idle.push(extra);
+          } catch (error) {
+            failures.push({ resource: 'transfer', error });
+            // Only the dedicated listener can be retired here. Other
+            // origins may still be using the primary proxy.
+            if (extra) {
+              try { await this.proxies.get(extra.proxy)?.(); }
+              catch (error) { failures.push({ resource: 'proxy', error }); }
+            }
+          }
           // A caller stop during release is still binding, even if the read
           // already failed. A failed storage operation takes priority.
           if (runSignal.aborted) {
             const stop = abortError(runSignal);
             primary = decideOperationFailure(undefined, primary ?? stop, stop);
           }
-          const failure = decideCleanup(primary ?? rejected?.error, [...headerFailures, ...released]);
+          const failure = decideCleanup(primary ?? rejected?.error, failures);
           if (failure) {
             if (primary || !rejected || failure.code === 'STORAGE_ERROR') {
               primary = failure;
