@@ -125,8 +125,16 @@ export class BrowserBackend {
           const name=localStorage.key(index)!;return {name,value:localStorage.getItem(name)!};
         })};}catch(error){if(error instanceof DOMException&&error.name==='SecurityError')return null;throw error;}
       });}catch(error){
-        if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error;
-        if(frame.isDetached())continue;
+        if (error instanceof CollectorError) throw error;
+        // Interrupting the browser can reject evaluate() before the frame
+        // detaches. Check the cause before inferring a storage failure.
+        checkCapture();
+        if (!this.generation.usable || page.isClosed())
+          throw new CollectorError('BROWSER_CRASH', 'browser', 'Browser page closed during session capture.');
+        if (frame.isDetached()) {
+          if (frame !== page.mainFrame()) continue;
+          throw new CollectorError('CONTENT_INVALID', 'browser', 'Main frame detached during capture.');
+        }
         throw new CollectorError('STORAGE_ERROR','session','Cannot read the owned browser frame storage.');
       }
       if(state){checkedUrl(state.origin+'/',this.scope);origins.set(state.origin,state);}
@@ -155,6 +163,9 @@ export class BrowserBackend {
     let failure: CollectorError | undefined;
     let activeProxy: GuardProxy | undefined;
     let mainStatus = 200, mediaType = 'text/html', retryAfter: string | null = null, requestCount = 0, navigations = 0;
+    const mainResponseError = () => mainStatus >= 400
+      ? statusError({ url: this.last_page.url ?? input, status: mainStatus, media_type: mediaType, text: '', retry_after: retryAfter })!
+      : undefined;
     const unbind = owner.defer('gate-binding', () => this.gate.unbind(), 10);
     const interrupt = new ResourceScope();
     interrupt.defer('browser-interrupt', async () => { const failure = decideCleanup(undefined, await this.generation.interrupt()); if (failure) throw failure; }, 0);
@@ -392,34 +403,41 @@ export class BrowserBackend {
         checkAbort(signal);
         if (failure) throw failure;
         if (activeProxy?.last_error) throw activeProxy.last_error;
-        if (revision !== mainRevision || currentPage.url() !== captureUrl) {
-          if (mainStatus >= 400)
-            throw statusError({ url: captureUrl, status: mainStatus, media_type: mediaType, text: '', retry_after: retryAfter })!;
-          throw new CollectorError('CONTENT_INVALID', 'browser', 'Page changed during capture.');
-        }
+        if (revision !== mainRevision || currentPage.url() !== captureUrl)
+          throw mainResponseError() ?? new CollectorError('CONTENT_INVALID', 'browser', 'Page changed during capture.');
       };
       checkCapture();
-      await requireAuth(); checkCapture();
-      body = await snapshot(captureUrl); checkCapture();
-      const challenged = await challenge(body);
-      checkCapture();
-      if (challenged) throw new CollectorError('BLOCKED', 'validation', 'A challenge appeared after page interaction.');
-      const finalError = statusError(body); if (finalError) throw finalError;
-      if (Buffer.byteLength(body.text) > this.source.limits.max_response_bytes) throw new CollectorError('CONTENT_TOO_LARGE', 'browser', 'Rendered DOM exceeds the byte budget.');
-      if (this.source.evidence?.screenshot) {
-        body.screenshot = await currentPage.screenshot({ type: 'png', fullPage: false, timeout: this.source.limits.browser_timeout_ms });
+      try {
+        await requireAuth(); checkCapture();
+        body = await snapshot(captureUrl); checkCapture();
+        const challenged = await challenge(body);
         checkCapture();
-        await this.gate.idle(); checkCapture();
+        if (challenged) throw new CollectorError('BLOCKED', 'validation', 'A challenge appeared after page interaction.');
+        const finalError = statusError(body); if (finalError) throw finalError;
+        if (Buffer.byteLength(body.text) > this.source.limits.max_response_bytes) throw new CollectorError('CONTENT_TOO_LARGE', 'browser', 'Rendered DOM exceeds the byte budget.');
+        if (this.source.evidence?.screenshot) {
+          body.screenshot = await currentPage.screenshot({ type: 'png', fullPage: false, timeout: this.source.limits.browser_timeout_ms });
+          checkCapture();
+          await this.gate.idle(); checkCapture();
+        }
+        await this.saveSession(currentPage, checkCapture);
+        checkCapture();
+        return body;
+      } catch (error) {
+        // Navigation may destroy the execution context instead of allowing
+        // the read to finish. Preserve the new response and its retry policy.
+        if (!(error instanceof CollectorError)) checkCapture();
+        throw error;
       }
-      await this.saveSession(currentPage, checkCapture);
-      checkCapture();
-      return body;
     } catch (error) {
       const caught = browserError(error, this.generation.usable);
       if (caught.code === 'AUTH_REQUIRED' && caught.stage === 'browser') authFailed = true;
       const deadline = timer.signal.aborted ? abortError(timer.signal) : undefined;
       const proxyFailure = activeProxy?.last_error ?? undefined;
-      const observed = runSignal.aborted ? abortError(runSignal) : failure ?? deadline ?? proxyFailure;
+      // goto or an early DOM read can reject after the main response. Only
+      // replace a generic browser diagnostic, never a classified failure.
+      const response = caught !== error && caught.code === 'NETWORK_ERROR' ? mainResponseError() : undefined;
+      const observed = runSignal.aborted ? abortError(runSignal) : failure ?? deadline ?? proxyFailure ?? response;
       primary = decideOperationFailure(undefined, caught, observed, [failure, deadline, proxyFailure]);
       rememberStorage(primary);
       throw primary;

@@ -43,7 +43,8 @@ function fixture(t, { screenshot = false, deadline = 5000, actions = [] } = {}) 
       return '<h1>Fixture</h1>';
     },
     screenshot: async () => { await step('screenshot'); return Buffer.from('fixture'); },
-    frames: () => [{ url: () => current, evaluate: async () => { await step('frame'); return null; } }],
+    isClosed: () => false,
+    frames: () => [{ url: () => current, isDetached: () => false, evaluate: async () => { await step('frame'); return null; } }],
   });
   Object.assign(g, {
     start: noop, ready: true, browser: { isConnected: () => true },
@@ -138,6 +139,139 @@ for (const method of ['GET', 'CONNECT']) for (const stop of ['cancel', 'pause', 
     assert.deepEqual(f.page.eventNames(), []);
   });
 }
+
+// A browser interruption usually rejects the in-flight read instead of
+// resolving it. The rejection must not replace the reason that stopped it.
+function rejectRead(f, stage, interrupt, cause = new Error('private browser detail')) {
+  f.hooks[stage] = async () => {
+    interrupt();
+    await Promise.resolve();
+    throw cause;
+  };
+}
+
+for (const [reason, code] of [
+  ['pause', 'PAUSED'], ['cancel', 'CANCELLED'], ['close', 'CANCELLED'],
+  ['crash', 'BROWSER_CRASH'], ['deadline', 'TIMEOUT'], ['runtime', 'BUDGET_EXCEEDED'],
+  ['disconnect', 'BROWSER_CRASH'], ['page closed', 'BROWSER_CRASH'],
+  ['401', 'AUTH_REQUIRED'], ['429', 'RATE_LIMITED'], ['transfer', 'CONTENT_TOO_LARGE'],
+]) {
+  test('RF2b rejected frame read preserves ' + reason, async t => {
+    if (reason === 'deadline') t.mock.timers.enable({ apis: ['setTimeout'] });
+    const f = fixture(t);
+    rejectRead(f, 'frame', () => {
+      switch (reason) {
+        case 'pause': f.control.abort(error('PAUSED')); break;
+        case 'cancel': f.control.abort(); break;
+        case 'close': void f.backend.close(); break;
+        case 'crash': f.page.emit('crash'); break;
+        case 'deadline': t.mock.timers.tick(5000); break;
+        case 'runtime': f.control.abort(new CollectorError(code, 'runtime', 'Deadline.')); break;
+        case 'disconnect': f.backend.generation.browser.isConnected = () => false; break;
+        case 'page closed': f.page.isClosed = () => true; break;
+        case 'transfer': f.proxy.last_error = error(code); break;
+        default: f.response(Number(reason));
+      }
+    });
+    await assert.rejects(f.fetch(), { code });
+    assert.deepEqual(f.delays, reason === '429' ? [15000] : []);
+    assert.deepEqual(f.steps.slice(-2), ['frame', 'close']);
+    assert.deepEqual(f.page.eventNames(), []);
+    assert.equal(f.backend.session.state.browser_state, undefined);
+  });
+}
+
+for (const stage of ['goto', 'initial marker', 'initial DOM', 'click']) {
+  for (const [status, code] of [[403, 'POLICY_DENIED'], [503, 'HTTP_ERROR']]) {
+    test('RF2b rejected ' + stage + ' keeps main response ' + status, async t => {
+      const f = fixture(t, { actions: [{ type: 'click', selector: 'button' }] });
+      rejectRead(f, stage, () => f.response(status));
+      await assert.rejects(f.fetch(), { code, stage: 'http', retryable: status === 503 });
+      assert.equal(f.backend.last_page.status, status);
+      assert.deepEqual(f.steps.slice(-2), [stage, 'close']);
+      assert.deepEqual(f.page.eventNames(), []);
+    });
+  }
+}
+
+for (const code of ['STORAGE_ERROR', 'CANCELLED', 'TIMEOUT', 'CONTENT_TOO_LARGE', 'NETWORK_ERROR']) {
+  test('RF2b observed main response keeps classified ' + code, async t => {
+    const f = fixture(t);
+    rejectRead(f, 'goto', () => {
+      f.response(503);
+      if (code === 'CANCELLED') f.control.abort();
+      if (code === 'CONTENT_TOO_LARGE') f.proxy.last_error = error(code);
+    }, ['CANCELLED', 'CONTENT_TOO_LARGE'].includes(code) ? undefined : error(code));
+    await assert.rejects(f.fetch(), { code });
+  });
+}
+
+test('RF2b rejected initial DOM read uses the latest response after a new navigation', async t => {
+  const f = fixture(t);
+  rejectRead(f, 'initial DOM', () => { f.response(503); f.response(200); });
+  await assert.rejects(f.fetch(), { code: 'NETWORK_ERROR' });
+  assert.equal(f.backend.last_page.status, 200);
+});
+
+for (const stage of ['final marker', 'final DOM', 'screenshot', 'frame', 'cookies']) {
+  for (const [status, code] of [[403, 'POLICY_DENIED'], [503, 'HTTP_ERROR'], [200, 'CONTENT_INVALID']]) {
+    test('RF2b rejected ' + stage + ' read during main document change ' + status, async t => {
+      const f = fixture(t, { screenshot: stage === 'screenshot' });
+      f.hooks.goto = () => f.response(200);
+      rejectRead(f, stage, () => {
+        if (status === 200) f.page.emit('framenavigated', f.main);
+        else f.response(status);
+      });
+      await assert.rejects(f.fetch(), { code, retryable: status === 503 });
+      assert.equal(f.backend.last_page.status, status);
+      assert.deepEqual(f.steps.slice(-2), [stage, 'close']);
+      assert.deepEqual(f.page.eventNames(), []);
+      assert.equal(f.backend.session.state.browser_state, undefined);
+    });
+  }
+}
+
+for (const stage of ['frame', 'cookies', 'save']) {
+  test('RF2b classified storage failure wins over navigation and pause at ' + stage, async t => {
+    const f = fixture(t);
+    const failure = new CollectorError('STORAGE_ERROR', stage, 'Write failed.');
+    rejectRead(f, stage, () => { f.response(503); f.control.abort(error('PAUSED')); }, failure);
+    await assert.rejects(f.fetch(), { code: 'STORAGE_ERROR', stage });
+    assert.deepEqual(f.steps.slice(-2), [stage, 'close']);
+  });
+}
+
+test('RF2b attached frame read failure without interruption remains a storage error', async t => {
+  const f = fixture(t);
+  rejectRead(f, 'frame', () => f.response(503, {}));
+  await assert.rejects(f.fetch(), { code: 'STORAGE_ERROR', stage: 'session',
+    message: 'Cannot read the owned browser frame storage.' });
+  assert.deepEqual(f.steps.slice(-2), ['frame', 'close']);
+});
+
+for (const main of [true, false]) {
+  test('RF2b rejected read on detached ' + (main ? 'main frame' : 'child frame'), async t => {
+    const f = fixture(t);
+    const frame = f.page.frames()[0];
+    frame.isDetached = () => true;
+    f.page.frames = () => [frame];
+    if (main) f.page.mainFrame = () => frame;
+    rejectRead(f, 'frame', () => {});
+    if (main) {
+      await assert.rejects(f.fetch(), { code: 'CONTENT_INVALID' });
+      assert.deepEqual(f.steps.slice(-2), ['frame', 'close']);
+    } else {
+      assert.equal((await f.fetch()).status, 200);
+      assert.deepEqual(f.steps.slice(-3), ['cookies', 'save', 'close']);
+    }
+  });
+}
+
+test('RF2b rejected DOM read with only a subframe change keeps the original failure', async t => {
+  const f = fixture(t);
+  rejectRead(f, 'final DOM', () => f.response(403, {}), new Error('Timeout while reading'));
+  await assert.rejects(f.fetch(), { code: 'TIMEOUT', stage: 'browser' });
+});
 
 for (const stage of ['final marker', 'final DOM', 'frame', 'cookies', 'save']) {
   test('RF2b current page byte limit still applies during ' + stage, options, async t => {

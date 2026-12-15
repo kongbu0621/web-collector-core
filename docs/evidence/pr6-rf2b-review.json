@@ -4469,5 +4469,458 @@
       "final-public56.jsonl": "eb7f571c267f6a7c9db59de7ffd0e56e08d875c3c3391c8fc7cd5a27169ca2e0",
       "final-waves56.jsonl": "9baccf03a71e203193cf9f675ffc405c03e8c5d0da1d98c703e6c9c9eb0301a4"
     }
+  },
+  "browser_rejection_review": {
+    "date": "2026-12-15",
+    "pr6_merge": "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+    "parent": "99f9b834432fdba01dbc7350096aba8166a0007d",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "platform": "GX10 Linux ARM64",
+    "node": "v24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "scope": "Preserve the stop, transport or document error when a browser read rejects. Do not replace a classified failure. Skip a detached child frame but reject a detached main frame.",
+    "limits": [
+      "Controlled Chromium, CDP and page events, real loopback servers and proxy, scheduling, SQLite, session files and JSON exports.",
+      "No external sources or pinned Linux x64 browsers were run. Counts are controlled test outcomes, not production rates. Test selections overlap."
+    ],
+    "input_count": 241,
+    "inputs_sha256": "f9c6e3b083153ec580749f817e5a584708be4b6c675576f73ad26742ea91d45d",
+    "changed_input_sha256": {
+      "src/backends/browser.ts": "df5602f85edc2caa5b210eb1a29417969d984a93ebc9825c20c0a978af5dd550",
+      "tests/review-rf2b-capture.test.mjs": "46a2f5a8932ea241e9172eee6170b9b390ad37630831eb79a3a2a9a92cb64e3a"
+    },
+    "compiled_files": 114,
+    "dist_sha256": "e06ecdc733ddb2674b2995f2ac1b4dbded4ac697e2107679a0ef7edb73fed9fe",
+    "changed_dist": [
+      "backends/browser.js"
+    ],
+    "declarations_unchanged": 57,
+    "regression": {
+      "file": "tests/review-rf2b-capture.test.mjs",
+      "test_name_pattern": "RF2b (rejected|attached frame|classified storage|observed main response)",
+      "original_tests_with_gate": {
+        "tests": 93,
+        "passed": 93,
+        "failed": 0,
+        "log_sha256": "851f10799f69db9dcea69344a8d83b33d32252206567f8ed7927e081d0235487"
+      },
+      "rf2b_failure_probe": {
+        "a8b3e4c": {
+          "runtime": "0.1.0-rf2a",
+          "launchCode": "CAPABILITY_UNAVAILABLE",
+          "postCreateBrowserCloses": 0,
+          "proxyClosedBeforeAuthorizationFinished": true,
+          "sharedBackendClose": false,
+          "backendProxyCloses": 2
+        },
+        "original": {
+          "runtime": "0.1.0-rf2b",
+          "launchCode": "CAPABILITY_UNAVAILABLE",
+          "postCreateBrowserCloses": 1,
+          "proxyClosedBeforeAuthorizationFinished": false,
+          "sharedBackendClose": true,
+          "backendProxyCloses": 1
+        },
+        "parent": {
+          "runtime": "0.1.0-s54.2",
+          "launchCode": "CAPABILITY_UNAVAILABLE",
+          "postCreateBrowserCloses": 1,
+          "proxyClosedBeforeAuthorizationFinished": false,
+          "sharedBackendClose": true,
+          "backendProxyCloses": 1
+        },
+        "review": {
+          "runtime": "0.1.0-s54.2",
+          "launchCode": "CAPABILITY_UNAVAILABLE",
+          "postCreateBrowserCloses": 1,
+          "proxyClosedBeforeAuthorizationFinished": false,
+          "sharedBackendClose": true,
+          "backendProxyCloses": 1
+        }
+      },
+      "historical_snapshots": [
+        "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+        "bc96d63932a99b1aed6fec3353d95502637323c9",
+        "f58195c7f97d687108902e132eb126fc2f6bb175",
+        "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+        "5b4883c666666d86c9436e2ff5722a6987ebde1a",
+        "621e578fca1db72adb086ac68af8088866d689fa",
+        "972bdee2e6651ae9901317528ec282e23beeb612",
+        "a20233d7a292d66d996fd7a77d9d427c271d2860",
+        "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+        "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+        "5ed9d0fca1c097e63e30714486e4501c67b47796",
+        "270328283af190cce72ea8f652e8cb6b2ceeed7b",
+        "c4d3118df566bd10fed994ed49f6a3a08b309819",
+        "404557c9fdd8801990c4f19885b621a26d277767",
+        "5e08dbb752311439cd537a6bb76b6f15b85e36a1"
+      ],
+      "common_cases": {
+        "test_name_pattern": "RF2b rejected (frame|cookies|final DOM|final marker) read|RF2b rejected .* keeps main response",
+        "tests_per_build": 31,
+        "failed_per_historical_build": 31,
+        "failed_on_parent": 31,
+        "failed_after": 0,
+        "selection": "Navigation, initial marker and DOM, click, final marker, DOM, frames and cookies. Omit screenshot-specific configuration from the historical set."
+      },
+      "before": {
+        "tests": 47,
+        "passed": 12,
+        "failed": 35,
+        "log_sha256": "a46e874e776fda988e4b67f2746177c5e7dc7be5a09698d3ea087e5ba80c7e55"
+      },
+      "after": {
+        "tests": 47,
+        "passed": 47,
+        "failed": 0,
+        "log_sha256": "eab258c38496c8433f1d4908fafb72e3d892fb01cebc125d9cc6a686b9b88c2c"
+      },
+      "additional_passes": 5,
+      "failures_per_temporary_change": {
+        "frame-signal": 4,
+        "closed-page": 1,
+        "disconnected": 1,
+        "child-detached": 1,
+        "main-detached": 1,
+        "unavailable-storage": 1,
+        "classified-storage": 1,
+        "skip-change": 4,
+        "force-change": 3,
+        "lose-response": 8,
+        "override-classified": 1,
+        "override-transfer": 1,
+        "ignore-403": 9,
+        "ignore-503": 9
+      },
+      "restored_all_passed": true,
+      "focused_with_prior_tests": {
+        "tests": 166,
+        "passed": 166,
+        "failed": 0,
+        "log_sha256": "3122ecd4dde82d3d95eb38e16957a7050a003a87f813ef73d821d549a1b20c54"
+      }
+    },
+    "sdk": {
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "variants": [
+        "in-memory",
+        "persistent session"
+      ],
+      "source": "Two pages, fault injected on the second. Checked attempt history, readRun and JSON against committed events. Export uses a separate signal after cancellation.",
+      "one_attempt": {
+        "runs_per_build": 120,
+        "cases_per_entry_and_variant": [
+          [
+            "DOM",
+            "control"
+          ],
+          [
+            "DOM",
+            "denied"
+          ],
+          [
+            "DOM",
+            "status"
+          ],
+          [
+            "DOM",
+            "reload"
+          ],
+          [
+            "frame",
+            "control"
+          ],
+          [
+            "frame",
+            "denied"
+          ],
+          [
+            "frame",
+            "status"
+          ],
+          [
+            "frame",
+            "reload"
+          ],
+          [
+            "cookies",
+            "control"
+          ],
+          [
+            "cookies",
+            "denied"
+          ],
+          [
+            "cookies",
+            "status"
+          ],
+          [
+            "cookies",
+            "reload"
+          ],
+          [
+            "frame",
+            "pause"
+          ],
+          [
+            "frame",
+            "cancel"
+          ],
+          [
+            "frame",
+            "crash"
+          ],
+          [
+            "frame",
+            "disconnected"
+          ],
+          [
+            "frame",
+            "auth"
+          ],
+          [
+            "frame",
+            "limited"
+          ],
+          [
+            "frame",
+            "budget"
+          ],
+          [
+            "frame",
+            "none"
+          ]
+        ],
+        "results": {
+          "controls": 18,
+          "misclassified_network_errors_before": 36,
+          "corrected": 96,
+          "false_storage_errors_before": 60,
+          "unchanged_attached_frame_read_failure": 6
+        },
+        "false_storage_errors_after": 0,
+        "misclassified_network_errors_after": 0,
+        "on_resume": "The interrupted attempt already exhausted the per-page limit. Preserve the first record and return partial."
+      },
+      "two_attempts": {
+        "runs_per_build": 66,
+        "retry_transient_errors": true,
+        "cases_per_entry_and_variant": [
+          [
+            "goto",
+            "denied"
+          ],
+          [
+            "goto",
+            "status"
+          ],
+          [
+            "initial",
+            "denied"
+          ],
+          [
+            "initial",
+            "status"
+          ],
+          [
+            "DOM",
+            "denied"
+          ],
+          [
+            "DOM",
+            "status"
+          ],
+          [
+            "frame",
+            "denied"
+          ],
+          [
+            "frame",
+            "status"
+          ],
+          [
+            "cookies",
+            "denied"
+          ],
+          [
+            "cookies",
+            "status"
+          ],
+          [
+            "frame",
+            "pause"
+          ]
+        ],
+        "successful_second_pages_after_503_before": 0,
+        "results": {
+          "not_retried_403": 30,
+          "succeeded_on_second_attempt_503": 30,
+          "resumed_without_duplicates": 6
+        },
+        "on_resume": "Two distinct records, three attempts total."
+      },
+      "session_files": {
+        "runs": 72,
+        "clear_on_auth_failure": [
+          false,
+          true
+        ],
+        "fault_stage": "frame",
+        "on_disk": {
+          "second": 6,
+          "first": 63,
+          "cleared": 3
+        },
+        "expected": "Clear only for a 401 with clearing enabled. Control runs store page two. All other runs retain the first page marker."
+      }
+    },
+    "replayed_previous_checks": {
+      "stages55": 1680,
+      "locks55": 72,
+      "cam55": 36,
+      "sdk55": 60,
+      "once55": 60,
+      "matrix54": 576,
+      "signals54": 120,
+      "local54": 60,
+      "cleanup54": 10,
+      "sdk54": 30,
+      "matrix50": 1500,
+      "matrix52": 2400,
+      "rollback52": 432,
+      "sdk52": 60,
+      "client53": 96,
+      "drain53": 384,
+      "matrix53": 1152,
+      "sdk53": 72,
+      "interrupt57": 192,
+      "retention57": 4,
+      "waves56": 144,
+      "public56": 24,
+      "sdk56": 120,
+      "capture58": 105,
+      "stop58": 48
+    },
+    "verification": {
+      "syntax": {
+        "mjs": 154,
+        "py": 10
+      },
+      "schemas": 11,
+      "architecture": [
+        "dependency-and-browser-locks",
+        "all-rf4-schema-fields-preserved",
+        "rf4-root-reexports-preserved",
+        "rf4-test-files-and-pinned-revisions",
+        "no-new-source-cycles-including-types",
+        "acyclic-compiled-static-and-literal-dynamic-imports",
+        "one-page-and-event-protocol-and-three-decision-boundaries"
+      ],
+      "dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "budget": [
+        {
+          "event": "run_started",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        },
+        {
+          "event": "record_committed",
+          "status": "partial",
+          "coverage": "capped",
+          "stop_reason": "run_timeout",
+          "records": 1
+        },
+        {
+          "event": "run_finished",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        }
+      ],
+      "pr3_to_pr20_compatibility": 180,
+      "pr1_compatibility": 10,
+      "install_scripts_enabled": {
+        "tests": 824,
+        "passed": 824,
+        "failed": 0,
+        "log_sha256": "5371989d3ddcdf032eef3aeb6ef7165a62b084d25cab290668c8989eed99825a"
+      },
+      "installed": {
+        "tests": 856,
+        "passed": 856,
+        "failed": 0,
+        "log_sha256": "cd3acfe3f7c1067c46376b5e40f7b36a1d7ae3be311fc8497f8675018fb4c0ac"
+      },
+      "demos": 5
+    },
+    "focused_including_new_cases": {
+      "tests": 1698,
+      "passed": 1698,
+      "failed": 0,
+      "log_sha256": "0b6dbdc0493a1cdc9e2f17a08923219c9c3b38e74dd3373f170e8cfd64da3812"
+    },
+    "core": {
+      "tests": 2184,
+      "passed": 2184,
+      "failed": 0,
+      "log_sha256": "71272cc60a5b71e6e8908639d0e222b9b4819700d9f1de93194fcff8e64caa1c"
+    },
+    "prior_tests_retained": 2137,
+    "main_tests_retained": 647,
+    "result_sha256": {
+      "arch.json": "83a77d32e3308cca58c6029becf2fcf6e5c98e0faaf9cd155afdac2643002d25",
+      "locks.json": "9e8aff1650f1f91e34e055bd2f5134200857bc39538194682f0ba373abd05ccd",
+      "budget.json": "d1f78c22c087b03a3c4dd9007479bb4179f6b4f4194fddf79bc576edabaf9302",
+      "readonly.log": "9dbf0afe2832a0de9dad609240618b7ba68d16ff5da847c6ce2e5fc86d280a11",
+      "mutations.json": "cc44de56cab38264101b5cf318ba7b13e29a3fc2addcade1b4954cd7cf999b4c",
+      "sdk-state59.jsonl": "ae3f70587512926d7d7700c8326c55ec94d54fe7c077077dc86ef10d3dcb8134",
+      "parent-rejected59.jsonl": "a7dabf99f4b721f10bebbccfdd9696421ea333baae43d1a1402d16124d24527f",
+      "parent-retry59.jsonl": "2320da2e5ef91686ce157b779f60db88819641d39168f5090881be7caf3d13f0",
+      "sdk-rejected59.jsonl": "8f79a6af31cc8f95941c4f10e75db5fa53e6fb4efb893a5603ae7d9fae377366",
+      "sdk-retry59.jsonl": "2f220b31a9feb25802dce000ddbff2c99914cc4de7d81ed4134dde53bcf9ea2c",
+      "repeat-stages55.jsonl": "41938970b8e184e1a73df1788bdc8e137abd945787d639951c0ad97e86f4b0c9",
+      "repeat-locks55.jsonl": "67d91eef728b22675f6cc0f22da82f49404547cb4996366c053fcb714956212a",
+      "repeat-cam55.jsonl": "fb24db0aad9e530bc9fcb25a7a2e087885d6c00b9320f4e7f9a884f9f54f8534",
+      "repeat-sdk55.jsonl": "cf532a2dfb57e7f0f11c7b44d6da36253ce4acc01ebd98dc2127738500a1d4ce",
+      "repeat-once55.jsonl": "e3e1f002edacbc78ab6fc4ba106af2d946e22cbe1aebc99b7584eff0faf52240",
+      "repeat-matrix54.jsonl": "641e2982903ba9ab3902bdef49d238a1e2fe4fdb9ac25b5e3bda948d3a00313b",
+      "repeat-signals54.jsonl": "f4199794b5ab7cbac0a71c641409a376fc3077600d39dd2e74cdb5131ec21903",
+      "repeat-local54.jsonl": "04c0f311385001db480a9601676db283653eb590b742b30dd716d2c783878971",
+      "repeat-cleanup54.jsonl": "ae9d1999d6857a23dd1ef30e64f7727482310df8bcc1badf9d79f46e93c3231a",
+      "repeat-sdk54.jsonl": "980032050582cd5739f927d26e3f58a26d969b7396f323aa0f87212966d80780",
+      "repeat-matrix50.jsonl": "88491683b68eecdf8bc35659c4c7db5fef18c47ed7e9d4990a221f4ad059c300",
+      "repeat-matrix52.jsonl": "dd8f255c6158d7f4e46579fb7376a9c6c5ad1fee52f06598b10ceb53eab8b5d8",
+      "repeat-rollback52.jsonl": "4f5f10282fa07cd2222e8466d0a35a0b698bca9b87be1533dd811bbcfc6b156b",
+      "repeat-sdk52.jsonl": "47d1591cf3d1a662935c287c2aac6f595113b585ce9947c72535cf3dc505472d",
+      "repeat-client53.jsonl": "8cfb8f88d3f6c3e6a40d0983a6c39a2bd862b5ab3b45092416a4b455aec75398",
+      "repeat-drain53.jsonl": "1f8b021b5d26b27d0d39446752afb9c8978bdfc8b6cacb138c420c7eb625515e",
+      "repeat-matrix53.jsonl": "080367a2348369c66ac27fd69478e16dd77d2173f7bef5ddd03cc98dfdcf5c72",
+      "repeat-sdk53.jsonl": "7f00c0e7ac7835f6c0e998a1817ed3a4ea5315aa574477f5c04db36e8f2658a6",
+      "sdk-interrupt57.jsonl": "fc8d3a857e5df768c16ba6571ba9203a7ec387afa8d6296f48dc4e8c8805cc7d",
+      "sdk-retention57.jsonl": "eb259c3068c56769a0e1a2e3b2db7b16c1247d9aaf4a86171de570a97a5e5885",
+      "sdk-waves56.jsonl": "9baccf03a71e203193cf9f675ffc405c03e8c5d0da1d98c703e6c9c9eb0301a4",
+      "sdk-public56.jsonl": "eb7f571c267f6a7c9db59de7ffd0e56e08d875c3c3391c8fc7cd5a27169ca2e0",
+      "sdk-sdk56.jsonl": "32c192df11e20565c287441dd7fa0876de4ceb90e15966ccd4ae51e64e249dc3",
+      "sdk-capture58.jsonl": "d7a37a98acf2a5f71aa5d3f4ffa3c63b9dbeace897f7247da4c130674120f7c7",
+      "sdk-stop58.jsonl": "29cdf467e4cef306fad137abd9ed70b99716a8b04ba94bf471c9e5b3d9c69ef6"
+    }
   }
 }
