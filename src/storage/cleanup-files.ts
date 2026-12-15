@@ -103,6 +103,9 @@ function validateInventory(value: CleanupReceipt): void {
     if (item.kind === 'file') { bytes += item.size; files++; }
   }
   if (entries.get('run/') !== 'directory' || bytes !== value.bytes || files !== value.files) throw invalid();
+  // A journal is inventoried under its writer lock. The frozen inventory
+  // retains both names even after a partial deletion.
+  if (entries.has('run/run.sqlite') && !entries.has('run/writer.sqlite')) throw invalid();
   for (const { area, path } of value.items) {
     if (!path) continue;
     const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';

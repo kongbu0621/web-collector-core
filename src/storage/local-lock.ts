@@ -50,6 +50,12 @@ export class LocalLock {
     if (!this.held) throw storageFailure();
     checkDatabaseFile(this.held.path, this.held.identity);
   }
+  // Cleanup renames the containing directory while retaining this SQLite
+  // connection. The lock file itself must still be the unchanged original.
+  assertUnchangedAt(path: string): void {
+    if (!this.held) throw storageFailure();
+    checkDatabaseFile(path, this.held.identity, true);
+  }
   async acquire(path: string, create = true): Promise<void> {
     if (this.owner && !this.owner.closed) throw storageFailure();
     const owner = this.owner = new StorageOwner();

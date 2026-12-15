@@ -66,7 +66,9 @@ export class StorageOwner {
   });
   async fail(primary: unknown): Promise<never> {
     const error = classifyStorage(primary);
-    let failures = await this.report();
+    // Export closes its handle before publication. The owner then joins the
+    // same close promise, so its rejection may already be the primary error.
+    let failures = (await this.report()).filter(failure => failure.error !== error);
     if (error.cause instanceof AggregateError && failures.length) {
       // A child that failed to open already reported its own cleanup.
       // Its shared close() can replay those very same errors to the parent.

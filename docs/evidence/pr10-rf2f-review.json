@@ -1,0 +1,231 @@
+{
+  "date": "2026-12-16",
+  "timezone": "Asia/Shanghai",
+  "round": 98,
+  "pr10_merge": "5b4883c666666d86c9436e2ff5722a6987ebde1a",
+  "parent": "bda3d834125b7dd72b8587792a0e2fd1727b5d8d",
+  "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+  "environment": {
+    "platform": "Ubuntu 24.04 Linux ARM64",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "sqlite": "3.54.1",
+    "python": "3.12.3",
+    "network": "本机回环服务，离线安装"
+  },
+  "verification_inputs": {
+    "count": 245,
+    "sha256": "9ecea1560b60106176855df420e8165a80ad8828ce70faf4db001bfc0838c7bf",
+    "changed_sha256": {
+      "src/storage/cleanup-execute.ts": "1c51a7f6389fde3426fd865f738a0f1c7f0f9e0ea6e10d59496531588b75221c",
+      "src/storage/cleanup-files.ts": "f85cfd9e5612ff1e10cc0515710fae5c4fc049bdcf80f04d4a5f6fa7b3f6c3f1",
+      "src/storage/local-lock.ts": "a0c9ca566910c66099c4b7320f9aad422f97cf9d8d8b768c2be51e0840612fcd",
+      "src/storage/storage-owner.ts": "79317b0d69395241b844089335e60bcc81b65ab77c31c80b415b2ffbe2484522",
+      "tests/review-rf2f-ownership.test.mjs": "9679c4296a8042a4837acd6fe63b951419b7b3abf6e29b8008303e5a1718092d"
+    }
+  },
+  "build": {
+    "files": 114,
+    "sha256": "5e10a02732839d1ae9714095f22b2b43aaae91ef598b9a1ee9fa55539c12ad36",
+    "changed": [
+      "storage/cleanup-execute.js",
+      "storage/cleanup-files.js",
+      "storage/local-lock.d.ts",
+      "storage/local-lock.js",
+      "storage/storage-owner.js"
+    ],
+    "public_entry_unchanged": true,
+    "schemas": 11,
+    "commands": [
+      "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "node_modules/.bin/tsc -p tsconfig.json --noEmit",
+      "npm run build",
+      "node scripts/generate-schemas.mjs --check",
+      "node --test --test-concurrency=5 tests/*.test.mjs"
+    ]
+  },
+  "original_suite": {
+    "test": "tests/rf2f-ownership.test.mjs",
+    "pr9": {
+      "tests": 18,
+      "passed": 7,
+      "failed": 11,
+      "log_sha256": "46124893bdde1386275e40e45d83c2fb879dc1621aae1757255a930b9f918e76"
+    },
+    "pr10": {
+      "tests": 18,
+      "passed": 18,
+      "failed": 0,
+      "log_sha256": "df2da0c71c520b5bdc0276932aa8bad1736f156f66712f974ca5a5b0014463b4"
+    },
+    "parent": {
+      "tests": 18,
+      "passed": 18,
+      "failed": 0,
+      "log_sha256": "c80e81cbd211227ea5657cd70fecc3655fc9743ae6c2ec3a3b8f5ebda20aa881"
+    }
+  },
+  "regression": {
+    "test": "tests/review-rf2f-ownership.test.mjs",
+    "parent": {
+      "tests": 22,
+      "passed": 8,
+      "failed": 14,
+      "log_sha256": "00ae7d690ed47be624f62d59e7a29b60ad3dc5f47b7a4fb9f90ad56e04f2d6c9"
+    },
+    "parent_failures": {
+      "cleanup": 12,
+      "export": 2
+    },
+    "repeats": [
+      {
+        "tests": 22,
+        "passed": 22,
+        "failed": 0,
+        "log_sha256": "b79eff192e0793455840593176b2647fc41bd1bbdd1688401d2cfe10f1f511de"
+      },
+      {
+        "tests": 22,
+        "passed": 22,
+        "failed": 0,
+        "log_sha256": "570495b450149718d45a9db854938aa6c22f7259552cabe7a8352e4a82f58349"
+      }
+    ],
+    "mutations_detected": [
+      "跳过持锁校验",
+      "移动导出前不检查写锁",
+      "删除文件前不检查写锁",
+      "忽略锁文件时间变化",
+      "允许清单仅列运行库",
+      "重复报告同次关闭",
+      "按错误码合并独立故障",
+      "清空目录时仍要求写锁"
+    ],
+    "restored": {
+      "tests": 22,
+      "passed": 22,
+      "failed": 0,
+      "log_sha256": "e9623f25e8398900239a29fb8db066512e06a5f39b11d28a3640d922ee450813"
+    }
+  },
+  "combined": {
+    "command": "node --test --test-isolation=none tests/rf2f-ownership.test.mjs tests/review-rf2f-ownership.test.mjs",
+    "tests": 40,
+    "passed": 40,
+    "failed": 0,
+    "log_sha256": "8c7248f2d1db43b712105ef3cd962796afbafe63214ff2824185fad4097300b2"
+  },
+  "core": {
+    "tests": 3334,
+    "passed": 3334,
+    "failed": 0,
+    "log_sha256": "ba5523e7ba5927a4ccc045c147592adb81da4ac46ce11f1027c896ac1ebf7a27",
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0,
+    "previous_test_names_and_counts_retained": 3312,
+    "added": 22
+  },
+  "installed_consumer": {
+    "tests": 1508,
+    "passed": 1508,
+    "failed": 0,
+    "log_sha256": "3fc36a9e72fa8d6c8f93d7b9446c37b9ff2e3f050565bfad3bba644f16a51f2d",
+    "layout": "离线安装后复制包，链接实际安装的 node_modules，另复制测试目录。最终文档更新前后的 dist 相同。",
+    "suites": [
+      "tests/bounded-file.test.mjs",
+      "tests/cleanup-execute.test.mjs",
+      "tests/cleanup.test.mjs",
+      "tests/cli.test.mjs",
+      "tests/collector.test.mjs",
+      "tests/doctor-ownership.test.mjs",
+      "tests/evidence.test.mjs",
+      "tests/export.test.mjs",
+      "tests/file-ownership.test.mjs",
+      "tests/recovery.test.mjs",
+      "tests/request-gate.test.mjs",
+      "tests/resource-scope.test.mjs",
+      "tests/review-cleanup-scope.test.mjs",
+      "tests/review-failure-recovery.test.mjs",
+      "tests/review-finalization.test.mjs",
+      "tests/review-input-boundaries.test.mjs",
+      "tests/review-io.test.mjs",
+      "tests/review-pr3-pr20.test.mjs",
+      "tests/review-publication.test.mjs",
+      "tests/review-rf2b-binding.test.mjs",
+      "tests/review-rf2b-launch.test.mjs",
+      "tests/review-rf2c-ownership.test.mjs",
+      "tests/review-rf2d-ownership.test.mjs",
+      "tests/review-rf2e-ownership.test.mjs",
+      "tests/review-storage-isolation.test.mjs",
+      "tests/storage-ownership.test.mjs",
+      "tests/rf2f-ownership.test.mjs",
+      "tests/review-rf2f-ownership.test.mjs"
+    ],
+    "examples_in_default_location": 5
+  },
+  "cli_recovery": {
+    "writers": [
+      "parent",
+      "fixed",
+      "installed"
+    ],
+    "readers": [
+      "fixed",
+      "installed"
+    ],
+    "cuts": [
+      "暂存任务后",
+      "首文件删除前",
+      "首文件删除后",
+      "写锁删除前",
+      "写锁删除后"
+    ],
+    "method": "在临时数据目录完成一次采集和 JSON 导出，独立子进程在指定步骤直接退出，另起 CLI 执行清理和重复确认。异常对照在首文件删除前退出并移走写锁，另加父提交读取。",
+    "normal_completed_once": 30,
+    "missing_writer_parent_incorrectly_completed": 3,
+    "missing_writer_preserved": 6,
+    "partial_exit_code": 3,
+    "log_sha256": "dc63964204d82700e44dd3062c43193d5e0381f703c6bc0a6fb5c4a2a3dbf6a4"
+  },
+  "export_comparison": {
+    "formats": [
+      "json",
+      "jsonl",
+      "csv"
+    ],
+    "method": "关闭失败分别与同步失败、预算不足、取消或无其他主错误组合，再分别允许或拒绝临时文件删除。核对错误对象数量、独立故障、清理次数和残留文件，随后重试并核对记录数、字节数和 SHA-256。",
+    "cases_per_build": 24,
+    "duplicate_errors_by_build": {
+      "parent": 6,
+      "fixed": 0,
+      "installed": 0
+    },
+    "verified_retries": 72,
+    "log_sha256": "f24fc6651a90cf5026b5726427f4b0a383b587befeb217758e1e14820af4ad05"
+  },
+  "compatibility": {
+    "revisions": 19,
+    "checks": 190,
+    "unchanged_failure_probes": 4,
+    "compiled_modules": 57,
+    "compiled_cycles": 0,
+    "locked_dependencies": 145,
+    "readonly": {
+      "test": "A21",
+      "access": "EACCES",
+      "mode": "0500",
+      "writable": false,
+      "status": "STORAGE_ERROR",
+      "events": 0,
+      "network": 0,
+      "existing_file_unchanged": true
+    }
+  },
+  "limits": [
+    "测试组有重叠，分别计数",
+    "进程退出未模拟物理断电",
+    "检查与文件系统操作之间仍存在时间窗口，不能恢复已删除文件",
+    "未运行真实浏览器、外站、跨平台或两小时长测"
+  ]
+}

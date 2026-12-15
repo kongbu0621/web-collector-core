@@ -31,14 +31,18 @@ async function parentsSafe(base:string,item:CleanupItem,items:CleanupItem[]){
     if(!parent||!await matches(join(base,relative),parent))throw new CleanupIssue('unsafe_entry');
   }
 }
-async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileRevision,signal:AbortSignal,maintenance:LocalLock):Promise<void>{
+async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileRevision,signal:AbortSignal,maintenance:LocalLock,writer:LocalLock):Promise<void>{
   const folder=join(root,'cleanup',receipt.run_id);await directory(join(root,'cleanup'));await directory(folder);
   // The inventory can outlive a lengthy scan. Each destructive step needs
   // both the original item and the receipt that authorized its removal.
   const receiptPath = join(folder, 'receipt.json');
-  const beforeChange = async () => {
+  const stagedWriter = join(folder, 'run', 'writer.sqlite');
+  const isWriter = (item: CleanupItem) => item.area === 'run' && item.path === 'writer.sqlite';
+  const hasWriter = receipt.items.some(isWriter);
+  const beforeChange = async (writerPath?: string) => {
     await checkReceipt(receiptPath, revision);
     maintenance.assertHeld();
+    if (hasWriter && writerPath) writer.assertUnchangedAt(writerPath);
     checkAbort(signal);
   };
   const areas=['run','exports'] as const;
@@ -56,9 +60,15 @@ async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileR
       const from=await info(original),to=await info(staged);
       if(!!from===!!to)throw new CleanupIssue('unsafe_entry');
       if(to)await verifyArea(staged,items,false,signal);
-      else{await verifyArea(original,items,false,signal);await beforeChange();await rename(original,staged);await syncDirectory(join(root,area==='run'?'runs':'exports'));await syncDirectory(folder);}
+      else {
+        await verifyArea(original,items,false,signal);
+        await beforeChange(area === 'run' ? join(original, 'writer.sqlite') : stagedWriter);
+        await rename(original,staged);
+        await syncDirectory(join(root,area==='run'?'runs':'exports'));
+        await syncDirectory(folder);
+      }
     }
-    await beforeChange();
+    await beforeChange(stagedWriter);
     receipt.state='deleting';await writeReceipt(root,receipt,folder,revision);
   }
   for(const area of areas){
@@ -69,11 +79,13 @@ async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileR
   }
   // Use an explicit inventory, never recursive rm. Unknown entries and links
   // stop this group; partial removal remains resumable from the same receipt.
-  const files=receipt.items.filter(x=>x.kind==='file').sort((a,b)=>Number(a.area==='run'&&a.path==='writer.sqlite')-Number(b.area==='run'&&b.path==='writer.sqlite'));
+  // The writer is the last file removed. A retry without it can finish
+  // removing empty directories, but cannot unlink any remaining file.
+  const files=receipt.items.filter(x=>x.kind==='file').sort((a,b)=>Number(isWriter(a))-Number(isWriter(b)));
   for(const item of files){
     checkAbort(signal);const base=join(folder,item.area),path=join(base,item.path);if(!await info(path))continue;
     await parentsSafe(base,item,receipt.items);if(!await matches(path,item))throw new CleanupIssue('unsafe_entry');
-    await beforeChange();
+    await beforeChange(stagedWriter);
     await unlink(path);await syncDirectory(join(path,'..'));
   }
   for(const item of receipt.items.filter(x=>x.kind==='directory').sort((a,b)=>(b.path?b.path.split('/').length:0)-(a.path?a.path.split('/').length:0))){
@@ -160,7 +172,7 @@ export async function executeCleanup(input:CleanupOptions):Promise<CleanupResult
           await publishReceipt(owner,root,prepared,revision,signal,maintenance,lock);receipt=prepared;await syncDirectory(dir);
         }
         result.receipt_path='cleanup/'+id+'/receipt.json';
-        await continueCleanup(root,receipt,revision,signal,maintenance);
+        await continueCleanup(root,receipt,revision,signal,maintenance,lock);
         result.outcome='deleted';result.reason='expired';result.bytes=receipt.bytes;result.files=receipt.files;
       }catch(error){
         primary=error;
