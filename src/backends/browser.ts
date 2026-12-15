@@ -129,8 +129,6 @@ export class BrowserBackend {
         // Interrupting the browser can reject evaluate() before the frame
         // detaches. Check the cause before inferring a storage failure.
         checkCapture();
-        if (!this.generation.usable || page.isClosed())
-          throw new CollectorError('BROWSER_CRASH', 'browser', 'Browser page closed during session capture.');
         if (frame.isDetached()) {
           if (frame !== page.mainFrame()) continue;
           throw new CollectorError('CONTENT_INVALID', 'browser', 'Main frame detached during capture.');
@@ -160,7 +158,13 @@ export class BrowserBackend {
     const signal = AbortSignal.any([runSignal, timer.signal]);
     this.requestSignal = signal;
     let page: Page | undefined;
+    const pageLost = () => {
+      if (!page) return false;
+      try { return !!page.isClosed?.() || (!!this.browser && !this.generation.usable); }
+      catch { return true; }
+    };
     let failure: CollectorError | undefined;
+    let unexpectedClose: CollectorError | undefined;
     let activeProxy: GuardProxy | undefined;
     let mainStatus = 200, mediaType = 'text/html', retryAfter: string | null = null, requestCount = 0, navigations = 0;
     const mainResponseError = () => mainStatus >= 400
@@ -263,6 +267,43 @@ export class BrowserBackend {
       // can still resolve successfully. Keep ownership but stop issuing work.
       checkAbort(signal);
       const currentPage = page;
+      // A page can disappear while its protocol binding is being installed.
+      // Stop its transfers immediately, but ignore our own page.close() and
+      // the close notification resulting from an earlier interruption.
+      const onClose = () => {
+        if (signal.aborted || stopDispatch.signal.aborted) return;
+        const reason = activeProxy?.last_error ?? mainResponseError();
+        if (reason) return fail(reason);
+        unexpectedClose = new CollectorError('BROWSER_CRASH', 'browser', 'Browser page closed during collection.');
+        fail(unexpectedClose);
+      };
+      const checkPage = () => {
+        checkAbort(signal);
+        // A late successful reply can precede the close notification.
+        if (pageLost()) {
+          onClose();
+          checkAbort(signal);
+        }
+      };
+      let acceptingEvents = true;
+      const onCrash = () => {
+        if (acceptingEvents) fail(new CollectorError('BROWSER_CRASH', 'browser', 'Browser page crashed.'));
+      };
+      // Keep responses and crashes during page.close(), then revoke queued
+      // callbacks before detaching the first listener.
+      owner.defer('page-events', () => { acceptingEvents = false; }, 35);
+      owner.defer('close-listener', () => { currentPage.off('close', onClose); }, 35);
+      page.on('close', onClose);
+      // Either owner can notify us first while the page is still awaiting a
+      // protocol reply. Remove only this fetch's callbacks from shared objects.
+      const context = this.context, browser = this.browser;
+      owner.defer('context-close-listener', () => { context?.off?.('close', onClose); }, 35);
+      context?.on?.('close', onClose);
+      owner.defer('disconnect-listener', () => { browser?.off?.('disconnected', onClose); }, 35);
+      browser?.on?.('disconnected', onClose);
+      owner.defer('crash-listener', () => { currentPage.off('crash', onCrash); }, 35);
+      page.on('crash', onCrash);
+      checkPage();
       this.guardFailure=fail;
       const dispatchSignal = AbortSignal.any([signal, stopDispatch.signal]);
       this.dispatchSignal = dispatchSignal;
@@ -290,11 +331,7 @@ export class BrowserBackend {
         dispatch = work.catch(observeDispatch);
         return work;
       };
-      await this.gate.bind(page,signal); checkAbort(signal);
-      // Keep events during page.close(), then revoke the callbacks before
-      // detaching them. A queued callback may outlive a failed off() call.
-      let acceptingEvents = true;
-      owner.defer('page-events', () => { acceptingEvents = false; }, 35);
+      await this.gate.bind(page,signal); checkPage();
       // The response and the frame commit can straddle a DOM read. A reload
       // can replace the document without changing either its URL or status.
       let mainRevision = 0;
@@ -337,15 +374,10 @@ export class BrowserBackend {
         if (status === 401 || status === 429)
           failResponse(statusError({ status, text: '', media_type: '', retry_after: delay, url: '' })!);
       };
-      const onCrash = () => {
-        if (acceptingEvents) fail(new CollectorError('BROWSER_CRASH', 'browser', 'Browser page crashed.'));
-      };
       owner.defer('response-listener', () => { currentPage.off('response', onResponse); }, 35);
       owner.defer('navigation-listener', () => { currentPage.off('framenavigated', onNavigation); }, 35);
-      owner.defer('crash-listener', () => { currentPage.off('crash', onCrash); }, 35);
       page.on('response', onResponse);
       page.on('framenavigated', onNavigation);
-      page.on('crash', onCrash);
       const download = (download: Download) => {
         if (!acceptingEvents) return;
         owner.task('download-cancel', () => download.cancel());
@@ -358,9 +390,9 @@ export class BrowserBackend {
       page.on('download', download);
       owner.defer('dialog-listener', () => { currentPage.off('dialog', dialog); }, 35);
       page.on('dialog', dialog);
-      checkAbort(signal);
+      checkPage();
       await page.goto(input, { waitUntil: 'domcontentloaded', timeout: this.source.limits.browser_timeout_ms });
-      checkAbort(signal);
+      checkPage();
       const snapshot = async (url = currentPage.url()): Promise<HttpPage> => ({ url: checkedUrl(url, this.source).href,
         status: mainStatus, media_type: mediaType, text: await currentPage.content(), retry_after: retryAfter });
       const challenge = async (body: HttpPage) => isChallenge(body.text, body.media_type) ||
@@ -369,38 +401,38 @@ export class BrowserBackend {
         if (this.source.browser.auth_selector && await currentPage.locator(this.source.browser.auth_selector).count())
           throw new CollectorError('AUTH_REQUIRED', 'browser', 'Configured login marker was found.');
       };
-      await requireAuth(); checkAbort(signal);
+      await requireAuth(); checkPage();
       let body = await snapshot();
-      checkAbort(signal);
+      checkPage();
       const waitUntil = Date.now() + this.source.limits.challenge_wait_ms;
       while (await challenge(body) && Date.now() < waitUntil) {
-        checkAbort(signal); await sleep(Math.min(100, Math.max(1, waitUntil - Date.now())), undefined, { signal });
-        checkAbort(signal); body = await snapshot(); checkAbort(signal);
+        checkPage(); await sleep(Math.min(100, Math.max(1, waitUntil - Date.now())), undefined, { signal });
+        checkPage(); body = await snapshot(); checkPage();
       }
-      checkAbort(signal);
+      checkPage();
       if (await challenge(body)) throw new CollectorError(this.files.backend === 'camoufox' ? 'HUMAN_REQUIRED' : 'BLOCKED', 'validation', 'Challenge remains after bounded local processing; no target content was accepted.');
-      checkAbort(signal);
+      checkPage();
       const statusFailure = statusError(body); if (statusFailure) throw statusFailure;
       for (const action of this.source.browser.actions) {
         if (action.type === 'click') await page.locator(action.selector).click({ timeout: this.source.limits.browser_timeout_ms });
         else await page.mouse.wheel(0, action.pixels);
-        checkAbort(signal);
+        checkPage();
       }
       if (this.source.browser.wait_selector) {
         try { await page.locator(this.source.browser.wait_selector).first().waitFor({ state: 'attached', timeout: Math.min(5000, this.source.limits.browser_timeout_ms) }); }
         catch (error) {
           if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error;
-          if (signal.aborted) throw abortError(signal);
+          checkPage();
           throw new CollectorError('CONTENT_INVALID', 'validation', 'Required browser selector did not appear.');
         }
-        checkAbort(signal);
+        checkPage();
       }
-      await this.gate.idle(); checkAbort(signal);
+      await this.gate.idle(); checkPage();
       // Actions may navigate. Once final validation begins, the marker,
       // DOM, screenshot and session must refer to the same main document.
       const revision = mainRevision, captureUrl = currentPage.url();
       const checkCapture = () => {
-        checkAbort(signal);
+        checkPage();
         if (failure) throw failure;
         if (activeProxy?.last_error) throw activeProxy.last_error;
         if (revision !== mainRevision || currentPage.url() !== captureUrl)
@@ -430,16 +462,25 @@ export class BrowserBackend {
         throw error;
       }
     } catch (error) {
-      const caught = browserError(error, this.generation.usable);
+      const lost = pageLost();
+      const caught = browserError(error, !lost && this.generation.usable);
+      // Closing can precede a more specific navigation diagnostic. Only
+      // refine our fallback, never an explicit crash or a policy failure.
+      if (unexpectedClose && failure === unexpectedClose && (caught.code === 'TIMEOUT' || caught.code === 'TLS_ERROR'))
+        failure = caught;
       if (caught.code === 'AUTH_REQUIRED' && caught.stage === 'browser') authFailed = true;
       const deadline = timer.signal.aborted ? abortError(timer.signal) : undefined;
       const proxyFailure = activeProxy?.last_error ?? undefined;
       // goto or an early DOM read can reject after the main response. Only
       // replace a generic browser diagnostic, never a classified failure.
-      const response = caught !== error && caught.code === 'NETWORK_ERROR' ? mainResponseError() : undefined;
+      const generic = caught.code === 'NETWORK_ERROR' || (lost && caught.code === 'BROWSER_CRASH');
+      const response = caught !== error && generic ? mainResponseError() : undefined;
       const observed = runSignal.aborted ? abortError(runSignal) : failure ?? deadline ?? proxyFailure ?? response;
       primary = decideOperationFailure(undefined, caught, observed, [failure, deadline, proxyFailure]);
       rememberStorage(primary);
+      // A protocol rejection may precede the close event. Retire the same
+      // resources as the event handler, keeping the error selected above.
+      if (lost && !signal.aborted) timer.abort(primary);
       throw primary;
     } finally {
       const pageReleases = await owner.close();

@@ -14,11 +14,11 @@ const noop = async () => {};
 const options = { timeout: 8000 };
 const error = code => new CollectorError(code, 'fixture', 'fixture');
 
-function fixture(t, { screenshot = false, deadline = 5000, actions = [] } = {}) {
+function fixture(t, { screenshot = false, deadline = 5000, actions = [], wait = false } = {}) {
   const config = validateConfig(source({
     mode: 'browser', respect_robots_txt: false, allowed_hosts: [host, 'fixture.invalid'],
     limits: { max_response_bytes: 1024, browser_timeout_ms: deadline, http_timeout_ms: 4000 },
-    browser: { actions, auth_selector: '#login' },
+    browser: { actions, auth_selector: '#login', ...(wait ? { wait_selector: '#result' } : {}) },
     ...(screenshot ? { evidence: { screenshot: true, max_files: 2, max_bytes: 4096, retain_seconds: 60 } } : {}),
   }));
   const delays = [], steps = [];
@@ -37,6 +37,7 @@ function fixture(t, { screenshot = false, deadline = 5000, actions = [] } = {}) 
     locator: () => ({
       count: async () => { await step(++markers === 1 ? 'initial marker' : 'final marker'); return 0; },
       click: () => step('click'),
+      first: () => ({ waitFor: () => step('selector') }),
     }),
     content: async () => {
       await step(++contents === 1 ? 'initial DOM' : 'final DOM');
@@ -47,9 +48,9 @@ function fixture(t, { screenshot = false, deadline = 5000, actions = [] } = {}) 
     frames: () => [{ url: () => current, isDetached: () => false, evaluate: async () => { await step('frame'); return null; } }],
   });
   Object.assign(g, {
-    start: noop, ready: true, browser: { isConnected: () => true },
-    context: { newPage: async () => page, isClosed: () => false, unrouteAll: noop,
-      cookies: async () => { await step('cookies'); return []; } },
+    start: noop, ready: true, browser: Object.assign(new EventEmitter(), { isConnected: () => true }),
+    context: Object.assign(new EventEmitter(), { newPage: async () => page, isClosed: () => false, unrouteAll: noop,
+      cookies: async () => { await step('cookies'); return []; } }),
   });
   Object.assign(g.gate, { bind: noop, unbind: noop, idle: noop });
   g.session.save = () => step('save');
@@ -105,7 +106,9 @@ async function loopback(t, proxy) {
 
 // Keep the navigation promise alive after abort. Closing the browser process
 // need not settle goto before the outstanding resolver returns.
-for (const method of ['GET', 'CONNECT']) for (const stop of ['cancel', 'pause', 'deadline', 'close', 'crash']) {
+for (const method of ['GET', 'CONNECT']) for (const stop of [
+  'cancel', 'pause', 'deadline', 'close', 'crash', 'page loss', 'context loss', 'browser loss',
+]) {
   test('RF2b ' + stop + ' during navigation stops pending ' + method, options, async t => {
     const f = fixture(t, { deadline: stop === 'deadline' ? 1000 : 5000 });
     const { send, connections } = await loopback(t, f.proxy);
@@ -128,15 +131,20 @@ for (const method of ['GET', 'CONNECT']) for (const stop of ['cancel', 'pause', 
       if (stop === 'deadline') await once(f.backend.requestSignal, 'abort');
       if (stop === 'close') void f.backend.close();
       if (stop === 'crash') f.page.emit('crash');
+      if (stop === 'page loss') f.page.emit('close', f.page);
+      if (stop === 'context loss') f.backend.generation.context.emit('close');
+      if (stop === 'browser loss') f.backend.generation.browser.emit('disconnected');
       release.resolve();
       result = await pending;
     };
-    const code = { pause: 'PAUSED', deadline: 'TIMEOUT', crash: 'BROWSER_CRASH' }[stop] ?? 'CANCELLED';
+    const code = { pause: 'PAUSED', deadline: 'TIMEOUT', close: 'CANCELLED', cancel: 'CANCELLED' }[stop] ?? 'BROWSER_CRASH';
     await assert.rejects(f.fetch(), { code });
     await f.backend.close();
     assert.equal(connections(), 0);
     assert.equal(result, 'closed');
     assert.deepEqual(f.page.eventNames(), []);
+    assert.deepEqual(f.backend.generation.browser.eventNames(), []);
+    assert.deepEqual(f.backend.generation.context.eventNames(), []);
   });
 }
 
@@ -192,6 +200,36 @@ for (const stage of ['goto', 'initial marker', 'initial DOM', 'click']) {
       assert.deepEqual(f.page.eventNames(), []);
     });
   }
+}
+
+for (const stage of ['goto', 'selector']) for (const loss of ['page', 'browser']) {
+  for (const [status, code] of [[403, 'POLICY_DENIED'], [503, 'HTTP_ERROR']]) {
+    test('RF2b ' + loss + ' loss before rejected ' + stage + ' keeps HTTP ' + status, async t => {
+      const f = fixture(t, { wait: stage === 'selector' });
+      rejectRead(f, stage, () => {
+        f.response(status);
+        if (loss === 'page') f.page.isClosed = () => true;
+        else f.backend.generation.browser.isConnected = () => false;
+      });
+      await assert.rejects(f.fetch(), { code, stage: 'http', retryable: status === 503 });
+      assert.equal(f.backend.generation.usable, false);
+      assert.deepEqual(f.steps.slice(-2), [stage, 'close']);
+      assert.deepEqual(f.page.eventNames(), []);
+    });
+  }
+}
+
+for (const [message, code] of [['operation timeout', 'TIMEOUT'], ['certificate failure', 'TLS_ERROR']]) {
+  test('RF2b context loss before a specific navigation diagnostic keeps ' + code, async t => {
+    const f = fixture(t);
+    let reads = 0;
+    rejectRead(f, 'goto', () => f.backend.generation.context.emit('close'), {
+      toString() { assert.equal(++reads, 1); return message; },
+    });
+    await assert.rejects(f.fetch(), { code });
+    assert.equal(reads, 1);
+    assert.equal(f.backend.generation.usable, false);
+  });
 }
 
 for (const code of ['STORAGE_ERROR', 'CANCELLED', 'TIMEOUT', 'CONTENT_TOO_LARGE', 'NETWORK_ERROR']) {

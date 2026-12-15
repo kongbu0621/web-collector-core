@@ -310,3 +310,170 @@ test('RF2b cooldown and session invalidation both survive missing frame informat
   assert.deepEqual(cooldowns, [17000, 17000]);
   assert.equal(invalidate.mock.callCount(), 1);
 });
+
+// A protocol reply can arrive after the page was closed, even when the
+// browser process itself remains connected. Never consume that reply as
+// a successful read, or carry its session into a replacement browser.
+for (const stage of ['bind', 'navigation', 'DOM', 'frame', 'cookies', 'save']) {
+  for (const loss of ['page event', 'page state', 'context', 'disconnect']) {
+    test('RF2b page loss via ' + loss + ' during ' + stage, async t => {
+      const { backend, browsers, contexts, page, fetch } = fixture(t);
+      const current = page();
+      const steps = [];
+      let reads = 0, closed = false;
+      const previous = { cookies: [], origins: [] };
+      backend.session.state.browser_state = previous;
+      const step = async name => {
+        steps.push(name);
+        if (name !== stage) return;
+        if (loss === 'page event') current.emit('close', current);
+        if (loss === 'page state') closed = true;
+        if (loss === 'context') contexts[0].emit('close');
+        if (loss === 'disconnect') browsers[0].isConnected = () => false;
+        await tick();
+      };
+      current.isClosed = () => closed;
+      backend.generation.gate.bind = () => step('bind');
+      current.goto = async () => {
+        current.emit('response', response(200));
+        contexts[0].cookies = async () => { await step('cookies'); return []; };
+        await step('navigation');
+      };
+      current.content = async () => {
+        if (++reads === 2) await step('DOM');
+        return '<h1>Fixture</h1>';
+      };
+      current.frames = () => [{ url: () => url, evaluate: async () => { await step('frame'); return null; } }];
+      backend.session.save = () => step('save');
+      await assert.rejects(fetch(), { code: 'BROWSER_CRASH' });
+      assert.equal(steps.at(-1), stage);
+      if (stage !== 'save') assert.equal(backend.session.state.browser_state, previous);
+      assert.deepEqual(current.eventNames(), []);
+      assert.equal(backend.generation.usable, false);
+      backend.session.save = async () => {};
+      page();
+      assert.equal((await fetch()).status, 200);
+      assert.equal(browsers.length, 2);
+      assert.equal(browsers[0].closes, 1);
+      assert.equal(contexts[0].closes, 1);
+    });
+  }
+}
+
+test('RF2b page loss before binding skips all protocol work', async t => {
+  const { backend, page, fetch } = fixture(t);
+  const current = page();
+  const bind = t.mock.fn(async () => {});
+  backend.generation.gate.bind = bind;
+  current.isClosed = () => true;
+  await assert.rejects(fetch(), { code: 'BROWSER_CRASH' });
+  assert.equal(bind.mock.callCount(), 0);
+  assert.deepEqual(current.eventNames(), []);
+});
+
+test('RF2b page loss by crash while binding stops navigation', async t => {
+  const { backend, page, fetch } = fixture(t);
+  const current = page();
+  current.goto = t.mock.fn(async () => {});
+  backend.generation.gate.bind = async () => { current.emit('crash'); };
+  await assert.rejects(fetch(), { code: 'BROWSER_CRASH' });
+  assert.equal(current.goto.mock.callCount(), 0);
+  assert.deepEqual(current.eventNames(), []);
+});
+
+test('RF2b page loss listener ignores normal close and stale notifications', async t => {
+  const { page, fetch, browsers } = fixture(t);
+  const first = page(), next = page();
+  let delayed;
+  first.close = async () => {
+    delayed = first.listeners('close')[0];
+    first.emit('close', first);
+  };
+  next.goto = async () => { delayed?.(first); };
+  assert.equal((await fetch()).status, 200);
+  assert.deepEqual(first.eventNames(), []);
+  assert.equal((await fetch()).status, 200);
+  assert.equal(browsers.length, 1);
+});
+
+for (const [status, code] of [[401, 'AUTH_REQUIRED'], [403, 'POLICY_DENIED'], [429, 'RATE_LIMITED'], [503, 'HTTP_ERROR']]) {
+  test('RF2b page loss retains HTTP ' + status, async t => {
+    const { page, fetch, cooldowns } = fixture(t);
+    const p = page();
+    p.goto = async () => {
+      p.emit('response', response(status));
+      p.emit('close', p);
+    };
+    await assert.rejects(fetch(), { code, retryable: status === 429 || status === 503 });
+    assert.deepEqual(cooldowns, status === 429 ? [17000] : []);
+    assert.deepEqual(p.eventNames(), []);
+  });
+}
+
+for (const code of ['PAUSED', 'CANCELLED', 'STORAGE_ERROR', 'CONTENT_TOO_LARGE']) {
+  test('RF2b page loss preserves ' + code, async t => {
+    const { backend, page, fetch } = fixture(t);
+    const p = page(), control = new AbortController();
+    p.goto = async () => {
+      if (code === 'CONTENT_TOO_LARGE') backend.generation.proxy.last_error = new CollectorError(code, 'transport', 'fixture');
+      if (code === 'CANCELLED' || code === 'PAUSED') control.abort(new CollectorError(code, 'runtime', 'fixture'));
+      p.emit('close', p);
+      if (code === 'STORAGE_ERROR') throw storage('write');
+    };
+    await assert.rejects(fetch(control.signal), { code });
+    assert.deepEqual(p.eventNames(), []);
+  });
+}
+
+test('RF2b page loss reported only by a rejected navigation keeps crash classification', async t => {
+  const { page, fetch, backend, browsers } = fixture(t);
+  const current = page();
+  current.goto = async () => {
+    current.isClosed = () => true;
+    throw new Error('private diagnostic');
+  };
+  await assert.rejects(fetch(), { code: 'BROWSER_CRASH' });
+  assert.equal(backend.generation.usable, false);
+  page();
+  assert.equal((await fetch()).status, 200);
+  assert.equal(browsers.length, 2);
+});
+
+test('RF2b page loss with unreadable state stops before binding', async t => {
+  const { page, fetch, backend } = fixture(t);
+  const current = page();
+  current.isClosed = () => { throw new Error('private diagnostic'); };
+  const bind = t.mock.fn(async () => {});
+  backend.generation.gate.bind = bind;
+  await assert.rejects(fetch(), { code: 'BROWSER_CRASH' });
+  assert.equal(bind.mock.callCount(), 0);
+  assert.deepEqual(current.eventNames(), []);
+});
+
+test('RF2b page loss listener rollback after partial registration keeps unrelated listeners', async t => {
+  const { page, fetch } = fixture(t);
+  const p = page(), other = () => {};
+  p.on('close', other);
+  const add = p.on;
+  p.on = function (event, callback) {
+    add.call(this, event, callback);
+    if (event === 'close') throw storage('register');
+    return this;
+  };
+  await assert.rejects(fetch(), { code: 'STORAGE_ERROR', stage: 'register' });
+  assert.deepEqual(p.listeners('close'), [other]);
+  assert.deepEqual(p.eventNames(), ['close']);
+});
+
+test('RF2b page loss during owner cleanup cannot mask the pending operation', async t => {
+  const { page, fetch, contexts, browsers } = fixture(t);
+  const current = page();
+  current.goto = async () => { throw new CollectorError('TIMEOUT', 'navigation', 'fixture'); };
+  current.close = async () => {
+    current.emit('close', current);
+    contexts[0].emit('close');
+  };
+  await assert.rejects(fetch(), { code: 'TIMEOUT', stage: 'navigation' });
+  assert.equal(browsers[0].closes, 0);
+  assert.deepEqual(current.eventNames(), []);
+});

@@ -4922,5 +4922,393 @@
       "sdk-capture58.jsonl": "d7a37a98acf2a5f71aa5d3f4ffa3c63b9dbeace897f7247da4c130674120f7c7",
       "sdk-stop58.jsonl": "29cdf467e4cef306fad137abd9ed70b99716a8b04ba94bf471c9e5b3d9c69ef6"
     }
+  },
+  "browser_page_loss_review": {
+    "date": "2026-12-15",
+    "pr6_merge": "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+    "parent": "62a171f981a2efe6efa3b5a7b4f4dc81f135fc21",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "platform": "GX10 Linux ARM64",
+    "node": "v24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "scope": "Stop pending browser work on unexpected page, context or browser loss before or during capture. Reject late results and retire the interrupted generation. Preserve known response, stop and storage errors and specific navigation diagnostics.",
+    "limits": [
+      "Controlled Chromium, CDP, page events and screenshot data. Real loopback servers, proxy, SQLite, session files, evidence files and JSON exports.",
+      "An already started session write is not rolled back. The three-page runs inject the loss before saving session state.",
+      "No external sources or pinned Linux x64 browsers were run. Test selections overlap. These are controlled observations."
+    ],
+    "input_count": 241,
+    "inputs_sha256": "60da6ba94f36b5fdb24dd2e4f9f75d23e68e5215dfd536dd79993c3dce380bb0",
+    "changed_input_sha256": {
+      "src/backends/browser.ts": "4256970361c90f4b6787c8b9f3e23a1415874ed7dfe2a5064b6810d8c11f4e43",
+      "tests/review-rf2b-capture.test.mjs": "846477102d07d1236f58e628fdcf1dd3c09faa927a93f3980394dc922b1f9baf",
+      "tests/review-rf2b-page-events.test.mjs": "6dccf1b84cbdea5ffba5d3b7b94cd6b8fa08a4cc3dc3dc074080640187dfe29d"
+    },
+    "compiled_files": 114,
+    "dist_sha256": "8b1e0de6f50f4e28fff80c9c57e8b8a453dbc564f14f379c03052bfaad1ba429",
+    "changed_dist": [
+      "backends/browser.js"
+    ],
+    "declarations_unchanged": 57,
+    "regression": {
+      "files": [
+        "tests/review-rf2b-page-events.test.mjs",
+        "tests/review-rf2b-capture.test.mjs"
+      ],
+      "test_name_pattern": "RF2b (page|context|browser) loss",
+      "original_tests_with_gate": {
+        "tests": 93,
+        "passed": 93,
+        "failed": 0,
+        "log_sha256": "b4169b285e99a520f9da1b3958f64732860978d2cff272128f8a5152f451aa17"
+      },
+      "rf2b_failure_probe": {
+        "a8b3e4c": {
+          "runtime": "0.1.0-rf2a",
+          "launchCode": "CAPABILITY_UNAVAILABLE",
+          "postCreateBrowserCloses": 0,
+          "proxyClosedBeforeAuthorizationFinished": true,
+          "sharedBackendClose": false,
+          "backendProxyCloses": 2
+        },
+        "original": {
+          "runtime": "0.1.0-rf2b",
+          "launchCode": "CAPABILITY_UNAVAILABLE",
+          "postCreateBrowserCloses": 1,
+          "proxyClosedBeforeAuthorizationFinished": false,
+          "sharedBackendClose": true,
+          "backendProxyCloses": 1
+        },
+        "parent": {
+          "runtime": "0.1.0-s54.2",
+          "launchCode": "CAPABILITY_UNAVAILABLE",
+          "postCreateBrowserCloses": 1,
+          "proxyClosedBeforeAuthorizationFinished": false,
+          "sharedBackendClose": true,
+          "backendProxyCloses": 1
+        },
+        "review": {
+          "runtime": "0.1.0-s54.2",
+          "launchCode": "CAPABILITY_UNAVAILABLE",
+          "postCreateBrowserCloses": 1,
+          "proxyClosedBeforeAuthorizationFinished": false,
+          "sharedBackendClose": true,
+          "backendProxyCloses": 1
+        }
+      },
+      "historical_snapshots": [
+        "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+        "bc96d63932a99b1aed6fec3353d95502637323c9",
+        "f58195c7f97d687108902e132eb126fc2f6bb175",
+        "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+        "5b4883c666666d86c9436e2ff5722a6987ebde1a",
+        "621e578fca1db72adb086ac68af8088866d689fa",
+        "972bdee2e6651ae9901317528ec282e23beeb612",
+        "a20233d7a292d66d996fd7a77d9d427c271d2860",
+        "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+        "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+        "5ed9d0fca1c097e63e30714486e4501c67b47796",
+        "270328283af190cce72ea8f652e8cb6b2ceeed7b",
+        "c4d3118df566bd10fed994ed49f6a3a08b309819",
+        "404557c9fdd8801990c4f19885b621a26d277767",
+        "5e08dbb752311439cd537a6bb76b6f15b85e36a1"
+      ],
+      "common_cases": {
+        "test_name_pattern": "RF2b (page|context|browser) loss (during navigation|via|before binding|before rejected|before a specific|by crash|reported only|with unreadable|listener rollback)",
+        "tests_per_build": 45,
+        "failed_per_historical_build": 45,
+        "failed_on_parent": 45,
+        "failed_after": 0,
+        "selection": "Cases failing on the parent. Ten additional controls on the parent cover observer lifetime, primary errors and normal release."
+      },
+      "before": {
+        "tests": 55,
+        "passed": 10,
+        "failed": 45,
+        "log_sha256": "20fd0f078334dadd7d5d021999e335ee16a40f2fce6bd22e60aa66eeb19c6ba8"
+      },
+      "after": {
+        "tests": 55,
+        "passed": 55,
+        "failed": 0,
+        "log_sha256": "16c27f4de9cde76626b5707dd9e5fd345baaa8535b73cb4a0d9998d6a6f1554a"
+      },
+      "additional_passes": 5,
+      "failures_per_temporary_change": {
+        "page-event": 9,
+        "context-event": 4,
+        "browser-event": 2,
+        "early-crash": 1,
+        "check-page": 13,
+        "check-generation": 10,
+        "retire-page": 52,
+        "retire-context": 6,
+        "retire-browser": 6,
+        "own-close": 1,
+        "ignore-proxy": 1,
+        "ignore-status": 6,
+        "rejected-page": 5,
+        "ignore-capture": 8,
+        "admit-closed": 2,
+        "probe-failure": 1,
+        "early-retire": 3,
+        "specific-diagnostic": 2,
+        "rejected-status": 4,
+        "selector-stop": 4
+      },
+      "restored_all_passed": true,
+      "focused_with_prior_tests": {
+        "tests": 370,
+        "passed": 370,
+        "failed": 0,
+        "log_sha256": "3320332a15385a8ab0de5fd02b51de53000221caa8b27158d71c15c3bce0f6f5"
+      },
+      "ordering": {
+        "checks": {
+          "tests": 9,
+          "passed": 9,
+          "failed": 0,
+          "log_sha256": "29ab2d8e7b7711589be652fe680207eb581fa1b784a5fdb2e0a0a6de209db788"
+        },
+        "status": [
+          200,
+          403,
+          503
+        ],
+        "trigger": [
+          "close event",
+          "page flag",
+          "disconnected browser"
+        ],
+        "next_page": "All nine used a fresh browser. HTTP 403 is not retried and 503 remains retryable."
+      }
+    },
+    "sdk": {
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "variants": [
+        "in-memory",
+        "persistent session"
+      ],
+      "source": "Three pages. Inject a loss on page two during navigation, final DOM, frame, cookies or (in memory only) screenshot. Check the committed events against readRun, exports, evidence and the next browser state.",
+      "runs_per_build": 135,
+      "additional_disk_checks_per_build": 75,
+      "controls": 27,
+      "faults": 108,
+      "loss": [
+        "page event",
+        "page state",
+        "context close",
+        "browser disconnect"
+      ],
+      "before": {
+        "false_successes": 108,
+        "second_page_raw_and_screenshot_files": 120,
+        "restored_second_page": 54,
+        "reused_generation": 54
+      },
+      "after": {
+        "false_successes": 0,
+        "second_page_raw_and_screenshot_files": 0,
+        "restarted_with_first_page": 108,
+        "partial_with_one_browser_crash": 108,
+        "third_page_successes": 135,
+        "controls_reused_generation": 27
+      }
+    },
+    "proxy": {
+      "exchanges_per_build": 168,
+      "methods": [
+        "GET",
+        "CONNECT"
+      ],
+      "phases": [
+        "goto",
+        "final DOM",
+        "cookies"
+      ],
+      "turns": [
+        0,
+        2
+      ],
+      "events": [
+        "control",
+        "page",
+        "context",
+        "browser",
+        "page-context",
+        "context-page",
+        "browser-page"
+      ],
+      "controls": 24,
+      "faults": 144,
+      "late_connections_before": 72,
+      "late_connections_after": 0,
+      "after": "All 144 interruptions closed the pending exchange. Control responses remained 200 or 502. All 168 probes released once and finished without open sockets."
+    },
+    "replay_notes": {
+      "total": 9695,
+      "implicit_detachments": {
+        "sdk55": 6,
+        "once55": 6,
+        "rejected59": 6
+      },
+      "comparison": "18 disconnected pages no longer call explicit CDP detach after the process has closed. All remaining fields matched, including business outcomes. Existing 429 delay tolerance was applied."
+    },
+    "replayed_previous_checks": {
+      "stages55": 1680,
+      "locks55": 72,
+      "cam55": 36,
+      "sdk55": 60,
+      "once55": 60,
+      "matrix54": 576,
+      "signals54": 120,
+      "local54": 60,
+      "cleanup54": 10,
+      "sdk54": 30,
+      "matrix50": 1500,
+      "matrix52": 2400,
+      "rollback52": 432,
+      "sdk52": 60,
+      "client53": 96,
+      "drain53": 384,
+      "matrix53": 1152,
+      "sdk53": 72,
+      "interrupt57": 192,
+      "retention57": 4,
+      "waves56": 144,
+      "public56": 24,
+      "sdk56": 120,
+      "capture58": 105,
+      "stop58": 48,
+      "retry59": 66,
+      "rejected59": 120,
+      "state59": 72
+    },
+    "verification": {
+      "syntax": {
+        "mjs": 154,
+        "py": 10
+      },
+      "schemas": 11,
+      "architecture": [
+        "dependency-and-browser-locks",
+        "all-rf4-schema-fields-preserved",
+        "rf4-root-reexports-preserved",
+        "rf4-test-files-and-pinned-revisions",
+        "no-new-source-cycles-including-types",
+        "acyclic-compiled-static-and-literal-dynamic-imports",
+        "one-page-and-event-protocol-and-three-decision-boundaries"
+      ],
+      "dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "budget": [
+        {
+          "event": "run_started",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        },
+        {
+          "event": "record_committed",
+          "status": "partial",
+          "coverage": "capped",
+          "stop_reason": "run_timeout",
+          "records": 1
+        },
+        {
+          "event": "run_finished",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        }
+      ],
+      "pr3_to_pr20_compatibility": 180,
+      "pr1_compatibility": 10,
+      "install_scripts_enabled": {
+        "tests": 879,
+        "passed": 879,
+        "failed": 0,
+        "log_sha256": "5684ad45f8c33031c3e5be72ea86a1c2976c027873419bcd6bdf649f3472c602"
+      },
+      "installed": {
+        "tests": 911,
+        "passed": 911,
+        "failed": 0,
+        "log_sha256": "b8799192abb5384e73b0378a4ca5038d0de7b6629534357f845818cb7542e6eb"
+      },
+      "demos": 5
+    },
+    "focused_including_new_cases": {
+      "tests": 1753,
+      "passed": 1753,
+      "failed": 0,
+      "log_sha256": "762a2fc65ec2fda750988e9e77bc39ac619ffbc59cd9619099a613b454820078"
+    },
+    "core": {
+      "tests": 2239,
+      "passed": 2239,
+      "failed": 0,
+      "log_sha256": "8d5cca489ba2f7149207cb6177c6696b04db584746b04d16fa45f42c49144f03"
+    },
+    "prior_tests_retained": 2184,
+    "main_tests_retained": 647,
+    "result_sha256": {
+      "arch.json": "83a77d32e3308cca58c6029becf2fcf6e5c98e0faaf9cd155afdac2643002d25",
+      "locks.json": "9e8aff1650f1f91e34e055bd2f5134200857bc39538194682f0ba373abd05ccd",
+      "budget.json": "f153c9908c3c5f936e73c8f193f1383445d12b3ad048260454078246a77e4fb8",
+      "readonly.log": "9dbf0afe2832a0de9dad609240618b7ba68d16ff5da847c6ce2e5fc86d280a11",
+      "mutations.json": "655c9c3af3da2a8bf33248426ffc9afe5ad33cc29882e32bb7ff92c378f698b5",
+      "diag-final.jsonl": "41938970b8e184e1a73df1788bdc8e137abd945787d639951c0ad97e86f4b0c9",
+      "parent-closed60.jsonl": "625d97e03d5abe59aa575c835e5b71014cba29f9ee1f12daa94826178aa7502b",
+      "parent-late60.jsonl": "bc0c3e1b5a32a9d18f8afc110fd8be1bf402daf25197382fbd73614aa0b1145c",
+      "parent-files60.jsonl": "8ba7e5716ceb52bd237943e0dc179a6f7a60ad86f0c3845c1554341c9b03bee5",
+      "sdk-closed60.jsonl": "cefed725c61bbf31f39fd9f60be6543c38d9c16feec99136861a4af464f088bc",
+      "sdk-late60.jsonl": "5b20616d549c3510ebcc3b68ce4b8f085a3787c0ccb26cfebaeb6e3774b71c50",
+      "sdk-files60.jsonl": "53067748b9eb72c2fb30e407841337627b6daf8a0ecd85decbcb0bdfefc5ca44",
+      "repeat-stages55.jsonl": "41938970b8e184e1a73df1788bdc8e137abd945787d639951c0ad97e86f4b0c9",
+      "repeat-locks55.jsonl": "67d91eef728b22675f6cc0f22da82f49404547cb4996366c053fcb714956212a",
+      "repeat-cam55.jsonl": "fb24db0aad9e530bc9fcb25a7a2e087885d6c00b9320f4e7f9a884f9f54f8534",
+      "repeat-sdk55.jsonl": "a4846ab4053bdf9b7aaf5f95d17e1553ad4ef80ab34d3f8e5b3f0c0f607b2b40",
+      "repeat-once55.jsonl": "afec57ac445e6c401ed00f6aa2ee8bd2a6226387c6d13d1b1d058cbb24068f55",
+      "repeat-matrix54.jsonl": "641e2982903ba9ab3902bdef49d238a1e2fe4fdb9ac25b5e3bda948d3a00313b",
+      "repeat-signals54.jsonl": "f4199794b5ab7cbac0a71c641409a376fc3077600d39dd2e74cdb5131ec21903",
+      "repeat-local54.jsonl": "04c0f311385001db480a9601676db283653eb590b742b30dd716d2c783878971",
+      "repeat-cleanup54.jsonl": "ae9d1999d6857a23dd1ef30e64f7727482310df8bcc1badf9d79f46e93c3231a",
+      "repeat-sdk54.jsonl": "980032050582cd5739f927d26e3f58a26d969b7396f323aa0f87212966d80780",
+      "repeat-matrix50.jsonl": "88491683b68eecdf8bc35659c4c7db5fef18c47ed7e9d4990a221f4ad059c300",
+      "repeat-matrix52.jsonl": "dd8f255c6158d7f4e46579fb7376a9c6c5ad1fee52f06598b10ceb53eab8b5d8",
+      "repeat-rollback52.jsonl": "4f5f10282fa07cd2222e8466d0a35a0b698bca9b87be1533dd811bbcfc6b156b",
+      "repeat-sdk52.jsonl": "47d1591cf3d1a662935c287c2aac6f595113b585ce9947c72535cf3dc505472d",
+      "repeat-client53.jsonl": "8cfb8f88d3f6c3e6a40d0983a6c39a2bd862b5ab3b45092416a4b455aec75398",
+      "repeat-drain53.jsonl": "1f8b021b5d26b27d0d39446752afb9c8978bdfc8b6cacb138c420c7eb625515e",
+      "repeat-matrix53.jsonl": "080367a2348369c66ac27fd69478e16dd77d2173f7bef5ddd03cc98dfdcf5c72",
+      "repeat-sdk53.jsonl": "ed00c3b5a6c20b589b7a7238e28354c2a8504bf34d8c46ef5949a895aa226543",
+      "sdk-interrupt57.jsonl": "fc8d3a857e5df768c16ba6571ba9203a7ec387afa8d6296f48dc4e8c8805cc7d",
+      "sdk-retention57.jsonl": "eb259c3068c56769a0e1a2e3b2db7b16c1247d9aaf4a86171de570a97a5e5885",
+      "sdk-waves56.jsonl": "9baccf03a71e203193cf9f675ffc405c03e8c5d0da1d98c703e6c9c9eb0301a4",
+      "sdk-public56.jsonl": "eb7f571c267f6a7c9db59de7ffd0e56e08d875c3c3391c8fc7cd5a27169ca2e0",
+      "sdk-sdk56.jsonl": "32c192df11e20565c287441dd7fa0876de4ceb90e15966ccd4ae51e64e249dc3",
+      "sdk-capture58.jsonl": "d7a37a98acf2a5f71aa5d3f4ffa3c63b9dbeace897f7247da4c130674120f7c7",
+      "sdk-stop58.jsonl": "29cdf467e4cef306fad137abd9ed70b99716a8b04ba94bf471c9e5b3d9c69ef6",
+      "sdk-retry59.jsonl": "2f220b31a9feb25802dce000ddbff2c99914cc4de7d81ed4134dde53bcf9ea2c",
+      "sdk-rejected59.jsonl": "07c8b7ba0646a476cf1881b5b696a1978d20e359b6dab20da608d1f8568c3f66",
+      "sdk-state59.jsonl": "ae3f70587512926d7d7700c8326c55ec94d54fe7c077077dc86ef10d3dcb8134"
+    }
   }
 }
