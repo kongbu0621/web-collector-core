@@ -1,5 +1,6 @@
 import { lstat, open, rename, unlink, type FileHandle } from 'node:fs/promises';
 import { constants, type BigIntStats } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import { CollectorError } from '../contracts/errors.js';
 import { ResourceScope } from '../core/resource-scope.js';
@@ -54,10 +55,44 @@ export function unchanged(before: BigIntStats | undefined, current: BigIntStats 
 // (or its continued absence) across multiple publications under one lock.
 export interface FileRevision { current: BigIntStats | undefined }
 
+// File metadata alone cannot detect a change made before the first stat
+// after a write. Hash the intended bytes as they arrive, including each
+// line of a streamed rebuild, then reread just this write's range.
+export class CheckedWriter {
+  private readonly expected = createHash('sha256');
+  private bytes = 0;
+  constructor(private readonly file: FileHandle) {}
+
+  async writeFile(data: string | Uint8Array): Promise<void> {
+    this.bytes += Buffer.byteLength(data);
+    this.expected.update(data);
+    await this.file.writeFile(data);
+  }
+
+  async verify(written: BigIntStats, start = 0n): Promise<void> {
+    if (written.size > Number.MAX_SAFE_INTEGER || written.size !== start + BigInt(this.bytes)) throw changedFile();
+    const actual = createHash('sha256');
+    const chunk = Buffer.allocUnsafe(Math.min(65536, this.bytes));
+    let offset = 0;
+    while (offset < this.bytes) {
+      const length = Math.min(chunk.length, this.bytes - offset);
+      let count: number;
+      try { count = (await this.file.read(chunk, 0, length, Number(start) + offset)).bytesRead; }
+      catch { throw new CollectorError('STORAGE_ERROR', 'storage', 'Cannot verify a local file write.'); }
+      if (!count) throw changedFile();
+      actual.update(chunk.subarray(0, count));
+      offset += count;
+    }
+    if (!actual.digest().equals(this.expected.digest())) throw changedFile();
+  }
+}
+
+type WriteContents = (writer: Pick<CheckedWriter, 'writeFile'>) => Promise<void>;
+
 /** One exclusive temporary path. Rename transfers its ownership only after
  * success; a failed close still reaches unlink. No persistent target rollback.
  * Hard-link exports have a different publication contract and do not use this. */
-async function writeOwnedFile(path: string, destination: string | undefined, write: (file: FileHandle) => Promise<void>,
+async function writeOwnedFile(path: string, destination: string | undefined, write: WriteContents,
   revision?: FileRevision): Promise<void> {
   const previous = destination === undefined ? undefined : await singleFileState(destination);
   if (revision && !unchanged(revision.current, previous)) throw changedFile();
@@ -80,12 +115,13 @@ async function writeOwnedFile(path: string, destination: string | undefined, wri
   }, 20);
   try {
     file = await owner.acquire('temporary-handle', async () => {
-      const acquired = await open(path, 'wx', 0o600); file = acquired; return acquired;
+      const acquired = await open(path, 'wx+', 0o600); file = acquired; return acquired;
     }, () => close(), 10);
+    const writer = new CheckedWriter(file);
     try {
       const created = await file.stat({bigint:true});
       if (!created.isFile() || created.nlink !== 1n) throw changedFile();
-      await write(file);
+      await write(writer);
       owned = await file.stat({bigint:true});
     } catch (error) {
       // Even an unsuccessful write can change the file. Capture its final
@@ -98,7 +134,9 @@ async function writeOwnedFile(path: string, destination: string | undefined, wri
       throw error;
     }
     const written = owned;
-    await file.sync(); await close();
+    await file.sync();
+    await writer.verify(written);
+    await close();
     if (destination !== undefined) {
       if (!unchanged(previous, await singleFileState(destination)) ||
           !unchanged(written, await singleFileState(path))) throw changedFile();
@@ -122,7 +160,7 @@ async function writeOwnedFile(path: string, destination: string | undefined, wri
   } catch (error) { primary = error; throw error; }
   finally { const failures = await owner.close(); if (failures.length) throw decideCleanup(primary, failures)!; }
 }
-export function writeAtomicFile(temporary: string, destination: string, write: (file: FileHandle) => Promise<void>,
+export function writeAtomicFile(temporary: string, destination: string, write: WriteContents,
   revision?: FileRevision): Promise<void> {
   return writeOwnedFile(temporary, destination, write, revision);
 }

@@ -916,3 +916,138 @@ for (const change of ['missing', 'incomplete']) {
     assert.equal(JSON.parse(await readFile(join(folder, 'state.json'), 'utf8')).lifecycle_state, 'paused');
   });
 }
+
+// Change the opened file after a successful native write but before the
+// caller can sample its size or timestamps. No path replacement is needed.
+async function alterWrittenFile(matches, change, run) {
+  let hits = 0;
+  await intercept('open', open => async (...args) => {
+    const file = await open(...args);
+    if (!matches(String(args[0]))) return file;
+    const write = file.writeFile.bind(file);
+    file.writeFile = async data => {
+      await write(data);
+      // A later line can overwrite a byte appended just past the first
+      // line. Include the final write so the change persists to verification.
+      hits++;
+      const size = (await file.stat()).size;
+      const other = await open(args[0], 'r+');
+      try {
+        if (change === 'truncate') await other.truncate(size - 1);
+        else await other.write(Buffer.from([0]), 0, 1, change === 'grow' ? size : size - 1);
+      } finally { await other.close(); }
+    };
+    return file;
+  }, run);
+  assert.ok(hits > 0);
+}
+
+for (const change of ['truncate', 'grow', 'overwrite']) {
+  for (const target of ['binary', 'session', 'receipt', 'probe']) {
+    test('RF2d publication contents ' + target + ' ' + change, async t => {
+      if (target === 'session') {
+        const { args, file, bytes } = await savedSession(t);
+        const store = new SessionStore();
+        await store.open(...args);
+        try {
+          store.state = { title: '标题 Café' };
+          await alterWrittenFile(p => p.endsWith('.tmp'), change, () => assert.rejects(store.save(), storage));
+        } finally { await store.close(); }
+        assert.deepEqual(await readFile(file), bytes);
+      } else if (target === 'receipt') {
+        const { path, options, original } = await pendingReceipt(t);
+        const receipt = { ...JSON.parse(original), snapshot_seq: 2 };
+        await alterWrittenFile(p => p.endsWith('.tmp'), change,
+          () => assert.rejects(writeReceipt(options.data_dir, receipt), storage));
+        assert.deepEqual(await readFile(path), original);
+      } else {
+        const root = await directory(t);
+        if (target === 'probe') {
+          await alterWrittenFile(p => p.includes('.write-probe-'), change, async () => {
+            assert.deepEqual((await capabilities({ data_dir: root })).data_directory, { checked: true, writable: false });
+          });
+        } else {
+          const temp = join(root, 'binary.tmp'), file = join(root, 'binary');
+          await writeFile(file, 'prior');
+          await alterWrittenFile(p => p === temp, change, () => assert.rejects(
+            writeAtomicFile(temp, file, f => f.writeFile(Buffer.alloc(65537, 255))), storage));
+          assert.equal(await readFile(file, 'utf8'), 'prior');
+        }
+      }
+    });
+  }
+
+  for (const target of ['events.jsonl', 'state.json']) {
+    test('RF2d log contents ' + target + ' during recovery ' + change, async t => {
+      const { options, id, folder } = await pausedRun(t);
+      const path = join(folder, target), saved = await readFile(path);
+      await alterWrittenFile(p => p.startsWith(path + '.') && p.endsWith('.tmp'), change,
+        () => assert.rejects(Array.fromAsync(resume(id, options)), storage));
+      assert.deepEqual(await readFile(path), saved);
+      await checkRecovery(id, options, folder);
+    });
+  }
+}
+
+for (const name of ['records.jsonl', 'events.jsonl']) {
+  for (const change of ['replace', 'rewrite', 'remove']) {
+    test('RF2d log handoff ' + name + ' then ' + change, async t => {
+      const { options, id, folder } = await pausedRun(t);
+      let verify;
+      const repair = RunStore.prototype.repairOutputs;
+      t.mock.method(RunStore.prototype, 'repairOutputs', async function () {
+        if (!verify) verify = await changedOutput(join(folder, name), change);
+        return repair.call(this);
+      });
+      const seen = [];
+      await assert.rejects(Array.fromAsync(resume(id, options), e => seen.push(e.type)), storage);
+      assert.ok(verify);
+      await verify();
+      assert.deepEqual(seen, []);
+      await checkRecovery(id, options, folder);
+    });
+  }
+}
+
+test('RF2d log contents same length overwrite during append at nonzero offset', async t => {
+  const { options, id, folder } = await pausedRun(t);
+  const path = join(folder, 'events.jsonl'), seen = [];
+  await alterWrittenFile(p => p === path, 'overwrite', () =>
+    assert.rejects(Array.fromAsync(resume(id, options), e => seen.push(e.type)), storage));
+  assert.deepEqual(seen, []);
+  await checkRecovery(id, options, folder);
+});
+
+for (const mode of ['empty', 'chunks', 'short reads', 'early EOF', 'read failure']) {
+  test('RF2d verified write ' + mode, async t => {
+    const root = await directory(t), path = join(root, 'output'), temp = path + '.tmp';
+    const chunks = mode === 'empty' ? [] : ['标题🚀', Buffer.alloc(65537, 3), '', 'end'];
+    await writeFile(path, 'before');
+    let closes = 0;
+    await intercept('open', open => async (...args) => {
+      const file = await open(...args);
+      if (args[0] !== temp) return file;
+      const read = file.read.bind(file), close = file.close.bind(file);
+      file.read = async (buffer, offset, length, position) => {
+        if (mode === 'early EOF') return { buffer, bytesRead: 0 };
+        if (mode === 'read failure') throw missing();
+        return read(buffer, offset, mode === 'short reads' ? Math.min(257, length) : length, position);
+      };
+      file.close = async () => { closes++; await close(); };
+      return file;
+    }, async () => {
+      const result = writeAtomicFile(temp, path, async file => {
+        for (const chunk of chunks) await file.writeFile(chunk);
+      });
+      if (['early EOF', 'read failure'].includes(mode)) {
+        await assert.rejects(result, storage);
+        assert.equal(await readFile(path, 'utf8'), 'before');
+      } else {
+        await result;
+        assert.deepEqual(await readFile(path), Buffer.concat(chunks.map(x => Buffer.from(x))));
+      }
+    });
+    assert.equal(closes, 1);
+    assert.deepEqual(await readdir(root), ['output']);
+  });
+}

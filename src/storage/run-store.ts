@@ -15,7 +15,7 @@ import { hash } from '../contracts/hash.js';
 import { randomUUID } from 'node:crypto';
 import { CollectorError } from '../contracts/errors.js';
 import { runIdSchema, summarySchema, recordSchema, eventSchema, pageSchema, sourceSchema, type BackendName, type CollectedRecord, type CollectEvent, type ErrorInfo, type PageResult, type RunSummary } from '../contracts/schemas.js';
-import { closeFile, probeWritableFile, sameFile, singleFileState, syncDirectory, unchanged, writeAtomicFile, type FileRevision } from './file-resources.js';
+import { CheckedWriter, closeFile, probeWritableFile, sameFile, singleFileState, syncDirectory, unchanged, writeAtomicFile, type FileRevision } from './file-resources.js';
 export { syncDirectory } from './file-resources.js';
 import { StorageOwner, closeDatabase, createDatabaseFile } from './storage-owner.js';
 import { RecordLedger } from './record-ledger.js';
@@ -191,7 +191,7 @@ export class RunStore {
     if (this.outputsOpened) throw storageError();
     this.outputsOpened = true;
     // Reopening must never create an empty log in place of a missing rebuild.
-    const flags = mode === 'resume' ? constants.O_WRONLY | constants.O_APPEND | constants.O_NONBLOCK | constants.O_NOFOLLOW : 'wx';
+    const flags = mode === 'resume' ? constants.O_RDWR | constants.O_APPEND | constants.O_NONBLOCK | constants.O_NOFOLLOW : 'wx+';
     try {
       for (const name of ['records', 'events'] as const) {
         const path = join(this.directory, name + '.jsonl');
@@ -302,6 +302,10 @@ export class RunStore {
       if (!['running', 'paused'].includes(state.lifecycle_state)) throw new CollectorError('RESUME_INCOMPATIBLE', 'recovery', 'A terminal run cannot be resumed. Start a new run explicitly.');
       this.verifySnapshot(config, state);
       this.stateRevision = { current: await singleFileState(join(this.directory, 'state.json')) };
+      // An asynchronous runtime preflight separates reopen from repair.
+      // Remember absent logs too, so a new file cannot silently replace one.
+      for (const name of ['records', 'events'] as const)
+        this.logs[name].current = await singleFileState(join(this.directory, name + '.jsonl'));
       return config;
     });
   }
@@ -312,11 +316,14 @@ export class RunStore {
     if (this.outputsOpened || this.repairStarted) throw storageError();
     this.repairStarted = true;
     return this.owner.run(async () => {
-      // Freeze both destinations before rebuilding either one. A later retry
-      // starts over from SQLite and may repair absent or incomplete logs.
+      // Check both destinations before replacing either. A separate retry
+      // may still repair logs already missing or incomplete at reopen.
       try {
-        for (const name of ['records', 'events'] as const)
-          this.logs[name].current = await singleFileState(join(this.directory, name + '.jsonl'));
+        for (const name of ['records', 'events'] as const) {
+          const current = await singleFileState(join(this.directory, name + '.jsonl'));
+          if (this.stateRevision && !unchanged(this.logs[name].current, current)) throw storageError();
+          this.logs[name].current = current;
+        }
       } catch { throw storageError(); }
       const sourceId = this.meta<FrozenRun>('config')!.source.source_id;
       await this.rebuild('records', 'SELECT record_key, content_hash, json FROM records ORDER BY id',
@@ -573,13 +580,13 @@ export class RunStore {
       if (!file) throw storageError();
       const name = file === this.records ? 'records' : 'events';
       const before = this.logs[name].current;
-      const line = JSON.stringify(data) + '\n';
+      const writer = new CheckedWriter(file);
       await this.checkLog(name);
-      await file.writeFile(line);
+      await writer.writeFile(JSON.stringify(data) + '\n');
       const after = await file.stat({ bigint: true });
-      if (!before || !sameFile(before, after) || after.size !== before.size + BigInt(Buffer.byteLength(line)))
-        throw storageError();
+      if (!before || !sameFile(before, after)) throw storageError();
       await file.sync();
+      await writer.verify(after, before.size);
       if (!unchanged(after, await singleFileState(join(this.directory, name + '.jsonl')))) throw storageError();
       this.logs[name].current = after;
       if (progress) progress.derived++;
