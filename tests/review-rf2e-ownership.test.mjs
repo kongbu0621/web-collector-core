@@ -9,7 +9,8 @@ import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { collect, executeCleanup, exportRun, hash, pruneLocal, readRun, resume, validateConfig } from '../dist/index.js';
+import { collect, CollectorError, executeCleanup, exportRun, hash, pruneLocal, readRun, resume, validateConfig } from '../dist/index.js';
+import { TimeBudget } from '../dist/core/time-budget.js';
 import { LocalLock } from '../dist/storage/local-lock.js';
 import { RunStore } from '../dist/storage/run-store.js';
 import { SessionStore } from '../dist/storage/session-store.js';
@@ -1424,5 +1425,117 @@ for (const [fault, sql] of Object.entries(resumedClockFaults)) {
     const { root, id, journal } = await afterResume(t, 500);
     editJournal(journal, sql);
     await rejectSnapshot(root, id, journal, true);
+  });
+}
+
+// Exercise the real timeout warning transaction at a 429 boundary, then
+// observe it before the pause, after it, and after a second early resume.
+async function warningCheckpoint(t, stage) {
+  const root = await directory(t), site = await fixture(), opts = { data_dir: root };
+  t.after(() => site.close());
+  const request = { schema_version: '4', source_id: 'fixture', seed_urls: [site.base + '/status/429'] };
+  const events = await intercept(TimeBudget.prototype, 'finish', finish => function () {
+    finish.call(this);
+    this.store.setElapsed(this.limit, true);
+    this.control.abort(new CollectorError('BUDGET_EXCEEDED', 'runtime', 'Deadline reached'));
+  }, () => Array.fromAsync(collect(request, { ...opts, source: source({ respect_robots_txt: false }) })));
+  assert.equal(events.at(-2).type, 'warning');
+  assert.equal(events.at(-1).type, 'run_paused');
+  const id = events[0].run_id, journal = join(root, 'runs', id, 'run.sqlite');
+  if (stage === 'running') {
+    cutAfter(journal, 'warning');
+    editJournal(journal, "UPDATE meta SET value='0' WHERE key='paused_at'");
+  }
+  if (stage === 'repeated' || stage === 'cancelled') {
+    const extra = stage === 'cancelled' ? { signal: AbortSignal.abort() } : {};
+    const replay = await Array.fromAsync(resume(id, { ...opts, ...extra }));
+    assert.deepEqual(replay.map(e => e.type), [stage === 'cancelled' ? 'run_finished' : 'run_paused']);
+  }
+  const state = await readRun(id, opts);
+  assert.equal(state.lifecycle_state, stage === 'repeated' ? 'paused' : stage);
+  assert.deepEqual(state.errors, { BUDGET_EXCEEDED: 1 });
+  assert.deepEqual((await RunStore.retentionInfo(id, root)).state, state);
+  await exportRun(id, { ...opts, format: 'json' });
+  assert.equal(site.hits.length, 1);
+  return { root, id, journal };
+}
+
+test('RF2e warning snapshot terminal resume keeps its error code', async t => {
+  const { root, id, journal } = await warningCheckpoint(t, 'cancelled');
+  editJournal(journal, "UPDATE events SET json=json_set(json,'$.data.backend','impit') WHERE json_extract(json,'$.type')='warning'");
+  const bytes = await readFile(journal);
+  await assert.rejects(Array.fromAsync(resume(id, { data_dir: root })), { code: 'RESUME_INCOMPATIBLE' });
+  assert.deepEqual(await readFile(journal), bytes);
+  await claim(join(root, 'runs', id, 'writer.sqlite'));
+});
+
+const badWarnings = {
+  backend: "json_set(json,'$.data.backend','impit')",
+  attempt: "json_set(json,'$.data.attempt_count',1)",
+  duplicate: null,
+};
+for (const stage of ['running', 'paused', 'repeated', 'cancelled']) {
+  for (const [fault, expr] of Object.entries(badWarnings)) {
+    test('RF2e warning snapshot ' + stage + ' ' + fault, async t => {
+      const { root, id, journal } = await warningCheckpoint(t, stage);
+      const warning = "json_extract(json,'$.type')='warning'";
+      // Keep every attempt and renumber only the events after the warning.
+      editJournal(journal, expr ? `UPDATE events SET json=${expr} WHERE ${warning}` :
+        `UPDATE events SET seq=-seq WHERE seq>(SELECT seq FROM events WHERE ${warning});
+         UPDATE events SET seq=1-seq, json=json_set(json,'$.seq',1-seq,'$.data.seq',1-seq) WHERE seq<0;
+         INSERT INTO events SELECT seq+1,json_set(json,'$.seq',seq+1) FROM events WHERE ${warning};
+         UPDATE meta SET value=json_set(value,'$.seq',(SELECT MAX(seq) FROM events))
+         WHERE key='lifecycle' AND json_extract(value,'$.seq') IS NOT NULL`);
+      await rejectSnapshot(root, id, journal, stage !== 'cancelled');
+    });
+  }
+}
+
+for (const [fault, field, value] of [
+  ['non-runtime timeout', 'stage', 'batch'], ['pause', 'code', 'PAUSED'],
+  ['cancel', 'code', 'CANCELLED'], ['storage', 'code', 'STORAGE_ERROR']
+]) {
+  test('RF2e warning snapshot running ' + fault, async t => {
+    const { root, id, journal } = await warningCheckpoint(t, 'running');
+    editJournal(journal, `${field === 'code' ? "DELETE FROM meta WHERE key='run_timeout';" : ''}
+      UPDATE events SET json=json_set(json,'$.data.${field}','${value}') WHERE json_extract(json,'$.type')='warning'`);
+    await rejectSnapshot(root, id, journal, true);
+  });
+}
+
+for (const [fault, errors] of [
+  ['invented', { TIMEOUT: 1 }], ['zero', { HTTP_ERROR: 0 }], ['negative', { NETWORK_ERROR: -1 }],
+  ['unknown', { other: 1 }], ['many', { TIMEOUT: 1, HTTP_ERROR: 2 }]
+]) {
+  test('RF2e warning snapshot paused ' + fault, async t => {
+    const { root, id, journal } = await run(t, true);
+    editJournal(journal, changeEnding('errors', `json('${JSON.stringify(errors)}')`));
+    await rejectSnapshot(root, id, journal, true);
+  });
+}
+
+for (const stage of ['running', 'failed']) {
+  test('RF2e warning snapshot ' + stage + ' page collision', async t => {
+    const root = await directory(t), site = await fixture(), opts = { data_dir: root };
+    t.after(() => site.close());
+    const request = { schema_version: '4', source_id: 'fixture', seed_urls: [site.base + '/status/404'] };
+    const events = await Array.fromAsync(collect(request, { ...opts, source: source({ respect_robots_txt: false }) }));
+    const end = events.at(-1), id = end.run_id, journal = join(root, 'runs', id, 'run.sqlite');
+    const { code } = events.at(-2).data.error;
+    assert.deepEqual(end.data.errors, { [code]: 1 });
+    await exportRun(id, { ...opts, format: 'json' });
+    const db = new DatabaseSync(journal);
+    try {
+      const warning = { ...end, type: 'warning', data: new CollectorError(code, 'runtime', 'Page failed').toJSON() };
+      db.prepare('UPDATE events SET json=? WHERE seq=?').run(JSON.stringify(warning), end.seq);
+      if (stage === 'running') db.exec(readFaults['rewound end']);
+      else {
+        end.data.stop_reason = code;
+        end.data.seq = ++end.seq;
+        db.prepare('INSERT INTO events(seq,json) VALUES(?,?)').run(end.seq, JSON.stringify(end));
+        db.prepare("UPDATE meta SET value=? WHERE key='lifecycle'").run(JSON.stringify(end.data));
+      }
+    } finally { db.close(); }
+    await rejectSnapshot(root, id, journal, stage === 'running');
   });
 }

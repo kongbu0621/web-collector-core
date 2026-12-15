@@ -84,6 +84,17 @@ export interface Job {
 }
 export interface FrozenRun { source: import('../contracts/schemas.js').SourceConfig; request: import('../contracts/schemas.js').CollectRequest; config_hash: string; binding: string; source_adapter: import('../adapters/plugin-contract.js').AdapterBinding | null }
 
+function checkRunWarning(warning: ErrorInfo): void {
+  if (warning.backend !== null || warning.attempt_count !== 0 ||
+      ['PAUSED', 'CANCELLED', 'STORAGE_ERROR'].includes(warning.code)) throw storageError();
+}
+
+// The writer suppresses a run warning already counted on a failed page.
+function addWarning(errors: Record<string, number>, warning: ErrorInfo): void {
+  if (Object.hasOwn(errors, warning.code)) throw storageError();
+  errors[warning.code] = 1;
+}
+
 // Reconstruct each pause from the events available at that point. The final
 // jobs table alone cannot tell which work preceded a particular pause.
 class JournalProgress {
@@ -144,10 +155,7 @@ class JournalProgress {
     const { counts } = summary;
     const unique = this.seeds + this.discovery.enqueued;
     const errors = { ...this.errors };
-    if (warning) {
-      if (errors[warning.code]) throw storageError();
-      errors[warning.code] = 1;
-    }
+    if (warning) addWarning(errors, warning);
     if (counts.requested_pages !== this.request.seed_urls.length || counts.unique_pages !== unique ||
         counts.succeeded_pages !== this.succeeded || counts.failed_pages !== this.failed ||
         counts.pending_pages !== unique - this.succeeded - this.failed || counts.pending_pages < 0 ||
@@ -349,8 +357,7 @@ export class RunStore {
       if (this.meta('format') !== 4) throw new CollectorError('RESUME_INCOMPATIBLE', 'storage', 'This version requires a v4 journal; use the matching reader for older runs.');
       if (this.db.prepare('PRAGMA quick_check').get()!.quick_check !== 'ok') throw storageError();
       const config = this.meta<FrozenRun>('config'); if (!config) throw storageError();
-      const state = this.inspect();
-      if (!['running', 'paused'].includes(state.lifecycle_state)) throw new CollectorError('RESUME_INCOMPATIBLE', 'recovery', 'A terminal run cannot be resumed. Start a new run explicitly.');
+      const state = this.inspect('resume');
       this.verifySnapshot(config, state);
       await this.rememberOutputs();
       return config;
@@ -647,7 +654,7 @@ export class RunStore {
     if (total > extracted || pending > (unreported?.record_count ?? 0)) throw storageError();
     return { counts, discovery, errors, unreported, pending, extracted };
   }
-  inspect(): RunSummary {
+  inspect(mode: 'summary' | 'resume' = 'summary'): RunSummary {
     // Existing v4 journals can predate this optional identity field.
     const storedId = this.meta<unknown>('run_id');
     if (storedId !== undefined && storedId !== this.run_id) throw storageError();
@@ -677,7 +684,11 @@ export class RunStore {
             (pause && (event.data.elapsed_ms !== pause.elapsed_ms ||
               this.paused !== pause.paused_ms + pauseDuration(since, event.timestamp)))) throw storageError();
       }
-      if (event.type === 'warning') errors[event.data.code] ??= 1;
+      if (event.type === 'warning') {
+        this.checkWarningBoundary(seq, event.data);
+        if (!isRunTimeout(event.data) && this.meta('run_timeout') === true) throw storageError();
+        addWarning(errors, event.data);
+      }
       // Immediately after P1, only earlier pages can account for acknowledged
       // records. Their combined count is an upper bound because of deduplication.
       if (event.type === 'attempt_result' && unreported &&
@@ -698,10 +709,25 @@ export class RunStore {
             !isDeepStrictEqual(job.last_attempt, event.type === 'attempt_result' ? event : null)) throw storageError();
       }
     }
-    return summarySchema.parse({ ...lifecycle, schema_version: '4', run_id: this.run_id,
-      counts, discovery, errors: { ...lifecycle.errors, ...errors }, resumable: ['running','paused'].includes(lifecycle.lifecycle_state!), next_cursor: null,
+    const state = summarySchema.parse({ ...lifecycle, schema_version: '4', run_id: this.run_id,
+      counts, discovery, errors, resumable: ['running','paused'].includes(lifecycle.lifecycle_state!), next_cursor: null,
       elapsed_ms: this.elapsed, paused_ms: this.paused, seq, not_before: this.notBefore ? new Date(this.notBefore).toISOString() : null,
       output: this.output, finished_at: lifecycle.finished_at ?? null });
+    // Recovery rejects terminal runs before checking the ending, as it did
+    // before short reads began reconstructing the last warning.
+    if (mode === 'resume' && !state.resumable)
+      throw new CollectorError('RESUME_INCOMPATIBLE', 'recovery', 'A terminal run cannot be resumed. Start a new run explicitly.');
+    // A missing ending is rejected by verifyEnding. Never interpret the
+    // surviving event as the transition that was lost.
+    if (state.lifecycle_state !== 'running' && lifecycle.seq === seq) {
+      const { pause, since, warning } = this.beforeTransition(seq);
+      if (warning) addWarning(state.errors, warning);
+      if (pause) this.checkCooldown(pause, state);
+      if (state.lifecycle_state === 'paused' && this.pauseClock(true) !== (since || this.pauseTimestamp(seq))) throw storageError();
+      const timeout = this.recordedTimeout(config, state);
+      if (!matchesEnding(state, config.source.limits, warning, timeout)) throw storageError();
+    }
+    return state;
   }
   async openForExport(dataDir: string): Promise<void> {
     return this.opening(dataDir, 'export', async root => {
@@ -903,8 +929,7 @@ export class RunStore {
           if (isRunTimeout(warning)) timeoutEvidence = true;
           // A crash may leave the warning without an ending to validate it.
           else if (seq === state.seq && timeout) throw storageError();
-          if (warning.backend !== null || warning.attempt_count !== 0 ||
-              ['PAUSED', 'CANCELLED', 'STORAGE_ERROR'].includes(warning.code)) throw storageError();
+          checkRunWarning(warning);
         }
         last = event;
         if (event.type === 'record_committed') {
@@ -1090,6 +1115,16 @@ export class RunStore {
         previous.paused_ms !== next.paused_ms || !isDeepStrictEqual(previous.counts, next.counts) ||
         !isDeepStrictEqual(previous.discovery, next.discovery) || !isDeepStrictEqual(previous.errors, next.errors)) throw storageError();
   }
+  private pauseTimestamp(seq: number): number {
+    const last = this.db!.prepare("SELECT json_extract(json,'$.timestamp') AS timestamp FROM events WHERE seq=?").get(seq);
+    if (typeof last?.timestamp !== 'string') throw storageError();
+    return Date.parse(last.timestamp);
+  }
+  private checkWarningBoundary(seq: number, warning: ErrorInfo): void {
+    checkRunWarning(warning);
+    const prior = this.db!.prepare("SELECT json_extract(json,'$.type') AS type FROM events WHERE seq=?").get(seq - 1);
+    if (!prior || prior.type === 'warning' || prior.type === 'run_paused' || prior.type === 'run_finished') throw storageError();
+  }
   // Early retries during a cooldown retain the first pause timestamp and
   // any warning immediately before it. Stop at the first non-pause event.
   private beforeTransition(seq: number) {
@@ -1103,7 +1138,11 @@ export class RunStore {
       if (row.body === null) break;
       const event = eventSchema.parse(journalValue(row.body));
       if (event.seq !== seq || event.run_id !== this.run_id) throw storageError();
-      if (event.type === 'warning') { warning = event.data; break; }
+      if (event.type === 'warning') {
+        this.checkWarningBoundary(seq, event.data);
+        warning = event.data;
+        break;
+      }
       if (event.type !== 'run_paused' || event.data.seq !== seq || event.data.run_id !== this.run_id) throw storageError();
       if (pause) this.checkCooldown(event.data, pause);
       pause = event.data;
@@ -1115,17 +1154,12 @@ export class RunStore {
   // Full replay (resume, export, destructive cleanup) also checks every row.
   private verifyReadSummary(state: RunSummary, config = this.meta<FrozenRun>('config')!): string | undefined {
     const started = this.verifyStart(config, state);
-    const timeout = this.recordedTimeout(config, state);
-    const anchor = this.pauseClock(state.lifecycle_state !== 'running');
-    if (state.lifecycle_state !== 'paused' && anchor !== 0) throw storageError();
+    if (state.lifecycle_state === 'running') this.recordedTimeout(config, state);
+    if (state.lifecycle_state !== 'paused' && this.pauseClock(state.lifecycle_state !== 'running') !== 0) throw storageError();
     if (state.lifecycle_state !== 'running') {
       const row = this.db!.prepare('SELECT json FROM events WHERE seq=?').get(state.seq);
       const last = eventSchema.parse(journalValue(row?.json));
       this.verifyEnding(state, last);
-      const { pause, since, warning } = this.beforeTransition(state.seq);
-      if (pause) this.checkCooldown(pause, state);
-      if (last.type === 'run_paused' && anchor !== (since || Date.parse(last.timestamp))) throw storageError();
-      if (!matchesEnding(state, config.source.limits, warning, timeout)) throw storageError();
     }
     return started;
   }

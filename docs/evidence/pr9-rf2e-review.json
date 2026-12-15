@@ -6302,5 +6302,356 @@
       "Local ARM64, loopback and temporary data. No real browser pair, external site, cross-platform run, power cut or two-hour soak. Test selections overlap.",
       "The named in-memory reservation covers participating copies using the same SQLite instance within a process. It needs SQLite shared cache and compile-option diagnostics. Unrelated open descriptors, mixed versions and arbitrary path changes remain outside this coordination."
     ]
+  },
+  "warning_review": {
+    "date": "2026-12-16",
+    "timezone": "Asia/Shanghai",
+    "pr9_merge": "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+    "parent": "9140f5c44849efe2ac65356285387bbd49ef7db6",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "platform": "GX10 Ubuntu 24.04 ARM64",
+    "node": "v24.24.0",
+    "sqlite": "3.54.1",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "scope": "Short SQLite reads must reconstruct run errors using page results and the current warning. Keep the terminal resume decision and cooldown behavior unchanged.",
+    "input_count": 244,
+    "inputs_sha256": "aeff03879d9b9256099ab2b5dd69a185f359c48af6b4931fabec4de6e42bd391",
+    "changed_input_sha256": {
+      "src/storage/run-store.ts": "e2efd35ad54ed0ac4943ca23f8637a0dc12291eb7cfe71bfa1b95d5a984cc75c",
+      "tests/review-rf2e-ownership.test.mjs": "37aec6613245a6ed693a623f0fe6043bdd5254897dfbefe4db3badafc815a17e"
+    },
+    "compiled_files": 114,
+    "dist_sha256": "ceaa3a24bb88fb5c392fc98f112ccf3986537f38bdd501a29d696dd713ab146e",
+    "changed_dist": [
+      "storage/run-store.d.ts",
+      "storage/run-store.js"
+    ],
+    "digest_method": "SHA-256 of sorted relative sha256sum lines. Inputs include tracked files outside docs except .gitignore, .nvmrc, README.md and LICENSE, plus scripts in docs with mjs, py or sh extensions. Compiled paths are relative to dist.",
+    "original_checks": {
+      "ownership": 36,
+      "structure": 6,
+      "compatibility": 10,
+      "probes": 5,
+      "baseline_failures": 17,
+      "shared_cases": 18
+    },
+    "regression": {
+      "command": "node --test --test-isolation=none tests/review-rf2e-ownership.test.mjs",
+      "fixed": {
+        "tests": 312,
+        "passed": 312,
+        "failed": 0,
+        "log_sha256": "e00644f47008d8415d6f3b5e5657e9e9f20b5d23f21f7ba21c2e5680fef32813"
+      },
+      "rounds_passed": 6,
+      "combined_with_original": {
+        "tests": 348,
+        "passed": 348,
+        "failed": 0,
+        "log_sha256": "f3f73d7c422f6544b5e7c10275ea8139b3ecb34035084032a51883d993a8626b"
+      }
+    },
+    "added_cases": {
+      "scope": "Compare the 24 new tests against the PR head before this patch, a clean build and a separately installed package.",
+      "runs": {
+        "before": {
+          "tests": 24,
+          "passed": 1,
+          "failed": 23,
+          "log_sha256": "2768290b052f47b87a3b10150142312a0ba11a6d7e3fc547e43a401644b9de10"
+        },
+        "final": {
+          "tests": 24,
+          "passed": 24,
+          "failed": 0,
+          "log_sha256": "a7a461fa71008d5d3200b100a6af2d1c33f994864265f9b4d6c37f2c536e897f"
+        },
+        "installed": {
+          "tests": 24,
+          "passed": 24,
+          "failed": 0,
+          "log_sha256": "69df95026a332f026e1ab523bc7693193bf100f71eb366db46bf10f91106f215"
+        }
+      },
+      "parent_passed": [
+        "RF2e warning snapshot terminal resume keeps its error code"
+      ]
+    },
+    "warning_matrix": {
+      "scope": "The parent wrote five loopback journals. Use a real 429 response and force the deadline at budget settlement, or use a 404 page. Check one unmodified and one legacy copy without optional identity and timeout fields per state. Reopen of a terminal run always returns RESUME_INCOMPATIBLE. Other invalid cases require STORAGE_ERROR. Compare journal bytes after each build.",
+      "controls_per_build": 10,
+      "abnormal_per_build": 61,
+      "abnormal_inputs_accepted": {
+        "before": {
+          "readRun": 33,
+          "retentionInfo": 21,
+          "exportRun": 0,
+          "reopen": 0
+        },
+        "final": {
+          "readRun": 0,
+          "retentionInfo": 0,
+          "exportRun": 0,
+          "reopen": 0
+        },
+        "installed": {
+          "readRun": 0,
+          "retentionInfo": 0,
+          "exportRun": 0,
+          "reopen": 0
+        }
+      },
+      "changes": {
+        "running": [
+          "backend",
+          "attempt",
+          "duplicate",
+          "stage",
+          "storage",
+          "cancel",
+          "pause",
+          "foreign",
+          "sequence"
+        ],
+        "paused": [
+          "backend",
+          "attempt",
+          "duplicate",
+          "stage",
+          "storage",
+          "cancel",
+          "pause",
+          "foreign",
+          "sequence",
+          "extra",
+          "negative",
+          "zero",
+          "unknown",
+          "lost",
+          "inflated"
+        ],
+        "repeated": [
+          "backend",
+          "attempt",
+          "duplicate",
+          "stage",
+          "storage",
+          "cancel",
+          "pause",
+          "foreign",
+          "sequence",
+          "extra",
+          "negative",
+          "zero",
+          "unknown",
+          "lost",
+          "inflated"
+        ],
+        "cancelled": [
+          "backend",
+          "attempt",
+          "duplicate",
+          "stage",
+          "storage",
+          "cancel",
+          "pause",
+          "foreign",
+          "sequence",
+          "extra",
+          "negative",
+          "zero",
+          "unknown",
+          "lost",
+          "inflated"
+        ],
+        "failed": [
+          "collision",
+          "extra",
+          "negative",
+          "zero",
+          "unknown",
+          "lost",
+          "inflated"
+        ]
+      },
+      "log_sha256": "4e274c96ad5eed2475b1a7aa50a2c14eade490ab06945a0737deb29c1c640471"
+    },
+    "warning_release": {
+      "scope": "Both read paths with or without legacy ID, an invented error in both copies and a simulated close error after native release. Assert exactly one close and immediate exclusive lock acquisition.",
+      "cases": 32,
+      "log_sha256": "2d2aa3fbf6d22485dfcb7ff25c36cb7cd91e8fe26f21f641758d72e1b8924603"
+    },
+    "warning_cleanup": {
+      "scope": "Simulate a warning with a nonzero attempt count after delivery or an extra error in both paused or failed endings. In temporary directories, check planning, cleanup, reading, export and resume. Restore, resume if paused, delete only the restored fixture.",
+      "cases": 6,
+      "invalid_journal": 6,
+      "deleted_before_restore": 0,
+      "unchanged_files_per_case": 5,
+      "deleted_after_restore": 6,
+      "log_sha256": "9a3a321b5d7867ddb8ced9fd751e5416d3bf8925bd93f124ba6c2c4a6767cb0e"
+    },
+    "multiple_pages": {
+      "scope": "Each writer processes two distinct pages with status 404 followed by a successful page. Compare with and without deadline settlement and optional v4 metadata. Confirm all readers agree including export and terminal rejection, with no new requests and no change to journal bytes.",
+      "cases": 36,
+      "loopback_requests": 18,
+      "log_sha256": "67da5ac6b8972bc526867079a718fc8511543bda5d839518d170fafd877b0639"
+    },
+    "clock_matrix": {
+      "states": [
+        "paused",
+        "repeated",
+        "resumed",
+        "completed"
+      ],
+      "scope": "Compare a caller pause, two retries within the same 429 cooldown, a durable resume before any work and a completed run. Restore a clean copy before each change. Check bytes after four operations. Completed runs refuse resume before replay with RESUME_INCOMPATIBLE.",
+      "normal_per_build": 4,
+      "abnormal_per_build": 39,
+      "abnormal_inputs_accepted": {
+        "before": {
+          "readRun": 0,
+          "retentionInfo": 0,
+          "exportRun": 0,
+          "reopen": 0
+        },
+        "final": {
+          "readRun": 0,
+          "retentionInfo": 0,
+          "exportRun": 0,
+          "reopen": 0
+        },
+        "installed": {
+          "readRun": 0,
+          "retentionInfo": 0,
+          "exportRun": 0,
+          "reopen": 0
+        }
+      },
+      "log_sha256": "3d364891cb2fa9b7674997b849d7b846e55f4b423c155b0204d16dc1599dd820"
+    },
+    "clock_release": {
+      "scope": "Read and retentionInfo on a paused run. Test both values for presence of the optional stored ID, a shifted pause timestamp and an error after closing SQLite. Require exclusive access in the next queued microtask, a single close and both causes for combined failures.",
+      "cases": 32,
+      "log_sha256": "d44aee5d24c2cf14c0c03cfe7876edcd7a995dccfc487246354ceec9215da763"
+    },
+    "pause_chains": {
+      "scope": "Read a real six-pause journal from the parent with two builds. Exercise another retry and cancellation through the SDK. Use the writer to append a resume at three synthetic timestamps. Separately simulate 1024 consecutive pauses and shift the anchor by one millisecond, then restore it. Require two immediate exclusive transactions per trial, no extra requests, unchanged journal bytes and matching export decisions.",
+      "cases": 10,
+      "synthetic_pauses": 1024,
+      "exclusive_writes": 12,
+      "chain_sha256": "efe5f0130a0ea626679886054886292fa2ede76dae39b94be219b120209906f1",
+      "stress_sha256": "43e7aba30ad634e5c5efe1922a189b8c15e2a7315b5615d625e4f558ab17981f"
+    },
+    "public_paths": {
+      "scope": "Use isolated loopback fixtures. Delete a pause timestamp, substitute JSON null in a completed run or set a nonzero pause clock in a running run. Terminal runs are never resumed and return RESUME_INCOMPATIBLE before replay. Check plan and execute cleanup, readRun, exportRun and resume. No new requests until restoring the journal. After restoration, resume the paused case and use zero retention to delete only that temporary run.",
+      "checks": 6
+    },
+    "cli_inspect": {
+      "scope": "Three CLI producers crossed with three CLI readers. Healthy control, missing pause clock, nonzero pause clock, JSON null pause clock, timeout marker and invented stop reason. Compare SHA-256 of run files before and after each inspection. Require exactly one row. For valid runs compare the original terminal summary. For errors require STORAGE_ERROR with no run ID. Three total loopback requests.",
+      "writers": [
+        "before",
+        "final",
+        "installed"
+      ],
+      "readers": [
+        "before",
+        "final",
+        "installed"
+      ],
+      "cases": 54,
+      "healthy": 9,
+      "parent_accepted_bad": 0,
+      "fixed_and_installed_rejected_bad": 30,
+      "log_sha256": "21675f5efe9be0c9a9394984866cdce55bf1cbcde4ee40a819fd162a044f1e93"
+    },
+    "mutations": {
+      "scope": "One fault scenario in a temporary compiled copy per run. Restoring config overwrite and export repair each entails reverting two related checks. The named test failed each time. Restore on each iteration, compare dist byte for byte and rerun the suite.",
+      "restored": {
+        "tests": 312,
+        "passed": 312,
+        "failed": 0,
+        "log_sha256": "0e3f976b394793113a56e3965f5b421a9b908e2c10022a7518b0572cc8a94692"
+      },
+      "count": 121,
+      "prior": "clock_review.mutations",
+      "added": {
+        "warning_terminal": "warning snapshot terminal resume keeps its error code$",
+        "warning_backend": "warning snapshot paused backend$",
+        "warning_attempt": "warning snapshot running attempt$",
+        "warning_paused": "warning snapshot running pause$",
+        "warning_after_warning": "warning snapshot repeated duplicate$",
+        "warning_marker": "warning snapshot running non-runtime timeout$",
+        "warning_collision": "warning snapshot failed page collision$",
+        "warning_invented": "warning snapshot paused invented$",
+        "warning_ended": "warning snapshot cancelled backend$",
+        "warning_active": "warning snapshot running page collision$"
+      }
+    },
+    "large_tail_bytes": {
+      "final": 1321,
+      "installed": 1321
+    },
+    "additional_checks": {
+      "queue_anomalies": 38,
+      "record_anomalies": 32,
+      "acknowledgement_permutations": 9841,
+      "cross_build_recovery": 9,
+      "mixed_record_cases": 16,
+      "legacy_writers": 3,
+      "queue_size": 1000,
+      "prior_cli_publication": 54,
+      "prior_cli_ownership": 15,
+      "output_interruptions": 8,
+      "records_per_interruption": 1000,
+      "worker_groups": [
+        32,
+        2000
+      ],
+      "release_combinations": 48,
+      "repeated_disposals": 1024,
+      "planner_and_cleanup": 6,
+      "historical_builds": 19,
+      "compatibility_checks": 190,
+      "compiled_modules": 57,
+      "locked_entries": 145,
+      "schema_files": 11
+    },
+    "core_command": "npm ci --offline --no-audit --no-fund, tsc -p tsconfig.json --noEmit, npm run build, node --test --test-concurrency=5 tests/*.test.mjs and node scripts/generate-schemas.mjs --check",
+    "core": {
+      "tests": 3262,
+      "passed": 3262,
+      "failed": 0,
+      "log_sha256": "e707c744717aa6d8c662c73cc0537e0860f6a67b648e22ba20a89c897ac42095"
+    },
+    "prior_tests_retained": 3238,
+    "focused": {
+      "tests": 1157,
+      "passed": 1157,
+      "failed": 0,
+      "log_sha256": "a22434a8c34b08ee714b7ac6fcc3387a28437f7a0be6065c58e4f0f9f2890119",
+      "file_count": 25,
+      "files_ref": "worker_review.focused.files"
+    },
+    "installed_consumer": {
+      "tests": 1418,
+      "passed": 1418,
+      "failed": 0,
+      "log_sha256": "23058d71c8a416c4aa67fa467a37324c6024a9f8c7040a37300c484899e06b14",
+      "file_count": 26,
+      "files_ref": "worker_review.installed_consumer.files"
+    },
+    "cross_module": {
+      "tests": 2992,
+      "passed": 2992,
+      "failed": 0,
+      "log_sha256": "b35af7d7aee45534fb9f5485697723f08edbc9825014b063023faa134b98cc6d",
+      "file_count": 81,
+      "files_ref": "worker_review.cross_module.files"
+    },
+    "limits": [
+      "A legacy journal with no stored ID and no first event has no independently recorded identity. Short reads do not replace full replay.",
+      "Local ARM64, loopback and temporary data. No real browser pair, external site, cross-platform run, power cut or two-hour soak. Test selections overlap.",
+      "The named in-memory reservation covers participating copies using the same SQLite instance within a process. It needs SQLite shared cache and compile-option diagnostics. Unrelated open descriptors, mixed versions and arbitrary path changes remain outside this coordination."
+    ]
   }
 }
