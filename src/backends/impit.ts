@@ -372,9 +372,10 @@ export class ImpitBackend {
           }
           let text: string;
           try {
-            // A 204 or 304 describes a representation without sending it.
-            text = status === 204 || status === 304 ? ''
-              : new TextDecoder(responseCharset(contentType), { fatal: true }).decode(Buffer.concat(chunks));
+            // A bodyless response has no bytes to decode. If a server does
+            // send data on 205, still validate the actual bytes strictly.
+            const empty = (status === 204 || status === 205 || status === 304) && chunks.every(chunk => !chunk.byteLength);
+            text = empty ? '' : new TextDecoder(responseCharset(contentType), { fatal: true }).decode(Buffer.concat(chunks));
           }
           catch { throw new CollectorError('PARSE_ERROR', 'decode', 'Response encoding is unsupported or malformed.'); }
           rejectReflection(text, credential);

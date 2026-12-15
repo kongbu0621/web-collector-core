@@ -1322,3 +1322,65 @@ test('RF2c response charset in the run journal and extracted record', { timeout:
   assert.deepEqual(summary, events.at(-1).data);
   assert.equal(summary.status, 'success');
 });
+
+// Keep both output streams open while already queued writes can still enqueue
+// work on either stream. Count actual bytes as well as checking the result.
+for (const [name, write] of [
+  ['next tick', 'process.nextTick(() => process.stdout.write(b))'],
+  ['nested microtask', 'queueMicrotask(() => queueMicrotask(() => process.stderr.write(b)))'],
+  ['queued console', "process.nextTick(() => console.log('x'.repeat(b.length - 1)))"],
+  ['sibling stream', "process.stdout.write('x', () => process.stderr.write(b.subarray(1)))"],
+  ['same stream', "process.stderr.write('x', () => process.stderr.write(b.subarray(1)))"],
+  ['corked', "process.stdout.cork(); process.stdout.cork(); process.stdout.write('x', () => process.stderr.write(b.subarray(1)))"],
+  ['corked empty write', "process.stdout.cork(); process.stdout.write('', () => process.stderr.write(b))"],
+  ['empty callbacks', "function next(n) { if (n) process.stderr.write('', () => next(n-1)); else process.stdout.write(b); } next(16)"],
+  ['chained', "process.stdout.write('x', () => process.stderr.write('y', () => process.stdout.write(b.subarray(2))))"],
+  ['drain', "if (!process.stdout.write(b.subarray(0, 65536))) process.stdout.once('drain', () => process.stderr.write(b.subarray(65536))); else process.stderr.write(b.subarray(65536))"],
+]) for (const size of [65536, 65537]) {
+  test('RF2c queued Worker output ' + name + ' ' + size, async t => {
+    const Original = threads.Worker;
+    let bytes = 0, joined = 0;
+    threads.Worker = class extends Original {
+      constructor(...args) {
+        super(...args);
+        for (const output of [this.stdout, this.stderr]) output.on('data', chunk => { bytes += chunk.byteLength; });
+      }
+      async terminate() {
+        const code = await super.terminate();
+        assert.equal(this.threadId, -1);
+        joined++;
+        return code;
+      }
+    };
+    syncBuiltinESMExports();
+    t.after(() => { threads.Worker = Original; syncBuiltinESMExports(); });
+    const initial = getEventListeners(t.signal, 'abort');
+    const entry = { binding: { id: 'mixed-pages', version: '1.0.0' },
+      code: moduleCode('const b = Buffer.alloc(' + size + ', 97); ' + write + '; return ' + validResult) };
+    const work = parsePlugin(page, adapter, entry, t.signal);
+    if (size > 65536) await assert.rejects(work, { code: 'PARSE_ERROR', retryable: false });
+    else assert.equal((await work).records[0].id, 'one');
+    assert.equal(bytes, size);
+    assert.equal(joined, 1);
+    assert.deepEqual(getEventListeners(t.signal, 'abort'), initial);
+  });
+}
+
+for (const [status, payload, code] of [
+  [205, '', null], [205, 'data', 'PARSE_ERROR'], [200, '', 'PARSE_ERROR'],
+]) {
+  test('RF2c empty response charset ' + status + ' bytes=' + payload.length, async t => {
+    const b = backend(t, async () => ({
+      status, headers: new Headers({ 'content-type': 'text/plain; charset=unknown' }),
+      body: new ReadableStream({ start(c) { c.enqueue(Buffer.from(payload)); c.close(); } }),
+    }));
+    const work = b.fetch(url, t.signal);
+    if (code) await assert.rejects(work, { code, stage: 'decode' });
+    else {
+      const page = await work;
+      assert.equal(page.status, status);
+      assert.equal(page.text, '');
+      assert.equal(statusError(page), null);
+    }
+  });
+}

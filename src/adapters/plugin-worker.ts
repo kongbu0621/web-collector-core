@@ -1,6 +1,7 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { registerHooks } from 'node:module';
 import { finished } from 'node:stream/promises';
+import { setImmediate } from 'node:timers/promises';
 import { CollectorError } from '../contracts/errors.js';
 import { extract } from './extract.js';
 import { validateConfig } from '../config/index.js';
@@ -12,6 +13,18 @@ import type { SourceConfig } from '../contracts/schemas.js';
 
 const data = workerData as { entry: RegisteredAdapter; page: HttpPage; source: SourceConfig };
 if (!parentPort) throw new Error('Adapter execution requires a Worker.');
+// A zero-byte write can have a callback even when writableLength is zero.
+// Track writes in this page's Worker, keeping the original methods for flushes.
+const outputs = [process.stdout, process.stderr].map(stream => {
+  const output = { stream, write: stream.write.bind(stream), pending: false };
+  stream.write = new Proxy(stream.write, {
+    apply(write, receiver, args) {
+      output.pending = true;
+      return Reflect.apply(write, receiver, args);
+    },
+  });
+  return output;
+});
 let message: { ok: true; text: string } | { ok: false; code: string };
 try {
   const { entry, page, source } = data;
@@ -50,12 +63,32 @@ try {
   message = {ok:false,code}; // Never relay plugin exceptions, stdout or code into the event stream.
 }
 
-try {
-  // Worker messages can overtake queued writes. Finish both per-page streams
-  // so the parent can account for all output before choosing the result.
-  await Promise.all([process.stdout, process.stderr].map(async output => {
-    if (!output.writableEnded) output.end();
-    await finished(output, { readable: false, cleanup: true });
+async function finishOutput(): Promise<void> {
+  // A queued callback can write to either stream. Keep both open through
+  // the current ticks and microtasks, then recheck after each batch of writes.
+  // The parent still owns the deadline, cancellation and combined byte cap.
+  for (;;) {
+    await new Promise<void>(resolve => process.nextTick(resolve));
+    await setImmediate();
+    const active = outputs.filter(({ stream, pending }) => pending || (stream.writableEnded && !stream.writableFinished));
+    if (!active.length) break;
+    await Promise.all(active.map(async output => {
+      output.pending = false;
+      const { stream } = output;
+      if (stream.writableEnded || stream.destroyed) return finished(stream, { readable: false, cleanup: true });
+      while (stream.writableCorked) stream.uncork();
+      // A zero-byte write waits behind the queued bytes without ending the
+      // stream or adding to the output budget.
+      await new Promise<void>((resolve, reject) => output.write('', error => error ? reject(error) : resolve()));
+    }));
+  }
+  await Promise.all(outputs.map(async ({ stream }) => {
+    if (!stream.writableEnded) stream.end();
+    await finished(stream, { readable: false, cleanup: true });
   }));
+}
+
+try {
+  await finishOutput();
   parentPort.postMessage(message);
 } finally { parentPort.close(); }

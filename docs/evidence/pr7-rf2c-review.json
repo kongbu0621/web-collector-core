@@ -3667,5 +3667,293 @@
     },
     "prior_tests_retained": 2514,
     "main_tests_retained": 647
+  },
+  "queued_output_review": {
+    "date": "2026-12-15",
+    "pr7_merge": "bc96d63932a99b1aed6fec3353d95502637323c9",
+    "parent": "975debad11c0c6d6fa0a686773ff0518b053409b",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "platform": "GX10 Linux ARM64",
+    "node": "v24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "scope": "Wait for queued stdout and stderr writes, including zero-byte write callbacks, before publishing a plugin result. Retain the shared 65536-byte limit and the parent deadline. Skip charset decoding on empty 205 responses only when no bytes were received, as for 204 and 304.",
+    "limits": [
+      "Plugins must await their own background tasks before returning. Future timers are not part of the output completion guarantee.",
+      "Tests use local loopback sources, real Workers and injected failures. Test groups overlap. Synthetic cases cannot estimate production failure rates.",
+      "No pinned x64 browser, external site, other platform or two-hour soak on this build."
+    ],
+    "input_count": 242,
+    "inputs_sha256": "84aa59d04ef640e3a1e83b0675573c7e262b72ca36ffa102f896c847f5a027fb",
+    "changed_input_sha256": {
+      "src/adapters/plugin-worker.ts": "4f99273759cdb196454ecc2219bc5007bfeba8980fb078a372a8942665cef7da",
+      "src/backends/impit.ts": "928ede70a1beef758460a69d7fcd87e104f772aabd34dce3134179a7b0b3a84b",
+      "tests/review-rf2c-ownership.test.mjs": "24439f9e503de2d1380950830d626dec03323887a66a238eff28003cc82cefe4"
+    },
+    "compiled_files": 114,
+    "dist_sha256": "ba416bbcb0d0122a108b97f548d2d379b56855070f9269149e774e3dbaaddc9a",
+    "changed_dist": [
+      "adapters/plugin-worker.js",
+      "backends/impit.js"
+    ],
+    "declarations_unchanged": 57,
+    "regression": {
+      "file": "tests/review-rf2c-ownership.test.mjs",
+      "command": "node --test --test-name-pattern='RF2c (queued Worker output|empty response charset)' tests/review-rf2c-ownership.test.mjs",
+      "before": {
+        "tests": 23,
+        "passed": 3,
+        "failed": 20,
+        "log_sha256": "078c68945cc3f923ede4828ed3dad4172be3a84e48e3eb51f863875dc11d3927"
+      },
+      "after": {
+        "tests": 23,
+        "passed": 23,
+        "failed": 0,
+        "log_sha256": "471a3edfbd2e472b31c57017b64688d64a20b7d47b83dc47696e8d7a3eeea248"
+      },
+      "consecutive_passes": 6,
+      "no_isolation": {
+        "before": {
+          "tests": 23,
+          "passed": 3,
+          "failed": 20,
+          "log_sha256": "868de24e97d227fa488868ad12c5d7c52e0b831c241d0a28b56344022244dbbe"
+        },
+        "after": {
+          "tests": 23,
+          "passed": 23,
+          "failed": 0,
+          "log_sha256": "d2ecc9560389abe68c0d52faf1b8ff982db0bdef73113f1d9c6d8d8f7b1aeed7"
+        }
+      },
+      "historical_builds_with_same_14_failures": [
+        "bc96d63",
+        "f58195c",
+        "8439e9b",
+        "5b4883c",
+        "621e578",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "d6a58a1",
+        "5ed9d0f",
+        "2703282",
+        "c4d3118",
+        "404557c",
+        "5e08dbb"
+      ],
+      "repeated_comparison": {
+        "runs_per_commit": 3,
+        "failures_per_run": {
+          "1912dde": 14,
+          "e82f109": 20,
+          "975deba": 20
+        },
+        "additional_at_limit_failures": 6
+      },
+      "mutations_detected_by_number_of_failing_tests": {
+        "previous": 19,
+        "bytes-only": 4,
+        "no-recheck": 2,
+        "early-return": 13,
+        "uncork-once": 2,
+        "limit-off-by-one": 11,
+        "separate-budgets": 5,
+        "missing-205": 1,
+        "skip-nonempty": 1,
+        "skip-all-empty": 1
+      },
+      "original_rf2c_suites": [
+        "http-ownership",
+        "worker-ownership",
+        "plugins"
+      ],
+      "original_suites_passed_per_build": 46,
+      "original_suites_builds": [
+        "bc96d63",
+        "975deba",
+        "review"
+      ],
+      "original_failure_probe": {
+        "status": "PASS",
+        "runtime": "0.1.0-s54.2",
+        "cookie": {
+          "code": "STORAGE_ERROR",
+          "cancelled": 1,
+          "unlocked": 0
+        },
+        "size-unlock": {
+          "code": "CONTENT_TOO_LARGE",
+          "cancelled": 1,
+          "unlocked": 1
+        },
+        "storage-abort": {
+          "code": "STORAGE_ERROR",
+          "cancelled": 1,
+          "unlocked": 0
+        },
+        "worker-abort-terminate": {
+          "code": "CANCELLED",
+          "terminations": 1
+        }
+      }
+    },
+    "worker": {
+      "cases_per_pass": 122,
+      "passes": 3,
+      "observed_before": {
+        "wrong_result": 29,
+        "byte_mismatch": 59,
+        "accepted_over_limit": 12,
+        "rejected_in_limit": 17
+      },
+      "byte_or_result_mismatches_after": 0,
+      "synchronous_async_and_module_initialization": 117,
+      "extra_callback_cases": 16,
+      "runaway_and_error_outcomes": {
+        "excess": "PARSE_ERROR",
+        "endError": "PARSE_ERROR",
+        "unbounded": "TIMEOUT",
+        "zeroUnbounded": "TIMEOUT"
+      },
+      "concurrent_cases": 96,
+      "concurrency": 4,
+      "race_outcomes": {
+        "PARSE_ERROR": 48,
+        "valid": 16,
+        "CANCELLED": 16,
+        "PAUSED": 16
+      },
+      "joined_all": true
+    },
+    "collection": {
+      "sdk_per_build": 24,
+      "pause_or_cancel_per_build": 24,
+      "cli_per_build": 8,
+      "pagination_per_build": 24,
+      "sdk_at_limit_recovered": 3,
+      "sdk_over_limit_previously_committed": 9,
+      "paused_or_cancelled_previously_committed": 18,
+      "cli_exit_changed": 4,
+      "pagination_changed": 6,
+      "unwanted_next_page_prevented": 4,
+      "pagination_recovered": 2,
+      "sdk_workers_joined": 156
+    },
+    "http": {
+      "requests_per_build": 288,
+      "methods": [
+        "GET",
+        "HEAD",
+        "POST"
+      ],
+      "statuses": [
+        200,
+        204,
+        205,
+        299,
+        304,
+        404
+      ],
+      "encodings": [
+        "identity",
+        "gzip",
+        "br",
+        "deflate"
+      ],
+      "changed_only_empty_205_with_unknown_charset": 8,
+      "identical_get_cases_on_pr6_and_pr7": 96,
+      "prior_unchanged": {
+        "headers": 864,
+        "parameter_combinations": 12960,
+        "reads_and_cleanup": 2400,
+        "policy": 240,
+        "multilingual_pagination": 12,
+        "final_status": 1224,
+        "interrupted_response": 768,
+        "robots": 64,
+        "concurrent": 96
+      }
+    },
+    "verification": {
+      "budget": [
+        {
+          "event": "run_started",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        },
+        {
+          "event": "record_committed",
+          "status": "partial",
+          "coverage": "capped",
+          "stop_reason": "run_timeout",
+          "records": 1
+        },
+        {
+          "event": "run_finished",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        }
+      ],
+      "compatibility_snapshots": 19,
+      "compatibility_checks_per_snapshot": 10,
+      "rf2c_compatibility": 10,
+      "architecture": "PASS",
+      "compiled_modules": 57,
+      "schema_count": 11,
+      "locked_dependencies": 145,
+      "read_only": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "syntax": {
+        "py": 10,
+        "mjs": 155
+      },
+      "build_with_install_scripts": {
+        "tests": 1283,
+        "passed": 1283,
+        "failed": 0,
+        "log_sha256": "3ef5ac13f8abcc2af572292b1475bc701f1ed5269a30e75dff5e68a1316cd572"
+      },
+      "independent_package": {
+        "tests": 1315,
+        "passed": 1315,
+        "failed": 0,
+        "log_sha256": "01ea43fb18b58449620ec081d99e4ea26d695c37e7f4cd08971a56207fd1c748"
+      },
+      "installed_examples": [
+        "local-demo",
+        "local-feed-demo",
+        "local-adapter-demo",
+        "local-cleanup-demo",
+        "local-pagination-demo"
+      ]
+    },
+    "focused_including_new_cases": {
+      "tests": 2157,
+      "passed": 2157,
+      "failed": 0,
+      "log_sha256": "168e8f1497ef22890e273d2e5ef54a54d3a5e16c9979a2bca944129265aaf083"
+    },
+    "core": {
+      "tests": 2552,
+      "passed": 2552,
+      "failed": 0,
+      "log_sha256": "f6449212e9805f4d57f18140c1b6c4f595cc05dc86883f0a18bfbcc647a1fb2e"
+    },
+    "prior_tests_retained": 2529,
+    "main_tests_retained": 647
   }
 }
