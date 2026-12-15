@@ -15,6 +15,8 @@ node dist/cli/index.js doctor --browser-manifest "$COLLECTOR_TEST_BROWSER_MANIFE
 
 安装器支持显式传入 `--archive-dir /absolute/archives` 使用已下载且摘要匹配的归档。仅在安装步骤下载，运行时不自动下载或退回云服务。缓存目录及其父目录应由可信用户控制。不能把浏览器可执行文件改名冒充已校验版本。目前浏览器锁为 Linux x64。Windows、ARM64 和 macOS 还需实际构建清单、平台原生模块和实机验证。
 
+指定 `--data-dir` 时，`doctor` 只有在写入、同步、关闭并自行删除探针文件后才会报告目录可写。探针在关闭后消失、发生可检测的变更或删除失败时，`data_directory.writable` 为 `false`，命令以 2 退出。请核查目录权限和其他写入程序，确认残留文件的归属后再处理。
+
 ### GX10 ARM64 核心复验
 
 进入本机的项目独立环境，在仓库根目录核对 Node.js 与 `.nvmrc` 一致，确认 `python3` 可用。在干净检出上运行以下命令，已有锁定依赖时可省略第一行。

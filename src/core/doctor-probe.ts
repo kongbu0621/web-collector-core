@@ -43,8 +43,14 @@ export async function probeBrowser(files: BrowserFiles): Promise<{ verified: boo
     const context = await owner.acquire('context', () => browser.newContext(), context => context.close(), 20);
     const page = await owner.acquire('page', () => context.newPage(), page => page.close(), 15);
     await timed(15000, signal => gate.bind(page, signal));
-    await page.goto(probe, { timeout: 5000 }).catch(() => {}); await gate.idle();
-    verified = intercepted;
+    // Refusal is expected. Only an observation during this navigation
+    // counts, and draining callbacks must neither add evidence nor cost time.
+    intercepted = false;
+    const timeout = 5000, started = performance.now();
+    await page.goto(probe, { timeout }).catch(() => {});
+    const observed = intercepted && performance.now() - started < timeout;
+    await gate.idle();
+    verified = observed;
   } catch (error) {
     // A failed launch can already have rolled back its own browser or
     // helper process before the probe acquired it. Retain that cleanup fact.

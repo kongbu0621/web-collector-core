@@ -19,6 +19,7 @@ export class SessionStore {
   private directory = '';
   private lock?: LocalLock;
   private invalidated = false;
+  private invalidation?: Promise<void>;
   private restored = false;
   private idle?: number;
   private binding = '';
@@ -29,6 +30,7 @@ export class SessionStore {
     const sessionRef = source.session_ref;
     if (this.owner && !this.owner.closed) throw storageFailure();
     this.invalidated = false;
+    this.invalidation = undefined;
     this.restored = false;
     this.revision.current = undefined;
     this.idle = source.session_idle_seconds;
@@ -106,7 +108,10 @@ export class SessionStore {
     });
   }
   invalidate(): Promise<void> {
-    return this.update(async () => {
+    if (!this.lock) return Promise.resolve();
+    // The in-memory flag blocks further saves immediately during removal.
+    // All callers still need the result of unlink and directory sync.
+    return this.invalidation ??= this.update(async () => {
       this.invalidated = true; this.state = {};
       try {
         const path = join(this.directory, 'state.json');

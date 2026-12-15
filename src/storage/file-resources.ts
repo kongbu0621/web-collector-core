@@ -66,20 +66,30 @@ async function writeOwnedFile(path: string, destination: string | undefined, wri
   owner.defer('temporary-path', async () => {
     if (!owned) return;
     try {
-      // A replacement at the same name belongs to another writer.
-      if (!sameFile(owned, await lstat(path, {bigint:true}))) throw changedFile();
+      // Another writer can change the file in place after close. Keep its
+      // bytes even if the device and inode still match our original handle.
+      if (!unchanged(owned, await lstat(path, {bigint:true}))) throw changedFile();
       await unlink(path);
     }
-    catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new CollectorError('STORAGE_ERROR', 'storage', 'Cannot remove an owned temporary file.'); }
+    catch (error) {
+      // An already absent temporary needs no rollback. A successful write
+      // probe, however, must demonstrate that it can remove its own file.
+      if (destination === undefined || (error as NodeJS.ErrnoException).code !== 'ENOENT')
+        throw new CollectorError('STORAGE_ERROR', 'storage', 'Cannot remove an owned temporary file.');
+    }
   }, 20);
   try {
     file = await owner.acquire('temporary-handle', async () => {
       const acquired = await open(path, 'wx', 0o600); file = acquired; return acquired;
     }, () => close(), 10);
-    try { owned = await file.stat({bigint:true}); }
-    catch (error) {
-      // Retry only for cleanup, while the exclusive handle is still open.
-      // A path lookup alone cannot establish ownership of a replacement.
+    try {
+      const created = await file.stat({bigint:true});
+      if (!created.isFile() || created.nlink !== 1n) throw changedFile();
+      await write(file);
+      owned = await file.stat({bigint:true});
+    } catch (error) {
+      // Even an unsuccessful write can change the file. Capture its final
+      // state through the still-open handle solely for cleanup.
       const handle = file;
       owner.defer('temporary-identity', async () => {
         try { owned = await handle.stat({bigint:true}); }
@@ -87,19 +97,27 @@ async function writeOwnedFile(path: string, destination: string | undefined, wri
       }, 0);
       throw error;
     }
-    await write(file);
-    const written = await file.stat({bigint:true});
+    const written = owned;
     await file.sync(); await close();
     if (destination !== undefined) {
       if (!unchanged(previous, await singleFileState(destination)) ||
           !unchanged(written, await singleFileState(path))) throw changedFile();
       await rename(path, destination); owned = undefined;
-      await syncDirectory(dirname(destination));
-      const published = await singleFileState(destination);
-      // A rename can change ctime without changing the file contents.
-      if (!published || !sameFile(written, published) || published.size !== written.size ||
-          published.mtimeNs !== written.mtimeNs) throw changedFile();
-      if (revision) revision.current = published;
+      const confirm = async () => {
+        const published = await singleFileState(destination);
+        // A rename can change ctime without changing the file contents.
+        if (!published || !sameFile(written, published) || published.size !== written.size ||
+            published.mtimeNs !== written.mtimeNs) throw changedFile();
+        if (revision) revision.current = published;
+      };
+      try { await syncDirectory(dirname(destination)); }
+      catch (error) {
+        // Rename has already transferred ownership. Preserve the sync error
+        // while identifying the file for a later retry or invalidation.
+        if (revision) owner.defer('published-state', confirm);
+        throw error;
+      }
+      await confirm();
     }
   } catch (error) { primary = error; throw error; }
   finally { const failures = await owner.close(); if (failures.length) throw decideCleanup(primary, failures)!; }

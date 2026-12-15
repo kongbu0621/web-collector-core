@@ -415,3 +415,188 @@ for (const phase of ['launch', 'bind']) {
     });
   }
 }
+
+// A directory error follows the rename. A later operation still needs to
+// identify the file just published, without adopting someone else's update.
+for (const failure of ['sync', 'close']) {
+  for (const next of ['save', 'clear', 'replace', 'rewrite']) {
+    test('RF2d published session after directory ' + failure + ' failure then ' + next,
+      { skip: process.platform === 'win32' }, async t => {
+        const { args, file } = await savedSession(t);
+        const session = new SessionStore();
+        await session.open(...args);
+        try {
+          session.state = { marker: 'published' };
+          await intercept('open', open => async (...params) => {
+            const handle = await open(...params);
+            if (params[0] === dirname(file)) {
+              const close = handle.close.bind(handle);
+              handle[failure] = async () => {
+                if (failure === 'close') await close();
+                if (next === 'replace') await rename(file, file + '.prior');
+                if (next === 'replace' || next === 'rewrite') await writeFile(file, 'external change');
+                throw new Error('private fixture directory');
+              };
+            }
+            return handle;
+          }, () => assert.rejects(session.save(), storage));
+          if (next === 'replace' || next === 'rewrite') {
+            await assert.rejects(session.invalidate(), storage);
+            assert.equal(await readFile(file, 'utf8'), 'external change');
+          } else {
+            assert.equal(JSON.parse(await readFile(file)).state.marker, 'published');
+            if (next === 'save') {
+              session.state = { marker: 'retry' };
+              await session.save();
+              assert.equal(JSON.parse(await readFile(file)).state.marker, 'retry');
+            }
+            await session.invalidate();
+            await assert.rejects(readFile(file), { code: 'ENOENT' });
+          }
+        } finally { await session.close(); }
+      });
+  }
+}
+
+for (const fail of [false, true]) {
+  test('RF2d shared invalidation waits for unlink, failure=' + fail, async t => {
+    const { args, file, bytes } = await savedSession(t);
+    const session = new SessionStore(), entered = Promise.withResolvers(), release = Promise.withResolvers();
+    await session.open(...args);
+    let unlinks = 0;
+    try {
+      await intercept('unlink', unlink => async path => {
+        if (path === file) {
+          unlinks++;
+          entered.resolve();
+          await release.promise;
+          if (fail) throw missing();
+        }
+        return unlink(path);
+      }, async () => {
+        const first = session.invalidate();
+        await entered.promise;
+        let finished = false;
+        const second = session.invalidate().finally(() => { finished = true; });
+        const both = Promise.allSettled([first, second]);
+        await tick();
+        const early = finished;
+        release.resolve();
+        const results = await both;
+        assert.equal(early, false);
+        for (const result of results) {
+          assert.equal(result.status, fail ? 'rejected' : 'fulfilled');
+          if (fail) storage(result.reason);
+        }
+        assert.equal(unlinks, 1);
+      });
+      if (fail) assert.deepEqual(await readFile(file), bytes);
+      else await assert.rejects(readFile(file), { code: 'ENOENT' });
+      await session.close();
+      await session.open(...args);
+      await session.save();
+      await session.invalidate();
+      await assert.rejects(readFile(file), { code: 'ENOENT' });
+    } finally { release.resolve(); await session.close(); }
+  });
+}
+
+for (const phase of ['success', 'write', 'sync', 'close', 'rename']) {
+  test('RF2d temporary revision changed after close during ' + phase, async t => {
+    const root = await directory(t), temp = join(root, 'owned.tmp'), target = join(root, 'target');
+    await writeFile(target, 'previous');
+    let closes = 0;
+    const change = () => writeFile(temp, 'updated by another writer');
+    await intercept('open', open => async (...args) => {
+      const file = await open(...args);
+      if (args[0] === temp) {
+        if (phase === 'sync') file.sync = async () => { throw new Error('private fixture sync'); };
+        const close = file.close.bind(file);
+        file.close = async () => {
+          closes++;
+          await close();
+          if (phase !== 'rename') await change();
+          if (phase === 'close') throw new Error('private fixture close');
+        };
+      }
+      return file;
+    }, () => intercept('rename', move => async (from, to) => {
+      if (from === temp && phase === 'rename') {
+        await change();
+        throw new Error('private fixture rename');
+      }
+      return move(from, to);
+    }, () => assert.rejects(writeAtomicFile(temp, target, async file => {
+      await file.writeFile('ours');
+      if (phase === 'write') throw new Error('private fixture write');
+    }), storage)));
+    assert.equal(closes, 1);
+    assert.equal(await readFile(target, 'utf8'), 'previous');
+    assert.equal(await readFile(temp, 'utf8'), 'updated by another writer');
+  });
+}
+
+for (const phase of ['missing', 'rewrite', 'unlink', 'normal']) {
+  test('RF2d probe completion checks its own removal on ' + phase, async t => {
+    const root = await directory(t);
+    let probe;
+    await intercept('open', open => async (...args) => {
+      const file = await open(...args);
+      if (String(args[0]).includes('.write-probe-')) {
+        probe = args[0];
+        const close = file.close.bind(file);
+        file.close = async () => {
+          await close();
+          if (phase === 'missing') await rm(probe);
+          if (phase === 'rewrite') await writeFile(probe, 'other bytes');
+        };
+      }
+      return file;
+    }, () => intercept('unlink', unlink => async path => {
+      if (path === probe && phase === 'unlink') throw missing();
+      return unlink(path);
+    }, async () => {
+      const result = await capabilities({ data_dir: root });
+      assert.deepEqual(result.data_directory, { checked: true, writable: phase === 'normal' });
+    }));
+    assert.ok(probe);
+    if (phase === 'rewrite') assert.equal(await readFile(probe, 'utf8'), 'other bytes');
+    else if (phase === 'unlink') assert.equal(await readFile(probe, 'utf8'), 'probe');
+    else assert.deepEqual(await readdir(root), []);
+  });
+}
+
+for (const phase of ['before', '4999', '5000', '5001', 'idle', 'slow cleanup']) {
+  test('RF2d doctor navigation observation ' + phase, async t => {
+    let gate, now = 100;
+    t.mock.method(performance, 'now', () => now);
+    const observe = () => gate.authorize({ url: 'http://collector-doctor.invalid/guard-probe' }).catch(() => {});
+    const page = {
+      async goto(_url, { timeout }) {
+        calls.push('goto ' + timeout);
+        if (phase !== 'before' && phase !== 'idle') await observe();
+        if (/^\d+$/.test(phase)) now += Number(phase);
+        throw new Error('expected navigation refusal');
+      },
+      async close() { calls.push('page'); },
+    };
+    const calls = diagnostic(t, {
+      version: () => files.version,
+      newContext: async () => ({ newPage: async () => page, close: async () => { calls.push('context'); } }),
+      async close() { calls.push('browser'); },
+    });
+    t.mock.method(BrowserRequestGate.prototype, 'bind', async function () {
+      gate = this;
+      now += 14999;
+      if (phase === 'before') await observe();
+    });
+    t.mock.method(BrowserRequestGate.prototype, 'idle', async () => {
+      calls.push('idle');
+      if (phase === 'idle') await observe();
+      if (phase === 'slow cleanup') now += 5001;
+    });
+    const verified = phase === '4999' || phase === 'slow cleanup';
+    assert.deepEqual(await probeBrowser(files), { verified, cleanup_failed: false });
+    assert.deepEqual(calls, ['goto 5000', 'idle', 'browser', 'page', 'context', 'gate', 'proxy']);
+  });
+}
