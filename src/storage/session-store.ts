@@ -1,5 +1,5 @@
 import { parseUniqueJson } from '../adapters/plain-json.js';
-import { mkdir, unlink, lstat } from 'node:fs/promises';
+import { mkdir, unlink } from 'node:fs/promises';
 import { readBoundedUtf8 } from './bounded-file.js';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -10,7 +10,7 @@ import { CollectorError } from '../contracts/errors.js';
 import { LocalLock } from './local-lock.js';
 import { hash } from '../contracts/hash.js';
 import type { BackendName, SourceConfig } from '../contracts/schemas.js';
-import { writeAtomicFile, syncDirectory } from './file-resources.js';
+import { singleFileState, unchanged, writeAtomicFile, syncDirectory } from './file-resources.js';
 import { StorageOwner, storageFailure } from './storage-owner.js';
 
 // Cookie jars and fingerprint state are private local data, never public events.
@@ -48,23 +48,26 @@ export class SessionStore {
       this.lock = owner.resources.own('session-lock', new LocalLock(), lock => { this.lock = undefined; return lock.close(); });
       await this.lock.acquire(join(directory, 'writer.sqlite'));
       const file = join(directory, 'state.json');
-      try {
-        await noSymlink(file);
-        const saved = parseUniqueJson(await readBoundedUtf8(file, 8 * 1024 * 1024)) as Record<string, unknown> | null;
-        if (!saved || typeof saved !== 'object' || Array.isArray(saved)) throw new Error();
-        if (saved.schema_version !== '1' || saved.binding !== this.binding)
-          throw new CollectorError('RESUME_INCOMPATIBLE', 'session', 'Session configuration or browser build changed; use a new session_ref.');
-        if (!saved.state || typeof saved.state !== 'object' || Array.isArray(saved.state)) throw new Error();
-        const stat = await lstat(file);
-        if (!stat.isFile() || stat.nlink !== 1 || (saved.expires_at !== undefined && !Number.isSafeInteger(saved.expires_at))) throw storageFailure();
-        const expiry = Math.min(typeof saved.expires_at === 'number' ? saved.expires_at : Infinity, this.idle ? stat.mtimeMs + this.idle * 1000 : Infinity);
-        if (Date.now() >= expiry) {
-          await unlink(file); await syncDirectory(directory);
-        } else {
-          this.state = saved.state as Record<string, unknown>;
-          this.restored = true;
-        }
-      } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+      // Only the initial lookup can establish that there is no saved session.
+      const before = await singleFileState(file);
+      if (!before) return;
+      const text = await readBoundedUtf8(file, 8 * 1024 * 1024);
+      // Do not restore or expire a different generation using the old bytes.
+      if (!unchanged(before, await singleFileState(file))) throw storageFailure();
+      const saved = parseUniqueJson(text) as Record<string, unknown> | null;
+      if (!saved || typeof saved !== 'object' || Array.isArray(saved)) throw new Error();
+      if (saved.schema_version !== '1' || saved.binding !== this.binding)
+        throw new CollectorError('RESUME_INCOMPATIBLE', 'session', 'Session configuration or browser build changed; use a new session_ref.');
+      if (!saved.state || typeof saved.state !== 'object' || Array.isArray(saved.state)) throw new Error();
+      if (saved.expires_at !== undefined && !Number.isSafeInteger(saved.expires_at)) throw storageFailure();
+      const expiry = Math.min(typeof saved.expires_at === 'number' ? saved.expires_at : Infinity,
+        this.idle ? Number(before.mtimeNs) / 1e6 + this.idle * 1000 : Infinity);
+      if (Date.now() >= expiry) {
+        await unlink(file); await syncDirectory(directory);
+      } else {
+        this.state = saved.state as Record<string, unknown>;
+        this.restored = true;
+      }
     }); } catch (error) {
       return owner.fail(error instanceof CollectorError ? error : new CollectorError('STORAGE_ERROR', 'session', 'Cannot read the private session state.'));
     }
@@ -97,11 +100,7 @@ export class SessionStore {
       this.invalidated = true; this.state = {};
       try {
         const path = join(this.directory, 'state.json');
-        try {
-          const file = await lstat(path);
-          if (!file.isFile() || file.nlink !== 1) throw storageFailure();
-          await unlink(path);
-        } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+        if (await singleFileState(path)) await unlink(path);
         await syncDirectory(this.directory);
       } catch { throw storageFailure(); }
     });

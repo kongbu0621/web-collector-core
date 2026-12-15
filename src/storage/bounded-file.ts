@@ -17,14 +17,22 @@ export async function readBoundedFile(path: string | URL, maxBytes: number, priv
       throw new Error('Expected owner-only private file');
     if (!info.isFile() || info.size > maxBytes) throw new Error('Unsupported local input file');
     const chunks: Buffer[] = []; let size = 0;
+    // A short read is not EOF. Fill the same allocation before reserving
+    // another one, so a small slice never retains a whole chunk per read.
+    let chunk = Buffer.alloc(Math.min(65536, maxBytes + 1)), offset = 0;
     while (true) {
-      const chunk = Buffer.alloc(Math.min(65536, maxBytes - size + 1));
-      const { bytesRead } = await file.read(chunk, 0, chunk.length, null);
+      const { bytesRead } = await file.read(chunk, offset, chunk.length - offset, null);
       if (!bytesRead) break;
       size += bytesRead;
       if (size > maxBytes) throw new Error('Local file exceeds its byte limit');
-      chunks.push(chunk.subarray(0, bytesRead));
+      offset += bytesRead;
+      if (offset === chunk.length) {
+        chunks.push(chunk);
+        chunk = Buffer.alloc(Math.min(65536, maxBytes - size + 1));
+        offset = 0;
+      }
     }
+    if (offset) chunks.push(chunk.subarray(0, offset));
     return Buffer.concat(chunks, size);
   } catch (error) { primary = error; throw error; }
   finally { const failures = await owner.close(); if (failures.length) throw decideCleanup(primary, failures)!; }

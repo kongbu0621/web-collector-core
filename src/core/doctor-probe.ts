@@ -3,16 +3,21 @@ import { launchBrowser } from '../backends/browser-launch.js';
 import { BrowserRequestGate } from '../backends/request-gate.js';
 import { GuardProxy } from '../backends/guard-proxy.js';
 import { validateConfig } from '../config/index.js';
+import { CollectorError } from '../contracts/errors.js';
 import { ResourceScope } from './resource-scope.js';
 
 /** One diagnostic backend. Each probe owns its resources; failure never prevents
  * the next backend's diagnosis. All navigation remains denied by the gate. */
 export async function probeBrowser(files: BrowserFiles): Promise<{ verified: boolean; cleanup_failed: boolean }> {
-  const owner = new ResourceScope(); let verified = false, report;
-  const deadline = (ms: number) => {
+  const owner = new ResourceScope(); let verified = false, cleanupFailed = false;
+  const timed = async <T>(ms: number, operation: (signal: AbortSignal) => Promise<T>): Promise<T> => {
     const control = new AbortController();
     const timer = setTimeout(() => control.abort(), ms);
-    owner.defer('deadline', () => clearTimeout(timer), 0); return control.signal;
+    const deadline = owner.defer('deadline', () => clearTimeout(timer), 0);
+    // The binding retains its signal during navigation. Its setup timer
+    // must not cancel the next phase after a successful handoff.
+    try { return await operation(control.signal); }
+    finally { await deadline.release(); }
   };
   try {
     let intercepted = false;
@@ -24,14 +29,21 @@ export async function probeBrowser(files: BrowserFiles): Promise<{ verified: boo
     const guard = owner.own('proxy', new GuardProxy(validateConfig({ schema_version: '4', source_id: 'doctor', allowed_hosts: ['localhost'],
       extraction: { adapter: 'html', fields: { title: { selector: 'h1' } }, required_fields: ['title'] } }), undefined, gate), guard => guard.close(), 40);
     await gate.prepare(); await guard.start(); const u = new URL(guard.url);
-    const { browser } = await owner.acquire('browser', () => launchBrowser(files, true, deadline(30000),
-      { server: u.origin, username: u.username, password: u.password }, undefined, gate.addonDirectory), launched => launched.browser.close(), 10);
+    const { browser } = await owner.acquire('browser', () => timed(30000, signal => launchBrowser(files, true, signal,
+      { server: u.origin, username: u.username, password: u.password }, undefined, gate.addonDirectory)), launched => launched.browser.close(), 10);
     await gate.attach(browser);
     const context = await owner.acquire('context', () => browser.newContext(), context => context.close(), 20);
     const page = await owner.acquire('page', () => context.newPage(), page => page.close(), 15);
-    await gate.bind(page, deadline(15000)); await page.goto(probe, { timeout: 5000 }).catch(() => {}); await gate.idle();
+    await timed(15000, signal => gate.bind(page, signal));
+    await page.goto(probe, { timeout: 5000 }).catch(() => {}); await gate.idle();
     verified = intercepted;
-  } catch { /* Diagnostic output is a sanitized availability result. */ }
-  finally { report = await owner.close(); }
-  return { verified: verified && report.length === 0, cleanup_failed: report.length > 0 };
+  } catch (error) {
+    // A failed launch can already have rolled back its own browser or
+    // helper process before the probe acquired it. Retain that cleanup fact.
+    cleanupFailed = error instanceof CollectorError && error.cause instanceof AggregateError;
+  } finally {
+    const report = await owner.close();
+    cleanupFailed ||= report.length > 0;
+  }
+  return { verified: verified && !cleanupFailed, cleanup_failed: cleanupFailed };
 }

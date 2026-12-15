@@ -30,10 +30,10 @@ export function sameFile(expected: BigIntStats, actual: BigIntStats): boolean {
 }
 
 function changedFile(): CollectorError {
-  return new CollectorError('STORAGE_ERROR', 'storage', 'A local file changed during publication.');
+  return new CollectorError('STORAGE_ERROR', 'storage', 'A local file changed during a storage operation.');
 }
 
-async function destinationState(path: string): Promise<BigIntStats | undefined> {
+export async function singleFileState(path: string): Promise<BigIntStats | undefined> {
   try {
     const value = await lstat(path, {bigint:true});
     if (!value.isFile() || value.nlink !== 1n) throw changedFile();
@@ -44,7 +44,7 @@ async function destinationState(path: string): Promise<BigIntStats | undefined> 
   }
 }
 
-function unchanged(before: BigIntStats | undefined, current: BigIntStats | undefined): boolean {
+export function unchanged(before: BigIntStats | undefined, current: BigIntStats | undefined): boolean {
   if (!before || !current) return before === current;
   return sameFile(before, current) && before.size === current.size &&
     before.mtimeNs === current.mtimeNs && before.ctimeNs === current.ctimeNs;
@@ -54,7 +54,7 @@ function unchanged(before: BigIntStats | undefined, current: BigIntStats | undef
  * success; a failed close still reaches unlink. No persistent target rollback.
  * Hard-link exports have a different publication contract and do not use this. */
 async function writeOwnedFile(path: string, destination: string | undefined, write: (file: FileHandle) => Promise<void>): Promise<void> {
-  const previous = destination === undefined ? undefined : await destinationState(destination);
+  const previous = destination === undefined ? undefined : await singleFileState(destination);
   const owner = new ResourceScope(); let file: FileHandle | undefined, owned: BigIntStats | undefined, primary: unknown;
   const close = onceAsync(async () => { if (file) await closeFile(file); });
   owner.defer('temporary-path', async () => {
@@ -70,16 +70,26 @@ async function writeOwnedFile(path: string, destination: string | undefined, wri
     file = await owner.acquire('temporary-handle', async () => {
       const acquired = await open(path, 'wx', 0o600); file = acquired; return acquired;
     }, () => close(), 10);
-    owned = await file.stat({bigint:true});
+    try { owned = await file.stat({bigint:true}); }
+    catch (error) {
+      // Retry only for cleanup, while the exclusive handle is still open.
+      // A path lookup alone cannot establish ownership of a replacement.
+      const handle = file;
+      owner.defer('temporary-identity', async () => {
+        try { owned = await handle.stat({bigint:true}); }
+        catch { throw changedFile(); }
+      }, 0);
+      throw error;
+    }
     await write(file);
     const written = await file.stat({bigint:true});
     await file.sync(); await close();
     if (destination !== undefined) {
-      if (!unchanged(previous, await destinationState(destination)) ||
-          !unchanged(written, await destinationState(path))) throw changedFile();
+      if (!unchanged(previous, await singleFileState(destination)) ||
+          !unchanged(written, await singleFileState(path))) throw changedFile();
       await rename(path, destination); owned = undefined;
       await syncDirectory(dirname(destination));
-      const published = await destinationState(destination);
+      const published = await singleFileState(destination);
       // A rename can change ctime without changing the file contents.
       if (!published || !sameFile(written, published) || published.size !== written.size ||
           published.mtimeNs !== written.mtimeNs) throw changedFile();
