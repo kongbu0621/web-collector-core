@@ -1,4 +1,4 @@
-import type { Page, Download, Dialog, Response } from 'playwright';
+import type { Page, Download, Dialog, Frame, Response } from 'playwright';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { SourceConfig } from '../contracts/schemas.js';
 import { checkedUrl, allowedMethod } from '../config/index.js';
@@ -109,7 +109,7 @@ export class BrowserBackend {
     }
     await this.generation.start(signal);
   }
-  private async saveSession(page: Page, signal: AbortSignal): Promise<void> {
+  private async saveSession(page: Page, checkCapture: () => void): Promise<void> {
     // Playwright storageState can open hidden pages and navigate each iframe
     // origin. Read the owned frames directly, without creating unguarded traffic
     // or changing page ownership. Keep earlier origins in this private session.
@@ -117,7 +117,7 @@ export class BrowserBackend {
     const prior=this.session.state.browser_state as {origins?:OriginState[]}|undefined;
     const origins=new Map((prior?.origins??[]).map(state=>[state.origin,state]));
     for(const frame of page.frames()){
-      checkAbort(signal);
+      checkCapture();
       if(!/^https?:/.test(frame.url()))continue;
       let state:OriginState|null;
       try{state=await frame.evaluate(()=>{
@@ -131,9 +131,9 @@ export class BrowserBackend {
       }
       if(state){checkedUrl(state.origin+'/',this.scope);origins.set(state.origin,state);}
     }
-    checkAbort(signal);
+    checkCapture();
     const cookies = await this.context!.cookies();
-    checkAbort(signal);
+    checkCapture();
     this.session.state.browser_state={cookies,origins:[...origins.values()].sort((a,b)=>a.origin.localeCompare(b.origin))};
     await this.session.save();
   }
@@ -201,7 +201,11 @@ export class BrowserBackend {
       fail(error);
     };
     const abort = () => {
-      interrupted = true; void interrupt.close();
+      interrupted = true;
+      // A navigation can remain pending while the browser shuts down.
+      // Retire its proxy work before a delayed lookup can start forwarding.
+      void transfers.release();
+      void interrupt.close();
     };
     // Closing stops new sends, including redirects inside a robots check.
     // Join the current exchange so a late 429 or failed write is still observed.
@@ -211,8 +215,8 @@ export class BrowserBackend {
       this.dispatchSignal = undefined;
       this.guardFailure = observeDispatch;
       stopDispatch.abort(new CollectorError('POLICY_DENIED', 'scope', 'No active page owns this request.'));
-      activeProxy?.endByteBudget();
     }, 0);
+    const transfers = owner.defer('proxy-transfers', () => activeProxy?.endByteBudget(), 0);
     owner.defer('failure-listener', () => { this.guardFailure = undefined; }, 50);
     owner.defer('gate-drain', () => this.gate.idle(), 40);
     owner.defer('proxy-dispatch', () => this.dispatchChain, 40);
@@ -280,6 +284,18 @@ export class BrowserBackend {
       // detaching them. A queued callback may outlive a failed off() call.
       let acceptingEvents = true;
       owner.defer('page-events', () => { acceptingEvents = false; }, 35);
+      // The response and the frame commit can straddle a DOM read. A reload
+      // can replace the document without changing either its URL or status.
+      let mainRevision = 0;
+      const onNavigation = (frame: Frame) => {
+        if (!acceptingEvents) return;
+        try {
+          if (frame === currentPage.mainFrame()) mainRevision++;
+        } catch (error) {
+          fail(error instanceof CollectorError ? error
+            : new CollectorError('NETWORK_ERROR', 'browser', 'Browser navigation metadata is unavailable.'));
+        }
+      };
       const onResponse = (response: Response) => {
         if (!acceptingEvents) return;
         let status: number | undefined, delay: string | null = null;
@@ -290,6 +306,7 @@ export class BrowserBackend {
           const headers = status === 401 || status === 429 ? response.headers() : undefined;
           delay = headers?.['retry-after'] ?? null;
           if (response.request().isNavigationRequest() && response.frame() === currentPage.mainFrame()) {
+            mainRevision++;
             this.last_page.status = mainStatus = status;
             try { this.last_page.url = checkedUrl(response.url(), this.source).href; } catch { this.last_page.url = null; }
             const fields = headers ?? response.headers();
@@ -313,8 +330,10 @@ export class BrowserBackend {
         if (acceptingEvents) fail(new CollectorError('BROWSER_CRASH', 'browser', 'Browser page crashed.'));
       };
       owner.defer('response-listener', () => { currentPage.off('response', onResponse); }, 35);
+      owner.defer('navigation-listener', () => { currentPage.off('framenavigated', onNavigation); }, 35);
       owner.defer('crash-listener', () => { currentPage.off('crash', onCrash); }, 35);
       page.on('response', onResponse);
+      page.on('framenavigated', onNavigation);
       page.on('crash', onCrash);
       const download = (download: Download) => {
         if (!acceptingEvents) return;
@@ -331,7 +350,7 @@ export class BrowserBackend {
       checkAbort(signal);
       await page.goto(input, { waitUntil: 'domcontentloaded', timeout: this.source.limits.browser_timeout_ms });
       checkAbort(signal);
-      const snapshot = async (): Promise<HttpPage> => ({ url: checkedUrl(currentPage.url(), this.source).href,
+      const snapshot = async (url = currentPage.url()): Promise<HttpPage> => ({ url: checkedUrl(url, this.source).href,
         status: mainStatus, media_type: mediaType, text: await currentPage.content(), retry_after: retryAfter });
       const challenge = async (body: HttpPage) => isChallenge(body.text, body.media_type) ||
         !!(this.source.browser.challenge_selector && await currentPage.locator(this.source.browser.challenge_selector).count());
@@ -366,24 +385,34 @@ export class BrowserBackend {
         checkAbort(signal);
       }
       await this.gate.idle(); checkAbort(signal);
-      if (failure) throw failure;
-      if (this.proxy.last_error) throw this.proxy.last_error;
-      await requireAuth(); checkAbort(signal);
-      body = await snapshot(); checkAbort(signal);
-      if (await challenge(body)) throw new CollectorError('BLOCKED', 'validation', 'A challenge appeared after page interaction.');
-      checkAbort(signal);
+      // Actions may navigate. Once final validation begins, the marker,
+      // DOM, screenshot and session must refer to the same main document.
+      const revision = mainRevision, captureUrl = currentPage.url();
+      const checkCapture = () => {
+        checkAbort(signal);
+        if (failure) throw failure;
+        if (activeProxy?.last_error) throw activeProxy.last_error;
+        if (revision !== mainRevision || currentPage.url() !== captureUrl) {
+          if (mainStatus >= 400)
+            throw statusError({ url: captureUrl, status: mainStatus, media_type: mediaType, text: '', retry_after: retryAfter })!;
+          throw new CollectorError('CONTENT_INVALID', 'browser', 'Page changed during capture.');
+        }
+      };
+      checkCapture();
+      await requireAuth(); checkCapture();
+      body = await snapshot(captureUrl); checkCapture();
+      const challenged = await challenge(body);
+      checkCapture();
+      if (challenged) throw new CollectorError('BLOCKED', 'validation', 'A challenge appeared after page interaction.');
       const finalError = statusError(body); if (finalError) throw finalError;
       if (Buffer.byteLength(body.text) > this.source.limits.max_response_bytes) throw new CollectorError('CONTENT_TOO_LARGE', 'browser', 'Rendered DOM exceeds the byte budget.');
       if (this.source.evidence?.screenshot) {
         body.screenshot = await currentPage.screenshot({ type: 'png', fullPage: false, timeout: this.source.limits.browser_timeout_ms });
-        checkAbort(signal);
-        await this.gate.idle(); checkAbort(signal);
-        if (failure) throw failure;
-        if (this.proxy.last_error) throw this.proxy.last_error;
-        if (currentPage.url() !== body.url) throw new CollectorError('CONTENT_INVALID', 'browser', 'Page changed during capture.');
+        checkCapture();
+        await this.gate.idle(); checkCapture();
       }
-      await this.saveSession(currentPage, signal);
-      checkAbort(signal);
+      await this.saveSession(currentPage, checkCapture);
+      checkCapture();
       return body;
     } catch (error) {
       const caught = browserError(error, this.generation.usable);
