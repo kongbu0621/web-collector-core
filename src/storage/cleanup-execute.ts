@@ -6,9 +6,10 @@ import {cleanupResultSchema,type CleanupResult,type CleanupEntry} from '../contr
 import {safeDirectory,syncDirectory} from './run-store.js';
 import {LocalLock} from './local-lock.js';
 import {StorageOwner, storageFailure} from './storage-owner.js';
+import type {FileRevision} from './file-resources.js';
 import {withMaintenanceLock} from './maintenance.js';
 import {planCleanup,assessRun,cleanupOptions,type CleanupOptions} from './cleanup.js';
-import {CleanupIssue,visitDirectory,info,directory,matches,readReceipt,writeReceipt,type CleanupReceipt,type CleanupItem} from './cleanup-files.js';
+import {CleanupIssue,visitDirectory,info,directory,matches,checkReceipt,readReceipt,writeReceipt,type CleanupReceipt,type CleanupItem} from './cleanup-files.js';
 
 type ResultEntry=CleanupResult['entries'][number];
 const resultEntry=(entry:CleanupEntry):ResultEntry=>({run_id:entry.run_id,paths:entry.paths,outcome:'protected',reason:entry.reason,receipt_path:null,bytes:0,files:0});
@@ -30,8 +31,15 @@ async function parentsSafe(base:string,item:CleanupItem,items:CleanupItem[]){
     if(!parent||!await matches(join(base,relative),parent))throw new CleanupIssue('unsafe_entry');
   }
 }
-async function continueCleanup(root:string,receipt:CleanupReceipt,signal:AbortSignal):Promise<void>{
+async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileRevision,signal:AbortSignal):Promise<void>{
   const folder=join(root,'cleanup',receipt.run_id);await directory(join(root,'cleanup'));await directory(folder);
+  // The inventory can outlive a lengthy scan. Each destructive step needs
+  // both the original item and the receipt that authorized its removal.
+  const receiptPath = join(folder, 'receipt.json');
+  const beforeChange = async () => {
+    await checkReceipt(receiptPath, revision);
+    checkAbort(signal);
+  };
   const areas=['run','exports'] as const;
   if(receipt.state==='staging'){
     // Detach the run first. Even old clients cannot open its writer after this
@@ -43,9 +51,10 @@ async function continueCleanup(root:string,receipt:CleanupReceipt,signal:AbortSi
       const from=await info(original),to=await info(staged);
       if(!!from===!!to)throw new CleanupIssue('unsafe_entry');
       if(to)await verifyArea(staged,items,false,signal);
-      else{await verifyArea(original,items,false,signal);checkAbort(signal);await rename(original,staged);await syncDirectory(join(root,area==='run'?'runs':'exports'));await syncDirectory(folder);}
+      else{await verifyArea(original,items,false,signal);await beforeChange();await rename(original,staged);await syncDirectory(join(root,area==='run'?'runs':'exports'));await syncDirectory(folder);}
     }
-    receipt.state='deleting';await writeReceipt(root,receipt);
+    await beforeChange();
+    receipt.state='deleting';await writeReceipt(root,receipt,folder,revision);
   }
   for(const area of areas){
     const original=join(root,area==='run'?'runs':'exports',receipt.run_id);
@@ -58,30 +67,32 @@ async function continueCleanup(root:string,receipt:CleanupReceipt,signal:AbortSi
   for(const item of files){
     checkAbort(signal);const base=join(folder,item.area),path=join(base,item.path);if(!await info(path))continue;
     await parentsSafe(base,item,receipt.items);if(!await matches(path,item))throw new CleanupIssue('unsafe_entry');
+    await beforeChange();
     await unlink(path);await syncDirectory(join(path,'..'));
   }
   for(const item of receipt.items.filter(x=>x.kind==='directory').sort((a,b)=>(b.path?b.path.split('/').length:0)-(a.path?a.path.split('/').length:0))){
     checkAbort(signal);const base=join(folder,item.area),path=join(base,item.path);if(!await info(path))continue;
     if(item.path)await parentsSafe(base,item,receipt.items);if(!await matches(path,item))throw new CleanupIssue('unsafe_entry');
+    await beforeChange();
     await rmdir(path);await syncDirectory(join(path,'..'));
   }
-  receipt.state='completed';receipt.finished_at=new Date().toISOString();receipt.items=[];await writeReceipt(root,receipt);
+  await beforeChange();
+  receipt.state='completed';receipt.finished_at=new Date().toISOString();receipt.items=[];await writeReceipt(root,receipt,folder,revision);
 }
 
 // Only the unpublished, exclusively created directory is temporary. Never
 // recursively remove unknown contents or a published recovery receipt.
-async function publishReceipt(owner: StorageOwner, root: string, receipt: CleanupReceipt, signal: AbortSignal) {
+async function publishReceipt(owner: StorageOwner, root: string, receipt: CleanupReceipt, revision: FileRevision, signal: AbortSignal) {
   const dir = join(root, 'cleanup'), path = join(dir, 'prepare-' + receipt.operation_id);
   const file = join(path, 'receipt.json');
-  let folder: {dev: bigint; ino: bigint} | undefined, created: typeof folder;
+  let folder: {dev: bigint; ino: bigint} | undefined;
   const pending = owner.resources.defer('unpublished-receipt', async () => {
     if (!folder) return;
     try {
       const current = await directory(path);
       if (current.dev !== folder.dev || current.ino !== folder.ino) throw storageFailure();
-      const saved = await info(file);
-      if (saved) {
-        if (!created || !saved.isFile() || saved.dev !== created.dev || saved.ino !== created.ino) throw storageFailure();
+      if (await info(file)) {
+        await checkReceipt(file, revision);
         await unlink(file);
       }
       await rmdir(path);
@@ -90,7 +101,8 @@ async function publishReceipt(owner: StorageOwner, root: string, receipt: Cleanu
   }, 0);
   await mkdir(path, { mode: 0o700 });
   folder = await directory(path);
-  await writeReceipt(root, receipt, path, stat => { created = stat; });
+  await writeReceipt(root, receipt, path, revision);
+  await checkReceipt(file, revision);
   checkAbort(signal);
   await rename(path, join(dir, receipt.run_id));
   pending.disown();
@@ -116,9 +128,11 @@ export async function executeCleanup(input:CleanupOptions):Promise<CleanupResult
       const owner = new StorageOwner();
       const lock = owner.resources.own('cleanup-writer', new LocalLock(), lock => lock.close(), 10);
       let receipt:CleanupReceipt|undefined, primary:unknown;
+      const revision: FileRevision = { current: undefined };
       try{
         if(pending){
-          receipt=await readReceipt(root,id);
+          receipt=await readReceipt(root,id,revision);
+          if (receipt.state === 'completed') { result.reason = 'cleanup_completed'; continue; }
           if(receipt.items.length>remaining)throw new CleanupIssue('scan_limit');remaining-=receipt.items.length;
           const original=join(root,'runs',id,'writer.sqlite'),staged=join(root,'cleanup',id,'run','writer.sqlite');
           await directory(join(root,'cleanup'));await directory(join(root,'cleanup',id));
@@ -132,10 +146,10 @@ export async function executeCleanup(input:CleanupOptions):Promise<CleanupResult
           const dir=join(root,'cleanup');await mkdir(dir,{recursive:true,mode:0o700});await directory(dir);await syncDirectory(root);
           const operation_id=randomUUID();
           const prepared:CleanupReceipt={schema_version:'1',run_id:id,operation_id,state:'staging',created_at:new Date().toISOString(),finished_at:null,source_id:candidate.entry.source_id!,snapshot_seq:candidate.entry.snapshot_seq!,bytes:candidate.entry.bytes!,files:candidate.entry.files!,items:candidate.items};
-          await publishReceipt(owner,root,prepared,signal);receipt=prepared;await syncDirectory(dir);
+          await publishReceipt(owner,root,prepared,revision,signal);receipt=prepared;await syncDirectory(dir);
         }
         result.receipt_path='cleanup/'+id+'/receipt.json';
-        await continueCleanup(root,receipt,signal);
+        await continueCleanup(root,receipt,revision,signal);
         result.outcome='deleted';result.reason='expired';result.bytes=receipt.bytes;result.files=receipt.files;
       }catch(error){
         primary=error;

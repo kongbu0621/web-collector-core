@@ -8,7 +8,7 @@ import {basename,dirname,join} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {readBoundedUtf8} from './bounded-file.js';
-import {writeAtomicFile} from './file-resources.js';
+import {unchanged,writeAtomicFile,type FileRevision} from './file-resources.js';
 import {checkAbort} from '../contracts/errors.js';
 import {runIdSchema, type CleanupEntry, type SourceConfig} from '../contracts/schemas.js';
 
@@ -79,7 +79,12 @@ function checkEntry(item: CleanupItem, evidence: SourceConfig['evidence'] | 'rec
     throw new CleanupIssue('unknown_entry');
   }
 }
-export async function readReceipt(root:string,id:string):Promise<CleanupReceipt>{
+export async function checkReceipt(path: string, revision: FileRevision): Promise<void> {
+  const current = await info(path);
+  if (!current || current.nlink !== 1n || !unchanged(revision.current, current))
+    throw new CleanupIssue('invalid_cleanup_record');
+}
+export async function readReceipt(root:string,id:string,revision?:FileRevision):Promise<CleanupReceipt>{
   await directory(join(root,'cleanup'));await directory(join(root,'cleanup',id));const path=join(root,'cleanup',id,'receipt.json');
   const s=await info(path);if(!s?.isFile()||s.isSymbolicLink()||s.nlink!==1n||s.size>BigInt(receiptByteLimit))throw new CleanupIssue('invalid_cleanup_record');
   try{
@@ -95,15 +100,17 @@ export async function readReceipt(root:string,id:string):Promise<CleanupReceipt>
       const parent=x.path.includes('/')?x.path.slice(0,x.path.lastIndexOf('/')):'';
       if(!directories.has(x.area+'/'+parent))throw new Error();
     }
+    await checkReceipt(path, { current: s });
+    if (revision) revision.current = s;
     return value;
   }catch{throw new CleanupIssue('invalid_cleanup_record');}
 }
-export async function writeReceipt(root:string,receipt:CleanupReceipt,preparingDirectory?:string, onCreate?:(file:{dev:bigint;ino:bigint})=>void):Promise<void>{
+export async function writeReceipt(root:string,receipt:CleanupReceipt,preparingDirectory?:string,revision?:FileRevision):Promise<void>{
   const dir=preparingDirectory??join(root,'cleanup',receipt.run_id);await directory(dir);const temp=join(dir,'receipt-'+randomUUID()+'.tmp');
   const content=JSON.stringify(receiptSchema.parse(receipt))+'\n';
   // Never publish a receipt that recovery cannot read, before any run is moved.
   if(Buffer.byteLength(content)>receiptByteLimit)throw new Error('Cleanup receipt exceeds its byte limit');
-  await writeAtomicFile(temp,join(dir,'receipt.json'),async file=>{if(onCreate)onCreate(await file.stat({bigint:true}));await file.writeFile(content);});
+  await writeAtomicFile(temp,join(dir,'receipt.json'),file=>file.writeFile(content),revision);
 }
 // Manual read avoids double closing the Dir owned by an async iterator.
 export async function visitDirectory(path: string, visit: (entry: Dirent) => void | Promise<void>): Promise<void> {

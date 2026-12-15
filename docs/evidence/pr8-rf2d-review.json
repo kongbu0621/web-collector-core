@@ -1838,5 +1838,657 @@
         "tests/worker-ownership.test.mjs"
       ]
     }
+  },
+  "bounded_read_receipt_review": {
+    "date": "2026-12-16",
+    "timezone": "Asia/Shanghai",
+    "pr8_merge": "f58195c7f97d687108902e132eb126fc2f6bb175",
+    "parent": "97968d74f405c0450ac91645baf9bb24145b20eb",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "platform": "GX10 Ubuntu 24.04 ARM64",
+    "node": "v24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "scope": "Bounded input reads, session expiry decisions, cleanup receipt identity during preview, publication, removal and recovery.",
+    "input_count": 243,
+    "inputs_sha256": "baadcbfc6239246ae11b2373635251cf8b397c1f98c93b09c61c3f887775f161",
+    "changed_input_sha256": {
+      "src/storage/bounded-file.ts": "b66e01c7f41c5174d11d18018db16e55202d6db173d4f89dc2a4d772c9cd4c1c",
+      "src/storage/cleanup-execute.ts": "6fdd59e6342520b2a42ee2c9fec443bd6ca30b253c88f3acb8a84f45e7ef09b3",
+      "src/storage/cleanup-files.ts": "c8b2da260d745cf8ce3341d6a3b70f05110922ded07151653320597a76e27453",
+      "src/storage/evidence.ts": "6ca6b128dbf4d3d4984f8da973ec08fe2b88bce2d28134b061d23039f2ea7e4a",
+      "tests/review-rf2d-ownership.test.mjs": "d6a9b19576fe76aa674ab4dc5ece64dde938ab8ab21d636bb8b52d4f789a3849"
+    },
+    "compiled_files": 114,
+    "dist_sha256": "a68dd75837bb1be83e6a0ed4ebadef0bd1f13c5ad5a8912089702d5997bd314b",
+    "changed_dist": [
+      "storage/bounded-file.js",
+      "storage/cleanup-execute.js",
+      "storage/cleanup-files.d.ts",
+      "storage/cleanup-files.js",
+      "storage/evidence.js"
+    ],
+    "public_index_unchanged": true,
+    "digest_method": "SHA-256 of sorted relative sha256sum lines. Inputs include tracked files outside docs except .gitignore, .nvmrc, README.md and LICENSE, plus scripts in docs with mjs, py or sh extensions. Compiled paths are relative to dist.",
+    "original": {
+      "recompiled": [
+        "bc96d63",
+        "f58195c",
+        "97968d7"
+      ],
+      "rf2d_tests": {
+        "tests": 36,
+        "passed": 36,
+        "failed": 0,
+        "log_sha256": "733816a905db7fb567d8615939301ee8e51468bf990b3be8540bba1c98c1894f"
+      },
+      "rf2c_to_rf2d_checks": 10,
+      "file_probes": {
+        "bc96d63": {
+          "status": "PASS",
+          "runtime": "0.1.0-rf2c",
+          "bounded": {
+            "code": null,
+            "leaked_raw_error": true,
+            "cause_count": 0
+          },
+          "directory": {
+            "code": null,
+            "leaked_raw_error": true,
+            "cause_count": 0
+          },
+          "session_read": {
+            "accepted": true,
+            "marker": null,
+            "code": null
+          },
+          "temporary": {
+            "close_calls": 2,
+            "code": "STORAGE_ERROR",
+            "remaining": 0
+          }
+        },
+        "f58195c": {
+          "status": "PASS",
+          "runtime": "0.1.0-rf2d",
+          "bounded": {
+            "code": "STORAGE_ERROR",
+            "leaked_raw_error": false,
+            "cause_count": 2
+          },
+          "directory": {
+            "code": "STORAGE_ERROR",
+            "leaked_raw_error": false,
+            "cause_count": 2
+          },
+          "session_read": {
+            "accepted": false,
+            "marker": null,
+            "code": "STORAGE_ERROR"
+          },
+          "temporary": {
+            "close_calls": 1,
+            "code": "STORAGE_ERROR",
+            "remaining": 0
+          }
+        },
+        "final": {
+          "status": "PASS",
+          "runtime": "0.1.0-s54.2",
+          "bounded": {
+            "code": "STORAGE_ERROR",
+            "leaked_raw_error": false,
+            "cause_count": 2
+          },
+          "directory": {
+            "code": "STORAGE_ERROR",
+            "leaked_raw_error": false,
+            "cause_count": 2
+          },
+          "session_read": {
+            "accepted": false,
+            "marker": null,
+            "code": "STORAGE_ERROR"
+          },
+          "temporary": {
+            "close_calls": 1,
+            "code": "STORAGE_ERROR",
+            "remaining": 0
+          }
+        }
+      },
+      "file_probe_scope": "File portion of rf2d-failure-probe.mjs with runtime check extended to s54.2. Doctor exercised separately with mocked browser acquisition and real file operations.",
+      "structural_checks": [
+        "RF2c-input-hashes-match",
+        "public-root-and-collect-capabilities-declarations-unchanged",
+        "11-schemas-only-add-rf2d-adapter-version",
+        "package-and-lock-only-own-version-changed",
+        "compiled-local-static-import-graph-acyclic",
+        "decision-runtime-dependency-only-contract-errors"
+      ]
+    },
+    "ordered_writes": {
+      "casesPerRound": 24,
+      "rounds": 6,
+      "count": 144,
+      "serialized": 240,
+      "retained": 42,
+      "cleared": 102,
+      "fdCounts": [
+        27,
+        27,
+        27,
+        27,
+        27,
+        27
+      ],
+      "fifo": "ENOTDIR",
+      "expected_serialization_failures": 120,
+      "scope": "Two saves with independent serialization failures, optional invalidation between or after, with and without an initial file. Reopen and check disk state and temporary paths. Sample descriptor counts at round boundaries."
+    },
+    "backend_availability": {
+      "impit": true,
+      "chromium": false,
+      "camoufox": false
+    },
+    "pinned_browser_platform": "linux-x64",
+    "regression": {
+      "command": "node --test --test-isolation=none --test-name-pattern='RF2d (bounded snapshot|receipt revision|prune snapshot)' tests/review-rf2d-ownership.test.mjs",
+      "parent": {
+        "tests": 28,
+        "passed": 2,
+        "failed": 26,
+        "log_sha256": "cd121b0e441d5e002b2a72aafd416924dfa9e45267900e455bb8ed6cfb5794b1"
+      },
+      "fixed": {
+        "tests": 28,
+        "passed": 28,
+        "failed": 0,
+        "log_sha256": "e30f2e87d7097caf783414f3a72d6eebeb1e4e0f383a05b5d8c784208d332299"
+      },
+      "consecutive_passes": 6,
+      "historical_subset": {
+        "tests": 24,
+        "passed": 1,
+        "failed": 23,
+        "log_sha256": "f163d90da87d326454da905d6a6a0aee260c9a92654223aba6293344b85e6d31"
+      },
+      "historical_filter": "RF2d (bounded snapshot|receipt revision)"
+    },
+    "failed_tests_per_isolated_mutation": {
+      "short_eof": 1,
+      "stable_stat": 3,
+      "prune_read": 3,
+      "preview": 3,
+      "load_revision": 3,
+      "move": 3,
+      "remove_file": 6,
+      "remove_dir": 3,
+      "receipt_identity": 10
+    },
+    "restored_offline_subset": {
+      "tests": 28,
+      "passed": 28,
+      "failed": 0,
+      "log_sha256": "68e0b89fd232f5cc2b5ab4e750ba7c7a91c65b590b649571398221f6c4d4960d"
+    },
+    "cli_changes": {
+      "scope": "Separate CLI processes with changes injected through Node file operations and a loopback HTTP server. Requests count only the ten input trials. Two stable inputs and four changes per source or request. On rejection require exit 2, CONFIG_INVALID, no data directory and no request. Interrupt cleanup after first unlink, check exit 3, pending count, remaining contents, restore the original receipt then apply twice. Separately fail publication after modifying the preparation receipt.",
+      "inputs": [
+        "premature EOF after valid prefix",
+        "truncate",
+        "append",
+        "same size overwrite and timestamp change"
+      ],
+      "receipts": [
+        "rewrite",
+        "replacement with identical bytes",
+        "remove"
+      ],
+      "results": {
+        "before": {
+          "accepted": 8,
+          "rejected_before_io": 0,
+          "http_requests": 10,
+          "controls": 2,
+          "deleted": 3,
+          "pending": 0,
+          "resumed": 0,
+          "prepare_exit": 3,
+          "changed_preparation_preserved": false
+        },
+        "fixed": {
+          "accepted": 0,
+          "rejected_before_io": 8,
+          "http_requests": 2,
+          "controls": 2,
+          "deleted": 0,
+          "pending": 3,
+          "resumed": 3,
+          "prepare_exit": 4,
+          "changed_preparation_preserved": true
+        },
+        "installed": {
+          "accepted": 0,
+          "rejected_before_io": 8,
+          "http_requests": 2,
+          "controls": 2,
+          "deleted": 0,
+          "pending": 3,
+          "resumed": 3,
+          "prepare_exit": 4,
+          "changed_preparation_preserved": true
+        }
+      }
+    },
+    "cleanup_regressions": {
+      "changes": [
+        "rewrite",
+        "replacement with identical bytes",
+        "remove"
+      ],
+      "checkpoints": [
+        "staging scan",
+        "deletion scan",
+        "first file removed",
+        "last file removed",
+        "last directory removed"
+      ],
+      "interrupted_cases": 15,
+      "recovered_once": 15,
+      "reapplied_without_deletion": 15,
+      "preview_changes": 3,
+      "session_prune_cases": 4
+    },
+    "prune_cli": {
+      "scope": "Local impit session file with a SQLite writer lock. Expired or current, preview or apply, across unchanged, rewritten, replaced by identical bytes or removed after close. Check status, expiration and deletion counts on success, and remaining bytes or absence in all cases. Rejection requires exit 4 and STORAGE_ERROR.",
+      "results": {
+        "before": {
+          "rejected": 3,
+          "accepted_changes": 9,
+          "stable": 4
+        },
+        "fixed": {
+          "rejected": 12,
+          "accepted_changes": 0,
+          "stable": 4
+        },
+        "installed": {
+          "rejected": 12,
+          "accepted_changes": 0,
+          "stable": 4
+        }
+      }
+    },
+    "prior_http_matrices": {
+      "api-current": {
+        "cases": 14,
+        "unchanged": true,
+        "log_sha256": "ea8ecf8cf2c9cce1b60414c464d8677c4f892a87f81ec86bfdd4f9a13d672002"
+      },
+      "chain-final": {
+        "cases": 20,
+        "unchanged": true,
+        "log_sha256": "6fe71b53511d97e0fefe79577a9ed4ca4113f1405110939c5c4435880c5addc8"
+      },
+      "resume": {
+        "cases": 16,
+        "unchanged": true,
+        "log_sha256": "94fc30f68359023528f1e375bf0d7d8c1e9196f826e61240bd1e7da7a3d1d5bc"
+      }
+    },
+    "bounded_reader": {
+      "count": 226,
+      "reads": 94069,
+      "closes": 226,
+      "largest": 129,
+      "limits_bytes": [
+        1,
+        7,
+        255,
+        8192,
+        65535,
+        65536,
+        65537,
+        131071,
+        131072,
+        131073,
+        1048576,
+        8388608
+      ],
+      "read_sizes": "Native and limited to 1, 13, 257, 32769 or 65536 bytes, with small steps restricted to smaller files. Initial size reported as zero.",
+      "checks": [
+        "byte equality",
+        "limit plus one rejected",
+        "backing buffer count",
+        "close once"
+      ]
+    },
+    "expiry_matrix": {
+      "count": 96,
+      "removed": 60,
+      "restored": 36,
+      "backends": [
+        "impit",
+        "chromium",
+        "camoufox"
+      ],
+      "scope": "Local session files only. Compare missing and explicit expiry, one millisecond before, at, and after the deadline, with or without idle expiry."
+    },
+    "temporary_matrix": {
+      "count": 48,
+      "removed": 8,
+      "preserved": 24,
+      "cleanupFailures": 44,
+      "scope": "Atomic publication or write probe with transient or persistent stat failure, replacement, unlink and close outcomes. Counts overlap."
+    },
+    "doctor_cli": {
+      "values": [
+        "exit_code",
+        "probe_files_remaining"
+      ],
+      "before": {
+        "ok": [
+          0,
+          0
+        ],
+        "open": [
+          2,
+          0
+        ],
+        "stat1": [
+          2,
+          0
+        ],
+        "stat2": [
+          2,
+          0
+        ],
+        "persistent": [
+          2,
+          1
+        ],
+        "write": [
+          2,
+          0
+        ],
+        "sync": [
+          2,
+          0
+        ],
+        "close": [
+          2,
+          0
+        ],
+        "unlink": [
+          2,
+          1
+        ]
+      },
+      "after": {
+        "ok": [
+          0,
+          0
+        ],
+        "open": [
+          2,
+          0
+        ],
+        "stat1": [
+          2,
+          0
+        ],
+        "stat2": [
+          2,
+          0
+        ],
+        "persistent": [
+          2,
+          1
+        ],
+        "write": [
+          2,
+          0
+        ],
+        "sync": [
+          2,
+          0
+        ],
+        "close": [
+          2,
+          0
+        ],
+        "unlink": [
+          2,
+          1
+        ]
+      }
+    },
+    "compatibility": {
+      "reused_historical_builds": [
+        "5e08dbb",
+        "404557c",
+        "c4d3118",
+        "2703282",
+        "5ed9d0f",
+        "d6a58a1",
+        "a2f0cad",
+        "a20233d",
+        "972bdee",
+        "621e578",
+        "5b4883c",
+        "8439e9b",
+        "f58195c",
+        "bc96d63",
+        "72a55a9",
+        "a8b3e4c",
+        "8618b63",
+        "a566a89",
+        "5176513"
+      ],
+      "checks_per_version": 10,
+      "rf2c_probes": 4,
+      "compiled_modules": 57,
+      "dependency_entries": 145,
+      "budget_checks": 3,
+      "read_only": "STORAGE_ERROR"
+    },
+    "limits": [
+      "Local loopback, synthetic data and controlled failures. Test selections overlap. No external websites, real pinned browsers, cross-platform run or two-hour soak on this build.",
+      "File metadata is checked at discrete points. A concurrent change after the last check is still possible. A directory sync failure can occur after publication or deletion."
+    ],
+    "focused": {
+      "tests": 561,
+      "passed": 561,
+      "failed": 0,
+      "log_sha256": "9447385b18d2d8ba06546f21b95f959a91c14f8afe5eda4b28391c3e49dd6d7e",
+      "files": [
+        "tests/bounded-file.test.mjs",
+        "tests/doctor-ownership.test.mjs",
+        "tests/file-ownership.test.mjs",
+        "tests/review-rf2d-ownership.test.mjs",
+        "tests/review-publication.test.mjs",
+        "tests/review-storage-isolation.test.mjs",
+        "tests/storage-ownership.test.mjs",
+        "tests/evidence.test.mjs",
+        "tests/review-io.test.mjs",
+        "tests/review-finalization.test.mjs",
+        "tests/review-pr3-pr20.test.mjs",
+        "tests/review-dispatch.test.mjs",
+        "tests/review-cooldown.test.mjs",
+        "tests/review-rf2-page-status.test.mjs",
+        "tests/review-rf2-startup.test.mjs",
+        "tests/cleanup-execute.test.mjs",
+        "tests/cleanup.test.mjs",
+        "tests/review-cleanup-scope.test.mjs",
+        "tests/review-json-members.test.mjs",
+        "tests/review-input-boundaries.test.mjs"
+      ]
+    },
+    "default_install": {
+      "cli_file_replacement": [
+        {
+          "response": 200,
+          "exit": 4,
+          "error": "STORAGE_ERROR",
+          "replaced_file_preserved": true,
+          "resume_exit": 0,
+          "records": 1,
+          "inspect_matches": true
+        },
+        {
+          "response": 401,
+          "exit": 4,
+          "error": "STORAGE_ERROR",
+          "replaced_file_preserved": true,
+          "resume_exit": 0,
+          "records": 1,
+          "inspect_matches": true
+        }
+      ],
+      "standalone_controls": {
+        "fifo": "CAPABILITY_UNAVAILABLE",
+        "utf8": "CAPABILITY_UNAVAILABLE",
+        "oversized": "CAPABILITY_UNAVAILABLE",
+        "broken-link": "ERR_MODULE_NOT_FOUND"
+      },
+      "layout": "npm dependencies are hoisted. For the relocation suite, an independent copy links to the installed dependency directory. The broken-link negative control is expected to fail before the CLI loads."
+    },
+    "installed_consumer": {
+      "tests": 880,
+      "passed": 880,
+      "failed": 0,
+      "log_sha256": "a93f781c3fe2b22f1393332b80774a11c859e1057d10953b39b17b84bcfe0fae",
+      "files": [
+        "tests/bounded-file.test.mjs",
+        "tests/cleanup-execute.test.mjs",
+        "tests/cleanup.test.mjs",
+        "tests/cli.test.mjs",
+        "tests/collector.test.mjs",
+        "tests/doctor-ownership.test.mjs",
+        "tests/evidence.test.mjs",
+        "tests/export.test.mjs",
+        "tests/file-ownership.test.mjs",
+        "tests/recovery.test.mjs",
+        "tests/request-gate.test.mjs",
+        "tests/resource-scope.test.mjs",
+        "tests/review-cleanup-scope.test.mjs",
+        "tests/review-failure-recovery.test.mjs",
+        "tests/review-finalization.test.mjs",
+        "tests/review-input-boundaries.test.mjs",
+        "tests/review-io.test.mjs",
+        "tests/review-pr3-pr20.test.mjs",
+        "tests/review-publication.test.mjs",
+        "tests/review-rf2b-binding.test.mjs",
+        "tests/review-rf2b-launch.test.mjs",
+        "tests/review-rf2c-ownership.test.mjs",
+        "tests/review-rf2d-ownership.test.mjs",
+        "tests/review-storage-isolation.test.mjs",
+        "tests/storage-ownership.test.mjs"
+      ]
+    },
+    "examples": [
+      "local-demo",
+      "local-feed-demo",
+      "local-adapter-demo",
+      "local-cleanup-demo",
+      "local-pagination-demo"
+    ],
+    "core_command": "npm ci --offline --no-audit --no-fund, tsc -p tsconfig.json --noEmit, npm run build, node --test --test-concurrency=3 tests/*.test.mjs and node scripts/generate-schemas.mjs --check",
+    "core": {
+      "tests": 2724,
+      "passed": 2724,
+      "failed": 0,
+      "log_sha256": "3ee12472e335a5fa62516d4281566edf8d25bb81cf27a599447f98d208904341"
+    },
+    "prior_tests_retained": 2696,
+    "cross_module": {
+      "tests": 2454,
+      "passed": 2454,
+      "failed": 0,
+      "log_sha256": "8c2b318fc514fa07725cad5b6e7242151d61f302f7e4fd611c6a6132ca4084d1",
+      "files": [
+        "tests/batch.test.mjs",
+        "tests/bounded-file.test.mjs",
+        "tests/cleanup-execute.test.mjs",
+        "tests/cleanup.test.mjs",
+        "tests/cli.test.mjs",
+        "tests/collector.test.mjs",
+        "tests/discovery.test.mjs",
+        "tests/doctor-ownership.test.mjs",
+        "tests/evidence.test.mjs",
+        "tests/export.test.mjs",
+        "tests/file-ownership.test.mjs",
+        "tests/http-ownership.test.mjs",
+        "tests/http-spec.test.mjs",
+        "tests/plugins.test.mjs",
+        "tests/recovery.test.mjs",
+        "tests/request-gate.test.mjs",
+        "tests/resource-scope.test.mjs",
+        "tests/result-commit.test.mjs",
+        "tests/review-attempt-accounting.test.mjs",
+        "tests/review-cleanup-scope.test.mjs",
+        "tests/review-cooldown.test.mjs",
+        "tests/review-dispatch.test.mjs",
+        "tests/review-failure-recovery.test.mjs",
+        "tests/review-finalization.test.mjs",
+        "tests/review-input-boundaries.test.mjs",
+        "tests/review-io.test.mjs",
+        "tests/review-lifecycle.test.mjs",
+        "tests/review-pr3-pr20.test.mjs",
+        "tests/review-publication.test.mjs",
+        "tests/review-rf0-cleanup.test.mjs",
+        "tests/review-rf0-clocks.test.mjs",
+        "tests/review-rf0-consumer.test.mjs",
+        "tests/review-rf0-delivery.test.mjs",
+        "tests/review-rf0-keys.test.mjs",
+        "tests/review-rf0-output.test.mjs",
+        "tests/review-rf1-admission.test.mjs",
+        "tests/review-rf1-decision.test.mjs",
+        "tests/review-rf1-dispatch.test.mjs",
+        "tests/review-rf1-epochs.test.mjs",
+        "tests/review-rf1-outcomes.test.mjs",
+        "tests/review-rf1-pauses.test.mjs",
+        "tests/review-rf1-rate-limit.test.mjs",
+        "tests/review-rf1-return.test.mjs",
+        "tests/review-rf1-scheduler.test.mjs",
+        "tests/review-rf1-serial.test.mjs",
+        "tests/review-rf1-startup.test.mjs",
+        "tests/review-rf1-timeout.test.mjs",
+        "tests/review-rf1-warning.test.mjs",
+        "tests/review-rf2-dispatch-close.test.mjs",
+        "tests/review-rf2-dispatch-stop.test.mjs",
+        "tests/review-rf2-ownership.test.mjs",
+        "tests/review-rf2-page-status.test.mjs",
+        "tests/review-rf2-page-stop.test.mjs",
+        "tests/review-rf2-shutdown.test.mjs",
+        "tests/review-rf2-startup.test.mjs",
+        "tests/review-rf2b-binding.test.mjs",
+        "tests/review-rf2b-capture.test.mjs",
+        "tests/review-rf2b-dispatch.test.mjs",
+        "tests/review-rf2b-launch.test.mjs",
+        "tests/review-rf2b-page-events.test.mjs",
+        "tests/review-rf2b-pages.test.mjs",
+        "tests/review-rf2b-proxy-pages.test.mjs",
+        "tests/review-rf2b-proxy-shutdown.test.mjs",
+        "tests/review-rf2b-startup-errors.test.mjs",
+        "tests/review-rf2c-ownership.test.mjs",
+        "tests/review-rf2d-ownership.test.mjs",
+        "tests/review-storage-isolation.test.mjs",
+        "tests/review-stream-contract.test.mjs",
+        "tests/rf0-baseline.test.mjs",
+        "tests/rf1-integration.test.mjs",
+        "tests/rf2-ownership.test.mjs",
+        "tests/rf2b-acquisition.test.mjs",
+        "tests/rf2b-browser-lifecycle.test.mjs",
+        "tests/rf2b-lifecycle.test.mjs",
+        "tests/rf2b-transport-lifecycle.test.mjs",
+        "tests/rf2f-ownership.test.mjs",
+        "tests/rf3-cli.test.mjs",
+        "tests/rf4-acceptance.test.mjs",
+        "tests/storage-ownership.test.mjs",
+        "tests/worker-ownership.test.mjs"
+      ]
+    }
   }
 }

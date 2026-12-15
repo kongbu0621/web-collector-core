@@ -2,7 +2,7 @@ import { open } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { ResourceScope } from '../core/resource-scope.js';
 import { decideCleanup } from '../core/cleanup-decision.js';
-import { closeFile } from './file-resources.js';
+import { closeFile, unchanged } from './file-resources.js';
 
 // Local configuration/state inputs must be finite ordinary files. Nonblocking
 // open prevents a FIFO from hanging before its type can be checked. Check the
@@ -12,8 +12,8 @@ export async function readBoundedFile(path: string | URL, maxBytes: number, priv
   const owner = new ResourceScope(); let primary: unknown;
   try {
     const file = await owner.acquire('input-file', () => open(path, constants.O_RDONLY | constants.O_NONBLOCK | (privateFile ? constants.O_NOFOLLOW : 0)), closeFile);
-    const info = await file.stat();
-    if (privateFile && (!process.getuid || info.uid !== process.getuid() || info.nlink !== 1 || (info.mode & 0o077) !== 0))
+    const info = await file.stat({ bigint: true });
+    if (privateFile && (!process.getuid || info.uid !== BigInt(process.getuid()) || info.nlink !== 1n || (info.mode & 0o077n) !== 0n))
       throw new Error('Expected owner-only private file');
     if (!info.isFile() || info.size > maxBytes) throw new Error('Unsupported local input file');
     const chunks: Buffer[] = []; let size = 0;
@@ -32,6 +32,10 @@ export async function readBoundedFile(path: string | URL, maxBytes: number, priv
         offset = 0;
       }
     }
+    // A prefix or a mixture of two revisions can itself be valid JSON.
+    // Recheck the open handle before passing any bytes to a parser.
+    if (size < info.size || !unchanged(info, await file.stat({ bigint: true })))
+      throw new Error('Local input changed or ended prematurely');
     if (offset) chunks.push(chunk.subarray(0, offset));
     return Buffer.concat(chunks, size);
   } catch (error) { primary = error; throw error; }

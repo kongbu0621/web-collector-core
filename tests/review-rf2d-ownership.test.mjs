@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { setImmediate as tick } from 'node:timers/promises';
 import { chromium } from 'playwright';
-import { capabilities, collect, validateConfig } from '../dist/index.js';
+import { capabilities, collect, executeCleanup, planCleanup, validateConfig } from '../dist/index.js';
+import { inventory, writeReceipt } from '../dist/storage/cleanup-files.js';
 import { SessionStore } from '../dist/storage/session-store.js';
 import { readBoundedFile } from '../dist/storage/bounded-file.js';
 import { syncDirectory, writeAtomicFile } from '../dist/storage/file-resources.js';
@@ -599,4 +601,133 @@ for (const phase of ['before', '4999', '5000', '5001', 'idle', 'slow cleanup']) 
     assert.deepEqual(await probeBrowser(files), { verified, cleanup_failed: false });
     assert.deepEqual(calls, ['goto 5000', 'idle', 'browser', 'page', 'context', 'gate', 'proxy']);
   });
+}
+
+// Reading a complete JSON prefix must not hide an incomplete or mixed input.
+for (const phase of ['early EOF', 'truncate', 'append', 'rewrite', 'stat', 'stable']) {
+  test('RF2d bounded snapshot ' + phase, async t => {
+    const path = join(await directory(t), 'input.json');
+    const original = '{"n":1}    ';
+    await writeFile(path, original);
+    let reads = 0, closes = 0;
+    await intercept('open', open => async (...args) => {
+      const file = await open(...args);
+      const read = file.read.bind(file), stat = file.stat.bind(file), close = file.close.bind(file);
+      file.stat = async (...args) => {
+        if (phase === 'stat' && reads) throw new Error('final stat failed');
+        return stat(...args);
+      };
+      file.read = async (buffer, offset, length, position) => {
+        if (reads && phase === 'early EOF') return { buffer, bytesRead: 0 };
+        const part = await read(buffer, offset, Math.min(7, length), position);
+        if (++reads === 1) {
+          if (phase === 'truncate') await writeFile(path, original.trim());
+          if (phase === 'append') await writeFile(path, original + ' ');
+          if (phase === 'rewrite') {
+            await writeFile(path, original.replace('1', '2'));
+            await utimes(path, 100, 100);
+          }
+        }
+        return part;
+      };
+      file.close = async () => { closes++; await close(); };
+      return file;
+    }, async () => {
+      const pending = readBoundedFile(path, 32);
+      if (phase === 'stable') assert.equal((await pending).toString(), original);
+      else await assert.rejects(pending);
+    });
+    assert.equal(closes, 1);
+  });
+}
+
+async function afterInputClose(path, action, run) {
+  return intercept('open', open => async (...args) => {
+    const file = await open(...args);
+    if (args[0] === path) {
+      const close = file.close.bind(file);
+      file.close = async () => { await close(); await action(); };
+    }
+    return file;
+  }, run);
+}
+
+for (const expired of [false, true]) for (const apply of [false, true]) {
+  test('RF2d prune snapshot expired=' + expired + ' apply=' + apply, async t => {
+    const { pruneLocal } = await import('../dist/index.js');
+    const { args, file, bytes } = await savedSession(t, expired);
+    const replacement = JSON.stringify({ ...JSON.parse(bytes), expires_at: undefined, state: { marker: 'updated' } });
+    const target = { source_id: 'fixture', backend: 'impit', session_ref: 'saved' };
+    const prune = () => pruneLocal({ data_dir: args[0], target, apply });
+    await afterInputClose(file, () => writeFile(file, replacement), () => assert.rejects(prune(), storage));
+    assert.equal(await readFile(file, 'utf8'), replacement);
+    assert.equal((await prune()).expired_files, 0);
+  });
+}
+
+async function pendingReceipt(t, state = 'deleting') {
+  const data_dir = await directory(t), id = randomUUID(), folder = join(data_dir, 'cleanup', id);
+  const path = join(folder, 'receipt.json'), run = state === 'staging' ? join(data_dir, 'runs', id) : join(folder, 'run');
+  await mkdir(folder, { recursive: true });
+  await mkdir(run, { recursive: true });
+  for (const name of ['config.json', 'state.json']) await writeFile(join(run, name), 'data');
+  const items = await inventory(run, 'run', () => {}, t.signal);
+  await writeReceipt(data_dir, { schema_version: '1', run_id: id, operation_id: randomUUID(), state,
+    created_at: new Date().toISOString(), finished_at: null, source_id: 'fixture', snapshot_seq: 1,
+    files: 2, bytes: 8, items });
+  const options = { data_dir, run_ids: [id] };
+  return { id, path, run, options, original: await readFile(path) };
+}
+
+for (const change of ['rewrite', 'replace', 'remove']) {
+  test('RF2d receipt revision preview after ' + change, async t => {
+    const { path, options, id, original } = await pendingReceipt(t);
+    const report = await afterInputClose(path, async () => {
+      if (change !== 'rewrite') await rename(path, path + '.previous');
+      if (change !== 'remove') await writeFile(path, change === 'replace' ? original : original + ' ');
+    }, () => planCleanup(options));
+    assert.equal(report.entries.find(row => row.run_id === id).reason, 'invalid_cleanup_record');
+  });
+}
+
+for (const phase of ['staging', 'deleting', 'first unlink', 'last unlink', 'last rmdir']) {
+  for (const change of ['rewrite', 'replace', 'remove']) {
+    test('RF2d receipt revision ' + phase + ' then ' + change, { skip: process.platform !== 'linux' }, async t => {
+      const { path, run, options, original } = await pendingReceipt(t, phase === 'staging' ? 'staging' : 'deleting');
+      let changed = false, removed = 0;
+      const update = async () => {
+        assert.ok(!changed);
+        changed = true;
+        if (change !== 'rewrite') await rename(path, path + '.previous');
+        if (change !== 'remove') await writeFile(path, change === 'replace' ? original : original + ' ');
+      };
+      const apply = () => executeCleanup(options);
+      const result = await intercept('opendir', opendir => async (...args) => {
+        const dir = await opendir(...args);
+        if (args[0] === run && ['staging', 'deleting'].includes(phase) && !changed) await update();
+        return dir;
+      }, () => intercept('unlink', unlink => async file => {
+        await unlink(file);
+        if (dirname(file) === run) {
+          removed++;
+          if ((removed === 1 && phase === 'first unlink') || (removed === 2 && phase === 'last unlink')) await update();
+        }
+      }, () => intercept('rmdir', rmdir => async folder => {
+        await rmdir(folder);
+        if (folder === run && phase === 'last rmdir') await update();
+      }, apply)));
+      assert.ok(changed);
+      assert.equal(result.status, 'partial');
+      assert.equal(result.totals.deleted_runs, 0);
+      assert.equal(result.totals.pending, 1);
+      assert.equal(removed, phase === 'first unlink' ? 1 : phase.startsWith('last') ? 2 : 0);
+      if (phase !== 'last rmdir') assert.equal((await readdir(run)).length, 2 - removed);
+      if (change === 'remove') await assert.rejects(readFile(path), { code: 'ENOENT' });
+      else assert.equal(await readFile(path, 'utf8'), original.toString() + (change === 'rewrite' ? ' ' : ''));
+      // Restoring the exact receipt lets recovery finish, including partial deletion.
+      await writeFile(path, original);
+      assert.equal((await apply()).totals.deleted_runs, 1);
+      assert.equal((await apply()).totals.deleted_runs, 0);
+    });
+  }
 }

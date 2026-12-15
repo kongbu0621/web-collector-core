@@ -46,7 +46,7 @@ HTTP 后端会在发送请求前检查未过期的会话。Cookie 列表缺失�
 
 SDK 用 `pruneLocal({ data_dir, target, apply: false })`，核实后改为 true。CLI 的 target 文件只能指定一个运行或一个会话，例如 `{"run_id":"实际运行 UUID"}` 或 `{"source_id":"demo","backend":"impit","session_ref":"local"}`。
 
-SDK 省略 `apply` 时仅预览，传入 `dry_run` 或其他未知字段会返回 `CONFIG_INVALID`。执行前会再次检查文件身份、大小、修改时间和状态变更时间。若发现文件在扫描后被改写，即使长度未变也停止删除并报告 `STORAGE_ERROR`。
+SDK 省略 `apply` 时仅预览，传入 `dry_run` 或其他未知字段会返回 `CONFIG_INVALID`。预览或执行会话清理时，`prune` 在读取并关闭 `state.json` 后会再次核对文件。即使旧内容显示会话尚未过期，发现文件已被替换、改写或移走时也会返回 `STORAGE_ERROR`。执行前会再次检查文件身份、大小、修改时间和状态变更时间。若发现文件在扫描后被改写，即使长度未变也停止删除并报告 `STORAGE_ERROR`。
 
 ```bash
 node dist/cli/index.js prune --data-dir /absolute/data --target /absolute/target.json --dry-run
@@ -64,5 +64,7 @@ node dist/cli/index.js prune --data-dir /absolute/data --target /absolute/target
 导出、临时快照和采集材料的文件名使用 UUIDv4。仅外形相似的非法名称也会触发保护。完整清理遇到未知文件时会保留该运行及其导出，单独清理材料的 `prune` 遇到未知材料名会返回 `STORAGE_ERROR`。不要把自用文件改成程序生成的合法文件名，清理不会通过文件内容识别这类替换。
 
 按 ID 运行 `cleanup` 时，其他任务的清理回执目录仍计入扫描上限，但不再读取其内部清单。未知运行和同名导出归并为一个受保护的任务。扫描不完整仍会阻止本次删除。
+
+清理回执 `cleanup/<run_id>/receipt.json` 决定中断后可以继续处理哪些文件。`cleanup` 读完回执后会核对文件，在移入暂存目录、逐项删除和更新回执前还会再次核对。若发现回执在执行中被替换、改写或移走，本次清理会停止处理该任务。已经移走或删除的内容不会自动还原。若报告为 `partial` 且该任务为 `pending`，请保留剩余文件，停止其他写入，核对同一任务、同一操作和阶段的回执及备份，再预览并续清。若回执缺失或无法确认，请勿自行拼写清单。
 
 新建清理回执会为普通文件额外记录状态变更时间 `ctime`。中断后即使有人把文件长度和修改时间恢复原值，状态变更时间不同也会阻止续清，保留剩余文件并报告 `pending`。权限或链接数变化也可能触发这项保护。旧回执缺少此字段，仍按原有文件身份、大小和修改时间检查，无法追溯状态变更时间。请用本版继续处理本版创建的回执，旧版可能拒绝新字段。

@@ -7,7 +7,7 @@ import type { HttpPage } from '../backends/impit.js';
 import { runIdSchema, type PageResult, type SourceConfig } from '../contracts/schemas.js';
 import { CollectorError } from '../contracts/errors.js';
 import { artifactName, directory, info, visitDirectory } from './cleanup-files.js';
-import { syncDirectory, writeAtomicFile } from './file-resources.js';
+import { singleFileState, syncDirectory, unchanged, writeAtomicFile } from './file-resources.js';
 import { readBoundedUtf8 } from './bounded-file.js';
 import { LocalLock } from './local-lock.js';
 import { assertRunAvailable, withMaintenanceLock } from './maintenance.js';
@@ -109,6 +109,7 @@ export async function pruneLocal(options: { data_dir: string; target: PruneTarge
       if (stat) {
         if (!stat.isFile() || stat.nlink !== 1n) throw storageFailure();
         const state = parseUniqueJson(await readBoundedUtf8(path, 8388608)) as Record<string, unknown> | null;
+        if (!unchanged(stat, await singleFileState(path))) throw storageFailure();
         if (state?.schema_version !== '1' || typeof state.binding !== 'string' || !/^[a-f0-9]{64}$/.test(state.binding) ||
             !state.state || typeof state.state !== 'object' || Array.isArray(state.state) ||
             (state.expires_at !== undefined && !Number.isSafeInteger(state.expires_at))) throw storageFailure();
