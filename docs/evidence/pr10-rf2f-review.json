@@ -475,5 +475,241 @@
       "未运行真实浏览器、外站、跨平台或两小时长测",
       "新增一次正式文件顺序回读，每块上限 128 KiB。核验完成后修改的内容不在保证范围内。"
     ]
+  },
+  "rollback_review": {
+    "date": "2026-12-16",
+    "timezone": "Asia/Shanghai",
+    "round": 100,
+    "parent": "8fa063597571ae9219a30cb62c47f213bacaa3b7",
+    "environment": {
+      "platform": "Ubuntu 24.04 Linux ARM64",
+      "node": "24.24.0",
+      "npm": "11.21.3",
+      "sqlite": "3.54.1",
+      "python": "3.12.3",
+      "network": "本机回环服务，离线安装"
+    },
+    "verification_inputs": {
+      "count": 245,
+      "sha256": "3fd2972d5505a194478d93161a2319166a6fcb4b66dbf670f6f7fa8ed59a73ec",
+      "changed_sha256": {
+        "scripts/verify-architecture.mjs": "0da65c0994ad197c3a7f6c2cedd7403d7616aa843e9faacb11140595e02af7af",
+        "src/storage/temporary-file.ts": "c2968d278b89ec3b2442ef44c594178c0fdfbd8fb8632906539d74d96c9c9387",
+        "tests/review-publication.test.mjs": "e2c93dffd084041f5fad0f85c98c68bd20204999b721600b291e8fc75f9d4112",
+        "tests/review-rf2f-ownership.test.mjs": "d4cc1f21c9db0b5014c6706b99883ad2b3c8b6630a8cd92c7c39553f15f174fd",
+        "tests/rf2f-ownership.test.mjs": "803f928f05d8b55bb347fceabeff54f90c769302d8d97e4e387fd36f12d16302"
+      }
+    },
+    "build": {
+      "files": 114,
+      "sha256": "98e168833ab82f20cc2be8379864450b4562efc8cddae93c536f5c83c913d2c1",
+      "changed": [
+        "storage/temporary-file.js"
+      ],
+      "public_entry_unchanged": true,
+      "schemas": 11,
+      "commands": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "node_modules/.bin/tsc -p tsconfig.json --noEmit",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check",
+        "node --test --test-concurrency=5 tests/*.test.mjs"
+      ]
+    },
+    "regression": {
+      "test": "tests/review-rf2f-ownership.test.mjs",
+      "previous_suite": {
+        "tests": 69,
+        "passed": 69,
+        "failed": 0,
+        "log_sha256": "33e2ed7e3997fd9e4c9840ec8c6de2912fb7137055b98c8d675b924d07f38be2"
+      },
+      "retained": {
+        "tests": 69,
+        "passed": 69,
+        "failed": 0,
+        "log_sha256": "89f90a7dc45ec947da24d021c00251641f90195bf2444abcdca55a50f4cca84a"
+      },
+      "new": {
+        "tests": 20,
+        "passed": 20,
+        "failed": 0,
+        "log_sha256": "f746eddef8f7fcd770898ed2f35ded1ba810f97217e5fb22a16013a8cc680993"
+      },
+      "previous_build_recreated": {
+        "tests": 12,
+        "passed": 0,
+        "failed": 12,
+        "log_sha256": "fd23daa3aa9bf2c9e4dd822ad86e39e89c730c53018d810503f4f4f23985838e"
+      },
+      "new_handle_lifecycle_cases": 8,
+      "mutations_detected": [
+        "忽略身份核对",
+        "初始化失败时先关闭写句柄",
+        "在目标回滚前释放只读句柄",
+        "在移除临时路径前释放只读句柄",
+        "移除回滚身份校验",
+        "忽略末尾只读句柄关闭错误",
+        "移除链接前写锁检查",
+        "忽略权限变化",
+        "跳过正式文件摘要",
+        "链接后取消中断核验",
+        "不等待读句柄关闭",
+        "关闭后不再核对文件",
+        "拒绝合法短读",
+        "回读失败时不关句柄",
+        "移除回滚身份检查"
+      ],
+      "restored": {
+        "tests": 71,
+        "passed": 71,
+        "failed": 0,
+        "log_sha256": "c46e0eb93704bd47ffac5f7b97020136bd2a7fef6221911a414afdb2f3fddeed"
+      }
+    },
+    "combined": {
+      "command": "node --test --test-isolation=none tests/review-rf2f-ownership.test.mjs tests/rf2f-ownership.test.mjs",
+      "tests": 89,
+      "passed": 89,
+      "failed": 0,
+      "log_sha256": "537a919daaf90db15d78cade372de38c1ef53132a8acf7549002779a968452cf"
+    },
+    "core": {
+      "tests": 3383,
+      "passed": 3383,
+      "failed": 0,
+      "log_sha256": "e12ac3c91bfc9c3b3c9a71a20394ff571add3401c87a5c9631ccf185c8740729",
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "previous_test_names_and_counts_retained": 3363,
+      "added": 20
+    },
+    "installed_consumer": {
+      "tests": 1557,
+      "passed": 1557,
+      "failed": 0,
+      "log_sha256": "72f0bee24cf396377780e616740af29531a82cd591f47db4a3875a9af8c6669d",
+      "layout": "离线安装后复制包，链接实际安装的 node_modules，另复制测试目录。最终文档更新前后的 dist 相同。",
+      "suites": [
+        "tests/bounded-file.test.mjs",
+        "tests/cleanup-execute.test.mjs",
+        "tests/cleanup.test.mjs",
+        "tests/cli.test.mjs",
+        "tests/collector.test.mjs",
+        "tests/doctor-ownership.test.mjs",
+        "tests/evidence.test.mjs",
+        "tests/export.test.mjs",
+        "tests/file-ownership.test.mjs",
+        "tests/recovery.test.mjs",
+        "tests/request-gate.test.mjs",
+        "tests/resource-scope.test.mjs",
+        "tests/review-cleanup-scope.test.mjs",
+        "tests/review-failure-recovery.test.mjs",
+        "tests/review-finalization.test.mjs",
+        "tests/review-input-boundaries.test.mjs",
+        "tests/review-io.test.mjs",
+        "tests/review-pr3-pr20.test.mjs",
+        "tests/review-publication.test.mjs",
+        "tests/review-rf2b-binding.test.mjs",
+        "tests/review-rf2b-launch.test.mjs",
+        "tests/review-rf2c-ownership.test.mjs",
+        "tests/review-rf2d-ownership.test.mjs",
+        "tests/review-rf2e-ownership.test.mjs",
+        "tests/review-storage-isolation.test.mjs",
+        "tests/storage-ownership.test.mjs",
+        "tests/rf2f-ownership.test.mjs",
+        "tests/review-rf2f-ownership.test.mjs"
+      ],
+      "examples_in_default_location": 5
+    },
+    "recreated_paths": {
+      "builds": [
+        "parent",
+        "fixed",
+        "installed"
+      ],
+      "formats": [
+        "json",
+        "jsonl",
+        "csv"
+      ],
+      "sdk": {
+        "cases_per_build": 24,
+        "method": "每种格式在写入结束、预算不足、正式文件回读结束及正式句柄已打开时移除文件并重建同名文件，分别写入短内容和等长内容。原文件为空时写入零字节作为等长样本。",
+        "parent_reused_and_lost": 18,
+        "parent_kept": 6,
+        "fixed_kept": 24,
+        "installed_kept": 24
+      },
+      "cli": {
+        "cases_per_build": 12,
+        "method": "用临时测试进程在写句柄或回读句柄实际关闭后重建同名文件，另叠加写句柄关闭或读取失败。对比文件字节、权限、大小、属主、组、修改时间及退出码。",
+        "all_exited_4": 36,
+        "parent_reused_and_lost": 12,
+        "fixed_kept": 12,
+        "installed_kept": 12
+      }
+    },
+    "repeated_release": {
+      "builds": [
+        "fixed",
+        "installed"
+      ],
+      "formats": 3,
+      "repetitions": 5,
+      "cases": 240,
+      "after_each": "检查该进程在数据目录没有遗留文件句柄，对照路径和 SHA-256。额外只读句柄未调用 read。",
+      "no_new_files": 180,
+      "verified_success_files": 30,
+      "verified_files_retained_after_late_close_error": 30
+    },
+    "cross_checks": {
+      "unchanged_publication_probes_per_build": 27,
+      "export_fault_combinations": 72,
+      "large_file_cases": 54,
+      "cli_failure_signal_cases": 36,
+      "busy_cases": 18,
+      "cleanup_after_interruption": 54
+    },
+    "probe_log_sha256": {
+      "reuse-before": "20f760bb5430b2e7a64aaa1084b57e9a52a4cdfd5d55bd03c831318185123ce6",
+      "reuse-final": "c378cfac985340903bef6c9f357fc34cc7a02a0c6919f647b9bb9704f791ca8b",
+      "reuse-installed": "c378cfac985340903bef6c9f357fc34cc7a02a0c6919f647b9bb9704f791ca8b",
+      "replaced-cli": "782d5f9bfa5cd4ed9875cda6488fb172b4a7025efb7967efdafcab330a2d1a28",
+      "handles": "71ee9b02dc5839c498a83852f314714bbb93196eebb65a698b04f235aad9c506",
+      "large": "e1ce6224bb7f12867b5fa367619b71399efc7ab5c7865ce47573991e8f2ef6c8",
+      "busy": "d7c84e48c60ef0868d49462c8ab0690b81878e2670b2927811bd048d094d50c6",
+      "cli": "4a870dfc831ffde0bda02d6a4874121e09f6938d2832e43ba174929430b5c175",
+      "cross-cleanup": "a54322a236c7f9a5d7fcb257c3603174f7e96f8bc2ffeee2fb08f01ab296dfe0",
+      "formats": "f24fc6651a90cf5026b5726427f4b0a383b587befeb217758e1e14820af4ad05"
+    },
+    "compatibility": {
+      "revisions": 19,
+      "checks": 190,
+      "unchanged_failure_probes": 4,
+      "compiled_modules": 57,
+      "compiled_cycles": 0,
+      "locked_dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "rf4_unchanged_files": 45,
+      "rf4_pinned_revisions": 9
+    },
+    "limits": [
+      "测试组有重叠，分别计数",
+      "进程退出未模拟物理断电",
+      "检查与文件系统操作之间仍存在时间窗口，不能恢复已删除文件",
+      "未运行真实浏览器、外站、跨平台或两小时长测",
+      "inode 复用频率取决于文件系统。每次导出多占用一个只读句柄，正式路径交付后如释放失败会报告存储错误并保留文件。"
+    ]
   }
 }

@@ -7,6 +7,8 @@ import { closeFile, sameFile, syncDirectory, unchanged } from './file-resources.
 import { StorageOwner, storageFailure } from './storage-owner.js';
 import { checkAbort } from '../contracts/errors.js';
 
+const readFlags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+
 function acquireHandle(owner: StorageOwner, name: string, acquire: () => Promise<FileHandle>) {
   return owner.resources.acquire(name, async () => {
     const file = await acquire();
@@ -45,8 +47,19 @@ export async function exportFile(owner: StorageOwner, temporary: string, target:
     try { await check(path); await unlink(path); }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw storageFailure(); }
   };
+  // An inode number can be reused as soon as the last handle closes. Keep
+  // the original file alive through both rollback actions (phases 20 and 30)
+  // even though publication must observe the writer and reader close results.
+  try {
+    identity = await file.stat({ bigint: true });
+    const pin = await scope.acquire('export-identity', () => open(temporary, readFlags), closeFile, 35);
+    if (identity.nlink !== 1n || !unchanged(identity, await pin.stat({ bigint: true }))) throw storageFailure();
+  } catch (error) {
+    // Until the second handle is verified, only the writer pins the inode.
+    scope.defer('export-temporary', () => remove(temporary), 0);
+    throw error;
+  }
   const temp = scope.defer('export-temporary', () => remove(temporary), 30);
-  identity = await file.stat({ bigint: true });
   return {
     file,
     async publish(signal: AbortSignal, bytes: number, sha256: string, checkWriter: () => void) {
@@ -70,8 +83,7 @@ export async function exportFile(owner: StorageOwner, temporary: string, target:
       // preserved size and mtime, so verify the final bytes before transfer.
       // After link, complete publication or rollback even if cancelled.
       const published = await check(target, written, 1n);
-      const reader = await acquireHandle(owner, 'export-reader', () =>
-        open(target, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK));
+      const reader = await acquireHandle(owner, 'export-reader', () => open(target, readFlags));
       if (!unchanged(published, await reader.file.stat({ bigint: true }))) throw storageFailure();
       await verifyDigest(reader.file, bytes, sha256);
       await reader.close();

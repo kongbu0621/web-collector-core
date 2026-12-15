@@ -133,7 +133,7 @@ for (const stage of ['short write','same length write','sync','close','first dir
     };
     const restore = intercept(t,'open',open=>async (...args)=>{
       const file = await open(...args), path = String(args[0]);
-      if (path.startsWith(exportDir) && path.endsWith('.tmp')) {
+      if (args[1] === 'wx+' && path.startsWith(exportDir) && path.endsWith('.tmp')) {
         const write = file.writeFile.bind(file), sync = file.sync.bind(file), close = file.close.bind(file);
         if (stage.endsWith('write')) file.writeFile = async bytes => {
           if (changed) return write(bytes);

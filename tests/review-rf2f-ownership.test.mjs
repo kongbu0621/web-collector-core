@@ -163,7 +163,7 @@ for (const stage of ['close', 'close and unlink', 'sync and close', 'sync, close
     const fail = () => { throw new Error('private export fixture'); };
     await intercept('open', open => async (...args) => {
       const file = await open(...args);
-      if (args[0].startsWith(directory + sep) && args[0].endsWith('.tmp')) {
+      if (args[1] === 'wx+' && args[0].startsWith(directory + sep) && args[0].endsWith('.tmp')) {
         temporary = args[0];
         const close = file.close.bind(file);
         file.close = async () => { closes++; await close(); fail(); };
@@ -217,7 +217,7 @@ async function atPublication(row, stage, change, task) {
   await intercept('open', open => async (...args) => {
     const file = await open(...args);
     const sync = file.sync.bind(file);
-    if (args[0].startsWith(dir + sep) && args[0].endsWith('.tmp')) {
+    if (args[1] === 'wx+' && args[0].startsWith(dir + sep) && args[0].endsWith('.tmp')) {
       temporary = args[0];
       file.sync = async () => { await file.utimes(stamp, stamp); await sync(); };
     } else if (args[0] === dir) {
@@ -272,7 +272,7 @@ for (const name of ['writer.sqlite', 'run.sqlite']) for (const phase of ['sync',
     let moved = false, links = 0;
     await intercept('open', open => async (...args) => {
       const file = await open(...args);
-      if (args[0].startsWith(dir + sep) && args[0].endsWith('.tmp')) {
+      if (args[1] === 'wx+' && args[0].startsWith(dir + sep) && args[0].endsWith('.tmp')) {
         const original = file[phase].bind(file);
         file[phase] = async () => { await original(); await rename(path, row.saved); moved = true; };
       }
@@ -344,5 +344,108 @@ for (const stage of ['open', 'stat', 'read', 'early EOF', 'close', 'read and clo
     assert.equal(closes, stage === 'open' ? 0 : 1);
     unlocked(join(row.original, 'writer.sqlite'));
     assert.equal((await verifiedExport(row, 'jsonl')).records, stage === 'empty' ? 0 : 1);
+  });
+}
+
+// Recreate the path after the native close, without moving the old file
+// aside. A filesystem can immediately reuse its inode for the new file.
+for (const format of ['json', 'jsonl', 'csv']) for (const phase of ['writer', 'budget', 'reader', 'read failure']) {
+  test('RF2f export keeps a recreated path after ' + phase + ' / ' + format, async t => {
+    const row = await setup(t, false), dir = join(row.root, 'exports', row.id);
+    const writer = phase === 'writer' || phase === 'budget';
+    let replaced, replacement;
+    await intercept('open', open => async (...args) => {
+      const file = await open(...args), path = args[0];
+      if (!path.startsWith(dir + sep) || (writer ? args[1] !== 'wx+' : !path.endsWith('.' + format))) return file;
+      const close = file.close.bind(file);
+      if (phase === 'read failure') file.read = async () => { throw new Error('read failed'); };
+      file.close = async () => {
+        const old = await file.stat({ bigint: true });
+        await close();
+        await fs.promises.unlink(path);
+        replacement = Buffer.alloc(Number(old.size) || 17, 0x6a);
+        await writeFile(path, replacement, { flag: 'wx', mode: 0o600 });
+        replaced = path;
+      };
+      return file;
+    }, () => assert.rejects(exportRun(row.id, {
+      data_dir: row.root, format, ...(phase === 'budget' ? { max_bytes: 1 } : {}),
+    }), { code: 'STORAGE_ERROR' }));
+    assert.ok(replaced);
+    assert.deepEqual(await readFile(replaced), replacement);
+    assert.deepEqual((await readdir(dir)).map(name => join(dir, name)), [replaced]);
+    unlocked(join(row.original, 'writer.sqlite'));
+    assert.equal((await verifiedExport(row, format)).records, 1);
+    assert.deepEqual(await readFile(replaced), replacement);
+  });
+}
+
+for (const fault of ['open', 'stat', 'different file', 'open and close', 'rollback', 'late close', 'budget and close', 'read and close']) {
+  test('RF2f export identity handle / ' + fault, async t => {
+    const row = await setup(t, false), dir = join(row.root, 'exports', row.id);
+    const order = [];
+    let temporary, target, opened = 0;
+    const fail = () => { throw new Error('private identity detail'); };
+    const initial = ['open', 'stat', 'different file', 'open and close'].includes(fault);
+    const acquired = !fault.startsWith('open');
+    const published = ['rollback', 'late close', 'read and close'].includes(fault);
+    if (fault === 'different file') await writeFile(row.saved, 'unrelated');
+    await intercept('unlink', remove => async path => {
+      if (path === temporary) order.push('remove temporary');
+      if (path === target) order.push('rollback');
+      return remove(path);
+    }, () => intercept('open', open => async (...args) => {
+      const path = args[0];
+      if (!path.startsWith(dir + sep)) return open(...args);
+      if (args[1] === 'wx+') {
+        temporary = path;
+        const file = await open(...args), close = file.close.bind(file);
+        file.close = async () => {
+          order.push('close writer');
+          await close();
+          if (fault === 'open and close') fail();
+        };
+        return file;
+      }
+      if (path === temporary) {
+        opened++;
+        if (!acquired) fail();
+        const pin = await open(fault === 'different file' ? row.saved : path, args[1]);
+        const close = pin.close.bind(pin);
+        if (fault === 'stat') pin.stat = async () => fail();
+        pin.close = async () => {
+          order.push('close identity');
+          await close();
+          if (['late close', 'budget and close', 'read and close'].includes(fault)) fail();
+        };
+        return pin;
+      }
+      target = path;
+      const reader = await open(...args);
+      if (fault !== 'late close') reader.read = async () => fail();
+      return reader;
+    }, () => assert.rejects(exportRun(row.id, {
+      data_dir: row.root, format: 'json', ...(fault === 'budget and close' ? { max_bytes: 1 } : {}),
+    }), error => {
+      assert.equal(error.code, 'STORAGE_ERROR');
+      const failures = error.cause?.errors ?? [error];
+      assert.equal(failures.length, fault.includes('and close') ? 2 : 1);
+      if (fault === 'budget and close') assert.equal(failures[0].code, 'BUDGET_EXCEEDED');
+      for (const cause of failures) assert.doesNotMatch(cause.message, /private identity detail/);
+      return true;
+    })));
+    assert.equal(opened, 1);
+    assert.equal(!!target, published);
+    const expected = initial ? ['remove temporary', 'close writer'] : ['close writer', 'remove temporary'];
+    if (published && fault !== 'late close') expected.push('rollback');
+    if (acquired) expected.push('close identity');
+    assert.deepEqual(order, expected);
+    if (fault === 'late close') {
+      assert.equal(JSON.parse(await readFile(target, 'utf8')).length, 1);
+      assert.equal((await readdir(dir)).length, 1);
+    } else assert.deepEqual(await readdir(dir), []);
+    if (fault === 'different file') assert.equal(await readFile(row.saved, 'utf8'), 'unrelated');
+    unlocked(join(row.original, 'writer.sqlite'));
+    assert.equal((await verifiedExport(row, 'json')).records, 1);
   });
 }

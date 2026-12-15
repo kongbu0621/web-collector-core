@@ -49,6 +49,12 @@ const root = 'dist/index.d.ts';
 for (const line of read(join(prior,root)).trim().split('\n')) assert.ok(read(root).includes(line),line);
 // Pin both sides of each fixture change. No test file is excluded.
 const testRevisions = new Map([
+  // The export fixture counts the temporary writer and the read-only
+  // identity handle separately. Both must close exactly once.
+  [join('tests', 'rf2f-ownership.test.mjs'), {
+    rf4: '93ff52a8545fdc1b3ecca546974a66bcf0f6576166d14a5a360cc15426eca15e',
+    current: '803f928f05d8b55bb347fceabeff54f90c769302d8d97e4e387fd36f12d16302',
+  }],
   // The recovery fixture intercepts the actual log paths. Reopening now
   // uses O_APPEND without O_CREAT instead of the create-on-open 'a' flag.
   // Snapshot tests bind run_started to the hash of the frozen fixture.
