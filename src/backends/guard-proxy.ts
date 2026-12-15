@@ -77,16 +77,22 @@ export class GuardProxy {
   }
   // CONNECT only identifies the origin. Let the backend choose another
   // transport if this one already has an exchange for that origin.
-  openExchange(url: URL): { readonly error: CollectorError | null; close(): void } | undefined {
+  openExchange(url: URL, signal: AbortSignal): { readonly error: CollectorError | null; close(): void } | undefined {
     const origin = url.origin;
     if (this.exchanges.has(origin)) return;
     this.page.close();
     const transfers = new Transfers();
     this.exchanges.set(origin, transfers);
+    // Stop pending forwarding immediately, even if native cancellation is
+    // slow. Keep the origin reserved until the response owner finishes.
+    const interrupt = () => transfers.close();
+    if (signal.aborted) interrupt();
+    else signal.addEventListener('abort', interrupt, { once: true });
     return {
       get error() { return transfers.error; },
       close: () => {
-        if (transfers.closed) return;
+        signal.removeEventListener('abort', interrupt);
+        if (this.exchanges.get(origin) !== transfers) return;
         this.exchanges.delete(origin);
         transfers.close();
       },

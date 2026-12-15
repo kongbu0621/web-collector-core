@@ -6,7 +6,7 @@ import robotsParser from 'robots-parser';
 import { load } from 'cheerio';
 import { Impit, type ImpitResponse } from 'impit';
 import type { SourceConfig } from '../contracts/schemas.js';
-import { CollectorError, abortError, checkAbort } from '../contracts/errors.js';
+import { CollectorError, abortError, checkAbort, safeError } from '../contracts/errors.js';
 import { checkedUrl } from '../config/index.js';
 import { GuardProxy } from './guard-proxy.js';
 import { HttpExchange } from './http-exchange.js';
@@ -71,6 +71,7 @@ export function statusError(page: HttpPage): CollectorError | null {
 export class ImpitBackend {
   private client?: Impit;
   private readonly proxy: GuardProxy;
+  private readonly proxies = new Map<GuardProxy, () => Promise<void>>();
   private readonly idle: { proxy: GuardProxy; client: Impit }[] = [];
   private readonly robots = new Map<string, ReturnType<typeof robotsParser>>();
   private readonly lastRequest = new Map<string, number>();
@@ -79,17 +80,23 @@ export class ImpitBackend {
   private readonly operations = new OperationGroup();
   private readonly stopped = new AbortController();
   private readonly startOnce = onceAsync(() => this.operations.run(async () => {
-    await this.proxy.start(); checkAbort(this.stopped.signal);
-    this.client = this.createClient(this.proxy);
+    const { client } = await this.startTransport(this.proxy, this.stopped.signal);
+    checkAbort(this.stopped.signal);
+    this.client = client;
   }));
   private readonly finish = onceAsync(async () => {
     const failure = decideCleanup(undefined, await this.owner.close()); if (failure) throw failure;
   });
   constructor(private readonly source: SourceConfig, readonly cookieJar = new CookieJar(), private readonly onRequest: (check: () => void) => void = check => check(), private readonly paceState?: PaceState, private readonly credential?: string,
     private readonly sessionHeaders?: (status: number) => void) {
-    this.proxy = new GuardProxy(source);
+    this.proxy = this.registerProxy();
     this.owner.defer('stop', () => { this.operations.stop(); this.stopped.abort(new CollectorError('CANCELLED', 'http', 'The HTTP backend is closing.')); }, 0);
-    this.owner.own('proxy', this.proxy, proxy => proxy.close(), 10);
+    // Interrupt every listener before joining any outstanding DNS callback.
+    // task starts immediately and reports failures in registration order.
+    this.owner.defer('stop-proxies', () => {
+      for (const release of this.proxies.values()) this.owner.task('proxy', release, 10);
+      this.proxies.clear();
+    }, 10);
     this.owner.defer('operations', () => this.operations.drain(), 20);
     // Impit has no public close/dispose API. Drop our reference after operations
     // finish; do not claim deterministic native client pool destruction.
@@ -99,19 +106,37 @@ export class ImpitBackend {
     return new Impit({ browser: this.source.http.browser, proxyUrl: proxy.url,
       http3: false, followRedirects: false, ignoreTlsErrors: false, vanillaFallback: false });
   }
-  // Only overlapping hops to the same origin require a separate transport.
-  // Reuse it after the response has been released. Backend shutdown owns
-  // every listener, including one that is still starting.
-  private async additionalTransport() {
+  private registerProxy(): GuardProxy {
+    checkAbort(this.stopped.signal);
     const proxy = new GuardProxy(this.source);
-    const handle = this.owner.defer('additional-proxy', () => proxy.close(), 10);
+    this.proxies.set(proxy, onceAsync(async () => {
+      await proxy.close();
+      // Forget successful rollbacks. Replay failed cleanup on backend close.
+      this.proxies.delete(proxy);
+    }));
+    return proxy;
+  }
+  private async startTransport(proxy: GuardProxy, signal: AbortSignal) {
+    const release = this.proxies.get(proxy)!;
+    const interrupt = () => { void release(); };
+    signal.addEventListener('abort', interrupt, { once: true });
     try {
+      checkAbort(signal);
       await proxy.start();
-      checkAbort(this.stopped.signal);
-      return { proxy, client: this.createClient(proxy) };
+      checkAbort(signal);
+      const client = this.createClient(proxy);
+      // A reentrant abort can already have closed this listener.
+      checkAbort(signal);
+      return { proxy, client };
     } catch (error) {
-      await handle.release();
+      try { await release(); }
+      catch (cleanup) {
+        const primary = proxy === this.proxy ? safeError(error) : this.transportError(error);
+        throw decideCleanup(primary, [{ resource: 'proxy', error: cleanup }]);
+      }
       throw error;
+    } finally {
+      signal.removeEventListener('abort', interrupt);
     }
   }
   start(): Promise<void> {
@@ -218,9 +243,10 @@ export class ImpitBackend {
         if (spec?.method === 'POST') headers['content-type'] = 'application/json';
         checkAbort(admission);
         const body = spec?.method === 'POST' ? { body: canonicalJson(spec.json) } : {};
-        const primaryTransfer = this.proxy.openExchange(url);
-        const extra = primaryTransfer ? undefined : this.idle.pop() ?? await this.additionalTransport();
-        const transfer = primaryTransfer ?? extra!.proxy.openExchange(url)!;
+        // Concurrent hops to the same origin need separate listeners.
+        const primaryTransfer = this.proxy.openExchange(url, signal);
+        const extra = primaryTransfer ? undefined : this.idle.pop() ?? await this.startTransport(this.registerProxy(), admission);
+        const transfer = primaryTransfer ?? extra!.proxy.openExchange(url, signal)!;
         const proxyError = () => transfer.error ?? (extra?.proxy ?? this.proxy).last_error;
         const exchange = new HttpExchange(signal); let hopFailure: CollectorError | undefined;
         let rejected: { page: HttpPage; error: CollectorError } | undefined;
@@ -317,13 +343,16 @@ export class ImpitBackend {
       const failure = decideCleanup(primary, await owner.close()); if (failure) throw failure;
     }
   }
-  private failure(error: unknown, runSignal: AbortSignal, deadline: AbortSignal,
-    proxyError?: CollectorError | null): CollectorError {
+  private transportError(error: unknown): CollectorError {
     const message = error instanceof Error ? error.message : '';
-    const caught = error instanceof CollectorError ? error
+    return error instanceof CollectorError ? error
       : /timed?\s*out|timeout/i.test(message) ? new CollectorError('TIMEOUT', 'http', 'HTTP transport deadline reached.', true)
       : /certificate|tls|ssl/i.test(message) ? new CollectorError('TLS_ERROR', 'http', 'TLS certificate or handshake validation failed.')
       : new CollectorError('NETWORK_ERROR', 'http', 'HTTP transport failed.', true);
+  }
+  private failure(error: unknown, runSignal: AbortSignal, deadline: AbortSignal,
+    proxyError?: CollectorError | null): CollectorError {
+    const caught = this.transportError(error);
     const observed = runSignal.aborted ? abortError(runSignal) : deadline.aborted ? abortError(deadline) : proxyError ?? undefined;
     return decideOperationFailure(undefined, caught, observed, [proxyError ?? undefined]);
   }

@@ -3398,5 +3398,582 @@
       "final-public56.jsonl": "eb7f571c267f6a7c9db59de7ffd0e56e08d875c3c3391c8fc7cd5a27169ca2e0",
       "final-waves56.jsonl": "9baccf03a71e203193cf9f675ffc405c03e8c5d0da1d98c703e6c9c9eb0301a4"
     }
+  },
+  "proxy_shutdown_review": {
+    "date": "2026-12-15",
+    "pr6_merge": "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+    "parent": "0de901651852b586237aa3a5522d327844d68955",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "platform": "GX10 Linux ARM64",
+    "node": "v24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "scope": "Stop all Impit listeners before joining outstanding work, release pending forwarding on abort, and roll back failed startup without pooling closed listeners",
+    "limits": [
+      "Real loopback HTTP servers, Impit, GuardProxy, SQLite, SDK and JSON exports with controlled DNS timing.",
+      "Browser cases use simulated Chromium and CDP. CONNECT reuse tested using a local byte stream. The pinned Linux x64 browsers were not run on ARM64.",
+      "No requests to external sources. Injected timing and failures do not estimate production rates."
+    ],
+    "input_count": 240,
+    "inputs_sha256": "d1b6f52e10f729e7e7acc41ca13b051df66500fb755280bec15754723718aa2d",
+    "changed_input_sha256": {
+      "tests/review-rf2b-proxy-shutdown.test.mjs": "0c788a7a6cbefe2505d06f5c00f4fab293faa2a7077484ea85f5aa6e79e3ab36",
+      "src/backends/guard-proxy.ts": "f5fee48b9545dfbd560510a076dee8abb3e9ef3b98f758046b30f18659b79a4e",
+      "src/backends/impit.ts": "7f7b48ef7a91f376b6b9f6b3d2432491a5c43e5742037c56961d565e553dd3de"
+    },
+    "compiled_files": 114,
+    "dist_sha256": "eeb13949dac7513d60d20576a025151ca0f1017508837a19719dec5d0cba437c",
+    "changed_dist": [
+      "backends/guard-proxy.d.ts",
+      "backends/guard-proxy.js",
+      "backends/impit.d.ts",
+      "backends/impit.js"
+    ],
+    "declarations": {
+      "unchanged": 55,
+      "backend_only": [
+        "guard-proxy.d.ts",
+        "impit.d.ts"
+      ],
+      "package_root_changed": false
+    },
+    "regression": {
+      "file": "tests/review-rf2b-proxy-shutdown.test.mjs",
+      "pr6_original_with_gate": {
+        "tests": 93,
+        "passed": 93,
+        "failed": 0,
+        "log_sha256": "8d53474737d8386da082b53c20212390efe0b165e6b1ccb966f1c0f28ca31ccc"
+      },
+      "pr6_original_full": {
+        "tests": 352,
+        "passed": 350,
+        "failed": 2,
+        "log_sha256": "85d3a529f7d6b4c27efda0057f73302f8b77ae9366e7a6e51a83355e327fecd5"
+      },
+      "pr6_original_failure": [
+        "abort during request returns cancelled and preserves prior committed records",
+        "a short read transaction cannot abort an active journal writer"
+      ],
+      "legacy_reruns": {
+        "72a55a9": [
+          1,
+          1,
+          1
+        ],
+        "parent": [
+          2,
+          2,
+          2
+        ],
+        "final": [
+          2,
+          2,
+          2
+        ]
+      },
+      "rf2b_failure_probe": {
+        "a8b3e4c": {
+          "runtime": "0.1.0-rf2a",
+          "launchCode": "CAPABILITY_UNAVAILABLE",
+          "postCreateBrowserCloses": 0,
+          "proxyClosedBeforeAuthorizationFinished": true,
+          "sharedBackendClose": false,
+          "backendProxyCloses": 2
+        },
+        "72a55a9": {
+          "runtime": "0.1.0-rf2b",
+          "launchCode": "CAPABILITY_UNAVAILABLE",
+          "postCreateBrowserCloses": 1,
+          "proxyClosedBeforeAuthorizationFinished": false,
+          "sharedBackendClose": true,
+          "backendProxyCloses": 1
+        },
+        "parent": {
+          "runtime": "0.1.0-s54.2",
+          "launchCode": "CAPABILITY_UNAVAILABLE",
+          "postCreateBrowserCloses": 1,
+          "proxyClosedBeforeAuthorizationFinished": false,
+          "sharedBackendClose": true,
+          "backendProxyCloses": 1
+        },
+        "final": {
+          "runtime": "0.1.0-s54.2",
+          "launchCode": "CAPABILITY_UNAVAILABLE",
+          "postCreateBrowserCloses": 1,
+          "proxyClosedBeforeAuthorizationFinished": false,
+          "sharedBackendClose": true,
+          "backendProxyCloses": 1
+        }
+      },
+      "rf2a_to_rf2b_compatibility_checks": 10,
+      "historical_snapshots": [
+        "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+        "bc96d63932a99b1aed6fec3353d95502637323c9",
+        "f58195c7f97d687108902e132eb126fc2f6bb175",
+        "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+        "5b4883c666666d86c9436e2ff5722a6987ebde1a",
+        "621e578fca1db72adb086ac68af8088866d689fa",
+        "972bdee2e6651ae9901317528ec282e23beeb612",
+        "a20233d7a292d66d996fd7a77d9d427c271d2860",
+        "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+        "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+        "5ed9d0fca1c097e63e30714486e4501c67b47796",
+        "270328283af190cce72ea8f652e8cb6b2ceeed7b",
+        "c4d3118df566bd10fed994ed49f6a3a08b309819",
+        "404557c9fdd8801990c4f19885b621a26d277767",
+        "5e08dbb752311439cd537a6bb76b6f15b85e36a1"
+      ],
+      "historical_test_file": "tests/review-rf2b-proxy-pages.test.mjs",
+      "snapshots_grouped_by_failed_count": {
+        "25": [
+          "72a55a9",
+          "bc96d63",
+          "f58195c",
+          "8439e9b",
+          "a20233d",
+          "a2f0cad",
+          "d6a58a1"
+        ],
+        "24": [
+          "5b4883c",
+          "621e578",
+          "972bdee",
+          "5ed9d0f",
+          "2703282",
+          "c4d3118",
+          "404557c",
+          "5e08dbb"
+        ]
+      },
+      "before": {
+        "tests": 21,
+        "passed": 8,
+        "failed": 13,
+        "log_sha256": "6aebd3fcdaab5efea5a61677c3c13a1536a79fddb303de07e9a3a9f6af15d417"
+      },
+      "interim": {
+        "tests": 21,
+        "passed": 20,
+        "failed": 1,
+        "log_sha256": "bd520450a0b16def1de816d897583c685c9b2a99bd63edb720a654d077bcf6ae"
+      },
+      "after": {
+        "tests": 21,
+        "passed": 21,
+        "failed": 0,
+        "log_sha256": "834b1b29faa3d28c1ad50170c61b360ada7c832a7e0648f777f5c4c2dc67068a"
+      },
+      "additional_passes": 5,
+      "failures_per_temporary_change": {
+        "pre-abort": 1,
+        "no-interrupt": 3,
+        "premature-reuse": 3,
+        "stale-close": 3,
+        "retain-abort": 1,
+        "reverse-order": 2,
+        "serial": 4,
+        "defer-rollback": 6,
+        "skip-interrupt": 2,
+        "skip-stop": 3,
+        "skip-dispatch": 1,
+        "hide-storage": 1,
+        "retain-registration": 1,
+        "skip-handoff-check": 1
+      },
+      "restored_all_passed": true,
+      "focused_with_prior_tests": {
+        "tests": 768,
+        "passed": 768,
+        "failed": 0,
+        "log_sha256": "1d66c49f1bffa8ed32decfa1bde027ee48da156b6ceb9aafe6142882e0198cd8"
+      }
+    },
+    "cancellation": {
+      "boundary": "GET and CONNECT on loopback with controlled lookup results, eight repetitions per method, outcome and phase. Established CONNECT tunnels are outside the pending lookup cases.",
+      "phases": [
+        "before",
+        "arriving",
+        "pending",
+        "retired",
+        "active",
+        "reused"
+      ],
+      "outcomes": [
+        "resolved",
+        "rejected"
+      ],
+      "results": {
+        "parent": {
+          "active_success": 32,
+          "active_error": 32,
+          "connections_after_abort": 48,
+          "lookup_failures_after_abort": 48,
+          "cases": 192
+        },
+        "final": {
+          "active_success": 32,
+          "active_error": 32,
+          "connections_after_abort": 0,
+          "lookup_failures_after_abort": 0,
+          "cases": 192
+        }
+      }
+    },
+    "startup": {
+      "boundary": "One backend kept open. Alternate failures before and after listening. Count live WeakRefs after four explicit garbage collections at each checkpoint. No estimate of process memory usage.",
+      "checks": {
+        "parent": [
+          {
+            "width": 1,
+            "attempts": 8,
+            "extraEntries": 8,
+            "retained": 8,
+            "closes": 8,
+            "successes": 8
+          },
+          {
+            "width": 4,
+            "attempts": 40,
+            "extraEntries": 40,
+            "retained": 40,
+            "closes": 40,
+            "successes": 40
+          },
+          {
+            "width": 16,
+            "attempts": 168,
+            "extraEntries": 168,
+            "retained": 168,
+            "closes": 168,
+            "successes": 168
+          },
+          {
+            "width": 32,
+            "attempts": 424,
+            "extraEntries": 424,
+            "retained": 424,
+            "closes": 424,
+            "successes": 424
+          }
+        ],
+        "final": [
+          {
+            "width": 1,
+            "attempts": 8,
+            "extraEntries": 0,
+            "retained": 0,
+            "closes": 8,
+            "successes": 8
+          },
+          {
+            "width": 4,
+            "attempts": 40,
+            "extraEntries": 0,
+            "retained": 0,
+            "closes": 40,
+            "successes": 40
+          },
+          {
+            "width": 16,
+            "attempts": 168,
+            "extraEntries": 0,
+            "retained": 0,
+            "closes": 168,
+            "successes": 168
+          },
+          {
+            "width": 32,
+            "attempts": 424,
+            "extraEntries": 0,
+            "retained": 0,
+            "closes": 424,
+            "successes": 424
+          }
+        ]
+      },
+      "handoff": {
+        "interim": [
+          {
+            "timing": "during",
+            "first": "CANCELLED",
+            "idle": [
+              false
+            ],
+            "other": "NETWORK_ERROR"
+          },
+          {
+            "timing": "after",
+            "first": "CANCELLED",
+            "idle": [
+              true
+            ],
+            "other": 200
+          }
+        ],
+        "current": [
+          {
+            "timing": "during",
+            "first": "CANCELLED",
+            "idle": [],
+            "other": 200
+          },
+          {
+            "timing": "after",
+            "first": "CANCELLED",
+            "idle": [
+              true
+            ],
+            "other": 200
+          }
+        ]
+      }
+    },
+    "http_overlap": {
+      "boundary": "Impit, controlled name resolution and actual loopback HTTP. Successful, cancelled and failing lookups, same and different paths, forward and reverse completion order.",
+      "concurrency": [
+        2,
+        4,
+        8
+      ],
+      "batches_per_width_and_path_mode": 24,
+      "measured_after_each_batch": "No occupied origin. Idle proxy count matched overlap minus one. All listeners and sockets closed on backend shutdown.",
+      "parent": {
+        "batches": 144,
+        "operations": 672,
+        "expected_requests": 336,
+        "received_requests": 336,
+        "batches_with_unexpected_requests": 0,
+        "wrong_outcome": 0,
+        "results": {
+          "200": 336,
+          "NETWORK_ERROR": 168,
+          "CANCELLED": 168
+        }
+      },
+      "current": {
+        "batches": 144,
+        "operations": 672,
+        "expected_requests": 336,
+        "received_requests": 336,
+        "batches_with_unexpected_requests": 0,
+        "wrong_outcome": 0,
+        "results": {
+          "200": 336,
+          "NETWORK_ERROR": 168,
+          "CANCELLED": 168
+        }
+      }
+    },
+    "http_sdk": {
+      "boundary": "Time out the first page. Resolve or fail its pending lookup after the second page reaches the target. Compare committed events with readRun and JSON.",
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "same_origin": [
+        false,
+        true
+      ],
+      "redirect_before_second_page": [
+        false,
+        true
+      ],
+      "old_lookup": [
+        "success",
+        "failure"
+      ],
+      "expected": "One TIMEOUT and one exported record per run. No request to /old.",
+      "parent": {
+        "cases": 24,
+        "status": {
+          "partial": 24
+        },
+        "second_page_missing": 0,
+        "exported_records": 24
+      },
+      "current": {
+        "cases": 24,
+        "status": {
+          "partial": 24
+        },
+        "second_page_missing": 0,
+        "exported_records": 24
+      }
+    },
+    "browser_sdk": {
+      "boundary": "Simulated launch and page events. Real GuardProxy and local target. Check readRun, committed events and JSON.",
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "persistent": [
+        false,
+        true
+      ],
+      "method": [
+        "GET",
+        "CONNECT"
+      ],
+      "extra_event_loop_turns": [
+        0,
+        2
+      ],
+      "lookup": [
+        "control",
+        "late failure",
+        "late success",
+        "current failure",
+        "current success"
+      ],
+      "expected": "Only the 24 current lookup failure cases lose the second record, each with one NETWORK_ERROR. No target connections from retired lookups.",
+      "parent": {
+        "cases": 120,
+        "status": {
+          "success": 96,
+          "partial": 24
+        },
+        "connections_after_late_lookup": 0,
+        "incorrect_second_page_failures": 0,
+        "exported_records": 216
+      },
+      "current": {
+        "cases": 120,
+        "status": {
+          "success": 96,
+          "partial": 24
+        },
+        "connections_after_late_lookup": 0,
+        "incorrect_second_page_failures": 0,
+        "exported_records": 216
+      }
+    },
+    "replayed_previous_checks": {
+      "stages55": 1680,
+      "locks55": 72,
+      "cam55": 36,
+      "sdk55": 60,
+      "once55": 60,
+      "matrix54": 576,
+      "signals54": 120,
+      "local54": 60,
+      "cleanup54": 10,
+      "sdk54": 30,
+      "matrix50": 1500,
+      "matrix52": 2400,
+      "rollback52": 432,
+      "sdk52": 60,
+      "client53": 96,
+      "drain53": 384,
+      "matrix53": 1152,
+      "sdk53": 72
+    },
+    "verification": {
+      "node_check_and_py_compile": {
+        ".mjs": 153,
+        ".py": 10
+      },
+      "schemas": 11,
+      "architecture": [
+        "dependency-and-browser-locks",
+        "all-rf4-schema-fields-preserved",
+        "rf4-root-reexports-preserved",
+        "rf4-test-files-and-pinned-revisions",
+        "no-new-source-cycles-including-types",
+        "acyclic-compiled-static-and-literal-dynamic-imports",
+        "one-page-and-event-protocol-and-three-decision-boundaries"
+      ],
+      "dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "budget": [
+        {
+          "event": "run_started",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        },
+        {
+          "event": "record_committed",
+          "status": "partial",
+          "coverage": "capped",
+          "stop_reason": "run_timeout",
+          "records": 1
+        },
+        {
+          "event": "run_finished",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        }
+      ],
+      "pr3_to_pr20_compatibility": 180,
+      "pr1_compatibility": 10,
+      "native_build": {
+        "tests": 771,
+        "passed": 771,
+        "failed": 0,
+        "log_sha256": "5cb5e583f2d30001fbac006eb6f38a6136a504798f5612bf1d5d45cf5aedb377"
+      },
+      "installed": {
+        "tests": 819,
+        "passed": 819,
+        "failed": 0,
+        "log_sha256": "f16d3cee6e9b88b617747b0d100a02c0889bcbedf007d3f178419b53eef3ea8f"
+      },
+      "package_checks": 23,
+      "demos": 5
+    },
+    "focused_including_new_cases": {
+      "tests": 1609,
+      "passed": 1609,
+      "failed": 0,
+      "log_sha256": "95990ef82599d9618ecdcaa8984fbc8580302dbd96adcc22890427c0f34a54a8"
+    },
+    "parallel": {
+      "tests": 2095,
+      "passed": 2095,
+      "failed": 0,
+      "log_sha256": "2d10b69010c0832bf7c69a0e2b70e7476d4d6a56424a14a0ecc32113930b0a79"
+    },
+    "core": {
+      "tests": 2095,
+      "passed": 2095,
+      "failed": 0,
+      "log_sha256": "f3c1bef40962911a8bb647faa35d3c894205c0bce9a6516afac99d68faac4d02"
+    },
+    "prior_tests_retained": 2074,
+    "main_tests_retained": 647,
+    "result_sha256": {
+      "arch.json": "83a77d32e3308cca58c6029becf2fcf6e5c98e0faaf9cd155afdac2643002d25",
+      "locks.json": "9e8aff1650f1f91e34e055bd2f5134200857bc39538194682f0ba373abd05ccd",
+      "budget.json": "c20a277c076b12fabd1de3446b24fe6c0597588004d16787756516e9415794f0",
+      "readonly.log": "9dbf0afe2832a0de9dad609240618b7ba68d16ff5da847c6ce2e5fc86d280a11",
+      "mutations.json": "f75a803e37b507e9d1d8631cc9a3d1a286b82bdcfb0c173c530c687c5b83474d",
+      "create57.jsonl": "fd69099bb5139eeb78540dbb276da164fb5c566641618203832de38060b1a4e4",
+      "early-create.jsonl": "41ed1ff3826157ce70445fc24a5389e178a1e63f85f07797d4dd3095bba1546b",
+      "parent-interrupt57.jsonl": "8d53a97c8ba1fd896009878ecb1612b51a7f3e4c46d2321e296f037928952d9f",
+      "parent-retention57.jsonl": "9194c031e1533e0bee7832b6ee97b2f4956d5f1105e18391f0aa12b24d6541f5",
+      "final-interrupt57.jsonl": "fc8d3a857e5df768c16ba6571ba9203a7ec387afa8d6296f48dc4e8c8805cc7d",
+      "final-retention57.jsonl": "eb259c3068c56769a0e1a2e3b2db7b16c1247d9aaf4a86171de570a97a5e5885",
+      "parent-sdk56.jsonl": "32c192df11e20565c287441dd7fa0876de4ceb90e15966ccd4ae51e64e249dc3",
+      "parent-public56.jsonl": "eb7f571c267f6a7c9db59de7ffd0e56e08d875c3c3391c8fc7cd5a27169ca2e0",
+      "parent-waves56.jsonl": "9baccf03a71e203193cf9f675ffc405c03e8c5d0da1d98c703e6c9c9eb0301a4",
+      "final-sdk56.jsonl": "32c192df11e20565c287441dd7fa0876de4ceb90e15966ccd4ae51e64e249dc3",
+      "final-public56.jsonl": "eb7f571c267f6a7c9db59de7ffd0e56e08d875c3c3391c8fc7cd5a27169ca2e0",
+      "final-waves56.jsonl": "9baccf03a71e203193cf9f675ffc405c03e8c5d0da1d98c703e6c9c9eb0301a4"
+    }
   }
 }
