@@ -6068,5 +6068,239 @@
       "file_count": 81,
       "files_ref": "worker_review.cross_module.files"
     }
+  },
+  "clock_review": {
+    "date": "2026-12-16",
+    "timezone": "Asia/Shanghai",
+    "pr9_merge": "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+    "parent": "e1d85166697455b78c789a5f7942ee4f9a011e35",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "platform": "GX10 Ubuntu 24.04 ARM64",
+    "node": "v24.24.0",
+    "sqlite": "3.54.1",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "scope": "Read and retentionInfo must use the same pause timestamps, elapsed budget and end decisions as recovery, within a single SQLite snapshot.",
+    "input_count": 244,
+    "inputs_sha256": "60e05e2a348c7653a1af2921975dafdb72f1483da1094b2cbda3230f36903bf5",
+    "changed_input_sha256": {
+      "src/storage/run-store.ts": "c5e029a17de4fe7222b6937e81c19461763858f9200a75c0046d7ce681bc5068",
+      "tests/review-rf2e-ownership.test.mjs": "b82d5a4cf7ac18a3f2eca7106ac52e1e0454febc2bed99af54ee2e84e06c5a90"
+    },
+    "compiled_files": 114,
+    "dist_sha256": "464ff0501cb80cb0bebf4f5016c2b973ae8efbc3511b93e3bdd8cb0b74f72cff",
+    "changed_dist": [
+      "storage/run-store.d.ts",
+      "storage/run-store.js"
+    ],
+    "digest_method": "SHA-256 of sorted relative sha256sum lines. Inputs include tracked files outside docs except .gitignore, .nvmrc, README.md and LICENSE, plus scripts in docs with mjs, py or sh extensions. Compiled paths are relative to dist.",
+    "original_checks": {
+      "ownership": 36,
+      "structure": 6,
+      "compatibility": 10,
+      "probes": 5,
+      "baseline_failures": 17,
+      "shared_cases": 18
+    },
+    "regression": {
+      "command": "node --test --test-isolation=none tests/review-rf2e-ownership.test.mjs",
+      "fixed": {
+        "tests": 288,
+        "passed": 288,
+        "failed": 0,
+        "log_sha256": "ef9e894ce8224a56d3a11f142bb4e5c6444fa539827680176a86235464fd501b"
+      },
+      "rounds_passed": 6,
+      "combined_with_original": {
+        "tests": 324,
+        "passed": 324,
+        "failed": 0,
+        "log_sha256": "620e73a668b2486c809111568d5fe9c8156fa64ca1ac88fab59a7072a127c2e7"
+      }
+    },
+    "added_cases": {
+      "scope": "Compare the 33 new tests against the PR head before this patch, a clean build and a separately installed package.",
+      "runs": {
+        "before": {
+          "tests": 33,
+          "passed": 0,
+          "failed": 33,
+          "log_sha256": "b07d21415823fbc45f364c8662eda6ee89c3693a5104f9a31eb5d76f25a89b53"
+        },
+        "final": {
+          "tests": 33,
+          "passed": 33,
+          "failed": 0,
+          "log_sha256": "d65c2f34bd7dc79ed3344849efa7ab4a2cb1871b94beba82228a6bec05a44e7d"
+        },
+        "installed": {
+          "tests": 33,
+          "passed": 33,
+          "failed": 0,
+          "log_sha256": "b1f834148a5cf2ed01bc05cf22c8f3360e4f9c01149e537cbc60e63d55f8107b"
+        }
+      }
+    },
+    "clock_matrix": {
+      "states": [
+        "paused",
+        "repeated",
+        "resumed",
+        "completed"
+      ],
+      "scope": "Compare a caller pause, two retries within the same 429 cooldown, a durable resume before any work and a completed run. Restore a clean copy before each change. Check bytes after four operations. Completed runs refuse resume before replay with RESUME_INCOMPATIBLE.",
+      "normal_per_build": 4,
+      "abnormal_per_build": 39,
+      "abnormal_inputs_accepted": {
+        "before": {
+          "readRun": 39,
+          "retentionInfo": 32,
+          "exportRun": 2,
+          "reopen": 1
+        },
+        "final": {
+          "readRun": 0,
+          "retentionInfo": 0,
+          "exportRun": 0,
+          "reopen": 0
+        },
+        "installed": {
+          "readRun": 0,
+          "retentionInfo": 0,
+          "exportRun": 0,
+          "reopen": 0
+        }
+      },
+      "log_sha256": "de2731b947dcf4f7f9180cf51c32073727f75f489690ffdcce5cfdcb09bb603e"
+    },
+    "clock_release": {
+      "scope": "Read and retentionInfo on a paused run. Test both values for presence of the optional stored ID, a shifted pause timestamp and an error after closing SQLite. Require exclusive access in the next queued microtask, a single close and both causes for combined failures.",
+      "cases": 32,
+      "log_sha256": "d44aee5d24c2cf14c0c03cfe7876edcd7a995dccfc487246354ceec9215da763"
+    },
+    "pause_chains": {
+      "scope": "Read a real six-pause journal from the parent with two builds. Exercise another retry and cancellation through the SDK. Use the writer to append a resume at three synthetic timestamps. Separately simulate 1024 consecutive pauses and shift the anchor by one millisecond, then restore it. Require two immediate exclusive transactions per trial, no extra requests, unchanged journal bytes and matching export decisions.",
+      "cases": 10,
+      "synthetic_pauses": 1024,
+      "exclusive_writes": 12,
+      "chain_sha256": "efe5f0130a0ea626679886054886292fa2ede76dae39b94be219b120209906f1",
+      "stress_sha256": "43e7aba30ad634e5c5efe1922a189b8c15e2a7315b5615d625e4f558ab17981f"
+    },
+    "public_paths": {
+      "scope": "Use isolated loopback fixtures. Delete a pause timestamp, substitute JSON null in a completed run or set a nonzero pause clock in a running run. Terminal runs are never resumed and return RESUME_INCOMPATIBLE before replay. Check plan and execute cleanup, readRun, exportRun and resume. No new requests until restoring the journal. After restoration, resume the paused case and use zero retention to delete only that temporary run.",
+      "checks": 6
+    },
+    "cli_inspect": {
+      "scope": "Three CLI producers crossed with three CLI readers. Healthy control, missing pause clock, nonzero pause clock, JSON null pause clock, timeout marker and invented stop reason. Compare SHA-256 of run files before and after each inspection. Require exactly one row. For valid runs compare the original terminal summary. For errors require STORAGE_ERROR with no run ID. Three total loopback requests.",
+      "writers": [
+        "before",
+        "final",
+        "installed"
+      ],
+      "readers": [
+        "before",
+        "final",
+        "installed"
+      ],
+      "cases": 54,
+      "healthy": 9,
+      "parent_accepted_bad": 15,
+      "fixed_and_installed_rejected_bad": 30,
+      "log_sha256": "a5bb25081e95aef18bd2aedecef1887f254c6976841cd692b6fba397149d8a35"
+    },
+    "mutations": {
+      "scope": "One fault scenario in a temporary compiled copy per run. Restoring config overwrite and export repair each entails reverting two related checks. The named test failed each time. Restore on each iteration, compare dist byte for byte and rerun the suite.",
+      "restored": {
+        "tests": 288,
+        "passed": 288,
+        "failed": 0,
+        "log_sha256": "af8803d76488c18ee2459915de45b0e2365da9523493b3cf3392e43ef44c1299"
+      },
+      "count": 111,
+      "prior": "record_review.mutations",
+      "added": {
+        "ignore_clock_limit": "clock snapshot paused over limit$",
+        "ignore_marker_time": "clock snapshot paused timeout before limit$",
+        "ignore_marker_type": "clock snapshot paused false timeout$",
+        "ignore_anchor_type": "clock snapshot completed null anchor$",
+        "ignore_missing_anchor": "clock snapshot completed missing anchor$",
+        "ignore_pause_anchor": "clock snapshot paused shifted anchor$",
+        "ignore_nonpause_anchor": "clock snapshot completed shifted anchor$",
+        "ignore_resume_state": "clock snapshot resumed previous state$",
+        "ignore_pause_charge": "clock snapshot resume offset 500$",
+        "ignore_resume_elapsed": "clock snapshot resumed changed elapsed$",
+        "ignore_cooldown_deadline": "clock snapshot repeated earlier deadline$",
+        "ignore_cooldown_elapsed": "clock snapshot repeated earlier elapsed$",
+        "ignore_cooldown_counts": "clock snapshot repeated earlier requests$",
+        "ignore_cooldown_pause": "clock snapshot repeated earlier pause credit$",
+        "ignore_ending_decision": "clock snapshot completed invented reason$"
+      }
+    },
+    "large_tail_bytes": {
+      "final": 1321,
+      "installed": 1321
+    },
+    "additional_checks": {
+      "queue_anomalies": 38,
+      "record_anomalies": 32,
+      "acknowledgement_permutations": 9841,
+      "cross_build_recovery": 9,
+      "mixed_record_cases": 16,
+      "legacy_writers": 3,
+      "queue_size": 1000,
+      "prior_cli_publication": 54,
+      "prior_cli_ownership": 15,
+      "output_interruptions": 8,
+      "records_per_interruption": 1000,
+      "worker_groups": [
+        32,
+        2000
+      ],
+      "release_combinations": 48,
+      "repeated_disposals": 1024,
+      "planner_and_cleanup": 6,
+      "historical_builds": 19,
+      "compatibility_checks": 190,
+      "compiled_modules": 57,
+      "locked_entries": 145,
+      "schema_files": 11
+    },
+    "core_command": "npm ci --offline --no-audit --no-fund, tsc -p tsconfig.json --noEmit, npm run build, node --test --test-concurrency=5 tests/*.test.mjs and node scripts/generate-schemas.mjs --check",
+    "core": {
+      "tests": 3238,
+      "passed": 3238,
+      "failed": 0,
+      "log_sha256": "433ceafeb4ed8a1addf93dba492cbe8b2c0a8f0e059b5e1253b9711e75c834ba"
+    },
+    "prior_tests_retained": 3205,
+    "focused": {
+      "tests": 1133,
+      "passed": 1133,
+      "failed": 0,
+      "log_sha256": "e679916387f98e717278cd12817e6fee35e4a2a79ee080e3df09499a402ec4cb",
+      "file_count": 25,
+      "files_ref": "worker_review.focused.files"
+    },
+    "installed_consumer": {
+      "tests": 1394,
+      "passed": 1394,
+      "failed": 0,
+      "log_sha256": "4392fb9830c9bdeaa6337bba48270eea91b6b6b72618331a52aba95319c8fbf5",
+      "file_count": 26,
+      "files_ref": "worker_review.installed_consumer.files"
+    },
+    "cross_module": {
+      "tests": 2968,
+      "passed": 2968,
+      "failed": 0,
+      "log_sha256": "d8c774eb822cb8694283a10c66da4b11bab32f5056edd6b8e3d7ff9024e73ead",
+      "file_count": 81,
+      "files_ref": "worker_review.cross_module.files"
+    },
+    "limits": [
+      "A legacy journal with no stored ID and no first event has no independently recorded identity. Short reads do not replace full replay.",
+      "Local ARM64, loopback and temporary data. No real browser pair, external site, cross-platform run, power cut or two-hour soak. Test selections overlap.",
+      "The named in-memory reservation covers participating copies using the same SQLite instance within a process. It needs SQLite shared cache and compile-option diagnostics. Unrelated open descriptors, mixed versions and arbitrary path changes remain outside this coordination."
+    ]
   }
 }

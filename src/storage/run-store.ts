@@ -29,6 +29,9 @@ const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const recordDeliverySchema = recordEnvelopeSchema.extend({ data: recordSchema.omit({ payload: true }) });
 const runningLifecycle = { lifecycle_state: 'running', status: null, stop_reason: 'running', coverage: 'unknown', resumable: true, finished_at: null } as const;
 function storageError(): CollectorError { return new CollectorError('STORAGE_ERROR', 'storage', 'Local storage operation failed; no successful completion may be assumed.'); }
+function pauseDuration(since: number, timestamp: string): number {
+  return since ? Math.max(0, Date.parse(timestamp) - since) : 0;
+}
 function isRunTimeout(error?: Pick<ErrorInfo, 'code' | 'stage'> | null): boolean {
   return error?.code === 'BUDGET_EXCEEDED' && error.stage === 'runtime';
 }
@@ -504,8 +507,8 @@ export class RunStore {
             this.put('not_before', Math.max(this.notBefore, Date.parse(event.data.not_before)));
           this.put('lifecycle', event.data); this.put('paused_at', event.type === 'run_paused' ? (this.meta<number>('paused_at') || Date.parse(event.timestamp)) : 0);
         } else if (event.type === 'run_resumed') {
-          const pausedAt = this.meta<number>('paused_at') ?? 0;
-          if (pausedAt) this.put('paused_ms', this.paused + Math.max(0, Date.parse(event.timestamp) - pausedAt));
+          const pausedAt = this.pauseClock();
+          if (pausedAt) this.put('paused_ms', this.paused + pauseDuration(pausedAt, event.timestamp));
           this.put('paused_at', 0); this.put('not_before', 0);
           this.put('lifecycle', runningLifecycle);
         }
@@ -667,7 +670,13 @@ export class RunStore {
       const event = row?.type === 'record_committed' ? recordDeliverySchema.parse(body) : eventSchema.parse(body);
       if (event.run_id !== this.run_id || event.seq !== seq || (event.type === 'run_started') !== (seq === 1) ||
           event.type === 'run_finished' || event.type === 'run_paused') throw storageError();
-      if (event.type === 'run_resumed' && event.data.config_hash !== config.config_hash) throw storageError();
+      if (event.type === 'run_resumed') {
+        const { pause, since } = this.beforeTransition(seq);
+        if (event.data.config_hash !== config.config_hash || this.pauseClock(true) !== 0 ||
+            event.data.previous_state !== (pause ? 'paused' : 'running') || event.data.elapsed_ms > this.elapsed ||
+            (pause && (event.data.elapsed_ms !== pause.elapsed_ms ||
+              this.paused !== pause.paused_ms + pauseDuration(since, event.timestamp)))) throw storageError();
+      }
       if (event.type === 'warning') errors[event.data.code] ??= 1;
       // Immediately after P1, only earlier pages can account for acknowledged
       // records. Their combined count is an upper bound because of deduplication.
@@ -787,7 +796,6 @@ export class RunStore {
     const jobs = new Map<string, { attempts: number; started: number; backend: BackendName | null; last: string | null; page: string | null }>();
     for (const row of this.db!.prepare('SELECT id FROM jobs').iterate())
       jobs.set(String(row.id), { attempts: 0, started: 0, backend: null, last: null, page: null });
-    const records = this.db!.prepare('SELECT id, record_key, content_hash, json, acknowledged FROM records ORDER BY id').iterate();
     // P2 publishes one page at a time. Validate the unacknowledged suffix
     // against the same attempt as the already delivered prefix, even if a
     // run_resumed event separates the two.
@@ -835,9 +843,9 @@ export class RunStore {
     // durable pause/resume boundaries, never wall time or attempt durations.
     let elapsed = 0, requests = 0;
     let warning: ErrorInfo | undefined;
-    const timeout = this.meta<unknown>('run_timeout');
+    const timeout = this.recordedTimeout(config, state);
     const atLimit = state.elapsed_ms === config.source.limits.run_timeout_ms;
-    if (timeout !== undefined && (timeout !== true || !atLimit || state.status === 'success')) throw storageError();
+    const records = this.db!.prepare('SELECT id, record_key, content_hash, json, acknowledged FROM records ORDER BY id').iterate();
     try {
       for (const row of this.db!.prepare('SELECT seq, json FROM events ORDER BY seq').iterate()) {
         const event = eventSchema.parse(journalValue(row.json));
@@ -864,7 +872,7 @@ export class RunStore {
             timeoutEvidence = false;
             lastResumeWithTimeSeq = seq;
           }
-          if (pausedAt) pausedMs += Math.max(0, Date.parse(event.timestamp) - pausedAt);
+          pausedMs += pauseDuration(pausedAt, event.timestamp);
           pausedAt = cooldown = 0;
           warning = undefined;
         } else if (event.type === 'run_paused' || event.type === 'run_finished') {
@@ -874,7 +882,7 @@ export class RunStore {
           // observe the same cooldown. No timer or backend has been started.
           // The settlement only describes the current epoch, never an earlier pause.
           if ((rateLimited && data.status !== null && data.status !== 'cancelled') ||
-              !matchesEnding(data, config.source.limits, warning, seq === state.seq && timeout === true) ||
+              !matchesEnding(data, config.source.limits, warning, seq === state.seq && timeout) ||
               data.seq !== seq || data.run_id !== this.run_id || data.paused_ms !== pausedMs || until < cooldown ||
               data.elapsed_ms < elapsed || data.counts.network_requests < requests ||
               (paused && (!cooldown || until !== cooldown || data.elapsed_ms !== elapsed || data.counts.network_requests !== requests)))
@@ -894,7 +902,7 @@ export class RunStore {
           warning = event.data;
           if (isRunTimeout(warning)) timeoutEvidence = true;
           // A crash may leave the warning without an ending to validate it.
-          else if (seq === state.seq && timeout === true) throw storageError();
+          else if (seq === state.seq && timeout) throw storageError();
           if (warning.backend !== null || warning.attempt_count !== 0 ||
               ['PAUSED', 'CANCELLED', 'STORAGE_ERROR'].includes(warning.code)) throw storageError();
         }
@@ -949,9 +957,9 @@ export class RunStore {
     } finally { records.return?.(); }
     // The response can extend the deadline before its attempt is journaled,
     // so the event history is a lower bound, unlike the exact pause clock.
-    if ((this.meta('paused_at') ?? 0) !== pausedAt || state.paused_ms !== pausedMs ||
+    if (this.pauseClock(state.lifecycle_state !== 'running') !== pausedAt || state.paused_ms !== pausedMs ||
         this.notBefore < cooldown || state.counts.network_requests < requests ||
-        state.elapsed_ms < elapsed || state.elapsed_ms > config.source.limits.run_timeout_ms) throw storageError();
+        state.elapsed_ms < elapsed) throw storageError();
     ledger.finish(this.db!.prepare("SELECT seq FROM sqlite_sequence WHERE name='records'").get()?.seq);
     let unreported: PageResult | undefined;
     for (const row of this.db!.prepare('SELECT * FROM jobs').iterate()) {
@@ -970,7 +978,7 @@ export class RunStore {
     if (unreported) checkPage(unreported);
     else if (validated?.fresh) throw storageError();
     progress.finish(state, warning);
-    this.priorTimeout = timeout === true || (timeoutEvidence && atLimit);
+    this.priorTimeout = timeout || (timeoutEvidence && atLimit);
     return last;
   }
   private verifyQueue(config: FrozenRun, ledger: RecordLedger): void {
@@ -1061,13 +1069,63 @@ export class RunStore {
     }
     return this.startedAt(source.source_id, config);
   }
+  private recordedTimeout(config: FrozenRun, state: RunSummary): boolean {
+    const marker = this.meta<unknown>('run_timeout');
+    const limit = config.source.limits.run_timeout_ms;
+    // Rounding and reservations can reach the limit without a timeout.
+    if (state.elapsed_ms > limit || (marker !== undefined &&
+        (marker !== true || state.elapsed_ms !== limit || state.status === 'success'))) throw storageError();
+    return marker === true;
+  }
+  private pauseClock(required = false): number {
+    const value = this.meta<unknown>('paused_at');
+    if (!required && value === undefined) return 0; // Before the first transition.
+    if (typeof value !== 'number' || !Number.isSafeInteger(value)) throw storageError();
+    return value;
+  }
+  private checkCooldown(previous: RunSummary, next: RunSummary): void {
+    // Without a resume, only an early retry or cancellation can follow a pause.
+    if ((next.status !== null && next.status !== 'cancelled') || !previous.not_before ||
+        previous.not_before !== next.not_before || previous.elapsed_ms !== next.elapsed_ms ||
+        previous.paused_ms !== next.paused_ms || !isDeepStrictEqual(previous.counts, next.counts) ||
+        !isDeepStrictEqual(previous.discovery, next.discovery) || !isDeepStrictEqual(previous.errors, next.errors)) throw storageError();
+  }
+  // Early retries during a cooldown retain the first pause timestamp and
+  // any warning immediately before it. Stop at the first non-pause event.
+  private beforeTransition(seq: number) {
+    const prior = this.db!.prepare(`SELECT json_extract(json,'$.type') AS type,
+      CASE WHEN json_extract(json,'$.type') IN ('run_paused','warning') THEN json END AS body
+      FROM events WHERE seq=? AND json_valid(json)`);
+    let pause: RunSummary | undefined, warning: ErrorInfo | undefined, since = 0;
+    while (--seq > 0) {
+      const row = prior.get(seq);
+      if (!row || row.type === 'run_finished') throw storageError();
+      if (row.body === null) break;
+      const event = eventSchema.parse(journalValue(row.body));
+      if (event.seq !== seq || event.run_id !== this.run_id) throw storageError();
+      if (event.type === 'warning') { warning = event.data; break; }
+      if (event.type !== 'run_paused' || event.data.seq !== seq || event.data.run_id !== this.run_id) throw storageError();
+      if (pause) this.checkCooldown(event.data, pause);
+      pause = event.data;
+      since = Date.parse(event.timestamp) || since;
+    }
+    return { pause, since, warning };
+  }
   // Short reads check the two journal boundaries in the existing transaction.
   // Full replay (resume, export, destructive cleanup) also checks every row.
   private verifyReadSummary(state: RunSummary, config = this.meta<FrozenRun>('config')!): string | undefined {
     const started = this.verifyStart(config, state);
+    const timeout = this.recordedTimeout(config, state);
+    const anchor = this.pauseClock(state.lifecycle_state !== 'running');
+    if (state.lifecycle_state !== 'paused' && anchor !== 0) throw storageError();
     if (state.lifecycle_state !== 'running') {
       const row = this.db!.prepare('SELECT json FROM events WHERE seq=?').get(state.seq);
-      this.verifyEnding(state, eventSchema.parse(journalValue(row?.json)));
+      const last = eventSchema.parse(journalValue(row?.json));
+      this.verifyEnding(state, last);
+      const { pause, since, warning } = this.beforeTransition(state.seq);
+      if (pause) this.checkCooldown(pause, state);
+      if (last.type === 'run_paused' && anchor !== (since || Date.parse(last.timestamp))) throw storageError();
+      if (!matchesEnding(state, config.source.limits, warning, timeout)) throw storageError();
     }
     return started;
   }

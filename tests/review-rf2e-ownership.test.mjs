@@ -1314,3 +1314,115 @@ test('RF2e record snapshot reuse on redirected page', async t => {
   assert.equal(replay.at(-1).data.status, 'success');
   assert.equal(site.hits.length, hits);
 });
+
+function changeEnding(field, value) {
+  return `UPDATE meta SET value=json_set(value,'$.${field}',${value}) WHERE key='lifecycle';
+    UPDATE events SET json=json_set(json,'$.data.${field}',${value}) WHERE seq=(SELECT MAX(seq) FROM events)`;
+}
+
+const clockFaults = {
+  'missing anchor': "DELETE FROM meta WHERE key='paused_at'",
+  'null anchor': "UPDATE meta SET value='null' WHERE key='paused_at'",
+  'shifted anchor': "UPDATE meta SET value='1' WHERE key='paused_at'",
+  'timeout before limit': "INSERT INTO meta VALUES('run_timeout','true')",
+  'false timeout': "INSERT INTO meta VALUES('run_timeout','false')",
+  'over limit': "UPDATE meta SET value='10001' WHERE key='elapsed_ms';" + changeEnding('elapsed_ms', 10001),
+  'invented reason': changeEnding('stop_reason', "'other'"),
+  'invented coverage': changeEnding('coverage', "'capped'")
+};
+for (const paused of [true, false]) for (const [fault, sql] of Object.entries(clockFaults)) {
+  test('RF2e clock snapshot ' + (paused ? 'paused ' : 'completed ') + fault, async t => {
+    const { root, id, journal } = await run(t, paused);
+    editJournal(journal, sql);
+    await rejectSnapshot(root, id, journal, paused);
+  });
+}
+
+test('RF2e clock snapshot rounding to limit preserves success', async t => {
+  const { root, id, journal } = await run(t);
+  const limit = source().limits.run_timeout_ms, opts = { data_dir: root };
+  editJournal(journal, `UPDATE meta SET value='${limit}' WHERE key='elapsed_ms';` + changeEnding('elapsed_ms', limit));
+  assert.equal((await readRun(id, opts)).status, 'success');
+  await exportRun(id, { ...opts, format: 'json' });
+  editJournal(journal, "INSERT INTO meta VALUES('run_timeout','true')");
+  await rejectSnapshot(root, id, journal, false);
+});
+
+async function repeatedCooldown(t) {
+  const root = await directory(t), site = await fixture();
+  t.after(() => site.close());
+  const request = { schema_version: '4', source_id: 'fixture', seed_urls: [site.base + '/status/429'] };
+  const opts = { data_dir: root };
+  const events = await Array.fromAsync(collect(request, { ...opts, source: source({ respect_robots_txt: false }) }));
+  const id = events[0].run_id, journal = join(root, 'runs', id, 'run.sqlite');
+  for (let i = 0; i < 2; i++) {
+    const replay = await Array.fromAsync(resume(id, opts));
+    assert.deepEqual(replay.map(e => e.type), ['run_paused']);
+    assert.deepEqual(await readRun(id, opts), replay[0].data);
+  }
+  await exportRun(id, { ...opts, format: 'json' });
+  assert.equal(site.hits.length, 1);
+  return { root, id, journal };
+}
+
+const cooldownFaults = {
+  'shifted start': "UPDATE meta SET value='42' WHERE key='paused_at'",
+  'earlier deadline': "json_set(json,'$.data.not_before',NULL)",
+  'earlier elapsed': "json_set(json,'$.data.elapsed_ms',json_extract(json,'$.data.elapsed_ms')+1)",
+  'earlier requests': "json_set(json,'$.data.counts.network_requests',7)",
+  'earlier pause credit': "json_set(json,'$.data.paused_ms',42)",
+  'earlier identity': "json_set(json,'$.data.run_id','11111111-1111-4111-8111-111111111111')",
+  'lost deadline': "UPDATE meta SET value='0' WHERE key='not_before';" + changeEnding('not_before', 'NULL')
+};
+for (const [fault, sql] of Object.entries(cooldownFaults)) {
+  test('RF2e clock snapshot repeated ' + fault, async t => {
+    const { root, id, journal } = await repeatedCooldown(t);
+    editJournal(journal, sql.startsWith('UPDATE') ? sql :
+      `UPDATE events SET json=${sql} WHERE seq=(SELECT MAX(seq)-1 FROM events)`);
+    await rejectSnapshot(root, id, journal, true);
+  });
+}
+
+async function afterResume(t, offset) {
+  const result = await run(t, true);
+  const { root, id, journal } = result;
+  const db = new DatabaseSync(journal, { readOnly: true });
+  let start;
+  try { start = Number(db.prepare("SELECT value FROM meta WHERE key='paused_at'").get().value); }
+  finally { db.close(); }
+  const store = new RunStore(id);
+  try {
+    const { config_hash } = await store.reopen(root);
+    await store.repairOutputs();
+    await store.appendEvent({ schema_version: '4', run_id: id, timestamp: new Date(start + offset).toISOString(),
+      seq: store.seq + 1, type: 'run_resumed', data: { config_hash, epoch: store.epoch,
+        previous_state: 'paused', elapsed_ms: store.elapsed } });
+  } finally { await store.close(); }
+  assert.equal((await readRun(id, { data_dir: root })).paused_ms, Math.max(0, offset));
+  await exportRun(id, { data_dir: root, format: 'json' });
+  return result;
+}
+
+for (const offset of [-500, 0, 500]) {
+  test('RF2e clock snapshot resume offset ' + offset, async t => {
+    const { root, id, journal } = await afterResume(t, offset);
+    editJournal(journal, "UPDATE meta SET value=CAST(value AS INTEGER)+1 WHERE key='paused_ms'");
+    await rejectSnapshot(root, id, journal, true);
+  });
+}
+const resumedClockFaults = {
+  'missing reset': "DELETE FROM meta WHERE key='paused_at'",
+  'null reset': "UPDATE meta SET value='null' WHERE key='paused_at'",
+  'previous state': "UPDATE events SET json=json_set(json,'$.data.previous_state','running') WHERE seq=3",
+  'future elapsed': "UPDATE events SET json=json_set(json,'$.data.elapsed_ms',1) WHERE seq=3",
+  'changed elapsed': `UPDATE events SET json=json_set(json,'$.data.elapsed_ms',1) WHERE seq=3;
+    UPDATE meta SET value='1' WHERE key='elapsed_ms'`,
+  'missing pause': 'DELETE FROM events WHERE seq=2'
+};
+for (const [fault, sql] of Object.entries(resumedClockFaults)) {
+  test('RF2e clock snapshot resumed ' + fault, async t => {
+    const { root, id, journal } = await afterResume(t, 500);
+    editJournal(journal, sql);
+    await rejectSnapshot(root, id, journal, true);
+  });
+}
