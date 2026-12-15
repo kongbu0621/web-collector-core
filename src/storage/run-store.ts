@@ -26,6 +26,7 @@ import { matchesEnding } from '../core/run-decision.js';
 // Owned by the caller for this one operation, including rejected operations.
 export interface WriteProgress { committed: boolean; derived: number }
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const recordDeliverySchema = recordEnvelopeSchema.extend({ data: recordSchema.omit({ payload: true }) });
 const runningLifecycle = { lifecycle_state: 'running', status: null, stop_reason: 'running', coverage: 'unknown', resumable: true, finished_at: null } as const;
 function storageError(): CollectorError { return new CollectorError('STORAGE_ERROR', 'storage', 'Local storage operation failed; no successful completion may be assumed.'); }
 function isRunTimeout(error?: Pick<ErrorInfo, 'code' | 'stage'> | null): boolean {
@@ -316,6 +317,7 @@ export class RunStore {
         CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
         CREATE TABLE jobs(id TEXT PRIMARY KEY, url TEXT NOT NULL, position INTEGER NOT NULL, depth INTEGER NOT NULL DEFAULT 0, pagination_chain TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, backend TEXT, last_attempt TEXT, result TEXT, reported INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE records(id INTEGER PRIMARY KEY AUTOINCREMENT, record_key TEXT NOT NULL, content_hash TEXT NOT NULL, json TEXT NOT NULL, acknowledged INTEGER NOT NULL DEFAULT 0, UNIQUE(record_key,content_hash));
+        CREATE INDEX pending_records ON records(acknowledged) WHERE acknowledged IS NOT 1;
         CREATE TABLE events(seq INTEGER PRIMARY KEY, json TEXT NOT NULL);`);
       this.transaction(() => {
         // Bind the journal to its directory even if the process stops before run_started.
@@ -557,6 +559,31 @@ export class RunStore {
       throw error;
     }
   }
+  // Record IDs start at one and are never reused. P2 acknowledges them in
+  // order, so every pending row must belong to a single contiguous suffix.
+  // Older v4 journals can run this query without the partial index.
+  private inspectRecords() {
+    const row = this.db!.prepare(`SELECT
+      (SELECT COUNT(*) FROM records) AS total,
+      (SELECT MIN(id) FROM records) AS first_id,
+      (SELECT MAX(id) FROM records) AS last_id,
+      (SELECT seq FROM sqlite_sequence WHERE name='records') AS high_water,
+      COUNT(*) AS pending, MIN(id) AS first_pending,
+      COUNT(*) FILTER (WHERE acknowledged IS NOT 0) AS invalid
+      FROM records WHERE acknowledged IS NOT 1`).get()!;
+    const total = Number(row.total), pending = Number(row.pending);
+    if ((row.high_water ?? 0) !== total || (total && (row.first_id !== 1 || row.last_id !== total)) ||
+        row.invalid !== 0 || (pending && row.first_pending !== total - pending + 1)) throw storageError();
+    return { total, pending };
+  }
+  // Match the last delivery to the row acknowledged in the same transaction.
+  // Full replay also validates payload content and recomputes its hash.
+  private verifyRecordDelivery(id: number, data: Omit<CollectedRecord, 'payload'>, sourceId: string): void {
+    const row = this.db!.prepare(`SELECT record_key, content_hash, json_remove(json,'$.payload') AS body
+      FROM records WHERE id=? AND acknowledged=1 AND json_valid(json) AND json_type(json,'$.payload')='object'`).get(id);
+    if (!row || data.run_id !== this.run_id || data.source_id !== sourceId || data.record_key !== row.record_key ||
+        data.content_hash !== row.content_hash || !isDeepStrictEqual(data, journalValue(row.body))) throw storageError();
+  }
   // Both short reads and replay reconstruct counts from these same rows.
   // Check the frozen seed prefix and the fields used by the summary in one
   // ordered scan. Replay additionally reconstructs parent edges and history.
@@ -565,9 +592,11 @@ export class RunStore {
     const { limits } = source;
     const discovery = emptyDiscovery();
     const errors: Record<string, number> = {};
+    const { total, pending } = this.inspectRecords();
     const counts = { requested_pages: request.seed_urls.length, unique_pages: 0, succeeded_pages: 0, failed_pages: 0,
-      pending_pages: 0, records: Number(this.db!.prepare('SELECT COUNT(*) AS n FROM records').get()!.n),
+      pending_pages: 0, records: total,
       attempts: 0, network_requests: this.counter('network_requests') };
+    let extracted = 0;
     let unreported: PageResult | undefined;
     for (const row of this.db!.prepare('SELECT * FROM jobs ORDER BY position').iterate()) {
       const { id, url, depth, pagination_chain: chain, attempts, backend, last_attempt: last, status, result } = this.decodeJob(row);
@@ -596,6 +625,10 @@ export class RunStore {
           result.attempt_count !== attempts || result.depth !== depth ||
           status !== (result.page_status === 'success' ? 'success' : 'failed') ||
           (attempts > 0 && backend !== result.backend) || (status === 'success' && last?.data.outcome !== 'valid')) throw storageError();
+      // A page has distinct keys, but different pages can share records.
+      if (result.record_count > total || result.record_count > limits.max_records_per_page ||
+          (status !== 'success' && result.record_count !== 0)) throw storageError();
+      extracted += result.record_count;
       if (row.reported !== 1) {
         // P1 commits a page before P2 delivers it. One page can still be due.
         if (row.reported !== 0 || unreported || (lifecycle.resumable === false && lifecycle.status !== 'cancelled')) throw storageError();
@@ -608,7 +641,8 @@ export class RunStore {
     }
     if (counts.unique_pages !== seeds.length + discovery.enqueued || counts.unique_pages > limits.max_queued_urls ||
         counts.attempts > limits.max_total_attempts || counts.attempts > Math.max(0, seq - 1)) throw storageError();
-    return { counts, discovery, errors, unreported };
+    if (total > extracted || pending > (unreported?.record_count ?? 0)) throw storageError();
+    return { counts, discovery, errors, unreported, pending, extracted };
   }
   inspect(): RunSummary {
     // Existing v4 journals can predate this optional identity field.
@@ -618,7 +652,7 @@ export class RunStore {
     const lifecycle = this.meta<Partial<RunSummary>>('lifecycle')!;
     if (lifecycle.lifecycle_state === 'running' && !isDeepStrictEqual(lifecycle, runningLifecycle)) throw storageError();
     const seq = this.seq;
-    const { counts, discovery, errors, unreported } = this.inspectJobs(config, lifecycle, seq);
+    const { counts, discovery, errors, unreported, pending, extracted } = this.inspectJobs(config, lifecycle, seq);
     // The warning commits before the ending. A crash in between can leave
     // it as the last event of a running journal. Early cooldown recovery
     // stays in that same epoch, whereas run_resumed starts a fresh one.
@@ -627,17 +661,24 @@ export class RunStore {
       // parser used by replay. Keep large record payloads out of JS on reads.
       const row = this.db!.prepare(`SELECT json_extract(json,'$.type') AS type,
         CASE WHEN json_extract(json,'$.type')='record_committed' THEN
-          CASE WHEN json_type(json,'$.data')='object' THEN json_remove(json,'$.data') END
+          CASE WHEN json_type(json,'$.data.payload')='object' THEN json_remove(json,'$.data.payload') END
         ELSE json END AS body FROM events WHERE seq=? AND json_valid(json)`).get(seq);
       const body = journalValue(row?.body);
-      const event = row?.type === 'record_committed' ? recordEnvelopeSchema.parse(body) : eventSchema.parse(body);
+      const event = row?.type === 'record_committed' ? recordDeliverySchema.parse(body) : eventSchema.parse(body);
       if (event.run_id !== this.run_id || event.seq !== seq || (event.type === 'run_started') !== (seq === 1) ||
           event.type === 'run_finished' || event.type === 'run_paused') throw storageError();
       if (event.type === 'run_resumed' && event.data.config_hash !== config.config_hash) throw storageError();
       if (event.type === 'warning') errors[event.data.code] ??= 1;
+      // Immediately after P1, only earlier pages can account for acknowledged
+      // records. Their combined count is an upper bound because of deduplication.
+      if (event.type === 'attempt_result' && unreported &&
+          counts.records - pending > extracted - unreported.record_count) throw storageError();
       // P2 sends records before acknowledging their page in page_result.
-      if (event.type === 'record_committed' && (!counts.records || unreported?.page_status !== 'success' ||
-          !unreported.record_count)) throw storageError();
+      if (event.type === 'record_committed') {
+        if (unreported?.page_status !== 'success' || pending >= unreported.record_count ||
+            event.data.url !== unreported.final_url) throw storageError();
+        this.verifyRecordDelivery(counts.records - pending, event.data, config.source.source_id);
+      }
       if (event.type === 'attempt_started' || event.type === 'attempt_result' || event.type === 'page_result') {
         const row = this.db!.prepare('SELECT * FROM jobs WHERE id=?').get(event.data.request_id);
         if (!row) throw storageError();

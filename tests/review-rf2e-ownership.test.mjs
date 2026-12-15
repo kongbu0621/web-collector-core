@@ -1198,3 +1198,119 @@ for (const [fault, sql] of [['already reported', 'UPDATE jobs SET reported=1'], 
     await rejectSnapshot(root, id, journal, true);
   });
 }
+
+async function deliveryRun(t, phase) {
+  const root = await directory(t), site = await fixture();
+  t.after(() => site.close());
+  const target = source({ respect_robots_txt: false });
+  target.extraction.item_selector = 'article';
+  const request = { schema_version: '4', source_id: 'fixture', seed_urls: [site.base + '/items'] };
+  const events = await Array.fromAsync(collect(request, { data_dir: root, source: target }));
+  const id = events[0].run_id, journal = join(root, 'runs', id, 'run.sqlite');
+  const records = events.filter(e => e.type === 'record_committed');
+  assert.equal(records.length, 2);
+  if (phase === 'page') cutAfter(journal, 'page_result');
+  if (phase === 'before') {
+    cutAfter(journal, 'attempt_result');
+    editJournal(journal, 'UPDATE jobs SET reported=0; UPDATE records SET acknowledged=0');
+  }
+  if (phase === 'first' || phase === 'last') {
+    cutAfter(journal, 'record_committed');
+    if (phase === 'first') editJournal(journal, `DELETE FROM events WHERE seq>${records[0].seq};
+      UPDATE records SET acknowledged=0 WHERE id=2`);
+  }
+  return { root, id, journal, site, records };
+}
+
+for (const [phase, delivered] of [['before', 0], ['first', 1], ['last', 2], ['page', 2]]) {
+  test('RF2e record snapshot resume after ' + phase, async t => {
+    const { root, id, journal, site, records } = await deliveryRun(t, phase);
+    if (phase === 'first') editJournal(journal, 'DROP INDEX IF EXISTS pending_records');
+    const opts = { data_dir: root }, hits = site.hits.length;
+    assert.equal((await readRun(id, opts)).counts.records, 2);
+    await RunStore.retentionInfo(id, root);
+    await exportRun(id, { ...opts, format: 'json' });
+    const replay = await Array.fromAsync(resume(id, opts));
+    assert.deepEqual(replay.filter(e => e.type === 'record_committed').map(e => e.data),
+      records.slice(delivered).map(e => e.data));
+    assert.equal(replay.filter(e => e.type === 'page_result').length, phase === 'page' ? 0 : 1);
+    assert.equal(replay.at(-1).data.status, 'success');
+    assert.equal(site.hits.length, hits);
+    await exportRun(id, { ...opts, format: 'json' });
+  });
+}
+
+const deliveryFaults = {
+  'late pending': 'UPDATE records SET acknowledged=0 WHERE id=2',
+  'missing first': 'UPDATE records SET id=0 WHERE id=1',
+  'id gap': 'UPDATE records SET id=3 WHERE id=2',
+  'high water': "UPDATE sqlite_sequence SET seq=3 WHERE name='records'",
+  'missing sequence': "DELETE FROM sqlite_sequence WHERE name='records'",
+  'understated page': "UPDATE jobs SET result=json_set(result,'$.record_count',1)",
+  'overstated page': "UPDATE jobs SET result=json_set(result,'$.record_count',3)"
+};
+for (const phase of ['completed', 'page']) for (const [fault, sql] of Object.entries(deliveryFaults)) {
+  test('RF2e record snapshot ' + phase + ' ' + fault, async t => {
+    const { root, id, journal } = await deliveryRun(t, phase);
+    editJournal(journal, sql);
+    await rejectSnapshot(root, id, journal, true);
+  });
+}
+
+function changeDelivery(field, value) {
+  return `UPDATE events SET json=json_set(json,'$.data.${field}',${value}) WHERE seq=(SELECT MAX(seq) FROM events);
+    UPDATE records SET json=json_set(json,'$.${field}',${value}) WHERE id=1`;
+}
+const firstDeliveryFaults = {
+  'invalid flag': 'UPDATE records SET acknowledged=7 WHERE id=2',
+  'early acknowledgement': 'UPDATE records SET acknowledged=1 WHERE id=2',
+  'lost acknowledgement': 'UPDATE records SET acknowledged=0 WHERE id=1',
+  'out of order': 'DROP INDEX IF EXISTS pending_records; UPDATE records SET acknowledged=1-acknowledged',
+  'foreign run': changeDelivery('run_id', "'11111111-1111-4111-8111-111111111111'"),
+  'foreign source': changeDelivery('source_id', "'other'"),
+  'foreign page': changeDelivery('url', "'http://127.0.0.1/other'"),
+  'invalid timestamp': changeDelivery('collected_at', "'bad'"),
+  'key column': 'UPDATE records SET record_key=lower(hex(zeroblob(32))) WHERE id=1',
+  'hash column': 'UPDATE records SET content_hash=lower(hex(zeroblob(32))) WHERE id=1',
+  'different time': "UPDATE records SET json=json_set(json,'$.collected_at','2001-01-01T00:00:00.000Z') WHERE id=1",
+  'different identity': "UPDATE records SET json=json_set(json,'$.source_record_id','other') WHERE id=1",
+  'wrong record': `UPDATE events SET json=json_set(json,'$.data',json((SELECT json FROM records WHERE id=2)))
+    WHERE seq=(SELECT MAX(seq) FROM events)`,
+  'missing payload': "UPDATE events SET json=json_remove(json,'$.data.payload') WHERE seq=(SELECT MAX(seq) FROM events)",
+  'array payload': "UPDATE records SET json=json_set(json,'$.payload',json_array()) WHERE id=1",
+  'duplicate key': `UPDATE records SET json=substr(json,1,length(json)-1)||',"record_key":"other"}' WHERE id=1`
+};
+for (const [fault, sql] of Object.entries(firstDeliveryFaults)) {
+  test('RF2e record snapshot first ' + fault, async t => {
+    const { root, id, journal } = await deliveryRun(t, 'first');
+    editJournal(journal, sql);
+    await rejectSnapshot(root, id, journal, true);
+  });
+}
+
+for (const [fault, where] of [['early first', 'id=1'], ['early last', 'id=2'], ['early both', '1']]) {
+  test('RF2e record snapshot before ' + fault, async t => {
+    const { root, id, journal } = await deliveryRun(t, 'before');
+    editJournal(journal, 'UPDATE records SET acknowledged=1 WHERE ' + where);
+    await rejectSnapshot(root, id, journal, true);
+  });
+}
+
+test('RF2e record snapshot reuse on redirected page', async t => {
+  const root = await directory(t), site = await fixture();
+  t.after(() => site.close());
+  const opts = { data_dir: root };
+  const request = { schema_version: '4', source_id: 'fixture', seed_urls: [site.base + '/ok', site.base + '/redirect'] };
+  const events = await Array.fromAsync(collect(request, { ...opts, source: source({ respect_robots_txt: false }) }));
+  assert.deepEqual(events.filter(e => e.type === 'page_result').map(e => e.data.record_count), [1, 1]);
+  assert.equal(events.at(-1).data.counts.records, 1);
+  const id = events[0].run_id, journal = join(root, 'runs', id, 'run.sqlite'), hits = site.hits.length;
+  cutAfter(journal, 'attempt_result');
+  editJournal(journal, 'UPDATE jobs SET reported=0 WHERE position=1');
+  assert.equal((await readRun(id, opts)).counts.records, 1);
+  await exportRun(id, { ...opts, format: 'json' });
+  const replay = await Array.fromAsync(resume(id, opts));
+  assert.deepEqual(replay.map(e => e.type), ['run_resumed', 'page_result', 'run_finished']);
+  assert.equal(replay.at(-1).data.status, 'success');
+  assert.equal(site.hits.length, hits);
+});

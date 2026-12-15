@@ -5243,5 +5243,830 @@
       "file_count": 81,
       "files_ref": "worker_review.cross_module.files"
     }
+  },
+  "record_review": {
+    "date": "2026-12-16",
+    "timezone": "Asia/Shanghai",
+    "pr9_merge": "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+    "parent": "5b625b0d2e9a386bec7f6d58223d0569fda611f0",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "platform": "GX10 Ubuntu 24.04 ARM64",
+    "node": "v24.24.0",
+    "sqlite": "3.54.1",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "scope": "Validate delivery order and record metadata in the same read snapshot as the page and run. Check normal mid-page recovery and lock release after rejection.",
+    "input_count": 244,
+    "inputs_sha256": "eab4ebe6a45086aeeeef68d13f09acb38482478a9976fd8dd1a2e4b431e0e44e",
+    "changed_input_sha256": {
+      "src/storage/run-store.ts": "d657f3ea1763e1c1ec43a4882c838c517ae730c7b6f6a5fceb31b2c788ee9db6",
+      "tests/review-rf2e-ownership.test.mjs": "6fdc338575e5a795ef0b5b2adf5bd1eee8c5d523fb287404f58387e3a7acb18d"
+    },
+    "compiled_files": 114,
+    "dist_sha256": "b1b8f0cf6b5895a53ff6a8479fdde1e28d65d18fb031fb98232d8482abbb5891",
+    "changed_dist": [
+      "storage/run-store.d.ts",
+      "storage/run-store.js"
+    ],
+    "public_index_unchanged": true,
+    "digest_method": "SHA-256 of sorted relative sha256sum lines. Inputs include tracked files outside docs except .gitignore, .nvmrc, README.md and LICENSE, plus scripts in docs with mjs, py or sh extensions. Compiled paths are relative to dist.",
+    "original": {
+      "recompiled": [
+        "f58195c",
+        "8439e9b",
+        "5b625b0"
+      ],
+      "rf2e_tests": {
+        "tests": 36,
+        "passed": 36,
+        "failed": 0,
+        "log_sha256": "6896cd18686ba1eea4b69b351983bbb3bff8b646b57ff13c014d3a2278e05397"
+      },
+      "structural_checks": [
+        "RF2d-input-hashes-match",
+        "public-root-and-collect-capabilities-declarations-unchanged",
+        "11-schemas-only-add-rf2e-adapter-version",
+        "package-and-lock-only-own-version-changed",
+        "compiled-local-static-import-graph-acyclic",
+        "decision-runtime-dependency-only-contract-errors"
+      ],
+      "rf2d_to_rf2e_checks": [
+        "old-terminal-inspect",
+        "old-terminal-export-on-copy",
+        "old-terminal-cleanup-on-copy",
+        "original-state-and-content-unchanged",
+        "new-runtime-rejects-old-paused-binding",
+        "rejected-resume-preserves-old-state-and-content",
+        "old-runtime-can-still-resume",
+        "old-runtime-session-committed",
+        "current-runtime-reuses-old-cookie-session",
+        "session-remains-readable-utf8-object"
+      ],
+      "rf2d": {
+        "duplicate_acquisition": {
+          "second_code": null,
+          "first_path_free_after_close": false
+        },
+        "late_acquisition": {
+          "closed_before_acquisition": true,
+          "acquisition_code": null,
+          "path_free_after_close": false
+        },
+        "repeated_close": {
+          "first": "STORAGE_ERROR",
+          "second": null,
+          "native_file_close_calls": 1
+        },
+        "admission_close": {
+          "opening_code": "EIO",
+          "journal_open_after_rejection": true
+        },
+        "file_close_collision": {
+          "acquisition_code": null
+        }
+      },
+      "rf2e": {
+        "duplicate_acquisition": {
+          "second_code": "STORAGE_ERROR",
+          "first_path_free_after_close": true
+        },
+        "late_acquisition": {
+          "closed_before_acquisition": false,
+          "acquisition_code": "STORAGE_ERROR",
+          "path_free_after_close": true
+        },
+        "repeated_close": {
+          "first": "STORAGE_ERROR",
+          "second": "STORAGE_ERROR",
+          "native_file_close_calls": 1
+        },
+        "admission_close": {
+          "opening_code": "STORAGE_ERROR",
+          "journal_open_after_rejection": false
+        },
+        "file_close_collision": {
+          "acquisition_code": "STORAGE_ERROR"
+        }
+      },
+      "same_on_parent_fixed_and_installed": true
+    },
+    "regression": {
+      "command": "node --test --test-isolation=none tests/review-rf2e-ownership.test.mjs",
+      "fixed": {
+        "tests": 255,
+        "passed": 255,
+        "failed": 0,
+        "log_sha256": "eebff8649c511924caf7a4c4f9e49a6cd4de718a38de9ba90825f76581983368"
+      },
+      "rounds_passed": 6,
+      "combined_with_original": {
+        "tests": 291,
+        "passed": 291,
+        "failed": 0,
+        "log_sha256": "0f12f53bffef49c72177a89adcecb35ffad834890cabb712b30098680853a7a9"
+      }
+    },
+    "added_cases": {
+      "scope": "Compare the 38 new tests against the PR head before this patch, a clean build and a separately installed package.",
+      "runs": {
+        "before": {
+          "tests": 38,
+          "passed": 7,
+          "failed": 31,
+          "log_sha256": "dff63d04888a8c5585b2aa07e6d3e4ca08e71e83b71514a258e60acc27cb0cb4"
+        },
+        "final": {
+          "tests": 38,
+          "passed": 38,
+          "failed": 0,
+          "log_sha256": "86a43a23f667a9a5ccd50ffd08bf00685b3d7ad84f84e8c779ca8a3f9f24ebc7"
+        },
+        "installed": {
+          "tests": 38,
+          "passed": 38,
+          "failed": 0,
+          "log_sha256": "3d446fb9c63353e29171af5f1379f4bd25400f4f87c420975252056e054c9ffe"
+        }
+      },
+      "names": [
+        "RF2e record snapshot before early both",
+        "RF2e record snapshot before early first",
+        "RF2e record snapshot before early last",
+        "RF2e record snapshot completed high water",
+        "RF2e record snapshot completed id gap",
+        "RF2e record snapshot completed late pending",
+        "RF2e record snapshot completed missing first",
+        "RF2e record snapshot completed missing sequence",
+        "RF2e record snapshot completed overstated page",
+        "RF2e record snapshot completed understated page",
+        "RF2e record snapshot first array payload",
+        "RF2e record snapshot first different identity",
+        "RF2e record snapshot first different time",
+        "RF2e record snapshot first duplicate key",
+        "RF2e record snapshot first early acknowledgement",
+        "RF2e record snapshot first foreign page",
+        "RF2e record snapshot first foreign run",
+        "RF2e record snapshot first foreign source",
+        "RF2e record snapshot first hash column",
+        "RF2e record snapshot first invalid flag",
+        "RF2e record snapshot first invalid timestamp",
+        "RF2e record snapshot first key column",
+        "RF2e record snapshot first lost acknowledgement",
+        "RF2e record snapshot first missing payload",
+        "RF2e record snapshot first out of order",
+        "RF2e record snapshot first wrong record",
+        "RF2e record snapshot page high water",
+        "RF2e record snapshot page id gap",
+        "RF2e record snapshot page late pending",
+        "RF2e record snapshot page missing first",
+        "RF2e record snapshot page missing sequence",
+        "RF2e record snapshot page overstated page",
+        "RF2e record snapshot page understated page",
+        "RF2e record snapshot resume after before",
+        "RF2e record snapshot resume after first",
+        "RF2e record snapshot resume after last",
+        "RF2e record snapshot resume after page",
+        "RF2e record snapshot reuse on redirected page"
+      ],
+      "parent_passed": [
+        "RF2e record snapshot resume after before",
+        "RF2e record snapshot resume after first",
+        "RF2e record snapshot resume after last",
+        "RF2e record snapshot resume after page",
+        "RF2e record snapshot page understated page",
+        "RF2e record snapshot page overstated page",
+        "RF2e record snapshot reuse on redirected page"
+      ]
+    },
+    "prior_identity": {
+      "matched": "binding_review.prior_identity"
+    },
+    "before_start": {
+      "matched": "binding_review.before_start"
+    },
+    "cli_inspect": {
+      "scope": "Three CLI producers crossed with three CLI readers. Healthy control, unacknowledged record, illegal flag, record ID gap, sequence gap and understated count. Compare SHA-256 of run files before and after each inspection. Require exactly one row. For valid runs compare the original terminal summary. For errors require STORAGE_ERROR with no run ID. Three total loopback requests.",
+      "writers": [
+        "before",
+        "final",
+        "installed"
+      ],
+      "readers": [
+        "before",
+        "final",
+        "installed"
+      ],
+      "cases": 54,
+      "healthy": 9,
+      "parent_accepted_bad": 15,
+      "fixed_and_installed_rejected_bad": 30,
+      "log_sha256": "e9061d9312471338f70288326deecc475cd06d204ae090ab904dceb6be819462"
+    },
+    "prior_boundaries": {
+      "cases": 30,
+      "log_sha256": "c839eee71fdec9c4184b33aaf612fcd8d1e42ebbd0f97839cb3acb0e34427bf1"
+    },
+    "legacy_writers": {
+      "scope": "Rebuild S3.1, S3.2 and S4.0 with the parent dependency installation. Generate completed and paused loopback snapshots. Read, check retention and export with parent, clean build and installed reader.",
+      "writers": [
+        "e8d56a0",
+        "75e6539",
+        "be7868a"
+      ],
+      "snapshots_per_writer": 2,
+      "checks_per_reader": 18,
+      "log_sha256": "17a530d04d355e18706aef3911c8885e36d751e22ef684c0dd41524104fac809"
+    },
+    "large_tail": {
+      "scope": "Set an 8 MiB extra payload field in the last record event, with lifecycle running. Measure the body and maximum text size observed through StatementSync.get in readRun and retentionInfo. This measures short reads only. Payload consistency requires full replay.",
+      "rows": [
+        [
+          "final",
+          "size",
+          8389176
+        ],
+        [
+          "final",
+          "header",
+          525
+        ],
+        [
+          "final",
+          "header",
+          525
+        ],
+        [
+          "final",
+          "max",
+          1321
+        ],
+        [
+          "installed",
+          "size",
+          8389176
+        ],
+        [
+          "installed",
+          "header",
+          525
+        ],
+        [
+          "installed",
+          "header",
+          525
+        ],
+        [
+          "installed",
+          "max",
+          1321
+        ]
+      ]
+    },
+    "public_paths": {
+      "scope": "Use isolated loopback fixtures. Change a paused seed URL, the acknowledgement of a completed record or a record ID after the last running page. Check plan and execute cleanup, readRun, exportRun and resume. No new requests until restoring the journal. After restoration, resume the paused case and use zero retention to delete only that temporary run.",
+      "columns": [
+        "build",
+        "phase",
+        "protected_reason",
+        "deleted_before_restore",
+        "unchanged_files",
+        "requests_after_restore",
+        "deleted_after_restore"
+      ],
+      "rows": [
+        [
+          "final",
+          "paused",
+          "invalid_journal",
+          0,
+          5,
+          1,
+          1
+        ],
+        [
+          "final",
+          "completed",
+          "invalid_journal",
+          0,
+          5,
+          0,
+          1
+        ],
+        [
+          "final",
+          "running",
+          "invalid_journal",
+          0,
+          5,
+          0,
+          1
+        ],
+        [
+          "installed",
+          "paused",
+          "invalid_journal",
+          0,
+          5,
+          1,
+          1
+        ],
+        [
+          "installed",
+          "completed",
+          "invalid_journal",
+          0,
+          5,
+          0,
+          1
+        ],
+        [
+          "installed",
+          "running",
+          "invalid_journal",
+          0,
+          5,
+          0,
+          1
+        ]
+      ]
+    },
+    "queue_matrix": {
+      "states": [
+        "empty",
+        "paused",
+        "completed",
+        "running"
+      ],
+      "scope": "Per state change one job URL, position, chain, reported flag, attempt, result, backend or status. Also inject hidden ID or fabricated errors before start and while running. Change final page URL or delivery flag while running. Restore a clean copy for each case. A healthy empty run has no retention timestamp. A terminal run cannot resume.",
+      "valid_controls_per_build": 4,
+      "bad_per_build": 38,
+      "abnormal_inputs_accepted": {
+        "before": {
+          "readRun": 0,
+          "retentionInfo": 0,
+          "exportRun": 0,
+          "reopen": 0
+        },
+        "final": {
+          "readRun": 0,
+          "retentionInfo": 0,
+          "exportRun": 0,
+          "reopen": 0
+        },
+        "installed": {
+          "readRun": 0,
+          "retentionInfo": 0,
+          "exportRun": 0,
+          "reopen": 0
+        }
+      },
+      "log_sha256": "cdc9aba33a2ed0293bf4ee6fcf99a314c6d4a69aae31e6070b7849923803f84e"
+    },
+    "record_matrix": {
+      "scope": "Two records on a single page. Restore a clean copy for each case. Test after completion, after the page event, and after the first record. Test flags, IDs, sequence, record totals and metadata. A completed run cannot resume.",
+      "valid_controls_per_build": 3,
+      "bad_per_build": 29,
+      "abnormal_inputs_accepted": {
+        "before": {
+          "readRun": 27,
+          "retentionInfo": 21,
+          "exportRun": 0,
+          "reopen": 0
+        },
+        "final": {
+          "readRun": 0,
+          "retentionInfo": 0,
+          "exportRun": 0,
+          "reopen": 0
+        },
+        "installed": {
+          "readRun": 0,
+          "retentionInfo": 0,
+          "exportRun": 0,
+          "reopen": 0
+        }
+      },
+      "log_sha256": "53413cc33cbf29c452885f9f3bfb0cdd6ef5908223d75ebbfbf6a5b2aa979b1a"
+    },
+    "before_first": {
+      "scope": "After page commit and before the first record event, acknowledge the first, both, or only the last record. The initial candidate still admitted the first two cases in readRun and retentionInfo. Restrict acknowledgements here to records attributable to prior pages. Test redirect deduplication separately.",
+      "valid_controls_per_build": 1,
+      "bad_per_build": 3,
+      "columns": [
+        "build",
+        "state",
+        "scenario",
+        "readRun",
+        "retentionInfo",
+        "exportRun",
+        "reopen"
+      ],
+      "rows": [
+        [
+          "before",
+          "pre",
+          "valid",
+          "ok",
+          "ok",
+          "ok",
+          "ok"
+        ],
+        [
+          "before",
+          "pre",
+          "early",
+          "ok",
+          "ok",
+          "STORAGE_ERROR",
+          "STORAGE_ERROR"
+        ],
+        [
+          "before",
+          "pre",
+          "both",
+          "ok",
+          "ok",
+          "STORAGE_ERROR",
+          "STORAGE_ERROR"
+        ],
+        [
+          "before",
+          "pre",
+          "reversed",
+          "ok",
+          "ok",
+          "STORAGE_ERROR",
+          "STORAGE_ERROR"
+        ],
+        [
+          "final",
+          "pre",
+          "valid",
+          "ok",
+          "ok",
+          "ok",
+          "ok"
+        ],
+        [
+          "final",
+          "pre",
+          "early",
+          "STORAGE_ERROR",
+          "STORAGE_ERROR",
+          "STORAGE_ERROR",
+          "STORAGE_ERROR"
+        ],
+        [
+          "final",
+          "pre",
+          "both",
+          "STORAGE_ERROR",
+          "STORAGE_ERROR",
+          "STORAGE_ERROR",
+          "STORAGE_ERROR"
+        ],
+        [
+          "final",
+          "pre",
+          "reversed",
+          "STORAGE_ERROR",
+          "STORAGE_ERROR",
+          "STORAGE_ERROR",
+          "STORAGE_ERROR"
+        ],
+        [
+          "installed",
+          "pre",
+          "valid",
+          "ok",
+          "ok",
+          "ok",
+          "ok"
+        ],
+        [
+          "installed",
+          "pre",
+          "early",
+          "STORAGE_ERROR",
+          "STORAGE_ERROR",
+          "STORAGE_ERROR",
+          "STORAGE_ERROR"
+        ],
+        [
+          "installed",
+          "pre",
+          "both",
+          "STORAGE_ERROR",
+          "STORAGE_ERROR",
+          "STORAGE_ERROR",
+          "STORAGE_ERROR"
+        ],
+        [
+          "installed",
+          "pre",
+          "reversed",
+          "STORAGE_ERROR",
+          "STORAGE_ERROR",
+          "STORAGE_ERROR",
+          "STORAGE_ERROR"
+        ]
+      ]
+    },
+    "interrupted_v4": {
+      "scope": "Create two records and interrupt after acknowledgement of the first. Cross all three current v4 writers with all three readers. Check read, retentionInfo and export without journal changes, resume, then inspect and export again using the writer. Check for unchanged index presence and no additional network requests.",
+      "columns": [
+        "writer",
+        "reader",
+        "index_present",
+        "delivered_total",
+        "new_requests"
+      ],
+      "rows": [
+        [
+          "before",
+          "before",
+          0,
+          2,
+          0
+        ],
+        [
+          "before",
+          "final",
+          0,
+          2,
+          0
+        ],
+        [
+          "before",
+          "installed",
+          0,
+          2,
+          0
+        ],
+        [
+          "final",
+          "before",
+          1,
+          2,
+          0
+        ],
+        [
+          "final",
+          "final",
+          1,
+          2,
+          0
+        ],
+        [
+          "final",
+          "installed",
+          1,
+          2,
+          0
+        ],
+        [
+          "installed",
+          "before",
+          1,
+          2,
+          0
+        ],
+        [
+          "installed",
+          "final",
+          1,
+          2,
+          0
+        ],
+        [
+          "installed",
+          "installed",
+          1,
+          2,
+          0
+        ]
+      ]
+    },
+    "mixed_deduplication": {
+      "scope": "Two pages contain five rows. Reuse one record, update the content of another and introduce a third ID. Keep four distinct records. Check read, retentionInfo, export, resume and export again on the same build. Cross four delivery boundaries with index presence in both builds.",
+      "cases": 16,
+      "log_sha256": "80c6a9a9607c043a14e1311594d164ee79ae8a505ad9a6d76b11e06be010f7ae"
+    },
+    "acknowledgements": {
+      "scope": "Run the compiled storage check for every binary or invalid (2) acknowledgement of lengths zero through eight, using a temporary SQLite transaction. The only legal sequences match 1*0*. Compare query plans on a separate 10000-row fixture with and without the optional index.",
+      "builds": [
+        "final",
+        "installed"
+      ],
+      "cases_per_configuration": 9841,
+      "legal": 45,
+      "plans": [
+        "SCAN records USING COVERING INDEX pending_records",
+        "SCAN records"
+      ],
+      "rows": {
+        "total": 10000,
+        "first_id": 1,
+        "last_id": 10000,
+        "high_water": 10000,
+        "pending": 5,
+        "first_pending": 9996,
+        "invalid": 0
+      }
+    },
+    "large_queue": {
+      "scope": "Read 1000 distinct pending seeds. Change the last position from 999 to 1000 and restore it. Count SQL prepares selecting from jobs. At the first such prepare queue an independent SQLite BEGIN EXCLUSIVE on the same thread with busy_timeout=0. It must succeed even on the rejection path.",
+      "prepares_before": 1,
+      "prepares_after": 1,
+      "exclusive_writes_admitted": 9,
+      "log_sha256": "906dda386f3ac5f0106820f1406f34530c2fd23fd3d42e6cdbf2e93690561f30"
+    },
+    "record_release": {
+      "scope": "Read and retentionInfo on a completed run. Cross presence of optional run ID, a lost acknowledgement and a failure after closing SQLite. Check exclusive access immediately after inspection, one close and both causes of combined faults.",
+      "cases": 32,
+      "log_sha256": "d44aee5d24c2cf14c0c03cfe7876edcd7a995dccfc487246354ceec9215da763"
+    },
+    "queue_release": {
+      "scope": "Read and retentionInfo with a same-thread exclusive transaction queued before inspection. On a paused run cross the optional stored ID with an incorrect queue position and a fault after closing SQLite. Require one close and preserve both classified causes in combined faults.",
+      "cases": 32,
+      "log_sha256": "d44aee5d24c2cf14c0c03cfe7876edcd7a995dccfc487246354ceec9215da763"
+    },
+    "read_close": {
+      "matched": "binding_review.read_close"
+    },
+    "prior_admission": {
+      "matched": "binding_review.prior_admission"
+    },
+    "recovery_cycles": {
+      "matched": "binding_review.recovery_cycles"
+    },
+    "local_failures": {
+      "matched": "binding_review.local_failures"
+    },
+    "prune": {
+      "matched": "binding_review.prune"
+    },
+    "repeat_disposal": {
+      "matched": "binding_review.repeat_disposal"
+    },
+    "release_combinations": {
+      "matched": "binding_review.release_combinations"
+    },
+    "shared_cases": {
+      "scope": "18 common cases from the regression file, selecting process exclusion, missing directory and numeric admission tests. Omit unrelated SDK imports. Counts refer to individual scenarios.",
+      "runs": {
+        "f58195c": {
+          "tests": 18,
+          "passed": 1,
+          "failed": 17,
+          "log_sha256": "f67074eef03d349c8aaca02ff4c3e1940028abf63736528767706db420567e73"
+        },
+        "8439e9b": {
+          "tests": 18,
+          "passed": 1,
+          "failed": 17,
+          "log_sha256": "032362048933025edfcc8e176cada49d7300b315353a9b745da45ca00bf44acd"
+        },
+        "before": {
+          "tests": 18,
+          "passed": 18,
+          "failed": 0,
+          "log_sha256": "1b2ee8045daf4c81c1b2b5cea9f4ffe3111de9b9ba10e331d428a0a5251f13ab"
+        },
+        "final": {
+          "tests": 18,
+          "passed": 18,
+          "failed": 0,
+          "log_sha256": "f00eaa4a7564e80d2cd7c6683c6e740ebb13c96c236f9b7360052c7782e631bd"
+        },
+        "installed": {
+          "tests": 18,
+          "passed": 18,
+          "failed": 0,
+          "log_sha256": "0e9c1c737732eb98deda17c446c436a07acbf28b7e34461f49f3a15333246b02"
+        }
+      }
+    },
+    "mutations": {
+      "scope": "One fault scenario in a temporary compiled copy per run. Restoring config overwrite and export repair each entails reverting two related checks. The named test failed each time. Restore on each iteration, compare dist byte for byte and rerun the suite.",
+      "restored": {
+        "tests": 255,
+        "passed": 255,
+        "failed": 0,
+        "log_sha256": "602518e7001d006e3203d077951f84feacf06faeb3a9c1c83d91c5dd7eff0290"
+      },
+      "count": 96,
+      "prior": "binding_review.mutations.detected",
+      "omitted": [],
+      "added": {
+        "ignore_early_ack": "record snapshot before early first$",
+        "ignore_mark": "record snapshot first invalid flag$",
+        "ignore_high_water": "record snapshot completed high water$",
+        "ignore_first_id": "record snapshot completed missing first$",
+        "ignore_last_id": "record snapshot completed id gap$",
+        "ignore_page_total": "record snapshot completed understated page$",
+        "ignore_page_count": "record snapshot completed overstated page$",
+        "ignore_pending": "record snapshot completed late pending$",
+        "ignore_record_url": "record snapshot first foreign page$",
+        "ignore_record_run": "record snapshot first foreign run$",
+        "ignore_record_source": "record snapshot first foreign source$",
+        "ignore_key_column": "record snapshot first key column$",
+        "ignore_hash_column": "record snapshot first hash column$",
+        "ignore_stored_metadata": "record snapshot first different time$",
+        "ignore_payload_shape": "record snapshot first array payload$",
+        "allow_seed_reorder": "queue snapshot reordered distinct seeds$",
+        "skip_position": "queue snapshot paused position gap$",
+        "allow_missing_attempt": "queue snapshot completed missing attempt$",
+        "omit_attempt_id": "queue snapshot completed foreign attempt$",
+        "omit_future_check": "queue snapshot completed future attempt$",
+        "allow_null_attempt": "queue snapshot paused null attempt$",
+        "allow_null_page": "queue snapshot paused null result$",
+        "unchecked_result_identity": "queue snapshot completed foreign page$",
+        "allow_result_depth": "queue snapshot completed page depth$",
+        "unchecked_delivery": "queue snapshot completed undelivered page$",
+        "allow_invented_errors": "queue snapshot running invented errors$",
+        "skip_page_agreement": "queue snapshot running page mismatch$",
+        "skip_delivery_flag": "queue snapshot running missing delivery$",
+        "skip_attempt_number": "queue snapshot interrupted attempt_started$",
+        "skip_attempt_result": "queue snapshot interrupted attempt_result$"
+      }
+    },
+    "module_copies": {
+      "matched": "binding_review.module_copies"
+    },
+    "previous_checks": {
+      "matched": "binding_review.previous_checks"
+    },
+    "worker_first": {
+      "matched": "binding_review.worker_first"
+    },
+    "worker_group": {
+      "matched": "binding_review.worker_group"
+    },
+    "worker_fds": {
+      "matched": "binding_review.worker_fds"
+    },
+    "external_owner": {
+      "matched": "binding_review.external_owner"
+    },
+    "stress": {
+      "matched": "binding_review.stress"
+    },
+    "cli": {
+      "matched": "binding_review.cli"
+    },
+    "prior_publication": {
+      "matched": "binding_review.prior_publication"
+    },
+    "compatibility": {
+      "matched": "binding_review.compatibility"
+    },
+    "limits": [
+      "A legacy journal with no stored ID and no first event has no independently recorded identity. Short reads do not replace full replay.",
+      "Local ARM64, loopback and temporary data. No real browser pair, external site, cross-platform run, power cut or two-hour soak. Test selections overlap.",
+      "The named in-memory reservation covers participating copies using the same SQLite instance within a process. It needs SQLite shared cache and compile-option diagnostics. Unrelated open descriptors, mixed versions and arbitrary path changes remain outside this coordination."
+    ],
+    "focused": {
+      "tests": 1100,
+      "passed": 1100,
+      "failed": 0,
+      "log_sha256": "dcd6ec4366f7127286b5a2da3bbaf9f62177b25b33e12c23709645a564b39a7a",
+      "file_count": 25,
+      "files_ref": "worker_review.focused.files"
+    },
+    "installed_consumer": {
+      "tests": 1361,
+      "passed": 1361,
+      "failed": 0,
+      "log_sha256": "8206e6a8c3154a2f330978de3185c7cb8100baada2ddb1bd2cb917db0861abbc",
+      "file_count": 26,
+      "files_ref": "worker_review.installed_consumer.files"
+    },
+    "examples": [
+      "local-demo",
+      "local-feed-demo",
+      "local-adapter-demo",
+      "local-cleanup-demo",
+      "local-pagination-demo"
+    ],
+    "output_interruption": {
+      "matched": "binding_review.output_interruption"
+    },
+    "core_command": "npm ci --offline --no-audit --no-fund, tsc -p tsconfig.json --noEmit, npm run build, node --test --test-concurrency=5 tests/*.test.mjs and node scripts/generate-schemas.mjs --check",
+    "core": {
+      "tests": 3205,
+      "passed": 3205,
+      "failed": 0,
+      "log_sha256": "5ad933e3a9f55a3c8f6e2a2730f00de3bf0a58039d429e83554bfa695451d5ee"
+    },
+    "prior_tests_retained": 3167,
+    "cross_module": {
+      "tests": 2935,
+      "passed": 2935,
+      "failed": 0,
+      "log_sha256": "b5e4b0db154840c599ec3b8212cfc8d44839be67e6ba330abe31a6d75fde1569",
+      "file_count": 81,
+      "files_ref": "worker_review.cross_module.files"
+    }
   }
 }
