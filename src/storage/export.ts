@@ -56,7 +56,7 @@ export async function exportRun(runId: string, options: ExportOptions): Promise<
     if (records !== snapshot.counts.records) throw new CollectorError('STORAGE_ERROR', 'export', 'Committed record count does not match the snapshot.');
     const sha256 = digest.digest('hex');
     store.checkWriter();
-    const rollback = await publish(signal, bytes, sha256);
+    const rollback = await publish(signal, bytes, sha256, () => store.checkWriter());
     store.checkWriter();
     report = exportSchema.parse({ schema_version: '4', run_id: runId, export_id: id, format,
       path: `exports/${runId}/${id}.${format}`, sha256, bytes, records, snapshot_seq: snapshot.seq,

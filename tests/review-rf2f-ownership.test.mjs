@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import fs from 'node:fs';
-import { mkdtemp, readFile, readdir, rename, rm, writeFile, link, utimes } from 'node:fs/promises';
+import { chmod, lstat, mkdtemp, readFile, readdir, rename, rm, writeFile, link, utimes } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { join, sep } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -19,13 +20,14 @@ async function intercept(name, wrap, task) {
   finally { fs.promises[name] = original; syncBuiltinESMExports(); }
 }
 
-async function setup(t, exported = true) {
+async function setup(t, exported = true, paused = false) {
   const root = await mkdtemp(join(tmpdir(), 'rf2f-writer-')), site = await fixture();
   t.after(async () => { await site.close(); await rm(root, { recursive: true, force: true }); });
   const events = await Array.fromAsync(collect({
     schema_version: '4', source_id: 'fixture', seed_urls: [site.base + '/ok'],
-  }, { data_dir: root, source: source({ respect_robots_txt: false }) }));
-  assert.equal(events.at(-1).data.status, 'success');
+  }, { data_dir: root, source: source({ respect_robots_txt: false }), ...(paused ? { pause_signal: AbortSignal.abort() } : {}) }));
+  assert.equal(events.at(-1).type, paused ? 'run_paused' : 'run_finished');
+  if (!paused) assert.equal(events.at(-1).data.status, 'success');
   const id = events[0].run_id, options = { data_dir: root, run_ids: [id], retain_days: 0 };
   if (exported) await exportRun(id, { data_dir: root, format: 'json' });
   const original = join(root, 'runs', id), folder = join(root, 'cleanup', id);
@@ -191,5 +193,156 @@ for (const stage of ['close', 'close and unlink', 'sync and close', 'sync, close
     unlocked(join(row.original, 'writer.sqlite'));
     const retry = await exportRun(row.id, { data_dir: row.root, format: 'json' });
     assert.equal(retry.records, 1);
+  });
+}
+
+// Give the initial write an exactly representable timestamp so that a later
+// rewrite can preserve size and mtime across link-count changes.
+const stamp = 1700000000;
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+async function verifiedExport(row, format, signal) {
+  const result = await exportRun(row.id, { data_dir: row.root, format, signal });
+  const bytes = await readFile(join(row.root, result.path));
+  assert.equal(result.bytes, bytes.length);
+  assert.equal(result.sha256, sha256(bytes));
+  return result;
+}
+
+async function atPublication(row, stage, change, task) {
+  const dir = join(row.root, 'exports', row.id);
+  let target, temporary, syncs = 0, hits = 0;
+  const inject = async step => {
+    if (step === stage) { hits++; await change(target); }
+  };
+  await intercept('open', open => async (...args) => {
+    const file = await open(...args);
+    const sync = file.sync.bind(file);
+    if (args[0].startsWith(dir + sep) && args[0].endsWith('.tmp')) {
+      temporary = args[0];
+      file.sync = async () => { await file.utimes(stamp, stamp); await sync(); };
+    } else if (args[0] === dir) {
+      file.sync = async () => { await sync(); await inject(++syncs === 1 ? 'first sync' : 'last sync'); };
+    }
+    return file;
+  }, () => intercept('link', linkFile => async (from, to) => {
+    await linkFile(from, to);
+    if (from === temporary) { target = to; await inject('link'); }
+  }, () => intercept('unlink', remove => async path => {
+    await remove(path);
+    if (target && path === temporary) await inject('unlink');
+  }, task)));
+  assert.equal(hits, 1);
+}
+
+async function rewrite(path) {
+  const before = await lstat(path, { bigint: true }), bytes = await readFile(path);
+  bytes[0] ^= 1;
+  await writeFile(path, bytes);
+  await utimes(path, stamp, stamp);
+  const after = await lstat(path, { bigint: true });
+  assert.equal(after.size, before.size);
+  assert.equal(after.mtimeNs, before.mtimeNs);
+}
+
+for (const format of ['json', 'jsonl', 'csv']) for (const stage of ['link', 'first sync', 'unlink', 'last sync']) {
+  test('RF2f export restored mtime ' + format + ' / ' + stage, async t => {
+    const row = await setup(t, false);
+    await atPublication(row, stage, rewrite, () => assert.rejects(
+      exportRun(row.id, { data_dir: row.root, format }), { code: 'STORAGE_ERROR' }));
+    assert.deepEqual(await readdir(join(row.root, 'exports', row.id)), []);
+    assert.equal((await verifiedExport(row, format)).records, 1);
+  });
+}
+
+for (const stage of ['link', 'last sync']) {
+  test('RF2f export permissions changed at ' + stage, linux, async t => {
+    const row = await setup(t, false);
+    await atPublication(row, stage, path => chmod(path, 0o640), () => assert.rejects(
+      exportRun(row.id, { data_dir: row.root, format: 'json' }), { code: 'STORAGE_ERROR' }));
+    assert.deepEqual(await readdir(join(row.root, 'exports', row.id)), []);
+    const report = await verifiedExport(row, 'json');
+    assert.equal((await lstat(join(row.root, report.path))).mode & 0o077, 0);
+  });
+}
+
+for (const name of ['writer.sqlite', 'run.sqlite']) for (const phase of ['sync', 'close']) {
+  test('RF2f export avoids linking after loss of ' + name + ' at ' + phase, linux, async t => {
+    const row = await setup(t, false), path = join(row.original, name);
+    const dir = join(row.root, 'exports', row.id);
+    let moved = false, links = 0;
+    await intercept('open', open => async (...args) => {
+      const file = await open(...args);
+      if (args[0].startsWith(dir + sep) && args[0].endsWith('.tmp')) {
+        const original = file[phase].bind(file);
+        file[phase] = async () => { await original(); await rename(path, row.saved); moved = true; };
+      }
+      return file;
+    }, () => intercept('link', publish => async (...args) => {
+      links++;
+      return publish(...args);
+    }, () => assert.rejects(exportRun(row.id, { data_dir: row.root, format: 'csv' }), { code: 'STORAGE_ERROR' })));
+    assert.ok(moved);
+    assert.equal(links, 0);
+    assert.deepEqual(await readdir(dir), []);
+    await rename(row.saved, path);
+    assert.equal((await verifiedExport(row, 'csv')).records, 1);
+  });
+}
+
+for (const stage of ['open', 'stat', 'read', 'early EOF', 'close', 'read and close', 'rewrite on close',
+  'replace on close', 'short reads', 'empty', 'cancel after link']) {
+  test('RF2f export final verification / ' + stage, async t => {
+    const row = await setup(t, false, stage === 'empty'), dir = join(row.root, 'exports', row.id);
+    const control = new AbortController();
+    let opens = 0, reads = 0, closes = 0, target;
+    const fail = () => { throw new Error('private verification detail'); };
+    await intercept('open', open => async (...args) => {
+      const path = args[0];
+      if (!path.startsWith(dir + sep) || !path.endsWith('.jsonl')) return open(...args);
+      target = path;
+      opens++;
+      if (stage === 'open') fail();
+      const file = await open(...args), read = file.read.bind(file), close = file.close.bind(file);
+      if (stage === 'stat') file.stat = async () => fail();
+      file.read = async (buffer, offset, length, position) => {
+        reads++;
+        if (stage.includes('read') && stage !== 'short reads') fail();
+        if (stage === 'early EOF') return { buffer, bytesRead: 0 };
+        return read(buffer, offset, stage === 'short reads' ? Math.min(7, length) : length, position);
+      };
+      file.close = async () => {
+        closes++;
+        await close();
+        if (stage === 'close' || stage === 'read and close') fail();
+        if (stage === 'rewrite on close') await writeFile(path, 'changed');
+        if (stage === 'replace on close') { await rename(path, row.saved); await writeFile(path, 'other'); }
+      };
+      return file;
+    }, () => intercept('link', publish => async (...args) => {
+      await publish(...args);
+      if (stage === 'cancel after link') control.abort();
+    }, async () => {
+      if (['empty', 'short reads', 'cancel after link'].includes(stage)) {
+        const result = await verifiedExport(row, 'jsonl', control.signal);
+        assert.equal(result.records, stage === 'empty' ? 0 : 1);
+        if (stage === 'empty') { assert.equal(result.bytes, 0); assert.equal(reads, 0); }
+        if (stage === 'short reads') assert.ok(reads > 1);
+        if (stage === 'cancel after link') assert.ok(control.signal.aborted);
+      } else {
+        await assert.rejects(exportRun(row.id, { data_dir: row.root, format: 'jsonl' }), error => {
+          assert.equal(error.code, 'STORAGE_ERROR');
+          const errors = error.cause?.errors ?? [error];
+          assert.equal(errors.length, ['read and close', 'replace on close'].includes(stage) ? 2 : 1);
+          for (const cause of errors) assert.doesNotMatch(cause.message, /private verification detail/);
+          return true;
+        });
+        if (stage === 'replace on close') assert.equal(await readFile(target, 'utf8'), 'other');
+        else assert.deepEqual(await readdir(dir), []);
+      }
+    }));
+    assert.equal(opens, 1);
+    assert.equal(closes, stage === 'open' ? 0 : 1);
+    unlocked(join(row.original, 'writer.sqlite'));
+    assert.equal((await verifiedExport(row, 'jsonl')).records, stage === 'empty' ? 0 : 1);
   });
 }

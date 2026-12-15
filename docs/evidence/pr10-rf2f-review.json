@@ -227,5 +227,253 @@
     "进程退出未模拟物理断电",
     "检查与文件系统操作之间仍存在时间窗口，不能恢复已删除文件",
     "未运行真实浏览器、外站、跨平台或两小时长测"
-  ]
+  ],
+  "publication_review": {
+    "date": "2026-12-16",
+    "timezone": "Asia/Shanghai",
+    "round": 99,
+    "parent": "a97a0cb8a130037b95cca7f88a90d345dd4ca291",
+    "environment": {
+      "platform": "Ubuntu 24.04 Linux ARM64",
+      "node": "24.24.0",
+      "npm": "11.21.3",
+      "sqlite": "3.54.1",
+      "python": "3.12.3",
+      "network": "本机回环服务，离线安装"
+    },
+    "verification_inputs": {
+      "count": 245,
+      "sha256": "e8ee510ee07094804a2f5a75f08c448d861d8bb948d5708a0b119ab97aaf4cda",
+      "changed_sha256": {
+        "src/storage/export.ts": "b5d3b6bcc5378c68fbcd5d61040efd45ecccd16ca936bead749f4daf4057a19b",
+        "src/storage/temporary-file.ts": "f1869d840b9183481d7c99e9e4e3d01fbd24d93fe86b663302196a722ad52f91",
+        "tests/review-rf2f-ownership.test.mjs": "2bd14acb844b01a87ecd22e02941981a58b6fbf040cae354979cb56493fca508"
+      }
+    },
+    "build": {
+      "files": 114,
+      "sha256": "37457d4a0e04338cf6b28b5f001ab9b7b6e90cd3e4377c06d8be6498ae52e926",
+      "changed": [
+        "storage/export.js",
+        "storage/temporary-file.d.ts",
+        "storage/temporary-file.js"
+      ],
+      "public_entry_unchanged": true,
+      "schemas": 11,
+      "commands": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "node_modules/.bin/tsc -p tsconfig.json --noEmit",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check",
+        "node --test --test-concurrency=5 tests/*.test.mjs"
+      ]
+    },
+    "regression": {
+      "test": "tests/review-rf2f-ownership.test.mjs",
+      "previous_suite": {
+        "tests": 40,
+        "passed": 40,
+        "failed": 0,
+        "log_sha256": "feb540378d9100c2d02d9cf0587912c30a2efa6045a0942cce614156a219f9c6"
+      },
+      "new": {
+        "tests": 29,
+        "passed": 29,
+        "failed": 0,
+        "log_sha256": "97834e777e93559d6f8e88105ba705980d03957a701fa7b2569d3b84be9b3928"
+      },
+      "previous_build": {
+        "restored_mtime_wrong_digest": 12,
+        "permissions_changed": 2,
+        "source_loss_link_attempted": 4,
+        "final_reader_cases_not_applicable": 11
+      },
+      "mutations_detected": [
+        "移除链接前写锁检查",
+        "忽略权限变化",
+        "跳过正式文件摘要",
+        "链接后取消中断核验",
+        "不等待读句柄关闭",
+        "关闭后不再核对文件",
+        "拒绝合法短读",
+        "回读失败时不关句柄",
+        "移除回滚身份检查"
+      ],
+      "restored": {
+        "tests": 51,
+        "passed": 51,
+        "failed": 0,
+        "log_sha256": "3216f343e48dbb321da8c4265ee68fe8aeb0bbbcde0263ea41a9b579264cd0ca"
+      }
+    },
+    "combined": {
+      "command": "node --test --test-isolation=none tests/review-rf2f-ownership.test.mjs tests/rf2f-ownership.test.mjs",
+      "tests": 69,
+      "passed": 69,
+      "failed": 0,
+      "log_sha256": "d18a6360963c2b9c561d9b5435b08a96e80758dde32d30cc58250ee33e6c9c51"
+    },
+    "core": {
+      "tests": 3363,
+      "passed": 3363,
+      "failed": 0,
+      "log_sha256": "272f1203dc76d5fca67201d566c96ebb52187db9aa30dee817a30c4c94714219",
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "previous_test_names_and_counts_retained": 3334,
+      "added": 29
+    },
+    "installed_consumer": {
+      "tests": 1537,
+      "passed": 1537,
+      "failed": 0,
+      "log_sha256": "6ffd70850e9e1316227578ac11cfcd1cf119ee1e66c6203c69b8a75dade70c73",
+      "layout": "离线安装后复制包，链接实际安装的 node_modules，另复制测试目录。最终文档更新前后的 dist 相同。",
+      "suites": [
+        "tests/bounded-file.test.mjs",
+        "tests/cleanup-execute.test.mjs",
+        "tests/cleanup.test.mjs",
+        "tests/cli.test.mjs",
+        "tests/collector.test.mjs",
+        "tests/doctor-ownership.test.mjs",
+        "tests/evidence.test.mjs",
+        "tests/export.test.mjs",
+        "tests/file-ownership.test.mjs",
+        "tests/recovery.test.mjs",
+        "tests/request-gate.test.mjs",
+        "tests/resource-scope.test.mjs",
+        "tests/review-cleanup-scope.test.mjs",
+        "tests/review-failure-recovery.test.mjs",
+        "tests/review-finalization.test.mjs",
+        "tests/review-input-boundaries.test.mjs",
+        "tests/review-io.test.mjs",
+        "tests/review-pr3-pr20.test.mjs",
+        "tests/review-publication.test.mjs",
+        "tests/review-rf2b-binding.test.mjs",
+        "tests/review-rf2b-launch.test.mjs",
+        "tests/review-rf2c-ownership.test.mjs",
+        "tests/review-rf2d-ownership.test.mjs",
+        "tests/review-rf2e-ownership.test.mjs",
+        "tests/review-storage-isolation.test.mjs",
+        "tests/storage-ownership.test.mjs",
+        "tests/rf2f-ownership.test.mjs",
+        "tests/review-rf2f-ownership.test.mjs"
+      ],
+      "examples_in_default_location": 5
+    },
+    "publication": {
+      "builds": [
+        "parent",
+        "fixed",
+        "installed"
+      ],
+      "formats": [
+        "json",
+        "jsonl",
+        "csv"
+      ],
+      "cases_per_build": 27,
+      "stages": [
+        "创建硬链接",
+        "首次目录同步",
+        "移除临时路径",
+        "末次目录同步"
+      ],
+      "method": "临时文件同步前设置整秒时间。等长改写并恢复原修改时间，或改变权限。另在临时句柄关闭时移走写锁或运行库并记录创建硬链接的次数。",
+      "per_fixed_build": {
+        "controls_matched": 3,
+        "restored_mtime_rejected": 12,
+        "permissions_changed_rejected": 6,
+        "source_loss_no_link": 6
+      }
+    },
+    "multiple_chunks": {
+      "sample_bytes": {
+        "json": 680405,
+        "jsonl": 680401,
+        "csv": 680829
+      },
+      "requests": 1,
+      "sdk": 36,
+      "cli": 18,
+      "short_read_limit": 8191,
+      "reads_per_pass": 84,
+      "method": "从父提交的同一条记录导出三种格式，以原构建正常结果逐字节比对，覆盖字节上限前后、短读、取消、提前 EOF、回读失败。"
+    },
+    "concurrency": {
+      "cases": 18,
+      "method": "最终回读期间暂停，SDK 预览和清理均报告 busy，另起 CLI 导出被拒。正常、读取失败和关闭失败后检查进程没有指向数据目录的文件句柄，并重试导出。"
+    },
+    "cli": {
+      "before_link_exit_130": 12,
+      "after_link_exit_0": 12,
+      "read_failure_or_wrong_bytes_exit_4": 12,
+      "signals": [
+        "SIGINT",
+        "SIGTERM"
+      ]
+    },
+    "cleanup": {
+      "writers": [
+        "parent",
+        "fixed",
+        "installed"
+      ],
+      "readers": [
+        "parent",
+        "fixed",
+        "installed"
+      ],
+      "cuts": [
+        "暂存任务后",
+        "首文件删除前",
+        "首文件删除后",
+        "写锁删除前",
+        "写锁删除后"
+      ],
+      "normal_completed_once": 45,
+      "missing_writer_preserved": 9
+    },
+    "export_errors": {
+      "combinations": 72,
+      "duplicates": 0,
+      "retries_verified": 72
+    },
+    "probe_log_sha256": {
+      "probe-before": "50a37415669fff327f0444f5aa37b157842b7a5f2ac107de27f1ebdde5f5aa99",
+      "probe-final": "3ea05a7af1bb6c0b43698ad47acf2ee2c029ea7e0ba220e565d0e7182e55fad8",
+      "probe-installed": "3ea05a7af1bb6c0b43698ad47acf2ee2c029ea7e0ba220e565d0e7182e55fad8",
+      "large": "9762a3b0192ae99bbd4e0b2e8650ab5f4e92baa293e5c32542a283d48a86326e",
+      "busy": "d7c84e48c60ef0868d49462c8ab0690b81878e2670b2927811bd048d094d50c6",
+      "cli": "4a870dfc831ffde0bda02d6a4874121e09f6938d2832e43ba174929430b5c175",
+      "crash": "a54322a236c7f9a5d7fcb257c3603174f7e96f8bc2ffeee2fb08f01ab296dfe0",
+      "formats": "f24fc6651a90cf5026b5726427f4b0a383b587befeb217758e1e14820af4ad05"
+    },
+    "compatibility": {
+      "revisions": 19,
+      "checks": 190,
+      "unchanged_failure_probes": 4,
+      "compiled_modules": 57,
+      "compiled_cycles": 0,
+      "locked_dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      }
+    },
+    "limits": [
+      "测试组有重叠，分别计数",
+      "进程退出未模拟物理断电",
+      "检查与文件系统操作之间仍存在时间窗口，不能恢复已删除文件",
+      "未运行真实浏览器、外站、跨平台或两小时长测",
+      "新增一次正式文件顺序回读，每块上限 128 KiB。核验完成后修改的内容不在保证范围内。"
+    ]
+  }
 }
