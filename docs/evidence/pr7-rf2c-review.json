@@ -2691,5 +2691,327 @@
       "parent-robots68.jsonl": "9b44d6f534c3651607debb5990161b231c977a0d1583bb13f4767f3d408fcca9",
       "parent-cli68.jsonl": "0d35faf7270ed10e28d0f9f49907baa2d67f04673c11d5272444a1ed791b3060"
     }
+  },
+  "completed_page_review": {
+    "date": "2026-12-15",
+    "pr7_merge": "bc96d63932a99b1aed6fec3353d95502637323c9",
+    "parent": "1a72fa7da69d48d196a14ad2dcc3c5c1b3c72572",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "platform": "GX10 Linux ARM64",
+    "node": "v24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "scope": "Preserve HTTP rejection and challenge detection for decoded pages when releasing the reader or proxy fails. Keep caller stop and storage precedence. No successful page or absent robots rule may be accepted on failed cleanup.",
+    "limits": [
+      "Tests use local loopback sources, real Workers and injected failures. Test groups overlap. Synthetic cases cannot estimate production failure rates.",
+      "No pinned x64 browser, external site, other platform or two-hour soak on this build."
+    ],
+    "input_count": 242,
+    "inputs_sha256": "757c2596eee1c00c25c37243ab0f37b3502b2709a3d89fd40323764c296f6679",
+    "changed_input_sha256": {
+      "src/backends/impit.ts": "17fc815c339fd9e3033f4566e3215ce379077bfe3cfcc63e78785c03b6a40aa4",
+      "tests/review-rf2c-ownership.test.mjs": "fdd5b32dec0410e6e003ddb56b52319b2cad439eab81b87a6686e1d0f0db1c26"
+    },
+    "compiled_files": 114,
+    "dist_sha256": "c68c7c8a4eccc05ccf8b91a92dff6bc09bc970bdbcc71c0313ebd1d2f34c1e63",
+    "changed_dist": [
+      "backends/impit.js"
+    ],
+    "declarations_unchanged": 57,
+    "regression": {
+      "file": "tests/review-rf2c-ownership.test.mjs",
+      "test_command": "node --test --test-name-pattern='RF2c completed page' tests/review-rf2c-ownership.test.mjs",
+      "legacy_suites": [
+        "http-ownership",
+        "worker-ownership",
+        "plugins"
+      ],
+      "legacy_suites_passed": {
+        "original": {
+          "tests": 46,
+          "passed": 46,
+          "failed": 0,
+          "log_sha256": "2046db26e88d02792f5ca1c7c29b85f5cbcd0e201e4e5b5ffa2ed544d754d6b5"
+        },
+        "parent": {
+          "tests": 46,
+          "passed": 46,
+          "failed": 0,
+          "log_sha256": "ebf26eb5bb8cf3c97af288f0158272822fab23ae65cd262d68ccc0e755928c48"
+        },
+        "review": {
+          "tests": 46,
+          "passed": 46,
+          "failed": 0,
+          "log_sha256": "afacfcea968f767b44653eb2530a56c64aaf9616ca8565396461965302ed7d19"
+        }
+      },
+      "rf2c_probe_equal_to_parent": true,
+      "original": {
+        "tests": 22,
+        "passed": 15,
+        "failed": 7,
+        "log_sha256": "ddaaef565060c88d23fe43f9f2141dfa8c5615bf20f30fb7aa9f12230ce83007"
+      },
+      "before": {
+        "tests": 22,
+        "passed": 15,
+        "failed": 7,
+        "log_sha256": "4dd3b0df5191849abb6561fca629c5e2618eefa078eff2e5978e48cc72fd59e4"
+      },
+      "after": {
+        "tests": 22,
+        "passed": 22,
+        "failed": 0,
+        "log_sha256": "5520d0d1824aa78800d2e73e9a751b4c5fd995fabd2ea3a2fa4992d79f7f58d6"
+      },
+      "additional_passes": 5,
+      "merge_builds_with_same_7_failures": [
+        "bc96d63932a99b1aed6fec3353d95502637323c9",
+        "f58195c7f97d687108902e132eb126fc2f6bb175",
+        "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+        "5b4883c666666d86c9436e2ff5722a6987ebde1a",
+        "621e578fca1db72adb086ac68af8088866d689fa",
+        "972bdee2e6651ae9901317528ec282e23beeb612",
+        "a20233d7a292d66d996fd7a77d9d427c271d2860",
+        "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+        "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+        "5ed9d0fca1c097e63e30714486e4501c67b47796",
+        "270328283af190cce72ea8f652e8cb6b2ceeed7b",
+        "c4d3118df566bd10fed994ed49f6a3a08b309819",
+        "404557c9fdd8801990c4f19885b621a26d277767",
+        "5e08dbb752311439cd537a6bb76b6f15b85e36a1"
+      ],
+      "failures_per_temporary_change": {
+        "all": 7,
+        "only403": 5,
+        "skip-200": 1,
+        "skip-challenge": 2,
+        "missing-robots": 2,
+        "lose-cause": 5,
+        "lose-storage": 5
+      },
+      "all_restored_passed": true
+    },
+    "injected": {
+      "cases_per_build": 972,
+      "statuses": [
+        200,
+        403,
+        404,
+        410,
+        500,
+        503
+      ],
+      "procedure": "Use GET, HEAD and read-only POST. For ordinary content and challenge markup, independently inject reader and transfer release error or storage failure. Compare with successful release, pause and cancellation. Verify callbacks, status, retry policy and cause order. HEAD uses metadata only.",
+      "differences": {
+        "unchanged": 716,
+        "classification": 96,
+        "cause": 160
+      },
+      "delayed_unlock_cases_per_build": 72,
+      "delayed_unlock": "Hold release for 450 ms with a 300 ms transport deadline. Verify settlement waits for release, also during pause and backend shutdown."
+    },
+    "loopback": {
+      "procedure": "Use local responses with complete bodies. Inject a failure after real reader unlock. Keep other responses as controls.",
+      "same_origin": {
+        "rounds_per_build": 96,
+        "concurrency": [
+          2,
+          4,
+          8
+        ],
+        "requests": 448,
+        "faults": 224,
+        "closes": 448,
+        "pending": 0,
+        "proxies": 8,
+        "cases": {
+          "403": 56,
+          "404": 56,
+          "503": 56,
+          "200": 56,
+          "stop": 56,
+          "ok": 56,
+          "401": 56,
+          "429": 56
+        },
+        "http_rejections_previously_reported_as_internal_errors": 168,
+        "ordinary_200_failing_release_still_rejected": 56
+      },
+      "robots": {
+        "cases_per_build": 48,
+        "methods": [
+          "GET",
+          "read-only POST"
+        ],
+        "statuses": [
+          200,
+          403,
+          404,
+          410,
+          500,
+          503
+        ],
+        "procedure": "Test direct and redirected policy responses. After failed cleanup, try again with a policy disallowing the page. Verify target admission and cookie isolation.",
+        "corrected_first_error": 12,
+        "request_sequence_unchanged": true
+      }
+    },
+    "sdk": {
+      "entries": [
+        "collect",
+        "collectMany",
+        "resume"
+      ],
+      "pages": [
+        "first",
+        "second",
+        "third"
+      ],
+      "procedure": "Inject reader release failure on the first response for the second page, direct or redirected. Include challenge pages and clean controls. Toggle retries and verify actual requests, attempts, page results, readRun and JSON export.",
+      "runs_per_build": 96,
+      "changed_runs_by_field": {
+        "attempts": 60,
+        "pages": 60,
+        "hits": 60,
+        "status": 6,
+        "titles": 60
+      },
+      "third_page_restored": 60,
+      "successful_retries_restored": 6,
+      "worker": {
+        "runs_per_build": 24,
+        "joined_all_started": {
+          "before": 24,
+          "after": 45
+        },
+        "matches_builtin_results": true
+      }
+    },
+    "cli": {
+      "runs_per_build": 12,
+      "statuses": [
+        200,
+        403,
+        404,
+        410,
+        500,
+        503
+      ],
+      "corrected_error_classification": 10,
+      "exit_code_changed_from_4_to_0": 2
+    },
+    "verification": {
+      "syntax": {
+        "mjs": 155,
+        "py": 10
+      },
+      "schemas": 11,
+      "architecture": [
+        "dependency-and-browser-locks",
+        "all-rf4-schema-fields-preserved",
+        "rf4-root-reexports-preserved",
+        "rf4-test-files-and-pinned-revisions",
+        "no-new-source-cycles-including-types",
+        "acyclic-compiled-static-and-literal-dynamic-imports",
+        "one-page-and-event-protocol-and-three-decision-boundaries"
+      ],
+      "dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "budget": [
+        {
+          "event": "run_started",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        },
+        {
+          "event": "record_committed",
+          "status": "partial",
+          "coverage": "capped",
+          "stop_reason": "run_timeout",
+          "records": 1
+        },
+        {
+          "event": "run_finished",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        }
+      ],
+      "pr3_to_pr20_compatibility": 180,
+      "pr1_compatibility": 10,
+      "original_rf2b_to_rf2c_compatibility": 10,
+      "original_structure": "PASS",
+      "install_scripts_enabled": {
+        "tests": 1237,
+        "passed": 1237,
+        "failed": 0,
+        "log_sha256": "2ce4be44c23a3853fc9b8b1ec8ab7a951a02cd065f196c4e7180283cb37028c9"
+      },
+      "installed": {
+        "tests": 1269,
+        "passed": 1269,
+        "failed": 0,
+        "log_sha256": "206a3c2c0acd4a8cf9106d558d6bd5eb2c45acc4a9f16875cc2ccffb62fc6757"
+      },
+      "demos": 5
+    },
+    "replayed_previous_checks": 14704,
+    "focused_including_new_cases": {
+      "tests": 2111,
+      "passed": 2111,
+      "failed": 0,
+      "log_sha256": "43f86cd675ab723649494364213059f412579a94316bd0da38d730359fe221cf"
+    },
+    "core": {
+      "tests": 2506,
+      "passed": 2506,
+      "failed": 0,
+      "log_sha256": "d0f74290b3374b701cb9762aa23eda1018450f5f4d94c7dead5815c868259587"
+    },
+    "prior_tests_retained": 2484,
+    "main_tests_retained": 647,
+    "result_sha256": {
+      "arch.json": "83a77d32e3308cca58c6029becf2fcf6e5c98e0faaf9cd155afdac2643002d25",
+      "locks.json": "9e8aff1650f1f91e34e055bd2f5134200857bc39538194682f0ba373abd05ccd",
+      "budget.json": "36309a1d7cf0e2ef0a84a915284f3f09987794449b58bb468521660494e43636",
+      "readonly.log": "9dbf0afe2832a0de9dad609240618b7ba68d16ff5da847c6ce2e5fc86d280a11",
+      "mutations.json": "2442bc6cd0bc09c11639acd4d6bff1c0d538cf33d7f1773df2a2e8025ba1712c",
+      "joint-files": "9e5b62bcbe59d56a984d43835baea33b61db748338587575074142cae22d3932",
+      "native-files": "2f4ded12303e07f6f33e45a3d80ca6acff7ea3e4844a953702b780554ec8c84f",
+      "rf2c-compat.json": "f36685b2a6f8b7f2996e3a04af3f30e6ca667a6c863cb52921a6e061a02e9e53",
+      "original-structure.json": "b20adddfeeb1c5f7e6c9161a0d80a36279b5a52c19ae3c3377780736e7c7ffff",
+      "sdk-probe69.jsonl": "142d527a9f1d782c7a0ded2ba255174de21cb6cf8fa6a8f57d5b132eae0c6be3",
+      "sdk-tri69.jsonl": "88f86f5c04bb3af1e417473866024c7012eb1f76b1c1eb18b1c0bedbc2f33392",
+      "sdk-worker69.jsonl": "5322121752518085644db915aa89230a4ee2e36e48af2d67090f357c4af898cc",
+      "sdk-matrix69.jsonl": "42b6f361de9d745078e4a68758c714280c9670968cd67a476a7cdf648b8fb5b0",
+      "sdk-concurrent69.jsonl": "c0371bfeedb7f1c14d351d9c727e7b5754c8d5e40edc83fa0a4f17755451c7e9",
+      "sdk-robots69.jsonl": "ac89ef229c8a579399839657d45a51dbbd427b074f6ca733469fef3c98e64176",
+      "sdk-cli69.jsonl": "c363691a324a62a3e92db88d2265434509fd55d02749f03fbe4477892100db80",
+      "sdk-late69.jsonl": "7c1685833077b51f3177837e87571ef863d18ec8edcadb672bb7d9634a077d62",
+      "sdk-direct69.jsonl": "2337f62e5507443b373ce9acb0cf17853bb14bb17e2ccdccee12d51437711287",
+      "parent-probe69.jsonl": "9734e91aac73f569386d9e8d7873732b5365c3e8d76ed4a5fe38fdb5bbb9f9f2",
+      "parent-tri69.jsonl": "ab4e6ddc773adad65c9e53d23230f6398fddb492dc19aa64d00dd308cd3c3a9b",
+      "parent-worker69.jsonl": "980f0b8074aeddb6bc569e91bd03cfaca244a10477b69cf2894ecf50237441f4",
+      "parent-matrix69.jsonl": "5b3a9a8dd06e679a773660d85e5d548958af3ab7198e99b81816d32684d3a927",
+      "parent-concurrent69.jsonl": "87a95a3cc9567a9156bfcff2efd3c6d736420e7e338d7225438bd018745991c1",
+      "parent-robots69.jsonl": "53cc9ce942a1374aecb3ae1650ae63227f1a2e0a5efa6d2bb0f321bd9658f3aa",
+      "parent-cli69.jsonl": "f24577565d12c8ba2a111b4f9cb841b49469729e3ee955e3f585a1ed7f4d5db7",
+      "parent-late69.jsonl": "7d261afbef3f586546c36a4ccd99a55e282c35b3e592e29a539ffcd302cbc842",
+      "parent-direct69.jsonl": "ef15e841d4bb76cd82e9d38d8e4392b83d473db452a896972b5fa70f0214dab6"
+    }
   }
 }

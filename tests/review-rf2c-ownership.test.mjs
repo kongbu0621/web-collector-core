@@ -1107,3 +1107,95 @@ for (const status of [404, 410]) {
     assert.deepEqual(hits, Array(2).fill('http://127.0.0.1/robots.txt'));
   });
 }
+
+// A completed rejection and its release failure both belong to the same hop.
+// The normal caller would inspect the decoded page immediately after fetch.
+function releaseFault(status, text, release) {
+  const response = new Response(text, { status, headers: { 'content-type': 'text/html' } });
+  const reader = response.body.getReader();
+  return { status, headers: response.headers, body: { getReader: () => ({
+    read: () => reader.read(),
+    cancel: () => reader.cancel(),
+    releaseLock() { reader.releaseLock(); release(); },
+  }) } };
+}
+
+for (const [status, challenge, code] of [
+  [403, false, 'POLICY_DENIED'], [404, false, 'HTTP_ERROR'], [503, false, 'HTTP_ERROR'],
+  [200, true, 'BLOCKED'], [503, true, 'BLOCKED'], [200, false, null],
+]) for (const cleanup of ['error', 'storage', 'pause']) {
+  test('RF2c completed page ' + status + (challenge ? ' challenge ' : ' ordinary ') + cleanup, async t => {
+    const control = new AbortController();
+    const text = challenge ? '<title>Just a moment</title>' : '<h1>page</h1>';
+    let releases = 0;
+    const b = backend(t, async () => releaseFault(status, text, () => {
+      releases++;
+      if (cleanup === 'storage') throw fault('STORAGE_ERROR');
+      if (cleanup === 'pause') control.abort(fault('PAUSED'));
+      throw new Error('private release detail');
+    }));
+    const result = b.fetch(url, control.signal);
+    if (cleanup === 'error' && code) {
+      const page = await result;
+      assert.equal(page.status, status);
+      assert.equal(page.url, url);
+      assert.equal(page.text, text);
+      const error = statusError(page);
+      assert.equal(error.code, code);
+      assert.equal(error.retryable, status === 503 && !challenge);
+      assert.deepEqual(error.cause.errors.map(e => e.code), [code, 'INTERNAL_ERROR']);
+      assert.doesNotMatch(JSON.stringify(error.cause.errors), /private/);
+    } else {
+      const expected = cleanup === 'storage' ? 'STORAGE_ERROR' : cleanup === 'pause' ? 'PAUSED' : 'INTERNAL_ERROR';
+      await assert.rejects(result, { code: expected });
+    }
+    assert.equal(releases, 1);
+  });
+}
+
+for (const status of [404, 410]) {
+  test('RF2c completed page failed release cannot cache absent robots ' + status, async t => {
+    const hits = [];
+    const b = new ImpitBackend(validateConfig(source({ respect_robots_txt: true })));
+    t.after(() => b.close());
+    b.client = { async fetch(input) {
+      hits.push(input);
+      return releaseFault(status, '', () => { throw new Error('release'); });
+    } };
+    for (let i = 0; i < 2; i++) await assert.rejects(b.fetch(url, t.signal), { code: 'INTERNAL_ERROR' });
+    assert.deepEqual(hits, Array(2).fill('http://127.0.0.1/robots.txt'));
+  });
+}
+
+for (const status of [403, 503]) {
+  test('RF2c completed page keeps the run journal and retry decision for ' + status, { timeout: 15000 }, async t => {
+    const hits = [];
+    t.mock.method(ImpitBackend.prototype, 'start', async function () {
+      this.client = { async fetch(input) {
+        const path = new URL(input).pathname;
+        hits.push(path);
+        if (hits.length === 2) return releaseFault(status, 'rejected', () => { throw new Error('release'); });
+        return new Response('<h1>' + path + '</h1>', { headers: { 'content-type': 'text/html' } });
+      } };
+    });
+    const data_dir = await mkdtemp(join(tmpdir(), 'collector-release-'));
+    t.after(() => rm(data_dir, { recursive: true, force: true }));
+    const src = source({ respect_robots_txt: false, limits: {
+      min_interval_ms: 0, max_attempts_per_request: 2, retry_transient_errors: true, retry_base_ms: 1,
+    } });
+    const seeds = ['first', 'second', 'third'].map(id => new URL(id, url).href);
+    const events = await Array.fromAsync(collect({ schema_version: '4', source_id: 'fixture', seed_urls: seeds },
+      { source: src, data_dir }));
+    const retry = status === 503;
+    const summary = await readRun(events.at(-1).run_id, { data_dir });
+    assert.deepEqual(summary, events.at(-1).data);
+    assert.deepEqual(hits, retry ? ['/first', '/second', '/second', '/third'] : ['/first', '/second', '/third']);
+    assert.deepEqual(events.filter(e => e.type === 'record_committed').map(e => e.data.payload.title),
+      retry ? ['/first', '/second', '/third'] : ['/first', '/third']);
+    const second = events.filter(e => e.type === 'page_result')[1].data;
+    assert.equal(second.http_status, retry ? 200 : 403);
+    assert.equal(second.final_url, seeds[1]);
+    assert.equal(summary.status, retry ? 'success' : 'partial');
+    assert.deepEqual(summary.errors, retry ? {} : { POLICY_DENIED: 1 });
+  });
+}

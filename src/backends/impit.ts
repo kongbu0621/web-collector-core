@@ -257,6 +257,7 @@ export class ImpitBackend {
         const transfer = primaryTransfer ?? extra!.proxy.openExchange(url, signal)!;
         const proxyError = () => transfer.error ?? (extra?.proxy ?? this.proxy).last_error;
         const exchange = new HttpExchange(signal);
+        let completed: HttpPage | undefined;
         let rejected: { page: HttpPage; error: CollectorError } | undefined;
         const failures: CleanupFailure[] = [];
         const observeHeaders = async (response: ImpitResponse) => {
@@ -351,16 +352,18 @@ export class ImpitBackend {
             const metadata = { status, content_type: contentType || null,
               content_length: response.headers.get('content-length'), last_modified: response.headers.get('last-modified') };
             rejectReflection(metadata, credential);
-            return { url: url.href, status, media_type: 'application/json',
+            completed = { url: url.href, status, media_type: 'application/json',
               text: JSON.stringify(metadata), retry_after: response.headers.get('retry-after') };
+            return completed;
           }
           const charset = /charset\s*=\s*["']?([^\s;"']+)/i.exec(contentType)?.[1] ?? 'utf-8';
           let text: string;
           try { text = new TextDecoder(charset, { fatal: true }).decode(Buffer.concat(chunks)); }
           catch { throw new CollectorError('PARSE_ERROR', 'decode', 'Response encoding is unsupported or malformed.'); }
           rejectReflection(text, credential);
-          return { url: url.href, status, media_type: contentType.split(';')[0]!.trim().toLowerCase(), text,
+          completed = { url: url.href, status, media_type: contentType.split(';')[0]!.trim().toLowerCase(), text,
             retry_after: response.headers.get('retry-after') };
+          return completed;
         } catch (error) {
           const proxy = proxyError();
           const failure = this.failure(error, runSignal, deadline.signal, proxy, awaitingTransport ? checkElapsed : undefined);
@@ -377,7 +380,7 @@ export class ImpitBackend {
           throw primary;
         } finally {
           // Body cancellation is secondary to an observed HTTP rejection.
-          // A failed write still takes precedence over either status.
+          // A failed write still takes precedence over the response.
           // A throwing transfer release must not discard the stream report.
           try { failures.push(...await exchange.close()); }
           catch (error) { failures.push({ resource: 'exchange', error }); }
@@ -398,6 +401,15 @@ export class ImpitBackend {
           if (runSignal.aborted) {
             const stop = abortError(runSignal);
             primary = decideOperationFailure(undefined, primary ?? stop, stop);
+          }
+          // Normally the caller classifies the decoded page. If release failed,
+          // preserve any rejection before choosing the cleanup outcome. Missing
+          // robots policies count as success and still require a clean release.
+          if (completed && failures.length && !primary && !(robotsRequest && missingRobots(completed.status))) {
+            try {
+              const error = statusError(completed);
+              if (error) rejected = { page: completed, error };
+            } catch (error) { failures.push({ resource: 'status', error }); }
           }
           const failure = decideCleanup(primary ?? rejected?.error, failures);
           if (failure) {
