@@ -1022,7 +1022,8 @@ const tailFaults = {
 };
 function cutAfter(journal, type) {
   editJournal(journal, readFaults['rewound end'] + `;
-    DELETE FROM events WHERE seq>(SELECT MAX(seq) FROM events WHERE json_extract(json,'$.type')='${type}')`);
+    DELETE FROM events WHERE seq>(SELECT MAX(seq) FROM events WHERE json_extract(json,'$.type')='${type}');
+    ${type === 'record_committed' ? 'UPDATE jobs SET reported=0' : ''}`);
 }
 
 for (const type of ['record_committed', 'page_result']) for (const [fault, expr] of Object.entries(tailFaults)) {
@@ -1037,8 +1038,15 @@ for (const type of ['record_committed', 'page_result']) for (const [fault, expr]
 
 test('RF2e snapshot binding resumed hash', async t => {
   const { root, id, journal } = await run(t, true);
-  await Array.fromAsync(resume(id, { data_dir: root }));
-  cutAfter(journal, 'run_resumed');
+  const store = new RunStore(id);
+  try {
+    const { config_hash } = await store.reopen(root);
+    await store.repairOutputs();
+    await store.appendEvent({ schema_version: '4', run_id: id, timestamp: new Date().toISOString(),
+      seq: store.seq + 1, type: 'run_resumed', data: { config_hash, epoch: store.epoch,
+        previous_state: 'paused', elapsed_ms: store.elapsed } });
+  } finally { await store.close(); }
+  await exportRun(id, { data_dir: root, format: 'json' });
   assert.equal((await readRun(id, { data_dir: root })).lifecycle_state, 'running');
   editJournal(journal, "UPDATE events SET json=json_set(json,'$.data.config_hash','other') WHERE seq=(SELECT MAX(seq) FROM events)");
   await rejectSnapshot(root, id, journal, true);
@@ -1073,5 +1081,120 @@ for (const version of ['s3.1', 's3.2', 's4.0']) {
     await exportRun(id, { data_dir: root, format: 'json' });
     editJournal(journal, bindingFaults['frozen source']);
     await rejectSnapshot(root, id, journal, false);
+  });
+}
+
+async function freshQueue(t) {
+  const root = await directory(t), store = new RunStore(), frozen = config();
+  const first = frozen.request.seed_urls[0];
+  frozen.request.seed_urls.push(first, first + '/second');
+  const { source, request, source_adapter } = frozen;
+  frozen.config_hash = hash({ source, request, source_adapter });
+  try { await store.initialize(root, frozen); } finally { await store.close(); }
+  const id = store.run_id, state = await readRun(id, { data_dir: root });
+  assert.equal(state.counts.requested_pages, 3);
+  assert.equal(state.counts.pending_pages, 2);
+  return { root, id, journal: join(root, 'runs', id, 'run.sqlite') };
+}
+
+const queueFaults = {
+  'wrong seed': "UPDATE jobs SET url='http://127.0.0.1/wrong' WHERE position=0",
+  'position gap': 'UPDATE jobs SET position=position+1',
+  'wrong chain': "UPDATE jobs SET pagination_chain='[]'",
+  'premature delivery': 'UPDATE jobs SET reported=1',
+  'premature backend': "UPDATE jobs SET backend='impit'",
+  'empty attempt': "UPDATE jobs SET last_attempt=''",
+  'null attempt': "UPDATE jobs SET last_attempt='null'",
+  'empty result': "UPDATE jobs SET result=''",
+  'null result': "UPDATE jobs SET result='null'"
+};
+for (const phase of ['empty', 'paused']) for (const [fault, sql] of Object.entries(queueFaults)) {
+  test('RF2e queue snapshot ' + phase + ' ' + fault, async t => {
+    const { root, id, journal } = phase === 'empty' ? await freshQueue(t) : await run(t, true);
+    editJournal(journal, sql);
+    await rejectSnapshot(root, id, journal, true);
+  });
+}
+
+test('RF2e queue snapshot reordered distinct seeds', async t => {
+  const { root, id, journal } = await freshQueue(t);
+  editJournal(journal, 'UPDATE jobs SET position=1-position');
+  await rejectSnapshot(root, id, journal, true);
+});
+
+const committedFaults = {
+  'foreign page': "UPDATE jobs SET result=json_set(result,'$.request_id','other')",
+  'page depth': "UPDATE jobs SET result=json_set(result,'$.depth',1)",
+  'page attempts': "UPDATE jobs SET result=json_set(result,'$.attempt_count',2)",
+  'backend mismatch': "UPDATE jobs SET result=json_set(result,'$.backend','chromium')",
+  'foreign attempt': "UPDATE jobs SET last_attempt=json_set(last_attempt,'$.run_id','11111111-1111-4111-8111-111111111111')",
+  'future attempt': "UPDATE jobs SET last_attempt=json_set(last_attempt,'$.seq',99)",
+  'missing attempt': 'UPDATE jobs SET last_attempt=NULL',
+  'missing page': 'UPDATE jobs SET result=NULL',
+  'undelivered page': 'UPDATE jobs SET reported=0',
+  'invalid delivery': 'UPDATE jobs SET reported=2'
+};
+for (const [fault, sql] of Object.entries(committedFaults)) {
+  test('RF2e queue snapshot completed ' + fault, async t => {
+    const { root, id, journal } = await run(t);
+    editJournal(journal, sql);
+    await rejectSnapshot(root, id, journal, false);
+  });
+}
+
+const runningFaults = {
+  'hidden identity': "UPDATE meta SET value=json_set(value,'$.run_id','other') WHERE key='lifecycle'",
+  'invented errors': "UPDATE meta SET value=json_set(value,'$.errors',json_object('TIMEOUT',4)) WHERE key='lifecycle'",
+  'unknown status': "UPDATE jobs SET status='other'",
+  'page mismatch': "UPDATE events SET json=json_set(json,'$.data.url','other') WHERE seq=(SELECT MAX(seq) FROM events)",
+  'missing delivery': 'UPDATE jobs SET reported=0'
+};
+for (const [fault, sql] of Object.entries(runningFaults)) {
+  test('RF2e queue snapshot running ' + fault, async t => {
+    const { root, id, journal } = await run(t);
+    cutAfter(journal, 'page_result');
+    assert.equal((await readRun(id, { data_dir: root })).counts.succeeded_pages, 1);
+    editJournal(journal, sql);
+    await rejectSnapshot(root, id, journal, true);
+  });
+}
+
+for (const type of ['attempt_started', 'attempt_result']) {
+  test('RF2e queue snapshot interrupted ' + type, async t => {
+    const { root, id, journal } = await run(t);
+    cutAfter(journal, type);
+    editJournal(journal, `DELETE FROM records; DELETE FROM sqlite_sequence WHERE name='records';
+      UPDATE jobs SET result=NULL, reported=0, status='pending'${type === 'attempt_started' ? ', last_attempt=NULL' : ''}`);
+    const opts = { data_dir: root };
+    assert.equal((await readRun(id, opts)).counts.pending_pages, 1);
+    await exportRun(id, { ...opts, format: 'json' });
+    const field = type === 'attempt_started' ? 'attempt_count' : 'duration_ms';
+    editJournal(journal, `UPDATE events SET json=json_set(json,'$.data.${field}',json_extract(json,'$.data.${field}')+1)
+      WHERE seq=(SELECT MAX(seq) FROM events)`);
+    await rejectSnapshot(root, id, journal, true);
+  });
+}
+
+test('RF2e queue snapshot committed page waiting for delivery', async t => {
+  const { root, id, journal } = await run(t);
+  cutAfter(journal, 'attempt_result');
+  editJournal(journal, 'UPDATE jobs SET reported=0; UPDATE records SET acknowledged=0');
+  const state = await readRun(id, { data_dir: root });
+  assert.equal(state.counts.succeeded_pages, 1);
+  assert.equal(state.counts.records, 1);
+  const replayed = await Array.fromAsync(resume(id, { data_dir: root }));
+  assert.deepEqual(replayed.map(e => e.type), ['run_resumed', 'record_committed', 'page_result', 'run_finished']);
+  assert.equal(replayed.at(-1).data.status, 'success');
+});
+
+for (const [fault, sql] of [['already reported', 'UPDATE jobs SET reported=1'], ['no records', 'DELETE FROM records']]) {
+  test('RF2e queue snapshot record tail ' + fault, async t => {
+    const { root, id, journal } = await run(t);
+    cutAfter(journal, 'record_committed');
+    const state = await readRun(id, { data_dir: root });
+    assert.equal(state.counts.records, 1);
+    await exportRun(id, { data_dir: root, format: 'json' });
+    editJournal(journal, sql);
+    await rejectSnapshot(root, id, journal, true);
   });
 }

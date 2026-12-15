@@ -14,7 +14,7 @@ import { checkedUrl } from '../config/index.js';
 import { hash } from '../contracts/hash.js';
 import { randomUUID } from 'node:crypto';
 import { CollectorError } from '../contracts/errors.js';
-import { runIdSchema, summarySchema, recordSchema, recordEnvelopeSchema, eventSchema, pageSchema, sourceSchema, type BackendName, type CollectedRecord, type CollectEvent, type ErrorInfo, type PageResult, type RunSummary } from '../contracts/schemas.js';
+import { runIdSchema, backendSchema, summarySchema, recordSchema, recordEnvelopeSchema, eventSchema, pageSchema, sourceSchema, type BackendName, type CollectedRecord, type CollectEvent, type ErrorInfo, type PageResult, type RunSummary } from '../contracts/schemas.js';
 import { CheckedWriter, closeFile, probeWritableFile, sameFile, singleFileState, syncDirectory, unchanged, writeAtomicFile, type FileRevision } from './file-resources.js';
 export { syncDirectory } from './file-resources.js';
 import { StorageOwner, checkDatabaseFile, closeDatabase, createDatabaseFile, openDatabase } from './storage-owner.js';
@@ -26,6 +26,7 @@ import { matchesEnding } from '../core/run-decision.js';
 // Owned by the caller for this one operation, including rejected operations.
 export interface WriteProgress { committed: boolean; derived: number }
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const runningLifecycle = { lifecycle_state: 'running', status: null, stop_reason: 'running', coverage: 'unknown', resumable: true, finished_at: null } as const;
 function storageError(): CollectorError { return new CollectorError('STORAGE_ERROR', 'storage', 'Local storage operation failed; no successful completion may be assumed.'); }
 function isRunTimeout(error?: Pick<ErrorInfo, 'code' | 'stage'> | null): boolean {
   return error?.code === 'BUDGET_EXCEEDED' && error.stage === 'runtime';
@@ -320,7 +321,7 @@ export class RunStore {
         // Bind the journal to its directory even if the process stops before run_started.
         this.put('run_id', this.run_id);
         this.put('format', 4); this.put('config', config); this.put('elapsed_ms', 0); this.put('paused_ms', 0); this.put('network_requests', 0); this.put('not_before', 0);
-        this.put('lifecycle', { lifecycle_state: 'running', status: null, stop_reason: 'running', coverage: 'unknown', resumable: true, finished_at: null });
+        this.put('lifecycle', runningLifecycle);
         const urls = [...new Set(config.request.seed_urls)];
         for (const [position, url] of urls.entries()) { const id = requestKey(config.source, url);
           this.db!.prepare('INSERT INTO jobs(id,url,position,pagination_chain) VALUES (?,?,?,?)').run(id, url, position, JSON.stringify([id])); }
@@ -393,7 +394,7 @@ export class RunStore {
   }
   private decodeJob(row: Record<string, unknown>): Job {
     return { id: String(row.id), url: String(row.url), position: Number(row.position), depth: Number(row.depth), pagination_chain: journalValue(row.pagination_chain), status: String(row.status), attempts: Number(row.attempts),
-      backend: row.backend as BackendName | null, last_attempt: row.last_attempt ? journalValue(row.last_attempt) : null, result: row.result ? journalValue(row.result) : null };
+      backend: row.backend as BackendName | null, last_attempt: row.last_attempt === null ? null : journalValue(row.last_attempt), result: row.result === null ? null : journalValue(row.result) };
   }
   pending(maxPages: number): Job[] { return this.db!.prepare("SELECT id FROM jobs WHERE status='pending' AND position<? ORDER BY position").all(maxPages).map(row => this.job(String(row.id))); }
   unacknowledgedRecords(): CollectedRecord[] { return this.db!.prepare('SELECT json FROM records WHERE acknowledged=0 ORDER BY id').all().map(row => recordSchema.parse(journalValue(row.json))); }
@@ -504,7 +505,7 @@ export class RunStore {
           const pausedAt = this.meta<number>('paused_at') ?? 0;
           if (pausedAt) this.put('paused_ms', this.paused + Math.max(0, Date.parse(event.timestamp) - pausedAt));
           this.put('paused_at', 0); this.put('not_before', 0);
-          this.put('lifecycle', { lifecycle_state: 'running', status: null, stop_reason: 'running', coverage: 'unknown', resumable: true, finished_at: null });
+          this.put('lifecycle', runningLifecycle);
         }
       }, progress);
       // The start is authoritative even if the derived log or delivery fails.
@@ -556,24 +557,71 @@ export class RunStore {
       throw error;
     }
   }
+  // Both short reads and replay reconstruct counts from these same rows.
+  // Check the frozen seed prefix and the fields used by the summary in one
+  // ordered scan. Replay additionally reconstructs parent edges and history.
+  private inspectJobs({ source, request }: FrozenRun, lifecycle: Partial<RunSummary>, seq: number) {
+    const seeds = [...new Set(request.seed_urls)];
+    const { limits } = source;
+    const discovery = emptyDiscovery();
+    const errors: Record<string, number> = {};
+    const counts = { requested_pages: request.seed_urls.length, unique_pages: 0, succeeded_pages: 0, failed_pages: 0,
+      pending_pages: 0, records: Number(this.db!.prepare('SELECT COUNT(*) AS n FROM records').get()!.n),
+      attempts: 0, network_requests: this.counter('network_requests') };
+    let unreported: PageResult | undefined;
+    for (const row of this.db!.prepare('SELECT * FROM jobs ORDER BY position').iterate()) {
+      const { id, url, depth, pagination_chain: chain, attempts, backend, last_attempt: last, status, result } = this.decodeJob(row);
+      const position = counts.unique_pages++;
+      if (row.position !== position || typeof row.url !== 'string' || id !== requestKey(source, url) ||
+          row.depth !== depth || !Number.isInteger(depth) || depth < 0 || depth > limits.max_depth ||
+          !Array.isArray(chain) || chain.length > 2 * position + 1 || chain.at(-1) !== id ||
+          !chain.every(key => typeof key === 'string') || new Set(chain).size !== chain.length) throw storageError();
+      if (position < seeds.length && (url !== seeds[position] || depth !== 0 || chain.length !== 1)) throw storageError();
+      if (row.attempts !== attempts || !Number.isSafeInteger(attempts) || attempts < 0 || attempts > limits.max_attempts_per_request ||
+          (position >= limits.max_pages && (attempts || result)) ||
+          (attempts === 0 ? backend !== null : !backendSchema.safeParse(backend).success)) throw storageError();
+      counts.attempts += attempts;
+      // Only SQL NULL means absent. A serialized null or an empty string is
+      // never written by attempt or page commits.
+      if (row.last_attempt !== null && (!last || !eventSchema.safeParse(last).success || last.type !== 'attempt_result' ||
+          last.run_id !== this.run_id || last.seq < 3 || last.seq > seq ||
+          last.data.request_id !== id || last.data.attempt_count !== attempts ||
+          last.data.backend !== backend)) throw storageError();
+      if (row.result === null) {
+        if (status !== 'pending' || row.reported !== 0) throw storageError();
+        counts.pending_pages++;
+        continue;
+      }
+      if (!result || !pageSchema.safeParse(result).success || result.request_id !== id || result.url !== url ||
+          result.attempt_count !== attempts || result.depth !== depth ||
+          status !== (result.page_status === 'success' ? 'success' : 'failed') ||
+          (attempts > 0 && backend !== result.backend) || (status === 'success' && last?.data.outcome !== 'valid')) throw storageError();
+      if (row.reported !== 1) {
+        // P1 commits a page before P2 delivers it. One page can still be due.
+        if (row.reported !== 0 || unreported || (lifecycle.resumable === false && lifecycle.status !== 'cancelled')) throw storageError();
+        unreported = result;
+      }
+      if (status === 'success') counts.succeeded_pages++;
+      else counts.failed_pages++;
+      for (const key of Object.keys(discovery) as Array<keyof typeof discovery>) discovery[key] += result.discovery[key];
+      if (result.error) errors[result.error.code] = (errors[result.error.code] ?? 0) + 1;
+    }
+    if (counts.unique_pages !== seeds.length + discovery.enqueued || counts.unique_pages > limits.max_queued_urls ||
+        counts.attempts > limits.max_total_attempts || counts.attempts > Math.max(0, seq - 1)) throw storageError();
+    return { counts, discovery, errors, unreported };
+  }
   inspect(): RunSummary {
     // Existing v4 journals can predate this optional identity field.
     const storedId = this.meta<unknown>('run_id');
     if (storedId !== undefined && storedId !== this.run_id) throw storageError();
     const config = this.meta<FrozenRun>('config'); if (!config) throw storageError();
     const lifecycle = this.meta<Partial<RunSummary>>('lifecycle')!;
-    const rows = this.db!.prepare('SELECT id FROM jobs ORDER BY position').all();
-    const jobs = rows.map(row => this.job(String(row.id)));
-    const errors: Record<string, number> = {};
-    const discovery = emptyDiscovery();
-    for (const job of jobs) if (job.result) for (const key of Object.keys(discovery) as Array<keyof typeof discovery>) discovery[key] += job.result.discovery[key];
-    for (const job of jobs) if (job.result?.error) errors[job.result.error.code] = (errors[job.result.error.code] ?? 0) + 1;
+    if (lifecycle.lifecycle_state === 'running' && !isDeepStrictEqual(lifecycle, runningLifecycle)) throw storageError();
+    const seq = this.seq;
+    const { counts, discovery, errors, unreported } = this.inspectJobs(config, lifecycle, seq);
     // The warning commits before the ending. A crash in between can leave
     // it as the last event of a running journal. Early cooldown recovery
     // stays in that same epoch, whereas run_resumed starts a fresh one.
-    const seq = this.seq;
-    if (lifecycle.lifecycle_state === 'running' && (lifecycle.status !== null || lifecycle.finished_at !== null ||
-        lifecycle.stop_reason !== 'running' || lifecycle.coverage !== 'unknown' || lifecycle.resumable !== true)) throw storageError();
     if (seq && lifecycle.lifecycle_state === 'running') {
       // Preserve the actual envelope, including duplicate keys, for the same
       // parser used by replay. Keep large record payloads out of JS on reads.
@@ -587,12 +635,21 @@ export class RunStore {
           event.type === 'run_finished' || event.type === 'run_paused') throw storageError();
       if (event.type === 'run_resumed' && event.data.config_hash !== config.config_hash) throw storageError();
       if (event.type === 'warning') errors[event.data.code] ??= 1;
+      // P2 sends records before acknowledging their page in page_result.
+      if (event.type === 'record_committed' && (!counts.records || unreported?.page_status !== 'success' ||
+          !unreported.record_count)) throw storageError();
+      if (event.type === 'attempt_started' || event.type === 'attempt_result' || event.type === 'page_result') {
+        const row = this.db!.prepare('SELECT * FROM jobs WHERE id=?').get(event.data.request_id);
+        if (!row) throw storageError();
+        const job = this.decodeJob(row);
+        if (event.type === 'page_result') {
+          if (row.reported !== 1 || !isDeepStrictEqual(event.data, job.result)) throw storageError();
+        } else if (row.reported !== 0 || job.attempts !== event.data.attempt_count || job.backend !== event.data.backend ||
+            !isDeepStrictEqual(job.last_attempt, event.type === 'attempt_result' ? event : null)) throw storageError();
+      }
     }
     return summarySchema.parse({ ...lifecycle, schema_version: '4', run_id: this.run_id,
-      counts: { requested_pages: config.request.seed_urls.length, unique_pages: jobs.length, succeeded_pages: jobs.filter(j => j.status === 'success').length,
-        failed_pages: jobs.filter(j => j.status === 'failed').length, pending_pages: jobs.filter(j => j.status === 'pending').length,
-        records: Number(this.db!.prepare('SELECT COUNT(*) AS n FROM records').get()!.n), attempts: jobs.reduce((n,j) => n + j.attempts, 0), network_requests: this.counter('network_requests') },
-      discovery, errors: { ...lifecycle.errors, ...errors }, resumable: ['running','paused'].includes(lifecycle.lifecycle_state!), next_cursor: null,
+      counts, discovery, errors: { ...lifecycle.errors, ...errors }, resumable: ['running','paused'].includes(lifecycle.lifecycle_state!), next_cursor: null,
       elapsed_ms: this.elapsed, paused_ms: this.paused, seq, not_before: this.notBefore ? new Date(this.notBefore).toISOString() : null,
       output: this.output, finished_at: lifecycle.finished_at ?? null });
   }
@@ -861,15 +918,7 @@ export class RunStore {
       if (job.attempts !== history.attempts || job.backend !== history.backend ||
           (job.last_attempt ? hash(job.last_attempt) : null) !== history.last ||
           row.reported !== Number(history.page !== null)) throw storageError();
-      if (!job.result) {
-        if (job.status !== 'pending' || history.page !== null) throw storageError();
-      } else if ((history.page === null && last?.type === 'run_finished' && last.data.status !== 'cancelled') ||
-          !pageSchema.safeParse(job.result).success || job.result.request_id !== job.id || job.result.url !== job.url ||
-          job.result.attempt_count !== job.attempts || job.result.depth !== job.depth ||
-          job.status !== (job.result.page_status === 'success' ? 'success' : 'failed') ||
-          (job.attempts > 0 && job.backend !== job.result.backend) ||
-          (job.status === 'success' && job.last_attempt?.data.outcome !== 'valid') ||
-          (history.page !== null && history.page !== hash(job.result))) throw storageError();
+      if (history.page !== null && (!job.result || history.page !== hash(job.result))) throw storageError();
       if (job.result && history.page === null) {
         if (unreported) throw storageError();
         unreported = job.result;
@@ -883,11 +932,10 @@ export class RunStore {
     this.priorTimeout = timeout === true || (timeoutEvidence && atLimit);
     return last;
   }
-  private verifyQueue(config: FrozenRun, state: RunSummary, ledger: RecordLedger): void {
+  private verifyQueue(config: FrozenRun, ledger: RecordLedger): void {
     // Use frozen values, not the defaults of a newer schema. Seeds are always
     // inserted first. Discovered jobs follow in monotonically increasing order.
     const {source, request} = config;
-    if (state.counts.attempts > source.limits.max_total_attempts) throw storageError();
     const seeds = [...new Set(request.seed_urls)];
     const rule = source.discovery, plugin = source.extraction.adapter === 'plugin';
     const links = plugin || rule?.link_selectors.length || rule?.json_links_path;
@@ -912,18 +960,8 @@ export class RunStore {
     const remaining = new Map<number, number>();
     let position = 0;
     for (const row of this.db!.prepare('SELECT * FROM jobs ORDER BY position').iterate()) {
-      const {id, url, depth, pagination_chain: chain, result, attempts} = this.decodeJob(row);
-      // The queue may exceed max_pages, but jobs outside that prefix
-      // must remain untouched, including across interrupted attempts.
-      if (attempts > source.limits.max_attempts_per_request ||
-          (position >= source.limits.max_pages && (attempts || result))) throw storageError();
-      if (row.position !== position || typeof row.url !== 'string' || id !== requestKey(source, url) ||
-          !Number.isInteger(depth) || depth < 0 || depth > source.limits.max_depth ||
-          !Array.isArray(chain) || chain.length > 2 * position + 1 || chain.at(-1) !== id ||
-          !chain.every(key => typeof key === 'string') || new Set(chain).size !== chain.length) throw storageError();
-      if (position < seeds.length) {
-        if (url !== seeds[position] || depth !== 0 || chain.length !== 1) throw storageError();
-      } else {
+      const {id, url, depth, pagination_chain: chain, result} = this.decodeJob(row);
+      if (position >= seeds.length) {
         let target: URL;
         try { target = checkedUrl(url, source); } catch { throw storageError(); }
         if (target.href !== url || url.length > 8192 || (chain.length === 1 ? !links : !pagination) ||
@@ -958,7 +996,7 @@ export class RunStore {
       }
       position++;
     }
-    if (duplicates.size || position !== seeds.length + state.discovery.enqueued || position > source.limits.max_queued_urls) throw storageError();
+    if (duplicates.size) throw storageError();
     // A duplicate can point forward in queue order. Validate against all
     // original chains, including the jobs encountered after its source.
     for (const edge of extraEdges) {
@@ -1009,7 +1047,7 @@ export class RunStore {
   private verifySnapshot(config: FrozenRun, state: RunSummary): string | undefined {
     const started = this.verifyStart(config, state);
     const ledger = new RecordLedger(config.source, state.counts.records);
-    this.verifyQueue(config, state, ledger);
+    this.verifyQueue(config, ledger);
     const last = this.verifyHistory(config, ledger, state);
     if (state.seq === 0) {
       if (last) throw storageError();
