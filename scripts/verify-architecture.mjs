@@ -51,9 +51,10 @@ for (const line of read(join(prior,root)).trim().split('\n')) assert.ok(read(roo
 const testRevisions = new Map([
   // The recovery fixture intercepts the actual log paths. Reopening now
   // uses O_APPEND without O_CREAT instead of the create-on-open 'a' flag.
+  // Snapshot tests bind run_started to the hash of the frozen fixture.
   [join('tests', 'storage-ownership.test.mjs'), {
     rf4: 'c3522e0c7d99a27394f68aeac2760c87d6c2dcec4634bd49f5d1004149c3f0b2',
-    current: '514dbae6d841ecf61433e72256b200290330b040f05f175b920eb8fe3aaaab34',
+    current: 'd3c0250e2dcd3350ea01839cd5fa83b5a0cfd7f9df20ca070f3ad6d32233be45',
   }],
   [join('tests', 'rf2b-browser-lifecycle.test.mjs'), {
     rf4: '8d5277b33763ed4877d237b63458f4e18b9e0e496561bed86de50cbf4b0104a4',

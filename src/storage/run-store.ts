@@ -14,7 +14,7 @@ import { checkedUrl } from '../config/index.js';
 import { hash } from '../contracts/hash.js';
 import { randomUUID } from 'node:crypto';
 import { CollectorError } from '../contracts/errors.js';
-import { runIdSchema, summarySchema, recordSchema, eventSchema, pageSchema, sourceSchema, type BackendName, type CollectedRecord, type CollectEvent, type ErrorInfo, type PageResult, type RunSummary } from '../contracts/schemas.js';
+import { runIdSchema, summarySchema, recordSchema, recordEnvelopeSchema, eventSchema, pageSchema, sourceSchema, type BackendName, type CollectedRecord, type CollectEvent, type ErrorInfo, type PageResult, type RunSummary } from '../contracts/schemas.js';
 import { CheckedWriter, closeFile, probeWritableFile, sameFile, singleFileState, syncDirectory, unchanged, writeAtomicFile, type FileRevision } from './file-resources.js';
 export { syncDirectory } from './file-resources.js';
 import { StorageOwner, checkDatabaseFile, closeDatabase, createDatabaseFile, openDatabase } from './storage-owner.js';
@@ -283,11 +283,14 @@ export class RunStore {
     this.requireWriter();
     this.transaction(() => { if (until > this.notBefore) this.put('not_before', until); });
   }
-  startedAt(sourceId: string, expectedHash?: string): string {
-    const row = this.db!.prepare('SELECT json FROM events WHERE seq=1').get();
+  startedAt(sourceId: string, config?: FrozenRun): string {
+    const row = this.db!.prepare('SELECT seq, json FROM events ORDER BY seq LIMIT 1').get();
     const first = eventSchema.parse(journalValue(row?.json));
-    if (first.type !== 'run_started' || first.seq !== 1 || first.run_id !== this.run_id || first.data.source_id !== sourceId ||
-        (expectedHash !== undefined && first.data.config_hash !== expectedHash)) throw storageError();
+    if (row?.seq !== 1 || first.type !== 'run_started' || first.seq !== 1 ||
+        first.run_id !== this.run_id || first.data.source_id !== sourceId) throw storageError();
+    if (config && (first.data.config_hash !== config.config_hash || first.data.source_version !== config.source.source_version ||
+        (config.source_adapter === undefined && !['s3.1', 's3.2'].includes(first.data.adapter_version)) ||
+        !isDeepStrictEqual(first.data.source_adapter ?? null, config.source_adapter ?? null))) throw storageError();
     return first.timestamp;
   }
   private meta<T>(key: string): T | undefined {
@@ -572,20 +575,18 @@ export class RunStore {
     if (lifecycle.lifecycle_state === 'running' && (lifecycle.status !== null || lifecycle.finished_at !== null ||
         lifecycle.stop_reason !== 'running' || lifecycle.coverage !== 'unknown' || lifecycle.resumable !== true)) throw storageError();
     if (seq && lifecycle.lifecycle_state === 'running') {
-      // Read the envelope without materializing a possibly large record in JS.
-      // A committed ending and running metadata cannot coexist in one snapshot.
+      // Preserve the actual envelope, including duplicate keys, for the same
+      // parser used by replay. Keep large record payloads out of JS on reads.
       const row = this.db!.prepare(`SELECT json_extract(json,'$.type') AS type,
-        json_extract(json,'$.run_id') AS run_id, json_extract(json,'$.seq') AS seq,
-        CASE WHEN json_extract(json,'$.type')='warning' THEN json END AS warning
-        FROM events WHERE seq=?`).get(seq);
-      if (!row || row.run_id !== this.run_id || row.seq !== seq || (row.type === 'run_started') !== (seq === 1) ||
-          row.type === 'run_finished' || row.type === 'run_paused' ||
-          !eventSchema.options.some(event => event.shape.type.value === row.type)) throw storageError();
-      if (row.type === 'warning') {
-        const event = eventSchema.parse(journalValue(row.warning));
-        if (event.type !== 'warning') throw storageError();
-        errors[event.data.code] ??= 1;
-      }
+        CASE WHEN json_extract(json,'$.type')='record_committed' THEN
+          CASE WHEN json_type(json,'$.data')='object' THEN json_remove(json,'$.data') END
+        ELSE json END AS body FROM events WHERE seq=? AND json_valid(json)`).get(seq);
+      const body = journalValue(row?.body);
+      const event = row?.type === 'record_committed' ? recordEnvelopeSchema.parse(body) : eventSchema.parse(body);
+      if (event.run_id !== this.run_id || event.seq !== seq || (event.type === 'run_started') !== (seq === 1) ||
+          event.type === 'run_finished' || event.type === 'run_paused') throw storageError();
+      if (event.type === 'run_resumed' && event.data.config_hash !== config.config_hash) throw storageError();
+      if (event.type === 'warning') errors[event.data.code] ??= 1;
     }
     return summarySchema.parse({ ...lifecycle, schema_version: '4', run_id: this.run_id,
       counts: { requested_pages: config.request.seed_urls.length, unique_pages: jobs.length, succeeded_pages: jobs.filter(j => j.status === 'success').length,
@@ -751,10 +752,7 @@ export class RunStore {
             event.type !== 'run_paused' && event.type !== 'run_finished') throw storageError();
         if (paused && event.type !== 'run_resumed' && event.type !== 'run_paused' &&
             !(event.type === 'run_finished' && event.data.status === 'cancelled')) throw storageError();
-        if (event.type === 'run_started') {
-          if (event.data.source_version !== config.source.source_version ||
-              !isDeepStrictEqual(event.data.source_adapter ?? null, config.source_adapter ?? null)) throw storageError();
-        } else if (event.type === 'run_resumed') {
+        if (event.type === 'run_resumed') {
           if (event.data.config_hash !== config.config_hash || event.data.previous_state !== (paused ? 'paused' : 'running') ||
               event.data.elapsed_ms < elapsed || (paused && event.data.elapsed_ms !== elapsed)) throw storageError();
           elapsed = event.data.elapsed_ms;
@@ -969,15 +967,25 @@ export class RunStore {
     }
     this.pagination = graph;
   }
-  // Short reads check the two journal boundaries in the existing transaction.
-  // Full replay (resume, export, destructive cleanup) also checks every row.
-  private verifyReadSummary(state: RunSummary, config = this.meta<FrozenRun>('config')!): string | undefined {
+  // Hash the frozen values without applying defaults from a newer schema.
+  // A crash before run_started leaves only the configuration as a reference.
+  private verifyStart(config: FrozenRun, state: RunSummary): string | undefined {
+    const { source, request, source_adapter } = config;
+    // S3.1 and S3.2 predate source adapters. Absence and explicit null
+    // have different digests; never retry a failed digest with fewer fields.
+    const frozen = source_adapter === undefined ? { source, request } : { source, request, source_adapter };
+    if (config.config_hash !== hash(frozen)) throw storageError();
     if (!state.seq) {
       if (this.db!.prepare('SELECT 1 FROM events LIMIT 1').get()) throw storageError();
       this.verifyInitial(config, state);
       return;
     }
-    const started = this.startedAt(config.source.source_id);
+    return this.startedAt(source.source_id, config);
+  }
+  // Short reads check the two journal boundaries in the existing transaction.
+  // Full replay (resume, export, destructive cleanup) also checks every row.
+  private verifyReadSummary(state: RunSummary, config = this.meta<FrozenRun>('config')!): string | undefined {
+    const started = this.verifyStart(config, state);
     if (state.lifecycle_state !== 'running') {
       const row = this.db!.prepare('SELECT json FROM events WHERE seq=?').get(state.seq);
       this.verifyEnding(state, eventSchema.parse(journalValue(row?.json)));
@@ -998,23 +1006,20 @@ export class RunStore {
         last.seq !== state.seq || !isDeepStrictEqual(last.data, this.meta('lifecycle')) ||
         !isDeepStrictEqual(last.data, state)) throw storageError();
   }
-  private verifySnapshot(config: FrozenRun, state: RunSummary): void {
-    const {source, request, source_adapter} = config;
-    const ledger = new RecordLedger(source, state.counts.records);
+  private verifySnapshot(config: FrozenRun, state: RunSummary): string | undefined {
+    const started = this.verifyStart(config, state);
+    const ledger = new RecordLedger(config.source, state.counts.records);
     this.verifyQueue(config, state, ledger);
     const last = this.verifyHistory(config, ledger, state);
     if (state.seq === 0) {
       if (last) throw storageError();
-      return this.verifyInitial(config, state);
-    }
-    if (!last || last.seq !== state.seq) throw storageError();
-    if (config.config_hash !== hash({source, request, source_adapter})) throw storageError();
-    this.startedAt(source.source_id, config.config_hash);
-    if (last.type !== 'run_finished' && last.type !== 'run_paused') {
-      if (state.lifecycle_state !== 'running') throw storageError();
       return;
     }
-    this.verifyEnding(state, last);
+    if (!last || last.seq !== state.seq) throw storageError();
+    if (last.type !== 'run_finished' && last.type !== 'run_paused') {
+      if (state.lifecycle_state !== 'running') throw storageError();
+    } else this.verifyEnding(state, last);
+    return started;
   }
   static async retentionInfo(runId:string,dataDir:string){
     const store=new RunStore(runId);
@@ -1027,8 +1032,7 @@ export class RunStore {
       if(store.meta('format')!==4)throw storageError();
       const config=store.meta<FrozenRun>('config');if(!config)throw storageError();
       const source=sourceSchema.parse(config.source),state=store.inspect();
-      if(!state.resumable)store.verifySnapshot(config,state);
-      const started = state.resumable ? store.verifyReadSummary(state,config) : store.startedAt(source.source_id,config.config_hash);
+      const started = state.resumable ? store.verifyReadSummary(state,config) : store.verifySnapshot(config,state);
       if(!started)throw storageError();
       const requestIds = state.resumable ? [] :
         store.db.prepare('SELECT id FROM jobs ORDER BY position').all().map(row => String(row.id));

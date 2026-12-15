@@ -9,7 +9,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { collect, executeCleanup, exportRun, pruneLocal, readRun, resume, validateConfig } from '../dist/index.js';
+import { collect, executeCleanup, exportRun, hash, pruneLocal, readRun, resume, validateConfig } from '../dist/index.js';
 import { LocalLock } from '../dist/storage/local-lock.js';
 import { RunStore } from '../dist/storage/run-store.js';
 import { SessionStore } from '../dist/storage/session-store.js';
@@ -31,8 +31,9 @@ async function intercept(object, key, wrap, work) {
 }
 
 function config() {
-  return { source: validateConfig(source()), config_hash: 'fixture', binding: 'fixture', source_adapter: null,
+  const frozen = { source: validateConfig(source()), source_adapter: null,
     request: { schema_version: '4', source_id: 'fixture', seed_urls: ['http://127.0.0.1/sample'] } };
+  return { ...frozen, config_hash: hash(frozen), binding: 'fixture' };
 }
 
 async function claim(path) {
@@ -965,5 +966,112 @@ for (const fault of ['none', 'progress', 'missing seed', 'zero sequence']) {
     const reading = readRun(store.run_id, { data_dir: root });
     if (fault === 'none') assert.equal((await reading).seq, 0);
     else await assert.rejects(reading, storage);
+  });
+}
+
+const bindingFaults = {
+  'start hash': "UPDATE events SET json=json_set(json,'$.data.config_hash','other') WHERE seq=1",
+  'source version': "UPDATE events SET json=json_set(json,'$.data.source_version','other') WHERE seq=1",
+  'adapter binding': `UPDATE events SET json=json_set(json,'$.data.source_adapter',json_object(
+    'api_version','1','id','other','version','1','sha256','${'a'.repeat(64)}','seeds_hash','${'b'.repeat(64)}')) WHERE seq=1`,
+  'frozen source': "UPDATE meta SET value=json_set(value,'$.source.limits.run_timeout_ms',50001) WHERE key='config'",
+  'frozen hash': "UPDATE meta SET value=json_set(value,'$.config_hash','other') WHERE key='config'",
+  'earlier row': "INSERT INTO events VALUES (0,'{}')"
+};
+
+async function rejectSnapshot(root, id, journal, resumable) {
+  const before = await readFile(journal), opts = { data_dir: root };
+  await assert.rejects(readRun(id, opts), storage);
+  await assert.rejects(RunStore.retentionInfo(id, root), storage);
+  await assert.rejects(exportRun(id, { ...opts, format: 'json' }), storage);
+  if (resumable) {
+    const store = new RunStore(id);
+    try { await assert.rejects(store.reopen(root), storage); } finally { await store.close(); }
+  }
+  assert.deepEqual(await readFile(journal), before);
+  await claim(join(root, 'runs', id, 'writer.sqlite'));
+}
+
+for (const paused of [false, true]) for (const [fault, sql] of Object.entries(bindingFaults)) {
+  test('RF2e snapshot binding ' + fault + ' paused=' + paused, async t => {
+    const { root, id, journal } = await run(t, paused);
+    editJournal(journal, sql);
+    await rejectSnapshot(root, id, journal, paused);
+  });
+}
+
+for (const fault of ['frozen source', 'frozen hash']) {
+  test('RF2e snapshot binding before start ' + fault, async t => {
+    const root = await directory(t), store = new RunStore();
+    try { await store.initialize(root, config()); } finally { await store.close(); }
+    const id = store.run_id, journal = join(root, 'runs', id, 'run.sqlite');
+    assert.equal((await readRun(id, { data_dir: root })).seq, 0);
+    editJournal(journal, bindingFaults[fault]);
+    await rejectSnapshot(root, id, journal, true);
+  });
+}
+
+const tailFaults = {
+  'schema': "json_set(json,'$.schema_version','3')",
+  'time': "json_set(json,'$.timestamp','bad')",
+  'extra field': "json_set(json,'$.other',1)",
+  'duplicate ID': `substr(json,1,length(json)-1)||',"run_id":"other"}'`,
+  'missing data': "json_remove(json,'$.data')",
+  'null data': "json_set(json,'$.data',NULL)",
+  'duplicate data': `substr(json,1,length(json)-1)||',"data":{}}'`
+};
+function cutAfter(journal, type) {
+  editJournal(journal, readFaults['rewound end'] + `;
+    DELETE FROM events WHERE seq>(SELECT MAX(seq) FROM events WHERE json_extract(json,'$.type')='${type}')`);
+}
+
+for (const type of ['record_committed', 'page_result']) for (const [fault, expr] of Object.entries(tailFaults)) {
+  test('RF2e snapshot binding ' + type + ' ' + fault, async t => {
+    const { root, id, journal } = await run(t);
+    cutAfter(journal, type);
+    assert.equal((await readRun(id, { data_dir: root })).lifecycle_state, 'running');
+    editJournal(journal, `UPDATE events SET json=${expr} WHERE seq=(SELECT MAX(seq) FROM events)`);
+    await rejectSnapshot(root, id, journal, true);
+  });
+}
+
+test('RF2e snapshot binding resumed hash', async t => {
+  const { root, id, journal } = await run(t, true);
+  await Array.fromAsync(resume(id, { data_dir: root }));
+  cutAfter(journal, 'run_resumed');
+  assert.equal((await readRun(id, { data_dir: root })).lifecycle_state, 'running');
+  editJournal(journal, "UPDATE events SET json=json_set(json,'$.data.config_hash','other') WHERE seq=(SELECT MAX(seq) FROM events)");
+  await rejectSnapshot(root, id, journal, true);
+});
+
+test('RF2e snapshot binding legacy start without optional adapter', async t => {
+  const { root, id, journal } = await run(t);
+  const state = await readRun(id, { data_dir: root });
+  editJournal(journal, "DELETE FROM meta WHERE key='run_id'; UPDATE events SET json=json_remove(json,'$.data.source_adapter') WHERE seq=1");
+  assert.deepEqual(await readRun(id, { data_dir: root }), state);
+  await RunStore.retentionInfo(id, root);
+  await exportRun(id, { data_dir: root, format: 'json' });
+});
+
+for (const version of ['s3.1', 's3.2', 's4.0']) {
+  test('RF2e snapshot binding pre-adapter digest ' + version, async t => {
+    const { root, id, journal } = await run(t);
+    const expected = await readRun(id, { data_dir: root });
+    const db = new DatabaseSync(journal);
+    try {
+      const frozen = JSON.parse(db.prepare("SELECT value FROM meta WHERE key='config'").get().value);
+      delete frozen.source_adapter;
+      frozen.config_hash = hash({ source: frozen.source, request: frozen.request });
+      db.prepare("UPDATE meta SET value=? WHERE key='config'").run(JSON.stringify(frozen));
+      db.prepare(`UPDATE events SET json=json_set(json_remove(json,'$.data.source_adapter'),
+        '$.data.config_hash',?,'$.data.adapter_version',?) WHERE seq=1`).run(frozen.config_hash, version);
+      db.exec("DELETE FROM meta WHERE key='run_id'");
+    } finally { db.close(); }
+    if (version === 's4.0') return rejectSnapshot(root, id, journal, false);
+    assert.deepEqual(await readRun(id, { data_dir: root }), expected);
+    await RunStore.retentionInfo(id, root);
+    await exportRun(id, { data_dir: root, format: 'json' });
+    editJournal(journal, bindingFaults['frozen source']);
+    await rejectSnapshot(root, id, journal, false);
   });
 }

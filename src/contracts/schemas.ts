@@ -142,6 +142,7 @@ export const summarySchema = z.strictObject({ schema_version: z.literal('4'), ru
 export const terminalSchema = summarySchema.extend({ lifecycle_state: z.enum(['completed', 'failed', 'cancelled']), status: z.enum(['success', 'partial', 'failed', 'cancelled']), resumable: z.literal(false), finished_at: z.string().datetime() });
 export const pausedSchema = summarySchema.extend({ lifecycle_state: z.literal('paused'), status: z.null(), resumable: z.literal(true), finished_at: z.null() });
 const envelope = { schema_version: z.literal('4'), run_id: z.string().uuid(), seq: z.number().int().positive(), timestamp: z.string().datetime() };
+export const recordEnvelopeSchema = z.strictObject({ ...envelope, type: z.literal('record_committed') });
 export const eventSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...envelope, type: z.literal('run_started'), data: z.strictObject({ config_hash: z.string(), source_id: identifier,
     source_version: identifier, source_adapter: adapterBindingSchema.nullable().optional(), adapter_version: z.enum(['s3.1', 's3.2', 's4.0', 's4.1', 's4.2', 's4.3', 's4.3.1', 's4.3.2', 's4.3.3', 's4.3.4', 's4.3.5', 's4.3.6', 'rf1', 'rf2a', 'rf2b', 'rf2c', 'rf2d', 'rf2e', 'rf2f', 'rf3', 's52', 's53', 's54', 's54.1', 's54.2']), hash_algorithm: z.literal('sha256'),
@@ -150,7 +151,7 @@ export const eventSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...envelope, type: z.literal('run_resumed'), data: z.strictObject({ config_hash: z.string(), epoch: z.string().uuid(), previous_state: z.enum(['running', 'paused']), elapsed_ms: z.number().int().nonnegative() }) }),
   z.strictObject({ ...envelope, type: z.literal('attempt_started'), data: z.strictObject({ request_id: z.string(), backend: backendSchema, attempt_count: z.number().int().positive() }) }),
   z.strictObject({ ...envelope, type: z.literal('attempt_result'), data: z.strictObject({ request_id: z.string(), backend: backendSchema, attempt_count: z.number().int().positive(), duration_ms: z.number().int().nonnegative(), browser_version: z.string().nullable(), outcome: z.enum(['valid', 'failed']), error: errorSchema.nullable(), not_before: z.string().datetime().nullable() }) }),
-  z.strictObject({ ...envelope, type: z.literal('record_committed'), data: recordSchema }),
+  recordEnvelopeSchema.extend({ data: recordSchema }),
   z.strictObject({ ...envelope, type: z.literal('page_result'), data: pageSchema }),
   z.strictObject({ ...envelope, type: z.literal('warning'), data: errorSchema }),
   z.strictObject({ ...envelope, type: z.literal('run_paused'), data: pausedSchema }),

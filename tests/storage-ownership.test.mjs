@@ -11,7 +11,7 @@ import {RunStore} from '../dist/storage/run-store.js';
 import {LocalLock} from '../dist/storage/local-lock.js';
 import {SessionStore} from '../dist/storage/session-store.js';
 import {StorageOwner} from '../dist/storage/storage-owner.js';
-import {validateConfig,CollectorError} from '../dist/index.js';
+import {validateConfig,CollectorError,hash} from '../dist/index.js';
 import {discoverySource} from './discovery-fixture.mjs';
 const raw=code=>Object.assign(new Error('private-fixture-path'),{code:code??'EIO'});
 const deferred=()=>{let resolve;const promise=new Promise(yes=>{resolve=yes;});return {promise,resolve};};
@@ -19,7 +19,10 @@ const storage=e=>{assert.equal(e.code,'STORAGE_ERROR');assert.ok(!e.message.incl
 async function setup(t){const root=await mkdtemp(join(tmpdir(),'collector-rf2e-'));t.after(()=>rm(root,{recursive:true,force:true}));return root;}
 function patch(t,object,name,replace){const original=object[name];object[name]=replace(original);syncBuiltinESMExports();t.after(()=>{object[name]=original;syncBuiltinESMExports();});}
 const dbPath=db=>String(db.prepare('PRAGMA database_list').get().file);
-const config=()=>({source:validateConfig(discoverySource()),request:{schema_version:'4',source_id:'discovery',seed_urls:['http://127.0.0.1/owned']},config_hash:'fixture',binding:'fixture',source_adapter:null});
+function config(){
+ const frozen={source:validateConfig(discoverySource()),request:{schema_version:'4',source_id:'discovery',seed_urls:['http://127.0.0.1/owned']},source_adapter:null};
+ return {...frozen,config_hash:hash(frozen),binding:'fixture'};
+}
 async function initialized(t,root){const store=new RunStore();await store.initialize(root,config());t.after(()=>store.close().catch(()=>{}));return store;}
 async function claim(path){const next=new LocalLock();await next.acquire(path);await next.close();}
 
@@ -123,7 +126,7 @@ test('repairOutputs rejects a duplicate generation before replacing active appen
 for(const method of ['read','retentionInfo'])test(method+' releases its SQLite snapshot before queued same-thread writes',async t=>{
  const root=await setup(t),store=await initialized(t,root);await store.close();const path=join(root,'runs',store.run_id,'run.sqlite'),db=new DatabaseSync(path);db.exec('PRAGMA busy_timeout=0');t.after(()=>db.close());
  // retentionInfo needs a valid run_started event; use the stored validated source.
- db.prepare('INSERT INTO events VALUES (?,?)').run(1,JSON.stringify({schema_version:'4',run_id:store.run_id,seq:1,type:'run_started',timestamp:new Date().toISOString(),data:{source_id:'discovery',config_hash:'a'.repeat(64),source_version:config().source.source_version,adapter_version:'rf2d',hash_algorithm:'sha256',normalization_version:'sorted-json-v1',versions:{},lifecycle_state:'running',status:null}}));
+ db.prepare('INSERT INTO events VALUES (?,?)').run(1,JSON.stringify({schema_version:'4',run_id:store.run_id,seq:1,type:'run_started',timestamp:new Date().toISOString(),data:{source_id:'discovery',config_hash:config().config_hash,source_version:config().source.source_version,adapter_version:'rf2d',hash_algorithm:'sha256',normalization_version:'sorted-json-v1',versions:{},lifecycle_state:'running',status:null}}));
  let queued;const writes=[];patch(t,RunStore.prototype,'inspect',original=>function(){const result=original.call(this);queued=new Promise(resolve=>queueMicrotask(()=>{try{db.prepare("INSERT OR REPLACE INTO meta VALUES ('fixture-write','1')").run();writes.push('committed');}catch(error){writes.push(error.code);}resolve();}));return result;});
  await RunStore[method](store.run_id,root);await queued;assert.deepEqual(writes,['committed']);
 });
