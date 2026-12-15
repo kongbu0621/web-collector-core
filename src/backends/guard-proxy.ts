@@ -177,7 +177,11 @@ export class GuardProxy {
         const upstream = http.request({ hostname: address, port: Number(url.port || 80), method: req.method,
           path: url.pathname + url.search, headers, agent: false }, response => {
           if (owner.closed || res.destroyed) { response.destroy(); return; }
-          res.writeHead(response.statusCode ?? 502, response.headers); response.pipe(res);
+          res.writeHead(response.statusCode ?? 502, response.headers);
+          // Deliver status, redirects and cookies even if the upstream never
+          // sends its first body byte. The response owner may cancel on headers.
+          res.flushHeaders();
+          response.pipe(res);
           response.on('error', () => res.destroy());
         });
         const closed = new Promise<void>(resolve => upstream.once('close', () => resolve()));

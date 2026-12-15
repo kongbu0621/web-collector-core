@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EventEmitter, getEventListeners } from 'node:events';
+import { EventEmitter, getEventListeners, once } from 'node:events';
+import { createServer } from 'node:http';
 import { syncBuiltinESMExports } from 'node:module';
 import { PassThrough } from 'node:stream';
 import { setImmediate as tick } from 'node:timers/promises';
@@ -782,4 +783,105 @@ test('RF2c failure deadline preserves the proxy decision on transport rejection'
     throw new Error('transport failed');
   });
   await assert.rejects(b.fetch(url, t.signal, false), { code: 'POLICY_DENIED', retryable: false });
+});
+
+// Hold the upstream body open without writing even one byte. A proxy that
+// buffers the headers until the first write turns these responses into timeouts.
+async function heldBody(t, status, headers = {}, robots = false) {
+  const hits = [], closed = Promise.withResolvers();
+  let upstream;
+  const server = createServer((req, res) => {
+    hits.push([req.url, req.headers.cookie]);
+    if (req.url === '/dest') { res.end('ok'); return; }
+    upstream = res;
+    res.once('close', () => closed.resolve());
+    res.writeHead(status, { 'set-cookie': 'color=blue; Path=/', ...headers });
+    res.flushHeaders();
+  });
+  const b = new ImpitBackend(validateConfig(source({
+    respect_robots_txt: robots, limits: { min_interval_ms: 0, http_timeout_ms: 1000 },
+  })));
+  t.after(async () => {
+    try { await b.close(); }
+    finally {
+      server.closeAllConnections();
+      await new Promise(resolve => server.close(resolve));
+    }
+    assert.equal(b.proxy.sockets.size, 0);
+    assert.equal(b.proxy.exchanges?.size ?? 0, 0);
+    assert.equal(b.operations.size, 0);
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  await b.start();
+  const target = 'http://127.0.0.1:' + server.address().port + '/page';
+  return { b, target, hits, closed: closed.promise, sendBody: () => upstream.end('later') };
+}
+
+for (const status of [401, 429]) {
+  for (const framing of ['chunked', 'fixed']) {
+    test('RF2c held body ' + status + ' ' + framing, { timeout: 5000 }, async t => {
+      const { b, target, hits, closed } = await heldBody(t, status, {
+        'retry-after': '17', ...(framing === 'fixed' ? { 'content-length': '42' } : {}),
+      });
+      const page = await b.fetch(target, t.signal);
+      const error = statusError(page);
+      assert.equal(page.status, status);
+      assert.equal(error.code, status === 401 ? 'AUTH_REQUIRED' : 'RATE_LIMITED');
+      assert.equal(error.retry_after_ms, status === 429 ? 17000 : null);
+      assert.equal(await b.cookieJar.getCookieString(target), 'color=blue');
+      assert.deepEqual(hits, [['/page', undefined]]);
+      await closed;
+    });
+  }
+  test('RF2c held body robots ' + status, { timeout: 5000 }, async t => {
+    const { b, target, hits, closed } = await heldBody(t, status, { 'retry-after': '17' }, true);
+    await assert.rejects(b.fetch(target, t.signal), {
+      code: status === 401 ? 'AUTH_REQUIRED' : 'RATE_LIMITED', retry_after_ms: status === 429 ? 17000 : null,
+    });
+    assert.deepEqual(hits, [['/robots.txt', undefined]]);
+    assert.equal(await b.cookieJar.getCookieString(target), '');
+    await closed;
+  });
+}
+
+for (const status of [301, 302, 303, 307, 308]) {
+  test('RF2c held body redirect ' + status, { timeout: 5000 }, async t => {
+    const { b, target, hits, closed } = await heldBody(t, status, { location: '/dest' });
+    const page = await b.fetch(target, t.signal);
+    assert.equal(page.text, 'ok');
+    assert.deepEqual(hits, [['/page', undefined], ['/dest', 'color=blue']]);
+    await closed;
+  });
+}
+
+test('RF2c held body redirect without Location', { timeout: 5000 }, async t => {
+  const { b, target, hits, closed } = await heldBody(t, 302);
+  await assert.rejects(b.fetch(target, t.signal), { code: 'CONTENT_INVALID' });
+  assert.equal(hits.length, 1);
+  await closed;
+});
+
+for (const status of [200, 503]) {
+  test('RF2c held body still reads delayed data for ' + status, { timeout: 5000 }, async t => {
+    const { b, target, sendBody, closed } = await heldBody(t, status);
+    // Only send the body once the backend has processed its headers.
+    const store = b.cookieJar.setCookie.bind(b.cookieJar);
+    b.cookieJar.setCookie = async (...args) => {
+      const cookie = await store(...args);
+      sendBody();
+      return cookie;
+    };
+    const page = await b.fetch(target, t.signal);
+    assert.equal(page.status, status);
+    assert.equal(page.text, 'later');
+    await closed;
+  });
+}
+
+test('RF2c held body still times out on an unfinished 200 after saving cookies', { timeout: 5000 }, async t => {
+  const { b, target, closed } = await heldBody(t, 200);
+  await assert.rejects(b.fetch(target, t.signal), { code: 'TIMEOUT', retryable: true });
+  assert.equal(await b.cookieJar.getCookieString(target), 'color=blue');
+  await closed;
 });
