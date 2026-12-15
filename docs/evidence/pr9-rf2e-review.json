@@ -2031,5 +2031,736 @@
       "file_count": 81,
       "files_ref": "worker_review.cross_module.files"
     }
+  },
+  "admission_review": {
+    "date": "2026-12-16",
+    "timezone": "Asia/Shanghai",
+    "pr9_merge": "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+    "parent": "8a55de6a16a14a30b5010485078230a4d2334e12",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "platform": "GX10 Ubuntu 24.04 ARM64",
+    "node": "v24.24.0",
+    "sqlite": "3.54.1",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "scope": "RunStore and SessionStore admission at open, recovery, export, request accounting and close. Check published files and journal counters.",
+    "input_count": 244,
+    "inputs_sha256": "4ac2c3dcda3dd56127bc11cb0d5a019fa68bbdfc321a53789e8799daae515001",
+    "changed_input_sha256": {
+      "scripts/verify-architecture.mjs": "dbc16e1bb3b17f21855cf25a85df280ac27d71883f009e287751452f599817d8",
+      "src/storage/run-store.ts": "a08eb8ce5b3c0f38b2c682978af50ef3ebab5a0b7a81e7a521523492292b77a2",
+      "src/storage/session-store.ts": "f964939cee463b42ddff6ae48b8e851351a7dddda46503589c55d822bc6f1e2d",
+      "src/storage/storage-owner.ts": "2254a1e27ada0116038745471fdb241d92c28407903b2a4d1d17bd43e8ace345",
+      "tests/review-finalization.test.mjs": "b4c2049c91d97dd4dd1d323b5bd4b3e0aec9f0459339c8f7e31703e2cdd1dd12",
+      "tests/review-rf1-timeout.test.mjs": "977966706d41a4dc87eab11bc86a91d34511288ed3a001218e795fcdf70bdf90",
+      "tests/review-rf2e-ownership.test.mjs": "f297789e1fca2df2c87921af607c8cce4ce8b4c73ad3f37fd9bedeccb1532117"
+    },
+    "compiled_files": 114,
+    "dist_sha256": "c401441ab6cef37f1f823558bca6213b577a19afacb5e21eae2e875c80a976a3",
+    "changed_dist": [
+      "storage/run-store.d.ts",
+      "storage/run-store.js",
+      "storage/session-store.d.ts",
+      "storage/session-store.js",
+      "storage/storage-owner.d.ts",
+      "storage/storage-owner.js"
+    ],
+    "public_index_unchanged": true,
+    "digest_method": "SHA-256 of sorted relative sha256sum lines. Inputs include tracked files outside docs except .gitignore, .nvmrc, README.md and LICENSE, plus scripts in docs with mjs, py or sh extensions. Compiled paths are relative to dist.",
+    "original": {
+      "recompiled": [
+        "f58195c",
+        "8439e9b",
+        "8a55de6"
+      ],
+      "rf2e_tests": {
+        "tests": 36,
+        "passed": 36,
+        "failed": 0,
+        "log_sha256": "b08d48aa71a2dc020764905c47c876a46773b368ac177de8ecf1c2a947235bac"
+      },
+      "structural_checks": [
+        "RF2d-input-hashes-match",
+        "public-root-and-collect-capabilities-declarations-unchanged",
+        "11-schemas-only-add-rf2e-adapter-version",
+        "package-and-lock-only-own-version-changed",
+        "compiled-local-static-import-graph-acyclic",
+        "decision-runtime-dependency-only-contract-errors"
+      ],
+      "rf2d_to_rf2e_checks": [
+        "old-terminal-inspect",
+        "old-terminal-export-on-copy",
+        "old-terminal-cleanup-on-copy",
+        "original-state-and-content-unchanged",
+        "new-runtime-rejects-old-paused-binding",
+        "rejected-resume-preserves-old-state-and-content",
+        "old-runtime-can-still-resume",
+        "old-runtime-session-committed",
+        "current-runtime-reuses-old-cookie-session",
+        "session-remains-readable-utf8-object"
+      ],
+      "rf2d": {
+        "duplicate_acquisition": {
+          "second_code": null,
+          "first_path_free_after_close": false
+        },
+        "late_acquisition": {
+          "closed_before_acquisition": true,
+          "acquisition_code": null,
+          "path_free_after_close": false
+        },
+        "repeated_close": {
+          "first": "STORAGE_ERROR",
+          "second": null,
+          "native_file_close_calls": 1
+        },
+        "admission_close": {
+          "opening_code": "EIO",
+          "journal_open_after_rejection": true
+        },
+        "file_close_collision": {
+          "acquisition_code": null
+        }
+      },
+      "rf2e": {
+        "duplicate_acquisition": {
+          "second_code": "STORAGE_ERROR",
+          "first_path_free_after_close": true
+        },
+        "late_acquisition": {
+          "closed_before_acquisition": false,
+          "acquisition_code": "STORAGE_ERROR",
+          "path_free_after_close": true
+        },
+        "repeated_close": {
+          "first": "STORAGE_ERROR",
+          "second": "STORAGE_ERROR",
+          "native_file_close_calls": 1
+        },
+        "admission_close": {
+          "opening_code": "STORAGE_ERROR",
+          "journal_open_after_rejection": false
+        },
+        "file_close_collision": {
+          "acquisition_code": "STORAGE_ERROR"
+        }
+      },
+      "same_on_parent_fixed_and_installed": true
+    },
+    "regression": {
+      "command": "node --test --test-isolation=none tests/review-rf2e-ownership.test.mjs",
+      "fixed": {
+        "tests": 115,
+        "passed": 115,
+        "failed": 0,
+        "log_sha256": "d086339f63218bb35a72f5dc0247e8e0b0dd1ad2f07634f870ca563f2c2d0271"
+      },
+      "consecutive_passes": 6,
+      "combined_with_original": {
+        "tests": 151,
+        "passed": 151,
+        "failed": 0,
+        "log_sha256": "351b33713e648dae07a434fbf400914f07ba0334e94320e08e27cf7d17a18672"
+      }
+    },
+    "added_cases": {
+      "scope": "Compare the 24 new tests against the PR head before this patch, a clean build and a separately installed package.",
+      "runs": {
+        "before": {
+          "tests": 24,
+          "passed": 0,
+          "failed": 24,
+          "log_sha256": "63306dd9bae468cea9f48ab6893402ad142aa43739676b41fb7637ef11dfcd49"
+        },
+        "final": {
+          "tests": 24,
+          "passed": 24,
+          "failed": 0,
+          "log_sha256": "aab9c061b42c71ada12a06cc49766eb13dde3c453ce07eb4b0fdc8412a9ad88a"
+        },
+        "installed": {
+          "tests": 24,
+          "passed": 24,
+          "failed": 0,
+          "log_sha256": "90db4b5d4b10192e3a00456a6781e2c8769c6c4871261be262e67e3b02988e41"
+        }
+      },
+      "names": [
+        "RF2e writer admission before open config.json present=false",
+        "RF2e writer admission before open config.json present=true",
+        "RF2e writer admission before open state.json present=false",
+        "RF2e writer admission before open state.json present=true",
+        "RF2e writer admission before repair rejects counters",
+        "RF2e writer admission before repair rejects event",
+        "RF2e writer admission before repair rejects page",
+        "RF2e writer admission before repair rejects snapshot",
+        "RF2e writer admission close during dispatch check 1",
+        "RF2e writer admission close during dispatch check 2",
+        "RF2e writer admission during initial snapshot config appears",
+        "RF2e writer admission during initial snapshot writer moves",
+        "RF2e writer admission early repair does not consume a valid recovery",
+        "RF2e writer admission export rejects counters",
+        "RF2e writer admission export rejects repair",
+        "RF2e writer admission export rejects snapshot",
+        "RF2e writer admission frozen config cannot be republished",
+        "RF2e writer admission session invalidate during lookup",
+        "RF2e writer admission session invalidate during start",
+        "RF2e writer admission session save during lookup",
+        "RF2e writer admission session save during start",
+        "RF2e writer admission while closing",
+        "RF2e writer admission while draining",
+        "RF2e writer admission while opening"
+      ],
+      "parent_failed_all": true
+    },
+    "lifetime_probe": {
+      "before": {
+        "config.json": [
+          "ok",
+          false
+        ],
+        "state.json": [
+          "ok",
+          false
+        ],
+        "shutdown": {
+          "calls": [
+            "ok",
+            "ok",
+            "ok",
+            "ok"
+          ],
+          "checks": 2,
+          "values": [
+            {
+              "key": "elapsed_ms",
+              "value": "777"
+            },
+            {
+              "key": "network_requests",
+              "value": "1"
+            },
+            {
+              "key": "not_before",
+              "value": "888"
+            },
+            {
+              "key": "pace:test",
+              "value": "999"
+            }
+          ]
+        },
+        "earlyRepair": "TypeError"
+      },
+      "final": {
+        "config.json": [
+          "STORAGE_ERROR",
+          true
+        ],
+        "state.json": [
+          "STORAGE_ERROR",
+          true
+        ],
+        "shutdown": {
+          "calls": [
+            "STORAGE_ERROR",
+            "STORAGE_ERROR",
+            "STORAGE_ERROR",
+            "STORAGE_ERROR"
+          ],
+          "checks": 0,
+          "values": [
+            {
+              "key": "elapsed_ms",
+              "value": "0"
+            },
+            {
+              "key": "network_requests",
+              "value": "0"
+            },
+            {
+              "key": "not_before",
+              "value": "0"
+            }
+          ]
+        },
+        "earlyRepair": "STORAGE_ERROR"
+      },
+      "installed": {
+        "config.json": [
+          "STORAGE_ERROR",
+          true
+        ],
+        "state.json": [
+          "STORAGE_ERROR",
+          true
+        ],
+        "shutdown": {
+          "calls": [
+            "STORAGE_ERROR",
+            "STORAGE_ERROR",
+            "STORAGE_ERROR",
+            "STORAGE_ERROR"
+          ],
+          "checks": 0,
+          "values": [
+            {
+              "key": "elapsed_ms",
+              "value": "0"
+            },
+            {
+              "key": "network_requests",
+              "value": "0"
+            },
+            {
+              "key": "not_before",
+              "value": "0"
+            }
+          ]
+        },
+        "earlyRepair": "STORAGE_ERROR"
+      },
+      "scope": "Try to replace each file in a disposable current directory before opening a store. Then invoke setElapsed, deferUntil, setPace and admitNetworkRequest immediately after close on a separate store. Inspect the journal on a new SQLite connection. Test recovery separately with a paused run."
+    },
+    "session_probe": {
+      "scope": "Call save or invalidate during initial file lookup. Save a sample value after open. Check the file from disk. Installed results match the fresh build.",
+      "parent": [
+        {
+          "action": "save",
+          "triggered": true,
+          "res": "ok",
+          "status": "ok",
+          "early": "ok",
+          "save": "ok",
+          "file": {
+            "value": 12
+          }
+        },
+        {
+          "action": "invalidate",
+          "triggered": true,
+          "res": "ok",
+          "status": "ok",
+          "early": "ENOENT",
+          "save": "ok",
+          "file": null
+        }
+      ],
+      "fixed": [
+        {
+          "action": "save",
+          "triggered": true,
+          "res": "STORAGE_ERROR",
+          "status": "ok",
+          "early": "ENOENT",
+          "save": "ok",
+          "file": {
+            "value": 12
+          }
+        },
+        {
+          "action": "invalidate",
+          "triggered": true,
+          "res": "STORAGE_ERROR",
+          "status": "ok",
+          "early": "ENOENT",
+          "save": "ok",
+          "file": {
+            "value": 12
+          }
+        }
+      ]
+    },
+    "recovery_cycles": {
+      "scope": "128 reopens per build. Alternate failure on opening the second log with successful repair followed by close in the second request check. Count denied writes before, during and after, verify counters on a new read-only connection, quick_check and no temporary files, sample descriptors every 8 rounds.",
+      "fixed": {
+        "probes": 128,
+        "checks": 64,
+        "rejections": 2304,
+        "dispatch": 0,
+        "fds": [
+          25,
+          25,
+          25,
+          25,
+          25,
+          25,
+          25,
+          25,
+          25,
+          25,
+          25,
+          25,
+          25,
+          25,
+          25,
+          25
+        ]
+      },
+      "installed": {
+        "probes": 128,
+        "checks": 64,
+        "rejections": 2304,
+        "dispatch": 0,
+        "fds": [
+          25,
+          25,
+          25,
+          25,
+          25,
+          25,
+          25,
+          25,
+          25,
+          25,
+          25,
+          25,
+          25,
+          25,
+          25,
+          25
+        ]
+      }
+    },
+    "fixtures": {
+      "parent_recheck": {
+        "tests": 4,
+        "passed": 4,
+        "failed": 0,
+        "log_sha256": "307734fc125103da33c3be6d9af8731e16cceaa50dbc18539dadae5bef3c7041"
+      },
+      "rf4_reference_unchanged": true,
+      "finalization_fixture": "Use paused recovery for temporary-file fault injection, require close fault or collision to be reached.",
+      "timeout_fixture": "Finish repair, observe the write call, then check rollback after SQLite trigger failure."
+    },
+    "local_failures": {
+      "probes": [
+        "busy code on disposal",
+        "disposal",
+        "busy",
+        "busy and disposal",
+        "file close",
+        "file close and disposal"
+      ],
+      "cases_per_version": 6,
+      "log_sha256": "73ba32d7071536f24f1a6b271b60c406e4a18064c9b9b58ea8142b07dfb4ce58"
+    },
+    "prune": [
+      {
+        "version": "before",
+        "code": "STORAGE_ERROR",
+        "causes": 1,
+        "closes": 1
+      },
+      {
+        "version": "final",
+        "code": "STORAGE_ERROR",
+        "causes": 1,
+        "closes": 1
+      },
+      {
+        "version": "installed",
+        "code": "STORAGE_ERROR",
+        "causes": 1,
+        "closes": 1
+      }
+    ],
+    "repeat_disposal": {
+      "scope": "After real disposal, inject errcode 5 during memory database release, alternating a competing holder. Reenter close every other pair. Check blocked reuse, fresh acquisition and independent same-code errors. Sample FD count every 32 iterations.",
+      "fixed": {
+        "count": 512,
+        "fds": [
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22
+        ],
+        "independentPreserved": true
+      },
+      "installed": {
+        "count": 512,
+        "fds": [
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22,
+          22
+        ],
+        "independentPreserved": true
+      }
+    },
+    "release_combinations": {
+      "scope": "Lock and session crossed with BUSY during admission, in-memory disposal failure and disk close failure. Both native releases run once. Errors injected after native release. Flatten classified causes only for comparison, preserving identity, order and multiplicity. Check same-object reuse and independent reacquisition.",
+      "cases_per_version": 16,
+      "final_matches_installed": true,
+      "log_sha256": {
+        "before": "efc7c55574b91c2ce91781dce8f50c8d04016e42e931d28847ffd8df24282d2e",
+        "final": "efc7c55574b91c2ce91781dce8f50c8d04016e42e931d28847ffd8df24282d2e",
+        "installed": "efc7c55574b91c2ce91781dce8f50c8d04016e42e931d28847ffd8df24282d2e"
+      }
+    },
+    "shared_cases": {
+      "scope": "18 common cases from the regression file, selecting process exclusion, missing directory and numeric admission tests. Omit unrelated SDK imports. Counts refer to individual scenarios.",
+      "runs": {
+        "f58195c": {
+          "tests": 18,
+          "passed": 1,
+          "failed": 17,
+          "log_sha256": "10cb76f67139d216599cc98bb5053685b3fc80d664319ec2cc6e904ff0b8b1e6"
+        },
+        "8439e9b": {
+          "tests": 18,
+          "passed": 1,
+          "failed": 17,
+          "log_sha256": "75fd7e9bdb7b7d4dcb6e41283d0bd4283d11de63d31b8ec927afcf4e9b885def"
+        },
+        "before": {
+          "tests": 18,
+          "passed": 18,
+          "failed": 0,
+          "log_sha256": "08df08726c0631c4bca43269db84caf529f59c96131470ad36b22f783d1a0e9d"
+        },
+        "final": {
+          "tests": 18,
+          "passed": 18,
+          "failed": 0,
+          "log_sha256": "736577802bf600764b0ea049cc6f372bbbffa7e32896a69450a2d449a2960d8c"
+        },
+        "installed": {
+          "tests": 18,
+          "passed": 18,
+          "failed": 0,
+          "log_sha256": "983ece1ccb46dd6b026f57f0800e767678a62d6b37fa90b84384601f6cfdab9b"
+        }
+      }
+    },
+    "mutations": {
+      "scope": "One fault scenario in a temporary compiled copy per run. Restoring config overwrite and export repair each entails reverting two related checks. The named test failed each time. Restore on each iteration, compare dist byte for byte and rerun the suite.",
+      "detected": {
+        "session_premature_save": "writer admission session save during lookup$",
+        "session_premature_expiry": "writer admission session invalidate during lookup$",
+        "allow_close_writes": "writer admission while closing$",
+        "admit_unready": "writer admission while opening$",
+        "event_before_repair": "writer admission before repair rejects event$",
+        "page_before_repair": "writer admission before repair rejects page$",
+        "late_check": "writer admission close during dispatch check 1$",
+        "late_dispatch": "writer admission close during dispatch check 2$",
+        "missing_refund": "writer admission close during dispatch check 2$",
+        "overwrite_config": "writer admission frozen config cannot be republished$",
+        "adopt_config": "writer admission during initial snapshot config appears$",
+        "ignore_lock_before_publish": "writer admission during initial snapshot writer moves$",
+        "allow_export_repair": "writer admission export rejects repair$",
+        "allow_export_snapshot": "writer admission export rejects snapshot$",
+        "recreate": "SQLite open cannot",
+        "ignore_fresh_content": "exclusive creation run.sqlite modify",
+        "ignore_inode": "journal read replace",
+        "ignore_hardlinks": "journal read link",
+        "bypass_gate": "process exclusion after competing create=true alias=false$",
+        "ignore_alias": "process exclusion after competing create=false alias=true via copy$",
+        "unshared": "process exclusion after competing create=false alias=false via worker$",
+        "skip_check": "missing shared cache",
+        "allow_shared_error": "process exclusion after competing create=false alias=true via worker$",
+        "block_other_file": "process exclusion after competing create=true alias=true via copy$",
+        "ignore_extended": "admission classifies SQLite result 517 ",
+        "wrong_busy": "a missing directory",
+        "reuse_dirty": "session remembers failed reservation cleanup early=true$",
+        "ignore_failed_handle": "failed creation handle blocks reuse with disposal failure=false$",
+        "misclassify_disposal": "disposal during acquisition early=false blocked=false$",
+        "lose_primary": "disposal during acquisition early=false blocked=true$",
+        "duplicate_prune": "prune reports each close failure once apply=true invalid=false$",
+        "repeat_child_release": "nested session release blocked=true disposal=true$",
+        "skip_identity": "exclusive creation writer.sqlite replace",
+        "skip_post_begin": "transaction on a displaced lock closes once, failure=false",
+        "skip_transaction": "transaction rejects replacement of writer.sqlite",
+        "skip_read_check": "snapshot read",
+        "ignore_maintenance": "opening rejects late replacement of maintenance.sqlite",
+        "ignore_writer_at_publish": "cleanup stops before staging after loss of writer.sqlite",
+        "keep_bad_export": "export rolls back after loss of run.sqlite",
+        "save_before_check": "session displaced writer during save",
+        "prune_without_lock": "session displaced writer during prune"
+      },
+      "restored": {
+        "tests": 115,
+        "passed": 115,
+        "failed": 0,
+        "log_sha256": "7f8077da691a9f81dac812880b088b789b4cf1518dee2531d915610d943334df"
+      }
+    },
+    "module_copies": {
+      "scope": "Delay closing the first file descriptor. B imports a separate module. An independent process attempts a lock during the delay, after both calls settle and finally after both close. Before SQLite takes ownership the separate process can still enter.",
+      "count": 3
+    },
+    "previous_checks": {
+      "build_and_package_pass": true,
+      "log_sha256": "eca3cdd1f3435ced9e9e6ac06f8206aef6810245a7e02f8d383100ec23b73db6"
+    },
+    "worker_first": {
+      "scope": "Delay closing the creation descriptor in a Worker, compete from the main thread. Probe from Python at each transition. Include normal close and termination during creation or while holding the lock. Mix fresh build and installed package in either order, direct and alias paths, create on and off.",
+      "parent_cases": 12,
+      "final_cases": 24,
+      "all_final_retries_passed": true,
+      "log_sha256": "05407e2237c63e0e4d782ce11c8964d49f6dc03caae21b42c2a92a056db35f50"
+    },
+    "worker_group": {
+      "rounds": 32,
+      "worker_threads": 8,
+      "successful": 48,
+      "busy": 208,
+      "scope": "Eight Workers mixing fresh build and installed copies. Direct and alias paths. First half uses one lock, second half uses two. Alternate creation and reopen. Check each lock before and after closing losers, then after closing holders.",
+      "probe": "Independent Python SQLite every round"
+    },
+    "worker_fds": {
+      "rounds": 2000,
+      "worker_threads": 8,
+      "successful": 3000,
+      "busy": 13000,
+      "scope": "Eight Workers mixing fresh build and installed copies. Direct and alias paths. First half uses one lock, second half uses two. Alternate creation and reopen. Check each lock before and after closing losers, then after closing holders.",
+      "probe": "Linux /proc/self/fdinfo every round, independent Python SQLite every 100 rounds"
+    },
+    "external_owner": {
+      "scope": "An independent Python process takes the disk lock during the delayed initial creation. The creator reports contention and leaves the external transaction intact. Include closing during acquisition, alias paths and retry after release.",
+      "cases": 8,
+      "log_sha256": "eab54744b1fd9fbbb88d3061e0d95c07aa8970f8e76729acdcc93f2871ef5540"
+    },
+    "stress": {
+      "scope": "Each round has 16 contenders through direct and alias paths, alternating fresh and existing files. Probe with Python SQLite before and after closing losing callers and after closing the winner. Retry acquisition and sample Linux file descriptor counts.",
+      "count": 2
+    },
+    "cli": {
+      "scope": "Local CLI and Python process. Use a Unicode path with spaces, #, %2F and ?mode=memory. Replace a newly created database with a populated one or copy an existing paused journal onto a new inode at lookup. In the contention control hold each listed SQLite file exclusively and try inspect, resume and export. Verify busy cleanup protection and deletion after release. Verify one request in total after resuming, exported Unicode content and SHA-256.",
+      "fields": {
+        "create": [
+          "exit",
+          "foreign database changed",
+          "requests"
+        ],
+        "inspect_resume_export": [
+          "exit",
+          "requests before retry",
+          "total requests"
+        ],
+        "contention": [
+          "inspect/resume/export exits with writer held",
+          "same three with maintenance held",
+          "same three with journal held",
+          "total requests"
+        ]
+      },
+      "log_sha256": "7f7640532506f3d11a6f66ce08816051afe6ee3bf8c38d4c9b948ffcfbbc6170",
+      "count": 15
+    },
+    "prior_publication": {
+      "cli_cases": 54,
+      "matched_previous_fixed": true,
+      "log_sha256": "29e5970dfbc7381f2454e3543a176649d5b75de263961339c4a2fd989f66d977"
+    },
+    "compatibility": {
+      "reused_historical_builds": [
+        "5e08dbb",
+        "404557c",
+        "c4d3118",
+        "2703282",
+        "5ed9d0f",
+        "d6a58a1",
+        "a2f0cad",
+        "a20233d",
+        "972bdee",
+        "621e578",
+        "5b4883c",
+        "8439e9b",
+        "f58195c",
+        "bc96d63",
+        "72a55a9",
+        "a8b3e4c",
+        "8618b63",
+        "a566a89",
+        "5176513"
+      ],
+      "checks_per_version": 10,
+      "rf2c_probes": 4,
+      "compiled_modules": 57,
+      "dependency_entries": 145,
+      "budget_checks": 3,
+      "read_only": "STORAGE_ERROR"
+    },
+    "limits": [
+      "Local ARM64, loopback and temporary data. No real browser pair, external site, cross-platform run, power cut or two-hour soak. Test selections overlap.",
+      "The named in-memory reservation covers participating copies using the same SQLite instance within a process. It needs SQLite shared cache and compile-option diagnostics. Unrelated open descriptors, mixed versions and arbitrary path changes remain outside this coordination."
+    ],
+    "focused": {
+      "tests": 960,
+      "passed": 960,
+      "failed": 0,
+      "log_sha256": "ef9a882bcd6931010119ac2c1eb1a43ef1e25c038c0219afc1a5a1c9dc80467f",
+      "file_count": 25,
+      "files_ref": "worker_review.focused.files"
+    },
+    "installed_consumer": {
+      "tests": 1221,
+      "passed": 1221,
+      "failed": 0,
+      "log_sha256": "96543cb453ec9e5cccbe4b3ba3d1c6c1447f34ba3156bf2c778752557ec6589d",
+      "file_count": 26,
+      "files_ref": "worker_review.installed_consumer.files"
+    },
+    "examples": [
+      "local-demo",
+      "local-feed-demo",
+      "local-adapter-demo",
+      "local-cleanup-demo",
+      "local-pagination-demo"
+    ],
+    "output_interruption": {
+      "scope": "Terminate the CLI with code 87 after the selected file sync. Resume on the same build. Verify 1000 unique records with multilingual text and 1000 journaled record events, event sequence, SQLite, JSONL, inspect, state and export digest. Delivered on resume excludes already journaled delivery events, including any lost at the process boundary.",
+      "fields": [
+        "build",
+        "file",
+        "ordinal",
+        "total_requests",
+        "unique_records",
+        "record_events_returned_by_resume"
+      ],
+      "log_sha256": "b50504d383e2bce551ba44685d7a711504e5e6d571d6c90e2c0c0f9257a6b084",
+      "count": 8
+    },
+    "core_command": "npm ci --offline --no-audit --no-fund, tsc -p tsconfig.json --noEmit, npm run build, node --test --test-concurrency=5 tests/*.test.mjs and node scripts/generate-schemas.mjs --check",
+    "core": {
+      "tests": 3065,
+      "passed": 3065,
+      "failed": 0,
+      "log_sha256": "15bf9cf0e9833f94f168e24ddcc17a438e0da834a245ca219b1ad9ced6279370"
+    },
+    "prior_tests_retained": 3041,
+    "cross_module": {
+      "tests": 2795,
+      "passed": 2795,
+      "failed": 0,
+      "log_sha256": "366590b042c72d02af6bc3f4a870c260c4cb383517e9ab3d2b3bab526057790d",
+      "file_count": 81,
+      "files_ref": "worker_review.cross_module.files"
+    }
   }
 }

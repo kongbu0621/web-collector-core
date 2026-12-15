@@ -132,7 +132,7 @@ test('RF1 a batch warning cannot prove a runtime deadline at the same elapsed ti
   await checkEnding(env, 'queue_exhausted');
 });
 
-test('RF1 a failed timeout marker write rolls back the elapsed charge', async () => {
+test('RF1 a failed timeout marker write rolls back the elapsed charge', async t => {
   const { data_dir, id, edit } = await copy('warning');
   edit(removeMarker + `;
     UPDATE meta SET value='100' WHERE key='elapsed_ms';
@@ -141,7 +141,10 @@ test('RF1 a failed timeout marker write rolls back the elapsed charge', async ()
   const store = new RunStore(id);
   try {
     await store.reopen(data_dir);
+    await store.repairOutputs();
+    const write = t.mock.method(store, 'writeElapsed');
     assert.throws(() => store.setElapsed(limit, true), { code: 'STORAGE_ERROR' });
+    assert.equal(write.mock.callCount(), 1);
   } finally { await store.close(); }
   assert.equal((await readRun(id, { data_dir })).elapsed_ms, 100);
   assert.equal((await exportRun(id, { data_dir, format: 'json' })).records, 2);

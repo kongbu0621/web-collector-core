@@ -24,11 +24,12 @@ export class SessionStore {
   private idle?: number;
   private binding = '';
   private owner?: StorageOwner;
+  private opening = false;
   private readonly revision: FileRevision = { current: undefined };
   private updates = Promise.resolve();
   async open(dataDir: string, source: SourceConfig, backend: BackendName, version: string): Promise<void> {
     const sessionRef = source.session_ref;
-    if (this.owner && !this.owner.closed) throw storageFailure();
+    if (this.opening || (this.owner && !this.owner.closed)) throw storageFailure();
     this.invalidated = false;
     this.invalidation = undefined;
     this.restored = false;
@@ -37,6 +38,7 @@ export class SessionStore {
     this.state = {};
     if (!sessionRef) return;
     const owner = this.owner = new StorageOwner();
+    this.opening = true;
     try { await owner.run(async () => {
       this.binding = hash({ source_id: source.source_id, source_version: source.source_version,
         hosts: source.allowed_hosts, resources: source.resource_hosts, private_addresses: source.allowed_private_addresses,
@@ -76,9 +78,11 @@ export class SessionStore {
         this.state = saved.state as Record<string, unknown>;
         this.restored = true;
       }
-    }); } catch (error) {
+    });
+      owner.assertAccepting();
+    } catch (error) {
       return owner.fail(error instanceof CollectorError ? error : new CollectorError('STORAGE_ERROR', 'session', 'Cannot read the private session state.'));
-    }
+    } finally { this.opening = false; }
   }
   async restoreHttpCookies(): Promise<CookieJar> {
     const empty = new CookieJar();
@@ -110,6 +114,8 @@ export class SessionStore {
     });
   }
   invalidate(): Promise<void> {
+    // Do not cache a premature invalidation for the session being loaded.
+    if (this.opening) return Promise.reject(storageFailure());
     if (!this.lock) return Promise.resolve();
     // The in-memory flag blocks further saves immediately during removal.
     // All callers still need the result of unlink and directory sync.
@@ -127,6 +133,7 @@ export class SessionStore {
     });
   }
   save(jar?: CookieJar): Promise<void> {
+    if (this.opening) return Promise.reject(storageFailure());
     return this.update(async () => {
       const temp = join(this.directory, randomUUID() + '.tmp');
       try {

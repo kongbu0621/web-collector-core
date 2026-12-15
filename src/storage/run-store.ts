@@ -167,19 +167,29 @@ export class RunStore {
   private pagination = new Pagination();
   private readonly owner = new StorageOwner();
   private readonly lock = this.owner.resources.own('writer-lock', new LocalLock(), lock => lock.close(), 30);
-  private started = false;
+  private phase: 'new' | 'opening' | 'recovering' | 'repairing' | 'writer' | 'export' = 'new';
   private outputsOpened = false;
-  private repairStarted = false;
   private priorTimeout = false;
-  private async opening<T>(dataDir: string, create: boolean, work: (root: string) => Promise<T>): Promise<T> {
-    if (this.started) throw storageError();
-    this.started = true;
-    try { return await this.owner.run(async () => {
-      const root = await safeDirectory(dataDir, create);
-      const value = await withMaintenanceLock(root, async () => { await assertRunAvailable(root, this.run_id); return work(root); });
-      this.checkWriter();
+  private async opening<T>(dataDir: string, phase: 'writer' | 'recovering' | 'export', work: (root: string) => Promise<T>): Promise<T> {
+    if (this.phase !== 'new') throw storageError();
+    this.phase = 'opening';
+    try {
+      const value = await this.owner.run(async () => {
+        const root = await safeDirectory(dataDir, phase === 'writer');
+        const result = await withMaintenanceLock(root, async () => { await assertRunAvailable(root, this.run_id); return work(root); });
+        this.checkWriter();
+        return result;
+      });
+      this.owner.assertAccepting();
+      this.phase = phase;
       return value;
-    }); } catch (error) { return this.owner.fail(error); }
+    } catch (error) { return this.owner.fail(error); }
+  }
+  // Admission ends as soon as close starts. The lock and database stay live
+  // for operations already draining, including a request counter refund.
+  private requireWriter(): void {
+    this.owner.assertAccepting();
+    if (this.phase !== 'writer') throw storageError();
   }
   private ownDatabase(identity: BigIntStats, mode: 'new' | 'existing' | 'read'): DatabaseSync {
     const path = join(this.directory, 'run.sqlite');
@@ -270,6 +280,7 @@ export class RunStore {
   // A 429 is actionable before the response's cookies or attempt result are
   // committed. Recovery after either operation fails must honor this deadline.
   deferUntil(until: number): void {
+    this.requireWriter();
     this.transaction(() => { if (until > this.notBefore) this.put('not_before', until); });
   }
   startedAt(sourceId: string, expectedHash?: string): string {
@@ -290,7 +301,7 @@ export class RunStore {
     catch { try { this.db!.exec('ROLLBACK'); } catch {} throw storageError(); }
   }
   async initialize(data_dir: string, config: FrozenRun): Promise<void> {
-    return this.opening(data_dir, true, async root => {
+    return this.opening(data_dir, 'writer', async root => {
       const runs = join(root, 'runs'); await mkdir(runs, { recursive: true, mode: 0o700 }); await noSymlink(runs);
       this.directory = join(runs, this.run_id); await mkdir(this.directory, { mode: 0o700 });
       await this.lock.acquire(join(this.directory, 'writer.sqlite'));
@@ -311,11 +322,11 @@ export class RunStore {
       });
       this.stateRevision = { current: undefined };
       await this.openOutputs('create');
-      await this.snapshot('config.json', config); await this.snapshot('state.json', this.inspect()); await syncDirectory(runs);
+      await this.writeSnapshot('config.json', config); await this.writeSnapshot('state.json', this.inspect()); await syncDirectory(runs);
     });
   }
   async reopen(data_dir: string): Promise<FrozenRun> {
-    return this.opening(data_dir, false, async root => {
+    return this.opening(data_dir, 'recovering', async root => {
       this.directory = await runDirectory(root, this.run_id);
       const path = join(this.directory, 'run.sqlite');
       const journal = await singleFileState(path);
@@ -338,12 +349,12 @@ export class RunStore {
   // including records committed just before a crash interrupted file append.
   async repairOutputs(): Promise<void> {
     // One output generation per RunStore; replay uses a fresh reopened store.
-    if (this.outputsOpened || this.repairStarted) throw storageError();
-    this.repairStarted = true;
-    return this.owner.run(async () => {
+    this.owner.assertAccepting();
+    if (this.phase !== 'recovering') throw storageError();
+    this.phase = 'repairing';
+    await this.owner.run(async () => {
       // Runtime preflight can outlast any of the three observed files.
-      if (this.stateRevision) await this.checkOutputs();
-      else await this.rememberOutputs();
+      await this.checkOutputs();
       const sourceId = this.meta<FrozenRun>('config')!.source.source_id;
       await this.rebuild('records', 'SELECT record_key, content_hash, json FROM records ORDER BY id',
         (value, row) => this.checkedRecord(sourceId, value, row));
@@ -353,6 +364,8 @@ export class RunStore {
       });
       await this.openOutputs('resume');
     });
+    this.owner.assertAccepting();
+    this.phase = 'writer';
   }
   private async rebuild(name: 'records' | 'events', query: string, validate: (value: unknown, row: Record<string, unknown>) => void): Promise<void> {
     const path = join(this.directory, name + '.jsonl');
@@ -385,6 +398,7 @@ export class RunStore {
   }
   async commitPage(result: PageResult, records: CollectedRecord[], batch?: DiscoveryBatch,
     progress?: WriteProgress, observedStop?: CollectorError): Promise<Job[]> {
+    this.requireWriter();
     return this.owner.run(async () => {
       const added: string[] = [];
       const seen = new Set<string>();
@@ -444,6 +458,7 @@ export class RunStore {
     });
   }
   async appendEvent(event: CollectEvent, progress?: WriteProgress & { onCommitted?: () => void }, admit?: () => boolean): Promise<false | void> {
+    this.requireWriter();
     return this.owner.run(async () => {
       eventSchema.parse(event);
       if (event.type === 'run_finished' || event.type === 'run_paused') {
@@ -507,19 +522,25 @@ export class RunStore {
       this.writeElapsed(this.meta<FrozenRun>('config')!.source.limits.run_timeout_ms, true);
   }
   setElapsed(value: number, timedOut = false): void {
+    this.requireWriter();
     this.transaction(() => this.writeElapsed(value, timedOut));
   }
   paceAt(origin: string): number { return this.meta<number>('pace:' + origin) ?? 0; }
-  setPace(origin: string, value: number): void { this.transaction(() => this.put('pace:' + origin, value)); }
+  setPace(origin: string, value: number): void {
+    this.requireWriter();
+    this.transaction(() => this.put('pace:' + origin, value));
+  }
   private networkRequest(): void {
     this.transaction(() => this.put('network_requests', this.counter('network_requests') + 1));
   }
   admitNetworkRequest(check: () => void): void {
+    this.requireWriter();
     check();
+    this.requireWriter();
     this.networkRequest();
     // The counter must be durable before dispatch. A slow COMMIT can outlast
     // either deadline. No other sender can run during this synchronous check.
-    try { check(); }
+    try { check(); this.requireWriter(); }
     catch (error) {
       this.transaction(() => {
         const count = this.counter('network_requests');
@@ -560,7 +581,7 @@ export class RunStore {
       output: this.output, finished_at: lifecycle.finished_at ?? null });
   }
   async openForExport(dataDir: string): Promise<void> {
-    return this.opening(dataDir, false, async root => {
+    return this.opening(dataDir, 'export', async root => {
       this.directory = await runDirectory(root, this.run_id);
       const journal = await singleFileState(join(this.directory, 'run.sqlite'));
       if (!journal) throw storageError();
@@ -588,13 +609,20 @@ export class RunStore {
       try { yield this.checkedRecord(sourceId, journalValue(row.json), row); } catch { throw storageError(); }
     }
   }
-  async snapshot(name: 'config.json' | 'state.json', data: unknown): Promise<void> {
+  async snapshot(name: 'state.json', data: unknown): Promise<void> {
+    this.requireWriter();
+    if (name !== 'state.json') throw storageError();
+    return this.writeSnapshot(name, data);
+  }
+  private async writeSnapshot(name: 'config.json' | 'state.json', data: unknown): Promise<void> {
     return this.owner.run(async () => {
+      this.checkWriter();
       const path = join(this.directory, name + '.' + randomUUID() + '.tmp');
       try {
         await writeAtomicFile(path, join(this.directory, name), file => file.writeFile(JSON.stringify(data) + '\n'),
-          name === 'state.json' ? this.stateRevision : undefined,
-          name === 'state.json' && this.outputsOpened ? () => this.checkOutputs('state') : undefined);
+          name === 'state.json' ? this.stateRevision : { current: undefined },
+          () => this.checkOutputs('state'));
+        this.checkWriter();
       }
       catch (error) { if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error; throw storageError(); }
     });

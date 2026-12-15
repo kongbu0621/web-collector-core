@@ -75,9 +75,11 @@ const testRevisions = new Map([
     rf4: 'aabfcb4c403a332ae2259218ada7356f28e29b24b9ea29d1b0ad9f82613db6e4',
     current: '953470529b30f2c02a8731d3b31b99d33ffd1e8a0980807e39b2f01c4fabe7d6',
   }],
+  // Snapshot and rebuild faults now run on a paused run reopened for
+  // writing. The fixture asserts the temporary close fault was reached.
   [join('tests', 'review-finalization.test.mjs'), {
     rf4: 'c99e9f92ce53cca263dfe3d5032e08f3fd9a247b02c50df00ba3ac345523212b',
-    current: 'fbb2f694ee8201f95fb259222bad5587589043b55b3d1a05470a8b2515b98f32',
+    current: 'b4c2049c91d97dd4dd1d323b5bd4b3e0aec9f0459339c8f7e31703e2cdd1dd12',
   }],
   [join('tests', 'recovery.test.mjs'), {
     rf4: '078a7f7335d00fe468e8cce90c0fe50becdd42755be7a50dfc6821e2e8235f3a',

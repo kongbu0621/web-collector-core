@@ -30,10 +30,13 @@ export class StorageOwner {
   private nestedCleanupFailed = false;
   private finished = false;
   get closed(): boolean { return this.finished; }
+  assertAccepting(): void {
+    if (this.stopping) throw storageFailure();
+  }
   run<T>(action: () => Promise<T>): Promise<T> {
     if (this.stopping) return Promise.reject(storageFailure());
     return this.operations.run(async () => {
-      if (this.stopping) throw storageFailure();
+      this.assertAccepting();
       try { return await action(); }
       catch (error) {
         // decideCleanup attaches a classified aggregate when a shorter
@@ -44,7 +47,7 @@ export class StorageOwner {
         throw error;
       }
     }).then(value => {
-      if (this.stopping) throw storageFailure();
+      this.assertAccepting();
       return value;
     });
   }

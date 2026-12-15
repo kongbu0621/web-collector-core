@@ -646,3 +646,216 @@ for (const blocked of [true, false]) for (const disposal of [true, false]) {
     await claim(path);
   });
 }
+
+for (const name of ['config.json', 'state.json']) for (const present of [false, true]) {
+  test('RF2e writer admission before open ' + name + ' present=' + present, async t => {
+    const root = await directory(t);
+    if (present) await writeFile(join(root, name), 'keep');
+    // The previous implementation resolved the destination relative to cwd.
+    const url = new URL('../dist/storage/run-store.js', import.meta.url).href;
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e', `
+      import { RunStore } from ${JSON.stringify(url)};
+      const store = new RunStore();
+      try { await store.snapshot(${JSON.stringify(name)}, {}); }
+      catch (error) { console.log(error.code); }
+      finally { await store.close(); }
+    `], { cwd: root, timeout: 15000, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(await readdir(root), present ? [name] : []);
+    if (present) assert.equal(await readFile(join(root, name), 'utf8'), 'keep');
+    assert.equal(result.stdout.trim(), 'STORAGE_ERROR');
+  });
+}
+
+function rejectCounters(store) {
+  let checks = 0;
+  assert.throws(() => store.setElapsed(777, true), storage);
+  assert.throws(() => store.deferUntil(888), storage);
+  assert.throws(() => store.setPace('test', 999), storage);
+  assert.throws(() => store.admitNetworkRequest(() => { checks++; }), storage);
+  assert.equal(checks, 0);
+}
+
+function checkCounters(root, store) {
+  const db = new DatabaseSync(join(root, 'runs', store.run_id, 'run.sqlite'), { readOnly: true });
+  try {
+    const rows = db.prepare("SELECT key,value FROM meta WHERE key IN ('elapsed_ms','network_requests','not_before','run_timeout','pace:test')").all();
+    assert.deepEqual(Object.fromEntries(rows.map(row => [row.key, row.value])),
+      { elapsed_ms: '0', network_requests: '0', not_before: '0' });
+  } finally { db.close(); }
+}
+
+for (const stage of ['opening', 'closing', 'draining']) {
+  test('RF2e writer admission while ' + stage, async t => {
+    const root = await directory(t), store = new RunStore();
+    const entered = Promise.withResolvers(), release = Promise.withResolvers();
+    try {
+      if (stage !== 'opening') await store.initialize(root, config());
+      if (stage === 'closing') {
+        const closing = store.close();
+        assert.equal(store.close(), closing);
+        rejectCounters(store);
+        await closing;
+      } else {
+        await intercept(fs.promises, 'open', open => async (...args) => {
+          const file = await open(...args);
+          if (String(args[0]).includes('state.json.') && String(args[0]).endsWith('.tmp')) {
+            entered.resolve();
+            await release.promise;
+          }
+          return file;
+        }, async () => {
+          const work = stage === 'opening' ? store.initialize(root, config()) : store.snapshot('state.json', store.inspect());
+          const done = stage === 'opening' ? work : assert.rejects(work, storage);
+          try {
+            await Promise.race([entered.promise, done.then(() => assert.fail('missed snapshot'))]);
+            if (stage === 'draining') store.close();
+            rejectCounters(store);
+          } finally { release.resolve(); await done; }
+        });
+      }
+    } finally { await store.close(); }
+    checkCounters(root, store);
+    await claim(join(root, 'runs', store.run_id, 'writer.sqlite'));
+  });
+}
+
+for (const stop of [1, 2]) {
+  test('RF2e writer admission close during dispatch check ' + stop, async t => {
+    const root = await directory(t), store = new RunStore();
+    let checks = 0;
+    try {
+      await store.initialize(root, config());
+      assert.throws(() => store.admitNetworkRequest(() => { if (++checks === stop) store.close(); }), storage);
+      assert.equal(checks, stop);
+    } finally { await store.close(); }
+    checkCounters(root, store);
+  });
+}
+
+test('RF2e writer admission early repair does not consume a valid recovery', async t => {
+  const { root, id } = await run(t, true), store = new RunStore(id);
+  try {
+    await assert.rejects(store.repairOutputs(), storage);
+    await store.reopen(root);
+    await store.repairOutputs();
+    await store.snapshot('state.json', store.inspect());
+  } finally { await store.close(); }
+  assert.equal((await readRun(id, { data_dir: root })).lifecycle_state, 'paused');
+});
+
+for (const action of ['snapshot', 'repair', 'counters']) {
+  test('RF2e writer admission export rejects ' + action, async t => {
+    const { root, id, folder } = await run(t), store = new RunStore(id);
+    const files = ['state.json', 'config.json', 'events.jsonl', 'records.jsonl'];
+    const revisions = () => Promise.all(files.map(async name => (await lstat(join(folder, name), { bigint: true })).ino));
+    const before = await revisions();
+    try {
+      await store.openForExport(root);
+      const summary = store.exportSnapshot();
+      if (action === 'repair') await assert.rejects(store.repairOutputs(), storage);
+      else if (action === 'snapshot') {
+        let opened = false;
+        await intercept(fs.promises, 'open', open => async (...args) => {
+          if (String(args[0]).startsWith(join(folder, 'state.json.'))) opened = true;
+          return open(...args);
+        }, () => assert.rejects(store.snapshot('state.json', {}), storage));
+        assert.equal(opened, false);
+      }
+      else rejectCounters(store);
+      assert.deepEqual(store.exportSnapshot(), summary);
+    } finally { await store.close(); }
+    assert.deepEqual(await revisions(), before);
+  });
+}
+
+for (const action of ['event', 'page', 'snapshot', 'counters']) {
+  test('RF2e writer admission before repair rejects ' + action, async t => {
+    const { root, id } = await run(t, true), store = new RunStore(id);
+    try {
+      const { config_hash } = await store.reopen(root);
+      const before = store.inspect(), progress = { committed: false, derived: 0, onCommitted: () => assert.fail('late commit') };
+      const seq = store.seq, [job] = store.pending(1);
+      if (action === 'event') {
+        await assert.rejects(store.appendEvent({ schema_version: '4', run_id: id, timestamp: new Date().toISOString(),
+          seq: seq + 1, type: 'run_resumed', data: { config_hash, epoch: store.epoch, previous_state: 'paused',
+            elapsed_ms: store.elapsed } }, progress), storage);
+      } else if (action === 'page') {
+        await assert.rejects(store.commitPage({ request_id: job.id, page_status: 'success' }, [], undefined, progress), storage);
+      } else if (action === 'snapshot') await assert.rejects(store.snapshot('state.json', {}), storage);
+      else rejectCounters(store);
+      assert.equal(progress.committed, false);
+      assert.equal(store.seq, seq);
+      assert.deepEqual(store.pending(1), [job]);
+      assert.deepEqual(store.inspect(), before);
+      await store.repairOutputs();
+      await store.snapshot('state.json', before);
+    } finally { await store.close(); }
+    assert.equal((await readRun(id, { data_dir: root })).lifecycle_state, 'paused');
+  });
+}
+
+test('RF2e writer admission frozen config cannot be republished', async t => {
+  const root = await directory(t), store = new RunStore();
+  try {
+    await store.initialize(root, config());
+    const path = join(root, 'runs', store.run_id, 'config.json'), before = await readFile(path);
+    await assert.rejects(store.snapshot('config.json', {}), storage);
+    assert.deepEqual(await readFile(path), before);
+  } finally { await store.close(); }
+});
+
+for (const action of ['config appears', 'writer moves']) {
+  test('RF2e writer admission during initial snapshot ' + action, async t => {
+    const root = await directory(t), store = new RunStore(), folder = join(root, 'runs', store.run_id);
+    const path = join(folder, 'config.json'), writer = join(folder, 'writer.sqlite');
+    let injected = false;
+    try {
+      await intercept(fs.promises, 'open', open => async (...args) => {
+        const file = await open(...args);
+        if (action === 'config appears' && args[0] === join(folder, 'events.jsonl')) {
+          await writeFile(path, 'other');
+          injected = true;
+        }
+        if (action === 'writer moves' && String(args[0]).startsWith(path + '.')) {
+          await rename(writer, writer + '.saved');
+          injected = true;
+        }
+        return file;
+      }, () => assert.rejects(store.initialize(root, config()), storage));
+      assert.ok(injected);
+      if (action === 'config appears') assert.equal(await readFile(path, 'utf8'), 'other');
+      else { await assert.rejects(lstat(path), { code: 'ENOENT' }); await claim(writer + '.saved'); }
+      assert.ok(!(await readdir(folder)).some(name => name.endsWith('.tmp')));
+    } finally { await store.close(); }
+  });
+}
+
+for (const action of ['save', 'invalidate']) for (const stage of ['start', 'lookup']) {
+  test('RF2e writer admission session ' + action + ' during ' + stage, async t => {
+    const root = await directory(t), store = new SessionStore();
+    const settings = validateConfig(source({ session_ref: 'fixture' }));
+    const path = join(root, 'sessions', 'fixture', 'impit', 'fixture', 'state.json');
+    let early;
+    try {
+      await intercept(fs.promises, 'lstat', stat => async (...args) => {
+        if (stage === 'lookup' && args[0] === path && !early) {
+          early = store[action]().then(() => 'accepted', error => error.code);
+          await early;
+        }
+        return stat(...args);
+      }, async () => {
+        const opening = store.open(root, settings, 'impit', 'fixture');
+        if (stage === 'start') early = store[action]().then(() => 'accepted', error => error.code);
+        await opening;
+      });
+      assert.equal(await early, 'STORAGE_ERROR');
+      await assert.rejects(lstat(path), { code: 'ENOENT' });
+      store.state = { sample: 1 };
+      await store.save();
+      assert.deepEqual(JSON.parse(await readFile(path, 'utf8')).state, store.state);
+      await store.invalidate();
+      await assert.rejects(lstat(path), { code: 'ENOENT' });
+    } finally { await store.close(); }
+  });
+}
