@@ -264,3 +264,172 @@ for (const output of ['stdout', 'stderr']) {
     assert.equal(stream.listenerCount('error'), 0);
   });
 }
+
+// Advance elapsed time without running timers, as when a stream of resolved
+// promises or a busy parent thread delays the timers phase of the event loop.
+function clock(t) {
+  let elapsed = 0;
+  t.mock.method(performance, 'now', () => 100 + elapsed);
+  return ms => { elapsed = ms; };
+}
+
+for (const phase of ['headers', 'reader', 'chunk', 'eof']) for (const ms of [1999, 2000, 2001]) {
+  test('RF2c elapsed HTTP ' + phase + ' at ' + ms, async t => {
+    const advance = clock(t), trace = [];
+    const at = point => { if (phase === point) advance(ms); };
+    let read = false;
+    const b = backend(t, async () => {
+      at('headers');
+      return { status: 200, headers: new Headers(), body: {
+        async cancel() { trace.push('body'); },
+        getReader() {
+          at('reader');
+          return {
+            async read() {
+              if (read) { trace.push('eof'); at('eof'); return { done: true }; }
+              read = true; trace.push('chunk'); at('chunk');
+              return { done: false, value: Buffer.from('ok') };
+            },
+            async cancel() { trace.push('cancel'); },
+            releaseLock() { trace.push('unlock'); },
+          };
+        },
+      } };
+    });
+    const result = await b.fetch(url, t.signal, false).catch(e => e);
+    if (ms < 2000) {
+      assert.equal(result.text, 'ok');
+      assert.deepEqual(trace, ['chunk', 'eof', 'unlock']);
+    } else {
+      assert.equal(result.code, 'TIMEOUT');
+      assert.equal(result.stage, 'http');
+      assert.equal(result.retryable, true);
+      assert.deepEqual(trace, {
+        headers: ['body'], reader: ['cancel', 'unlock'], chunk: ['chunk', 'cancel', 'unlock'],
+        eof: ['chunk', 'eof', 'unlock'],
+      }[phase]);
+    }
+    assert.equal(b.network_requests, 1);
+  });
+}
+
+for (const status of [401, 429]) {
+  test('RF2c elapsed HTTP keeps late status ' + status, async t => {
+    const advance = clock(t);
+    let cancelled = 0;
+    const b = backend(t, async () => {
+      advance(2100);
+      return { status, headers: new Headers({ 'retry-after': '30', 'set-cookie': 'a=1' }),
+        body: { async cancel() { cancelled++; } } };
+    });
+    const result = await b.fetch(url, t.signal);
+    assert.equal(result.status, status);
+    assert.equal(await b.cookieJar.getCookieString(url), 'a=1');
+    assert.equal(cancelled, 1);
+  });
+}
+
+test('RF2c elapsed HTTP redirects cannot restart the transport clock', async t => {
+  const advance = clock(t);
+  const b = backend(t, async () => {
+    if (b.network_requests === 1) {
+      advance(1200);
+      return new Response('redirect', { status: 302, headers: { location: '/next' } });
+    }
+    advance(2000);
+    return new Response('late');
+  });
+  await assert.rejects(b.fetch(url, t.signal, false), { code: 'TIMEOUT', stage: 'http', retryable: true });
+  assert.equal(b.network_requests, 2);
+});
+
+for (const stop of ['PAUSED', 'CANCELLED', 'STORAGE_ERROR']) {
+  test('RF2c elapsed HTTP read preserves ' + stop, async t => {
+    const advance = clock(t), control = new AbortController();
+    const b = backend(t, async () => ({
+      status: 200, headers: new Headers(), body: { getReader: () => ({
+        async read() { advance(2000); control.abort(fault(stop)); return { done: true }; },
+        async cancel() {}, releaseLock() {},
+      }) },
+    }));
+    await assert.rejects(b.fetch(url, control.signal, false), { code: stop });
+  });
+}
+
+for (const phase of ['construct', 'listen', 'message', 'validation']) for (const ms of [1999, 2000, 2001]) {
+  test('RF2c elapsed Worker ' + phase + ' at ' + ms, async t => {
+    const advance = clock(t);
+    const at = point => { if (phase === point) advance(ms); };
+    const { worker, result, released } = setup(t, {
+      construct() { at('construct'); },
+      listen(event) { if (event === 'exit') at('listen'); },
+      terminate() { advance(4000); },
+    });
+    let parsed = false;
+    const parse = JSON.parse;
+    t.mock.method(JSON, 'parse', function (text, ...rest) {
+      if (text === success.text) { parsed = true; at('validation'); }
+      return parse(text, ...rest);
+    });
+    at('message');
+    worker.emit('message', success);
+    const value = await result;
+    released();
+    if (ms < 2000) assert.equal(value.validation, 'valid_empty');
+    else {
+      assert.equal(value.code, 'TIMEOUT');
+      assert.equal(value.stage, 'adapter');
+      assert.equal(value.retryable, false);
+    }
+    assert.equal(parsed, ms < 2000 || phase === 'validation');
+  });
+}
+
+test('RF2c elapsed Worker timer uses only the time left after startup', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const advance = clock(t);
+  const { worker, result, released } = setup(t, { construct() { advance(1750); } });
+  t.mock.timers.tick(250);
+  worker.emit('message', success);
+  assert.equal((await result).code, 'TIMEOUT');
+  released();
+});
+
+test('RF2c elapsed Worker terminates immediately when setup consumes the budget', async t => {
+  const advance = clock(t);
+  let terminated = false;
+  const { worker, result, released } = setup(t, {
+    construct() { advance(2000); }, terminate() { terminated = true; },
+  });
+  await tick();
+  const stopped = terminated;
+  worker.emit('message', success);
+  const failure = await result;
+  released();
+  assert.equal(stopped, true);
+  assert.equal(failure.code, 'TIMEOUT');
+});
+
+for (const stop of ['PAUSED', 'CANCELLED', 'STORAGE_ERROR']) {
+  test('RF2c elapsed Worker stop at startup keeps ' + stop, async t => {
+    const advance = clock(t);
+    const { result, released } = setup(t, { construct(control) {
+      advance(2100); control.abort(fault(stop));
+    } });
+    assert.equal((await result).code, stop);
+    released();
+  });
+}
+
+for (const event of ['invalid', 'CONTENT_INVALID', 'BUDGET_EXCEEDED', 'error', 'exit', 'messageerror']) {
+  test('RF2c elapsed Worker late ' + event + ' cannot replace the timeout', async t => {
+    const advance = clock(t);
+    const { worker, result, released } = setup(t);
+    advance(2000);
+    if (event === 'invalid') worker.emit('message', { ok: true, text: 'bad json' });
+    else if (event.includes('_')) worker.emit('message', { ok: false, code: event });
+    else worker.emit(event, new Error('private detail'));
+    assert.equal((await result).code, 'TIMEOUT');
+    released();
+  });
+}

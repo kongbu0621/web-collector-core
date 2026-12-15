@@ -128,6 +128,8 @@ for await (const event of collect(undefined, {source, data_dir, adapter_registry
 
 每页创建一个可终止的本地 Worker，避免同步死循环阻塞主线程；成功/失败后销毁，没有跨页可变模块状态。默认 5 秒超时（10–60000ms），同时服从整次运行剩余时间和暂停/取消信号。每页有模块启动开销，当前没有常驻插件池。
 
+`adapter_timeout_ms` 从创建 Worker 前开始计算，包含启动、执行、消息交付和主线程对结果的校验。到达截止时间才收到或校验完的结果会被丢弃，返回不可重试的 `TIMEOUT`。主线程仍会等待 Worker 终止。终止本身耗时不会把已按时通过校验的结果改判为超时。
+
 Worker 不继承环境变量或主进程 execArgv；stdout/stderr 丢弃，累计超过 64 KiB 中止。仅传回经过校验的 JSON，默认最多 4 MiB（可配 1B–16MiB），数组上限各 10000，另受来源每页记录/链接预算限制。结果 JSON 也执行上述深度、节点和纯数据检查。
 
 **Worker 是故障隔离机制，不是恶意代码安全沙箱。** 使用者必须审核并信任模块。Node Worker 仍具有进程权限；导入钩子、环境清空和内存配置都不能阻止恶意作者绕过约束。插件合同禁止自行联网、读写文件、启动进程或探测宿主；这不是 OS 权限强制隔离。不加载网页提供的代码或未知第三方插件。资源限制为 V8 old generation 128 MiB、young generation 16 MiB、stack 4 MiB，不等于整个进程/浏览器的内存上限。参见 [Node Worker 文档](https://nodejs.org/docs/latest-v24.x/api/worker_threads.html)。

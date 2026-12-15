@@ -202,9 +202,14 @@ export class ImpitBackend {
     // A page can close while a robots hop is pacing or returning a redirect.
     // Stop admission for each hop without aborting a response already on the wire.
     const admission = dispatchSignal ? AbortSignal.any([signal, dispatchSignal]) : signal;
-    const checkTransport = () => {
-      // Synchronous preparation and journaling can keep the timer from firing.
+    // Synchronous work and already-buffered reads can starve the timer.
+    // Only dispatch checks admission. In-flight robots responses must still
+    // be processed when the page that initiated them closes.
+    const checkElapsed = () => {
       if (activeSince !== undefined && performance.now() - activeSince >= remaining) expire();
+    };
+    const checkTransport = () => {
+      checkElapsed();
       checkAbort(admission);
     };
     const suspend = () => {
@@ -294,6 +299,7 @@ export class ImpitBackend {
           checkAbort(runSignal);
           // A transport deadline cannot turn a received 401/429 into a retry.
           if (rejected) return rejected.page;
+          checkElapsed();
           if (!response || signal.aborted) throw abortError(signal);
           const failure = proxyError();
           if (failure) throw failure;
@@ -307,7 +313,7 @@ export class ImpitBackend {
             try { next = new URL(location, url); } catch { throw new CollectorError('CONTENT_INVALID', 'http', 'Redirect has an invalid Location.'); }
             url = checkedUrl(next.href, this.source); continue;
           }
-          const chunks = await exchange.read(response, byteLimit);
+          const chunks = await exchange.read(response, byteLimit, checkElapsed);
           const contentType = response.headers.get('content-type') ?? '';
           if (method === 'HEAD') {
             const metadata = { status: response.status, content_type: contentType || null,

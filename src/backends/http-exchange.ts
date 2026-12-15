@@ -41,18 +41,23 @@ export class HttpExchange {
       await pending;
     }, 10);
   }
-  async read(response: ImpitResponse, byteLimit: number): Promise<Uint8Array[]> {
+  async read(response: ImpitResponse, byteLimit: number, checkElapsed?: () => void): Promise<Uint8Array[]> {
     checkAbort(this.signal);
     this.body ??= response.body;
     const reader = await this.owner.acquire('reader', async () => {
       this.reader = this.body!.getReader(); return this.reader;
     }, reader => reader.releaseLock(), 30);
     const chunks: Uint8Array[] = []; let size = 0;
+    checkElapsed?.();
     while (true) {
       checkAbort(this.signal);
       const chunk = await this.reads.run(() => reader.read());
+      // A late EOF still consumes the stream. Release its lock without
+      // cancelling it again, even if the elapsed check rejects the result.
+      if (chunk.done) this.complete = true;
+      checkElapsed?.();
       checkAbort(this.signal);
-      if (chunk.done) { this.complete = true; break; }
+      if (chunk.done) break;
       size += chunk.value.byteLength;
       if (size > byteLimit) throw new CollectorError('CONTENT_TOO_LARGE', 'http', 'Decoded response exceeds the configured byte limit.');
       chunks.push(chunk.value);
