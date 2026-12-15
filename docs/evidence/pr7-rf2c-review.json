@@ -3955,5 +3955,293 @@
     },
     "prior_tests_retained": 2529,
     "main_tests_retained": 647
+  },
+  "worker_stream_lifetime_review": {
+    "date": "2026-12-15",
+    "pr7_merge": "bc96d63932a99b1aed6fec3353d95502637323c9",
+    "parent": "2a2a8874c4907137c28a44b69e12eceac0e13d24",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "platform": "GX10 Linux ARM64",
+    "node": "v24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "scope": "Flush queued output without calling end() on the open Worker streams. Reject interruptions before finish as non-retryable adapter PARSE_ERROR and continue counting explicit end callbacks against the shared 65536-byte limit.",
+    "limits": [
+      "Plugins must finish background work in parse and cannot rely on the collector calling end() before publishing the outcome.",
+      "Tests use local loopback sources, real Workers and injected failures. Test groups overlap. Synthetic cases cannot estimate production failure rates.",
+      "No pinned x64 browser, external site, other platform or two-hour soak on this build."
+    ],
+    "input_count": 242,
+    "inputs_sha256": "d649a5abd931205cf475487742f910ddc81d84eb591c931a6368be836c7b7e36",
+    "changed_input_sha256": {
+      "src/adapters/plugin-worker.ts": "0429abaa31e79abcdd2e36031c7a1be95807031cf33986598639e187d87bac88",
+      "tests/review-rf2c-ownership.test.mjs": "ca30afc8b4adef83c23926a87020d045f43c5bf19f65a7b497f3a228e7cc67aa"
+    },
+    "compiled_files": 114,
+    "dist_sha256": "a19e6c6607cc4b62a0ca35ad40e5cdc6723ee99b51fc83e8fe833be99d9e909c",
+    "changed_dist": [
+      "adapters/plugin-worker.js"
+    ],
+    "declarations_unchanged": 57,
+    "regression": {
+      "file": "tests/review-rf2c-ownership.test.mjs",
+      "command": "node --test --test-name-pattern='RF2c Worker stream lifetime' tests/review-rf2c-ownership.test.mjs",
+      "before": {
+        "tests": 18,
+        "passed": 6,
+        "failed": 12,
+        "log_sha256": "bcdd733cbe9dd45012ab5d8a0ad5bdbd4a3c5049a0eef3441f62a2e0e589c0bf"
+      },
+      "after": {
+        "tests": 18,
+        "passed": 18,
+        "failed": 0,
+        "log_sha256": "b7fab80017a9b528817f8c76c789d8f95c62bba903ba1a51c76f7fdd17ca756a"
+      },
+      "consecutive_passes": 6,
+      "no_isolation": {
+        "before": {
+          "tests": 18,
+          "passed": 6,
+          "failed": 12,
+          "log_sha256": "ce7169d34ad0dc5d08be81d122e2673cc21254677e5631d115c794fc4009ac3d"
+        },
+        "after": {
+          "tests": 18,
+          "passed": 18,
+          "failed": 0,
+          "log_sha256": "cd12ec33039ae1f370eae4850c00489a9f0a01f727102291a658c40cb9e4eaa8"
+        }
+      },
+      "historical_builds_with_same_12_failures": [
+        "bc96d63",
+        "f58195c",
+        "8439e9b",
+        "5b4883c",
+        "621e578",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "d6a58a1",
+        "5ed9d0f",
+        "2703282",
+        "c4d3118",
+        "404557c",
+        "5e08dbb"
+      ],
+      "historical_difference": "The 14 merge commits accepted two outputs above the limit. The parent passed both but rejected two valid results when ending the streams. Failing test counts alone do not establish equivalence.",
+      "mutations_detected_by_number_of_failing_tests": {
+        "no-abort-check": 10,
+        "ignore-empty-destroy": 4,
+        "ignore-end-destroy": 6,
+        "reject-normal-end": 4,
+        "implicit-end": 2,
+        "no-flush": 12,
+        "cap-equal": 2,
+        "cap-per-stream": 2
+      },
+      "original_rf2c_suites": [
+        "http-ownership",
+        "worker-ownership",
+        "plugins"
+      ],
+      "original_suites_passed_per_build": 46,
+      "original_suites_builds": [
+        "bc96d63",
+        "2a2a887",
+        "review"
+      ],
+      "original_failure_probe": {
+        "status": "PASS",
+        "runtime": "0.1.0-s54.2",
+        "cookie": {
+          "code": "STORAGE_ERROR",
+          "cancelled": 1,
+          "unlocked": 0
+        },
+        "size-unlock": {
+          "code": "CONTENT_TOO_LARGE",
+          "cancelled": 1,
+          "unlocked": 1
+        },
+        "storage-abort": {
+          "code": "STORAGE_ERROR",
+          "cancelled": 1,
+          "unlocked": 0
+        },
+        "worker-abort-terminate": {
+          "code": "CANCELLED",
+          "terminations": 1
+        }
+      },
+      "same_18_cases_by_commit": {
+        "72a55a9": {
+          "failed": 12,
+          "unexpected_success": 12,
+          "unexpected_timeout": 0,
+          "unexpected_parse_error": 0
+        },
+        "1912dde": {
+          "failed": 12,
+          "unexpected_success": 12,
+          "unexpected_timeout": 0,
+          "unexpected_parse_error": 0
+        },
+        "e82f109": {
+          "failed": 10,
+          "unexpected_success": 8,
+          "unexpected_timeout": 0,
+          "unexpected_parse_error": 2
+        },
+        "975deba": {
+          "failed": 10,
+          "unexpected_success": 8,
+          "unexpected_timeout": 0,
+          "unexpected_parse_error": 2
+        },
+        "2a2a887": {
+          "failed": 12,
+          "unexpected_success": 4,
+          "unexpected_timeout": 6,
+          "unexpected_parse_error": 2
+        }
+      }
+    },
+    "worker": {
+      "lifetime_cases_per_pass": 38,
+      "passes": 3,
+      "interrupted_per_pass": 24,
+      "normal_per_pass": 14,
+      "observed_before": {
+        "timeouts_instead_of_parse_errors": 12,
+        "interrupted_accepted": 6,
+        "normal_rejected": 2
+      },
+      "mismatches_after": 0,
+      "finish_callback_cases_per_pass": 72,
+      "explicit_end_per_pass": 24,
+      "termination_checks": 96,
+      "parent_streams_closed": 192,
+      "remaining_data_error_abort_listeners": 0,
+      "previous_output_cases": 122,
+      "previous_sync_async_module_cases": 117,
+      "previous_concurrency_cases": 96,
+      "stop_and_release": {
+        "cases": 144,
+        "all_threads_joined": true,
+        "result_counts": {
+          "CANCELLED": 16,
+          "STORAGE_ERROR": 48,
+          "PAUSED": 16,
+          "PARSE_ERROR": 56,
+          "valid": 8
+        }
+      }
+    },
+    "collection": {
+      "tasks_per_build": 36,
+      "pause_or_cancel_per_build": 36,
+      "cli_per_build": 12,
+      "pagination_per_build": 24,
+      "sdk_previously_committed": 12,
+      "sdk_previously_rejected": 6,
+      "sdk_timeouts_corrected": 6,
+      "stop_title_changes": 18,
+      "cli_exit_changes": 6,
+      "unwanted_next_page_prevented": 8,
+      "pagination_recovered": 4,
+      "workers_joined": 234
+    },
+    "unchanged_http_results": {
+      "headers": 864,
+      "parameter_combinations": 12960,
+      "reads_and_cleanup": 2400,
+      "policy": 240,
+      "multilingual_pagination": 12,
+      "final_status": 1224,
+      "interrupted_response": 768,
+      "robots": 64,
+      "concurrent": 96,
+      "empty_response_cases": 288
+    },
+    "verification": {
+      "budget": [
+        {
+          "event": "run_started",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        },
+        {
+          "event": "record_committed",
+          "status": "partial",
+          "coverage": "capped",
+          "stop_reason": "run_timeout",
+          "records": 1
+        },
+        {
+          "event": "run_finished",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        }
+      ],
+      "compatibility_snapshots": 19,
+      "compatibility_checks_per_snapshot": 10,
+      "rf2c_compatibility": 10,
+      "architecture": "PASS",
+      "compiled_modules": 57,
+      "schema_count": 11,
+      "locked_dependencies": 145,
+      "read_only": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "syntax": {
+        "py": 10,
+        "mjs": 155
+      },
+      "build_with_install_scripts": {
+        "tests": 1301,
+        "passed": 1301,
+        "failed": 0,
+        "log_sha256": "284a55083cff94a1245c3a1f5645090ded6e83c063e7a50f83f4cd83d26c812c"
+      },
+      "independent_package": {
+        "tests": 1333,
+        "passed": 1333,
+        "failed": 0,
+        "log_sha256": "feb7464ef9a995c0e2c5e78223f17f2d86a4280a83e383cac0538cf328899d84"
+      },
+      "installed_examples": [
+        "local-demo",
+        "local-feed-demo",
+        "local-adapter-demo",
+        "local-cleanup-demo",
+        "local-pagination-demo"
+      ]
+    },
+    "focused_including_new_cases": {
+      "tests": 2175,
+      "passed": 2175,
+      "failed": 0,
+      "log_sha256": "8500f2e24482f46eb64dd6aa4a7d05f39c4d61e1679b3732ca9097b16b58bbcd"
+    },
+    "core": {
+      "tests": 2570,
+      "passed": 2570,
+      "failed": 0,
+      "log_sha256": "d35141ea08eb8fbb5f56d80ccb39836420229ef77e0a08c9bb19aa73289458b9"
+    },
+    "prior_tests_retained": 2552,
+    "main_tests_retained": 647
   }
 }

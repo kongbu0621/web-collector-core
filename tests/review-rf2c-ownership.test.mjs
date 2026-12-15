@@ -1384,3 +1384,30 @@ for (const [status, payload, code] of [
     }
   });
 }
+
+// A destroyed stream may report writableEnded without ever reaching finish.
+// Exercise both real Worker streams. The result code distinguishes an aborted
+// stream from a deadline without asserting a wall-clock duration.
+for (const side of ['stdout', 'stderr']) {
+  for (const [name, action, valid] of [
+    ['destroy without a write', 'out.destroy()', false],
+    ['destroy during end', "out.end('x'); out.destroy()", false],
+    ['destroy during empty end', "out.end(''); out.destroy()", false],
+    ['destroy after cork', "out.cork(); out.write('x'); out.end(); out.destroy()", false],
+    ['destroy sibling in callback', "out.write('x', () => other.destroy())", false],
+    ['destroy after finish', "out.once('finish', () => out.destroy()); out.end('x')", true],
+    ['explicit end at limit', "out.end('x', () => other.write(Buffer.alloc(65535)))", true],
+    ['explicit end over limit', "out.end('x', () => other.write(Buffer.alloc(65536)))", false],
+    ['no implicit end', "out.once('finish', () => { throw Error('unexpected finish') }); out.write('x')", true],
+  ]) {
+    test('RF2c Worker stream lifetime ' + side + ' ' + name, async t => {
+      const other = side === 'stdout' ? 'stderr' : 'stdout';
+      const code = moduleCode(`const out = process.${side}, other = process.${other}; ${action}; return ${validResult}`);
+      const initial = getEventListeners(t.signal, 'abort');
+      const work = parsePlugin(page, adapter, { binding: { id: 'mixed-pages', version: '1.0.0' }, code }, t.signal);
+      if (valid) assert.equal((await work).records[0].id, 'one');
+      else await assert.rejects(work, { code: 'PARSE_ERROR', stage: 'adapter', retryable: false });
+      assert.deepEqual(getEventListeners(t.signal, 'abort'), initial);
+    });
+  }
+}

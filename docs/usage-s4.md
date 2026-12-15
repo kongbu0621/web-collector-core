@@ -132,7 +132,9 @@ for await (const event of collect(undefined, {source, data_dir, adapter_registry
 
 Worker 不继承环境变量或主进程 execArgv。标准输出与标准错误的内容都会丢弃，两条流合计最多 65,536 字节（64 KiB），包括换行符。超出限额时，本页返回不可重试的 `PARSE_ERROR`，不提交记录或链接。
 
-Worker 在发送结果前等待两条流的排队写入完成，包括当前轮次的 `process.nextTick`、微任务、写入回调和 `drain` 回调追加的输出。即使第一次写入为空，回调写到另一条流的字节也计入总量。等待时间计入 `adapter_timeout_ms`。插件应在 `parse` 返回前等待自身的异步任务完成，Worker 不保证等待尚未触发的定时器或其他后台任务。
+Worker 在发送结果前等待两条流的排队写入完成，包括当前轮次的 `process.nextTick`、微任务、写入回调和 `drain` 回调追加的输出。即使第一次写入为空，回调写到另一条流的字节也计入总量。等待时间计入 `adapter_timeout_ms`。
+
+插件通常只需写入日志，仍打开的标准流由 Worker 退出时回收。框架不会在发送结果前主动调用 `end()`，插件应在 `parse` 返回前等待自身的异步任务完成，不能依赖框架触发 `finish` 回调或等待将来的定时器。如果插件主动调用 `end()`，Worker 会等待写入完成，回调追加到另一条流的字节同样计入总量。任一条流在写完前被 `destroy()` 中断，本页返回不可重试的 `PARSE_ERROR`，不提交记录或链接。正常 `finish` 后的销毁不影响结果。
 
 结果 JSON 的大小单独计算，默认最多 4 MiB（可配 1B–16MiB），数组上限各 10000，另受来源每页记录和链接预算限制。结果 JSON 也执行上述深度、节点和纯数据检查。
 

@@ -63,32 +63,35 @@ try {
   message = {ok:false,code}; // Never relay plugin exceptions, stdout or code into the event stream.
 }
 
-async function finishOutput(): Promise<void> {
+async function flushOutput(): Promise<void> {
   // A queued callback can write to either stream. Keep both open through
   // the current ticks and microtasks, then recheck after each batch of writes.
   // The parent still owns the deadline, cancellation and combined byte cap.
   for (;;) {
     await new Promise<void>(resolve => process.nextTick(resolve));
     await setImmediate();
-    const active = outputs.filter(({ stream, pending }) => pending || (stream.writableEnded && !stream.writableFinished));
-    if (!active.length) break;
+    const active = outputs.filter(({ stream, pending }) => {
+      // end() followed by destroy() can leave writableEnded true forever
+      // without a finish event. Recheck after callbacks on either stream.
+      if (stream.writableAborted || stream.errored) throw new Error('Adapter output interrupted');
+      return pending || (stream.writableEnded && !stream.writableFinished);
+    });
+    // Worker termination owns the open streams. Ending them here would
+    // run plugin finish handlers while the sibling stream is closing.
+    if (!active.length) return;
     await Promise.all(active.map(async output => {
       output.pending = false;
       const { stream } = output;
-      if (stream.writableEnded || stream.destroyed) return finished(stream, { readable: false, cleanup: true });
+      if (stream.writableEnded) return finished(stream, { readable: false, cleanup: true });
       while (stream.writableCorked) stream.uncork();
       // A zero-byte write waits behind the queued bytes without ending the
       // stream or adding to the output budget.
       await new Promise<void>((resolve, reject) => output.write('', error => error ? reject(error) : resolve()));
     }));
   }
-  await Promise.all(outputs.map(async ({ stream }) => {
-    if (!stream.writableEnded) stream.end();
-    await finished(stream, { readable: false, cleanup: true });
-  }));
 }
 
 try {
-  await finishOutput();
+  await flushOutput();
   parentPort.postMessage(message);
 } finally { parentPort.close(); }
