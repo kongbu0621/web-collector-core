@@ -644,6 +644,76 @@ test('RF2c transfer discards a failed extra listener and reuses its healthy repl
 
 // A rejected operation can reach the microtask queue before an overdue timer,
 // just like a successful read. Time spent on subsequent cleanup is different.
+for (const phase of ['prepare', 'admit', 'headers', 'location', 'after EOF']) {
+  for (const ms of [1999, 2000, 2001]) {
+    test('RF2c active budget ' + phase + ' at ' + ms, async t => {
+      const advance = clock(t), released = [];
+      const fail = () => { advance(ms); throw new Error('private diagnostic'); };
+      const b = backend(t, async () => ({
+        status: phase === 'location' ? 302 : 200,
+        headers: { getSetCookie: phase === 'headers' ? fail : () => [], get: fail },
+        body: {
+          async cancel() { released.push('cancel'); advance(3000); },
+          getReader: () => ({
+            read: async () => ({ done: true }),
+            releaseLock() { released.push('unlock'); advance(3000); },
+          }),
+        },
+      }));
+      if (phase === 'prepare') b.cookieJar.getCookieString = async () => fail();
+      if (phase === 'admit') b.onRequest = fail;
+      const beforeDispatch = phase === 'prepare' || phase === 'admit';
+      const code = ms >= 2000 && phase !== 'after EOF' ? 'TIMEOUT' : 'NETWORK_ERROR';
+      await assert.rejects(b.fetch(url, t.signal), { code, stage: 'http', retryable: true });
+      assert.equal(b.network_requests, beforeDispatch ? 0 : 1);
+      assert.deepEqual(released, beforeDispatch ? [] : [phase === 'after EOF' ? 'unlock' : 'cancel']);
+    });
+  }
+}
+
+// Force a second transport for this origin. Its failed startup and the
+// subsequent rollback have separate outcomes, even if both cross the deadline.
+for (const ms of [1999, 2000, 2001]) for (const cleanup of ['ordinary', 'storage', 'pause']) {
+  test('RF2c active budget rollback ' + cleanup + ' at ' + ms, async t => {
+    const advance = clock(t), control = new AbortController();
+    const b = new ImpitBackend(config);
+    const held = b.proxy.openExchange(new URL(url), t.signal);
+    const register = b.registerProxy.bind(b);
+    let closes = 0;
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    b.registerProxy = () => {
+      const proxy = register();
+      proxy.start = async () => { advance(ms); throw new Error('private startup'); };
+      proxy.close = async () => {
+        closes++;
+        advance(3000);
+        t.mock.timers.tick(3000);
+        if (cleanup === 'pause') { control.abort(fault('PAUSED')); return; }
+        if (cleanup === 'storage') throw fault('STORAGE_ERROR');
+        throw new Error('private rollback');
+      };
+      return proxy;
+    };
+    try {
+      const error = await b.fetch(url, control.signal, false).catch(e => e);
+      const first = ms < 2000 ? 'NETWORK_ERROR' : 'TIMEOUT';
+      assert.equal(error.code, cleanup === 'pause' ? 'PAUSED' : cleanup === 'storage' ? 'STORAGE_ERROR' : first);
+      if (cleanup !== 'pause') {
+        assert.deepEqual(error.cause.errors.map(e => e.code), [first, cleanup === 'storage' ? 'STORAGE_ERROR' : 'INTERNAL_ERROR']);
+        assert.doesNotMatch(JSON.stringify(error.cause.errors), /private/);
+      }
+      assert.equal(b.network_requests, 0);
+      assert.equal(b.operations.size, 0);
+      assert.equal(b.idle.length, 0);
+    } finally {
+      held.close();
+      if (cleanup === 'pause') await b.close();
+      else await assert.rejects(b.close(), { code: cleanup === 'storage' ? 'STORAGE_ERROR' : 'INTERNAL_ERROR' });
+      assert.equal(closes, 1);
+    }
+  });
+}
+
 for (const phase of ['fetch', 'reject', 'reader', 'first read', 'next read']) {
   for (const ms of [1999, 2000, 2001]) {
     test('RF2c failure deadline HTTP ' + phase + ' at ' + ms, async t => {
@@ -1331,6 +1401,21 @@ for (const [name, write] of [
   ['queued console', "process.nextTick(() => console.log('x'.repeat(b.length - 1)))"],
   ['sibling stream', "process.stdout.write('x', () => process.stderr.write(b.subarray(1)))"],
   ['same stream', "process.stderr.write('x', () => process.stderr.write(b.subarray(1)))"],
+  ['bound receiver stdout', 'process.stdout.cork(); process.stderr.write.bind(process.stdout)(b)'],
+  ['bound receiver stderr', 'process.stderr.cork(); process.stdout.write.bind(process.stderr)(b)'],
+  ['empty receiver callback', "process.stderr.cork(); process.stdout.write.call(process.stderr, '', () => process.stdout.write(b))"],
+  ['receiver across streams', `
+    const { stdout, stderr } = process;
+    stdout.cork(); stderr.cork();
+    stdout.write('a', () => { stdout.cork.call(stderr); stderr.write(b.subarray(2)); });
+    stderr.write('b')`],
+  ['receiver in nested callback', `
+    const { stdout, stderr } = process;
+    stdout.cork();
+    stdout.write('a', () => {
+      stdout.cork.call(stderr);
+      stdout.write.apply(stderr, [b.subarray(1)]);
+    })`],
   ['corked', "process.stdout.cork(); process.stdout.cork(); process.stdout.write('x', () => process.stderr.write(b.subarray(1)))"],
   ['corked empty write', "process.stdout.cork(); process.stdout.write('', () => process.stderr.write(b))"],
   // The first callback can hold the sibling's already-queued flush write.

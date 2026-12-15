@@ -20,10 +20,16 @@ const outputs = [process.stdout, process.stderr].map(stream => {
   const uncork = () => {
     while (!stream.destroyed && stream.writableCorked) stream.uncork();
   };
-  const output = { stream, write: stream.write.bind(stream), pending: false, uncork };
+  return { stream, write: stream.write.bind(stream), pending: false, scheduled: false, uncork };
+});
+// A logger may share a write or cork method and bind it to either stream.
+// Track the receiver that actually owns the queue, including empty writes.
+const outputFor = (receiver: unknown) => outputs.find(output => output.stream === receiver);
+for (const { stream } of outputs) {
   stream.write = new Proxy(stream.write, {
     apply(write, receiver, args) {
-      output.pending = true;
+      const output = outputFor(receiver);
+      if (output) output.pending = true;
       return Reflect.apply(write, receiver, args);
     },
   });
@@ -31,16 +37,15 @@ const outputs = [process.stdout, process.stderr].map(stream => {
   // write is waiting. That write cannot wake the loop until we uncork it.
   // Leave batching during parse alone and coalesce nested corks per turn.
   const cork = stream.cork;
-  let scheduled = false;
   stream.cork = function () {
     cork.call(this);
-    if (flushing && !scheduled) {
-      scheduled = true;
-      setImmediate(() => { scheduled = false; uncork(); });
+    const output = outputFor(this);
+    if (flushing && output && !output.scheduled) {
+      output.scheduled = true;
+      setImmediate(() => { output.scheduled = false; output.uncork(); });
     }
   };
-  return output;
-});
+}
 let message: { ok: true; text: string } | { ok: false; code: string };
 try {
   const { entry, page, source } = data;

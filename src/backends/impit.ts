@@ -132,7 +132,7 @@ export class ImpitBackend {
     }));
     return proxy;
   }
-  private async startTransport(proxy: GuardProxy, signal: AbortSignal) {
+  private async startTransport(proxy: GuardProxy, signal: AbortSignal, startupFailure?: (error: unknown) => CollectorError) {
     const release = this.proxies.get(proxy)!;
     const interrupt = () => { void release(); };
     signal.addEventListener('abort', interrupt, { once: true });
@@ -145,12 +145,12 @@ export class ImpitBackend {
       checkAbort(signal);
       return { proxy, client };
     } catch (error) {
+      const failure = startupFailure?.(error);
       try { await release(); }
       catch (cleanup) {
-        const primary = proxy === this.proxy ? safeError(error) : this.transportError(error);
-        throw decideCleanup(primary, [{ resource: 'proxy', error: cleanup }]);
+        throw decideCleanup(failure ?? safeError(error), [{ resource: 'proxy', error: cleanup }]);
       }
-      throw error;
+      throw failure ?? error;
     } finally {
       signal.removeEventListener('abort', interrupt);
     }
@@ -228,6 +228,14 @@ export class ImpitBackend {
       checkElapsed();
       checkAbort(admission);
     };
+    // An extra listener is started under this request's clock. Select the
+    // failure before rollback so a slow close cannot consume its budget.
+    let rollingBack = false;
+    const startupFailure = (error: unknown) => {
+      rollingBack = true;
+      clearTimeout(timeout);
+      return this.failure(error, runSignal, deadline.signal, undefined, checkElapsed);
+    };
     const suspend = () => {
       if (activeSince === undefined) return;
       clearTimeout(timeout);
@@ -266,7 +274,7 @@ export class ImpitBackend {
         const body = spec?.method === 'POST' ? { body: canonicalJson(spec.json) } : {};
         // Concurrent hops to the same origin need separate listeners.
         const primaryTransfer = this.proxy.openExchange(url, signal);
-        const extra = primaryTransfer ? undefined : this.idle.pop() ?? await this.startTransport(this.registerProxy(), admission);
+        const extra = primaryTransfer ? undefined : this.idle.pop() ?? await this.startTransport(this.registerProxy(), admission, startupFailure);
         const transfer = primaryTransfer ?? extra!.proxy.openExchange(url, signal)!;
         const proxyError = () => transfer.error ?? (extra?.proxy ?? this.proxy).last_error;
         const exchange = new HttpExchange(signal);
@@ -313,7 +321,9 @@ export class ImpitBackend {
             if (!notified && response.status === 401) this.sessionHeaders?.(401);
           }
         };
-        let awaitingTransport = false;
+        // Dispatch and response headers are still inside the active budget.
+        // Only a timely EOF ends it for decoding and metadata reads.
+        let awaitingTransport = true;
         let errorStatus: number | undefined;
         try {
           let headerWork: Promise<void> | undefined;
@@ -322,10 +332,8 @@ export class ImpitBackend {
             response = await exchange.receive(async signal => {
               this.onRequest(checkTransport);
               this.network_requests++;
-              awaitingTransport = true;
               const reply = await (extra?.client ?? this.client!).fetch(url.href, { method, redirect: 'manual', signal, headers, ...body,
                 timeout: this.source.limits.http_timeout_ms });
-              awaitingTransport = false;
               // A stop can close the exchange before it hands us the body.
               // Start header work on arrival, but always give the owner the
               // response to release, even if processing the headers fails.
@@ -358,7 +366,6 @@ export class ImpitBackend {
           // are final rejections even if the body stream breaks. Never cache
           // a truncated robots response as an absent policy.
           if (unsuccessfulStatus(status) && !(robotsRequest && missingRobots(status))) errorStatus = status;
-          awaitingTransport = true;
           const chunks = await exchange.read(response, byteLimit, checkElapsed);
           awaitingTransport = false;
           const contentType = response.headers.get('content-type') ?? '';
@@ -442,7 +449,13 @@ export class ImpitBackend {
     } catch (error) {
       // A slow cancellation or unlock can outlive the transport deadline.
       // Classify setup failures here, but never reclassify a completed hop.
-      primary ??= this.failure(error, runSignal, deadline.signal);
+      if (rollingBack) {
+        // Keep the cleanup report attached to the selected error. A caller
+        // stop during rollback is still binding, unlike the transport clock.
+        const stop = runSignal.aborted ? abortError(runSignal) : undefined;
+        primary = decideOperationFailure(undefined, safeError(error), stop);
+      }
+      primary ??= this.failure(error, runSignal, deadline.signal, undefined, checkElapsed);
       throw primary;
     } finally {
       const failure = decideCleanup(primary, await owner.close()); if (failure) throw failure;

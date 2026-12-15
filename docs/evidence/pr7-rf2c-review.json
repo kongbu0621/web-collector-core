@@ -4421,5 +4421,177 @@
       "local-cleanup-demo",
       "local-pagination-demo"
     ]
+  },
+  "worker_receiver_http_deadline_review": {
+    "date": "2026-12-15",
+    "pr7_merge": "bc96d63932a99b1aed6fec3353d95502637323c9",
+    "parent": "259fd92189dd16557e085f488b82c464a5e46e7a",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "platform": "GX10 Ubuntu 24.04 ARM64",
+    "node": "v24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "scope": "Track the actual stdout or stderr receiver for write and cork. Check the active HTTP budget on raw setup and header errors. Classify temporary listener startup before rollback.",
+    "input_count": 242,
+    "inputs_sha256": "1984855ad83b0d6e8ec714aeb8ad13bff4b815f936b849b9ab5bfa95dea3890e",
+    "changed_input_sha256": {
+      "src/adapters/plugin-worker.ts": "0f38132755dbc4622b3fb32ddd6e2a7297f5859aa0b45b7af3e7bb54878421a8",
+      "src/backends/impit.ts": "d2aeef7c71bd6b64992a76f0ef74fef535990f0e9a3193dad49ad19865d5e1e0",
+      "tests/review-rf2c-ownership.test.mjs": "093f61e173bff9abeeac843679574f29a42d389b511aab6030d68f4ff50b3185"
+    },
+    "compiled_files": 114,
+    "dist_sha256": "5533891de7377c0d155ba6f0e1efa706e82f166e1ab9983da7388a0e1bbd8578",
+    "changed_dist": [
+      "adapters/plugin-worker.js",
+      "backends/impit.js"
+    ],
+    "declarations_unchanged": 57,
+    "digest_method": "SHA-256 of sorted relative sha256sum lines. Inputs include tracked files outside docs except .gitignore, .nvmrc, README.md and LICENSE, plus scripts in docs with mjs, py or sh extensions. Compiled paths are relative to dist.",
+    "regression": {
+      "command": "node --test --test-isolation=none --test-name-pattern='RF2c (active budget|queued Worker output .*receiver)' tests/review-rf2c-ownership.test.mjs",
+      "before": {
+        "tests": 34,
+        "passed": 11,
+        "failed": 23,
+        "log_sha256": "b2aeacbba3aa6d373ba189d257f4dd0e69533c92310337ae584e496a76cabe7f"
+      },
+      "after": {
+        "tests": 34,
+        "passed": 34,
+        "failed": 0,
+        "log_sha256": "e76394af545f2d61366ac631dc9e959c17843cd9115ae93bd3e63660c84ad346"
+      },
+      "consecutive_passes": 6,
+      "http_cases": 24,
+      "worker_cases": 10
+    },
+    "historical": {
+      "cases": 25,
+      "excluded": "9 extra-listener rollback cases require newer backend internals. For #6, omit the teardown check of the operation counter that did not exist yet.",
+      "failures": {
+        "72a55a9": 20,
+        "bc96d63": 19,
+        "5e08dbb": 19
+      },
+      "interpretation": "These are comparisons to current behavior. Failing assertions include request counts and cleanup and do not imply a regression introduced by a specific PR."
+    },
+    "streams": {
+      "two_stream_cases": 80,
+      "in_flight_cases": 40,
+      "alternating_and_stop_cases": 324,
+      "workers": {
+        "created": 324,
+        "joined": 324,
+        "closed": 648
+      },
+      "log_sha256": "488013229e2c4c7ef5e29736185d9390d4538c37fdcff814178525c06f109a11"
+    },
+    "failed_tests_per_isolated_mutation": {
+      "write": 6,
+      "cork": 2,
+      "deadline": 6,
+      "headers": 6,
+      "eof": 2,
+      "rollback": 2,
+      "prepare": 2,
+      "startup": 4
+    },
+    "jobs": {
+      "entries": [
+        "collect",
+        "collectMany",
+        "resume"
+      ],
+      "cases_per_entry": 10,
+      "checks": [
+        "requested pages",
+        "event schema",
+        "stored run summary",
+        "JSON record equality and export SHA-256",
+        "Worker termination and stream closure"
+      ],
+      "before": {
+        "jobs": 30,
+        "successful": 21,
+        "partial": 9,
+        "joined_workers": 81,
+        "closed_streams": 162
+      },
+      "after": {
+        "jobs": 30,
+        "successful": 15,
+        "partial": 15,
+        "joined_workers": 75,
+        "closed_streams": 150
+      },
+      "restored_pagination": 3,
+      "prevented_incorrect_pagination": 9,
+      "log_sha256": "51e6b71cabf49c88ff5f2738a4586cc9226803f9af808cd14772d5580ce1c8e9"
+    },
+    "cli": {
+      "tests": 18,
+      "exit_codes": {
+        "0": 12,
+        "4": 6
+      },
+      "log_sha256": "d9c7edddf79736934de98fef0a14d1974a82d9871ed56fd477ff6cf22a7fbec6"
+    },
+    "http": {
+      "entries": [
+        "collect",
+        "collectMany"
+      ],
+      "injected": "First response only. Hold header read for 1100 ms under a 1000 ms budget before throwing. Controls throw immediately or after timely EOF.",
+      "cases_per_build": 8,
+      "corrected_to_timeout": 4,
+      "records_per_job": 1,
+      "log_sha256": "865bfc210f2e442582bc8869f5d22e7bec98d96bb2b79204ddd3e889cc742c80"
+    },
+    "compatibility": {
+      "reused_historical_builds": 19,
+      "checks_per_version": 10,
+      "rf2c_checks_against_rf2b": 10,
+      "original_probes": 4,
+      "compiled_modules": 57,
+      "dependency_entries": 145,
+      "budget_checks": 3,
+      "read_only": "STORAGE_ERROR"
+    },
+    "limits": [
+      "Loopback services, real Workers and controlled failures. Test selections overlap. No external websites, pinned browsers, cross-platform run or two-hour soak on this build."
+    ],
+    "focused": {
+      "tests": 427,
+      "passed": 427,
+      "failed": 0,
+      "log_sha256": "9a854954f1024b4af9a62040cbd480153c02b3c1126917aedab4ed32a156396b"
+    },
+    "installed_consumer": {
+      "tests": 1380,
+      "passed": 1380,
+      "failed": 0,
+      "log_sha256": "77908dee32e1f5f13db68977d58ccbdb9404fb53fb6e637f7b76700812be582c"
+    },
+    "examples": [
+      "local-demo",
+      "local-feed-demo",
+      "local-adapter-demo",
+      "local-cleanup-demo",
+      "local-pagination-demo"
+    ],
+    "core_command": "npm ci --offline --no-audit --no-fund, tsc -p tsconfig.json --noEmit, npm run build, node --test --test-concurrency=3 tests/*.test.mjs and node scripts/generate-schemas.mjs --check",
+    "core": {
+      "tests": 2620,
+      "passed": 2620,
+      "failed": 0,
+      "log_sha256": "200427e5feff9c31239645e3510eb172123700fb4d5ed18d2bd5cbd40e5968e6"
+    },
+    "prior_tests_retained": 2586,
+    "cross_module": {
+      "tests": 2225,
+      "passed": 2225,
+      "failed": 0,
+      "log_sha256": "0a6c16e309d951a91882ff16e87872997ea947f5c814e0edc9076b2a0d89c994"
+    }
   }
 }
