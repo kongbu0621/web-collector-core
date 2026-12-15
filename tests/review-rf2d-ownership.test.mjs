@@ -1051,3 +1051,145 @@ for (const mode of ['empty', 'chunks', 'short reads', 'early EOF', 'read failure
     assert.deepEqual(await readdir(root), ['output']);
   });
 }
+
+const writable = { checked: true, writable: true };
+const unwritable = { checked: true, writable: false };
+const unchecked = { checked: false, writable: null };
+
+for (const mode of ['omitted', 'empty', 'relative', 'getter', 'throwing getter', 'redirect', 'add', 'remove']) {
+  test('RF2d doctor options directory ' + mode, async t => {
+    const base = await directory(t), first = join(base, 'first'), second = join(base, 'second');
+    const options = {};
+    let reads = 0;
+    if (mode === 'getter' || mode === 'throwing getter') {
+      Object.defineProperty(options, 'data_dir', { get() {
+        if (mode === 'throwing getter') throw missing();
+        return ++reads === 1 ? first : second;
+      } });
+    } else if (mode === 'empty') options.data_dir = '';
+    else if (mode === 'relative') options.data_dir = 'relative';
+    else if (mode === 'redirect' || mode === 'remove') options.data_dir = first;
+    const pending = capabilities(options);
+    if (mode === 'redirect' || mode === 'add') options.data_dir = second;
+    if (mode === 'remove') delete options.data_dir;
+    const report = await pending;
+    const valid = ['getter', 'redirect', 'remove'].includes(mode);
+    const expected = valid ? writable : ['omitted', 'add'].includes(mode) ? unchecked : unwritable;
+    assert.deepEqual(report.data_directory, expected);
+    assert.deepEqual(await readdir(base), valid ? ['first'] : []);
+    if (valid) assert.deepEqual(await readdir(first), []);
+    if (mode === 'getter') assert.equal(reads, 1);
+  });
+}
+
+for (const mode of ['redirect', 'getter', 'throwing getter', 'replace', 'malformed', 'open failure', 'close failure']) {
+  test('RF2d doctor manifest ' + mode, async t => {
+    const root = await directory(t), path = join(root, 'manifest'), other = join(root, 'other');
+    const location = { build: 'fixture', directory: root };
+    const manifest = JSON.stringify({ schema_version: '1', chromium: location, camoufox: location });
+    await writeFile(path, mode === 'malformed' ? '{' : manifest);
+    await writeFile(other, manifest);
+    let reads = 0, closes = 0, locks = 0;
+    const paths = [];
+    const options = { data_dir: root, browser_manifest: path };
+    if (mode.includes('getter')) Object.defineProperty(options, 'browser_manifest', { get() {
+      reads++;
+      if (mode === 'throwing getter') throw missing();
+      return reads === 1 ? path : other;
+    } });
+    await intercept('open', open => async (...args) => {
+      if (String(args[0]).endsWith('/browsers.lock.json')) locks++;
+      if (args[0] !== path && args[0] !== other) return open(...args);
+      paths.push(args[0]);
+      if (mode === 'open failure' && paths.length === 1) throw missing();
+      const file = await open(...args), close = file.close.bind(file);
+      file.close = async () => {
+        await close();
+        if (++closes !== 1) return;
+        if (mode === 'replace') await rename(other, path);
+        if (mode === 'close failure') throw missing();
+      };
+      return file;
+    }, async () => {
+      const pending = capabilities(options);
+      if (mode === 'redirect') options.browser_manifest = other;
+      const report = await pending;
+      assert.deepEqual(report.data_directory, writable);
+      assert.equal(report.backends.chromium.available, false);
+      assert.equal(report.backends.camoufox.available, false);
+      assert.doesNotMatch(JSON.stringify(report), /private fixture/);
+      if (mode.includes('getter')) assert.equal(reads, 1);
+      assert.deepEqual(paths, mode === 'throwing getter' ? [] : [path]);
+      assert.equal(closes, ['open failure', 'throwing getter'].includes(mode) ? 0 : 1);
+      assert.equal(locks, ['redirect', 'getter', 'replace'].includes(mode) ? 1 : 0);
+      // A failed read or a previous result must not be cached across calls.
+      await writeFile(path, manifest);
+      await capabilities({ browser_manifest: path });
+      assert.equal(paths.length, mode === 'throwing getter' ? 1 : 2);
+      assert.equal(paths.at(-1), path);
+    });
+  });
+}
+
+for (const phase of ['success', 'open', 'sync', 'close', 'sync and close']) {
+  test('RF2d doctor directory flush ' + phase, { skip: process.platform === 'win32' }, async t => {
+    const root = await fs.promises.realpath(await directory(t)), calls = [];
+    await intercept('open', open => async (...args) => {
+      if (args[0] !== root) return open(...args);
+      calls.push('open');
+      if (phase === 'open') throw missing();
+      const file = await open(...args), close = file.close.bind(file), sync = file.sync.bind(file);
+      file.sync = async () => {
+        calls.push('sync');
+        if (phase.includes('sync')) throw missing();
+        await sync();
+      };
+      file.close = async () => {
+        calls.push('close');
+        await close();
+        if (phase.includes('close')) throw missing();
+      };
+      return file;
+    }, () => intercept('unlink', unlink => async path => {
+      await unlink(path);
+      if (path.includes('.write-probe-')) calls.push('removed');
+    }, async () => {
+      const result = await capabilities({ data_dir: root });
+      assert.deepEqual(result.data_directory, phase === 'success' ? writable : unwritable);
+      assert.doesNotMatch(JSON.stringify(result), /private fixture/);
+    }));
+    assert.deepEqual(calls, phase === 'open' ? ['removed', 'open'] : ['removed', 'open', 'sync', 'close']);
+    assert.deepEqual(await readdir(root), []);
+    assert.deepEqual((await capabilities({ data_dir: root })).data_directory, writable);
+  });
+}
+
+for (const change of ['move', 'replace', 'file', 'unrelated', 'alias', 'retarget']) {
+  test('RF2d doctor directory after removal ' + change, { skip: process.platform === 'win32' }, async t => {
+    const base = await directory(t), root = join(base, 'data'), prior = join(base, 'prior');
+    const alias = join(base, 'alias'), other = join(base, 'other');
+    const viaAlias = change === 'alias' || change === 'retarget';
+    await mkdir(root);
+    await mkdir(other);
+    if (viaAlias) await fs.promises.symlink(root, alias);
+    let removed = 0;
+    await intercept('unlink', unlink => async path => {
+      await unlink(path);
+      if (!path.includes('.write-probe-')) return;
+      removed++;
+      if (change === 'retarget') { await unlink(alias); await fs.promises.symlink(other, alias); }
+      if (change === 'unrelated') await writeFile(join(root, 'note'), 'other');
+      if (['move', 'replace', 'file'].includes(change)) await rename(root, prior);
+      if (change === 'replace') await mkdir(root);
+      if (change === 'file') await writeFile(root, 'other');
+    }, async () => {
+      const result = await capabilities({ data_dir: viaAlias ? alias : root });
+      assert.deepEqual(result.data_directory, ['alias', 'unrelated'].includes(change) ? writable : unwritable);
+    });
+    assert.equal(removed, 1);
+    assert.deepEqual(await readdir(other), []);
+    if (change === 'file') assert.equal(await readFile(root, 'utf8'), 'other');
+    if (change === 'unrelated') assert.equal(await readFile(join(root, 'note'), 'utf8'), 'other');
+    if (['move', 'replace', 'file'].includes(change)) assert.deepEqual(await readdir(prior), []);
+  });
+}

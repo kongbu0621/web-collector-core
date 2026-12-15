@@ -1,5 +1,5 @@
 import { parseUniqueJson } from '../adapters/plain-json.js';
-import { mkdir, open, realpath, lstat } from 'node:fs/promises';
+import { mkdir, open, realpath, lstat, stat } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -58,7 +58,14 @@ export async function noSymlink(path: string): Promise<void> { if ((await lstat(
 export async function probeDataDirectory(data_dir: string): Promise<void> {
   try {
     const root = await safeDirectory(data_dir, true);
+    const before = await lstat(root, { bigint: true });
+    if (!before.isDirectory()) throw storageError();
     await probeWritableFile(join(root, '.write-probe-' + randomUUID()));
+    await syncDirectory(root);
+    // A caller may have supplied a directory alias. Check its target after
+    // removing the probe, allowing unrelated changes inside that directory.
+    const after = await stat(data_dir, { bigint: true });
+    if (!after.isDirectory() || before.dev !== after.dev || before.ino !== after.ino) throw storageError();
   } catch (error) { if (error instanceof CollectorError) throw error; throw storageError(); }
 }
 function journalValue<T>(text: unknown): T {

@@ -15,7 +15,11 @@ node dist/cli/index.js doctor --browser-manifest "$COLLECTOR_TEST_BROWSER_MANIFE
 
 安装器支持显式传入 `--archive-dir /absolute/archives` 使用已下载且摘要匹配的归档。仅在安装步骤下载，运行时不自动下载或退回云服务。缓存目录及其父目录应由可信用户控制。不能把浏览器可执行文件改名冒充已校验版本。目前浏览器锁为 Linux x64。Windows、ARM64 和 macOS 还需实际构建清单、平台原生模块和实机验证。
 
-指定 `--data-dir` 时，`doctor` 只有在写入、同步、关闭并自行删除探针文件后才会报告目录可写。探针在关闭后消失、发生可检测的变更或删除失败时，`data_directory.writable` 为 `false`，命令以 2 退出。请核查目录权限和其他写入程序，确认残留文件的归属后再处理。
+指定 `--data-dir` 时，`doctor` 写入、同步、回读、关闭并删除探针文件，随后同步目录并确认原路径仍指向同一目录。Windows 沿用现有的目录同步跳过规则。探针消失、文件被改动、目录被替换或同步失败时，检测到异常就会报告 `data_directory.writable=false`，命令以 2 退出。请核查目录权限和其他写入程序，确认残留文件的归属后再处理。
+
+SDK 的 `capabilities()` 在调用时读取一次路径选项。省略 `data_dir` 时，报告中的 `checked` 为 `false`，`writable` 为 `null`。显式传入空字符串时，结果为 `checked=true`、`writable=false`。CLI 仍会拒绝空选项值。
+
+一次诊断中的两种浏览器共用同一份清单和版本锁，各自校验文件并尝试启动。共用输入读取失败时，两种浏览器都会报告不可用。单个后端文件不匹配或启动、清理失败时，另一个后端仍会接受检查。修改清单后请重新运行诊断。
 
 ### GX10 ARM64 核心复验
 
