@@ -9,7 +9,7 @@ import {StorageOwner, storageFailure} from './storage-owner.js';
 import type {FileRevision} from './file-resources.js';
 import {withMaintenanceLock} from './maintenance.js';
 import {planCleanup,assessRun,cleanupOptions,type CleanupOptions} from './cleanup.js';
-import {CleanupIssue,visitDirectory,info,directory,matches,checkReceipt,readReceipt,writeReceipt,type CleanupReceipt,type CleanupItem} from './cleanup-files.js';
+import {CleanupIssue,visitDirectory,info,directory,matches,checkReceipt,readReceipt,writeReceipt,requireAbsentArea,type CleanupReceipt,type CleanupItem} from './cleanup-files.js';
 
 type ResultEntry=CleanupResult['entries'][number];
 const resultEntry=(entry:CleanupEntry):ResultEntry=>({run_id:entry.run_id,paths:entry.paths,outcome:'protected',reason:entry.reason,receipt_path:null,bytes:0,files:0});
@@ -41,6 +41,10 @@ async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileR
     checkAbort(signal);
   };
   const areas=['run','exports'] as const;
+  // An inventory without exports cannot account for either export path.
+  // Stop before moving the run, even when resuming an interrupted cleanup.
+  if (!receipt.items.some(item => item.area === 'exports'))
+    await requireAbsentArea(root, receipt.run_id, 'exports');
   if(receipt.state==='staging'){
     // Detach the run first. Even old clients cannot open its writer after this
     // rename. A durable receipt blocks new clients in the crash-before-rename gap.
@@ -59,7 +63,8 @@ async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileR
   for(const area of areas){
     const original=join(root,area==='run'?'runs':'exports',receipt.run_id);
     if(await info(original))throw new CleanupIssue('unsafe_entry');
-    const items=receipt.items.filter(x=>x.area===area);if(items.length)await verifyArea(join(folder,area),items,true,signal);
+    const items=receipt.items.filter(x=>x.area===area);
+    await verifyArea(join(folder,area),items,true,signal);
   }
   // Use an explicit inventory, never recursive rm. Unknown entries and links
   // stop this group; partial removal remains resumable from the same receipt.

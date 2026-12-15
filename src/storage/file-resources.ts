@@ -93,7 +93,7 @@ type WriteContents = (writer: Pick<CheckedWriter, 'writeFile'>) => Promise<void>
  * success; a failed close still reaches unlink. No persistent target rollback.
  * Hard-link exports have a different publication contract and do not use this. */
 async function writeOwnedFile(path: string, destination: string | undefined, write: WriteContents,
-  revision?: FileRevision): Promise<void> {
+  revision?: FileRevision, beforePublish?: () => Promise<void>): Promise<void> {
   const previous = destination === undefined ? undefined : await singleFileState(destination);
   if (revision && !unchanged(revision.current, previous)) throw changedFile();
   const owner = new ResourceScope(); let file: FileHandle | undefined, owned: BigIntStats | undefined, primary: unknown;
@@ -138,6 +138,8 @@ async function writeOwnedFile(path: string, destination: string | undefined, wri
     await writer.verify(written);
     await close();
     if (destination !== undefined) {
+      // Conditions external to the file may change while writing or closing it.
+      if (beforePublish) await beforePublish();
       if (!unchanged(previous, await singleFileState(destination)) ||
           !unchanged(written, await singleFileState(path))) throw changedFile();
       await rename(path, destination); owned = undefined;
@@ -161,8 +163,8 @@ async function writeOwnedFile(path: string, destination: string | undefined, wri
   finally { const failures = await owner.close(); if (failures.length) throw decideCleanup(primary, failures)!; }
 }
 export function writeAtomicFile(temporary: string, destination: string, write: WriteContents,
-  revision?: FileRevision): Promise<void> {
-  return writeOwnedFile(temporary, destination, write, revision);
+  revision?: FileRevision, beforePublish?: () => Promise<void>): Promise<void> {
+  return writeOwnedFile(temporary, destination, write, revision, beforePublish);
 }
 export function probeWritableFile(path: string): Promise<void> {
   return writeOwnedFile(path, undefined, file => file.writeFile('probe'));

@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { setImmediate as tick } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { capabilities, collect, readRun, resume, executeCleanup, planCleanup, validateConfig } from '../dist/index.js';
-import { inventory, writeReceipt } from '../dist/storage/cleanup-files.js';
+import { inventory, readReceipt, writeReceipt } from '../dist/storage/cleanup-files.js';
 import { RunStore } from '../dist/storage/run-store.js';
 import { SessionStore } from '../dist/storage/session-store.js';
 import { readBoundedFile } from '../dist/storage/bounded-file.js';
@@ -1193,3 +1193,176 @@ for (const change of ['move', 'replace', 'file', 'unrelated', 'alias', 'retarget
     if (['move', 'replace', 'file'].includes(change)) assert.deepEqual(await readdir(prior), []);
   });
 }
+
+for (const change of ['bytes', 'files', 'duplicate', 'missing root', 'missing parent', 'unknown name',
+  'early finish', 'missing finish', 'retained items', 'remaining files']) {
+  test('RF2d receipt publication rejects ' + change, async t => {
+    const { id, path, options, original } = await pendingReceipt(t);
+    const receipt = JSON.parse(original);
+    const file = receipt.items.find(item => item.kind === 'file');
+    if (change === 'bytes') receipt.bytes++;
+    if (change === 'files') receipt.files++;
+    if (change === 'duplicate') receipt.items.push(receipt.items.find(item => !item.path));
+    if (change === 'missing root') Object.assign(receipt, { items: [], files: 0, bytes: 0 });
+    if (change === 'missing parent') file.path = 'artifacts/1700000000000-' + randomUUID() + '.raw';
+    if (change === 'unknown name') file.path = 'other.txt';
+    if (change === 'early finish') receipt.finished_at = receipt.created_at;
+    if (['missing finish', 'retained items', 'remaining files'].includes(change)) {
+      receipt.state = 'completed';
+      if (change !== 'missing finish') receipt.finished_at = receipt.created_at;
+      if (change !== 'retained items') receipt.items = [];
+      if (change !== 'remaining files') await rename(join(dirname(path), 'run'), join(options.data_dir, 'prior'));
+    }
+    await assert.rejects(writeReceipt(options.data_dir, receipt));
+    assert.deepEqual(await readFile(path), original);
+    assert.deepEqual((await readdir(dirname(path))).sort(), change === 'missing finish' || change === 'retained items'
+      ? ['receipt.json'] : ['receipt.json', 'run']);
+    assert.equal((await readReceipt(options.data_dir, id)).state, 'deleting');
+  });
+}
+
+test('RF2d receipt publication uses the caller snapshot', async t => {
+  const { id, path, options, original } = await pendingReceipt(t);
+  const receipt = JSON.parse(original);
+  receipt.snapshot_seq++;
+  const expected = structuredClone(receipt);
+  const pending = writeReceipt(options.data_dir, receipt);
+  receipt.run_id = randomUUID();
+  receipt.items[0].mtime = '999';
+  await pending;
+  assert.deepEqual(JSON.parse(await readFile(path)), expected);
+  assert.deepEqual(await readReceipt(options.data_dir, id), expected);
+});
+
+const cleanupLinux = { skip: process.platform !== 'linux' };
+for (const state of ['staging', 'deleting']) for (const location of ['original', 'staged']) {
+  test('RF2d receipt residue ' + state + ' unlisted ' + location + ' exports', cleanupLinux, async t => {
+    const { id, path, options, original, run } = await pendingReceipt(t, state);
+    const extra = location === 'original' ? join(options.data_dir, 'exports', id) : join(dirname(path), 'exports');
+    await mkdir(extra, { recursive: true });
+    await writeFile(join(extra, 'keep'), 'unrelated');
+    const report = await executeCleanup(options);
+    assert.equal(report.status, 'partial');
+    assert.equal(report.totals.pending, 1);
+    assert.equal(report.totals.deleted_runs, 0);
+    assert.equal(await readFile(join(extra, 'keep'), 'utf8'), 'unrelated');
+    assert.deepEqual(await readFile(path), original);
+    assert.deepEqual((await readdir(run)).sort(), ['config.json', 'state.json']);
+    await rename(extra, join(options.data_dir, 'saved'));
+    assert.equal((await executeCleanup(options)).totals.deleted_runs, 1);
+    assert.equal((await readReceipt(options.data_dir, id)).operation_id, JSON.parse(original).operation_id);
+    assert.equal((await executeCleanup(options)).totals.deleted_runs, 0);
+  });
+}
+
+for (const phase of ['last rmdir', 'temporary close', 'published']) {
+  for (const name of ['run', 'exports', 'original run', 'original exports']) {
+    test('RF2d receipt completion ' + phase + ' with ' + name, cleanupLinux, async t => {
+      const { id, path, run, options, original } = await pendingReceipt(t);
+      const extra = name.startsWith('original')
+        ? join(options.data_dir, name === 'original run' ? 'runs' : 'exports', id)
+        : join(dirname(path), name);
+      let added = 0;
+      const add = async () => {
+        added++;
+        await mkdir(extra, { recursive: true });
+        await writeFile(join(extra, 'keep'), 'external');
+      };
+      const result = await intercept('rmdir', rmdir => async dir => {
+        await rmdir(dir);
+        if (phase === 'last rmdir' && dir === run) await add();
+      }, () => intercept('open', open => async (...args) => {
+        const handle = await open(...args);
+        if (phase === 'temporary close' && String(args[0]).startsWith(join(dirname(path), 'receipt-'))) {
+          const close = handle.close.bind(handle);
+          handle.close = async () => { await close(); await add(); };
+        }
+        return handle;
+      }, () => intercept('rename', move => async (from, to) => {
+        await move(from, to);
+        if (phase === 'published' && to === path) await add();
+      }, () => executeCleanup(options))));
+      assert.equal(added, 1);
+      assert.equal(result.status, 'partial');
+      assert.equal(result.totals.pending, 1);
+      assert.equal(result.totals.deleted_runs, 0);
+      assert.equal(result.totals.deleted_files, 0);
+      assert.equal(result.totals.deleted_bytes, 0);
+      assert.equal(await readFile(join(extra, 'keep'), 'utf8'), 'external');
+      if (phase !== 'published') assert.deepEqual(await readFile(path), original);
+      else {
+        assert.equal(JSON.parse(await readFile(path)).state, 'completed');
+        await assert.rejects(readReceipt(options.data_dir, id), { reason: 'invalid_cleanup_record' });
+      }
+      await rename(extra, join(options.data_dir, 'saved'));
+      assert.equal((await executeCleanup(options)).totals.deleted_runs, phase === 'published' ? 0 : 1);
+      const done = await readReceipt(options.data_dir, id);
+      assert.equal(done.operation_id, JSON.parse(original).operation_id);
+      assert.equal(done.state, 'completed');
+      assert.equal((await executeCleanup(options)).totals.deleted_runs, 0);
+    });
+  }
+}
+
+for (const place of ['run', 'exports', 'both']) {
+  test('RF2d receipt report groups conflicting ' + place + ' paths', async t => {
+    const { id, path, options, original } = await pendingReceipt(t, 'staging');
+    if (place === 'exports') await rename(join(options.data_dir, 'runs', id), join(options.data_dir, 'saved'));
+    if (place !== 'run') await mkdir(join(options.data_dir, 'exports', id), {recursive:true});
+    const conflict = { ...JSON.parse(original), state: 'completed', finished_at: new Date().toISOString(), items: [] };
+    await writeFile(path, JSON.stringify(conflict));
+    const report = await planCleanup(options);
+    const entries = report.entries.filter(e => e.paths.some(p => p.endsWith('/' + id)));
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0].reason, 'invalid_cleanup_record');
+    assert.equal(entries[0].decision, 'protected');
+    const paths = ['cleanup/' + id];
+    if (place !== 'exports') paths.push('runs/' + id);
+    if (place !== 'run') paths.push('exports/' + id);
+    assert.deepEqual(entries[0].paths, paths);
+    assert.equal(await readFile(path, 'utf8'), JSON.stringify(conflict));
+  });
+}
+
+for (const [name, source_id, valid] of [
+  ['empty', '', false], ['leading punctuation', '.bad', false], ['space', 'two words', false],
+  ['single character', 'a', true], ['80 characters', 'A' + 'b'.repeat(76) + '-._', true],
+]) {
+  test('RF2d receipt report source ' + name, async t => {
+    const { id, path, options, original } = await pendingReceipt(t);
+    const receipt = { ...JSON.parse(original), source_id };
+    if (valid) {
+      await writeReceipt(options.data_dir, receipt);
+      assert.deepEqual(await readReceipt(options.data_dir, id), receipt);
+    } else {
+      await assert.rejects(writeReceipt(options.data_dir, receipt));
+      assert.deepEqual(await readFile(path), original);
+      await writeFile(path, JSON.stringify(receipt));
+      await assert.rejects(readReceipt(options.data_dir, id), { reason: 'invalid_cleanup_record' });
+    }
+    const report = await planCleanup(options);
+    const rows = report.entries.filter(row => row.run_id === id);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].reason, valid ? 'cleanup_pending' : 'invalid_cleanup_record');
+    assert.equal(rows[0].source_id, valid ? source_id : null);
+  });
+}
+
+test('RF2d receipt report isolates a malformed source from another pending run', cleanupLinux, async t => {
+  const { id, path, run, options: { data_dir }, original } = await pendingReceipt(t);
+  const other = await pendingReceipt(t);
+  await rename(dirname(other.path), join(data_dir, 'cleanup', other.id));
+  const invalid = JSON.stringify({ ...JSON.parse(original), source_id: '中文' });
+  await writeFile(path, invalid);
+  const preview = await planCleanup({ data_dir });
+  assert.equal(preview.scan_complete, true);
+  assert.equal(preview.entries.find(row => row.run_id === id).reason, 'invalid_cleanup_record');
+  assert.equal(preview.entries.find(row => row.run_id === other.id).reason, 'cleanup_pending');
+  const report = await executeCleanup({ data_dir });
+  assert.equal(report.totals.deleted_runs, 1);
+  assert.equal(report.entries.find(row => row.run_id === id).outcome, 'protected');
+  assert.equal(report.entries.find(row => row.run_id === other.id).outcome, 'deleted');
+  assert.equal((await readReceipt(data_dir, other.id)).state, 'completed');
+  assert.equal(await readFile(path, 'utf8'), invalid);
+  assert.deepEqual((await readdir(run)).sort(), ['config.json', 'state.json']);
+});

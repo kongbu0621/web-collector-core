@@ -10,7 +10,7 @@ import {z} from 'zod';
 import {readBoundedUtf8} from './bounded-file.js';
 import {unchanged,writeAtomicFile,type FileRevision} from './file-resources.js';
 import {checkAbort} from '../contracts/errors.js';
-import {runIdSchema, type CleanupEntry, type SourceConfig} from '../contracts/schemas.js';
+import {runIdSchema, sourceSchema, type CleanupEntry, type SourceConfig} from '../contracts/schemas.js';
 
 export class CleanupIssue extends Error{constructor(readonly reason:CleanupEntry['reason']){super(reason);}}
 // Only UUIDv4 names emitted by randomUUID() are owned temporary or output files.
@@ -28,7 +28,7 @@ export const itemSchema=z.strictObject({
   mtime:z.string().regex(/^\d+$/), ctime:z.string().regex(/^\d+$/).optional()
 });
 export type CleanupItem=z.infer<typeof itemSchema>;
-export const receiptSchema=z.strictObject({schema_version:z.literal('1'),run_id:runIdSchema,operation_id:z.string().uuid(),state:z.enum(['staging','deleting','completed']),created_at:z.string().datetime(),finished_at:z.string().datetime().nullable(),source_id:z.string().max(80),snapshot_seq:z.number().int().nonnegative(),bytes:z.number().int().nonnegative(),files:z.number().int().nonnegative(),items:z.array(itemSchema).max(100000)});
+export const receiptSchema=z.strictObject({schema_version:z.literal('1'),run_id:runIdSchema,operation_id:z.string().uuid(),state:z.enum(['staging','deleting','completed']),created_at:z.string().datetime(),finished_at:z.string().datetime().nullable(),source_id:sourceSchema.shape.source_id,snapshot_seq:z.number().int().nonnegative(),bytes:z.number().int().nonnegative(),files:z.number().int().nonnegative(),items:z.array(itemSchema).max(100000)});
 export type CleanupReceipt=z.infer<typeof receiptSchema>;
 const receiptByteLimit=33554432;
 export async function info(path:string){try{return await lstat(path,{bigint:true});}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return null;throw error;}}
@@ -84,33 +84,73 @@ export async function checkReceipt(path: string, revision: FileRevision): Promis
   if (!current || current.nlink !== 1n || !unchanged(revision.current, current))
     throw new CleanupIssue('invalid_cleanup_record');
 }
+
+// A published receipt must be readable by the next recovery attempt.
+function validateInventory(value: CleanupReceipt): void {
+  const invalid = () => new CleanupIssue('invalid_cleanup_record');
+  if (value.state === 'completed') {
+    if (value.items.length || !value.finished_at) throw invalid();
+    return;
+  }
+  if (value.finished_at !== null) throw invalid();
+  const entries = new Map<string, CleanupItem['kind']>();
+  let bytes = 0, files = 0;
+  for (const item of value.items) {
+    const key = item.area + '/' + item.path;
+    if (entries.has(key)) throw invalid();
+    checkEntry(item, 'receipt', value.run_id);
+    entries.set(key, item.kind);
+    if (item.kind === 'file') { bytes += item.size; files++; }
+  }
+  if (entries.get('run/') !== 'directory' || bytes !== value.bytes || files !== value.files) throw invalid();
+  for (const { area, path } of value.items) {
+    if (!path) continue;
+    const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+    if (entries.get(area + '/' + parent) !== 'directory') throw invalid();
+  }
+}
+
+export async function requireAbsentArea(root: string, id: string, area: CleanupItem['area']): Promise<void> {
+  if (await info(join(root, 'cleanup', id, area)) || await info(join(root, area === 'run' ? 'runs' : 'exports', id)))
+    throw new CleanupIssue('unsafe_entry');
+}
+
+async function checkCompleted(root: string, id: string): Promise<void> {
+  await requireAbsentArea(root, id, 'run');
+  await requireAbsentArea(root, id, 'exports');
+}
+
 export async function readReceipt(root:string,id:string,revision?:FileRevision):Promise<CleanupReceipt>{
   await directory(join(root,'cleanup'));await directory(join(root,'cleanup',id));const path=join(root,'cleanup',id,'receipt.json');
   const s=await info(path);if(!s?.isFile()||s.isSymbolicLink()||s.nlink!==1n||s.size>BigInt(receiptByteLimit))throw new CleanupIssue('invalid_cleanup_record');
   try{
     const value=receiptSchema.parse(parseUniqueJson(await readBoundedUtf8(path,receiptByteLimit)));
-    if(value.run_id!==id||new Set(value.items.map(x=>x.area+'/'+x.path)).size!==value.items.length)throw new Error();
-    if(value.state!=='completed'&&(!value.items.some(x=>x.area==='run'&&x.path===''&&x.kind==='directory')||value.items.filter(x=>x.kind==='file').reduce((n,x)=>n+x.size,0)!==value.bytes||value.items.filter(x=>x.kind==='file').length!==value.files))throw new Error();
-    if(value.state==='completed'&&(value.items.length||!value.finished_at||await info(join(root,'cleanup',id,'run'))||await info(join(root,'cleanup',id,'exports'))||await info(join(root,'runs',id))||await info(join(root,'exports',id))))throw new Error();
-    if(value.state!=='completed'&&value.finished_at!==null)throw new Error();
-    const directories=new Set(value.items.filter(x=>x.kind==='directory').map(x=>x.area+'/'+x.path));
-    for(const x of value.items) {
-      checkEntry(x,'receipt',id);
-      if(!x.path)continue;
-      const parent=x.path.includes('/')?x.path.slice(0,x.path.lastIndexOf('/')):'';
-      if(!directories.has(x.area+'/'+parent))throw new Error();
-    }
+    if (value.run_id !== id) throw new Error();
+    validateInventory(value);
+    if (value.state === 'completed') await checkCompleted(root, id);
     await checkReceipt(path, { current: s });
     if (revision) revision.current = s;
     return value;
   }catch{throw new CleanupIssue('invalid_cleanup_record');}
 }
 export async function writeReceipt(root:string,receipt:CleanupReceipt,preparingDirectory?:string,revision?:FileRevision):Promise<void>{
-  const dir=preparingDirectory??join(root,'cleanup',receipt.run_id);await directory(dir);const temp=join(dir,'receipt-'+randomUUID()+'.tmp');
-  const content=JSON.stringify(receiptSchema.parse(receipt))+'\n';
+  // Use the same snapshot for the destination, contents and completion checks.
+  const value = receiptSchema.parse(receipt);
+  const content = JSON.stringify(value) + '\n';
   // Never publish a receipt that recovery cannot read, before any run is moved.
   if(Buffer.byteLength(content)>receiptByteLimit)throw new Error('Cleanup receipt exceeds its byte limit');
-  await writeAtomicFile(temp,join(dir,'receipt.json'),file=>file.writeFile(content),revision);
+  validateInventory(value);
+  const dir = preparingDirectory ?? join(root, 'cleanup', value.run_id);
+  await directory(dir);
+  const temp = join(dir, 'receipt-' + randomUUID() + '.tmp'), path = join(dir, 'receipt.json');
+  const check = value.state === 'completed' ? () => checkCompleted(root, value.run_id) : undefined;
+  await writeAtomicFile(temp, path, file => file.writeFile(content), revision, check);
+  // Once renamed, keep the published receipt even on failure. Never count
+  // a deletion if a conflicting path appeared during publication or sync.
+  if (check) {
+    await check();
+    if (revision) await checkReceipt(path, revision);
+  }
 }
 // Manual read avoids double closing the Dir owned by an async iterator.
 export async function visitDirectory(path: string, visit: (entry: Dirent) => void | Promise<void>): Promise<void> {

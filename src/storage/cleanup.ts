@@ -103,6 +103,8 @@ export async function planCleanup(input: CleanupOptions): Promise<CleanupReport>
           if (!original) entries.push(e);
           else {
             e.paths.push(...original.paths);
+            const output = 'exports/' + id;
+            if (exports.has(id) && !e.paths.includes(output)) e.paths.push(output);
             Object.assign(original,e);
           }
         };
@@ -111,9 +113,9 @@ export async function planCleanup(input: CleanupOptions): Promise<CleanupReport>
         }
         if(isDirectory&&valid)try{
           const r=await readReceipt(root,id);for(const _item of r.items)consume();e.reason=r.state==='completed'?'cleanup_completed':'cleanup_pending';e.source_id=r.source_id;e.snapshot_seq=r.snapshot_seq;
-          if(r.state!=='completed'){ group(); continue; }
         }catch(error){if(error instanceof CollectorError||error instanceof CleanupIssue&&error.reason==='scan_limit')throw error;}
-        entries.push(e);
+        // A conflicting receipt also protects the original run and exports.
+        if (valid) group(); else entries.push(e);
       }
     }
   }catch(error){if(error instanceof CollectorError)throw error;complete=false;entries.push(protectedEntry([],error instanceof CleanupIssue?error.reason:'unreadable'));}
