@@ -1410,5 +1410,306 @@
       "sdk-worker64.jsonl": "2ca517033af0bba1257500a714964f8f33d8911a120c942d7d1285b3fa4e07a0",
       "sdk-timing64.jsonl": "c1b93016d9edff5e39f4943174871f8a29470d6755f54bd7fe2947069534042d"
     }
+  },
+  "rejection_review": {
+    "date": "2026-12-15",
+    "pr7_merge": "bc96d63932a99b1aed6fec3353d95502637323c9",
+    "parent": "0fcd0069b353a137a989d49dd8e882a2870d2562",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "platform": "GX10 Linux ARM64",
+    "node": "v24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "scope": "Check elapsed time when HTTP transport rejects or Worker setup throws before an overdue timer. Preserve classified failures, caller stops, proxy decisions, storage priority and cleanup ordering.",
+    "limits": [
+      "Tests use local loopback sources, real Workers and injected failures. Test counts overlap and do not measure production failure rates.",
+      "No pinned x64 browser, external site, other platform or two-hour soak on this build."
+    ],
+    "input_count": 242,
+    "inputs_sha256": "f2f08e18d0abcbf7e3d51a5e501e94c9b5d7b60f59a6faa16d49ba6cac290921",
+    "changed_input_sha256": {
+      "src/adapters/plugin.ts": "ffb4f58903f78b12b49751d5870a757bff81dccb992e153902e6ce72e3a89013",
+      "src/backends/impit.ts": "9f1c0fbb1506b7a8e446dc81f7dfcb0d5b6a62efe6841295f4249cbd82ed38ef",
+      "tests/review-rf2c-ownership.test.mjs": "653e37414ea9ba56847b8402ac77d232157b9285ecdd7a1abe02f044a8e12826"
+    },
+    "compiled_files": 114,
+    "dist_sha256": "bb704d5518b5777e1e1254d3dd9af9a1a7a487b27448690476cc6b2487f144ba",
+    "changed_dist": [
+      "adapters/plugin.js",
+      "backends/impit.js"
+    ],
+    "declarations_unchanged": 57,
+    "regression": {
+      "file": "tests/review-rf2c-ownership.test.mjs",
+      "test_command": "node --test --test-name-pattern='RF2c failure deadline' tests/review-rf2c-ownership.test.mjs",
+      "legacy_suites": [
+        "http-ownership",
+        "worker-ownership",
+        "plugins"
+      ],
+      "legacy_suites_passed": {
+        "original": {
+          "tests": 46,
+          "passed": 46,
+          "failed": 0,
+          "log_sha256": "b9df17b7b998abea9bad432173c2e0175a74318f575749528543499f2b10ebae"
+        },
+        "parent": {
+          "tests": 46,
+          "passed": 46,
+          "failed": 0,
+          "log_sha256": "6e9bc7b11ee2aa0bc8023863367c12defc3a8dbe01b41ec593f60afd59c8ea31"
+        },
+        "review": {
+          "tests": 46,
+          "passed": 46,
+          "failed": 0,
+          "log_sha256": "a25994ec264fff2be2a425cd00f0dd84d3bc854112b7c04b4fd5696dafce61b0"
+        }
+      },
+      "rf2c_probe_equal_to_parent": true,
+      "original": {
+        "tests": 37,
+        "passed": 15,
+        "failed": 22,
+        "log_sha256": "3c1ae008006c3ee96857785ca1125bc603a1d4fdd08a5b4ae2722e96fa7eb668"
+      },
+      "before": {
+        "tests": 37,
+        "passed": 17,
+        "failed": 20,
+        "log_sha256": "ac50633a9fb233753f2df4dbea52626b8ac9f155a7bd8fef083fcceb1e510e5b"
+      },
+      "first_fix": {
+        "tests": 37,
+        "passed": 35,
+        "failed": 2,
+        "log_sha256": "e43b28abdf94e975ffcb4358c3ca63931eb46f2c393bb1b65faaad338fe7aa0b"
+      },
+      "correction": "A second elapsed check must not make an already classified size or proxy rejection retryable.",
+      "after": {
+        "tests": 37,
+        "passed": 37,
+        "failed": 0,
+        "log_sha256": "4ec0d0ee3f825fb7ffbd600108f5508f22d8152852e02ec5e09307fc163ef0c0"
+      },
+      "additional_passes": 5,
+      "merge_builds_with_same_22_failures": [
+        "bc96d63932a99b1aed6fec3353d95502637323c9",
+        "f58195c7f97d687108902e132eb126fc2f6bb175",
+        "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+        "5b4883c666666d86c9436e2ff5722a6987ebde1a",
+        "621e578fca1db72adb086ac68af8088866d689fa",
+        "972bdee2e6651ae9901317528ec282e23beeb612",
+        "a20233d7a292d66d996fd7a77d9d427c271d2860",
+        "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+        "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+        "5ed9d0fca1c097e63e30714486e4501c67b47796",
+        "270328283af190cce72ea8f652e8cb6b2ceeed7b",
+        "c4d3118df566bd10fed994ed49f6a3a08b309819",
+        "404557c9fdd8801990c4f19885b621a26d277767",
+        "5e08dbb752311439cd537a6bb76b6f15b85e36a1"
+      ],
+      "failures_per_temporary_change": {
+        "miss-fetch": 4,
+        "miss-read": 8,
+        "drop-clock": 12,
+        "single-ms": 7,
+        "early-ms": 6,
+        "drop-both-stops": 2,
+        "early-worker": 3,
+        "late-worker": 5,
+        "ignore-stop": 2,
+        "drop-storage": 1,
+        "no-clock": 8,
+        "forget-size": 1,
+        "forget-proxy": 1
+      },
+      "all_restored_passed": true,
+      "additional_change": "Keeping the clock check active for raw metadata exceptions after EOF passed the 37 focused tests. The matrix detected the change. Restoring the code passed all 810 combinations."
+    },
+    "sdk": {
+      "entries": [
+        "collect",
+        "collectMany",
+        "resume"
+      ],
+      "pages": [
+        "first",
+        "second",
+        "third"
+      ],
+      "results": {
+        "parent": {
+          "http_attempts": {
+            "NETWORK_ERROR": 48
+          },
+          "http_retry_count": 24,
+          "worker_stops": {
+            "queue_exhausted": 3,
+            "INTERNAL_ERROR": 15
+          },
+          "threads_joined": 33
+        },
+        "sdk": {
+          "http_attempts": {
+            "NETWORK_ERROR": 24,
+            "TIMEOUT": 24
+          },
+          "http_retry_count": 24,
+          "worker_stops": {
+            "queue_exhausted": 3,
+            "INTERNAL_ERROR": 6,
+            "page_failures": 9
+          },
+          "threads_joined": 42
+        }
+      },
+      "http": {
+        "runs_per_build": 48,
+        "timeout_ms": 300,
+        "injected_stall_ms": 420,
+        "injection": "On the first attempt of page two, throw on delivery of the response, acquiring the reader, first read or subsequent read. Compare early and late errors with transient retries on and off.",
+        "after": "All 24 late errors reported HTTP TIMEOUT. The 24 early errors retained NETWORK_ERROR. Retry-enabled runs requested page two twice and recorded three pages. Without retries only pages one and three were committed."
+      },
+      "worker": {
+        "runs_per_build": 18,
+        "timeout_ms": 1000,
+        "injected_stall_ms": 1100,
+        "injection": "Throw once on page two during construction or listener registration. Compare late throws to early exceptions and successful controls. Only intercept the setup listener, not the native termination listener.",
+        "after": "Nine late failures produced non-retryable adapter TIMEOUT and processing continued to page three. Six early initialization faults retained INTERNAL_ERROR. Three controls succeeded. All created Workers were terminated."
+      },
+      "observations": "Compared loopback hits, attempts, error classes, persisted run summaries, records and JSON exports."
+    },
+    "fault_matrix": {
+      "passed": 810,
+      "phases": [
+        "fetch",
+        "body",
+        "reader",
+        "read",
+        "metadata"
+      ],
+      "elapsed_ms": [
+        1999,
+        2000,
+        2001
+      ],
+      "failure": [
+        "undefined",
+        "ordinary",
+        "unreadable diagnostic",
+        "classified policy",
+        "storage",
+        "proxy policy"
+      ],
+      "stop": [
+        "none",
+        "cancel",
+        "pause"
+      ],
+      "cleanup": [
+        "clean",
+        "ordinary",
+        "storage"
+      ]
+    },
+    "verification": {
+      "syntax": {
+        "mjs": 155,
+        "py": 10
+      },
+      "schemas": 11,
+      "architecture": [
+        "dependency-and-browser-locks",
+        "all-rf4-schema-fields-preserved",
+        "rf4-root-reexports-preserved",
+        "rf4-test-files-and-pinned-revisions",
+        "no-new-source-cycles-including-types",
+        "acyclic-compiled-static-and-literal-dynamic-imports",
+        "one-page-and-event-protocol-and-three-decision-boundaries"
+      ],
+      "dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "budget": [
+        {
+          "event": "run_started",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        },
+        {
+          "event": "record_committed",
+          "status": "partial",
+          "coverage": "capped",
+          "stop_reason": "run_timeout",
+          "records": 1
+        },
+        {
+          "event": "run_finished",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        }
+      ],
+      "pr3_to_pr20_compatibility": 180,
+      "pr1_compatibility": 10,
+      "original_rf2b_to_rf2c_compatibility": 10,
+      "install_scripts_enabled": {
+        "tests": 1168,
+        "passed": 1168,
+        "failed": 0,
+        "log_sha256": "68707812ffa5b7a0fe7786f42a324af0a015acc967f9c2715b198e176f0b05b1"
+      },
+      "installed": {
+        "tests": 1200,
+        "passed": 1200,
+        "failed": 0,
+        "log_sha256": "ed4cd208b77edaa9f69a22760e9cf0f04d81444ae82ea8e571529e6af818fcf6"
+      },
+      "demos": 5
+    },
+    "replayed_previous_checks": 12372,
+    "focused_including_new_cases": {
+      "tests": 2042,
+      "passed": 2042,
+      "failed": 0,
+      "log_sha256": "bdd9feff4d052e7d1b8b7528342377243e49aa79d5989c2f6dcb3966454a050e"
+    },
+    "core": {
+      "tests": 2437,
+      "passed": 2437,
+      "failed": 0,
+      "log_sha256": "d6e57071e6ef9b6e29176176984f1702989486bf67a595486ee965862c512a49"
+    },
+    "prior_tests_retained": 2400,
+    "main_tests_retained": 647,
+    "result_sha256": {
+      "arch.json": "83a77d32e3308cca58c6029becf2fcf6e5c98e0faaf9cd155afdac2643002d25",
+      "locks.json": "9e8aff1650f1f91e34e055bd2f5134200857bc39538194682f0ba373abd05ccd",
+      "budget.json": "2c8f405a152a43270a3037f3db1c63f6257161417829ff61d500b474ea7ee584",
+      "readonly.log": "9dbf0afe2832a0de9dad609240618b7ba68d16ff5da847c6ce2e5fc86d280a11",
+      "mutations.json": "731ce79e8dc38763980d69837407aac1973b83babe409443ef7d8b4388c4bf16",
+      "joint-files": "9e5b62bcbe59d56a984d43835baea33b61db748338587575074142cae22d3932",
+      "native-files": "2f4ded12303e07f6f33e45a3d80ca6acff7ea3e4844a953702b780554ec8c84f",
+      "rf2c-compat.json": "45542ffdb4486c7e8d76f2f8eb2b9b843673db289b39ecde710559ef06a47a28",
+      "sdk-matrix65.jsonl": "7a4694810aa6d6a909fa5a4549a967c40be0b1ef7ed51d385b51996f2ea59afd",
+      "extra-mut-decode.err": "9ca3dc2d86f59ab5abc4a3cddfebdaee3662b3a71d2b2d948b142338c3e186be",
+      "sdk-http65.jsonl": "8b27263c4c7a68d2256f45a4a14488f35ad85acd1f5124148f74ad76b6034c31",
+      "sdk-worker65.jsonl": "6d8ce47d9061d633befb05a1a45e7f3c9328aa83160c73b8e8fa128531cd7730",
+      "parent-http65.jsonl": "2725015416b2b74af345d4a3923e9c0ec298980be5a30f7e48959663de4f8089",
+      "parent-worker65.jsonl": "4a6f1fcaed9e3075894fc84c03abf3200afe12fa9476efe80b431156b45c0ca6"
+    }
   }
 }

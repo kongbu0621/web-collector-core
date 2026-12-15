@@ -14,12 +14,11 @@ export async function parsePlugin(page: HttpPage, source: SourceConfig, entry: R
   const owner = new ResourceScope();
   let primary: CollectorError | undefined;
   let settled = false;
+  const timeout = () => new CollectorError('TIMEOUT','adapter','The registered adapter exceeded its execution deadline.');
+  // Startup and parent-side validation share the execution budget.
+  const deadline = performance.now() + source.limits.adapter_timeout_ms;
   try {
     const invalid = () => new CollectorError('PARSE_ERROR','adapter','The registered adapter failed its bounded output contract.');
-    const timeout = () => new CollectorError('TIMEOUT','adapter','The registered adapter exceeded its execution deadline.');
-    // Startup and parent-side validation share the execution budget. A busy
-    // event loop can deliver a message before the overdue timer callback.
-    const deadline = performance.now() + source.limits.adapter_timeout_ms;
     const worker = new Worker(new URL('./plugin-worker.js', import.meta.url), {
       workerData:{page:{url:page.url, status:page.status, media_type:page.media_type, text:page.text, retry_after:page.retry_after},source,entry}, execArgv:[], env:{}, stdout:true, stderr:true,
       resourceLimits:{maxOldGenerationSizeMb:128,maxYoungGenerationSizeMb:16,stackSizeMb:4},
@@ -84,10 +83,11 @@ export async function parsePlugin(page: HttpPage, source: SourceConfig, entry: R
     }
     const result = await outcome; if (result.error) throw result.error; return result.result!;
   } catch (error) {
-    // Construction and listener registration can fail while a stop arrives,
-    // even before the abort listener exists. Preserve the first outcome.
+    // Setup can throw before the timer and abort listener exist. Sample
+    // the deadline only if no earlier outcome has been selected.
+    const stop = signal.aborted ? abortError(signal) : !settled && performance.now() >= deadline ? timeout() : undefined;
     settled = true;
-    primary = decideOperationFailure(primary, safeError(error), signal.aborted ? abortError(signal) : undefined);
+    primary = decideOperationFailure(primary, safeError(error), stop);
     throw primary;
   } finally { const failure = decideCleanup(primary, await owner.close()); if (failure) throw failure; }
 }

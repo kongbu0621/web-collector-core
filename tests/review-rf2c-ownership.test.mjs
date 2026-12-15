@@ -637,3 +637,149 @@ test('RF2c transfer discards a failed extra listener and reuses its healthy repl
     assert.equal(b.idle[0].proxy, proxies[1]);
   } finally { held.close(); }
 });
+
+// A rejected operation can reach the microtask queue before an overdue timer,
+// just like a successful read. Time spent on subsequent cleanup is different.
+for (const phase of ['fetch', 'reject', 'reader', 'first read', 'next read']) {
+  for (const ms of [1999, 2000, 2001]) {
+    test('RF2c failure deadline HTTP ' + phase + ' at ' + ms, async t => {
+      const advance = clock(t), trace = [];
+      const fail = () => { advance(ms); throw new Error('private transport detail'); };
+      const b = backend(t, () => {
+        if (phase === 'fetch') fail();
+        if (phase === 'reject') return Promise.resolve().then(fail);
+        return Promise.resolve({ status: 200, headers: new Headers(), body: {
+          cancel() { trace.push('body'); advance(3000); },
+          getReader() {
+            if (phase === 'reader') fail();
+            return {
+              async read() {
+                trace.push('read');
+                if (phase === 'next read' && trace.length === 1) return { done: false, value: Buffer.from('a') };
+                fail();
+              },
+              cancel() { trace.push('cancel'); advance(3000); },
+              releaseLock() { trace.push('unlock'); },
+            };
+          },
+        } });
+      });
+      const result = await b.fetch(url, t.signal, false).catch(e => e);
+      assert.equal(result.code, ms < 2000 ? 'NETWORK_ERROR' : 'TIMEOUT');
+      assert.equal(result.stage, 'http');
+      assert.equal(result.retryable, true);
+      assert.doesNotMatch(result.message, /private/);
+      assert.equal(b.network_requests, 1);
+      assert.deepEqual(trace, {
+        fetch: [], reject: [], reader: ['body'], 'first read': ['read', 'cancel', 'unlock'],
+        'next read': ['read', 'read', 'cancel', 'unlock'],
+      }[phase]);
+    });
+  }
+}
+
+for (const phase of ['construct', 'error', 'message']) for (const ms of [1999, 2000, 2001]) {
+  test('RF2c failure deadline Worker ' + phase + ' at ' + ms, async t => {
+    const advance = clock(t);
+    const fail = name => {
+      if (phase === name) { advance(ms); throw new Error('private setup detail'); }
+    };
+    const { result, released } = setup(t, {
+      construct() { fail('construct'); }, listen: fail, terminate() { advance(3000); },
+    });
+    const error = await result;
+    released();
+    assert.equal(error.code, ms < 2000 ? 'INTERNAL_ERROR' : 'TIMEOUT');
+    assert.equal(error.stage, ms < 2000 ? 'runtime' : 'adapter');
+    assert.equal(error.retryable, false);
+    assert.doesNotMatch(error.message, /private/);
+  });
+}
+
+for (const stop of ['CANCELLED', 'PAUSED', 'STORAGE_ERROR']) {
+  test('RF2c failure deadline HTTP keeps ' + stop, async t => {
+    const advance = clock(t), controller = new AbortController();
+    const b = backend(t, async () => {
+      advance(2100);
+      if (stop === 'STORAGE_ERROR') throw fault(stop);
+      controller.abort(fault(stop));
+      throw new Error('late failure');
+    });
+    await assert.rejects(b.fetch(url, controller.signal, false), { code: stop });
+  });
+  test('RF2c failure deadline Worker keeps ' + stop, async t => {
+    const advance = clock(t);
+    const { result, released } = setup(t, { construct(controller) {
+      advance(2100);
+      if (stop === 'STORAGE_ERROR') throw fault(stop);
+      controller.abort(fault(stop));
+      throw new Error('late failure');
+    } });
+    assert.equal((await result).code, stop);
+    released();
+  });
+}
+
+for (const code of ['INTERNAL_ERROR', 'STORAGE_ERROR']) {
+  test('RF2c failure deadline HTTP joins ' + code + ' during stream release', async t => {
+    const advance = clock(t);
+    let unlocked = 0;
+    const b = backend(t, async () => ({
+      status: 200, headers: new Headers(), body: { getReader: () => ({
+        async read() { advance(2000); throw new Error('read'); },
+        async cancel() { throw fault(code); },
+        releaseLock() { unlocked++; },
+      }) },
+    }));
+    const error = await b.fetch(url, t.signal, false).catch(e => e);
+    assert.equal(error.code, code === 'STORAGE_ERROR' ? code : 'TIMEOUT');
+    assert.deepEqual(error.cause.errors.map(e => e.code), ['TIMEOUT', code]);
+    assert.equal(unlocked, 1);
+  });
+  test('RF2c failure deadline Worker joins ' + code + ' during termination', async t => {
+    const advance = clock(t);
+    const { result, released } = setup(t, {
+      listen(name) { if (name === 'message') { advance(2000); throw new Error('setup'); } },
+      terminate() { throw fault(code); },
+    });
+    const error = await result;
+    released();
+    assert.equal(error.code, code === 'STORAGE_ERROR' ? code : 'TIMEOUT');
+    assert.deepEqual(error.cause.errors.map(e => e.code), ['TIMEOUT', code === 'STORAGE_ERROR' ? code : 'PARSE_ERROR']);
+  });
+}
+
+test('RF2c failure deadline does not time decoding after timely EOF', async t => {
+  const advance = clock(t);
+  const b = backend(t, async () => {
+    const response = new Response(Uint8Array.of(255));
+    const get = response.headers.get.bind(response.headers);
+    response.headers.get = name => { if (name === 'content-type') advance(2100); return get(name); };
+    return response;
+  });
+  await assert.rejects(b.fetch(url, t.signal, false), { code: 'PARSE_ERROR', retryable: false });
+});
+
+test('RF2c failure deadline keeps a size rejection decided on a timely chunk', async t => {
+  // The chunk passed its elapsed check. The caller may resume a microtask
+  // later, after the clock has crossed the deadline.
+  let reading = false, checks = 0;
+  t.mock.method(performance, 'now', () => !reading ? 0 : checks++ === 0 ? 1999 : 2000);
+  const b = backend(t, async () => ({
+    status: 200, headers: new Headers(), body: { getReader: () => ({
+      async read() { reading = true; return { done: false, value: Buffer.from('abc') }; },
+      async cancel() {}, releaseLock() {},
+    }) },
+  }));
+  await assert.rejects(b.fetch(url, t.signal, false, 2), { code: 'CONTENT_TOO_LARGE', retryable: false });
+});
+
+test('RF2c failure deadline preserves the proxy decision on transport rejection', async t => {
+  const advance = clock(t);
+  const b = backend(t, async () => {
+    b.proxy.last_error = fault('POLICY_DENIED');
+    advance(2100);
+    throw new Error('transport failed');
+  });
+  await assert.rejects(b.fetch(url, t.signal, false), { code: 'POLICY_DENIED', retryable: false });
+});

@@ -297,6 +297,7 @@ export class ImpitBackend {
             if (!notified && response.status === 401) this.sessionHeaders?.(401);
           }
         };
+        let awaitingTransport = false;
         try {
           let headerWork: Promise<void> | undefined;
           let response: ImpitResponse | undefined;
@@ -304,8 +305,10 @@ export class ImpitBackend {
             response = await exchange.receive(async signal => {
               this.onRequest(checkTransport);
               this.network_requests++;
+              awaitingTransport = true;
               const reply = await (extra?.client ?? this.client!).fetch(url.href, { method, redirect: 'manual', signal, headers, ...body,
                 timeout: this.source.limits.http_timeout_ms });
+              awaitingTransport = false;
               // A stop can close the exchange before it hands us the body.
               // Start header work on arrival, but always give the owner the
               // response to release, even if processing the headers fails.
@@ -333,7 +336,9 @@ export class ImpitBackend {
             try { next = new URL(location, url); } catch { throw new CollectorError('CONTENT_INVALID', 'http', 'Redirect has an invalid Location.'); }
             url = checkedUrl(next.href, this.source); continue;
           }
+          awaitingTransport = true;
           const chunks = await exchange.read(response, byteLimit, checkElapsed);
+          awaitingTransport = false;
           const contentType = response.headers.get('content-type') ?? '';
           if (method === 'HEAD') {
             const metadata = { status: response.status, content_type: contentType || null,
@@ -350,7 +355,7 @@ export class ImpitBackend {
           return { url: url.href, status: response.status, media_type: contentType.split(';')[0]!.trim().toLowerCase(), text,
             retry_after: response.headers.get('retry-after') };
         } catch (error) {
-          primary = this.failure(error, runSignal, deadline.signal, proxyError());
+          primary = this.failure(error, runSignal, deadline.signal, proxyError(), awaitingTransport ? checkElapsed : undefined);
           throw primary;
         } finally {
           // Unread body cancellation is secondary to an observed 401/429.
@@ -409,8 +414,11 @@ export class ImpitBackend {
       : new CollectorError('NETWORK_ERROR', 'http', 'HTTP transport failed.', true);
   }
   private failure(error: unknown, runSignal: AbortSignal, deadline: AbortSignal,
-    proxyError?: CollectorError | null): CollectorError {
+    proxyError?: CollectorError | null, checkElapsed?: () => void): CollectorError {
     const caught = this.transportError(error);
+    // A native rejection can beat an overdue timer. An existing collector
+    // or proxy decision (e.g. a byte limit on a timely chunk) is already final.
+    if (caught !== error && !proxyError) checkElapsed?.();
     const observed = runSignal.aborted ? abortError(runSignal) : deadline.aborted ? abortError(deadline) : proxyError ?? undefined;
     return decideOperationFailure(undefined, caught, observed, [proxyError ?? undefined]);
   }
