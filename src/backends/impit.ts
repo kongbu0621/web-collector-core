@@ -69,6 +69,8 @@ export function statusError(page: HttpPage): CollectorError | null {
   return null;
 }
 
+const missingRobots = (status: number) => status === 404 || status === 410;
+
 export class ImpitBackend {
   private client?: Impit;
   private readonly proxy: GuardProxy;
@@ -175,13 +177,13 @@ export class ImpitBackend {
       const robotsUrl = new URL('/robots.txt', url.origin).href;
       // ensureRobots owns this operation, including all anonymous redirects.
       const response = await this.fetchPage(robotsUrl, signal, false, Math.min(this.source.limits.max_response_bytes, 524288),
-        { acceptCookies: false, dispatchSignal });
-      if (response.status !== 404 && response.status !== 410) {
+        { robotsRequest: true, dispatchSignal });
+      if (!missingRobots(response.status)) {
         const error = statusError(response);
         if (error) throw error;
         if (response.media_type.includes('html')) throw new CollectorError('POLICY_DENIED', 'robots', 'robots.txt returned HTML instead of a robots policy.');
       }
-      this.robots.set(url.origin, robotsParser(robotsUrl, response.status === 404 || response.status === 410 ? '' : response.text));
+      this.robots.set(url.origin, robotsParser(robotsUrl, missingRobots(response.status) ? '' : response.text));
     }
     if (this.robots.get(url.origin)!.isAllowed(url.href, 'web-collector-core') === false)
       throw new CollectorError('POLICY_DENIED', 'robots', 'robots.txt disallows this target.');
@@ -190,7 +192,7 @@ export class ImpitBackend {
     return this.operations.run(() => this.fetchPage(input, AbortSignal.any([runSignal, this.stopped.signal]), checkRobots, byteLimit));
   }
   private async fetchPage(input: string, runSignal: AbortSignal, checkRobots: boolean, byteLimit: number,
-    { acceptCookies = true, dispatchSignal }: { acceptCookies?: boolean; dispatchSignal?: AbortSignal } = {}): Promise<HttpPage> {
+    { robotsRequest = false, dispatchSignal }: { robotsRequest?: boolean; dispatchSignal?: AbortSignal } = {}): Promise<HttpPage> {
     const owner = new ResourceScope(), deadline = new AbortController();
     // Redirects share one transport budget. Local pacing and an independent
     // robots fetch use the run deadline and remain interruptible throughout.
@@ -227,7 +229,7 @@ export class ImpitBackend {
       // Internal robots fetches always use anonymous GET, including redirects.
       const spec = checkRobots ? this.source.http_request : undefined;
       const method = spec?.method ?? 'GET', credential = checkRobots ? this.credential : undefined;
-      const updateSession = acceptCookies && !credential;
+      const updateSession = !robotsRequest && !credential;
       if (spec?.method === 'POST' && spec.endpoint !== url.href)
         throw new CollectorError('POLICY_DENIED', 'http', 'POST endpoint is outside the declared scope.');
       for (let redirects = 0; ; redirects++) {
@@ -298,6 +300,7 @@ export class ImpitBackend {
           }
         };
         let awaitingTransport = false;
+        let errorStatus: number | undefined;
         try {
           let headerWork: Promise<void> | undefined;
           let response: ImpitResponse | undefined;
@@ -326,7 +329,8 @@ export class ImpitBackend {
           if (!response || signal.aborted) throw abortError(signal);
           const failure = proxyError();
           if (failure) throw failure;
-          if ([301, 302, 303, 307, 308].includes(response.status)) {
+          const status = response.status;
+          if ([301, 302, 303, 307, 308].includes(status)) {
             if (credential || method === 'POST')
               throw new CollectorError('POLICY_DENIED', 'http', 'Credentialed and POST requests cannot redirect.');
             if (redirects >= this.source.limits.max_redirects) throw new CollectorError('REDIRECT_LIMIT', 'http', 'Redirect limit reached.');
@@ -336,15 +340,18 @@ export class ImpitBackend {
             try { next = new URL(location, url); } catch { throw new CollectorError('CONTENT_INVALID', 'http', 'Redirect has an invalid Location.'); }
             url = checkedUrl(next.href, this.source); continue;
           }
+          // Read complete error pages for content classification. A truncated
+          // robots response must never be cached as an absent policy.
+          if (status >= 400 && !(robotsRequest && missingRobots(status))) errorStatus = status;
           awaitingTransport = true;
           const chunks = await exchange.read(response, byteLimit, checkElapsed);
           awaitingTransport = false;
           const contentType = response.headers.get('content-type') ?? '';
           if (method === 'HEAD') {
-            const metadata = { status: response.status, content_type: contentType || null,
+            const metadata = { status, content_type: contentType || null,
               content_length: response.headers.get('content-length'), last_modified: response.headers.get('last-modified') };
             rejectReflection(metadata, credential);
-            return { url: url.href, status: response.status, media_type: 'application/json',
+            return { url: url.href, status, media_type: 'application/json',
               text: JSON.stringify(metadata), retry_after: response.headers.get('retry-after') };
           }
           const charset = /charset\s*=\s*["']?([^\s;"']+)/i.exec(contentType)?.[1] ?? 'utf-8';
@@ -352,13 +359,24 @@ export class ImpitBackend {
           try { text = new TextDecoder(charset, { fatal: true }).decode(Buffer.concat(chunks)); }
           catch { throw new CollectorError('PARSE_ERROR', 'decode', 'Response encoding is unsupported or malformed.'); }
           rejectReflection(text, credential);
-          return { url: url.href, status: response.status, media_type: contentType.split(';')[0]!.trim().toLowerCase(), text,
+          return { url: url.href, status, media_type: contentType.split(';')[0]!.trim().toLowerCase(), text,
             retry_after: response.headers.get('retry-after') };
         } catch (error) {
-          primary = this.failure(error, runSignal, deadline.signal, proxyError(), awaitingTransport ? checkElapsed : undefined);
+          const proxy = proxyError();
+          const failure = this.failure(error, runSignal, deadline.signal, proxy, awaitingTransport ? checkElapsed : undefined);
+          // A generic body read failure must not turn a known HTTP rejection
+          // into a network retry. Preserve explicit errors, stops and deadlines.
+          if (awaitingTransport && errorStatus !== undefined && !proxy && !runSignal.aborted &&
+              failure !== error && failure.code === 'NETWORK_ERROR') {
+            const page = { url: url.href, status: errorStatus, media_type: '', text: '', retry_after: null };
+            rejected = { page, error: statusError(page)! };
+            failures.push({ resource: 'read', error: failure });
+            return page;
+          }
+          primary = failure;
           throw primary;
         } finally {
-          // Unread body cancellation is secondary to an observed 401/429.
+          // Body cancellation is secondary to an observed HTTP rejection.
           // A failed write still takes precedence over either status.
           // A throwing transfer release must not discard the stream report.
           try { failures.push(...await exchange.close()); }

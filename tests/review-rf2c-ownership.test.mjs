@@ -972,3 +972,138 @@ for (const path of ['/drop', '/gateway', '/retry']) {
     assert.deepEqual(summary.errors, retry ? {} : gateway ? { HTTP_ERROR: 1 } : { NETWORK_ERROR: 1 });
   });
 }
+
+// The final status is known before a body stream fails. Never pass partial
+// text to extraction or replace a non-retryable rejection with a network retry.
+for (const status of [200, 403, 404, 410, 503]) {
+  test('RF2c interrupted body in run journal for ' + status, { timeout: 15000 }, async t => {
+    const hits = [];
+    const server = createServer((req, res) => {
+      hits.push(req.url);
+      res.setHeader('content-type', 'text/html');
+      if (hits.length > 1) { res.end('<h1>retried</h1>'); return; }
+      res.writeHead(status, { 'content-length': '1024', connection: 'close' });
+      res.end('<h1>partial</h1>');
+    });
+    t.after(async () => {
+      server.closeAllConnections();
+      await new Promise(resolve => server.close(resolve));
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const data_dir = await mkdtemp(join(tmpdir(), 'collector-body-'));
+    t.after(() => rm(data_dir, { recursive: true, force: true }));
+    const target = 'http://127.0.0.1:' + server.address().port + '/page';
+    const src = source({ respect_robots_txt: false, limits: {
+      min_interval_ms: 0, max_attempts_per_request: 2, retry_transient_errors: true, retry_base_ms: 1,
+    } });
+    const events = await Array.fromAsync(collect({ schema_version: '4', source_id: 'fixture', seed_urls: [target] },
+      { source: src, data_dir }));
+    const retry = status === 200 || status === 503;
+    const code = status === 200 ? 'NETWORK_ERROR' : status === 403 ? 'POLICY_DENIED' : 'HTTP_ERROR';
+    const attempts = events.filter(e => e.type === 'attempt_result');
+    assert.equal(attempts[0].data.error.code, code);
+    assert.equal(attempts[0].data.error.retryable, retry);
+    assert.deepEqual(hits, retry ? ['/page', '/page'] : ['/page']);
+    assert.deepEqual(events.filter(e => e.type === 'record_committed').map(e => e.data.payload.title), retry ? ['retried'] : []);
+    const page = events.find(e => e.type === 'page_result').data;
+    assert.equal(page.http_status, retry ? 200 : status);
+    assert.equal(page.final_url, target);
+    const summary = await readRun(events.at(-1).run_id, { data_dir });
+    assert.deepEqual(summary.errors, retry ? {} : { [code]: 1 });
+    assert.equal(summary.counts.attempts, hits.length);
+  });
+}
+
+for (const status of [403, 503]) for (const phase of ['reader', 'first read', 'next read']) {
+  test('RF2c interrupted body keeps ' + status + ' at ' + phase, async t => {
+    const trace = [];
+    const fail = () => { throw new Error('private stream detail'); };
+    const b = backend(t, async () => ({
+      status, headers: new Headers({ 'content-type': 'text/html' }), body: {
+        cancel() { trace.push('body'); fail(); },
+        getReader() {
+          if (phase === 'reader') fail();
+          return {
+            async read() {
+              trace.push('read');
+              if (phase === 'next read' && trace.length === 1)
+                return { done: false, value: Buffer.from('<h1>partial</h1>') };
+              fail();
+            },
+            async cancel() { trace.push('cancel'); fail(); },
+            releaseLock() { trace.push('unlock'); },
+          };
+        },
+      },
+    }));
+    const page = await b.fetch(url, t.signal);
+    assert.equal(page.status, status);
+    assert.equal(page.text, '');
+    const error = statusError(page);
+    assert.equal(error.code, status === 403 ? 'POLICY_DENIED' : 'HTTP_ERROR');
+    assert.equal(error.retryable, status === 503);
+    assert.deepEqual(error.cause.errors.map(e => e.code), [error.code, 'NETWORK_ERROR', 'INTERNAL_ERROR']);
+    assert.doesNotMatch(JSON.stringify(error.cause.errors), /private/);
+    assert.deepEqual(trace, phase === 'reader' ? ['body'] :
+      [...(phase === 'next read' ? ['read'] : []), 'read', 'cancel', 'unlock']);
+  });
+}
+
+for (const [kind, code] of [
+  ['timeout', 'TIMEOUT'], ['certificate', 'TLS_ERROR'], ['classified', 'NETWORK_ERROR'],
+  ['proxy', 'NETWORK_ERROR'], ['cancel', 'CANCELLED'], ['cleanup', 'STORAGE_ERROR'], ['limit', 'CONTENT_TOO_LARGE'],
+  ['deadline', 'TIMEOUT'], ['pause on cancel', 'PAUSED'],
+]) {
+  test('RF2c interrupted body preserves ' + kind + ' on 403', async t => {
+    const ctl = new AbortController();
+    const advance = clock(t);
+    const b = backend(t, async () => ({
+      status: 403, headers: new Headers(), body: { getReader: () => ({
+        async read() {
+          if (kind === 'classified') throw fault(code);
+          if (kind === 'proxy') b.proxy.last_error = fault(code);
+          if (kind === 'cancel') ctl.abort();
+          if (kind === 'deadline') advance(2000);
+          if (kind === 'limit') return { done: false, value: Buffer.from('abc') };
+          throw new Error(kind);
+        },
+        async cancel() {
+          if (kind === 'cleanup') throw fault(code);
+          if (kind === 'pause on cancel') ctl.abort(fault(code));
+        },
+        releaseLock() {},
+      }) },
+    }));
+    await assert.rejects(b.fetch(url, ctl.signal, true, 2), { code });
+  });
+}
+
+test('RF2c interrupted body fallback still inspects a complete 403', async t => {
+  const b = backend(t, async () => new Response('<title>Just a moment</title>',
+    { status: 403, headers: { 'content-type': 'text/html' } }));
+  assert.equal(statusError(await b.fetch(url, t.signal)).code, 'BLOCKED');
+});
+
+test('RF2c interrupted body fallback excludes metadata failures after EOF', async t => {
+  const b = backend(t, async () => {
+    const response = new Response('done', { status: 403 });
+    t.mock.method(response.headers, 'get', () => { throw new Error('metadata'); });
+    return response;
+  });
+  await assert.rejects(b.fetch(url, t.signal), { code: 'NETWORK_ERROR' });
+});
+
+for (const status of [404, 410]) {
+  test('RF2c interrupted body does not cache absent robots for ' + status, async t => {
+    const hits = [];
+    const b = new ImpitBackend(validateConfig(source({ respect_robots_txt: true })));
+    t.after(() => b.close());
+    b.client = { async fetch(input) {
+      hits.push(input);
+      return new Response(new ReadableStream({ start(c) { c.error(new Error('connection lost')); } }), { status });
+    } };
+    for (let i = 0; i < 2; i++) await assert.rejects(b.fetch(url, t.signal), { code: 'NETWORK_ERROR' });
+    assert.deepEqual(hits, Array(2).fill('http://127.0.0.1/robots.txt'));
+  });
+}
