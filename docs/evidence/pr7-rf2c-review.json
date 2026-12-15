@@ -4243,5 +4243,183 @@
     },
     "prior_tests_retained": 2552,
     "main_tests_retained": 647
+  },
+  "worker_recork_review": {
+    "date": "2026-12-15",
+    "pr7_merge": "bc96d63932a99b1aed6fec3353d95502637323c9",
+    "parent": "38b67af370f35010cd81713614f57d042c2ac3cd",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "platform": "GX10 Linux ARM64",
+    "node": "v24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "scope": "Resume buffered output if a callback calls cork() during flushing. Release queued final chunks before waiting for finish. Preserve plugin batching while parse is still running.",
+    "input_count": 242,
+    "inputs_sha256": "1f3f3fe6f11fab4c2cf2652bafa29f00b799c883382c412de85121d7cbd746b4",
+    "changed_input_sha256": {
+      "src/adapters/plugin-worker.ts": "7e7e23e9dba6b0b2630cfe9564f160c1217a01a60f0a672c999ee9667b2be054",
+      "tests/review-rf2c-ownership.test.mjs": "4dabe2b64d85c655305478cf341e24e989ec6b10e52f6554f2aa1ba819290232"
+    },
+    "compiled_files": 114,
+    "dist_sha256": "9d93c72ad389096476b7c771171e246309b3cb60e9ee7c6bde5da64d4ce7786a",
+    "changed_dist": [
+      "adapters/plugin-worker.js"
+    ],
+    "declarations_unchanged": 57,
+    "digest_method": "SHA-256 of sorted relative sha256sum lines. Inputs include tracked files outside docs except .gitignore, .nvmrc, README.md and LICENSE, plus scripts in docs with mjs, py or sh extensions. Compiled paths are relative to dist.",
+    "regression": {
+      "file": "tests/review-rf2c-ownership.test.mjs",
+      "command": "node --test --test-isolation=none --test-name-pattern=recork tests/review-rf2c-ownership.test.mjs",
+      "before": {
+        "tests": 16,
+        "passed": 5,
+        "failed": 11,
+        "log_sha256": "5cf114f3530b7436827b096b32f3b545c4bce560f07fbd1498a0c8f930ce5563"
+      },
+      "after": {
+        "tests": 16,
+        "passed": 16,
+        "failed": 0,
+        "log_sha256": "1d3c2d22783756e0b5bbbf9b13716cc5d01ef18e2f66778c9eb51dc5bf6cff1c"
+      },
+      "consecutive_passes": 6,
+      "historical_failed_out_of_16": {
+        "72a55a9": 12,
+        "bc96d63": 12,
+        "5e08dbb": 12,
+        "1912dde": 12,
+        "e82f109": 11,
+        "975deba": 11,
+        "2a2a887": 12
+      }
+    },
+    "streams": {
+      "two_stream_cases": 80,
+      "in_flight_cases": 40,
+      "failed_in_flight_with_flush_order_change_only": 10,
+      "normal_and_interrupted_cases_replayed": 106,
+      "alternating_writes": 216,
+      "write_chain_lengths": [
+        1,
+        4,
+        33,
+        128
+      ],
+      "cork_depths": [
+        1,
+        2,
+        7
+      ],
+      "boundary_bytes": [
+        65535,
+        65536,
+        65537
+      ],
+      "callbacks": [
+        "direct",
+        "nextTick",
+        "microtask"
+      ],
+      "stop_and_cleanup_combinations": 108,
+      "workers_in_alternating_and_stop_cases": {
+        "created": 324,
+        "joined": 324,
+        "closed": 648
+      },
+      "stress_log_sha256": "6c1694e08ff7b8b15a87c3512d411ce93f73f44094cc3526123e37a8ac68977f"
+    },
+    "mutations": {
+      "late-unlock": "detected and restored",
+      "no-resume": "detected and restored",
+      "inside-parse": "detected and restored",
+      "one-level": "detected and restored",
+      "no-empty-queue": "detected and restored",
+      "ignore-abort": "detected and restored",
+      "requires-write": "detected and restored",
+      "strict": "detected and restored",
+      "extra-byte": "detected and restored"
+    },
+    "jobs": {
+      "entries": [
+        "collect",
+        "collectMany",
+        "resume"
+      ],
+      "cases_per_entry": 12,
+      "checks": [
+        "HTTP requests",
+        "event schema",
+        "stored run summary",
+        "JSON record equality and export SHA-256",
+        "Worker termination and output closure"
+      ],
+      "before": {
+        "jobs": 36,
+        "successful": 6,
+        "partial": 30,
+        "timeouts": 6,
+        "parse_errors": 24,
+        "joined_workers": 78,
+        "closed_streams": 156
+      },
+      "after": {
+        "jobs": 36,
+        "successful": 24,
+        "partial": 12,
+        "timeouts": 0,
+        "parse_errors": 12,
+        "joined_workers": 96,
+        "closed_streams": 192
+      },
+      "restored_pagination": 18,
+      "corrected_over_limit_timeouts": 3,
+      "log_sha256": "a0e8b406f9d7540ee5d42b2537cf8aa03b6e62f1643daf960a42352ec05327d9"
+    },
+    "cli": {
+      "tests": 18,
+      "exit_codes": {
+        "0": 12,
+        "4": 6
+      },
+      "log_sha256": "d9c7edddf79736934de98fef0a14d1974a82d9871ed56fd477ff6cf22a7fbec6"
+    },
+    "compatibility": {
+      "historical_versions": 19,
+      "checks_per_version": 10,
+      "rf2c_checks_against_rf2b": 10,
+      "original_probes": 4,
+      "compiled_modules": 57,
+      "dependency_entries": 145
+    },
+    "limits": [
+      "Loopback services, real Workers and controlled failures. Test selections overlap. No external websites, pinned browsers, cross-platform run or two-hour soak on this build."
+    ],
+    "core_command": "npm ci --offline --ignore-scripts followed by tsc --noEmit, npm run build, node --test --test-concurrency=3 tests/*.test.mjs and node scripts/generate-schemas.mjs --check",
+    "core": {
+      "tests": 2586,
+      "passed": 2586,
+      "failed": 0,
+      "log_sha256": "faf4479a315b8f576347bc7df29a572e327f828ccc59e68de91b0e258eca8e50"
+    },
+    "prior_tests_retained": 2570,
+    "focused": {
+      "tests": 393,
+      "passed": 393,
+      "failed": 0,
+      "log_sha256": "c03f765bfe0af462723d43a0624ff418e0975e946feec2b7f309f56d6052be11"
+    },
+    "installed_consumer": {
+      "tests": 1346,
+      "passed": 1346,
+      "failed": 0,
+      "log_sha256": "a8d4c9b95a772e3f1fd18860b5830487288135ab962aa5edf3135c84c1ffd31e"
+    },
+    "examples": [
+      "local-demo",
+      "local-feed-demo",
+      "local-adapter-demo",
+      "local-cleanup-demo",
+      "local-pagination-demo"
+    ]
   }
 }

@@ -1,7 +1,7 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { registerHooks } from 'node:module';
 import { finished } from 'node:stream/promises';
-import { setImmediate } from 'node:timers/promises';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { CollectorError } from '../contracts/errors.js';
 import { extract } from './extract.js';
 import { validateConfig } from '../config/index.js';
@@ -15,14 +15,30 @@ const data = workerData as { entry: RegisteredAdapter; page: HttpPage; source: S
 if (!parentPort) throw new Error('Adapter execution requires a Worker.');
 // A zero-byte write can have a callback even when writableLength is zero.
 // Track writes in this page's Worker, keeping the original methods for flushes.
+let flushing = false;
 const outputs = [process.stdout, process.stderr].map(stream => {
-  const output = { stream, write: stream.write.bind(stream), pending: false };
+  const uncork = () => {
+    while (!stream.destroyed && stream.writableCorked) stream.uncork();
+  };
+  const output = { stream, write: stream.write.bind(stream), pending: false, uncork };
   stream.write = new Proxy(stream.write, {
     apply(write, receiver, args) {
       output.pending = true;
       return Reflect.apply(write, receiver, args);
     },
   });
+  // A callback on either stream can cork this one again while its flush
+  // write is waiting. That write cannot wake the loop until we uncork it.
+  // Leave batching during parse alone and coalesce nested corks per turn.
+  const cork = stream.cork;
+  let scheduled = false;
+  stream.cork = function () {
+    cork.call(this);
+    if (flushing && !scheduled) {
+      scheduled = true;
+      setImmediate(() => { scheduled = false; uncork(); });
+    }
+  };
   return output;
 });
 let message: { ok: true; text: string } | { ok: false; code: string };
@@ -67,9 +83,10 @@ async function flushOutput(): Promise<void> {
   // A queued callback can write to either stream. Keep both open through
   // the current ticks and microtasks, then recheck after each batch of writes.
   // The parent still owns the deadline, cancellation and combined byte cap.
+  flushing = true;
   for (;;) {
     await new Promise<void>(resolve => process.nextTick(resolve));
-    await setImmediate();
+    await nextTurn();
     const active = outputs.filter(({ stream, pending }) => {
       // end() followed by destroy() can leave writableEnded true forever
       // without a finish event. Recheck after callbacks on either stream.
@@ -82,8 +99,10 @@ async function flushOutput(): Promise<void> {
     await Promise.all(active.map(async output => {
       output.pending = false;
       const { stream } = output;
+      // end(chunk) may still have its final chunk queued behind a write
+      // when a callback corked the stream before flushing began.
+      output.uncork();
       if (stream.writableEnded) return finished(stream, { readable: false, cleanup: true });
-      while (stream.writableCorked) stream.uncork();
       // A zero-byte write waits behind the queued bytes without ending the
       // stream or adding to the output budget.
       await new Promise<void>((resolve, reject) => output.write('', error => error ? reject(error) : resolve()));

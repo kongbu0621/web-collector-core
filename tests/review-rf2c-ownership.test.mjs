@@ -1333,6 +1333,44 @@ for (const [name, write] of [
   ['same stream', "process.stderr.write('x', () => process.stderr.write(b.subarray(1)))"],
   ['corked', "process.stdout.cork(); process.stdout.cork(); process.stdout.write('x', () => process.stderr.write(b.subarray(1)))"],
   ['corked empty write', "process.stdout.cork(); process.stdout.write('', () => process.stderr.write(b))"],
+  // The first callback can hold the sibling's already-queued flush write.
+  ['recork sibling', `
+    const { stdout, stderr } = process;
+    stdout.cork(); stderr.cork();
+    stdout.write('a', () => { stderr.cork(); stderr.write(b.subarray(2)); });
+    stderr.write('b')`],
+  ['recork nested empty write', `
+    const { stdout, stderr } = process;
+    const buffer = stderr.cork.bind(stderr);
+    stdout.cork(); stderr.cork();
+    stdout.write('a', () => {
+      buffer(); buffer();
+      stderr.write('', () => stdout.write(b.subarray(2)));
+    });
+    stderr.write('b')`],
+  ['recork with active handle', `
+    const { stdout, stderr } = process;
+    stdout.cork(); stderr.cork();
+    stdout.write('a', () => {
+      const timer = setInterval(() => {}, 1000);
+      stderr.cork(); stderr.write(b.subarray(2), () => clearInterval(timer));
+    });
+    stderr.write('b')`],
+  ['recork during parse', `
+    const { stdout } = process;
+    let called = false;
+    stdout.cork(); stdout.write(b, () => { called = true; });
+    await new Promise(resolve => setImmediate(resolve));
+    if (called || stdout.writableCorked !== 1) throw new Error('premature uncork');
+    stdout.uncork()`],
+  ['recork before finish', `
+    process.stdout.write('a');
+    process.stdout.end('b', () => process.stderr.write(b.subarray(2)));
+    process.stdout.cork()`],
+  ['recork stderr before finish', `
+    process.stderr.write('a');
+    process.stderr.end('b', () => process.stdout.write(b.subarray(2)));
+    process.stderr.cork()`],
   ['empty callbacks', "function next(n) { if (n) process.stderr.write('', () => next(n-1)); else process.stdout.write(b); } next(16)"],
   ['chained', "process.stdout.write('x', () => process.stderr.write('y', () => process.stdout.write(b.subarray(2))))"],
   ['drain', "if (!process.stdout.write(b.subarray(0, 65536))) process.stdout.once('drain', () => process.stderr.write(b.subarray(65536))); else process.stderr.write(b.subarray(65536))"],
@@ -1395,6 +1433,8 @@ for (const side of ['stdout', 'stderr']) {
     ['destroy during empty end', "out.end(''); out.destroy()", false],
     ['destroy after cork', "out.cork(); out.write('x'); out.end(); out.destroy()", false],
     ['destroy sibling in callback', "out.write('x', () => other.destroy())", false],
+    ['recork sibling without writing', "out.cork(); other.cork(); out.write('x', () => other.cork()); other.write('y')", true],
+    ['recork then destroy', "out.cork(); other.cork(); out.write('x', () => { other.cork(); other.destroy(); }); other.write('y')", false],
     ['destroy after finish', "out.once('finish', () => out.destroy()); out.end('x')", true],
     ['explicit end at limit', "out.end('x', () => other.write(Buffer.alloc(65535)))", true],
     ['explicit end over limit', "out.end('x', () => other.write(Buffer.alloc(65536)))", false],
