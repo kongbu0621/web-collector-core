@@ -84,6 +84,18 @@ export interface Job {
 }
 export interface FrozenRun { source: import('../contracts/schemas.js').SourceConfig; request: import('../contracts/schemas.js').CollectRequest; config_hash: string; binding: string; source_adapter: import('../adapters/plugin-contract.js').AdapterBinding | null }
 
+// Retry backoff belongs to this request. Only a rate limit also establishes
+// a minimum deadline for the entire run, until the next run_resumed.
+function checkAttemptResult({ data }: NonNullable<Job['last_attempt']>): number {
+  const { error, outcome, not_before } = data;
+  if ((outcome === 'valid') !== !error || (!error && not_before) ||
+      (error && (error.attempt_count !== data.attempt_count || error.backend !== data.backend))) throw storageError();
+  if (error?.code !== 'RATE_LIMITED') return 0;
+  const until = not_before ? Date.parse(not_before) : 0;
+  if (!(until > 0)) throw storageError();
+  return until;
+}
+
 function checkRunWarning(warning: ErrorInfo): void {
   if (warning.backend !== null || warning.attempt_count !== 0 ||
       ['PAUSED', 'CANCELLED', 'STORAGE_ERROR'].includes(warning.code)) throw storageError();
@@ -637,6 +649,10 @@ export class RunStore {
           last.run_id !== this.run_id || last.seq < 3 || last.seq > seq ||
           last.data.request_id !== id || last.data.attempt_count !== attempts ||
           last.data.backend !== backend)) throw storageError();
+      if (last) {
+        const until = checkAttemptResult(last);
+        if (until && last.seq === seq && until > this.notBefore) throw storageError();
+      }
       if (row.result === null) {
         if (status !== 'pending' || row.reported !== 0) throw storageError();
         counts.pending_pages++;
@@ -646,9 +662,7 @@ export class RunStore {
           result.attempt_count !== attempts || result.depth !== depth ||
           status !== (result.page_status === 'success' ? 'success' : 'failed') ||
           (attempts > 0 && backend !== result.backend) || (status === 'success' && last?.data.outcome !== 'valid')) throw storageError();
-      // A page has distinct keys, but different pages can share records.
-      if (result.record_count > total || result.record_count > limits.max_records_per_page ||
-          (status !== 'success' && result.record_count !== 0)) throw storageError();
+      RecordLedger.checkPage(result, limits.max_records_per_page, total);
       extracted += result.record_count;
       if (row.reported !== 1) {
         // P1 commits a page before P2 delivers it. One page can still be due.
@@ -697,7 +711,7 @@ export class RunStore {
         if (pause || warning) this.checkResumeProgress(pause, warning, counts, discovery, errors, unreported);
       }
       if (event.type === 'warning') {
-        this.checkWarningBoundary(seq, event.data);
+        this.beforeTransition(seq, config, this.notBefore, event.data);
         if (!isRunTimeout(event.data) && this.meta('run_timeout') === true) throw storageError();
         addWarning(errors, event.data);
       }
@@ -732,7 +746,7 @@ export class RunStore {
     // A missing ending is rejected by verifyEnding. Never interpret the
     // surviving event as the transition that was lost.
     if (state.lifecycle_state !== 'running' && lifecycle.seq === seq) {
-      const { pause, since, warning } = this.beforeTransition(seq, config);
+      const { pause, since, warning } = this.beforeTransition(seq, config, this.notBefore);
       if (warning) addWarning(state.errors, warning);
       if (pause) this.checkCooldown(pause, state);
       if (state.lifecycle_state === 'paused' && this.pauseClock(true) !== (since || this.pauseTimestamp(seq))) throw storageError();
@@ -963,17 +977,14 @@ export class RunStore {
             job.backend = event.data.backend;
             job.last = null;
           } else if (event.type === 'attempt_result') {
-            const { error, outcome, not_before } = event.data;
+            const { error, outcome } = event.data;
             // Only records and pages are redelivered on resume. An attempt
             // result must have a start in the same invocation.
             if (activeRequest !== event.data.request_id || progress.awaitingPage || validated || job.last !== null ||
-                event.data.attempt_count !== job.attempts || event.data.backend !== job.backend ||
-                (outcome === 'valid') !== !error || (!error && not_before) ||
-                (error && (error.attempt_count !== job.attempts || error.backend !== job.backend)))
+                event.data.attempt_count !== job.attempts || event.data.backend !== job.backend)
               throw storageError();
-            if (error?.code === 'RATE_LIMITED') {
-              const until = not_before ? Date.parse(not_before) : 0;
-              if (!(until > 0)) throw storageError();
+            const until = checkAttemptResult(event);
+            if (until) {
               rateLimited = true;
               cooldown = Math.max(cooldown, until);
             }
@@ -1159,27 +1170,33 @@ export class RunStore {
     if (typeof last?.timestamp !== 'string') throw storageError();
     return Date.parse(last.timestamp);
   }
-  private checkWarningBoundary(seq: number, warning: ErrorInfo): void {
-    checkRunWarning(warning);
-    const prior = this.db!.prepare("SELECT json_extract(json,'$.type') AS type FROM events WHERE seq=?").get(seq - 1);
-    if (!prior || prior.type === 'warning' || prior.type === 'run_paused' || prior.type === 'run_finished') throw storageError();
-  }
   // Early retries during a cooldown retain the first pause timestamp and
-  // any warning immediately before it. Stop at the first non-pause event.
-  private beforeTransition(seq: number, config: FrozenRun) {
+  // any warning immediately before it. Inspect at most one preceding attempt.
+  private beforeTransition(seq: number, config: FrozenRun, deadline?: number, warning?: ErrorInfo) {
+    if (warning) checkRunWarning(warning);
     const prior = this.db!.prepare(`SELECT json_extract(json,'$.type') AS type,
-      CASE WHEN json_extract(json,'$.type') IN ('run_paused','warning') THEN json END AS body
+      CASE WHEN json_extract(json,'$.type') IN ('run_paused','warning','attempt_result') THEN json END AS body
       FROM events WHERE seq=? AND json_valid(json)`);
-    let pause: RunSummary | undefined, warning: ErrorInfo | undefined, since = 0;
+    let pause: RunSummary | undefined, since = 0;
     while (--seq > 0) {
       const row = prior.get(seq);
-      if (!row || row.type === 'run_finished') throw storageError();
+      if (!row || row.type === 'run_finished' ||
+          (warning && (row.type === 'warning' || row.type === 'run_paused'))) throw storageError();
       if (row.body === null) break;
       const event = eventSchema.parse(journalValue(row.body));
       if (event.seq !== seq || event.run_id !== this.run_id) throw storageError();
       if (event.type === 'warning') {
-        this.checkWarningBoundary(seq, event.data);
+        checkRunWarning(event.data);
         warning = event.data;
+        continue;
+      }
+      if (event.type === 'attempt_result') {
+        const until = checkAttemptResult(event);
+        if (!isDeepStrictEqual(this.job(event.data.request_id).last_attempt, event)) throw storageError();
+        // run_resumed has already reset the live deadline. A preceding pause
+        // still describes the old epoch, even across multiple early retries.
+        const bound = pause ? (pause.not_before ? Date.parse(pause.not_before) : 0) : deadline;
+        if (bound !== undefined && until > bound) throw storageError();
         break;
       }
       if (event.type !== 'run_paused' || event.data.seq !== seq || event.data.run_id !== this.run_id ||

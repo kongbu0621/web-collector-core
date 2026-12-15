@@ -27,7 +27,9 @@ export class RecordLedger {
       ? Object.keys(rule.fields).filter(key => rule.fields[key] === 'id') : [];
   }
 
-  include(result: PageResult): void {
+  // Short reads need the same checks without building a record ledger.
+  // Only successful pages contribute a response URL to the ledger.
+  static checkPage(result: PageResult, limit: number, total: number): string | undefined {
     const { final_url: url, record_count: n, http_status: status, error } = result;
     if (result.page_status !== 'success') {
       if (n !== 0 || !error || error.attempt_count !== result.attempt_count || error.backend !== result.backend ||
@@ -35,8 +37,14 @@ export class RecordLedger {
       return;
     }
     if (!url || status === null || status < 200 || status >= 300 || error || result.validation !== (n ? 'valid' : 'valid_empty') ||
-        !Number.isSafeInteger(n) || n < 0 || n > this.source.limits.max_records_per_page || n > this.count)
-      throw storageFailure();
+        !Number.isSafeInteger(n) || n < 0 || n > limit || n > total) throw storageFailure();
+    return url;
+  }
+
+  include(result: PageResult): void {
+    const url = RecordLedger.checkPage(result, this.source.limits.max_records_per_page, this.count);
+    if (!url) return;
+    const n = result.record_count;
     // Match pageRecordKey: only GET identities can be reused at another URL.
     const shared = (this.source.http_request?.method ?? 'GET') === 'GET';
     const page = this.pages.get(url) ?? { max: 0, total: 0, seen: 0,

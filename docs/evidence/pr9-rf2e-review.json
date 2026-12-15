@@ -6956,5 +6956,275 @@
       "Local ARM64, loopback and temporary data. No real browser pair, external site, cross-platform run, power cut or two-hour soak. Test selections overlap.",
       "The named in-memory reservation covers participating copies using the same SQLite instance within a process. It needs SQLite shared cache and compile-option diagnostics. Unrelated open descriptors, mixed versions and arbitrary path changes remain outside this coordination."
     ]
+  },
+  "outcome_review": {
+    "date": "2026-12-16",
+    "timezone": "Asia/Shanghai",
+    "pr9_merge": "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+    "parent": "0556cec4b14c78664cc6e90b4f772c197d1d259a",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "platform": "GX10 Ubuntu 24.04 ARM64",
+    "node": "v24.24.0",
+    "sqlite": "3.54.1",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "scope": "Apply attempt and page outcome checks on short reads and replay. Check the adjacent attempt before warnings and pauses. A rate limit sets a lower bound for the current epoch, unlike request retry backoff.",
+    "input_count": 244,
+    "inputs_sha256": "405559b51bd8ef679ffdc3b2be37b62ff8a59bf8830a4f2eed280577ac19f225",
+    "changed_input_sha256": {
+      "src/storage/record-ledger.ts": "1096e3b40f716c16949b7167e6cb24ad763dba5f19cbcb37d2a6ad160f714b05",
+      "src/storage/run-store.ts": "42a963235761cffda1a4adb1317b0cf717a0dbcdbe108d2563040946e0771ce3",
+      "tests/review-rf2e-ownership.test.mjs": "b36615b9fc162df03224cf37b5c3abb1c7def3a8f017a03db4772930b16b31cb"
+    },
+    "compiled_files": 114,
+    "dist_sha256": "eed0d71dea7154fd41909969282806befb6af7822cfb54ed384a7351554d4588",
+    "changed_dist": [
+      "storage/record-ledger.d.ts",
+      "storage/record-ledger.js",
+      "storage/run-store.d.ts",
+      "storage/run-store.js"
+    ],
+    "public_index_unchanged": true,
+    "digest_method": "SHA-256 of sorted relative sha256sum lines. Inputs include tracked files outside docs except .gitignore, .nvmrc, README.md and LICENSE, plus scripts in docs with mjs, py or sh extensions. Compiled paths are relative to dist.",
+    "core_command": "npm ci --offline --no-audit --no-fund && node_modules/.bin/tsc -p tsconfig.json --noEmit && npm run build && node scripts/generate-schemas.mjs --check && node --test --test-concurrency=5 tests/*.test.mjs",
+    "core": {
+      "tests": 3312,
+      "passed": 3312,
+      "failed": 0,
+      "log_sha256": "7b705f7615822babb57c715d5484348ffaea75e2e47a3b4043d79223b913c47b"
+    },
+    "prior_tests_retained": 3287,
+    "baseline_combined": {
+      "tests": 373,
+      "passed": 373,
+      "failed": 0,
+      "log_sha256": "722f2f7078ed8eb657b242c0bf8becd061ef5e5ebe74d858aa5b7c8ca6426cbf"
+    },
+    "combined_command": "node --test --test-isolation=none tests/storage-ownership.test.mjs tests/review-rf2e-ownership.test.mjs",
+    "combined": {
+      "tests": 398,
+      "passed": 398,
+      "failed": 0,
+      "log_sha256": "eb66243ba2bbbeee65ec67c88d447547b81fff4e97e98e4f5d288f7f5f09e52c"
+    },
+    "installed_consumer": {
+      "tests": 1468,
+      "passed": 1468,
+      "failed": 0,
+      "log_sha256": "be9627aa4e5d28d4db9d9cc3a96856f6eb3fec0293cc8ec0d02e36b736658e8e",
+      "test_files": [
+        "tests/bounded-file.test.mjs",
+        "tests/cleanup-execute.test.mjs",
+        "tests/cleanup.test.mjs",
+        "tests/cli.test.mjs",
+        "tests/collector.test.mjs",
+        "tests/doctor-ownership.test.mjs",
+        "tests/evidence.test.mjs",
+        "tests/export.test.mjs",
+        "tests/file-ownership.test.mjs",
+        "tests/recovery.test.mjs",
+        "tests/request-gate.test.mjs",
+        "tests/resource-scope.test.mjs",
+        "tests/review-cleanup-scope.test.mjs",
+        "tests/review-failure-recovery.test.mjs",
+        "tests/review-finalization.test.mjs",
+        "tests/review-input-boundaries.test.mjs",
+        "tests/review-io.test.mjs",
+        "tests/review-pr3-pr20.test.mjs",
+        "tests/review-publication.test.mjs",
+        "tests/review-rf2b-binding.test.mjs",
+        "tests/review-rf2b-launch.test.mjs",
+        "tests/review-rf2c-ownership.test.mjs",
+        "tests/review-rf2d-ownership.test.mjs",
+        "tests/review-rf2e-ownership.test.mjs",
+        "tests/review-storage-isolation.test.mjs",
+        "tests/storage-ownership.test.mjs"
+      ],
+      "installation": "Unpacked copy from npm install --offline --ignore-scripts with node_modules linked to the consumer for migration fixtures. SDK experiments import from the installed location directly.",
+      "examples": [
+        "local-adapter-demo",
+        "local-cleanup-demo",
+        "local-demo",
+        "local-feed-demo",
+        "local-pagination-demo"
+      ]
+    },
+    "regression": {
+      "command": "node --test --test-name-pattern='RF2e outcome snapshot' tests/review-rf2e-ownership.test.mjs",
+      "new_on_parent": {
+        "tests": 25,
+        "passed": 3,
+        "failed": 22,
+        "log_sha256": "9b084f024ed36cfdaccdcc4eb9e339871e5e63e9f232b86ab8e26170159fa26b"
+      },
+      "new_on_fixed": {
+        "tests": 25,
+        "passed": 25,
+        "failed": 0,
+        "log_sha256": "1baaa74a3364ef6b501df1daf816f6ff8df4225aee531e4a75c1643fde444c64"
+      },
+      "mutations_detected": 25,
+      "cases": [
+        "failure no error",
+        "failure foreign error backend",
+        "failure wrong ordinal",
+        "failure valid failed page",
+        "success missing URL",
+        "success missing status",
+        "success informational status",
+        "success redirection status",
+        "success false empty",
+        "success unexpected error",
+        "attempt foreign error ordinal",
+        "attempt foreign error backend",
+        "attempt valid with error",
+        "attempt failed without error",
+        "valid attempt with retry deadline",
+        "attempt invalid cooldown",
+        "attempt missing cooldown",
+        "shortened cooldown at attempt",
+        "shortened cooldown at warning",
+        "shortened cooldown at pause",
+        "shortened cooldown at resumed",
+        "earlier attempt and job disagree before repeated pauses",
+        "retry backoff is local to a failed attempt",
+        "an extended shared cooldown survives early resume",
+        "a resume can reset a cooldown without a pause event"
+      ],
+      "method": "Remove or tighten one check at a time in temporary compiled files. Confirm 22 missing rejections and three rejected controls. Restore files, compare all 114 outputs and run the 25 cases together."
+    },
+    "comparison": {
+      "method": "Stop after a durable event or page transaction in the parent. Mutate isolated copies or keep positive controls. Compare five original files and fixture request counts after each reader.",
+      "histories": [
+        "success before delivery",
+        "failed page before delivery",
+        "429 attempt",
+        "429 pause",
+        "warning before ending",
+        "repeated pause",
+        "resume after pauses",
+        "resume without a pause"
+      ],
+      "variants": [
+        "parent",
+        "clean build",
+        "installed package"
+      ],
+      "cases": 101,
+      "invalid": 78,
+      "controls": 23,
+      "api_order": [
+        "readRun",
+        "retentionInfo",
+        "exportRun",
+        "RunStore.reopen"
+      ],
+      "parent_invalid_accepted": [
+        73,
+        73,
+        0,
+        0
+      ],
+      "fixed_invalid_accepted": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "installed_invalid_accepted": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "false_rejections": 0,
+      "log_sha256": "8904d87dc9d6494e24e88219f8758d0501c8f69ba8c1a778bdcc99b1e3c6d81b"
+    },
+    "ownership": {
+      "cases": 112,
+      "method": "Seven interruption points, valid and corrupt, two builds, read and retentionInfo, normal close and throw after actual close. A queued same-thread BEGIN EXCLUSIVE with busy_timeout=0 must succeed. Check primary and cleanup errors.",
+      "closes_per_read": 1,
+      "exclusive_acquired": 112,
+      "protected_cleanup": 14,
+      "deleted": 0,
+      "log_sha256": "6f7660131c0876a6858a6067becf1041cd2cffa0c4a032418d61cdf6c98fb25e"
+    },
+    "original_probes_matched_on_pr9_parent_fixed_and_installed": [
+      "duplicate_acquisition",
+      "late_acquisition",
+      "repeated_close",
+      "admission_close",
+      "file_close_collision"
+    ],
+    "recovery": {
+      "cases": 36,
+      "builds": [
+        "parent",
+        "clean build",
+        "installed package"
+      ],
+      "scenarios": [
+        "200",
+        "404",
+        "429 then 200",
+        "503 then 200"
+      ],
+      "method": "All nine writer/reader combinations per scenario. Interrupt after page commit or attempt_result without editing journal data, use real clocks. Verify early resume for 429, a single page_result per replay and exact request counts.",
+      "requests": 54,
+      "early_requests": 0,
+      "minimum_interval_ms": {
+        "rate-once": 1221,
+        "retry-once": 716
+      },
+      "log_sha256": "254dae9ba63df5305f7c0221469b8d5f460d5e7c8b29188b61649d6f13fe1de7"
+    },
+    "compatibility": {
+      "versions": 19,
+      "checks": 190,
+      "additional_writers": [
+        "rf2d",
+        "rf2e",
+        "s3.1",
+        "s3.2",
+        "s4.0",
+        "s54"
+      ],
+      "outcomes": [
+        "200",
+        "404",
+        "429"
+      ],
+      "histories": 18,
+      "reader_combinations": 54,
+      "log_sha256": "44c1cd367d86a0db2394cd047c5dd411b078fdde1214e09ffb8daec6a674645e"
+    },
+    "architecture": {
+      "checks": [
+        "dependency-and-browser-locks",
+        "all-rf4-schema-fields-preserved",
+        "rf4-root-reexports-preserved",
+        "rf4-test-files-and-pinned-revisions",
+        "no-new-source-cycles-including-types",
+        "acyclic-compiled-static-and-literal-dynamic-imports",
+        "one-page-and-event-protocol-and-three-decision-boundaries"
+      ],
+      "modules": 57,
+      "locked_packages": 145,
+      "schemas": 11,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      }
+    },
+    "limits": [
+      "Short reads validate job outcomes and adjacent transitions. Full replay additionally verifies historical events and record contents.",
+      "Overlapping local test selections. No live browser pair, external site, cross-platform coverage, physical power loss or two-hour soak."
+    ]
   }
 }

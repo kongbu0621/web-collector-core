@@ -1686,3 +1686,134 @@ test('RF2e previous invocation allows a new network reservation', async t => {
   assert.equal((await readRun(id, { data_dir: root })).counts.network_requests, 1);
   await exportRun(id, { data_dir: root, format: 'json' });
 });
+
+/** Change both copies so that comparing the last event to its job alone
+ * cannot detect an internally inconsistent page or attempt. */
+function editOutcome(journal, column, change) {
+  const type = column === 'result' ? 'page_result' : 'attempt_result';
+  const db = new DatabaseSync(journal);
+  try {
+    const row = db.prepare('SELECT seq,json FROM events WHERE json_extract(json,\'$.type\')=? ORDER BY seq DESC LIMIT 1').get(type);
+    const event = JSON.parse(row.json);
+    change(event.data);
+    db.prepare('UPDATE events SET json=? WHERE seq=?').run(JSON.stringify(event), row.seq);
+    const copy = column === 'result' ? event.data : event;
+    assert.equal(db.prepare(`UPDATE jobs SET ${column}=? WHERE id=?`).run(JSON.stringify(copy), event.data.request_id).changes, 1);
+  } finally { db.close(); }
+}
+
+const attemptOutcomeFaults = {
+  'valid with error': data => { data.outcome = 'valid'; },
+  'failed without error': data => { data.error = null; },
+  'foreign error backend': data => { data.error.backend = 'chromium'; },
+  'foreign error ordinal': data => { data.error.attempt_count++; },
+  'missing cooldown': data => { data.error.code = 'RATE_LIMITED'; data.not_before = null; },
+  'invalid cooldown': data => { data.error.code = 'RATE_LIMITED'; data.not_before = new Date(0).toISOString(); },
+};
+for (const [fault, change] of Object.entries(attemptOutcomeFaults)) {
+  test('RF2e outcome snapshot attempt ' + fault, async t => {
+    const { root, id, journal } = await interruptedFailure(t, false);
+    editOutcome(journal, 'last_attempt', change);
+    await rejectSnapshot(root, id, journal, true);
+  });
+}
+
+const successOutcomeFaults = {
+  'missing URL': page => { page.final_url = null; },
+  'missing status': page => { page.http_status = null; },
+  'informational status': page => { page.http_status = 199; },
+  'redirection status': page => { page.http_status = 300; },
+  'false empty': page => { page.validation = 'valid_empty'; },
+  'unexpected error': page => { page.error = new CollectorError('HTTP_ERROR', 'test', 'Failure').toJSON(1, 'impit'); },
+};
+for (const [fault, change] of Object.entries(successOutcomeFaults)) {
+  test('RF2e outcome snapshot success ' + fault, async t => {
+    const { root, id, journal } = await run(t);
+    cutAfter(journal, 'page_result');
+    editOutcome(journal, 'result', change);
+    await rejectSnapshot(root, id, journal, true);
+  });
+}
+
+for (const [fault, change] of Object.entries({
+  'no error': page => { page.error = null; },
+  'foreign error backend': page => { page.error.backend = 'chromium'; },
+  'wrong ordinal': page => { page.error.attempt_count++; },
+  'valid failed page': page => { page.validation = 'valid'; },
+})) {
+  test('RF2e outcome snapshot failure ' + fault, async t => {
+    const { root, id, journal } = await interruptedFailure(t, true);
+    editOutcome(journal, 'result', change);
+    await rejectSnapshot(root, id, journal, true);
+  });
+}
+
+test('RF2e outcome snapshot valid attempt with retry deadline', async t => {
+  const { root, id, journal } = await deliveryRun(t, 'before');
+  editOutcome(journal, 'last_attempt', data => { data.not_before = new Date().toISOString(); });
+  await rejectSnapshot(root, id, journal, true);
+});
+
+for (const stage of ['attempt', 'pause', 'warning', 'resumed']) {
+  test('RF2e outcome snapshot shortened cooldown at ' + stage, async t => {
+    const { root, id, journal } = await repeatedCooldown(t);
+    if (stage === 'attempt' || stage === 'warning') {
+      cutAfter(journal, 'attempt_result');
+      editJournal(journal, "DELETE FROM meta WHERE key='paused_at'");
+      if (stage === 'warning') await resumeCheckpoint(root, id, (_, emit) =>
+        emit('warning', new CollectorError('TIMEOUT', 'test', 'Stopped').toJSON()));
+    }
+    if (stage === 'resumed') await resumeCheckpoint(root, id, (_, __, restart) => restart());
+    const opts = { data_dir: root };
+    const state = await readRun(id, opts);
+    assert.equal(state.not_before === null, stage === 'resumed');
+    assert.deepEqual((await RunStore.retentionInfo(id, root)).state, state);
+    await exportRun(id, { ...opts, format: 'json' });
+    const early = new Date(1).toISOString();
+    editJournal(journal, `UPDATE events SET json=json_set(json,'$.data.not_before','${early}')
+        WHERE json_extract(json,'$.type')='run_paused';
+      UPDATE meta SET value=json_set(value,'$.not_before','${early}') WHERE key='lifecycle'
+        AND json_extract(value,'$.lifecycle_state')='paused';` +
+      (stage === 'resumed' ? '' : "UPDATE meta SET value='1' WHERE key='not_before'"));
+    await rejectSnapshot(root, id, journal, true);
+  });
+}
+
+test('RF2e outcome snapshot retry backoff is local to a failed attempt', async t => {
+  const { root, id, journal } = await interruptedFailure(t, false);
+  editOutcome(journal, 'last_attempt', data => { data.not_before = new Date(Date.now() + 10000).toISOString(); });
+  assert.equal((await readRun(id, { data_dir: root })).not_before, null);
+  assert.equal((await RunStore.retentionInfo(id, root)).state.not_before, null);
+  await exportRun(id, { data_dir: root, format: 'json' });
+});
+
+test('RF2e outcome snapshot earlier attempt and job disagree before repeated pauses', async t => {
+  const { root, id, journal } = await repeatedCooldown(t);
+  editJournal(journal, `UPDATE events SET json=json_set(json,'$.data.duration_ms',json_extract(json,'$.data.duration_ms')+1)
+    WHERE json_extract(json,'$.type')='attempt_result'`);
+  await rejectSnapshot(root, id, journal, true);
+});
+
+test('RF2e outcome snapshot an extended shared cooldown survives early resume', async t => {
+  const { root, id, journal } = await repeatedCooldown(t);
+  const opts = { data_dir: root };
+  const extended = Date.parse((await readRun(id, opts)).not_before) + 10000;
+  cutAfter(journal, 'attempt_result');
+  editJournal(journal, "DELETE FROM meta WHERE key='paused_at'");
+  await resumeCheckpoint(root, id, store => store.deferUntil(extended));
+  const events = await Array.fromAsync(resume(id, opts));
+  assert.deepEqual(events.map(e => e.type), ['run_paused']);
+  assert.equal(events[0].data.not_before, new Date(extended).toISOString());
+  assert.deepEqual(await readRun(id, opts), events[0].data);
+  await exportRun(id, { ...opts, format: 'json' });
+});
+
+test('RF2e outcome snapshot a resume can reset a cooldown without a pause event', async t => {
+  const { root, id, journal } = await repeatedCooldown(t);
+  cutAfter(journal, 'attempt_result');
+  editJournal(journal, "DELETE FROM meta WHERE key='paused_at'");
+  await resumeCheckpoint(root, id, (_, __, restart) => restart());
+  assert.equal((await readRun(id, { data_dir: root })).not_before, null);
+  assert.equal((await RunStore.retentionInfo(id, root)).state.not_before, null);
+  await exportRun(id, { data_dir: root, format: 'json' });
+});
