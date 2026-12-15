@@ -8,8 +8,9 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { setImmediate as tick } from 'node:timers/promises';
 import { chromium } from 'playwright';
-import { capabilities, collect, executeCleanup, planCleanup, validateConfig } from '../dist/index.js';
+import { capabilities, collect, readRun, resume, executeCleanup, planCleanup, validateConfig } from '../dist/index.js';
 import { inventory, writeReceipt } from '../dist/storage/cleanup-files.js';
+import { RunStore } from '../dist/storage/run-store.js';
 import { SessionStore } from '../dist/storage/session-store.js';
 import { readBoundedFile } from '../dist/storage/bounded-file.js';
 import { syncDirectory, writeAtomicFile } from '../dist/storage/file-resources.js';
@@ -730,4 +731,188 @@ for (const phase of ['staging', 'deleting', 'first unlink', 'last unlink', 'last
       assert.equal((await apply()).totals.deleted_runs, 0);
     });
   }
+}
+
+// SQLite is authoritative on a new recovery attempt. Within that attempt,
+// rebuilding a second file must not change which first file we append to.
+const pausedRequest = { schema_version: '4', source_id: 'fixture', seed_urls: ['http://127.0.0.1:9/unused'] };
+async function pausedRun(t) {
+  const options = { data_dir: await directory(t), pause_signal: AbortSignal.abort() };
+  const events = await Array.fromAsync(collect(pausedRequest, { ...options, source: source() }));
+  const id = events[0].run_id, folder = join(options.data_dir, 'runs', id);
+  assert.equal(events.at(-1).type, 'run_paused');
+  return { options, id, folder };
+}
+
+async function changedOutput(path, change) {
+  const original = await readFile(path);
+  if (change !== 'rewrite') await rename(path, path + '.previous');
+  if (change === 'replace') await writeFile(path, original);
+  if (change === 'rewrite') await writeFile(path, 'independent update');
+  return async () => {
+    if (change === 'remove') await assert.rejects(readFile(path), { code: 'ENOENT' });
+    else assert.deepEqual(await readFile(path), change === 'replace' ? original : Buffer.from('independent update'));
+    if (change !== 'rewrite') assert.deepEqual(await readFile(path + '.previous'), original);
+  };
+}
+
+async function checkRecovery(id, options, folder) {
+  const events = await Array.fromAsync(resume(id, options));
+  assert.equal(events.at(-1).type, 'run_paused');
+  const lines = (await readFile(join(folder, 'events.jsonl'), 'utf8')).trimEnd().split('\n').map(line => JSON.parse(line));
+  assert.deepEqual(lines.map(e => e.seq), lines.map((_, i) => i + 1));
+  assert.deepEqual(lines.slice(-events.length), events);
+  assert.equal(await readFile(join(folder, 'records.jsonl'), 'utf8'), '');
+}
+
+for (const change of ['replace', 'rewrite', 'remove']) {
+  for (const phase of ['first rename', 'second rename', 'first open', 'second open']) {
+    test('RF2d recovery output ' + phase + ' then ' + change, async t => {
+      const { options, id, folder } = await pausedRun(t);
+      const records = join(folder, 'records.jsonl'), events = join(folder, 'events.jsonl');
+      const moving = phase.endsWith('rename');
+      const trigger = phase.startsWith('first') ? records : events;
+      const target = moving && trigger === records ? events : records;
+      let verify;
+      await intercept(moving ? 'rename' : 'open', original => async (...args) => {
+        const result = await original(...args);
+        if (!verify && args[moving ? 1 : 0] === trigger) verify = await changedOutput(target, change);
+        return result;
+      }, () => assert.rejects(Array.fromAsync(resume(id, options)), storage));
+      assert.ok(verify);
+      await verify();
+      assert.equal((await readRun(id, options)).lifecycle_state, 'paused');
+      await checkRecovery(id, options, folder);
+    });
+  }
+}
+
+for (const name of ['records.jsonl', 'events.jsonl']) {
+  for (const change of ['missing', 'io error']) {
+    test('RF2d recovery output ' + name + ' at open ' + change, async t => {
+      const { options, id, folder } = await pausedRun(t);
+      const target = join(folder, name);
+      let observed = false;
+      await intercept('open', open => async (...args) => {
+        if (args[0] === target && !observed) {
+          observed = true;
+          if (change === 'io error') throw missing();
+          await rename(target, target + '.previous');
+        }
+        return open(...args);
+      }, () => assert.rejects(Array.fromAsync(resume(id, options)), storage));
+      assert.ok(observed);
+      if (change === 'missing') await assert.rejects(readFile(target), { code: 'ENOENT' });
+      await checkRecovery(id, options, folder);
+    });
+  }
+}
+
+for (const name of ['records.jsonl', 'events.jsonl', 'state.json']) {
+  for (const change of ['replace', 'rewrite', 'remove']) {
+    test('RF2d active output ' + name + ' then ' + change, async t => {
+      const options = { data_dir: await directory(t), pause_signal: AbortSignal.abort() };
+      let id, folder, verify;
+      const append = RunStore.prototype.appendEvent;
+      t.mock.method(RunStore.prototype, 'appendEvent', async function (event, ...args) {
+        const result = await append.call(this, event, ...args);
+        if (event.type === 'run_started') {
+          id = event.run_id;
+          folder = join(options.data_dir, 'runs', id);
+          verify = await changedOutput(join(folder, name), change);
+        }
+        return result;
+      });
+      await assert.rejects(Array.fromAsync(collect(pausedRequest, { ...options, source: source() })), storage);
+      assert.ok(verify);
+      await verify();
+      assert.equal((await readRun(id, options)).lifecycle_state, 'running');
+      await checkRecovery(id, options, folder);
+    });
+  }
+}
+
+
+for (const phase of ['before write', 'short write', 'sync replace', 'sync rewrite', 'sync remove']) {
+  test('RF2d append verification ' + phase, async t => {
+    const { options, id, folder } = await pausedRun(t);
+    const path = join(folder, 'events.jsonl');
+    let applied = false, verify;
+    const received = [];
+    await intercept('open', open => async (...args) => {
+      const file = await open(...args);
+      if (args[0] !== path) return file;
+      const write = file.writeFile.bind(file), sync = file.sync.bind(file);
+      if (phase === 'before write') {
+        const append = RunStore.prototype.append;
+        t.mock.method(RunStore.prototype, 'append', async function (handle, ...args) {
+          if (!applied && handle === file) {
+            applied = true;
+            verify = await changedOutput(path, 'replace');
+          }
+          return append.call(this, handle, ...args);
+        });
+      } else if (phase === 'short write') {
+        file.writeFile = async line => {
+          applied = true;
+          return write(line.slice(0, -1));
+        };
+      } else {
+        file.sync = async () => {
+          await sync();
+          if (!applied) {
+            applied = true;
+            verify = await changedOutput(path, phase.split(' ')[1]);
+          }
+        };
+      }
+      return file;
+    }, () => assert.rejects(Array.fromAsync(resume(id, options), e => received.push(e)), storage));
+    assert.ok(applied);
+    assert.deepEqual(received, []);
+    if (verify) await verify();
+    await checkRecovery(id, options, folder);
+  });
+}
+
+for (const phase of ['during repair', 'after snapshot']) {
+  for (const change of ['replace', 'rewrite', 'remove']) {
+    test('RF2d snapshot revision ' + phase + ' then ' + change, async t => {
+      const { options, id, folder } = await pausedRun(t);
+      const path = join(folder, 'state.json');
+      let verify;
+      if (phase === 'during repair') {
+        const repair = RunStore.prototype.repairOutputs;
+        t.mock.method(RunStore.prototype, 'repairOutputs', async function () {
+          if (!verify) verify = await changedOutput(path, change);
+          return repair.call(this);
+        });
+      } else {
+        const snapshot = RunStore.prototype.snapshot;
+        t.mock.method(RunStore.prototype, 'snapshot', async function (name, ...args) {
+          await snapshot.call(this, name, ...args);
+          if (!verify && name === 'state.json') verify = await changedOutput(path, change);
+        });
+      }
+      const seen = [];
+      await assert.rejects(Array.fromAsync(resume(id, options), e => seen.push(e.type)), storage);
+      assert.ok(verify);
+      await verify();
+      assert.deepEqual(seen, phase === 'during repair' ? [] : ['run_resumed']);
+      await checkRecovery(id, options, folder);
+    });
+  }
+}
+
+for (const change of ['missing', 'incomplete']) {
+  test('RF2d recovery output prior ' + change + ' files are rebuilt', async t => {
+    const { options, id, folder } = await pausedRun(t);
+    for (const name of ['events.jsonl', 'records.jsonl', 'state.json']) {
+      const path = join(folder, name);
+      if (change === 'missing') await rm(path);
+      else await writeFile(path, '{');
+    }
+    await checkRecovery(id, options, folder);
+    assert.equal(JSON.parse(await readFile(join(folder, 'state.json'), 'utf8')).lifecycle_state, 'paused');
+  });
 }

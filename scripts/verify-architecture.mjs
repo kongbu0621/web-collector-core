@@ -47,9 +47,14 @@ for (const name of schemas) {
 checks.push('all-rf4-schema-fields-preserved');
 const root = 'dist/index.d.ts';
 for (const line of read(join(prior,root)).trim().split('\n')) assert.ok(read(root).includes(line),line);
-// Pin both sides of the timing, deadline, timestamp, exclusive-open and
-// browser lifecycle fixture changes. No test file is excluded.
+// Pin both sides of each fixture change. No test file is excluded.
 const testRevisions = new Map([
+  // The recovery fixture intercepts the actual log paths. Reopening now
+  // uses O_APPEND without O_CREAT instead of the create-on-open 'a' flag.
+  [join('tests', 'storage-ownership.test.mjs'), {
+    rf4: 'c3522e0c7d99a27394f68aeac2760c87d6c2dcec4634bd49f5d1004149c3f0b2',
+    current: '514dbae6d841ecf61433e72256b200290330b040f05f175b920eb8fe3aaaab34',
+  }],
   [join('tests', 'rf2b-browser-lifecycle.test.mjs'), {
     rf4: '8d5277b33763ed4877d237b63458f4e18b9e0e496561bed86de50cbf4b0104a4',
     current: '75d863c4b4bcae1eb9e5c6520eee538c6809d901e04d9dc9cc9493c8ca8de356',

@@ -166,7 +166,16 @@ test('closing a RunStore before opening rejects admission without creating a run
 });
 test('concurrent repair reserves a single output generation and releases a partial one',async t=>{
  const root=await setup(t),original=await initialized(t,root);await original.close();const store=new RunStore(original.run_id);await store.reopen(root);const entered=deferred(),release=deferred();let closedRecords=0;
- patch(t,fs.promises,'open',open=>async(...args)=>{const path=String(args[0]);if(path.endsWith('events.jsonl')&&args[1]==='a')throw raw();const file=await open(...args);if(path.endsWith('records.jsonl')&&args[1]==='a'){const close=file.close.bind(file);file.close=async()=>{closedRecords++;await close();};entered.resolve();await release.promise;}return file;});
+ patch(t,fs.promises,'open',open=>async(...args)=>{
+  const path=String(args[0]);
+  if(path.endsWith('events.jsonl'))throw raw();
+  const file=await open(...args);
+  if(path.endsWith('records.jsonl')){
+   const close=file.close.bind(file);file.close=async()=>{closedRecords++;await close();};
+   entered.resolve();await release.promise;
+  }
+  return file;
+ });
  const repair=store.repairOutputs(),rejected=assert.rejects(repair);await entered.promise;await assert.rejects(store.repairOutputs(),storage);const closing=store.close();release.resolve();await rejected;await closing;assert.equal(closedRecords,1);await claim(join(root,'runs',store.run_id,'writer.sqlite'));
 });
 test('close immediately after admission rejects queued initialization without touching disk',async t=>{

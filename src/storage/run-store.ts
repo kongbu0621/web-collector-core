@@ -1,6 +1,7 @@
 import { parseUniqueJson } from '../adapters/plain-json.js';
 import { mkdir, open, realpath, lstat } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
+import { constants } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
@@ -14,10 +15,9 @@ import { hash } from '../contracts/hash.js';
 import { randomUUID } from 'node:crypto';
 import { CollectorError } from '../contracts/errors.js';
 import { runIdSchema, summarySchema, recordSchema, eventSchema, pageSchema, sourceSchema, type BackendName, type CollectedRecord, type CollectEvent, type ErrorInfo, type PageResult, type RunSummary } from '../contracts/schemas.js';
-import { probeWritableFile, writeAtomicFile, syncDirectory } from './file-resources.js';
+import { closeFile, probeWritableFile, sameFile, singleFileState, syncDirectory, unchanged, writeAtomicFile, type FileRevision } from './file-resources.js';
 export { syncDirectory } from './file-resources.js';
 import { StorageOwner, closeDatabase, createDatabaseFile } from './storage-owner.js';
-import { closeFile } from './file-resources.js';
 import { RecordLedger } from './record-ledger.js';
 import { Pagination, type PageOrigin, type PaginationEdge } from './pagination.js';
 import { matchesEnding } from '../core/run-decision.js';
@@ -151,6 +151,10 @@ export class RunStore {
   private directory = '';
   private records?: FileHandle;
   private events?: FileHandle;
+  private readonly logs: Record<'records' | 'events', FileRevision> = {
+    records: { current: undefined }, events: { current: undefined },
+  };
+  private stateRevision?: FileRevision;
   private db?: DatabaseSync;
   private pagination = new Pagination();
   private readonly owner = new StorageOwner();
@@ -170,13 +174,38 @@ export class RunStore {
   private ownDatabase(db: DatabaseSync): DatabaseSync {
     return this.owner.resources.own('journal-database', db, value => { this.db = undefined; closeDatabase(value); }, 20);
   }
-  private async openOutputs(flag: 'wx' | 'a'): Promise<void> {
+  private async checkLog(name: 'records' | 'events'): Promise<void> {
+    const expected = this.logs[name].current;
+    if (!expected || !unchanged(expected, await singleFileState(join(this.directory, name + '.jsonl'))))
+      throw storageError();
+  }
+  private async checkOutputs(): Promise<void> {
+    try {
+      await this.checkLog('records');
+      await this.checkLog('events');
+      if (this.stateRevision && !unchanged(this.stateRevision.current, await singleFileState(join(this.directory, 'state.json'))))
+        throw storageError();
+    } catch { throw storageError(); }
+  }
+  private async openOutputs(mode: 'create' | 'resume'): Promise<void> {
     if (this.outputsOpened) throw storageError();
     this.outputsOpened = true;
-    for (const name of ['records', 'events'] as const) {
-      this[name] = await this.owner.resources.acquire(name, () => open(join(this.directory, name + '.jsonl'), flag, 0o600),
-        file => { this[name] = undefined; return closeFile(file); }, 10);
-    }
+    // Reopening must never create an empty log in place of a missing rebuild.
+    const flags = mode === 'resume' ? constants.O_WRONLY | constants.O_APPEND | constants.O_NONBLOCK | constants.O_NOFOLLOW : 'wx';
+    try {
+      for (const name of ['records', 'events'] as const) {
+        const path = join(this.directory, name + '.jsonl');
+        const file = await this.owner.resources.acquire(name, () => open(path, flags, 0o600),
+          file => { this[name] = undefined; return closeFile(file); }, 10);
+        this[name] = file;
+        const opened = await file.stat({ bigint: true });
+        if (!opened.isFile() || opened.nlink !== 1n ||
+            (mode === 'resume' ? !unchanged(this.logs[name].current, opened) : opened.size !== 0n)) throw storageError();
+        this.logs[name].current = opened;
+      }
+    } catch { throw storageError(); }
+    // The first path can change while opening the second handle.
+    await this.checkOutputs();
   }
   constructor(...args: [] | [string]) {
     const runId = args.length ? args[0] : randomUUID();
@@ -246,7 +275,8 @@ export class RunStore {
         for (const [position, url] of urls.entries()) { const id = requestKey(config.source, url);
           this.db!.prepare('INSERT INTO jobs(id,url,position,pagination_chain) VALUES (?,?,?,?)').run(id, url, position, JSON.stringify([id])); }
       });
-      await this.openOutputs('wx');
+      this.stateRevision = { current: undefined };
+      await this.openOutputs('create');
       await this.snapshot('config.json', config); await this.snapshot('state.json', this.inspect()); await syncDirectory(runs);
     });
   }
@@ -271,6 +301,7 @@ export class RunStore {
       const state = this.inspect();
       if (!['running', 'paused'].includes(state.lifecycle_state)) throw new CollectorError('RESUME_INCOMPATIBLE', 'recovery', 'A terminal run cannot be resumed. Start a new run explicitly.');
       this.verifySnapshot(config, state);
+      this.stateRevision = { current: await singleFileState(join(this.directory, 'state.json')) };
       return config;
     });
   }
@@ -281,27 +312,34 @@ export class RunStore {
     if (this.outputsOpened || this.repairStarted) throw storageError();
     this.repairStarted = true;
     return this.owner.run(async () => {
+      // Freeze both destinations before rebuilding either one. A later retry
+      // starts over from SQLite and may repair absent or incomplete logs.
+      try {
+        for (const name of ['records', 'events'] as const)
+          this.logs[name].current = await singleFileState(join(this.directory, name + '.jsonl'));
+      } catch { throw storageError(); }
       const sourceId = this.meta<FrozenRun>('config')!.source.source_id;
-      await this.rebuild('records.jsonl', 'SELECT record_key, content_hash, json FROM records ORDER BY id',
+      await this.rebuild('records', 'SELECT record_key, content_hash, json FROM records ORDER BY id',
         (value, row) => this.checkedRecord(sourceId, value, row));
       let seq = 0;
-      await this.rebuild('events.jsonl', 'SELECT json FROM events ORDER BY seq', value => {
+      await this.rebuild('events', 'SELECT json FROM events ORDER BY seq', value => {
         const event = eventSchema.parse(value); if (event.run_id !== this.run_id || event.seq !== ++seq) throw storageError();
       });
-      await this.openOutputs('a');
+      await this.openOutputs('resume');
     });
   }
-  private async rebuild(name: string, query: string, validate: (value: unknown, row: Record<string, unknown>) => void): Promise<void> {
-    const temp = join(this.directory, name + '.' + randomUUID() + '.tmp');
+  private async rebuild(name: 'records' | 'events', query: string, validate: (value: unknown, row: Record<string, unknown>) => void): Promise<void> {
+    const path = join(this.directory, name + '.jsonl');
+    const temp = path + '.' + randomUUID() + '.tmp';
     try {
-      await writeAtomicFile(temp, join(this.directory, name), async file => {
+      await writeAtomicFile(temp, path, async file => {
         for (const row of this.db!.prepare(query).iterate()) {
           const value = journalValue(row.json);
           validate(value, row);
           // SQLite may hold formatted JSON. JSONL must have one physical line per entry.
           await file.writeFile(JSON.stringify(value) + '\n');
         }
-      });
+      }, this.logs[name]);
     } catch (error) { if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error; throw storageError(); }
   }
 
@@ -382,6 +420,11 @@ export class RunStore {
   async appendEvent(event: CollectEvent, progress?: WriteProgress & { onCommitted?: () => void }, admit?: () => boolean): Promise<false | void> {
     return this.owner.run(async () => {
       eventSchema.parse(event);
+      if (event.type === 'run_finished' || event.type === 'run_paused') {
+        // The final event may be the first write after a long idle interval.
+        // Check both logs before SQLite makes the ending authoritative.
+        await this.checkOutputs();
+      }
       // owner.run defers admission. No await between this check and COMMIT.
       if (admit && !admit()) return false as const;
       this.transaction(() => {
@@ -517,13 +560,30 @@ export class RunStore {
   async snapshot(name: 'config.json' | 'state.json', data: unknown): Promise<void> {
     return this.owner.run(async () => {
       const path = join(this.directory, name + '.' + randomUUID() + '.tmp');
-      try { await writeAtomicFile(path, join(this.directory, name), file => file.writeFile(JSON.stringify(data) + '\n')); }
+      try {
+        await writeAtomicFile(path, join(this.directory, name), file => file.writeFile(JSON.stringify(data) + '\n'),
+          name === 'state.json' ? this.stateRevision : undefined);
+      }
       catch (error) { if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error; throw storageError(); }
     });
   }
 
   private async append(file: FileHandle | undefined, data: unknown, progress?: WriteProgress): Promise<void> {
-    try { if (!file) throw storageError(); await file.writeFile(JSON.stringify(data) + '\n'); await file.sync(); if (progress) progress.derived++; }
+    try {
+      if (!file) throw storageError();
+      const name = file === this.records ? 'records' : 'events';
+      const before = this.logs[name].current;
+      const line = JSON.stringify(data) + '\n';
+      await this.checkLog(name);
+      await file.writeFile(line);
+      const after = await file.stat({ bigint: true });
+      if (!before || !sameFile(before, after) || after.size !== before.size + BigInt(Buffer.byteLength(line)))
+        throw storageError();
+      await file.sync();
+      if (!unchanged(after, await singleFileState(join(this.directory, name + '.jsonl')))) throw storageError();
+      this.logs[name].current = after;
+      if (progress) progress.derived++;
+    }
     catch { throw storageError(); }
   }
   close(): Promise<void> { return this.owner.close(); }
