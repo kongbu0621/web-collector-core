@@ -1,6 +1,7 @@
 import { canonicalJson } from '../contracts/hash.js';
 import { rejectReflection } from '../config/credentials.js';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { MIMEType } from 'node:util';
 import { CookieJar } from 'tough-cookie';
 import robotsParser from 'robots-parser';
 import { load } from 'cheerio';
@@ -71,6 +72,17 @@ export function statusError(page: HttpPage): CollectorError | null {
 }
 
 const missingRobots = (status: number) => status === 404 || status === 410;
+
+function responseCharset(contentType: string): string {
+  const start = contentType.indexOf(';');
+  if (start < 0) return 'utf-8';
+  // Parse just the parameters, even for a missing or malformed media type.
+  // MIMEType handles quoted values and escapes. Keep accepting whitespace
+  // around the equals sign and single-quoted labels from older servers.
+  const params = contentType.slice(start).replace(/;\s*charset\s*=\s*/gi, ';charset=');
+  const label = new MIMEType('text/plain' + params).params.get('charset')?.trim();
+  return label?.replace(/^'(.+)'$/, '$1') || 'utf-8';
+}
 
 export class ImpitBackend {
   private client?: Impit;
@@ -358,9 +370,12 @@ export class ImpitBackend {
               text: JSON.stringify(metadata), retry_after: response.headers.get('retry-after') };
             return completed;
           }
-          const charset = /charset\s*=\s*["']?([^\s;"']+)/i.exec(contentType)?.[1] ?? 'utf-8';
           let text: string;
-          try { text = new TextDecoder(charset, { fatal: true }).decode(Buffer.concat(chunks)); }
+          try {
+            // A 204 or 304 describes a representation without sending it.
+            text = status === 204 || status === 304 ? ''
+              : new TextDecoder(responseCharset(contentType), { fatal: true }).decode(Buffer.concat(chunks));
+          }
           catch { throw new CollectorError('PARSE_ERROR', 'decode', 'Response encoding is unsupported or malformed.'); }
           rejectReflection(text, credential);
           completed = { url: url.href, status, media_type: contentType.split(';')[0]!.trim().toLowerCase(), text,

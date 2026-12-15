@@ -3403,5 +3403,269 @@
       "parent-stop70.jsonl": "01b9fc22802bba38085aa0701bbb3b875300404f095a66b4e5dc3f31cb2496d4",
       "parent-join70.jsonl": "20c0254a7a02188bcb3476dcd9d62a000e91b842f0f95596dc309e534f274ef7"
     }
+  },
+  "response_charset_review": {
+    "date": "2026-12-15",
+    "pr7_merge": "bc96d63932a99b1aed6fec3353d95502637323c9",
+    "parent": "f24363058361d688a08324c57bdb6684cd36104d",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "platform": "GX10 Linux ARM64",
+    "node": "v24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "scope": "Read only the charset parameter in Content-Type. Ignore encoding metadata on 204 and 304. Preserve strict decoding of a transmitted body and the original header handling for HEAD, 401, 429 and redirects.",
+    "limits": [
+      "Tests use local loopback sources, real Workers and injected failures. Test groups overlap. Synthetic cases cannot estimate production failure rates.",
+      "No pinned x64 browser, external site, other platform or two-hour soak on this build."
+    ],
+    "input_count": 242,
+    "inputs_sha256": "4d2932ecf12d42190e43c836540997c3ba4ffce01fd73a37487c106b35ff0938",
+    "changed_input_sha256": {
+      "src/backends/impit.ts": "09c3762dec102438e0b884fc036d66d07fb5590fb9c77524f06ce3a4efe9b57a",
+      "tests/review-rf2c-ownership.test.mjs": "198c3eea67ca5c39a3ba98fb7c01569451f8f745c69922dc52ec8d113efc16b3"
+    },
+    "compiled_files": 114,
+    "dist_sha256": "e34c18251a2224f38b6003f4ad242b92565b37598a9b6f447828deeb8cf7be3f",
+    "changed_dist": [
+      "backends/impit.js"
+    ],
+    "declarations_unchanged": 57,
+    "regression": {
+      "file": "tests/review-rf2c-ownership.test.mjs",
+      "command": "node --test --test-name-pattern='RF2c response charset' tests/review-rf2c-ownership.test.mjs",
+      "before": {
+        "tests": 15,
+        "passed": 2,
+        "failed": 13,
+        "log_sha256": "ba0a98092b49cb19f1305673d2b282bdaa3a24713a2d1d4cfb2b4e99047708a5"
+      },
+      "after": {
+        "tests": 15,
+        "passed": 15,
+        "failed": 0,
+        "log_sha256": "3dcc32a57eddd35e257cf28f0ffe4db92888a10b1da5e37a2fbb12b8bd496960"
+      },
+      "consecutive_passes": 6,
+      "historical_builds_with_same_13_failures": [
+        "bc96d63",
+        "f58195c",
+        "8439e9b",
+        "5b4883c",
+        "621e578",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "d6a58a1",
+        "5ed9d0f",
+        "2703282",
+        "c4d3118",
+        "404557c",
+        "5e08dbb"
+      ],
+      "mutations_detected_by_number_of_failing_tests": {
+        "previous": 11,
+        "spacing": 1,
+        "single-quote": 1,
+        "missing-204": 1,
+        "missing-304": 1,
+        "permissive": 1,
+        "default-encoding": 2,
+        "lost-priority": 3,
+        "utf8-only": 4
+      },
+      "original_rf2c_suites": [
+        "http-ownership",
+        "worker-ownership",
+        "plugins"
+      ],
+      "original_suites_passed_per_build": 46,
+      "original_suites_builds": [
+        "bc96d63",
+        "f243630",
+        "review"
+      ],
+      "original_failure_probe": {
+        "status": "PASS",
+        "runtime": "0.1.0-s54.2",
+        "cookie": {
+          "code": "STORAGE_ERROR",
+          "cancelled": 1,
+          "unlocked": 0
+        },
+        "size-unlock": {
+          "code": "CONTENT_TOO_LARGE",
+          "cancelled": 1,
+          "unlocked": 1
+        },
+        "storage-abort": {
+          "code": "STORAGE_ERROR",
+          "cancelled": 1,
+          "unlocked": 0
+        },
+        "worker-abort-terminate": {
+          "code": "CANCELLED",
+          "terminations": 1
+        }
+      }
+    },
+    "headers": {
+      "procedure": "Serve x-charset before charset, quoted parameter values containing charset= and plain labels. Vary GET, HEAD, read-only POST, status, empty, broken and invalid bodies. Compare uncompressed, gzip, Brotli and deflate responses.",
+      "pr6_pr7_parent_same_get_cases": 96,
+      "loopback_cases_per_build": 864,
+      "changed_parameter_parsing": 144,
+      "changed_no_content": 16,
+      "variants": "Three media types, three encodings, ten extra parameters, two suffixes, three quote styles, three name cases, four spacing choices, two orders. Check the exact text and media type.",
+      "controlled_variants_passed": 12960,
+      "cleanup": "Twelve parameter and byte patterns, ten statuses, challenge or plain response, one buffer or byte by byte, five release outcomes. Check EOF, lock release and status on every fetch.",
+      "cleanup_cases_per_build": 2400,
+      "cleanup_differences": 584,
+      "storage_pause_cancel_differences": 0,
+      "robots": "GET or read-only POST following direct or redirected rules. Vary six HTTP statuses, complete or cut body and five charset patterns. Verify the three decisions and access order with a fresh policy after failure.",
+      "robots_cases_per_build": 240,
+      "robots_differences": 96
+    },
+    "sdk": {
+      "entries": [
+        "collect",
+        "collectMany",
+        "resume"
+      ],
+      "procedure": "Send 200, 300, 403 or 503 on the second of three pages. Vary retry, extension fields, quoted parameters, missing labels, redirect, challenge and invalid bytes. Check HTTP attempts and effective URL, recorded status, readRun and JSON export.",
+      "cases_per_build": 144,
+      "changes": {
+        "attempts": 120,
+        "hits": 12,
+        "titles": 42,
+        "pages": 120,
+        "status": 36
+      },
+      "partial_to_success": 27,
+      "success_to_partial_invalid_encoding": 9,
+      "pause_after_second_attempt_or_page": {
+        "cases_per_build": 48,
+        "matches_uninterrupted": true,
+        "changes": {
+          "attempts": 32,
+          "hits": 4,
+          "titles": 16,
+          "pages": 32,
+          "status": 12
+        }
+      },
+      "pagination": "UTF-8, ISO-8859-1 and UTF-16LE pages with a Chinese next link. Toggle gzip and pause after the first page. Compare normal parameters, x-charset and quoted charset text. Verify the path, stored bytes and hashes, titles and JSON export.",
+      "pagination_per_build": 12,
+      "complete_before": 4,
+      "complete_after": 12,
+      "plugin": {
+        "runs_per_build": 24,
+        "before_joined": 54,
+        "joined": 57,
+        "corrected_titles": 9,
+        "corrected_attempts": 18
+      },
+      "pause_or_cancel_during_worker_termination": {
+        "runs_per_build": 24,
+        "before_joined": 66,
+        "joined": 72,
+        "corrected_titles": 12,
+        "corrected_attempts": 18
+      }
+    },
+    "cli": {
+      "cases_per_build": 24,
+      "changes": {
+        "exit": 4,
+        "results": 22,
+        "http": 22,
+        "hits": 2,
+        "titles": 6
+      }
+    },
+    "unchanged_results": {
+      "status_cases": 1224,
+      "transport_failures": 768,
+      "robots_checks": 64,
+      "concurrent_waves": 96,
+      "concurrent_requests_closed": 448
+    },
+    "verification": {
+      "budget": [
+        {
+          "event": "run_started",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        },
+        {
+          "event": "record_committed",
+          "status": "partial",
+          "coverage": "capped",
+          "stop_reason": "run_timeout",
+          "records": 1
+        },
+        {
+          "event": "run_finished",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        }
+      ],
+      "compatibility_snapshots": 19,
+      "compatibility_checks_per_snapshot": 10,
+      "rf2c_compatibility": 10,
+      "architecture": "PASS",
+      "compiled_modules": 57,
+      "schema_count": 11,
+      "locked_dependencies": 145,
+      "read_only": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "syntax": {
+        "py": 10,
+        "mjs": 155
+      },
+      "build_with_install_scripts": {
+        "tests": 1260,
+        "passed": 1260,
+        "failed": 0,
+        "log_sha256": "69f1003f41486b859450879467ffa90d1956f456e2d75e5f06e3ee2e2490b47d"
+      },
+      "independent_package": {
+        "tests": 1292,
+        "passed": 1292,
+        "failed": 0,
+        "log_sha256": "31f07a389564601da854aa7a3176c7a3a43d7466514fda7f53763252060e9321"
+      },
+      "installed_examples": [
+        "local-demo",
+        "local-feed-demo",
+        "local-adapter-demo",
+        "local-cleanup-demo",
+        "local-pagination-demo"
+      ]
+    },
+    "focused_including_new_cases": {
+      "tests": 2134,
+      "passed": 2134,
+      "failed": 0,
+      "log_sha256": "51df1353d25dd713a2b829a5267a40b6785ffc21089955d9a979c09811d1e658"
+    },
+    "core": {
+      "tests": 2529,
+      "passed": 2529,
+      "failed": 0,
+      "log_sha256": "06f8a135300bc2d3d7f0473594bf0df34c63e4d138cc890d07b23067ad225714"
+    },
+    "prior_tests_retained": 2514,
+    "main_tests_retained": 647
   }
 }

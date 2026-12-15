@@ -1228,3 +1228,97 @@ for (const status of [403, 503]) {
     assert.deepEqual(summary.errors, retry ? {} : { POLICY_DENIED: 1 });
   });
 }
+
+// Only a standalone charset parameter describes the bytes. Other parameters
+// can contain semicolons and escaped quotes inside their quoted values.
+for (const [name, params, expected, encoding] of [
+  ['extension', 'x-charset=latin1; charset=UTF-8', '中文', 'utf8'],
+  ['quoted value', 'name="a; charset=bogus"; charset="iso-8859-1"', 'Café', 'latin1'],
+  ['escaped quote', 'name="a\\"; charset=latin1"', '中文', 'utf8'],
+  ['quoted pair', 'charset="utf\\-8"', '中文', 'utf8'],
+  ['legacy spacing', "ChArSeT \t= 'iso-8859-1'", 'Café', 'latin1'],
+  ['first label', 'charset=latin1; charset=UTF-8', 'Café', 'latin1'],
+  ['default', 'x-charset=bogus', '中文', 'utf8'],
+]) {
+  test('RF2c response charset ' + name, async t => {
+    const b = backend(t, async () => new Response(Buffer.from(expected, encoding), {
+      headers: { 'content-type': 'Text/Plain; ' + params },
+    }));
+    const page = await b.fetch(url, t.signal);
+    assert.equal(page.text, expected);
+    assert.equal(page.media_type, 'text/plain');
+  });
+}
+
+for (const [type, bytes] of [['bogus', 'ok'], ['utf-8', Uint8Array.of(255)]]) {
+  test('RF2c response charset rejects invalid ' + type, async t => {
+    const b = backend(t, async () => new Response(bytes, {
+      headers: { 'content-type': 'text/plain; x-charset=latin1; charset=' + type },
+    }));
+    await assert.rejects(b.fetch(url, t.signal), { code: 'PARSE_ERROR', stage: 'decode' });
+  });
+}
+
+for (const status of [204, 304]) {
+  test('RF2c response charset no content on ' + status, async t => {
+    const b = backend(t, async () => ({
+      status, headers: new Headers({ 'content-type': 'text/plain; charset=unknown' }),
+      body: new ReadableStream({ start(c) { c.close(); } }),
+    }));
+    const page = await b.fetch(url, t.signal);
+    assert.equal(page.text, '');
+    assert.equal(page.status, status);
+    assert.equal(statusError(page)?.code, status === 304 ? 'HTTP_ERROR' : undefined);
+  });
+}
+
+for (const [status, text, code] of [
+  [403, 'denied', 'POLICY_DENIED'], [503, 'unavailable', 'HTTP_ERROR'],
+  [503, '<title>Just a moment</title>', 'BLOCKED'],
+]) {
+  test('RF2c response charset preserves ' + code + ' during cleanup', async t => {
+    let releases = 0;
+    const b = backend(t, async () => {
+      const response = releaseFault(status, text, () => { releases++; throw new Error('unlock'); });
+      response.headers.set('content-type', 'text/html; title="a; charset=bad"; charset=utf-8');
+      return response;
+    });
+    const error = statusError(await b.fetch(url, t.signal));
+    assert.equal(releases, 1);
+    assert.equal(error.code, code);
+    assert.equal(error.retryable, code === 'HTTP_ERROR');
+    assert.deepEqual(error.cause.errors.map(e => e.code), [code, 'INTERNAL_ERROR']);
+  });
+}
+
+test('RF2c response charset in the run journal and extracted record', { timeout: 15000 }, async t => {
+  const hits = [];
+  const server = createServer((req, res) => {
+    hits.push(req.url);
+    if (hits.length === 1) {
+      res.writeHead(503, { 'content-type': 'text/plain; name="a; charset=unknown"' }).end('later');
+    } else {
+      res.writeHead(200, { 'content-type': 'text/html; x-charset=latin1; charset=UTF-8' }).end('<h1>中文</h1>');
+    }
+  });
+  t.after(async () => {
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const data_dir = await mkdtemp(join(tmpdir(), 'collector-charset-'));
+  t.after(() => rm(data_dir, { recursive: true, force: true }));
+  const target = 'http://127.0.0.1:' + server.address().port + '/page';
+  const src = source({ respect_robots_txt: false, limits: {
+    min_interval_ms: 0, max_attempts_per_request: 2, retry_transient_errors: true, retry_base_ms: 1,
+  } });
+  const events = await Array.fromAsync(collect({ schema_version: '4', source_id: 'fixture', seed_urls: [target] },
+    { source: src, data_dir }));
+  assert.deepEqual(hits, ['/page', '/page']);
+  assert.deepEqual(events.filter(e => e.type === 'attempt_result').map(e => e.data.error?.code), ['HTTP_ERROR', undefined]);
+  assert.deepEqual(events.filter(e => e.type === 'record_committed').map(e => e.data.payload.title), ['中文']);
+  const summary = await readRun(events.at(-1).run_id, { data_dir });
+  assert.deepEqual(summary, events.at(-1).data);
+  assert.equal(summary.status, 'success');
+});
