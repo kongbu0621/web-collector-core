@@ -248,7 +248,7 @@ export class ImpitBackend {
         const extra = primaryTransfer ? undefined : this.idle.pop() ?? await this.startTransport(this.registerProxy(), admission);
         const transfer = primaryTransfer ?? extra!.proxy.openExchange(url, signal)!;
         const proxyError = () => transfer.error ?? (extra?.proxy ?? this.proxy).last_error;
-        const exchange = new HttpExchange(signal); let hopFailure: CollectorError | undefined;
+        const exchange = new HttpExchange(signal);
         let rejected: { page: HttpPage; error: CollectorError } | undefined;
         const observeHeaders = async (response: ImpitResponse) => {
           const failure = proxyError();
@@ -324,29 +324,48 @@ export class ImpitBackend {
           return { url: url.href, status: response.status, media_type: contentType.split(';')[0]!.trim().toLowerCase(), text,
             retry_after: response.headers.get('retry-after') };
         } catch (error) {
-          hopFailure = this.failure(error, runSignal, deadline.signal, proxyError()); throw hopFailure;
+          primary = this.failure(error, runSignal, deadline.signal, proxyError());
+          throw primary;
         } finally {
           // Unread body cancellation is secondary to an observed 401/429.
           // A failed write still takes precedence over either status.
           const released = await exchange.close().finally(transfer.close);
           if (extra) this.idle.push(extra);
-          const failure = decideCleanup(hopFailure ?? rejected?.error, released);
+          // A caller stop during release is still binding, even if the read
+          // already failed. A failed storage operation takes priority.
+          if (runSignal.aborted) {
+            const stop = abortError(runSignal);
+            primary = decideOperationFailure(undefined, primary ?? stop, stop);
+          }
+          const failure = decideCleanup(primary ?? rejected?.error, released);
           if (failure) {
-            if (hopFailure || !rejected || failure.code === 'STORAGE_ERROR') throw failure;
+            if (primary || !rejected || failure.code === 'STORAGE_ERROR') {
+              primary = failure;
+              throw primary;
+            }
             Object.defineProperty(rejected.page, receivedFailure, { value: failure });
           }
         }
       }
     } catch (error) {
-      primary = this.failure(error, runSignal, deadline.signal); throw primary;
+      // A slow cancellation or unlock can outlive the transport deadline.
+      // Classify setup failures here, but never reclassify a completed hop.
+      primary ??= this.failure(error, runSignal, deadline.signal);
+      throw primary;
     } finally {
       const failure = decideCleanup(primary, await owner.close()); if (failure) throw failure;
+      // The caller or backend can stop while the response is being released.
+      checkAbort(runSignal);
     }
   }
   private transportError(error: unknown): CollectorError {
-    const message = error instanceof Error ? error.message : '';
-    return error instanceof CollectorError ? error
-      : /timed?\s*out|timeout/i.test(message) ? new CollectorError('TIMEOUT', 'http', 'HTTP transport deadline reached.', true)
+    let message = '';
+    try {
+      if (error instanceof CollectorError) return error;
+      const detail = error instanceof Error ? error.message : undefined;
+      if (typeof detail === 'string') message = detail;
+    } catch { /* A diagnostic getter must not replace the transport failure. */ }
+    return /timed?\s*out|timeout/i.test(message) ? new CollectorError('TIMEOUT', 'http', 'HTTP transport deadline reached.', true)
       : /certificate|tls|ssl/i.test(message) ? new CollectorError('TLS_ERROR', 'http', 'TLS certificate or handshake validation failed.')
       : new CollectorError('NETWORK_ERROR', 'http', 'HTTP transport failed.', true);
   }

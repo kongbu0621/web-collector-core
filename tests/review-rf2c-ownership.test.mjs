@@ -1,0 +1,266 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { EventEmitter, getEventListeners } from 'node:events';
+import { syncBuiltinESMExports } from 'node:module';
+import { PassThrough } from 'node:stream';
+import { setImmediate as tick } from 'node:timers/promises';
+import threads from 'node:worker_threads';
+import { parsePlugin } from '../dist/adapters/plugin.js';
+import { ImpitBackend } from '../dist/backends/impit.js';
+import { CollectorError } from '../dist/contracts/errors.js';
+import { validateConfig } from '../dist/index.js';
+import { source } from './fixture.mjs';
+import { pluginSource } from './plugin-fixture.mjs';
+
+const url = 'http://127.0.0.1/page';
+const fault = code => new CollectorError(code, 'fixture', 'Classified failure.');
+const config = validateConfig(source({ respect_robots_txt: false, limits: { min_interval_ms: 0, http_timeout_ms: 2000 } }));
+
+function backend(t, fetch) {
+  const b = new ImpitBackend(config);
+  b.client = { fetch };
+  t.after(async () => {
+    await b.close();
+    assert.equal(b.operations.size, 0);
+    assert.equal(b.proxy.exchanges?.size ?? 0, 0);
+  });
+  return b;
+}
+
+// A timeout in the active read is retryable. The same timer firing while
+// retiring a failed response must not reclassify the completed operation.
+for (const [kind, code, retryable] of [
+  ['size', 'CONTENT_TOO_LARGE', false], ['redirect', 'CONTENT_INVALID', false],
+  ['read', 'NETWORK_ERROR', true], ['decode', 'PARSE_ERROR', false],
+]) for (const cleanup of ['ok', 'error', 'storage']) {
+  test('RF2c HTTP deadline during ' + kind + ' cleanup ' + cleanup, async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const trace = [];
+    const release = () => {
+      t.mock.timers.tick(2500);
+      if (cleanup === 'storage') throw fault('STORAGE_ERROR');
+      if (cleanup === 'error') throw new Error('private release detail');
+    };
+    let first = true;
+    const reader = {
+      async read() {
+        if (kind === 'read') throw new Error('private read detail');
+        if (!first) return { done: true };
+        first = false;
+        return { done: false, value: kind === 'size' ? Buffer.from('abc') : Uint8Array.of(255) };
+      },
+      async cancel() { trace.push('cancel'); release(); },
+      releaseLock() { trace.push('unlock'); if (kind === 'decode') release(); },
+    };
+    const b = backend(t, async () => ({
+      status: kind === 'redirect' ? 302 : 200, headers: new Headers(),
+      body: { getReader: () => reader, async cancel() { trace.push('body'); release(); } },
+    }));
+    const result = await b.fetch(url, t.signal, false, 2).catch(e => e);
+    assert.equal(result.code, cleanup === 'storage' ? 'STORAGE_ERROR' : code);
+    assert.equal(result.retryable, cleanup === 'storage' ? false : retryable);
+    if (cleanup !== 'ok') {
+      assert.ok(result.cause instanceof AggregateError);
+      assert.deepEqual(result.cause.errors.map(e => e.code), [code, cleanup === 'storage' ? 'STORAGE_ERROR' : 'INTERNAL_ERROR']);
+    }
+    assert.deepEqual(trace, kind === 'redirect' ? ['body'] : kind === 'decode' ? ['unlock'] : ['cancel', 'unlock']);
+  });
+}
+
+for (const status of [200, 401, 429]) for (const reason of ['CANCELLED', 'PAUSED', 'close']) {
+  test('RF2c HTTP stop during final release ' + status + ' ' + reason, async t => {
+    const control = new AbortController();
+    const entered = Promise.withResolvers(), gate = Promise.withResolvers();
+    let releases = 0, settled = false;
+    const release = async () => { releases++; entered.resolve(); await gate.promise; };
+    const b = backend(t, async () => ({
+      status, headers: new Headers(), body: { cancel: release,
+        getReader: () => ({ read: async () => ({ done: true }), releaseLock: release }) },
+    }));
+    const work = b.fetch(url, control.signal, false).finally(() => { settled = true; });
+    const rejected = assert.rejects(work, { code: reason === 'close' ? 'CANCELLED' : reason });
+    await entered.promise;
+    const closing = reason === 'close' ? b.close() : control.abort(fault(reason));
+    await tick();
+    const early = settled;
+    gate.resolve();
+    await Promise.all([closing, rejected]);
+    assert.equal(early, false);
+    assert.equal(releases, 1);
+    assert.equal(b.network_requests, 1);
+  });
+}
+
+for (const at of ['before dispatch', 'request']) for (const kind of ['message', 'storage', 'cancel']) {
+  test('RF2c HTTP unreadable diagnostic during ' + at + ' ' + kind, async t => {
+    let reads = 0;
+    const control = new AbortController();
+    const fail = async () => {
+      if (kind === 'cancel') control.abort();
+      const cause = kind === 'storage' ? fault('STORAGE_ERROR') : new Error();
+      throw Object.defineProperty(cause, 'message', { get() { reads++; throw new Error('private diagnostic'); } });
+    };
+    const b = backend(t, fail);
+    if (at === 'before dispatch') b.cookieJar.getCookieString = fail;
+    const outcome = await b.fetch(url, control.signal).catch(e => e);
+    assert.equal(outcome.code, { storage: 'STORAGE_ERROR', cancel: 'CANCELLED', message: 'NETWORK_ERROR' }[kind]);
+    assert.equal(reads, kind === 'storage' ? 0 : 1);
+    assert.equal(b.network_requests, at === 'request' ? 1 : 0);
+  });
+}
+
+test('RF2c HTTP deadline during active read still cancels and waits for release', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const read = Promise.withResolvers();
+  const trace = [];
+  const b = backend(t, async () => ({
+    status: 200, headers: new Headers(), body: { getReader: () => ({
+      read() { trace.push('read'); t.mock.timers.tick(2500); return read.promise; },
+      async cancel() { trace.push('cancel'); read.resolve({ done: true }); await tick(); trace.push('released'); },
+      releaseLock() { trace.push('unlock'); },
+    }) },
+  }));
+  await assert.rejects(b.fetch(url, t.signal, false), { code: 'TIMEOUT', retryable: true });
+  assert.deepEqual(trace, ['read', 'cancel', 'released', 'unlock']);
+});
+
+for (const phase of ['read', 'cancel', 'neither']) {
+  test('RF2c HTTP pause while cancelling a failed read with storage failure at ' + phase, async t => {
+    const control = new AbortController();
+    const b = backend(t, async () => ({
+      status: 200, headers: new Headers(), body: { getReader: () => ({
+        async read() { throw phase === 'read' ? fault('STORAGE_ERROR') : new Error('read failed'); },
+        async cancel() {
+          control.abort(fault('PAUSED'));
+          if (phase === 'cancel') throw fault('STORAGE_ERROR');
+        },
+        releaseLock() {},
+      }) },
+    }));
+    await assert.rejects(b.fetch(url, control.signal, false), { code: phase === 'neither' ? 'PAUSED' : 'STORAGE_ERROR' });
+  });
+}
+
+const page = { url, status: 200, media_type: 'text/html', text: '<h1>Fixture</h1>', retry_after: null };
+const adapter = validateConfig(pluginSource({ limits: { adapter_timeout_ms: 2000 } }));
+const success = { ok: true, text: JSON.stringify({ api_version: '1', validation: 'valid_empty', records: [], links: [] }) };
+
+function setup(t, hooks = {}) {
+  const control = new AbortController();
+  let worker, terminations = 0;
+  const original = threads.Worker;
+  threads.Worker = class extends EventEmitter {
+    stdout = new PassThrough();
+    stderr = new PassThrough();
+    constructor() { super(); hooks.construct?.(control); worker = this; }
+    on(event, fn) { super.on(event, fn); hooks.listen?.(event, control); return this; }
+    async terminate() { terminations++; await hooks.terminate?.(); return 0; }
+  };
+  syncBuiltinESMExports();
+  t.after(() => { threads.Worker = original; syncBuiltinESMExports(); });
+  const result = parsePlugin(page, adapter, {}, control.signal).catch(error => error);
+  const released = () => {
+    assert.equal(terminations, worker ? 1 : 0);
+    assert.equal(getEventListeners(control.signal, 'abort').length, 0);
+    if (worker) {
+      assert.deepEqual(worker.eventNames(), []);
+      for (const stream of [worker.stdout, worker.stderr]) {
+        assert.equal(stream.listenerCount('data'), 0);
+        assert.equal(stream.listenerCount('error'), 0);
+      }
+    }
+  };
+  return { worker, control, result, released };
+}
+
+for (const source of ['stdout', 'stderr', 'messageerror']) {
+  const emit = worker => source === 'messageerror'
+    ? worker.emit(source, new Error('private message detail'))
+    : worker[source].emit('error', new Error('private stream detail'));
+  test('RF2c Worker ' + source + ' before a valid message fails once', async t => {
+    const { worker, result, released } = setup(t);
+    let escaped;
+    try { emit(worker); } catch (error) { escaped = error; }
+    worker.emit('message', success);
+    const failure = await result;
+    released();
+    assert.equal(escaped, undefined);
+    assert.equal(failure.code, 'PARSE_ERROR');
+    assert.doesNotMatch(failure.message, /private/);
+  });
+  for (const first of ['success', 'PAUSED']) {
+    test('RF2c Worker ' + source + ' during termination preserves ' + first, async t => {
+      const entered = Promise.withResolvers(), release = Promise.withResolvers();
+      const { worker, result, control, released } = setup(t, {
+        terminate: async () => { entered.resolve(); await release.promise; },
+      });
+      if (first === 'success') worker.emit('message', success);
+      else control.abort(fault(first));
+      await entered.promise;
+      let observed;
+      try { observed = emit(worker); } catch { observed = false; }
+      release.resolve();
+      const value = await result;
+      released();
+      assert.equal(observed, true);
+      assert.equal(value.code ?? value.validation, first === 'success' ? 'valid_empty' : first);
+    });
+  }
+}
+
+for (const phase of ['constructor', 'error', 'message']) for (const code of ['PAUSED', 'CANCELLED', 'STORAGE_ERROR']) {
+  test('RF2c Worker ' + phase + ' setup failure with ' + code, async t => {
+    const interrupt = control => {
+      control.abort(code === 'CANCELLED' ? undefined : fault('PAUSED'));
+      throw code === 'STORAGE_ERROR' ? fault(code) : new Error('private setup detail');
+    };
+    const { result, released } = setup(t, {
+      construct: control => { if (phase === 'constructor') interrupt(control); },
+      listen: (name, control) => { if (name === phase) interrupt(control); },
+    });
+    const failure = await result;
+    released();
+    assert.equal(failure.code, code);
+    assert.doesNotMatch(failure.message, /private/);
+  });
+}
+
+for (const first of ['success', 'CANCELLED', 'CONTENT_INVALID']) {
+  test('RF2c Worker storage failure during termination after ' + first, async t => {
+    const { worker, result, control, released } = setup(t, { terminate: async () => { throw fault('STORAGE_ERROR'); } });
+    if (first === 'CANCELLED') control.abort();
+    else worker.emit('message', first === 'success' ? success : { ok: false, code: first });
+    const error = await result;
+    released();
+    assert.equal(error.code, 'STORAGE_ERROR');
+    assert.deepEqual(error.cause.errors.map(e => e.code), [...(first === 'success' ? [] : [first]), 'STORAGE_ERROR']);
+  });
+}
+
+// Exercise the actual Worker and its readable streams. Keep it alive until
+// the parent injects the output error, then require native teardown.
+for (const output of ['stdout', 'stderr']) {
+  test('RF2c Worker native ' + output + ' error joins the thread before rejection', async t => {
+    const Original = threads.Worker;
+    let worker;
+    threads.Worker = class extends Original {
+      constructor(...args) { super(...args); worker = this; }
+    };
+    syncBuiltinESMExports();
+    t.after(() => { threads.Worker = Original; syncBuiltinESMExports(); });
+    const entry = {
+      binding: { id: 'mixed-pages', version: '1.0.0' },
+      code: "export default {api_version:'1',id:'mixed-pages',version:'1.0.0',parse(){return new Promise(() => {})}}",
+    };
+    const result = parsePlugin(page, adapter, entry, t.signal).catch(error => error);
+    const stream = worker[output];
+    let escaped;
+    try { stream.emit('error', new Error('private output failure')); }
+    catch (error) { escaped = error; }
+    const failure = await result;
+    assert.equal(worker.threadId, -1);
+    assert.equal(escaped, undefined);
+    assert.equal(failure.code, 'PARSE_ERROR');
+    assert.equal(stream.listenerCount('error'), 0);
+  });
+}
