@@ -50,7 +50,8 @@ async function runtimeSnapshot() {
 type RuntimeSnapshot = Awaited<ReturnType<typeof runtimeSnapshot>>;
 async function preflight(source: SourceConfig, runtime: RuntimeSnapshot, manifest?: string): Promise<void> {
   if (source.mode === 'browser' || source.mode === 'stealth') await browserFiles(manifest, source.mode === 'browser' ? 'chromium' : 'camoufox', runtime.browser_lock);
-  if ((await runtimeAvailability()).prerequisite !== null) throw new CollectorError('CAPABILITY_UNAVAILABLE', 'preflight', 'Node 24 and the Impit/Crawlee native dependencies are required.');
+  const { prerequisite } = await runtimeAvailability();
+  if (prerequisite !== null) throw new CollectorError('CAPABILITY_UNAVAILABLE', 'preflight', prerequisite);
 }
 export async function* collect(input: unknown, options: CollectOptions): AsyncGenerator<CollectEvent> {
   options = { ...options };

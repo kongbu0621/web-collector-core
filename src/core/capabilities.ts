@@ -1,9 +1,10 @@
-import { createRequire } from 'node:module';
+import { createRequire, registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { CollectorError } from '../contracts/errors.js';
 import { browserFileResolver, readBrowserLock } from '../backends/browser-files.js';
+import { impitEntryPoint, probeHttpDependencies } from '../backends/http-dependencies.js';
 import { probeDataDirectory } from '../storage/run-store.js';
 import { probeBrowser } from './doctor-probe.js';
 const require = createRequire(import.meta.url);
@@ -17,12 +18,27 @@ function validPackageVersion(value: unknown): value is string {
   return match !== null && !match[1]?.split('.').some(part => /^0\d+$/.test(part));
 }
 
+// Crawlee dynamically imports its native client from the storage package.
+// require.resolve can select a different export. Node 24 needs a synchronous
+// resolver hook to change the parent URL without an experimental CLI flag.
+function storageNativeEntry(): string {
+  const parentURL = import.meta.resolve('@crawlee/fs-storage');
+  const name = '@crawlee/fs-storage-native';
+  const hook = registerHooks({
+    resolve(specifier, context, next) {
+      if (specifier === name && context.parentURL === import.meta.url)
+        return next(specifier, { ...context, parentURL });
+      return next(specifier, context);
+    },
+  });
+  // No import or await while the hook is registered.
+  try { return import.meta.resolve(name); }
+  finally { hook.deregister(); }
+}
+
 function entryPoint(name: string): string {
-  // Use the same import condition as the HTTP client, and resolve the
-  // transitive native package from the storage backend that uses it.
-  if (name === 'impit') return fileURLToPath(import.meta.resolve('impit'));
-  if (name === '@crawlee/fs-storage-native')
-    return createRequire(import.meta.resolve('@crawlee/fs-storage')).resolve(name);
+  if (name === 'impit') return impitEntryPoint();
+  if (name === '@crawlee/fs-storage-native') return fileURLToPath(storageNativeEntry());
   return require.resolve(name);
 }
 
@@ -50,31 +66,34 @@ export function versions(): Record<string, string> {
 }
 
 export async function runtimeAvailability() {
-  let impitPath: string | null = null;
-  try {
-    const { Impit } = await import('impit');
-    new Impit({ ignoreTlsErrors: false });
-    impitPath = entryPoint('impit');
-  } catch { /* Report unavailable without downloading. */ }
+  const { impitPath, parser } = await probeHttpDependencies();
   let storage = false;
   try {
     const { FileSystemStorageBackend } = await import('@crawlee/fs-storage');
     // The wrapper alone loads successfully even without the native binding.
-    const native = await import(pathToFileURL(entryPoint('@crawlee/fs-storage-native')).href);
-    storage = typeof FileSystemStorageBackend === 'function' && typeof native.FileSystemRequestQueueClient?.open === 'function';
+    const native = await import(storageNativeEntry());
+    storage = typeof FileSystemStorageBackend === 'function'
+      && typeof FileSystemStorageBackend.prototype?.createRequestQueueBackend === 'function'
+      && typeof FileSystemStorageBackend.prototype.teardown === 'function'
+      && typeof native.FileSystemRequestQueueClient?.open === 'function';
   } catch { /* Native backend unavailable. */ }
   let scheduler = false;
   try {
-    const { Configuration } = await import('@crawlee/core');
+    const { Configuration, RequestQueue, CriticalError } = await import('@crawlee/core');
     const { BasicCrawler } = await import('@crawlee/basic');
-    scheduler = typeof Configuration === 'function' && typeof BasicCrawler === 'function';
+    await import('./crawler-services.js');
+    scheduler = typeof Configuration === 'function' && typeof CriticalError === 'function'
+      && typeof RequestQueue?.open === 'function' && typeof BasicCrawler === 'function'
+      && typeof BasicCrawler.prototype?.run === 'function' && typeof BasicCrawler.prototype.addRequests === 'function'
+      && typeof BasicCrawler.prototype.stop === 'function' && typeof BasicCrawler.prototype.destroy === 'function';
   } catch { /* Keep the other diagnostics available. */ }
   const node = Number(process.versions.node.split('.')[0]) === 24;
   // Browser runs also use Impit for policy requests. A successful launch
   // remains useful evidence even when collection would fail preflight.
   const prerequisite = !node ? 'Node 24 is required.' : !storage ? 'Crawlee file storage is unavailable.'
     : !scheduler ? 'Crawlee scheduler is unavailable.'
-    : impitPath === null ? 'Impit or its native binding is unavailable.' : null;
+    : impitPath === null ? 'Impit or its native binding is unavailable.'
+    : !parser ? 'The HTTP backend requires robots-parser.' : null;
   return { node, storage, impitPath, prerequisite };
 }
 

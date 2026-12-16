@@ -1597,5 +1597,319 @@
       "本次使用本地回环服务和浏览器样本，未运行 Linux x64 锁定浏览器、外站、跨平台或两小时稳定性测试。",
       "锁文件内容仅在单次运行内固定。实际浏览器文件仍在启动前重新核对，文件之后仍可能变化。"
     ]
+  },
+  "dependency_entry_review": {
+    "review_round": 141,
+    "date": "2026-12-17",
+    "target_pr": 21,
+    "topic": "S5.1 F01 / A02 实际依赖入口、调度与恢复预检",
+    "merged_commit": "a20233d7a292d66d996fd7a77d9d427c271d2860",
+    "parent": "e17f1648d9f50aa5759e61e0c71d0b28fd4e57e9",
+    "main": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "environment": "GX10 Ubuntu 24.04 arm64 / Node 24.24.0 / npm 11.21.3 / Python 3.12.3",
+    "scope": "诊断与采集共用依赖检查。在临时副本内改变安装布局或撤回单项修改，原始验收归档保持不变。下列专项结果与全量有重叠。",
+    "build": {
+      "offline": true,
+      "tsc_no_emit": true,
+      "tsc": true,
+      "schemas": 11,
+      "inputs": 279,
+      "outputs": 116,
+      "inputs_sha256": "a067ac848add5f9e769bf3d43d9f6a51767b7434eb38f58b24fc59e0cab830bb",
+      "dist_sha256": "eeca7c01cc6c0a32b858bef9d1c8a03a06893c87552576b340cad6a0f985268f",
+      "changed_vs_parent": [
+        "dist/backends/http-dependencies.d.ts",
+        "dist/backends/http-dependencies.js",
+        "dist/core/capabilities.js",
+        "dist/core/collect.js"
+      ],
+      "unchanged_declarations": 57,
+      "strict_consumers": 2,
+      "public_values": 29,
+      "architecture_checks": 11,
+      "dependency_entries": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "lock_sha256": {
+        "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1",
+        "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9"
+      }
+    },
+    "commands": [
+      "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
+      "npm run build",
+      "node scripts/generate-schemas.mjs --check",
+      "node --test tests/review-s51-dependencies.test.mjs",
+      "node --test --test-concurrency=1 tests/review-s51-*.test.mjs",
+      "node --test --test-concurrency=2 tests/doctor-ownership.test.mjs tests/collector.test.mjs tests/cli.test.mjs tests/review-s51-*.test.mjs",
+      "node --test --test-concurrency=6 tests/*.test.mjs"
+    ],
+    "regressions": {
+      "added": 19,
+      "file": "tests/review-s51-dependencies.test.mjs",
+      "original": {
+        "tests": 19,
+        "passed": 0,
+        "failed": 19,
+        "log_sha256": "70ade8f8b45ed801a4e5b9e9a2c687fb8ae6a75d1a83a03521c862b2d21f349c"
+      },
+      "parent": {
+        "tests": 19,
+        "passed": 0,
+        "failed": 19,
+        "log_sha256": "ced0e11b9dac8ff21c65cb8992ec86cb1c43775b5ae5298e44dcd8623a6aaefa"
+      },
+      "repaired": {
+        "tests": 19,
+        "passed": 19,
+        "failed": 0,
+        "log_sha256": "47803af42dcdb562f25d19908ddff235d06a4f6a85fb55fd4975823ec579f4a8"
+      },
+      "common_failures": [
+        "S5.1 HTTP parser missing default while Crawlee has a good copy",
+        "S5.1 HTTP parser no parser while Crawlee has a good copy",
+        "S5.1 HTTP parser unloadable while Crawlee has a good copy",
+        "S5.1 backend-local Impit constructor failed",
+        "S5.1 backend-local Impit no fetch",
+        "S5.1 backend-local Impit working",
+        "S5.1 missing method during recovery addRequests",
+        "S5.1 missing method during recovery createRequestQueueBackend",
+        "S5.1 missing method during recovery destroy",
+        "S5.1 missing method during recovery fetch",
+        "S5.1 missing method during recovery open",
+        "S5.1 missing method during recovery run",
+        "S5.1 missing method during recovery stop",
+        "S5.1 missing method during recovery teardown",
+        "S5.1 native lookup preserves caller hooks across failure and retry",
+        "S5.1 nested native storage import only",
+        "S5.1 nested native storage missing import",
+        "S5.1 nested native storage missing require",
+        "S5.1 nested native storage require only"
+      ],
+      "notes": "旧构建失败的用例名称相同，具体失败点有差异。测试使用包外数据目录，包含 3 种后端 Impit、3 种解析器、4 种嵌套存储导出、1 项解析重试和 8 项运行时缺失方法。恢复受阻时核对原事件文件，恢复方法后重试原任务。"
+    },
+    "reverse_changes": {
+      "results": {
+        "client": {
+          "tests": 19,
+          "passed": 15,
+          "failed": 4,
+          "log_sha256": "1cf033b0a8249e584b37fb67ca395096adfefdcc4726811279b219def0e91992"
+        },
+        "parser": {
+          "tests": 19,
+          "passed": 16,
+          "failed": 3,
+          "log_sha256": "680434c726330d55470c395aec28ead53fe0e5d7e868cb3d5681320780993944"
+        },
+        "native": {
+          "tests": 19,
+          "passed": 14,
+          "failed": 5,
+          "log_sha256": "4c0a2ce3a1f74c5177f127e5b0c1fe98dba447e5a8650c82d4f17b43fff423ba"
+        },
+        "methods": {
+          "tests": 19,
+          "passed": 12,
+          "failed": 7,
+          "log_sha256": "82b21b961fdfa77fb22068715164901f50fcb86dc93662fba6400a33362ed16c"
+        },
+        "message": {
+          "tests": 19,
+          "passed": 4,
+          "failed": 15,
+          "log_sha256": "ae0b0086a1dac3f6d1daa6def44bfd721c9d94a5a30839de8ff47432b7ca60c6"
+        }
+      },
+      "distinct_failures": 19,
+      "method": "五份副本各撤回一组修复、重新编译并运行同一测试文件。前四组失败用例不重叠，合计 19 项。单独撤回预检错误说明时 15 项重现诊断与采集不一致。"
+    },
+    "installations": {
+      "cli_and_readback": [
+        {
+          "id": "baseline",
+          "code": 0,
+          "hits": 2,
+          "version": "0.14.10",
+          "reason": null
+        },
+        {
+          "id": "parser-transitive-only",
+          "code": 2,
+          "hits": 0,
+          "version": "0.14.10",
+          "reason": "The HTTP backend requires robots-parser."
+        },
+        {
+          "id": "native-require-only",
+          "code": 2,
+          "hits": 0,
+          "version": "0.14.10",
+          "reason": "Crawlee file storage is unavailable."
+        },
+        {
+          "id": "native-import-only",
+          "code": 0,
+          "hits": 2,
+          "version": "0.14.10",
+          "reason": null
+        },
+        {
+          "id": "off-path",
+          "code": 0,
+          "hits": 2,
+          "version": "0.14.10",
+          "reason": null
+        },
+        {
+          "id": "restored",
+          "code": 0,
+          "hits": 2,
+          "version": "0.14.10",
+          "reason": null
+        },
+        {
+          "id": "resume-repaired",
+          "code": 0,
+          "hits": 2,
+          "events_unchanged_on_rejection": true
+        }
+      ],
+      "combinations": {
+        "layouts_per_build": 16,
+        "builds": [
+          "final",
+          "relocated"
+        ],
+        "mode_checks": 128,
+        "accepted": 8,
+        "rejected": 120,
+        "method": "在独立进程枚举 Impit、robots-parser、原生存储和调度器缺失的全部组合。浏览器文件与探针返回成功样本。检查 HTTP、auto、browser、stealth 的预检错误说明和数据目录，正常对照使用启动即暂停。"
+      },
+      "protocol": "独立 npm 安装副本轮换依赖布局，CLI 采集访问本机回环站点，核对 robots.txt、目标页、版本和终态回读。故障时未发请求、未创建运行。另对已暂停任务移走直接依赖，确认错误原因和文件内容，再还原依赖继续采集。",
+      "concurrent_probes": [
+        {
+          "build": "final",
+          "callers": 8,
+          "diagnostics": 40,
+          "passed": 24,
+          "expectedFailures": 16,
+          "registrations": 120,
+          "remaining": 0,
+          "max": 1
+        },
+        {
+          "build": "relocated",
+          "callers": 8,
+          "diagnostics": 40,
+          "passed": 24,
+          "expectedFailures": 16,
+          "registrations": 120,
+          "remaining": 0,
+          "max": 1
+        }
+      ],
+      "probe_notes": "每份副本连续执行五批 8 路并发诊断，两批模拟原生模块解析失败，其余均正常。含额外的版本读取。统计同步解析钩子的登记和释放，结束时均无残留。"
+    },
+    "core": {
+      "tests": 4530,
+      "passed": 4530,
+      "failed": 0,
+      "log_sha256": "6fa05bef48b20041b941790ecec0e9f4f7370e16081d79fc538814f9339249b3"
+    },
+    "core_files": 130,
+    "core_concurrency": 6,
+    "installed_consumer": {
+      "tests": 2818,
+      "passed": 2818,
+      "failed": 0,
+      "log_sha256": "2ff05c242c56689a64224ea39c67271e4f6b479d02812d681b4150b3e926c1dd"
+    },
+    "installed_consumer_files": 60,
+    "installed_concurrency": 3,
+    "examples": 5,
+    "focused": {
+      "tests": 103,
+      "passed": 103,
+      "failed": 0,
+      "log_sha256": "f8569ac73ea0fe659b4fe470a6ac06fd1d8de94df71af19b39ead50f10d2d37c"
+    },
+    "combined": {
+      "tests": 149,
+      "passed": 149,
+      "failed": 0,
+      "log_sha256": "e5e351c8454147bc3d3236e5f0b4c3c0bf3bfbd454cf8dd9d7f920faa187fa9a"
+    },
+    "installed_combined": {
+      "tests": 149,
+      "passed": 149,
+      "failed": 0,
+      "log_sha256": "3662309af94ce9227afd7f3b3131c9d86a57d87b17b22d28d61816783ca61fea"
+    },
+    "counting": "两套全量分别一次完成。按测试名称和出现次数核对，均保留第 140 轮全部用例（含补测 4 项），各自新增 19 项。",
+    "compatibility": {
+      "revisions": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "checks": 190,
+      "failed_logs": 57,
+      "attempt_order_logs": 57,
+      "real_clock": 10,
+      "snapshots": 76,
+      "held_locks": 8,
+      "read_and_export": 12,
+      "dependency_layouts": 17,
+      "sdk_cli_comparisons": 34,
+      "preflight_stops": 9,
+      "browser_sample_files": 15,
+      "package_metadata_cases": 8,
+      "browser_selection": 24,
+      "logs_sha256": {
+        "legacy": "1ef2f20db053fcd83a3b77f7ea74732c293fa5d5dde720b0099aac0820f7e2e3",
+        "orders": "5e1673adb6970624493275e9a6dacb10eb8e049b083e8a113c74ed7386fb1eb0",
+        "real": "5b7d563aa99b0cc36e530cf6ac9eaa74ef5c748844085291aa58a735bce35a49",
+        "g10": "2a36501ff53027725d76416fc1ae4036e2c9b41e1fe4aeb87904baf13d451272",
+        "held": "d08fcf1ffbf10793041f1353202a81f60d51dc3f4848557195f14b146b9135e3",
+        "paths": "0c08e926f4b8652805b08ac33bb32332a5cbf50893c4edc3b246cec71231621a",
+        "metadata": "1014c4ee46f1e6f2ccab359785fd0462c93234cbbb1feca57ebee7546bdd35b0",
+        "layouts": "e8996dcdf58d4d91501f4d890aee8f6f054868e62babc87f2161a4eb7b1f768a",
+        "physical": "919094de2015b0fe2574904ea670635f619ad9a1f2dc7d008bf0280ded5dc2b0",
+        "matrix": "1318397250ecba61171616dace84ea3463180599bd409db0a227867dd878defe",
+        "hooks": "0da44f2c65ebc743e6002b2249b618d643d2feaa44ee1e4542b1be8b86efe2b8",
+        "pinned": "05c2014f662ac58509e42820125800f5adfa1af70d0ba266311fb41b1d3872d6",
+        "combos": "cfa3b4f5e8895de3d4e1f91398aebe3b431da3d195da0e794fb88512641629f6"
+      }
+    },
+    "limits": [
+      "依赖诊断检查调用所需入口和方法是否存在，实际运行仍可能因 I/O 或网络失败。",
+      "使用本地回环服务和浏览器样本。未启动 Linux x64 锁定浏览器，未运行外站、跨平台或两小时稳定性测试。"
+    ]
   }
 }
