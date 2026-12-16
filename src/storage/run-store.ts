@@ -452,7 +452,9 @@ export class RunStore {
       const path = join(this.directory, 'run.sqlite');
       const journal = await singleFileState(path);
       if (!journal) throw new CollectorError('RESUME_INCOMPATIBLE', 'recovery', 'This run has no v4 recovery journal.');
-      await this.lock.acquire(join(this.directory, 'writer.sqlite'));
+      // Only initialization creates the persistent writer. Replacing a missing
+      // lock would change the run even if recovery later rejects its binding.
+      await this.lock.acquire(join(this.directory, 'writer.sqlite'), false);
       // Separate writer locks remain fail-fast. This journal timeout only lets
       // brief read-only inspection snapshots finish before an atomic commit.
       this.db = this.ownDatabase(journal, 'existing'); this.db.exec('PRAGMA synchronous=FULL; PRAGMA busy_timeout=1000;');
@@ -1030,7 +1032,7 @@ export class RunStore {
       this.directory = await runDirectory(root, this.run_id);
       const journal = await singleFileState(join(this.directory, 'run.sqlite'));
       if (!journal) throw storageError();
-      await this.lock.acquire(join(this.directory, 'writer.sqlite'));
+      await this.lock.acquire(join(this.directory, 'writer.sqlite'), false);
       this.db = this.ownDatabase(journal, 'read');
       this.db.exec('PRAGMA busy_timeout=250; BEGIN;');
       if (this.meta('format') !== 4) throw new CollectorError('RESUME_INCOMPATIBLE', 'storage', 'This version requires a v4 journal; use the matching reader for older runs.');

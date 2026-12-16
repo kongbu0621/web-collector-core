@@ -1151,5 +1151,253 @@
       "The new check covers dist in verify:package. Running npm pack alone does not perform the check.",
       "No live sites, real browsers, other platforms or two-hour stability run in this review."
     ]
+  },
+  "writer_review": {
+    "review_round": 130,
+    "date": "2026-12-17",
+    "timezone": "Asia/Shanghai",
+    "parent": "ce6cfec6b0b9101d0a16e4279e9cec4684eb9ef7",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "focus": "RF4 G10 preserve existing runs when the persistent writer file is missing",
+    "environment": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "build": {
+      "offline_install": true,
+      "typescript_no_emit": true,
+      "schemas_checked": 11,
+      "inputs": 267,
+      "inputs_sha256": "0c80e85ebb29e27fdf17137e319d4e6d2e8278c008724d341b5eb20653485cf1",
+      "outputs": 114,
+      "outputs_sha256": "d407e40e28a5f8763757ad1871188fdb13b8a487c15e66c31c2ecce699581d10",
+      "changed_outputs": [
+        "dist/storage/run-store.js"
+      ],
+      "public_values": 29,
+      "unchanged_declarations": 57,
+      "strict_type_consumer": true
+    },
+    "core": {
+      "tests": 4249,
+      "passed": 4249,
+      "failed": 0,
+      "log_sha256": "48fa542049aaae1413b40153000877f360f6f867dbdef0f65fdc46a59cc46f2e"
+    },
+    "combined": {
+      "tests": 210,
+      "passed": 210,
+      "failed": 0,
+      "log_sha256": "5d94aaf3f49394ac50f576898312f1f06eebfa4607f8d1bd2cf63f1edea1525c"
+    },
+    "installed_consumer": {
+      "tests": 2537,
+      "passed": 2537,
+      "failed": 0,
+      "log_sha256": "38ec7d29cecdb87c1e158716c2fde553e8f4e84d27d22f68520b26e33fb3e6c3"
+    },
+    "rf4_regression_tests": {
+      "tests": 72,
+      "passed": 72,
+      "failed": 0,
+      "log_sha256": "fe556d9ad69a444b8cb544f547d4e9f6a941d0b4ea689026ca48c33cf3b2a111"
+    },
+    "new_tests": {
+      "tests": 10,
+      "passed": 10,
+      "failed": 0,
+      "log_sha256": "059356ed1512d2f5087de6b37091f45670d268800f6188ca74dfa317dc5c8783"
+    },
+    "original_rf4": {
+      "validation_report_sha256": "0264ae578763a33cb8781519af8700dba7460b91e5a0fc67c8c97936af601b08",
+      "matched_source_files": 64,
+      "matched_validation_inputs": 162,
+      "original_acceptance_per_revision": {
+        "972bdee": 12,
+        "5e08dbb": 12,
+        "ce6cfec": 12
+      },
+      "test_concurrency": 2,
+      "core": {
+        "tests": 607,
+        "passed": 605,
+        "failed": 2,
+        "log_sha256": "d0b01184b87f3c57fed320f18f4f2d798347fe5cc6b0623178875744c85df66a"
+      },
+      "failed_cases": [
+        "abort during request returns cancelled and preserves prior committed records",
+        "a short read transaction cannot abort an active journal writer"
+      ],
+      "fixture_only_control": {
+        "tests": 607,
+        "passed": 607,
+        "failed": 0,
+        "log_sha256": "d67711b3406ddfbd53ba8005fe603dfac392753e41e54776cbd832950db17943"
+      },
+      "control_changes": "Only the two existing cancellation and short reader test changes from PR 21, same RF4 runtime."
+    },
+    "architecture": {
+      "modules": 57,
+      "declarations": 57,
+      "checks": [
+        "dependency-and-browser-locks",
+        "all-rf4-schema-fields-preserved",
+        "rf4-root-reexports-preserved",
+        "rf4-test-files-and-pinned-revisions",
+        "source-and-compiled-module-paths",
+        "no-new-source-cycles-including-types",
+        "acyclic-compiled-static-and-literal-dynamic-imports",
+        "one-page-and-event-protocol-and-three-decision-boundaries",
+        "local-runtime-bindings",
+        "declarations-match-source-build",
+        "rf4-sdk-consumer"
+      ],
+      "verification_kept_file_identity_size_mtime": 114
+    },
+    "writer": {
+      "test_file": "tests/review-rf4-writer.test.mjs",
+      "parent": {
+        "tests": 10,
+        "passed": 2,
+        "failed": 8,
+        "log_sha256": "e3282749580edd33fc7f60c06d1b3857ad91f10f44ed836d689bf4f4fefaea2a"
+      },
+      "reverted_reopen_only": {
+        "tests": 10,
+        "passed": 6,
+        "failed": 4,
+        "log_sha256": "01193f04c55dce5f01b0b4b2694de77852407697bedb62b18e688fc205cf881a"
+      },
+      "reverted_export_only": {
+        "tests": 10,
+        "passed": 6,
+        "failed": 4,
+        "log_sha256": "2addc1f7547e7336dc5cb17d7e3779baf55945d2f2fd5803fed8c09f00b5225b"
+      },
+      "parent_failures": [
+        "RF4 G10 missing writer preserves paused run during resume",
+        "RF4 G10 missing writer preserves paused run during export",
+        "RF4 G10 missing writer preserves paused run during CLI resume",
+        "RF4 G10 missing writer preserves paused run during CLI export",
+        "RF4 G10 missing writer preserves completed run during resume",
+        "RF4 G10 missing writer preserves completed run during export",
+        "RF4 G10 missing writer preserves completed run during CLI resume",
+        "RF4 G10 missing writer preserves completed run during CLI export"
+      ],
+      "reopened_runs_require_existing_writer": true,
+      "missing_writer_matrix": {
+        "producers": [
+          "972bdee",
+          "5e08dbb",
+          "ce6cfec"
+        ],
+        "actions": [
+          "read completed",
+          "resume paused",
+          "resume completed",
+          "export paused",
+          "export completed"
+        ],
+        "cases_per_build": 15,
+        "parent_recreated_writer": 12,
+        "parent_invalid_to_expired": 7,
+        "parent_network_requests": 1,
+        "verified_builds": [
+          "checkout",
+          "installed package"
+        ],
+        "result": "readRun succeeded. Resume and export returned STORAGE_ERROR. No writer created, existing file contents unchanged, no requests and cleanup protection preserved."
+      },
+      "cross_version": {
+        "revisions": [
+          "2703282",
+          "404557c",
+          "5176513",
+          "5b4883c",
+          "5e08dbb",
+          "5ed9d0f",
+          "621e578",
+          "72a55a9",
+          "8439e9b",
+          "8618b63",
+          "972bdee",
+          "a20233d",
+          "a2f0cad",
+          "a566a89",
+          "a8b3e4c",
+          "bc96d63",
+          "c4d3118",
+          "d6a58a1",
+          "f58195c"
+        ],
+        "cases": 76,
+        "consumers": [
+          "checkout",
+          "installed package"
+        ],
+        "states": [
+          "completed",
+          "paused"
+        ],
+        "checks": [
+          "inspect summary against previous runtime",
+          "incompatible resume preserves intact data",
+          "missing writer blocks resume and export without data changes",
+          "cleanup protects missing writer",
+          "restore original writer and verify exported records, bytes, hash and sequence",
+          "resume paused run on original version or clean completed copy",
+          "original remains unchanged"
+        ]
+      },
+      "held_by_another_process": {
+        "cases": 8,
+        "states": [
+          "busy",
+          "missing",
+          "busy after original restored",
+          "released"
+        ]
+      },
+      "entry_points": {
+        "cases": 12,
+        "producers": [
+          "972bdee",
+          "ce6cfec",
+          "current"
+        ],
+        "sdk_and_cli_export_checks": 72,
+        "formats": [
+          "jsonl",
+          "json",
+          "csv"
+        ],
+        "cli_inspect_matches": 12,
+        "python_resume_exit_4": 12
+      }
+    },
+    "compatibility": {
+      "baselines": 19,
+      "checks": 190,
+      "legacy_failed_runs": 57,
+      "retry_and_backend_order_runs": 57,
+      "real_time_cases": 10,
+      "separate_attempt_limit_checks": 8,
+      "dependency_entries": 145,
+      "read_only_directory": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "local_examples": 5,
+      "cross_build_interruptions": 204,
+      "rate_limit_interruptions": 27
+    },
+    "limits": [
+      "Suites overlap.",
+      "The change applies to missing per-run writer.sqlite. It does not restore lost files or establish the origin of a previously substituted file.",
+      "No live sites, real browsers, other platforms or two-hour stability run in this review."
+    ]
   }
 }

@@ -91,6 +91,8 @@ SDK 用 `planCleanup({ data_dir, run_ids: [runId] })` 预览，用 `executeClean
 
 每个运行目录应使用独立的 `run.sqlite` 和 `writer.sqlite`。请勿硬链接这些文件，也不要在运行期间移走、替换或手动删除数据库、会话锁或数据根目录的 `maintenance.sqlite`。恢复、导出、读取摘要和清理检查均要求日志是只有一个链接的普通文件。遇到 `STORAGE_ERROR` 时，先停止所有相关写入，保留各份文件并核对备份。清理预览会保护无法验证的任务。
 
+只有初始化新任务时才会创建运行目录中的 `writer.sqlite`。已有任务缺少这个文件时，恢复和导出返回 `STORAGE_ERROR`，不会补建写锁。日志完好时仍可用 `inspect` 或 `readRun` 读取摘要。清理预览会将该任务标为 `invalid_journal`，执行清理时会跳过它。请核实原运行目录和备份的完整性，避免手工新建空锁文件。
+
 同时打开同一把写锁时，本进程内使用同一份 SQLite 运行库的模块副本和 Worker 会通过一个[具名内存数据库](https://www.sqlite.org/inmemorydb.html)协调文件创建和连接交接。它只在打开期间使用，无需清理额外文件。不同进程之间仍由磁盘锁文件上的 SQLite 独占事务互斥。请让同一进程内的所有调用方一起升级，避免混用旧版。不要在进程内用其他文件句柄操作锁文件，关闭这种句柄可能提前释放进程锁。
 
 只有在错误码为 `RESUME_INCOMPATIBLE`、阶段为 `lock` 且已确认竞争方完成或退出后，才按锁竞争重试。`STORAGE_ERROR` 需要检查存储目录及运行环境。自编译 Node.js 时请保留 SQLite 的[共享缓存支持](https://www.sqlite.org/sharedcache.html)和编译选项查询功能。检查发现共享缓存被禁用或无法查询时，程序会在创建锁文件前停止。
