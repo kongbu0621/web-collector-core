@@ -457,6 +457,102 @@ function pending(result) {
   assert.equal(result.totals.deleted_files, 0);
 }
 
+// A directory in a run, including its scheduler tree or exports, has the
+// same release contract as the root directory. No receipt exists at this cut.
+for (const step of ['preview', 'apply scan', 'recheck']) {
+  for (const area of ['run', 'scheduler', 'exports']) {
+    for (const fault of ['open', 'read', 'close', 'read and close', 'cancel and close']) {
+      test('RF2f inventory / ' + step + ' / ' + area + ' / ' + fault, linux, async t => {
+        const row = await setup(t);
+        const outputs = join(row.root, 'exports', row.id);
+        const target = { run: row.original, scheduler: join(row.original, 'crawlee'), exports: outputs }[area];
+        const controller = new AbortController(), options = { ...row.options, signal: controller.signal };
+        const snapshot = async () => [await readdir(row.original, { recursive: true }), await readdir(outputs),
+          await readFile(join(row.original, 'run.sqlite')), await readFile(join(outputs, (await readdir(outputs))[0]))];
+        const before = await snapshot(), at = step === 'recheck' ? 2 : 1;
+        let opens = 0, closes = 0;
+        const fail = () => { throw new Error('private-detail'); };
+        const task = intercept('opendir', open => async path => {
+          if (path !== target || ++opens !== at) return open(path);
+          if (fault === 'open') fail();
+          const dir = await open(path), close = dir.close.bind(dir);
+          if (fault.startsWith('read')) dir.read = async () => fail();
+          dir.close = async () => {
+            closes++;
+            await close();
+            if (fault === 'cancel and close') controller.abort();
+            if (fault.endsWith('close')) fail();
+          };
+          return dir;
+        }, () => step === 'preview' ? planCleanup(options) : executeCleanup(options));
+        if (fault.endsWith('close') && step !== 'recheck') {
+          await assert.rejects(task, error => {
+            assert.equal(error.code, 'STORAGE_ERROR');
+            assert.equal(error.cause.errors.length, fault === 'read and close' ? 2 : 1);
+            assert.doesNotMatch(JSON.stringify(error.cause.errors), /private-detail/);
+            return true;
+          });
+        } else {
+          const report = await task, entry = report.entries.find(e => e.run_id === row.id);
+          assert.equal(report.scan_complete, step === 'recheck');
+          assert.equal(entry.reason, fault.endsWith('close') ? 'storage_error' : 'unreadable');
+          if (step === 'preview') assert.equal(entry.decision, 'protected');
+          else {
+            assert.equal(report.status, 'partial');
+            assert.equal(entry.outcome, step === 'recheck' ? 'failed' : 'protected');
+            assert.equal(entry.receipt_path, null);
+            assert.equal(report.totals.deleted_runs, 0);
+          }
+          assert.doesNotMatch(JSON.stringify(report), /private-detail/);
+        }
+        assert.equal(opens, at);
+        assert.equal(closes, Number(fault !== 'open'));
+        assert.deepEqual(await snapshot(), before);
+        await assert.rejects(lstat(row.folder), { code: 'ENOENT' });
+        unlocked(join(row.root, 'maintenance.sqlite'));
+        unlocked(join(row.original, 'writer.sqlite'));
+        assert.equal((await readRun(row.id, { data_dir: row.root })).status, 'success');
+        assert.equal((await row.apply()).totals.deleted_runs, 1);
+        assert.equal((await row.apply()).totals.deleted_runs, 0);
+      });
+    }
+  }
+}
+
+for (const fault of ['read', 'close']) {
+  test('RF2f inventory / peer / ' + fault, linux, async t => {
+    const row = await setup(t, false), other = await setup(t, false);
+    const peer = join(row.root, 'runs', other.id);
+    await rename(other.original, peer);
+    const options = { data_dir: row.root, retain_days: 0 };
+    const failure = async () => { throw Error('private-detail'); };
+    const task = intercept('opendir', open => async path => {
+      const dir = await open(path);
+      if (path === row.original) {
+        if (fault === 'read') dir.read = failure;
+        else {
+          const close = dir.close.bind(dir);
+          dir.close = async () => { await close(); await failure(); };
+        }
+      }
+      return dir;
+    }, () => executeCleanup(options));
+    if (fault === 'close') await assert.rejects(task, { code: 'STORAGE_ERROR' });
+    else {
+      const report = await task;
+      assert.equal(report.scan_complete, false);
+      assert.equal(report.status, 'partial');
+      assert.equal(report.totals.deleted_runs, 0);
+      assert.equal(report.entries.find(e => e.run_id === other.id).reason, 'unreadable');
+    }
+    for (const id of [row.id, other.id]) {
+      assert.equal((await readRun(id, { data_dir: row.root })).status, 'success');
+      await assert.rejects(lstat(join(row.root, 'cleanup', id)), { code: 'ENOENT' });
+    }
+    assert.equal((await executeCleanup(options)).totals.deleted_runs, 2);
+  });
+}
+
 async function interrupt(row, afterWriter = false) {
   let stopped = false;
   const result = await intercept('unlink', remove => async path => {

@@ -177,7 +177,14 @@ export async function executeCleanup(input:CleanupOptions):Promise<CleanupResult
     const pendingRevisions = new Map<string, FileRevision>();
     const preview = await scanCleanup({...options,data_dir:root,signal}, pendingRevisions);
     complete = preview.scan_complete;
-    if(!complete){for(const entry of preview.entries){const result=resultEntry(entry);if(entry.decision==='candidate')result.reason='scan_limit';entries.push(result);}}
+    if (!complete) {
+      const reason = preview.entries.some(entry => entry.reason === 'scan_limit') ? 'scan_limit' : 'unreadable';
+      for (const entry of preview.entries) {
+        const result = resultEntry(entry);
+        if (entry.decision === 'candidate') result.reason = reason;
+        entries.push(result);
+      }
+    }
     else for(const entry of preview.entries){
       const pending=entry.reason==='cleanup_pending'&&entry.paths[0]?.startsWith('cleanup/');
       const selected=!options.run_ids||!!entry.run_id&&options.run_ids.includes(entry.run_id);
@@ -204,6 +211,11 @@ export async function executeCleanup(input:CleanupOptions):Promise<CleanupResult
           await directory(join(root,'runs'));await directory(join(root,'runs',id));
           await lock.acquire(join(root,'runs',id,'writer.sqlite'),false);
           const candidate=await assessRun(root,id,{...options,signal},consume,true);
+          // Revalidation is local to this run. Report an incomplete inventory
+          // as a failed operation and leave the original paths untouched.
+          if (candidate.entry.reason === 'unreadable' || candidate.entry.reason === 'scan_limit')
+            throw new CleanupIssue(candidate.entry.reason);
+          checkAbort(signal);
           if(candidate.entry.decision!=='candidate'){result.reason=candidate.entry.reason;continue;}
           const dir=join(root,'cleanup');await mkdir(dir,{recursive:true,mode:0o700});await directory(dir);await syncDirectory(root);
           const operation_id=randomUUID();

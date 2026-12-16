@@ -35,6 +35,18 @@ async function checkWriter(path:string):Promise<void>{
   catch(error){primary=error;if((error as {errcode?:number}).errcode===5||/database is locked/.test(String(error)))throw new CleanupIssue('busy');throw new CleanupIssue('invalid_journal');}
   finally{const failures=await owner.close();if(failures.length)throw decideCleanup(primary,failures)!;}
 }
+// A journal or its preview lock can be unverifiable for just one run.
+// Keep that classification local to the database checks. In particular a
+// failed directory close must reach the scan or the per-run apply handler.
+async function retentionSnapshot(root: string, id: string, held: boolean) {
+  try {
+    if (!held) await checkWriter(join(root, 'runs', id, 'writer.sqlite'));
+    return await RunStore.retentionInfo(id, root);
+  } catch (error) {
+    if (error instanceof CollectorError && error.code !== 'CANCELLED') throw new CleanupIssue('invalid_journal');
+    throw error;
+  }
+}
 export async function assessRun(root:string,id:string,options:CleanupOptions,consume:()=>void,held=false):Promise<{entry:CleanupEntry;items:CleanupItem[]}>{
   const paths=['runs/'+id],entry=protectedEntry(paths,'invalid_journal',id),signal=options.signal??new AbortController().signal;
   let items:CleanupItem[]=[];
@@ -43,15 +55,13 @@ export async function assessRun(root:string,id:string,options:CleanupOptions,con
     if(await info(join(root,'cleanup'))){await directory(join(root,'cleanup'));if(await info(join(root,'cleanup',id))){entry.reason='cleanup_pending';return {entry,items};}}
     const exportRoot=await info(join(root,'exports'));
     if(exportRoot){await directory(join(root,'exports'));if(await info(join(root,'exports',id)))paths.push('exports/'+id);}
-    if(!held)await checkWriter(join(root,'runs',id,'writer.sqlite'));
-    const before=await RunStore.retentionInfo(id,root),state=before.state;entry.lifecycle_state=state.lifecycle_state;entry.snapshot_seq=state.seq;entry.source_id=before.source_id;
+    const before=await retentionSnapshot(root,id,held),state=before.state;entry.lifecycle_state=state.lifecycle_state;entry.snapshot_seq=state.seq;entry.source_id=before.source_id;
     entry.local_retain_days=options.retain_days??before.retention.retain_days;entry.source_max_days=before.retention.source_max_days??null;
     if(state.resumable||['running','paused'].includes(state.lifecycle_state)){entry.reason='active_or_resumable';return {entry,items};}
     if(!state.finished_at||!['completed','failed','cancelled'].includes(state.lifecycle_state))return {entry,items};
     items=await inventory(join(root,'runs',id),'run',consume,signal,before.evidence,before.requestIds);
     if(paths.length===2)items.push(...await inventory(join(root,'exports',id),'exports',consume,signal));
-    if(!held)await checkWriter(join(root,'runs',id,'writer.sqlite'));
-    const after=await RunStore.retentionInfo(id,root);if(JSON.stringify(after)!==JSON.stringify(before))throw new CleanupIssue('busy');
+    const after=await retentionSnapshot(root,id,held);if(JSON.stringify(after)!==JSON.stringify(before))throw new CleanupIssue('busy');
     const files=items.filter(x=>x.kind==='file'),bytes=files.reduce((n,x)=>n+x.size,0);if(!Number.isSafeInteger(bytes))throw new CleanupIssue('unsafe_entry');
     // Directory/lock mtimes may change merely by acquiring a lock. Content and
     // export mtimes extend local retention, but never extend the source maximum.
@@ -59,7 +69,10 @@ export async function assessRun(root:string,id:string,options:CleanupOptions,con
     const localDeadline=modified+entry.local_retain_days*86400000;
     const deadline=Math.min(localDeadline,entry.source_max_days===null?Infinity:Date.parse(before.started_at)+entry.source_max_days*86400000);
     entry.bytes=bytes;entry.files=files.length;entry.eligible_after=new Date(deadline).toISOString();entry.reason=deadline<=Date.now()?'expired':'not_expired';entry.decision=entry.reason==='expired'?'candidate':'protected';
-  }catch(error){if(error instanceof CollectorError&&error.code==='CANCELLED')throw error;entry.reason=error instanceof CleanupIssue?error.reason:error instanceof CollectorError?'invalid_journal':'unreadable';}
+  } catch (error) {
+    if (error instanceof CollectorError) throw error;
+    entry.reason = error instanceof CleanupIssue ? error.reason : 'unreadable';
+  }
   return {entry,items};
 }
 export async function planCleanup(input: CleanupOptions): Promise<CleanupReport> {
@@ -89,7 +102,9 @@ export async function scanCleanup(input: CleanupOptions, pending?: Map<string, F
       if(!isDirectory||!runIdSchema.safeParse(id).success){entries.push(protectedEntry(paths,'unknown_entry'));continue;}
       if(options.run_ids&&!options.run_ids.includes(id)){entries.push(protectedEntry(paths,'not_selected',id));continue;}
       if(unsafeExports){entries.push(protectedEntry(paths,'unsafe_entry',id));continue;}
-      const {entry}=await assessRun(root,id,{...options,signal},consume);entries.push(entry);if(entry.reason==='scan_limit'){complete=false;break;}
+      const {entry}=await assessRun(root,id,{...options,signal},consume);entries.push(entry);
+      if (entry.reason === 'unreadable') complete = false;
+      if (entry.reason === 'scan_limit') { complete = false; break; }
     }
     // A run entry already includes its exports, even for an unknown run ID.
     for(const [id]of exports)if(!runs.has(id))entries.push(protectedEntry(['exports/'+id],'unknown_entry'));
