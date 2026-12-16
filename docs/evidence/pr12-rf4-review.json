@@ -323,5 +323,161 @@
     "Overlapping suites are counted separately.",
     "Static checks cover direct calls and literal imports. Runtime order is checked separately.",
     "No live sites, real browsers, other platforms or two-hour stability run in this review."
-  ]
+  ],
+  "binding_review": {
+    "review_round": 127,
+    "date": "2026-12-17",
+    "timezone": "Asia/Shanghai",
+    "parent": "ea8390dcd47b6f83238229d676ba3801e6ddd3db",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "focus": "RF4 G11 local runtime bindings and consistency of built declarations",
+    "environment": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "build": {
+      "offline_install": true,
+      "typescript_no_emit": true,
+      "schemas_checked": 11,
+      "inputs": 263,
+      "inputs_sha256": "321a7a3f35f8d9c65139f7a7296ff678e5ec342344d28afb5645706c9d7680cf",
+      "outputs": 114,
+      "outputs_sha256": "1a3e8e73a038886845cb800279310e661d4a99a59b93df108a5d9471d1040e95",
+      "changed_outputs": [],
+      "public_values": 29,
+      "strict_type_consumer": true
+    },
+    "core": {
+      "tests": 4224,
+      "passed": 4224,
+      "failed": 0,
+      "log_sha256": "57f9ebf432fa8d4e6df75fbf3ddae0ca04545678492097919da852cd7277c253"
+    },
+    "combined": {
+      "tests": 185,
+      "passed": 185,
+      "failed": 0,
+      "log_sha256": "d978b4317ba272bc94f523d4388ba6ae03b9719982f06871fabc400cbe333a6d"
+    },
+    "installed_consumer": {
+      "tests": 2527,
+      "passed": 2527,
+      "failed": 0,
+      "log_sha256": "52ce814b76b10b3b28829c29590b6e0112c7bc0c10d5fdf3818b3b987df4b64f"
+    },
+    "architecture_tests": {
+      "tests": 37,
+      "passed": 37,
+      "failed": 0,
+      "log_sha256": "a792d08f728d6923908f80c780d4bbc0281d4dacd807eb041a7722b70a9c6c9e"
+    },
+    "rf4_regression_tests": {
+      "tests": 47,
+      "passed": 47,
+      "failed": 0,
+      "log_sha256": "39bc3f0dc4c6ef3516490f18d54c0258031e513d64ec15d3f4e56eb404761899"
+    },
+    "new_tests": 16,
+    "original_rf4": {
+      "validation_report_sha256": "0264ae578763a33cb8781519af8700dba7460b91e5a0fc67c8c97936af601b08",
+      "matched_source_files": 64,
+      "matched_validation_inputs": 162,
+      "original_acceptance_per_revision": {
+        "972bdee": 12,
+        "5e08dbb": 12,
+        "ea8390d": 12
+      },
+      "test_concurrency": 2,
+      "core": {
+        "tests": 607,
+        "passed": 605,
+        "failed": 2,
+        "log_sha256": "5be63fbe56906f35883ac5a41b7c493e59dba170396ce1dfec0a451773a3bb80"
+      },
+      "failed_cases": [
+        "abort during request returns cancelled and preserves prior committed records",
+        "a short read transaction cannot abort an active journal writer"
+      ],
+      "fixture_only_control": {
+        "tests": 607,
+        "passed": 607,
+        "failed": 0,
+        "log_sha256": "5b766a7186984534bc12daa5b194f0f570042b60840cab3bb10c25652ad2a9a5"
+      },
+      "control_changes": "Only the two existing cancellation and short reader test changes from PR 21, same RF4 runtime."
+    },
+    "architecture": {
+      "modules": 57,
+      "declarations": 57,
+      "new_checks": [
+        "local-runtime-bindings",
+        "declarations-match-source-build"
+      ],
+      "verification_kept_file_identity_size_mtime": 114,
+      "previous_controls": {
+        "architecture": 24,
+        "contracts": 14,
+        "fixture_and_baseline_edits": 58
+      },
+      "original_script": "ea8390d",
+      "original_accepted": 21,
+      "current_rejected": 16,
+      "node_link_or_parse_failures": [
+        "runtime-private",
+        "runtime-reexport-broken",
+        "js-malformed-consumer",
+        "js-type-syntax"
+      ],
+      "typescript_failures": [
+        "missing-public-types",
+        "missing-linked-types",
+        "source-private",
+        "declaration-renamed",
+        "type-renamed",
+        "type-is-value",
+        "value-is-type",
+        "stale-collect-argument",
+        "wrong-async-return",
+        "required-resume-option",
+        "missing-type-import",
+        "invalid-dts"
+      ],
+      "accepted_controls": [
+        "clean",
+        "valid-runtime-local-alias",
+        "valid-type-format",
+        "valid-source-comment",
+        "restored"
+      ],
+      "matches_independent_results": 21,
+      "historical_non_entry_declarations_rejected": {
+        "972bdee": 29,
+        "5e08dbb": 30
+      }
+    },
+    "compatibility": {
+      "baselines": 19,
+      "checks": 190,
+      "legacy_failed_runs": 57,
+      "retry_and_backend_order_runs": 57,
+      "real_time_cases": 10,
+      "separate_attempt_limit_checks": 8,
+      "dependency_entries": 145,
+      "read_only_directory": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "local_examples": 5,
+      "cross_build_interruptions": 204,
+      "rate_limit_interruptions": 27
+    },
+    "limits": [
+      "Suites overlap.",
+      "The static check covers named local ES module bindings and build declarations. It does not establish runtime behavior or complete backwards compatibility.",
+      "No live sites, real browsers, other platforms or two-hour stability run in this review."
+    ]
+  }
 }

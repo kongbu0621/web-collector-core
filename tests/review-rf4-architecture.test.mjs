@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, renameSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, renameSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { verifyModules, verifyReexports } from '../scripts/architecture.mjs';
+import { verifyDeclarations, verifyModules, verifyReexports } from '../scripts/architecture.mjs';
 
 function write(root, file, text) {
   const path = join(root, file);
@@ -101,4 +101,78 @@ test('RF4 checks module paths even when the output count is unchanged', t => {
   const { root, prior } = fixture(t);
   renameSync(join(root, 'dist/core/collect.js'), join(root, 'dist/core/stale.js'));
   assert.throws(() => verifyModules(root, prior), /Compiled module paths/);
+});
+
+// These cases leave the root re-export unchanged. The runtime must resolve
+// the JS binding even when a declaration next to it still looks correct.
+for (const [name, file, code, error] of [
+  ['unexported implementation', 'dist/api.js', 'function read() {}', /runtime binding read/],
+  ['renamed implementation', 'dist/api.js', 'export function readOther() {}', /runtime binding read/],
+  ['broken forwarding', 'dist/api.js', "export { missing as read } from './contracts/errors.js';", /runtime binding read/],
+  ['missing local alias', 'dist/api.js', 'export { missing as read };', /runtime binding read/],
+  ['broken named import', 'dist/contracts/errors.js', "import { absent as other } from './schemas.js';", /runtime binding other/],
+  ['missing default', 'dist/contracts/errors.js', "import value from './schemas.js';", /runtime binding value/],
+  ['type syntax in JS', 'dist/api.js', 'export function read(): void {}', /Type annotations/],
+]) test('RF4 rejects ' + name + ' behind a valid entry', t => {
+  const { root, prior } = fixture(t);
+  write(root, 'dist/api.d.ts', 'export declare function read(): void; export type Info = string;');
+  write(root, file, code);
+  verifyReexports(root, prior);
+  assert.throws(() => verifyModules(root, prior), error);
+});
+
+test('RF4 follows a valid runtime alias without evaluating the module', t => {
+  const { root, prior } = fixture(t);
+  write(root, 'dist/api.js', "export { default as read } from './contracts/errors.js';");
+  write(root, 'dist/contracts/errors.js', "throw new Error('do not load'); export default function readAll() {}");
+  verifyModules(root, prior);
+});
+
+function declarationFixture(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'rf4-declarations-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  write(dir, 'tsconfig.json', JSON.stringify({
+    compilerOptions: { target: 'ES2023', module: 'ESNext', rootDir: 'src', outDir: 'dist',
+      lib: ['ES5'], types: [], strict: true, skipLibCheck: true },
+    include: ['src/**/*.ts'],
+  }));
+  write(dir, 'src/index.ts', source);
+  write(dir, 'src/api.ts', 'export type Info = string; export function read(input: unknown): Info { return String(input); }');
+  write(dir, 'dist/index.d.ts', source);
+  write(dir, 'dist/api.d.ts', 'export type Info = string;\nexport declare function read(input: unknown): Info;\n');
+  return dir;
+}
+
+test('RF4 declaration validation accepts whitespace and comments without rewriting the file', t => {
+  const dir = declarationFixture(t);
+  const code = "export type Info = string; /* API */ export declare function read(\n input : unknown ) : Info;";
+  write(dir, 'dist/api.d.ts', code);
+  assert.equal(verifyDeclarations(dir), 2);
+  assert.equal(readFileSync(join(dir, 'dist/api.d.ts'), 'utf8'), code);
+});
+
+for (const [name, text, error] of [
+  ['malformed', 'export type Info = ;', /Invalid declaration/],
+  ['narrowed input', 'export type Info = string; export declare function read(input: number): Info;', /Stale declaration/],
+  ['changed result', 'export type Info = string; export declare function read(input: unknown): void;', /Stale declaration/],
+  ['missing type', 'export declare function read(input: unknown): string;', /Stale declaration/],
+  ['wrong kind', 'export declare const Info: string; export declare function read(input: unknown): string;', /Stale declaration/],
+]) test('RF4 rejects a ' + name + ' declaration and preserves the evidence', t => {
+  const dir = declarationFixture(t);
+  write(dir, 'dist/api.d.ts', text);
+  assert.throws(() => verifyDeclarations(dir), error);
+  assert.equal(readFileSync(join(dir, 'dist/api.d.ts'), 'utf8'), text);
+});
+
+test('RF4 detects a renamed declaration without recreating it', t => {
+  const dir = declarationFixture(t), file = join(dir, 'dist/api.d.ts');
+  renameSync(file, join(dir, 'dist/obsolete.d.ts'));
+  assert.throws(() => verifyDeclarations(dir), /Compiled declaration paths/);
+  assert.equal(existsSync(file), false);
+});
+
+test('RF4 rejects an invalid source re-export even with intact declarations', t => {
+  const dir = declarationFixture(t);
+  write(dir, 'src/api.ts', 'export type Info = string; function read() {}');
+  assert.throws(() => verifyDeclarations(dir), /read.*not exported/);
 });

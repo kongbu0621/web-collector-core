@@ -2,7 +2,7 @@
 // from the tree under review.
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { join, posix, sep } from 'node:path';
+import { dirname, join, posix, relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
 
 function parse(root, file) {
@@ -133,6 +133,81 @@ function verifyCalls(calls, dir, ext) {
   assert.deepEqual(calls.get('decideRun'), phases.map(phase => [collect, phase]), collect + ': decideRun');
 }
 
+function failDiagnostic(error) {
+  const where = error.file?.fileName ?? 'tsconfig.json';
+  assert.fail(where + ': ' + ts.flattenDiagnosticMessageText(error.messageText, '\n'));
+}
+
+// Resolve JS against JS only. Normal TypeScript resolution prefers a .d.ts
+// next to its implementation and can hide a missing runtime export.
+function verifyRuntimeLinks(root, paths) {
+  const options = { allowJs: true, checkJs: true, noEmit: true, noLib: true, types: [], module: ts.ModuleKind.ESNext };
+  const host = ts.createCompilerHost(options);
+  host.resolveModuleNameLiterals = (names, from) => names.map(({ text }) => ({
+    resolvedModule: text.startsWith('.') ? { resolvedFileName: resolve(dirname(from), text), extension: ts.Extension.Js } : undefined,
+  }));
+  const program = ts.createProgram(paths.map(path => join(root, path)), options, host);
+  const [invalid] = program.getSyntacticDiagnostics();
+  if (invalid) failDiagnostic(invalid);
+  const checker = program.getTypeChecker();
+  for (const file of program.getSourceFiles()) {
+    for (const statement of file.statements) {
+      if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) continue;
+      if (!statement.moduleSpecifier?.text.startsWith('.')) continue;
+      const clause = statement.importClause;
+      const bindings = clause?.namedBindings ?? statement.exportClause;
+      const names = bindings && (ts.isNamedImports(bindings) || ts.isNamedExports(bindings))
+        ? bindings.elements.map(item => item.name) : [];
+      if (clause?.name) names.push(clause.name);
+      for (const name of names) {
+        const symbol = checker.getSymbolAtLocation(name);
+        const target = symbol && (symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol);
+        assert.ok(target?.declarations?.length, file.fileName + ': unresolved runtime binding ' + name.text);
+      }
+    }
+  }
+}
+
+// A matching index.d.ts alone says nothing about the declarations it forwards.
+// Emit in memory so a stale or missing file cannot be repaired by the check.
+function declarationTokens(path, text) {
+  const tree = ts.createSourceFile(path, text, ts.ScriptTarget.Latest);
+  assert.equal(tree.parseDiagnostics.length, 0, 'Invalid declaration: ' + path);
+  const tokens = [];
+  function visit(node) {
+    if (ts.isToken(node)) tokens.push(ts.isStringLiteral(node) ? JSON.stringify(node.text) : node.getText(tree));
+    else for (const child of node.getChildren(tree)) visit(child);
+  }
+  visit(tree);
+  return tokens;
+}
+
+export function verifyDeclarations(root) {
+  const config = ts.readConfigFile(join(root, 'tsconfig.json'), ts.sys.readFile);
+  if (config.error) failDiagnostic(config.error);
+  const { fileNames, options, errors } = ts.parseJsonConfigFileContent(config.config, ts.sys, root);
+  if (errors.length) failDiagnostic(errors[0]);
+  const program = ts.createProgram(fileNames, {
+    ...options, declaration: true, emitDeclarationOnly: true, noEmitOnError: true,
+  });
+  const emitted = new Map();
+  const result = program.emit(undefined, (file, text) => {
+    if (file.endsWith('.d.ts')) emitted.set(relative(root, file), text);
+  });
+  if (result.diagnostics.length) failDiagnostic(result.diagnostics[0]);
+  assert.ok(!result.emitSkipped && emitted.size, 'No declarations emitted');
+  const files = readdirSync(join(root, 'dist'), { recursive: true }).filter(p => p.endsWith('.d.ts'));
+  assert.deepEqual(files.map(p => join('dist', p)).sort(), [...emitted.keys()].sort(), 'Compiled declaration paths differ');
+  for (const [file, expected] of emitted) {
+    // verifyReexports compares grouped and reordered public names separately.
+    if (file === join('dist', 'index.d.ts')) continue;
+    const actual = readFileSync(join(root, file), 'utf8');
+    if (actual !== expected) assert.deepEqual(declarationTokens(file, actual), declarationTokens(file, expected),
+      'Stale declaration: ' + file);
+  }
+  return emitted.size;
+}
+
 export function verifyModules(root, prior) {
   const calls = new Map(), graph = localGraph(root, 'src', '.ts', calls);
   const cycles = cycleEdges(graph), previousCycles = cycleEdges(localGraph(prior, 'src', '.ts'));
@@ -143,6 +218,7 @@ export function verifyModules(root, prior) {
   assert.deepEqual(cycleEdges(compiled), [], 'Compiled module cycles');
   verifyCalls(calls, 'src', '.ts');
   verifyCalls(compiledCalls, 'dist', '.js');
+  verifyRuntimeLinks(root, [...compiled.keys()]);
   assert.deepEqual([...graph.get('src/core/run-decision.ts')].sort(), ['src/contracts/errors.ts', 'src/contracts/schemas.ts']);
   return { cycles, modules: graph.size };
 }
