@@ -250,8 +250,10 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
         // when a previous page error suppresses the runtime warning.
         store.setElapsed(source.limits.run_timeout_ms, true);
       } else if (runnable) {
-        budget = timing.own('timer', new TimeBudget(store, source.limits.run_timeout_ms), budget => budget.finish(signal));
-        signal = AbortSignal.any([callerSignal, budget.control.signal]);
+        new TimeBudget(store, source.limits.run_timeout_ms, timer => {
+          budget = timing.own('timer', timer, active => active.finish(signal));
+          signal = AbortSignal.any([callerSignal, timer.control.signal]);
+        });
         // A stop can arrive during an acquisition. Synchronous startup work
         // can also consume the deadline before its timer gets a turn.
         const checkStartup = () => { checkAbort(signal); budget!.checkDeadline(); };

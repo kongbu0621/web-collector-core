@@ -10,10 +10,167 @@ import { syncBuiltinESMExports } from 'node:module';
 import { join, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
-import { collect, executeCleanup, exportRun, planCleanup, readRun } from '../dist/index.js';
+import { collect, CollectorError, executeCleanup, exportRun, planCleanup, readRun, resume } from '../dist/index.js';
+import { TimeBudget } from '../dist/core/time-budget.js';
+import { RunStore } from '../dist/storage/run-store.js';
 import { fixture, source } from './fixture.mjs';
 
 const linux = { skip: process.platform !== 'linux' };
+
+// The first successful reservation belongs to the run even if constructing
+// one of the timers fails. Exercise fractional settlement and late callbacks
+// without relying on the speed of the test machine.
+for (const fault of ['deadline', 'tick', 'tick+clear', 'clear-tick', 'clear-deadline', 'clear-both', 'none']) {
+  for (const storage of [false, true]) {
+    test('RF2f budget / unit / ' + fault + ' / storage=' + storage, t => {
+      const writes = [], cleared = [], disposed = [], timers = new Map();
+      let now = 0, budget;
+      const fail = () => { throw Error('private-detail'); };
+      const arm = (name, fn) => {
+        if (fault.split('+')[0] === name) fail();
+        const timer = { name, fn, [Symbol.dispose]() { disposed.push(name); } };
+        timers.set(name, timer);
+        return timer;
+      };
+      const clear = handle => {
+        cleared.push(handle.name);
+        if (['tick+clear', 'clear-both', 'clear-' + handle.name].includes(fault)) fail();
+      };
+      t.mock.method(TimeBudget.prototype, 'elapsed', () => 123 + now);
+      t.mock.method(globalThis, 'setTimeout', fn => arm('deadline', fn));
+      t.mock.method(globalThis, 'setInterval', fn => arm('tick', fn));
+      t.mock.method(globalThis, 'clearInterval', clear);
+      t.mock.method(globalThis, 'clearTimeout', clear);
+      const store = { elapsed: 123, setElapsed(value, expired = false) {
+        writes.push([value, expired]);
+        now = 5.25;
+        if (storage && writes.length === 2) throw new CollectorError('STORAGE_ERROR', 'settlement', 'Write failed.');
+      } };
+      try {
+        let failure;
+        try {
+          budget = new TimeBudget(store, 1000);
+          budget.finish();
+        } catch (error) { failure = error; }
+        budget?.finish();
+        for (const { fn } of timers.values()) fn();
+        assert.deepEqual(writes, [[1000, false], [129, false]]);
+        assert.deepEqual(cleared, [...timers.keys()].reverse());
+        assert.deepEqual(disposed, cleared.filter(name => ['tick+clear', 'clear-both', 'clear-' + name].includes(fault)));
+        if (budget) assert.equal(budget.control.signal.aborted, false);
+        if (storage) assert.equal(failure?.code, 'STORAGE_ERROR');
+        else assert.equal(Boolean(failure), fault !== 'none');
+      } finally { t.mock.restoreAll(); }
+    });
+  }
+}
+
+for (const offset of [-0.01, 0, 0.01]) {
+  test('RF2f budget / deadline boundary on setup failure / ' + offset, t => {
+    const writes = [];
+    let elapsed = 240;
+    t.mock.method(TimeBudget.prototype, 'elapsed', () => elapsed);
+    t.mock.method(globalThis, 'setInterval', () => { elapsed = 1000 + offset; throw Error('private-detail'); });
+    assert.throws(() => new TimeBudget({ elapsed: 240, setElapsed: (...args) => writes.push(args) }, 1000));
+    assert.deepEqual(writes, [[1000], [1000, offset >= 0]]);
+  });
+}
+
+for (const start of ['collect', 'resume']) {
+  for (const [fault, stop] of [
+    ['deadline', 'pause'], ['tick', 'pause'], ['tick', 'cancel'], ['tick', 'none'],
+    ['clear-tick', 'pause'], ['clear-deadline', 'pause'], ['clear-both', 'pause'],
+    ['tick+clear', 'pause'], ['tick+storage', 'pause'], ['clear-both+storage', 'pause'],
+  ]) {
+    test('RF2f budget / ' + start + ' / ' + fault + ' / ' + stop, async t => {
+      const data_dir = await mkdtemp(join(tmpdir(), 'rf2f-timing-'));
+      t.after(() => rm(data_dir, { recursive: true, force: true }));
+      const site = await fixture();
+      t.after(() => site.close());
+      const request = { schema_version: '4', source_id: 'fixture', seed_urls: [site.base + '/ok'] };
+      const config = source({ respect_robots_txt: false, limits: { run_timeout_ms: 30000, min_interval_ms: 0 } });
+      const initial = start === 'resume' ? await Array.fromAsync(collect(request,
+        { source: config, data_dir, pause_signal: AbortSignal.abort() })) : [];
+      const pause = new AbortController(), cancel = new AbortController();
+      const options = { data_dir, signal: cancel.signal, pause_signal: pause.signal };
+      const events = [], writes = [], cleared = [];
+      const { setElapsed } = RunStore.prototype;
+      const { setTimeout, setInterval, clearTimeout, clearInterval } = globalThis;
+      let deadline, tick, failure;
+      const fail = () => { throw Error('private-detail'); };
+      const interrupt = () => {
+        if (stop === 'pause') pause.abort();
+        if (stop === 'cancel') cancel.abort();
+      };
+      t.mock.method(TimeBudget.prototype, 'elapsed', function () { return this.base + (writes.length ? 25.1 : 20.1); });
+      t.mock.method(RunStore.prototype, 'setElapsed', function (ms, expired = false) {
+        writes.push([ms, expired]);
+        if (writes.length === 2 && fault.endsWith('+storage'))
+          throw new CollectorError('STORAGE_ERROR', 'settlement', 'Write failed.');
+        setElapsed.call(this, ms, expired);
+      });
+      // Restrict injection to the two timers following the first reservation.
+      t.mock.method(globalThis, 'setTimeout', (fn, ms, ...args) => {
+        if (ms !== Math.ceil(config.limits.run_timeout_ms - 25.1) || !writes.length || deadline)
+          return setTimeout(fn, ms, ...args);
+        if (fault === 'deadline') { interrupt(); fail(); }
+        return deadline = setTimeout(fn, ms, ...args);
+      });
+      t.mock.method(globalThis, 'setInterval', (fn, ms, ...args) => {
+        if (!deadline || ms !== 200 || tick) return setInterval(fn, ms, ...args);
+        interrupt();
+        if (fault.startsWith('tick')) fail();
+        return tick = setInterval(fn, ms, ...args);
+      });
+      t.mock.method(globalThis, 'clearInterval', handle => {
+        if (tick && handle === tick) {
+          cleared.push('tick');
+          if (fault === 'clear-tick' || fault.startsWith('clear-both')) fail();
+        }
+        clearInterval(handle);
+      });
+      t.mock.method(globalThis, 'clearTimeout', handle => {
+        if (deadline && handle === deadline) {
+          cleared.push('deadline');
+          if (fault === 'clear-deadline' || fault === 'tick+clear' || fault.startsWith('clear-both')) fail();
+        }
+        clearTimeout(handle);
+      });
+      try {
+        const stream = initial.length ? resume(initial[0].run_id, options) : collect(request, { ...options, source: config });
+        for await (const e of stream) events.push(e);
+      } catch (error) { failure = error; }
+      finally {
+        t.mock.restoreAll();
+        clearInterval(tick);
+        clearTimeout(deadline);
+      }
+      const id = events[0].run_id, state = await readRun(id, { data_dir });
+      assert.deepEqual(writes, [[1020.1, false], [26, false]]);
+      assert.deepEqual(cleared, fault === 'deadline' ? [] : fault.startsWith('tick') ? ['deadline'] : ['tick', 'deadline']);
+      assert.equal(state.elapsed_ms, fault.endsWith('+storage') ? 1021 : 26);
+      assert.equal(site.hits.length, 0);
+      assert.equal(state.counts.attempts, 0);
+      assert.doesNotMatch(JSON.stringify([events, failure, failure?.cause?.errors]), /private-detail/);
+      if (fault.includes('clear') || fault.endsWith('+storage')) {
+        assert.equal(failure?.code, fault.endsWith('+storage') ? 'STORAGE_ERROR' : 'INTERNAL_ERROR');
+        if (fault.endsWith('+storage')) assert.equal(failure.stage, 'settlement');
+        assert.equal(events.length, 1);
+        assert.equal(state.lifecycle_state, 'running');
+      } else {
+        assert.equal(failure, undefined);
+        assert.deepEqual(events.at(-1).data, state);
+        assert.equal(state.stop_reason, { pause: 'caller_paused', cancel: 'caller_cancelled', none: 'INTERNAL_ERROR' }[stop]);
+        if (stop !== 'pause') return;
+      }
+      const retry = await Array.fromAsync(resume(id, { data_dir }));
+      assert.equal(retry[0].data.elapsed_ms, state.elapsed_ms);
+      assert.equal(retry.at(-1).data.status, 'success');
+      assert.equal(site.hits.length, 1);
+      assert.equal((await exportRun(id, { data_dir, format: 'json' })).records, 1);
+    });
+  }
+}
 
 async function cli(script, args, scenario) {
   const result = await promisify(execFile)(process.execPath,

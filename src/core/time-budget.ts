@@ -1,6 +1,8 @@
 import { performance } from 'node:perf_hooks';
 import { RunStore } from '../storage/run-store.js';
-import { CollectorError, checkAbort } from '../contracts/errors.js';
+import { CollectorError, checkAbort, safeError } from '../contracts/errors.js';
+import { decideCleanup } from './cleanup-decision.js';
+import type { CleanupFailure } from './resource-scope.js';
 
 // Reserve time before allowing work. A killed process keeps its unused reservation;
 // a graceful stop refunds it. A crash therefore cannot reset the run deadline.
@@ -11,15 +13,29 @@ export class TimeBudget {
   private tick?: ReturnType<typeof setInterval>;
   private deadline?: ReturnType<typeof setTimeout>;
   private finished = false;
-  constructor(private readonly store: RunStore, private readonly limit: number) {
+  constructor(private readonly store: RunStore, private readonly limit: number, register?: (budget: TimeBudget) => void) {
     this.base = store.elapsed;
     // Keep an expired budget available to its owner for signal merging and
     // settlement, even when the initial SQLite read consumed the last ms.
     const remaining = this.reserve();
-    if (!remaining) return;
-    this.deadline = setTimeout(() => this.expire(), Math.ceil(remaining));
-    try { this.tick = setInterval(() => { try { this.check(); } catch { /* reason is in control.signal */ } }, 200); }
-    catch (error) { clearTimeout(this.deadline); throw error; }
+    // A successful reservation already needs settlement, even if neither
+    // timer can be created. Let the run join it in normal teardown order.
+    let owned = false;
+    try {
+      if (register) { register(this); owned = true; }
+      if (!remaining) return;
+      this.deadline = setTimeout(() => { if (!this.finished) this.expire(); }, Math.ceil(remaining));
+      this.tick = setInterval(() => {
+        if (this.finished) return;
+        try { this.check(); } catch { /* reason is in control.signal */ }
+      }, 200);
+    } catch (error) {
+      if (!owned) {
+        try { this.finish(); }
+        catch (cleanup) { throw decideCleanup(safeError(error), [{ resource: 'budget', error: cleanup }])!; }
+      }
+      throw error;
+    }
   }
   static timeout(): CollectorError { return new CollectorError('BUDGET_EXCEEDED', 'runtime', 'Cumulative run deadline reached.'); }
   private expire(): void { this.control.abort(TimeBudget.timeout()); }
@@ -54,11 +70,25 @@ export class TimeBudget {
     // Synchronous cleanup can outlast the deadline before its timer gets a turn.
     // Check elapsed time before clearing timers, so cleanup cannot erase expiry.
     if (elapsed >= this.limit) this.expire();
-    clearInterval(this.tick); clearTimeout(this.deadline);
+    const failures: CleanupFailure[] = [];
+    const release = (resource: string, timer: NodeJS.Timeout | undefined, clear: (timer: NodeJS.Timeout) => void) => {
+      if (timer === undefined) return;
+      try { clear(timer); }
+      catch (error) {
+        failures.push({ resource, error });
+        // A host wrapper may throw before cancelling the Node timer.
+        try { timer[Symbol.dispose](); }
+        catch (error) { failures.push({ resource: resource + '/dispose', error }); }
+      }
+    };
+    release('tick', this.tick, clearInterval);
+    release('deadline', this.deadline, clearTimeout);
     // A deadline reached during teardown must not replace an earlier pause.
     // Record the winning deadline atomically with the final time charge.
     const timedOut = observed.reason === this.control.signal.reason &&
       observed.reason instanceof CollectorError && observed.reason.code === 'BUDGET_EXCEEDED';
-    this.store.setElapsed(timedOut ? this.limit : Math.min(this.limit, Math.ceil(elapsed)), timedOut);
+    try { this.store.setElapsed(timedOut ? this.limit : Math.min(this.limit, Math.ceil(elapsed)), timedOut); }
+    catch (error) { failures.push({ resource: 'elapsed', error }); }
+    if (failures.length) throw decideCleanup(undefined, failures)!;
   }
 }
