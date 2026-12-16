@@ -142,7 +142,12 @@ export async function scanCleanup(input: CleanupOptions, pending?: Map<string, F
           e.reason = r.state === 'completed' ? 'cleanup_completed' : 'cleanup_pending';
           e.source_id = r.source_id;
           e.snapshot_seq = r.snapshot_seq;
-        }catch(error){if(error instanceof CollectorError||error instanceof CleanupIssue&&error.reason==='scan_limit')throw error;}
+        } catch (error) {
+          if (!(error instanceof CleanupIssue)) throw error;
+          if (error.reason === 'unreadable') complete = false;
+          else if (error.reason !== 'invalid_cleanup_record') throw error;
+          e.reason = error.reason;
+        }
         // A conflicting receipt also protects the original run and exports.
         if (valid) group(); else entries.push(e);
       }

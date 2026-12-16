@@ -69,6 +69,10 @@ node dist/cli/index.js prune --data-dir /absolute/data --target /absolute/target
 
 每次 `cleanup --apply` 都会在维护锁内重新扫描。单独运行的 `--dry-run` 仅供参考。同一次执行中，续清会比对扫描和复读时的回执文件身份、大小、修改时间和状态变更时间。若发现版本不同，即使替换后的内容完全一样，也会保留该任务的数据，报告 `partial`，该项为 `failed / invalid_cleanup_record`。请先核实回执来源及备份，再重新执行。
 
+若权限或 I/O 故障导致无法检查、打开或读完整份清理回执，预览和执行初扫都会把该项标为 `unreadable`，并返回 `scan_complete=false`。CLI 退出码为 3。此时执行会保留整批数据，已有的清理操作也不会继续。请先检查回执和目录权限、文件系统状态，再重新预览。可以用 `--run-id` 单独选择其他任务，清理器会跳过未选中任务的回执内容。
+
+初扫完整后，若执行时复读回执遇到同类故障，该项为 `failed / unreadable`，原回执和剩余文件保留。未取消时其他任务可继续，整批为 `partial`。已确认缺失、内容损坏或版本变化的回执仍按 `invalid_cleanup_record` 保护对应任务。
+
 扫描时取消会在读取下一份回执前或扫描结束时生效，CLI 退出码为 130。若扫描中关闭回执文件失败，整批停止并报告 `STORAGE_ERROR`，退出码为 4。若扫描已完成，在复读某一项时关闭失败，该项为 `failed / storage_error`，其他任务可以继续。未取消时整批为 `partial`，退出码为 3。
 
 预览或执行初扫时，若无法打开或读完选中任务的运行、调度或导出目录，报告会标明 `unreadable` 和 `scan_complete=false`。执行时整批不删除，也不续清，状态为 `partial`。原本可删除的任务会标为 `unreadable`，若同时达到扫描上限则标为 `scan_limit`。如果关闭目录失败，即使同时收到取消信号，初扫也会以 `STORAGE_ERROR` 停止，CLI 退出码为 4。

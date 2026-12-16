@@ -724,6 +724,95 @@ for (const phase of ['staging', 'deleting', 'directories']) {
   }
 }
 
+// Only a complete read can establish that a receipt is malformed. Fail
+// each filesystem operation independently, including after a valid prefix.
+for (const step of ['preview', 'apply scan', 'apply read']) {
+  for (const fault of ['first lstat', 'open', 'first stat', 'read', 'later read', 'early EOF', 'last stat', 'last lstat']) {
+    test('RF2f receipt I/O / ' + step + ' / ' + fault, linux, async t => {
+      const row = await setup(t);
+      await interrupt(row);
+      const original = await readFile(row.path), contents = await readdir(row.folder, { recursive: true });
+      const recheck = step === 'apply read', at = recheck ? 2 : 1;
+      const statAt = fault === 'first lstat' ? 2 * at - 1 : 2 * at;
+      let hit = 0, opens = 0, closes = 0, checks = 0;
+      const fail = () => { hit++; throw new Error('private failure'); };
+      const report = await intercept('lstat', stat => async (...args) => {
+        if (args[0] === row.path && fault.endsWith('lstat') && ++checks === statAt) fail();
+        return stat(...args);
+      }, () => intercept('open', open => async (...args) => {
+        if (args[0] !== row.path || ++opens !== at) return open(...args);
+        if (fault === 'open') fail();
+        const file = await open(...args);
+        const stat = file.stat.bind(file), read = file.read.bind(file), close = file.close.bind(file);
+        let reads = 0;
+        file.stat = async (...args) => {
+          if (fault === (reads ? 'last stat' : 'first stat')) fail();
+          return stat(...args);
+        };
+        file.read = async (buffer, offset, length, position) => {
+          if (fault === 'read' || (reads && fault === 'later read')) fail();
+          if (reads && fault === 'early EOF') { hit++; return { bytesRead: 0, buffer }; }
+          reads++;
+          return read(buffer, offset, Math.min(length, original.length - 1), position);
+        };
+        file.close = async () => { closes++; await close(); };
+        return file;
+      }, () => step === 'preview' ? planCleanup(row.options) : row.apply()));
+      assert.equal(hit, 1);
+      assert.equal(closes, Number(fault !== 'open' && fault !== 'first lstat'));
+      assert.equal(report.scan_complete, recheck);
+      const entry = report.entries.find(e => e.run_id === row.id);
+      assert.equal(entry.reason, 'unreadable');
+      assert.doesNotMatch(JSON.stringify(report), /private failure/);
+      if (step === 'preview') assert.equal(entry.decision, 'protected');
+      else {
+        assert.equal(report.status, 'partial');
+        assert.equal(entry.outcome, recheck ? 'failed' : 'protected');
+        assert.equal(entry.receipt_path, null);
+        assert.equal(report.totals.deleted_runs, 0);
+      }
+      assert.deepEqual(await readFile(row.path), original);
+      assert.deepEqual(await readdir(row.folder, { recursive: true }), contents);
+      unlocked(join(row.root, 'maintenance.sqlite'));
+      unlocked(row.writer);
+      assert.equal((await row.apply()).totals.deleted_runs, 1);
+      assert.equal((await row.apply()).totals.deleted_runs, 0);
+    });
+  }
+}
+
+for (const step of ['apply scan', 'apply read', 'not selected']) {
+  for (const peer of ['candidate', 'pending']) {
+    test('RF2f receipt I/O / peer / ' + step + ' / ' + peer, linux, async t => {
+      const row = await setup(t, false), other = await setup(t, false);
+      await interrupt(row);
+      if (peer === 'pending') {
+        await interrupt(other);
+        await rename(other.folder, join(row.root, 'cleanup', other.id));
+      } else await rename(other.original, join(row.root, 'runs', other.id));
+      const original = await readFile(row.path), excluded = step === 'not selected';
+      const options = { data_dir: row.root, retain_days: 0, run_ids: excluded ? [other.id] : [row.id, other.id] };
+      let opens = 0;
+      const at = step === 'apply read' ? 2 : 1;
+      const result = await intercept('open', open => async (...args) => {
+        if (args[0] === row.path && ++opens === at) throw Object.assign(new Error('permission denied'), { code: 'EACCES' });
+        return open(...args);
+      }, () => executeCleanup(options));
+      const blocked = step === 'apply scan';
+      assert.equal(opens, excluded ? 0 : at);
+      assert.equal(result.status, excluded ? 'completed' : 'partial');
+      assert.equal(result.scan_complete, !blocked);
+      assert.equal(result.entries.find(e => e.run_id === row.id).reason, excluded ? 'not_selected' : 'unreadable');
+      assert.equal(result.entries.find(e => e.run_id === other.id).outcome, blocked ? 'protected' : 'deleted');
+      assert.equal(result.totals.deleted_runs, blocked ? 0 : 1);
+      assert.deepEqual(await readFile(row.path), original);
+      const retry = () => executeCleanup({ data_dir: row.root, retain_days: 0 });
+      assert.equal((await retry()).totals.deleted_runs, blocked ? 2 : 1);
+      assert.equal((await retry()).totals.deleted_runs, 0);
+    });
+  }
+}
+
 for (const step of ['preview', 'apply scan', 'apply read']) {
   for (const fault of ['close', 'read and close', 'cancel and close']) {
     test('RF2f scan reports receipt handle failure / ' + step + ' / ' + fault, linux, async t => {

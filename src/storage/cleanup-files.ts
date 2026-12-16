@@ -7,7 +7,7 @@ import { storageFailure } from './storage-owner.js';
 import {basename,dirname,join} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {z} from 'zod';
-import {readBoundedUtf8} from './bounded-file.js';
+import {InvalidLocalFile, readBoundedFile} from './bounded-file.js';
 import {unchanged,writeAtomicFile,type FileRevision} from './file-resources.js';
 import {checkAbort, CollectorError} from '../contracts/errors.js';
 import {runIdSchema, sourceSchema, type CleanupEntry, type SourceConfig} from '../contracts/schemas.js';
@@ -125,23 +125,40 @@ async function checkCompleted(root: string, id: string): Promise<void> {
   await requireAbsentArea(root, id, 'exports');
 }
 
-export async function readReceipt(root:string,id:string,revision?:FileRevision):Promise<CleanupReceipt>{
-  await directory(join(root,'cleanup'));await directory(join(root,'cleanup',id));const path=join(root,'cleanup',id,'receipt.json');
-  const s=await info(path);if(!s?.isFile()||s.isSymbolicLink()||s.nlink!==1n||s.size>BigInt(receiptByteLimit))throw new CleanupIssue('invalid_cleanup_record');
-  if (revision?.current) assertReceipt(s, revision);
-  try{
-    const value=receiptSchema.parse(parseUniqueJson(await readBoundedUtf8(path,receiptByteLimit)));
-    if (value.run_id !== id) throw new Error();
+function parseReceipt(bytes: Buffer): CleanupReceipt {
+  try {
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    const value = receiptSchema.parse(parseUniqueJson(text));
     validateInventory(value);
+    return value;
+  } catch {
+    throw new CleanupIssue('invalid_cleanup_record');
+  }
+}
+
+export async function readReceipt(root: string, id: string, revision?: FileRevision): Promise<CleanupReceipt> {
+  const folder = join(root, 'cleanup', id), path = join(folder, 'receipt.json');
+  try {
+    await directory(join(root, 'cleanup'));
+    await directory(folder);
+    const s = await info(path);
+    if (!s?.isFile() || s.nlink !== 1n || s.size > BigInt(receiptByteLimit))
+      throw new CleanupIssue('invalid_cleanup_record');
+    if (revision?.current) assertReceipt(s, revision);
+    const value = parseReceipt(await readBoundedFile(path, receiptByteLimit));
+    if (value.run_id !== id) throw new CleanupIssue('invalid_cleanup_record');
     if (value.state === 'completed') await checkCompleted(root, id);
     await checkReceipt(path, { current: s });
     if (revision) revision.current = s;
     return value;
   } catch (error) {
-    // Failure to release the read handle is a storage failure, even when
-    // the read itself also failed. A malformed receipt only protects its run.
-    if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error;
-    throw new CleanupIssue('invalid_cleanup_record');
+    // Preserve close failures. A missing, changed or malformed receipt
+    // protects its own run, but failed I/O leaves the scan incomplete.
+    if (error instanceof CollectorError) throw error;
+    if (error instanceof CleanupIssue || error instanceof InvalidLocalFile ||
+        (error as NodeJS.ErrnoException | null)?.code === 'ENOENT')
+      throw new CleanupIssue('invalid_cleanup_record');
+    throw new CleanupIssue('unreadable');
   }
 }
 export async function writeReceipt(root:string,receipt:CleanupReceipt,preparingDirectory?:string,revision?:FileRevision,
