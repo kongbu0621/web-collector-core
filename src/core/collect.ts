@@ -156,6 +156,9 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
   const { ImpitBackend, statusError } = await import('../backends/impit.js');
   const commits = new ResultCommit(store, send);
   const { emit } = commits;
+  // A pause or cancellation can race a failed send to a live reader. Only
+  // the channel's own rejection during iterator return is expected.
+  const closedByCaller = (error: unknown) => error instanceof ConsumerClosed && callerSignal.aborted;
   const owner = new ResourceScope();
   const scheduler = owner.child('scheduler', new ResourceScope(), 0);
   const backends = owner.child('backends', new ResourceScope(), 10);
@@ -230,7 +233,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
       // return() stops the producer before closing the channel. End replay
       // at the first unreceived event, then sample that stop before any work.
       try { await commits.acknowledge(); }
-      catch (error) { if (!(error instanceof ConsumerClosed && callerSignal.aborted)) throw error; }
+      catch (error) { if (!closedByCaller(error)) throw error; }
     }
     started = true;
     try {
@@ -432,7 +435,10 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
     // A failed release rules out a terminal commit. The outer finally joins
     // every child and classifies its report once, after the last budget tick.
     if ((await scheduler.close()).length) return;
-    const beforeCleanup = decideRun({ phase: 'before_cleanup', primaryFailure: fatal, deliveryFailure: commits.deliveryFailure, callerStopped: callerSignal.aborted });
+    const beforeCleanup = decideRun({
+      phase: 'before_cleanup', primaryFailure: fatal,
+      deliveryFailure: closedByCaller(commits.deliveryFailure) ? undefined : commits.deliveryFailure,
+    });
     if (beforeCleanup.kind === 'error') throw beforeCleanup.error;
     if ((await owner.close()).length) return;
     const observeStop = () => {
@@ -464,7 +470,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
     if (initial.warning) {
       current.errors[initial.warning.code] = 1;
       try { await emit('warning', initial.warning.toJSON()); }
-      catch (error) { if (!(error instanceof ConsumerClosed && callerSignal.aborted)) throw error; }
+      catch (error) { if (!closedByCaller(error)) throw error; }
     }
     // A peer can extend a shared cooldown while the snapshot is being
     // written or the ending transaction is queued. Keep a sampled deadline

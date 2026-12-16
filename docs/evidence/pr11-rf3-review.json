@@ -1,0 +1,245 @@
+{
+  "date": "2026-12-16",
+  "timezone": "Asia/Shanghai",
+  "round": 110,
+  "pr11_merge": "621e578fca1db72adb086ac68af8088866d689fa",
+  "parent": "140672ff6e161ae7e8fa7301c8819791f4497964",
+  "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+  "environment": {
+    "platform": "Ubuntu 24.04 Linux ARM64",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "sqlite": "3.54.1",
+    "python": "3.12.3",
+    "network": "本机回环服务，离线安装"
+  },
+  "verification_inputs": {
+    "count": 246,
+    "sha256": "ca8a2a51f525ffbc2fc5fbb0a2c80e5e89e912de8164fe239ebf083ac7433a0e",
+    "changed_sha256": {
+      "src/core/collect.ts": "d12d7f05a1dcb7cd05a11724f46ab15cfa61792ab687360d8e0958da4681ba9b",
+      "src/core/run-decision.ts": "4824cd4384a8c41e20869213f5fe5a9302f55f7a5078b75dee5b81bcd57f2482",
+      "tests/review-rf3-delivery.test.mjs": "376eefe37fcd8cad80b2464692bc8233eb9cd1965ddbbd5dba381fa5e8b67382"
+    }
+  },
+  "build": {
+    "files": 114,
+    "sha256": "31da2fe2de7a2b0e722f04dce397393cddde7bf3b416631e1514f2872bb1cb24",
+    "changed": [
+      "core/collect.js",
+      "core/run-decision.d.ts",
+      "core/run-decision.js"
+    ],
+    "root_exports": 29,
+    "strict_consumer": "PASS",
+    "schemas": 11,
+    "commands": [
+      "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "node_modules/.bin/tsc --noEmit",
+      "npm run build",
+      "node scripts/generate-schemas.mjs --check",
+      "node --test --test-concurrency=5 tests/*.test.mjs"
+    ]
+  },
+  "core": {
+    "tests": 3723,
+    "passed": 3723,
+    "failed": 0,
+    "log_sha256": "72098dee4f8db19c9b315110cad6528f623d43983698af72b6ee2ccdc085d7c3"
+  },
+  "retained_by_test_name_and_multiplicity": 3695,
+  "added_since_pr20": 3076,
+  "original_suite": {
+    "command": "node --test --test-concurrency=2 tests/result-commit.test.mjs tests/rf3-cli.test.mjs",
+    "original": {
+      "tests": 126,
+      "passed": 126,
+      "failed": 0,
+      "log_sha256": "8afab04a80bb6e492d562a7bf1e6f5d303357834727f93d4d2c864155ac7e4f1"
+    },
+    "fixed": {
+      "tests": 126,
+      "passed": 126,
+      "failed": 0,
+      "log_sha256": "38c1840647bdb40f262ac074c96999dc928fc7d40342eea24089d8121f632fcb"
+    }
+  },
+  "delivery": {
+    "test": "tests/review-rf3-delivery.test.mjs",
+    "parent": {
+      "tests": 28,
+      "passed": 4,
+      "failed": 24,
+      "log_sha256": "0c782359172b4918ebf598d9363f4afa56dbcf7390ac3429c6f0dc9d1ad5fca0"
+    },
+    "fixed": {
+      "tests": 28,
+      "passed": 28,
+      "failed": 0,
+      "log_sha256": "fc4cc89dd4115e31eb2049776f8ac0ce32b543ce05846ee131a65acd010fbb2b"
+    },
+    "cases": {
+      "live_reader": 20,
+      "batch_and_close": 4,
+      "pending_record_controls": 4
+    },
+    "outcomes": "父提交在 24 项注入故障时遗漏交付错误。4 项实际通道的正常停止对照保持通过。恢复检查请求次数、事件序号、确认项和导出。"
+  },
+  "mutations": {
+    "match_by_message": {
+      "tests": 28,
+      "passed": 12,
+      "failed": 16,
+      "log_sha256": "f6b8e0e0da5ed93ad4124fbf5a6e319d6d8a2856b84e98dcdb9a34a6974a85a4"
+    },
+    "reject_normal_return": {
+      "tests": 28,
+      "passed": 26,
+      "failed": 2,
+      "log_sha256": "db9f034f3f994d6daf965bb15a83c1985799168987a2f81e27cd19c3ea16dad0"
+    },
+    "restored": {
+      "tests": 28,
+      "passed": 28,
+      "failed": 0,
+      "log_sha256": "b6068ae23887f0a49a377a0fb8c02ff8430ec045e9ee7de9f9cfe125b91b70b7"
+    }
+  },
+  "combined": {
+    "tests": 154,
+    "passed": 154,
+    "failed": 0,
+    "log_sha256": "f5cca17274dc9acd131d7a6b319839fe568716dc259b9a4ea470292f2943c7f8"
+  },
+  "combined_command": "node --test --test-isolation=none tests/result-commit.test.mjs tests/rf3-cli.test.mjs tests/review-rf3-delivery.test.mjs",
+  "cli": {
+    "cases": 32,
+    "cuts": [
+      "record_committed",
+      "page_result"
+    ],
+    "signals": [
+      "SIGINT",
+      "SIGTERM"
+    ],
+    "accepted": [
+      false,
+      true
+    ],
+    "method": "在 CLI 子进程内，通道接收前或接收后发送信号，等待信号处理完成，再注入普通发送异常。输出管道保持可写。",
+    "exit_counts": {
+      "before": {
+        "5": 4,
+        "130": 4
+      },
+      "final": {
+        "4": 8
+      },
+      "rf3": {
+        "5": 4,
+        "130": 4
+      },
+      "sdk/node_modules/web-collector-core": {
+        "4": 8
+      }
+    },
+    "logs_sha256": {
+      "cli-check.log": "9dd29fbdde7eb919850f3f20093c8d1a535ab0dc3a4a84aaf1e8d99de82f190c",
+      "rf3-signal.log": "838abee1a05fd697c73c529e81343b485ec75675005b1a044042475de30958c1"
+    }
+  },
+  "interrupted": {
+    "method": "在 SQLite 提交后、派生文件写入前或通道接收前后终止测试子进程。每组以另一个构建检查、导出并在允许时恢复。",
+    "cases": 45,
+    "log_sha256": "0cb008ca4449321cb26741ce5b899fdb871ef6ead32ec91ed7d770e171b798ea",
+    "builds": [
+      "parent to fixed",
+      "fixed to installed",
+      "installed to parent"
+    ],
+    "cuts": {
+      "P0": 6,
+      "P1": 3,
+      "P2-record_committed": 3,
+      "P2-page_result": 6,
+      "P3-before-record_committed": 3,
+      "P3-after-record_committed": 3,
+      "P3-before-page_result": 6,
+      "P3-after-page_result": 6,
+      "P4-run_paused": 3,
+      "P4-run_finished": 6
+    },
+    "second_request_cases": 3,
+    "repeated_committed_pages": 0
+  },
+  "installed_consumer": {
+    "tests": 2051,
+    "passed": 2051,
+    "failed": 0,
+    "log_sha256": "3831beb3276cd8c29f2bb30722d60f09673e3d63ae25b807b0f86ca90dcd98d4"
+  },
+  "installed_suites": [
+    "tests/bounded-file.test.mjs",
+    "tests/cleanup-execute.test.mjs",
+    "tests/cleanup.test.mjs",
+    "tests/cli.test.mjs",
+    "tests/collector.test.mjs",
+    "tests/doctor-ownership.test.mjs",
+    "tests/evidence.test.mjs",
+    "tests/export.test.mjs",
+    "tests/file-ownership.test.mjs",
+    "tests/recovery.test.mjs",
+    "tests/request-gate.test.mjs",
+    "tests/resource-scope.test.mjs",
+    "tests/review-cleanup-scope.test.mjs",
+    "tests/review-failure-recovery.test.mjs",
+    "tests/review-finalization.test.mjs",
+    "tests/review-input-boundaries.test.mjs",
+    "tests/review-io.test.mjs",
+    "tests/review-pr3-pr20.test.mjs",
+    "tests/review-publication.test.mjs",
+    "tests/review-rf2b-binding.test.mjs",
+    "tests/review-rf2b-launch.test.mjs",
+    "tests/review-rf2c-ownership.test.mjs",
+    "tests/review-rf2d-ownership.test.mjs",
+    "tests/review-rf2e-ownership.test.mjs",
+    "tests/review-storage-isolation.test.mjs",
+    "tests/storage-ownership.test.mjs",
+    "tests/rf2f-ownership.test.mjs",
+    "tests/review-rf2f-ownership.test.mjs",
+    "tests/result-commit.test.mjs",
+    "tests/rf3-cli.test.mjs",
+    "tests/review-rf3-delivery.test.mjs",
+    "tests/review-rf1-return.test.mjs"
+  ],
+  "examples": [
+    "local-adapter-demo",
+    "local-cleanup-demo",
+    "local-demo",
+    "local-feed-demo",
+    "local-pagination-demo"
+  ],
+  "compatibility": {
+    "versions": 19,
+    "checks": 190,
+    "unchanged_failure_probes": 4,
+    "compiled_modules": 57,
+    "compiled_cycles": 0,
+    "locked_dependencies": 145,
+    "readonly": {
+      "test": "A21",
+      "access": "EACCES",
+      "mode": "0500",
+      "writable": false,
+      "status": "STORAGE_ERROR",
+      "events": 0,
+      "network": 0,
+      "existing_file_unchanged": true
+    }
+  },
+  "limits": [
+    "专项、安装副本和核心测试有重叠，分别计数",
+    "发送异常采用故障注入，信号和正常退出使用真实实现",
+    "未模拟物理断电，未运行真实浏览器、其他平台、外站或两小时长测"
+  ]
+}

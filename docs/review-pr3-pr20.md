@@ -1,17 +1,28 @@
 # PR #3 至 #20 合并后复核
 
-2026-12-12 至 16 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)和[PR #10 专项复核](evidence/pr10-rf2f-review.json)。
+2026-12-12 至 16 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)和[PR #11 专项复核](evidence/pr11-rf3-review.json)。
 
 | 验收项 | 最终结果 |
 | --- | --- |
-| 全新安装与编译 | 离线安装并复编父提交 `5af5bce` 和修复版。工作区与全新安装副本的 245 个验证输入、114 个编译输出逐文件相同。相较父提交，清理执行和清理文件校验两个模块的 JavaScript 及后者的内部类型声明发生变化。29 个公开导出和入口类型不变，独立 TypeScript 调用方通过严格类型检查 |
-| 核心与 Schema | 类型检查、编译及 `node --test --test-concurrency=5 tests/*.test.mjs` 通过 3695/3695，失败、取消、跳过、待办均为 0。按名称和重复次数保留上轮全部 3670 项，较 #20 的 647 项累计新增 3048 项。11 份 Schema 与生成结果一致 |
+| 全新安装与编译 | 离线安装并复编 #11 合并提交 `621e578`、父提交 `140672f` 和修复版。工作区与干净副本的 246 个验证输入、114 个编译输出逐文件相同。相较父提交，仅采集与运行决策的 JavaScript 及后者的内部类型声明变化。29 个公开导出和入口类型不变，独立 TypeScript 调用方通过严格类型检查 |
+| 核心与 Schema | 类型检查、编译及 `node --test --test-concurrency=5 tests/*.test.mjs` 通过 3723/3723，失败、取消、跳过、待办均为 0。按名称和重复次数保留上轮全部 3695 项，较 #20 的 647 项累计新增 3076 项。11 份 Schema 与生成结果一致 |
 | 跨版本 | 19 个历史构建共 190 项兼容检查通过，其中 #3 至 #20 共 180 项，#1 另有 10 项。全量核心测试在修复版执行 |
-| 跨模块与时序 | 本轮 #10 原始与十二轮新增用例同进程通过 401/401。另测 50 组跨进程 CLI、48 组双任务、4 组大清单和 54 组跨构建中断续清。各组有重叠，分别计数 |
-| 独立安装 | 按迁移测试要求链接 npm 实际安装的依赖，独立副本通过 1869/1869。五个示例在默认安装目录通过，非浏览器独立包检查 23/23 |
+| 跨模块与时序 | #11 原有与新增用例同进程通过 154/154。另核对 32 组 CLI 交付故障与系统信号、45 组跨构建中断和恢复。各组有重叠，分别计数 |
+| 独立安装 | 按迁移测试要求链接 npm 实际安装的依赖，独立副本通过 2051/2051。五个示例在默认安装目录通过，非浏览器独立包检查 23/23 |
 | 架构与存储 | 57 个编译模块无环，未新增源码引用环。145 个锁定依赖条目一致。只读目录返回 EACCES，采集没有发出请求，原文件保持不变 |
 
 首轮修复曾使 401 处理提前跳过目标站发来的单项 Cookie 过期指令。新增反例复现后修正了响应头处理顺序。最终干净构建同时通过该反例、异常正文和匿名 robots 隔离测试。
+
+## 第一百一十轮复核 · PR #11 事件交付失败与停止信号
+
+#11 合并提交 `621e578` 和 #21 父提交 `140672f` 都会在读者继续读取、发送失败与暂停或取消同时发生时，漏报实时采集的交付错误，写入暂停或取消结论。恢复补报对相同错误会正常抛出。修复后，实时采集、补报和警告只在调用方停止且通道返回内部 `ConsumerClosed` 时按正常退出处理。
+
+- [新增 28 项](../tests/review-rf3-delivery.test.mjs)。父提交的 20 项单源和 4 项批量故障用例失败，4 项实际通道退出与继续读取对照通过。修复后 28 项全过。存储关闭与发送同时失败时，存储错误优先，异常链保留交付错误。
+- #11 原有 102 项提交和 24 项 CLI 用例在原版与修复版均通过。临时副本若按错误文本识别关闭，16 项失败。将正常退出当成交付异常，2 项失败。还原后 28 项全过。
+- 分别在记录和页面事件被通道接收前后，向 CLI 子进程发送 SIGINT 或 SIGTERM，随后注入发送异常。输出管道保持可写。#11 原版和父提交各 8 组按信号返回 5 或 130。修复版及安装包各 8 组返回 4，报告输出阶段错误，原运行仍可恢复。
+- 在父提交、修复版和安装包间交叉执行 45 组进程中断。成功页事务前中断的 3 组各重取一次。其余 42 组均只请求一次。核对 SQLite 序号、JSONL 重建、导出和终态拒绝恢复。通道接收前失败也不会让已确认事件在恢复时重播。
+
+在 Linux 编译后运行 `node --test --test-isolation=none tests/result-commit.test.mjs tests/rf3-cli.test.mjs tests/review-rf3-delivery.test.mjs`。详见[提交语义](rf3-result-commit.md)及[验收数据](evidence/pr11-rf3-review.json)。发送异常来自本地故障注入，进程退出不模拟物理断电。本轮未覆盖真实浏览器、外站、其他平台与两小时长稳测试。
 
 ## 第一百零九轮复核 · PR #10 移动和删除前的路径核对
 

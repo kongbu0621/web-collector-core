@@ -23,7 +23,7 @@ interface CompletionFacts {
   finishedAt: string;
 }
 export type RunDecisionFacts = BeforeCleanup | StopFacts | CompletionFacts;
-type BeforeCleanup = FailureFacts & { phase: 'before_cleanup'; deliveryFailure?: CollectorError; callerStopped?: boolean };
+type BeforeCleanup = FailureFacts & { phase: 'before_cleanup'; deliveryFailure?: CollectorError };
 type Stop = { kind: 'ready'; effectiveFailure?: CollectorError };
 type Fault = { kind: 'error'; error: CollectorError };
 type Completion = {
@@ -103,7 +103,7 @@ export function decideRun(facts: RunDecisionFacts): Fault | Stop | Completion | 
     // after cleanup but before reading the summary. Cleanup outcomes are
     // classified by the pure cleanup decision before reaching this boundary.
     if (facts.primaryFailure?.code === 'STORAGE_ERROR') return { kind: 'error', error: facts.primaryFailure };
-    if (facts.phase === 'before_cleanup') return facts.deliveryFailure && !facts.callerStopped ? { kind: 'error', error: facts.deliveryFailure } : { kind: 'drain' };
+    if (facts.phase === 'before_cleanup') return facts.deliveryFailure ? { kind: 'error', error: facts.deliveryFailure } : { kind: 'drain' };
     if (facts.budgetStop?.code === 'STORAGE_ERROR') return { kind: 'error', error: facts.budgetStop };
     if (facts.observedStop?.code === 'STORAGE_ERROR') return { kind: 'error', error: facts.observedStop };
     // observedStop is the first merged stop. Explicit cancellation can supersede
