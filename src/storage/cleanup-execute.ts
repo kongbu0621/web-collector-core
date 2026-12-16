@@ -229,7 +229,7 @@ export async function executeCleanup(input:CleanupOptions):Promise<CleanupResult
         }else{
           await directory(join(root,'runs'));await directory(join(root,'runs',id));
           await lock.acquire(join(root,'runs',id,'writer.sqlite'),false);
-          const candidate=await assessRun(root,id,{...options,signal},consume,true);
+          const candidate=await assessRun(root,id,{...options,signal},consume,'recheck');
           // Revalidation is local to this run. Report an incomplete inventory
           // as a failed operation and leave the original paths untouched.
           if (candidate.entry.reason === 'unreadable' || candidate.entry.reason === 'scan_limit')

@@ -1399,5 +1399,260 @@
       "The change applies to missing per-run writer.sqlite. It does not restore lost files or establish the origin of a previously substituted file.",
       "No live sites, real browsers, other platforms or two-hour stability run in this review."
     ]
+  },
+  "retention_review": {
+    "review_round": 131,
+    "date": "2026-12-17",
+    "timezone": "Asia/Shanghai",
+    "parent": "d4b272448b581737de4e31be83b6f55c71ba03c5",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "focus": "RF4 G01/G06/G10 propagate SQLite cleanup failures during retention checks",
+    "environment": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "build": {
+      "offline_install": true,
+      "typescript_no_emit": true,
+      "schemas_checked": 11,
+      "inputs": 268,
+      "inputs_sha256": "50abcee3b1c97803fc9627e067d4d00c65e2b8b5cee5482624ff03aa752fe400",
+      "outputs": 114,
+      "outputs_sha256": "6743efb8b361c6c4186226ab690fe8054ae9b8daadb2f02d7c9522d8a70a0da9",
+      "changed_outputs": [
+        "dist/storage/cleanup-execute.js",
+        "dist/storage/cleanup.d.ts",
+        "dist/storage/cleanup.js"
+      ],
+      "public_values": 29,
+      "unchanged_declarations": 56,
+      "unchanged_public_exports": true,
+      "strict_type_consumer": true
+    },
+    "core_concurrency": 8,
+    "installed_concurrency": 5,
+    "core": {
+      "tests": 4279,
+      "passed": 4279,
+      "failed": 0,
+      "log_sha256": "d89e7772178682c5ce994784d6d6289e71c7d9e00eaafd587b694d9fced26e80"
+    },
+    "combined": {
+      "tests": 240,
+      "passed": 240,
+      "failed": 0,
+      "log_sha256": "7439fe8b29b4069e13b4efb65e839693c6fa70cd7644df10b9796e7104bdcf94"
+    },
+    "installed_consumer": {
+      "tests": 2567,
+      "passed": 2567,
+      "failed": 0,
+      "log_sha256": "770ded1933c3c3ff78336a80ba6a95b3da5e5b544cafee592b15a5f1755cd395"
+    },
+    "rf4_including_original_acceptance": {
+      "tests": 114,
+      "passed": 114,
+      "failed": 0,
+      "log_sha256": "d75199cfa0622e321e92e04cf3af4fbfba80d98335f079d2941f3ec7073ef7a2"
+    },
+    "new_tests": {
+      "tests": 30,
+      "passed": 30,
+      "failed": 0,
+      "log_sha256": "a47bbbcc40b94d52afe1f3d92e6d2b8e811317a9cd18b6495528d5ecb782992d"
+    },
+    "original_rf4": {
+      "validation_report_sha256": "0264ae578763a33cb8781519af8700dba7460b91e5a0fc67c8c97936af601b08",
+      "matched_source_files": 64,
+      "matched_validation_inputs": 162,
+      "original_acceptance_per_revision": {
+        "972bdee": 12,
+        "5e08dbb": 12,
+        "d4b2724": 12
+      },
+      "test_concurrency": 2,
+      "core": {
+        "tests": 607,
+        "passed": 605,
+        "failed": 2,
+        "log_sha256": "6033a4e24ff4fd46e27b0ef555b97402b3eebe15afaa9879e2a4d1b574a72f52"
+      },
+      "failed_cases": [
+        "abort during request returns cancelled and preserves prior committed records",
+        "a short read transaction cannot abort an active journal writer"
+      ],
+      "fixture_only_control": {
+        "tests": 607,
+        "passed": 607,
+        "failed": 0,
+        "log_sha256": "d78c45ab713ff2797d8c7a3126fad717e3cb6fc8b4a968ec81d7daa3faf3a9a4"
+      },
+      "control_changes": "Only the two existing cancellation and short reader test changes from PR 21, same RF4 runtime."
+    },
+    "architecture": {
+      "modules": 57,
+      "declarations": 57,
+      "checks": [
+        "dependency-and-browser-locks",
+        "all-rf4-schema-fields-preserved",
+        "rf4-root-reexports-preserved",
+        "rf4-test-files-and-pinned-revisions",
+        "source-and-compiled-module-paths",
+        "no-new-source-cycles-including-types",
+        "acyclic-compiled-static-and-literal-dynamic-imports",
+        "one-page-and-event-protocol-and-three-decision-boundaries",
+        "local-runtime-bindings",
+        "declarations-match-source-build",
+        "rf4-sdk-consumer"
+      ],
+      "verification_kept_file_identity_size_mtime": 114
+    },
+    "retention": {
+      "test_file": "tests/review-rf4-retention.test.mjs",
+      "parent": {
+        "tests": 30,
+        "passed": 0,
+        "failed": 30,
+        "log_sha256": "7906d897e6a7fc4ba8116d881a915aeb7fa8baa74a745916503d88b12af18239"
+      },
+      "reverted_writer_only": {
+        "tests": 30,
+        "passed": 18,
+        "failed": 12,
+        "log_sha256": "e5aba33c4debbc33da146c1707358653c7dfb399f4911feb30bfbcc28d08e28c"
+      },
+      "reverted_journal_only": {
+        "tests": 30,
+        "passed": 12,
+        "failed": 18,
+        "log_sha256": "fb015571c26d87ba97f7cb2024ab7b16df29dd603f5d6bfa7a745b503111d9fb"
+      },
+      "faults": [
+        "close",
+        "read and close",
+        "cancel and close"
+      ],
+      "databases": [
+        "writer.sqlite",
+        "run.sqlite"
+      ],
+      "scan_phases": [
+        "preview",
+        "apply scan"
+      ],
+      "recheck": "run.sqlite only under writer lock",
+      "read_positions": [
+        "before inventory",
+        "after inventory"
+      ],
+      "preview_compatibility": {
+        "test": "RF2f failed preview lock release protects run",
+        "original_test_unchanged": true,
+        "initial_fix": "Rejected the standalone preview on a single close failure. The original RF2f test failed in the core and installed suites.",
+        "corrected": "The preview retains the run with reason unreadable and scan_complete false. Simultaneous failures and execution scan errors still throw STORAGE_ERROR."
+      },
+      "paired_runs": {
+        "producers": [
+          "972bdee",
+          "d4b2724"
+        ],
+        "cases_per_consumer": 20,
+        "consumers": [
+          "d4b2724",
+          "checkout",
+          "installed package"
+        ],
+        "parent_invalid_journal": 20,
+        "parent_apply_scan_peer_deletions": 8,
+        "parent_completed_despite_recheck_failure": 4,
+        "fixed_incomplete_previews": 8,
+        "fixed_apply_scan_failures_before_deletion": 8,
+        "fixed_rechecks_partial": 4,
+        "retry": "Remaining runs deleted once, then no deletions."
+      },
+      "pending_run_cli": {
+        "producer": "972bdee",
+        "consumers": [
+          "checkout",
+          "installed package"
+        ],
+        "group": [
+          "faulting run",
+          "expired peer",
+          "interrupted deletion with real receipt"
+        ],
+        "cases": 40,
+        "incomplete_preview_exit_3": 8,
+        "dual_failure_preview_exit_4": 8,
+        "apply_scan_exit_4": 16,
+        "unchanged_tree_contents_before_recheck": 32,
+        "recheck_exit_3_and_only_faulting_run_retained": 8,
+        "retry": "Removed the remaining three runs after a preview or scan failure or one after recheck. Repeating cleanup removed none.",
+        "controls": [
+          "busy writer",
+          "missing writer",
+          "damaged journal",
+          "expired",
+          "not selected"
+        ],
+        "control_cases": 10
+      },
+      "open_connection": {
+        "cases": 28,
+        "reader_still_blocks_exclusive_transaction": 16,
+        "second_close_error_preserved": 12,
+        "note": "Injected failures before the real close. The fixture released its retained connection after checking the error and before retry."
+      },
+      "prior_writer_checks": {
+        "revisions": [
+          "2703282",
+          "404557c",
+          "5176513",
+          "5b4883c",
+          "5e08dbb",
+          "5ed9d0f",
+          "621e578",
+          "72a55a9",
+          "8439e9b",
+          "8618b63",
+          "972bdee",
+          "a20233d",
+          "a2f0cad",
+          "a566a89",
+          "a8b3e4c",
+          "bc96d63",
+          "c4d3118",
+          "d6a58a1",
+          "f58195c"
+        ],
+        "paused_and_completed": 76,
+        "cross_process": 8,
+        "entry_points": 12,
+        "export_checks": 72
+      }
+    },
+    "compatibility": {
+      "baselines": 19,
+      "checks": 190,
+      "legacy_failed_runs": 57,
+      "retry_and_backend_order_runs": 57,
+      "real_time_cases": 10,
+      "separate_attempt_limit_checks": 8,
+      "dependency_entries": 145,
+      "read_only_directory": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "local_examples": 5,
+      "cross_build_interruptions": 204,
+      "rate_limit_interruptions": 27
+    },
+    "limits": [
+      "Test groups overlap. SQLite close failures were injected in isolated fixtures.",
+      "No live sites, real browsers, other platforms or two-hour stability run in this review."
+    ]
   }
 }
