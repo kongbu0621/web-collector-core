@@ -1,0 +1,327 @@
+{
+  "review_round": 126,
+  "pr": 12,
+  "merge_commit": "972bdee2e6651ae9901317528ec282e23beeb612",
+  "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+  "parent": "07223ff07e788efcd0970409a9ccc6d0c2a4355e",
+  "environment": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+  "build": {
+    "offline_install": true,
+    "typescript_no_emit": true,
+    "schemas_checked": 11,
+    "inputs": 263,
+    "inputs_sha256": "83ba9c26d4f12a066fa0f9cdc501641c4aab42db704e0486ec888c8d4632fc19",
+    "outputs": 114,
+    "outputs_sha256": "1a3e8e73a038886845cb800279310e661d4a99a59b93df108a5d9471d1040e95",
+    "changed_outputs": [],
+    "public_values": 29,
+    "strict_type_consumer": true
+  },
+  "core": {
+    "tests": 4208,
+    "passed": 4208,
+    "failed": 0,
+    "log_sha256": "1c37e395638052f9f42fcc90f98897f55b92f3db9749f02d5888d3a2196cbfc2"
+  },
+  "combined": {
+    "tests": 169,
+    "passed": 169,
+    "failed": 0,
+    "log_sha256": "f6dc4543bff3add112808d29e12e7f846eb9e64a4bb9cbda7eddb60c55cac64a"
+  },
+  "installed_consumer": {
+    "tests": 2527,
+    "passed": 2527,
+    "failed": 0,
+    "log_sha256": "60e1dd820bacd8340e152ca80befabc7758d70578c75348f80369e2f2b5863e6"
+  },
+  "new_regressions": {
+    "tests": 31,
+    "passed": 31,
+    "failed": 0,
+    "log_sha256": "bc119906d0acbe32a94ed81c5bcfe495fe3dd30304ef8dda749602584d73349b"
+  },
+  "original_rf4": {
+    "validation_report_sha256": "0264ae578763a33cb8781519af8700dba7460b91e5a0fc67c8c97936af601b08",
+    "matched_source_files": 64,
+    "matched_validation_inputs": 162,
+    "architecture_checks": 7,
+    "modules": 49,
+    "structural_checks": 7,
+    "compatibility_checks": 20,
+    "budget_cases": 3,
+    "core": {
+      "tests": 607,
+      "passed": 605,
+      "failed": 2,
+      "log_sha256": "2d004f874a59363e8ca22f2e52bbc1f4f39f62d12c643f45fc3ffcf850492381"
+    },
+    "failed_cases": [
+      "abort during request returns cancelled and preserves prior committed records",
+      "a short read transaction cannot abort an active journal writer"
+    ],
+    "fixture_only_control": {
+      "tests": 607,
+      "passed": 607,
+      "failed": 0,
+      "log_sha256": "f43994ae482dd0e32a053d6bd33eb8d131911531e85812d051655abb7d2f35c0",
+      "changes": "Same RF4 runtime. Only the two failed tests use the PR 21 request trigger and bounded SQLite reader wait."
+    },
+    "cancellation": "The 200 ms timer failed on all four builds in the cross-check. Waiting for /slow passed on all four.",
+    "reader": "Both original and current tests passed three isolated retries. Holding the lock for 80 ms reproduced a reader error only without the timeout. The original failure did not capture SQLite stderr.",
+    "reader_controls": [
+      {
+        "rev": "972bdee",
+        "delay": 0,
+        "ok": true,
+        "rc": 0
+      },
+      {
+        "rev": "972bdee",
+        "delay": 80,
+        "ok": false,
+        "rc": 1
+      },
+      {
+        "rev": "972bdee",
+        "delay": 400,
+        "ok": false,
+        "rc": 1
+      },
+      {
+        "rev": "5e08dbb",
+        "delay": 0,
+        "ok": true,
+        "rc": 0
+      },
+      {
+        "rev": "5e08dbb",
+        "delay": 80,
+        "ok": false,
+        "rc": 1
+      },
+      {
+        "rev": "5e08dbb",
+        "delay": 400,
+        "ok": false,
+        "rc": 1
+      },
+      {
+        "rev": "07223ff",
+        "delay": 0,
+        "ok": true,
+        "rc": 0
+      },
+      {
+        "rev": "07223ff",
+        "delay": 80,
+        "ok": true,
+        "rc": 0
+      },
+      {
+        "rev": "07223ff",
+        "delay": 400,
+        "ok": false,
+        "rc": 1
+      },
+      {
+        "rev": "final",
+        "delay": 0,
+        "ok": true,
+        "rc": 0
+      },
+      {
+        "rev": "final",
+        "delay": 80,
+        "ok": true,
+        "rc": 0
+      },
+      {
+        "rev": "final",
+        "delay": 400,
+        "ok": false,
+        "rc": 1
+      }
+    ]
+  },
+  "architecture_review": {
+    "source": "scripts/verify-architecture.mjs",
+    "baseline": "972bdee2e6651ae9901317528ec282e23beeb612",
+    "checks": [
+      "dependency-and-browser-locks",
+      "all-rf4-schema-fields-preserved",
+      "rf4-root-reexports-preserved",
+      "rf4-test-files-and-pinned-revisions",
+      "source-and-compiled-module-paths",
+      "no-new-source-cycles-including-types",
+      "acyclic-compiled-static-and-literal-dynamic-imports",
+      "one-page-and-event-protocol-and-three-decision-boundaries"
+    ],
+    "modules": 57,
+    "retained_source_cycle_edges": [
+      "src/adapters/plugin-contract.ts -> src/contracts/schemas.ts",
+      "src/contracts/schemas.ts -> src/adapters/plugin-contract.ts"
+    ],
+    "compiled_cycle_edges": [],
+    "unchanged_tests": 45,
+    "pinned_revisions": [
+      "tests/cleanup-execute.test.mjs",
+      "tests/cleanup.test.mjs",
+      "tests/collector.test.mjs",
+      "tests/recovery.test.mjs",
+      "tests/review-finalization.test.mjs",
+      "tests/rf2b-browser-lifecycle.test.mjs",
+      "tests/rf2f-ownership.test.mjs",
+      "tests/run-decision.test.mjs",
+      "tests/storage-ownership.test.mjs"
+    ],
+    "additional_contract_controls": {
+      "clean": true,
+      "package": false,
+      "lock": false,
+      "browser-lock": false,
+      "rf4-field": false,
+      "new-required": false,
+      "removed-option": false,
+      "page-evidence": false,
+      "version": false,
+      "format-only": true,
+      "source-syntax": false,
+      "new-cycle": false,
+      "type-to-value": false,
+      "restored": true
+    },
+    "single_file_edits_rejected": 54,
+    "baseline_edits_rejected": 4,
+    "archived_checker_missed": [
+      "compiled-cycle",
+      "compiled-missing",
+      "syntax",
+      "stale-output"
+    ],
+    "main_and_parent_missed": [
+      "compiled-cycle",
+      "compiled-missing",
+      "syntax",
+      "stale-output",
+      "type-cycle",
+      "type-missing",
+      "bracket",
+      "template-method",
+      "parenthesized",
+      "bracket-page",
+      "comment",
+      "runtime-export",
+      "source-export",
+      "repeated-phase",
+      "compiled-direct",
+      "compiled-phase"
+    ],
+    "main_and_parent_false_rejections": [
+      "reformat",
+      "reordered"
+    ],
+    "current_rejections": [
+      "compiled-cycle",
+      "compiled-missing",
+      "syntax",
+      "stale-output",
+      "type-cycle",
+      "type-missing",
+      "bracket",
+      "template-method",
+      "parenthesized",
+      "bracket-page",
+      "comment",
+      "runtime-export",
+      "source-export",
+      "repeated-phase",
+      "compiled-direct",
+      "compiled-phase",
+      "protocol-control",
+      "string-control"
+    ],
+    "current_acceptances": [
+      "unchanged",
+      "reformat",
+      "reordered",
+      "positive-type",
+      "positive-dynamic",
+      "restored"
+    ]
+  },
+  "recovery": {
+    "baselines": {
+      "972bdee": {
+        "original_rf4_passed": 12,
+        "restart_passed": 10
+      },
+      "5e08dbb": {
+        "original_rf4_passed": 12,
+        "restart_passed": 10
+      },
+      "07223ff": {
+        "original_rf4_passed": 12,
+        "restart_passed": 10
+      }
+    },
+    "entry_points": [
+      "collect",
+      "resume"
+    ],
+    "cuts": [
+      "before-page with no remaining attempts",
+      "before-page with one attempt left",
+      "records",
+      "second-ack",
+      "page-result"
+    ],
+    "separate_total_and_per_request_controls": 8,
+    "cross_build_interruptions": 204,
+    "rate_limit_interruptions": 27
+  },
+  "compatibility": {
+    "baselines": [
+      "270328283af190cce72ea8f652e8cb6b2ceeed7b",
+      "404557c9fdd8801990c4f19885b621a26d277767",
+      "5176513b5a813606da77c14eca0d930b35dc6dd2",
+      "5b4883c666666d86c9436e2ff5722a6987ebde1a",
+      "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+      "5ed9d0fca1c097e63e30714486e4501c67b47796",
+      "621e578fca1db72adb086ac68af8088866d689fa",
+      "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+      "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+      "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+      "972bdee2e6651ae9901317528ec282e23beeb612",
+      "a20233d7a292d66d996fd7a77d9d427c271d2860",
+      "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+      "a566a8993b9adaec4693357da203fce56f594fa4",
+      "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+      "bc96d63932a99b1aed6fec3353d95502637323c9",
+      "c4d3118df566bd10fed994ed49f6a3a08b309819",
+      "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+      "f58195c7f97d687108902e132eb126fc2f6bb175"
+    ],
+    "checks": 190,
+    "legacy_failed_runs": 57,
+    "retry_and_backend_order_runs": 57,
+    "real_time_cases": 10,
+    "dependency_entries": 145,
+    "read_only_directory": {
+      "test": "A21",
+      "access": "EACCES",
+      "mode": "0500",
+      "writable": false,
+      "status": "STORAGE_ERROR",
+      "events": 0,
+      "network": 0,
+      "existing_file_unchanged": true
+    },
+    "local_examples": 5
+  },
+  "limits": [
+    "Overlapping suites are counted separately.",
+    "Static checks cover direct calls and literal imports. Runtime order is checked separately.",
+    "No live sites, real browsers, other platforms or two-hour stability run in this review."
+  ]
+}
