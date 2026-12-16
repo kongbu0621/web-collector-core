@@ -479,5 +479,339 @@
       "The static check covers named local ES module bindings and build declarations. It does not establish runtime behavior or complete backwards compatibility.",
       "No live sites, real browsers, other platforms or two-hour stability run in this review."
     ]
+  },
+  "sdk_review": {
+    "review_round": 128,
+    "date": "2026-12-17",
+    "timezone": "Asia/Shanghai",
+    "parent": "981f6c88d479fe610a7479624cc8e4200f8cca60",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "focus": "RF4 G11 TypeScript consumer compatibility in the checkout and the installed package",
+    "environment": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "build": {
+      "offline_install": true,
+      "typescript_no_emit": true,
+      "schemas_checked": 11,
+      "inputs": 265,
+      "inputs_sha256": "17c425505034943278e0f84201e236d42d90cccf3473212d7328edde824031fe",
+      "outputs": 114,
+      "outputs_sha256": "1a3e8e73a038886845cb800279310e661d4a99a59b93df108a5d9471d1040e95",
+      "changed_outputs": [],
+      "public_values": 29,
+      "strict_type_consumer": true
+    },
+    "core": {
+      "tests": 4230,
+      "passed": 4230,
+      "failed": 0,
+      "log_sha256": "b35d0c63b2311010388bfd5b968af08edc17ef9d8eb56462b56b5b8200811a89"
+    },
+    "combined": {
+      "tests": 191,
+      "passed": 191,
+      "failed": 0,
+      "log_sha256": "96d14759530a0623ae4a8004ae8dabbf93302f17a9dca73f60821a10de8290a8"
+    },
+    "installed_consumer": {
+      "tests": 2527,
+      "passed": 2527,
+      "failed": 0,
+      "log_sha256": "762ec3ed6a83d325d8c24d19846a14c56a9d35fc15c71d591f94e8227311b214"
+    },
+    "rf4_regression_tests": {
+      "tests": 53,
+      "passed": 53,
+      "failed": 0,
+      "log_sha256": "6aa8251786fa631b9c4e04fa437c1506274e95e1df8434a295e5b78ca42e3c81"
+    },
+    "new_tests": {
+      "tests": 6,
+      "passed": 6,
+      "failed": 0,
+      "log_sha256": "d5371c3de7b7675dcbf5fece92f47e758b6f74995d22dd4fc4459cf74d511fe5"
+    },
+    "original_rf4": {
+      "validation_report_sha256": "0264ae578763a33cb8781519af8700dba7460b91e5a0fc67c8c97936af601b08",
+      "matched_source_files": 64,
+      "matched_validation_inputs": 162,
+      "original_acceptance_per_revision": {
+        "972bdee": 12,
+        "5e08dbb": 12,
+        "981f6c8": 12
+      },
+      "test_concurrency": 2,
+      "core": {
+        "tests": 607,
+        "passed": 605,
+        "failed": 2,
+        "log_sha256": "078d8a17f42549bb0bd9cc41cbba45fd7092af6443b9f25da1b5fc35639d27e3"
+      },
+      "failed_cases": [
+        "abort during request returns cancelled and preserves prior committed records",
+        "a short read transaction cannot abort an active journal writer"
+      ],
+      "fixture_only_control": {
+        "tests": 607,
+        "passed": 607,
+        "failed": 0,
+        "log_sha256": "e0c2b726aa24471f04418f3d10184f8e5ab210a1032eb157a6911802e8f2e351"
+      },
+      "control_changes": "Only the two existing cancellation and short reader test changes from PR 21, same RF4 runtime.",
+      "timing_case_repeats": {
+        "per_run": 2,
+        "runs_per_build": 3,
+        "builds": [
+          "RF4 with the two test changes",
+          "current"
+        ]
+      }
+    },
+    "architecture": {
+      "modules": 57,
+      "declarations": 57,
+      "checks": [
+        "dependency-and-browser-locks",
+        "all-rf4-schema-fields-preserved",
+        "rf4-root-reexports-preserved",
+        "rf4-test-files-and-pinned-revisions",
+        "source-and-compiled-module-paths",
+        "no-new-source-cycles-including-types",
+        "acyclic-compiled-static-and-literal-dynamic-imports",
+        "one-page-and-event-protocol-and-three-decision-boundaries",
+        "local-runtime-bindings",
+        "declarations-match-source-build",
+        "rf4-sdk-consumer"
+      ],
+      "verification_kept_file_identity_size_mtime": 114,
+      "previous_controls": {
+        "architecture": 24,
+        "contracts": 14,
+        "fixture_and_baseline": 60,
+        "bindings": 21
+      }
+    },
+    "sdk": {
+      "fixture": "tests/rf4-sdk-consumer.mts",
+      "fixture_sha256": "6230a1ac462f9708e4aab6d4dce2f21b63df992373beb4ba80db2f280fc090f2",
+      "installed_revisions": [
+        "972bdee",
+        "5e08dbb",
+        "981f6c8",
+        "current"
+      ],
+      "compiler_options": [
+        "strict",
+        "NodeNext",
+        "ES2023",
+        "types node"
+      ],
+      "additional_pass": [
+        "exactOptionalPropertyTypes",
+        "noUncheckedIndexedAccess"
+      ],
+      "source_changes": "Each case rebuilds the project. A failed build leaves the two consumer checks unrun.",
+      "project_build_rejected": 2,
+      "previously_accepted_incompatible": 13,
+      "accepted_controls": 5,
+      "external_tsc_agreement": 20,
+      "package_negative_control": {
+        "change": "resume returns AsyncIterable instead of AsyncGenerator",
+        "changed_outputs": [
+          "dist/core/collect.d.ts"
+        ],
+        "parent_checks_passed": 23,
+        "current_check": "relocated-rf4-sdk-types",
+        "current_diagnostic": "TS2739"
+      },
+      "cases": [
+        {
+          "name": "valid-clean",
+          "build": true,
+          "parent": true,
+          "current": true,
+          "external_tsc": true,
+          "diagnostic": null
+        },
+        {
+          "name": "optional-source",
+          "build": true,
+          "parent": true,
+          "current": false,
+          "external_tsc": false,
+          "diagnostic": "TS2578"
+        },
+        {
+          "name": "extra-required-option",
+          "build": false,
+          "parent": null,
+          "current": null,
+          "external_tsc": null,
+          "diagnostic": "TS2345"
+        },
+        {
+          "name": "private-options-accepted",
+          "build": false,
+          "parent": null,
+          "current": null,
+          "external_tsc": null,
+          "diagnostic": "TS2345"
+        },
+        {
+          "name": "resume-no-next",
+          "build": true,
+          "parent": true,
+          "current": false,
+          "external_tsc": false,
+          "diagnostic": "TS2739"
+        },
+        {
+          "name": "read-missing-fields",
+          "build": true,
+          "parent": true,
+          "current": false,
+          "external_tsc": false,
+          "diagnostic": "TS2322"
+        },
+        {
+          "name": "export-optional-fields",
+          "build": true,
+          "parent": true,
+          "current": false,
+          "external_tsc": false,
+          "diagnostic": "TS2322"
+        },
+        {
+          "name": "preview-no-entries",
+          "build": true,
+          "parent": true,
+          "current": false,
+          "external_tsc": false,
+          "diagnostic": "TS2740"
+        },
+        {
+          "name": "execute-no-entries",
+          "build": true,
+          "parent": true,
+          "current": false,
+          "external_tsc": false,
+          "diagnostic": "TS2322"
+        },
+        {
+          "name": "dropped-capability",
+          "build": true,
+          "parent": true,
+          "current": false,
+          "external_tsc": false,
+          "diagnostic": "TS2339"
+        },
+        {
+          "name": "required-adapter-field",
+          "build": true,
+          "parent": true,
+          "current": false,
+          "external_tsc": false,
+          "diagnostic": "TS2741"
+        },
+        {
+          "name": "sync-only-adapter",
+          "build": true,
+          "parent": true,
+          "current": false,
+          "external_tsc": false,
+          "diagnostic": "TS2322"
+        },
+        {
+          "name": "async-only-adapter",
+          "build": true,
+          "parent": true,
+          "current": false,
+          "external_tsc": false,
+          "diagnostic": "TS2322"
+        },
+        {
+          "name": "capability-addition",
+          "build": true,
+          "parent": true,
+          "current": true,
+          "external_tsc": true,
+          "diagnostic": null
+        },
+        {
+          "name": "optional-input-addition",
+          "build": true,
+          "parent": true,
+          "current": true,
+          "external_tsc": true,
+          "diagnostic": null
+        },
+        {
+          "name": "resume-accepts-internal",
+          "build": true,
+          "parent": true,
+          "current": false,
+          "external_tsc": false,
+          "diagnostic": "TS2578"
+        },
+        {
+          "name": "unsupported-format",
+          "build": true,
+          "parent": true,
+          "current": false,
+          "external_tsc": false,
+          "diagnostic": "TS2578"
+        },
+        {
+          "name": "required-export-signal",
+          "build": true,
+          "parent": true,
+          "current": false,
+          "external_tsc": false,
+          "diagnostic": "TS2345"
+        },
+        {
+          "name": "optional-collect-option",
+          "build": true,
+          "parent": true,
+          "current": true,
+          "external_tsc": true,
+          "diagnostic": null
+        },
+        {
+          "name": "restored",
+          "build": true,
+          "parent": true,
+          "current": true,
+          "external_tsc": true,
+          "diagnostic": null
+        }
+      ]
+    },
+    "compatibility": {
+      "baselines": 19,
+      "checks": 190,
+      "legacy_failed_runs": 57,
+      "retry_and_backend_order_runs": 57,
+      "real_time_cases": 10,
+      "separate_attempt_limit_checks": 8,
+      "dependency_entries": 145,
+      "read_only_directory": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "local_examples": 5,
+      "cross_build_interruptions": 204,
+      "rate_limit_interruptions": 27
+    },
+    "limits": [
+      "Test suites overlap.",
+      "The compiled examples check selected calls and expected type errors. They do not establish all TypeScript or runtime compatibility.",
+      "No live sites, real browsers, other platforms or two-hour stability run in this review."
+    ]
   }
 }

@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { copyFile, mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -11,6 +11,7 @@ import { feedFixture, feedSource } from '../tests/feed-fixture.mjs';
 import { discoveryFixture, discoverySource } from '../tests/discovery-fixture.mjs';
 import { fixture, source } from '../tests/fixture.mjs';
 import { trustedFixture } from '../tests/tls/trusted-fixture.mjs';
+import { verifySdkConsumer } from './architecture.mjs';
 
 const exec = promisify(execFile);
 const temporary = await mkdtemp(join(tmpdir(), 'collector-package-'));
@@ -27,6 +28,9 @@ try {
   const consumer = join(temporary, 'consumer'); await mkdir(consumer);
   await writeFile(join(consumer, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
   await npm(['install', '--prefix', consumer, '--ignore-scripts', '--no-audit', '--no-fund', join(temporary, pack.filename)]);
+  const rf4 = join(consumer, 'rf4-sdk-consumer.mts');
+  await copyFile(new URL('../tests/rf4-sdk-consumer.mts', import.meta.url), rf4);
+  verifySdkConsumer(rf4, join(consumer, 'node_modules', 'web-collector-core', 'dist', 'index.d.ts'));
   const imported = await exec(process.execPath, ['--input-type=module', '-e', 'import {capabilities} from "web-collector-core"; console.log(JSON.stringify(await capabilities()));'], { cwd: consumer, encoding: 'utf8' });
   assert.equal(JSON.parse(imported.stdout).backends.impit.available, true);
   site = await fixture();
@@ -197,5 +201,5 @@ try {
   console.log(JSON.stringify({ status: 'PASS', package: pack.filename, sha256: createHash('sha256').update(tarball).digest('hex'),
     files: pack.files.length, checks: ['package-allowlist', 'fresh-consumer-install', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-rss-atom', 'relocated-cleanup-preview','relocated-cleanup-apply','relocated-cleanup-sdk', 'relocated-plugin-cli', 'relocated-plugin-sdk-equivalence', 'relocated-plugin-python-equivalence', 'relocated-plugin-python-error', 'relocated-plugin-types',
       'relocated-batch-js','relocated-batch-typescript-runtime','relocated-batch-cli',
-      'relocated-batch-python','relocated-batch-python-error', ...browserChecks] }));
+      'relocated-batch-python','relocated-batch-python-error','relocated-rf4-sdk-types', ...browserChecks] }));
 } finally { await tlsSite?.close();await feedSite?.close(); await paginationSite?.close(); await site?.close(); await rm(temporary, { recursive: true, force: true }); }

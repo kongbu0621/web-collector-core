@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, posix, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
 function parse(root, file) {
@@ -136,6 +137,21 @@ function verifyCalls(calls, dir, ext) {
 function failDiagnostic(error) {
   const where = error.file?.fileName ?? 'tsconfig.json';
   assert.fail(where + ': ' + ts.flattenDiagnosticMessageText(error.messageText, '\n'));
+}
+
+// Compile an existing RF4 consumer through package exports. The package can
+// be the checkout itself or a clean installation outside the source tree.
+export function verifySdkConsumer(file, expectedEntry) {
+  const options = {
+    noEmit: true, strict: true, target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.NodeNext,
+    moduleResolution: ts.ModuleResolutionKind.NodeNext, types: ['node'],
+    typeRoots: [fileURLToPath(new URL('../node_modules/@types', import.meta.url))],
+  };
+  const host = ts.createCompilerHost(options);
+  const program = ts.createProgram([file], options, host);
+  const [error] = ts.getPreEmitDiagnostics(program);
+  if (error) assert.fail('RF4 SDK consumer failed: ' + ts.formatDiagnostics([error], host));
+  assert.ok(program.getSourceFile(expectedEntry), 'RF4 SDK consumer did not load ' + expectedEntry);
 }
 
 // Resolve JS against JS only. Normal TypeScript resolution prefers a .d.ts

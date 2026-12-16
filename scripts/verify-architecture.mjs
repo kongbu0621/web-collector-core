@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, resolve, relative } from 'node:path';
 import assert from 'node:assert/strict';
-import { verifyDeclarations, verifyModules, verifyReexports } from './architecture.mjs';
+import { verifyDeclarations, verifyModules, verifyReexports, verifySdkConsumer } from './architecture.mjs';
 
 const prior = resolve(process.argv[2]);
 const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: prior, encoding: 'utf8' }).trim();
@@ -117,6 +117,8 @@ checks.push('one-page-and-event-protocol-and-three-decision-boundaries');
 const declarations = verifyDeclarations(process.cwd());
 assert.equal(declarations, modules, 'Expected one declaration per compiled module');
 checks.push('local-runtime-bindings', 'declarations-match-source-build');
+verifySdkConsumer(resolve('tests/rf4-sdk-consumer.mts'), resolve('dist/index.d.ts'));
+checks.push('rf4-sdk-consumer');
 console.log(JSON.stringify({status:'PASS',baseline:commit,checks,adapters,cycles,modules,declarations,
   unchanged_test_files:priorTests.length - revisedTests.length, revised_test_files:revisedTests, schemas:schemas.length,
   limits:'Static calls and literal imports only. Runtime compatibility requires separate executable tests.'},null,2));

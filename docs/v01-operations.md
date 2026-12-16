@@ -250,7 +250,16 @@ verify-readonly 使用普通 Linux 用户在独立临时目录验证真实的写
 
 检查当前构建时，脚本只在本地 JavaScript 模块中解析具名导入、默认导入和具名转导出，避免同名声明文件掩盖缺失的实现。它使用项目的 TypeScript 配置在内存中重新生成声明，比较声明文件清单及内容，保留磁盘上的原文件。入口允许具名导出重新分组和排序。其他声明按语法标记比较，忽略空白、注释及字符串引号风格。
 
-若报 `Stale declaration`，先保留出错文件，再用锁定依赖在干净目录构建并对照。脚本检查声明与本次源码是否一致。验证既有调用方式是否仍可用，还要运行独立安装检查和实际调用方的类型检查。
+若报 `Stale declaration`，先保留出错文件，再用锁定依赖在干净目录构建并对照。
+
+架构检查和 `npm run verify:package` 都会严格编译 `tests/rf4-sdk-consumer.mts`。前者使用当前构建，后者把调用样例复制到独立安装目录。两处都按包名导入并确认加载了预期的 `dist/index.d.ts`。样例既检查采集、恢复、导出、清理和插件的既有调用，也要求缺少必填参数等错误仍能被 TypeScript 识别。
+
+若报 `RF4 SDK consumer failed`，在仓库根目录构建后运行下列命令查看完整诊断。`TS2578` 表示预期报错的语句现在可以编译，需核对对应的参数或事件字段。实际运行行为仍需用核心测试和安装包测试验证。
+
+```sh
+node node_modules/typescript/bin/tsc tests/rf4-sdk-consumer.mts --noEmit --strict --module NodeNext --moduleResolution NodeNext --target ES2023 --types node
+node --test tests/review-rf4-sdk.test.mjs
+```
 
 ## 联网观察与长时测试
 
