@@ -10,7 +10,7 @@ import {StorageOwner, storageFailure} from './storage-owner.js';
 import type {FileRevision} from './file-resources.js';
 import {withMaintenanceLock} from './maintenance.js';
 import {scanCleanup,assessRun,cleanupOptions,type CleanupOptions} from './cleanup.js';
-import {CleanupIssue,visitDirectory,info,directory,matches,requireCurrentItem,checkReceipt,readReceipt,writeReceipt,requireAbsentArea,type CleanupReceipt,type CleanupItem} from './cleanup-files.js';
+import {CleanupIssue,visitDirectory,info,directory,matches,requireCurrentItem,requireCurrentReceipt,checkReceipt,readReceipt,writeReceipt,requireAbsentArea,type CleanupReceipt,type CleanupItem} from './cleanup-files.js';
 
 type ResultEntry=CleanupResult['entries'][number];
 const resultEntry=(entry:CleanupEntry):ResultEntry=>({run_id:entry.run_id,paths:entry.paths,outcome:'protected',reason:entry.reason,receipt_path:null,bytes:0,files:0});
@@ -80,6 +80,7 @@ async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileR
     }
     requireCurrentItem(join(base, item.path), item);
     checkLocksAndSignal(writerPath);
+    requireCurrentReceipt(receiptPath, revision);
   };
   const areas=['run','exports'] as const;
   // An inventory without exports cannot account for either export path.
@@ -103,6 +104,7 @@ async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileR
         requireCurrentItem(original, directories.get(area + '/'));
         requireVacant(staged);
         checkLocksAndSignal(area === 'run' ? join(original, 'writer.sqlite') : stagedWriter);
+        requireCurrentReceipt(receiptPath, revision);
         await rename(original,staged);
       }
       // A previous attempt may have stopped after rename or either sync.
@@ -158,15 +160,24 @@ async function publishReceipt(owner: StorageOwner, root: string, receipt: Cleanu
   const dir = join(root, 'cleanup'), path = join(dir, 'prepare-' + receipt.operation_id);
   const file = join(path, 'receipt.json');
   let folder: {dev: bigint; ino: bigint} | undefined;
+  // Removing the receipt yields to other filesystem work. Even an empty
+  // directory at the same path may now belong to a different operation.
+  const checkFolder = () => {
+    const current = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+    if (!folder || !current?.isDirectory() || current.dev !== folder.dev || current.ino !== folder.ino)
+      throw storageFailure();
+  };
   const pending = owner.resources.defer('unpublished-receipt', async () => {
     if (!folder) return;
     try {
-      const current = await directory(path);
-      if (current.dev !== folder.dev || current.ino !== folder.ino) throw storageFailure();
+      checkFolder();
       if (await info(file)) {
         await checkReceipt(file, revision);
+        checkFolder();
+        requireCurrentReceipt(file, revision);
         await unlink(file);
       }
+      checkFolder();
       await rmdir(path);
       await syncDirectory(dir);
     } catch { throw storageFailure(); }
@@ -182,6 +193,8 @@ async function publishReceipt(owner: StorageOwner, root: string, receipt: Cleanu
   maintenance.assertHeld();
   writer.assertUnchangedAt(join(root, 'runs', receipt.run_id, 'writer.sqlite'));
   checkAbort(signal);
+  checkFolder();
+  requireCurrentReceipt(file, revision);
   await rename(path, destination);
   pending.disown();
 }

@@ -7,7 +7,7 @@ import type { HttpPage } from '../backends/impit.js';
 import { runIdSchema, type PageResult, type SourceConfig } from '../contracts/schemas.js';
 import { CollectorError } from '../contracts/errors.js';
 import { artifactName, directory, info, visitDirectory } from './cleanup-files.js';
-import { singleFileState, syncDirectory, unchanged, writeAtomicFile } from './file-resources.js';
+import { assertFileRevision, singleFileState, syncDirectory, unchanged, writeAtomicFile } from './file-resources.js';
 import { readBoundedUtf8 } from './bounded-file.js';
 import { LocalLock } from './local-lock.js';
 import { assertRunAvailable, withMaintenanceLock } from './maintenance.js';
@@ -126,6 +126,7 @@ export async function pruneLocal(options: { data_dir: string; target: PruneTarge
         if (!stat?.isFile() || stat.nlink !== 1n || stat.dev !== item.dev || stat.ino !== item.ino ||
             Number(stat.size) !== item.bytes || stat.mtimeNs !== item.mtime || stat.ctimeNs !== item.ctime) throw storageFailure();
         lock.assertHeld();
+        assertFileRevision(path, stat);
         await unlink(path);
       }
       await syncDirectory(area);

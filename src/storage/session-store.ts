@@ -10,7 +10,7 @@ import { CollectorError } from '../contracts/errors.js';
 import { LocalLock } from './local-lock.js';
 import { hash } from '../contracts/hash.js';
 import type { BackendName, SourceConfig } from '../contracts/schemas.js';
-import { singleFileState, unchanged, writeAtomicFile, syncDirectory, type FileRevision } from './file-resources.js';
+import { assertFileRevision, singleFileState, unchanged, writeAtomicFile, syncDirectory, type FileRevision } from './file-resources.js';
 import { StorageOwner, storageFailure } from './storage-owner.js';
 
 // Cookie jars and fingerprint state are private local data, never public events.
@@ -71,6 +71,7 @@ export class SessionStore {
       if (saved.expires_at !== undefined && !Number.isSafeInteger(saved.expires_at)) throw storageFailure();
       const expiry = Math.min(typeof saved.expires_at === 'number' ? saved.expires_at : Infinity,
         this.idle ? Number(before.mtimeNs) / 1e6 + this.idle * 1000 : Infinity);
+      assertFileRevision(file, before);
       if (Date.now() >= expiry) {
         await unlink(file); await syncDirectory(directory);
       } else {
@@ -126,7 +127,10 @@ export class SessionStore {
         const current = await singleFileState(path);
         if (!unchanged(this.revision.current, current)) throw storageFailure();
         this.lock!.assertHeld();
-        if (current) await unlink(path);
+        if (current) {
+          assertFileRevision(path, current);
+          await unlink(path);
+        }
         this.revision.current = undefined;
         await syncDirectory(this.directory);
       } catch { throw storageFailure(); }

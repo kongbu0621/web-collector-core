@@ -87,6 +87,11 @@ export async function checkReceipt(path: string, revision: FileRevision): Promis
   assertReceipt(await info(path), revision);
 }
 
+// Use at the point of mutation, after the last asynchronous lookup.
+export function requireCurrentReceipt(path: string, revision: FileRevision): void {
+  assertReceipt(lstatSync(path, { bigint: true, throwIfNoEntry: false }), revision);
+}
+
 // A published receipt must be readable by the next recovery attempt.
 function validateInventory(value: CleanupReceipt): void {
   const invalid = () => new CleanupIssue('invalid_cleanup_record');
@@ -176,7 +181,7 @@ export async function writeReceipt(root:string,receipt:CleanupReceipt,preparingD
   const confirm = beforeRename && (() => {
     // Replacing a published inventory requires the same receipt, even if
     // it changed during the last asynchronous check of the temporary file.
-    if (revision) assertReceipt(lstatSync(path, { bigint: true, throwIfNoEntry: false }), revision);
+    if (revision) requireCurrentReceipt(path, revision);
     return beforeRename();
   });
   await writeAtomicFile(temp, path, file => file.writeFile(content), revision, check, confirm);
@@ -184,7 +189,10 @@ export async function writeReceipt(root:string,receipt:CleanupReceipt,preparingD
   // a deletion if a conflicting path appeared during publication or sync.
   if (check) {
     await check();
-    if (revision) await checkReceipt(path, revision);
+    if (revision) {
+      await checkReceipt(path, revision);
+      requireCurrentReceipt(path, revision);
+    }
   }
 }
 // Manual read avoids double closing the Dir owned by an async iterator.

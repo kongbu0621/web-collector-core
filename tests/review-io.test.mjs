@@ -69,12 +69,23 @@ for(const stopSignal of ['SIGTERM','SIGINT'])test('CLI '+stopSignal+' ends block
  const child=spawn(process.execPath,[cli,'collect','--source',s,'--request',r,'--data-dir',root],{stdio:['ignore','pipe','pipe']});
  let id,stderr='',timedOut=false;child.stderr.on('data',chunk=>{stderr+=chunk});
  const exited=new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',(code,signal)=>resolve({code,signal}));});
- child.stdout.once('data',chunk=>{id=JSON.parse(String(chunk).split('\n')[0]).run_id;child.stdout.pause();});
+ // run_started can arrive while the writer still needs an exclusive SQLite
+ // lock for its first large record. Wait for part of that record on stdout
+ // before checking the committed snapshot. Leave the rest of the pipe blocked.
+ let prefix='';
+ child.stdout.setEncoding('utf8');
+ child.stdout.on('data',chunk=>{
+  prefix+=chunk;
+  if(!prefix.includes(payload.slice(0,1024)))return;
+  child.stdout.pause();
+  id=JSON.parse(prefix.split('\n',1)[0]).run_id;
+ });
  const guard=setTimeout(()=>{timedOut=true;child.kill('SIGKILL')},10000);
  try{
   const until=Date.now()+7000;let ready=false;
   while(Date.now()<until){if(id){const state=await readRun(id,{data_dir:root});if(state.counts.records>=1&&state.seq>=4){ready=true;break;}}await sleep(20);}
   assert.equal(ready,true,'The fixture must commit a large record before stopping output');
+  assert.ok(!prefix.includes(payload),'The fixture must leave the large record partially unread');
   const deadline=setTimeout(()=>{timedOut=true;child.kill('SIGKILL')},2500);let result;
   try{child.kill(stopSignal);result=await exited;}finally{clearTimeout(deadline);}
   child.stdout.destroy();assert.equal(timedOut,false,'Stop signal must interrupt output backpressure');assert.equal(result.code,130,stderr);

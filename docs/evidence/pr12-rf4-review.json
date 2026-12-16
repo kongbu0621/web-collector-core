@@ -1957,5 +1957,407 @@
       "Test groups overlap. Final synchronous checks cannot exclude external changes after the last lookup. Separate files do not publish as one transaction.",
       "No live sites, real browsers, other platforms or two-hour stability run in this review."
     ]
+  },
+  "removal_review": {
+    "review_round": 133,
+    "date": "2026-12-17",
+    "timezone": "Asia/Shanghai",
+    "parent": "6fd11e6539389dab3ca72001df25ae09db1e6ae0",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "focus": "RF4 G01/G05/G06/G07 file, directory and receipt checks before removal, rollback and handoff",
+    "environment": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "build": {
+      "offline_install": true,
+      "typescript_no_emit": true,
+      "schemas_checked": 11,
+      "inputs": 270,
+      "inputs_sha256": "434fa284af28c344196458b58fb296665b0df5723cbf4b7dd06bc119d6d81552",
+      "outputs": 114,
+      "outputs_sha256": "565deb34af0ea5881e61bf2bc0ea26679ad312f078f16686e5fa4d8037ece5a3",
+      "changed_outputs": [
+        "dist/storage/cleanup-execute.js",
+        "dist/storage/cleanup-files.d.ts",
+        "dist/storage/cleanup-files.js",
+        "dist/storage/evidence.js",
+        "dist/storage/export.js",
+        "dist/storage/file-resources.d.ts",
+        "dist/storage/file-resources.js",
+        "dist/storage/session-store.js",
+        "dist/storage/temporary-file.d.ts",
+        "dist/storage/temporary-file.js"
+      ],
+      "public_values": 29,
+      "public_value_history": {
+        "972bdee": 27,
+        "d6a58a1": 28,
+        "5ed9d0f": 29,
+        "5e08dbb": 29
+      },
+      "unchanged_declarations": 54,
+      "unchanged_public_exports": true,
+      "strict_type_consumer": true
+    },
+    "core_concurrency": 8,
+    "installed_concurrency": 5,
+    "core": {
+      "tests": 4334,
+      "passed": 4334,
+      "failed": 0,
+      "log_sha256": "612f83b680483715704a5b34798facf1eb4666913cae92178091c98ca5f8f763"
+    },
+    "combined": {
+      "tests": 295,
+      "passed": 295,
+      "failed": 0,
+      "log_sha256": "8ea0f8e8a2e08607b1c74777129752200375b8114fd241055f726af90c15de43"
+    },
+    "installed_consumer": {
+      "tests": 2622,
+      "passed": 2622,
+      "failed": 0,
+      "log_sha256": "f0b562de6a59aa0346ec4cf82a03fcb0c96b6a87fbdc4bc724c9370ca90eb7f6"
+    },
+    "rf4_including_original_acceptance": {
+      "tests": 169,
+      "passed": 169,
+      "failed": 0,
+      "log_sha256": "2b57f502c700ff4290998f57f01a69059fe7d3bdc80e76f4593b59b1e3790c1a"
+    },
+    "new_tests": {
+      "tests": 32,
+      "passed": 32,
+      "failed": 0,
+      "log_sha256": "9740b26ea84139aba459011a0aed7b6ba2c47d92aa3cc80882bf60c48ab03885"
+    },
+    "original_rf4": {
+      "validation_report_sha256": "0264ae578763a33cb8781519af8700dba7460b91e5a0fc67c8c97936af601b08",
+      "matched_source_files": 64,
+      "matched_validation_inputs": 162,
+      "original_acceptance_per_revision": {
+        "972bdee": 12,
+        "5e08dbb": 12,
+        "6fd11e6": 12
+      },
+      "test_concurrency": 3,
+      "core": {
+        "tests": 607,
+        "passed": 606,
+        "failed": 1,
+        "log_sha256": "16c262e4af4dfad95597e6c68f52055d7175e4a5e61c173c44ed85e612c39ff8"
+      },
+      "failed_cases": [
+        "abort during request returns cancelled and preserves prior committed records"
+      ],
+      "fixture_only_control": {
+        "tests": 607,
+        "passed": 607,
+        "failed": 0,
+        "log_sha256": "366dd7089877cae0d933934356a4f3dbf30449129bb6b8ad44c103f4b4811860"
+      },
+      "control_changes": "Only the two existing cancellation and short reader test changes from PR 21, same RF4 runtime."
+    },
+    "architecture": {
+      "modules": 57,
+      "declarations": 57,
+      "checks": [
+        "dependency-and-browser-locks",
+        "all-rf4-schema-fields-preserved",
+        "rf4-root-reexports-preserved",
+        "rf4-test-files-and-pinned-revisions",
+        "source-and-compiled-module-paths",
+        "no-new-source-cycles-including-types",
+        "acyclic-compiled-static-and-literal-dynamic-imports",
+        "one-page-and-event-protocol-and-three-decision-boundaries",
+        "local-runtime-bindings",
+        "declarations-match-source-build",
+        "rf4-sdk-consumer"
+      ],
+      "verification_kept_file_identity_size_mtime": 114,
+      "unchanged_tests": 44,
+      "revised_tests": [
+        "tests/cleanup-execute.test.mjs",
+        "tests/cleanup.test.mjs",
+        "tests/collector.test.mjs",
+        "tests/recovery.test.mjs",
+        "tests/review-finalization.test.mjs",
+        "tests/review-io.test.mjs",
+        "tests/rf2b-browser-lifecycle.test.mjs",
+        "tests/rf2f-ownership.test.mjs",
+        "tests/run-decision.test.mjs",
+        "tests/storage-ownership.test.mjs"
+      ],
+      "rejected_pin_changes": [
+        "RF4 review-io",
+        "edited review-io",
+        "edited fixture"
+      ]
+    },
+    "removal": {
+      "test_file": "tests/review-rf4-removal.test.mjs",
+      "parent": {
+        "tests": 32,
+        "passed": 7,
+        "failed": 25,
+        "log_sha256": "f2f251da5d4e4d7df8b6d5da7376774e2d2b1e516e430f714fca1605cfa1eb6f"
+      },
+      "injection": "Change a file after its asynchronous lookup or swap the empty preparation directory after rollback unlinks the receipt.",
+      "independently_reverted": {
+        "atomic": {
+          "tests": 32,
+          "passed": 26,
+          "failed": 6,
+          "log_sha256": "50b403b7d971c015e7dbc78458c69291c1adb30595c2f90aeab4f9b50169e56e"
+        },
+        "session": {
+          "tests": 32,
+          "passed": 28,
+          "failed": 4,
+          "log_sha256": "50adf6dcd599aee1dbfbd2c6d86998efa98fcb4fb0fdf9b5e9aab82e9eaa0a05"
+        },
+        "prune": {
+          "tests": 32,
+          "passed": 29,
+          "failed": 3,
+          "log_sha256": "15d7b0eb166daae9a2e8cf42cd676f58757707c793d183a0b8f133b7baeab903"
+        },
+        "receipt": {
+          "tests": 32,
+          "passed": 25,
+          "failed": 7,
+          "log_sha256": "5f646509a931459e2616237ae76e1cf9dc90534eab0c6e5a67784034265d5cb6"
+        },
+        "export": {
+          "tests": 32,
+          "passed": 27,
+          "failed": 5,
+          "log_sha256": "4d3e0ea20bda1e2b80fadbd043c76d1e081dd57c5aa9f57b4d16031d28a5518c"
+        }
+      },
+      "disjoint_failures_match_parent": true,
+      "effects": [
+        "Probe or rollback removed modified files. Post-sync confirmation accepted a stale revision.",
+        "Local state expiry and pruning removed updated files.",
+        "Cleanup advanced after the receipt changed or removed a replacement preparation directory on rollback.",
+        "Export could publish the wrong name, remove a replacement or confirm an obsolete result."
+      ],
+      "preparation_directory_control": {
+        "intermediate_failed": 1,
+        "intermediate_passed": 1,
+        "final_passed": 2,
+        "failure": "A replacement empty directory was removed after receipt rollback.",
+        "log_sha256": "a9affeaeaee628567d5d08da6131cf8c7f2846e2c32cd8f7ccbee380aff042fc"
+      },
+      "direct_checks": {
+        "cases_per_build": 9,
+        "builds": [
+          "parent",
+          "current",
+          "installed"
+        ],
+        "checks": [
+          "probe",
+          "rollback",
+          "post-sync confirmation"
+        ],
+        "changes": [
+          "replace",
+          "rewrite",
+          "read"
+        ]
+      },
+      "cli": {
+        "processes_per_case": 2,
+        "cases": 78,
+        "checks": {
+          "cleanup": [
+            "stage",
+            "file",
+            "directory",
+            "prepare",
+            "prepared rollback",
+            "folder rollback",
+            "complete"
+          ],
+          "export": [
+            "link",
+            "linked",
+            "target",
+            "temp rollback",
+            "target rollback"
+          ],
+          "prune": [
+            "session",
+            "raw",
+            "png"
+          ]
+        },
+        "builds": [
+          "current",
+          "installed"
+        ],
+        "counts_by_kind": {
+          "cleanup": 40,
+          "export": 20,
+          "prune": 18
+        },
+        "conflicting_operations": 48,
+        "conflict_exits": {
+          "3": 16,
+          "4": 32
+        },
+        "read_only_controls": 30,
+        "control_exits": {
+          "0": 22,
+          "3": 4,
+          "4": 4
+        },
+        "recovery": "After isolating the conflict or restoring the original receipt, verify two cleanup attempts. Also check export bytes and a new prune preview.",
+        "log_sha256": "dd9804b1dc92681dc51f881b849ad87802b90e6352f149bbbd0a7147412edfa0"
+      },
+      "prior_writer_checks": {
+        "revisions": [
+          "2703282",
+          "404557c",
+          "5176513",
+          "5b4883c",
+          "5e08dbb",
+          "5ed9d0f",
+          "621e578",
+          "72a55a9",
+          "8439e9b",
+          "8618b63",
+          "972bdee",
+          "a20233d",
+          "a2f0cad",
+          "a566a89",
+          "a8b3e4c",
+          "bc96d63",
+          "c4d3118",
+          "d6a58a1",
+          "f58195c"
+        ],
+        "paused_and_completed": 76,
+        "cross_process": 8,
+        "entry_points": 12,
+        "export_checks": 72
+      }
+    },
+    "blocked_output_tests": {
+      "path": "tests/review-io.test.mjs",
+      "rf4_sha256": "5442a539afe31fdace681326eb92f96ab618c79155dd71c9fb04fb8a9fccd957",
+      "current_sha256": "91d68e67a96488c8e2b7d0aad709f85c2551c0f2e21e9e4483289569637f3b0e",
+      "before_fixture_change": {
+        "tests": 4334,
+        "passed": 4332,
+        "failed": 2,
+        "log_sha256": "1cd91121f47a852367a602079b7ee10c636b0f3765b24a4f894dfa2f14000d10"
+      },
+      "failed_cases": [
+        "CLI SIGTERM ends blocked stdout while keeping committed records readable",
+        "CLI SIGINT ends blocked stdout while keeping committed records readable"
+      ],
+      "installed_before_fixture_change": {
+        "tests": 2622,
+        "passed": 2622,
+        "failed": 0,
+        "log_sha256": "44fb5bb80e77d36dc2fa31d69766af6c1e132925fea413e0d3800081e1953e08"
+      },
+      "observation": "Both tests failed reading the journal before sending a signal. Controlled runs reproduced that stack with SQLITE_BUSY on both builds.",
+      "experiment": "Pause first record commit for 600 ms with default cache (no) or 12 pages (yes). Each pair runs SIGINT and SIGTERM. Only test processes use this setup.",
+      "builds": {
+        "before": "6fd11e6",
+        "final": "current"
+      },
+      "results": {
+        "before-no": {
+          "previous": {
+            "tests": 2,
+            "passed": 2,
+            "failed": 0,
+            "log_sha256": "90475b267d1e835410733d73f78017b8c8aeb5df12b1b0b8342a20c48a2678d2"
+          },
+          "current": {
+            "tests": 2,
+            "passed": 2,
+            "failed": 0,
+            "log_sha256": "4a59c671c22e0967b647c5e7c82938d4224f7c0b0381d70cd3f23d28f5005f3a"
+          }
+        },
+        "before-yes": {
+          "previous": {
+            "tests": 2,
+            "passed": 0,
+            "failed": 2,
+            "log_sha256": "c19de1b9cf3e458405d039880f26c26e9d23d55876f40866a3e78bd876eb5a4f"
+          },
+          "current": {
+            "tests": 2,
+            "passed": 2,
+            "failed": 0,
+            "log_sha256": "c009915843654032d0ede92d5a55967751329f58fcdec7e8cd32112d6399f375"
+          }
+        },
+        "final-no": {
+          "previous": {
+            "tests": 2,
+            "passed": 2,
+            "failed": 0,
+            "log_sha256": "3f9f98e83407f64f59913aa04c1baa92db319bb5c989028f4142f50f144663c4"
+          },
+          "current": {
+            "tests": 2,
+            "passed": 2,
+            "failed": 0,
+            "log_sha256": "b48943a343bdadfa64a1a97afb7b0da977317ea64ad892a72b8bd1b1a57858e7"
+          }
+        },
+        "final-yes": {
+          "previous": {
+            "tests": 2,
+            "passed": 0,
+            "failed": 2,
+            "log_sha256": "2534d4a377ed94090f4de1e592cf1ffd0a05b9d567daf1b9b03ddaaeb1574c59"
+          },
+          "current": {
+            "tests": 2,
+            "passed": 2,
+            "failed": 0,
+            "log_sha256": "6565b394d5db96d59becb90d62a2e868b70db64d7f08588365ddeaf72cbd1c6b"
+          }
+        }
+      },
+      "correction": "Wait for a partial large record, assert the snapshot is committed and the bulk of the record is still unread, then send the signal. Production lock timeout and stop deadlines unchanged.",
+      "changed_files_after_first_run": [
+        "tests/review-io.test.mjs",
+        "scripts/verify-architecture.mjs"
+      ],
+      "identical_build_outputs": 114
+    },
+    "compatibility": {
+      "baselines": 19,
+      "checks": 190,
+      "legacy_failed_runs": 57,
+      "retry_and_backend_order_runs": 57,
+      "real_time_cases": 10,
+      "separate_attempt_limit_checks": 8,
+      "dependency_entries": 145,
+      "read_only_directory": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "local_examples": 5,
+      "cross_build_interruptions": 204,
+      "rate_limit_interruptions": 27
+    },
+    "limits": [
+      "Test groups overlap. Final synchronous checks cannot exclude external changes after the last lookup. Separate file operations are not atomic. Earlier successful cleanup steps remain effective.",
+      "No live sites, real browsers, other platforms or two-hour stability run in this review."
+    ]
   }
 }

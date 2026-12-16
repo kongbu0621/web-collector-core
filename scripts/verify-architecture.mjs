@@ -52,6 +52,12 @@ checks.push('all-rf4-schema-fields-preserved');
 verifyReexports(process.cwd(), prior);
 // Pin both sides of each fixture change. No test file is excluded.
 const testRevisions = new Map([
+  // The blocked-output tests wait for a partial record before reading the
+  // live snapshot, so they cannot poll during the first large transaction.
+  [join('tests', 'review-io.test.mjs'), {
+    rf4: '5442a539afe31fdace681326eb92f96ab618c79155dd71c9fb04fb8a9fccd957',
+    current: '91d68e67a96488c8e2b7d0aad709f85c2551c0f2e21e9e4483289569637f3b0e',
+  }],
   // The export fixture counts the temporary writer and the read-only
   // identity handle separately. Both must close exactly once.
   [join('tests', 'rf2f-ownership.test.mjs'), {

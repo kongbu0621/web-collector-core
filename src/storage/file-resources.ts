@@ -51,13 +51,13 @@ export function unchanged(before: BigIntStats | undefined, current: BigIntStats 
     before.mtimeNs === current.mtimeNs && before.ctimeNs === current.ctimeNs;
 }
 
-// Recheck the revision (including expected absence) without yielding between
-// the last asynchronous lookup and submission of the rename.
-export function assertFileRevision(path: string, expected: BigIntStats | undefined): void {
+// Recheck the revision (including expected absence) without yielding before
+// a rename, removal or ownership transfer. Exports can have two names.
+export function assertFileRevision(path: string, expected: BigIntStats | undefined, links = 1n): void {
   let current: BigIntStats | undefined;
   try { current = lstatSync(path, { bigint: true, throwIfNoEntry: false }); }
   catch { throw changedFile(); }
-  if ((current && current.nlink !== 1n) || !unchanged(expected, current)) throw changedFile();
+  if ((current && current.nlink !== links) || !unchanged(expected, current)) throw changedFile();
 }
 
 // A caller that read the destination earlier may require that same file
@@ -113,6 +113,7 @@ async function writeOwnedFile(path: string, destination: string | undefined, wri
       // Another writer can change the file in place after close. Keep its
       // bytes even if the device and inode still match our original handle.
       if (!unchanged(owned, await lstat(path, {bigint:true}))) throw changedFile();
+      assertFileRevision(path, owned);
       await unlink(path);
     }
     catch (error) {
@@ -173,6 +174,7 @@ async function writeOwnedFile(path: string, destination: string | undefined, wri
       }
       const confirm = async () => {
         if (!unchanged(published, await singleFileState(destination))) throw changedFile();
+        assertFileRevision(destination, published);
         if (revision) revision.current = published;
       };
       try { await syncDirectory(dirname(destination)); }

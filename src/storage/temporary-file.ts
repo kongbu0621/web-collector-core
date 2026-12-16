@@ -3,7 +3,7 @@ import { constants, type BigIntStats } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import { onceAsync } from '../core/lifecycle.js';
-import { closeFile, sameFile, syncDirectory, unchanged } from './file-resources.js';
+import { assertFileRevision, closeFile, sameFile, syncDirectory, unchanged } from './file-resources.js';
 import { StorageOwner, storageFailure } from './storage-owner.js';
 import { checkAbort } from '../contracts/errors.js';
 
@@ -44,7 +44,13 @@ export async function exportFile(owner: StorageOwner, temporary: string, target:
     return actual;
   };
   const remove = async (path: string) => {
-    try { await check(path); await unlink(path); }
+    try {
+      // The other name may already have been rolled back. Verify the link
+      // count just observed for this pinned inode before removing this name.
+      const current = await check(path);
+      assertFileRevision(path, current, current.nlink);
+      await unlink(path);
+    }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw storageFailure(); }
   };
   // An inode number can be reused as soon as the last handle closes. Keep
@@ -72,10 +78,12 @@ export async function exportFile(owner: StorageOwner, temporary: string, target:
       if ((await check(temporary, written, 1n)).ctimeNs !== written.ctimeNs) throw storageFailure();
       checkWriter();
       checkAbort(signal);
+      assertFileRevision(temporary, written);
       await link(temporary, target);
       const rollback = scope.defer('export-rollback', () => remove(target), 20);
       await syncDirectory(dirname(target));
-      await check(temporary, written, 2n);
+      const linked = await check(temporary, written, 2n);
+      assertFileRevision(temporary, linked, 2n);
       await unlink(temporary);
       temp.disown();
       await syncDirectory(dirname(target));
@@ -88,7 +96,12 @@ export async function exportFile(owner: StorageOwner, temporary: string, target:
       await verifyDigest(reader.file, bytes, sha256);
       await reader.close();
       if (!unchanged(published, await check(target, written, 1n))) throw storageFailure();
-      return rollback;
+      // The caller still checks the writer and builds the report. Keep
+      // rollback armed until that work and the final path check succeed.
+      return () => {
+        assertFileRevision(target, published);
+        rollback.disown();
+      };
     },
   };
 }
