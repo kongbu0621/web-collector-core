@@ -549,9 +549,15 @@ export class RunStore {
       // owner.run defers admission. No await between this check and COMMIT.
       if (admit && !admit()) return false as const;
       this.transaction(() => {
-        if (event.run_id !== this.run_id || event.seq !== this.seq + 1) throw storageError();
+        if (event.run_id !== this.run_id || event.seq !== this.seq + 1 ||
+            (event.seq === 1) !== (event.type === 'run_started')) throw storageError();
         this.db!.prepare('INSERT INTO events VALUES (?,?)').run(event.seq, JSON.stringify(event));
-        if (event.type === 'attempt_started') {
+        if (event.type === 'run_started') {
+          // A rejected first event leaves the initialized journal at seq 0.
+          // Use the same frozen source and adapter checks as recovery.
+          const config = this.meta<FrozenRun>('config')!;
+          this.startedAt(config.source.source_id, config);
+        } else if (event.type === 'attempt_started') {
           const job = this.job(event.data.request_id);
           if (job.status !== 'pending' || event.data.attempt_count !== job.attempts + 1) throw storageError();
           const previous = this.previousEvent(event.seq);
@@ -589,15 +595,22 @@ export class RunStore {
         } else if (event.type === 'run_finished' || event.type === 'run_paused') {
           if (this.pendingState !== undefined && !isDeepStrictEqual(event.data, this.pendingState)) throw storageError();
           this.put('lifecycle', event.data); this.put('paused_at', event.type === 'run_paused' ? (this.meta<number>('paused_at') || Date.parse(event.timestamp)) : 0);
-          // Verify the proposed ending while the transaction can still roll
-          // back. Reconstruct the counters and the already reserved cooldown
-          // from SQLite, independently of both copies of the summary.
-          this.verifyReadSummary(this.inspect());
         } else if (event.type === 'run_resumed') {
+          // Later reads allow the budget to advance. At this boundary it
+          // must still match exactly, and only the live writer knows its epoch.
+          if (event.data.epoch !== this.epoch || event.data.elapsed_ms !== this.elapsed ||
+              event.data.previous_state !== this.meta<RunSummary>('lifecycle')?.lifecycle_state) throw storageError();
           const pausedAt = this.pauseClock();
           if (pausedAt) this.put('paused_ms', this.paused + pauseDuration(pausedAt, event.timestamp));
           this.put('paused_at', 0); this.put('not_before', 0);
           this.put('lifecycle', runningLifecycle);
+          if (this.notBefore !== 0) throw storageError();
+        }
+        // Validate the new journal boundary before another event can hide
+        // it. Reconstruct counts, warnings and clocks inside the transaction.
+        if (event.type === 'run_resumed' || event.type === 'warning' ||
+            event.type === 'run_finished' || event.type === 'run_paused') {
+          this.verifyReadSummary(this.inspect());
         }
       }, progress);
       // The start is authoritative even if the derived log or delivery fails.

@@ -1529,5 +1529,587 @@
       "结束事务复用摘要校验，完整历史核对仍在恢复和导出时执行。预写快照不能单独证明提交成功",
       "未模拟物理断电，未运行真实浏览器、其他平台、外站或两小时长测"
     ]
+  },
+  "transition_review": {
+    "date": "2026-12-16",
+    "timezone": "Asia/Shanghai",
+    "round": 115,
+    "pr11_merge": "621e578fca1db72adb086ac68af8088866d689fa",
+    "parent": "e1d68f26e70dd23789f9a5b0a806506cdfe7de91",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "environment": {
+      "platform": "Ubuntu 24.04 Linux ARM64",
+      "node": "24.24.0",
+      "npm": "11.21.3",
+      "sqlite": "3.54.1",
+      "python": "3.12.3",
+      "network": "本机回环服务，离线安装"
+    },
+    "verification_inputs": {
+      "count": 251,
+      "sha256": "20c35a73bf2db9d6a34d83529ce38deb0f5b824259248111951cbb38899ec398",
+      "changed_sha256": {
+        "src/storage/run-store.ts": "8ee0bcb59ad37b72f2c00d9b65e47fdf8436c7ecbd743adb475a617e58033d0e",
+        "tests/review-rf3-transitions.test.mjs": "68377132d847511f6de63c87af1b7fa790730c4062ebfb97b93a25190b4bfdf6"
+      }
+    },
+    "build": {
+      "files": 114,
+      "sha256": "6a9b9f68fb589e8ac635a8e53d48867a9aaa11adfb12a66b2b92ac96b1d968ff",
+      "changed": [
+        "storage/run-store.js"
+      ],
+      "root_exports": 29,
+      "strict_consumer": "PASS",
+      "schemas": 11,
+      "commands": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "node_modules/.bin/tsc --noEmit",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check",
+        "node --test --test-concurrency=5 tests/*.test.mjs"
+      ]
+    },
+    "core": {
+      "tests": 3926,
+      "passed": 3926,
+      "failed": 0,
+      "log_sha256": "39f178eeab0fa39407b53e7d466c111e0fe5cf275ff2f12778327b59b659b9a2"
+    },
+    "retained_by_test_name_and_multiplicity": 3889,
+    "added_since_pr20": 3279,
+    "transitions": {
+      "test": "tests/review-rf3-transitions.test.mjs",
+      "pr11": {
+        "tests": 37,
+        "passed": 3,
+        "failed": 34,
+        "log_sha256": "17e3bdfe6e2e569acbcd954d649d31a75a4ea7f94930910cfea8e6d34201fd1d"
+      },
+      "pr20": {
+        "tests": 37,
+        "passed": 3,
+        "failed": 34,
+        "log_sha256": "c274980f7a600998d9930da6c7ba651356f0a1f0ba5a6622cc4fe4cfbc5d6712"
+      },
+      "parent": {
+        "tests": 37,
+        "passed": 3,
+        "failed": 34,
+        "log_sha256": "e5f411e328d20be1c636569776f254e894bbcc3f5370b13c9b39dc316824b25b"
+      },
+      "fixed": {
+        "tests": 37,
+        "passed": 37,
+        "failed": 0,
+        "log_sha256": "c7e171649e10a9ddc7e02b261aa2a803505ea8e9045bce41a2d970f57ed43d7e"
+      },
+      "cases": {
+        "fresh": 5,
+        "empty": 5,
+        "paused": 9,
+        "running": 5,
+        "pending": 5,
+        "warning": 5,
+        "controls": 3
+      },
+      "outcomes": "对启动、恢复、警告事件及恢复元数据注入偏差。#11、#20 对 34 项均未报错，父提交 25 项提交后才报错，9 项未报错。修复后核对事件与元数据回滚、序号复用、读取、导出和显式恢复。"
+    },
+    "probes": {
+      "before": [
+        {
+          "mode": "start",
+          "cut": "config_hash",
+          "old": 0,
+          "status": "STORAGE_ERROR",
+          "read": "STORAGE_ERROR",
+          "exp": "STORAGE_ERROR",
+          "committed": true,
+          "accepted": true,
+          "hits": 1
+        },
+        {
+          "mode": "start",
+          "cut": "source_id",
+          "old": 0,
+          "status": "STORAGE_ERROR",
+          "read": "STORAGE_ERROR",
+          "exp": "STORAGE_ERROR",
+          "committed": true,
+          "accepted": true,
+          "hits": 1
+        },
+        {
+          "mode": "start",
+          "cut": "source_version",
+          "old": 0,
+          "status": "STORAGE_ERROR",
+          "read": "STORAGE_ERROR",
+          "exp": "STORAGE_ERROR",
+          "committed": true,
+          "accepted": true,
+          "hits": 1
+        },
+        {
+          "mode": "pause",
+          "cut": "config_hash",
+          "old": 6,
+          "status": "STORAGE_ERROR",
+          "read": "STORAGE_ERROR",
+          "exp": "STORAGE_ERROR",
+          "committed": true,
+          "accepted": true,
+          "hits": 1
+        },
+        {
+          "mode": "pause",
+          "cut": "epoch",
+          "old": 6,
+          "status": "success",
+          "read": "completed",
+          "exp": 1,
+          "committed": true,
+          "accepted": true,
+          "hits": 1
+        },
+        {
+          "mode": "pause",
+          "cut": "elapsed_ms",
+          "old": 6,
+          "status": "STORAGE_ERROR",
+          "read": "STORAGE_ERROR",
+          "exp": "STORAGE_ERROR",
+          "committed": true,
+          "accepted": true,
+          "hits": 1
+        },
+        {
+          "mode": "pause",
+          "cut": "previous_state",
+          "old": 6,
+          "status": "STORAGE_ERROR",
+          "read": "STORAGE_ERROR",
+          "exp": "STORAGE_ERROR",
+          "committed": true,
+          "accepted": true,
+          "hits": 1
+        },
+        {
+          "mode": "running",
+          "cut": "config_hash",
+          "old": 5,
+          "status": "STORAGE_ERROR",
+          "read": "STORAGE_ERROR",
+          "exp": "STORAGE_ERROR",
+          "committed": true,
+          "accepted": true,
+          "hits": 1
+        },
+        {
+          "mode": "running",
+          "cut": "epoch",
+          "old": 5,
+          "status": "success",
+          "read": "completed",
+          "exp": 1,
+          "committed": true,
+          "accepted": true,
+          "hits": 1
+        },
+        {
+          "mode": "running",
+          "cut": "elapsed_ms",
+          "old": 5,
+          "status": "STORAGE_ERROR",
+          "read": "STORAGE_ERROR",
+          "exp": "STORAGE_ERROR",
+          "committed": true,
+          "accepted": true,
+          "hits": 1
+        },
+        {
+          "mode": "running",
+          "cut": "previous_state",
+          "old": 5,
+          "status": "STORAGE_ERROR",
+          "read": "STORAGE_ERROR",
+          "exp": "STORAGE_ERROR",
+          "committed": true,
+          "accepted": true,
+          "hits": 1
+        }
+      ],
+      "after": [
+        {
+          "mode": "start",
+          "cut": "config_hash",
+          "old": 0,
+          "status": "STORAGE_ERROR",
+          "read": "running",
+          "exp": 0,
+          "committed": false,
+          "accepted": false,
+          "hits": 0
+        },
+        {
+          "mode": "start",
+          "cut": "source_id",
+          "old": 0,
+          "status": "STORAGE_ERROR",
+          "read": "running",
+          "exp": 0,
+          "committed": false,
+          "accepted": false,
+          "hits": 0
+        },
+        {
+          "mode": "start",
+          "cut": "source_version",
+          "old": 0,
+          "status": "STORAGE_ERROR",
+          "read": "running",
+          "exp": 0,
+          "committed": false,
+          "accepted": false,
+          "hits": 0
+        },
+        {
+          "mode": "pause",
+          "cut": "config_hash",
+          "old": 6,
+          "status": "STORAGE_ERROR",
+          "read": "paused",
+          "exp": 1,
+          "committed": false,
+          "accepted": false,
+          "hits": 1
+        },
+        {
+          "mode": "pause",
+          "cut": "epoch",
+          "old": 6,
+          "status": "STORAGE_ERROR",
+          "read": "paused",
+          "exp": 1,
+          "committed": false,
+          "accepted": false,
+          "hits": 1
+        },
+        {
+          "mode": "pause",
+          "cut": "elapsed_ms",
+          "old": 6,
+          "status": "STORAGE_ERROR",
+          "read": "paused",
+          "exp": 1,
+          "committed": false,
+          "accepted": false,
+          "hits": 1
+        },
+        {
+          "mode": "pause",
+          "cut": "previous_state",
+          "old": 6,
+          "status": "STORAGE_ERROR",
+          "read": "paused",
+          "exp": 1,
+          "committed": false,
+          "accepted": false,
+          "hits": 1
+        },
+        {
+          "mode": "running",
+          "cut": "config_hash",
+          "old": 5,
+          "status": "STORAGE_ERROR",
+          "read": "running",
+          "exp": 1,
+          "committed": false,
+          "accepted": false,
+          "hits": 1
+        },
+        {
+          "mode": "running",
+          "cut": "epoch",
+          "old": 5,
+          "status": "STORAGE_ERROR",
+          "read": "running",
+          "exp": 1,
+          "committed": false,
+          "accepted": false,
+          "hits": 1
+        },
+        {
+          "mode": "running",
+          "cut": "elapsed_ms",
+          "old": 5,
+          "status": "STORAGE_ERROR",
+          "read": "running",
+          "exp": 1,
+          "committed": false,
+          "accepted": false,
+          "hits": 1
+        },
+        {
+          "mode": "running",
+          "cut": "previous_state",
+          "old": 5,
+          "status": "STORAGE_ERROR",
+          "read": "running",
+          "exp": 1,
+          "committed": false,
+          "accepted": false,
+          "hits": 1
+        }
+      ]
+    },
+    "mutations": {
+      "first": {
+        "tests": 5,
+        "passed": 2,
+        "failed": 3,
+        "log_sha256": "49be24100d6023e23909bd2887f5e8e8465c433079c7cd515868c9f63c67f558"
+      },
+      "source": {
+        "tests": 8,
+        "passed": 0,
+        "failed": 8,
+        "log_sha256": "8042b6e76554872909e5552008af7f15ca9ff9427c59d93ca3768eaf28a184a5"
+      },
+      "epoch": {
+        "tests": 3,
+        "passed": 0,
+        "failed": 3,
+        "log_sha256": "fca0331f531a99e79b585d8683ec6f7536d9d837d4718b3fd4d6ce9de99846a5"
+      },
+      "marker": {
+        "tests": 1,
+        "passed": 0,
+        "failed": 1,
+        "log_sha256": "6af5d022c09403bd0ef7310caf623b2b6c643fc2dd8fa9ea3c254138bc905642"
+      },
+      "check": {
+        "tests": 11,
+        "passed": 0,
+        "failed": 11,
+        "log_sha256": "dc7c45b760c0465102ecfcb73363a1ec9c2b05510996e930be037f51641f28ea"
+      },
+      "restored": {
+        "tests": 37,
+        "passed": 37,
+        "failed": 0,
+        "log_sha256": "32f8c5493494d7c968e2f3a35bae73591b23e3bd3fce3805adda68611aef0bbd"
+      }
+    },
+    "mutation_method": "在临时编译副本分别移除首事件位置、来源配置、本次执行标识、冷却重置、事务内摘要检查。每次仅运行相关用例，还原后比对全部编译产物并重跑 37 项。",
+    "previous_suite": {
+      "tests": 320,
+      "passed": 320,
+      "failed": 0,
+      "log_sha256": "c0bf27fafb5b0d6e7c7ce5386bb19778a3be9d1d5fbb3137fc63b2b85b743dc3"
+    },
+    "combined": {
+      "tests": 357,
+      "passed": 357,
+      "failed": 0,
+      "log_sha256": "772feba3cb0bac3ee3c777228e0e1d24335d34f888f1e16505d00c3673a9f3cd"
+    },
+    "combined_command": "node --test --test-isolation=none tests/result-commit.test.mjs tests/rf3-cli.test.mjs tests/review-rf3-delivery.test.mjs tests/review-rf3-acknowledgement.test.mjs tests/review-rf3-attempts.test.mjs tests/review-rf3-page-commit.test.mjs tests/review-rf3-ending.test.mjs tests/review-rf3-transitions.test.mjs",
+    "related": {
+      "tests": 686,
+      "passed": 686,
+      "failed": 0,
+      "log_sha256": "53eb09fa3f858702d10628fa7e24016daa0013fd58d35433fc291acaae92e408"
+    },
+    "cli": {
+      "cases": 24,
+      "cuts": [
+        "epoch",
+        "hash",
+        "high",
+        "low",
+        "previous",
+        "startHash",
+        "startId",
+        "startVersion"
+      ],
+      "method": "用本机 CLI 子进程分别测试新建和页面已完成但未结束的任务。核对事件、退出码和请求数，修复版与安装包继续检查读取、导出、显式恢复后的序号和两条记录。",
+      "exits": {
+        "before": {
+          "4": 6,
+          "0": 2
+        },
+        "final": {
+          "4": 8
+        },
+        "sdk/node_modules/web-collector-core": {
+          "4": 8
+        }
+      },
+      "parent_success": [
+        "epoch",
+        "low"
+      ],
+      "log_sha256": "296b23c03e0467e44badfa14dd0afc241c09847be24a7ebdffd2c79b97da4c1f"
+    },
+    "timing": {
+      "cases": 16,
+      "method": "一开始就请求暂停，在同一任务恢复时再次请求暂停。计时从进入 appendEvent 到 SQLite 提交后开始追加 events.jsonl。每种种子数量每版各 4 次，交替顺序，其他测试同时运行，仅供观察。",
+      "median_ms": {
+        "run_started": {
+          "1": {
+            "before": 23.295,
+            "final": 20.7355
+          },
+          "1000": {
+            "before": 22.0495,
+            "final": 21.267
+          }
+        },
+        "run_resumed": {
+          "1": {
+            "before": 23.286,
+            "final": 24.6935
+          },
+          "1000": {
+            "before": 20.701,
+            "final": 29.671
+          }
+        }
+      },
+      "log_sha256": "60290a05365a5d2ab00f6abe2ac4fbf906f42d2da7dd73ba45d98b89dd106183"
+    },
+    "interrupted": {
+      "method": "强制退出子进程后换构建检查、导出及恢复。54 组在 SQLite 写入后、提交前退出，其中 6 组为页面事务，48 组为事件事务。新增启动、恢复、警告的 60 组，覆盖提交前、追加文件前和交付前后。",
+      "cases": 204,
+      "log_sha256": "5fb22d8276892ce6cf2e994d0082368c6d457f98361f9b6ee523afecf645e52b",
+      "builds": [
+        "parent to fixed",
+        "fixed to installed",
+        "installed to parent"
+      ],
+      "cuts": {
+        "rollback-attempt_started": 6,
+        "rollback-attempt_result": 6,
+        "P2-attempt_started": 6,
+        "P2-attempt_result": 6,
+        "P3-before-attempt_started": 6,
+        "P3-after-attempt_started": 6,
+        "P3-before-attempt_result": 6,
+        "P3-after-attempt_result": 6,
+        "rollback-record_committed1": 3,
+        "rollback-record_committed2": 3,
+        "rollback-page_result": 6,
+        "P0": 6,
+        "rollback-P1": 6,
+        "P1": 3,
+        "P1-1": 3,
+        "P1-2": 3,
+        "P2-record_committed": 3,
+        "P2-page_result": 6,
+        "P3-before-record_committed": 3,
+        "P3-after-record_committed": 3,
+        "P3-before-page_result": 6,
+        "P3-after-page_result": 6,
+        "P4-run_paused": 3,
+        "P4-run_finished": 6,
+        "rollback-run_finished": 6,
+        "rollback-run_paused": 3,
+        "P3-before-run_finished": 6,
+        "P3-after-run_finished": 6,
+        "P3-before-run_paused": 3,
+        "P3-after-run_paused": 3,
+        "rollback-run_started": 6,
+        "P2-run_started": 6,
+        "P3-before-run_started": 6,
+        "P3-after-run_started": 6,
+        "rollback-run_resumed": 3,
+        "P2-run_resumed": 3,
+        "P3-before-run_resumed": 3,
+        "P3-after-run_resumed": 3,
+        "rollback-warning": 6,
+        "P2-warning": 6,
+        "P3-before-warning": 6,
+        "P3-after-warning": 6
+      },
+      "second_request_cases": 21,
+      "repeated_committed_pages": 0
+    },
+    "installed_consumer": {
+      "tests": 2254,
+      "passed": 2254,
+      "failed": 0,
+      "log_sha256": "5c77c48b24ad5369e3e131a3cf6ee7903f6217997dd3609214ff0551efc5da9f"
+    },
+    "installed_suites": [
+      "tests/bounded-file.test.mjs",
+      "tests/cleanup-execute.test.mjs",
+      "tests/cleanup.test.mjs",
+      "tests/cli.test.mjs",
+      "tests/collector.test.mjs",
+      "tests/doctor-ownership.test.mjs",
+      "tests/evidence.test.mjs",
+      "tests/export.test.mjs",
+      "tests/file-ownership.test.mjs",
+      "tests/recovery.test.mjs",
+      "tests/request-gate.test.mjs",
+      "tests/resource-scope.test.mjs",
+      "tests/review-cleanup-scope.test.mjs",
+      "tests/review-failure-recovery.test.mjs",
+      "tests/review-finalization.test.mjs",
+      "tests/review-input-boundaries.test.mjs",
+      "tests/review-io.test.mjs",
+      "tests/review-pr3-pr20.test.mjs",
+      "tests/review-publication.test.mjs",
+      "tests/review-rf2b-binding.test.mjs",
+      "tests/review-rf2b-launch.test.mjs",
+      "tests/review-rf2c-ownership.test.mjs",
+      "tests/review-rf2d-ownership.test.mjs",
+      "tests/review-rf2e-ownership.test.mjs",
+      "tests/review-storage-isolation.test.mjs",
+      "tests/storage-ownership.test.mjs",
+      "tests/rf2f-ownership.test.mjs",
+      "tests/review-rf2f-ownership.test.mjs",
+      "tests/result-commit.test.mjs",
+      "tests/rf3-cli.test.mjs",
+      "tests/review-rf3-delivery.test.mjs",
+      "tests/review-rf1-return.test.mjs",
+      "tests/review-rf3-acknowledgement.test.mjs",
+      "tests/review-rf3-attempts.test.mjs",
+      "tests/review-rf3-page-commit.test.mjs",
+      "tests/review-rf3-ending.test.mjs",
+      "tests/review-rf3-transitions.test.mjs"
+    ],
+    "examples": [
+      "local-adapter-demo",
+      "local-cleanup-demo",
+      "local-demo",
+      "local-feed-demo",
+      "local-pagination-demo"
+    ],
+    "compatibility": {
+      "versions": 19,
+      "checks": 190,
+      "unchanged_failure_probes": 4,
+      "compiled_modules": 57,
+      "compiled_cycles": 0,
+      "locked_dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      }
+    },
+    "limits": [
+      "专项、安装副本和核心测试有重叠，分别计数",
+      "故障注入使用组件内部接口，不能推算线上发生率",
+      "新写入的恢复事件必须与本次执行及当时预算一致。读取旧日志时不能假设当前预算仍等于恢复瞬间的预算",
+      "未模拟物理断电，未运行真实浏览器、其他平台、外站或两小时长测"
+    ]
   }
 }
