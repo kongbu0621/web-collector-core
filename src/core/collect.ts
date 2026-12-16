@@ -23,6 +23,7 @@ import { SessionStore } from '../storage/session-store.js';
 import { Channel, ConsumerClosed } from './channel.js';
 import { ResultCommit } from './result-commit.js';
 import { TimeBudget } from './time-budget.js';
+import { OperationGroup } from './lifecycle.js';
 import { ResourceScope } from './resource-scope.js';
 import { decideCleanup } from './cleanup-decision.js';
 import { decideRun, decideOperationFailure } from './run-decision.js';
@@ -277,11 +278,12 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
         const configuration = new Configuration({ purgeOnStart: false, persistStorage: true, storageDir: store.crawlerDirectory,
           memoryMbytes: 256, internalTimeoutMillis: source.limits.run_timeout_ms + 30000 });
         const services = new SchedulerServices(configuration, storage, new SilentLogger());
+        const handlers = new OperationGroup();
         crawler = await openScheduler(services, scheduler, checkStartup, requestManager => new BasicCrawler({
           id: store.run_id, requestManager,
           minConcurrency: 1, maxConcurrency: 1, maxRequestRetries: 0, respectRobotsTxtFile: false,
           requestHandlerTimeoutSecs: source.limits.run_timeout_ms / 1000 + 30,
-          requestHandler: async ({ request: item }) => {
+          requestHandler: ({ request: item }) => handlers.run(async () => {
             let job = store.job(item.uniqueKey); if (job.status !== 'pending') return;
             if (!job.attempts && store.attempts >= source.limits.max_total_attempts) {
               stop(); return;
@@ -413,6 +415,9 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
             // No commit, schedule or delivery error can re-enter the attempt loop.
             try {
               await commits.page(result, records, batch, async added => {
+                // Discovery is already durable. Once stopped, leave new jobs
+                // for a possible resume instead of writing to a closing queue.
+                if (signal.aborted) return;
                 const eligible = added.filter(job => job.position < source.limits.max_pages);
                 if (!eligible.length) return;
                 try {
@@ -424,12 +429,20 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
               fatal = safeError(error);
               throw new CriticalError('Collector could not commit this page.');
             }
-          },
+          }),
           failedRequestHandler: async () => { fatal ??= new CollectorError('INTERNAL_ERROR', 'scheduler', 'The scheduler failed to process a request.'); stop(); },
         }));
         scheduler.defer('stop-listener', () => signal.removeEventListener('abort', stop), 0);
         signal.addEventListener('abort', stop, { once: true }); checkStartup();
-        await crawler.run(pending.map(job => ({ url: job.url, uniqueKey: job.id })));
+        try {
+          await crawler.run(pending.map(job => ({ url: job.url, uniqueKey: job.id })));
+        } finally {
+          // Crawlee can time out while the handler is still waiting for a
+          // reader. Join the real writer before teardown or a warning can
+          // overtake the unconsumed event. Iterator return closes the channel.
+          handlers.stop();
+          await handlers.drain();
+        }
       }
     } catch (error) { fatal = decideOperationFailure(fatal, safeError(error), signal.aborted ? abortError(signal) : undefined); }
     // A failed release rules out a terminal commit. The outer finally joins

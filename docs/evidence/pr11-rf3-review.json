@@ -2111,5 +2111,764 @@
       "新写入的恢复事件必须与本次执行及当时预算一致。读取旧日志时不能假设当前预算仍等于恢复瞬间的预算",
       "未模拟物理断电，未运行真实浏览器、其他平台、外站或两小时长测"
     ]
+  },
+  "backpressure_review": {
+    "date": "2026-12-16",
+    "timezone": "Asia/Shanghai",
+    "round": 116,
+    "pr11_merge": "621e578fca1db72adb086ac68af8088866d689fa",
+    "parent": "4d10ed8d290963e19da81eeb6dd33cb6af52a4f4",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "environment": {
+      "platform": "Ubuntu 24.04 Linux ARM64",
+      "node": "24.24.0",
+      "npm": "11.21.3",
+      "sqlite": "3.54.1",
+      "python": "3.12.3",
+      "network": "本机回环服务，离线安装"
+    },
+    "verification_inputs": {
+      "count": 252,
+      "sha256": "3e0c5c03b90c3a4ab4ef22b2f26e3e1be71c6e75518a80fa710248a7cfad9ed1",
+      "changed_sha256": {
+        "src/core/channel.ts": "6fafe2eec804326c1f1c89a5d50602d2d9097f0cc70c1635b5075d98d2e7a511",
+        "src/core/collect.ts": "4a7e8509ca8363e80919a1b8220fca284241126dcbbf6e0d5110c55e98e6f144",
+        "tests/review-rf3-backpressure.test.mjs": "4e8181acecb1fa0c6da1ca21694f9e82e6dc97e880667a22448cbd0fe5c41826"
+      }
+    },
+    "build": {
+      "files": 114,
+      "sha256": "24db6e57b44d666d16dcf0be2c82aad3059e1fde93928aff87f24041e2ed01ec",
+      "changed": [
+        "core/channel.js",
+        "core/collect.js"
+      ],
+      "root_exports": 29,
+      "strict_consumer": "PASS",
+      "schemas": 11,
+      "commands": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "node_modules/.bin/tsc --noEmit",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check",
+        "node --test --test-concurrency=5 tests/*.test.mjs"
+      ]
+    },
+    "core": {
+      "tests": 3956,
+      "passed": 3956,
+      "failed": 0,
+      "log_sha256": "8777d6afb303c8d9ff78ac097c146ab56cc56e13dd34930df924ae1da4ed744e"
+    },
+    "retained_by_test_name_and_multiplicity": 3926,
+    "added_since_pr20": 3309,
+    "backpressure": {
+      "test": "tests/review-rf3-backpressure.test.mjs",
+      "pr11": {
+        "tests": 30,
+        "passed": 0,
+        "failed": 30,
+        "log_sha256": "9e74c493c937a7b5b891c47b0a0d409199a1bb32a91c9cdb62be95b9ce31f7fd"
+      },
+      "pr20": {
+        "tests": 30,
+        "passed": 0,
+        "failed": 30,
+        "log_sha256": "9a754793cbf05fe0a90681c998ae6252ac6c3e88a9b80c145d4a1681d6bd9027"
+      },
+      "parent": {
+        "tests": 30,
+        "passed": 0,
+        "failed": 30,
+        "log_sha256": "35714ea55c5753483f7f16da61a3efa58420394ef90df4de21a220fd7a8eeac2"
+      },
+      "fixed": {
+        "tests": 30,
+        "passed": 30,
+        "failed": 0,
+        "log_sha256": "a112a6ba044dc5efe10a04034801061b8675ed29bf0004edcc1c471aa0816ef5"
+      },
+      "cases": {
+        "page": 15,
+        "failed_page": 3,
+        "iterator_return": 4,
+        "cancel_after_pause": 2,
+        "late_storage_failure": 2,
+        "second_writer": 1,
+        "discovery": 3
+      },
+      "method": "用调度器超时分支提前结束外层等待，实际页面处理函数仍在等待消费者。核对处理函数与资源释放顺序、事件接收标记、SQLite、JSONL、状态、导出和可恢复任务。"
+    },
+    "pagination_and_batch": {
+      "cases": 6,
+      "method": "本机 HTTP，运行预算 10 秒，停读 45.5 秒。分页场景分别在收到第 2、3 条后停读。双来源串行请求场景在第一个来源已完成、第二个来源交付尝试结果时停读。双来源并发场景等两次请求到齐才响应，收到首个尝试结果时停读。继续消费时核对完整日志，退出时核对已接收前缀、最终状态及导出。",
+      "log_sha256": "187fd7035918144211ed8fc734a8d1f3b9aa70f2537e73b8261ff2bd17a3421b",
+      "observations": [
+        {
+          "mode": "both-drain",
+          "source": "alpha",
+          "completeBeforeStall": false,
+          "seen": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
+          "log": [
+            "run_started",
+            "attempt_started",
+            "attempt_result",
+            "record_committed",
+            "record_committed",
+            "page_result",
+            "warning",
+            "run_finished"
+          ],
+          "records": 2,
+          "hits": 2,
+          "reason": "run_timeout"
+        },
+        {
+          "mode": "both-drain",
+          "source": "beta",
+          "completeBeforeStall": false,
+          "seen": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
+          "log": [
+            "run_started",
+            "attempt_started",
+            "attempt_result",
+            "record_committed",
+            "record_committed",
+            "page_result",
+            "warning",
+            "run_finished"
+          ],
+          "records": 2,
+          "hits": 2,
+          "reason": "run_timeout"
+        },
+        {
+          "mode": "both-exit",
+          "source": "alpha",
+          "completeBeforeStall": false,
+          "seen": [
+            1,
+            2,
+            3
+          ],
+          "log": [
+            "run_started",
+            "attempt_started",
+            "attempt_result",
+            "record_committed",
+            "run_finished"
+          ],
+          "records": 2,
+          "hits": 2,
+          "reason": "caller_cancelled"
+        },
+        {
+          "mode": "both-exit",
+          "source": "beta",
+          "completeBeforeStall": false,
+          "seen": [
+            1,
+            2
+          ],
+          "log": [
+            "run_started",
+            "attempt_started",
+            "attempt_result",
+            "record_committed",
+            "run_finished"
+          ],
+          "records": 2,
+          "hits": 2,
+          "reason": "caller_cancelled"
+        },
+        {
+          "mode": "many-drain",
+          "source": "alpha",
+          "completeBeforeStall": true,
+          "seen": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "log": [
+            "run_started",
+            "attempt_started",
+            "attempt_result",
+            "record_committed",
+            "record_committed",
+            "page_result",
+            "run_finished"
+          ],
+          "records": 2,
+          "hits": 2,
+          "reason": "queue_exhausted"
+        },
+        {
+          "mode": "many-drain",
+          "source": "beta",
+          "completeBeforeStall": false,
+          "seen": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
+          "log": [
+            "run_started",
+            "attempt_started",
+            "attempt_result",
+            "record_committed",
+            "record_committed",
+            "page_result",
+            "warning",
+            "run_finished"
+          ],
+          "records": 2,
+          "hits": 2,
+          "reason": "run_timeout"
+        },
+        {
+          "mode": "many-exit",
+          "source": "alpha",
+          "completeBeforeStall": true,
+          "seen": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "log": [
+            "run_started",
+            "attempt_started",
+            "attempt_result",
+            "record_committed",
+            "record_committed",
+            "page_result",
+            "run_finished"
+          ],
+          "records": 2,
+          "hits": 2,
+          "reason": "queue_exhausted"
+        },
+        {
+          "mode": "many-exit",
+          "source": "beta",
+          "completeBeforeStall": false,
+          "seen": [
+            1,
+            2,
+            3
+          ],
+          "log": [
+            "run_started",
+            "attempt_started",
+            "attempt_result",
+            "record_committed",
+            "run_finished"
+          ],
+          "records": 2,
+          "hits": 2,
+          "reason": "caller_cancelled"
+        },
+        {
+          "mode": "page-seq2",
+          "source": "discovery",
+          "completeBeforeStall": false,
+          "seen": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "log": [
+            "run_started",
+            "attempt_started",
+            "attempt_result",
+            "record_committed",
+            "page_result",
+            "warning",
+            "run_finished"
+          ],
+          "records": 1,
+          "hits": 1,
+          "reason": "run_timeout"
+        },
+        {
+          "mode": "page-seq3",
+          "source": "discovery",
+          "completeBeforeStall": false,
+          "seen": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "log": [
+            "run_started",
+            "attempt_started",
+            "attempt_result",
+            "record_committed",
+            "page_result",
+            "warning",
+            "run_finished"
+          ],
+          "records": 1,
+          "hits": 1,
+          "reason": "run_timeout"
+        }
+      ]
+    },
+    "live": {
+      "cases": 5,
+      "method": "本机两条记录，运行预算 2 秒。SDK 收到 attempt_result 后停读 38.5 秒，不注入调度器故障。seen 后依次是序号、类型和相对起点的毫秒数。",
+      "logs": {
+        "621e578": [
+          "seen 1 run_started 244",
+          "seen 2 attempt_started 355",
+          "seen 3 attempt_result 555",
+          "stalled 5 running undefined",
+          "seen 5 warning 39063",
+          "seen 6 run_finished 39098",
+          "state 6 completed run_timeout undefined 2 undefined",
+          "seq 1,2,3,5,6 log 1-run_started,2-attempt_started,3-attempt_result,4-record_committed,5-warning,6-run_finished hits 1"
+        ],
+        "5e08dbb": [
+          "seen 1 run_started 244",
+          "seen 2 attempt_started 381",
+          "seen 3 attempt_result 592",
+          "stalled 5 running undefined",
+          "seen 5 warning 39101",
+          "seen 6 run_finished 39140",
+          "state 6 completed run_timeout undefined 2 undefined",
+          "seq 1,2,3,5,6 log 1-run_started,2-attempt_started,3-attempt_result,4-record_committed,5-warning,6-run_finished hits 1"
+        ],
+        "before": [
+          "seen 1 run_started 266",
+          "seen 2 attempt_started 390",
+          "seen 3 attempt_result 589",
+          "stalled 5 running undefined",
+          "seen 5 warning 39095",
+          "threw STORAGE_ERROR storage Local storage operation failed; no successful completion may be assumed.",
+          "state 5 running running undefined 2 undefined",
+          "seq 1,2,3,5 log 1-run_started,2-attempt_started,3-attempt_result,4-record_committed,5-warning hits 1"
+        ],
+        "final": [
+          "seen 1 run_started 261",
+          "seen 2 attempt_started 406",
+          "seen 3 attempt_result 608",
+          "stalled 4 running undefined",
+          "seen 4 record_committed 39111",
+          "seen 5 record_committed 39140",
+          "seen 6 page_result 39168",
+          "seen 7 warning 39217",
+          "seen 8 run_finished 39255",
+          "state 8 completed run_timeout undefined 2 undefined",
+          "seq 1,2,3,4,5,6,7,8 log 1-run_started,2-attempt_started,3-attempt_result,4-record_committed,5-record_committed,6-page_result,7-warning,8-run_finished hits 1"
+        ],
+        "sdk": [
+          "seen 1 run_started 261",
+          "seen 2 attempt_started 409",
+          "seen 3 attempt_result 613",
+          "stalled 4 running undefined",
+          "seen 4 record_committed 39119",
+          "seen 5 record_committed 39149",
+          "seen 6 page_result 39176",
+          "seen 7 warning 39227",
+          "seen 8 run_finished 39259",
+          "state 8 completed run_timeout undefined 2 undefined",
+          "seq 1,2,3,4,5,6,7,8 log 1-run_started,2-attempt_started,3-attempt_result,4-record_committed,5-record_committed,6-page_result,7-warning,8-run_finished hits 1"
+        ]
+      }
+    },
+    "cli": {
+      "cases": 7,
+      "method": "本机 CLI 真实管道，三条记录，首条标题 90 万字符。积压到事件 5 后立即发信号或等待 37.7 秒再发信号或恢复读取。未恢复读取时 read 为空，按 SQLite、JSONL 和导出检查。",
+      "observations": [
+        {
+          "v": "before",
+          "mode": "drain",
+          "code": 4,
+          "signal": null,
+          "stalled": 6,
+          "status": null,
+          "reason": "running",
+          "seq": 6,
+          "records": 3,
+          "read": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            null
+          ],
+          "hits": 1,
+          "storage": true
+        },
+        {
+          "v": "final",
+          "mode": "drain",
+          "code": 3,
+          "signal": null,
+          "stalled": 5,
+          "status": "partial",
+          "reason": "run_timeout",
+          "seq": 9,
+          "records": 3,
+          "read": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "hits": 1,
+          "storage": false
+        },
+        {
+          "v": "final",
+          "mode": "early-SIGINT",
+          "code": 130,
+          "signal": null,
+          "stalled": 5,
+          "status": null,
+          "reason": "caller_paused",
+          "seq": 6,
+          "records": 3,
+          "read": [],
+          "hits": 1,
+          "storage": false
+        },
+        {
+          "v": "final",
+          "mode": "late-SIGINT",
+          "code": 130,
+          "signal": null,
+          "stalled": 5,
+          "status": "partial",
+          "reason": "run_timeout",
+          "seq": 9,
+          "records": 3,
+          "read": [],
+          "hits": 1,
+          "storage": false
+        },
+        {
+          "v": "sdk/node_modules/web-collector-core",
+          "mode": "drain",
+          "code": 3,
+          "signal": null,
+          "stalled": 5,
+          "status": "partial",
+          "reason": "run_timeout",
+          "seq": 9,
+          "records": 3,
+          "read": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "hits": 1,
+          "storage": false
+        },
+        {
+          "v": "sdk/node_modules/web-collector-core",
+          "mode": "early-SIGTERM",
+          "code": 130,
+          "signal": null,
+          "stalled": 5,
+          "status": "cancelled",
+          "reason": "caller_cancelled",
+          "seq": 6,
+          "records": 3,
+          "read": [],
+          "hits": 1,
+          "storage": false
+        },
+        {
+          "v": "sdk/node_modules/web-collector-core",
+          "mode": "late-SIGTERM",
+          "code": 130,
+          "signal": null,
+          "stalled": 5,
+          "status": "cancelled",
+          "reason": "caller_cancelled",
+          "seq": 6,
+          "records": 3,
+          "read": [],
+          "hits": 1,
+          "storage": false
+        }
+      ],
+      "log_sha256": "12382b5ba966a2923585d3adb2e429c3f83ad4558789f692f9bbdbc5fc88f10a"
+    },
+    "recovery": {
+      "method": "复制父提交停读后仍为 running 的两份 SDK 运行和一份 CLI 运行，用修复版显式恢复。对比原日志、补发事件、尝试数和导出记录数。",
+      "observations": [
+        {
+          "input": "real",
+          "seq": 6,
+          "before": 3,
+          "after": 3,
+          "events": [
+            "run_resumed",
+            "record_committed",
+            "page_result",
+            "warning",
+            "run_finished"
+          ],
+          "end": "run_timeout",
+          "status": "partial"
+        },
+        {
+          "input": "stall",
+          "seq": 5,
+          "before": 2,
+          "after": 2,
+          "events": [
+            "run_resumed",
+            "record_committed",
+            "page_result",
+            "warning",
+            "run_finished"
+          ],
+          "end": "run_timeout",
+          "status": "partial"
+        },
+        {
+          "input": "stall",
+          "seq": 5,
+          "before": 2,
+          "after": 2,
+          "events": [
+            "run_resumed",
+            "record_committed",
+            "page_result",
+            "warning",
+            "run_finished"
+          ],
+          "end": "run_timeout",
+          "status": "partial"
+        }
+      ]
+    },
+    "mutations": {
+      "join": {
+        "tests": 26,
+        "passed": 0,
+        "failed": 26,
+        "log_sha256": "00ef0b0a19e14bf16035613421ac25e9b1fee2042164571eb37c9cc70d23a8ec"
+      },
+      "slot": {
+        "tests": 1,
+        "passed": 0,
+        "failed": 1,
+        "log_sha256": "3f6578ea157b72203c9af54f5e581878c3a8f1807472763152f2d680b2e39179"
+      },
+      "enqueue": {
+        "tests": 3,
+        "passed": 0,
+        "failed": 3,
+        "log_sha256": "e178b8ba494f6227b63f8bedb290f4d8e3d1e9517bed2029cb54481cdb14846b"
+      },
+      "restored": {
+        "tests": 30,
+        "passed": 30,
+        "failed": 0,
+        "log_sha256": "022564ab60c7e970928f0004792814ba02bf997dadb9bece2f7f4a2bcaadbcc6"
+      }
+    },
+    "mutation_method": "分别去除对实际处理函数的等待、通道写入检查和停止后的入队检查，运行对应的 26 项、1 项和 3 项。还原后重新比对编译产物与测试结果。",
+    "previous_suite": {
+      "tests": 357,
+      "passed": 357,
+      "failed": 0,
+      "log_sha256": "ff4a9b3ffba44598fcd2c3b2721bf0d8daf8f8500076edd1aea9d4ec36f55a90"
+    },
+    "combined": {
+      "tests": 387,
+      "passed": 387,
+      "failed": 0,
+      "log_sha256": "e7b4e0ef2eb7dc50662a85a91b45c932791866b2a53838f805f1803a35a2b03a"
+    },
+    "combined_command": "node --test --test-isolation=none tests/result-commit.test.mjs tests/rf3-cli.test.mjs tests/review-rf3-delivery.test.mjs tests/review-rf3-acknowledgement.test.mjs tests/review-rf3-attempts.test.mjs tests/review-rf3-page-commit.test.mjs tests/review-rf3-ending.test.mjs tests/review-rf3-transitions.test.mjs tests/review-rf3-backpressure.test.mjs",
+    "interrupted": {
+      "method": "强制退出子进程后换构建检查、导出及恢复。54 组在 SQLite 写入后、提交前退出，其中 6 组为页面事务，48 组为事件事务。",
+      "cases": 204,
+      "log_sha256": "5fb22d8276892ce6cf2e994d0082368c6d457f98361f9b6ee523afecf645e52b",
+      "builds": [
+        "parent to fixed",
+        "fixed to installed",
+        "installed to parent"
+      ],
+      "cuts": {
+        "rollback-attempt_started": 6,
+        "rollback-attempt_result": 6,
+        "P2-attempt_started": 6,
+        "P2-attempt_result": 6,
+        "P3-before-attempt_started": 6,
+        "P3-after-attempt_started": 6,
+        "P3-before-attempt_result": 6,
+        "P3-after-attempt_result": 6,
+        "rollback-record_committed1": 3,
+        "rollback-record_committed2": 3,
+        "rollback-page_result": 6,
+        "P0": 6,
+        "rollback-P1": 6,
+        "P1": 3,
+        "P1-1": 3,
+        "P1-2": 3,
+        "P2-record_committed": 3,
+        "P2-page_result": 6,
+        "P3-before-record_committed": 3,
+        "P3-after-record_committed": 3,
+        "P3-before-page_result": 6,
+        "P3-after-page_result": 6,
+        "P4-run_paused": 3,
+        "P4-run_finished": 6,
+        "rollback-run_finished": 6,
+        "rollback-run_paused": 3,
+        "P3-before-run_finished": 6,
+        "P3-after-run_finished": 6,
+        "P3-before-run_paused": 3,
+        "P3-after-run_paused": 3,
+        "rollback-run_started": 6,
+        "P2-run_started": 6,
+        "P3-before-run_started": 6,
+        "P3-after-run_started": 6,
+        "rollback-run_resumed": 3,
+        "P2-run_resumed": 3,
+        "P3-before-run_resumed": 3,
+        "P3-after-run_resumed": 3,
+        "rollback-warning": 6,
+        "P2-warning": 6,
+        "P3-before-warning": 6,
+        "P3-after-warning": 6
+      },
+      "second_request_cases": 21,
+      "repeated_committed_pages": 0
+    },
+    "installed_consumer": {
+      "tests": 2284,
+      "passed": 2284,
+      "failed": 0,
+      "log_sha256": "085f6762aef4fe7739c35b8c663529bd84b93285811b737902dd9fd86be73eb2"
+    },
+    "installed_suites": [
+      "tests/bounded-file.test.mjs",
+      "tests/cleanup-execute.test.mjs",
+      "tests/cleanup.test.mjs",
+      "tests/cli.test.mjs",
+      "tests/collector.test.mjs",
+      "tests/doctor-ownership.test.mjs",
+      "tests/evidence.test.mjs",
+      "tests/export.test.mjs",
+      "tests/file-ownership.test.mjs",
+      "tests/recovery.test.mjs",
+      "tests/request-gate.test.mjs",
+      "tests/resource-scope.test.mjs",
+      "tests/review-cleanup-scope.test.mjs",
+      "tests/review-failure-recovery.test.mjs",
+      "tests/review-finalization.test.mjs",
+      "tests/review-input-boundaries.test.mjs",
+      "tests/review-io.test.mjs",
+      "tests/review-pr3-pr20.test.mjs",
+      "tests/review-publication.test.mjs",
+      "tests/review-rf2b-binding.test.mjs",
+      "tests/review-rf2b-launch.test.mjs",
+      "tests/review-rf2c-ownership.test.mjs",
+      "tests/review-rf2d-ownership.test.mjs",
+      "tests/review-rf2e-ownership.test.mjs",
+      "tests/review-storage-isolation.test.mjs",
+      "tests/storage-ownership.test.mjs",
+      "tests/rf2f-ownership.test.mjs",
+      "tests/review-rf2f-ownership.test.mjs",
+      "tests/result-commit.test.mjs",
+      "tests/rf3-cli.test.mjs",
+      "tests/review-rf3-delivery.test.mjs",
+      "tests/review-rf1-return.test.mjs",
+      "tests/review-rf3-acknowledgement.test.mjs",
+      "tests/review-rf3-attempts.test.mjs",
+      "tests/review-rf3-page-commit.test.mjs",
+      "tests/review-rf3-ending.test.mjs",
+      "tests/review-rf3-transitions.test.mjs",
+      "tests/review-rf3-backpressure.test.mjs"
+    ],
+    "examples": [
+      "local-adapter-demo",
+      "local-cleanup-demo",
+      "local-demo",
+      "local-feed-demo",
+      "local-pagination-demo"
+    ],
+    "compatibility": {
+      "versions": 19,
+      "checks": 190,
+      "unchanged_failure_probes": 4,
+      "compiled_modules": 57,
+      "compiled_cycles": 0,
+      "locked_dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      }
+    },
+    "limits": [
+      "专项、安装副本和核心测试有重叠，分别计数",
+      "故障注入使用组件内部接口，不能推算线上发生率",
+      "消费方须继续读取或显式关闭迭代器。已经确认的事件不会因恢复而重播",
+      "未模拟物理断电，未运行真实浏览器、其他平台、外站或两小时长测"
+    ]
   }
 }

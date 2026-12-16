@@ -13,6 +13,8 @@ export class Channel<T> {
   private error?: unknown;
   async put(value: T, receipt?: { accepted: boolean }): Promise<void> {
     if (this.ended) throw new ConsumerClosed();
+    // Never replace an unread event and strand the promise of its writer.
+    if (this.pending) throw new CollectorError('INTERNAL_ERROR', 'output', 'Another event is awaiting delivery.');
     await new Promise<void>((resolve, reject) => { this.pending = { value, receipt, resolve, reject }; this.reader?.(); });
   }
   finish(error?: unknown): void { this.error = error; this.ended = true; this.reader?.(); }
