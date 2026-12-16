@@ -1106,5 +1106,238 @@
       "检查与文件系统操作之间仍存在时间窗口，不能恢复已删除文件",
       "未运行真实浏览器、外站、跨平台或两小时长测"
     ]
+  },
+  "scan_review": {
+    "date": "2026-12-16",
+    "timezone": "Asia/Shanghai",
+    "round": 103,
+    "parent": "8ea7a61c30670aaaf3b6ad3cdd4a243e84b37ec2",
+    "verification_inputs": {
+      "count": 245,
+      "sha256": "2182503bca7cda6b5eff8a36f0a2e9ef278194ea623b78a49409453a61ad3617",
+      "changed_sha256": {
+        "src/storage/cleanup-execute.ts": "a99491b0cc32fb80cdfd916e8dddd3756df14a061eff686a57b9caee59e25083",
+        "src/storage/cleanup-files.ts": "6a083ba10da58e0e4636ec3ba19cbe9e2436af0f5dbfed7bb457043697807dd3",
+        "src/storage/cleanup.ts": "d3492c5550086390f903ae0cad4ebfe70ef31ea036545381d8cec2c0830dbfc6",
+        "tests/review-rf2f-ownership.test.mjs": "3bd52097e08a98d8ec511be40916c5bbc1ef2b9f031ed2054d1ec267b3593e95"
+      }
+    },
+    "build": {
+      "files": 114,
+      "sha256": "037dde610f76223ff27eecc667748d489140ca125bc125a39e2f35e86570b929",
+      "changed": [
+        "storage/cleanup-execute.js",
+        "storage/cleanup-files.js",
+        "storage/cleanup.d.ts",
+        "storage/cleanup.js"
+      ],
+      "public_entry_unchanged": true,
+      "root_exports": 29,
+      "strict_typescript_consumer": true,
+      "schemas": 11,
+      "commands": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "node_modules/.bin/tsc -p tsconfig.json --noEmit",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check",
+        "node --test --test-concurrency=5 tests/*.test.mjs"
+      ]
+    },
+    "regression": {
+      "test": "tests/review-rf2f-ownership.test.mjs",
+      "filter": "RF2f scan ",
+      "retained": {
+        "tests": 140,
+        "passed": 140,
+        "failed": 0,
+        "log_sha256": "13adee6ca2abc1eb6a2bb1b01ac5b7e867ad0ef619cca0c1d08086571b359ebc"
+      },
+      "new": {
+        "tests": 33,
+        "passed": 33,
+        "failed": 0,
+        "log_sha256": "9b659cd9ecb9fff7c3eb0a9c8c77ca430f800c1c6b4af00474ad52b83c212283"
+      },
+      "previous_build_recreated": {
+        "tests": 33,
+        "passed": 1,
+        "failed": 32,
+        "log_sha256": "c3c6819be1ef4f2938bbdfa201331f9b41ed6546f29bd943f1c404172ba5947e"
+      },
+      "failed_on_parent": {
+        "receipt_change": 15,
+        "handle_close": 9,
+        "missed_cancellation": 4,
+        "continued_after_cancellation": 4
+      },
+      "controls_on_parent": {
+        "independent_preview": 1
+      },
+      "method": "在扫描读完回执、取得最后一份文件状态后更换文件，或改变操作编号、来源、快照序号和时间。覆盖尚未移动、待删除文件及仅剩目录三种中断状态。分别注入单独关闭失败、读取并关闭失败、取消并关闭失败。在无清单项的末次读取中取消。",
+      "mutation_checks": 15,
+      "mutations_detected": 15,
+      "restored": {
+        "tests": 155,
+        "passed": 155,
+        "failed": 0,
+        "log_sha256": "1f5d5d5912f409a7b90eacb476f3203cb5cb12329185c255473e4ec1697e80e7"
+      }
+    },
+    "combined": {
+      "command": "node --test --test-isolation=none tests/review-rf2f-ownership.test.mjs tests/rf2f-ownership.test.mjs",
+      "tests": 173,
+      "passed": 173,
+      "failed": 0,
+      "log_sha256": "c079e51b89b271bd79b7c48cf385f5cadbab8a8d948d8c56e202e39936f849e2"
+    },
+    "core": {
+      "tests": 3467,
+      "passed": 3467,
+      "failed": 0,
+      "log_sha256": "0ade7c6e3594b0fc47adab913e8d0454109b3aeda10512bb604ba048b5fff903",
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "previous_test_names_and_counts_retained": 3434,
+      "added": 33
+    },
+    "installed_consumer": {
+      "tests": 1641,
+      "passed": 1641,
+      "failed": 0,
+      "log_sha256": "8c2cf8d6c88c0a7efd7997628621762b9a3ebc5ed2af491cb4bd9d08cf416d56",
+      "layout": "离线安装后复制包，链接实际安装的 node_modules，另复制测试目录。最终文档更新前后的 dist 相同。",
+      "suites_unchanged_from_round": 100,
+      "examples_in_default_location": 5
+    },
+    "cli": {
+      "builds": [
+        "parent",
+        "fixed",
+        "installed"
+      ],
+      "signals": [
+        "SIGINT",
+        "SIGTERM"
+      ],
+      "cases": 60,
+      "method": "在独立 CLI 进程内改变回执、注入关闭失败或发送真实信号。核对退出码、错误分类、保留的数据和重试计数。",
+      "parent": {
+        "changed_receipt_deleted": 4,
+        "close_failure_exit_0": 6,
+        "second_close_misclassified": 2,
+        "cancellation_exit_0": 8
+      },
+      "per_fixed_build": {
+        "changed_receipt_exit_3": 4,
+        "second_close_exit_3": 2,
+        "scan_close_exit_4": 6,
+        "cancel_exit_130": 8
+      }
+    },
+    "read_boundaries": {
+      "builds": [
+        "fixed",
+        "installed"
+      ],
+      "cases": 60,
+      "method": "两次读取分别在打开、读取、关闭时注入同内容替换、移走、增加硬链接、时间变化、快照序号改写。首次读取异常时保护该项，第二次读取异常时该项失败。核对目录仍在和恢复后只计一次。"
+    },
+    "mixed_receipts": {
+      "builds": [
+        "fixed",
+        "installed"
+      ],
+      "per_build": {
+        "total": 128,
+        "completed": 32,
+        "malformed": 32,
+        "pending_unchanged": 32,
+        "pending_changed": 32,
+        "opened": 160,
+        "closed": 160,
+        "peak_open": 1,
+        "deleted_by_attempt": [
+          32,
+          32,
+          0
+        ]
+      },
+      "method": "用仅剩空目录的模拟任务混合已完成和损坏回执。只修改一半待续清回执的时间，逐个核对结果、阶段及进程句柄。"
+    },
+    "repeated_scan": {
+      "receipts": 128,
+      "cases": 16,
+      "intermediate_regression": {
+        "tests": 4,
+        "passed": 0,
+        "failed": 4,
+        "log_sha256": "b2c816c6ca81dc738fa087ee48c8ccddb6aab6d8ee870665cc1c107d991be124"
+      },
+      "method": "构造 128 份格式错误的回执。在第一次关闭后取消，分别让第二次关闭正常或失败。父提交读完全部回执并返回成功。只在扫描结束检查取消的中间版本会继续读取，第二次关闭失败还能掩盖取消。最终源码构建和安装包的预览、执行均只打开并关闭一份，返回 CANCELLED。"
+    },
+    "two_runs": {
+      "builds": [
+        "fixed",
+        "installed"
+      ],
+      "cases": 24,
+      "method": "有导出与无导出两条待续清任务，交换受影响项的位置。覆盖文件变化、首次和第二次读取的关闭故障、只选另一任务、低于完整扫描上限一项和正常续清。核对任务文件、打开与关闭次数、进程句柄、两次执行的文件数与字节数及重复执行。"
+    },
+    "cross_checks": {
+      "prior_cli_transition_cases": 56,
+      "prior_two_run_cancellations": 32,
+      "recreated_export_paths": 48,
+      "handle_release_cases": 240,
+      "busy_cases": 18,
+      "cleanup_after_interruption": 54,
+      "interrupted_cli": 20,
+      "directory_sync_controls": 100,
+      "grouped_parent_sync": 6
+    },
+    "probe_log_sha256": {
+      "cli": "ca899629b26b2a9eb8e149dd08dd62744ceb6d9d1e8d2ff292d6349276d6d908",
+      "multi": "55c136ffdec8fae9d77d623cf2dc51c12bc009c0aa959d798e5bd06ad3e7fad0",
+      "stop-probe": "57717596fc87a5396147aaf73f1f03a0f160b735480a39350a7c2f9b8357df4b",
+      "edges": "ce1cc0fc147b01e979c9e77ad2b4b6e903309aca3c5ffbe0b518cf92185160b0",
+      "confirm": "0b2ded7bf075f78d8d77f9f0069b37d02dbc4ae60951f94d89913c3db4cbb5c2",
+      "controls": "6a10841fbd6e33bffe84ffa216dfe9be939810f2a1b02444d2d26e4d323e3dbe",
+      "groups": "a91d770b7271c14c165feb91c3bb8efe5522233821cd2e437f07af6d76a50e5f",
+      "public": "6fb857149424bb588bf972b69423e3302677c0339b8432941d58d99c94f023cf",
+      "crash": "f416e1c80b6122018c7a7ac908a1521c1599be196897acdfb3605aeff164282b",
+      "cancel": "b09c418be7213e2604ac96438f26028f739c35b76fb12958d56e6776feb82bce",
+      "many": "13b41997351b920207bcf911bd5e314f4e66cfdcd3cbfb5b15bfbc51fdd4c8da",
+      "reuse-final": "c378cfac985340903bef6c9f357fc34cc7a02a0c6919f647b9bb9704f791ca8b",
+      "reuse-web-collector-core": "c378cfac985340903bef6c9f357fc34cc7a02a0c6919f647b9bb9704f791ca8b",
+      "handles": "71ee9b02dc5839c498a83852f314714bbb93196eebb65a698b04f235aad9c506",
+      "busy": "d7c84e48c60ef0868d49462c8ab0690b81878e2670b2927811bd048d094d50c6",
+      "cross-cleanup": "a54322a236c7f9a5d7fcb257c3603174f7e96f8bc2ffeee2fb08f01ab296dfe0"
+    },
+    "compatibility": {
+      "revisions": 19,
+      "checks": 190,
+      "unchanged_failure_probes": 4,
+      "compiled_modules": 57,
+      "compiled_cycles": 0,
+      "locked_dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "rf4_unchanged_files": 45,
+      "rf4_pinned_revisions": 9
+    },
+    "limits": [
+      "测试组有重叠，分别计数",
+      "进程退出未模拟物理断电",
+      "检查与文件系统操作之间仍存在时间窗口，不能恢复已删除文件",
+      "未运行真实浏览器、外站、跨平台或两小时长测"
+    ]
   }
 }

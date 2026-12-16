@@ -9,7 +9,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {readBoundedUtf8} from './bounded-file.js';
 import {unchanged,writeAtomicFile,type FileRevision} from './file-resources.js';
-import {checkAbort} from '../contracts/errors.js';
+import {checkAbort, CollectorError} from '../contracts/errors.js';
 import {runIdSchema, sourceSchema, type CleanupEntry, type SourceConfig} from '../contracts/schemas.js';
 
 export class CleanupIssue extends Error{constructor(readonly reason:CleanupEntry['reason']){super(reason);}}
@@ -128,6 +128,7 @@ async function checkCompleted(root: string, id: string): Promise<void> {
 export async function readReceipt(root:string,id:string,revision?:FileRevision):Promise<CleanupReceipt>{
   await directory(join(root,'cleanup'));await directory(join(root,'cleanup',id));const path=join(root,'cleanup',id,'receipt.json');
   const s=await info(path);if(!s?.isFile()||s.isSymbolicLink()||s.nlink!==1n||s.size>BigInt(receiptByteLimit))throw new CleanupIssue('invalid_cleanup_record');
+  if (revision?.current) assertReceipt(s, revision);
   try{
     const value=receiptSchema.parse(parseUniqueJson(await readBoundedUtf8(path,receiptByteLimit)));
     if (value.run_id !== id) throw new Error();
@@ -136,7 +137,12 @@ export async function readReceipt(root:string,id:string,revision?:FileRevision):
     await checkReceipt(path, { current: s });
     if (revision) revision.current = s;
     return value;
-  }catch{throw new CleanupIssue('invalid_cleanup_record');}
+  } catch (error) {
+    // Failure to release the read handle is a storage failure, even when
+    // the read itself also failed. A malformed receipt only protects its run.
+    if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error;
+    throw new CleanupIssue('invalid_cleanup_record');
+  }
 }
 export async function writeReceipt(root:string,receipt:CleanupReceipt,preparingDirectory?:string,revision?:FileRevision,
   beforeRename?: () => undefined):Promise<void>{

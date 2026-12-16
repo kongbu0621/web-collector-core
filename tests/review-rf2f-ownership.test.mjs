@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import fs from 'node:fs';
-import { chmod, lstat, mkdtemp, readFile, readdir, rename, rm, writeFile, link, utimes } from 'node:fs/promises';
+import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile, link, utimes } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { join, sep } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -153,6 +153,166 @@ test('RF2f busy staged writer defers deletion and retry completes once', linux, 
   } finally { db.close(); }
   assert.equal((await row.apply()).totals.deleted_runs, 1);
   assert.equal((await row.apply()).totals.deleted_runs, 0);
+});
+
+// Change the receipt just after the scan acquired its final stat, before
+// execution can start a second read. No sleeps or directory order assumptions.
+async function afterReceiptScan(row, change) {
+  let closed = false, hit = false;
+  const result = await intercept('open', open => async (...args) => {
+    const file = await open(...args);
+    if (args[0] === row.path) {
+      const close = file.close.bind(file);
+      file.close = async () => { await close(); closed = true; };
+    }
+    return file;
+  }, () => intercept('lstat', stat => async (...args) => {
+    const value = await stat(...args);
+    if (args[0] === row.path && closed && !hit) {
+      hit = true;
+      await change();
+    }
+    return value;
+  }, row.apply));
+  assert.ok(hit);
+  return result;
+}
+
+for (const phase of ['staging', 'deleting', 'directories']) {
+  for (const change of ['replace', 'operation', 'source', 'snapshot', 'touch']) {
+    test('RF2f scan binds pending receipt / ' + phase + ' / ' + change, linux, async t => {
+      const row = await setup(t);
+      if (phase === 'staging') {
+        pending(await intercept('rename', move => async (from, to) => {
+          if (to === row.run) throw new Error('stop before staging');
+          await move(from, to);
+        }, row.apply));
+      } else await interrupt(row, phase === 'directories');
+      const original = await readFile(row.path), value = JSON.parse(original);
+      assert.equal(value.state, phase === 'staging' ? 'staging' : 'deleting');
+      const base = phase === 'staging' ? row.original : row.run;
+      const contents = await readdir(base, { recursive: true });
+      const exports = phase === 'staging' ? join(row.root, 'exports', row.id) : join(row.folder, 'exports');
+      const outputs = await readdir(exports);
+      let expected = original;
+      const result = await afterReceiptScan(row, async () => {
+        if (change === 'touch') return utimes(row.path, 1, 1);
+        if (change === 'replace') await rename(row.path, row.saved);
+        if (change === 'operation') value.operation_id = randomUUID();
+        if (change === 'source') value.source_id = 'another';
+        if (change === 'snapshot') value.snapshot_seq++;
+        expected = Buffer.from(JSON.stringify(value) + '\n');
+        await writeFile(row.path, expected);
+      });
+      assert.equal(result.status, 'partial');
+      const entry = result.entries.find(e => e.run_id === row.id);
+      assert.equal(entry.outcome, 'failed');
+      assert.equal(entry.reason, 'invalid_cleanup_record');
+      assert.equal(entry.receipt_path, null);
+      assert.deepEqual([result.totals.deleted_runs, result.totals.deleted_files, result.totals.deleted_bytes], [0, 0, 0]);
+      assert.deepEqual(await readFile(row.path), expected);
+      assert.deepEqual(await readdir(base, { recursive: true }), contents);
+      assert.deepEqual(await readdir(exports), outputs);
+      unlocked(join(row.root, 'maintenance.sqlite'));
+      if (phase !== 'directories') unlocked(join(base, 'writer.sqlite'));
+      await writeFile(row.path, original);
+      assert.equal((await row.apply()).totals.deleted_runs, 1);
+      assert.equal((await row.apply()).totals.deleted_runs, 0);
+    });
+  }
+}
+
+for (const step of ['preview', 'apply scan', 'apply read']) {
+  for (const fault of ['close', 'read and close', 'cancel and close']) {
+    test('RF2f scan reports receipt handle failure / ' + step + ' / ' + fault, linux, async t => {
+      const row = await setup(t, false);
+      await interrupt(row);
+      const controller = new AbortController(), original = await readFile(row.path);
+      const options = { ...row.options, signal: controller.signal };
+      let reads = 0, closes = 0;
+      const task = intercept('open', open => async (...args) => {
+        const file = await open(...args);
+        if (args[0] !== row.path || ++reads !== (step === 'apply read' ? 2 : 1)) return file;
+        const close = file.close.bind(file);
+        if (fault === 'read and close') file.read = async () => { throw new Error('private read'); };
+        file.close = async () => {
+          closes++;
+          await close();
+          if (fault === 'cancel and close') controller.abort();
+          throw new Error('private close');
+        };
+        return file;
+      }, () => step === 'preview' ? planCleanup(options) : executeCleanup(options));
+      if (step === 'apply read') {
+        const result = await task, entry = result.entries.find(e => e.run_id === row.id);
+        assert.equal(result.status, 'partial');
+        assert.equal(entry.outcome, 'failed');
+        assert.equal(entry.reason, 'storage_error');
+        assert.equal(result.totals.deleted_runs, 0);
+        assert.doesNotMatch(JSON.stringify(result), /private/);
+      } else await assert.rejects(task, { code: 'STORAGE_ERROR' });
+      assert.equal(closes, 1);
+      assert.deepEqual(await readFile(row.path), original);
+      unlocked(join(row.root, 'maintenance.sqlite'));
+      unlocked(row.writer);
+      assert.equal((await row.apply()).totals.deleted_runs, 1);
+    });
+  }
+}
+
+for (const run of [planCleanup, executeCleanup]) for (const malformed of [false, true]) {
+  test('RF2f scan notices cancellation at last empty receipt / ' + run.name + ' / malformed=' + malformed, linux, async t => {
+    const row = await setup(t, false);
+    assert.equal((await row.apply()).totals.deleted_runs, 1);
+    if (malformed) await writeFile(row.path, '{');
+    const controller = new AbortController();
+    await assert.rejects(intercept('open', open => async (...args) => {
+      const file = await open(...args);
+      if (args[0] === row.path) controller.abort();
+      return file;
+    }, () => run({ ...row.options, signal: controller.signal })), { code: 'CANCELLED' });
+    unlocked(join(row.root, 'maintenance.sqlite'));
+    const preview = await planCleanup(row.options);
+    assert.equal(preview.entries.find(e => e.run_id === row.id).reason,
+      malformed ? 'invalid_cleanup_record' : 'cleanup_completed');
+  });
+}
+
+for (const run of [planCleanup, executeCleanup]) for (const malformed of [false, true]) {
+  test('RF2f scan stops before the next receipt / ' + run.name + ' / malformed=' + malformed, linux, async t => {
+    const row = await setup(t, false);
+    assert.equal((await row.apply()).totals.deleted_runs, 1);
+    const completed = await row.receipt(), controller = new AbortController();
+    const id = randomUUID(), folder = join(row.root, 'cleanup', id);
+    await mkdir(folder);
+    if (malformed) await writeFile(row.path, '{');
+    await writeFile(join(folder, 'receipt.json'), malformed ? '{' :
+      JSON.stringify({ ...completed, run_id: id, operation_id: randomUUID() }));
+    let opened = 0, closed = 0;
+    await assert.rejects(intercept('open', open => async (...args) => {
+      const file = await open(...args);
+      if (!String(args[0]).endsWith(sep + 'receipt.json')) return file;
+      opened++;
+      const close = file.close.bind(file);
+      file.close = async () => {
+        await close();
+        if (++closed === 1) controller.abort();
+        else throw new Error('unexpected second read');
+      };
+      return file;
+    }, () => run({ data_dir: row.root, signal: controller.signal })), { code: 'CANCELLED' });
+    assert.deepEqual([opened, closed], [1, 1]);
+    unlocked(join(row.root, 'maintenance.sqlite'));
+  });
+}
+
+test('RF2f scan starts fresh after a separate public preview', linux, async t => {
+  const row = await setup(t);
+  await interrupt(row);
+  const preview = await planCleanup(row.options);
+  assert.equal(preview.entries.find(e => e.run_id === row.id).reason, 'cleanup_pending');
+  await utimes(row.path, 1, 1);
+  assert.equal((await row.apply()).totals.deleted_runs, 1);
 });
 
 // Production writes a private receipt first. Subsequent receipts replace

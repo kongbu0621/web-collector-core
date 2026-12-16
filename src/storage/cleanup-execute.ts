@@ -8,7 +8,7 @@ import {LocalLock} from './local-lock.js';
 import {StorageOwner, storageFailure} from './storage-owner.js';
 import type {FileRevision} from './file-resources.js';
 import {withMaintenanceLock} from './maintenance.js';
-import {planCleanup,assessRun,cleanupOptions,type CleanupOptions} from './cleanup.js';
+import {scanCleanup,assessRun,cleanupOptions,type CleanupOptions} from './cleanup.js';
 import {CleanupIssue,visitDirectory,info,directory,matches,checkReceipt,readReceipt,writeReceipt,requireAbsentArea,type CleanupReceipt,type CleanupItem} from './cleanup-files.js';
 
 type ResultEntry=CleanupResult['entries'][number];
@@ -174,7 +174,9 @@ export async function executeCleanup(input:CleanupOptions):Promise<CleanupResult
   return withMaintenanceLock(root, async maintenance => {
     const entries:ResultEntry[]=[];let complete=true,cancelled=false,remaining=limit;
     const consume=()=>{checkAbort(signal);if(--remaining<0)throw new CleanupIssue('scan_limit');};
-    const preview=await planCleanup({...options,data_dir:root,signal});complete=preview.scan_complete;
+    const pendingRevisions = new Map<string, FileRevision>();
+    const preview = await scanCleanup({...options,data_dir:root,signal}, pendingRevisions);
+    complete = preview.scan_complete;
     if(!complete){for(const entry of preview.entries){const result=resultEntry(entry);if(entry.decision==='candidate')result.reason='scan_limit';entries.push(result);}}
     else for(const entry of preview.entries){
       const pending=entry.reason==='cleanup_pending'&&entry.paths[0]?.startsWith('cleanup/');
@@ -187,9 +189,10 @@ export async function executeCleanup(input:CleanupOptions):Promise<CleanupResult
       const owner = new StorageOwner();
       const lock = owner.resources.own('cleanup-writer', new LocalLock(), lock => lock.close(), 10);
       let receipt:CleanupReceipt|undefined, primary:unknown;
-      const revision: FileRevision = { current: undefined };
+      const revision: FileRevision = pendingRevisions.get(id) ?? { current: undefined };
       try{
         if(pending){
+          if (!revision.current) throw new CleanupIssue('invalid_cleanup_record');
           receipt=await readReceipt(root,id,revision);
           if (receipt.state === 'completed') { result.reason = 'cleanup_completed'; continue; }
           if(receipt.items.length>remaining)throw new CleanupIssue('scan_limit');remaining-=receipt.items.length;
