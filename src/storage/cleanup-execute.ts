@@ -18,21 +18,24 @@ import {
 type ResultEntry=CleanupResult['entries'][number];
 const resultEntry=(entry:CleanupEntry):ResultEntry=>({run_id:entry.run_id,paths:entry.paths,outcome:'protected',reason:entry.reason,receipt_path:null,bytes:0,files:0});
 
-async function verifyArea(root:string,items:CleanupItem[],allowMissing:boolean,signal:AbortSignal){
+async function verifyArea(root:string,items:CleanupItem[],signal:AbortSignal,missing?:Set<CleanupItem>){
   const expected=new Map(items.map(x=>[x.path,x]));const seen=new Set<string>();
   async function visit(path:string,relative:string){
     checkAbort(signal);const item=expected.get(relative);if(!item||!await matches(path,item))throw new CleanupIssue('unsafe_entry');seen.add(relative);
     if(item.kind==='directory')await visitDirectory(path,entry=>visit(join(path,entry.name),relative?relative+'/'+entry.name:entry.name));
   }
-  if(await info(root))await visit(root,'');else if(!allowMissing)throw new CleanupIssue('unsafe_entry');
+  if(await info(root))await visit(root,'');
   if (seen.size === items.length) return;
-  if (!allowMissing) throw new CleanupIssue('unsafe_entry');
+  if (!missing) throw new CleanupIssue('unsafe_entry');
   // A missing child may be the result of an unlink/rmdir whose sync failed.
   // Only sync surviving parents, once each. The receipt directory covers
   // the case where an entire area has already been removed.
   const parents = new Set<string>();
-  for (const { path } of items) {
-    if (!path || seen.has(path)) continue;
+  for (const item of items) {
+    const { path } = item;
+    if (seen.has(path)) continue;
+    missing.add(item);
+    if (!path) continue;
     const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
     if (seen.has(parent)) parents.add(parent);
   }
@@ -94,6 +97,15 @@ async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileR
     requireDetached();
   };
   const areas=['run','exports'] as const;
+  const verifyStaged = async (missing?: Set<CleanupItem>) => {
+    for (const area of areas) {
+      if (await info(area === 'run' ? originalRun : originalExports)) throw new CleanupIssue('unsafe_entry');
+      await verifyArea(join(folder, area), receipt.items.filter(x => x.area === area), signal, missing);
+    }
+  };
+  // Only a receipt already in deletion on entry can have prior removals.
+  // Changing the phase below does not authorize gaps in this invocation.
+  const missing = receipt.state === 'deleting' ? new Set<CleanupItem>() : undefined;
   // An inventory without exports cannot account for either export path.
   // Stop before moving the run, even when resuming an interrupted cleanup.
   if (!hasExports)
@@ -108,9 +120,9 @@ async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileR
       await directory(parent);
       const from=await info(original),to=await info(staged);
       if(!!from===!!to)throw new CleanupIssue('unsafe_entry');
-      if(to)await verifyArea(staged,items,false,signal);
+      if(to)await verifyArea(staged,items,signal);
       else {
-        await verifyArea(original,items,false,signal);
+        await verifyArea(original,items,signal);
         await checkReceipt(receiptPath, revision);
         requireCurrentItem(original, directories.get(area + '/'));
         requireVacant(staged);
@@ -124,6 +136,9 @@ async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileR
       await syncDirectory(parent);
       await syncDirectory(folder);
     }
+    // A gap introduced during either move must not become resumable as
+    // a prior deletion if we crash immediately after publishing the phase.
+    await verifyStaged();
     await checkReceipt(receiptPath, revision);
     checkLocksAndSignal(stagedWriter);
     receipt.state = 'deleting';
@@ -136,25 +151,28 @@ async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileR
     // failed sync. Do not start irreversible work until that sync succeeds.
     await syncDirectory(folder);
   }
-  for(const area of areas){
-    const original=join(root,area==='run'?'runs':'exports',receipt.run_id);
-    if(await info(original))throw new CleanupIssue('unsafe_entry');
-    const items=receipt.items.filter(x=>x.area===area);
-    await verifyArea(join(folder,area),items,true,signal);
-  }
+  await verifyStaged(missing);
+  // A later disappearance or reappearance contradicts this scan. Never
+  // silently skip a verified item or remove a path that was absent.
+  const stillPresent = async (path: string, item: CleanupItem) => {
+    const expected = !missing?.has(item);
+    const present = (await info(path)) !== null;
+    if (present !== expected) throw new CleanupIssue('unsafe_entry');
+    return present;
+  };
   // Use an explicit inventory, never recursive rm. Unknown entries and links
   // stop this group; partial removal remains resumable from the same receipt.
   // The writer is the last file removed. A retry without it can finish
   // removing empty directories, but cannot unlink any remaining file.
   const files=receipt.items.filter(x=>x.kind==='file').sort((a,b)=>Number(isWriter(a))-Number(isWriter(b)));
   for(const item of files){
-    checkAbort(signal);const base=join(folder,item.area),path=join(base,item.path);if(!await info(path))continue;
+    checkAbort(signal);const base=join(folder,item.area),path=join(base,item.path);if(!await stillPresent(path,item))continue;
     await checkReceipt(receiptPath, revision);
     checkRemoval(base, item, stagedWriter);
     await unlink(path);await syncDirectory(join(path,'..'));
   }
   for(const item of receipt.items.filter(x=>x.kind==='directory').sort((a,b)=>(b.path?b.path.split('/').length:0)-(a.path?a.path.split('/').length:0))){
-    checkAbort(signal);const base=join(folder,item.area),path=join(base,item.path);if(!await info(path))continue;
+    checkAbort(signal);const base=join(folder,item.area),path=join(base,item.path);if(!await stillPresent(path,item))continue;
     await checkReceipt(receiptPath, revision);
     checkRemoval(base, item);
     await rmdir(path);await syncDirectory(join(path,'..'));

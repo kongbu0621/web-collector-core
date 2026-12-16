@@ -3218,5 +3218,374 @@
       "Test groups overlap. Extreme sizes are simulated, no petabyte storage was allocated. Filesystem checks and changes remain separate operations.",
       "No live sites, real browsers, other platforms or two-hour stability run in this review."
     ]
+  },
+  "cleanup_inventory_review": {
+    "review_round": 136,
+    "date": "2026-12-17",
+    "timezone": "Asia/Shanghai",
+    "parent": "05e1f028e54348fe586a7ac758255745d3509404",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "focus": "RF4 G05/G06 staging, interrupted deletion and changes to the verified inventory during cleanup",
+    "environment": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "build": {
+      "offline_install": true,
+      "typescript_no_emit": true,
+      "schemas_checked": 11,
+      "inputs": 273,
+      "inputs_sha256": "9c677d5fa5ec2759a36ee74b04329987c2dcefe69e113ac773d6475d314e729e",
+      "outputs": 114,
+      "outputs_sha256": "f859981158974f60f8dffb346db4973e335f31ed5bd78687648af09b9a9d7d2a",
+      "changed_outputs": [
+        "dist/storage/cleanup-execute.js"
+      ],
+      "public_values": 29,
+      "public_value_history": {
+        "972bdee": 27,
+        "d6a58a1": 28,
+        "5ed9d0f": 29,
+        "5e08dbb": 29
+      },
+      "unchanged_declarations": 57,
+      "unchanged_public_exports": true,
+      "strict_type_consumer": true
+    },
+    "core_concurrency": 8,
+    "installed_concurrency": 5,
+    "core": {
+      "tests": 4397,
+      "passed": 4397,
+      "failed": 0,
+      "log_sha256": "5d1042e9d9c8495f05339ccee9ef089696a3c8a7950f1fcc39db8ab1d0cd9083"
+    },
+    "combined": {
+      "tests": 358,
+      "passed": 358,
+      "failed": 0,
+      "log_sha256": "a15ba2dd883a13e14356411f9542c3412da82998d3fc2ae0cc1d33630568b678"
+    },
+    "installed_consumer": {
+      "tests": 2685,
+      "passed": 2685,
+      "failed": 0,
+      "log_sha256": "a16707c9b3b2f4e22acfcb586da1a83525dcc1cdcc6e1fa69bb8483b6991ce27"
+    },
+    "rf4_including_original_acceptance": {
+      "tests": 232,
+      "passed": 232,
+      "failed": 0,
+      "log_sha256": "db3449de74903981b5d47c058ec479bbb3dfd1ec1cfa5ab15badf1122f3e6fbd"
+    },
+    "new_tests": {
+      "tests": 20,
+      "passed": 20,
+      "failed": 0,
+      "log_sha256": "6507f5d5e4cee02bb8bd95a8e8f2ae2178d8d926cbbc8bf904df055445a9f59c"
+    },
+    "original_rf4": {
+      "validation_report_sha256": "0264ae578763a33cb8781519af8700dba7460b91e5a0fc67c8c97936af601b08",
+      "matched_source_files": 64,
+      "matched_validation_inputs": 162,
+      "original_acceptance_per_revision": {
+        "972bdee": 12,
+        "5e08dbb": 12,
+        "05e1f02": 12
+      },
+      "test_concurrency": 2,
+      "core": {
+        "tests": 607,
+        "passed": 606,
+        "failed": 1,
+        "log_sha256": "4a2b1a596a9c0e08f57e045271aa9c30a4dae9727455a52dbdd08d8571185948"
+      },
+      "failed_cases": [
+        "abort during request returns cancelled and preserves prior committed records"
+      ],
+      "fixture_only_control": {
+        "tests": 607,
+        "passed": 607,
+        "failed": 0,
+        "log_sha256": "2652204f5a4551e4b32d426eb92da8786dd35057f0000237f23ee48e83c9f825"
+      },
+      "control_concurrency": 2,
+      "control_changes": "Only the two existing cancellation and short reader test changes from PR 21, same RF4 runtime."
+    },
+    "architecture": {
+      "modules": 57,
+      "declarations": 57,
+      "checks": [
+        "dependency-and-browser-locks",
+        "all-rf4-schema-fields-preserved",
+        "rf4-root-reexports-preserved",
+        "rf4-test-files-and-pinned-revisions",
+        "source-and-compiled-module-paths",
+        "no-new-source-cycles-including-types",
+        "acyclic-compiled-static-and-literal-dynamic-imports",
+        "one-page-and-event-protocol-and-three-decision-boundaries",
+        "local-runtime-bindings",
+        "declarations-match-source-build",
+        "rf4-sdk-consumer"
+      ],
+      "verification_kept_file_identity_size_mtime": 114,
+      "unchanged_tests": 44,
+      "revised_tests": [
+        "tests/cleanup-execute.test.mjs",
+        "tests/cleanup.test.mjs",
+        "tests/collector.test.mjs",
+        "tests/recovery.test.mjs",
+        "tests/review-finalization.test.mjs",
+        "tests/review-io.test.mjs",
+        "tests/rf2b-browser-lifecycle.test.mjs",
+        "tests/rf2f-ownership.test.mjs",
+        "tests/run-decision.test.mjs",
+        "tests/storage-ownership.test.mjs"
+      ]
+    },
+    "cleanup_inventory": {
+      "tests": "tests/review-rf4-cleanup-inventory.test.mjs",
+      "parent": {
+        "tests": 20,
+        "passed": 4,
+        "failed": 16,
+        "log_sha256": "cb3922746d07cf4741c07d17a8c3260d32fc9f7060499f9478ce8ca8682a0974"
+      },
+      "failed_on_parent": [
+        "RF4 cleanup missing after moved / run / file",
+        "RF4 cleanup missing after published / run / file",
+        "RF4 cleanup missing after walked / run / file",
+        "RF4 cleanup missing after moved / run / base",
+        "RF4 cleanup missing after published / run / base",
+        "RF4 cleanup missing after walked / run / base",
+        "RF4 cleanup missing after moved / exports / file",
+        "RF4 cleanup missing after published / exports / file",
+        "RF4 cleanup missing after walked / exports / file",
+        "RF4 cleanup missing after moved / exports / base",
+        "RF4 cleanup missing after published / exports / base",
+        "RF4 cleanup missing after walked / exports / base",
+        "RF4 cleanup previously absent run returns / empty=false",
+        "RF4 cleanup empty directory disappears after walk / empty=false",
+        "RF4 cleanup previously absent run returns / empty=true",
+        "RF4 cleanup empty directory disappears after walk / empty=true"
+      ],
+      "reverse_checks": {
+        "stage": {
+          "tests": 20,
+          "passed": 16,
+          "failed": 4,
+          "log_sha256": "7b026aeaa53e06b619519386ceb64a66b1a1261233693adf3c913667311b14de"
+        },
+        "publish": {
+          "tests": 20,
+          "passed": 16,
+          "failed": 4,
+          "log_sha256": "4dc025fa12a274f0160ef0d436b002a4b22779282b3ee7c288d3876996aee69b"
+        },
+        "missing": {
+          "tests": 20,
+          "passed": 14,
+          "failed": 6,
+          "log_sha256": "a283309f57432dcee8c219dd2b628dc3a710e4f5d11f0afaa290dcf9c398d20d"
+        },
+        "return": {
+          "tests": 20,
+          "passed": 18,
+          "failed": 2,
+          "log_sha256": "fc06abf5c4390b3da1a5925f6784fa59635f0aaebcb93b6f229a44dbea5d8f06"
+        }
+      },
+      "reverse_groups": [
+        "Remove the pre-publication inventory check",
+        "Allow prior removals during the invocation that just published deleting",
+        "Ignore late disappearance",
+        "Allow removal of a returned item"
+      ],
+      "original_probe": [
+        {
+          "phase": "after move",
+          "hit": true,
+          "status": "completed",
+          "reason": "expired",
+          "count": 2,
+          "preserved": false,
+          "receipt": "completed"
+        },
+        {
+          "phase": "after publish",
+          "hit": true,
+          "status": "completed",
+          "reason": "expired",
+          "count": 2,
+          "preserved": false,
+          "receipt": "completed"
+        },
+        {
+          "phase": "after walk",
+          "hit": true,
+          "status": "completed",
+          "reason": "expired",
+          "count": 2,
+          "preserved": false,
+          "receipt": "completed"
+        },
+        {
+          "phase": "prior delete",
+          "hit": false,
+          "status": "completed",
+          "reason": "expired",
+          "count": 2,
+          "preserved": false,
+          "receipt": "completed"
+        },
+        {
+          "phase": "intact",
+          "hit": false,
+          "status": "completed",
+          "reason": "expired",
+          "count": 2,
+          "preserved": false,
+          "receipt": "completed"
+        }
+      ],
+      "verified_probe": [
+        {
+          "phase": "after move",
+          "hit": true,
+          "status": "partial",
+          "reason": "unsafe_entry",
+          "count": 0,
+          "preserved": true,
+          "receipt": "staging"
+        },
+        {
+          "phase": "after publish",
+          "hit": true,
+          "status": "partial",
+          "reason": "unsafe_entry",
+          "count": 0,
+          "preserved": true,
+          "receipt": "deleting"
+        },
+        {
+          "phase": "after walk",
+          "hit": true,
+          "status": "partial",
+          "reason": "unsafe_entry",
+          "count": 0,
+          "preserved": false,
+          "receipt": "deleting"
+        },
+        {
+          "phase": "prior delete",
+          "hit": false,
+          "status": "completed",
+          "reason": "expired",
+          "count": 2,
+          "preserved": false,
+          "receipt": "completed"
+        },
+        {
+          "phase": "intact",
+          "hit": false,
+          "status": "completed",
+          "reason": "expired",
+          "count": 2,
+          "preserved": false,
+          "receipt": "completed"
+        }
+      ],
+      "cli": {
+        "builds": [
+          "05e1f02",
+          "current",
+          "installed"
+        ],
+        "input_writer": "05e1f02",
+        "cases": 36,
+        "log_sha256": "ecb878adf6f60a7beb084fe7524d6e25f107cfbe89abba4a7ff48697c96ef5eb",
+        "phases": [
+          "after both moves",
+          "after publishing deleting",
+          "after walking both staged trees"
+        ],
+        "changes": [
+          "move export directory",
+          "move export file",
+          "move state.json",
+          "control"
+        ],
+        "parent_false_completions": 9,
+        "fixed_conflicts": 18,
+        "unchanged_controls": 9,
+        "recovery": {
+          "counted_once": 14,
+          "still_missing_in_staging": 4
+        },
+        "checks": "Real run and export, CLI stopped at a process message barrier. Verify exit status, retained receipt and operation ID, displaced contents, retry counts and no further counts."
+      },
+      "nested": {
+        "cases": 28,
+        "large_inventory_items": 264,
+        "log_sha256": "ab745955ff348df8176d8d8cb63a9b2c98db633a0961d6d2bfdd081ffe8fdde2",
+        "checks": "Nested queue directory, both phases and both builds. Verify cancellation, failed read and close, early missing file or directory, displacement after traversal, and the exact scan limit."
+      },
+      "prior_checks": {
+        "receipt_path_cli": 84,
+        "mixed_batches": 80,
+        "logical_byte_cli": 18,
+        "logical_byte_invocations": 92
+      }
+    },
+    "prior_writer_checks": {
+      "revisions": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "paused_and_completed": 76,
+      "cross_process": 8,
+      "entry_points": 12,
+      "export_checks": 72
+    },
+    "compatibility": {
+      "baselines": 19,
+      "checks": 190,
+      "legacy_failed_runs": 57,
+      "retry_and_backend_order_runs": 57,
+      "real_time_cases": 10,
+      "separate_attempt_limit_checks": 8,
+      "dependency_entries": 145,
+      "read_only_directory": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "local_examples": 5,
+      "cross_build_interruptions": 204,
+      "rate_limit_interruptions": 27
+    },
+    "limits": [
+      "Test groups overlap. Checks and filesystem operations remain separate. Earlier removals cannot be rolled back. A later invocation reading deleting cannot distinguish an earlier unlink from an external move.",
+      "No live sites, real browsers, other platforms or two-hour stability run in this review."
+    ]
   }
 }
