@@ -1,8 +1,8 @@
 import type { DiscoveryBatch } from '../adapters/discover.js';
 import { eventSchema, type CollectEvent, type CollectedRecord, type PageResult } from '../contracts/schemas.js';
-import { safeError, type CollectorError } from '../contracts/errors.js';
+import { CollectorError, safeError } from '../contracts/errors.js';
 import type { RunStore, Job, WriteProgress } from '../storage/run-store.js';
-import { classifyStorage } from '../storage/storage-owner.js';
+import { storageFailure } from '../storage/storage-owner.js';
 import { ConsumerClosed } from './channel.js';
 
 interface EventProgress extends WriteProgress {
@@ -28,7 +28,12 @@ export class ResultCommit {
 
   private async storage<T>(operation: () => T | Promise<T>): Promise<T> {
     try { return await operation(); }
-    catch (error) { throw classifyStorage(error); }
+    catch (error) {
+      // An attempt write can fail after COMMIT. Even a typed retryable
+      // exception from the writer must never enter the backend retry loop.
+      if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error;
+      throw storageFailure();
+    }
   }
 
   readonly emit = async (type: CollectEvent['type'], data: unknown, admit?: () => boolean, onCommitted?: () => void) => {
@@ -42,8 +47,16 @@ export class ResultCommit {
     };
     this.currentEvent = fact;
     if (type === 'run_finished' || type === 'run_paused') this.ending = fact;
-    const admitted = await this.storage(() => this.store.appendEvent(event, fact, admit));
-    if (admitted === false) return false; // superseded before the ending transaction
+    // Admission runs inside the writer queue, before the transaction. Keep
+    // its stop/budget decision separate from failures of the write itself.
+    let denied: { error: unknown } | undefined;
+    const check = admit && (() => {
+      try { return admit(); }
+      catch (error) { denied = { error }; return false; }
+    });
+    const admitted = await this.storage(() => this.store.appendEvent(event, fact, check));
+    if (denied) throw denied.error;
+    if (admitted === false) return false;
     // After iterator return there is no reader for subsequent journal
     // entries. The transaction still counts, the delivery receipt stays false.
     if (this.deliveryFailure instanceof ConsumerClosed) return true;

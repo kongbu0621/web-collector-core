@@ -502,6 +502,14 @@ export class RunStore {
       return added.map(id => this.job(id));
     });
   }
+  // The scheduler is serial. A new invocation can start another attempt,
+  // but cannot supply the missing result of an interrupted attempt.
+  private previousEvent(seq: number): CollectEvent {
+    const row = this.db!.prepare('SELECT json FROM events WHERE seq=?').get(seq - 1);
+    const previous = eventSchema.parse(journalValue(row?.json));
+    if (previous.run_id !== this.run_id || previous.seq !== seq - 1) throw storageError();
+    return previous;
+  }
   async appendEvent(event: CollectEvent, progress?: WriteProgress & { onCommitted?: () => void }, admit?: () => boolean): Promise<false | void> {
     this.requireWriter();
     return this.owner.run(async () => {
@@ -519,12 +527,23 @@ export class RunStore {
         if (event.type === 'attempt_started') {
           const job = this.job(event.data.request_id);
           if (job.status !== 'pending' || event.data.attempt_count !== job.attempts + 1) throw storageError();
+          const previous = this.previousEvent(event.seq);
+          if (previous.type === 'attempt_result') {
+            if (previous.data.request_id !== job.id || previous.data.outcome !== 'failed' ||
+                previous.data.error?.code === 'RATE_LIMITED') throw storageError();
+          } else if (!['run_started', 'run_resumed', 'page_result'].includes(previous.type)) throw storageError();
           this.db!.prepare('UPDATE jobs SET attempts=?,backend=?,last_attempt=NULL WHERE id=?').run(event.data.attempt_count, event.data.backend, job.id);
         } else if (event.type === 'attempt_result') {
-          this.db!.prepare('UPDATE jobs SET last_attempt=? WHERE id=?').run(JSON.stringify(event), event.data.request_id);
+          const previous = this.previousEvent(event.seq);
+          const { request_id, backend, attempt_count } = event.data;
+          if (previous.type !== 'attempt_started' || previous.data.request_id !== request_id ||
+              previous.data.backend !== backend || previous.data.attempt_count !== attempt_count) throw storageError();
+          const until = checkAttemptResult(event);
+          const update = this.db!.prepare(`UPDATE jobs SET last_attempt=? WHERE id=? AND status='pending'
+            AND attempts=? AND backend=? AND last_attempt IS NULL`).run(JSON.stringify(event), request_id, attempt_count, backend);
+          if (update.changes !== 1) throw storageError();
           this.noteTimeout(event.data.error);
-          if (event.data.error?.code === 'RATE_LIMITED' && event.data.not_before)
-            this.put('not_before', Math.max(this.notBefore, Date.parse(event.data.not_before)));
+          if (until) this.put('not_before', Math.max(this.notBefore, until));
         } else if (event.type === 'page_result') {
           // P1 commits one page at a time. All its fresh records must be
           // confirmed before P2 can acknowledge that exact page.

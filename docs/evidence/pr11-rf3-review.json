@@ -561,5 +561,311 @@
       "基于单写者和连续记录 ID 的 v4 日志约定",
       "未模拟物理断电，未运行真实浏览器、其他平台、外站或两小时长测"
     ]
+  },
+  "attempt_review": {
+    "date": "2026-12-16",
+    "timezone": "Asia/Shanghai",
+    "round": 112,
+    "pr11_merge": "621e578fca1db72adb086ac68af8088866d689fa",
+    "parent": "1f31c3a47491dd4564d556c2da6593b59a1058f7",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "environment": {
+      "platform": "Ubuntu 24.04 Linux ARM64",
+      "node": "24.24.0",
+      "npm": "11.21.3",
+      "sqlite": "3.54.1",
+      "python": "3.12.3",
+      "network": "本机回环服务，离线安装"
+    },
+    "verification_inputs": {
+      "count": 248,
+      "sha256": "3d505a76aff7d31a375d370adf2e217ce3951732d66914c316e554aab6eb01c7",
+      "changed_sha256": {
+        "src/core/result-commit.ts": "72ecec661ccb2dab737599eb66af6f9b5eef3de0054ff318b6274d79786aa6b6",
+        "src/storage/run-store.ts": "93f3e8f222b2663666e895e8f9250a63f58d1c3db8a65032545b3fbb5687095f",
+        "tests/review-rf3-attempts.test.mjs": "5300dcd31cc7becf3173c705d2d1be4de618f5e85317a6699e14095729f54cb4"
+      }
+    },
+    "build": {
+      "files": 114,
+      "sha256": "a21762b568cbd960d101649e1e0db6b6b40c2686e9beac7525bcbf8ebe92be0d",
+      "changed": [
+        "core/result-commit.d.ts",
+        "core/result-commit.js",
+        "storage/run-store.d.ts",
+        "storage/run-store.js"
+      ],
+      "root_exports": 29,
+      "strict_consumer": "PASS",
+      "schemas": 11,
+      "commands": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "node_modules/.bin/tsc --noEmit",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check",
+        "node --test --test-concurrency=5 tests/*.test.mjs"
+      ]
+    },
+    "core": {
+      "tests": 3802,
+      "passed": 3802,
+      "failed": 0,
+      "log_sha256": "8880a94d2e0fa08d3cdb0ddf01abe8a6af2b229e64387c31838269447c732a64"
+    },
+    "retained_by_test_name_and_multiplicity": 3758,
+    "added_since_pr20": 3155,
+    "attempts": {
+      "test": "tests/review-rf3-attempts.test.mjs",
+      "pr11": {
+        "tests": 44,
+        "passed": 1,
+        "failed": 43,
+        "log_sha256": "860fac49fcacc3f577d4bb22fb9b774fd32e331e88a09dab988db55f1a1df73c"
+      },
+      "pr20": {
+        "tests": 44,
+        "passed": 1,
+        "failed": 43,
+        "log_sha256": "996f0a031ccb11ed5345e5d8e328ac49cd5d50cbd0f167eb3376c588de2b97f0"
+      },
+      "parent": {
+        "tests": 44,
+        "passed": 1,
+        "failed": 43,
+        "log_sha256": "e3a49455843de2ba7839bb492006ec038d227eae43bd0f94fec10f1b2ee8151f"
+      },
+      "fixed": {
+        "tests": 44,
+        "passed": 44,
+        "failed": 0,
+        "log_sha256": "0200a45bd4627a026e07d54bea30e1db7b2ffb490c5d53c9286dd6f85a125469"
+      },
+      "cases": {
+        "writer_faults": 27,
+        "invalid_result": 9,
+        "sequence": 4,
+        "admission": 4
+      },
+      "outcomes": "通过写入方注入可重试 HTTP 错误。父提交在成功结果提交后可能为同一次尝试写入失败结果并重新抓取，摘要显示完成但导出失败。修复后存储错误退出，恢复按 SQLite 已提交进度继续。"
+    },
+    "mutations": {
+      "typed": {
+        "tests": 44,
+        "passed": 20,
+        "failed": 24,
+        "log_sha256": "758a3675d9d3087aeadba3038d0c6777fcfb0fe0e56a1cbdfa5c4cc20fa9d8d8"
+      },
+      "admit": {
+        "tests": 4,
+        "passed": 0,
+        "failed": 4,
+        "log_sha256": "c436d6c30b73ff89784b807763a54c663c7b3605b4d7ab55a1e283f674fb2de1"
+      },
+      "start": {
+        "tests": 13,
+        "passed": 11,
+        "failed": 2,
+        "log_sha256": "abec770026e9264e4434304891f6fdb3925532a225ccd919f377c50e2055a745"
+      },
+      "epoch": {
+        "tests": 13,
+        "passed": 12,
+        "failed": 1,
+        "log_sha256": "858002a7c3595c2ca2f67371d57ec489756d34cb0c4ae90b54c2dd7391352faf"
+      },
+      "contract": {
+        "tests": 13,
+        "passed": 7,
+        "failed": 6,
+        "log_sha256": "e6c661c4b4dd7eb1164ed74a409d9d5dcdc68d8f252ac08215b7b53b48f2e8b0"
+      },
+      "restored": {
+        "tests": 44,
+        "passed": 44,
+        "failed": 0,
+        "log_sha256": "84b78bc7a96cc839c7212ed117e7943d236474736d17754fae81d0095dfb8c84"
+      }
+    },
+    "previous_suite": {
+      "tests": 189,
+      "passed": 189,
+      "failed": 0,
+      "log_sha256": "d10b92630b98879bf45469d3f680ce9ac055ffae0c78f33382e1c9f4fa5c8e33"
+    },
+    "combined": {
+      "tests": 233,
+      "passed": 233,
+      "failed": 0,
+      "log_sha256": "5df5d72fe9fec31039a00d3c00197c9d28b5f045db363e4dcd8388fd85d7745d"
+    },
+    "combined_command": "node --test --test-isolation=none tests/result-commit.test.mjs tests/rf3-cli.test.mjs tests/review-rf3-delivery.test.mjs tests/review-rf3-acknowledgement.test.mjs tests/review-rf3-attempts.test.mjs",
+    "cli": {
+      "cases": 27,
+      "kinds": [
+        "start",
+        "valid",
+        "failed"
+      ],
+      "cuts": [
+        "before",
+        "committed",
+        "synced"
+      ],
+      "method": "本机 CLI 子进程对照写入前、SQLite 提交后和派生文件同步后的异常。检查请求次数、退出码与 SQLite 进度，复核修复版及安装包恢复后的导出。",
+      "exits": {
+        "before": {
+          "4": 6,
+          "0": 3
+        },
+        "final": {
+          "4": 9
+        },
+        "sdk/node_modules/web-collector-core": {
+          "4": 9
+        }
+      },
+      "reported_pages_before_resume": {
+        "before": 9,
+        "final": 0,
+        "sdk/node_modules/web-collector-core": 0
+      },
+      "log_sha256": "e13ab41e4fa13e3716812c72995bb2c8783f308e942137c0a8009db086724b6b"
+    },
+    "controls": {
+      "cases": 21,
+      "paths": [
+        "/ok",
+        "/status/404",
+        "/retry-once",
+        "/status/503",
+        "/rate-once"
+      ],
+      "same_event_sequences": true,
+      "log_sha256": "e6a7f471a2e9fa05d04f498e8beb11a1621471ce170aaa09ce6c0aa51d3a0397"
+    },
+    "retry_and_cooldown": {
+      "cases": 12,
+      "method": "在 429 和 503 尝试结果写入前、提交后、文件同步后分别注入错误。对 429 在截止前一毫秒模拟提前恢复，检查暂停且未发出请求。等候期限到达后恢复。",
+      "log_sha256": "5eabd79b992784c40224f653b1503de39d47db620349e9cc9357401eb73ddd58"
+    },
+    "job_rollback": {
+      "cases": 16,
+      "fields": [
+        "backend",
+        "attempts",
+        "last_attempt",
+        "status"
+      ],
+      "method": "在尝试结果插入后用临时 SQLite 触发器改变同一事务中的任务行。检查事务回滚、恢复序号及导出。",
+      "log_sha256": "089992b46438f3147f29fbba918525c4bae47e6a4066d27de3441d2a84e092b2"
+    },
+    "interrupted": {
+      "method": "在各阶段结束子进程后换构建检查、导出及恢复。24 组在 SQLite 事件和对应任务或记录均已更新、COMMIT 尚未执行时退出。",
+      "cases": 105,
+      "log_sha256": "6759dad1310a54f1426c3df99146c9c1b2a12b3660a8091677a230cd11adf8d8",
+      "builds": [
+        "parent to fixed",
+        "fixed to installed",
+        "installed to parent"
+      ],
+      "cuts": {
+        "rollback-attempt_started": 6,
+        "rollback-attempt_result": 6,
+        "P2-attempt_started": 6,
+        "P2-attempt_result": 6,
+        "P3-before-attempt_started": 6,
+        "P3-after-attempt_started": 6,
+        "P3-before-attempt_result": 6,
+        "P3-after-attempt_result": 6,
+        "rollback-record_committed1": 3,
+        "rollback-record_committed2": 3,
+        "rollback-page_result": 6,
+        "P0": 6,
+        "P1": 3,
+        "P2-record_committed": 3,
+        "P2-page_result": 6,
+        "P3-before-record_committed": 3,
+        "P3-after-record_committed": 3,
+        "P3-before-page_result": 6,
+        "P3-after-page_result": 6,
+        "P4-run_paused": 3,
+        "P4-run_finished": 6
+      },
+      "second_request_cases": 18,
+      "repeated_committed_pages": 0
+    },
+    "installed_consumer": {
+      "tests": 2130,
+      "passed": 2130,
+      "failed": 0,
+      "log_sha256": "404809cd1bc7e99bfafa54bb5835a2e719585ecd15fd49b8d4441682a3a142a4"
+    },
+    "installed_suites": [
+      "tests/bounded-file.test.mjs",
+      "tests/cleanup-execute.test.mjs",
+      "tests/cleanup.test.mjs",
+      "tests/cli.test.mjs",
+      "tests/collector.test.mjs",
+      "tests/doctor-ownership.test.mjs",
+      "tests/evidence.test.mjs",
+      "tests/export.test.mjs",
+      "tests/file-ownership.test.mjs",
+      "tests/recovery.test.mjs",
+      "tests/request-gate.test.mjs",
+      "tests/resource-scope.test.mjs",
+      "tests/review-cleanup-scope.test.mjs",
+      "tests/review-failure-recovery.test.mjs",
+      "tests/review-finalization.test.mjs",
+      "tests/review-input-boundaries.test.mjs",
+      "tests/review-io.test.mjs",
+      "tests/review-pr3-pr20.test.mjs",
+      "tests/review-publication.test.mjs",
+      "tests/review-rf2b-binding.test.mjs",
+      "tests/review-rf2b-launch.test.mjs",
+      "tests/review-rf2c-ownership.test.mjs",
+      "tests/review-rf2d-ownership.test.mjs",
+      "tests/review-rf2e-ownership.test.mjs",
+      "tests/review-storage-isolation.test.mjs",
+      "tests/storage-ownership.test.mjs",
+      "tests/rf2f-ownership.test.mjs",
+      "tests/review-rf2f-ownership.test.mjs",
+      "tests/result-commit.test.mjs",
+      "tests/rf3-cli.test.mjs",
+      "tests/review-rf3-delivery.test.mjs",
+      "tests/review-rf1-return.test.mjs",
+      "tests/review-rf3-acknowledgement.test.mjs",
+      "tests/review-rf3-attempts.test.mjs"
+    ],
+    "examples": [
+      "local-adapter-demo",
+      "local-cleanup-demo",
+      "local-demo",
+      "local-feed-demo",
+      "local-pagination-demo"
+    ],
+    "compatibility": {
+      "versions": 19,
+      "checks": 190,
+      "unchanged_failure_probes": 4,
+      "compiled_modules": 57,
+      "compiled_cycles": 0,
+      "locked_dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      }
+    },
+    "limits": [
+      "专项、安装副本和核心测试有重叠，分别计数",
+      "故障注入使用组件内部接口，不能推算线上发生率",
+      "尝试事件的顺序依赖串行调度和 v4 日志约定",
+      "未模拟物理断电，未运行真实浏览器、其他平台、外站或两小时长测"
+    ]
   }
 }
