@@ -241,5 +241,325 @@
     "专项、安装副本和核心测试有重叠，分别计数",
     "发送异常采用故障注入，信号和正常退出使用真实实现",
     "未模拟物理断电，未运行真实浏览器、其他平台、外站或两小时长测"
-  ]
+  ],
+  "acknowledgement_review": {
+    "date": "2026-12-16",
+    "timezone": "Asia/Shanghai",
+    "round": 111,
+    "pr11_merge": "621e578fca1db72adb086ac68af8088866d689fa",
+    "parent": "f25769cf1453f1db75d2e4e0b72bc348ac54875a",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "environment": {
+      "platform": "Ubuntu 24.04 Linux ARM64",
+      "node": "24.24.0",
+      "npm": "11.21.3",
+      "sqlite": "3.54.1",
+      "python": "3.12.3",
+      "network": "本机回环服务，离线安装"
+    },
+    "verification_inputs": {
+      "count": 247,
+      "sha256": "863f6e3f3e68914720e524175dfb840d8a8f7827dde79fa76d1c7cfe25b0fb6f",
+      "changed_sha256": {
+        "src/storage/run-store.ts": "aa9e293eebb69447753b900c0ffbb7b4fcd82482956f95a6cf144c8b43933cf1",
+        "tests/review-rf3-acknowledgement.test.mjs": "4a31ffab13909020801729133433e65f73b54e1306b3377b9458c8f11cd1894d"
+      }
+    },
+    "build": {
+      "files": 114,
+      "sha256": "5ac45cbe4eeb9f69f517bdc87c9b2235e10f0f9e8a7740ca560073f5056744b1",
+      "changed": [
+        "storage/run-store.js"
+      ],
+      "root_exports": 29,
+      "strict_consumer": "PASS",
+      "schemas": 11,
+      "commands": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "node_modules/.bin/tsc --noEmit",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check",
+        "node --test --test-concurrency=5 tests/*.test.mjs"
+      ]
+    },
+    "core": {
+      "tests": 3758,
+      "passed": 3758,
+      "failed": 0,
+      "log_sha256": "274c71a626324d8818114516e704b5f1015253863c71d7959d59398a63137a7f"
+    },
+    "retained_by_test_name_and_multiplicity": 3723,
+    "added_since_pr20": 3111,
+    "acknowledgement": {
+      "test": "tests/review-rf3-acknowledgement.test.mjs",
+      "pr11": {
+        "tests": 35,
+        "passed": 7,
+        "failed": 28,
+        "log_sha256": "e796bb1befc4ea5cf2fc8e2b5966049ce474364873ed91a3b73ee2da67b1a2d0"
+      },
+      "pr20": {
+        "tests": 35,
+        "passed": 7,
+        "failed": 28,
+        "log_sha256": "16bebf03c8deb0de3e162ef7d27cb668b0702ab3a13cf33c435bba9e35fbbaf2"
+      },
+      "parent": {
+        "tests": 35,
+        "passed": 7,
+        "failed": 28,
+        "log_sha256": "0af671897fe299381ac71cb915e731578e3c6b640a38c8b9ffa9d8423849651f"
+      },
+      "fixed": {
+        "tests": 35,
+        "passed": 35,
+        "failed": 0,
+        "log_sha256": "cc864bd39a97034ec0bbe5d3dcf1ba5f6c08c6fa532822e8f01d29c317f89f5e"
+      },
+      "cases": {
+        "live": 14,
+        "replay": 14,
+        "formatted_with_and_without_index": 6,
+        "deduplication": 1
+      },
+      "outcomes": "注入符合事件结构但内容或顺序错误的确认。父提交有 10 项未报错，18 项报错前已错误提交。修复版 28 项均回滚，序号、事件与标记保持一致，恢复后只交付尚未确认的项。"
+    },
+    "mutations": {
+      "run": {
+        "tests": 35,
+        "passed": 31,
+        "failed": 4,
+        "log_sha256": "b40c53ee9b97c8ef23f804fd40498498de42ba9caf4f4a4c1e7704b8f4cb37e2"
+      },
+      "record": {
+        "tests": 35,
+        "passed": 27,
+        "failed": 8,
+        "log_sha256": "d2790b51ef430fa00e48029a8ad97803964b4ea37ca7050ce5aa9e459a0f186f"
+      },
+      "order": {
+        "tests": 35,
+        "passed": 33,
+        "failed": 2,
+        "log_sha256": "666576aba4617a06016f588aa81d55cc00412fe26a823622dc573a44be18a027"
+      },
+      "pending": {
+        "tests": 35,
+        "passed": 31,
+        "failed": 4,
+        "log_sha256": "6c10e4a0263509c55baf259ec2f2d0af5711fe51348416d4ecfcc7db543e4ca0"
+      },
+      "page": {
+        "tests": 35,
+        "passed": 25,
+        "failed": 10,
+        "log_sha256": "64d43c36d233c4ef9770bf9bc9a12b24ceb070a1343f22a01222c4780ed416a7"
+      },
+      "restored": {
+        "tests": 35,
+        "passed": 35,
+        "failed": 0,
+        "log_sha256": "71714172b9fcea5d6d058a285c6a281baabe1d72aa93b2b1580c80f26e3e2713"
+      }
+    },
+    "previous_suite": {
+      "tests": 154,
+      "passed": 154,
+      "failed": 0,
+      "log_sha256": "4d89b17da2709d29df343ed644cf45833453547583bfcb968e66dc9dbca81abd"
+    },
+    "combined": {
+      "tests": 189,
+      "passed": 189,
+      "failed": 0,
+      "log_sha256": "fca3b783c19eb035f80771c15acd3a296691a9648a8d45e87513d9d4cbfaabaa"
+    },
+    "combined_command": "node --test --test-isolation=none tests/result-commit.test.mjs tests/rf3-cli.test.mjs tests/review-rf3-delivery.test.mjs tests/review-rf3-acknowledgement.test.mjs",
+    "cli": {
+      "cases": 24,
+      "faults": [
+        "payload",
+        "order",
+        "early",
+        "page"
+      ],
+      "paths": [
+        "collect",
+        "resume"
+      ],
+      "method": "本机 CLI 子进程在事件写入前注入偏差，检查退出码、SQLite 序号、确认标记、输出和恢复导出。",
+      "exits": {
+        "before": {
+          "0": 2,
+          "4": 6
+        },
+        "final": {
+          "4": 8
+        },
+        "sdk/node_modules/web-collector-core": {
+          "4": 8
+        }
+      },
+      "incorrectly_committed": {
+        "before": 8,
+        "final": 0,
+        "sdk/node_modules/web-collector-core": 0
+      },
+      "log_sha256": "7f7f70938a9264b89261130734583e26bffaea981363aa1f8fae165164f23707"
+    },
+    "interrupted": {
+      "method": "在各阶段结束子进程后换构建检查、导出及恢复。12 组在 SQLite 事件和标记均已更新、COMMIT 尚未执行时退出。",
+      "cases": 57,
+      "log_sha256": "3576d80fe28ee177210a61bcb86c2744954e4a5e0ba9560d14ddad0c3cf9368c",
+      "builds": [
+        "parent to fixed",
+        "fixed to installed",
+        "installed to parent"
+      ],
+      "cuts": {
+        "rollback-record_committed1": 3,
+        "rollback-record_committed2": 3,
+        "rollback-page_result": 6,
+        "P0": 6,
+        "P1": 3,
+        "P2-record_committed": 3,
+        "P2-page_result": 6,
+        "P3-before-record_committed": 3,
+        "P3-after-record_committed": 3,
+        "P3-before-page_result": 6,
+        "P3-after-page_result": 6,
+        "P4-run_paused": 3,
+        "P4-run_finished": 6
+      },
+      "second_request_cases": 3,
+      "repeated_committed_pages": 0
+    },
+    "record_limit": {
+      "records": 10000,
+      "before": 9998,
+      "after": 10000,
+      "replayed": 2,
+      "hits": 1,
+      "seq": 10006,
+      "pending_index_dropped": true
+    },
+    "query_plans": [
+      {
+        "indexed": true,
+        "rows": 100002,
+        "plans": {
+          "prior": [
+            "SCAN records"
+          ],
+          "pending": [
+            "SEARCH records USING INDEX pending_records (acknowledged=?)"
+          ],
+          "ack": [
+            "SEARCH records USING INDEX sqlite_autoindex_records_1 (record_key=? AND content_hash=?)",
+            "CORRELATED SCALAR SUBQUERY 1",
+            "SEARCH prev USING INTEGER PRIMARY KEY (rowid=?)"
+          ],
+          "page": [
+            "SEARCH jobs USING INDEX sqlite_autoindex_jobs_1 (id=?)",
+            "SCALAR SUBQUERY 1",
+            "SCAN records USING COVERING INDEX pending_records"
+          ]
+        }
+      },
+      {
+        "indexed": false,
+        "rows": 100002,
+        "plans": {
+          "prior": [
+            "SCAN records"
+          ],
+          "pending": [
+            "SCAN records"
+          ],
+          "ack": [
+            "SEARCH records USING INDEX sqlite_autoindex_records_1 (record_key=? AND content_hash=?)",
+            "CORRELATED SCALAR SUBQUERY 1",
+            "SEARCH prev USING INTEGER PRIMARY KEY (rowid=?)"
+          ],
+          "page": [
+            "SEARCH jobs USING INDEX sqlite_autoindex_jobs_1 (id=?)",
+            "SCALAR SUBQUERY 1",
+            "SCAN records"
+          ]
+        }
+      }
+    ],
+    "installed_consumer": {
+      "tests": 2086,
+      "passed": 2086,
+      "failed": 0,
+      "log_sha256": "ea838330ed345c642769f1b5213883439b564e0d02b75462268cdcc708e7452e"
+    },
+    "installed_suites": [
+      "tests/bounded-file.test.mjs",
+      "tests/cleanup-execute.test.mjs",
+      "tests/cleanup.test.mjs",
+      "tests/cli.test.mjs",
+      "tests/collector.test.mjs",
+      "tests/doctor-ownership.test.mjs",
+      "tests/evidence.test.mjs",
+      "tests/export.test.mjs",
+      "tests/file-ownership.test.mjs",
+      "tests/recovery.test.mjs",
+      "tests/request-gate.test.mjs",
+      "tests/resource-scope.test.mjs",
+      "tests/review-cleanup-scope.test.mjs",
+      "tests/review-failure-recovery.test.mjs",
+      "tests/review-finalization.test.mjs",
+      "tests/review-input-boundaries.test.mjs",
+      "tests/review-io.test.mjs",
+      "tests/review-pr3-pr20.test.mjs",
+      "tests/review-publication.test.mjs",
+      "tests/review-rf2b-binding.test.mjs",
+      "tests/review-rf2b-launch.test.mjs",
+      "tests/review-rf2c-ownership.test.mjs",
+      "tests/review-rf2d-ownership.test.mjs",
+      "tests/review-rf2e-ownership.test.mjs",
+      "tests/review-storage-isolation.test.mjs",
+      "tests/storage-ownership.test.mjs",
+      "tests/rf2f-ownership.test.mjs",
+      "tests/review-rf2f-ownership.test.mjs",
+      "tests/result-commit.test.mjs",
+      "tests/rf3-cli.test.mjs",
+      "tests/review-rf3-delivery.test.mjs",
+      "tests/review-rf1-return.test.mjs",
+      "tests/review-rf3-acknowledgement.test.mjs"
+    ],
+    "examples": [
+      "local-adapter-demo",
+      "local-cleanup-demo",
+      "local-demo",
+      "local-feed-demo",
+      "local-pagination-demo"
+    ],
+    "compatibility": {
+      "versions": 19,
+      "checks": 190,
+      "unchanged_failure_probes": 4,
+      "compiled_modules": 57,
+      "compiled_cycles": 0,
+      "locked_dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      }
+    },
+    "limits": [
+      "专项、安装副本和核心测试有重叠，分别计数",
+      "错误确认通过组件内部故障注入，正常调用使用本机回环服务",
+      "基于单写者和连续记录 ID 的 v4 日志约定",
+      "未模拟物理断电，未运行真实浏览器、其他平台、外站或两小时长测"
+    ]
+  }
 }

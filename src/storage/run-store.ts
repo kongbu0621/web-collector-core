@@ -432,7 +432,11 @@ export class RunStore {
       backend: row.backend as BackendName | null, last_attempt: row.last_attempt === null ? null : journalValue(row.last_attempt), result: row.result === null ? null : journalValue(row.result) };
   }
   pending(maxPages: number): Job[] { return this.db!.prepare("SELECT id FROM jobs WHERE status='pending' AND position<? ORDER BY position").all(maxPages).map(row => this.job(String(row.id))); }
-  unacknowledgedRecords(): CollectedRecord[] { return this.db!.prepare('SELECT json FROM records WHERE acknowledged=0 ORDER BY id').all().map(row => recordSchema.parse(journalValue(row.json))); }
+  unacknowledgedRecords(): CollectedRecord[] {
+    // Spell out the partial index predicate so SQLite can skip earlier pages.
+    return this.db!.prepare('SELECT json FROM records WHERE acknowledged IS NOT 1 AND acknowledged=0 ORDER BY id')
+      .all().map(row => recordSchema.parse(journalValue(row.json)));
+  }
   hasRecord(record: CollectedRecord): boolean { return !!this.db!.prepare('SELECT 1 FROM records WHERE record_key=? AND content_hash=?').get(record.record_key, record.content_hash); }
   unreportedPages(): import('../contracts/schemas.js').PageResult[] {
     return this.db!.prepare("SELECT result FROM jobs WHERE status!='pending' AND reported=0 ORDER BY position").all().map(row => journalValue(row.result));
@@ -510,7 +514,7 @@ export class RunStore {
       // owner.run defers admission. No await between this check and COMMIT.
       if (admit && !admit()) return false as const;
       this.transaction(() => {
-        if (event.seq !== this.seq + 1) throw storageError();
+        if (event.run_id !== this.run_id || event.seq !== this.seq + 1) throw storageError();
         this.db!.prepare('INSERT INTO events VALUES (?,?)').run(event.seq, JSON.stringify(event));
         if (event.type === 'attempt_started') {
           const job = this.job(event.data.request_id);
@@ -522,14 +526,20 @@ export class RunStore {
           if (event.data.error?.code === 'RATE_LIMITED' && event.data.not_before)
             this.put('not_before', Math.max(this.notBefore, Date.parse(event.data.not_before)));
         } else if (event.type === 'page_result') {
-          // Only P1 may write page data. P2 acknowledges that exact job once.
-          const marked = this.db!.prepare('UPDATE jobs SET reported=1 WHERE id=? AND status=? AND reported=0')
-            .run(event.data.request_id, event.data.page_status === 'success' ? 'success' : 'failed');
-          if (marked.changes !== 1) throw storageError();
+          // P1 commits one page at a time. All its fresh records must be
+          // confirmed before P2 can acknowledge that exact page.
+          const marked = this.db!.prepare(`UPDATE jobs SET reported=1 WHERE id=? AND status=? AND reported=0
+            AND NOT EXISTS (SELECT 1 FROM records WHERE acknowledged IS NOT 1) RETURNING result`)
+            .get(event.data.request_id, event.data.page_status === 'success' ? 'success' : 'failed');
+          if (!marked || !isDeepStrictEqual(event.data, journalValue(marked.result))) throw storageError();
         } else if (event.type === 'record_committed') {
-          const marked = this.db!.prepare('UPDATE records SET acknowledged=1 WHERE record_key=? AND content_hash=? AND acknowledged=0')
-            .run(event.data.record_key, event.data.content_hash);
-          if (marked.changes !== 1) throw storageError();
+          // IDs are contiguous and recovery checks the pending suffix. A
+          // predecessor lookup also works on v4 journals without the index.
+          const marked = this.db!.prepare(`UPDATE records SET acknowledged=1
+            WHERE record_key=? AND content_hash=? AND acknowledged=0
+            AND (id=1 OR (SELECT prev.acknowledged FROM records prev WHERE prev.id=records.id-1)=1)
+            RETURNING json`).get(event.data.record_key, event.data.content_hash);
+          if (!marked || !isDeepStrictEqual(event.data, journalValue(marked.json))) throw storageError();
         } else if (event.type === 'run_finished' || event.type === 'run_paused') {
           // A late cancellation can supersede a pause after the shared
           // cooldown was sampled. Persist the deadline in either transaction.
