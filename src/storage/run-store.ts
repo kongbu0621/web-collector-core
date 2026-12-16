@@ -15,7 +15,7 @@ import { hash } from '../contracts/hash.js';
 import { randomUUID } from 'node:crypto';
 import { CollectorError } from '../contracts/errors.js';
 import { runIdSchema, backendSchema, discoveryStatsSchema, summarySchema, recordSchema, recordEnvelopeSchema, eventSchema, pageSchema, sourceSchema, type BackendName, type CollectedRecord, type CollectEvent, type ErrorInfo, type PageResult, type RunSummary } from '../contracts/schemas.js';
-import { CheckedWriter, closeFile, probeWritableFile, sameFile, singleFileState, syncDirectory, unchanged, writeAtomicFile, type FileRevision } from './file-resources.js';
+import { assertFileRevision, CheckedWriter, closeFile, probeWritableFile, sameFile, singleFileState, syncDirectory, unchanged, writeAtomicFile, type FileRevision } from './file-resources.js';
 export { syncDirectory } from './file-resources.js';
 import { StorageOwner, checkDatabaseFile, closeDatabase, createDatabaseFile, openDatabase } from './storage-owner.js';
 import { RecordLedger } from './record-ledger.js';
@@ -321,17 +321,28 @@ export class RunStore {
     if ((this.outputsOpened && !expected) || !unchanged(expected, await singleFileState(join(this.directory, name + '.jsonl'))))
       throw storageError();
   }
-  // writeAtomicFile checks its own destination after the callback. Check the
-  // other outputs here before replacing any one member of the set.
-  private async checkOutputs(publishing?: 'records' | 'events' | 'state'): Promise<void> {
+  private async checkOutputs(): Promise<void> {
     try {
-      if (publishing !== 'records') await this.checkLog('records');
-      if (publishing !== 'events') await this.checkLog('events');
-      if (publishing !== 'state' && this.stateRevision &&
+      await this.checkLog('records');
+      await this.checkLog('events');
+      if (this.stateRevision &&
           !unchanged(this.stateRevision.current, await singleFileState(join(this.directory, 'state.json'))))
         throw storageError();
       this.checkWriter();
     } catch { throw storageError(); }
+  }
+  // writeAtomicFile checks the destination. Check its siblings and writer in
+  // the same synchronous step, after all temporary-file I/O has finished.
+  private checkPublication(publishing: 'records' | 'events' | 'state' | 'config'): undefined {
+    for (const name of ['records', 'events'] as const) {
+      if (name === publishing) continue;
+      const expected = this.logs[name].current;
+      if (this.outputsOpened && !expected) throw storageError();
+      assertFileRevision(join(this.directory, name + '.jsonl'), expected);
+    }
+    if (publishing !== 'state' && this.stateRevision)
+      assertFileRevision(join(this.directory, 'state.json'), this.stateRevision.current);
+    this.checkWriter();
   }
   private async openOutputs(mode: 'create' | 'resume'): Promise<void> {
     if (this.outputsOpened) throw storageError();
@@ -500,7 +511,7 @@ export class RunStore {
           // SQLite may hold formatted JSON. JSONL must have one physical line per entry.
           await file.writeFile(JSON.stringify(value) + '\n');
         }
-      }, this.logs[name], () => this.checkOutputs(name));
+      }, this.logs[name], undefined, () => this.checkPublication(name));
     } catch (error) { if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error; throw storageError(); }
   }
 
@@ -1069,7 +1080,7 @@ export class RunStore {
         const text = JSON.stringify(data);
         await writeAtomicFile(path, join(this.directory, name), file => file.writeFile(text + '\n'),
           name === 'state.json' ? this.stateRevision : { current: undefined },
-          () => this.checkOutputs('state'));
+          undefined, () => this.checkPublication(name === 'state.json' ? 'state' : 'config'));
         this.checkWriter();
         // Only the live writer stages an ending. Retain the published
         // values, not an alias that could change during the next await.

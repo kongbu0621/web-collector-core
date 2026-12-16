@@ -1,5 +1,5 @@
 import { lstat, open, rename, unlink, type FileHandle } from 'node:fs/promises';
-import { constants, type BigIntStats } from 'node:fs';
+import { constants, lstatSync, type BigIntStats } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import { CollectorError } from '../contracts/errors.js';
@@ -49,6 +49,15 @@ export function unchanged(before: BigIntStats | undefined, current: BigIntStats 
   if (!before || !current) return before === current;
   return sameFile(before, current) && before.size === current.size &&
     before.mtimeNs === current.mtimeNs && before.ctimeNs === current.ctimeNs;
+}
+
+// Recheck the revision (including expected absence) without yielding between
+// the last asynchronous lookup and submission of the rename.
+export function assertFileRevision(path: string, expected: BigIntStats | undefined): void {
+  let current: BigIntStats | undefined;
+  try { current = lstatSync(path, { bigint: true, throwIfNoEntry: false }); }
+  catch { throw changedFile(); }
+  if ((current && current.nlink !== 1n) || !unchanged(expected, current)) throw changedFile();
 }
 
 // A caller that read the destination earlier may require that same file
@@ -145,6 +154,8 @@ async function writeOwnedFile(path: string, destination: string | undefined, wri
       // The async checks above may themselves have observed a stop or a
       // lock change. Keep the final decision synchronous with issuing rename.
       beforeRename?.();
+      assertFileRevision(path, written);
+      assertFileRevision(destination, previous);
       await rename(path, destination); owned = undefined;
       // Rename can change ctime. Establish its new value before directory
       // sync so that a later change cannot become our own file revision.

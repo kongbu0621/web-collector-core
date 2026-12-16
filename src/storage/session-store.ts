@@ -145,7 +145,7 @@ export class SessionStore {
           ...(this.idle ? { expires_at: Date.now() + this.idle * 1000 } : {}) }) + '\n';
         if (Buffer.byteLength(content) > 8 * 1024 * 1024) throw new Error();
         await writeAtomicFile(temp, join(this.directory, 'state.json'), file => file.writeFile(content),
-          this.revision, async () => this.lock!.assertHeld());
+          this.revision, undefined, () => { this.lock!.assertHeld(); });
         this.lock!.assertHeld();
       } catch (error) { if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error; throw new CollectorError('STORAGE_ERROR', 'session', 'Cannot commit private session state.'); }
     });

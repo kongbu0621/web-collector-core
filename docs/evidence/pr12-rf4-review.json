@@ -1654,5 +1654,308 @@
       "Test groups overlap. SQLite close failures were injected in isolated fixtures.",
       "No live sites, real browsers, other platforms or two-hour stability run in this review."
     ]
+  },
+  "publication_review": {
+    "review_round": 132,
+    "date": "2026-12-17",
+    "timezone": "Asia/Shanghai",
+    "parent": "1a5c37e68e328756ff82cdb0ec3258f43358e889",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "focus": "RF4 G01/G05/G07 recheck publication inputs after the last asynchronous file lookup",
+    "environment": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "build": {
+      "offline_install": true,
+      "typescript_no_emit": true,
+      "schemas_checked": 11,
+      "inputs": 269,
+      "inputs_sha256": "58c48104b23db7f1b7a588c7d9354d07e81cfef42d64f5565c90f4f75603e5ae",
+      "outputs": 114,
+      "outputs_sha256": "a597470edc0be416bc334093eff16b22c540e23d5dabc815650809a2e44563f6",
+      "changed_outputs": [
+        "dist/storage/file-resources.d.ts",
+        "dist/storage/file-resources.js",
+        "dist/storage/run-store.d.ts",
+        "dist/storage/run-store.js",
+        "dist/storage/session-store.js"
+      ],
+      "public_values": 29,
+      "unchanged_declarations": 55,
+      "unchanged_public_exports": true,
+      "strict_type_consumer": true
+    },
+    "core_concurrency": 8,
+    "installed_concurrency": 5,
+    "core": {
+      "tests": 4302,
+      "passed": 4302,
+      "failed": 0,
+      "log_sha256": "c482434af21986ef930526331bd346a9f4e12025da7fda1e811d99e0b6a11f8c"
+    },
+    "combined": {
+      "tests": 263,
+      "passed": 263,
+      "failed": 0,
+      "log_sha256": "829dbfb6f009376728d83e1eebf591d62c997f3dc4b074bc39a973d3ed0498ab"
+    },
+    "installed_consumer": {
+      "tests": 2590,
+      "passed": 2590,
+      "failed": 0,
+      "log_sha256": "8d5992ce05a1eef40998487dc6471705b7f0b0292f9064d31c36d5dad57e202f"
+    },
+    "rf4_including_original_acceptance": {
+      "tests": 137,
+      "passed": 137,
+      "failed": 0,
+      "log_sha256": "6141dfe85beb3a6d6a6ce73711e06f6a69376e9d7549f05e34a12de79db40dbf"
+    },
+    "new_tests": {
+      "tests": 23,
+      "passed": 23,
+      "failed": 0,
+      "log_sha256": "867c220c1b636451b09aceb3c2bc47faf90defca06397305272b53f0684aae2e"
+    },
+    "original_rf4": {
+      "validation_report_sha256": "0264ae578763a33cb8781519af8700dba7460b91e5a0fc67c8c97936af601b08",
+      "matched_source_files": 64,
+      "matched_validation_inputs": 162,
+      "original_acceptance_per_revision": {
+        "972bdee": 12,
+        "5e08dbb": 12,
+        "1a5c37e": 12
+      },
+      "test_concurrency": 3,
+      "core": {
+        "tests": 607,
+        "passed": 605,
+        "failed": 2,
+        "log_sha256": "7f87c5e6d2760eef398d7b72f93631dd983bf92b1e154ddd32582a054ac0aac8"
+      },
+      "failed_cases": [
+        "abort during request returns cancelled and preserves prior committed records",
+        "a short read transaction cannot abort an active journal writer"
+      ],
+      "fixture_only_control": {
+        "tests": 607,
+        "passed": 607,
+        "failed": 0,
+        "log_sha256": "1f439002eff90546802c25d5d95379552bd597be0d9bec40ca87ccca70b7a91e"
+      },
+      "control_changes": "Only the two existing cancellation and short reader test changes from PR 21, same RF4 runtime."
+    },
+    "architecture": {
+      "modules": 57,
+      "declarations": 57,
+      "checks": [
+        "dependency-and-browser-locks",
+        "all-rf4-schema-fields-preserved",
+        "rf4-root-reexports-preserved",
+        "rf4-test-files-and-pinned-revisions",
+        "source-and-compiled-module-paths",
+        "no-new-source-cycles-including-types",
+        "acyclic-compiled-static-and-literal-dynamic-imports",
+        "one-page-and-event-protocol-and-three-decision-boundaries",
+        "local-runtime-bindings",
+        "declarations-match-source-build",
+        "rf4-sdk-consumer"
+      ],
+      "verification_kept_file_identity_size_mtime": 114
+    },
+    "publication": {
+      "test_file": "tests/review-rf4-publication.test.mjs",
+      "parent": {
+        "tests": 23,
+        "passed": 1,
+        "failed": 22,
+        "log_sha256": "ad56886fb7341931a7994dc5002fad6c2f815667b8cba3c956daeb36bba3a9be"
+      },
+      "injection": "Change a file after the real temporary path lookup and before its Promise returns to the publisher.",
+      "reproduced": [
+        "An update or a new file at the destination was overwritten.",
+        "A removed destination was recreated.",
+        "A changed temporary file was published before STORAGE_ERROR.",
+        "Changes to a sibling output or database identity were detected too late."
+      ],
+      "independently_reverted": {
+        "destination": {
+          "tests": 23,
+          "passed": 15,
+          "failed": 8,
+          "log_sha256": "ce57d2074979e1f75aa494528127cbd1d446f3ed11a1906928e01f9e990f6d2e"
+        },
+        "temporary": {
+          "tests": 23,
+          "passed": 22,
+          "failed": 1,
+          "log_sha256": "6731767945030895810d289df942bf4a94fb93a662cf0f495e8fe9ca6f3bd872"
+        },
+        "run": {
+          "tests": 23,
+          "passed": 11,
+          "failed": 12,
+          "log_sha256": "fb01f4cc96d250b7f642fec9e72b1863143a1cf3836604ccc2a661662267bfa3"
+        },
+        "session": {
+          "tests": 23,
+          "passed": 22,
+          "failed": 1,
+          "log_sha256": "016df6c31f13c70a7a42c1b0e9705df1c1501084c086d649b79affc4c7355603"
+        }
+      },
+      "separate_failures_match_parent": true,
+      "cli": {
+        "producer": "1a5c37e",
+        "consumers": [
+          "checkout",
+          "installed package"
+        ],
+        "cases": 54,
+        "outputs": [
+          "records.jsonl",
+          "events.jsonl",
+          "state.json"
+        ],
+        "scenarios": [
+          "appear",
+          "replace",
+          "remove",
+          "rewrite",
+          "other",
+          "temp",
+          "writer",
+          "alias",
+          "read"
+        ],
+        "synchronization": "CLI signals after lstat. Parent changes the test file and acknowledges before CLI continues.",
+        "rejected_exit_4": 48,
+        "read_only_exit_0": 6,
+        "conflicts_before_fetch": 32,
+        "conflicts_after_page_commit": 16,
+        "retry": "Where applicable, restore lock, remove added link or preserve modified temporary file separately. Resume from SQLite. Each case requested only the remaining page once across both invocations.",
+        "checks": [
+          "target identity and contents or absence",
+          "SQLite events match JSONL with consecutive sequence numbers",
+          "two committed records and one terminal event",
+          "two distinct exported keys, SHA-256 and snapshot sequence"
+        ],
+        "log_sha256": "385ffe253d3a6fff40f0c86d6d6149915280d381ccbb66960d5734be953e5002"
+      },
+      "fault_combinations": {
+        "cases": 24,
+        "entries": [
+          "collect",
+          "resume"
+        ],
+        "conflicts": [
+          "temporary",
+          "destination"
+        ],
+        "stops": [
+          "none",
+          "cancel",
+          "pause"
+        ],
+        "cleanup_failures": [
+          "synchronous",
+          "asynchronous"
+        ],
+        "checks": [
+          "STORAGE_ERROR remains primary",
+          "both release failures retained",
+          "export and resume succeed without another request"
+        ],
+        "log_sha256": "951e6517c3545cd2804a9d36d314bdde8191f9554248023d170c24a4fc89adf7"
+      },
+      "initialization": {
+        "cases": 38,
+        "files": [
+          "config.json",
+          "state.json"
+        ],
+        "conflicts": 26,
+        "injected_io_errors": 8,
+        "read_only_controls": 4,
+        "checks": [
+          "No event delivered on storage failure",
+          "Conflicting content retained",
+          "Read-only control runs paused normally"
+        ],
+        "log_sha256": "fcce1b5cc333883e20c35531ec9921f2e7e444bac114d3f30618ce7f6dced86b"
+      },
+      "other_publications": {
+        "cases": 27,
+        "entries": [
+          "initial staging receipt",
+          "raw evidence",
+          "PNG evidence"
+        ],
+        "inputs": [
+          "new destination",
+          "changed temporary file",
+          "read-only control"
+        ],
+        "builds": [
+          "1a5c37e",
+          "checkout",
+          "installed package"
+        ],
+        "parent_result": "An independent new destination was overwritten in all three paths. The run and export were deleted in the cleanup case.",
+        "fixed_result": "Twelve conflicts stopped publication, six read-only controls succeeded. For cleanup conflicts the run and export file digests matched before retry. After moving the conflicting directory aside, two retries deleted one and zero runs respectively.",
+        "log_sha256": "f8abc9bd9d886b6eabbef325d6112ed3d7395d3a82675ffa8f82038e2ac23219"
+      },
+      "prior_writer_checks": {
+        "revisions": [
+          "2703282",
+          "404557c",
+          "5176513",
+          "5b4883c",
+          "5e08dbb",
+          "5ed9d0f",
+          "621e578",
+          "72a55a9",
+          "8439e9b",
+          "8618b63",
+          "972bdee",
+          "a20233d",
+          "a2f0cad",
+          "a566a89",
+          "a8b3e4c",
+          "bc96d63",
+          "c4d3118",
+          "d6a58a1",
+          "f58195c"
+        ],
+        "paused_and_completed": 76,
+        "cross_process": 8,
+        "entry_points": 12,
+        "export_checks": 72
+      }
+    },
+    "compatibility": {
+      "baselines": 19,
+      "checks": 190,
+      "legacy_failed_runs": 57,
+      "retry_and_backend_order_runs": 57,
+      "real_time_cases": 10,
+      "separate_attempt_limit_checks": 8,
+      "dependency_entries": 145,
+      "read_only_directory": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "local_examples": 5,
+      "cross_build_interruptions": 204,
+      "rate_limit_interruptions": 27
+    },
+    "limits": [
+      "Test groups overlap. Final synchronous checks cannot exclude external changes after the last lookup. Separate files do not publish as one transaction.",
+      "No live sites, real browsers, other platforms or two-hour stability run in this review."
+    ]
   }
 }
