@@ -451,15 +451,30 @@ export class RunStore {
     } catch (error) { if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error; throw storageError(); }
   }
 
+  // Classify failures at the database boundary. A failed read must never
+  // become a scheduler warning or a reason to retry a backend.
+  private readJobs<T>(read: () => T): T {
+    try { return read(); }
+    catch (error) {
+      if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error;
+      throw storageError();
+    }
+  }
   job(id: string): Job {
-    const row = this.db!.prepare('SELECT * FROM jobs WHERE id=?').get(id); if (!row) throw storageError();
-    return this.decodeJob(row);
+    return this.readJobs(() => {
+      const row = this.db!.prepare('SELECT * FROM jobs WHERE id=?').get(id);
+      if (!row) throw storageError();
+      return this.decodeJob(row);
+    });
   }
   private decodeJob(row: Record<string, unknown>): Job {
     return { id: String(row.id), url: String(row.url), position: Number(row.position), depth: Number(row.depth), pagination_chain: journalValue(row.pagination_chain), status: String(row.status), attempts: Number(row.attempts),
       backend: row.backend as BackendName | null, last_attempt: row.last_attempt === null ? null : journalValue(row.last_attempt), result: row.result === null ? null : journalValue(row.result) };
   }
-  pending(maxPages: number): Job[] { return this.db!.prepare("SELECT id FROM jobs WHERE status='pending' AND position<? ORDER BY position").all(maxPages).map(row => this.job(String(row.id))); }
+  pending(maxPages: number): Job[] {
+    const rows = this.readJobs(() => this.db!.prepare("SELECT id FROM jobs WHERE status='pending' AND position<? ORDER BY position").all(maxPages));
+    return rows.map(row => this.job(String(row.id)));
+  }
   unacknowledgedRecords(): CollectedRecord[] {
     // Spell out the partial index predicate so SQLite can skip earlier pages.
     return this.db!.prepare('SELECT json FROM records WHERE acknowledged IS NOT 1 AND acknowledged=0 ORDER BY id')

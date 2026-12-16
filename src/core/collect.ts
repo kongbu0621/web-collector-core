@@ -170,14 +170,14 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
   const limited = (retryAfterMs: number | null) => {
     attemptDeadline = Math.max(attemptDeadline ?? 0, deadline(retryAfterMs ?? 60000));
     pool?.limited(hosts, attemptDeadline);
-    store.deferUntil(attemptDeadline);
+    commits.deferUntil(attemptDeadline);
   };
   const checkCooldown = () => {
     if (!pool) return;
     const until = pool.cooldownUntil(hosts), now = Date.now();
     if (until <= now) return;
     attemptDeadline = until;
-    store.deferUntil(until);
+    commits.deferUntil(until);
     throw new CollectorError('RATE_LIMITED', 'batch', 'Another source is cooling down.', true, until - now);
   };
   const wait = async (ms: number, signal: AbortSignal) => {
@@ -215,6 +215,12 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
   let started = false;
   let signal = callerSignal;
   const stop = () => { if (crawler?.running) crawler.stop(); };
+  // Crawlee can replace a handler exception with a generic scheduler error.
+  // Keep its original classification even outside the backend attempt loop.
+  const failHandler = (failure: CollectorError): never => {
+    fatal = failure;
+    throw new CriticalError('Collector could not commit this page.');
+  };
   try {
     if (!resumed) {
       if (pool) await pool.initialize(() => store.initialize(options.data_dir, config));
@@ -279,10 +285,14 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
           minConcurrency: 1, maxConcurrency: 1, maxRequestRetries: 0, respectRobotsTxtFile: false,
           requestHandlerTimeoutSecs: source.limits.run_timeout_ms / 1000 + 30,
           requestHandler: ({ request: item }) => handlers.run(async () => {
-            let job = store.job(item.uniqueKey); if (job.status !== 'pending') return;
-            if (!job.attempts && store.attempts >= source.limits.max_total_attempts) {
-              stop(); return;
-            }
+            let job: Job;
+            try {
+              job = store.job(item.uniqueKey);
+              if (job.status !== 'pending') return;
+              if (!job.attempts && store.attempts >= source.limits.max_total_attempts) {
+                stop(); return;
+              }
+            } catch (error) { return failHandler(safeError(error)); }
             const result: PageResult = { request_id: job.id, url: job.url, final_url: null, backend: job.backend ?? order[0]!,
               attempt_count: job.attempts, http_status: null, page_status: 'failed', validation: 'not_run', record_count: 0, depth: job.depth, discovery: emptyDiscovery(), error: null };
             let records: ReturnType<typeof extract> = [];
@@ -305,6 +315,9 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
                   const attempt_count = job.attempts + 1;
                   await emit('attempt_started', { request_id: job.id, backend: selected, attempt_count }, () => {
                     checkAbort(signal); budget!.check();
+                    // A peer may have received 429 after the grant but before
+                    // this write. The uncommitted permit can still be returned.
+                    checkCooldown();
                     return true;
                   }, release?.commit);
                   attemptDeadline = undefined;
@@ -393,7 +406,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
               }
             } catch (error) {
               const failure = safeError(error);
-              if (commits.deliveryFailure || ['STORAGE_ERROR', 'INTERNAL_ERROR'].includes(failure.code)) { fatal = failure; throw new CriticalError('Collector could not commit this page.'); }
+              if (commits.deliveryFailure || ['STORAGE_ERROR', 'INTERNAL_ERROR'].includes(failure.code)) return failHandler(failure);
               if (['PAUSED', 'CANCELLED'].includes(failure.code)) { fatal = failure; stop(); return; }
               if (failure.code === 'BUDGET_EXCEEDED' && (failure.stage === 'batch' ||
                   (failure.stage === 'runtime' && result.attempt_count === 0))) {
@@ -402,7 +415,13 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
                 fatal = failure; stop(); return;
               }
               if (failure.code === 'RATE_LIMITED' && failure.stage === 'batch') {
-                if (pool) store.deferUntil(pool.cooldownUntil(hosts));
+                // A rejected acquire has no attempt yet. A deadline caught
+                // at admission or during backoff has already been persisted.
+                const until = pool?.cooldownUntil(hosts) ?? 0;
+                if (until > (attemptDeadline ?? 0)) {
+                  try { commits.deferUntil(until); }
+                  catch (error) { return failHandler(safeError(error)); }
+                }
                 pausedReason = 'rate_limited';
                 stop(); return;
               }
@@ -423,10 +442,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
                 } catch { throw new CollectorError('STORAGE_ERROR', 'scheduler', 'Discovered work is journaled but could not be added to the active queue; resume this run.'); }
               }, signal.aborted ? abortError(signal) : undefined);
               if (signal.aborted || store.attempts >= source.limits.max_total_attempts) stop();
-            } catch (error) {
-              fatal = safeError(error);
-              throw new CriticalError('Collector could not commit this page.');
-            }
+            } catch (error) { return failHandler(safeError(error)); }
           }),
           failedRequestHandler: async () => { fatal ??= new CollectorError('INTERNAL_ERROR', 'scheduler', 'The scheduler failed to process a request.'); stop(); },
         }));
@@ -495,7 +511,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
       const shared = sharedDeadline();
       if (shared > until) {
         until = shared;
-        store.deferUntil(until);
+        commits.deferUntil(until);
         current.not_before = new Date(until).toISOString();
       }
       const decision = completion(failure);
@@ -522,7 +538,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
       if (started && !commits.ending?.committed) {
         try {
           const until = Math.max(attemptDeadline ?? 0, pool?.cooldownUntil(hosts) ?? 0);
-          if (until && until > store.notBefore) store.deferUntil(until);
+          if (until && until > store.notBefore) commits.deferUntil(until);
         } catch (error) { report = [...report, { resource: 'cooldown', error }]; }
       }
       // A batch can stop a source with next() in flight, before its channel

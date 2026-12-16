@@ -16,6 +16,12 @@ interface EventProgress extends WriteProgress {
   accepted: boolean;
 }
 
+// A journal fault cannot authorize another request, even if the underlying
+// operation happens to throw a retryable collector error.
+function journalFailure(error: unknown): CollectorError {
+  return error instanceof CollectorError && error.code === 'STORAGE_ERROR' ? error : storageFailure();
+}
+
 // A single writer holds only the active operation, never a second journal.
 // Each call creates a distinct receipt. SQLite remains the recovery authority.
 export class ResultCommit {
@@ -28,12 +34,13 @@ export class ResultCommit {
 
   private async storage<T>(operation: () => T | Promise<T>): Promise<T> {
     try { return await operation(); }
-    catch (error) {
-      // An attempt write can fail after COMMIT. Even a typed retryable
-      // exception from the writer must never enter the backend retry loop.
-      if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error;
-      throw storageFailure();
-    }
+    catch (error) { throw journalFailure(error); }
+  }
+
+  // Keep synchronous admission checks in the same turn as the transaction.
+  deferUntil(until: number): void {
+    try { this.store.deferUntil(until); }
+    catch (error) { throw journalFailure(error); }
   }
 
   readonly emit = async (type: CollectEvent['type'], data: unknown, admit?: () => boolean, onCommitted?: () => void) => {
