@@ -1293,5 +1293,309 @@
       "未运行锁定的 Linux x64 Chromium 与 Camoufox，未复验外部网站、其他平台和两小时稳定性。",
       "结果只覆盖读取和校验当时的文件。之后文件仍可能变化。"
     ]
+  },
+  "runtime_snapshot_review": {
+    "review_round": 140,
+    "date": "2026-12-17",
+    "topic": "S5.1 F01 / A02 诊断、运行与恢复",
+    "target_pr": 21,
+    "merged_commit": "a20233d7a292d66d996fd7a77d9d427c271d2860",
+    "parent": "5e34c052e5c0ab6e49309767445a9cd00fb835b7",
+    "main": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "environment": "GX10 Ubuntu 24.04 arm64 / Node 24.24.0 / npm 11.21.3 / Python 3.12.3",
+    "scope": "诊断、采集、恢复和启动时读取版本与锁文件。各组结果有重叠。原始归档保持不变。",
+    "build": {
+      "offline": true,
+      "tsc_no_emit": true,
+      "tsc": true,
+      "schemas": 11,
+      "inputs": 277,
+      "outputs": 114,
+      "inputs_sha256": "9c6c0b8fcb8818ad84f284c8a3dae641195385738ba15ecf94938eb241160820",
+      "dist_sha256": "bdbbcf1cb8536d7320b6167a6c79784345dc641b2ba6a6e84c9e1e4fd439525e",
+      "changed_vs_parent": [
+        "dist/backends/browser-files.d.ts",
+        "dist/backends/browser-files.js",
+        "dist/core/capabilities.d.ts",
+        "dist/core/capabilities.js",
+        "dist/core/collect.js"
+      ],
+      "unchanged_declarations": 55,
+      "strict_consumers": 2,
+      "public_values": 29,
+      "architecture_checks": 11,
+      "dependency_entries": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "lock_sha256": {
+        "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1",
+        "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9"
+      }
+    },
+    "commands": [
+      "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
+      "npm run build",
+      "node scripts/generate-schemas.mjs --check",
+      "node --test --test-concurrency=6 tests/*.test.mjs",
+      "node --test tests/review-s51-runtime.test.mjs",
+      "node --test --test-concurrency=2 tests/doctor-ownership.test.mjs tests/collector.test.mjs tests/cli.test.mjs tests/review-s51-*.test.mjs"
+    ],
+    "regressions": {
+      "added": 22,
+      "file": "tests/review-s51-runtime.test.mjs",
+      "original": {
+        "tests": 22,
+        "passed": 4,
+        "failed": 18,
+        "log_sha256": "e9ae14e13580794844e21ec3ff4340af7b3e9950e68faf0d110e9eeda93cd8aa"
+      },
+      "parent": {
+        "tests": 22,
+        "passed": 4,
+        "failed": 18,
+        "log_sha256": "deef6fe70d34a0998f761cdf2517dc600496d19843fa34423a0a5b8685016555"
+      },
+      "repaired": {
+        "tests": 22,
+        "passed": 22,
+        "failed": 0,
+        "log_sha256": "73842e0870c42d54d2f8b23a21f16683eb2859da363c1a33fbbadd7ed1f584d8"
+      },
+      "installed": {
+        "tests": 22,
+        "passed": 22,
+        "failed": 0,
+        "log_sha256": "a73c7dc783a50ebdfafda4728280616364545de1f4210ba6157948de3cac367b"
+      },
+      "common_failures": [
+        "S5.1 HTTP initialization uses frozen Impit version, resume=false",
+        "S5.1 HTTP initialization uses frozen Impit version, resume=true",
+        "S5.1 browser rechecks the executable against the frozen lock after changing lock",
+        "S5.1 doctor lock failure at both",
+        "S5.1 doctor lock failure at close",
+        "S5.1 doctor lock failure at read",
+        "S5.1 frozen versions with later metadata 0.14.11",
+        "S5.1 frozen versions with later metadata null",
+        "S5.1 recovery samples dependency versions afresh once per invocation",
+        "S5.1 runtime lock directory, manifest=false",
+        "S5.1 runtime lock directory, manifest=true",
+        "S5.1 runtime lock invalid UTF-8, manifest=false",
+        "S5.1 runtime lock invalid UTF-8, manifest=true",
+        "S5.1 runtime lock missing, manifest=false",
+        "S5.1 runtime lock missing, manifest=true",
+        "S5.1 runtime lock one byte too large, manifest=false",
+        "S5.1 runtime lock one byte too large, manifest=true",
+        "S5.1 stealth rechecks the executable against the frozen lock after changing lock"
+      ],
+      "adjacent": {
+        "tests": 16,
+        "passed": 16,
+        "failed": 0,
+        "log_sha256": "6c19e47f4953d0f86d6f31a190e8407ff1e1041be8f922cc35b3c81cf8649a1e"
+      },
+      "notes": "缺失和非普通锁文件、无效 UTF-8、精确上限与超限、读取和关闭失败、暂停恢复、版本元数据变化、启动事件与 HTTP 初始化、浏览器文件复核。旧测试更新为即使浏览器清单无效也要读取一次锁文件，并确认第二次调用独立读取。"
+    },
+    "reverse_changes": {
+      "coverage": "最初 18 项分别撤回锁文件诊断、恢复摘要、启动事件和 HTTP 初始化修复后复编复测，失败集合去重后与父提交的 16 项一致。另 4 项浏览器用例分别在四个构建运行。",
+      "results": {
+        "lock": {
+          "tests": 18,
+          "passed": 7,
+          "failed": 11,
+          "log_sha256": "f14d1c62613372198d302c63cfbfc7a05fcd83cdfcd8c248cb113932ec040c2f"
+        },
+        "record": {
+          "tests": 18,
+          "passed": 16,
+          "failed": 2,
+          "log_sha256": "8418c31466f0dfb5d720e526811e3a6c78998f7904c2c6ff9f8e3fb22d859304"
+        },
+        "binding": {
+          "tests": 18,
+          "passed": 14,
+          "failed": 4,
+          "log_sha256": "11a34633fa6799ae443ce4b74c6fb9776021dca2c46c04dcfdcf087ee7f35ff1"
+        },
+        "session": {
+          "tests": 18,
+          "passed": 13,
+          "failed": 5,
+          "log_sha256": "90cf51081fce2b3a049fce457b4f9a0b1bb527741efa9584612e61e8cf334a56"
+        }
+      },
+      "distinct_failures": 16,
+      "extra_browser_cases": [
+        "S5.1 browser rechecks the executable against the frozen lock after changing executable",
+        "S5.1 browser rechecks the executable against the frozen lock after changing lock",
+        "S5.1 stealth rechecks the executable against the frozen lock after changing executable",
+        "S5.1 stealth rechecks the executable against the frozen lock after changing lock"
+      ]
+    },
+    "browser_selection": {
+      "checks": 24,
+      "method": "两个浏览器入口各测试不变、读取后更换锁文件、写入配置后更换锁文件、写入配置后更换可执行文件。使用本地样本，拦截 BrowserBackend.fetch 并在实际启动前停止。",
+      "previous_lock_reads": 3,
+      "current_lock_reads": 1,
+      "parent_version_mismatches_after_binding": 2,
+      "final_version_mismatches_after_binding": 0,
+      "changed_executable_never_dispatched": 6,
+      "log_sha256": "1be28735a4785a301b6834778709bb244d1b760d4c633503c2b66c07c33d6c4c"
+    },
+    "doctor_cli_boundaries": [
+      {
+        "kind": "fifo",
+        "exit": 2,
+        "available": false
+      },
+      {
+        "kind": "dangling-link",
+        "exit": 2,
+        "available": false
+      },
+      {
+        "kind": "truncated-at-limit",
+        "exit": 2,
+        "available": false
+      },
+      {
+        "kind": "multibyte-exact-limit",
+        "exit": 0,
+        "available": true
+      },
+      {
+        "kind": "multibyte-one-byte-over",
+        "exit": 2,
+        "available": false
+      },
+      {
+        "kind": "restored",
+        "exit": 0,
+        "available": true
+      }
+    ],
+    "combined": {
+      "tests": 130,
+      "passed": 130,
+      "failed": 0,
+      "log_sha256": "88c10077b4ba02e0a882208b3dd3a1c641bf4f909c3b79379a055269bcb45b7e"
+    },
+    "installed_combined": {
+      "tests": 130,
+      "passed": 130,
+      "failed": 0,
+      "log_sha256": "a152dd8e93e39ece7fe8f748b6254131ceb70ab38eba0f7906f3ee7d31188ee0"
+    },
+    "counting": "全量启动后追加 4 项测试。分别完整重跑新增文件的 22 项，按名称和次数剔除已计入全量的 18 项，核对两套集合均为第 139 轮全部用例加 22 项。补测版重新编译，114 个输出逐字节相同。含补测的 130 项联测各独立运行一次。",
+    "core": {
+      "tests": 4511,
+      "passed": 4511,
+      "failed": 0,
+      "full_run": {
+        "tests": 4507,
+        "passed": 4507,
+        "failed": 0,
+        "log_sha256": "39c627549561f3fa1819d15e55cd32eef93488bcef933828bd87b95e90d82586"
+      },
+      "concurrency": 6,
+      "supplemental_run": {
+        "tests": 22,
+        "passed": 22,
+        "failed": 0,
+        "log_sha256": "73842e0870c42d54d2f8b23a21f16683eb2859da363c1a33fbbadd7ed1f584d8"
+      },
+      "new_cases": [
+        "S5.1 browser rechecks the executable against the frozen lock after changing executable",
+        "S5.1 browser rechecks the executable against the frozen lock after changing lock",
+        "S5.1 stealth rechecks the executable against the frozen lock after changing executable",
+        "S5.1 stealth rechecks the executable against the frozen lock after changing lock"
+      ],
+      "overlapping_cases": 18
+    },
+    "installed_consumer": {
+      "tests": 2799,
+      "passed": 2799,
+      "failed": 0,
+      "full_run": {
+        "tests": 2795,
+        "passed": 2795,
+        "failed": 0,
+        "log_sha256": "a0979610ee0e3a9898f38f0a5236e0be2b92ca02b0d301b77eac6b789a409cf4"
+      },
+      "concurrency": 3,
+      "supplemental_run": {
+        "tests": 22,
+        "passed": 22,
+        "failed": 0,
+        "log_sha256": "a73c7dc783a50ebdfafda4728280616364545de1f4210ba6157948de3cac367b"
+      },
+      "new_cases": [
+        "S5.1 browser rechecks the executable against the frozen lock after changing executable",
+        "S5.1 browser rechecks the executable against the frozen lock after changing lock",
+        "S5.1 stealth rechecks the executable against the frozen lock after changing executable",
+        "S5.1 stealth rechecks the executable against the frozen lock after changing lock"
+      ],
+      "overlapping_cases": 18
+    },
+    "installed_consumer_files": 59,
+    "examples": 5,
+    "compatibility": {
+      "revisions": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "checks": 190,
+      "failed_logs": 57,
+      "attempt_order_logs": 57,
+      "real_clock": 10,
+      "snapshots": 76,
+      "held_locks": 8,
+      "read_and_export": 12,
+      "dependency_layouts": 17,
+      "sdk_cli_comparisons": 34,
+      "preflight_stops": 9,
+      "browser_sample_files": 15,
+      "package_metadata_cases": 8,
+      "logs_sha256": {
+        "legacy": "1ef2f20db053fcd83a3b77f7ea74732c293fa5d5dde720b0099aac0820f7e2e3",
+        "orders": "5e1673adb6970624493275e9a6dacb10eb8e049b083e8a113c74ed7386fb1eb0",
+        "real": "b121d95d95c4e7b0b1dfd9493a83371a9db6f5bda2335e6260278a7a925300e7",
+        "g10": "2a36501ff53027725d76416fc1ae4036e2c9b41e1fe4aeb87904baf13d451272",
+        "held": "d08fcf1ffbf10793041f1353202a81f60d51dc3f4848557195f14b146b9135e3",
+        "paths": "0c08e926f4b8652805b08ac33bb32332a5cbf50893c4edc3b246cec71231621a",
+        "metadata": "1014c4ee46f1e6f2ccab359785fd0462c93234cbbb1feca57ebee7546bdd35b0",
+        "layouts": "e8996dcdf58d4d91501f4d890aee8f6f054868e62babc87f2161a4eb7b1f768a",
+        "physical": "919094de2015b0fe2574904ea670635f619ad9a1f2dc7d008bf0280ded5dc2b0"
+      }
+    },
+    "limits": [
+      "本次使用本地回环服务和浏览器样本，未运行 Linux x64 锁定浏览器、外站、跨平台或两小时稳定性测试。",
+      "锁文件内容仅在单次运行内固定。实际浏览器文件仍在启动前重新核对，文件之后仍可能变化。"
+    ]
   }
 }

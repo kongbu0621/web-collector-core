@@ -24,7 +24,8 @@ const child = `
   // real executable checks are covered separately on the pinned platform.
   if (manifest === 'verified-fixture') registerHooks({ load(url, context, next) {
     if (url.endsWith('/backends/browser-files.js')) return { format: 'module', shortCircuit: true,
-      source: "export const browserFiles = async (_, backend) => ({backend, version:'fixture', executable:'/fixture/'+backend});" +
+      source: "export { readBrowserLock } from " + JSON.stringify(url + '?real-lock') + ";" +
+        "export const browserFiles = async (_, backend) => ({backend, version:'fixture', executable:'/fixture/'+backend});" +
         "export const browserFileResolver = path => backend => browserFiles(path, backend);" };
     if (url.endsWith('/core/doctor-probe.js')) return { format: 'module', shortCircuit: true,
       source: "export const probeBrowser = async () => ({ verified:true, cleanup_failed:false });" };

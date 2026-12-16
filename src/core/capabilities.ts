@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CollectorError } from '../contracts/errors.js';
-import { browserFileResolver } from '../backends/browser-files.js';
+import { browserFileResolver, readBrowserLock } from '../backends/browser-files.js';
 import { probeDataDirectory } from '../storage/run-store.js';
 import { probeBrowser } from './doctor-probe.js';
 const require = createRequire(import.meta.url);
@@ -48,21 +48,14 @@ export function versions(): Record<string, string> {
   }
   return result;
 }
-export async function capabilities(options: { data_dir?: string; browser_manifest?: string } = {}) {
-  // Capture both paths once before yielding. A bad option only affects
-  // its own diagnostic, and must not redirect a later write probe.
-  let dataDir: string | undefined, manifest: string | undefined;
-  let writable: boolean | null = null;
-  try { dataDir = options.data_dir; } catch { writable = false; }
-  try { manifest = options.browser_manifest; } catch { /* Report both browsers unavailable. */ }
-  const resolveBrowser = browserFileResolver(manifest);
+
+export async function runtimeAvailability() {
   let impitPath: string | null = null;
   try {
     const { Impit } = await import('impit');
     new Impit({ ignoreTlsErrors: false });
     impitPath = entryPoint('impit');
   } catch { /* Report unavailable without downloading. */ }
-  const installed = versions();
   let storage = false;
   try {
     const { FileSystemStorageBackend } = await import('@crawlee/fs-storage');
@@ -82,6 +75,24 @@ export async function capabilities(options: { data_dir?: string; browser_manifes
   const prerequisite = !node ? 'Node 24 is required.' : !storage ? 'Crawlee file storage is unavailable.'
     : !scheduler ? 'Crawlee scheduler is unavailable.'
     : impitPath === null ? 'Impit or its native binding is unavailable.' : null;
+  return { node, storage, impitPath, prerequisite };
+}
+
+export async function capabilities(options: { data_dir?: string; browser_manifest?: string } = {}) {
+  // Capture both paths once before yielding. A bad option only affects
+  // its own diagnostic, and must not redirect a later write probe.
+  let dataDir: string | undefined, manifest: string | undefined;
+  let writable: boolean | null = null;
+  try { dataDir = options.data_dir; } catch { writable = false; }
+  try { manifest = options.browser_manifest; } catch { /* Report both browsers unavailable. */ }
+  const { node, storage, impitPath, prerequisite } = await runtimeAvailability();
+  const installed = versions();
+  let resolveBrowser: ReturnType<typeof browserFileResolver> | undefined;
+  let lockCleanupFailed = false;
+  try { resolveBrowser = browserFileResolver(manifest, await readBrowserLock()); }
+  catch (error) { lockCleanupFailed = error instanceof CollectorError && error.code === 'STORAGE_ERROR'; }
+  const reason = prerequisite ?? (resolveBrowser ? null : lockCleanupFailed
+    ? 'Browser build lock cleanup failed.' : 'Browser build lock is unavailable for the run binding.');
   const unavailable = (cleanupFailed: boolean) => ({
     available: false, launch_verified: false, request_guard_verified: false, version: null, path: null,
     reason: cleanupFailed
@@ -90,11 +101,12 @@ export async function capabilities(options: { data_dir?: string; browser_manifes
   });
   const browsers: Record<string, { available: boolean; launch_verified: boolean; request_guard_verified: boolean; version: string | null; path: string | null; reason: string | null }> = {};
   for (const backend of ['chromium', 'camoufox'] as const) {
+    if (!resolveBrowser) { browsers[backend] = unavailable(lockCleanupFailed); continue; }
     try {
       const files = await resolveBrowser(backend);
       const result = await probeBrowser(files);
       browsers[backend] = result.verified
-        ? { available: prerequisite === null, launch_verified: true, request_guard_verified: true, version: files.version, path: files.executable, reason: prerequisite }
+        ? { available: reason === null, launch_verified: true, request_guard_verified: true, version: files.version, path: files.executable, reason }
         : unavailable(result.cleanup_failed);
     } catch (error) {
       browsers[backend] = unavailable(error instanceof CollectorError && error.code === 'STORAGE_ERROR');
@@ -106,7 +118,7 @@ export async function capabilities(options: { data_dir?: string; browser_manifes
   return { schema_version: '4', milestone: 'v0.1 development', platform: process.platform, architecture: process.arch,
     node_supported: node, versions: installed, storage_available: storage, data_directory: { checked: writable !== null, writable },
     backends: {
-      impit: { version: installed.impit === 'unavailable' ? null : installed.impit ?? null, path: impitPath, available: prerequisite === null, reason: prerequisite },
+      impit: { version: installed.impit === 'unavailable' ? null : installed.impit ?? null, path: impitPath, available: reason === null, reason },
       chromium: browsers.chromium!,
       camoufox: browsers.camoufox!,
     }, features: { multi_source: true, bounded_evidence: true, session_expiry: true, http_methods: ['GET', 'HEAD', 'POST'], local_credential_grants: true, camoufox_page_binding_ack: true, source_adapter_plugins: true, adapter_api_version: '1', adapter_worker_is_security_sandbox: false, feed_formats: ['rss2', 'atom1'], cleanup_preview: true, cleanup_execution: process.platform === 'linux', source_retention: true, link_discovery: true, pagination: true, export_formats: ['jsonl', 'json', 'csv'], resume: true, pause: true, http_redirect_policy_before_send: true, https_redirect_policy_before_send: true, auto: true, sessions: true, cloud_fallback: false } };

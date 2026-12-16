@@ -23,23 +23,33 @@ const buildSchema = z.object({
 });
 export interface BrowserFiles { backend: 'chromium' | 'camoufox'; build: string; version: string; executable: string; directory: string }
 
-async function readBrowserInputs(manifestPath: string | undefined) {
+// The v4 binding includes the lock text even for HTTP-only runs. A matching
+// browser build is required only when selecting that browser.
+export async function readBrowserLock(): Promise<string> {
+  try { return await readBoundedUtf8(new URL('../../browsers.lock.json', import.meta.url), 1048576); }
+  catch (error) {
+    if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error;
+    throw new CollectorError('CAPABILITY_UNAVAILABLE', 'preflight', 'Browser build lock must be a regular UTF-8 file no larger than 1 MiB.');
+  }
+}
+
+async function readBrowserInputs(manifestPath: string | undefined, lockText?: string) {
   if (!manifestPath || !isAbsolute(manifestPath)) throw new Error();
   const manifest = manifestSchema.parse(parseUniqueJson(await readBoundedUtf8(manifestPath, 1048576)));
   if (!manifest.chromium && !manifest.camoufox) throw new Error();
-  const lock = lockSchema.parse(parseUniqueJson(await readBoundedUtf8(new URL('../../browsers.lock.json', import.meta.url), 1048576)));
+  const lock = lockSchema.parse(parseUniqueJson(lockText ?? await readBrowserLock()));
   return { manifest, lock };
 }
 
 // Both probes in a single diagnostic must use the same inputs, even if
 // the first launch takes a long time. File checks remain per backend.
-export function browserFileResolver(manifestPath: string | undefined) {
+export function browserFileResolver(manifestPath: string | undefined, lockText?: string) {
   let inputs: ReturnType<typeof readBrowserInputs> | undefined;
-  return (backend: BrowserFiles['backend']) => checkBrowserFiles(inputs ??= readBrowserInputs(manifestPath), backend);
+  return (backend: BrowserFiles['backend']) => checkBrowserFiles(inputs ??= readBrowserInputs(manifestPath, lockText), backend);
 }
 
-export function browserFiles(manifestPath: string | undefined, backend: BrowserFiles['backend']): Promise<BrowserFiles> {
-  return browserFileResolver(manifestPath)(backend);
+export function browserFiles(manifestPath: string | undefined, backend: BrowserFiles['backend'], lockText?: string): Promise<BrowserFiles> {
+  return browserFileResolver(manifestPath, lockText)(backend);
 }
 
 async function checkBrowserFiles(inputs: ReturnType<typeof readBrowserInputs>, backend: BrowserFiles['backend']): Promise<BrowserFiles> {

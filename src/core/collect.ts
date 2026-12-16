@@ -1,7 +1,6 @@
 import { admission, type Admission } from './admission.js';
 import { retainEvidence } from '../storage/evidence.js';
 import { resolveCredential, rejectReflection } from '../config/credentials.js';
-import { readBoundedUtf8 } from '../storage/bounded-file.js';
 import { addAbortListener } from 'node:events';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { validateConfig, validateRequest, checkedUrl } from '../config/index.js';
@@ -14,8 +13,8 @@ import { resolveAdapter, type AdapterRegistry } from '../adapters/registry.js';
 import { makeRecords } from '../adapters/records.js';
 import { extract } from '../adapters/extract.js';
 import { RunStore, type Job, type FrozenRun } from '../storage/run-store.js';
-import { capabilities, versions } from './capabilities.js';
-import { browserFiles } from '../backends/browser-files.js';
+import { runtimeAvailability, versions } from './capabilities.js';
+import { browserFiles, readBrowserLock } from '../backends/browser-files.js';
 import type { BrowserBackend } from '../backends/browser.js';
 import { SessionStore } from '../storage/session-store.js';
 import { Channel, ConsumerClosed } from './channel.js';
@@ -41,18 +40,17 @@ function validateRunOptions(options: ResumeOptions): void {
   validateSignals(options);
 }
 const runtimeVersion = 's54.2';
-async function binding(): Promise<string> {
-  let browser_lock: string;
-  try { browser_lock = await readBoundedUtf8(new URL('../../browsers.lock.json', import.meta.url), 1048576); }
-  catch (error) {
-    if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error;
-    throw new CollectorError('CAPABILITY_UNAVAILABLE', 'preflight', 'Browser build lock must be a regular UTF-8 file no larger than 1 MiB.');
-  }
-  return hash({ adapter: runtimeVersion, versions: versions(), browser_lock });
+// Share the exact binding inputs across preflight, run_started and backend
+// initialization. A later resume takes its own snapshot before comparing it.
+async function runtimeSnapshot() {
+  const browser_lock = await readBrowserLock();
+  const installed = versions();
+  return { browser_lock, installed, binding: hash({ adapter: runtimeVersion, versions: installed, browser_lock }) };
 }
-async function preflight(source: SourceConfig, manifest?: string): Promise<void> {
-  if (source.mode === 'browser' || source.mode === 'stealth') await browserFiles(manifest, source.mode === 'browser' ? 'chromium' : 'camoufox');
-  if (!(await capabilities()).backends.impit.available) throw new CollectorError('CAPABILITY_UNAVAILABLE', 'preflight', 'Node 24 and the Impit/Crawlee native dependencies are required.');
+type RuntimeSnapshot = Awaited<ReturnType<typeof runtimeSnapshot>>;
+async function preflight(source: SourceConfig, runtime: RuntimeSnapshot, manifest?: string): Promise<void> {
+  if (source.mode === 'browser' || source.mode === 'stealth') await browserFiles(manifest, source.mode === 'browser' ? 'chromium' : 'camoufox', runtime.browser_lock);
+  if ((await runtimeAvailability()).prerequisite !== null) throw new CollectorError('CAPABILITY_UNAVAILABLE', 'preflight', 'Node 24 and the Impit/Crawlee native dependencies are required.');
 }
 export async function* collect(input: unknown, options: CollectOptions): AsyncGenerator<CollectEvent> {
   options = { ...options };
@@ -61,13 +59,14 @@ export async function* collect(input: unknown, options: CollectOptions): AsyncGe
   const adapter = resolveAdapter(source, options.adapter_registry);
   const raw = validateRequest(input === undefined && adapter?.seed_urls.length ? {schema_version:'4',source_id:source.source_id,seed_urls:adapter.seed_urls} : input, source);
   const request = { ...raw, seed_urls: raw.seed_urls.map(url => checkedUrl(url, source).href) };
-  await preflight(source, options.browser_manifest);
+  const runtime = await runtimeSnapshot();
+  await preflight(source, runtime, options.browser_manifest);
   const source_adapter = adapter?.binding ?? null;
-  const config = { source, request, source_adapter, config_hash: hash({ source, request, source_adapter }), binding: await binding() };
+  const config = { source, request, source_adapter, config_hash: hash({ source, request, source_adapter }), binding: runtime.binding };
   const owner = new ResourceScope();
   const store = owner.own('run-store', new RunStore(), store => store.close());
   let primary: unknown;
-  try { yield* stream(store, config, options, false); }
+  try { yield* stream(store, config, runtime, options, false); }
   catch (error) { primary = safeError(error); }
   finally { const failure = decideCleanup(primary, await owner.close()); if (failure) throw failure; }
 }
@@ -79,7 +78,8 @@ export async function* resume(runId: string, options: ResumeOptions): AsyncGener
   let primary: unknown;
   try {
     const config = await store.reopen(options.data_dir);
-    if (config.binding !== await binding())
+    const runtime = await runtimeSnapshot();
+    if (config.binding !== runtime.binding)
       throw new CollectorError('RESUME_INCOMPATIBLE', 'recovery', 'The frozen runtime, dependencies or browser lock changed.');
     const source = validateConfig(config.source); const request = validateRequest(config.request, source);
     let source_adapter;
@@ -88,13 +88,13 @@ export async function* resume(runId: string, options: ResumeOptions): AsyncGener
     if (hash(source_adapter) !== hash(config.source_adapter ?? null) || config.config_hash !== hash({ source, request, source_adapter }) ||
       (options.source !== undefined && hash(validateConfig(options.source)) !== hash(source)))
       throw new CollectorError('RESUME_INCOMPATIBLE', 'recovery', 'Frozen configuration, adapter, dependency or browser lock changed.');
-    await preflight(source, options.browser_manifest);
+    await preflight(source, runtime, options.browser_manifest);
     await store.repairOutputs();
-    yield* stream(store, config, options, true);
+    yield* stream(store, config, runtime, options, true);
   } catch (error) { primary = safeError(error); }
   finally { const failure = decideCleanup(primary, await owner.close()); if (failure) throw failure; }
 }
-async function* stream(store: RunStore, config: FrozenRun, options: ResumeOptions, resumed: boolean): AsyncGenerator<CollectEvent> {
+async function* stream(store: RunStore, config: FrozenRun, runtime: RuntimeSnapshot, options: ResumeOptions, resumed: boolean): AsyncGenerator<CollectEvent> {
   const owner = new ResourceScope();
   const control = new AbortController();
   const cancel = () => control.abort(new CollectorError('CANCELLED', 'runtime', 'The caller cancelled this run.'));
@@ -110,7 +110,7 @@ async function* stream(store: RunStore, config: FrozenRun, options: ResumeOption
     if (options.pause_signal && !options.pause_signal.aborted) addAbortListener(options.pause_signal, pause);
     if (options.signal?.aborted) cancel(); else if (options.pause_signal?.aborted) pause();
     const channel = owner.own('channel', new Channel<CollectEvent>(), channel => channel.close(), 0);
-    const work = run(store, config, options, resumed, control.signal, (event, receipt) => channel.put(event, receipt))
+    const work = run(store, config, runtime, options, resumed, control.signal, (event, receipt) => channel.put(event, receipt))
       .then(() => channel.finish(), error => {
         const failure = safeError(error);
         channel.finish(failure);
@@ -134,7 +134,7 @@ function nextBackend(job: Job, source: SourceConfig): BackendName {
   if (!selected) throw fromInfo(error!);
   return selected;
 }
-async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, resumed: boolean, callerSignal: AbortSignal,
+async function run(store: RunStore, config: FrozenRun, runtime: RuntimeSnapshot, options: ResumeOptions, resumed: boolean, callerSignal: AbortSignal,
   send: (event: CollectEvent, receipt: { accepted: boolean }) => Promise<void>): Promise<void> {
   const { source, config_hash } = config;
   const adapter = resolveAdapter(source, options.adapter_registry);
@@ -224,7 +224,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
     }
     if (!resumed || store.seq === 0) {
       await emit('run_started', { config_hash, source_id: source.source_id, source_version: source.source_version,
-        adapter_version: runtimeVersion, source_adapter: config.source_adapter, hash_algorithm: 'sha256', normalization_version: 'sorted-json-v1', versions: versions(), lifecycle_state: 'running', status: null });
+        adapter_version: runtimeVersion, source_adapter: config.source_adapter, hash_algorithm: 'sha256', normalization_version: 'sorted-json-v1', versions: { ...runtime.installed }, lifecycle_state: 'running', status: null });
     } else if (Date.now() < store.notBefore) pausedReason = 'rate_limited';
     else {
       await emit('run_resumed', { config_hash, epoch: store.epoch, previous_state: store.inspect().lifecycle_state, elapsed_ms: store.elapsed });
@@ -260,7 +260,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
         const checkStartup = () => { checkAbort(signal); budget!.checkDeadline(); };
         checkStartup();
         if (order.includes('impit')) {
-          await httpSession.open(store.dataDirectory, source, 'impit', versions().impit!);
+          await httpSession.open(store.dataDirectory, source, 'impit', runtime.installed.impit!);
           checkStartup();
           const jar = await httpSession.restoreHttpCookies();
           checkStartup();
@@ -357,7 +357,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
                       let browser = browsers.get(selected);
                       if (!browser) {
                         const { BrowserBackend } = await import('../backends/browser.js');
-                        browser = backends.own(selected, new BrowserBackend(source, await browserFiles(options.browser_manifest, selected), policy, store.dataDirectory, onRequest, limited), browser => browser.close(), 10);
+                        browser = backends.own(selected, new BrowserBackend(source, await browserFiles(options.browser_manifest, selected, runtime.browser_lock), policy, store.dataDirectory, onRequest, limited), browser => browser.close(), 10);
                         browsers.set(selected, browser);
                       }
                       page = await browser.fetch(job.url, signal);

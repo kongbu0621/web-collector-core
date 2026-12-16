@@ -1121,10 +1121,12 @@ for (const mode of ['redirect', 'getter', 'throwing getter', 'replace', 'malform
       if (mode.includes('getter')) assert.equal(reads, 1);
       assert.deepEqual(paths, mode === 'throwing getter' ? [] : [path]);
       assert.equal(closes, ['open failure', 'throwing getter'].includes(mode) ? 0 : 1);
-      assert.equal(locks, ['redirect', 'getter', 'replace'].includes(mode) ? 1 : 0);
+      // HTTP also needs the lock for the run binding, even on a bad manifest.
+      assert.equal(locks, 1);
       // A failed read or a previous result must not be cached across calls.
       await writeFile(path, manifest);
       await capabilities({ browser_manifest: path });
+      assert.equal(locks, 2);
       assert.equal(paths.length, mode === 'throwing getter' ? 1 : 2);
       assert.equal(paths.at(-1), path);
     });
