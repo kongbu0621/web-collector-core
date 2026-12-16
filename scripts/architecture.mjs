@@ -198,20 +198,39 @@ function declarationTokens(path, text) {
   return tokens;
 }
 
-export function verifyDeclarations(root) {
+function emitBuild(root, declarationsOnly) {
   const config = ts.readConfigFile(join(root, 'tsconfig.json'), ts.sys.readFile);
   if (config.error) failDiagnostic(config.error);
   const { fileNames, options, errors } = ts.parseJsonConfigFileContent(config.config, ts.sys, root);
   if (errors.length) failDiagnostic(errors[0]);
   const program = ts.createProgram(fileNames, {
-    ...options, declaration: true, emitDeclarationOnly: true, noEmitOnError: true,
+    ...options, declaration: true, emitDeclarationOnly: declarationsOnly, noEmitOnError: true,
   });
   const emitted = new Map();
-  const result = program.emit(undefined, (file, text) => {
-    if (file.endsWith('.d.ts')) emitted.set(relative(root, file), text);
+  const result = program.emit(undefined, (file, text, bom) => {
+    if (!declarationsOnly || file.endsWith('.d.ts')) emitted.set(relative(root, file), bom ? '\uFEFF' + text : text);
   });
   if (result.diagnostics.length) failDiagnostic(result.diagnostics[0]);
-  assert.ok(!result.emitSkipped && emitted.size, 'No declarations emitted');
+  assert.ok(!result.emitSkipped && emitted.size, 'No build outputs emitted');
+  return emitted;
+}
+
+// tsc leaves files from removed modules in dist. Compare the actual tarball
+// inventory and installed bytes with a fresh emit, without updating dist.
+export function verifyPackagedBuild(root, files, installed) {
+  const emitted = emitBuild(root, false);
+  const expected = [...emitted.keys()].map(file => file.split(sep).join('/')).sort();
+  const packed = files.map(file => file.path).filter(path => path.startsWith('dist/')).sort();
+  assert.deepEqual(packed, expected, 'Packed dist paths differ from the current build');
+  for (const [file, text] of emitted) {
+    const bytes = readFileSync(join(installed, file));
+    assert.ok(bytes.equals(Buffer.from(text)), 'Installed file differs from the current build: ' + file);
+  }
+  return emitted.size;
+}
+
+export function verifyDeclarations(root) {
+  const emitted = emitBuild(root, true);
   const files = readdirSync(join(root, 'dist'), { recursive: true }).filter(p => p.endsWith('.d.ts'));
   assert.deepEqual(files.map(p => join('dist', p)).sort(), [...emitted.keys()].sort(), 'Compiled declaration paths differ');
   for (const [file, expected] of emitted) {

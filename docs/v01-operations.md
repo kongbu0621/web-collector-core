@@ -252,6 +252,10 @@ verify-readonly 使用普通 Linux 用户在独立临时目录验证真实的写
 
 若报 `Stale declaration`，先保留出错文件，再用锁定依赖在干净目录构建并对照。
 
+`npm run verify:package` 会在内存中重新编译，按路径核对 npm 实际打包的 `dist/` 文件，再逐字节检查独立安装后的内容。报告中的 `buildFiles` 只统计编译产物，`files` 统计包内全部文件。单独运行 `npm pack` 不会执行这项检查。
+
+若报 `Packed dist paths differ`，检查清单差异。切换分支后，即使编译成功，旧模块的 JavaScript 和声明也可能留在原目录。若报 `Installed file differs`，核对提示路径的文件内容。保留出错的构建，在新的工作目录按锁文件安装依赖并运行 `npm run verify:package`，即可区分旧文件残留与可重复的构建差异。
+
 架构检查和 `npm run verify:package` 都会严格编译 `tests/rf4-sdk-consumer.mts`。前者使用当前构建，后者把调用样例复制到独立安装目录。两处都按包名导入并确认加载了预期的 `dist/index.d.ts`。样例既检查采集、恢复、导出、清理和插件的既有调用，也要求缺少必填参数等错误仍能被 TypeScript 识别。
 
 若报 `RF4 SDK consumer failed`，在仓库根目录构建后运行下列命令查看完整诊断。`TS2578` 表示预期报错的语句现在可以编译，需核对对应的参数或事件字段。实际运行行为仍需用核心测试和安装包测试验证。

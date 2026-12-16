@@ -813,5 +813,343 @@
       "The compiled examples check selected calls and expected type errors. They do not establish all TypeScript or runtime compatibility.",
       "No live sites, real browsers, other platforms or two-hour stability run in this review."
     ]
+  },
+  "package_review": {
+    "review_round": 129,
+    "date": "2026-12-17",
+    "timezone": "Asia/Shanghai",
+    "parent": "490b2b5001c0bdd6300c4eaabc6d38a328f07b4f",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "focus": "RF4 G11 packaged dist inventory and installed contents compared with an in-memory TypeScript build",
+    "environment": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "build": {
+      "offline_install": true,
+      "typescript_no_emit": true,
+      "schemas_checked": 11,
+      "inputs": 266,
+      "inputs_sha256": "81b432e8d276f1bd07dd246a7072e4513c8bb003a0ae26d794839c9af6eac174",
+      "outputs": 114,
+      "outputs_sha256": "1a3e8e73a038886845cb800279310e661d4a99a59b93df108a5d9471d1040e95",
+      "changed_outputs": [],
+      "public_values": 29,
+      "strict_type_consumer": true
+    },
+    "core": {
+      "tests": 4239,
+      "passed": 4239,
+      "failed": 0,
+      "log_sha256": "ab2d381d892977bf68be635c175023e3149b015aba43794bd291190570f7d554"
+    },
+    "combined": {
+      "tests": 200,
+      "passed": 200,
+      "failed": 0,
+      "log_sha256": "5c1794aae415fe781fba32b20efe037cb8b6758e7b7a04239f39c16f7f06cebd"
+    },
+    "installed_consumer": {
+      "tests": 2527,
+      "passed": 2527,
+      "failed": 0,
+      "log_sha256": "b19ed2552497b59753faa61b62d56a78e7c9b96fbd91d81954277e20c8e38941"
+    },
+    "rf4_regression_tests": {
+      "tests": 62,
+      "passed": 62,
+      "failed": 0,
+      "log_sha256": "27b8ebab8e56be334a49f45996940239344daed4c0bc254391531c5c38cb280c"
+    },
+    "new_tests": {
+      "tests": 9,
+      "passed": 9,
+      "failed": 0,
+      "log_sha256": "395726717a6cc78425a87408bff17197d3fe78d08c28d30df9cc19039ed50c44"
+    },
+    "original_rf4": {
+      "validation_report_sha256": "0264ae578763a33cb8781519af8700dba7460b91e5a0fc67c8c97936af601b08",
+      "matched_source_files": 64,
+      "matched_validation_inputs": 162,
+      "original_acceptance_per_revision": {
+        "972bdee": 12,
+        "5e08dbb": 12,
+        "490b2b5": 12
+      },
+      "test_concurrency": 2,
+      "core": {
+        "tests": 607,
+        "passed": 605,
+        "failed": 2,
+        "log_sha256": "8e727ce197c978f561c75b7c176201e2c7db6a6ee79bc66f504a7cccd2df6b2e"
+      },
+      "failed_cases": [
+        "abort during request returns cancelled and preserves prior committed records",
+        "a short read transaction cannot abort an active journal writer"
+      ],
+      "fixture_only_control": {
+        "tests": 607,
+        "passed": 607,
+        "failed": 0,
+        "log_sha256": "d5cf1a00b9fad4c790e4cdf415dae18f47101e75105d108f2240bf8edd79b34b"
+      },
+      "control_changes": "Only the two existing cancellation and short reader test changes from PR 21, same RF4 runtime."
+    },
+    "architecture": {
+      "modules": 57,
+      "declarations": 57,
+      "checks": [
+        "dependency-and-browser-locks",
+        "all-rf4-schema-fields-preserved",
+        "rf4-root-reexports-preserved",
+        "rf4-test-files-and-pinned-revisions",
+        "source-and-compiled-module-paths",
+        "no-new-source-cycles-including-types",
+        "acyclic-compiled-static-and-literal-dynamic-imports",
+        "one-page-and-event-protocol-and-three-decision-boundaries",
+        "local-runtime-bindings",
+        "declarations-match-source-build",
+        "rf4-sdk-consumer"
+      ],
+      "verification_kept_file_identity_size_mtime": 114,
+      "previous_controls": {
+        "architecture": 24,
+        "contracts": 14,
+        "fixture_and_baseline": 60,
+        "bindings": 21,
+        "sdk": 20
+      }
+    },
+    "package": {
+      "check": "installed-dist-matches-build",
+      "command": "npm run verify:package",
+      "initial_reproduction": {
+        "extra_files": [
+          "dist/old/fixture.json",
+          "dist/old/retired.d.ts",
+          "dist/old/retired.js"
+        ],
+        "package_files": 416,
+        "build_files": 117,
+        "sha256": "5a982c3e35385a4326aa5944ea896a7ba0cdc66fc57cdb49db6051cc9e727658",
+        "parent_checks_passed": 24,
+        "current_rejected": true,
+        "dist_preserved": true
+      },
+      "variant_test": "Each archive was installed offline. Archive members, installed bytes and a clean build were compared independently.",
+      "variants": [
+        {
+          "name": "clean",
+          "accepted": true,
+          "files": 114,
+          "differences": []
+        },
+        {
+          "name": "old-module",
+          "accepted": false,
+          "files": 115,
+          "differences": [
+            "dist/old.js"
+          ]
+        },
+        {
+          "name": "old-types",
+          "accepted": false,
+          "files": 115,
+          "differences": [
+            "dist/old.d.ts"
+          ]
+        },
+        {
+          "name": "source-map",
+          "accepted": false,
+          "files": 115,
+          "differences": [
+            "dist/deep/old.js.map"
+          ]
+        },
+        {
+          "name": "data",
+          "accepted": false,
+          "files": 115,
+          "differences": [
+            "dist/deep/fixture.json"
+          ]
+        },
+        {
+          "name": "missing-js",
+          "accepted": false,
+          "files": 113,
+          "differences": [
+            "dist/storage/run-store.js"
+          ]
+        },
+        {
+          "name": "missing-types",
+          "accepted": false,
+          "files": 113,
+          "differences": [
+            "dist/core/collect.d.ts"
+          ]
+        },
+        {
+          "name": "renamed",
+          "accepted": false,
+          "files": 114,
+          "differences": [
+            "dist/core/collect.js",
+            "dist/core/old.js"
+          ]
+        },
+        {
+          "name": "972bdee-collect.js",
+          "accepted": false,
+          "files": 114,
+          "differences": [
+            "dist/core/collect.js"
+          ]
+        },
+        {
+          "name": "972bdee-run-store.d.ts",
+          "accepted": false,
+          "files": 114,
+          "differences": [
+            "dist/storage/run-store.d.ts"
+          ]
+        },
+        {
+          "name": "5e08dbb-collect.js",
+          "accepted": false,
+          "files": 114,
+          "differences": [
+            "dist/core/collect.js"
+          ]
+        },
+        {
+          "name": "5e08dbb-run-store.d.ts",
+          "accepted": false,
+          "files": 114,
+          "differences": [
+            "dist/storage/run-store.d.ts"
+          ]
+        },
+        {
+          "name": "same-length",
+          "accepted": false,
+          "files": 114,
+          "differences": [
+            "dist/cli/index.js"
+          ]
+        },
+        {
+          "name": "restored",
+          "accepted": true,
+          "files": 114,
+          "differences": []
+        }
+      ],
+      "rejected": 12,
+      "accepted_controls": 2,
+      "failed_with_correct_file_count": 6,
+      "historical_output_counts": {
+        "5e08dbb": 108,
+        "404557c": 108,
+        "c4d3118": 108,
+        "2703282": 108,
+        "5ed9d0f": 108,
+        "d6a58a1": 104,
+        "a2f0cad": 102,
+        "a20233d": 98,
+        "972bdee": 98,
+        "621e578": 98,
+        "5b4883c": 96,
+        "8439e9b": 96,
+        "f58195c": 94,
+        "bc96d63": 90,
+        "72a55a9": 88,
+        "a8b3e4c": 82,
+        "8618b63": 78,
+        "a566a89": 76,
+        "5176513": 76
+      },
+      "historical_files_checked": 1816,
+      "strict_types_with_exact_optional_properties_and_index_checks": [
+        "5e08dbb",
+        "404557c",
+        "c4d3118",
+        "2703282",
+        "5ed9d0f",
+        "d6a58a1",
+        "a2f0cad",
+        "a20233d",
+        "972bdee",
+        "current"
+      ],
+      "installed_runtime_replays": {
+        "revisions": [
+          "current",
+          "5e08dbb",
+          "404557c",
+          "c4d3118",
+          "2703282",
+          "5ed9d0f",
+          "d6a58a1",
+          "a2f0cad",
+          "a20233d",
+          "972bdee",
+          "621e578",
+          "5b4883c",
+          "8439e9b",
+          "f58195c",
+          "bc96d63",
+          "72a55a9",
+          "a8b3e4c",
+          "8618b63",
+          "a566a89",
+          "5176513"
+        ],
+        "events_after_resume": [
+          "run_resumed",
+          "attempt_started",
+          "attempt_result",
+          "record_committed",
+          "record_committed",
+          "page_result",
+          "run_finished"
+        ],
+        "records_each": 2,
+        "checks": [
+          "pause",
+          "resume with next()",
+          "record keys and order",
+          "readRun",
+          "export content and digest"
+        ]
+      }
+    },
+    "compatibility": {
+      "baselines": 19,
+      "checks": 190,
+      "legacy_failed_runs": 57,
+      "retry_and_backend_order_runs": 57,
+      "real_time_cases": 10,
+      "separate_attempt_limit_checks": 8,
+      "dependency_entries": 145,
+      "read_only_directory": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "local_examples": 5,
+      "cross_build_interruptions": 204,
+      "rate_limit_interruptions": 27
+    },
+    "limits": [
+      "Suites overlap.",
+      "The new check covers dist in verify:package. Running npm pack alone does not perform the check.",
+      "No live sites, real browsers, other platforms or two-hour stability run in this review."
+    ]
   }
 }
