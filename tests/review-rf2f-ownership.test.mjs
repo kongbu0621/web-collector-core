@@ -155,6 +155,76 @@ test('RF2f busy staged writer defers deletion and retry completes once', linux, 
   assert.equal((await row.apply()).totals.deleted_runs, 0);
 });
 
+// A rename or removal can be visible to the next apply even though the
+// process never completed the directory sync that follows it.
+for (const exported of [false, true]) {
+  const stages = ['receipt', 'runs', 'staged run', 'deleting', 'run file', 'last file', 'nested directory', 'run directory'];
+  if (exported) stages.push('exports', 'staged exports', 'export file', 'export directory');
+  for (const stage of stages) {
+    test('RF2f retry repeats interrupted directory sync at ' + stage + ', exports=' + exported, linux, async t => {
+      const row = await setup(t, exported);
+      const { root, folder, run, path, apply } = row;
+      const output = join(folder, 'exports');
+      const [epoch] = await readdir(join(row.original, 'crawlee'));
+      const [operation, target, dir] = {
+        receipt: ['rename', folder, join(root, 'cleanup')],
+        runs: ['rename', run, join(root, 'runs')],
+        'staged run': ['rename', run, folder],
+        exports: ['rename', output, join(root, 'exports')],
+        'staged exports': ['rename', output, folder],
+        deleting: ['rename', path, folder],
+        'run file': ['unlink', join(run, 'records.jsonl'), run],
+        'export file': ['unlink', output, output],
+        'last file': ['unlink', row.writer, run],
+        'nested directory': ['rmdir', join(run, 'crawlee', epoch), join(run, 'crawlee')],
+        'run directory': ['rmdir', run, folder],
+        'export directory': ['rmdir', output, folder],
+      }[stage];
+      let armed = false, failures = 0, closed = 0;
+      const fail = () => intercept('open', open => async (...args) => {
+        const file = await open(...args);
+        if (armed && args[0] === dir) {
+          const close = file.close.bind(file);
+          file.sync = async () => { failures++; throw new Error('directory sync interrupted'); };
+          file.close = async () => { closed++; await close(); };
+        }
+        return file;
+      }, apply);
+      const first = await intercept(operation, action => async (...args) => {
+        await action(...args);
+        const changed = args.at(-1);
+        if (stage === 'export file' ? changed.startsWith(output + sep) : changed === target) armed = true;
+      }, fail);
+      pending(first);
+      assert.equal(failures, 1);
+      const original = await readFile(path), receipt = JSON.parse(original);
+      assert.equal(receipt.state, operation === 'rename' && stage !== 'deleting' ? 'staging' : 'deleting');
+      const changes = [];
+      const track = (name, next) => intercept(name, action => async (...args) => {
+        changes.push([name, ...args]);
+        return action(...args);
+      }, next);
+      const retry = await track('rename', () => track('unlink', () => track('rmdir', fail)));
+      assert.deepEqual(changes, []);
+      pending(retry);
+      assert.equal(retry.entries.find(entry => entry.run_id === row.id).reason, 'storage_error');
+      assert.equal(failures, 2);
+      assert.equal(closed, 2);
+      assert.deepEqual(await readFile(path), original);
+      if (stage === 'last file' || operation === 'rmdir') assert.equal(fs.existsSync(row.writer), false);
+      else unlocked(join(stage === 'receipt' ? row.original : run, 'writer.sqlite'));
+      unlocked(join(root, 'maintenance.sqlite'));
+      const recovered = await apply();
+      assert.equal(recovered.totals.deleted_runs, 1);
+      assert.equal(recovered.totals.deleted_files, receipt.files);
+      assert.equal(recovered.totals.deleted_bytes, receipt.bytes);
+      assert.equal((await row.receipt()).operation_id, receipt.operation_id);
+      assert.deepEqual(await readdir(folder), ['receipt.json']);
+      assert.equal((await apply()).totals.deleted_runs, 0);
+    });
+  }
+}
+
 for (const stage of ['close', 'close and unlink', 'sync and close', 'sync, close and unlink']) {
   test('RF2f export counts distinct failures once at ' + stage, async t => {
     const row = await setup(t, false);

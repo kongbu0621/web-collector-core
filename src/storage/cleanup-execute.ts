@@ -21,7 +21,23 @@ async function verifyArea(root:string,items:CleanupItem[],allowMissing:boolean,s
     if(item.kind==='directory')await visitDirectory(path,entry=>visit(join(path,entry.name),relative?relative+'/'+entry.name:entry.name));
   }
   if(await info(root))await visit(root,'');else if(!allowMissing)throw new CleanupIssue('unsafe_entry');
-  if(!allowMissing&&seen.size!==items.length)throw new CleanupIssue('unsafe_entry');
+  if (seen.size === items.length) return;
+  if (!allowMissing) throw new CleanupIssue('unsafe_entry');
+  // A missing child may be the result of an unlink/rmdir whose sync failed.
+  // Only sync surviving parents, once each. The receipt directory covers
+  // the case where an entire area has already been removed.
+  const parents = new Set<string>();
+  for (const { path } of items) {
+    if (!path || seen.has(path)) continue;
+    const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+    if (seen.has(parent)) parents.add(parent);
+  }
+  for (const parent of parents) {
+    checkAbort(signal);
+    const path = join(root, parent);
+    if (!await matches(path, expected.get(parent)!)) throw new CleanupIssue('unsafe_entry');
+    await syncDirectory(path);
+  }
 }
 async function parentsSafe(base:string,item:CleanupItem,items:CleanupItem[]){
   const parts=item.path.split('/').slice(0,-1);let relative='';
@@ -32,7 +48,12 @@ async function parentsSafe(base:string,item:CleanupItem,items:CleanupItem[]){
   }
 }
 async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileRevision,signal:AbortSignal,maintenance:LocalLock,writer:LocalLock):Promise<void>{
-  const folder=join(root,'cleanup',receipt.run_id);await directory(join(root,'cleanup'));await directory(folder);
+  const cleanup = join(root, 'cleanup'), folder = join(cleanup, receipt.run_id);
+  await directory(cleanup);
+  await directory(folder);
+  // Seeing a receipt after a restart does not imply that the parent sync
+  // after its publication succeeded. Require it before moving any data.
+  await syncDirectory(cleanup);
   // The inventory can outlive a lengthy scan. Each destructive step needs
   // both the original item and the receipt that authorized its removal.
   const receiptPath = join(folder, 'receipt.json');
@@ -55,8 +76,9 @@ async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileR
     // rename. A durable receipt blocks new clients in the crash-before-rename gap.
     for(const area of areas){
       const items=receipt.items.filter(x=>x.area===area);if(!items.length)continue;
-      const original=join(root,area==='run'?'runs':'exports',receipt.run_id),staged=join(folder,area);
-      await directory(join(root,area==='run'?'runs':'exports'));
+      const parent = join(root, area === 'run' ? 'runs' : 'exports');
+      const original = join(parent, receipt.run_id), staged = join(folder, area);
+      await directory(parent);
       const from=await info(original),to=await info(staged);
       if(!!from===!!to)throw new CleanupIssue('unsafe_entry');
       if(to)await verifyArea(staged,items,false,signal);
@@ -64,12 +86,18 @@ async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileR
         await verifyArea(original,items,false,signal);
         await beforeChange(area === 'run' ? join(original, 'writer.sqlite') : stagedWriter);
         await rename(original,staged);
-        await syncDirectory(join(root,area==='run'?'runs':'exports'));
-        await syncDirectory(folder);
       }
+      // A previous attempt may have stopped after rename or either sync.
+      // Confirm both sides before moving the next area or advancing the receipt.
+      await syncDirectory(parent);
+      await syncDirectory(folder);
     }
     await beforeChange(stagedWriter);
     receipt.state='deleting';await writeReceipt(root,receipt,folder,revision);
+  } else {
+    // The deleting receipt may itself have been renamed just before a
+    // failed sync. Do not start irreversible work until that sync succeeds.
+    await syncDirectory(folder);
   }
   for(const area of areas){
     const original=join(root,area==='run'?'runs':'exports',receipt.run_id);
@@ -169,7 +197,7 @@ export async function executeCleanup(input:CleanupOptions):Promise<CleanupResult
           const dir=join(root,'cleanup');await mkdir(dir,{recursive:true,mode:0o700});await directory(dir);await syncDirectory(root);
           const operation_id=randomUUID();
           const prepared:CleanupReceipt={schema_version:'1',run_id:id,operation_id,state:'staging',created_at:new Date().toISOString(),finished_at:null,source_id:candidate.entry.source_id!,snapshot_seq:candidate.entry.snapshot_seq!,bytes:candidate.entry.bytes!,files:candidate.entry.files!,items:candidate.items};
-          await publishReceipt(owner,root,prepared,revision,signal,maintenance,lock);receipt=prepared;await syncDirectory(dir);
+          await publishReceipt(owner,root,prepared,revision,signal,maintenance,lock);receipt=prepared;
         }
         result.receipt_path='cleanup/'+id+'/receipt.json';
         await continueCleanup(root,receipt,revision,signal,maintenance,lock);

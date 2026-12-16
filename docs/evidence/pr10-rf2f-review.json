@@ -711,5 +711,199 @@
       "未运行真实浏览器、外站、跨平台或两小时长测",
       "inode 复用频率取决于文件系统。每次导出多占用一个只读句柄，正式路径交付后如释放失败会报告存储错误并保留文件。"
     ]
+  },
+  "cleanup_retry_review": {
+    "date": "2026-12-16",
+    "timezone": "Asia/Shanghai",
+    "round": 101,
+    "parent": "55937f0b3e0f6d58f782a1b27ccaa9ec78f4f2e3",
+    "verification_inputs": {
+      "count": 245,
+      "sha256": "3df42091dbe5d3e744cd57fc01832380826ba3a8841b55bd85b8548877735715",
+      "changed_sha256": {
+        "src/storage/cleanup-execute.ts": "c05a6ed0eb3f4ae999ea63d59bb72b103f36525043bd0afa53a8092a416e678b",
+        "tests/review-rf2f-ownership.test.mjs": "eae570ca8498707091bb55efb5ea2f74c04f0ac25624069804ed47813ffdc4ab"
+      }
+    },
+    "build": {
+      "files": 114,
+      "sha256": "95d26ffe1d7dece0f12a035de80c86be6c8644c14342386bbaacaf0a2e32df4a",
+      "changed": [
+        "storage/cleanup-execute.js"
+      ],
+      "public_entry_unchanged": true,
+      "schemas": 11,
+      "commands": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "node_modules/.bin/tsc -p tsconfig.json --noEmit",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check",
+        "node --test --test-concurrency=5 tests/*.test.mjs"
+      ]
+    },
+    "regression": {
+      "test": "tests/review-rf2f-ownership.test.mjs",
+      "filter": "RF2f retry repeats",
+      "retained": {
+        "tests": 89,
+        "passed": 89,
+        "failed": 0,
+        "log_sha256": "3bd02b2b40b0045e34c560abba1440730be75fc42957239efe46e3c7aea16256"
+      },
+      "new": {
+        "tests": 20,
+        "passed": 20,
+        "failed": 0,
+        "log_sha256": "92c0b530d22792255f0e47e595c5458f7fd45825bf4a8f1d9b9c7084bb9cd484"
+      },
+      "previous_build_recreated": {
+        "tests": 20,
+        "passed": 0,
+        "failed": 20,
+        "log_sha256": "c05aeb5665183bc758ab8274aa62b475ef360caac0c61b07de675be32818e033"
+      },
+      "parent_retries_with_unlink": 10,
+      "method": "同一目录同步连续报错两次。重试时记录 rename、unlink、rmdir，核对回执内容、锁释放及正常续清的操作编号与计数。",
+      "mutation_checks": 14,
+      "mutations_detected": 14,
+      "restored": {
+        "tests": 91,
+        "passed": 91,
+        "failed": 0,
+        "log_sha256": "587edf3e93cb35bc758016d665c388991e36ff6d871c46e6510681fd16be624c"
+      }
+    },
+    "combined": {
+      "command": "node --test --test-isolation=none tests/review-rf2f-ownership.test.mjs tests/rf2f-ownership.test.mjs",
+      "tests": 109,
+      "passed": 109,
+      "failed": 0,
+      "log_sha256": "14b639365c85ba0713561ac96975b40a19d1891f98b597bc604b47267a14a56a"
+    },
+    "core": {
+      "tests": 3403,
+      "passed": 3403,
+      "failed": 0,
+      "log_sha256": "341609c5f84b1d8fe10084d1cbce1dc60dab3fcb00f6491c91e51beceae3a3db",
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "previous_test_names_and_counts_retained": 3383,
+      "added": 20
+    },
+    "installed_consumer": {
+      "tests": 1577,
+      "passed": 1577,
+      "failed": 0,
+      "log_sha256": "31cac1408b8ba3adb001cb5eca1bf4b72a94f46b38a53e44dab786f8832bd072",
+      "layout": "离线安装后复制包，链接实际安装的 node_modules，另复制测试目录。最终文档更新前后的 dist 相同。",
+      "suites_unchanged_from_round": 100,
+      "examples_in_default_location": 5
+    },
+    "process_restart": {
+      "transitions": [
+        "parent to fixed",
+        "fixed to installed"
+      ],
+      "cases": 20,
+      "stops": [
+        "receipt",
+        "move run",
+        "move output",
+        "deleting",
+        "record",
+        "export",
+        "writer",
+        "scheduler",
+        "run dir",
+        "output dir"
+      ],
+      "retry_faults": [
+        "open",
+        "sync",
+        "close",
+        "sync and close"
+      ],
+      "exit_codes": [
+        79,
+        3,
+        0
+      ],
+      "method": "只在测试进程内于移动或删除后立即退出。重试时注入目录故障，比较文件名、inode、时间和内容摘要。解除故障后核对原操作编号与文件、字节计数，再执行一次确认零重复。"
+    },
+    "recovery_controls": {
+      "builds": [
+        "fixed",
+        "installed"
+      ],
+      "stages": 5,
+      "cases": 100,
+      "checks": [
+        "preview",
+        "unselected",
+        "limited",
+        "stop",
+        "open",
+        "sync",
+        "close",
+        "sync-close",
+        "stop-close",
+        "receipt changed"
+      ],
+      "unexpected_mutations": 0,
+      "residual_open_descriptors": 0
+    },
+    "parent_sync_counts": {
+      "cases": 6,
+      "export_counts": [
+        1,
+        8,
+        32
+      ],
+      "expected_directories_in_fixture": 6,
+      "syncs_before_first_removal": 6
+    },
+    "cross_checks": {
+      "recreated_export_paths": 48,
+      "handle_release_cases": 240,
+      "busy_cases": 18,
+      "cleanup_after_interruption": 54
+    },
+    "probe_log_sha256": {
+      "crash": "f416e1c80b6122018c7a7ac908a1521c1599be196897acdfb3605aeff164282b",
+      "cancel": "b09c418be7213e2604ac96438f26028f739c35b76fb12958d56e6776feb82bce",
+      "many": "13b41997351b920207bcf911bd5e314f4e66cfdcd3cbfb5b15bfbc51fdd4c8da",
+      "reuse-final": "c378cfac985340903bef6c9f357fc34cc7a02a0c6919f647b9bb9704f791ca8b",
+      "reuse-web-collector-core": "c378cfac985340903bef6c9f357fc34cc7a02a0c6919f647b9bb9704f791ca8b",
+      "handles": "71ee9b02dc5839c498a83852f314714bbb93196eebb65a698b04f235aad9c506",
+      "busy": "d7c84e48c60ef0868d49462c8ab0690b81878e2670b2927811bd048d094d50c6",
+      "cross-cleanup": "a54322a236c7f9a5d7fcb257c3603174f7e96f8bc2ffeee2fb08f01ab296dfe0"
+    },
+    "compatibility": {
+      "revisions": 19,
+      "checks": 190,
+      "unchanged_failure_probes": 4,
+      "compiled_modules": 57,
+      "compiled_cycles": 0,
+      "locked_dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "rf4_unchanged_files": 45,
+      "rf4_pinned_revisions": 9
+    },
+    "limits": [
+      "测试组有重叠，分别计数",
+      "进程退出未模拟物理断电",
+      "检查与文件系统操作之间仍存在时间窗口，不能恢复已删除文件",
+      "未运行真实浏览器、外站、跨平台或两小时长测"
+    ]
   }
 }
