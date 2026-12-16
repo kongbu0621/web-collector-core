@@ -2905,5 +2905,318 @@
       "Test groups overlap. Final synchronous checks cannot exclude external changes after the last lookup. Separate file operations are not atomic. Earlier successful cleanup steps remain effective.",
       "No live sites, real browsers, other platforms or two-hour stability run in this review."
     ]
+  },
+  "cleanup_totals_review": {
+    "review_round": 135,
+    "date": "2026-12-17",
+    "timezone": "Asia/Shanghai",
+    "parent": "9c133460838a1f617327092bd9698a4035aec92c",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "focus": "RF4 G05/G06 logical byte totals and export paths through preview, locked recheck and recovery",
+    "environment": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "build": {
+      "offline_install": true,
+      "typescript_no_emit": true,
+      "schemas_checked": 11,
+      "inputs": 272,
+      "inputs_sha256": "17fbbe75c5d8d02b64f8d485bb69ebe2b955227bf443d8a43bf8a9443dca28da",
+      "outputs": 114,
+      "outputs_sha256": "c665c452929560ec78c3a7a176fe2754cf65534a86c7b88ffe65d560f40eeb4a",
+      "changed_outputs": [
+        "dist/storage/cleanup-execute.js",
+        "dist/storage/cleanup.d.ts",
+        "dist/storage/cleanup.js"
+      ],
+      "public_values": 29,
+      "public_value_history": {
+        "972bdee": 27,
+        "d6a58a1": 28,
+        "5ed9d0f": 29,
+        "5e08dbb": 29
+      },
+      "unchanged_declarations": 56,
+      "unchanged_public_exports": true,
+      "strict_type_consumer": true
+    },
+    "core_concurrency": 8,
+    "installed_concurrency": 5,
+    "core": {
+      "tests": 4377,
+      "passed": 4377,
+      "failed": 0,
+      "log_sha256": "32596948e04484cbde80f742febfaa274459d70a11746f0f551689e0508e25f6"
+    },
+    "combined": {
+      "tests": 338,
+      "passed": 338,
+      "failed": 0,
+      "log_sha256": "4ca2209bb0897f95d8ffc616fe68a1c529d8ab37e850fc0ceb9ea0cc855ded63"
+    },
+    "installed_consumer": {
+      "tests": 2665,
+      "passed": 2665,
+      "failed": 0,
+      "log_sha256": "f90c13b43831e92fdebbccb732d8dcfbe68c441adf5f5ef857483f6a3514e64e"
+    },
+    "rf4_including_original_acceptance": {
+      "tests": 212,
+      "passed": 212,
+      "failed": 0,
+      "log_sha256": "90d8b4b27e73c20648d2168b05b018d33d2013cda08697254de7d0e78748b475"
+    },
+    "new_tests": {
+      "tests": 10,
+      "passed": 10,
+      "failed": 0,
+      "log_sha256": "d90e734acf195c186f28fa94828044cbe37eac71d9ac3d2020065c2b059c478d"
+    },
+    "original_rf4": {
+      "validation_report_sha256": "0264ae578763a33cb8781519af8700dba7460b91e5a0fc67c8c97936af601b08",
+      "matched_source_files": 64,
+      "matched_validation_inputs": 162,
+      "original_acceptance_per_revision": {
+        "972bdee": 12,
+        "5e08dbb": 12,
+        "9c13346": 12
+      },
+      "test_concurrency": 2,
+      "core": {
+        "tests": 607,
+        "passed": 605,
+        "failed": 2,
+        "log_sha256": "9dc1ab292dbf55e4faef7821943560d292098c389cfc2b054276fbf1001937bc"
+      },
+      "failed_cases": [
+        "abort during request returns cancelled and preserves prior committed records",
+        "a short read transaction cannot abort an active journal writer"
+      ],
+      "fixture_only_control": {
+        "tests": 607,
+        "passed": 607,
+        "failed": 0,
+        "log_sha256": "2afb8f6105d04f8acfc32410be703fa6499ee45a68448af3b8fd63eeb82e4cff"
+      },
+      "control_concurrency": 2,
+      "control_changes": "Only the two existing cancellation and short reader test changes from PR 21, same RF4 runtime."
+    },
+    "architecture": {
+      "modules": 57,
+      "declarations": 57,
+      "checks": [
+        "dependency-and-browser-locks",
+        "all-rf4-schema-fields-preserved",
+        "rf4-root-reexports-preserved",
+        "rf4-test-files-and-pinned-revisions",
+        "source-and-compiled-module-paths",
+        "no-new-source-cycles-including-types",
+        "acyclic-compiled-static-and-literal-dynamic-imports",
+        "one-page-and-event-protocol-and-three-decision-boundaries",
+        "local-runtime-bindings",
+        "declarations-match-source-build",
+        "rf4-sdk-consumer"
+      ],
+      "verification_kept_file_identity_size_mtime": 114,
+      "unchanged_tests": 44,
+      "revised_tests": [
+        "tests/cleanup-execute.test.mjs",
+        "tests/cleanup.test.mjs",
+        "tests/collector.test.mjs",
+        "tests/recovery.test.mjs",
+        "tests/review-finalization.test.mjs",
+        "tests/review-io.test.mjs",
+        "tests/rf2b-browser-lifecycle.test.mjs",
+        "tests/rf2f-ownership.test.mjs",
+        "tests/run-decision.test.mjs",
+        "tests/storage-ownership.test.mjs"
+      ]
+    },
+    "cleanup_totals": {
+      "tests": "tests/review-rf4-cleanup-totals.test.mjs",
+      "parent": {
+        "tests": 10,
+        "passed": 3,
+        "failed": 7,
+        "log_sha256": "f81743d47855c4e18e4180c69e20de189e588f90911b1cc850d671d5ebed6463"
+      },
+      "failed_on_parent": [
+        "RF4 cleanup pending totals 9007199254740991 + 1",
+        "RF4 cleanup pending totals 9007199254740990 + 3",
+        "RF4 cleanup new and pending total max + 1",
+        "RF4 cleanup preview checks the sum of individually valid candidates",
+        "RF4 cleanup rechecks export paths and totals / added",
+        "RF4 cleanup rechecks export paths and totals / removed",
+        "RF4 cleanup rechecks export paths and totals / over limit"
+      ],
+      "reverse_checks": {
+        "estimate": {
+          "tests": 10,
+          "passed": 9,
+          "failed": 1,
+          "log_sha256": "e1f096da786036a4b1dc52f2f221ac2b582bfa1d21139e3d6f88d8ccbdb33e8a"
+        },
+        "batch": {
+          "tests": 10,
+          "passed": 7,
+          "failed": 3,
+          "log_sha256": "a9de9b7904152e04d9e74ea0cfd9599864880f344cc9df464866197c1f56a570"
+        },
+        "growth": {
+          "tests": 10,
+          "passed": 9,
+          "failed": 1,
+          "log_sha256": "a79da516ef2f138d54dcc0037667851e2532259d0b3c2fc8efda4dd38a3d8b10"
+        },
+        "paths": {
+          "tests": 10,
+          "passed": 7,
+          "failed": 3,
+          "log_sha256": "f72d446c75d783a4dd9b3b105f408f73907ca5e147f70ea658d94fcc485e7335"
+        }
+      },
+      "reverse_overlap": "Removing the locked growth check and removing the path refresh both break the over-limit export test.",
+      "boundary": "Use receipt metadata after simulated interruption and synthetic file sizes for preview. Exercise the exact limit, overflow, selection, completed receipts, retry and real changes to export directories.",
+      "cli": {
+        "builds": [
+          "9c13346",
+          "current",
+          "installed"
+        ],
+        "cases": 27,
+        "invocations": 128,
+        "cases_per_build": [
+          [
+            9007199254740991,
+            0
+          ],
+          [
+            9007199254740990,
+            1
+          ],
+          [
+            9007199254740991,
+            1
+          ],
+          [
+            9007199254740990,
+            3
+          ],
+          [
+            9007199254740991,
+            9007199254740991
+          ],
+          [
+            9007199254740986,
+            2,
+            2,
+            1
+          ],
+          [
+            9007199254740986,
+            2,
+            2,
+            2
+          ],
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            17,
+            0,
+            39
+          ]
+        ],
+        "log_sha256": "cfb5a18db0c4e4a4818aae17ef74b939332b66f58d46b3dc95f9c73f712879af",
+        "checks": "Dry-run excludes pending logical bytes. An incomplete scan changes no receipts. Four overflowing batches per build fail with code 4. The parent already completed them. Current and installed preserve them, count exact bytes by ID on retry, then report zero."
+      },
+      "three_run_batches": {
+        "cases": 80,
+        "builds": [
+          "current",
+          "installed"
+        ],
+        "input_writer": "9c13346",
+        "spare_bytes": [
+          0,
+          1
+        ],
+        "first": [
+          "unknown file",
+          "writer failure",
+          -1,
+          0,
+          1
+        ],
+        "second": [
+          -1,
+          0,
+          1,
+          2
+        ],
+        "checks": "Two runs and one simulated interrupted receipt per batch. Compare revalidated outcomes, totals and retries to integer arithmetic.",
+        "log_sha256": "4bf15a2df8a77f858716f7a0d80956d45a59f08def4fc924feda90e52f5b98ca"
+      },
+      "previous_receipt_cases": {
+        "cli_cases": 84,
+        "apply_conflicts": 52,
+        "preview_conflicts": 10,
+        "controls": 22,
+        "log_sha256": "6b3e092d0e7393340b2ef0d5486733a1d053a9f70acfde53cfaff5c08538a2ee"
+      }
+    },
+    "prior_writer_checks": {
+      "revisions": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "paused_and_completed": 76,
+      "cross_process": 8,
+      "entry_points": 12,
+      "export_checks": 72
+    },
+    "compatibility": {
+      "baselines": 19,
+      "checks": 190,
+      "legacy_failed_runs": 57,
+      "retry_and_backend_order_runs": 57,
+      "real_time_cases": 10,
+      "separate_attempt_limit_checks": 8,
+      "dependency_entries": 145,
+      "read_only_directory": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "local_examples": 5,
+      "cross_build_interruptions": 204,
+      "rate_limit_interruptions": 27
+    },
+    "limits": [
+      "Test groups overlap. Extreme sizes are simulated, no petabyte storage was allocated. Filesystem checks and changes remain separate operations.",
+      "No live sites, real browsers, other platforms or two-hour stability run in this review."
+    ]
   }
 }

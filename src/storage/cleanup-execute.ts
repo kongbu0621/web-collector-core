@@ -9,7 +9,7 @@ import {LocalLock} from './local-lock.js';
 import {StorageOwner, storageFailure} from './storage-owner.js';
 import type {FileRevision} from './file-resources.js';
 import {withMaintenanceLock} from './maintenance.js';
-import {scanCleanup,assessRun,cleanupOptions,type CleanupOptions} from './cleanup.js';
+import {scanCleanup,assessRun,cleanupOptions,checkCleanupTotal,type CleanupOptions,type PendingRevision} from './cleanup.js';
 import {
   CleanupIssue, visitDirectory, info, directory, matches, requireCurrentItem, requireCurrentReceipt,
   requireVacant, checkReceipt, readReceipt, writeReceipt, requireAbsentArea, type CleanupReceipt, type CleanupItem,
@@ -221,9 +221,16 @@ export async function executeCleanup(input:CleanupOptions):Promise<CleanupResult
   return withMaintenanceLock(root, async maintenance => {
     const entries:ResultEntry[]=[];let complete=true,cancelled=false,remaining=limit;
     const consume=()=>{checkAbort(signal);if(--remaining<0)throw new CleanupIssue('scan_limit');};
-    const pendingRevisions = new Map<string, FileRevision>();
+    const pendingRevisions = new Map<string, PendingRevision>();
     const preview = await scanCleanup({...options,data_dir:root,signal}, pendingRevisions);
     complete = preview.scan_complete;
+    // The result counts entire inventories even when a previous invocation
+    // already removed the files. Check the whole batch before moving anything.
+    let reservedBytes = preview.totals.estimated_reclaimable_bytes;
+    if (complete) {
+      for (const prior of pendingRevisions.values()) reservedBytes += prior.bytes;
+      checkCleanupTotal(reservedBytes);
+    }
     if (!complete) {
       const reason = preview.entries.some(entry => entry.reason === 'scan_limit') ? 'scan_limit' : 'unreadable';
       for (const entry of preview.entries) {
@@ -243,12 +250,17 @@ export async function executeCleanup(input:CleanupOptions):Promise<CleanupResult
       const owner = new StorageOwner();
       const lock = owner.resources.own('cleanup-writer', new LocalLock(), lock => lock.close(), 10);
       let receipt:CleanupReceipt|undefined, primary:unknown;
-      const revision: FileRevision = pendingRevisions.get(id) ?? { current: undefined };
+      const prior = pendingRevisions.get(id);
+      const revision: FileRevision = prior ?? { current: undefined };
+      // Keep room for later runs. Replace this reservation with the actual
+      // logical size on success and release it on failure or protection.
+      reservedBytes -= prior?.bytes ?? entry.bytes!;
       try{
         if(pending){
           if (!revision.current) throw new CleanupIssue('invalid_cleanup_record');
           receipt=await readReceipt(root,id,revision);
           if (receipt.state === 'completed') { result.reason = 'cleanup_completed'; continue; }
+          if (receipt.bytes !== prior?.bytes) throw new CleanupIssue('invalid_cleanup_record');
           if(receipt.items.length>remaining)throw new CleanupIssue('scan_limit');remaining-=receipt.items.length;
           const original=join(root,'runs',id,'writer.sqlite'),staged=join(root,'cleanup',id,'run','writer.sqlite');
           await directory(join(root,'cleanup'));await directory(join(root,'cleanup',id));
@@ -264,6 +276,8 @@ export async function executeCleanup(input:CleanupOptions):Promise<CleanupResult
             throw new CleanupIssue(candidate.entry.reason);
           checkAbort(signal);
           if(candidate.entry.decision!=='candidate'){result.reason=candidate.entry.reason;continue;}
+          result.paths = candidate.entry.paths;
+          if (!Number.isSafeInteger(reservedBytes + candidate.entry.bytes!)) throw new CleanupIssue('unsafe_entry');
           const dir=join(root,'cleanup');await mkdir(dir,{recursive:true,mode:0o700});await directory(dir);await syncDirectory(root);
           const operation_id=randomUUID();
           const prepared:CleanupReceipt={schema_version:'1',run_id:id,operation_id,state:'staging',created_at:new Date().toISOString(),finished_at:null,source_id:candidate.entry.source_id!,snapshot_seq:candidate.entry.snapshot_seq!,bytes:candidate.entry.bytes!,files:candidate.entry.files!,items:candidate.items};
@@ -271,6 +285,7 @@ export async function executeCleanup(input:CleanupOptions):Promise<CleanupResult
         }
         result.receipt_path='cleanup/'+id+'/receipt.json';
         await continueCleanup(root,receipt,revision,signal,maintenance,lock);
+        reservedBytes += receipt.bytes;
         result.outcome='deleted';result.reason='expired';result.bytes=receipt.bytes;result.files=receipt.files;
       }catch(error){
         primary=error;

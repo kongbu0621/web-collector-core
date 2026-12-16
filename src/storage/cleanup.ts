@@ -85,9 +85,15 @@ export async function planCleanup(input: CleanupOptions): Promise<CleanupReport>
   return scanCleanup(input);
 }
 
-// Only an apply needs the revisions observed under its maintenance lock.
-// Keep the inventories out of memory between the scan and the per-run reads.
-export async function scanCleanup(input: CleanupOptions, pending?: Map<string, FileRevision>): Promise<CleanupReport> {
+export function checkCleanupTotal(bytes: number): void {
+  if (!Number.isSafeInteger(bytes))
+    throw new CollectorError('STORAGE_ERROR', 'cleanup', 'Cleanup byte total exceeds the safe integer range. Select fewer run IDs.');
+}
+
+// Only an apply needs to reserve the original logical sizes of pending
+// receipts. Keep their revisions, without retaining the full inventories.
+export interface PendingRevision extends FileRevision { bytes: number }
+export async function scanCleanup(input: CleanupOptions, pending?: Map<string, PendingRevision>): Promise<CleanupReport> {
   const {options,limit,signal}=cleanupOptions(input);checkAbort(signal);let root:string;
   try{root=await safeDirectory(options.data_dir,false);}catch(error){if(error instanceof CollectorError)throw error;throw new CollectorError('STORAGE_ERROR','cleanup','Cannot read the data directory.');}
   const now=Date.now(),entries:CleanupEntry[]=[];let scanned=0,complete=true;
@@ -144,7 +150,7 @@ export async function scanCleanup(input: CleanupOptions, pending?: Map<string, F
           const revision: FileRevision = { current: undefined };
           const r = await readReceipt(root, id, revision);
           for (const _item of r.items) consume();
-          if (r.state !== 'completed') pending?.set(id, revision);
+          if (r.state !== 'completed') pending?.set(id, { ...revision, bytes: r.bytes });
           e.reason = r.state === 'completed' ? 'cleanup_completed' : 'cleanup_pending';
           e.source_id = r.source_id;
           e.snapshot_seq = r.snapshot_seq;
@@ -161,6 +167,8 @@ export async function scanCleanup(input: CleanupOptions, pending?: Map<string, F
   }catch(error){if(error instanceof CollectorError)throw error;complete=false;entries.push(protectedEntry([],error instanceof CleanupIssue?error.reason:'unreadable'));}
   // Completed and malformed receipts may not call consume() again.
   checkAbort(signal);
+  const estimated = entries.reduce((n,e) => n + (e.decision === 'candidate' ? e.bytes! : 0), 0);
+  checkCleanupTotal(estimated);
   return cleanupSchema.parse({schema_version:'4',operation:'cleanup_preview',dry_run:true,execution_supported:process.platform==='linux',advisory:true,generated_at:new Date(now).toISOString(),retain_days:options.retain_days??7,max_entries:limit,scanned_entries:scanned,scan_complete:complete,
-    totals:{candidates:entries.filter(e=>e.decision==='candidate').length,protected:entries.filter(e=>e.decision==='protected').length,estimated_reclaimable_bytes:entries.reduce((n,e)=>n+(e.decision==='candidate'?e.bytes??0:0),0)},entries});
+    totals:{candidates:entries.filter(e=>e.decision==='candidate').length,protected:entries.filter(e=>e.decision==='protected').length,estimated_reclaimable_bytes:estimated},entries});
 }
