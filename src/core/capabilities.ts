@@ -7,7 +7,15 @@ import { browserFileResolver } from '../backends/browser-files.js';
 import { probeDataDirectory } from '../storage/run-store.js';
 import { probeBrowser } from './doctor-probe.js';
 const require = createRequire(import.meta.url);
-const packageVersion = /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*)?(?:\+[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*)?$/;
+const packageVersion = /^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}(?:-([a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*))?(?:\+[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*)?$/;
+
+function validPackageVersion(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const match = packageVersion.exec(value);
+  // Leading zeroes are allowed in build metadata and alphanumeric labels,
+  // but not in numeric pre-release identifiers.
+  return match !== null && !match[1]?.split('.').some(part => /^0\d+$/.test(part));
+}
 
 function entryPoint(name: string): string {
   // Use the same import condition as the HTTP client, and resolve the
@@ -29,7 +37,7 @@ export function versions(): Record<string, string> {
           const pkg = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'));
           if (pkg?.name === name) {
             // These values also enter the v4 run_started event and binding.
-            if (typeof pkg.version === 'string' && packageVersion.test(pkg.version))
+            if (validPackageVersion(pkg.version))
               result[name] = pkg.version;
             break;
           }

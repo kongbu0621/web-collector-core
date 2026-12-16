@@ -847,5 +847,451 @@
     "GX10 上没有运行锁定的 Linux x64 Chromium 和 Camoufox。原始 50 项中的三项真实浏览器用例未计入本机通过数。",
     "覆盖列明的依赖、安装布局与本机回环服务。未运行外站、跨平台或两小时稳定性测试。",
     "诊断验证依赖加载和入口形状。实际运行仍可能因磁盘权限、浏览器或系统资源变化而失败。"
-  ]
+  ],
+  "browser_lock_review": {
+    "review_round": 139,
+    "date": "2026-12-17",
+    "topic": "S5.1 F01 / A02 浏览器路径和版本",
+    "target_pr": 21,
+    "merged_commit": "a20233d7a292d66d996fd7a77d9d427c271d2860",
+    "parent": "bd8338878125efc3c251670c5f1fb49e57b71f0a",
+    "main": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "environment": "GX10 Ubuntu 24.04 arm64 / Node 24.24.0 / npm 11.21.3 / Python 3.12.3",
+    "scope": "只读复核历史提交，以临时包副本验证锁文件、包版本及诊断结果。首轮原始归档保持不变。测试组存在重叠。",
+    "build": {
+      "offline": true,
+      "tsc_no_emit": true,
+      "tsc": true,
+      "schemas": 11,
+      "inputs": 276,
+      "outputs": 114,
+      "inputs_sha256": "480f53b151e35b8475f1ac2b7df7dd1bb2032dcfa767d9b58afe37057bf4b682",
+      "dist_sha256": "5592edd22ff30b2ccb84d6b0f14d18d942430c496b1b387bd950533590464b85",
+      "changed_vs_parent": [
+        "dist/backends/browser-files.js",
+        "dist/core/capabilities.js"
+      ],
+      "unchanged_declarations": 57,
+      "strict_consumers": 2,
+      "public_values": 29,
+      "architecture_checks": 11,
+      "dependency_entries": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "lock_sha256": {
+        "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1",
+        "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9"
+      }
+    },
+    "commands": [
+      "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
+      "npm run build",
+      "node scripts/generate-schemas.mjs --check",
+      "node --test --test-concurrency=1 tests/review-s51-*.test.mjs",
+      "node --test --test-concurrency=6 tests/*.test.mjs"
+    ],
+    "regression": {
+      "added": 31,
+      "browser_lock": 24,
+      "package_versions": 7,
+      "subjects": "只替换启动探针，实际读取清单和文件并校验摘要。对不合格的构建验证未调用探针、路径和版本为空、显式采集在写入数据前失败。CLI 子进程覆盖正常清单、格式版本错误和两种浏览器各自缺失摘要。",
+      "test_setup": "首次测试样本的数据目录位于包内，触发已有写入限制。改用独立包外目录后重新测试所有版本，正常对照均通过。",
+      "original": {
+        "tests": 31,
+        "passed": 8,
+        "failed": 23,
+        "log_sha256": "14a5297206cecc7d4d2ade35f331338fc2b6ad22e519ba82826f7831de1bfd70"
+      },
+      "parent": {
+        "tests": 31,
+        "passed": 8,
+        "failed": 23,
+        "log_sha256": "3bf7e9099d06c1fc69541950f901af3023ffb9f59f47b9ceaa17280fd6bbec3e"
+      },
+      "common_failures": [
+        "S5.1 Impit package version leading zero major",
+        "S5.1 Impit package version leading zero minor",
+        "S5.1 Impit package version leading zero patch",
+        "S5.1 Impit package version leading zero pre-release",
+        "S5.1 Impit package version leading zero pre-release segment",
+        "S5.1 camoufox lock alias for executable",
+        "S5.1 camoufox lock blank version",
+        "S5.1 camoufox lock digest absent",
+        "S5.1 camoufox lock empty inventory",
+        "S5.1 camoufox lock executable is directory",
+        "S5.1 camoufox lock missing version",
+        "S5.1 camoufox lock non-string version",
+        "S5.1 camoufox lock noncanonical inventory key",
+        "S5.1 chromium lock alias for executable",
+        "S5.1 chromium lock blank version",
+        "S5.1 chromium lock digest absent",
+        "S5.1 chromium lock empty inventory",
+        "S5.1 chromium lock executable is directory",
+        "S5.1 chromium lock missing version",
+        "S5.1 chromium lock non-string version",
+        "S5.1 chromium lock noncanonical inventory key",
+        "S5.1 shared browser lock missing lock schema",
+        "S5.1 shared browser lock unknown lock schema"
+      ],
+      "repaired": 31,
+      "all_s51": {
+        "tests": 62,
+        "passed": 62,
+        "failed": 0,
+        "log_sha256": "0c88870a14e08cac728223ca1a3d6fb9a4fd7d30d4a261e550f39d23f47d369a"
+      },
+      "reverse_changes": {
+        "lock": "允许任意已声明的锁文件格式版本",
+        "optional": "同时允许缺失锁文件格式版本",
+        "digest": "去掉可执行文件清单成员检查",
+        "names": "关闭路径格式检查",
+        "combined": "同时撤回成员与路径检查",
+        "version": "取消浏览器版本检查",
+        "package": "还原父提交的包版本解析"
+      },
+      "recompiled_controls": {
+        "lock": {
+          "tests": 31,
+          "passed": 30,
+          "failed": 1,
+          "log_sha256": "5d2f0a9d30183f833c5c5d26e8324089274433d3d9d38a0a00adcdc6c5e08cb0"
+        },
+        "optional": {
+          "tests": 31,
+          "passed": 29,
+          "failed": 2,
+          "log_sha256": "c7bb87ccc6848d07155e045317dc6a1f88478529743370f725f103113e293fb2"
+        },
+        "digest": {
+          "tests": 31,
+          "passed": 25,
+          "failed": 6,
+          "log_sha256": "20808d4f987eeb3fc08534d0fd9f1e5a6e1a346e493d2c981d7abbc030cc885a"
+        },
+        "names": {
+          "tests": 31,
+          "passed": 29,
+          "failed": 2,
+          "log_sha256": "f7f225442db07e1cf1bb86f1091b4167cd44df3b4cdd137fd52c99f7224fb895"
+        },
+        "combined": {
+          "tests": 31,
+          "passed": 21,
+          "failed": 10,
+          "log_sha256": "1b6329d74ed39aa2e8a555a601175dc386a8cebafb9c7f14f13c12727e1e7a35"
+        },
+        "version": {
+          "tests": 31,
+          "passed": 25,
+          "failed": 6,
+          "log_sha256": "3ec02f4c4fa2dbbefa6ac7bfede120c8c7f98d4c5ca3d975faba772a9ce5c2a6"
+        },
+        "package": {
+          "tests": 31,
+          "passed": 26,
+          "failed": 5,
+          "log_sha256": "afab5760018d0e4e09370e7a68533cc01c9156cd0150e4ef41f62e3c7024c881"
+        }
+      },
+      "distinct_failures_across_controls": 23
+    },
+    "inventory": {
+      "fixture": "沿用仓库锁文件的三套文件名和构建版本，使用当前平台标记、小型本地样本及其真实摘要。逐个替换文件内容，确认校验失败，再还原复验。",
+      "builds": [
+        {
+          "build": "chromium-full",
+          "verified": true,
+          "checks": 4
+        },
+        {
+          "build": "chromium-headless",
+          "verified": true,
+          "checks": 5
+        },
+        {
+          "build": "camoufox",
+          "verified": true,
+          "checks": 6
+        }
+      ],
+      "changed_files_rejected": 15,
+      "direct_preflight": "每版六项，包含正常、摘要错误、清单漏项、目录、空清单和错误格式版本。",
+      "before": [
+        {
+          "src": "a20233d",
+          "name": "valid",
+          "res": true
+        },
+        {
+          "src": "a20233d",
+          "name": "missing",
+          "res": true
+        },
+        {
+          "src": "a20233d",
+          "name": "wrong",
+          "res": "CAPABILITY_UNAVAILABLE"
+        },
+        {
+          "src": "a20233d",
+          "name": "directory",
+          "res": true
+        },
+        {
+          "src": "a20233d",
+          "name": "empty",
+          "res": true
+        },
+        {
+          "src": "a20233d",
+          "name": "bad-schema",
+          "res": true
+        },
+        {
+          "src": "before",
+          "name": "valid",
+          "res": true
+        },
+        {
+          "src": "before",
+          "name": "missing",
+          "res": true
+        },
+        {
+          "src": "before",
+          "name": "wrong",
+          "res": "CAPABILITY_UNAVAILABLE"
+        },
+        {
+          "src": "before",
+          "name": "directory",
+          "res": true
+        },
+        {
+          "src": "before",
+          "name": "empty",
+          "res": true
+        },
+        {
+          "src": "before",
+          "name": "bad-schema",
+          "res": true
+        }
+      ],
+      "after": [
+        {
+          "src": "final",
+          "name": "valid",
+          "res": true
+        },
+        {
+          "src": "final",
+          "name": "missing",
+          "res": "CAPABILITY_UNAVAILABLE"
+        },
+        {
+          "src": "final",
+          "name": "wrong",
+          "res": "CAPABILITY_UNAVAILABLE"
+        },
+        {
+          "src": "final",
+          "name": "directory",
+          "res": "CAPABILITY_UNAVAILABLE"
+        },
+        {
+          "src": "final",
+          "name": "empty",
+          "res": "CAPABILITY_UNAVAILABLE"
+        },
+        {
+          "src": "final",
+          "name": "bad-schema",
+          "res": "CAPABILITY_UNAVAILABLE"
+        },
+        {
+          "src": "relocated",
+          "name": "valid",
+          "res": true
+        },
+        {
+          "src": "relocated",
+          "name": "missing",
+          "res": "CAPABILITY_UNAVAILABLE"
+        },
+        {
+          "src": "relocated",
+          "name": "wrong",
+          "res": "CAPABILITY_UNAVAILABLE"
+        },
+        {
+          "src": "relocated",
+          "name": "directory",
+          "res": "CAPABILITY_UNAVAILABLE"
+        },
+        {
+          "src": "relocated",
+          "name": "empty",
+          "res": "CAPABILITY_UNAVAILABLE"
+        },
+        {
+          "src": "relocated",
+          "name": "bad-schema",
+          "res": "CAPABILITY_UNAVAILABLE"
+        }
+      ]
+    },
+    "package_metadata": {
+      "details": "仅在临时副本改变 Impit 的 package.json，核对 SDK、CLI、run_started、回环采集和读取终态。",
+      "samples": [
+        {
+          "version": "01.2.3",
+          "reported": null,
+          "stored": "unavailable",
+          "readback": true
+        },
+        {
+          "version": "1.02.3",
+          "reported": null,
+          "stored": "unavailable",
+          "readback": true
+        },
+        {
+          "version": "1.2.03",
+          "reported": null,
+          "stored": "unavailable",
+          "readback": true
+        },
+        {
+          "version": "1.2.3-01",
+          "reported": null,
+          "stored": "unavailable",
+          "readback": true
+        },
+        {
+          "version": "1.2.3-rc.01",
+          "reported": null,
+          "stored": "unavailable",
+          "readback": true
+        },
+        {
+          "version": "0.0.0-0+001",
+          "reported": "0.0.0-0+001",
+          "stored": "0.0.0-0+001",
+          "readback": true
+        },
+        {
+          "version": "1.2.3-01a.00-x",
+          "reported": "1.2.3-01a.00-x",
+          "stored": "1.2.3-01a.00-x",
+          "readback": true
+        },
+        {
+          "version": "0.14.10",
+          "reported": "0.14.10",
+          "stored": "0.14.10",
+          "readback": true
+        }
+      ]
+    },
+    "combined": {
+      "tests": 108,
+      "passed": 108,
+      "failed": 0,
+      "log_sha256": "c561b23854deef7280aaf221b99cce325413abc605724f81059e1b44e1e3b250"
+    },
+    "installed_combined": {
+      "tests": 108,
+      "passed": 108,
+      "failed": 0,
+      "log_sha256": "388929fac34bc6e0cf3c4e6afd826119fa4d9149faffa60a195eeeac8b122d7f"
+    },
+    "malformed_path": {
+      "final": {
+        "tests": 1,
+        "passed": 1,
+        "failed": 0,
+        "log_sha256": "a5109973489bddb86124704d78b10425d8658700b84e63138ca1b5af0266e929"
+      },
+      "relocated": {
+        "tests": 1,
+        "passed": 1,
+        "failed": 0,
+        "log_sha256": "86f915f27438d01cf98b0e2119ef83b48f9bfaba21242a095db86d902cd7b07e"
+      }
+    },
+    "core": {
+      "tests": 4489,
+      "passed": 4489,
+      "failed": 0,
+      "log_sha256": "bc3ef019b0b71d27e425b6e06c22b1257995d137021e8852681194239608111d",
+      "concurrency": 6
+    },
+    "installed_consumer": {
+      "tests": 2777,
+      "passed": 2777,
+      "failed": 0,
+      "log_sha256": "7fd39b8befadcc444c3d7a1ac9f599898de14395f5ac6dd35591fcad13d6afae",
+      "concurrency": 3
+    },
+    "installed_consumer_files": 58,
+    "examples": 5,
+    "compatibility": {
+      "revisions": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "checks": 190,
+      "failed_logs": 57,
+      "attempt_order_logs": 57,
+      "real_clock": 10,
+      "snapshots": 76,
+      "held_locks": 8,
+      "read_and_export": 12,
+      "dependency_layouts": 17,
+      "sdk_cli_comparisons": 34,
+      "preflight_stops": 9,
+      "logs_sha256": {
+        "legacy": "1ef2f20db053fcd83a3b77f7ea74732c293fa5d5dde720b0099aac0820f7e2e3",
+        "orders": "5e1673adb6970624493275e9a6dacb10eb8e049b083e8a113c74ed7386fb1eb0",
+        "real": "4cac4edf4dadd1da546de695d7c39cff7297f7d5978889598fd31eb22724f61b",
+        "g10": "2a36501ff53027725d76416fc1ae4036e2c9b41e1fe4aeb87904baf13d451272",
+        "held": "d08fcf1ffbf10793041f1353202a81f60d51dc3f4848557195f14b146b9135e3",
+        "paths": "0c08e926f4b8652805b08ac33bb32332a5cbf50893c4edc3b246cec71231621a",
+        "metadata": "1014c4ee46f1e6f2ccab359785fd0462c93234cbbb1feca57ebee7546bdd35b0",
+        "layouts": "e8996dcdf58d4d91501f4d890aee8f6f054868e62babc87f2161a4eb7b1f768a",
+        "physical": "919094de2015b0fe2574904ea670635f619ad9a1f2dc7d008bf0280ded5dc2b0"
+      }
+    },
+    "limits": [
+      "未运行锁定的 Linux x64 Chromium 与 Camoufox，未复验外部网站、其他平台和两小时稳定性。",
+      "结果只覆盖读取和校验当时的文件。之后文件仍可能变化。"
+    ]
+  }
 }

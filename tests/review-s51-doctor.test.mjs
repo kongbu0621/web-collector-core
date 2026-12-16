@@ -95,12 +95,15 @@ for (const [label, version] of [
   ['absent', undefined], ['null', null], ['number', 14], ['array', ['0.14.10']],
   ['object', { name: 'fixture' }], ['empty', ''], ['blank', ' '], ['path', '/fixture'],
   ['malformed suffix', '0.14.10-beta..1'], ['valid release', '0.14.10'], ['pre-release', '1.2.3-rc.1+build.7'],
+  ['leading zero major', '01.2.3'], ['leading zero minor', '1.02.3'], ['leading zero patch', '1.2.03'],
+  ['leading zero pre-release', '1.2.3-01'], ['leading zero pre-release segment', '1.2.3-rc.01'],
+  ['zero and build digits', '0.0.0-0+001'], ['mixed pre-release', '1.2.3-01a.00-x'],
 ]) {
   test('S5.1 Impit package version ' + label, async () => {
     const entry = fileURLToPath(import.meta.resolve('impit'));
     const metadata = join(dirname(entry), 'package.json');
     const original = fs.readFileSync;
-    const expected = ['valid release', 'pre-release'].includes(label) ? version : null;
+    const expected = ['valid release', 'pre-release', 'zero and build digits', 'mixed pre-release'].includes(label) ? version : null;
     let reads = 0;
     fs.readFileSync = (path, ...args) => {
       if (path !== metadata) return original(path, ...args);

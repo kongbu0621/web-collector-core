@@ -9,14 +9,25 @@ import { CollectorError } from '../contracts/errors.js';
 
 const location = z.strictObject({ build: z.string(), directory: z.string() });
 const manifestSchema = z.strictObject({ schema_version: z.literal('1'), chromium: location.optional(), camoufox: location.optional() });
-type Build = { version: string; executable: string; files: Record<string, string> };
+// Validate one build at a time so a missing digest in one entry does not
+// suppress a valid diagnostic for the other browser.
+const lockSchema = z.object({
+  schema_version: z.literal('1'), platform: z.string(), builds: z.record(z.string(), z.unknown()),
+});
+const inventoryPath = z.string().refine(name => !isAbsolute(name) && !name.includes('\\') &&
+  name.split('/').every(part => part !== '' && part !== '.' && part !== '..'));
+const buildSchema = z.object({
+  version: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9.+-]*$/),
+  executable: inventoryPath,
+  files: z.record(inventoryPath, z.string().regex(/^[a-f0-9]{64}$/)),
+});
 export interface BrowserFiles { backend: 'chromium' | 'camoufox'; build: string; version: string; executable: string; directory: string }
 
 async function readBrowserInputs(manifestPath: string | undefined) {
   if (!manifestPath || !isAbsolute(manifestPath)) throw new Error();
   const manifest = manifestSchema.parse(parseUniqueJson(await readBoundedUtf8(manifestPath, 1048576)));
   if (!manifest.chromium && !manifest.camoufox) throw new Error();
-  const lock = parseUniqueJson(await readBoundedUtf8(new URL('../../browsers.lock.json', import.meta.url), 1048576)) as { platform: string; builds: Record<string, Build> };
+  const lock = lockSchema.parse(parseUniqueJson(await readBoundedUtf8(new URL('../../browsers.lock.json', import.meta.url), 1048576)));
   return { manifest, lock };
 }
 
@@ -37,7 +48,8 @@ async function checkBrowserFiles(inputs: ReturnType<typeof readBrowserInputs>, b
     const selected = manifest[backend];
     if (!selected || !isAbsolute(selected.directory)) throw new Error();
     if (lock.platform !== `${process.platform}-${process.arch}` || !selected.build.startsWith(backend)) throw new Error();
-    const build = lock.builds[selected.build]; if (!build) throw new Error();
+    const build = buildSchema.parse(lock.builds[selected.build]);
+    if (!Object.hasOwn(build.files, build.executable)) throw new Error();
     const directory = await realpath(selected.directory);
     for (const [name, expected] of Object.entries(build.files)) {
       const path = join(directory, name);
