@@ -325,7 +325,19 @@ export class RunStore {
   }
   get evidenceDirectory(): string { return join(this.directory, 'artifacts'); }
   get crawlerDirectory(): string { return join(this.directory, 'crawlee', this.epoch); }
-  get seq(): number { return Number(this.db!.prepare('SELECT COALESCE(MAX(seq),0) AS n FROM events').get()!.n); }
+  // A journal read can also happen inside the transport, where an untyped
+  // SQLite failure would otherwise be mistaken for a retryable network error.
+  private readJournal<T>(read: () => T, mode?: 'summary' | 'resume'): T {
+    try { return read(); }
+    catch (error) {
+      if (error instanceof CollectorError && (error.code === 'STORAGE_ERROR' ||
+          (mode === 'resume' && error.code === 'RESUME_INCOMPATIBLE'))) throw error;
+      throw storageError();
+    }
+  }
+  get seq(): number {
+    return this.readJournal(() => Number(this.db!.prepare('SELECT COALESCE(MAX(seq),0) AS n FROM events').get()!.n));
+  }
   // Initialization writes these four entries together, before run_started.
   // A missing value cannot be interpreted as unused budget or no cooldown.
   private counter(key: 'elapsed_ms' | 'paused_ms' | 'network_requests' | 'not_before'): number {
@@ -336,8 +348,7 @@ export class RunStore {
   get elapsed(): number { return this.counter('elapsed_ms'); }
   get recoveredTimeout(): boolean { return this.priorTimeout; }
   get attempts(): number {
-    try { return Number(this.db!.prepare('SELECT COALESCE(SUM(attempts),0) AS n FROM jobs').get()!.n); }
-    catch { throw storageError(); }
+    return this.readJournal(() => Number(this.db!.prepare('SELECT COALESCE(SUM(attempts),0) AS n FROM jobs').get()!.n));
   }
   get paused(): number { return this.counter('paused_ms'); }
   get notBefore(): number { return this.counter('not_before'); }
@@ -358,7 +369,7 @@ export class RunStore {
     return first.timestamp;
   }
   private meta<T>(key: string): T | undefined {
-    const row = this.db!.prepare('SELECT value FROM meta WHERE key=?').get(key);
+    const row = this.readJournal(() => this.db!.prepare('SELECT value FROM meta WHERE key=?').get(key));
     return row ? journalValue<T>(row.value) : undefined;
   }
   private put(key: string, value: unknown): void { this.db!.prepare('INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, JSON.stringify(value)); }
@@ -451,17 +462,8 @@ export class RunStore {
     } catch (error) { if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error; throw storageError(); }
   }
 
-  // Classify failures at the database boundary. A failed read must never
-  // become a scheduler warning or a reason to retry a backend.
-  private readJobs<T>(read: () => T): T {
-    try { return read(); }
-    catch (error) {
-      if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error;
-      throw storageError();
-    }
-  }
   job(id: string): Job {
-    return this.readJobs(() => {
+    return this.readJournal(() => {
       const row = this.db!.prepare('SELECT * FROM jobs WHERE id=?').get(id);
       if (!row) throw storageError();
       return this.decodeJob(row);
@@ -472,7 +474,7 @@ export class RunStore {
       backend: row.backend as BackendName | null, last_attempt: row.last_attempt === null ? null : journalValue(row.last_attempt), result: row.result === null ? null : journalValue(row.result) };
   }
   pending(maxPages: number): Job[] {
-    const rows = this.readJobs(() => this.db!.prepare("SELECT id FROM jobs WHERE status='pending' AND position<? ORDER BY position").all(maxPages));
+    const rows = this.readJournal(() => this.db!.prepare("SELECT id FROM jobs WHERE status='pending' AND position<? ORDER BY position").all(maxPages));
     return rows.map(row => this.job(String(row.id)));
   }
   unacknowledgedRecords(): CollectedRecord[] {
@@ -687,7 +689,12 @@ export class RunStore {
     this.requireWriter();
     this.transaction(() => this.writeElapsed(value, timedOut));
   }
-  paceAt(origin: string): number { return this.meta<number>('pace:' + origin) ?? 0; }
+  paceAt(origin: string): number {
+    const value = this.meta<unknown>('pace:' + origin);
+    if (value === undefined) return 0;
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw storageError();
+    return value;
+  }
   setPace(origin: string, value: number): void {
     this.requireWriter();
     this.transaction(() => this.put('pace:' + origin, value));
@@ -812,6 +819,9 @@ export class RunStore {
     return { counts, discovery, errors, unreported, pending, extracted };
   }
   inspect(mode: 'summary' | 'resume' = 'summary'): RunSummary {
+    return this.readJournal(() => this.inspectState(mode), mode);
+  }
+  private inspectState(mode: 'summary' | 'resume'): RunSummary {
     // Existing v4 journals can predate this optional identity field.
     const storedId = this.meta<unknown>('run_id');
     if (storedId !== undefined && storedId !== this.run_id) throw storageError();
