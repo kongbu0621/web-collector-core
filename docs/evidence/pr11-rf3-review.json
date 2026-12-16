@@ -2870,5 +2870,472 @@
       "消费方须继续读取或显式关闭迭代器。已经确认的事件不会因恢复而重播",
       "未模拟物理断电，未运行真实浏览器、其他平台、外站或两小时长测"
     ]
+  },
+  "rate_limit_delivery_review": {
+    "date": "2026-12-16",
+    "timezone": "Asia/Shanghai",
+    "round": 117,
+    "pr11_merge": "621e578fca1db72adb086ac68af8088866d689fa",
+    "parent": "5c8ffe4267d867d078632313d159ada395262e64",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "environment": {
+      "platform": "Ubuntu 24.04 Linux ARM64",
+      "node": "24.24.0",
+      "npm": "11.21.3",
+      "sqlite": "3.54.1",
+      "python": "3.12.3",
+      "network": "本机回环服务，离线安装"
+    },
+    "verification_inputs": {
+      "count": 253,
+      "sha256": "e0fcf8897e42ffc0f00f638f06f3bdcdccd5af2d461653c649d6e726dc90eb7e",
+      "changed_sha256": {
+        "src/core/collect.ts": "33427bd1b7bde4e85cc4afbdfb6c5a9e50e680176c16ebcb9421bc53a4219d7e",
+        "src/storage/run-store.ts": "62305cce02fc69087dee55065b759abb8857d67a5751f0606557a7c24dc2293a",
+        "tests/review-rf3-rate-limit-delivery.test.mjs": "71a810f5a98791303224c767de69ac67d84562970a499845f34aefc333c7712a"
+      }
+    },
+    "build": {
+      "files": 114,
+      "sha256": "82d693c1fe7e2f9bec688ae3b665f4244e133e455c2060909c34a131cae8aedd",
+      "changed": [
+        "core/collect.js",
+        "storage/run-store.js"
+      ],
+      "root_exports": 29,
+      "strict_consumer": "PASS",
+      "schemas": 11,
+      "commands": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "node_modules/.bin/tsc --noEmit",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check",
+        "node --test --test-concurrency=5 tests/*.test.mjs"
+      ]
+    },
+    "core": {
+      "tests": 3980,
+      "passed": 3980,
+      "failed": 0,
+      "log_sha256": "12c9b3e1f15d22715b5febfd2463bc9b34c00e0fb5d0ddc47cb18dd61b54766b"
+    },
+    "retained_by_test_name_and_multiplicity": 3956,
+    "added_since_pr20": 3333,
+    "rate_limit_delivery": {
+      "test": "tests/review-rf3-rate-limit-delivery.test.mjs",
+      "pr11": {
+        "tests": 24,
+        "passed": 12,
+        "failed": 12,
+        "log_sha256": "d86937e9267dab52d29d8675b4d48ac6926f536b4564031b4461c2d83d738018"
+      },
+      "pr20": {
+        "tests": 24,
+        "passed": 12,
+        "failed": 12,
+        "log_sha256": "223695462bb0e229cc6f5040e3c8afdbc5c7b052e0c6d59a8c4dcb42e02b05ea"
+      },
+      "parent": {
+        "tests": 24,
+        "passed": 12,
+        "failed": 12,
+        "log_sha256": "e02c5196b5e78937c448b0e229f12790924f4b3889b200a1630025e20b542852"
+      },
+      "fixed": {
+        "tests": 24,
+        "passed": 24,
+        "failed": 0,
+        "log_sha256": "21b96700b25b70a2465e9a526a246e6343be35d06123f4e2afd3e9325aaf55b3"
+      },
+      "cases": {
+        "unread": 20,
+        "inconsistent_write": 2,
+        "inconsistent_read": 2
+      },
+      "method": "控制尝试事件入库后、JSONL 同步前和 SDK 取出前的时序。交叉是否已有成功页及五种停止方式。四项负例都先通过事件 Schema 校验，再核对写入回滚或旧任务读取。"
+    },
+    "live": {
+      "cases": 14,
+      "method": "回环 HTTP 429，Retry-After 为 60 秒，预算 6 秒，在 attempt_started 后停读 7.35 秒。exit 直接退出，drain 继续读取，pause 和 cancel 发出信号后退出。prior 表示此前已有一页成功。两种修复构建互用对方 CLI 做 inspect、export、提前 resume。Python 消费原始事件输出。旧版 exit 对照保留真实状态，未改写。",
+      "observations": [
+        {
+          "v": "5e08dbb",
+          "mode": "exit",
+          "prior": false,
+          "reason": "BUDGET_EXCEEDED",
+          "seq": 2,
+          "end": 4,
+          "status": "no ending",
+          "read": "running",
+          "export": 0,
+          "hits": 1
+        },
+        {
+          "v": "621e578",
+          "mode": "exit",
+          "prior": false,
+          "reason": "BUDGET_EXCEEDED",
+          "seq": 2,
+          "end": 4,
+          "status": "no ending",
+          "read": "running",
+          "export": 0,
+          "hits": 1
+        },
+        {
+          "v": "before",
+          "mode": "exit",
+          "prior": false,
+          "reason": "run_timeout",
+          "seq": 2,
+          "end": 5,
+          "status": "failed",
+          "read": "failed",
+          "export": "STORAGE_ERROR",
+          "inspected": 4,
+          "published": 4,
+          "hits": 1
+        },
+        {
+          "v": "before",
+          "mode": "exit",
+          "prior": true,
+          "reason": "run_timeout",
+          "seq": 6,
+          "end": 9,
+          "status": "completed",
+          "read": "completed",
+          "export": "STORAGE_ERROR",
+          "inspected": 4,
+          "published": 4,
+          "hits": 2
+        },
+        {
+          "v": "final",
+          "mode": "cancel",
+          "prior": true,
+          "reason": "caller_cancelled",
+          "seq": 6,
+          "end": 8,
+          "status": "cancelled",
+          "read": "cancelled",
+          "export": 1,
+          "hits": 2
+        },
+        {
+          "v": "final",
+          "mode": "drain",
+          "prior": false,
+          "reason": "rate_limited",
+          "seq": 5,
+          "end": 5,
+          "status": "paused",
+          "read": "paused",
+          "export": 0,
+          "hits": 1
+        },
+        {
+          "v": "final",
+          "mode": "exit",
+          "prior": false,
+          "reason": "rate_limited",
+          "seq": 2,
+          "end": 5,
+          "status": "paused",
+          "read": "paused",
+          "export": 0,
+          "inspected": 0,
+          "published": 0,
+          "resume": 5,
+          "python": 5,
+          "hits": 1
+        },
+        {
+          "v": "final",
+          "mode": "exit",
+          "prior": true,
+          "reason": "rate_limited",
+          "seq": 6,
+          "end": 9,
+          "status": "paused",
+          "read": "paused",
+          "export": 1,
+          "inspected": 0,
+          "published": 0,
+          "resume": 5,
+          "python": 5,
+          "hits": 2
+        },
+        {
+          "v": "final",
+          "mode": "pause",
+          "prior": false,
+          "reason": "rate_limited",
+          "seq": 2,
+          "end": 5,
+          "status": "paused",
+          "read": "paused",
+          "export": 0,
+          "hits": 1
+        },
+        {
+          "v": "sdk/node_modules/web-collector-core",
+          "mode": "cancel",
+          "prior": false,
+          "reason": "caller_cancelled",
+          "seq": 2,
+          "end": 4,
+          "status": "cancelled",
+          "read": "cancelled",
+          "export": 0,
+          "hits": 1
+        },
+        {
+          "v": "sdk/node_modules/web-collector-core",
+          "mode": "drain",
+          "prior": true,
+          "reason": "rate_limited",
+          "seq": 9,
+          "end": 9,
+          "status": "paused",
+          "read": "paused",
+          "export": 1,
+          "hits": 2
+        },
+        {
+          "v": "sdk/node_modules/web-collector-core",
+          "mode": "exit",
+          "prior": false,
+          "reason": "rate_limited",
+          "seq": 2,
+          "end": 5,
+          "status": "paused",
+          "read": "paused",
+          "export": 0,
+          "inspected": 0,
+          "published": 0,
+          "resume": 5,
+          "python": 5,
+          "hits": 1
+        },
+        {
+          "v": "sdk/node_modules/web-collector-core",
+          "mode": "exit",
+          "prior": true,
+          "reason": "rate_limited",
+          "seq": 6,
+          "end": 9,
+          "status": "paused",
+          "read": "paused",
+          "export": 1,
+          "inspected": 0,
+          "published": 0,
+          "resume": 5,
+          "python": 5,
+          "hits": 2
+        },
+        {
+          "v": "sdk/node_modules/web-collector-core",
+          "mode": "pause",
+          "prior": true,
+          "reason": "rate_limited",
+          "seq": 6,
+          "end": 9,
+          "status": "paused",
+          "read": "paused",
+          "export": 1,
+          "hits": 2
+        }
+      ],
+      "log_sha256": "1b9fdb41d686c8dca9a766394bb41a0abf4db97e583664290e3af534b824bbfb"
+    },
+    "protection": {
+      "journals": 4,
+      "checks": 8,
+      "method": "在父提交两次实测产生的矛盾终态副本上用修复版和安装包检查读取、导出和清理预览。检查前后核对 SQLite、两个 JSONL 及状态文件哈希。",
+      "reason": "invalid_journal",
+      "changed_files": 0,
+      "log_sha256": "e2f19b08c0c7d8b27afb4235f475c16458307db800a1a2cde293253bec42e79b"
+    },
+    "cooldown_interruptions": {
+      "cases": 27,
+      "method": "第一页面成功，下一页限流。分别在尝试结果、运行警告、暂停事件的 SQLite COMMIT 之前、提交之后写 JSONL 之前及文件同步后强制退出。另一构建核对读取、导出和冷却期内显式恢复。",
+      "log_sha256": "f695e214f2cf65b4d2341e452b4339914767c4aa7e4adf68c855de34c30924e8",
+      "cuts": {
+        "attempt_result": 9,
+        "warning": 9,
+        "run_paused": 9
+      },
+      "retained_records_per_run": 1,
+      "repeated_requests": 0
+    },
+    "mutations": {
+      "commit": {
+        "tests": 20,
+        "passed": 12,
+        "failed": 8,
+        "log_sha256": "10e839ba355defd19eeebe9a581d532875b36183d352d7c3b13dc463f602151c"
+      },
+      "ending": {
+        "tests": 4,
+        "passed": 0,
+        "failed": 4,
+        "log_sha256": "8724ac04f69d6c5001a82620a608f4c8f869be45fb11614efd57639e1c2cce82"
+      },
+      "restored": {
+        "tests": 24,
+        "passed": 24,
+        "failed": 0,
+        "log_sha256": "29c936707b54fde6810bfddc60d8b5be404cb87a5991bf57a3271ba5346debea"
+      }
+    },
+    "mutation_method": "在临时副本中单独换回父提交编译的 collect.js 或 run-store.js，分别运行 20 项和 4 项。还原后重跑全部 24 项。",
+    "previous_suite": {
+      "tests": 387,
+      "passed": 387,
+      "failed": 0,
+      "log_sha256": "21bd51458ad97052502d589a3ad2555372de147eed35fdf8c127923d85dd58eb"
+    },
+    "combined": {
+      "tests": 411,
+      "passed": 411,
+      "failed": 0,
+      "log_sha256": "58ea3c8607fad793c58fe5157c232c9e154834a098812bb789ac5ced6f1da98d"
+    },
+    "combined_command": "node --test --test-isolation=none tests/result-commit.test.mjs tests/rf3-cli.test.mjs tests/review-rf3-delivery.test.mjs tests/review-rf3-acknowledgement.test.mjs tests/review-rf3-attempts.test.mjs tests/review-rf3-page-commit.test.mjs tests/review-rf3-ending.test.mjs tests/review-rf3-transitions.test.mjs tests/review-rf3-backpressure.test.mjs tests/review-rf3-rate-limit-delivery.test.mjs",
+    "interrupted": {
+      "method": "强制退出子进程后换构建检查、导出及恢复。54 组在 SQLite 写入后、提交前退出，其中 6 组为页面事务，48 组为事件事务。",
+      "cases": 204,
+      "log_sha256": "5fb22d8276892ce6cf2e994d0082368c6d457f98361f9b6ee523afecf645e52b",
+      "builds": [
+        "parent to fixed",
+        "fixed to installed",
+        "installed to parent"
+      ],
+      "cuts": {
+        "rollback-attempt_started": 6,
+        "rollback-attempt_result": 6,
+        "P2-attempt_started": 6,
+        "P2-attempt_result": 6,
+        "P3-before-attempt_started": 6,
+        "P3-after-attempt_started": 6,
+        "P3-before-attempt_result": 6,
+        "P3-after-attempt_result": 6,
+        "rollback-record_committed1": 3,
+        "rollback-record_committed2": 3,
+        "rollback-page_result": 6,
+        "P0": 6,
+        "rollback-P1": 6,
+        "P1": 3,
+        "P1-1": 3,
+        "P1-2": 3,
+        "P2-record_committed": 3,
+        "P2-page_result": 6,
+        "P3-before-record_committed": 3,
+        "P3-after-record_committed": 3,
+        "P3-before-page_result": 6,
+        "P3-after-page_result": 6,
+        "P4-run_paused": 3,
+        "P4-run_finished": 6,
+        "rollback-run_finished": 6,
+        "rollback-run_paused": 3,
+        "P3-before-run_finished": 6,
+        "P3-after-run_finished": 6,
+        "P3-before-run_paused": 3,
+        "P3-after-run_paused": 3,
+        "rollback-run_started": 6,
+        "P2-run_started": 6,
+        "P3-before-run_started": 6,
+        "P3-after-run_started": 6,
+        "rollback-run_resumed": 3,
+        "P2-run_resumed": 3,
+        "P3-before-run_resumed": 3,
+        "P3-after-run_resumed": 3,
+        "rollback-warning": 6,
+        "P2-warning": 6,
+        "P3-before-warning": 6,
+        "P3-after-warning": 6
+      },
+      "second_request_cases": 21,
+      "repeated_committed_pages": 0
+    },
+    "installed_consumer": {
+      "tests": 2308,
+      "passed": 2308,
+      "failed": 0,
+      "log_sha256": "47d633947bfd1f152c12af5a71da6c933812cae6810a9e2e981ea356961198e9"
+    },
+    "installed_suites": [
+      "tests/bounded-file.test.mjs",
+      "tests/cleanup-execute.test.mjs",
+      "tests/cleanup.test.mjs",
+      "tests/cli.test.mjs",
+      "tests/collector.test.mjs",
+      "tests/doctor-ownership.test.mjs",
+      "tests/evidence.test.mjs",
+      "tests/export.test.mjs",
+      "tests/file-ownership.test.mjs",
+      "tests/recovery.test.mjs",
+      "tests/request-gate.test.mjs",
+      "tests/resource-scope.test.mjs",
+      "tests/review-cleanup-scope.test.mjs",
+      "tests/review-failure-recovery.test.mjs",
+      "tests/review-finalization.test.mjs",
+      "tests/review-input-boundaries.test.mjs",
+      "tests/review-io.test.mjs",
+      "tests/review-pr3-pr20.test.mjs",
+      "tests/review-publication.test.mjs",
+      "tests/review-rf2b-binding.test.mjs",
+      "tests/review-rf2b-launch.test.mjs",
+      "tests/review-rf2c-ownership.test.mjs",
+      "tests/review-rf2d-ownership.test.mjs",
+      "tests/review-rf2e-ownership.test.mjs",
+      "tests/review-storage-isolation.test.mjs",
+      "tests/storage-ownership.test.mjs",
+      "tests/rf2f-ownership.test.mjs",
+      "tests/review-rf2f-ownership.test.mjs",
+      "tests/result-commit.test.mjs",
+      "tests/rf3-cli.test.mjs",
+      "tests/review-rf3-delivery.test.mjs",
+      "tests/review-rf1-return.test.mjs",
+      "tests/review-rf3-acknowledgement.test.mjs",
+      "tests/review-rf3-attempts.test.mjs",
+      "tests/review-rf3-page-commit.test.mjs",
+      "tests/review-rf3-ending.test.mjs",
+      "tests/review-rf3-transitions.test.mjs",
+      "tests/review-rf3-backpressure.test.mjs",
+      "tests/review-rf3-rate-limit-delivery.test.mjs"
+    ],
+    "examples": [
+      "local-adapter-demo",
+      "local-cleanup-demo",
+      "local-demo",
+      "local-feed-demo",
+      "local-pagination-demo"
+    ],
+    "compatibility": {
+      "versions": 19,
+      "checks": 190,
+      "unchanged_failure_probes": 4,
+      "compiled_modules": 57,
+      "compiled_cycles": 0,
+      "locked_dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      }
+    },
+    "limits": [
+      "专项、安装副本和核心测试有重叠，分别计数",
+      "故障注入使用组件内部接口，不能推算线上发生率",
+      "已出现错误终态的旧日志不会自动重写。短读取与完整导出都拒绝矛盾的终态",
+      "未模拟物理断电，未运行真实浏览器、其他平台、外站或两小时长测"
+    ]
   }
 }

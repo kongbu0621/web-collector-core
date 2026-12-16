@@ -318,10 +318,13 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
                   // A caller stop can arrive during cleanup or while the writer
                   // is queued. Keep a budget fault that won the race unchanged.
                   const admitResult = () => !callerSignal.aborted || signal.reason !== callerSignal.reason;
+                  // A committed 429 ends dispatch even if the reader leaves
+                  // before receiving it. A rejected write must not set a pause.
                   const attemptResult = (error: ErrorInfo | null, until: number | null, admit?: () => boolean) =>
                     emit('attempt_result', { request_id: job.id, backend: selected, attempt_count,
                       duration_ms: Math.floor(performance.now() - started), browser_version: browsers.get(selected)?.running_version ?? null,
-                      outcome: error ? 'failed' : 'valid', error, not_before: until === null ? null : new Date(until).toISOString() }, admit);
+                      outcome: error ? 'failed' : 'valid', error, not_before: until === null ? null : new Date(until).toISOString() },
+                    admit, error?.code === 'RATE_LIMITED' ? () => { pausedReason = 'rate_limited'; } : undefined);
                   try {
                     checkAbort(signal);
                     let page;
@@ -387,7 +390,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
                       await attemptResult(stopped.toJSON(attempt_count, selected), null);
                       throw stopped;
                     }
-                    if (failure.code === 'RATE_LIMITED') { pausedReason = 'rate_limited'; stop(); return; }
+                    if (failure.code === 'RATE_LIMITED') { stop(); return; }
                     if (signal.aborted) throw abortError(signal);
                     // nextBackend makes the retry/escalation decision from the durable result.
                   }

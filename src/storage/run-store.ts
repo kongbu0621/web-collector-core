@@ -96,6 +96,12 @@ function checkAttemptResult({ data }: NonNullable<Job['last_attempt']>): number 
   return until;
 }
 
+// A committed rate limit permits only pause or cancellation until run_resumed.
+// A warning or an expired Retry-After does not start a new invocation.
+function checkRateLimitedEnding(state: RunSummary): void {
+  if (state.status !== null && state.status !== 'cancelled') throw storageError();
+}
+
 function checkPageJob(page: PageResult, job: Job): void {
   if (page.request_id !== job.id || page.url !== job.url || page.depth !== job.depth ||
       page.attempt_count !== job.attempts || (job.attempts > 0 && page.backend !== job.backend) ||
@@ -816,7 +822,8 @@ export class RunStore {
     // A missing ending is rejected by verifyEnding. Never interpret the
     // surviving event as the transition that was lost.
     if (state.lifecycle_state !== 'running' && lifecycle.seq === seq) {
-      const { pause, since, warning } = this.beforeTransition(seq, config, this.notBefore);
+      const { pause, since, warning, rateLimited } = this.beforeTransition(seq, config, this.notBefore);
+      if (rateLimited) checkRateLimitedEnding(state);
       if (warning) addWarning(state.errors, warning);
       if (pause) this.checkCooldown(pause, state);
       if (state.lifecycle_state === 'paused' && this.pauseClock(true) !== (since || this.pauseTimestamp(seq))) throw storageError();
@@ -1007,8 +1014,8 @@ export class RunStore {
           // A second pause or cancellation without run_resumed can only
           // observe the same cooldown. No timer or backend has been started.
           // The settlement only describes the current epoch, never an earlier pause.
-          if ((rateLimited && data.status !== null && data.status !== 'cancelled') ||
-              !matchesEnding(data, config.source.limits, warning, seq === state.seq && timeout) ||
+          if (rateLimited) checkRateLimitedEnding(data);
+          if (!matchesEnding(data, config.source.limits, warning, seq === state.seq && timeout) ||
               data.seq !== seq || data.run_id !== this.run_id || data.paused_ms !== pausedMs || until < cooldown ||
               data.elapsed_ms < elapsed || data.counts.network_requests < requests ||
               (paused && (!cooldown || until !== cooldown || data.elapsed_ms !== elapsed || data.counts.network_requests !== requests)))
@@ -1251,7 +1258,7 @@ export class RunStore {
     const prior = this.db!.prepare(`SELECT json_extract(json,'$.type') AS type,
       CASE WHEN json_extract(json,'$.type') IN ('run_paused','warning','attempt_result') THEN json END AS body
       FROM events WHERE seq=? AND json_valid(json)`);
-    let pause: RunSummary | undefined, since = 0;
+    let pause: RunSummary | undefined, since = 0, rateLimited = false;
     while (--seq > 0) {
       const row = prior.get(seq);
       if (!row || row.type === 'run_finished' ||
@@ -1266,6 +1273,7 @@ export class RunStore {
       }
       if (event.type === 'attempt_result') {
         const until = checkAttemptResult(event);
+        rateLimited = until > 0;
         if (!isDeepStrictEqual(this.job(event.data.request_id).last_attempt, event)) throw storageError();
         // run_resumed has already reset the live deadline. A preceding pause
         // still describes the old epoch, even across multiple early retries.
@@ -1279,7 +1287,7 @@ export class RunStore {
       pause = event.data;
       since = Date.parse(event.timestamp) || since;
     }
-    return { pause, since, warning };
+    return { pause, since, warning, rateLimited };
   }
   // Short reads check the two journal boundaries in the existing transaction.
   // Full replay (resume, export, destructive cleanup) also checks every row.
