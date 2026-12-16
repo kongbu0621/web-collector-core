@@ -96,6 +96,12 @@ function checkAttemptResult({ data }: NonNullable<Job['last_attempt']>): number 
   return until;
 }
 
+function checkPageJob(page: PageResult, job: Job): void {
+  if (page.request_id !== job.id || page.url !== job.url || page.depth !== job.depth ||
+      page.attempt_count !== job.attempts || (job.attempts > 0 && page.backend !== job.backend) ||
+      (page.page_status === 'success' && job.last_attempt?.data.outcome !== 'valid')) throw storageError();
+}
+
 function checkRunWarning(warning: ErrorInfo): void {
   if (warning.backend !== null || warning.attempt_count !== 0 ||
       ['PAUSED', 'CANCELLED', 'STORAGE_ERROR'].includes(warning.code)) throw storageError();
@@ -446,18 +452,28 @@ export class RunStore {
     this.requireWriter();
     return this.owner.run(async () => {
       const added: string[] = [];
-      const seen = new Set<string>();
-      const fresh = records.filter(record => {
-        const key = record.record_key + ':' + record.content_hash;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return !this.hasRecord(record);
-      });
+      const fresh: CollectedRecord[] = [];
       let accepted: PaginationEdge | undefined;
       this.transaction(() => {
+        const config = this.meta<FrozenRun>('config')!;
+        const parent = this.job(result.request_id);
+        checkPageJob(result, parent);
+        if (parent.status !== 'pending' || result.record_count !== records.length ||
+            !isDeepStrictEqual(result.discovery, emptyDiscovery())) throw storageError();
+        const last = parent.last_attempt;
+        if (result.page_status === 'success') {
+          // A response only exists in this invocation. Resume may instead
+          // settle an older error or exhaust the remaining attempt budget.
+          if (last?.seq !== this.seq || !batch) throw storageError();
+        } else {
+          const budget = result.error?.code === 'BUDGET_EXCEEDED' && ['strategy', 'runtime'].includes(result.error.stage);
+          if (batch || result.page_status !== 'failed' || (last?.data.outcome === 'valid' && last.seq === this.seq) ||
+              (!budget && !isDeepStrictEqual(result.error, last?.data.error))) throw storageError();
+        }
         if (batch) {
-          const config = this.meta<FrozenRun>('config')!;
-          const parent = this.job(result.request_id);
+          if (!result.final_url || batch.final_key !== requestKey(config.source, result.final_url) ||
+              batch.stats.duplicates || batch.stats.depth_limited || batch.stats.queue_limited ||
+              batch.stats.pagination_loops) throw storageError();
           Object.assign(result.discovery, batch.stats);
           let position = Number(this.db!.prepare('SELECT COUNT(*) AS n FROM jobs').get()!.n);
           for (const target of batch.urls) {
@@ -484,11 +500,21 @@ export class RunStore {
             added.push(id); result.discovery.enqueued++;
           }
         }
-        for (const record of fresh) {
-          recordSchema.parse(record);
+        pageSchema.parse(result);
+        if (result.discovery.enqueued !== added.length) throw storageError();
+        // Check the whole extraction in page order, including rows that
+        // already exist. Only fresh rows enter SQLite and the derived log.
+        const ledger = new RecordLedger(config.source, records.length);
+        ledger.include(result);
+        for (const [index, record] of records.entries()) {
+          this.checkedRecord(config.source.source_id, record);
+          ledger.accept(index + 1, record);
+          if (this.hasRecord(record)) continue;
           const text = JSON.stringify(record); if (Buffer.byteLength(text) > 67108864) throw storageError();
           this.db!.prepare('INSERT INTO records(record_key,content_hash,json) VALUES (?,?,?)').run(record.record_key, record.content_hash, text);
+          fresh.push(record);
         }
+        if (result.page_status === 'success') ledger.completePage(result.final_url!, result.record_count);
         const update = this.db!.prepare('UPDATE jobs SET status=?,result=? WHERE id=? AND status=?').run(result.page_status === 'success' ? 'success' : 'failed', JSON.stringify(result), result.request_id, 'pending');
         if (update.changes !== 1) throw storageError();
         // nextBackend can replay an old attempt error while this epoch
@@ -661,7 +687,8 @@ export class RunStore {
     let extracted = 0;
     let unreported: PageResult | undefined;
     for (const row of this.db!.prepare('SELECT * FROM jobs ORDER BY position').iterate()) {
-      const { id, url, depth, pagination_chain: chain, attempts, backend, last_attempt: last, status, result } = this.decodeJob(row);
+      const job = this.decodeJob(row);
+      const { id, url, depth, pagination_chain: chain, attempts, backend, last_attempt: last, status, result } = job;
       const position = counts.unique_pages++;
       if (row.position !== position || typeof row.url !== 'string' || id !== requestKey(source, url) ||
           row.depth !== depth || !Number.isInteger(depth) || depth < 0 || depth > limits.max_depth ||
@@ -687,10 +714,9 @@ export class RunStore {
         counts.pending_pages++;
         continue;
       }
-      if (!result || !pageSchema.safeParse(result).success || result.request_id !== id || result.url !== url ||
-          result.attempt_count !== attempts || result.depth !== depth ||
-          status !== (result.page_status === 'success' ? 'success' : 'failed') ||
-          (attempts > 0 && backend !== result.backend) || (status === 'success' && last?.data.outcome !== 'valid')) throw storageError();
+      if (!result || !pageSchema.safeParse(result).success ||
+          status !== (result.page_status === 'success' ? 'success' : 'failed')) throw storageError();
+      checkPageJob(result, job);
       RecordLedger.checkPage(result, limits.max_records_per_page, total);
       extracted += result.record_count;
       if (row.reported !== 1) {
@@ -801,10 +827,10 @@ export class RunStore {
     this.verifySnapshot(this.meta<FrozenRun>('config')!, state);
     return state;
   }
-  private checkedRecord(sourceId: string, value: unknown, row: Record<string, unknown>): CollectedRecord {
+  private checkedRecord(sourceId: string, value: unknown, row?: Record<string, unknown>): CollectedRecord {
     const record = recordSchema.parse(value);
-    if (record.run_id !== this.run_id || record.source_id !== sourceId || record.record_key !== row.record_key ||
-        record.content_hash !== row.content_hash || record.content_hash !== hash(record.payload)) throw storageError();
+    if (record.run_id !== this.run_id || record.source_id !== sourceId || record.content_hash !== hash(record.payload) ||
+        (row && (record.record_key !== row.record_key || record.content_hash !== row.content_hash))) throw storageError();
     return record;
   }
   *committedRecords(): Generator<CollectedRecord> {
