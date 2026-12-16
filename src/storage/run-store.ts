@@ -185,8 +185,9 @@ class JournalProgress {
     this.seeds = new Set(request.seed_urls).size;
   }
 
-  attempt(): void {
-    if (this.pending) throw storageError();
+  attempt(position: number): void {
+    // The final jobs table also contains tasks discovered by later pages.
+    if (this.pending || position >= this.seeds + this.discovery.enqueued) throw storageError();
     this.attempts++;
   }
 
@@ -247,6 +248,12 @@ class JournalProgress {
         !isDeepStrictEqual(summary.output, this.output)) throw storageError();
   }
 }
+
+type QueueEntry = { id: string; depth: number; prefix?: string; lastSeq?: number };
+type QueueParent = PageOrigin & {
+  seq: number; position: number; prefix: string; discovery: PageResult['discovery'];
+};
+type Inspection = 'summary' | 'resume' | 'snapshot' | 'retention';
 
 export class RunStore {
   readonly run_id: string;
@@ -786,8 +793,9 @@ export class RunStore {
   }
   // Both short reads and replay reconstruct counts from these same rows.
   // Check the frozen seed prefix and the fields used by the summary in one
-  // ordered scan. Replay additionally reconstructs parent edges and history.
-  private inspectJobs({ source, request }: FrozenRun, lifecycle: Partial<RunSummary>, seq: number) {
+  // ordered scan. Replay additionally checks the complete event history.
+  private inspectJobs({ source, request }: FrozenRun, lifecycle: Partial<RunSummary>, seq: number, mode: Inspection) {
+    const queue: QueueEntry[] = [], parents: QueueParent[] = [];
     const seeds = [...new Set(request.seed_urls)];
     const order = backendOrder(source);
     const { limits } = source;
@@ -829,6 +837,8 @@ export class RunStore {
         const until = checkAttemptResult(last);
         if (until && last.seq === seq && until > this.notBefore) throw storageError();
       }
+      // Retain fixed-size proofs, not a copy of every pagination chain.
+      queue.push({ id, depth, lastSeq: last?.seq, prefix: chain.length > 1 ? hash(chain.slice(0, -1)) : undefined });
       if (row.result === null) {
         if (status !== 'pending' || row.reported !== 0) throw storageError();
         counts.pending_pages++;
@@ -839,7 +849,16 @@ export class RunStore {
       // Older journals can predate the timeout marker and final time charge.
       // Attempt limits, unlike the live timer signal, remain reconstructible.
       checkPageJob(result, job, source);
-      if (status === 'success') checkDiscoveryCounts(source, result, 'read');
+      if (status === 'success') {
+        checkDiscoveryCounts(source, result, 'read');
+        const d = result.discovery;
+        if (d.enqueued || d.duplicates || d.queue_limited) {
+          if (!last || !result.final_url) throw storageError();
+          const finalKey = requestKey(source, result.final_url);
+          parents.push({ seq: last.seq, id, finalKey, position, discovery: d,
+            prefix: hash([...new Set([...chain, finalKey])]) });
+        }
+      }
       totalLimitClaimed ||= needsTotalLimit(result, limits);
       RecordLedger.checkPage(result, limits.max_records_per_page, total);
       extracted += result.record_count;
@@ -854,16 +873,20 @@ export class RunStore {
       if (result.error) errors[result.error.code] = (errors[result.error.code] ?? 0) + 1;
     }
     if (counts.unique_pages !== seeds.length + discovery.enqueued || counts.unique_pages > limits.max_queued_urls ||
-        (discovery.queue_limited && counts.unique_pages !== limits.max_queued_urls) ||
         counts.attempts > limits.max_total_attempts || counts.attempts > Math.max(0, seq - 1)) throw storageError();
     if (totalLimitClaimed && counts.attempts !== limits.max_total_attempts) throw storageError();
     if (total > extracted || pending > (unreported?.record_count ?? 0)) throw storageError();
+    // Active runs are already protected from removal. Their retention check
+    // and live writer summaries need no reconstruction of duplicate edges.
+    const checkEdges = mode === 'resume' || mode === 'snapshot' || (mode === 'retention' && !lifecycle.resumable);
+    const graph = this.verifyQueue(source, seeds.length, queue, parents, checkEdges);
+    if (mode === 'resume') this.pagination = graph;
     return { counts, discovery, errors, unreported, pending, extracted };
   }
-  inspect(mode: 'summary' | 'resume' = 'summary'): RunSummary {
-    return this.readJournal(() => this.inspectState(mode), mode);
+  inspect(mode: Inspection = 'summary'): RunSummary {
+    return this.readJournal(() => this.inspectState(mode), mode === 'resume' ? 'resume' : 'summary');
   }
-  private inspectState(mode: 'summary' | 'resume'): RunSummary {
+  private inspectState(mode: Inspection): RunSummary {
     // Existing v4 journals can predate this optional identity field.
     const storedId = this.meta<unknown>('run_id');
     if (storedId !== undefined && storedId !== this.run_id) throw storageError();
@@ -871,7 +894,7 @@ export class RunStore {
     const lifecycle = this.meta<Partial<RunSummary>>('lifecycle')!;
     if (lifecycle.lifecycle_state === 'running' && !isDeepStrictEqual(lifecycle, runningLifecycle)) throw storageError();
     const seq = this.seq;
-    const { counts, discovery, errors, unreported, pending, extracted } = this.inspectJobs(config, lifecycle, seq);
+    const { counts, discovery, errors, unreported, pending, extracted } = this.inspectJobs(config, lifecycle, seq, mode);
     // The warning commits before the ending. A crash in between can leave
     // it as the last event of a running journal. Early cooldown recovery
     // stays in that same epoch, whereas run_resumed starts a fresh one.
@@ -953,7 +976,7 @@ export class RunStore {
     });
   }
   exportSnapshot(): RunSummary {
-    const state = this.inspect();
+    const state = this.inspect('snapshot');
     this.verifySnapshot(this.meta<FrozenRun>('config')!, state);
     return state;
   }
@@ -1022,7 +1045,7 @@ export class RunStore {
       store.db = store.ownDatabase(journal, 'read');
       store.db.exec('PRAGMA busy_timeout=250; BEGIN;');
       if (store.meta('format') !== 4) throw new CollectorError('RESUME_INCOMPATIBLE', 'storage', 'This version requires a v4 journal; use the matching reader for older runs.');
-      result = store.inspect();
+      result = store.inspect('snapshot');
       store.verifyReadSummary(result);
       checkDatabaseFile(path, journal);
     } catch (error) { return store.owner.fail(error); }
@@ -1034,11 +1057,13 @@ export class RunStore {
   // Keep only per-job facts in memory and stream the two large tables.
   private verifyHistory(config: FrozenRun, ledger: RecordLedger, state: RunSummary): CollectEvent | undefined {
     const progress = new JournalProgress(config.request, this.output);
-    const jobs = new Map<string, { attempts: number; started: number; backend: BackendName | null;
+    const jobs = new Map<string, { position: number; attempts: number; started: number; backend: BackendName | null;
       next: BackendName | undefined; last: string | null; page: string | null }>();
     const first = attemptBackend(config.source, null);
-    for (const row of this.db!.prepare('SELECT id FROM jobs').iterate())
-      jobs.set(String(row.id), { attempts: 0, started: 0, backend: null, next: first, last: null, page: null });
+    for (const row of this.db!.prepare('SELECT id, position, result FROM jobs ORDER BY position').iterate()) {
+      if (row.result !== null) ledger.include(journalValue(row.result));
+      jobs.set(String(row.id), { position: Number(row.position), attempts: 0, started: 0, backend: null, next: first, last: null, page: null });
+    }
     // P2 publishes one page at a time. Validate the unacknowledged suffix
     // against the same attempt as the already delivered prefix, even if a
     // run_resumed event separates the two.
@@ -1160,7 +1185,7 @@ export class RunStore {
             if (rateLimited || elapsed >= config.source.limits.run_timeout_ms) throw storageError();
             if (activeRequest !== undefined && (activeRequest !== event.data.request_id ||
                 job.last === null || validated)) throw storageError();
-            progress.attempt();
+            progress.attempt(job.position);
             if (validated?.fresh || event.data.attempt_count !== ++job.attempts || event.data.backend !== job.next) throw storageError();
             validated = undefined;
             activeRequest = event.data.request_id;
@@ -1223,64 +1248,60 @@ export class RunStore {
     this.priorTimeout = timeout || (timeoutEvidence && atLimit);
     return last;
   }
-  private verifyQueue(config: FrozenRun, ledger: RecordLedger): void {
-    // Use frozen values, not the defaults of a newer schema. Seeds are always
-    // inserted first. Discovered jobs follow in monotonically increasing order.
-    const {source, request} = config;
-    const seeds = [...new Set(request.seed_urls)];
-    const { pagination } = discoveryKinds(source);
-    // A page can enqueue one distinct next target and zero or more links.
-    // Track possible next prefixes (including redirect destinations) and
-    // remaining child counts by parent depth, independent of completion order.
-    const nextPrefixes = new Map<string, PageOrigin>();
-    const graph = new Pagination();
+  private duplicatePagination(): Map<string, string> {
     const duplicates = new Map<string, string>();
-    const extraEdges: PaginationEdge[] = [];
     const prefix = 'pagination_next:';
     for (const row of this.db!.prepare('SELECT key,value FROM meta WHERE key GLOB ?').iterate(prefix + '*')) {
       const id = String(row.key).slice(prefix.length);
       const edge = journalValue<{ target: string; checksum: string }>(row.value);
-      if (typeof edge?.target !== 'string' || edge.checksum !== hash([id, edge.target]) ||
-          !this.db!.prepare('SELECT 1 FROM jobs WHERE id=?').get(edge.target)) throw storageError();
+      if (typeof edge?.target !== 'string' || edge.checksum !== hash([id, edge.target])) throw storageError();
       duplicates.set(id, edge.target);
     }
     const count = this.meta<number>('pagination_next_count');
     if (duplicates.size !== (count === undefined ? 0 : count)) throw storageError();
-    const remaining = new Map<number, number>();
-    let position = 0;
-    for (const row of this.db!.prepare('SELECT * FROM jobs ORDER BY position').iterate()) {
-      const {id, depth, pagination_chain: chain, result} = this.decodeJob(row);
-      if (position >= seeds.length) {
-        // inspectJobs already checked the URL and enabled discovery kind.
-        const parentDepth = chain.length === 1 ? depth - 1 : depth;
-        const count = remaining.get(parentDepth);
-        if (!count) throw storageError();
-        if (chain.length > 1) {
-          const key = hash([depth, chain.slice(0, -1)]);
-          const parent = nextPrefixes.get(key);
-          if (!parent) throw storageError();
-          graph.add({ ...parent, target: id });
-          nextPrefixes.delete(key);
-        }
-        remaining.set(parentDepth, count - 1);
+    return duplicates;
+  }
+
+  private verifyQueue(source: FrozenRun['source'], seeds: number, queue: QueueEntry[], parents: QueueParent[], checkEdges: boolean): Pagination {
+    const graph = new Pagination(), extraEdges: PaginationEdge[] = [];
+    const duplicates = checkEdges ? this.duplicatePagination() : new Map<string, string>();
+    const positions = new Map<string, number>();
+    if (duplicates.size) queue.forEach(({ id }, i) => positions.set(id, i));
+    // One handler per run. Each valid attempt commits one contiguous slice
+    // before the next request starts, even when its P2 delivery is interrupted.
+    // The scheduler need not visit jobs in their insertion order.
+    let end = seeds, prior = 0;
+    for (const parent of parents.sort((a, b) => a.seq - b.seq)) {
+      const { seq, position, id, finalKey, discovery: d } = parent;
+      const start = end;
+      end += d.enqueued;
+      if (seq <= prior || position >= start || end > queue.length ||
+          (d.queue_limited && end !== source.limits.max_queued_urls)) throw storageError();
+      prior = seq;
+      const target = duplicates.get(id);
+      if (target !== undefined) {
+        // A duplicate next can refer to a later seed, but never to a job
+        // first inserted by this page or a future page.
+        const index = positions.get(target);
+        if (index === undefined || index >= start || !discoveryKinds(source).pagination ||
+            !d.duplicates || d.pagination_loops || d.pagination_rejected) throw storageError();
+        extraEdges.push({ id, finalKey, target });
+        duplicates.delete(id);
       }
-      if (result) ledger.include(result);
-      if (result?.discovery.enqueued || duplicates.has(id)) {
-        if (result?.page_status !== 'success' || !result.final_url) throw storageError();
-        const finalKey = requestKey(source, result.final_url);
-        const target = duplicates.get(id);
-        if (target !== undefined) {
-          if (!pagination || !result.discovery.duplicates || result.discovery.pagination_loops ||
-              result.discovery.pagination_rejected) throw storageError();
-          extraEdges.push({ id, finalKey, target });
-          duplicates.delete(id);
-        } else {
-          const chainPrefix = [...new Set([...chain, finalKey])];
-          nextPrefixes.set(hash([depth, chainPrefix]), { id, finalKey });
+      const depth = queue[position]!.depth;
+      for (let i = start; i < end; i++) {
+        const child = queue[i]!;
+        if (child.lastSeq !== undefined && child.lastSeq <= seq) throw storageError();
+        if (child.prefix === undefined) {
+          if (child.depth !== depth + 1) throw storageError();
+          continue;
         }
-        remaining.set(depth, (remaining.get(depth) ?? 0) + result.discovery.enqueued);
+        // Historical plugins could count repeated next controls past the cap.
+        const repeated = source.extraction.adapter === 'plugin' && d.link_limited >= d.pagination_rejected;
+        if (i !== start || child.depth !== depth || child.prefix !== parent.prefix || target !== undefined ||
+            d.pagination_loops || (d.pagination_rejected && !repeated)) throw storageError();
+        if (checkEdges) graph.add({ id, finalKey, target: child.id });
       }
-      position++;
     }
     if (duplicates.size) throw storageError();
     // A duplicate can point forward in queue order. Validate against all
@@ -1289,7 +1310,7 @@ export class RunStore {
       if (graph.closesLoop(edge)) throw storageError();
       graph.add(edge);
     }
-    this.pagination = graph;
+    return graph;
   }
   // Hash the frozen values without applying defaults from a newer schema.
   // A crash before run_started leaves only the configuration as a reference.
@@ -1427,7 +1448,6 @@ export class RunStore {
   private verifySnapshot(config: FrozenRun, state: RunSummary): string | undefined {
     const started = this.verifyStart(config, state);
     const ledger = new RecordLedger(config.source, state.counts.records);
-    this.verifyQueue(config, ledger);
     const last = this.verifyHistory(config, ledger, state);
     if (state.seq === 0) {
       if (last) throw storageError();
@@ -1449,7 +1469,7 @@ export class RunStore {
       store.db=store.ownDatabase(journal, 'read');store.db.exec('PRAGMA busy_timeout=0; BEGIN;');
       if(store.meta('format')!==4)throw storageError();
       const config=store.meta<FrozenRun>('config');if(!config)throw storageError();
-      const source=sourceSchema.parse(config.source),state=store.inspect();
+      const source=sourceSchema.parse(config.source),state=store.inspect('retention');
       const started = state.resumable ? store.verifyReadSummary(state,config) : store.verifySnapshot(config,state);
       if(!started)throw storageError();
       const requestIds = state.resumable ? [] :
