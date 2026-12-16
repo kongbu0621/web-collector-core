@@ -26,7 +26,7 @@ import { TimeBudget } from './time-budget.js';
 import { OperationGroup } from './lifecycle.js';
 import { ResourceScope } from './resource-scope.js';
 import { decideCleanup } from './cleanup-decision.js';
-import { decideRun, decideOperationFailure, failedValidation, retryBackend, transient } from './run-decision.js';
+import { attemptBackend, backendOrder, decideRun, decideOperationFailure, failedValidation, transient } from './run-decision.js';
 
 class SilentLogger extends BaseCrawleeLogger {
   logWithLevel(): void { /* Public diagnostics come from sanitized events. */ }
@@ -135,13 +135,11 @@ async function* stream(store: RunStore, config: FrozenRun, options: ResumeOption
   finally { const failure = decideCleanup(primary, await owner.close()); if (failure) throw failure; }
 }
 function fromInfo(error: ErrorInfo): CollectorError { return new CollectorError(error.code, error.stage, error.message, error.retryable, error.retry_after_ms); }
-function nextBackend(job: Job, source: SourceConfig, order: BackendName[]): BackendName {
-  const selected = job.backend ?? order[0]!;
+function nextBackend(job: Job, source: SourceConfig): BackendName {
   const error = job.last_attempt?.data.error;
-  if (!error) return selected;
-  const retry = retryBackend(source, selected, error);
-  if (retry) return retry;
-  throw fromInfo(error);
+  const selected = attemptBackend(source, job.backend, error);
+  if (!selected) throw fromInfo(error!);
+  return selected;
 }
 async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, resumed: boolean, callerSignal: AbortSignal,
   send: (event: CollectEvent, receipt: { accepted: boolean }) => Promise<void>): Promise<void> {
@@ -210,7 +208,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
   let backend: InstanceType<typeof ImpitBackend> | undefined;
   const policy = backends.own('policy', new ImpitBackend({ ...source, allowed_hosts: [...new Set([...source.allowed_hosts, ...source.resource_hosts])] }, undefined, onRequest, paceState), backend => backend.close(), 20);
   const browsers = new Map<BackendName, BrowserBackend>();
-  const order: BackendName[] = source.mode === 'auto' ? source.allowed_backends : [source.mode === 'http' ? 'impit' : source.mode === 'browser' ? 'chromium' : 'camoufox'];
+  const order = backendOrder(source);
   let crawler: import('@crawlee/basic').BasicCrawler | undefined;
   let fatal: CollectorError | undefined;
   let pausedReason: string | undefined;
@@ -292,7 +290,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
             try {
               while (true) {
                 checkAbort(signal); budget!.check(); job = store.job(job.id);
-                const selected = nextBackend(job, source, order);
+                const selected = nextBackend(job, source);
                 if (job.attempts >= source.limits.max_attempts_per_request || store.attempts >= source.limits.max_total_attempts)
                   throw new CollectorError('BUDGET_EXCEEDED', 'strategy', 'Cumulative backend attempt budget reached.');
                 const notBefore = job.last_attempt?.data.not_before;

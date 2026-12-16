@@ -9,9 +9,16 @@ export function transient(error: ErrorInfo): boolean {
   return error.retryable && ['NETWORK_ERROR', 'TIMEOUT', 'HTTP_ERROR', 'BROWSER_CRASH'].includes(error.code);
 }
 
-// Strategy limits are applied only after deciding that another attempt
-// is eligible. A permanent failure keeps its cause even on the last try.
-export function retryBackend(source: SourceConfig, selected: BackendName, error: ErrorInfo): BackendName | undefined {
+export function backendOrder(source: SourceConfig): BackendName[] {
+  return source.mode === 'auto' ? source.allowed_backends :
+    [source.mode === 'http' ? 'impit' : source.mode === 'browser' ? 'chromium' : 'camoufox'];
+}
+
+// An interrupted start or an uncommitted valid response keeps its backend.
+// Decide eligibility before applying limits so permanent errors keep their cause.
+export function attemptBackend(source: SourceConfig, previous: BackendName | null, error?: ErrorInfo | null): BackendName | undefined {
+  const selected = previous ?? backendOrder(source)[0]!;
+  if (!error) return selected;
   if (['PAUSED', 'RATE_LIMITED'].includes(error.code)) return selected;
   if (source.mode === 'auto' && ['BLOCKED', 'CONTENT_INVALID', 'CAPABILITY_UNAVAILABLE'].includes(error.code)) {
     const order = source.allowed_backends;

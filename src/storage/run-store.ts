@@ -20,7 +20,7 @@ export { syncDirectory } from './file-resources.js';
 import { StorageOwner, checkDatabaseFile, closeDatabase, createDatabaseFile, openDatabase } from './storage-owner.js';
 import { RecordLedger } from './record-ledger.js';
 import { Pagination, type PageOrigin, type PaginationEdge } from './pagination.js';
-import { failedValidation, matchesEnding, retryBackend } from '../core/run-decision.js';
+import { attemptBackend, backendOrder, failedValidation, matchesEnding } from '../core/run-decision.js';
 
 // Written synchronously at the SQLite boundary and after each derived sync.
 // Owned by the caller for this one operation, including rejected operations.
@@ -115,7 +115,7 @@ function checkPageJob(page: PageResult, job: Job, source: FrozenRun['source']): 
   const error = page.error, prior = job.last_attempt?.data.error;
   if (!error || page.validation !== failedValidation(error.code) ||
       !isDeepStrictEqual(page.discovery, emptyDiscovery())) throw storageError();
-  const retry = prior && retryBackend(source, page.backend, prior);
+  const retry = prior && attemptBackend(source, page.backend, prior);
   if (error.code === 'BUDGET_EXCEEDED' && error.stage === 'strategy') {
     if (prior && !retry) throw storageError();
   } else if (!isRunTimeout(error) && (retry || !isDeepStrictEqual(error, prior))) throw storageError();
@@ -567,7 +567,7 @@ export class RunStore {
     if (previous.run_id !== this.run_id || previous.seq !== seq - 1) throw storageError();
     return previous;
   }
-  async appendEvent(event: CollectEvent, progress?: WriteProgress & { onCommitted?: () => void }, admit?: () => boolean): Promise<false | void> {
+  async appendEvent(event: CollectEvent, progress?: WriteProgress & { request_id?: string; onCommitted?: () => void }, admit?: () => boolean): Promise<false | void> {
     this.requireWriter();
     return this.owner.run(async () => {
       eventSchema.parse(event);
@@ -588,8 +588,14 @@ export class RunStore {
           const config = this.meta<FrozenRun>('config')!;
           this.startedAt(config.source.source_id, config);
         } else if (event.type === 'attempt_started') {
+          // Check before overwriting last_attempt and charging the permit.
+          // A different pending request can have the same attempt ordinal.
+          const { source } = this.meta<FrozenRun>('config')!;
           const job = this.job(event.data.request_id);
-          if (job.status !== 'pending' || event.data.attempt_count !== job.attempts + 1) throw storageError();
+          if (job.status !== 'pending' || (progress?.request_id !== undefined && progress.request_id !== job.id) ||
+              event.data.attempt_count !== job.attempts + 1 || job.position >= source.limits.max_pages ||
+              job.attempts >= source.limits.max_attempts_per_request || this.attempts >= source.limits.max_total_attempts ||
+              event.data.backend !== attemptBackend(source, job.backend, job.last_attempt?.data.error)) throw storageError();
           const previous = this.previousEvent(event.seq);
           if (previous.type === 'attempt_result') {
             if (previous.data.request_id !== job.id || previous.data.outcome !== 'failed' ||
@@ -722,6 +728,7 @@ export class RunStore {
   // ordered scan. Replay additionally reconstructs parent edges and history.
   private inspectJobs({ source, request }: FrozenRun, lifecycle: Partial<RunSummary>, seq: number) {
     const seeds = [...new Set(request.seed_urls)];
+    const order = backendOrder(source);
     const { limits } = source;
     const discovery = emptyDiscovery();
     const errors: Record<string, number> = {};
@@ -743,6 +750,12 @@ export class RunStore {
       if (row.attempts !== attempts || !Number.isSafeInteger(attempts) || attempts < 0 || attempts > limits.max_attempts_per_request ||
           (position >= limits.max_pages && (attempts || result)) ||
           (attempts === 0 ? backend !== null : !backendSchema.safeParse(backend).success)) throw storageError();
+      // A summary only sees the latest backend. It cannot be further along
+      // the configured order than one step per preceding attempt.
+      if (backend) {
+        const index = order.indexOf(backend);
+        if (index < 0 || index >= attempts) throw storageError();
+      }
       counts.attempts += attempts;
       // Only SQL NULL means absent. A serialized null or an empty string is
       // never written by attempt or page commits.
@@ -954,9 +967,11 @@ export class RunStore {
   // Keep only per-job facts in memory and stream the two large tables.
   private verifyHistory(config: FrozenRun, ledger: RecordLedger, state: RunSummary): CollectEvent | undefined {
     const progress = new JournalProgress(config.request, this.output);
-    const jobs = new Map<string, { attempts: number; started: number; backend: BackendName | null; last: string | null; page: string | null }>();
+    const jobs = new Map<string, { attempts: number; started: number; backend: BackendName | null;
+      next: BackendName | undefined; last: string | null; page: string | null }>();
+    const first = attemptBackend(config.source, null);
     for (const row of this.db!.prepare('SELECT id FROM jobs').iterate())
-      jobs.set(String(row.id), { attempts: 0, started: 0, backend: null, last: null, page: null });
+      jobs.set(String(row.id), { attempts: 0, started: 0, backend: null, next: first, last: null, page: null });
     // P2 publishes one page at a time. Validate the unacknowledged suffix
     // against the same attempt as the already delivered prefix, even if a
     // run_resumed event separates the two.
@@ -1079,7 +1094,7 @@ export class RunStore {
             if (activeRequest !== undefined && (activeRequest !== event.data.request_id ||
                 job.last === null || validated)) throw storageError();
             progress.attempt();
-            if (validated?.fresh || event.data.attempt_count !== ++job.attempts) throw storageError();
+            if (validated?.fresh || event.data.attempt_count !== ++job.attempts || event.data.backend !== job.next) throw storageError();
             validated = undefined;
             activeRequest = event.data.request_id;
             job.started = seq;
@@ -1098,6 +1113,9 @@ export class RunStore {
               cooldown = Math.max(cooldown, until);
             }
             if (isRunTimeout(error)) timeoutEvidence = true;
+            // Keep the decision across run_resumed, even when the next
+            // attempt has since replaced the original error in jobs.
+            job.next = attemptBackend(config.source, job.backend, error);
             job.last = hash(event);
             if (outcome === 'valid') validated = { id: event.data.request_id, fresh: 0 };
           } else {

@@ -3730,5 +3730,281 @@
       "短读取只核对汇总，逐页的累计尝试次数由完整回放核对。",
       "未模拟物理断电，未运行真实浏览器、外站、其他平台或两小时长测。"
     ]
+  },
+  "attempt_policy_review": {
+    "round": 119,
+    "date": "2026-12-16",
+    "timezone": "Asia/Shanghai",
+    "base": "c2e80cb85f92c55312ff40b60597c3d2603a437f",
+    "test": "tests/review-rf3-attempt-policy.test.mjs",
+    "environment": {
+      "platform": "GX10 Ubuntu 24.04 ARM64",
+      "node": "v24.24.0",
+      "npm": "11.21.3",
+      "python": "3.12.3"
+    },
+    "build": {
+      "commands": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "node node_modules/typescript/bin/tsc --noEmit",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check"
+      ],
+      "inputs": 255,
+      "input_sha256": "1aee017b3b4cb339a81580866d7e973a9b265fa3de1ace6e393d67e7878ff685",
+      "compiled_files": 114,
+      "compiled_sha256": "cf3d3e5dc2a49da00878d79162ee7582e6464e74a30272eaca922f9827f63d5e",
+      "changed_from_parent": [
+        "dist/core/collect.js",
+        "dist/core/run-decision.d.ts",
+        "dist/core/run-decision.js",
+        "dist/storage/run-store.d.ts",
+        "dist/storage/run-store.js"
+      ],
+      "root_exports_unchanged": 29,
+      "root_types_unchanged": true,
+      "schemas": 11,
+      "compiled_cycles": 0,
+      "modules": 57,
+      "dependencies": 145,
+      "type_consumer": "PASS"
+    },
+    "core": {
+      "tests": 4030,
+      "passed": 4030,
+      "failed": 0,
+      "log_sha256": "c0ef928ada040eca169cf160732c713535adcd49a4ba80d478bf5bac2b58fb33"
+    },
+    "combined": {
+      "tests": 461,
+      "passed": 461,
+      "failed": 0,
+      "log_sha256": "6d3faae624513c2086a1ea38963e5b15be6367901f441156a0600f0ebb88c11a"
+    },
+    "installed_consumer": {
+      "tests": 2358,
+      "passed": 2358,
+      "failed": 0,
+      "log_sha256": "61e996fed309be3a629ac5bc55e42d75c4b48c29b0380943d73209a18b72cfbd"
+    },
+    "retained_by_name_and_multiplicity": {
+      "core": 4006,
+      "combined": 437,
+      "installed_consumer": 2334
+    },
+    "regression": {
+      "tests": 24,
+      "passed": 24,
+      "failed": 0,
+      "log_sha256": "fb87048e9d52593e528866219e6a64eca3255b32135628367484366297f1adc8"
+    },
+    "comparisons": {
+      "621e578": {
+        "tests": 24,
+        "passed": 2,
+        "failed": 22,
+        "log_sha256": "f4f36a33939739421fb0e83c434436fd6810c1a5db0b61014080d9b7e9cc7539"
+      },
+      "5e08dbb": {
+        "tests": 24,
+        "passed": 2,
+        "failed": 22,
+        "log_sha256": "715442fe042f5dc66aca802df72874722758b74fdce7352bb1c46e88db9dcdc2"
+      },
+      "c2e80cb": {
+        "tests": 24,
+        "passed": 2,
+        "failed": 22,
+        "log_sha256": "6409adbc2aa6402ca472e3a0dc9fc5949cba0dd6163e67acdb48ecd3bbf4138f"
+      }
+    },
+    "mutations_failed_tests": {
+      "backend": 8,
+      "request": 1,
+      "page-cap": 1,
+      "single-cap": 1,
+      "total-cap": 2,
+      "summary": 3,
+      "history": 6,
+      "transition": 4
+    },
+    "restored_tests": 24,
+    "counts_note": "全量、专项、独立安装与回归组有重叠，单独计数。专项使用 node --test --test-concurrency=3。",
+    "backend_decision_matrix": [
+      {
+        "version": "621e578",
+        "orders": 15,
+        "codes": 22,
+        "n": 7140,
+        "eligible": 1428,
+        "rejected": 5712
+      },
+      {
+        "version": "5e08dbb",
+        "orders": 15,
+        "codes": 22,
+        "n": 7140,
+        "eligible": 1428,
+        "rejected": 5712
+      },
+      {
+        "version": "c2e80cb",
+        "orders": 15,
+        "codes": 22,
+        "n": 7140,
+        "eligible": 1428,
+        "rejected": 5712
+      }
+    ],
+    "cli": {
+      "cases": 20,
+      "case_order": [
+        "first",
+        "job",
+        "retry",
+        "switch"
+      ],
+      "builds": {
+        "pr11": {
+          "exits": [
+            0,
+            0,
+            0,
+            4
+          ],
+          "http_hits": [
+            1,
+            2,
+            2,
+            0
+          ]
+        },
+        "pr20": {
+          "exits": [
+            0,
+            0,
+            0,
+            4
+          ],
+          "http_hits": [
+            1,
+            2,
+            2,
+            0
+          ]
+        },
+        "parent": {
+          "exits": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "http_hits": [
+            1,
+            1,
+            2,
+            0
+          ]
+        },
+        "clean": {
+          "exits": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "http_hits": [
+            0,
+            0,
+            1,
+            0
+          ]
+        },
+        "installed": {
+          "exits": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "http_hits": [
+            0,
+            0,
+            1,
+            0
+          ]
+        }
+      },
+      "fixed_resumed_and_exported": 8,
+      "log_sha256": "a0fa2ba599246864be442c866e1205ec947291ab2915cc864500096f3213eaae"
+    },
+    "batch": {
+      "cases": 6,
+      "attempt_numbers": [
+        1,
+        2
+      ],
+      "parent_charged": [
+        1,
+        2
+      ],
+      "clean_charged": [
+        0,
+        1
+      ],
+      "installed_charged": [
+        0,
+        1
+      ],
+      "fixed_resumed_and_exported": 4,
+      "log_sha256": "56233f9318d8a3bc1197595937919b321be81fecc36d4c9828a1be6fa35f46cd"
+    },
+    "compatibility": {
+      "historical_builds": 19,
+      "checks": 190,
+      "prior_failures": 57,
+      "retry_and_switch": 57,
+      "read_and_export": [
+        "clean",
+        "installed"
+      ],
+      "original_files_unchanged": true,
+      "log_sha256": {
+        "legacy": "1ef2f20db053fcd83a3b77f7ea74732c293fa5d5dde720b0099aac0820f7e2e3",
+        "orders": "5e1673adb6970624493275e9a6dacb10eb8e049b083e8a113c74ed7386fb1eb0"
+      }
+    },
+    "interruptions": {
+      "cross_build": 204,
+      "extra_requests_before_page_commit": 21,
+      "extra_requests_after_page_commit": 0,
+      "rate_limited": 27,
+      "rate_limited_extra_requests": 0,
+      "log_sha256": [
+        "5fb22d8276892ce6cf2e994d0082368c6d457f98361f9b6ee523afecf645e52b",
+        "f695e214f2cf65b4d2341e452b4339914767c4aa7e4adf68c855de34c30924e8"
+      ]
+    },
+    "real_timer": {
+      "cases": 10,
+      "log_sha256": "807d71eaca9f8fb8a3d1635a4ea81f5af44eab2a282bc1b7476933d532ba4cf7"
+    },
+    "examples_passed": 5,
+    "read_only": {
+      "test": "A21",
+      "access": "EACCES",
+      "mode": "0500",
+      "writable": false,
+      "status": "STORAGE_ERROR",
+      "events": 0,
+      "network": 0,
+      "existing_file_unchanged": true
+    },
+    "limits": [
+      "故障来自内部注入，不能据此推算发生率。",
+      "摘要只检查最后后端和尝试次数，完整回放逐项核对。",
+      "使用本机 HTTP 和缺少浏览器清单时的后端切换路径，未运行真实浏览器、外站、其他平台、物理断电或两小时长测。"
+    ]
   }
 }
