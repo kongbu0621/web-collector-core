@@ -1,5 +1,24 @@
 import { CollectorError } from '../contracts/errors.js';
-import type { ErrorInfo, RunSummary, SourceConfig } from '../contracts/schemas.js';
+import type { BackendName, ErrorInfo, RunSummary, SourceConfig } from '../contracts/schemas.js';
+
+export function failedValidation(code: ErrorInfo['code']) {
+  return ['CONTENT_INVALID', 'PARSE_ERROR', 'BLOCKED', 'HUMAN_REQUIRED'].includes(code) ? 'invalid' : 'not_run';
+}
+
+export function transient(error: ErrorInfo): boolean {
+  return error.retryable && ['NETWORK_ERROR', 'TIMEOUT', 'HTTP_ERROR', 'BROWSER_CRASH'].includes(error.code);
+}
+
+// Strategy limits are applied only after deciding that another attempt
+// is eligible. A permanent failure keeps its cause even on the last try.
+export function retryBackend(source: SourceConfig, selected: BackendName, error: ErrorInfo): BackendName | undefined {
+  if (['PAUSED', 'RATE_LIMITED'].includes(error.code)) return selected;
+  if (source.mode === 'auto' && ['BLOCKED', 'CONTENT_INVALID', 'CAPABILITY_UNAVAILABLE'].includes(error.code)) {
+    const order = source.allowed_backends;
+    return order[order.indexOf(selected) + 1];
+  }
+  if (source.limits.retry_transient_errors && transient(error)) return selected;
+}
 
 /** Facts are sampled by the orchestrator. This module performs no I/O, reads no
  * clock or AbortSignal, and never mutates the supplied journal snapshot. */

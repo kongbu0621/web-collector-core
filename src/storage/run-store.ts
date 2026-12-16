@@ -20,7 +20,7 @@ export { syncDirectory } from './file-resources.js';
 import { StorageOwner, checkDatabaseFile, closeDatabase, createDatabaseFile, openDatabase } from './storage-owner.js';
 import { RecordLedger } from './record-ledger.js';
 import { Pagination, type PageOrigin, type PaginationEdge } from './pagination.js';
-import { matchesEnding } from '../core/run-decision.js';
+import { failedValidation, matchesEnding, retryBackend } from '../core/run-decision.js';
 
 // Written synchronously at the SQLite boundary and after each derived sync.
 // Owned by the caller for this one operation, including rejected operations.
@@ -102,10 +102,23 @@ function checkRateLimitedEnding(state: RunSummary): void {
   if (state.status !== null && state.status !== 'cancelled') throw storageError();
 }
 
-function checkPageJob(page: PageResult, job: Job): void {
+function needsTotalLimit(page: PageResult, limits: FrozenRun['source']['limits']): boolean {
+  return page.error?.code === 'BUDGET_EXCEEDED' && page.error.stage === 'strategy' &&
+    page.attempt_count < limits.max_attempts_per_request;
+}
+
+function checkPageJob(page: PageResult, job: Job, source: FrozenRun['source']): void {
   if (page.request_id !== job.id || page.url !== job.url || page.depth !== job.depth ||
       page.attempt_count !== job.attempts || (job.attempts > 0 && page.backend !== job.backend) ||
       (page.page_status === 'success' && job.last_attempt?.data.outcome !== 'valid')) throw storageError();
+  if (page.page_status === 'success') return;
+  const error = page.error, prior = job.last_attempt?.data.error;
+  if (!error || page.validation !== failedValidation(error.code) ||
+      !isDeepStrictEqual(page.discovery, emptyDiscovery())) throw storageError();
+  const retry = prior && retryBackend(source, page.backend, prior);
+  if (error.code === 'BUDGET_EXCEEDED' && error.stage === 'strategy') {
+    if (prior && !retry) throw storageError();
+  } else if (!isRunTimeout(error) && (retry || !isDeepStrictEqual(error, prior))) throw storageError();
 }
 
 function checkRunWarning(warning: ErrorInfo): void {
@@ -144,7 +157,9 @@ class JournalProgress {
     this.attempts++;
   }
 
-  page(page: PageResult): void {
+  page(page: PageResult, limits: FrozenRun['source']['limits']): void {
+    // A later attempt cannot justify an earlier claim about the total cap.
+    if (needsTotalLimit(page, limits) && this.attempts !== limits.max_total_attempts) throw storageError();
     if (page.page_status === 'success') this.succeeded++;
     else this.failed++;
     if (page.error) this.errors[page.error.code] = (this.errors[page.error.code] ?? 0) + 1;
@@ -464,7 +479,7 @@ export class RunStore {
       this.transaction(() => {
         const config = this.meta<FrozenRun>('config')!;
         const parent = this.job(result.request_id);
-        checkPageJob(result, parent);
+        checkPageJob(result, parent, config.source);
         if (parent.status !== 'pending' || result.record_count !== records.length ||
             !isDeepStrictEqual(result.discovery, emptyDiscovery())) throw storageError();
         const last = parent.last_attempt;
@@ -473,9 +488,18 @@ export class RunStore {
           // settle an older error or exhaust the remaining attempt budget.
           if (last?.seq !== this.seq || !batch) throw storageError();
         } else {
-          const budget = result.error?.code === 'BUDGET_EXCEEDED' && ['strategy', 'runtime'].includes(result.error.stage);
-          if (batch || result.page_status !== 'failed' || (last?.data.outcome === 'valid' && last.seq === this.seq) ||
-              (!budget && !isDeepStrictEqual(result.error, last?.data.error))) throw storageError();
+          if (batch || result.page_status !== 'failed' || !parent.attempts) throw storageError();
+          const previous = this.previousEvent(this.seq + 1);
+          if (previous.type === 'attempt_result') {
+            if (!isDeepStrictEqual(last, previous) || previous.data.outcome !== 'failed' ||
+                previous.data.error?.code === 'RATE_LIMITED') throw storageError();
+          } else if (previous.type !== 'run_resumed' && previous.type !== 'page_result') throw storageError();
+          const { limits } = config.source;
+          if (needsTotalLimit(result, limits) && this.attempts !== limits.max_total_attempts) throw storageError();
+          // A timeout may supersede the attempt during retry or delivery.
+          // Recovery can also be settling an unchanged, older timeout.
+          if (isRunTimeout(result.error) && !isDeepStrictEqual(result.error, last?.data.error) && (!isRunTimeout(observedStop) ||
+              !isDeepStrictEqual(result.error, observedStop?.toJSON(parent.attempts, result.backend)))) throw storageError();
         }
         if (batch) {
           if (!result.final_url || batch.final_key !== requestKey(config.source, result.final_url) ||
@@ -705,7 +729,7 @@ export class RunStore {
     const counts = { requested_pages: request.seed_urls.length, unique_pages: 0, succeeded_pages: 0, failed_pages: 0,
       pending_pages: 0, records: total,
       attempts: 0, network_requests: this.counter('network_requests') };
-    let extracted = 0;
+    let extracted = 0, totalLimitClaimed = false;
     let unreported: PageResult | undefined;
     for (const row of this.db!.prepare('SELECT * FROM jobs ORDER BY position').iterate()) {
       const job = this.decodeJob(row);
@@ -737,7 +761,10 @@ export class RunStore {
       }
       if (!result || !pageSchema.safeParse(result).success ||
           status !== (result.page_status === 'success' ? 'success' : 'failed')) throw storageError();
-      checkPageJob(result, job);
+      // Older journals can predate the timeout marker and final time charge.
+      // Attempt limits, unlike the live timer signal, remain reconstructible.
+      checkPageJob(result, job, source);
+      totalLimitClaimed ||= needsTotalLimit(result, limits);
       RecordLedger.checkPage(result, limits.max_records_per_page, total);
       extracted += result.record_count;
       if (row.reported !== 1) {
@@ -752,6 +779,7 @@ export class RunStore {
     }
     if (counts.unique_pages !== seeds.length + discovery.enqueued || counts.unique_pages > limits.max_queued_urls ||
         counts.attempts > limits.max_total_attempts || counts.attempts > Math.max(0, seq - 1)) throw storageError();
+    if (totalLimitClaimed && counts.attempts !== limits.max_total_attempts) throw storageError();
     if (total > extracted || pending > (unreported?.record_count ?? 0)) throw storageError();
     return { counts, discovery, errors, unreported, pending, extracted };
   }
@@ -968,7 +996,7 @@ export class RunStore {
             (validated.fresh && validated.url !== page.final_url)) throw storageError();
         ledger.completePage(page.final_url, page.record_count);
       } else if (validated?.fresh) throw storageError();
-      progress.page(page);
+      progress.page(page, config.source.limits);
     };
     let seq = 0, last: CollectEvent | undefined;
     let pausedAt = 0, pausedMs = 0, cooldown = 0;

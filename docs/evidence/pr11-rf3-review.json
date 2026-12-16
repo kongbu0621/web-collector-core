@@ -3337,5 +3337,398 @@
       "已出现错误终态的旧日志不会自动重写。短读取与完整导出都拒绝矛盾的终态",
       "未模拟物理断电，未运行真实浏览器、其他平台、外站或两小时长测"
     ]
+  },
+  "failed_page_review": {
+    "round": 118,
+    "date": "2026-12-16",
+    "timezone": "Asia/Shanghai",
+    "base": "ceda33dfa6126e721174ef7830db2d194b6272d0",
+    "test": "tests/review-rf3-failed-page.test.mjs",
+    "environment": {
+      "platform": "GX10 Ubuntu 24.04 ARM64",
+      "node": "v24.24.0",
+      "npm": "11.21.3",
+      "python": "3.12.3"
+    },
+    "build": {
+      "commands": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "node node_modules/typescript/bin/tsc --noEmit",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check"
+      ],
+      "inputs": 254,
+      "input_sha256": "1787188c0de56cc8bb38b9339640c31ff2a9b9fb60547092c31410734f403887",
+      "compiled_files": 114,
+      "compiled_sha256": "11e1cddc22211d97e2cfbe9a73ea08dcbb1c53ecbc96c14516b844659111b437",
+      "changed_from_parent": [
+        "core/collect.js",
+        "core/run-decision.d.ts",
+        "core/run-decision.js",
+        "storage/run-store.js"
+      ],
+      "root_exports_unchanged": 29,
+      "root_types_unchanged": true,
+      "schemas": 11,
+      "compiled_cycles": 0,
+      "modules": 57,
+      "dependencies": 145,
+      "type_consumer": "PASS"
+    },
+    "core": {
+      "tests": 4006,
+      "passed": 4006,
+      "failed": 0,
+      "log_sha256": "dabc7eee90e7f043608164d9d8ffd1908801822f83886f82ba907edfa283a776"
+    },
+    "combined": {
+      "tests": 437,
+      "passed": 437,
+      "failed": 0,
+      "log_sha256": "8cd963e581a0cb72ec8bc80eb4bc4067c484900d20ac6ad0621c773f9ceb21e9"
+    },
+    "installed_consumer": {
+      "tests": 2334,
+      "passed": 2334,
+      "failed": 0,
+      "log_sha256": "c64569b5c4dcb4b88ae60e4a4bccc48833eb5820de80c3502674c9e2e3b6cfb1"
+    },
+    "regression": {
+      "tests": 26,
+      "passed": 26,
+      "failed": 0,
+      "log_sha256": "f05333c807259dbf9a492dae55ee8f4bde4625429c4a8b4afc7334d66d5ab0c4"
+    },
+    "comparisons": {
+      "621e578": {
+        "tests": 26,
+        "passed": 3,
+        "failed": 23,
+        "log_sha256": "77060c3570a9c084d0c38b54d1e4df9f4dfe90863b558f64a3084fe7667e9bd4"
+      },
+      "5e08dbb": {
+        "tests": 26,
+        "passed": 3,
+        "failed": 23,
+        "log_sha256": "6e6d6356560d69ea918d0fc56cbd502e57f9f65ab8de4f2f46ab6d654f87de50"
+      },
+      "ceda33d": {
+        "tests": 26,
+        "passed": 4,
+        "failed": 22,
+        "log_sha256": "4e406542894676852adbe3630c6b56761e99f762012f65467502ea0de4e62f88"
+      }
+    },
+    "counts_note": "各组分别计数。逐项核对本轮全量、专项和独立安装的测试名称与执行次数，均只增加同一组 26 项。两个旧版各有一次测试时钟提前触发后仍报 page_budget，不计入本轮新发现。",
+    "mutations": {
+      "expected_failures": {
+        "cause": 4,
+        "discovery": 2,
+        "quota": 1,
+        "rate": 1,
+        "retry": 2,
+        "timeout": 2,
+        "validation": 4
+      },
+      "restored": {
+        "tests": 26,
+        "passed": 26,
+        "failed": 0,
+        "log_sha256": "4bcc791048b5eb14bbae9e4bf282c7af5fd35a76707e33c1d767a4f9075f7c68"
+      }
+    },
+    "injection": {
+      "changed_fields": [
+        "strategy",
+        "runtime",
+        "validation",
+        "discovery"
+      ],
+      "http_status": 404,
+      "previous_successes": 1,
+      "parent_already_rejected": [
+        "discovery"
+      ],
+      "fixed_rejected": 4,
+      "previous_records_exported": 1,
+      "old_journals": 11,
+      "rejected_per_build": 8,
+      "ambiguous_runtime_per_build": 3,
+      "input_files_unchanged": true
+    },
+    "quota_order": [
+      {
+        "v": "before",
+        "where": "last",
+        "summary": "running",
+        "export": 2,
+        "reason": "active_or_resumable"
+      },
+      {
+        "v": "final",
+        "where": "last",
+        "summary": "running",
+        "export": 2,
+        "reason": "active_or_resumable"
+      },
+      {
+        "v": "sdk/node_modules/web-collector-core",
+        "where": "last",
+        "summary": "running",
+        "export": 2,
+        "reason": "active_or_resumable"
+      },
+      {
+        "v": "before",
+        "where": "later",
+        "summary": "running",
+        "export": 2,
+        "reason": "active_or_resumable"
+      },
+      {
+        "v": "final",
+        "where": "later",
+        "summary": "running",
+        "export": "STORAGE_ERROR",
+        "reason": "active_or_resumable"
+      },
+      {
+        "v": "sdk/node_modules/web-collector-core",
+        "where": "later",
+        "summary": "running",
+        "export": "STORAGE_ERROR",
+        "reason": "active_or_resumable"
+      },
+      {
+        "v": "before",
+        "where": "below",
+        "summary": "running",
+        "export": 2,
+        "reason": "active_or_resumable"
+      },
+      {
+        "v": "final",
+        "where": "below",
+        "summary": "STORAGE_ERROR",
+        "export": "STORAGE_ERROR",
+        "reason": "invalid_journal"
+      },
+      {
+        "v": "sdk/node_modules/web-collector-core",
+        "where": "below",
+        "summary": "STORAGE_ERROR",
+        "export": "STORAGE_ERROR",
+        "reason": "invalid_journal"
+      }
+    ],
+    "real_timer": [
+      {
+        "v": "sdk/node_modules/web-collector-core",
+        "mode": "backoff",
+        "reason": "run_timeout",
+        "elapsed": 4500,
+        "hits": 2,
+        "page": "runtime",
+        "python": [
+          3
+        ]
+      },
+      {
+        "v": "final",
+        "mode": "backoff",
+        "reason": "run_timeout",
+        "elapsed": 4500,
+        "hits": 2,
+        "page": "runtime",
+        "python": [
+          3
+        ]
+      },
+      {
+        "v": "final",
+        "mode": "delayed",
+        "reason": "run_timeout",
+        "elapsed": 4500,
+        "hits": 2,
+        "page": "runtime",
+        "python": [
+          3
+        ]
+      },
+      {
+        "v": "sdk/node_modules/web-collector-core",
+        "mode": "delayed",
+        "reason": "run_timeout",
+        "elapsed": 4500,
+        "hits": 2,
+        "page": "runtime",
+        "python": [
+          3
+        ]
+      },
+      {
+        "v": "final",
+        "mode": "permanent",
+        "reason": "page_failures",
+        "elapsed": 1441,
+        "hits": 2,
+        "page": "http",
+        "python": [
+          3
+        ]
+      },
+      {
+        "v": "sdk/node_modules/web-collector-core",
+        "mode": "permanent",
+        "reason": "page_failures",
+        "elapsed": 1441,
+        "hits": 2,
+        "page": "http",
+        "python": [
+          3
+        ]
+      },
+      {
+        "v": "final",
+        "mode": "cap",
+        "reason": "page_budget",
+        "elapsed": 1478,
+        "hits": 2,
+        "page": "strategy",
+        "python": [
+          3
+        ]
+      },
+      {
+        "v": "sdk/node_modules/web-collector-core",
+        "mode": "cap",
+        "reason": "page_budget",
+        "elapsed": 1479,
+        "hits": 2,
+        "page": "strategy",
+        "python": [
+          3
+        ]
+      },
+      {
+        "v": "sdk/node_modules/web-collector-core",
+        "mode": "paused",
+        "reason": "run_timeout",
+        "elapsed": 4500,
+        "hits": 2,
+        "page": "runtime",
+        "python": [
+          5,
+          3
+        ]
+      },
+      {
+        "v": "final",
+        "mode": "paused",
+        "reason": "run_timeout",
+        "elapsed": 4500,
+        "hits": 2,
+        "page": "runtime",
+        "python": [
+          5,
+          3
+        ]
+      }
+    ],
+    "real_timeout_before_settlement": [
+      {
+        "v": "621e578",
+        "reader": "final",
+        "elapsed": 1531,
+        "marker": null
+      },
+      {
+        "v": "final",
+        "reader": "final",
+        "elapsed": 5000,
+        "marker": "true"
+      },
+      {
+        "v": "sdk/node_modules/web-collector-core",
+        "reader": "final",
+        "elapsed": 5000,
+        "marker": "true"
+      },
+      {
+        "v": "5e08dbb",
+        "reader": "final",
+        "elapsed": 1538,
+        "marker": null
+      },
+      {
+        "v": "621e578",
+        "reader": "sdk/node_modules/web-collector-core",
+        "elapsed": 1531,
+        "marker": null
+      },
+      {
+        "v": "5e08dbb",
+        "reader": "sdk/node_modules/web-collector-core",
+        "elapsed": 1538,
+        "marker": null
+      },
+      {
+        "v": "final",
+        "reader": "sdk/node_modules/web-collector-core",
+        "elapsed": 5000,
+        "marker": "true"
+      },
+      {
+        "v": "sdk/node_modules/web-collector-core",
+        "reader": "sdk/node_modules/web-collector-core",
+        "elapsed": 5000,
+        "marker": "true"
+      }
+    ],
+    "compatibility": {
+      "historical_builds": 19,
+      "baseline_checks": 190,
+      "failure_probes": 4,
+      "failed_runs": 57,
+      "readers": [
+        "clean",
+        "installed"
+      ],
+      "original_hashes_unchanged": true,
+      "scenarios": [
+        "ordinary",
+        "single",
+        "total"
+      ],
+      "legacy_log_sha256": "1ef2f20db053fcd83a3b77f7ea74732c293fa5d5dde720b0099aac0820f7e2e3"
+    },
+    "interruptions": {
+      "cross_build": 204,
+      "extra_requests_before_page_commit": 21,
+      "extra_requests_after_page_commit": 0,
+      "rate_limited": 27,
+      "rate_limited_extra_requests": 0,
+      "log_sha256": [
+        "5fb22d8276892ce6cf2e994d0082368c6d457f98361f9b6ee523afecf645e52b",
+        "f695e214f2cf65b4d2341e452b4339914767c4aa7e4adf68c855de34c30924e8"
+      ]
+    },
+    "read_only": {
+      "test": "A21",
+      "access": "EACCES",
+      "mode": "0500",
+      "writable": false,
+      "status": "STORAGE_ERROR",
+      "events": 0,
+      "network": 0,
+      "existing_file_unchanged": true
+    },
+    "examples_passed": 5,
+    "limits": [
+      "内部注入用于验证拒绝和回滚，不能估计真实发生率。",
+      "历史超时可能缺少标记和最终计时，不用剩余额度单独判定旧日志无效。",
+      "短读取只核对汇总，逐页的累计尝试次数由完整回放核对。",
+      "未模拟物理断电，未运行真实浏览器、外站、其他平台或两小时长测。"
+    ]
   }
 }

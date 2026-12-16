@@ -26,7 +26,7 @@ import { TimeBudget } from './time-budget.js';
 import { OperationGroup } from './lifecycle.js';
 import { ResourceScope } from './resource-scope.js';
 import { decideCleanup } from './cleanup-decision.js';
-import { decideRun, decideOperationFailure } from './run-decision.js';
+import { decideRun, decideOperationFailure, failedValidation, retryBackend, transient } from './run-decision.js';
 
 class SilentLogger extends BaseCrawleeLogger {
   logWithLevel(): void { /* Public diagnostics come from sanitized events. */ }
@@ -135,15 +135,12 @@ async function* stream(store: RunStore, config: FrozenRun, options: ResumeOption
   finally { const failure = decideCleanup(primary, await owner.close()); if (failure) throw failure; }
 }
 function fromInfo(error: ErrorInfo): CollectorError { return new CollectorError(error.code, error.stage, error.message, error.retryable, error.retry_after_ms); }
-function transient(error?: ErrorInfo | null): boolean { return !!error?.retryable && ['NETWORK_ERROR', 'TIMEOUT', 'HTTP_ERROR', 'BROWSER_CRASH'].includes(error.code); }
 function nextBackend(job: Job, source: SourceConfig, order: BackendName[]): BackendName {
   const selected = job.backend ?? order[0]!;
   const error = job.last_attempt?.data.error;
-  if (!error || ['PAUSED', 'RATE_LIMITED'].includes(error.code)) return selected;
-  if (source.mode === 'auto' && ['BLOCKED', 'CONTENT_INVALID', 'CAPABILITY_UNAVAILABLE'].includes(error.code)) {
-    const next = order[order.indexOf(selected) + 1]; if (next) return next;
-  }
-  if (source.limits.retry_transient_errors && transient(error)) return selected;
+  if (!error) return selected;
+  const retry = retryBackend(source, selected, error);
+  if (retry) return retry;
   throw fromInfo(error);
 }
 async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, resumed: boolean, callerSignal: AbortSignal,
@@ -412,7 +409,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
                 stop(); return;
               }
               result.error = failure.toJSON(result.attempt_count, result.backend);
-              result.validation = ['CONTENT_INVALID', 'PARSE_ERROR', 'BLOCKED', 'HUMAN_REQUIRED'].includes(failure.code) ? 'invalid' : 'not_run';
+              result.validation = failedValidation(failure.code);
               records = [];
             }
             // No commit, schedule or delivery error can re-enter the attempt loop.
