@@ -538,11 +538,25 @@ export class RunStore {
     if (this.meta('pagination_next_count') !== count ||
         !isDeepStrictEqual(this.meta(key), { target, checksum })) throw storageError();
   }
+  // Check only this page's inserts, after the last P1 write. An earlier
+  // row can change during a later insert or the parent page update.
+  private verifyNewRecords(previous: number, fresh: readonly CollectedRecord[]): void {
+    const rows = this.db!.prepare(`SELECT id,record_key,content_hash,json,acknowledged
+      FROM records WHERE id>? ORDER BY id`).iterate(previous);
+    let index = 0;
+    for (const row of rows) {
+      const record = fresh[index++];
+      if (!record || row.id !== previous + index || row.acknowledged !== 0 ||
+          row.record_key !== record.record_key || row.content_hash !== record.content_hash ||
+          row.json !== JSON.stringify(record)) throw storageError();
+    }
+    if (index !== fresh.length) throw storageError();
+  }
   async commitPage(result: PageResult, records: CollectedRecord[], batch?: DiscoveryBatch,
     progress?: WriteProgress, observedStop?: CollectorError): Promise<Job[]> {
     this.requireWriter();
     return this.owner.run(async () => {
-      const added: string[] = [];
+      const added: Job[] = [];
       const fresh: CollectedRecord[] = [];
       let accepted: PaginationEdge | undefined;
       this.transaction(() => {
@@ -598,10 +612,15 @@ export class RunStore {
             const depth = parent.depth + (kind === 'link' ? 1 : 0);
             if (depth > config.source.limits.max_depth) { result.discovery.depth_limited++; continue; }
             if (position >= config.source.limits.max_queued_urls) { result.discovery.queue_limited++; continue; }
-            const chain = kind === 'next' ? [...parent.pagination_chain, batch.final_key, id] : [id];
-            this.db!.prepare('INSERT INTO jobs(id,url,position,depth,pagination_chain) VALUES (?,?,?,?,?)').run(id, url, position++, depth, JSON.stringify([...new Set(chain)]));
+            const chain = kind === 'next' ? [...new Set([...parent.pagination_chain, batch.final_key, id])] : [id];
+            const inserted = this.db!.prepare('INSERT INTO jobs(id,url,position,depth,pagination_chain) VALUES (?,?,?,?,?)')
+              .run(id, url, position, depth, JSON.stringify(chain));
+            if (inserted.changes !== 1) throw storageError();
+            added.push({ id, url, position, depth, pagination_chain: chain, status: 'pending', attempts: 0,
+              backend: null, last_attempt: null, result: null });
+            position++;
             if (edge) accepted = edge;
-            added.push(id); result.discovery.enqueued++;
+            result.discovery.enqueued++;
           }
           checkDiscoveryCounts(config.source, result, 'commit');
         }
@@ -609,6 +628,7 @@ export class RunStore {
         if (result.discovery.enqueued !== added.length) throw storageError();
         // Check the whole extraction in page order, including rows that
         // already exist. Only fresh rows enter SQLite and the derived log.
+        const previous = Number(this.db!.prepare('SELECT COALESCE(MAX(id),0) AS n FROM records').get()!.n);
         const ledger = new RecordLedger(config.source, records.length);
         ledger.include(result);
         for (const [index, record] of records.entries()) {
@@ -616,21 +636,34 @@ export class RunStore {
           ledger.accept(index + 1, record);
           if (this.hasRecord(record)) continue;
           const text = JSON.stringify(record); if (Buffer.byteLength(text) > 67108864) throw storageError();
-          this.db!.prepare('INSERT INTO records(record_key,content_hash,json) VALUES (?,?,?)').run(record.record_key, record.content_hash, text);
+          const inserted = this.db!.prepare('INSERT INTO records(record_key,content_hash,json) VALUES (?,?,?)')
+            .run(record.record_key, record.content_hash, text);
+          if (inserted.changes !== 1) throw storageError();
           fresh.push(record);
         }
         if (result.page_status === 'success') ledger.completePage(result.final_url!, result.record_count);
-        const update = this.db!.prepare('UPDATE jobs SET status=?,result=? WHERE id=? AND status=?').run(result.page_status === 'success' ? 'success' : 'failed', JSON.stringify(result), result.request_id, 'pending');
+        const status = result.page_status === 'success' ? 'success' : 'failed', text = JSON.stringify(result);
+        const update = this.db!.prepare("UPDATE jobs SET status=?,result=? WHERE id=? AND status='pending'")
+          .run(status, text, result.request_id);
         if (update.changes !== 1) throw storageError();
         // nextBackend can replay an old attempt error while this epoch
         // still has time left. Only the live stop proves a new deadline.
         this.noteTimeout(observedStop ?? null);
+        // Check the page and its new jobs while a mismatch can still roll back
+        // P1. Only return the verified jobs to the scheduler after COMMIT.
+        if (!this.db!.prepare('SELECT 1 FROM jobs WHERE id=? AND status=? AND result=? AND reported=0')
+          .get(parent.id, status, text)) throw storageError();
+        for (const job of added) {
+          const row = this.db!.prepare('SELECT * FROM jobs WHERE id=? AND reported=0').get(job.id);
+          if (!row || !isDeepStrictEqual(this.decodeJob(row), job)) throw storageError();
+        }
+        this.verifyNewRecords(previous, fresh);
       }, progress);
       if (accepted) this.pagination.add(accepted);
       for (const record of fresh) {
         await this.append(this.records, record, progress);
       }
-      return added.map(id => this.job(id));
+      return added;
     });
   }
   // The scheduler is serial. A new invocation can start another attempt,
@@ -655,7 +688,8 @@ export class RunStore {
       this.transaction(() => {
         if (event.run_id !== this.run_id || event.seq !== this.seq + 1 ||
             (event.seq === 1) !== (event.type === 'run_started')) throw storageError();
-        this.db!.prepare('INSERT INTO events VALUES (?,?)').run(event.seq, JSON.stringify(event));
+        const text = JSON.stringify(event);
+        if (this.db!.prepare('INSERT INTO events VALUES (?,?)').run(event.seq, text).changes !== 1) throw storageError();
         if (event.type === 'run_started') {
           // A rejected first event leaves the initialized journal at seq 0.
           // Use the same frozen source and adapter checks as recovery.
@@ -675,7 +709,9 @@ export class RunStore {
             if (previous.data.request_id !== job.id || previous.data.outcome !== 'failed' ||
                 previous.data.error?.code === 'RATE_LIMITED') throw storageError();
           } else if (!['run_started', 'run_resumed', 'page_result'].includes(previous.type)) throw storageError();
-          this.db!.prepare('UPDATE jobs SET attempts=?,backend=?,last_attempt=NULL WHERE id=?').run(event.data.attempt_count, event.data.backend, job.id);
+          const update = this.db!.prepare('UPDATE jobs SET attempts=?,backend=?,last_attempt=NULL WHERE id=?')
+            .run(event.data.attempt_count, event.data.backend, job.id);
+          if (update.changes !== 1) throw storageError();
         } else if (event.type === 'attempt_result') {
           const previous = this.previousEvent(event.seq);
           const { request_id, backend, attempt_count } = event.data;
@@ -683,25 +719,31 @@ export class RunStore {
               previous.data.backend !== backend || previous.data.attempt_count !== attempt_count) throw storageError();
           const until = checkAttemptResult(event);
           const update = this.db!.prepare(`UPDATE jobs SET last_attempt=? WHERE id=? AND status='pending'
-            AND attempts=? AND backend=? AND last_attempt IS NULL`).run(JSON.stringify(event), request_id, attempt_count, backend);
+            AND attempts=? AND backend=? AND last_attempt IS NULL`).run(text, request_id, attempt_count, backend);
           if (update.changes !== 1) throw storageError();
           this.noteTimeout(event.data.error);
           if (until) this.put('not_before', Math.max(this.notBefore, until));
         } else if (event.type === 'page_result') {
           // P1 commits one page at a time. All its fresh records must be
           // confirmed before P2 can acknowledge that exact page.
+          const status = event.data.page_status === 'success' ? 'success' : 'failed';
           const marked = this.db!.prepare(`UPDATE jobs SET reported=1 WHERE id=? AND status=? AND reported=0
-            AND NOT EXISTS (SELECT 1 FROM records WHERE acknowledged IS NOT 1) RETURNING result`)
-            .get(event.data.request_id, event.data.page_status === 'success' ? 'success' : 'failed');
-          if (!marked || !isDeepStrictEqual(event.data, journalValue(marked.result))) throw storageError();
+            AND NOT EXISTS (SELECT 1 FROM records WHERE acknowledged IS NOT 1)`).run(event.data.request_id, status);
+          if (marked.changes !== 1) throw storageError();
+          const row = this.db!.prepare('SELECT result FROM jobs WHERE id=? AND status=? AND reported=1')
+            .get(event.data.request_id, status);
+          if (!isDeepStrictEqual(event.data, journalValue(row?.result))) throw storageError();
         } else if (event.type === 'record_committed') {
           // IDs are contiguous and recovery checks the pending suffix. A
           // predecessor lookup also works on v4 journals without the index.
           const marked = this.db!.prepare(`UPDATE records SET acknowledged=1
             WHERE record_key=? AND content_hash=? AND acknowledged=0
-            AND (id=1 OR (SELECT prev.acknowledged FROM records prev WHERE prev.id=records.id-1)=1)
-            RETURNING json`).get(event.data.record_key, event.data.content_hash);
-          if (!marked || !isDeepStrictEqual(event.data, journalValue(marked.json))) throw storageError();
+            AND (id=1 OR (SELECT prev.acknowledged FROM records prev WHERE prev.id=records.id-1)=1)`)
+            .run(event.data.record_key, event.data.content_hash);
+          if (marked.changes !== 1) throw storageError();
+          const row = this.db!.prepare('SELECT json FROM records WHERE record_key=? AND content_hash=? AND acknowledged=1')
+            .get(event.data.record_key, event.data.content_hash);
+          if (!isDeepStrictEqual(event.data, journalValue(row?.json))) throw storageError();
         } else if (event.type === 'run_finished' || event.type === 'run_paused') {
           if (this.pendingState !== undefined && !isDeepStrictEqual(event.data, this.pendingState)) throw storageError();
           this.put('lifecycle', event.data); this.put('paused_at', event.type === 'run_paused' ? (this.meta<number>('paused_at') || Date.parse(event.timestamp)) : 0);
@@ -715,6 +757,15 @@ export class RunStore {
           this.put('paused_at', 0); this.put('not_before', 0);
           this.put('lifecycle', runningLifecycle);
           if (this.notBefore !== 0) throw storageError();
+        }
+        // RETURNING can precede changes made by AFTER triggers. Check the
+        // stored event after updating its companion row, before delivery.
+        if (!this.db!.prepare('SELECT 1 FROM events WHERE seq=? AND json=?').get(event.seq, text)) throw storageError();
+        if (event.type === 'attempt_started' || event.type === 'attempt_result') {
+          const { request_id, attempt_count, backend } = event.data;
+          if (!this.db!.prepare(`SELECT 1 FROM jobs WHERE id=? AND status='pending'
+              AND attempts=? AND backend=? AND last_attempt IS ?`)
+            .get(request_id, attempt_count, backend, event.type === 'attempt_started' ? null : text)) throw storageError();
         }
         // Validate the new journal boundary before another event can hide
         // it. Reconstruct counts, warnings and clocks inside the transaction.
