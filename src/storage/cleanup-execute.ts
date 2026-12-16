@@ -60,11 +60,14 @@ async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileR
   const stagedWriter = join(folder, 'run', 'writer.sqlite');
   const isWriter = (item: CleanupItem) => item.area === 'run' && item.path === 'writer.sqlite';
   const hasWriter = receipt.items.some(isWriter);
-  const beforeChange = async (writerPath?: string) => {
-    await checkReceipt(receiptPath, revision);
+  const checkLocksAndSignal = (writerPath?: string): undefined => {
     maintenance.assertHeld();
     if (hasWriter && writerPath) writer.assertUnchangedAt(writerPath);
     checkAbort(signal);
+  };
+  const beforeChange = async (writerPath?: string) => {
+    await checkReceipt(receiptPath, revision);
+    checkLocksAndSignal(writerPath);
   };
   const areas=['run','exports'] as const;
   // An inventory without exports cannot account for either export path.
@@ -93,7 +96,8 @@ async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileR
       await syncDirectory(folder);
     }
     await beforeChange(stagedWriter);
-    receipt.state='deleting';await writeReceipt(root,receipt,folder,revision);
+    receipt.state = 'deleting';
+    await writeReceipt(root, receipt, folder, revision, () => checkLocksAndSignal(stagedWriter));
   } else {
     // The deleting receipt may itself have been renamed just before a
     // failed sync. Do not start irreversible work until that sync succeeds.
@@ -123,7 +127,11 @@ async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileR
     await rmdir(path);await syncDirectory(join(path,'..'));
   }
   await beforeChange();
-  receipt.state='completed';receipt.finished_at=new Date().toISOString();receipt.items=[];await writeReceipt(root,receipt,folder,revision);
+  receipt.state = 'completed';
+  receipt.finished_at = new Date().toISOString();
+  receipt.items = [];
+  // The writer is already removed. The maintenance lock still owns this transition.
+  await writeReceipt(root, receipt, folder, revision, () => checkLocksAndSignal());
 }
 
 // Only the unpublished, exclusively created directory is temporary. Never
@@ -153,7 +161,7 @@ async function publishReceipt(owner: StorageOwner, root: string, receipt: Cleanu
   // Once staged the writer file moves with the run. Verify its original
   // name while still in the preparation phase, before publishing a receipt.
   maintenance.assertHeld();
-  writer.assertHeld();
+  writer.assertUnchangedAt(join(root, 'runs', receipt.run_id, 'writer.sqlite'));
   checkAbort(signal);
   await rename(path, join(dir, receipt.run_id));
   pending.disown();

@@ -1,6 +1,6 @@
 import { parseUniqueJson } from '../adapters/plain-json.js';
 import {lstat,opendir} from 'node:fs/promises';
-import type { Dirent } from 'node:fs';
+import { lstatSync, type BigIntStats, type Dirent } from 'node:fs';
 import { ResourceScope } from '../core/resource-scope.js';
 import { decideCleanup } from '../core/cleanup-decision.js';
 import { storageFailure } from './storage-owner.js';
@@ -79,10 +79,12 @@ function checkEntry(item: CleanupItem, evidence: SourceConfig['evidence'] | 'rec
     throw new CleanupIssue('unknown_entry');
   }
 }
-export async function checkReceipt(path: string, revision: FileRevision): Promise<void> {
-  const current = await info(path);
+function assertReceipt(current: BigIntStats | null | undefined, revision: FileRevision): void {
   if (!current || current.nlink !== 1n || !unchanged(revision.current, current))
     throw new CleanupIssue('invalid_cleanup_record');
+}
+export async function checkReceipt(path: string, revision: FileRevision): Promise<void> {
+  assertReceipt(await info(path), revision);
 }
 
 // A published receipt must be readable by the next recovery attempt.
@@ -136,7 +138,8 @@ export async function readReceipt(root:string,id:string,revision?:FileRevision):
     return value;
   }catch{throw new CleanupIssue('invalid_cleanup_record');}
 }
-export async function writeReceipt(root:string,receipt:CleanupReceipt,preparingDirectory?:string,revision?:FileRevision):Promise<void>{
+export async function writeReceipt(root:string,receipt:CleanupReceipt,preparingDirectory?:string,revision?:FileRevision,
+  beforeRename?: () => undefined):Promise<void>{
   // Use the same snapshot for the destination, contents and completion checks.
   const value = receiptSchema.parse(receipt);
   const content = JSON.stringify(value) + '\n';
@@ -147,7 +150,13 @@ export async function writeReceipt(root:string,receipt:CleanupReceipt,preparingD
   await directory(dir);
   const temp = join(dir, 'receipt-' + randomUUID() + '.tmp'), path = join(dir, 'receipt.json');
   const check = value.state === 'completed' ? () => checkCompleted(root, value.run_id) : undefined;
-  await writeAtomicFile(temp, path, file => file.writeFile(content), revision, check);
+  const confirm = beforeRename && (() => {
+    // Replacing a published inventory requires the same receipt, even if
+    // it changed during the last asynchronous check of the temporary file.
+    if (revision) assertReceipt(lstatSync(path, { bigint: true, throwIfNoEntry: false }), revision);
+    return beforeRename();
+  });
+  await writeAtomicFile(temp, path, file => file.writeFile(content), revision, check, confirm);
   // Once renamed, keep the published receipt even on failure. Never count
   // a deletion if a conflicting path appeared during publication or sync.
   if (check) {

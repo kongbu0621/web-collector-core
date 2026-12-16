@@ -155,6 +155,151 @@ test('RF2f busy staged writer defers deletion and retry completes once', linux, 
   assert.equal((await row.apply()).totals.deleted_runs, 0);
 });
 
+// Production writes a private receipt first. Subsequent receipts replace
+// the published inventory and are the commit points for the two transitions.
+async function duringReceipt(row, phase, boundary, effect, run) {
+  const number = phase === 'deleting' ? 1 : 2;
+  let temp, opened = 0, closed = 0, hit = false, previous;
+  const change = async () => {
+    if (hit) return;
+    hit = true;
+    await effect(previous);
+  };
+  const result = await intercept('open', open => async (...args) => {
+    const file = await open(...args);
+    if (args[1] !== 'wx+' || !args[0].startsWith(join(row.folder, 'receipt-')) || ++opened !== number) return file;
+    temp = args[0];
+    previous = await readFile(row.path);
+    for (const name of ['writeFile', 'sync', 'read', 'close']) {
+      const original = file[name].bind(file);
+      file[name] = async (...values) => {
+        const value = await original(...values);
+        if (name === 'close') closed++;
+        if (name === boundary) await change();
+        return value;
+      };
+    }
+    return file;
+  }, () => intercept('lstat', stat => async (...args) => {
+    const value = await stat(...args);
+    if (boundary === 'stat' && args[0] === temp && closed) await change();
+    return value;
+  }, () => intercept('rename', move => async (from, to) => {
+    await move(from, to);
+    if (boundary === 'rename' && from === temp) await change();
+  }, run)));
+  assert.ok(hit);
+  assert.equal(closed, 1);
+  await assert.rejects(lstat(temp), { code: 'ENOENT' });
+  unlocked(join(row.root, 'maintenance.sqlite'));
+  return { result, previous };
+}
+
+for (const phase of ['deleting', 'completed']) {
+  for (const boundary of ['writeFile', 'sync', 'read', 'close', 'stat', 'rename']) {
+    test('RF2f receipt cancellation at ' + phase + ' / ' + boundary, linux, async t => {
+      const row = await setup(t), stop = new AbortController();
+      const { result, previous } = await duringReceipt(row, phase, boundary, () => stop.abort(),
+        () => executeCleanup({ ...row.options, signal: stop.signal }));
+      const committed = boundary === 'rename', done = committed && phase === 'completed';
+      const entry = result.entries.find(e => e.run_id === row.id);
+      assert.equal(result.status, done ? 'completed' : 'cancelled');
+      assert.equal(entry.outcome, done ? 'deleted' : 'pending');
+      assert.equal(entry.reason, done ? 'expired' : 'cancelled');
+      assert.equal(result.totals.deleted_runs, Number(done));
+      assert.equal(result.totals.deleted_files, done ? JSON.parse(previous).files : 0);
+      if (committed) assert.equal((await row.receipt()).state, phase);
+      else assert.deepEqual(await readFile(row.path), previous);
+      if (phase === 'deleting') {
+        unlocked(row.writer);
+        assert.ok((await readFile(join(row.run, 'run.sqlite'))).length);
+        assert.equal((await readdir(join(row.folder, 'exports'))).length, 1);
+      }
+      const again = await row.apply();
+      assert.equal(again.totals.deleted_runs, Number(!done));
+      assert.equal((await row.receipt()).operation_id, JSON.parse(previous).operation_id);
+      assert.equal((await row.receipt()).state, 'completed');
+      assert.equal((await row.apply()).totals.deleted_runs, 0);
+    });
+  }
+
+  for (const boundary of ['sync', 'close']) {
+    test('RF2f receipt simultaneous stop and failure at ' + phase + ' / ' + boundary, linux, async t => {
+      const row = await setup(t), stop = new AbortController();
+      const { result, previous } = await duringReceipt(row, phase, boundary, () => {
+        stop.abort();
+        throw new Error('private receipt failure');
+      }, () => executeCleanup({ ...row.options, signal: stop.signal }));
+      pending(result);
+      assert.equal(result.entries.find(e => e.run_id === row.id).reason, 'storage_error');
+      assert.doesNotMatch(JSON.stringify(result), /private receipt failure/);
+      assert.deepEqual(await readFile(row.path), previous);
+      assert.equal((await row.apply()).totals.deleted_runs, 1);
+    });
+  }
+
+  test('RF2f receipt loses maintenance lock at ' + phase, linux, async t => {
+    const row = await setup(t), maintenance = join(row.root, 'maintenance.sqlite');
+    const { previous } = await duringReceipt(row, phase, 'stat', () => rename(maintenance, row.saved), async () => {
+      try { await assert.rejects(row.apply(), { code: 'STORAGE_ERROR' }); }
+      finally { await rename(row.saved, maintenance); }
+    });
+    assert.deepEqual(await readFile(row.path), previous);
+    assert.equal((await row.apply()).totals.deleted_runs, 1);
+    assert.equal((await row.receipt()).operation_id, JSON.parse(previous).operation_id);
+  });
+
+  for (const change of ['rewrite', 'remove', 'replace']) {
+    test('RF2f receipt revision at final temporary stat ' + phase + ' / ' + change, linux, async t => {
+      const row = await setup(t);
+      const { result, previous } = await duringReceipt(row, phase, 'stat', async bytes => {
+        if (change !== 'rewrite') await rename(row.path, row.path + '.saved');
+        if (change !== 'remove') await writeFile(row.path, bytes + ' ');
+      }, row.apply);
+      pending(result);
+      if (change === 'remove') await assert.rejects(readFile(row.path), { code: 'ENOENT' });
+      else assert.equal(await readFile(row.path, 'utf8'), previous + ' ');
+      await writeFile(row.path, previous);
+      assert.equal((await row.apply()).totals.deleted_runs, 1);
+      assert.equal((await row.receipt()).operation_id, JSON.parse(previous).operation_id);
+    });
+  }
+}
+
+for (const boundary of ['sync', 'close', 'stat']) for (const change of ['move', 'touch']) {
+  test('RF2f receipt loses writer at ' + boundary + ' / ' + change, linux, async t => {
+    const row = await setup(t);
+    const { result, previous } = await duringReceipt(row, 'deleting', boundary, async () => {
+      if (change === 'move') await rename(row.writer, row.saved);
+      else await utimes(row.writer, 1, 1);
+    }, row.apply);
+    pending(result);
+    assert.equal((await row.receipt()).state, 'staging');
+    assert.deepEqual(await readFile(row.path), previous);
+    unlocked(change === 'move' ? row.saved : row.writer);
+    assert.ok((await readFile(join(row.run, 'run.sqlite'))).length);
+  });
+}
+
+test('RF2f receipt preparation rejects a changed writer before claiming the run', linux, async t => {
+  const row = await setup(t);
+  const writer = join(row.original, 'writer.sqlite');
+  let touched = false;
+  const failed = await intercept('rename', move => async (from, to) => {
+    await move(from, to);
+    if (to.includes('/prepare-') && to.endsWith('/receipt.json')) {
+      await utimes(writer, 1, 1);
+      touched = true;
+    }
+  }, row.apply);
+  assert.ok(touched);
+  assert.equal(failed.totals.failed, 1);
+  assert.equal(failed.totals.pending, 0);
+  assert.deepEqual(await readdir(join(row.root, 'cleanup')), []);
+  unlocked(writer);
+  assert.equal((await row.apply()).totals.deleted_runs, 1);
+});
+
 // A rename or removal can be visible to the next apply even though the
 // process never completed the directory sync that follows it.
 for (const exported of [false, true]) {
