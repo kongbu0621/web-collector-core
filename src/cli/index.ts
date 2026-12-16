@@ -12,6 +12,8 @@ import type { RunSummary } from '../contracts/schemas.js';
 const control = new AbortController();
 const pause = new AbortController();
 const outputSignal = AbortSignal.any([control.signal, pause.signal]);
+const outputEnded = new AbortController();
+const drainSignal = AbortSignal.any([outputSignal, outputEnded.signal]);
 const owner = new ResourceScope();
 const STOP_FLUSH_MS = 1000;
 let pipeClosed = false;
@@ -22,13 +24,15 @@ function broken(): void {
   pipeClosed = true;
   control.abort();
 }
-function written(error?: Error | null): void {
-  // A true return from write() only means the buffer is below its limit.
-  if (error) broken();
-  if (--pendingWrites === 0) released?.();
+function ended(): void {
+  // A Writable can finish without a drain, or close without settling an
+  // accepted write. Only the latter loses output already sent to the stream.
+  if (pendingWrites) broken();
+  outputEnded.abort();
+  released?.();
 }
 async function flushOutput(): Promise<void> {
-  if (!pendingWrites || interruptedOutput) return;
+  if (!pendingWrites || interruptedOutput || outputEnded.signal.aborted) return;
   // A small final write may stall without ever requesting 'drain'. Only
   // bound the wait on stop, allowing a flowing pipe to deliver the summary.
   let deadline: NodeJS.Timeout | undefined;
@@ -63,20 +67,40 @@ function listen(): void {
     process.stdout.off('error', broken);
   }, 5);
   process.stdout.on('error', broken);
+  for (const event of ['finish', 'close']) {
+    owner.defer('stdout-' + event, () => { process.stdout.off(event, ended); }, 5);
+    process.stdout.on(event, ended);
+  }
   owner.defer('stdout-writes', flushOutput, 0);
 }
+function outputClosed(): CollectorError {
+  broken();
+  return new CollectorError('CANCELLED', 'output', 'Output consumer closed.');
+}
 async function write(value: unknown): Promise<void> {
-  if (pipeClosed) throw new CollectorError('CANCELLED', 'output', 'Output consumer closed.');
+  if (pipeClosed || outputEnded.signal.aborted || process.stdout.destroyed || process.stdout.writableEnded)
+    throw outputClosed();
   const line = JSON.stringify(value) + '\n';
-  let ready: boolean;
+  let ready: boolean, settled = false;
+  // A synchronous throw and a late callback must retire this write only once.
+  const written = (error?: Error | null) => {
+    if (settled) return;
+    settled = true;
+    if (error) broken();
+    if (--pendingWrites === 0) released?.();
+  };
   pendingWrites++;
   try { ready = process.stdout.write(line, written); }
-  catch (error) { written(); throw error; }
+  catch { written(); throw outputClosed(); }
   if (!ready) {
     // events.once owns and removes its drain, error and abort listeners on
     // every settlement. The write caller always waits for this operation.
-    try { await once(process.stdout, 'drain', { signal: outputSignal }); }
+    try { await once(process.stdout, 'drain', { signal: drainSignal }); }
     catch (error) {
+      if (outputEnded.signal.aborted) {
+        if (pipeClosed) throw outputClosed();
+        return;
+      }
       if (outputSignal.aborted) {
         // Unwind the iterator first. CLI shutdown below then abandons pending
         // stdout writes; durable records are not dependent on their delivery.
@@ -96,7 +120,7 @@ async function json(path: string | undefined): Promise<unknown> {
       return value;
     });
   } catch (error) {
-    if (error instanceof CollectorError && error.code === 'CONFIG_INVALID') throw error;
+    if (error instanceof CollectorError && (error.code === 'CONFIG_INVALID' || error.code === 'STORAGE_ERROR')) throw error;
     throw new CollectorError('CONFIG_INVALID', 'cli', 'Input must be a readable regular UTF-8 JSON file no larger than 1 MiB with unique member names.');
   }
 }

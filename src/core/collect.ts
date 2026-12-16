@@ -50,7 +50,10 @@ const runtimeVersion = 's54.2';
 async function binding(): Promise<string> {
   let browser_lock: string;
   try { browser_lock = await readBoundedUtf8(new URL('../../browsers.lock.json', import.meta.url), 1048576); }
-  catch { throw new CollectorError('CAPABILITY_UNAVAILABLE', 'preflight', 'Browser build lock must be a regular UTF-8 file no larger than 1 MiB.'); }
+  catch (error) {
+    if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error;
+    throw new CollectorError('CAPABILITY_UNAVAILABLE', 'preflight', 'Browser build lock must be a regular UTF-8 file no larger than 1 MiB.');
+  }
   return hash({ adapter: runtimeVersion, versions: versions(), browser_lock });
 }
 async function preflight(source: SourceConfig, manifest?: string): Promise<void> {

@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { test } from 'node:test';
 import fs from 'node:fs';
 import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile, link, utimes } from 'node:fs/promises';
@@ -11,6 +14,134 @@ import { collect, executeCleanup, exportRun, planCleanup } from '../dist/index.j
 import { fixture, source } from './fixture.mjs';
 
 const linux = { skip: process.platform !== 'linux' };
+
+async function cli(script, args, scenario) {
+  const result = await promisify(execFile)(process.execPath,
+    ['--input-type=module', '-e', script, '--', ...args], {
+      cwd: fileURLToPath(new URL('..', import.meta.url)), timeout: 15000, killSignal: 'SIGKILL',
+      env: { ...process.env, RF2F_CASE: JSON.stringify(scenario) },
+    }).catch(error => error);
+  assert.ok(!result.killed && !result.signal, result.stderr);
+  assert.doesNotMatch(result.stdout + result.stderr, /private-detail/);
+  return result;
+}
+
+const sinkScript = `
+import { Writable } from 'node:stream';
+const { mode, small } = JSON.parse(process.env.RF2F_CASE);
+const original = process.stdout;
+const events = ['close', 'finish', 'drain', 'error'];
+const host = () => {};
+let attempts = 0, delivered = 0, timer;
+const sink = new Writable({
+  highWaterMark: small ? 1048576 : 1, autoDestroy: mode !== 'finish',
+  write(chunk, encoding, done) {
+    if (mode === 'throw') throw Object.assign(Error('private-detail'), { code: 'EPIPE' });
+    setImmediate(() => {
+      if (mode === 'close') return this.destroy();
+      if (mode === 'finish' || mode === 'end') this.end();
+      delivered++;
+      done();
+    });
+  }
+});
+const write = sink.write.bind(sink);
+sink.write = (...args) => {
+  attempts++;
+  timer ??= setTimeout(() => process.exit(88), 1000);
+  if (mode === 'sync') throw Object.assign(Error('private-detail'), { code: 'EPIPE' });
+  return write(...args);
+};
+for (const e of events) sink.on(e, host);
+Object.defineProperty(process, 'stdout', { value: sink });
+const audit = () => events.map(e => [sink.listenerCount(e), sink.listeners(e).includes(host)]);
+const before = audit();
+await import('./dist/cli/index.js');
+clearTimeout(timer);
+original.write(JSON.stringify({ attempts, delivered, before, after: audit() }));
+`;
+
+for (const cmd of ['validate', 'invalid']) for (const small of [false, true]) {
+  for (const mode of ['flow', 'finish', 'end', 'close', 'throw', 'sync']) {
+    test('RF2f CLI stream / ' + cmd + ' / ' + mode + ' / small=' + small, async () => {
+      const args = cmd === 'validate' ? [cmd, '--source', 'examples/source.json'] : [cmd];
+      const p = await cli(sinkScript, args, { mode, small });
+      const delivered = ['flow', 'finish', 'end'].includes(mode);
+      assert.equal(p.code ?? 0, delivered ? cmd === 'validate' ? 0 : 2 : 130, p.stderr);
+      const audit = JSON.parse(p.stdout);
+      assert.equal(audit.attempts, 1);
+      assert.equal(audit.delivered, Number(delivered));
+      assert.deepEqual(audit.after, audit.before);
+    });
+  }
+}
+
+const inputScript = `
+import fs from 'node:fs';
+import {syncBuiltinESMExports} from 'node:module';
+const { path, fault } = JSON.parse(process.env.RF2F_CASE);
+const open = fs.promises.open;
+let opens = 0, closes = 0;
+fs.promises.open = async (...args) => {
+  const file = await open(...args);
+  if (String(args[0]) !== path) return file;
+  opens++;
+  const close = file.close.bind(file);
+  if (fault !== 'close') file.read = async () => { throw Error('private-detail'); };
+  file.close = async () => {
+    closes++;
+    await close();
+    if (fault !== 'read') throw Error('private-detail');
+  };
+  return file;
+};
+syncBuiltinESMExports();
+await import('./dist/cli/index.js');
+console.error(JSON.stringify({ opens, closes }));
+`;
+
+for (const kind of ['source', 'request', 'jobs', 'target', 'adapters', 'module', 'lock', 'browser', 'doctor']) {
+  for (const fault of ['read', 'close', 'both']) {
+    test('RF2f CLI input / ' + kind + ' / ' + fault, async t => {
+      const dir = await mkdtemp(join(tmpdir(), 'rf2f-input-'));
+      t.after(() => rm(dir, { recursive: true, force: true }));
+      const data = join(dir, 'data'), config = join(dir, 'source.json'), request = join(dir, 'request.json');
+      const module = join(dir, 'example.mjs'), adapters = join(dir, 'adapters.json'), manifest = join(dir, 'browser.json');
+      await writeFile(config, JSON.stringify(source({ mode: kind === 'browser' ? 'browser' : 'http' })));
+      await writeFile(request, JSON.stringify({ schema_version: '4', source_id: 'fixture', seed_urls: ['http://127.0.0.1:1/'] }));
+      const code = 'export default {};';
+      await writeFile(module, code);
+      await writeFile(adapters, JSON.stringify({ schema_version: '1', adapters: [{
+        id: 'example', version: '1', module: 'example.mjs', sha256: createHash('sha256').update(code).digest('hex'),
+      }] }));
+      await writeFile(manifest, JSON.stringify({ schema_version: '1' }));
+      const inputs = ['--source', config, '--request', request], location = ['--data-dir', data];
+      const paths = { source: config, request, jobs: request, target: request, adapters, module,
+        lock: new URL('../browsers.lock.json', import.meta.url).href, browser: manifest, doctor: manifest };
+      const args = {
+        jobs: ['batch', ...location, '--jobs', request],
+        target: ['prune', ...location, '--target', request, '--dry-run'],
+        browser: ['collect', ...inputs, ...location, '--browser-manifest', manifest],
+        lock: ['collect', ...inputs, ...location],
+        doctor: ['doctor', '--browser-manifest', manifest],
+      }[kind] ?? ['validate', ...inputs, '--adapters', adapters];
+      const p = await cli(inputScript, args, { path: paths[kind], fault });
+      assert.deepEqual(JSON.parse(p.stderr.trim().split('\n').at(-1)), { opens: 1, closes: 1 });
+      await assert.rejects(lstat(data), { code: 'ENOENT' });
+      const result = JSON.parse(p.stdout);
+      if (kind === 'doctor') {
+        assert.equal(p.code, 2);
+        for (const backend of ['chromium', 'camoufox'])
+          assert.equal(result.backends[backend].reason.includes('cleanup failed'), fault !== 'read');
+      } else {
+        const invalid = ['browser', 'lock'].includes(kind) ? 'CAPABILITY_UNAVAILABLE' : 'CONFIG_INVALID';
+        assert.equal(result.error.code, fault === 'read' ? invalid : 'STORAGE_ERROR');
+        assert.equal(p.code, fault === 'read' ? 2 : 4);
+        if (fault !== 'read') assert.equal(result.error.stage, 'storage');
+      }
+    });
+  }
+}
 
 async function intercept(name, wrap, task) {
   const original = fs.promises[name];

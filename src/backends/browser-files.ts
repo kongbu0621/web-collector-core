@@ -48,5 +48,8 @@ async function checkBrowserFiles(inputs: ReturnType<typeof readBrowserInputs>, b
     }
     const executable = join(directory, build.executable); await access(executable, constants.X_OK);
     return { backend, build: selected.build, version: build.version, executable, directory };
-  } catch { throw new CollectorError('CAPABILITY_UNAVAILABLE', 'browser_preflight', `Pinned ${backend} files are missing, altered, or unsupported on this platform. Install explicitly and provide a browser manifest.`); }
+  } catch (error) {
+    if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error;
+    throw new CollectorError('CAPABILITY_UNAVAILABLE', 'browser_preflight', `Pinned ${backend} files are missing, altered, or unsupported on this platform. Install explicitly and provide a browser manifest.`);
+  }
 }

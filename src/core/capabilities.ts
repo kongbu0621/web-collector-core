@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { CollectorError } from '../contracts/errors.js';
 import { browserFileResolver } from '../backends/browser-files.js';
 import { probeDataDirectory } from '../storage/run-store.js';
 import { probeBrowser } from './doctor-probe.js';
@@ -35,6 +36,12 @@ export async function capabilities(options: { data_dir?: string; browser_manifes
   let storage = false;
   try { await import('@crawlee/fs-storage'); storage = true; } catch { /* Native backend unavailable. */ }
   const node = Number(process.versions.node.split('.')[0]) === 24;
+  const unavailable = (cleanupFailed: boolean) => ({
+    available: false, launch_verified: false, request_guard_verified: false, version: null, path: null,
+    reason: cleanupFailed
+      ? 'Local browser diagnostic cleanup failed; no download attempted.'
+      : 'Pinned files, native libraries, or browser launch unavailable; no download attempted.',
+  });
   const browsers: Record<string, { available: boolean; launch_verified: boolean; request_guard_verified: boolean; version: string | null; path: string | null; reason: string | null }> = {};
   for (const backend of ['chromium', 'camoufox'] as const) {
     try {
@@ -42,10 +49,10 @@ export async function capabilities(options: { data_dir?: string; browser_manifes
       const result = await probeBrowser(files);
       browsers[backend] = result.verified
         ? { available: node && storage, launch_verified: true, request_guard_verified: true, version: files.version, path: files.executable, reason: node && storage ? null : 'Node 24 or storage dependency is unavailable.' }
-        : { available: false, launch_verified: false, request_guard_verified: false, version: null, path: null, reason: result.cleanup_failed
-          ? 'Local browser diagnostic cleanup failed; no download attempted.'
-          : 'Pinned files, native libraries, or browser launch unavailable; no download attempted.' };
-    } catch { browsers[backend] = { available: false, launch_verified: false, request_guard_verified: false, version: null, path: null, reason: 'Pinned files, native libraries, or browser launch unavailable; no download attempted.' }; }
+        : unavailable(result.cleanup_failed);
+    } catch (error) {
+      browsers[backend] = unavailable(error instanceof CollectorError && error.code === 'STORAGE_ERROR');
+    }
   }
   if (dataDir !== undefined) {
     try { await probeDataDirectory(dataDir); writable = true; } catch { writable = false; }

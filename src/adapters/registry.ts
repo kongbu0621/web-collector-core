@@ -32,7 +32,10 @@ export class AdapterRegistry {
         entries.set(key,Object.freeze({binding:Object.freeze(binding),code,seed_urls:Object.freeze([...entry.seed_urls])}));
       }
       return new AdapterRegistry(entries);
-    }catch{throw new CollectorError('CONFIG_INVALID','adapter_registry','Adapter manifest or pinned local module is invalid, inaccessible, outside its directory, or has a hash mismatch.');}
+    } catch (error) {
+      if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error;
+      throw new CollectorError('CONFIG_INVALID','adapter_registry','Adapter manifest or pinned local module is invalid, inaccessible, outside its directory, or has a hash mismatch.');
+    }
   }
 }
 export const loadAdapterRegistry=(manifestPath:string):Promise<AdapterRegistry>=>AdapterRegistry.load(manifestPath);
