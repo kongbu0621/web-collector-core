@@ -125,6 +125,19 @@ export async function requireAbsentArea(root: string, id: string, area: CleanupI
     throw new CleanupIssue('unsafe_entry');
 }
 
+// A prior asynchronous lookup cannot guarantee the name is still free.
+// Even an empty directory would be displaced by a POSIX rename.
+export function requireVacant(path: string): void {
+  if (lstatSync(path, { throwIfNoEntry: false })) throw new CleanupIssue('unsafe_entry');
+}
+
+function requireCompleted(root: string, id: string): void {
+  requireVacant(join(root, 'runs', id));
+  requireVacant(join(root, 'exports', id));
+  requireVacant(join(root, 'cleanup', id, 'run'));
+  requireVacant(join(root, 'cleanup', id, 'exports'));
+}
+
 async function checkCompleted(root: string, id: string): Promise<void> {
   await requireAbsentArea(root, id, 'run');
   await requireAbsentArea(root, id, 'exports');
@@ -153,7 +166,14 @@ export async function readReceipt(root: string, id: string, revision?: FileRevis
     const value = parseReceipt(await readBoundedFile(path, receiptByteLimit));
     if (value.run_id !== id) throw new CleanupIssue('invalid_cleanup_record');
     if (value.state === 'completed') await checkCompleted(root, id);
-    await checkReceipt(path, { current: s });
+    const observed = { current: s };
+    await checkReceipt(path, observed);
+    // Pending receipts bind the scan to a second read during execution.
+    // A completed receipt has no second read before its result is reported.
+    if (value.state === 'completed') {
+      requireCurrentReceipt(path, observed);
+      requireCompleted(root, id);
+    }
     if (revision) revision.current = s;
     return value;
   } catch (error) {
@@ -178,12 +198,13 @@ export async function writeReceipt(root:string,receipt:CleanupReceipt,preparingD
   await directory(dir);
   const temp = join(dir, 'receipt-' + randomUUID() + '.tmp'), path = join(dir, 'receipt.json');
   const check = value.state === 'completed' ? () => checkCompleted(root, value.run_id) : undefined;
-  const confirm = beforeRename && (() => {
+  const confirm = (): undefined => {
     // Replacing a published inventory requires the same receipt, even if
     // it changed during the last asynchronous check of the temporary file.
-    if (revision) requireCurrentReceipt(path, revision);
-    return beforeRename();
-  });
+    if (beforeRename && revision) requireCurrentReceipt(path, revision);
+    beforeRename?.();
+    if (check) requireCompleted(root, value.run_id);
+  };
   await writeAtomicFile(temp, path, file => file.writeFile(content), revision, check, confirm);
   // Once renamed, keep the published receipt even on failure. Never count
   // a deletion if a conflicting path appeared during publication or sync.
@@ -193,6 +214,7 @@ export async function writeReceipt(root:string,receipt:CleanupReceipt,preparingD
       await checkReceipt(path, revision);
       requireCurrentReceipt(path, revision);
     }
+    requireCompleted(root, value.run_id);
   }
 }
 // Manual read avoids double closing the Dir owned by an async iterator.

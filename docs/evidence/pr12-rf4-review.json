@@ -2359,5 +2359,551 @@
       "Test groups overlap. Final synchronous checks cannot exclude external changes after the last lookup. Separate file operations are not atomic. Earlier successful cleanup steps remain effective.",
       "No live sites, real browsers, other platforms or two-hour stability run in this review."
     ]
+  },
+  "receipt_path_review": {
+    "review_round": 134,
+    "date": "2026-12-17",
+    "timezone": "Asia/Shanghai",
+    "parent": "4418cba8d166ad2bb15305b66b866cf84a057af7",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "focus": "RF4 G05/G06 cleanup completion and recovery when a previously absent path reappears",
+    "environment": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "build": {
+      "offline_install": true,
+      "typescript_no_emit": true,
+      "schemas_checked": 11,
+      "inputs": 271,
+      "inputs_sha256": "b806ce0d4de6f34b858124238bfc7e3ed985d4aa91bf7c7d86c3d2cb5427ebca",
+      "outputs": 114,
+      "outputs_sha256": "f7c141955b6972cfc24092e43c76cff07bd1497dc879df2f37bec982c82e4465",
+      "changed_outputs": [
+        "dist/storage/cleanup-execute.js",
+        "dist/storage/cleanup-files.d.ts",
+        "dist/storage/cleanup-files.js"
+      ],
+      "public_values": 29,
+      "public_value_history": {
+        "972bdee": 27,
+        "d6a58a1": 28,
+        "5ed9d0f": 29,
+        "5e08dbb": 29
+      },
+      "unchanged_declarations": 56,
+      "unchanged_public_exports": true,
+      "strict_type_consumer": true
+    },
+    "core_concurrency": 8,
+    "installed_concurrency": 5,
+    "core": {
+      "tests": 4367,
+      "passed": 4367,
+      "failed": 0,
+      "log_sha256": "cf306ccadc4cd79a68244d9d4a95424568aeaddc3b70b18a476412a36c716fea"
+    },
+    "combined": {
+      "tests": 328,
+      "passed": 328,
+      "failed": 0,
+      "log_sha256": "754d2051873c7e9b4530b21d0822fae4a0376b5ea423f1648b445862c654d8e8"
+    },
+    "installed_consumer": {
+      "tests": 2655,
+      "passed": 2655,
+      "failed": 0,
+      "log_sha256": "97a59b7464f2c15447d1262b8aef95f690aecf9c05cc7f78d29723239f76b0a2"
+    },
+    "rf4_including_original_acceptance": {
+      "tests": 202,
+      "passed": 202,
+      "failed": 0,
+      "log_sha256": "22ac9fe1164f586b800ac645b9b7f380cb5f9a386a1c133a4e087b24b05b20b3"
+    },
+    "new_tests": {
+      "tests": 33,
+      "passed": 33,
+      "failed": 0,
+      "log_sha256": "7f76e0d743352acb5a112019d6d37988bee27572a44f3284a7635eb75cdef17c"
+    },
+    "original_rf4": {
+      "validation_report_sha256": "0264ae578763a33cb8781519af8700dba7460b91e5a0fc67c8c97936af601b08",
+      "matched_source_files": 64,
+      "matched_validation_inputs": 162,
+      "original_acceptance_per_revision": {
+        "972bdee": 12,
+        "5e08dbb": 12,
+        "4418cba": 12
+      },
+      "test_concurrency": 3,
+      "core": {
+        "tests": 607,
+        "passed": 605,
+        "failed": 2,
+        "log_sha256": "1f479e04fcb425e515afa53c179545695188040da1e7fc861354747e3d437876"
+      },
+      "failed_cases": [
+        "abort during request returns cancelled and preserves prior committed records",
+        "a short read transaction cannot abort an active journal writer"
+      ],
+      "fixture_only_control": {
+        "tests": 607,
+        "passed": 607,
+        "failed": 0,
+        "log_sha256": "26017a0fc6b67afa00cc7d112770f70063f835a50828a93fcd25b42a2dec0d0c"
+      },
+      "control_concurrency": 2,
+      "control_changes": "Only the two existing cancellation and short reader test changes from PR 21, same RF4 runtime."
+    },
+    "architecture": {
+      "modules": 57,
+      "declarations": 57,
+      "checks": [
+        "dependency-and-browser-locks",
+        "all-rf4-schema-fields-preserved",
+        "rf4-root-reexports-preserved",
+        "rf4-test-files-and-pinned-revisions",
+        "source-and-compiled-module-paths",
+        "no-new-source-cycles-including-types",
+        "acyclic-compiled-static-and-literal-dynamic-imports",
+        "one-page-and-event-protocol-and-three-decision-boundaries",
+        "local-runtime-bindings",
+        "declarations-match-source-build",
+        "rf4-sdk-consumer"
+      ],
+      "verification_kept_file_identity_size_mtime": 114,
+      "unchanged_tests": 44,
+      "revised_tests": [
+        "tests/cleanup-execute.test.mjs",
+        "tests/cleanup.test.mjs",
+        "tests/collector.test.mjs",
+        "tests/recovery.test.mjs",
+        "tests/review-finalization.test.mjs",
+        "tests/review-io.test.mjs",
+        "tests/rf2b-browser-lifecycle.test.mjs",
+        "tests/rf2f-ownership.test.mjs",
+        "tests/run-decision.test.mjs",
+        "tests/storage-ownership.test.mjs"
+      ]
+    },
+    "controls": {
+      "two_whole_test_files_parallel": {
+        "tests": 607,
+        "passed": 606,
+        "failed": 1,
+        "log_sha256": "2e5b936344c10710420308b54f2faad51a1b474e7f2fe573fc78489180370f21"
+      },
+      "two_whole_test_files_serial": {
+        "tests": 607,
+        "passed": 607,
+        "failed": 0,
+        "log_sha256": "0a544aea872a8b1cca6f5a656f804cceb95cb381f9db08ac3873677e15ddabe0"
+      },
+      "failed_at_concurrency_3": [
+        "RF1 resume run_resumed delivery precedes the new budget interval"
+      ],
+      "explanation": "The first comparison replaced both whole test files and returned partial instead of success in one RF1 budget test. The isolated comparison changes only two cases and one import.",
+      "timings_before_final_receipt_adjustment": {
+        "rf4-control": {
+          "checks": {
+            "tests": 2,
+            "passed": 2,
+            "failed": 0,
+            "log_sha256": "74a19194359d37576ccdce368eb5a27e58d7010d4fe07f87851f32de7cc50c8e"
+          },
+          "trace_sha256": "8d3e8905e56cb64a603913eec56421f057c3b38d941226380496f654cf0c92f0",
+          "measurements": [
+            {
+              "delayed": "run_resumed",
+              "charged_before": 548,
+              "charged_total": 975,
+              "budget_start_after_replay_ms": 41.125
+            },
+            {
+              "delayed": "record_committed",
+              "charged_before": 391,
+              "charged_total": 773,
+              "budget_start_after_replay_ms": 38.303
+            }
+          ]
+        },
+        "before": {
+          "checks": {
+            "tests": 2,
+            "passed": 2,
+            "failed": 0,
+            "log_sha256": "80c229eaa387237f56acffd152043100fb80e44e6dcf5eeef9509f0607e1ca87"
+          },
+          "trace_sha256": "bf4cafcf2351c20621caf633eb0ad0bbae126171bba4dd82ae6dc60dd176d48d",
+          "measurements": [
+            {
+              "delayed": "run_resumed",
+              "charged_before": 582,
+              "charged_total": 1130,
+              "budget_start_after_replay_ms": 50.674
+            },
+            {
+              "delayed": "record_committed",
+              "charged_before": 426,
+              "charged_total": 1024,
+              "budget_start_after_replay_ms": 51.706
+            }
+          ]
+        },
+        "final": {
+          "checks": {
+            "tests": 2,
+            "passed": 2,
+            "failed": 0,
+            "log_sha256": "f2a513de376ca0bfe56ef3f2a6e30e5e8383f3a572773d989785949b553a9522"
+          },
+          "trace_sha256": "e179516fd5e2f55af2065ef453c3d29ac73ba30dbe470d79af44d5ae21a68aee",
+          "measurements": [
+            {
+              "delayed": "run_resumed",
+              "charged_before": 635,
+              "charged_total": 1101,
+              "budget_start_after_replay_ms": 37.169
+            },
+            {
+              "delayed": "record_committed",
+              "charged_before": 498,
+              "charged_total": 934,
+              "budget_start_after_replay_ms": 49.29
+            }
+          ]
+        },
+        "web-collector-core": {
+          "checks": {
+            "tests": 2,
+            "passed": 2,
+            "failed": 0,
+            "log_sha256": "cf04a503e1c8be4b5b4a07520035da0f73ac1b3813a83a455d0f58a74981bf45"
+          },
+          "trace_sha256": "ec4bb9fb6a13ae1b7e30047620143ab9b29f66683930f12771f65485b1ef6ef9",
+          "measurements": [
+            {
+              "delayed": "run_resumed",
+              "charged_before": 554,
+              "charged_total": 981,
+              "budget_start_after_replay_ms": 46.093
+            },
+            {
+              "delayed": "record_committed",
+              "charged_before": 421,
+              "charged_total": 815,
+              "budget_start_after_replay_ms": 42.422
+            }
+          ]
+        }
+      },
+      "observation": "The same RF1 assertions passed in four builds. Timer traces put the new active interval after delivery of both the resume event and the replayed record. The original timing failure was not traced."
+    },
+    "correction": {
+      "initial_core": {
+        "tests": 4367,
+        "passed": 4352,
+        "failed": 15,
+        "log_sha256": "27dc846265ede1944108be12eeb14640e5fcba4d090d5eb9e589d8b154587242"
+      },
+      "initial_consumer": {
+        "tests": 2655,
+        "passed": 2640,
+        "failed": 15,
+        "log_sha256": "75ea6fbfb34b42c1ef95a094b07feef824479056a35e14c225e2e1c5a620dcf3"
+      },
+      "failure": "The first change rechecked pending receipts during the scan, turning partial/failed into completed/protected for a change between scan and execution.",
+      "resolution": "Check the final receipt revision at the end of a completed read only. Pending records keep the original scan and execution comparison.",
+      "changed_output_since_initial": "dist/storage/cleanup-files.js",
+      "unchanged_tests": true,
+      "old_and_new_together": {
+        "source": {
+          "tests": 48,
+          "passed": 48,
+          "failed": 0,
+          "log_sha256": "47e92c9526f6db85825a5ab1e7caf0e792ff672b27f3a733e618daf1084b527a"
+        },
+        "installed": {
+          "tests": 48,
+          "passed": 48,
+          "failed": 0,
+          "log_sha256": "0f29a357205768946dfdfaa81412ae70a38122a268304ecf463ce73d7747a796"
+        }
+      }
+    },
+    "receipt_paths": {
+      "test_file": "tests/review-rf4-receipt.test.mjs",
+      "parent": {
+        "tests": 33,
+        "passed": 8,
+        "failed": 25,
+        "log_sha256": "3e4ca37e0b616efc5617fcc01bf72a8cad5ba842f186b5ffc8d5f84a47ac3d28"
+      },
+      "injection": "Create a conflicting path, swap the receipt for a byte-identical copy, or perform a control read between a real asynchronous lookup and delivery of its result.",
+      "independently_reverted": {
+        "move": {
+          "tests": 33,
+          "passed": 30,
+          "failed": 3,
+          "log_sha256": "69fd0eac79c5a07e073058e597968616a6265bf3c6474b5d6ce70f68ad1db604"
+        },
+        "transition": {
+          "tests": 33,
+          "passed": 30,
+          "failed": 3,
+          "log_sha256": "bea574335905fd3cb1cac75c7dbd9664faad7d0afe6e66dcc9c2999be1e2f87e"
+        },
+        "deletion": {
+          "tests": 33,
+          "passed": 27,
+          "failed": 6,
+          "log_sha256": "75a9b7ec5fbb40315a7f5c4537691d919c7004ce9555cc5a30d2592ccb465912"
+        },
+        "publish": {
+          "tests": 33,
+          "passed": 29,
+          "failed": 4,
+          "log_sha256": "ff2618fdd2014a384901b616c6be239fefc6ffaf29df39521e9d16642b56fdcb"
+        },
+        "confirm": {
+          "tests": 33,
+          "passed": 29,
+          "failed": 4,
+          "log_sha256": "3b53042eccf03568dc539ce81cbc455187ef6ab596dc81b77ee9326344458a89"
+        },
+        "preview": {
+          "tests": 33,
+          "passed": 28,
+          "failed": 5,
+          "log_sha256": "dcc876459e3a0f03977599677952dee95a2c3d617dd04880663bb308c734c1e6"
+        }
+      },
+      "disjoint_failures_match_parent": true,
+      "observed": [
+        "Moves or deletions continued with new paths present.",
+        "A completed receipt replaced a resumable one before the conflict was detected.",
+        "Final confirmation reported success and counted a deletion despite residue.",
+        "Preview returned a stale completed result."
+      ],
+      "path_shape_variants": {
+        "empty": {
+          "before": {
+            "tests": 24,
+            "passed": 0,
+            "failed": 24,
+            "log_sha256": "297b6e3ed7c830a2415bc529dcc92974d0e81edb93cf14f176c89e16b979285c"
+          },
+          "final": {
+            "tests": 24,
+            "passed": 24,
+            "failed": 0,
+            "log_sha256": "d5d722d48b2518cd9388063bc30861fe08ee34aff00f81388bd0ee44c3760613"
+          },
+          "relocated": {
+            "tests": 24,
+            "passed": 24,
+            "failed": 0,
+            "log_sha256": "314b91e1d1a85855cc1906cd971d1f5ab17f0ef8543f8d2852b31f84678a95a2"
+          }
+        },
+        "ordinary": {
+          "before": {
+            "tests": 24,
+            "passed": 0,
+            "failed": 24,
+            "log_sha256": "0118481582e3caf924cab0ec0ee4bf3e51bc1e2a21896b1dae1357af6b11b577"
+          },
+          "final": {
+            "tests": 24,
+            "passed": 24,
+            "failed": 0,
+            "log_sha256": "4ddf389bdeaef34d5e8b6684a96794b3ad5e2a5cba805809d43357143f67545e"
+          },
+          "relocated": {
+            "tests": 24,
+            "passed": 24,
+            "failed": 0,
+            "log_sha256": "4534a0ba82da98e8ebd449fb7b53f8dcfe53298cfb2e10c2140e3e190d58b829"
+          }
+        }
+      },
+      "cli": {
+        "builds": [
+          "current",
+          "installed"
+        ],
+        "input_writer": "4418cba",
+        "processes_per_case": 2,
+        "cases": 84,
+        "cases_per_build": [
+          {
+            "step": "move",
+            "with_export": false,
+            "conflicts": [
+              "exports",
+              "stagedExports"
+            ],
+            "read_control": true
+          },
+          {
+            "step": "export",
+            "with_export": true,
+            "conflicts": [
+              "run"
+            ],
+            "read_control": true
+          },
+          {
+            "step": "publish",
+            "with_export": false,
+            "conflicts": [
+              "run",
+              "exports",
+              "stagedExports",
+              "stagedRun"
+            ],
+            "read_control": true
+          },
+          {
+            "step": "confirm",
+            "with_export": true,
+            "conflicts": [
+              "run",
+              "exports",
+              "stagedExports",
+              "stagedRun"
+            ],
+            "read_control": true
+          },
+          {
+            "step": "preview",
+            "with_export": true,
+            "conflicts": [
+              "run",
+              "exports",
+              "stagedExports",
+              "stagedRun",
+              "receipt"
+            ],
+            "read_control": true
+          },
+          {
+            "step": "transition",
+            "with_export": false,
+            "conflicts": [
+              "run",
+              "exports",
+              "stagedExports"
+            ],
+            "read_control": true
+          },
+          {
+            "step": "transition",
+            "with_export": true,
+            "conflicts": [
+              "run",
+              "exports"
+            ],
+            "read_control": true
+          },
+          {
+            "step": "file",
+            "with_export": false,
+            "conflicts": [
+              "run",
+              "exports",
+              "stagedExports"
+            ],
+            "read_control": true
+          },
+          {
+            "step": "file",
+            "with_export": true,
+            "conflicts": [
+              "run",
+              "exports"
+            ],
+            "read_control": true
+          },
+          {
+            "step": "directory",
+            "with_export": false,
+            "conflicts": [
+              "run",
+              "exports",
+              "stagedExports"
+            ],
+            "read_control": true
+          },
+          {
+            "step": "directory",
+            "with_export": true,
+            "conflicts": [
+              "run",
+              "exports"
+            ],
+            "read_control": true
+          }
+        ],
+        "apply_conflicts": 52,
+        "preview_conflicts": 10,
+        "controls": 22,
+        "checks": "Conflicts preserve the observed tree and conflicting inode. Apply returns partial with zero deletions, preview protects conflicting receipts. Verify operation ID and two subsequent cleanup counts.",
+        "apply_recovered_once": 44,
+        "apply_already_published": 8,
+        "log_sha256": "6b3e092d0e7393340b2ef0d5486733a1d053a9f70acfde53cfaff5c08538a2ee"
+      }
+    },
+    "prior_writer_checks": {
+      "revisions": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "paused_and_completed": 76,
+      "cross_process": 8,
+      "entry_points": 12,
+      "export_checks": 72
+    },
+    "compatibility": {
+      "baselines": 19,
+      "checks": 190,
+      "legacy_failed_runs": 57,
+      "retry_and_backend_order_runs": 57,
+      "real_time_cases": 10,
+      "separate_attempt_limit_checks": 8,
+      "dependency_entries": 145,
+      "read_only_directory": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "local_examples": 5,
+      "cross_build_interruptions": 204,
+      "rate_limit_interruptions": 27
+    },
+    "limits": [
+      "Test groups overlap. Final synchronous checks cannot exclude external changes after the last lookup. Separate file operations are not atomic. Earlier successful cleanup steps remain effective.",
+      "No live sites, real browsers, other platforms or two-hour stability run in this review."
+    ]
   }
 }

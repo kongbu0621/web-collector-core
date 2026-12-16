@@ -10,7 +10,10 @@ import {StorageOwner, storageFailure} from './storage-owner.js';
 import type {FileRevision} from './file-resources.js';
 import {withMaintenanceLock} from './maintenance.js';
 import {scanCleanup,assessRun,cleanupOptions,type CleanupOptions} from './cleanup.js';
-import {CleanupIssue,visitDirectory,info,directory,matches,requireCurrentItem,requireCurrentReceipt,checkReceipt,readReceipt,writeReceipt,requireAbsentArea,type CleanupReceipt,type CleanupItem} from './cleanup-files.js';
+import {
+  CleanupIssue, visitDirectory, info, directory, matches, requireCurrentItem, requireCurrentReceipt,
+  requireVacant, checkReceipt, readReceipt, writeReceipt, requireAbsentArea, type CleanupReceipt, type CleanupItem,
+} from './cleanup-files.js';
 
 type ResultEntry=CleanupResult['entries'][number];
 const resultEntry=(entry:CleanupEntry):ResultEntry=>({run_id:entry.run_id,paths:entry.paths,outcome:'protected',reason:entry.reason,receipt_path:null,bytes:0,files:0});
@@ -40,10 +43,6 @@ async function verifyArea(root:string,items:CleanupItem[],allowMissing:boolean,s
     await syncDirectory(path);
   }
 }
-// POSIX rename can silently replace an existing empty directory.
-function requireVacant(path: string): void {
-  if (lstatSync(path, { throwIfNoEntry: false })) throw new CleanupIssue('unsafe_entry');
-}
 async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileRevision,signal:AbortSignal,maintenance:LocalLock,writer:LocalLock):Promise<void>{
   const cleanup = join(root, 'cleanup'), folder = join(cleanup, receipt.run_id);
   await directory(cleanup);
@@ -66,6 +65,17 @@ async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileR
   for (const item of receipt.items) {
     if (item.kind === 'directory') directories.set(item.area + '/' + item.path, item);
   }
+  // The receipt can stay unchanged while another process recreates a
+  // detached path. Check only the fixed set of roots, not the entire inventory.
+  const hasExports = directories.has('exports/');
+  const originalRun = join(root, 'runs', receipt.run_id);
+  const originalExports = join(root, 'exports', receipt.run_id);
+  const stagedExports = join(folder, 'exports');
+  const requireDetached = (moving?: CleanupItem['area']) => {
+    if (moving !== 'run') requireVacant(originalRun);
+    if (!moving || !hasExports) requireVacant(originalExports);
+    if (!hasExports) requireVacant(stagedExports);
+  };
   // The receipt check may yield to other filesystem work. Validate the
   // bounded path from its inventoried root down, then issue the operation
   // without another await. This cannot make separate OS calls atomic.
@@ -81,11 +91,12 @@ async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileR
     requireCurrentItem(join(base, item.path), item);
     checkLocksAndSignal(writerPath);
     requireCurrentReceipt(receiptPath, revision);
+    requireDetached();
   };
   const areas=['run','exports'] as const;
   // An inventory without exports cannot account for either export path.
   // Stop before moving the run, even when resuming an interrupted cleanup.
-  if (!receipt.items.some(item => item.area === 'exports'))
+  if (!hasExports)
     await requireAbsentArea(root, receipt.run_id, 'exports');
   if(receipt.state==='staging'){
     // Detach the run first. Even old clients cannot open its writer after this
@@ -105,6 +116,7 @@ async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileR
         requireVacant(staged);
         checkLocksAndSignal(area === 'run' ? join(original, 'writer.sqlite') : stagedWriter);
         requireCurrentReceipt(receiptPath, revision);
+        requireDetached(area);
         await rename(original,staged);
       }
       // A previous attempt may have stopped after rename or either sync.
@@ -115,7 +127,10 @@ async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileR
     await checkReceipt(receiptPath, revision);
     checkLocksAndSignal(stagedWriter);
     receipt.state = 'deleting';
-    await writeReceipt(root, receipt, folder, revision, () => checkLocksAndSignal(stagedWriter));
+    await writeReceipt(root, receipt, folder, revision, () => {
+      checkLocksAndSignal(stagedWriter);
+      requireDetached();
+    });
   } else {
     // The deleting receipt may itself have been renamed just before a
     // failed sync. Do not start irreversible work until that sync succeeds.

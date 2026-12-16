@@ -101,7 +101,9 @@ node dist/cli/index.js prune --data-dir /absolute/data --target /absolute/target
 
 清理回执的来源 ID 与来源配置使用相同规则。回执损坏时，预览会把同一 ID 的回执、原任务和导出路径合在一项，标为 `invalid_cleanup_record` 并保护该任务。扫描完整时，其他有效任务仍可处理。首次执行可能新增维护锁文件 `maintenance.sqlite`，这会多占一个扫描名额。若遇到 `scan_limit`，请重新预览并核实扫描上限。
 
-清单未列出导出目录时，执行器会在移动任务前检查原位置和暂存位置。发布完成回执前后还会检查原位置的 `runs/<run_id>`、`exports/<run_id>` 和暂存位置的 `cleanup/<run_id>/run`、`cleanup/<run_id>/exports`。若此时检测到残留，执行结果为 `partial`，该任务为 `pending`，删除计数为零。请先核实残留内容的来源，保留备份。
+清单未列出导出目录时，执行器会在移动任务前再次确认原位置和暂存区均没有导出目录。移动导出目录前，还会检查任务原路径是否重新出现。进入删除阶段以及逐项删除文件和目录前，任务和导出的原路径都必须不存在。清单未列出导出目录时，暂存区也不能出现该目录。检测到冲突时，当前任务保留为 `pending`，原因为 `unsafe_entry`。请核实冲突内容的来源和备份，排除冲突后再续清。
+
+完成回执发布前、发布后确认结果时以及预览读取完成回执时，都会复核四个位置是否仍有残留，分别是 `runs/<run_id>`、`exports/<run_id>`、`cleanup/<run_id>/run` 和 `cleanup/<run_id>/exports`。即使只有空目录也算冲突。发布或确认时检测到残留，执行结果为 `partial`，该任务为 `pending`，本次删除计数为零。此时可能已有文件被删除。
 
 - 若完成回执尚未发布，旧回执仍在。排除冲突后可按原操作继续清理。
 - 若完成回执已替换旧文件，程序会保留已发布的回执。冲突存在时预览会报告 `invalid_cleanup_record`。排除冲突后预览会报告 `cleanup_completed`，再次执行不会重复计数。
