@@ -187,7 +187,7 @@ export async function readReceipt(root: string, id: string, revision?: FileRevis
   }
 }
 export async function writeReceipt(root:string,receipt:CleanupReceipt,preparingDirectory?:string,revision?:FileRevision,
-  beforeRename?: () => undefined):Promise<void>{
+  beforeRename?: () => undefined, verifyStaged?: () => Promise<void>):Promise<void>{
   // Use the same snapshot for the destination, contents and completion checks.
   const value = receiptSchema.parse(receipt);
   const content = JSON.stringify(value) + '\n';
@@ -205,7 +205,8 @@ export async function writeReceipt(root:string,receipt:CleanupReceipt,preparingD
     beforeRename?.();
     if (check) requireCompleted(root, value.run_id);
   };
-  await writeAtomicFile(temp, path, file => file.writeFile(content), revision, check, confirm);
+  const beforePublish = value.state === 'deleting' ? verifyStaged : check;
+  await writeAtomicFile(temp, path, file => file.writeFile(content), revision, beforePublish, confirm);
   // Once renamed, keep the published receipt even on failure. Never count
   // a deletion if a conflicting path appeared during publication or sync.
   if (check) {
@@ -251,13 +252,10 @@ export async function inventory(path:string,area:'run'|'exports',consume:()=>voi
   }
   await walk(path,'',0);return items;
 }
-function matchesItem(s: BigIntStats | null | undefined, item: CleanupItem): boolean {
+export function matchesItem(s: BigIntStats | null | undefined, item: CleanupItem): boolean {
   return !!s&&!s.isSymbolicLink()&&String(s.dev)===item.dev&&String(s.ino)===item.ino&&
     (item.kind==='directory'?s.isDirectory():s.isFile()&&s.nlink===1n&&Number(s.size)===item.size&&String(s.mtimeNs)===item.mtime&&
       (item.ctime===undefined||String(s.ctimeNs)===item.ctime));
-}
-export async function matches(path: string, item: CleanupItem): Promise<boolean> {
-  return matchesItem(await info(path), item);
 }
 
 // Only the last check before a filesystem change needs to be synchronous.

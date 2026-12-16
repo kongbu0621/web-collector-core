@@ -1,5 +1,5 @@
 import {mkdir,rename,unlink,rmdir} from 'node:fs/promises';
-import { lstatSync } from 'node:fs';
+import { lstatSync, type BigIntStats } from 'node:fs';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {CollectorError,checkAbort} from '../contracts/errors.js';
@@ -11,18 +11,26 @@ import type {FileRevision} from './file-resources.js';
 import {withMaintenanceLock} from './maintenance.js';
 import {scanCleanup,assessRun,cleanupOptions,checkCleanupTotal,type CleanupOptions,type PendingRevision} from './cleanup.js';
 import {
-  CleanupIssue, visitDirectory, info, directory, matches, requireCurrentItem, requireCurrentReceipt,
+  CleanupIssue, visitDirectory, info, directory, matchesItem, requireCurrentItem, requireCurrentReceipt,
   requireVacant, checkReceipt, readReceipt, writeReceipt, requireAbsentArea, type CleanupReceipt, type CleanupItem,
 } from './cleanup-files.js';
 
 type ResultEntry=CleanupResult['entries'][number];
 const resultEntry=(entry:CleanupEntry):ResultEntry=>({run_id:entry.run_id,paths:entry.paths,outcome:'protected',reason:entry.reason,receipt_path:null,bytes:0,files:0});
 
-async function verifyArea(root:string,items:CleanupItem[],signal:AbortSignal,missing?:Set<CleanupItem>){
+async function verifyArea(root:string,items:CleanupItem[],signal:AbortSignal,missing?:Set<CleanupItem>,
+  observed?: Map<string, BigIntStats>){
   const expected=new Map(items.map(x=>[x.path,x]));const seen=new Set<string>();
   async function visit(path:string,relative:string){
-    checkAbort(signal);const item=expected.get(relative);if(!item||!await matches(path,item))throw new CleanupIssue('unsafe_entry');seen.add(relative);
-    if(item.kind==='directory')await visitDirectory(path,entry=>visit(join(path,entry.name),relative?relative+'/'+entry.name:entry.name));
+    checkAbort(signal);
+    const item = expected.get(relative);
+    const current = item && await info(path);
+    if (!item || !current || !matchesItem(current, item)) throw new CleanupIssue('unsafe_entry');
+    seen.add(relative);
+    if (item.kind === 'directory') {
+      observed?.set(path, current);
+      await visitDirectory(path,entry=>visit(join(path,entry.name),relative?relative+'/'+entry.name:entry.name));
+    }
   }
   if(await info(root))await visit(root,'');
   if (seen.size === items.length) return;
@@ -42,7 +50,7 @@ async function verifyArea(root:string,items:CleanupItem[],signal:AbortSignal,mis
   for (const parent of parents) {
     checkAbort(signal);
     const path = join(root, parent);
-    if (!await matches(path, expected.get(parent)!)) throw new CleanupIssue('unsafe_entry');
+    if (!matchesItem(await info(path), expected.get(parent)!)) throw new CleanupIssue('unsafe_entry');
     await syncDirectory(path);
   }
 }
@@ -97,10 +105,10 @@ async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileR
     requireDetached();
   };
   const areas=['run','exports'] as const;
-  const verifyStaged = async (missing?: Set<CleanupItem>) => {
+  const verifyStaged = async (missing?: Set<CleanupItem>, observed?: Map<string, BigIntStats>) => {
     for (const area of areas) {
       if (await info(area === 'run' ? originalRun : originalExports)) throw new CleanupIssue('unsafe_entry');
-      await verifyArea(join(folder, area), receipt.items.filter(x => x.area === area), signal, missing);
+      await verifyArea(join(folder, area), receipt.items.filter(x => x.area === area), signal, missing, observed);
     }
   };
   // Only a receipt already in deletion on entry can have prior removals.
@@ -136,16 +144,38 @@ async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileR
       await syncDirectory(parent);
       await syncDirectory(folder);
     }
-    // A gap introduced during either move must not become resumable as
-    // a prior deletion if we crash immediately after publishing the phase.
-    await verifyStaged();
     await checkReceipt(receiptPath, revision);
     checkLocksAndSignal(stagedWriter);
+    // Publishing 'deleting' allows a later invocation to accept missing items.
+    // Capture directory revisions during the last walk. Moving a nested entry
+    // changes its immediate parent, but may leave the root untouched.
+    const observed = new Map<string, BigIntStats>();
+    const stagedRun = join(folder, 'run');
+    const checkDirectory = (before: BigIntStats, now: BigIntStats | null | undefined) => {
+      if (!now?.isDirectory() || now.dev !== before.dev || now.ino !== before.ino ||
+          now.mtimeNs !== before.mtimeNs || now.ctimeNs !== before.ctimeNs)
+        throw new CleanupIssue('unsafe_entry');
+    };
+    const verifyTransition = async () => {
+      checkLocksAndSignal(stagedWriter);
+      await verifyStaged(undefined, observed);
+      // Keep the potentially large nested scan cancellable. Only the two
+      // top-level checks need to run synchronously at the rename boundary.
+      for (const [path, before] of observed) {
+        if (path === stagedRun || path === stagedExports) continue;
+        checkAbort(signal);
+        checkDirectory(before, await info(path));
+      }
+    };
     receipt.state = 'deleting';
     await writeReceipt(root, receipt, folder, revision, () => {
       checkLocksAndSignal(stagedWriter);
       requireDetached();
-    });
+      for (const path of [stagedRun, stagedExports]) {
+        const before = observed.get(path);
+        if (before) checkDirectory(before, lstatSync(path, { bigint: true, throwIfNoEntry: false }));
+      }
+    }, verifyTransition);
   } else {
     // The deleting receipt may itself have been renamed just before a
     // failed sync. Do not start irreversible work until that sync succeeds.

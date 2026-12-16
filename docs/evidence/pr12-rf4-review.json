@@ -3587,5 +3587,476 @@
       "Test groups overlap. Checks and filesystem operations remain separate. Earlier removals cannot be rolled back. A later invocation reading deleting cannot distinguish an earlier unlink from an external move.",
       "No live sites, real browsers, other platforms or two-hour stability run in this review."
     ]
+  },
+  "cleanup_transition_review": {
+    "review_round": 137,
+    "date": "2026-12-17",
+    "timezone": "Asia/Shanghai",
+    "parent": "5b2f7e7ff15bd36c7fa57a77e3c02cef4b3547f3",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "focus": "RF4 G05/G06/G10 cleanup receipt publication, directory changes and recovery",
+    "environment": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "build": {
+      "offline_install": true,
+      "typescript_no_emit": true,
+      "schemas_checked": 11,
+      "inputs": 274,
+      "inputs_sha256": "5d31b8a3eb045dcb39b60e24be82ab34af326875fd6a9cc0a0ecbcb763099d5e",
+      "outputs": 114,
+      "outputs_sha256": "69f3ce42380f93685460432963e46c2f11aaa6a640ebe9f69956bd349b078017",
+      "changed_outputs": [
+        "dist/storage/cleanup-execute.js",
+        "dist/storage/cleanup-files.d.ts",
+        "dist/storage/cleanup-files.js",
+        "dist/storage/file-resources.js"
+      ],
+      "public_values": 29,
+      "public_value_history": {
+        "972bdee": 27,
+        "d6a58a1": 28,
+        "5ed9d0f": 29,
+        "5e08dbb": 29
+      },
+      "unchanged_declarations": 56,
+      "unchanged_public_exports": true,
+      "strict_type_consumer": true
+    },
+    "core_concurrency": 8,
+    "installed_concurrency": 5,
+    "core": {
+      "tests": 4427,
+      "passed": 4427,
+      "failed": 0,
+      "log_sha256": "aa18710cedb0ddd421f7c259cd2cb7788c2664729f47513dcda26276fc63bcb8"
+    },
+    "combined": {
+      "tests": 388,
+      "passed": 388,
+      "failed": 0,
+      "log_sha256": "3906cfba96ebf19934b2ecf83afed05d58f5e948aec443c6a8d64e13bd512a24"
+    },
+    "installed_consumer": {
+      "tests": 2715,
+      "passed": 2715,
+      "failed": 0,
+      "log_sha256": "7465e4b88a217bbecee2f44b4f9698d9d0f35a85ac18806392cf598c068eb00c"
+    },
+    "rf4_including_original_acceptance": {
+      "tests": 262,
+      "passed": 262,
+      "failed": 0,
+      "log_sha256": "0073fce089214926596fe60198d5bc5f1171c6536332cad88824281030899554"
+    },
+    "new_tests": {
+      "tests": 30,
+      "passed": 30,
+      "failed": 0,
+      "log_sha256": "891372cc94b4d3303ac476e7ea4f5d2e73a95a94a3af0e3dee2a0199270410df"
+    },
+    "original_rf4": {
+      "validation_report_sha256": "0264ae578763a33cb8781519af8700dba7460b91e5a0fc67c8c97936af601b08",
+      "matched_source_files": 64,
+      "matched_validation_inputs": 162,
+      "original_acceptance_per_revision": {
+        "972bdee": 12,
+        "5e08dbb": 12,
+        "5b2f7e7": 12
+      },
+      "test_concurrency": 2,
+      "core": {
+        "tests": 607,
+        "passed": 606,
+        "failed": 1,
+        "log_sha256": "d27bcf0aabe180981e4eed87c4504d49ddb19d4cc34cc9547587dbf0404ff624"
+      },
+      "failed_cases": [
+        "abort during request returns cancelled and preserves prior committed records"
+      ],
+      "fixture_only_control": {
+        "tests": 607,
+        "passed": 607,
+        "failed": 0,
+        "log_sha256": "6aaa4058a2cb84732609dcd37c2a897b9933a71f974b6b78a2981e7a199c9f1f"
+      },
+      "control_concurrency": 2,
+      "control_changes": "Only the two existing cancellation and short reader test changes from PR 21, same RF4 runtime."
+    },
+    "architecture": {
+      "modules": 57,
+      "declarations": 57,
+      "checks": [
+        "dependency-and-browser-locks",
+        "all-rf4-schema-fields-preserved",
+        "rf4-root-reexports-preserved",
+        "rf4-test-files-and-pinned-revisions",
+        "source-and-compiled-module-paths",
+        "no-new-source-cycles-including-types",
+        "acyclic-compiled-static-and-literal-dynamic-imports",
+        "one-page-and-event-protocol-and-three-decision-boundaries",
+        "local-runtime-bindings",
+        "declarations-match-source-build",
+        "rf4-sdk-consumer"
+      ],
+      "verification_kept_file_identity_size_mtime": 114,
+      "unchanged_tests": 44,
+      "revised_tests": [
+        "tests/cleanup-execute.test.mjs",
+        "tests/cleanup.test.mjs",
+        "tests/collector.test.mjs",
+        "tests/recovery.test.mjs",
+        "tests/review-finalization.test.mjs",
+        "tests/review-io.test.mjs",
+        "tests/rf2b-browser-lifecycle.test.mjs",
+        "tests/rf2f-ownership.test.mjs",
+        "tests/run-decision.test.mjs",
+        "tests/storage-ownership.test.mjs"
+      ]
+    },
+    "cleanup_transition": {
+      "tests": "tests/review-rf4-cleanup-transition.test.mjs",
+      "parent": {
+        "tests": 30,
+        "passed": 6,
+        "failed": 24,
+        "log_sha256": "6bc11ad97517a4df1aeaff21ec7132e736e9301ed360c3b2b3742c52155bc1e8"
+      },
+      "boundaries": [
+        "writeFile",
+        "sync",
+        "read",
+        "close",
+        "stat",
+        "walk"
+      ],
+      "targets": [
+        "run",
+        "queue",
+        "metadata",
+        "export",
+        "control"
+      ],
+      "failed_on_parent": [
+        "RF4 keep staging on inventory change at writeFile / run",
+        "RF4 keep staging on inventory change at writeFile / queue",
+        "RF4 keep staging on inventory change at writeFile / metadata",
+        "RF4 keep staging on inventory change at writeFile / export",
+        "RF4 keep staging on inventory change at sync / run",
+        "RF4 keep staging on inventory change at sync / queue",
+        "RF4 keep staging on inventory change at sync / metadata",
+        "RF4 keep staging on inventory change at sync / export",
+        "RF4 keep staging on inventory change at read / run",
+        "RF4 keep staging on inventory change at read / queue",
+        "RF4 keep staging on inventory change at read / metadata",
+        "RF4 keep staging on inventory change at read / export",
+        "RF4 keep staging on inventory change at close / run",
+        "RF4 keep staging on inventory change at close / queue",
+        "RF4 keep staging on inventory change at close / metadata",
+        "RF4 keep staging on inventory change at close / export",
+        "RF4 keep staging on inventory change at stat / run",
+        "RF4 keep staging on inventory change at stat / queue",
+        "RF4 keep staging on inventory change at stat / metadata",
+        "RF4 keep staging on inventory change at stat / export",
+        "RF4 keep staging on inventory change at walk / run",
+        "RF4 keep staging on inventory change at walk / queue",
+        "RF4 keep staging on inventory change at walk / metadata",
+        "RF4 keep staging on inventory change at walk / export"
+      ],
+      "reverse_checks": {
+        "timing": {
+          "tests": 30,
+          "passed": 6,
+          "failed": 24,
+          "log_sha256": "019f23be7fcf6dbfc3d603b8702d5164d150332050231eacc7144f6627a42024"
+        },
+        "order": {
+          "tests": 30,
+          "passed": 28,
+          "failed": 2,
+          "log_sha256": "9af552562f6904a42b51e666919c89d2e546672a5805636aa0f1748f69500837"
+        },
+        "roots": {
+          "tests": 30,
+          "passed": 28,
+          "failed": 2,
+          "log_sha256": "a72f3a2ea71219cb55ee9681d0d14b538df332f89bf60bbafad7bf72fb3ed52b"
+        },
+        "nested": {
+          "tests": 30,
+          "passed": 28,
+          "failed": 2,
+          "log_sha256": "bb4caaa042cedb1828d29b6f649b33244dcfe96924d05183cb03c2e51503e5b5"
+        }
+      },
+      "reverse_groups": {
+        "timing": "Check before preparing the temporary receipt",
+        "order": "Check before the final async file lookups",
+        "roots": "Omit the synchronous top-level comparison",
+        "nested": "Omit the nested directory comparison"
+      },
+      "reverse_groups_overlap": true,
+      "original_probe": [
+        {
+          "when": "close",
+          "hit": true,
+          "first": "partial",
+          "phase": "deleting",
+          "again": "completed",
+          "deleted": 2,
+          "peer": false,
+          "end": "completed"
+        },
+        {
+          "when": "stat",
+          "hit": true,
+          "first": "partial",
+          "phase": "deleting",
+          "again": "completed",
+          "deleted": 2,
+          "peer": false,
+          "end": "completed"
+        },
+        {
+          "when": "steady",
+          "hit": false,
+          "first": "completed",
+          "phase": "completed",
+          "again": "completed",
+          "deleted": 0,
+          "peer": false,
+          "end": "completed"
+        },
+        {
+          "when": "after",
+          "hit": true,
+          "first": "partial",
+          "phase": "deleting",
+          "again": "completed",
+          "deleted": 2,
+          "peer": false,
+          "end": "completed"
+        }
+      ],
+      "verified_probe": [
+        {
+          "when": "close",
+          "hit": true,
+          "first": "partial",
+          "phase": "staging",
+          "again": "partial",
+          "deleted": 0,
+          "peer": true,
+          "end": "staging"
+        },
+        {
+          "when": "stat",
+          "hit": true,
+          "first": "partial",
+          "phase": "staging",
+          "again": "partial",
+          "deleted": 0,
+          "peer": true,
+          "end": "staging"
+        },
+        {
+          "when": "steady",
+          "hit": false,
+          "first": "completed",
+          "phase": "completed",
+          "again": "completed",
+          "deleted": 0,
+          "peer": false,
+          "end": "completed"
+        },
+        {
+          "when": "after",
+          "hit": true,
+          "first": "partial",
+          "phase": "deleting",
+          "again": "completed",
+          "deleted": 2,
+          "peer": false,
+          "end": "completed"
+        }
+      ],
+      "cli": {
+        "builds": [
+          "5b2f7e7",
+          "current",
+          "installed"
+        ],
+        "input_writer": "5b2f7e7",
+        "cases": 72,
+        "log_sha256": "0ab5e917922307a51e4f7af1c747895a02695922142d401639ece43e068bb086",
+        "phases": [
+          "sync",
+          "close",
+          "stat",
+          "walk"
+        ],
+        "targets": [
+          "directory",
+          "export",
+          "state",
+          "queue",
+          "metadata",
+          "control"
+        ],
+        "parent_advanced_with_missing_entries": 20,
+        "fixed_conflicts": 40,
+        "unchanged_controls": 12,
+        "recovery": {
+          "counted_once_after_restoring_directory": 16,
+          "still_missing_in_staging": 24
+        },
+        "checks": "Collect and export a local fixture. Pause CLI at a process message barrier. Move one entry or leave the inventory intact. Exit the child immediately after a successful deleting rename. Check CLI exit, receipt bytes, tree contents, operation ID and SDK retry counts."
+      },
+      "nested": {
+        "cases": 28,
+        "large_inventory_items": 264,
+        "log_sha256": "ab745955ff348df8176d8d8cb63a9b2c98db633a0961d6d2bfdd081ffe8fdde2",
+        "checks": "Both receipt phases and both builds. Check cancellation, failed reads and closes, missing file or directory, displacement after traversal, and exact scan limit."
+      },
+      "large_inventory": {
+        "cases": [
+          {
+            "build": "final",
+            "step": "last-chunk",
+            "chunks": 4,
+            "entries": 1282,
+            "rechecked": 0,
+            "recheckSync": 0,
+            "status": "partial",
+            "state": "staging"
+          },
+          {
+            "build": "final",
+            "step": "mid-scan-abort",
+            "chunks": 4,
+            "entries": 1282,
+            "rechecked": 480,
+            "recheckSync": 0,
+            "status": "cancelled",
+            "state": "staging"
+          },
+          {
+            "build": "final",
+            "step": "clean",
+            "chunks": 4,
+            "entries": 1282,
+            "rechecked": 961,
+            "recheckSync": 0,
+            "status": "completed",
+            "state": "completed"
+          },
+          {
+            "build": "sdk/node_modules/web-collector-core",
+            "step": "last-chunk",
+            "chunks": 4,
+            "entries": 1282,
+            "rechecked": 0,
+            "recheckSync": 0,
+            "status": "partial",
+            "state": "staging"
+          },
+          {
+            "build": "sdk/node_modules/web-collector-core",
+            "step": "mid-scan-abort",
+            "chunks": 4,
+            "entries": 1282,
+            "rechecked": 480,
+            "recheckSync": 0,
+            "status": "cancelled",
+            "state": "staging"
+          },
+          {
+            "build": "sdk/node_modules/web-collector-core",
+            "step": "clean",
+            "chunks": 4,
+            "entries": 1282,
+            "rechecked": 961,
+            "recheckSync": 0,
+            "status": "completed",
+            "state": "completed"
+          }
+        ],
+        "queues": 320,
+        "log_sha256": "d9173283f96eb9dc1174f77b4512c2b370961532340ecbede041ba9ac505d762",
+        "checks": "Move the last queue during the fourth verification read, restore it, abort halfway through directory checks, then retry and verify 320 files counted once. Track synchronous nested lstat calls during receipt preparation."
+      },
+      "last_lookup": {
+        "cases": 28,
+        "log_sha256": "6d3746209cd200e0b03f6e62f694347c133c65192163c4fb6be64913b0e8bdb2",
+        "reasons": {
+          "cancel": "cancelled",
+          "lookup": "storage_error",
+          "old-receipt": "invalid_cleanup_record",
+          "tmp": "storage_error",
+          "original-run": "unsafe_entry",
+          "new-export": "unsafe_entry",
+          "control": "expired"
+        },
+        "checks": "With and without exports in both builds, inject at the last nested directory lookup. Check cancellation, I/O failure, receipt rewrite, temporary file replacement, and reappearing originals. Verify retry counts and preserve the replacement file."
+      },
+      "prior_checks": {
+        "inventory_cli": 24,
+        "receipt_path_cli": 84,
+        "mixed_batches": 80,
+        "logical_byte_cli": 18,
+        "logical_byte_invocations": 92
+      }
+    },
+    "prior_writer_checks": {
+      "revisions": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "paused_and_completed": 76,
+      "cross_process": 8,
+      "entry_points": 12,
+      "export_checks": 72
+    },
+    "compatibility": {
+      "baselines": 19,
+      "checks": 190,
+      "legacy_failed_runs": 57,
+      "retry_and_backend_order_runs": 57,
+      "real_time_cases": 10,
+      "separate_attempt_limit_checks": 8,
+      "dependency_entries": 145,
+      "read_only_directory": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "local_examples": 5,
+      "cross_build_interruptions": 204,
+      "rate_limit_interruptions": 27
+    },
+    "limits": [
+      "Test groups overlap. Directory timestamps can be coarse. Separate filesystem checks cannot give a consistent snapshot of concurrent edits. Process exit does not simulate power loss. Earlier removals cannot be rolled back. A later invocation reading deleting cannot distinguish an earlier unlink from an external move.",
+      "No live sites, real browsers, other platforms or two-hour stability run in this review."
+    ]
   }
 }

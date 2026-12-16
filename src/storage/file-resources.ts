@@ -148,10 +148,11 @@ async function writeOwnedFile(path: string, destination: string | undefined, wri
     await writer.verify(written);
     await close();
     if (destination !== undefined) {
-      // Conditions external to the file may change while writing or closing it.
-      if (beforePublish) await beforePublish();
       if (!unchanged(previous, await singleFileState(destination)) ||
           !unchanged(written, await singleFileState(path))) throw changedFile();
+      // Check external state after the last asynchronous file lookup. The
+      // synchronous revision checks below still cover changes during this work.
+      if (beforePublish) await beforePublish();
       // The async checks above may themselves have observed a stop or a
       // lock change. Keep the final decision synchronous with issuing rename.
       beforeRename?.();
