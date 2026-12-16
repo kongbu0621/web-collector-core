@@ -54,7 +54,54 @@ async function flushOutput(): Promise<void> {
     released = undefined;
   }
 }
+// Diagnostics are secondary to stdout and the run on disk. Never throw from
+// the event loop or cancel a run because its log consumer has gone away.
+const diagnostics = new ResourceScope();
+let logSink: NodeJS.WriteStream | undefined;
+let logClosed = false, logTimedOut = false, pendingLogs = 0;
+let logsFlushed: (() => void) | undefined;
+function stopLogging(): void {
+  logClosed = true;
+  logsFlushed?.();
+}
+function diagnostic(line: string): void {
+  if (logClosed) return;
+  try {
+    const sink = logSink ?? process.stderr;
+    if (sink.destroyed || sink.writableEnded) return stopLogging();
+    if (!logSink) {
+      logSink = sink;
+      for (const event of ['error', 'finish', 'close']) {
+        diagnostics.defer('stderr-' + event, () => { sink.off(event, stopLogging); });
+        sink.on(event, stopLogging);
+      }
+    }
+    let settled = false;
+    pendingLogs++;
+    sink.write(line, error => {
+      if (settled) return;
+      settled = true;
+      if (error) stopLogging();
+      if (--pendingLogs === 0) logsFlushed?.();
+    });
+  } catch { stopLogging(); }
+}
+async function flushDiagnostics(): Promise<void> {
+  if (logClosed || !pendingLogs) return;
+  // Only start the log deadline after the primary output has settled.
+  let deadline: NodeJS.Timeout | undefined;
+  try {
+    await new Promise<void>(resolve => {
+      logsFlushed = resolve;
+      deadline = setTimeout(() => { logTimedOut = true; stopLogging(); }, STOP_FLUSH_MS);
+    });
+  } finally {
+    clearTimeout(deadline);
+    logsFlushed = undefined;
+  }
+}
 function listen(): void {
+  owner.defer('stderr-writes', flushDiagnostics, 1);
   const interrupt = () => pause.abort(), terminate = () => control.abort();
   owner.defer('SIGINT', () => { process.off('SIGINT', interrupt); }, 10);
   process.on('SIGINT', interrupt);
@@ -216,7 +263,7 @@ async function main(): Promise<void> {
       outputFailure = pipeClosed ? new CollectorError('CANCELLED', 'output', 'Output consumer closed. Inspect the local run.') : safeError(error);
       break;
     }
-    if (event.type === 'warning') process.stderr.write(`${event.data.code}: ${event.data.message}\n`);
+    if (event.type === 'warning') diagnostic(`${event.data.code}: ${event.data.message}\n`);
     if (event.type === 'run_finished' || event.type === 'run_paused') summary = event.data;
   }
   if (outputFailure) throw outputFailure;
@@ -228,17 +275,21 @@ catch (error) {
   const failure = safeError(error);
   process.exitCode = ['CONFIG_INVALID', 'CAPABILITY_UNAVAILABLE', 'POLICY_DENIED'].includes(failure.code) ? 2 : failure.code === 'CANCELLED' || pipeClosed ? 130 : 4;
   if (!pipeClosed) { await write({ schema_version: '4', type: 'error', run_id: null, seq: null, error: failure.toJSON() }).catch(() => {}); }
-  process.stderr.write(`${failure.code}: ${failure.message}\n`);
+  diagnostic(`${failure.code}: ${failure.message}\n`);
 }
 finally {
   const failures = await owner.close();
   // A late pipe failure can arrive after main selected a successful exit.
   if (pipeClosed) process.exitCode = 130;
   if (failures.length) {
-    process.stderr.write('INTERNAL_ERROR: CLI resource cleanup failed.\n');
     if (!process.exitCode) process.exitCode = 4;
+    diagnostic('INTERNAL_ERROR: CLI resource cleanup failed.\n');
+    await flushDiagnostics();
   }
+  // Like stdout, stderr may emit error on nextTick after its callback.
+  if (logClosed) await new Promise<void>(resolve => setImmediate(resolve));
+  await diagnostics.close();
 }
-// Node's special stdout cannot be closed like an ordinary socket. Only this
-// interrupted-backpressure path exits explicitly, after main/iterator cleanup.
+// Blocked process streams can keep Node alive even after iterator cleanup.
 if (interruptedOutput) process.exit(130);
+if (logTimedOut) process.exit(process.exitCode ?? 0);

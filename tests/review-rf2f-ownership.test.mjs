@@ -10,7 +10,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { join, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
-import { collect, executeCleanup, exportRun, planCleanup } from '../dist/index.js';
+import { collect, executeCleanup, exportRun, planCleanup, readRun } from '../dist/index.js';
 import { fixture, source } from './fixture.mjs';
 
 const linux = { skip: process.platform !== 'linux' };
@@ -74,6 +74,124 @@ for (const cmd of ['validate', 'invalid']) for (const small of [false, true]) {
       assert.deepEqual(audit.after, audit.before);
     });
   }
+}
+
+const diagnosticScript = `
+import { Writable } from 'node:stream';
+const { mode, kind } = JSON.parse(process.env.RF2F_CASE);
+const original = process.stderr;
+const fault = () => Object.assign(Error('private-detail'), { code: 'EPIPE' });
+let attempts = 0, line = '';
+const sink = new Writable({
+  highWaterMark: 1,
+  write(chunk, encoding, done) {
+    if (mode === 'throw') throw fault();
+    if (mode === 'blocked') return;
+    setImmediate(() => {
+      if (mode === 'close') return this.destroy();
+      if (mode === 'error') return done(fault());
+      line += chunk;
+      done();
+    });
+  }
+});
+const write = sink.write.bind(sink);
+sink.write = (...args) => {
+  attempts++;
+  if (mode === 'late') {
+    const error = fault();
+    if (typeof args.at(-1) === 'function') args.at(-1)(error);
+    process.nextTick(() => sink.emit('error', error));
+    return false;
+  }
+  return write(...args);
+};
+if (mode === 'ended') sink.end();
+const host = () => {};
+const events = ['error', 'finish', 'close', 'drain'];
+for (const event of events.slice(1)) sink.on(event, host);
+if (mode === 'flow') sink.on('error', host);
+if (mode === 'setup') {
+  const on = sink.on.bind(sink);
+  sink.on = (...args) => { on(...args); throw fault(); };
+}
+Object.defineProperty(process, 'stderr', { value: sink });
+if (kind === 'output') process.stdout.write = () => { throw fault(); };
+if (kind === 'release') {
+  const off = process.off.bind(process);
+  process.off = (event, fn) => {
+    const value = off(event, fn);
+    if (event === 'SIGINT') throw fault();
+    return value;
+  };
+}
+if (kind === 'warning') {
+  const { TimeBudget } = await import('./dist/core/time-budget.js');
+  const { CollectorError } = await import('./dist/index.js');
+  const { finish } = TimeBudget.prototype;
+  TimeBudget.prototype.finish = function () {
+    finish.call(this);
+    this.store.setElapsed(this.limit);
+    this.control.abort(new CollectorError('BUDGET_EXCEEDED', 'runtime', 'Deadline reached'));
+  };
+}
+const audit = () => events.map(e => [sink.listenerCount(e), sink.listeners(e).includes(host)]);
+const before = audit();
+await import('./dist/cli/index.js');
+original.write(JSON.stringify({ attempts, line, before, after: audit() }));
+`;
+
+function checkDiagnostic(p, mode, code) {
+  if (mode === 'blocked') return assert.equal(p.stderr, '');
+  const audit = JSON.parse(p.stderr);
+  assert.equal(audit.attempts, Number(!['ended', 'setup'].includes(mode)));
+  assert.deepEqual(audit.after, audit.before);
+  if (mode === 'flow') assert.match(audit.line, new RegExp('^' + code + ': [^\\n]+\\n$'));
+  else assert.equal(audit.line, '');
+}
+
+for (const [kind, status, code] of [
+  ['config', 2, 'CONFIG_INVALID'], ['storage', 4, 'STORAGE_ERROR'],
+  ['release', 4, 'INTERNAL_ERROR'], ['output', 130, 'CANCELLED'],
+]) {
+  for (const mode of ['flow', 'error', 'throw', 'late', 'close', 'ended', 'setup', 'blocked']) {
+    test('RF2f diagnostics / ' + kind + ' / ' + mode, async () => {
+      const args = kind === 'config' ? ['invalid'] : kind === 'storage'
+        ? ['cleanup', '--dry-run', '--data-dir', join(tmpdir(), randomUUID())]
+        : ['validate', '--source', 'examples/source.json'];
+      const p = await cli(diagnosticScript, args, { mode, kind });
+      assert.equal(p.code, status, p.stderr);
+      if (kind === 'output') assert.equal(p.stdout, '');
+      else if (kind === 'release') assert.equal(JSON.parse(p.stdout).valid, true);
+      else assert.equal(JSON.parse(p.stdout).error.code, code);
+      checkDiagnostic(p, mode, code);
+    });
+  }
+}
+
+for (const mode of ['flow', 'error', 'throw', 'late', 'close', 'blocked']) {
+  test('RF2f diagnostics / warning / ' + mode, async t => {
+    const data_dir = await mkdtemp(join(tmpdir(), 'rf2f-warning-'));
+    t.after(() => rm(data_dir, { recursive: true, force: true }));
+    const site = await fixture();
+    t.after(() => site.close());
+    const config = join(data_dir, 'source.json'), request = join(data_dir, 'request.json');
+    await writeFile(config, JSON.stringify(source({ respect_robots_txt: false,
+      limits: { min_interval_ms: 0, run_timeout_ms: 30000 } })));
+    await writeFile(request, JSON.stringify({ schema_version: '4', source_id: 'fixture', seed_urls: [site.base + '/ok'] }));
+    const p = await cli(diagnosticScript, ['collect', '--source', config, '--request', request, '--data-dir', data_dir],
+      { mode, kind: 'warning' });
+    assert.equal(p.code, 3, p.stderr);
+    const rows = p.stdout.trim().split('\n').map(s => JSON.parse(s));
+    assert.deepEqual(rows.slice(-2).map(row => row.type), ['warning', 'run_finished']);
+    const { run_id, data } = rows.at(-1);
+    assert.deepEqual(data.errors, { BUDGET_EXCEEDED: 1 });
+    assert.equal(data.stop_reason, 'run_timeout');
+    assert.deepEqual(await readRun(run_id, { data_dir }), data);
+    assert.equal((await exportRun(run_id, { data_dir, format: 'json' })).records, 1);
+    assert.equal(site.hits.length, 1);
+    checkDiagnostic(p, mode, 'BUDGET_EXCEEDED');
+  });
 }
 
 const inputScript = `
