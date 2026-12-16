@@ -2562,5 +2562,287 @@
       "检查与文件系统操作之间仍存在时间窗口，不能恢复已删除文件",
       "未运行真实浏览器、外站、跨平台或两小时长测"
     ]
+  },
+  "final_path_review": {
+    "date": "2026-12-16",
+    "timezone": "Asia/Shanghai",
+    "round": 109,
+    "parent": "5af5bce3b627d27f1c82af43cda3cc2092e22c79",
+    "verification_inputs": {
+      "count": 245,
+      "sha256": "f051951e42d833ef17502e9d3691b651d410e17e21fd793da24dba806ac7fcce",
+      "changed_sha256": {
+        "src/storage/cleanup-execute.ts": "eaec0f454acaa9cbba536122203d8daa6a2c56173378a2e0d332dbc60b28798b",
+        "src/storage/cleanup-files.ts": "f43beb2dff806a957d42e1a1e25c92de47d6349def33120be5bfe07132c35d2f",
+        "tests/review-rf2f-ownership.test.mjs": "8b231e329eb7d3db3f98bac5e5601f5f414312596e8b10e72d267813fbc08c5c"
+      }
+    },
+    "build": {
+      "files": 114,
+      "sha256": "8c3be19b26f7cb1750f9c338f8b138daea2893188140e331a971ab94118f8f20",
+      "changed": [
+        "storage/cleanup-execute.js",
+        "storage/cleanup-files.d.ts",
+        "storage/cleanup-files.js"
+      ],
+      "public_entry_unchanged": true,
+      "root_exports": 29,
+      "strict_typescript_consumer": true,
+      "schemas": 11,
+      "commands": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "node_modules/.bin/tsc -p tsconfig.json --noEmit",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check",
+        "node --test --test-concurrency=5 tests/*.test.mjs"
+      ]
+    },
+    "regression": {
+      "test": "tests/review-rf2f-ownership.test.mjs",
+      "filter": "RF2f final path ",
+      "retained": {
+        "tests": 376,
+        "passed": 376,
+        "failed": 0,
+        "log_sha256": "8f0f34f3164594691df76d6ff5326078d5e7e13a1a3226eba02f3145edf835f0"
+      },
+      "new": {
+        "tests": 25,
+        "passed": 25,
+        "failed": 0,
+        "log_sha256": "5e63e2e5bec48300c9dcada31aed170fb1930ccb2c6420ce772844008f657735"
+      },
+      "previous_build_recreated": {
+        "tests": 25,
+        "passed": 3,
+        "failed": 22,
+        "log_sha256": "bef2451b7835edb22e828416de7fbfa00174c1cb14326f9239dc35e835b5fcee"
+      },
+      "failed_on_parent": {
+        "removal": 17,
+        "staging": 4,
+        "publication": 1
+      },
+      "method": "清单遍历完成后，在异步复查回执时替换或改写文件、增加链接、改变修改时间、替换目录或占用移动目标。保留三个无变更对照。另在首次发布清理回执前创建同名空目录。核对对象身份、阶段、锁和重试。",
+      "mutation_checks": 18,
+      "mutations_detected": 18,
+      "restored": {
+        "tests": 383,
+        "passed": 383,
+        "failed": 0,
+        "log_sha256": "93b70e408d45f3b85604e765f2b56a363354f8e11b36983f1a303ebc8680de31"
+      },
+      "method_of_mutation": "在临时副本中分别删去对象、父目录、移动来源或目标检查，交换身份检查与异步回执检查的顺序，或改变匹配条件。每组绑定一个测试并确认失败，恢复后核对编译产物。"
+    },
+    "combined": {
+      "command": "node --test --test-isolation=none tests/review-rf2f-ownership.test.mjs tests/rf2f-ownership.test.mjs",
+      "tests": 401,
+      "passed": 401,
+      "failed": 0,
+      "log_sha256": "7a78510af9df9773f7cc0caefdafa438f10c4905fe7e30d7a050ee546aa73463"
+    },
+    "core": {
+      "tests": 3695,
+      "passed": 3695,
+      "failed": 0,
+      "log_sha256": "856bd4bd00a4972a691e11c9a5603fabda82a318cfb4c89ce526c076694b549c",
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "previous_test_names_and_counts_retained": 3670,
+      "added": 25
+    },
+    "installed_consumer": {
+      "tests": 1869,
+      "passed": 1869,
+      "failed": 0,
+      "log_sha256": "8849c317b17b99bd6d87910498f9a637ee335cec2d98353479341e216a04415d",
+      "layout": "离线安装后复制包，链接实际安装的 node_modules，另复制测试目录。最终文档更新前后的 dist 相同。",
+      "suites_unchanged_from_round": 100,
+      "examples_in_default_location": 5
+    },
+    "shared_read_controls": {
+      "results": {
+        "before": {
+          "tests": 44,
+          "passed": 44,
+          "failed": 0,
+          "log_sha256": "dfab8fdb01a479a8cf1b92cad952e4f044b18f14a72ff93c6717ea498e60f9ce"
+        },
+        "final": {
+          "tests": 44,
+          "passed": 44,
+          "failed": 0,
+          "log_sha256": "65afb70d15b537c0561d5d7af33398efc0e552ecb4c40d54d74b789727b0bca1"
+        },
+        "web-collector-core": {
+          "tests": 44,
+          "passed": 44,
+          "failed": 0,
+          "log_sha256": "bd4cc74fcdd4029dcf816f50a990c1354081bd9c390dd4342556fcd7ca35592e"
+        }
+      },
+      "method": "父提交、修复版和安装包分别同进程复跑同一组 44 项，按名称和次数比对。覆盖字节上限、文件变化、读取中断、清理回执、会话、CLI、适配器与浏览器清单。"
+    },
+    "receipt_permissions": {
+      "builds": [
+        "parent",
+        "fixed",
+        "installed"
+      ],
+      "cases": 45,
+      "method": "两个待续清任务，用 Linux 权限使回执文件或目录拒绝访问。另测内容损坏、缺失和有效回执，分别选择双方、仅故障项及仅另一项。排除故障后重复执行，核对两项各完成一次。"
+    },
+    "receipt_cli": {
+      "builds": [
+        "fixed",
+        "installed"
+      ],
+      "cases": 104,
+      "exit_3": 92,
+      "exit_4": 12,
+      "method": "本地采集和导出后，在 staging、deleting 及 completed 状态分别启动 CLI。覆盖预览、执行初扫及待续清项的执行复读。测试真实权限错误、打开、读取、提前结束、读后状态检查、读取和关闭同时失败。核对退出码、JSON、文件、关闭次数、重试文件数和字节数。"
+    },
+    "mixed_scan_limit": {
+      "builds": [
+        "fixed",
+        "installed"
+      ],
+      "cases": 78,
+      "method": "13 种输入在所需扫描量减一、恰好足够和加一时分别运行。包括语法、编码、重复字段、身份、总数、来源、大小、缺失、多链接、空文件、文件与目录权限、正常回执。逐组复查另一项与重试结果。"
+    },
+    "path_changes": {
+      "builds": [
+        "parent",
+        "fixed",
+        "installed"
+      ],
+      "cases": 18,
+      "method": "从待续清回执开始。分别测试文件替换、改写、目录替换、移动来源变化、目标占用和正常执行。核对当前对象是否保留、实际删除计数和回执阶段。"
+    },
+    "path_cli": {
+      "builds": [
+        "fixed",
+        "installed"
+      ],
+      "cases": 50,
+      "exit_3": 26,
+      "exit_130": 12,
+      "exit_0": 12,
+      "method": "采集并导出后，在回执检查期间由独立进程修改本地文件或目录。分别测试暂存、删除文件、删除目录和发布回执，核对 CLI 结果、对象身份、回执内容、写锁和重试。取消对照在子进程内触发 SIGINT。"
+    },
+    "cross_build": {
+      "builds": [
+        "parent",
+        "fixed",
+        "installed"
+      ],
+      "mixed_cases": 48,
+      "bulk_cases": 4,
+      "files_per_bulk": 1024,
+      "bytes_per_bulk": 8192,
+      "method": "父提交、修复版和安装包分别写入待续清记录，由不同的修复版或安装包读取。双任务切换故障位置，测试 I/O 错误、移走、替换、取消及正常执行。大清单分别在扫描额度少一项和刚好足够时执行，再由写入版本重试。"
+    },
+    "repeated_checks": {
+      "previous_round": 108,
+      "inventory_cli": 72,
+      "two_run_recheck": 48,
+      "directory_permissions": 27,
+      "stop_boundaries": 54,
+      "real_clock": 20,
+      "elapsed_ms_range": [
+        18,
+        25
+      ],
+      "abrupt_exit": 24,
+      "pauses": 24,
+      "stderr_pipes": 48,
+      "dual_backpressure": 12,
+      "warning_and_storage": 28,
+      "terminal_output": 44,
+      "os_pipes": 12,
+      "stream_lifecycle": 32
+    },
+    "cross_checks": {
+      "previous_cli_receipts": 40,
+      "previous_cli_transitions": 56,
+      "two_run_cancellation": 32,
+      "two_run_scan": 24,
+      "receipt_read_boundaries": 60,
+      "mixed_groups": 2,
+      "early_cancellation": 8,
+      "recreated_export_paths": 48,
+      "handle_release_cases": 240,
+      "busy_cases": 18,
+      "cleanup_after_interruption": 54,
+      "interrupted_cli": 20,
+      "directory_sync_controls": 100,
+      "grouped_parent_sync": 6
+    },
+    "probe_log_sha256": {
+      "change-before": "823eff2e7741ec0525bb90811a1d40d56c3415823ae9a802b645ebe470ae6712",
+      "change-after": "c89a475244fd1ac7713282ac6d99be6ede2d8e70f6cb3c6c39477a1299437390",
+      "cross-path": "24885cf45da014eb1f6e21e1a79b16c4dd008fb347337ca0c5c0f64e7e58d570",
+      "path-cli": "d5bb0e46cb07b07911468a7394f39b2c077bad0c8ad9677482cabb6e7c771e25",
+      "receipt-before": "e3943ffdba597f58b5f381bd1db9428db363dd5fbf0673a4684370a4651ddc82",
+      "receipt-after": "ddc03b75c2ab0fe5f3834f043619d0c89748f464bea2444bddc70e426aa4d3fb",
+      "receipt-cli": "360315b01aa86afd5bec55fad3d6a0a08b5111f43b9898385d7c57e9a71ce7fd",
+      "mixed-receipt": "684d12eec053ea1f68c9540068ee14a84f1360cb23257acadd137c63e10f7324",
+      "inventory-cli": "10c351d7ffe10ca607f50cbcb31b10f560b1fe340ee1857f92ef4b2daf7552c0",
+      "native": "05215f6ca2b362cf68456fa028eb98bcd0515e5c45294dc2713f6c26d5bb0218",
+      "second": "df45844b575a548e8f9d7f275635a739d9dfd89e7d17c85154904c9ca8c38615",
+      "boundary": "b3dec94a4746af0a9fe129e11310c9e0d82425b141f790ffbc09e51bc1179933",
+      "real": "e8f116625a153237109b273e1795c7211c0a711a6a4d25fd5df7d0c9a3391b5f",
+      "budget-recover": "f1850a25c0f6af352955b63a8c4ebe5953932d90f7ce247e305ddec85975fe6e",
+      "carry": "63d61d368d39fd50344f19834be828060b0a5a1b6b364525f217bce23c139a2e",
+      "unix": "6bf3b2102d11eafa2c984122fc06216f1cc7b8cf5ec4ee1c822bd2f6315d5aef",
+      "dual": "3e31993b141cd3d19da1cd17da0fd9653bfa9f3b3cf2a97568be3a631e5dbd11",
+      "delayed": "b1c98331d682ea383d4364a1dab4e65c678bd7c5be62625e99b9c7d71f0e761a",
+      "chain": "b8ff374ea85761fb22936ba99d72b4922dfdd76649c2f32b6dc617a2573cad50",
+      "extra": "76a153de59676c5a56f626325fd855c9b63b59f6b8268ecf6fabc1f18c58eae7",
+      "pipes": "7174d34c3ea92e32702404eb44dec719bee8276c8be1dde5a536ff92e8695c77",
+      "cli": "4e014befa03bf1f3d93e6c35cfe78d4e564e906ece4195d392d8e8336942e78f",
+      "multi": "55c136ffdec8fae9d77d623cf2dc51c12bc009c0aa959d798e5bd06ad3e7fad0",
+      "stop-probe": "e05a1700342c6ad1bb9f43f22aa43afaebfb1d41ce92cae125f8852d7fe7b689",
+      "edges": "ce1cc0fc147b01e979c9e77ad2b4b6e903309aca3c5ffbe0b518cf92185160b0",
+      "confirm": "0b2ded7bf075f78d8d77f9f0069b37d02dbc4ae60951f94d89913c3db4cbb5c2",
+      "controls": "6a10841fbd6e33bffe84ffa216dfe9be939810f2a1b02444d2d26e4d323e3dbe",
+      "groups": "a91d770b7271c14c165feb91c3bb8efe5522233821cd2e437f07af6d76a50e5f",
+      "public": "6fb857149424bb588bf972b69423e3302677c0339b8432941d58d99c94f023cf",
+      "crash": "f416e1c80b6122018c7a7ac908a1521c1599be196897acdfb3605aeff164282b",
+      "cancel": "b09c418be7213e2604ac96438f26028f739c35b76fb12958d56e6776feb82bce",
+      "many": "13b41997351b920207bcf911bd5e314f4e66cfdcd3cbfb5b15bfbc51fdd4c8da",
+      "reuse-final": "c378cfac985340903bef6c9f357fc34cc7a02a0c6919f647b9bb9704f791ca8b",
+      "reuse-web-collector-core": "c378cfac985340903bef6c9f357fc34cc7a02a0c6919f647b9bb9704f791ca8b",
+      "handles": "71ee9b02dc5839c498a83852f314714bbb93196eebb65a698b04f235aad9c506",
+      "busy": "d7c84e48c60ef0868d49462c8ab0690b81878e2670b2927811bd048d094d50c6",
+      "cross-cleanup": "a54322a236c7f9a5d7fcb257c3603174f7e96f8bc2ffeee2fb08f01ab296dfe0"
+    },
+    "compatibility": {
+      "revisions": 19,
+      "checks": 190,
+      "unchanged_failure_probes": 4,
+      "compiled_modules": 57,
+      "compiled_cycles": 0,
+      "locked_dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "rf4_unchanged_files": 45,
+      "rf4_pinned_revisions": 9
+    },
+    "limits": [
+      "测试组有重叠，分别计数",
+      "进程退出未模拟物理断电",
+      "检查与文件系统操作之间仍存在时间窗口，不能恢复已删除文件",
+      "未运行真实浏览器、外站、跨平台或两小时长测"
+    ]
   }
 }

@@ -13,6 +13,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { collect, CollectorError, executeCleanup, exportRun, planCleanup, readRun, resume } from '../dist/index.js';
 import { TimeBudget } from '../dist/core/time-budget.js';
 import { RunStore } from '../dist/storage/run-store.js';
+import { inventory, writeReceipt } from '../dist/storage/cleanup-files.js';
 import { fixture, source } from './fixture.mjs';
 
 const linux = { skip: process.platform !== 'linux' };
@@ -564,6 +565,145 @@ async function interrupt(row, afterWriter = false) {
   pending(result);
   assert.equal((await row.receipt()).state, 'deleting');
 }
+
+// During recovery, wait for the inventory walk to finish before changing
+// a path while the next receipt check is in flight. No timing assumptions.
+async function duringChangeCheck(base, path, change, apply) {
+  let walked = false, hit = false;
+  const result = await intercept('opendir', open => async (...args) => {
+    const dir = await open(...args);
+    if (args[0] === base) {
+      const close = dir.close.bind(dir);
+      dir.close = async () => { await close(); walked = true; };
+    }
+    return dir;
+  }, () => intercept('lstat', stat => async (...args) => {
+    if (walked && !hit && args[0] === path) { hit = true; await change(); }
+    return stat(...args);
+  }, apply));
+  assert.ok(hit);
+  return result;
+}
+
+for (const area of ['run', 'scheduler', 'exports']) {
+  const changes = ['replace', 'rewrite', 'link', 'mtime', 'directory', 'unchanged'];
+  if (area === 'scheduler') changes.push('root', 'ancestor');
+  for (const change of changes) {
+    test('RF2f final path / removal / ' + area + ' / ' + change, linux, async t => {
+      const root = await mkdtemp(join(tmpdir(), 'rf2f-remove-')), id = randomUUID();
+      t.after(() => rm(root, { recursive: true, force: true }));
+      const folder = join(root, 'cleanup', id), path = join(folder, 'receipt.json');
+      const run = join(folder, 'run'), base = area === 'exports' ? join(folder, 'exports') : run;
+      const epoch = join(base, 'crawlee', randomUUID());
+      const dir = area === 'scheduler' ? join(epoch, 'key_value_stores', 'default') : base;
+      const file = join(dir, area === 'exports' ? randomUUID() + '.json' : area === 'run' ? 'state.json' : '__metadata__.json');
+      const target = change === 'directory' ? dir : file, saved = join(root, 'saved');
+      await mkdir(run, { recursive: true });
+      await mkdir(dir, { recursive: true });
+      if (change !== 'directory') await writeFile(file, 'old');
+      const items = await inventory(run, 'run', () => {}, t.signal);
+      if (area === 'exports') items.unshift(...await inventory(base, 'exports', () => {}, t.signal));
+      const files = Number(change !== 'directory');
+      await writeReceipt(root, { schema_version: '1', run_id: id, operation_id: randomUUID(), state: 'deleting',
+        created_at: new Date().toISOString(), finished_at: null, source_id: 'fixture', snapshot_seq: 1,
+        files, bytes: 3 * files, items });
+      const original = await readFile(path), apply = () => executeCleanup({ data_dir: root });
+      let expected;
+      const result = await duringChangeCheck(base, path, async () => {
+        // Move the subtree intact. Checking the leaf alone cannot detect
+        // that one of the directories leading to it has changed.
+        if (change === 'root' || change === 'ancestor') {
+          const parent = change === 'root' ? base : epoch;
+          const child = change === 'root' ? 'crawlee' : 'key_value_stores';
+          const before = await lstat(file, { bigint: true });
+          await rename(parent, saved);
+          await mkdir(parent);
+          await rename(join(saved, child), join(parent, child));
+          assert.deepEqual(await lstat(file, { bigint: true }), before);
+        }
+        if (change === 'directory') { await rename(dir, saved); await mkdir(dir); }
+        if (change === 'replace') { await rename(file, saved); await writeFile(file, 'new'); }
+        if (change === 'rewrite') await writeFile(file, 'changed');
+        if (change === 'link') await link(file, saved);
+        if (change === 'mtime') await utimes(file, 10, 10);
+        expected = await lstat(target, { bigint: true });
+      }, apply);
+      if (change === 'unchanged') {
+        assert.equal(result.totals.deleted_runs, 1);
+        assert.equal(result.totals.deleted_files, files);
+        assert.equal((await apply()).totals.deleted_runs, 0);
+        return;
+      }
+      pending(result);
+      assert.equal(result.entries.find(e => e.run_id === id).reason, 'unsafe_entry');
+      assert.deepEqual(await readFile(path), original);
+      assert.equal((await lstat(target, { bigint: true })).ino, expected.ino);
+      if (change === 'directory') {
+        await rename(dir, join(root, 'other'));
+        await rename(saved, dir);
+        assert.equal((await apply()).totals.deleted_runs, 1);
+        assert.equal((await apply()).totals.deleted_runs, 0);
+      } else {
+        pending(await apply());
+        assert.equal(await readFile(file, 'utf8'), change === 'replace' ? 'new' : change === 'rewrite' ? 'changed' : 'old');
+      }
+    });
+  }
+}
+
+for (const area of ['run', 'exports']) for (const change of ['source', 'destination']) {
+  test('RF2f final path / staging / ' + area + ' / ' + change, linux, async t => {
+    const row = await setup(t);
+    const from = area === 'run' ? row.original : join(row.root, 'exports', row.id);
+    const to = join(row.folder, area);
+    pending(await intercept('rename', move => async (a, b) => {
+      if (b === to) throw new Error('stop before move');
+      await move(a, b);
+    }, row.apply));
+    const receipt = await readFile(row.path), target = change === 'source' ? from : to;
+    let identity;
+    const result = await duringChangeCheck(from, row.path, async () => {
+      if (target === from) await rename(from, row.saved);
+      await mkdir(target);
+      identity = (await lstat(target)).ino;
+    }, row.apply);
+    pending(result);
+    assert.equal(result.entries.find(e => e.run_id === row.id).reason, 'unsafe_entry');
+    assert.equal((await lstat(target)).ino, identity);
+    assert.deepEqual(await readFile(row.path), receipt);
+    await rename(target, join(row.root, 'other'));
+    if (target === from) await rename(row.saved, from);
+    unlocked(join(row.root, 'maintenance.sqlite'));
+    unlocked(join(area === 'run' ? from : row.run, 'writer.sqlite'));
+    assert.equal((await row.apply()).totals.deleted_runs, 1);
+    assert.equal((await row.apply()).totals.deleted_runs, 0);
+  });
+}
+
+test('RF2f final path / publication / occupied', linux, async t => {
+  const row = await setup(t);
+  let identity;
+  const result = await intercept('rename', move => async (from, to) => {
+    await move(from, to);
+    if (to.includes('/prepare-') && to.endsWith('/receipt.json')) {
+      await mkdir(row.folder);
+      identity = (await lstat(row.folder)).ino;
+    }
+  }, row.apply);
+  assert.equal(result.status, 'partial');
+  assert.equal(result.totals.deleted_runs, 0);
+  const entry = result.entries.find(e => e.run_id === row.id);
+  assert.equal(entry.outcome, 'failed');
+  assert.equal(entry.reason, 'unsafe_entry');
+  assert.equal(entry.receipt_path, null);
+  assert.equal((await lstat(row.folder)).ino, identity);
+  assert.deepEqual(await readdir(row.folder), []);
+  assert.deepEqual(await readdir(join(row.root, 'cleanup')), [row.id]);
+  assert.equal((await readRun(row.id, { data_dir: row.root })).status, 'success');
+  await rename(row.folder, row.saved);
+  assert.equal((await row.apply()).totals.deleted_runs, 1);
+  assert.equal((await row.apply()).totals.deleted_runs, 0);
+});
 
 for (const exported of [false, true]) {
   test('RF2f interrupted cleanup needs the listed writer before remaining files, exports=' + exported, linux, async t => {

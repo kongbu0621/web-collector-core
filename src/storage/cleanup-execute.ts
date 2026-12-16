@@ -1,4 +1,5 @@
 import {mkdir,rename,unlink,rmdir} from 'node:fs/promises';
+import { lstatSync } from 'node:fs';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {CollectorError,checkAbort} from '../contracts/errors.js';
@@ -9,7 +10,7 @@ import {StorageOwner, storageFailure} from './storage-owner.js';
 import type {FileRevision} from './file-resources.js';
 import {withMaintenanceLock} from './maintenance.js';
 import {scanCleanup,assessRun,cleanupOptions,type CleanupOptions} from './cleanup.js';
-import {CleanupIssue,visitDirectory,info,directory,matches,checkReceipt,readReceipt,writeReceipt,requireAbsentArea,type CleanupReceipt,type CleanupItem} from './cleanup-files.js';
+import {CleanupIssue,visitDirectory,info,directory,matches,requireCurrentItem,checkReceipt,readReceipt,writeReceipt,requireAbsentArea,type CleanupReceipt,type CleanupItem} from './cleanup-files.js';
 
 type ResultEntry=CleanupResult['entries'][number];
 const resultEntry=(entry:CleanupEntry):ResultEntry=>({run_id:entry.run_id,paths:entry.paths,outcome:'protected',reason:entry.reason,receipt_path:null,bytes:0,files:0});
@@ -39,13 +40,9 @@ async function verifyArea(root:string,items:CleanupItem[],allowMissing:boolean,s
     await syncDirectory(path);
   }
 }
-async function parentsSafe(base:string,item:CleanupItem,items:CleanupItem[]){
-  const parts=item.path.split('/').slice(0,-1);let relative='';
-  for(const part of ['',...parts]){
-    if(part)relative=relative?relative+'/'+part:part;
-    const parent=items.find(x=>x.area===item.area&&x.path===relative&&x.kind==='directory');
-    if(!parent||!await matches(join(base,relative),parent))throw new CleanupIssue('unsafe_entry');
-  }
+// POSIX rename can silently replace an existing empty directory.
+function requireVacant(path: string): void {
+  if (lstatSync(path, { throwIfNoEntry: false })) throw new CleanupIssue('unsafe_entry');
 }
 async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileRevision,signal:AbortSignal,maintenance:LocalLock,writer:LocalLock):Promise<void>{
   const cleanup = join(root, 'cleanup'), folder = join(cleanup, receipt.run_id);
@@ -65,8 +62,23 @@ async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileR
     if (hasWriter && writerPath) writer.assertUnchangedAt(writerPath);
     checkAbort(signal);
   };
-  const beforeChange = async (writerPath?: string) => {
-    await checkReceipt(receiptPath, revision);
+  const directories = new Map<string, CleanupItem>();
+  for (const item of receipt.items) {
+    if (item.kind === 'directory') directories.set(item.area + '/' + item.path, item);
+  }
+  // The receipt check may yield to other filesystem work. Validate the
+  // bounded path from its inventoried root down, then issue the operation
+  // without another await. This cannot make separate OS calls atomic.
+  const checkRemoval = (base: string, item: CleanupItem, writerPath?: string) => {
+    if (item.path) {
+      let parent = '';
+      requireCurrentItem(base, directories.get(item.area + '/'));
+      for (const part of item.path.split('/').slice(0, -1)) {
+        parent = parent ? parent + '/' + part : part;
+        requireCurrentItem(join(base, parent), directories.get(item.area + '/' + parent));
+      }
+    }
+    requireCurrentItem(join(base, item.path), item);
     checkLocksAndSignal(writerPath);
   };
   const areas=['run','exports'] as const;
@@ -87,7 +99,10 @@ async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileR
       if(to)await verifyArea(staged,items,false,signal);
       else {
         await verifyArea(original,items,false,signal);
-        await beforeChange(area === 'run' ? join(original, 'writer.sqlite') : stagedWriter);
+        await checkReceipt(receiptPath, revision);
+        requireCurrentItem(original, directories.get(area + '/'));
+        requireVacant(staged);
+        checkLocksAndSignal(area === 'run' ? join(original, 'writer.sqlite') : stagedWriter);
         await rename(original,staged);
       }
       // A previous attempt may have stopped after rename or either sync.
@@ -95,7 +110,8 @@ async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileR
       await syncDirectory(parent);
       await syncDirectory(folder);
     }
-    await beforeChange(stagedWriter);
+    await checkReceipt(receiptPath, revision);
+    checkLocksAndSignal(stagedWriter);
     receipt.state = 'deleting';
     await writeReceipt(root, receipt, folder, revision, () => checkLocksAndSignal(stagedWriter));
   } else {
@@ -116,17 +132,18 @@ async function continueCleanup(root:string,receipt:CleanupReceipt,revision:FileR
   const files=receipt.items.filter(x=>x.kind==='file').sort((a,b)=>Number(isWriter(a))-Number(isWriter(b)));
   for(const item of files){
     checkAbort(signal);const base=join(folder,item.area),path=join(base,item.path);if(!await info(path))continue;
-    await parentsSafe(base,item,receipt.items);if(!await matches(path,item))throw new CleanupIssue('unsafe_entry');
-    await beforeChange(stagedWriter);
+    await checkReceipt(receiptPath, revision);
+    checkRemoval(base, item, stagedWriter);
     await unlink(path);await syncDirectory(join(path,'..'));
   }
   for(const item of receipt.items.filter(x=>x.kind==='directory').sort((a,b)=>(b.path?b.path.split('/').length:0)-(a.path?a.path.split('/').length:0))){
     checkAbort(signal);const base=join(folder,item.area),path=join(base,item.path);if(!await info(path))continue;
-    if(item.path)await parentsSafe(base,item,receipt.items);if(!await matches(path,item))throw new CleanupIssue('unsafe_entry');
-    await beforeChange();
+    await checkReceipt(receiptPath, revision);
+    checkRemoval(base, item);
     await rmdir(path);await syncDirectory(join(path,'..'));
   }
-  await beforeChange();
+  await checkReceipt(receiptPath, revision);
+  checkLocksAndSignal();
   receipt.state = 'completed';
   receipt.finished_at = new Date().toISOString();
   receipt.items = [];
@@ -160,10 +177,12 @@ async function publishReceipt(owner: StorageOwner, root: string, receipt: Cleanu
   await checkReceipt(file, revision);
   // Once staged the writer file moves with the run. Verify its original
   // name while still in the preparation phase, before publishing a receipt.
+  const destination = join(dir, receipt.run_id);
+  requireVacant(destination);
   maintenance.assertHeld();
   writer.assertUnchangedAt(join(root, 'runs', receipt.run_id, 'writer.sqlite'));
   checkAbort(signal);
-  await rename(path, join(dir, receipt.run_id));
+  await rename(path, destination);
   pending.disown();
 }
 

@@ -221,8 +221,18 @@ export async function inventory(path:string,area:'run'|'exports',consume:()=>voi
   }
   await walk(path,'',0);return items;
 }
-export async function matches(path:string,item:CleanupItem):Promise<boolean>{
-  const s=await info(path);return !!s&&!s.isSymbolicLink()&&String(s.dev)===item.dev&&String(s.ino)===item.ino&&
+function matchesItem(s: BigIntStats | null | undefined, item: CleanupItem): boolean {
+  return !!s&&!s.isSymbolicLink()&&String(s.dev)===item.dev&&String(s.ino)===item.ino&&
     (item.kind==='directory'?s.isDirectory():s.isFile()&&s.nlink===1n&&Number(s.size)===item.size&&String(s.mtimeNs)===item.mtime&&
       (item.ctime===undefined||String(s.ctimeNs)===item.ctime));
+}
+export async function matches(path: string, item: CleanupItem): Promise<boolean> {
+  return matchesItem(await info(path), item);
+}
+
+// Only the last check before a filesystem change needs to be synchronous.
+// Keep the same identity and revision rules as the asynchronous inventory.
+export function requireCurrentItem(path: string, item: CleanupItem | undefined): void {
+  if (!item || !matchesItem(lstatSync(path, { bigint: true, throwIfNoEntry: false }), item))
+    throw new CleanupIssue('unsafe_entry');
 }
