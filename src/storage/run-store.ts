@@ -526,6 +526,18 @@ export class RunStore {
   unreportedPages(): import('../contracts/schemas.js').PageResult[] {
     return this.db!.prepare("SELECT result FROM jobs WHERE status!='pending' AND reported=0 ORDER BY position").all().map(row => journalValue(row.result));
   }
+  private storeDuplicateNext({ id, target }: PaginationEdge): void {
+    const key = 'pagination_next:' + id, checksum = hash([id, target]);
+    const prior = this.meta<number>('pagination_next_count');
+    if (prior !== undefined && (!Number.isSafeInteger(prior) || prior < 0)) throw storageError();
+    const count = (prior ?? 0) + 1;
+    this.put(key, { target, checksum });
+    this.put('pagination_next_count', count);
+    // P1 must persist the same edge the live graph will receive. A valid
+    // checksum alone cannot distinguish another job already in the queue.
+    if (this.meta('pagination_next_count') !== count ||
+        !isDeepStrictEqual(this.meta(key), { target, checksum })) throw storageError();
+  }
   async commitPage(result: PageResult, records: CollectedRecord[], batch?: DiscoveryBatch,
     progress?: WriteProgress, observedStop?: CollectorError): Promise<Job[]> {
     this.requireWriter();
@@ -577,8 +589,7 @@ export class RunStore {
               // Only a newly inserted job carries this edge in its chain.
               // Store the other case atomically with its source page.
               if (edge) {
-                this.put('pagination_next:' + parent.id, { target: id, checksum: hash([parent.id, id]) });
-                this.put('pagination_next_count', (this.meta<number>('pagination_next_count') ?? 0) + 1);
+                this.storeDuplicateNext(edge);
                 accepted = edge;
               }
               result.discovery.duplicates++;
@@ -879,7 +890,7 @@ export class RunStore {
     // Active runs are already protected from removal. Their retention check
     // and live writer summaries need no reconstruction of duplicate edges.
     const checkEdges = mode === 'resume' || mode === 'snapshot' || (mode === 'retention' && !lifecycle.resumable);
-    const graph = this.verifyQueue(source, seeds.length, queue, parents, checkEdges);
+    const graph = this.verifyQueue(source, seeds, queue, parents, checkEdges);
     if (mode === 'resume') this.pagination = graph;
     return { counts, discovery, errors, unreported, pending, extracted };
   }
@@ -1262,7 +1273,7 @@ export class RunStore {
     return duplicates;
   }
 
-  private verifyQueue(source: FrozenRun['source'], seeds: number, queue: QueueEntry[], parents: QueueParent[], checkEdges: boolean): Pagination {
+  private verifyQueue(source: FrozenRun['source'], seeds: readonly string[], queue: QueueEntry[], parents: QueueParent[], checkEdges: boolean): Pagination {
     const graph = new Pagination(), extraEdges: PaginationEdge[] = [];
     const duplicates = checkEdges ? this.duplicatePagination() : new Map<string, string>();
     const positions = new Map<string, number>();
@@ -1270,7 +1281,7 @@ export class RunStore {
     // One handler per run. Each valid attempt commits one contiguous slice
     // before the next request starts, even when its P2 delivery is interrupted.
     // The scheduler need not visit jobs in their insertion order.
-    let end = seeds, prior = 0;
+    let end = seeds.length, prior = 0;
     for (const parent of parents.sort((a, b) => a.seq - b.seq)) {
       const { seq, position, id, finalKey, discovery: d } = parent;
       const start = end;
@@ -1285,6 +1296,9 @@ export class RunStore {
         const index = positions.get(target);
         if (index === undefined || index >= start || !discoveryKinds(source).pagination ||
             !d.duplicates || d.pagination_loops || d.pagination_rejected) throw storageError();
+        // Seeds need no discovery prefix on admission. When reused as next,
+        // they must meet the same rule as the other targets in inspectJobs.
+        if (index < seeds.length) checkDiscoveredTarget(source, seeds[index]!, 'next');
         extraEdges.push({ id, finalKey, target });
         duplicates.delete(id);
       }

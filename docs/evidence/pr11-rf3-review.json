@@ -5073,5 +5073,319 @@
       "读取旧插件日志保留重复下一页控件的历史计数。",
       "仅验证本机 HTTP，未实测外站、浏览器、其他平台、物理断电或长时间运行。"
     ]
+  },
+  "duplicate_pagination_review": {
+    "round": 124,
+    "date": "2026-12-16",
+    "timezone": "Asia/Shanghai",
+    "base": "8b46e8235134c68323fc7038e5f89e09c43de4b5",
+    "test": "tests/review-rf3-duplicate-pagination.test.mjs",
+    "environment": {
+      "platform": "GX10 Ubuntu 24.04 ARM64",
+      "node": "v24.24.0",
+      "npm": "11.21.3",
+      "python": "3.12.3"
+    },
+    "build": {
+      "commands": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "node node_modules/typescript/bin/tsc --noEmit",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check"
+      ],
+      "inputs": 259,
+      "input_sha256": "3a8f745f417ebeda20d05da0eb9a3e419035e2ab459ebb4b72e26b84440b2785",
+      "compiled_files": 114,
+      "compiled_sha256": "c55b7c2b96e2c628821dd0535dca840bd8876df3097e9e949c7a560de12ea16b",
+      "changed_from_parent": [
+        "dist/storage/run-store.d.ts",
+        "dist/storage/run-store.js"
+      ],
+      "root_exports_unchanged": 29,
+      "root_types_unchanged": true,
+      "schemas": 11,
+      "compiled_cycles": 0,
+      "modules": 57,
+      "dependencies": 145,
+      "type_consumer": "PASS"
+    },
+    "core": {
+      "tests": 4149,
+      "passed": 4149,
+      "failed": 0,
+      "log_sha256": "fc81f297447f8711ac68ac7abdd4b5feec93ecd0794d97b428926786f3966a37"
+    },
+    "combined": {
+      "tests": 580,
+      "passed": 580,
+      "failed": 0,
+      "log_sha256": "e4ece1bd95a4e0f5d40c723ba6468b767771aa80719bebe810078385edf3187f"
+    },
+    "installed_consumer": {
+      "tests": 2477,
+      "passed": 2477,
+      "failed": 0,
+      "log_sha256": "63aab63adb7bcb19fa2d5f0b438bb66266603e8c3892c7bf19b119802755bf79"
+    },
+    "retained_by_name_and_multiplicity": {
+      "core": 4134,
+      "combined": 565,
+      "installed_consumer": 2462
+    },
+    "regression": {
+      "tests": 15,
+      "passed": 15,
+      "failed": 0,
+      "log_sha256": "3be56f280b8d7d9e78a942de8d7432d4b1d1d9f363393c3c3949b96f3796480b"
+    },
+    "comparisons": {
+      "621e578": {
+        "tests": 3,
+        "passed": 0,
+        "failed": 3,
+        "log_sha256": "5d4a2b4e0f12d31775e4c6711b083327154c9743cc920a1bc221b6f1f470da03"
+      },
+      "5e08dbb": {
+        "tests": 3,
+        "passed": 0,
+        "failed": 3,
+        "log_sha256": "20d592435e490a76ab2ea72461da5e49edde992c722e1f18d949acccfb7d8233"
+      },
+      "8b46e82": {
+        "tests": 15,
+        "passed": 1,
+        "failed": 14,
+        "log_sha256": "de6a6320605bff1b1423a0b2d08bbb1de0d163d87e6579ce96b0695885318533"
+      }
+    },
+    "mutations_failed_tests": {
+      "edge": 6,
+      "count": 4,
+      "scope": 4
+    },
+    "restored_tests": 15,
+    "counts_note": "全量、专项、独立安装和新增回归存在重叠。#11 和 #20 未保存重复分页目标，仅对照 3 项注入目标的范围检查。父提交运行全部 15 项，仅合法种子对照通过。",
+    "cli": {
+      "cases": 18,
+      "commands": [
+        "inspect",
+        "export",
+        "resume"
+      ],
+      "kinds": [
+        "loop",
+        "redirect",
+        "pages"
+      ],
+      "prior_runs": 9,
+      "prior_exits": [
+        0,
+        0,
+        0
+      ],
+      "fixed_runs": 9,
+      "fixed_exits": [
+        4,
+        4,
+        4
+      ],
+      "fixed_requests": 0,
+      "original_files_unchanged": true,
+      "restored_then_resumed_and_exported": 9,
+      "log_sha256": "01dbe15e4a43f0c103c59d5f5618bc9004487c0e3d6fdd0cfea0419af21d799f"
+    },
+    "sqlite_triggers": {
+      "cases": 18,
+      "ordinals": [
+        1,
+        2
+      ],
+      "faults": [
+        "omit_edge",
+        "omit_count",
+        "replace_target_and_checksum"
+      ],
+      "prior_paused": 6,
+      "prior_unreadable": 4,
+      "prior_wrong_target_accepted": 2,
+      "fixed_rolled_back": 12,
+      "fixed_resumed_and_exported": 12,
+      "log_sha256": "729e103476640720483faa83406b6ae2e247021f28de31d3bc56d4df2c795be2"
+    },
+    "process_exits": {
+      "cases": 18,
+      "after_target": 6,
+      "after_count": 6,
+      "after_commit": 6,
+      "retried_before_commit": 12,
+      "retried_after_commit": 0,
+      "final_records_each": 4,
+      "final_page_results_each": 4,
+      "log_sha256": "12657b5a4267d596bd36dd9a083748f571a2dd623429c05267f92a7b9ba161b7"
+    },
+    "valid_pagination": {
+      "cases": 18,
+      "writer_reader_pairs": 3,
+      "export_counts": {
+        "prior-seed": 3,
+        "future-seed": 3,
+        "redirect": 2,
+        "discovered-link": 3,
+        "convergent": 4,
+        "cursor-zero": 2
+      },
+      "log_sha256": "16bbcb4d449bf883d6eefa2c29717b2d46b4ce54048d70e65fe9ae6c0ecba7e8"
+    },
+    "schedule": {
+      "cases": 36,
+      "seed_permutations": 6,
+      "writer_reader_pairs": 3,
+      "interrupted_after_page_commit": 18,
+      "paused": 18,
+      "requests_on_resume": 1,
+      "log_sha256": "a324f4ba4b53c0740c964eccc2ff30e98c374f7bf233908c780011f764949c11"
+    },
+    "cleanup_plan": {
+      "cases": 18,
+      "unchanged": 9,
+      "changed": 9,
+      "prior_expired_on_changed": 3,
+      "fixed_protected_on_changed": 6,
+      "retain_days": 0,
+      "executed": false,
+      "log_sha256": "f152e0f6259b1f563187e3053d802538eb15aea34af32cbc79cde6c87da87715"
+    },
+    "repeated_controls": {
+      "cases": 15,
+      "caps": [
+        1,
+        2,
+        3
+      ],
+      "controls_per_page": 3,
+      "read_and_export": [
+        "clean",
+        "installed"
+      ],
+      "log_sha256": "54013877f3823e92b420b7ab8dbf6f1eba1148e6e5f7e74eaf177301d158f35e"
+    },
+    "discovery_logs": {
+      "cases": 55,
+      "case_order": [
+        "pages",
+        "filtered",
+        "capped",
+        "depth",
+        "queue",
+        "redirect",
+        "loop",
+        "json",
+        "jsonNext",
+        "cursor",
+        "plugin"
+      ],
+      "builds": [
+        "621e578",
+        "5e08dbb",
+        "8b46e82",
+        "clean",
+        "installed"
+      ],
+      "read_and_export": [
+        "clean",
+        "installed"
+      ],
+      "legacy_repeated_plugin_next": 2,
+      "log_sha256": "066cb72aff8e091458d18737509ef9375c66b4b490c350733c5d0687d6220455"
+    },
+    "links_per_page": {
+      "cases": 12,
+      "formats": [
+        "html",
+        "json"
+      ],
+      "cap": 1000,
+      "candidate_counts": [
+        999,
+        1000,
+        1001
+      ],
+      "enqueued": [
+        999,
+        1000,
+        1000
+      ],
+      "link_limited": [
+        0,
+        0,
+        1
+      ],
+      "log_sha256": "e9b7ba465b9ee2156f6ca9f1667d9f4baccafc32fe158f6fbd8ff75e96c4d85e"
+    },
+    "recovery_limits": {
+      "cases": 18,
+      "scenarios": [
+        "first",
+        "second",
+        "duplicate"
+      ],
+      "exhausted_no_retry": 12,
+      "remaining_one_retry": 6,
+      "log_sha256": "d4b0d62f1cff2c4eae08bb5e85c0ec0dae7782fdc181113be4745fe664719600"
+    },
+    "discovery_recovery": {
+      "cases": 42,
+      "rollback": 18,
+      "after_commit": 24,
+      "extra_requests_before_commit": 18,
+      "extra_requests_after_commit": 0,
+      "log_sha256": "2bb62928e0cf5e0f63f703d3791b5d363cb7ba5491cc95af72f3c5b71b329048"
+    },
+    "compatibility": {
+      "historical_builds": 19,
+      "checks": 190,
+      "prior_failures": 57,
+      "retry_and_switch": 57,
+      "read_and_export": [
+        "clean",
+        "installed"
+      ],
+      "original_files_unchanged": true,
+      "log_sha256": {
+        "legacy": "1ef2f20db053fcd83a3b77f7ea74732c293fa5d5dde720b0099aac0820f7e2e3",
+        "orders": "5e1673adb6970624493275e9a6dacb10eb8e049b083e8a113c74ed7386fb1eb0"
+      }
+    },
+    "interruptions": {
+      "cross_build": 204,
+      "extra_requests_before_page_commit": 21,
+      "extra_requests_after_page_commit": 0,
+      "rate_limited": 27,
+      "rate_limited_extra_requests": 0,
+      "log_sha256": [
+        "5fb22d8276892ce6cf2e994d0082368c6d457f98361f9b6ee523afecf645e52b",
+        "f695e214f2cf65b4d2341e452b4339914767c4aa7e4adf68c855de34c30924e8"
+      ]
+    },
+    "real_timer": {
+      "cases": 10,
+      "log_sha256": "b442e6f067d501ae5b01cb500c93cf48cf8a72f41db5901eddda865b61379abb"
+    },
+    "examples_passed": 5,
+    "read_only": {
+      "test": "A21",
+      "access": "EACCES",
+      "mode": "0500",
+      "writable": false,
+      "status": "STORAGE_ERROR",
+      "events": 0,
+      "network": 0,
+      "existing_file_unchanged": true
+    },
+    "limits": [
+      "在本机用临时 SQLite 触发器和测试日志注入故障，不能据此估计线上发生率。",
+      "旧日志未记录的重复分页目标无法重建。读取时无法仅凭校验值识别所有满足范围和顺序的替换。",
+      "仅验证本机 HTTP，未实测外站、浏览器、其他平台、物理断电或长时间运行。"
+    ]
   }
 }
