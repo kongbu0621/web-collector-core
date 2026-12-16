@@ -1,8 +1,6 @@
 import { admission, type Admission } from './admission.js';
 import { retainEvidence } from '../storage/evidence.js';
 import { resolveCredential, rejectReflection } from '../config/credentials.js';
-import { BaseCrawleeLogger, Configuration, CriticalError } from '@crawlee/core';
-import { openScheduler, SchedulerServices } from './crawler-services.js';
 import { readBoundedUtf8 } from '../storage/bounded-file.js';
 import { addAbortListener } from 'node:events';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -18,7 +16,7 @@ import { extract } from '../adapters/extract.js';
 import { RunStore, type Job, type FrozenRun } from '../storage/run-store.js';
 import { capabilities, versions } from './capabilities.js';
 import { browserFiles } from '../backends/browser-files.js';
-import { BrowserBackend } from '../backends/browser.js';
+import type { BrowserBackend } from '../backends/browser.js';
 import { SessionStore } from '../storage/session-store.js';
 import { Channel, ConsumerClosed } from './channel.js';
 import { ResultCommit } from './result-commit.js';
@@ -27,11 +25,6 @@ import { OperationGroup } from './lifecycle.js';
 import { ResourceScope } from './resource-scope.js';
 import { decideCleanup } from './cleanup-decision.js';
 import { attemptBackend, backendOrder, decideRun, decideOperationFailure, failedValidation, transient } from './run-decision.js';
-
-class SilentLogger extends BaseCrawleeLogger {
-  logWithLevel(): void { /* Public diagnostics come from sanitized events. */ }
-  protected createChild(): SilentLogger { return new SilentLogger(); }
-}
 
 export interface ResumeOptions { credential_manifest?: string; data_dir: string; source?: unknown; signal?: AbortSignal; pause_signal?: AbortSignal; browser_manifest?: string; adapter_registry?: AdapterRegistry }
 export interface CollectOptions extends ResumeOptions { source: unknown }
@@ -147,6 +140,9 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
   const adapter = resolveAdapter(source, options.adapter_registry);
   if (hash(adapter?.binding ?? null) !== hash(config.source_adapter)) throw new CollectorError('RESUME_INCOMPATIBLE','adapter_registry','The selected adapter changed during preflight.');
   const credential = await resolveCredential(source, config.request, options.credential_manifest);
+  // Keep the public SDK import usable for doctor even on a partial install.
+  const { Configuration, CriticalError } = await import('@crawlee/core');
+  const { openScheduler, SchedulerServices, SilentLogger } = await import('./crawler-services.js');
   const { BasicCrawler } = await import('@crawlee/basic');
   const { FileSystemStorageBackend } = await import('@crawlee/fs-storage');
   const { ImpitBackend, statusError } = await import('../backends/impit.js');
@@ -360,6 +356,7 @@ async function run(store: RunStore, config: FrozenRun, options: ResumeOptions, r
                     } else {
                       let browser = browsers.get(selected);
                       if (!browser) {
+                        const { BrowserBackend } = await import('../backends/browser.js');
                         browser = backends.own(selected, new BrowserBackend(source, await browserFiles(options.browser_manifest, selected), policy, store.dataDirectory, onRequest, limited), browser => browser.close(), 10);
                         browsers.set(selected, browser);
                       }

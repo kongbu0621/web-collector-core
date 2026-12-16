@@ -1,6 +1,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { bindMethodsToServiceLocator, EventType, RequestQueue, StorageInstanceManager, ServiceLocator } from '@crawlee/core';
+import { BaseCrawleeLogger, bindMethodsToServiceLocator, EventType, RequestQueue, StorageInstanceManager, ServiceLocator } from '@crawlee/core';
 import type { ResourceScope } from './resource-scope.js';
+
+export class SilentLogger extends BaseCrawleeLogger {
+  logWithLevel(): void { /* Public diagnostics come from sanitized events. */ }
+  protected createChild(): SilentLogger { return new SilentLogger(); }
+}
 
 // Crawlee 4.0.0 shares its storage cache and event manager across locators.
 // Keep a private cache, without capturing the run in a locator callback.

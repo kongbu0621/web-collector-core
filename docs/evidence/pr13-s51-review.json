@@ -1,0 +1,851 @@
+{
+  "review_round": 138,
+  "date": "2026-12-17",
+  "topic": "PR #13 / S5.1 / F01 / A02",
+  "target_pr": 21,
+  "merged_commit": "a20233d7a292d66d996fd7a77d9d427c271d2860",
+  "parent": "b786e6a1984d5bf7880fe650e176ba09eb5d2462",
+  "main": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+  "platform": "GX10 Ubuntu 24.04 arm64",
+  "node": "24.24.0",
+  "npm": "11.21.3",
+  "python": "3.12.3",
+  "scope": "离线安装、诊断、采集预检和 v4 兼容性。测试组有重叠，各组独立计数。",
+  "historical": {
+    "artifact": "docs/evidence/s51.json",
+    "sha256": "ebf6e3b9bba0bbd9d225c9d10905b56c410373ffaca2355720799afdf591bdcf",
+    "recorded_inputs": 163,
+    "verified_inputs_sha256": "9c129810d543fb59b12a6c428aa9d63d205c75fc18dab3432d4d2a0906fdd16d",
+    "features": 20,
+    "acceptance": 30,
+    "bidirectional_pairs": 48,
+    "current_matrix_links": 77,
+    "original_non_browser": {
+      "tests": 46,
+      "passed": 45,
+      "failed": 1,
+      "log_sha256": "fb65e2e7940e9deb2f4aa70d992f3df21159aff02a2a146b5b72373c293a8072"
+    },
+    "failed_names": [
+      "abort during request returns cancelled and preserves prior committed records"
+    ],
+    "control": {
+      "tests": 46,
+      "passed": 46,
+      "failed": 0,
+      "log_sha256": "073b6f29d7e7b31b8581793e0da9fa78b4e9d18500c86ba5f9e8bd75f15a0ff5"
+    },
+    "control_change": "仅在临时副本中换用父提交的 tests/collector.test.mjs，等待第二个请求开始后再取消。原始 #13 实现及存档不变。",
+    "malformed_path_only": {
+      "a20233d": {
+        "tests": 1,
+        "passed": 1,
+        "failed": 0,
+        "log_sha256": "f140987dba8bc0bfb01d20ab228a5b03fd63f6e16fae6dd69ab6a0983120dc92"
+      },
+      "before": {
+        "tests": 1,
+        "passed": 1,
+        "failed": 0,
+        "log_sha256": "de67e5d7d058df6084cfa77769e17719772f4f69519ab92ff5992d3401d69b81"
+      },
+      "final": {
+        "tests": 1,
+        "passed": 1,
+        "failed": 0,
+        "log_sha256": "3719a1fe89d19cb953226d23855e71623fc21ca82c9375efdfb06b4b40e855c6"
+      },
+      "relocated": {
+        "tests": 1,
+        "passed": 1,
+        "failed": 0,
+        "log_sha256": "62d3c71c626b55fafda6606af790c113d500f9225727efbd11b48bca93b9a1c6"
+      }
+    }
+  },
+  "build": {
+    "offline": true,
+    "tsc_no_emit": true,
+    "tsc": true,
+    "schemas": 11,
+    "inputs": 275,
+    "outputs": 114,
+    "sha256_method": "SHA-256 of sorted lines with file SHA-256, two spaces, relative POSIX path and LF",
+    "inputs_sha256": "457384af883f4b967776c2f138846a55b67fa66d997c9a82e527df7e9d7cea7c",
+    "dist_sha256": "197fe8704b27357c30eda03433f27ef82aac2d4dbb1ae3db95c81aa05783b0bd",
+    "changed_vs_parent": [
+      "dist/backends/browser-launch.d.ts",
+      "dist/backends/browser-launch.js",
+      "dist/core/capabilities.d.ts",
+      "dist/core/capabilities.js",
+      "dist/core/collect.js",
+      "dist/core/crawler-services.d.ts",
+      "dist/core/crawler-services.js"
+    ],
+    "public_values_same_names_and_types": 29,
+    "impit_version_type": "string | null",
+    "strict_consumers": 2,
+    "modules": 57,
+    "declarations": 57,
+    "architecture_checks": [
+      "dependency-and-browser-locks",
+      "all-rf4-schema-fields-preserved",
+      "rf4-root-reexports-preserved",
+      "rf4-test-files-and-pinned-revisions",
+      "source-and-compiled-module-paths",
+      "no-new-source-cycles-including-types",
+      "acyclic-compiled-static-and-literal-dynamic-imports",
+      "one-page-and-event-protocol-and-three-decision-boundaries",
+      "local-runtime-bindings",
+      "declarations-match-source-build",
+      "rf4-sdk-consumer"
+    ],
+    "dependency_entries": 145,
+    "read_only_directory": {
+      "test": "A21",
+      "access": "EACCES",
+      "mode": "0500",
+      "writable": false,
+      "status": "STORAGE_ERROR",
+      "events": 0,
+      "network": 0,
+      "existing_file_unchanged": true
+    }
+  },
+  "before": {
+    "probes": [
+      {
+        "b": "a20233d",
+        "op": "real",
+        "code": 0,
+        "report": true,
+        "available": true,
+        "version": "0.14.10",
+        "installed": "0.14.10",
+        "hasPath": true
+      },
+      {
+        "b": "a20233d",
+        "op": "impit",
+        "code": 1,
+        "report": false,
+        "hasPath": false
+      },
+      {
+        "b": "a20233d",
+        "op": "native",
+        "code": 1,
+        "report": false,
+        "hasPath": false
+      },
+      {
+        "b": "a20233d",
+        "op": "playwright",
+        "code": 1,
+        "report": false,
+        "hasPath": false
+      },
+      {
+        "b": "a20233d",
+        "op": "missing-version",
+        "code": 0,
+        "report": true,
+        "available": true,
+        "hasPath": true
+      },
+      {
+        "b": "a20233d",
+        "op": "object",
+        "code": 0,
+        "report": true,
+        "available": true,
+        "version": {
+          "label": "fixture"
+        },
+        "installed": {
+          "label": "fixture"
+        },
+        "hasPath": true
+      },
+      {
+        "b": "a20233d",
+        "op": "space",
+        "code": 0,
+        "report": true,
+        "available": true,
+        "version": " ",
+        "installed": " ",
+        "hasPath": true
+      },
+      {
+        "b": "a20233d",
+        "op": "other",
+        "code": 0,
+        "report": true,
+        "available": true,
+        "version": null,
+        "installed": "unavailable",
+        "hasPath": true
+      },
+      {
+        "b": "before",
+        "op": "real",
+        "code": 0,
+        "report": true,
+        "available": true,
+        "version": "0.14.10",
+        "installed": "0.14.10",
+        "hasPath": true
+      },
+      {
+        "b": "before",
+        "op": "impit",
+        "code": 1,
+        "report": false,
+        "hasPath": false
+      },
+      {
+        "b": "before",
+        "op": "native",
+        "code": 1,
+        "report": false,
+        "hasPath": false
+      },
+      {
+        "b": "before",
+        "op": "playwright",
+        "code": 1,
+        "report": false,
+        "hasPath": false
+      },
+      {
+        "b": "before",
+        "op": "missing-version",
+        "code": 0,
+        "report": true,
+        "available": true,
+        "hasPath": true
+      },
+      {
+        "b": "before",
+        "op": "object",
+        "code": 0,
+        "report": true,
+        "available": true,
+        "version": {
+          "label": "fixture"
+        },
+        "installed": {
+          "label": "fixture"
+        },
+        "hasPath": true
+      },
+      {
+        "b": "before",
+        "op": "space",
+        "code": 0,
+        "report": true,
+        "available": true,
+        "version": " ",
+        "installed": " ",
+        "hasPath": true
+      },
+      {
+        "b": "before",
+        "op": "other",
+        "code": 0,
+        "report": true,
+        "available": true,
+        "version": null,
+        "installed": "unavailable",
+        "hasPath": true
+      }
+    ],
+    "parent_regressions": {
+      "tests": 31,
+      "passed": 7,
+      "failed": 24,
+      "log_sha256": "5f703da9c3c4445b99d14561547bb0b63721d0066d19484cba32f87e000adcef"
+    },
+    "intermediate_regressions": {
+      "tests": 31,
+      "passed": 30,
+      "failed": 1,
+      "log_sha256": "e23b72665b7b823e569749ca6e7318c227a276805af8e29a2400bf80de890f38"
+    },
+    "intermediate_failed": [
+      "S5.1 doctor missing impit, browser manifest=verified-fixture"
+    ]
+  },
+  "regressions": {
+    "file": "tests/review-s51-doctor.test.mjs",
+    "result": {
+      "tests": 31,
+      "passed": 31,
+      "failed": 0,
+      "log_sha256": "a32bfe7c4c70ebaf512ec1674a28d19e09743b810d6fa35663d8abf563a7d97e"
+    },
+    "simulated": "通过模块钩子注入加载失败和浏览器验证结果，分别从公开 SDK 和 CLI 读取诊断。",
+    "reverse": [
+      {
+        "removed": "eager",
+        "observed_failures": 7,
+        "failures": [
+          "S5.1 doctor missing impit, browser manifest=omitted",
+          "S5.1 doctor missing impit, browser manifest=invalid",
+          "S5.1 doctor missing impit, browser manifest=verified-fixture",
+          "S5.1 doctor missing @crawlee/core, browser manifest=omitted",
+          "S5.1 doctor missing @crawlee/core, browser manifest=invalid",
+          "S5.1 doctor missing @crawlee/fs-storage, browser manifest=omitted",
+          "S5.1 doctor missing @crawlee/fs-storage, browser manifest=invalid"
+        ],
+        "log_sha256": "76405383837ebc01b20d111545efac58ed1b3ea04d11264ccfde5486b9e85dd4"
+      },
+      {
+        "removed": "playwright",
+        "observed_failures": 2,
+        "failures": [
+          "S5.1 doctor missing playwright, browser manifest=omitted",
+          "S5.1 doctor missing playwright, browser manifest=invalid"
+        ],
+        "log_sha256": "e583da487ec9ddd3382496d5f278d6ef62827113dfd835a4faaf5ebbe9b1024a"
+      },
+      {
+        "removed": "storage",
+        "observed_failures": 3,
+        "failures": [
+          "S5.1 doctor missing @crawlee/fs-storage-native, browser manifest=omitted",
+          "S5.1 doctor missing @crawlee/fs-storage-native, browser manifest=invalid",
+          "S5.1 doctor missing @crawlee/fs-storage-native, browser manifest=verified-fixture"
+        ],
+        "log_sha256": "c1154d4f353877853994308b1fba853f57b5387c5350842103a257b7555bf41c"
+      },
+      {
+        "removed": "scheduler",
+        "observed_failures": 5,
+        "failures": [
+          "S5.1 doctor missing @crawlee/core, browser manifest=omitted",
+          "S5.1 doctor missing @crawlee/core, browser manifest=invalid",
+          "S5.1 doctor missing @crawlee/basic, browser manifest=omitted",
+          "S5.1 doctor missing @crawlee/basic, browser manifest=invalid",
+          "S5.1 doctor missing @crawlee/basic, browser manifest=verified-fixture"
+        ],
+        "log_sha256": "b61adb32a7ace2e098db641c8cfb3ecdef6e76b09c3e936cdaade7dfa5b28921"
+      },
+      {
+        "removed": "metadata",
+        "observed_failures": 9,
+        "failures": [
+          "S5.1 Impit package version absent",
+          "S5.1 Impit package version null",
+          "S5.1 Impit package version number",
+          "S5.1 Impit package version array",
+          "S5.1 Impit package version object",
+          "S5.1 Impit package version empty",
+          "S5.1 Impit package version blank",
+          "S5.1 Impit package version path",
+          "S5.1 Impit package version malformed suffix"
+        ],
+        "log_sha256": "3dbacba26eb702bb0e68353941a070e0807cdb114ac9bf9898b8534743cfff4b"
+      }
+    ],
+    "reverse_distinct_failures": 24
+  },
+  "isolated_install": {
+    "layouts": 17,
+    "doctor_pairs": 34,
+    "modes": "每种布局实际启动 CLI 两次，分别省略清单和给出无效清单。与独立 SDK 报告核对。",
+    "one_request_success_and_reopen": [
+      "camoufox-js",
+      "conditional",
+      "invalid-version",
+      "nested",
+      "no-browsers",
+      "normal",
+      "playwright",
+      "repaired"
+    ],
+    "preflight_no_request_no_data": [
+      "basic",
+      "both-native",
+      "core",
+      "fs-storage",
+      "impit",
+      "native-impit",
+      "nested-broken",
+      "storage-binary",
+      "storage-native"
+    ],
+    "results": [
+      {
+        "id": "normal",
+        "manifest": false,
+        "code": 0,
+        "available": true,
+        "storage": true,
+        "version": "0.14.10",
+        "path": true
+      },
+      {
+        "id": "normal",
+        "manifest": true,
+        "code": 2,
+        "available": true,
+        "storage": true,
+        "version": "0.14.10",
+        "path": true
+      },
+      {
+        "id": "impit",
+        "manifest": false,
+        "code": 2,
+        "available": false,
+        "storage": true,
+        "version": null,
+        "path": false
+      },
+      {
+        "id": "impit",
+        "manifest": true,
+        "code": 2,
+        "available": false,
+        "storage": true,
+        "version": null,
+        "path": false
+      },
+      {
+        "id": "native-impit",
+        "manifest": false,
+        "code": 2,
+        "available": false,
+        "storage": true,
+        "version": "0.14.10",
+        "path": false
+      },
+      {
+        "id": "native-impit",
+        "manifest": true,
+        "code": 2,
+        "available": false,
+        "storage": true,
+        "version": "0.14.10",
+        "path": false
+      },
+      {
+        "id": "basic",
+        "manifest": false,
+        "code": 2,
+        "available": false,
+        "storage": true,
+        "version": "0.14.10",
+        "path": true
+      },
+      {
+        "id": "basic",
+        "manifest": true,
+        "code": 2,
+        "available": false,
+        "storage": true,
+        "version": "0.14.10",
+        "path": true
+      },
+      {
+        "id": "core",
+        "manifest": false,
+        "code": 2,
+        "available": false,
+        "storage": true,
+        "version": "0.14.10",
+        "path": true
+      },
+      {
+        "id": "core",
+        "manifest": true,
+        "code": 2,
+        "available": false,
+        "storage": true,
+        "version": "0.14.10",
+        "path": true
+      },
+      {
+        "id": "fs-storage",
+        "manifest": false,
+        "code": 2,
+        "available": false,
+        "storage": false,
+        "version": "0.14.10",
+        "path": true
+      },
+      {
+        "id": "fs-storage",
+        "manifest": true,
+        "code": 2,
+        "available": false,
+        "storage": false,
+        "version": "0.14.10",
+        "path": true
+      },
+      {
+        "id": "storage-native",
+        "manifest": false,
+        "code": 2,
+        "available": false,
+        "storage": false,
+        "version": "0.14.10",
+        "path": true
+      },
+      {
+        "id": "storage-native",
+        "manifest": true,
+        "code": 2,
+        "available": false,
+        "storage": false,
+        "version": "0.14.10",
+        "path": true
+      },
+      {
+        "id": "storage-binary",
+        "manifest": false,
+        "code": 2,
+        "available": false,
+        "storage": false,
+        "version": "0.14.10",
+        "path": true
+      },
+      {
+        "id": "storage-binary",
+        "manifest": true,
+        "code": 2,
+        "available": false,
+        "storage": false,
+        "version": "0.14.10",
+        "path": true
+      },
+      {
+        "id": "both-native",
+        "manifest": false,
+        "code": 2,
+        "available": false,
+        "storage": false,
+        "version": "0.14.10",
+        "path": false
+      },
+      {
+        "id": "both-native",
+        "manifest": true,
+        "code": 2,
+        "available": false,
+        "storage": false,
+        "version": "0.14.10",
+        "path": false
+      },
+      {
+        "id": "playwright",
+        "manifest": false,
+        "code": 0,
+        "available": true,
+        "storage": true,
+        "version": "0.14.10",
+        "path": true
+      },
+      {
+        "id": "playwright",
+        "manifest": true,
+        "code": 2,
+        "available": true,
+        "storage": true,
+        "version": "0.14.10",
+        "path": true
+      },
+      {
+        "id": "camoufox-js",
+        "manifest": false,
+        "code": 0,
+        "available": true,
+        "storage": true,
+        "version": "0.14.10",
+        "path": true
+      },
+      {
+        "id": "camoufox-js",
+        "manifest": true,
+        "code": 2,
+        "available": true,
+        "storage": true,
+        "version": "0.14.10",
+        "path": true
+      },
+      {
+        "id": "no-browsers",
+        "manifest": false,
+        "code": 0,
+        "available": true,
+        "storage": true,
+        "version": "0.14.10",
+        "path": true
+      },
+      {
+        "id": "no-browsers",
+        "manifest": true,
+        "code": 2,
+        "available": true,
+        "storage": true,
+        "version": "0.14.10",
+        "path": true
+      },
+      {
+        "id": "nested",
+        "manifest": false,
+        "code": 0,
+        "available": true,
+        "storage": true,
+        "version": "0.14.10",
+        "path": true
+      },
+      {
+        "id": "nested",
+        "manifest": true,
+        "code": 2,
+        "available": true,
+        "storage": true,
+        "version": "0.14.10",
+        "path": true
+      },
+      {
+        "id": "nested-broken",
+        "manifest": false,
+        "code": 2,
+        "available": false,
+        "storage": false,
+        "version": "0.14.10",
+        "path": true
+      },
+      {
+        "id": "nested-broken",
+        "manifest": true,
+        "code": 2,
+        "available": false,
+        "storage": false,
+        "version": "0.14.10",
+        "path": true
+      },
+      {
+        "id": "conditional",
+        "manifest": false,
+        "code": 0,
+        "available": true,
+        "storage": true,
+        "version": "0.14.10",
+        "path": true
+      },
+      {
+        "id": "conditional",
+        "manifest": true,
+        "code": 2,
+        "available": true,
+        "storage": true,
+        "version": "0.14.10",
+        "path": true
+      },
+      {
+        "id": "invalid-version",
+        "manifest": false,
+        "code": 0,
+        "available": true,
+        "storage": true,
+        "version": null,
+        "path": true
+      },
+      {
+        "id": "invalid-version",
+        "manifest": true,
+        "code": 2,
+        "available": true,
+        "storage": true,
+        "version": null,
+        "path": true
+      },
+      {
+        "id": "repaired",
+        "manifest": false,
+        "code": 0,
+        "available": true,
+        "storage": true,
+        "version": "0.14.10",
+        "path": true
+      },
+      {
+        "id": "repaired",
+        "manifest": true,
+        "code": 2,
+        "available": true,
+        "storage": true,
+        "version": "0.14.10",
+        "path": true
+      }
+    ],
+    "extra_install_path": "中文、空格、#、%、+、? 和字面量 %23",
+    "extra_path_checks": [
+      {
+        "flag": "none",
+        "status": 0,
+        "exact_path": true,
+        "storage": true,
+        "collect_and_reopen": true
+      },
+      {
+        "flag": "invalid",
+        "status": 2,
+        "exact_path": true,
+        "storage": true,
+        "collect_and_reopen": false
+      }
+    ]
+  },
+  "combined": {
+    "tests": 77,
+    "passed": 77,
+    "failed": 0,
+    "log_sha256": "0c0d9c493ef8865ef341bfbb34f3f903752f5807f4442cd9ad829e95f268e96f"
+  },
+  "installed_combined": {
+    "tests": 77,
+    "passed": 77,
+    "failed": 0,
+    "log_sha256": "c272888aba735894ff3bd2323f8c74c5bd721a7317f2e5f426c48ba5c4919e0c"
+  },
+  "compatibility": {
+    "history": [
+      "2703282",
+      "404557c",
+      "5176513",
+      "5b4883c",
+      "5e08dbb",
+      "5ed9d0f",
+      "621e578",
+      "72a55a9",
+      "8439e9b",
+      "8618b63",
+      "972bdee",
+      "a20233d",
+      "a2f0cad",
+      "a566a89",
+      "a8b3e4c",
+      "bc96d63",
+      "c4d3118",
+      "d6a58a1",
+      "f58195c"
+    ],
+    "checks": 190,
+    "old_failed_pages": 57,
+    "old_attempt_orders": 57,
+    "real_clock": 10,
+    "snapshots": 76,
+    "held_locks": 8,
+    "current_and_installed_reads": 12,
+    "logs_sha256": {
+      "legacy": "1ef2f20db053fcd83a3b77f7ea74732c293fa5d5dde720b0099aac0820f7e2e3",
+      "orders": "5e1673adb6970624493275e9a6dacb10eb8e049b083e8a113c74ed7386fb1eb0",
+      "real": "f68c5d82005bedb3a7beb2cc595361bc5fa291f4241ab84258e31014f99a245c",
+      "g10": "2a36501ff53027725d76416fc1ae4036e2c9b41e1fe4aeb87904baf13d451272",
+      "held": "d08fcf1ffbf10793041f1353202a81f60d51dc3f4848557195f14b146b9135e3",
+      "paths": "0c08e926f4b8652805b08ac33bb32332a5cbf50893c4edc3b246cec71231621a"
+    }
+  },
+  "timing": {
+    "first_core": {
+      "tests": 4458,
+      "passed": 4456,
+      "failed": 2,
+      "log_sha256": "b16a7420f7d49853f9edc7672fb149cbe63bfbad9300c23fa15d7ae739c1aded",
+      "concurrency": 8,
+      "failed_names": [
+        "local pacing cannot consume the HTTP transport deadline between pages",
+        "local pacing cannot consume the HTTP transport deadline between redirect"
+      ]
+    },
+    "first_install": {
+      "tests": 2746,
+      "passed": 2744,
+      "failed": 2,
+      "log_sha256": "295b6627717de9bd8fcf0a229443baf4197c52a5247164c3bce2feea604d343a",
+      "concurrency": 5,
+      "failed_names": [
+        "crash retains reserved runtime; resume cannot reset the run deadline",
+        "a CLI-hosted SDK process exits naturally after backend teardown fails"
+      ]
+    },
+    "first_details": [
+      "首次 400 毫秒 HTTP 传输时限用例中，多页状态为 partial，重定向状态为 failed，预期均为 success。",
+      "首次恢复用例在预期 SIGKILL 前返回 BUDGET_EXCEEDED。退出用例已输出预期结果，子进程被 5 秒超时保护终止。"
+    ],
+    "serial_controls": {
+      "timing-1-before": {
+        "tests": 6,
+        "passed": 6,
+        "failed": 0,
+        "log_sha256": "c385aa6b5a70d731bc5ca5b1f7e8faf4d5dba37f99ee43cfcc76a5f3c8101c48"
+      },
+      "timing-1-final": {
+        "tests": 6,
+        "passed": 6,
+        "failed": 0,
+        "log_sha256": "b32c9306ee099805412339fa4ddb0d75c3dcbd8ac4bebb3e17b6b9bc285f54d2"
+      },
+      "timing-1-relocated": {
+        "tests": 6,
+        "passed": 6,
+        "failed": 0,
+        "log_sha256": "23b2ae714d5a0a8de52d3cea2c66c3462edb0bf5ee0f2d30a384efbd89a4e454"
+      },
+      "timing-2-before": {
+        "tests": 6,
+        "passed": 6,
+        "failed": 0,
+        "log_sha256": "903d04eb3a0ac93f488e8e09624c476c43860e51b964acbce4f9f6f2372d730e"
+      },
+      "timing-2-final": {
+        "tests": 6,
+        "passed": 6,
+        "failed": 0,
+        "log_sha256": "38543f66b0be6f7e96451e4da9bc1b9c71455bf2f7d7feab3a651a3c6d4050e7"
+      },
+      "timing-2-relocated": {
+        "tests": 6,
+        "passed": 6,
+        "failed": 0,
+        "log_sha256": "6aec0b964a266f81370696e5547ec0a7d4b852f7edb73e055113343043ab2c44"
+      }
+    },
+    "unchanged_tests": [
+      "crash retains reserved runtime; resume cannot reset the run deadline",
+      "local pacing cannot consume the HTTP transport deadline between pages",
+      "local pacing cannot consume the HTTP transport deadline between robots",
+      "local pacing cannot consume the HTTP transport deadline between redirect",
+      "local pacing cannot consume the HTTP transport deadline between retry",
+      "a CLI-hosted SDK process exits naturally after backend teardown fails"
+    ],
+    "note": "两组首次运行与其他任务并行。保持原断言和时限，先在父提交、修复版及安装副本各串行重放两轮，再降并发复跑全部文件。首次失败原因未单独证明。"
+  },
+  "core": {
+    "tests": 4458,
+    "passed": 4458,
+    "failed": 0,
+    "log_sha256": "a9971372b7f66a3302d7f21b03b14fedef6dcd3b8829f70e4a67e89527b05c35",
+    "concurrency": 6
+  },
+  "installed_consumer": {
+    "tests": 2746,
+    "passed": 2746,
+    "failed": 0,
+    "log_sha256": "ac1ce29a65f50da6981ad197ea15ed03c4f43253164665c54421ff866c92e504",
+    "concurrency": 2
+  },
+  "installed_consumer_files": 57,
+  "examples": 5,
+  "limitations": [
+    "GX10 上没有运行锁定的 Linux x64 Chromium 和 Camoufox。原始 50 项中的三项真实浏览器用例未计入本机通过数。",
+    "覆盖列明的依赖、安装布局与本机回环服务。未运行外站、跨平台或两小时稳定性测试。",
+    "诊断验证依赖加载和入口形状。实际运行仍可能因磁盘权限、浏览器或系统资源变化而失败。"
+  ]
+}

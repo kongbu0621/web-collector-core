@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { chromium, firefox, type Browser, type LaunchOptions } from 'playwright';
+import type { Browser, LaunchOptions } from 'playwright';
 import { CollectorError, abortError, checkAbort } from '../contracts/errors.js';
 import type { BrowserFiles } from './browser-files.js';
 import { ResourceScope } from '../core/resource-scope.js';
@@ -49,6 +49,7 @@ export async function launchBrowser(files: BrowserFiles, headless: boolean, sign
   const owner = new ResourceScope();
   let primary: CollectorError | undefined;
   try {
+    const { chromium, firefox } = await import('playwright');
     checkAbort(signal);
     const browser = await (files.backend === 'chromium' ? chromium : firefox).launch({ ...options, proxy, timeout: 20000 });
     const resource = owner.defer('browser', () => browser.close());

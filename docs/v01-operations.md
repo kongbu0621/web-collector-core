@@ -19,6 +19,12 @@ node dist/cli/index.js doctor --browser-manifest "$COLLECTOR_TEST_BROWSER_MANIFE
 
 SDK 的 `capabilities()` 在调用时读取一次路径选项。省略 `data_dir` 时，报告中的 `checked` 为 `false`，`writable` 为 `null`。显式传入空字符串时，结果为 `checked=true`、`writable=false`。CLI 仍会拒绝空选项值。
 
+诊断时请分开看安装版本、加载结果和采集可用性。
+
+- `versions` 列出依赖版本，缺失或无法识别的版本显示为 `unavailable`。`backends.impit.version` 在这种情况下为 `null`。Impit 成功加载并构造客户端后，`path` 才会显示实际导入的模块入口。即使已知安装版本，原生绑定加载失败时路径仍为 `null`。
+- `storage_available` 检查 Crawlee 文件存储模块及其原生请求队列入口。缺少存储绑定、调度器或 Impit 时，采集预检会停止，`doctor` 返回诊断并以 2 退出。请核对当前项目依赖和本机架构对应的原生包，避免在安装时跳过所需的可选依赖。
+- 浏览器采集也需要 Impit 处理策略请求。即便 `launch_verified` 和 `request_guard_verified` 均为真，公共依赖缺失时仍会报告 `available=false` 并保留已验证的路径。省略 `--browser-manifest` 时，缺少浏览器不会单独导致非零退出码。显式提供清单时，两种浏览器都必须可用。
+
 一次诊断中的两种浏览器共用同一份清单和版本锁，各自校验文件并尝试启动。共用输入读取失败时，两种浏览器都会报告不可用。单个后端文件不匹配或启动、清理失败时，另一个后端仍会接受检查。修改清单后请重新运行诊断。
 
 ### GX10 ARM64 核心复验
