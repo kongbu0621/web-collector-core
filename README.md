@@ -115,7 +115,7 @@ node examples/local-browser-demo.mjs /absolute/collector-browsers/manifest.json
 | HTTPS 浏览器逐跳检查 | 已实现；原生 TLS，文档/资源范围、robots、预算、限速在发送前检查 |
 | 清理与来源留存 | [正文、截图、容量和过期清理](docs/v01-retention.md)。Linux 支持终态任务清理和中断续删 |
 | 编译、单元与集成测试 | s54 在 Linux x64 核心 647/647，11 份 Schema 一致，独立包 28/28。见[历史记录](docs/evidence/s58.json) |
-| GX10 ARM64 | [s54.2 合并后复核](docs/review-pr3-pr20.md)核心 3835/3835，11 份 Schema 一致，独立包非浏览器检查 23/23。双浏览器仍待适配 |
+| GX10 ARM64 | [s54.2 合并后复核](docs/review-pr3-pr20.md)核心 3889/3889，11 份 Schema 一致，独立包非浏览器检查 23/23。双浏览器仍待适配 |
 | Windows x86_64 / macOS | Windows BLOCKED，macOS NOT_RUN。仅 Linux x64 有已验证浏览器构建锁 |
 | 真实来源反爬验收 | BLOCKED，采集器 9 次本机 DNS 失败。[独立代理诊断](docs/v01-validation.md#本机代理对照)取得静态和动态内容，挑战页 6 次均为 403 |
 | 两小时稳定性验收 | [s54 的 A29 记录](docs/v01-validation.md)覆盖 7,359.909 秒、420 页。s54.2 需要重新计时 |

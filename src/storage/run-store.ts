@@ -204,6 +204,7 @@ export class RunStore {
     records: { current: undefined }, events: { current: undefined },
   };
   private stateRevision?: FileRevision;
+  private pendingState?: unknown;
   private db?: DatabaseSync;
   private journal?: BigIntStats;
   private pagination = new Pagination();
@@ -586,11 +587,12 @@ export class RunStore {
             RETURNING json`).get(event.data.record_key, event.data.content_hash);
           if (!marked || !isDeepStrictEqual(event.data, journalValue(marked.json))) throw storageError();
         } else if (event.type === 'run_finished' || event.type === 'run_paused') {
-          // A late cancellation can supersede a pause after the shared
-          // cooldown was sampled. Persist the deadline in either transaction.
-          if (event.data.not_before)
-            this.put('not_before', Math.max(this.notBefore, Date.parse(event.data.not_before)));
+          if (this.pendingState !== undefined && !isDeepStrictEqual(event.data, this.pendingState)) throw storageError();
           this.put('lifecycle', event.data); this.put('paused_at', event.type === 'run_paused' ? (this.meta<number>('paused_at') || Date.parse(event.timestamp)) : 0);
+          // Verify the proposed ending while the transaction can still roll
+          // back. Reconstruct the counters and the already reserved cooldown
+          // from SQLite, independently of both copies of the summary.
+          this.verifyReadSummary(this.inspect());
         } else if (event.type === 'run_resumed') {
           const pausedAt = this.pauseClock();
           if (pausedAt) this.put('paused_ms', this.paused + pauseDuration(pausedAt, event.timestamp));
@@ -849,10 +851,14 @@ export class RunStore {
       this.checkWriter();
       const path = join(this.directory, name + '.' + randomUUID() + '.tmp');
       try {
-        await writeAtomicFile(path, join(this.directory, name), file => file.writeFile(JSON.stringify(data) + '\n'),
+        const text = JSON.stringify(data);
+        await writeAtomicFile(path, join(this.directory, name), file => file.writeFile(text + '\n'),
           name === 'state.json' ? this.stateRevision : { current: undefined },
           () => this.checkOutputs('state'));
         this.checkWriter();
+        // Only the live writer stages an ending. Retain the published
+        // values, not an alias that could change during the next await.
+        if (name === 'state.json' && this.phase === 'writer') this.pendingState = journalValue(text);
       }
       catch (error) { if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error; throw storageError(); }
     });

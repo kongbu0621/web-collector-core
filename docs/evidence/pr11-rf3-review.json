@@ -1195,5 +1195,339 @@
       "尝试事件的顺序依赖串行调度和 v4 日志约定",
       "未模拟物理断电，未运行真实浏览器、其他平台、外站或两小时长测"
     ]
+  },
+  "ending_review": {
+    "date": "2026-12-16",
+    "timezone": "Asia/Shanghai",
+    "round": 114,
+    "pr11_merge": "621e578fca1db72adb086ac68af8088866d689fa",
+    "parent": "aaa980066822058df333cc52a9619a324ffd4d62",
+    "base": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "environment": {
+      "platform": "Ubuntu 24.04 Linux ARM64",
+      "node": "24.24.0",
+      "npm": "11.21.3",
+      "sqlite": "3.54.1",
+      "python": "3.12.3",
+      "network": "本机回环服务，离线安装"
+    },
+    "verification_inputs": {
+      "count": 250,
+      "sha256": "06eecc7b5e101add99d5fbc3dca99bda047c68e29ec794295946f6eacf0b1cc8",
+      "changed_sha256": {
+        "src/storage/run-store.ts": "64fa9afa9511c1cee4b788eb13d79146d1120f3d7cfacace8e76011eb963d217",
+        "tests/review-rf3-ending.test.mjs": "0ce002a82ce77d986845aefd96aa22a2c6f002fa53c3314e6d98e0f46bd21c86"
+      }
+    },
+    "build": {
+      "files": 114,
+      "sha256": "59b7822ffa5336db7b005463934381e7d1a6beaf7295df7402a28bc7493f80c9",
+      "changed": [
+        "storage/run-store.d.ts",
+        "storage/run-store.js"
+      ],
+      "root_exports": 29,
+      "strict_consumer": "PASS",
+      "schemas": 11,
+      "commands": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "node_modules/.bin/tsc --noEmit",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check",
+        "node --test --test-concurrency=5 tests/*.test.mjs"
+      ]
+    },
+    "core": {
+      "tests": 3889,
+      "passed": 3889,
+      "failed": 0,
+      "log_sha256": "e497cdcb865d8a7f056b7abfa4f0b608b359a67cd5735b634b8ab1c51eab31bf"
+    },
+    "retained_by_test_name_and_multiplicity": 3835,
+    "added_since_pr20": 3242,
+    "endings": {
+      "test": "tests/review-rf3-ending.test.mjs",
+      "pr11": {
+        "tests": 54,
+        "passed": 3,
+        "failed": 51,
+        "log_sha256": "c0011eb398563226a896e5610690de0915eb509b65431fb1bb01fbfd2d1f5490"
+      },
+      "pr20": {
+        "tests": 54,
+        "passed": 3,
+        "failed": 51,
+        "log_sha256": "107a55dcd256deda92fe584f458582d876cafdda66e1775f4c9e4d8031296155"
+      },
+      "parent": {
+        "tests": 54,
+        "passed": 3,
+        "failed": 51,
+        "log_sha256": "9f31ab276a96175af0df272fb9c33c1edc27133933af5217dcafbec8d336497d"
+      },
+      "fixed": {
+        "tests": 54,
+        "passed": 54,
+        "failed": 0,
+        "log_sha256": "de709a900ca75f1eb8d9443ff45a97a695574175749719bbbd97b8ef847ec504"
+      },
+      "legacy_initialization": {
+        "method": "仅在 #11 和 #20 用 node --import ./legacy-initialization.mjs --test tests/review-rf3-ending.test.mjs 执行。旧版初始化和结束共用 snapshot，首次执行各有 23 项提前失败，未计入下述对照。预加载脚本使初始化调用原始快照函数，进入运行期后才按测试注入异常。三版及修复版的测试文件逐字节相同。",
+        "preload": [
+          "// #11 and #20 use snapshot() during initialization too. Scope the test",
+          "// override to the writer after initialization, as in the PR #21 build.",
+          "import {RunStore} from './dist/storage/run-store.js';",
+          "const {initialize,snapshot}=RunStore.prototype;",
+          "RunStore.prototype.initialize=async function(...args) {",
+          "  this.snapshot=snapshot;",
+          "  try {return await initialize.apply(this,args);}",
+          "  finally {delete this.snapshot;}",
+          "};"
+        ]
+      },
+      "cases": {
+        "stops": [
+          "finish",
+          "pause",
+          "cancel"
+        ],
+        "per_stop": {
+          "both": 12,
+          "snapshot_only": 1,
+          "after_publish": 1,
+          "event_only": 1,
+          "metadata_only": 1
+        },
+        "shifted_time": 3,
+        "controls": 3
+      },
+      "outcomes": "对暂停和结束流程注入摘要偏差。三版均有相同的 51 项未按预期拒绝。修复后检查事务回滚、停止交付、读取、导出和恢复。正常对照包含字段重新排序、404 失败和 429 暂停。"
+    },
+    "mutations": {
+      "verify": {
+        "tests": 48,
+        "passed": 9,
+        "failed": 39,
+        "log_sha256": "73185f09653fffa07564c80305e59cf5326b78bcfddfa546706794f3c808aab2"
+      },
+      "pair": {
+        "tests": 6,
+        "passed": 0,
+        "failed": 6,
+        "log_sha256": "12714186a8be1f6ae9caf7b1950e29f0386f0bf8c9d29b3fbd2f04b287f89979"
+      },
+      "alias": {
+        "tests": 3,
+        "passed": 2,
+        "failed": 1,
+        "log_sha256": "19cc3fd2ba0ddaafe5ce2249eb6fc00c02ebff6c3a705402506a573adc468fba"
+      },
+      "deadline": {
+        "tests": 3,
+        "passed": 0,
+        "failed": 3,
+        "log_sha256": "229f03613ce20884efb28ae111610b8233c32722e92234f04e96ea4ddabf0b9a"
+      },
+      "restored": {
+        "tests": 54,
+        "passed": 54,
+        "failed": 0,
+        "log_sha256": "72b2e1f1e1a9e817f9feb35fa2271eb2db01de07d18f31d64546431bddf357bc"
+      }
+    },
+    "mutation_method": "在临时编译副本依次禁用事务内校验、禁用快照比对、保留可变引用、恢复按结束事件写冷却期限。每次仅运行相关用例，恢复后比对全部编译产物并重跑 54 项。",
+    "previous_suite": {
+      "tests": 266,
+      "passed": 266,
+      "failed": 0,
+      "log_sha256": "31bfdcf65335fc26c821a6ffbfbc7654f4b85a1ae68ebe160dc7f3fcf4441b84"
+    },
+    "combined": {
+      "tests": 320,
+      "passed": 320,
+      "failed": 0,
+      "log_sha256": "2c66e30c494e3e3b32613091f3e542f5a9461dd433f2956f59fd8577bb1c2ee2"
+    },
+    "combined_command": "node --test --test-isolation=none tests/result-commit.test.mjs tests/rf3-cli.test.mjs tests/review-rf3-delivery.test.mjs tests/review-rf3-acknowledgement.test.mjs tests/review-rf3-attempts.test.mjs tests/review-rf3-page-commit.test.mjs tests/review-rf3-ending.test.mjs",
+    "cli": {
+      "cases": 21,
+      "cuts": [
+        "file",
+        "both",
+        "deadline",
+        "time",
+        "seq",
+        "reason",
+        "output"
+      ],
+      "method": "在本机 CLI 子进程写快照或写结束事件时注入偏差，核对退出码、事件和页面。修复版及安装包另检查错误输出、恢复序号及导出，均未重新请求已提交的页面。",
+      "exits": {
+        "before": {
+          "0": 7
+        },
+        "final": {
+          "4": 7
+        },
+        "sdk/node_modules/web-collector-core": {
+          "4": 7
+        }
+      },
+      "parent_read_and_export_errors": [
+        "both",
+        "seq",
+        "reason",
+        "output"
+      ],
+      "log_sha256": "0d348a4dc4621915d491eaf8085b59ad2772beaa157bd06abffefeb07c301061"
+    },
+    "repeated_pause": {
+      "cases": 16,
+      "cuts": [
+        "clock",
+        "count",
+        "deadline",
+        "event",
+        "missing",
+        "output",
+        "seq",
+        "snapshot"
+      ],
+      "log_sha256": "9fcee25c099d42aafd43f4e5cf24e561016197deec745a7d8cc2cbb128222817",
+      "method": "429 后在冷却期内恢复时注入偏差，核对暂停摘要不变，再次恢复只增加一个暂停事件，期限不变，仅首次发请求。"
+    },
+    "timing": {
+      "cases": 16,
+      "method": "单次 429 暂停，从进入 appendEvent 到 SQLite 提交后开始追加 events.jsonl。每种种子数量每版各 4 次，交替顺序，其他测试同时运行，仅供观察。",
+      "median_ms": {
+        "1": {
+          "before": 20.5075,
+          "final": 20.5305
+        },
+        "1000": {
+          "before": 21.1495,
+          "final": 27.071
+        }
+      },
+      "log_sha256": "9e5475c4e1318915185daa9f560a9034d70584dc16594f44b0cc6a2747eaaaa0"
+    },
+    "interrupted": {
+      "method": "强制退出子进程后换构建检查、导出及恢复。39 组在 SQLite 写入后、提交前退出，其中 6 组为页面事务，33 组为事件事务。另检查结束后的 state.json。",
+      "cases": 144,
+      "log_sha256": "f3bd1ee45b30f258166f48f5d6f3fcfdcb7a609326196b5139f56dc80ff6697c",
+      "builds": [
+        "parent to fixed",
+        "fixed to installed",
+        "installed to parent"
+      ],
+      "cuts": {
+        "rollback-attempt_started": 6,
+        "rollback-attempt_result": 6,
+        "P2-attempt_started": 6,
+        "P2-attempt_result": 6,
+        "P3-before-attempt_started": 6,
+        "P3-after-attempt_started": 6,
+        "P3-before-attempt_result": 6,
+        "P3-after-attempt_result": 6,
+        "rollback-record_committed1": 3,
+        "rollback-record_committed2": 3,
+        "rollback-page_result": 6,
+        "P0": 6,
+        "rollback-P1": 6,
+        "P1": 3,
+        "P1-1": 3,
+        "P1-2": 3,
+        "P2-record_committed": 3,
+        "P2-page_result": 6,
+        "P3-before-record_committed": 3,
+        "P3-after-record_committed": 3,
+        "P3-before-page_result": 6,
+        "P3-after-page_result": 6,
+        "P4-run_paused": 3,
+        "P4-run_finished": 6,
+        "rollback-run_finished": 6,
+        "rollback-run_paused": 3,
+        "P3-before-run_finished": 6,
+        "P3-after-run_finished": 6,
+        "P3-before-run_paused": 3,
+        "P3-after-run_paused": 3
+      },
+      "second_request_cases": 21,
+      "repeated_committed_pages": 0
+    },
+    "installed_consumer": {
+      "tests": 2217,
+      "passed": 2217,
+      "failed": 0,
+      "log_sha256": "13b40de52dc33a2c570602d8f34bace26a52531cc10983181216b13c5b4d349d"
+    },
+    "installed_suites": [
+      "tests/bounded-file.test.mjs",
+      "tests/cleanup-execute.test.mjs",
+      "tests/cleanup.test.mjs",
+      "tests/cli.test.mjs",
+      "tests/collector.test.mjs",
+      "tests/doctor-ownership.test.mjs",
+      "tests/evidence.test.mjs",
+      "tests/export.test.mjs",
+      "tests/file-ownership.test.mjs",
+      "tests/recovery.test.mjs",
+      "tests/request-gate.test.mjs",
+      "tests/resource-scope.test.mjs",
+      "tests/review-cleanup-scope.test.mjs",
+      "tests/review-failure-recovery.test.mjs",
+      "tests/review-finalization.test.mjs",
+      "tests/review-input-boundaries.test.mjs",
+      "tests/review-io.test.mjs",
+      "tests/review-pr3-pr20.test.mjs",
+      "tests/review-publication.test.mjs",
+      "tests/review-rf2b-binding.test.mjs",
+      "tests/review-rf2b-launch.test.mjs",
+      "tests/review-rf2c-ownership.test.mjs",
+      "tests/review-rf2d-ownership.test.mjs",
+      "tests/review-rf2e-ownership.test.mjs",
+      "tests/review-storage-isolation.test.mjs",
+      "tests/storage-ownership.test.mjs",
+      "tests/rf2f-ownership.test.mjs",
+      "tests/review-rf2f-ownership.test.mjs",
+      "tests/result-commit.test.mjs",
+      "tests/rf3-cli.test.mjs",
+      "tests/review-rf3-delivery.test.mjs",
+      "tests/review-rf1-return.test.mjs",
+      "tests/review-rf3-acknowledgement.test.mjs",
+      "tests/review-rf3-attempts.test.mjs",
+      "tests/review-rf3-page-commit.test.mjs",
+      "tests/review-rf3-ending.test.mjs"
+    ],
+    "examples": [
+      "local-adapter-demo",
+      "local-cleanup-demo",
+      "local-demo",
+      "local-feed-demo",
+      "local-pagination-demo"
+    ],
+    "compatibility": {
+      "versions": 19,
+      "checks": 190,
+      "unchanged_failure_probes": 4,
+      "compiled_modules": 57,
+      "compiled_cycles": 0,
+      "locked_dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      }
+    },
+    "limits": [
+      "专项、安装副本和核心测试有重叠，分别计数",
+      "故障注入使用组件内部接口，不能推算线上发生率",
+      "结束事务复用摘要校验，完整历史核对仍在恢复和导出时执行。预写快照不能单独证明提交成功",
+      "未模拟物理断电，未运行真实浏览器、其他平台、外站或两小时长测"
+    ]
   }
 }
