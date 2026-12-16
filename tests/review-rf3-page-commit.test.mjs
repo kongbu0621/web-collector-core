@@ -140,6 +140,120 @@ test('RF3 rolls back a discovered next job when its parent row is wrong', async 
   assert.deepEqual(ctx.site.hits, ['/pages', '/pages', '/pages?page=2', '/pages?page=3']);
 });
 
+const links = { link_selectors: ['.detail'], include_path_prefixes: ['/query'] };
+const pagination = { next_selector: '.next' };
+const both = { ...links, ...pagination };
+const candidate = (kind, path = '/query?id=extra') => (batch, base) => batch.urls.push({ kind, url: base + path });
+const counters = values => batch => Object.assign(batch.stats, values);
+const invalidDiscovery = [
+  ['discovery disabled', undefined, candidate('link')],
+  ['link disabled', pagination, candidate('link')],
+  ['next disabled', links, candidate('next')],
+  ['unknown kind', both, candidate('other')],
+  ['outside prefix', links, candidate('link', '/items')],
+  ['noncanonical URL', links, candidate('link', '/query/../query?id=2')],
+  ['fragment', links, candidate('link', '/query#detail')],
+  ['oversize URL', links, candidate('link', '/query?id=' + 'a'.repeat(8192))],
+  ['two next jobs', both, candidate('next'), candidate('next', '/query?id=other')],
+  ['same next twice', both, candidate('next'), candidate('next')],
+  ['next after link', both, candidate('link'), candidate('next')],
+  ['next also rejected', both, candidate('next'), counters({ invalid_urls: 1, pagination_rejected: 1 })],
+  ['third URL', links, candidate('link'), candidate('link'), candidate('link')],
+  ['rejections consume budget', both, candidate('link'), counters({ invalid_urls: 1, excluded_scope: 1 })],
+  ['missing counter', links, batch => { delete batch.stats.invalid_urls; }],
+  ['rejected without target', both, counters({ pagination_rejected: 1 })],
+  ['multiple rejected next', both, counters({ pagination_rejected: 2, invalid_urls: 2 })],
+  ['rejected next disabled', links, counters({ pagination_rejected: 1, excluded_scope: 1 })],
+  ['unattributed rejection', pagination, counters({ invalid_urls: 1 })],
+  ['premature link cap', links, candidate('link'), counters({ link_limited: 1 })],
+  ['link cap without links', pagination, counters({ link_limited: 1 })],
+];
+
+for (const [name, discovery, ...changes] of invalidDiscovery) {
+  test('RF3 discovery rolls back P1 for ' + name, async t => {
+    const config = source({ schema_version: '4', respect_robots_txt: false, discovery,
+      limits: { min_interval_ms: 0, max_links_per_page: 2 } });
+    const ctx = await setup(t, ['/query?id=start'], config);
+    const restore = changePage(t, (_, __, batch) => {
+      for (const change of changes) change(batch, ctx.site.base);
+    });
+    await assert.rejects(ctx.drain(), { code: 'STORAGE_ERROR', stage: 'storage' });
+    restore();
+    const rest = await checkRollback(ctx);
+    assert.equal(rest.at(-1).data.status, 'success');
+    assert.equal(rest.at(-1).data.counts.records, 1);
+    assert.deepEqual(ctx.site.hits.map(hit => hit.url), ['/query?id=start', '/query?id=start']);
+  });
+}
+
+// Keep all copies in agreement. Only the frozen limits and discovery rules
+// distinguish these summaries from a valid end of the queue.
+for (const [name, discovery, changes] of [
+  ['no rules', undefined, { invalid_urls: 1 }],
+  ['missing pagination rejection', pagination, { excluded_scope: 1 }],
+  ['too many examined', links, { duplicates: 1, invalid_urls: 1 }],
+  ['depth still available', links, { depth_limited: 1 }],
+  ['queue still available', links, { queue_limited: 1 }],
+]) {
+  test('RF3 discovery rejects impossible stored counters with ' + name, async t => {
+    const config = source({ schema_version: '4', respect_robots_txt: false, discovery,
+      limits: { min_interval_ms: 0, max_links_per_page: 1 } });
+    const ctx = await setup(t, ['/query?id=start'], config);
+    await ctx.drain();
+    const id = ctx.seen[0].run_id, options = { data_dir: ctx.data_dir };
+    const db = new DatabaseSync(join(ctx.data_dir, 'runs', id, 'run.sqlite'));
+    try {
+      for (const event of ctx.seen.filter(e => ['page_result', 'run_finished'].includes(e.type))) {
+        Object.assign(event.data.discovery, changes);
+        if (event.type === 'run_finished' && (changes.depth_limited || changes.queue_limited)) {
+          Object.assign(event.data, { status: 'partial', coverage: 'capped',
+            stop_reason: changes.depth_limited ? 'max_depth' : 'max_queued_urls' });
+        }
+        db.prepare('UPDATE events SET json=? WHERE seq=?').run(JSON.stringify(event), event.seq);
+        if (event.type === 'page_result') db.prepare('UPDATE jobs SET result=?').run(JSON.stringify(event.data));
+        else db.prepare("UPDATE meta SET value=? WHERE key='lifecycle'").run(JSON.stringify(event.data));
+      }
+    } finally { db.close(); }
+    await assert.rejects(readRun(id, options), { code: 'STORAGE_ERROR' });
+    await assert.rejects(exportRun(id, { ...options, format: 'json' }), { code: 'STORAGE_ERROR' });
+    assert.equal(ctx.site.hits.length, 1);
+  });
+}
+
+test('RF3 discovery checks the stored job kind even on a summary read', async t => {
+  const config = source({ schema_version: '4', respect_robots_txt: false, discovery: pagination,
+    limits: { max_pages: 1, min_interval_ms: 0 } });
+  const ctx = await setup(t, ['/pages'], config, discoveryFixture);
+  await ctx.drain();
+  const id = ctx.seen[0].run_id, options = { data_dir: ctx.data_dir };
+  assert.deepEqual(await readRun(id, options), ctx.seen.at(-1).data);
+  const db = new DatabaseSync(join(ctx.data_dir, 'runs', id, 'run.sqlite'));
+  try {
+    // Preserve the URL, request ID and page counts, but turn next into a link.
+    assert.equal(db.prepare('UPDATE jobs SET depth=1, pagination_chain=json_array(id) WHERE position=1').run().changes, 1);
+  } finally { db.close(); }
+  await assert.rejects(readRun(id, options), { code: 'STORAGE_ERROR' });
+  await assert.rejects(exportRun(id, { ...options, format: 'json' }), { code: 'STORAGE_ERROR' });
+  assert.deepEqual(ctx.site.hits, ['/pages']);
+});
+
+test('RF3 discovery counts the same target as next and link at the exact cap', async t => {
+  const config = source({ schema_version: '4', respect_robots_txt: false,
+    discovery: { next_selector: '.next', link_selectors: ['.next'] },
+    limits: { min_interval_ms: 0, max_links_per_page: 2 } });
+  const ctx = await setup(t, ['/pages'], config, discoveryFixture);
+  await ctx.drain();
+  const id = ctx.seen[0].run_id, options = { data_dir: ctx.data_dir };
+  const state = await readRun(id, options);
+  assert.deepEqual(state, ctx.seen.at(-1).data);
+  assert.equal(state.status, 'success');
+  assert.equal(state.discovery.enqueued, 2);
+  assert.equal(state.discovery.duplicates, 2);
+  assert.equal(state.discovery.link_limited, 0);
+  assert.deepEqual(ctx.site.hits, ['/pages', '/pages?page=2', '/pages?page=3']);
+  assert.equal((await exportRun(id, { ...options, format: 'json' })).records, 3);
+});
+
 for (const change of ['payload', 'URL', 'count']) {
   test('RF3 checks a reused record before deduplication ' + change, async t => {
     const config = source({ respect_robots_txt: false });

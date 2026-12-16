@@ -14,7 +14,7 @@ import { checkedUrl } from '../config/index.js';
 import { hash } from '../contracts/hash.js';
 import { randomUUID } from 'node:crypto';
 import { CollectorError } from '../contracts/errors.js';
-import { runIdSchema, backendSchema, summarySchema, recordSchema, recordEnvelopeSchema, eventSchema, pageSchema, sourceSchema, type BackendName, type CollectedRecord, type CollectEvent, type ErrorInfo, type PageResult, type RunSummary } from '../contracts/schemas.js';
+import { runIdSchema, backendSchema, discoveryStatsSchema, summarySchema, recordSchema, recordEnvelopeSchema, eventSchema, pageSchema, sourceSchema, type BackendName, type CollectedRecord, type CollectEvent, type ErrorInfo, type PageResult, type RunSummary } from '../contracts/schemas.js';
 import { CheckedWriter, closeFile, probeWritableFile, sameFile, singleFileState, syncDirectory, unchanged, writeAtomicFile, type FileRevision } from './file-resources.js';
 export { syncDirectory } from './file-resources.js';
 import { StorageOwner, checkDatabaseFile, closeDatabase, createDatabaseFile, openDatabase } from './storage-owner.js';
@@ -105,6 +105,39 @@ function checkRateLimitedEnding(state: RunSummary): void {
 function needsTotalLimit(page: PageResult, limits: FrozenRun['source']['limits']): boolean {
   return page.error?.code === 'BUDGET_EXCEEDED' && page.error.stage === 'strategy' &&
     page.attempt_count < limits.max_attempts_per_request;
+}
+
+function discoveryKinds(source: FrozenRun['source']) {
+  const rule = source.discovery, plugin = source.extraction.adapter === 'plugin';
+  return {
+    links: plugin || !!(rule?.link_selectors.length || rule?.json_links_path),
+    pagination: plugin || !!(rule?.next_selector || rule?.json_next_path || rule?.json_cursor),
+  };
+}
+
+function checkDiscoveredTarget(source: FrozenRun['source'], url: string, kind: 'link' | 'next'): void {
+  const { links, pagination } = discoveryKinds(source);
+  if ((kind === 'link' ? !links : kind !== 'next' || !pagination) ||
+      typeof url !== 'string' || url.length > 8192) throw storageError();
+  const target = checkedUrl(url, source);
+  if (target.href !== url || (source.discovery &&
+      !source.discovery.include_path_prefixes.some(prefix => target.pathname.startsWith(prefix)))) throw storageError();
+}
+
+// Each examined candidate has one outcome. Rejected pagination is a subset
+// of invalid/excluded URLs, and capped links were never examined.
+function checkDiscoveryCounts(source: FrozenRun['source'], page: PageResult, mode: 'commit' | 'read'): void {
+  const { links, pagination } = discoveryKinds(source);
+  const d = page.discovery, rejected = d.invalid_urls + d.excluded_scope;
+  const examined = rejected + d.enqueued + d.duplicates + d.depth_limited + d.queue_limited + d.pagination_loops;
+  const { max_links_per_page, max_depth } = source.limits;
+  if (examined > max_links_per_page || (d.link_limited && (!links || examined !== max_links_per_page)) ||
+      (d.depth_limited && (!links || page.depth !== max_depth)) ||
+      (!pagination && (d.pagination_rejected || d.pagination_loops)) ||
+      (!links && (examined > (pagination ? 1 : 0) || rejected !== d.pagination_rejected))) throw storageError();
+  // Earlier v4 plugins counted repeated next controls, including those past the cap.
+  if ((mode === 'commit' || source.extraction.adapter !== 'plugin') &&
+      (d.pagination_rejected > rejected || d.pagination_rejected + d.pagination_loops > 1)) throw storageError();
 }
 
 function checkPageJob(page: PageResult, job: Job, source: FrozenRun['source']): void {
@@ -519,14 +552,19 @@ export class RunStore {
               !isDeepStrictEqual(result.error, observedStop?.toJSON(parent.attempts, result.backend)))) throw storageError();
         }
         if (batch) {
+          const stats = discoveryStatsSchema.parse(batch.stats);
           if (!result.final_url || batch.final_key !== requestKey(config.source, result.final_url) ||
-              batch.stats.duplicates || batch.stats.depth_limited || batch.stats.queue_limited ||
-              batch.stats.pagination_loops) throw storageError();
-          Object.assign(result.discovery, batch.stats);
+              !Array.isArray(batch.urls) || batch.urls.length > config.source.limits.max_links_per_page ||
+              stats.enqueued || stats.duplicates || stats.depth_limited || stats.queue_limited ||
+              stats.pagination_loops) throw storageError();
+          Object.assign(result.discovery, stats);
           let position = Number(this.db!.prepare('SELECT COUNT(*) AS n FROM jobs').get()!.n);
-          for (const target of batch.urls) {
-            const id = requestKey(config.source, target.url);
-            const edge = target.kind === 'next' ? { id: parent.id, finalKey: batch.final_key, target: id } : undefined;
+          for (const [index, { url, kind }] of batch.urls.entries()) {
+            // Discovery gives one next control priority, even when rejected.
+            if (kind === 'next' && (index !== 0 || stats.pagination_rejected)) throw storageError();
+            checkDiscoveredTarget(config.source, url, kind);
+            const id = requestKey(config.source, url);
+            const edge = kind === 'next' ? { id: parent.id, finalKey: batch.final_key, target: id } : undefined;
             if (edge && this.pagination.closesLoop(edge)) { result.discovery.pagination_loops++; continue; }
             if (this.db!.prepare('SELECT 1 FROM jobs WHERE id=?').get(id)) {
               // Only a newly inserted job carries this edge in its chain.
@@ -539,14 +577,15 @@ export class RunStore {
               result.discovery.duplicates++;
               continue;
             }
-            const depth = parent.depth + (target.kind === 'link' ? 1 : 0);
+            const depth = parent.depth + (kind === 'link' ? 1 : 0);
             if (depth > config.source.limits.max_depth) { result.discovery.depth_limited++; continue; }
             if (position >= config.source.limits.max_queued_urls) { result.discovery.queue_limited++; continue; }
-            const chain = target.kind === 'next' ? [...parent.pagination_chain, batch.final_key, id] : [id];
-            this.db!.prepare('INSERT INTO jobs(id,url,position,depth,pagination_chain) VALUES (?,?,?,?,?)').run(id, target.url, position++, depth, JSON.stringify([...new Set(chain)]));
+            const chain = kind === 'next' ? [...parent.pagination_chain, batch.final_key, id] : [id];
+            this.db!.prepare('INSERT INTO jobs(id,url,position,depth,pagination_chain) VALUES (?,?,?,?,?)').run(id, url, position++, depth, JSON.stringify([...new Set(chain)]));
             if (edge) accepted = edge;
             added.push(id); result.discovery.enqueued++;
           }
+          checkDiscoveryCounts(config.source, result, 'commit');
         }
         pageSchema.parse(result);
         if (result.discovery.enqueued !== added.length) throw storageError();
@@ -769,6 +808,7 @@ export class RunStore {
           !Array.isArray(chain) || chain.length > 2 * position + 1 || chain.at(-1) !== id ||
           !chain.every(key => typeof key === 'string') || new Set(chain).size !== chain.length) throw storageError();
       if (position < seeds.length && (url !== seeds[position] || depth !== 0 || chain.length !== 1)) throw storageError();
+      if (position >= seeds.length) checkDiscoveredTarget(source, url, chain.length === 1 ? 'link' : 'next');
       if (row.attempts !== attempts || !Number.isSafeInteger(attempts) || attempts < 0 || attempts > limits.max_attempts_per_request ||
           (position >= limits.max_pages && (attempts || result)) ||
           (attempts === 0 ? backend !== null : !backendSchema.safeParse(backend).success)) throw storageError();
@@ -799,6 +839,7 @@ export class RunStore {
       // Older journals can predate the timeout marker and final time charge.
       // Attempt limits, unlike the live timer signal, remain reconstructible.
       checkPageJob(result, job, source);
+      if (status === 'success') checkDiscoveryCounts(source, result, 'read');
       totalLimitClaimed ||= needsTotalLimit(result, limits);
       RecordLedger.checkPage(result, limits.max_records_per_page, total);
       extracted += result.record_count;
@@ -813,6 +854,7 @@ export class RunStore {
       if (result.error) errors[result.error.code] = (errors[result.error.code] ?? 0) + 1;
     }
     if (counts.unique_pages !== seeds.length + discovery.enqueued || counts.unique_pages > limits.max_queued_urls ||
+        (discovery.queue_limited && counts.unique_pages !== limits.max_queued_urls) ||
         counts.attempts > limits.max_total_attempts || counts.attempts > Math.max(0, seq - 1)) throw storageError();
     if (totalLimitClaimed && counts.attempts !== limits.max_total_attempts) throw storageError();
     if (total > extracted || pending > (unreported?.record_count ?? 0)) throw storageError();
@@ -1186,9 +1228,7 @@ export class RunStore {
     // inserted first. Discovered jobs follow in monotonically increasing order.
     const {source, request} = config;
     const seeds = [...new Set(request.seed_urls)];
-    const rule = source.discovery, plugin = source.extraction.adapter === 'plugin';
-    const links = plugin || rule?.link_selectors.length || rule?.json_links_path;
-    const pagination = plugin || rule?.next_selector || rule?.json_next_path || rule?.json_cursor;
+    const { pagination } = discoveryKinds(source);
     // A page can enqueue one distinct next target and zero or more links.
     // Track possible next prefixes (including redirect destinations) and
     // remaining child counts by parent depth, independent of completion order.
@@ -1209,12 +1249,9 @@ export class RunStore {
     const remaining = new Map<number, number>();
     let position = 0;
     for (const row of this.db!.prepare('SELECT * FROM jobs ORDER BY position').iterate()) {
-      const {id, url, depth, pagination_chain: chain, result} = this.decodeJob(row);
+      const {id, depth, pagination_chain: chain, result} = this.decodeJob(row);
       if (position >= seeds.length) {
-        let target: URL;
-        try { target = checkedUrl(url, source); } catch { throw storageError(); }
-        if (target.href !== url || url.length > 8192 || (chain.length === 1 ? !links : !pagination) ||
-            (rule && !rule.include_path_prefixes.some(prefix => target.pathname.startsWith(prefix)))) throw storageError();
+        // inspectJobs already checked the URL and enabled discovery kind.
         const parentDepth = chain.length === 1 ? depth - 1 : depth;
         const count = remaining.get(parentDepth);
         if (!count) throw storageError();
