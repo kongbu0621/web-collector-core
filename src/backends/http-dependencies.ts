@@ -1,20 +1,41 @@
-import { statSync, type BigIntStats } from 'node:fs';
+import { realpathSync, statSync, type BigIntStats } from 'node:fs';
+import { findPackageJSON } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { unchanged } from '../storage/file-resources.js';
 
-// Resolve from the HTTP backend's directory. A copy visible to core/ or
-// Crawlee need not be the one that impit.ts imports.
-export function impitEntryPoint(): string {
-  return fileURLToPath(import.meta.resolve('impit'));
+// Node can cache both the package's exports and a link's original target
+// even when only versions() has resolved the entry. Check the package via
+// the importer's search path, independently of that cached entry URL.
+type FileRevision = { path: string; revision: BigIntStats };
+let resolvedPackage: { manifest?: FileRevision } | undefined;
+function resolveImpit() {
+  const file = findPackageJSON('impit', import.meta.url);
+  const revision = file && statSync(file, { bigint: true, throwIfNoEntry: false });
+  const manifest = file && revision ? { path: realpathSync.native(file), revision } : undefined;
+  const path = fileURLToPath(import.meta.resolve('impit'));
+  resolvedPackage ??= { manifest };
+  const previous = resolvedPackage.manifest;
+  const current = previous?.path === manifest?.path && unchanged(previous?.revision, manifest?.revision);
+  return { path, manifest, current };
+}
+
+export function impitVersionLocation(): string {
+  const { path, manifest, current } = resolveImpit();
+  // Keep reporting installed metadata, never look up a new package's
+  // version through a link target that belongs to the previous installation.
+  if (current) return path;
+  if (manifest) return manifest.path;
+  throw new Error('Impit package metadata is no longer available.');
 }
 
 // A second import can return the first module even if its entry has been
 // replaced. Keep the revision from before that import, including for
 // concurrent probes. Only a fresh process can verify a changed installation.
-let loadedEntry: { path: string; revision: BigIntStats } | undefined;
+let loadedEntry: FileRevision | undefined;
 function currentImpitEntry(): string | null {
   try {
-    const path = impitEntryPoint();
+    const { path, current } = resolveImpit();
+    if (!current) return null;
     const revision = statSync(path, { bigint: true });
     if (!revision.isFile()) return null;
     loadedEntry ??= { path, revision };

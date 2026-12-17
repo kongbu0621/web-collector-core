@@ -5537,5 +5537,310 @@
       "入口文件取样不锁定目录，不验证所有传递依赖或预检完成后的变化。更换入口后建议重启进程。",
       "使用本地回环服务与浏览器样本。未运行 Linux x64 锁定浏览器、外站、跨平台或两小时稳定性测试。"
     ]
+  },
+  "impit_package_review": {
+    "review_round": 148,
+    "date": "2026-12-17",
+    "target_pr": 21,
+    "topic": "S5.1 F01 / A02 Impit 包清单、目录链接和诊断期间的版本变化",
+    "merged_commit": "a20233d7a292d66d996fd7a77d9d427c271d2860",
+    "parent": "ea18ff7759953c1754cdf967ee31216b024232cf",
+    "main": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "environment": "GX10 Ubuntu 24.04 arm64 / Node 24.24.0 / npm 11.21.3 / Python 3.12.3",
+    "scope": "对照已有 SDK 进程和新 CLI 进程，检查入口文件不变但包清单或链接目标改变时的版本、路径和预检。以下专项与全量有重叠。",
+    "build": {
+      "offline": true,
+      "tsc_no_emit": true,
+      "tsc": true,
+      "schemas": 11,
+      "inputs": 286,
+      "outputs": 116,
+      "inputs_sha256": "b46cdc7eb289c2a5c40dc492e6451a6cd4e461b2772dd2e1c44cdefa09ccdd43",
+      "dist_sha256": "7ab94601957a0639f35720617d9a125b247d68f98ae7f2cdb2e6fd3644ed965f",
+      "changed_vs_parent": [
+        "dist/backends/http-dependencies.d.ts",
+        "dist/backends/http-dependencies.js",
+        "dist/core/capabilities.js"
+      ],
+      "unchanged_declarations": 57,
+      "strict_consumers": 2,
+      "public_values": 29,
+      "architecture_checks": 11,
+      "dependency_entries": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "lock_sha256": {
+        "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1",
+        "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9"
+      }
+    },
+    "commands": [
+      "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
+      "npm run build",
+      "node scripts/generate-schemas.mjs --check",
+      "node --test tests/review-s51-impit-package.test.mjs",
+      "node --test --test-concurrency=1 tests/review-s51-*.test.mjs",
+      "node --test --test-concurrency=2 tests/doctor-ownership.test.mjs tests/collector.test.mjs tests/cli.test.mjs tests/review-s51-*.test.mjs",
+      "node --test --test-concurrency=6 tests/*.test.mjs",
+      "COLLECTOR_TEST_BROWSER_MANIFEST=untrusted-manifest node --test --test-isolation=none --test-name-pattern='malformed path' tests/browser/doctor-paths.test.mjs"
+    ],
+    "regressions": {
+      "added": 12,
+      "file": "tests/review-s51-impit-package.test.mjs",
+      "original": {
+        "tests": 12,
+        "passed": 3,
+        "failed": 9,
+        "log_sha256": "17ccf964c343488fe91ca2007b53512bc1af48fbd2009e49d56eefa88e6de6ca"
+      },
+      "parent": {
+        "tests": 12,
+        "passed": 2,
+        "failed": 10,
+        "log_sha256": "3a5a935e3b700bd9adb735791f894c51ab28639a54bfa92f410e7f74fee9c147"
+      },
+      "repaired": {
+        "tests": 12,
+        "passed": 12,
+        "failed": 0,
+        "log_sha256": "da9c55a85a24449338e30bf76021dceb44243a535830e2ca18315d3eeda96642"
+      },
+      "shared_failed_names": [
+        "S5.1 Impit manifest changes while import is pending",
+        "S5.1 Impit version and path reflect the same installation after the write probe",
+        "S5.1 cached Impit package / exports",
+        "S5.1 cached Impit package / link",
+        "S5.1 cached Impit package / main",
+        "S5.1 cached Impit package / same version",
+        "S5.1 cached Impit package / version only",
+        "S5.1 paused Impit task after package change / same version",
+        "S5.1 versions before Impit import / exports"
+      ],
+      "parent_only": [
+        "S5.1 paused Impit task after package change / link"
+      ],
+      "notes": "两份对照共用同一测试文件。原 #13 与父提交的失败用例交集为 9 项。父提交还会在更换目录链接后按旧版本恢复。失败数不等于独立缺陷数。"
+    },
+    "reverse_checks": {
+      "failures": {
+        "refresh": 10,
+        "revision": 8,
+        "metadata": 2,
+        "initial": 1,
+        "recheck": 2,
+        "guard": 9,
+        "timing": 1
+      },
+      "covered": 10,
+      "methods": "在 7 份独立副本中依次改为覆盖首次解析记录、忽略清单文件变化、从旧目录读版本、跳过首次版本查询的登记、取消导入后的复核、忽略清单变化的检查结果、提前读取版本。每份重新编译并运行同一测试文件。失败用例并集等于父提交的全部失败项。"
+    },
+    "process_checks": {
+      "builds": [
+        "parent",
+        "clean",
+        "installed"
+      ],
+      "variants": [
+        "exports",
+        "main",
+        "version",
+        "link",
+        "same-version",
+        "rewrite",
+        "same-inode-link",
+        "unrelated"
+      ],
+      "observations": 24,
+      "scenarios": "临时包的两个入口都引用实际 Impit 客户端。暂停后分别向事件与记录追加不完整行，切换清单或链接。对照新 CLI 和已有 SDK，测试新建与恢复，随后恢复原安装并用新 CLI 按原 ID 恢复和导出。相同 inode 用例通过硬链接共享清单，无关文件作为对照。",
+      "blocked": 14,
+      "recoveries": 14,
+      "incompatible": 8,
+      "unavailable": 6,
+      "controls": "两套修复版各有 7 次异常变更。均未创建新运行、未发请求、未改变原有两份输出的内容和 inode。24 组恢复原安装后均只访问 robots.txt 和目标页各一次。每次导出一条 JSONL 记录，核对标题和文件 SHA-256。",
+      "npm_impit": {
+        "cases": 18,
+        "version": "0.14.10",
+        "calls_per_case": 4,
+        "blocked": 10,
+        "changes": [
+          "atomic",
+          "invalid",
+          "main",
+          "remove",
+          "unchanged",
+          "version"
+        ],
+        "notes": "单独复制 npm 安装的 Impit，保留原入口文件。父提交在 5 种清单变化后均允许新建。两个修复版均拒绝并保留空数据目录。新进程在主入口切换到原生模块、清单删除或损坏时退出 2，在版本变动、相同内容原子替换或无关文件变化时退出 0。"
+      },
+      "simulated_browser_checks": {
+        "cases": 9,
+        "normal_layout": 3,
+        "package_change": 6,
+        "notes": "使用文件样本替代下载，模拟启动探测成功。首次将 A02 的原始断言用于双层依赖布局时，测试文件按自身位置解析了外层包，后端正确选用内层包。标准布局中原始两项断言通过。嵌套布局单独按后端位置核对。两种探测期间换包时，父提交沿用旧版本，修复版保留两条浏览器路径但禁止采集，显示当前 Impit 版本并清空其路径。"
+      },
+      "updated_path_assertion": {
+        "simulated_layouts": 9,
+        "rejected_wrong_paths": [
+          {
+            "key": "outer",
+            "detected": true
+          },
+          {
+            "key": "require",
+            "detected": true
+          }
+        ],
+        "notes": "浏览器测试独立从后端目录执行 ESM 解析。标准、嵌套及 import 与 require 入口不同的布局均通过。注入错误的外层路径或 require 入口时，新断言均失败。这些检查在浏览器样本上执行，与真实浏览器验收分开。"
+      },
+      "combinations": 64,
+      "concurrent_checks": [
+        {
+          "build": "final",
+          "callers": 8,
+          "diagnostics": 40,
+          "passed": 24,
+          "expectedFailures": 16,
+          "registrations": 680,
+          "remaining": 0,
+          "max": 1
+        },
+        {
+          "build": "relocated",
+          "callers": 8,
+          "diagnostics": 40,
+          "passed": 24,
+          "expectedFailures": 16,
+          "registrations": 680,
+          "remaining": 0,
+          "max": 1
+        }
+      ]
+    },
+    "core": {
+      "tests": 4637,
+      "passed": 4637,
+      "failed": 0,
+      "log_sha256": "4854d85793259d3270fd1c9893a23b7087f0b45eccf7c0ac7a701519a16b9ee9"
+    },
+    "core_files": 137,
+    "core_concurrency": 6,
+    "installed_consumer": {
+      "tests": 2925,
+      "passed": 2925,
+      "failed": 0,
+      "log_sha256": "f5e5d19f5793e06f9b8e0504e6eac37bcce31659eefc6442a845623954b91a6c"
+    },
+    "installed_consumer_files": 67,
+    "installed_concurrency": 4,
+    "examples": 5,
+    "focused": {
+      "tests": 210,
+      "passed": 210,
+      "failed": 0,
+      "log_sha256": "5db3832e285745568fd6d1eb9da84b042ed3f239864f509c932ae9da0bc829a8"
+    },
+    "combined": {
+      "tests": 256,
+      "passed": 256,
+      "failed": 0,
+      "log_sha256": "c6a7e3481c86db3f48d2e3deb73e55f95f8645cf390b443799cf31e298cdb973"
+    },
+    "installed_combined": {
+      "tests": 256,
+      "passed": 256,
+      "failed": 0,
+      "log_sha256": "e91b87db1b092de15cce5bb876f6023bdc3438a656fd387c9fc937f238b1e230"
+    },
+    "malformed_path": {
+      "release": {
+        "tests": 1,
+        "passed": 1,
+        "failed": 0,
+        "log_sha256": "bb81056fb47ceb5f1bd087625b72b99e7d5cb7fe025694c7be0eca886676a7b6"
+      },
+      "installed-check": {
+        "tests": 1,
+        "passed": 1,
+        "failed": 0,
+        "log_sha256": "e56fed829fa95ad78e0b8d88047fa54434cea278643ee2233623508784de23d8"
+      }
+    },
+    "traceability": {
+      "functions": 20,
+      "acceptance": 30,
+      "links": 48,
+      "local_reference_count": 77,
+      "unchanged_from_original": true
+    },
+    "counting": "与第 147 轮逐项比较用例名称和出现次数。核心和独立安装均完整保留前一轮用例，各新增 12 项。",
+    "compatibility": {
+      "revisions": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "checks": 190,
+      "failed_logs": 57,
+      "attempt_order_logs": 57,
+      "real_clock": 10,
+      "snapshots": 76,
+      "held_locks": 8,
+      "read_and_export": 12,
+      "dependency_layouts": 17,
+      "sdk_cli_comparisons": 34,
+      "preflight_stops": 9,
+      "browser_sample_files": 15,
+      "package_metadata_cases": 8,
+      "browser_selection": 24,
+      "logs_sha256": {
+        "legacy": "1ef2f20db053fcd83a3b77f7ea74732c293fa5d5dde720b0099aac0820f7e2e3",
+        "orders": "5e1673adb6970624493275e9a6dacb10eb8e049b083e8a113c74ed7386fb1eb0",
+        "real": "cc23eb4db1a7d92116b04453845219a58a1bbc8e93407834784729c89d00412e",
+        "g10": "2a36501ff53027725d76416fc1ae4036e2c9b41e1fe4aeb87904baf13d451272",
+        "held": "d08fcf1ffbf10793041f1353202a81f60d51dc3f4848557195f14b146b9135e3",
+        "paths": "0c08e926f4b8652805b08ac33bb32332a5cbf50893c4edc3b246cec71231621a",
+        "metadata": "1014c4ee46f1e6f2ccab359785fd0462c93234cbbb1feca57ebee7546bdd35b0",
+        "layouts": "e8996dcdf58d4d91501f4d890aee8f6f054868e62babc87f2161a4eb7b1f768a",
+        "physical": "919094de2015b0fe2574904ea670635f619ad9a1f2dc7d008bf0280ded5dc2b0",
+        "matrix": "1318397250ecba61171616dace84ea3463180599bd409db0a227867dd878defe",
+        "hooks": "77c27ac3119bf276ac5d767b5f2a32da5aea39936ce118119774a3d9afba3dab",
+        "pinned": "05c2014f662ac58509e42820125800f5adfa1af70d0ba266311fb41b1d3872d6",
+        "combos": "cd3f434977b3239fc8d5a500527762e96025c741c0232ffb8fbf6425f1f2c08e",
+        "swaps": "6564fd6ffef85304fe89f842b516873e49eac2fc8043f25033e382379c1dde06",
+        "actual": "435008401bd645cff80a2ac6194219dee57001680d00fbc57f83f2c28d1cb48d",
+        "paired": "88b470d6254834514d4b2017fccc536563207bf10ecc41555a36008149246cb7",
+        "with-layouts": "883e6488f7db08ef53ea4e4a01622f10bbaba1868f1d75c82d5806ae1e9c4ff1",
+        "wrong-entry": "ebbf8f1fcb07d2b4734c9f6c9c4f644b2b3b4336a5bde05e4d8ea2b78b9ab307"
+      }
+    },
+    "limits": [
+      "检查 Impit 入口和包清单，不锁定安装目录或跟踪所有传递依赖。同内容改写也可能触发拒绝，恢复安装后请重启 SDK 进程。",
+      "使用本机回环服务和浏览器样本。未运行 Linux x64 锁定浏览器、外站、跨平台或两小时稳定性测试。"
+    ]
   }
 }

@@ -6,7 +6,7 @@ import { parseUniqueJson } from '../adapters/plain-json.js';
 import { CollectorError } from '../contracts/errors.js';
 import { browserFileResolver, readBrowserLock, type BrowserFiles } from '../backends/browser-files.js';
 import { launcherAvailable } from '../backends/browser-launch.js';
-import { impitEntryPoint, probeHttpDependencies } from '../backends/http-dependencies.js';
+import { impitVersionLocation, probeHttpDependencies } from '../backends/http-dependencies.js';
 import { probeDataDirectory } from '../storage/run-store.js';
 import { probeBrowser } from './doctor-probe.js';
 const packageVersion = /^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}(?:-([a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*))?(?:\+[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*)?$/;
@@ -73,7 +73,7 @@ export function versions(): Record<string, string> {
   record('@crawlee/basic');
   const storage = record('@crawlee/fs-storage');
   record('@crawlee/fs-storage-native', storage);
-  try { result.impit = packageVersionAt('impit', impitEntryPoint()); }
+  try { result.impit = packageVersionAt('impit', impitVersionLocation()); }
   catch { result.impit = 'unavailable'; }
   record('cheerio', local('../adapters/extract.js'));
   record('zod', local('../contracts/schemas.js'));
@@ -142,7 +142,6 @@ export async function capabilities(options: { data_dir?: string; browser_manifes
   try { dataDir = options.data_dir; } catch { writable = false; }
   try { manifest = options.browser_manifest; } catch { /* Report both browsers unavailable. */ }
   const { node, storage, check } = await runtimeAvailability();
-  const installed = versions();
   let resolveBrowser: ReturnType<typeof browserFileResolver> | undefined;
   let lockCleanupFailed = false;
   try { resolveBrowser = browserFileResolver(manifest, await readBrowserLock()); }
@@ -169,8 +168,9 @@ export async function capabilities(options: { data_dir?: string; browser_manifes
   if (dataDir !== undefined) {
     try { await probeDataDirectory(dataDir); writable = true; } catch { writable = false; }
   }
-  // The other browser and the write probe can finish long after this
-  // browser closed. Publish only paths that still match the verified files.
+  // A browser or write probe can outlast a package update. Read versions
+  // and recheck the verified paths together, without another await.
+  const installed = versions();
   const { impitPath, prerequisite } = check();
   const reason = prerequisite ?? (resolveBrowser ? null : lockCleanupFailed
     ? 'Browser build lock cleanup failed.' : 'Browser build lock is unavailable for the run binding.');

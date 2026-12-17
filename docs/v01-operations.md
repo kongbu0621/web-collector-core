@@ -23,7 +23,8 @@ SDK 的 `capabilities()` 在调用时读取一次路径选项。省略 `data_dir
 
 - `versions` 列出依赖版本，缺失或无法识别的版本显示为 `unavailable`。包版本的主、次、修订号和纯数字预发布标识不能有多余的前导零，例如 `1.2.3-rc.01` 无效，`1.2.3-rc.1+001` 有效。Impit 版本不可识别时，`backends.impit.version` 为 `null`。版本和路径从 HTTP 后端所在目录解析。只有入口文件通过复核、客户端能接受对象形式的请求头且 `fetch` 可调用时，`path` 才显示模块入口。即使已知安装版本，原生绑定加载失败时路径仍为 `null`。
 - 如果已安装 Impit 但 `path` 为 `null`，请检查安装完整性。锁定的 Impit 0.14.10 缺少 `index.wrapper.js` 时，Node 可能加载同目录的 `index.js`。该入口有 `fetch` 方法，却不支持采集器使用的请求头格式。预检用空请求头对象构造客户端，不会发出请求。
-- 长期运行的 SDK 会记住首次尝试加载 Impit 时的入口文件信息。入口被删除、改写或替换后，即使新文件内容相同，也可能与进程中缓存的模块不一致。请恢复完整安装，重启 SDK 进程，再运行 `doctor` 并恢复原任务。采集预检发现异常时会报告 `CAPABILITY_UNAVAILABLE`，在创建新运行或重建已有输出前停止。若依赖版本也改变，恢复时可能先报告 `RESUME_INCOMPATIBLE`。
+- 长期运行的 SDK 从首次解析 Impit 时就记录 `package.json` 的实际路径和文件信息，包括先调用 `versions()` 的情况。首次尝试加载时还会记录入口文件信息。更换包目录链接、改写清单或替换入口后，进程中缓存的模块可能已经过期。即使文件内容相同，改写也可能触发预检失败。
+- 诊断在浏览器和目录写入检查结束后读取版本并复核路径。如果清单发生变化，`path` 为 `null`，`available` 为 `false`，仍可显示当前清单中可识别的安装版本。请恢复完整安装，重启 SDK 进程，再运行 `doctor` 并恢复原任务。采集预检发现异常时会报告 `CAPABILITY_UNAVAILABLE`，在创建新运行或重建已有输出前停止。若依赖版本也改变，恢复时可能先报告 `RESUME_INCOMPATIBLE`。
 - 如果 Impit 有路径但 `available=false`，请查看 `reason`。例如，项目必须能直接加载 `robots-parser`。仅在 Crawlee 内部安装一份，无法满足 HTTP 后端的导入要求。启动时会加载该后端，即使本次请求不读取 robots.txt。诊断会在内存中解析空策略，检查返回对象是否提供 `isAllowed` 和 `getCrawlDelay`。
 - 若提示 `The HTTP backend or its dependencies are unavailable.`，请检查安装包里的 `dist/backends/impit.js` 和 `http-exchange.js`，以及后端实际加载的 `cheerio`、`tough-cookie`。诊断和采集预检会加载 HTTP 后端、创建内存 Cookie 容器并解析空 HTML。若检查失败，已验证的 Impit 路径和版本仍会显示，CLI 以 2 退出。修复安装后请启动新进程复查，再恢复原任务。
 - `storage_available` 按 Crawlee 文件存储包的 `import` 条件检查原生请求队列入口，并检查队列创建和存储关闭方法。调度器还需要能打开请求队列、运行任务、添加请求、停止和释放资源。缺少这些能力时，`doctor` 以 2 退出，采集预检返回 `CAPABILITY_UNAVAILABLE`，两处给出相同的依赖错误说明。请核对项目锁定的依赖及本机架构对应的原生包。
