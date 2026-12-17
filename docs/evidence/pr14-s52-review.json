@@ -5030,5 +5030,201 @@
       "todo": 0
     },
     "limits": "Overlapping suites. A positive deadline may already have elapsed. No independent clock sample proves its exact value. HTTP mode only. No external sources, real browser pair, other platforms or two-hour soak."
+  },
+  "discovered_url_text_review": {
+    "round": 168,
+    "date": "2026-12-18",
+    "reviewed_pr": 14,
+    "merge_commit": "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+    "target_pr": 21,
+    "parent": "f62e5aa3daa36dee71d89c63c5d01d69c9003efa",
+    "baseline": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "scope": "Check relative link and pagination targets from HTML, JSON and adapter workers against URL resolution and the seed length contract.",
+    "platform": "GX10 ARM64, Ubuntu 24.04, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "change": {
+      "implementation": "src/adapters/discover.ts",
+      "tests": "tests/review-s52-seed-urls.test.mjs",
+      "test_sha256": "164024f5e236c492ff25c06b72434d730d618ac589478cbd3727d4ef3b215736",
+      "behavior": "Keep non-ASCII spaces as URL data. Reject references made entirely of C0 controls and ASCII space before they can resolve to the base URL. Check code points before resolution and full URL length afterwards."
+    },
+    "build": {
+      "inputs": 303,
+      "input_set": "src, tests, examples, schemas, scripts, .mjs and .py files under docs, package.json, package-lock.json, tsconfig.json, browsers.lock.json, .nvmrc",
+      "outputs": 118,
+      "manifest_format": "SHA-256 of sorted lines of lowercase SHA-256, two spaces, POSIX relative path and LF",
+      "unchanged_schemas": 11,
+      "architecture_checks": 11,
+      "locked_dependencies": 145,
+      "local_examples": 5,
+      "unchanged_public_runtime_names_and_types_vs_pr20": 29,
+      "inputs_sha256": "a16648939930694cf4225e8c81ae6c7328675954d8db2de13fa157dbe54cdb0d",
+      "outputs_sha256": "9f039fc6a6d791320c54daa343bbcea509a138aa2f73dd373f02e55a098f2a3a",
+      "changed_outputs": [
+        "dist/adapters/discover.js"
+      ],
+      "unchanged_declarations": 59
+    },
+    "regression": {
+      "filter": "node --test --test-name-pattern=\"discovered URL\" tests/review-s52-seed-urls.test.mjs",
+      "original_pr14": {
+        "tests": 31,
+        "passed": 12,
+        "failed": 19,
+        "log_sha256": "5f0652f27368ef4a9919ae97de15e1308b1a509fa48346ebf1c20d6a7cec5fa5"
+      },
+      "parent": {
+        "tests": 31,
+        "passed": 12,
+        "failed": 19,
+        "log_sha256": "fa625703e4860ad0a8f802d41c7818afa2a7ecc7f44230076ce021fbccdf6142"
+      },
+      "fixed_whole_file": {
+        "tests": 68,
+        "passed": 68,
+        "failed": 0,
+        "log_sha256": "f3a4be49e68e68703e18a0ed6f06132db114d931f34b0e21098dd8cd4e7f5e01"
+      },
+      "coverage": "27 target tests with both next and link, two deduplication and 429 resume tests and two unwanted HTML base requests. Both older builds failed the same 19 cases."
+    },
+    "mutation_failures_of_thirty_one": {
+      "trim": 16,
+      "empty-only": 8,
+      "ignore-nbsp": 3,
+      "trim-at-resolution": 11,
+      "code-units": 3,
+      "unbounded-raw": 3,
+      "reject-boundary": 3,
+      "unbounded-resolved": 3,
+      "no-rejection-count": 13,
+      "equivalent": 0
+    },
+    "compatibility": {
+      "historical_builds": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "checks": 190
+    },
+    "package": {
+      "non_browser_checks": 25,
+      "files": 419,
+      "build_files": 118
+    },
+    "installed_http": {
+      "tests": 475,
+      "passed": 475,
+      "failed": 0,
+      "log_sha256": "f965248555c4edcd9925b0e3565ee034585aee9420203c233653bbd78be0a13f"
+    },
+    "url_checks": {
+      "inputs": "Each possible individual UTF-16 code unit, plus 84 raw and resolved length boundaries. Both link kinds in one plugin discovery call. Compared to URL resolution against two bases, independent well-formedness and length checks and the existing fragment rule. Counts other than tested are differences. The original also predates separate surrogate and empty fragment fixes.",
+      "pr14-original": {
+        "tested": 65620,
+        "baseInsteadOfInvalid": 27,
+        "lostWhitespace": 19,
+        "malformed": 2048,
+        "length": 27,
+        "fragment": 1
+      },
+      "before": {
+        "tested": 65620,
+        "baseInsteadOfInvalid": 27,
+        "lostWhitespace": 19,
+        "malformed": 0,
+        "length": 21,
+        "fragment": 0
+      },
+      "fixed": {
+        "tested": 65620,
+        "baseInsteadOfInvalid": 0,
+        "lostWhitespace": 0,
+        "malformed": 0,
+        "length": 0,
+        "fragment": 0
+      },
+      "pkg-check": {
+        "tested": 65620,
+        "baseInsteadOfInvalid": 0,
+        "lostWhitespace": 0,
+        "malformed": 0,
+        "length": 0,
+        "fragment": 0
+      }
+    },
+    "combined_boundaries": {
+      "inputs": "JSON and plugin discovery, next and link. Each code unit from 0 through 32 combined with ten Unicode characters, literal and encoded targets, a path outside the prefix, a fragment, split surrogates and empty references.",
+      "fixed": {
+        "checks": 1980,
+        "invalid": 660,
+        "excluded": 660,
+        "allowed": 660
+      },
+      "pkg-check": {
+        "checks": 1980,
+        "invalid": 660,
+        "excluded": 660,
+        "allowed": 660
+      }
+    },
+    "collection": {
+      "inputs": "Original PR #14, parent, clean build and installed package. Implicit and explicit GET, HTML, JSON and a worker plugin, each with non-ASCII spaces, their encoded equivalents and control-only references. Valid targets paused on 429 then completed. The clean build resumed parent runs. Both corrected builds checked every final summary, JSON export and unchanged journal.",
+      "runs": 72,
+      "oldDropped": 12,
+      "oldUnwanted": 4,
+      "oldLoops": 8,
+      "allValid": 36,
+      "rejected": 12,
+      "readBack": 144,
+      "exported": 144,
+      "plugin": 24
+    },
+    "consumers": {
+      "inputs": "CLI and Python example from the clean build and installed package. Checked deduplication, an empty HTML target, JSON end of pagination, link cap and length boundary with escaped controls. Verified requests, exit status, counters and exported URLs.",
+      "runs": 20,
+      "alias": 4,
+      "blocked": 4,
+      "empty": 4,
+      "caps": 4,
+      "valid": 4,
+      "exports": 20
+    },
+    "other_methods": {
+      "inputs": "HEAD and read-only POST still reject discovery before dispatch. Four builds with five invalid discovery declarations, including three builds supporting batches. All eight permitted requests returned one record and did not schedule additional pages.",
+      "configs": 40,
+      "noDispatch": 40,
+      "batches": 30,
+      "explicit": 8,
+      "exported": 16
+    },
+    "core": {
+      "tests": 5114,
+      "passed": 5114,
+      "failed": 0,
+      "log_sha256": "99f3977588a4835411020b83c1c4f3e40f7d6030cf9f5cedbbedcc65490bd5fd",
+      "concurrency": 6,
+      "files": 152,
+      "previous_cases_retained": 5083,
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0
+    },
+    "limits": "Overlapping suites. Existing committed discovery results are preserved. New parsing can find links the old version dropped. No external sources, real browser pair, other platforms or two-hour soak."
   }
 }

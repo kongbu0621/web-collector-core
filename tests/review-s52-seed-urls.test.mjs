@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { adapterManifestSchema, collect, exportRun, hash, loadAdapterRegistry, readRun, requestSchema, resume,
   validateConfig, validateRequest } from '../dist/index.js';
+import { discover, discoverPlugin } from '../dist/adapters/discover.js';
 import { source } from './fixture.mjs';
 import { adapterManifest } from './plugin-fixture.mjs';
 
@@ -16,6 +17,14 @@ const server = createServer(async (req, res) => {
   const data = [];
   for await (const part of req) data.push(part);
   hits.push([req.method, req.url, Buffer.concat(data).toString()]);
+  if (req.url === '/catalog/start')
+    return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ status: 200, next: '\u3000', links: ['%E3%80%80'] }));
+  if (req.url === '/catalog/%E3%80%80') {
+    if (hits.length === 2) return res.writeHead(429, { 'retry-after': '0' }).end();
+    return res.writeHead(200, { 'content-type': 'application/json' }).end('{"status":200,"links":[]}');
+  }
+  if (req.url === '/base-link' || req.url === '/base-next' || req.url === '/catalog/')
+    return res.writeHead(200, { 'content-type': 'text/html' }).end('<base href="/catalog/"><h1>Books</h1><a href="&#1;">More</a>');
   if (req.url.startsWith('/pause') && hits.length === 1) return res.writeHead(429, { 'retry-after': '0' }).end();
   res.writeHead(200, { 'content-type': 'application/json' }).end('{"status":200}');
 });
@@ -114,6 +123,84 @@ async function checkRun(events) {
   const report = await exportRun(id, { data_dir: root, format: 'json' });
   assert.deepEqual(JSON.parse(await readFile(join(root, report.path), 'utf8')), rows);
   return { pages: events.filter(e => e.type === 'page_result').map(e => e.data), rows };
+}
+
+function candidates(adapter, raw) {
+  const page = { url: base + '/catalog/start', text: '' };
+  const cfg = config('GET');
+  if (adapter === 'html') {
+    cfg.extraction = source().extraction;
+    cfg.discovery = { next_selector: 'a', link_selectors: ['a'] };
+    page.text = '<a href="' + raw + '">More</a>';
+  } else if (adapter === 'json') {
+    cfg.discovery = { json_next_path: ['next'], json_links_path: ['links'] };
+    page.text = JSON.stringify({ next: raw, links: [raw] });
+  } else {
+    cfg.extraction = { adapter: 'plugin', id: 'books', version: '1' };
+    return discoverPlugin(page, validateConfig(cfg), [{ kind: 'link', url: raw }, { kind: 'next', url: raw }]);
+  }
+  return discover(page, validateConfig(cfg));
+}
+
+for (const adapter of ['html', 'json', 'plugin']) {
+  for (const [name, raw, path] of [
+    ['non-breaking space', '\u00a0', '%C2%A0'],
+    ['ideographic space', '\u3000', '%E3%80%80'],
+    ['mixed padding', ' \t\ufeff\u202f \n', '%EF%BB%BF%E2%80%AF'],
+    ['controls only', '\x01\t \x1f', null],
+    ['ASCII whitespace', ' \t\n ', null],
+    ['encoded controls', '%01%1F', '%01%1F'],
+    ['8192 code points', '😀'.padEnd(8193), '%F0%9F%98%80'],
+    ['8193 code points', '😀'.padEnd(8194), null],
+    ['encoded URL too long', '😀'.repeat(683), null]
+  ]) {
+    test('S5.2 discovered URL / ' + adapter + ' / ' + name, () => {
+      const batch = candidates(adapter, raw);
+      const url = base + '/catalog/' + path;
+      assert.deepEqual(batch.urls, path ? [{ url, kind: 'next' }, { url, kind: 'link' }] : []);
+      assert.equal(batch.stats.invalid_urls, path ? 0 : 2);
+      assert.equal(batch.stats.pagination_rejected, path ? 0 : 1);
+      assert.equal(batch.stats.excluded_scope, 0);
+    });
+  }
+}
+
+for (const method of [undefined, 'GET']) {
+  test('S5.2 discovered URL deduplicates and resumes / ' + (method ?? 'implicit GET'), async () => {
+    const cfg = config(method);
+    cfg.discovery = { json_next_path: ['next'], json_links_path: ['links'] };
+    const first = '/catalog/start', next = '/catalog/%E3%80%80';
+    const events = await Array.fromAsync(collect(request(base + first), { data_dir: root, source: cfg }));
+    const pause = events.at(-1);
+    assert.equal(pause.type, 'run_paused');
+    assert.equal(pause.data.discovery.enqueued, 1);
+    assert.equal(pause.data.discovery.duplicates, 1);
+    assert.equal(pause.data.discovery.invalid_urls, 0);
+    assert.equal(pause.data.discovery.pagination_rejected, 0);
+    events.push(...await Array.fromAsync(resume(pause.run_id, { data_dir: root })));
+    const { pages, rows } = await checkRun(events);
+    assert.deepEqual(hits, [first, next, next].map(path => ['GET', path, '']));
+    assert.deepEqual(pages.map(p => p.depth), [0, 0]);
+    assert.deepEqual(pages.map(p => p.request_id), [first, next].map(path => hash(['fixture', 'GET', base + path])));
+    assert.deepEqual(rows.map(r => r.url), [base + first, base + next]);
+  });
+}
+
+for (const kind of ['link', 'next']) {
+  test('S5.2 discovered URL must not schedule the HTML base for an empty target / ' + kind, async () => {
+    const cfg = config('GET');
+    cfg.extraction = source().extraction;
+    cfg.discovery = kind === 'link' ? { link_selectors: ['a'] } : { next_selector: 'a' };
+    const path = '/base-' + kind;
+    const events = await Array.fromAsync(collect(request(base + path), { data_dir: root, source: cfg }));
+    const last = events.at(-1);
+    assert.deepEqual(hits, [['GET', path, '']]);
+    assert.equal(last.data.discovery.invalid_urls, 1);
+    assert.equal(last.data.discovery.pagination_rejected, Number(kind === 'next'));
+    assert.equal(last.data.discovery.enqueued, 0);
+    assert.deepEqual(await readRun(last.run_id, { data_dir: root }), last.data);
+    assert.equal((await exportRun(last.run_id, { data_dir: root, format: 'json' })).records, 1);
+  });
 }
 
 for (const method of [undefined, 'GET', 'HEAD']) {

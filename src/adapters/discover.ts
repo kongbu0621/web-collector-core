@@ -39,14 +39,26 @@ function cursorUrl(current: string, parameter: string, value: string): string {
   return url.href;
 }
 
+function validTargetText(input: unknown): input is string {
+  if (typeof input !== 'string') return false;
+  // Match the seed and adapter schemas' code point limit without allocating
+  // an array for a potentially large string from the response.
+  if (input.length > 8192) {
+    let count = 0;
+    for (const _ of input) if (++count > 8192) return false;
+  }
+  // URL strips leading and trailing C0 controls and space. An empty relative
+  // reference resolves to the base, while non-ASCII spaces are path data.
+  // Reject lone surrogates before URL can replace them with U+FFFD.
+  return /[^\x00-\x20]/.test(input) && !/[\uD800-\uDFFF]/u.test(input);
+}
+
 function acceptTarget(result: DiscoveryBatch, source: SourceConfig, base: string, input: unknown, kind: DiscoveredUrl['kind']): void {
   const reject = (reason: 'invalid_urls' | 'excluded_scope') => {
     result.stats[reason]++;
     if (kind === 'next') result.stats.pagination_rejected++;
   };
-  // URL replaces unpaired surrogates with U+FFFD, merging distinct inputs.
-  if (typeof input !== 'string' || input.length > 8192 || !input.trim() || /[\uD800-\uDFFF]/u.test(input))
-    return reject('invalid_urls');
+  if (!validTargetText(input)) return reject('invalid_urls');
   let url: URL;
   try { url = new URL(input, base); } catch { return reject('invalid_urls'); }
   if (url.href.length > 8192) return reject('invalid_urls');
