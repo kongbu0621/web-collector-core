@@ -1,31 +1,84 @@
-import { realpathSync, statSync, type BigIntStats } from 'node:fs';
-import { findPackageJSON } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { readFileSync, realpathSync, statSync, type BigIntStats } from 'node:fs';
+import { findPackageJSON, registerHooks } from 'node:module';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { unchanged } from '../storage/file-resources.js';
 
 // Node can cache both the package's exports and a link's original target
 // even when only versions() has resolved the entry. Check the package via
 // the importer's search path, independently of that cached entry URL.
 type FileRevision = { path: string; revision: BigIntStats };
-let resolvedPackage: { manifest?: FileRevision } | undefined;
-function resolveImpit() {
+type EntryLink = { file: string; target: string };
+let resolvedPackage: { manifest?: FileRevision; link?: EntryLink | null } | undefined;
+
+// Only consider the root export and the conditions Node used for this import.
+// An unrelated require or subpath export can point at the same initial file.
+function* exportTargets(value: unknown, conditions: string[]): Generator<string> {
+  if (typeof value === 'string') {
+    if (value.startsWith('./')) yield value;
+  } else if (Array.isArray(value)) {
+    for (const item of value) yield* exportTargets(item, conditions);
+  } else if (value && typeof value === 'object') {
+    for (const [key, item] of Object.entries(value))
+      if (key === 'default' || conditions.includes(key)) yield* exportTargets(item, conditions);
+  }
+}
+
+// import.meta.resolve returns a canonical URL and can cache it. Keep the
+// spelling that reached that exact file so we can follow links afresh.
+// Node still chooses the entry, including legacy main and index fallbacks.
+function traceEntry(file: string, metadata: string) {
+  const pkg = JSON.parse(metadata) as { main?: unknown; exports?: unknown };
+  const root = pkg.exports && typeof pkg.exports === 'object' && '.' in pkg.exports ? pkg.exports['.'] : pkg.exports;
+  let conditions: string[] = [];
+  const hook = root && typeof root === 'object' ? registerHooks({
+    resolve(name, context, next) {
+      if (name === 'impit' && context.parentURL === import.meta.url) conditions = context.conditions;
+      return next(name, context);
+    },
+  }) : undefined;
+  let path: string;
+  try { path = fileURLToPath(import.meta.resolve('impit')); }
+  finally { hook?.deregister(); }
+  let target: string;
+  try { target = realpathSync.native(path); }
+  catch { return { path, link: null }; }
+  const main = typeof pkg.main === 'string' ? pkg.main : undefined;
+  const defaults = ['index.js', 'index.json', 'index.node'];
+  const names = root != null ? exportTargets(root, conditions)
+    : main ? [main, main + '.js', main + '.json', main + '.node', ...defaults.map(name => main + '/' + name), ...defaults]
+    : defaults;
+  for (const name of names) {
+    try {
+      const entry = root != null ? fileURLToPath(new URL(name, pathToFileURL(file))) : resolve(dirname(file), name);
+      if (!statSync(entry, { throwIfNoEntry: false })?.isFile()) continue;
+      // Without a declared entry only trust a fallback that actually
+      // matches Node's result. A sibling index.js can be a native helper.
+      if (!main && root == null && realpathSync.native(entry) !== target) continue;
+      return { path, link: { file: entry, target } };
+    } catch { /* A fallback candidate can be absent. */ }
+  }
+  // Another importer may already have cached a target that is now gone.
+  // Keep readable metadata even if the selected entry cannot be verified.
+  return { path, link: !main && root == null ? { file: path, target } : null };
+}
+
+function resolveImpit(readMetadata = false) {
   const file = findPackageJSON('impit', import.meta.url);
   const revision = file && statSync(file, { bigint: true, throwIfNoEntry: false });
   const manifest = file && revision ? { path: realpathSync.native(file), revision } : undefined;
-  const path = fileURLToPath(import.meta.resolve('impit'));
-  resolvedPackage ??= { manifest };
-  const previous = resolvedPackage.manifest;
+  const metadata = manifest && (readMetadata || !resolvedPackage)
+    ? readFileSync(manifest.path, 'utf8').replace(/^\uFEFF/, '') : undefined;
+  const entry = !resolvedPackage && file && metadata ? traceEntry(file, metadata)
+    : { path: fileURLToPath(import.meta.resolve('impit')), link: undefined };
+  resolvedPackage ??= { manifest, link: entry.link };
+  const { manifest: previous, link } = resolvedPackage;
   const current = previous?.path === manifest?.path && unchanged(previous?.revision, manifest?.revision);
-  return { path, manifest, current };
+  return { path: entry.path, metadata, current, link };
 }
 
-export function impitVersionLocation(): string {
-  const { path, manifest, current } = resolveImpit();
-  // Keep reporting installed metadata, never look up a new package's
-  // version through a link target that belongs to the previous installation.
-  if (current) return path;
-  if (manifest) return manifest.path;
-  throw new Error('Impit package metadata is no longer available.');
+export function impitPackageMetadata(): string | undefined {
+  return resolveImpit(true).metadata;
 }
 
 // A second import can return the first module even if its entry has been
@@ -34,8 +87,8 @@ export function impitVersionLocation(): string {
 let loadedEntry: FileRevision | undefined;
 function currentImpitEntry(): string | null {
   try {
-    const { path, current } = resolveImpit();
-    if (!current) return null;
+    const { path, current, link } = resolveImpit();
+    if (!current || link === null || (link && realpathSync.native(link.file) !== link.target)) return null;
     const revision = statSync(path, { bigint: true });
     if (!revision.isFile()) return null;
     loadedEntry ??= { path, revision };

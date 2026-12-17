@@ -6,7 +6,7 @@ import { parseUniqueJson } from '../adapters/plain-json.js';
 import { CollectorError } from '../contracts/errors.js';
 import { browserFileResolver, readBrowserLock, type BrowserFiles } from '../backends/browser-files.js';
 import { launcherAvailable } from '../backends/browser-launch.js';
-import { impitVersionLocation, probeHttpDependencies } from '../backends/http-dependencies.js';
+import { impitPackageMetadata, probeHttpDependencies } from '../backends/http-dependencies.js';
 import { probeDataDirectory } from '../storage/run-store.js';
 import { probeBrowser } from './doctor-probe.js';
 const packageVersion = /^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}(?:-([a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*))?(?:\+[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*)?$/;
@@ -35,6 +35,12 @@ function resolveFrom(name: string, parentURL: string): string {
   finally { hook.deregister(); }
 }
 
+function manifestVersion(name: string, metadata: string): string | undefined {
+  const pkg = parseUniqueJson(metadata) as { name?: unknown; version?: unknown } | null;
+  if (pkg?.name === undefined) return undefined;
+  return pkg.name === name && validPackageVersion(pkg.version) ? pkg.version : 'unavailable';
+}
+
 function packageVersionAt(name: string, entry: string): string {
   // Some ESM builds put a type-only package.json next to the entry.
   // Never borrow a version from the application outside node_modules.
@@ -43,10 +49,8 @@ function packageVersionAt(name: string, entry: string): string {
     const parent = dirname(directory);
     if (basename(parent) === 'node_modules' && basename(directory).startsWith('@')) break;
     try {
-      const pkg = parseUniqueJson(readFileSync(join(directory, 'package.json'), 'utf8')) as
-        { name?: unknown; version?: unknown } | null;
-      if (pkg?.name !== undefined)
-        return pkg.name === name && validPackageVersion(pkg.version) ? pkg.version : 'unavailable';
+      const version = manifestVersion(name, readFileSync(join(directory, 'package.json'), 'utf8'));
+      if (version !== undefined) return version;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') break;
     }
@@ -73,7 +77,12 @@ export function versions(): Record<string, string> {
   record('@crawlee/basic');
   const storage = record('@crawlee/fs-storage');
   record('@crawlee/fs-storage-native', storage);
-  try { result.impit = packageVersionAt('impit', impitVersionLocation()); }
+  // An exported file can have its own nested manifest or link into another
+  // package. Bind the version of the package selected by the HTTP backend.
+  try {
+    const metadata = impitPackageMetadata();
+    result.impit = metadata ? manifestVersion('impit', metadata) ?? 'unavailable' : 'unavailable';
+  }
   catch { result.impit = 'unavailable'; }
   record('cheerio', local('../adapters/extract.js'));
   record('zod', local('../contracts/schemas.js'));
