@@ -1,0 +1,139 @@
+import { after, before, beforeEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { adapterManifestSchema, collect, exportRun, hash, readRun, requestSchema, resume,
+  validateConfig, validateRequest } from '../dist/index.js';
+import { source } from './fixture.mjs';
+
+const hits = [];
+const invalid = { code: 'CONFIG_INVALID' };
+let base, root;
+const server = createServer(async (req, res) => {
+  const data = [];
+  for await (const part of req) data.push(part);
+  hits.push([req.method, req.url, Buffer.concat(data).toString()]);
+  if (req.url.startsWith('/pause') && hits.length === 1) return res.writeHead(429, { 'retry-after': '0' }).end();
+  res.writeHead(200, { 'content-type': 'application/json' }).end('{"status":200}');
+});
+before(async () => {
+  root = await mkdtemp(join(tmpdir(), 's52-seeds-'));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  base = 'http://127.0.0.1:' + server.address().port;
+});
+beforeEach(() => { hits.length = 0; });
+after(async () => {
+  server.closeAllConnections();
+  await new Promise(resolve => server.close(resolve));
+  await rm(root, { recursive: true, force: true });
+});
+
+const request = (...seed_urls) => ({ schema_version: '4', source_id: 'fixture', seed_urls });
+const manifest = (...seed_urls) => ({ schema_version: '1', adapters: [
+  { id: 'books', version: '1', module: 'books.mjs', sha256: 'a'.repeat(64), seed_urls }
+] });
+function config(method, endpoint) {
+  const spec = method === 'POST' ? { method, endpoint, json: { z: 0, q: '书' }, read_only: true, idempotent: true } : { method };
+  return source({ respect_robots_txt: false, ...(method && { http_request: spec }),
+    extraction: { adapter: 'json', fields: { code: ['status'] }, required_fields: ['code'] },
+    limits: { min_interval_ms: 0, http_timeout_ms: 5000, run_timeout_ms: 30000 } });
+}
+
+for (const [label, schema, input, seeds] of [
+  ['request', requestSchema, request, value => value.seed_urls],
+  ['manifest', adapterManifestSchema, manifest, value => value.adapters[0].seed_urls]
+]) {
+  for (const cp of [0xa0, 0x1680, 0x2003, 0x2028, 0x202f, 0x3000, 0xfeff]) {
+    test('S5.2 ' + label + ' keeps path and query data U+' + cp.toString(16), () => {
+      const c = String.fromCodePoint(cp);
+      const urls = [base + '/book' + c, base + '/item?q=x' + c, base + '/item?' + c + ' \t'];
+      const parsed = seeds(schema.parse(input(...urls)));
+      assert.deepEqual(parsed.map(s => new URL(s).href), urls.map(s => new URL(s).href));
+    });
+  }
+  test('S5.2 ' + label + ' keeps ASCII cleanup at the original length limit', () => {
+    const url = base + '/books';
+    const exact = ('\t' + base + '/bo\noks').padEnd(8192);
+    assert.deepEqual(seeds(schema.parse(input(exact, '\v' + url + '\r\f'))), [url, url]);
+    assert.equal(schema.safeParse(input('/relative')).success, false);
+  });
+  test('S5.2 ' + label + ' rejects excess length before deleting spaces or newlines', () => {
+    const url = base + '/books';
+    for (const raw of [url.padEnd(8193), url + '\n'.repeat(8193 - url.length)])
+      assert.equal(schema.safeParse(input(raw)).success, false);
+  });
+  test('S5.2 ' + label + ' rejects a non-breaking space before the protocol', () => {
+    assert.equal(schema.safeParse(input('\u00a0' + base)).success, false);
+  });
+}
+
+test('S5.2 checks percent-encoded length with a trailing non-ASCII space', () => {
+  const prefix = base + '/';
+  const url = prefix + 'a'.repeat(8192 - prefix.length - 6) + '\u00a0';
+  const cfg = validateConfig(config('HEAD'));
+  assert.equal(new URL(url).href.length, 8192);
+  validateRequest(request(url), cfg);
+  assert.throws(() => validateRequest(request(url.slice(0, -1) + 'x\u00a0'), cfg), invalid);
+});
+
+async function checkRun(events) {
+  const id = events[0].run_id;
+  const rows = events.filter(e => e.type === 'record_committed').map(e => e.data);
+  assert.equal(events.at(-1).data.status, 'success');
+  assert.deepEqual(await readRun(id, { data_dir: root }), events.at(-1).data);
+  const report = await exportRun(id, { data_dir: root, format: 'json' });
+  assert.deepEqual(JSON.parse(await readFile(join(root, report.path), 'utf8')), rows);
+  return { pages: events.filter(e => e.type === 'page_result').map(e => e.data), rows };
+}
+
+for (const method of [undefined, 'GET', 'HEAD']) {
+  test('S5.2 only canonical equivalents share a request / ' + (method ?? 'implicit GET'), async () => {
+    const plain = base + '/item?q=book', encoded = plain + '%C2%A0';
+    const events = await Array.fromAsync(collect(request(plain + '\u00a0', plain, encoded),
+      { data_dir: root, source: config(method) }));
+    const { pages, rows } = await checkRun(events);
+    const verb = method ?? 'GET';
+    assert.deepEqual(hits, [[verb, '/item?q=book%C2%A0', ''], [verb, '/item?q=book', '']]);
+    assert.deepEqual(pages.map(p => p.request_id), [encoded, plain].map(url => hash(['fixture', verb, url])));
+    assert.deepEqual(rows.map(r => r.url), [encoded, plain]);
+    assert.equal(new Set(rows.map(r => r.record_key)).size, 2);
+  });
+}
+
+for (const suffix of ['\u00a0', '\u3000', '\ufeff']) {
+  test('S5.2 POST rejects a different endpoint before dispatch U+' + suffix.charCodeAt(0).toString(16), async () => {
+    const endpoint = base + '/books';
+    const data_dir = await mkdtemp(join(root, 'reject-'));
+    const job = { source: config('POST', endpoint), request: request(endpoint, endpoint + suffix) };
+    await assert.rejects(Array.fromAsync(collect(job.request, { data_dir, source: job.source })), invalid);
+    assert.deepEqual(hits, []);
+    assert.deepEqual(await readdir(data_dir), []);
+  });
+}
+
+test('S5.2 batch rejects the entire job list before sending an earlier GET', async () => {
+  const { collectMany } = await import('../dist/index.js');
+  const data_dir = await mkdtemp(join(root, 'batch-'));
+  const endpoint = base + '/books';
+  const first = { source: { ...config('GET'), source_id: 'first' }, request: { ...request(endpoint), source_id: 'first' } };
+  const second = { source: config('POST', endpoint), request: request(endpoint + '\u00a0') };
+  await assert.rejects(Array.fromAsync(collectMany([first, second], { data_dir })), invalid);
+  assert.deepEqual(hits, []);
+  assert.deepEqual(await readdir(data_dir), []);
+});
+
+test('S5.2 POST preserves the matching endpoint, body and record key through resume', async () => {
+  const path = '/pause?q=book%E3%80%80', endpoint = base + path;
+  const cfg = config('POST', endpoint);
+  const events = await Array.fromAsync(collect(request(base + '/pause?q=book\u3000', endpoint),
+    { data_dir: root, source: cfg }));
+  assert.equal(events.at(-1).type, 'run_paused');
+  events.push(...await Array.fromAsync(resume(events[0].run_id, { data_dir: root })));
+  const { pages, rows } = await checkRun(events);
+  assert.deepEqual(hits, Array(2).fill(['POST', path, '{"q":"书","z":0}']));
+  const key = hash(['fixture', 'POST', endpoint, hash(cfg.http_request.json)]);
+  assert.deepEqual(pages.map(p => p.request_id), [key]);
+  assert.deepEqual(rows.map(r => r.record_key), [hash([key, 'url-position', endpoint, 0])]);
+});

@@ -4138,5 +4138,235 @@
       "todo": 0
     },
     "limits": "Suites overlap. The claim concerns field values after parsing, not exact whitespace or ordering. Existing records have no original wire bytes to reconstruct. Loopback only. Impit profiles do not exercise real browsers. No external sites, other operating systems or two-hour soak."
+  },
+  "seed_url_review": {
+    "round": 163,
+    "date": "2026-12-18",
+    "reviewed_pr": 14,
+    "merge_commit": "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+    "target_pr": 21,
+    "parent": "95634cc50a8b125d91ddc74c838498f919ff2d90",
+    "baseline": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "scope": "Seed identity across requests and adapter manifests, GET and HEAD queue deduplication, exact read-only POST endpoint, batch preflight and recovery.",
+    "platform": "GX10 ARM64, Ubuntu 24.04, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "change": {
+      "implementation": [
+        "src/contracts/seed-url.ts",
+        "src/contracts/schemas.ts",
+        "src/adapters/plugin-contract.ts"
+      ],
+      "tests": "tests/review-s52-seed-urls.test.mjs",
+      "test_sha256": "a69624ac7e2cf96ea9944ccb603e438e221fde080a7d15e49a2a16eb02bfb845",
+      "behavior": "Apply the original length bound before ASCII cleanup. Validate without Unicode trim. Preserve significant trailing code points, original ASCII cleanup and the independent normalized URL bound."
+    },
+    "build": {
+      "inputs": 303,
+      "input_set": "src, tests, examples, schemas, scripts, .mjs and .py files under docs, package.json, package-lock.json, tsconfig.json, browsers.lock.json, .nvmrc",
+      "inputs_sha256": "4e854a373c3adefa54fba6b50f924b12876c1be5dddcddc798ac1cb26967e9b6",
+      "outputs": 118,
+      "outputs_sha256": "45d6969fb442a479a8360d9fa0646da230b3f8a352e042ec8cf601ac6d6f3c05",
+      "manifest_format": "SHA-256 of sorted lines of lowercase SHA-256, two spaces, POSIX relative path and LF",
+      "changed_outputs": [
+        "dist/adapters/plugin-contract.js",
+        "dist/contracts/schemas.d.ts",
+        "dist/contracts/schemas.js"
+      ],
+      "unchanged_declarations": 57,
+      "unchanged_schemas": 11,
+      "architecture_checks": 11,
+      "locked_dependencies": 145,
+      "local_examples": 5,
+      "unchanged_public_runtime_names_and_types_vs_pr20": 29,
+      "added_outputs": [
+        "dist/contracts/seed-url.d.ts",
+        "dist/contracts/seed-url.js"
+      ],
+      "declaration_change": "One new internal ZodString. In the existing declarations only the ordering of link and title inside a feed enum changed."
+    },
+    "regression": {
+      "original": {
+        "tests": 28,
+        "passed": 2,
+        "failed": 26,
+        "log_sha256": "5e142fcffe1c69daa5cf27812abb3f07249284d25cd6e597ef2a87d78b6ac44b"
+      },
+      "parent": {
+        "tests": 29,
+        "passed": 2,
+        "failed": 27,
+        "log_sha256": "78919bfec61e5d6fee8044239988b3f67f4db2f56d92be2d23e09b5c22a176fc"
+      },
+      "fixed": {
+        "tests": 29,
+        "passed": 29,
+        "failed": 0,
+        "log_sha256": "e03cd492770ed6848c0a5eadb60dd78e33c43e8061e0d3138fd2e4ca088a3352"
+      },
+      "diagnosis": "On both earlier builds, trailing U+00A0 was lost. GET and HEAD merged two different targets. POST accepted the plain endpoint and rejected the matching encoded endpoint. The two ASCII controls passed. The original predates collectMany, so its comparison selects the 28 shared tests."
+    },
+    "additional_probes": {
+      "bmp": {
+        "setup": "Append one UTF-16 unit to a path or query. Compare the parsed URL with new URL(raw).href and request output with the adapter manifest. Check lone surrogates separately in validateRequest.",
+        "valid_scalar_inputs": 126976,
+        "lone_surrogates_rejected": 4096,
+        "fragment_inputs_denied_within_scalar_cases": 2,
+        "parent_mismatches": 38,
+        "affected_code_points": [
+          "U+00A0",
+          "U+1680",
+          "U+2000",
+          "U+2001",
+          "U+2002",
+          "U+2003",
+          "U+2004",
+          "U+2005",
+          "U+2006",
+          "U+2007",
+          "U+2008",
+          "U+2009",
+          "U+200A",
+          "U+2028",
+          "U+2029",
+          "U+202F",
+          "U+205F",
+          "U+3000",
+          "U+FEFF"
+        ],
+        "clean_mismatches": 0,
+        "installed_mismatches": 0
+      },
+      "lengths_per_fixed_build": {
+        "seed_cases": 117,
+        "accepted": 38,
+        "rejected": 79,
+        "additional_supplementary_cases": 3,
+        "post_cases": 84,
+        "post_accepted": 48,
+        "post_rejected": 36,
+        "boundaries": [
+          4095,
+          4096,
+          4097,
+          8191,
+          8192,
+          8193
+        ]
+      },
+      "wire_per_fixed_build": {
+        "methods": [
+          "GET",
+          "HEAD",
+          "read-only POST"
+        ],
+        "trailing_characters": 19,
+        "positions": [
+          "path",
+          "query"
+        ],
+        "requests": 114,
+        "url_or_body_mismatches": 0,
+        "post_endpoint_mismatches_rejected": 76
+      },
+      "roundtrip": {
+        "writers": [
+          "a2f0cad",
+          "95634cc",
+          "clean build",
+          "installed package"
+        ],
+        "methods": [
+          "GET",
+          "HEAD",
+          "read-only POST"
+        ],
+        "journals": 12,
+        "readers": [
+          "clean build and JSON",
+          "installed and JSONL"
+        ],
+        "sqlite_unchanged_by_read_and_export": true,
+        "resumes_after_429": 9,
+        "changed_post_endpoints_denied_on_resume": 3,
+        "adapter_resumes": 5,
+        "old_adapter_binding_mismatch_without_dispatch": 1,
+        "cli_calls": 44,
+        "python_consumers": 6
+      },
+      "mutations_detected": [
+        "unicode-trim",
+        "drop-ideographic-space",
+        "encode-twice",
+        "weaken-input-limit",
+        "shorten-input-limit",
+        "accept-invalid-prefix",
+        "omit-tab-removal",
+        "unicode-in-manifest"
+      ],
+      "url_parse_equivalent_control_passed": true,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      }
+    },
+    "compatibility": {
+      "historical_builds": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "checks": 190
+    },
+    "package": {
+      "non_browser_checks": 25,
+      "files": 419,
+      "build_files": 118
+    },
+    "dispatch_batch_plugins_and_http": {
+      "tests": 124,
+      "passed": 124,
+      "failed": 0,
+      "log_sha256": "c5a19a8b674418da2e5f8fe41193cce57b1afe1c2dd5faad194e2958092d18ad"
+    },
+    "installed_http": {
+      "tests": 382,
+      "passed": 382,
+      "failed": 0,
+      "log_sha256": "f47a6b395fd9e12b5f2c2cd5e952b339070eb38130c6ff7864699de2cd129669"
+    },
+    "core": {
+      "tests": 5021,
+      "passed": 5021,
+      "failed": 0,
+      "log_sha256": "b7648a6b7613852ba496a3ad94432ef9a28267daed7ec5cb54a9a3933b675ec9",
+      "concurrency": 6,
+      "files": 152,
+      "previous_cases_retained": 4992,
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0
+    },
+    "limits": "Suites overlap. Historical tasks keep their frozen target. Previously trimmed adapter seeds can change their binding. No external sites, real browser pair, other platforms or two-hour soak."
   }
 }

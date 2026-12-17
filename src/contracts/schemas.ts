@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { adapterBindingSchema } from '../adapters/plugin-contract.js';
+import { seedUrlSchema } from './seed-url.js';
 
 const identifier = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/);
 // Directory names are canonical lowercase UUIDs. A hex-shaped but invalid
@@ -98,7 +99,7 @@ export const sourceSchema = z.strictObject({
 });
 export const requestSchema = z.strictObject({
   schema_version: z.enum(['1', '2', '3', '4']), source_id: identifier,
-  seed_urls: z.array(z.string().url().max(8192)).min(1).max(1000),
+  seed_urls: z.array(seedUrlSchema).min(1).max(1000),
 });
 export const errorCodeSchema = z.enum(['CONFIG_INVALID', 'CAPABILITY_UNAVAILABLE', 'POLICY_DENIED',
   'AUTH_REQUIRED', 'RATE_LIMITED', 'BLOCKED', 'HUMAN_REQUIRED', 'NETWORK_ERROR', 'TLS_ERROR', 'TIMEOUT',
