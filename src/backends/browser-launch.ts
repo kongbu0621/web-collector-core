@@ -15,10 +15,15 @@ function launchFailure(error: unknown, signal: AbortSignal, message: string): Co
   return decideOperationFailure(undefined, caught, signal.aborted ? abortError(signal) : undefined);
 }
 
+export function checkBrowserMode(files: BrowserFiles, headless: boolean, stage: 'browser_preflight' | 'browser_launch'): void {
+  if (!headless && files.build === 'chromium-headless')
+    throw new CollectorError('CAPABILITY_UNAVAILABLE', stage, 'Headed diagnosis requires the full Chromium build.');
+}
+
 export async function launchBrowser(files: BrowserFiles, headless: boolean, signal: AbortSignal,
   proxy?: LaunchOptions['proxy'], saved?: { config?: unknown; prefs?: unknown }, guardAddon?: string): Promise<{ browser: Browser; config?: unknown; prefs?: unknown }> {
   checkAbort(signal);
-  if (!headless && files.build === 'chromium-headless') throw new CollectorError('CAPABILITY_UNAVAILABLE', 'browser_launch', 'Headed diagnosis requires the full Chromium build.');
+  checkBrowserMode(files, headless, 'browser_launch');
   let config: unknown, prefs: unknown;
   let options: LaunchOptions = { executablePath: files.executable, headless, timeout: 20000,
     args: ['--proxy-bypass-list=<-loopback>', '--disable-quic', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'] };

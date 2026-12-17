@@ -15,6 +15,7 @@ import { extract } from '../adapters/extract.js';
 import { RunStore, type Job, type FrozenRun } from '../storage/run-store.js';
 import { runtimeAvailability, versions } from './capabilities.js';
 import { browserFiles, readBrowserLock } from '../backends/browser-files.js';
+import { checkBrowserMode } from '../backends/browser-launch.js';
 import type { BrowserBackend } from '../backends/browser.js';
 import { SessionStore } from '../storage/session-store.js';
 import { Channel, ConsumerClosed } from './channel.js';
@@ -48,8 +49,16 @@ async function runtimeSnapshot() {
   return { browser_lock, installed, binding: hash({ adapter: runtimeVersion, versions: installed, browser_lock }) };
 }
 type RuntimeSnapshot = Awaited<ReturnType<typeof runtimeSnapshot>>;
+async function selectBrowser(source: SourceConfig, backend: 'chromium' | 'camoufox', runtime: RuntimeSnapshot, manifest?: string) {
+  const files = await browserFiles(manifest, backend, runtime.browser_lock);
+  checkBrowserMode(files, source.browser.headless, 'browser_preflight');
+  return files;
+}
 async function preflight(source: SourceConfig, runtime: RuntimeSnapshot, manifest?: string): Promise<void> {
-  if (source.mode === 'browser' || source.mode === 'stealth') await browserFiles(manifest, source.mode === 'browser' ? 'chromium' : 'camoufox', runtime.browser_lock);
+  // Only explicit modes require a browser before opening the run. Auto
+  // checks each build when selected and can still try its next backend.
+  if (source.mode === 'browser' || source.mode === 'stealth')
+    await selectBrowser(source, source.mode === 'browser' ? 'chromium' : 'camoufox', runtime, manifest);
   const { prerequisite } = await runtimeAvailability();
   if (prerequisite !== null) throw new CollectorError('CAPABILITY_UNAVAILABLE', 'preflight', prerequisite);
 }
@@ -357,8 +366,9 @@ async function run(store: RunStore, config: FrozenRun, runtime: RuntimeSnapshot,
                     } else {
                       let browser = browsers.get(selected);
                       if (!browser) {
+                        const files = await selectBrowser(source, selected, runtime, options.browser_manifest);
                         const { BrowserBackend } = await import('../backends/browser.js');
-                        browser = backends.own(selected, new BrowserBackend(source, await browserFiles(options.browser_manifest, selected, runtime.browser_lock), policy, store.dataDirectory, onRequest, limited), browser => browser.close(), 10);
+                        browser = backends.own(selected, new BrowserBackend(source, files, policy, store.dataDirectory, onRequest, limited), browser => browser.close(), 10);
                         browsers.set(selected, browser);
                       }
                       page = await browser.fetch(job.url, signal);

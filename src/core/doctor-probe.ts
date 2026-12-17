@@ -43,12 +43,15 @@ export async function probeBrowser(files: BrowserFiles): Promise<{ verified: boo
     const context = await owner.acquire('context', () => browser.newContext(), context => context.close(), 20);
     const page = await owner.acquire('page', () => context.newPage(), page => page.close(), 15);
     await timed(15000, signal => gate.bind(page, signal));
-    // Refusal is expected. Only an observation during this navigation
-    // counts, and draining callbacks must neither add evidence nor cost time.
+    // Seeing the URL alone does not prove that navigation was refused.
+    // Freeze both observations before draining any remaining callbacks.
     intercepted = false;
     const timeout = 5000, started = performance.now();
-    await page.goto(probe, { timeout }).catch(() => {});
-    const observed = intercepted && performance.now() - started < timeout;
+    const rejected = await page.goto(probe, { timeout }).then(
+      () => false,
+      error => error instanceof Error && error.name !== 'TimeoutError',
+    );
+    const observed = intercepted && rejected && performance.now() - started < timeout;
     await gate.idle();
     verified = observed;
   } catch (error) {

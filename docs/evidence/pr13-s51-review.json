@@ -2857,5 +2857,555 @@
       "预检只加载后端并检查所需方法与内存样本。实际的代理启动、网络和站点响应仍可能失败。修复安装后请启动新进程。",
       "使用本地回环服务和浏览器样本。未启动 Linux x64 锁定浏览器，未运行外站、跨平台或两小时稳定性测试。"
     ]
+  },
+  "browser_mode_review": {
+    "review_round": 144,
+    "date": "2026-12-17",
+    "target_pr": 21,
+    "topic": "S5.1 F01 / A02 浏览器诊断结果与有界面构建检查",
+    "merged_commit": "a20233d7a292d66d996fd7a77d9d427c271d2860",
+    "parent": "b2b652025395c8fa222431f0ad04b31e7a47bc8b",
+    "main": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "environment": "GX10 Ubuntu 24.04 arm64 / Node 24.24.0 / npm 11.21.3 / Python 3.12.3",
+    "scope": "核对诊断导航结果、构建选择、任务创建与恢复顺序。在临时副本内改变安装布局或撤回单项修改，原始验收归档保持不变。下列专项结果与全量有重叠。",
+    "build": {
+      "offline": true,
+      "tsc_no_emit": true,
+      "tsc": true,
+      "schemas": 11,
+      "inputs": 282,
+      "outputs": 116,
+      "inputs_sha256": "528518b8ba6b9f13d15b4edbc28d5355af3ee93ebabd211e549ada034c17cd98",
+      "dist_sha256": "1c9bee0988f67c6f3e043a98a8e62a3bbb5859a18a0f515420dd5700d2d4d386",
+      "changed_vs_parent": [
+        "dist/backends/browser-launch.d.ts",
+        "dist/backends/browser-launch.js",
+        "dist/core/collect.js",
+        "dist/core/doctor-probe.js"
+      ],
+      "unchanged_declarations": 57,
+      "strict_consumers": 2,
+      "public_values": 29,
+      "architecture_checks": 11,
+      "dependency_entries": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "lock_sha256": {
+        "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1",
+        "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9"
+      }
+    },
+    "commands": [
+      "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
+      "npm run build",
+      "node scripts/generate-schemas.mjs --check",
+      "node --test tests/review-s51-browser-mode.test.mjs",
+      "node --test --test-concurrency=1 tests/review-s51-*.test.mjs",
+      "node --test --test-concurrency=2 tests/doctor-ownership.test.mjs tests/collector.test.mjs tests/cli.test.mjs tests/review-s51-*.test.mjs",
+      "node --test --test-concurrency=6 tests/*.test.mjs",
+      "COLLECTOR_TEST_BROWSER_MANIFEST=untrusted-manifest node --test --test-isolation=none --test-name-pattern='malformed path' tests/browser/doctor-paths.test.mjs"
+    ],
+    "regressions": {
+      "added": 15,
+      "file": "tests/review-s51-browser-mode.test.mjs",
+      "original": {
+        "tests": 15,
+        "passed": 9,
+        "failed": 6,
+        "log_sha256": "2b7af07bf50232ccd6ff99248ef7a61b016b64530dff7f810cc41f3a2bca7d11"
+      },
+      "parent": {
+        "tests": 15,
+        "passed": 9,
+        "failed": 6,
+        "log_sha256": "f304e87bd61d28986638934a1babdf03567daec2182620a2110cf917ad186cde"
+      },
+      "repaired": {
+        "tests": 15,
+        "passed": 15,
+        "failed": 0,
+        "log_sha256": "25bfacedf09d9be7e9cd90c33c075da7d83b9b471c1b6c08930bab0109eab872"
+      },
+      "common_failures": [
+        "S5.1 auto selects chromium first with a headed request",
+        "S5.1 doctor navigation / null",
+        "S5.1 doctor navigation / response",
+        "S5.1 doctor navigation / timeout",
+        "S5.1 headed recovery rejects a shell before repairing the outputs",
+        "S5.1 preflight chromium-headless headless=false"
+      ],
+      "notes": "在 #13 合并版和父提交上各有 6 项相同的断言失败。新增 6 项诊断、6 项构建与显示模式组合、1 项恢复切换和 2 项 auto 顺序测试。探针用测试替身，HTTP 请求访问本机回环站点。"
+    },
+    "reverse_changes": {
+      "results": {
+        "resolved": {
+          "tests": 15,
+          "passed": 13,
+          "failed": 2,
+          "log_sha256": "87e01fe1b35d0f60eeeaa202e074163194ca617847dbdd4ba586ffadbad15f51"
+        },
+        "timeout": {
+          "tests": 15,
+          "passed": 14,
+          "failed": 1,
+          "log_sha256": "2883341968788fc037b63691dba6abc6df2b0cf39bbc303b46b4b32213f21cbb"
+        },
+        "observation": {
+          "tests": 15,
+          "passed": 14,
+          "failed": 1,
+          "log_sha256": "1456ad50d9b86204b63899a9f98aaca0c36fc1377f24925d24d4b8faa3d3d00b"
+        },
+        "preflight": {
+          "tests": 15,
+          "passed": 13,
+          "failed": 2,
+          "log_sha256": "38534ef26ecce87ecbf44d3d8d3c8b312d9420475aa943c7f9b06f900a0cb850"
+        },
+        "selection": {
+          "tests": 15,
+          "passed": 14,
+          "failed": 1,
+          "log_sha256": "487a0a76c596e2daa2f262609d77fdc41aed55cdb0f68094a3294d2064756d20"
+        },
+        "mode": {
+          "tests": 15,
+          "passed": 12,
+          "failed": 3,
+          "log_sha256": "bae0e3d56d9b905e7afe00f559dadf3e61fcf3efb7e96b3c86a56b97200d646c"
+        }
+      },
+      "distinct_parent_failures": 6,
+      "method": "六份副本分别修改后重新编译并执行同一组 15 项测试。放行正常返回、放行提前超时、撤回初检、撤回实际选择检查四组失败 2、1、2、1 项，恰好复现父提交的 6 项失败。整组撤回构建检查覆盖其中 3 项。去掉原有的拦截观察条件还会使一项正常对照失败。"
+    },
+    "original_a02_malformed_manifest": {
+      "release": {
+        "tests": 1,
+        "passed": 1,
+        "failed": 0,
+        "log_sha256": "194d2caa08dd8af3a70085d073c750be42ea444f07af670ecb77d30874bf3128"
+      },
+      "installed-check": {
+        "tests": 1,
+        "passed": 1,
+        "failed": 0,
+        "log_sha256": "86933dd95c31222228c21299b04ed23375ff8105b7280d0cf3d1fe979ebf9d3d"
+      }
+    },
+    "default_versions": {
+      "builds": [
+        "before",
+        "release",
+        "relocated"
+      ],
+      "node": "v24.24.0",
+      "matched_lockfile": 11,
+      "method": "默认安装中逐个比对 versions()、capabilities().versions 和 package-lock.json 的依赖版本。"
+    },
+    "process_checks": {
+      "cli": [
+        {
+          "build": "before",
+          "phase": "fresh",
+          "code": 4,
+          "outcome": "failed",
+          "hits": [],
+          "stages": [
+            [
+              "chromium",
+              "browser_launch"
+            ]
+          ],
+          "same": [],
+          "retry": null
+        },
+        {
+          "build": "before",
+          "phase": "resume",
+          "code": 4,
+          "outcome": "failed",
+          "hits": [],
+          "stages": [
+            [
+              "chromium",
+              "browser_launch"
+            ]
+          ],
+          "same": [
+            false,
+            false
+          ],
+          "retry": null
+        },
+        {
+          "build": "before",
+          "phase": "auto-browser",
+          "code": 0,
+          "outcome": "success",
+          "hits": [
+            "/ok"
+          ],
+          "stages": [
+            [
+              "chromium",
+              "browser_launch"
+            ],
+            [
+              "impit",
+              "valid"
+            ]
+          ],
+          "same": [],
+          "retry": null
+        },
+        {
+          "build": "before",
+          "phase": "auto-http",
+          "code": 0,
+          "outcome": "success",
+          "hits": [
+            "/ok"
+          ],
+          "stages": [
+            [
+              "impit",
+              "valid"
+            ]
+          ],
+          "same": [],
+          "retry": null
+        },
+        {
+          "build": "before",
+          "phase": "http",
+          "code": 0,
+          "outcome": "success",
+          "hits": [
+            "/ok"
+          ],
+          "stages": [
+            [
+              "impit",
+              "valid"
+            ]
+          ],
+          "same": [],
+          "retry": null
+        },
+        {
+          "build": "installed",
+          "phase": "fresh",
+          "code": 2,
+          "outcome": "CAPABILITY_UNAVAILABLE",
+          "hits": [],
+          "stages": [],
+          "same": [],
+          "retry": null
+        },
+        {
+          "build": "installed",
+          "phase": "resume",
+          "code": 2,
+          "outcome": "CAPABILITY_UNAVAILABLE",
+          "hits": [],
+          "stages": [],
+          "same": [
+            true,
+            true
+          ],
+          "retry": "run_paused"
+        },
+        {
+          "build": "installed",
+          "phase": "auto-browser",
+          "code": 0,
+          "outcome": "success",
+          "hits": [
+            "/ok"
+          ],
+          "stages": [
+            [
+              "chromium",
+              "browser_preflight"
+            ],
+            [
+              "impit",
+              "valid"
+            ]
+          ],
+          "same": [],
+          "retry": null
+        },
+        {
+          "build": "installed",
+          "phase": "auto-http",
+          "code": 0,
+          "outcome": "success",
+          "hits": [
+            "/ok"
+          ],
+          "stages": [
+            [
+              "impit",
+              "valid"
+            ]
+          ],
+          "same": [],
+          "retry": null
+        },
+        {
+          "build": "installed",
+          "phase": "http",
+          "code": 0,
+          "outcome": "success",
+          "hits": [
+            "/ok"
+          ],
+          "stages": [
+            [
+              "impit",
+              "valid"
+            ]
+          ],
+          "same": [],
+          "retry": null
+        }
+      ],
+      "method": "在 npm 安装的私有副本中，用当前平台测试锁和同版本的完整与无界面 Chromium 文件样本，分别运行父提交和修复版。首次采集、恢复、两种 auto 顺序和纯 HTTP 各用单独 CLI 进程。hits 为回环服务收到的路径，stages 为尝试顺序和错误阶段或成功结果。恢复前先用完整构建暂停，给事件和记录文件各追加半行，再切换到 Headless Shell。same 依次核对两份文件内容和 inode。修复版拒绝后换回完整构建，再次请求暂停，原任务可继续并重建输出。",
+      "diagnostic_cases": 36,
+      "per_engine": {
+        "chromium": {
+          "before": [
+            "response",
+            "null",
+            "timeout",
+            "refusal",
+            "4999"
+          ],
+          "installed": [
+            "refusal",
+            "4999"
+          ]
+        },
+        "camoufox": {
+          "before": [
+            "response",
+            "null",
+            "timeout",
+            "refusal",
+            "4999"
+          ],
+          "installed": [
+            "refusal",
+            "4999"
+          ]
+        }
+      },
+      "diagnostic_phases": [
+        "response",
+        "null",
+        "timeout",
+        "unseen",
+        "refusal",
+        "cleanup",
+        "4999",
+        "5000",
+        "5001"
+      ],
+      "diagnostic_method": "在隔离的 CLI 子进程模拟启动、请求回调和导航结果，两种浏览器分别作为被测方和正常对照。数字表示用模拟时钟指定的毫秒数。核对退出码、三个可用性与验证字段、路径、版本、错误信息及另一后端结果。对照正常时，CLI 退出码随被测方的结果在 0 和 2 之间变化。",
+      "selection_cases": 24,
+      "selected_early_stops": 4,
+      "selection_method": "在父提交、干净构建、独立安装的私有副本分别测试。初检选完整构建，在初始化或输出重建结束时换成无界面构建或保持原状。各运行有界面与无界面两种模式。模拟浏览器 fetch 在启动前停止，核对调用次数、尝试阶段和终态读回。另验证直接启动仍拒绝不兼容构建，已取消的调用先返回取消。"
+    },
+    "installations": {
+      "cli_and_readback": [
+        {
+          "id": "baseline",
+          "code": 0,
+          "hits": 2,
+          "version": "0.14.10",
+          "reason": null
+        },
+        {
+          "id": "parser-transitive-only",
+          "code": 2,
+          "hits": 0,
+          "version": "0.14.10",
+          "reason": "The HTTP backend requires robots-parser."
+        },
+        {
+          "id": "native-require-only",
+          "code": 2,
+          "hits": 0,
+          "version": "0.14.10",
+          "reason": "Crawlee file storage is unavailable."
+        },
+        {
+          "id": "native-import-only",
+          "code": 0,
+          "hits": 2,
+          "version": "0.14.10",
+          "reason": null
+        },
+        {
+          "id": "off-path",
+          "code": 0,
+          "hits": 2,
+          "version": "0.14.10",
+          "reason": null
+        },
+        {
+          "id": "restored",
+          "code": 0,
+          "hits": 2,
+          "version": "0.14.10",
+          "reason": null
+        },
+        {
+          "id": "resume-repaired",
+          "code": 0,
+          "hits": 2,
+          "events_unchanged_on_rejection": true
+        }
+      ],
+      "combinations": {
+        "layouts_per_build": 32,
+        "builds": [
+          "final",
+          "relocated"
+        ],
+        "mode_checks": 256,
+        "accepted": 8,
+        "rejected": 248,
+        "method": "在独立进程枚举 Impit、robots-parser、原生存储、调度器和 HTTP 交换模块缺失的全部组合。浏览器文件与探针返回成功样本。检查 HTTP、auto、browser、stealth 的预检错误说明和数据目录，正常对照使用启动即暂停。"
+      },
+      "protocol": "独立 npm 安装副本轮换依赖布局，CLI 采集访问本机回环站点，核对 robots.txt、目标页、版本和终态回读。故障时未发请求、未创建运行。另对已暂停任务移走直接依赖，确认错误原因和文件内容，再还原依赖继续采集。",
+      "concurrent_probes": [
+        {
+          "build": "final",
+          "callers": 8,
+          "diagnostics": 40,
+          "passed": 24,
+          "expectedFailures": 16,
+          "registrations": 680,
+          "remaining": 0,
+          "max": 1
+        },
+        {
+          "build": "relocated",
+          "callers": 8,
+          "diagnostics": 40,
+          "passed": 24,
+          "expectedFailures": 16,
+          "registrations": 680,
+          "remaining": 0,
+          "max": 1
+        }
+      ],
+      "probe_notes": "每份副本连续执行五批 8 路并发诊断，两批模拟原生模块解析失败，其余均正常。含额外的版本读取。统计同步解析钩子的登记和释放，结束时均无残留。"
+    },
+    "core": {
+      "tests": 4581,
+      "passed": 4581,
+      "failed": 0,
+      "log_sha256": "11f4f8c184162f2c80323aa34dccc5dcfdb9ebb792162c92181b5ffba5d7e7ee"
+    },
+    "core_files": 133,
+    "core_concurrency": 6,
+    "installed_consumer": {
+      "tests": 2869,
+      "passed": 2869,
+      "failed": 0,
+      "log_sha256": "9df2b9b0e45772a623b5bd27838a9a5d6e523ccc770417df0675f8fbbc85df06"
+    },
+    "installed_consumer_files": 63,
+    "installed_concurrency": 3,
+    "examples": 5,
+    "focused": {
+      "tests": 154,
+      "passed": 154,
+      "failed": 0,
+      "log_sha256": "08a907c3c78347eba68a04358ecb794800a91d74b55ea4bc27fcc19758da9c8f"
+    },
+    "combined": {
+      "tests": 200,
+      "passed": 200,
+      "failed": 0,
+      "log_sha256": "9d9352707934c50497e25d6667e67f7d619a2968b119fc54f1c0476e1448f870"
+    },
+    "installed_combined": {
+      "tests": 200,
+      "passed": 200,
+      "failed": 0,
+      "log_sha256": "1ec00aecc87bacc275d9cbb4452933aa43d52c42792e26734907700907ded50f"
+    },
+    "counting": "两套全量分别一次完成。按测试名称和出现次数核对，均保留第 143 轮全部用例，各自新增 15 项。",
+    "compatibility": {
+      "revisions": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "checks": 190,
+      "failed_logs": 57,
+      "attempt_order_logs": 57,
+      "real_clock": 10,
+      "snapshots": 76,
+      "held_locks": 8,
+      "read_and_export": 12,
+      "dependency_layouts": 17,
+      "sdk_cli_comparisons": 34,
+      "preflight_stops": 9,
+      "browser_sample_files": 15,
+      "package_metadata_cases": 8,
+      "browser_selection": 24,
+      "logs_sha256": {
+        "legacy": "1ef2f20db053fcd83a3b77f7ea74732c293fa5d5dde720b0099aac0820f7e2e3",
+        "orders": "5e1673adb6970624493275e9a6dacb10eb8e049b083e8a113c74ed7386fb1eb0",
+        "real": "c32f9dca1280e85e07d29385a9d4984609320c63742d6a29d8adf7423aea1bf9",
+        "g10": "2a36501ff53027725d76416fc1ae4036e2c9b41e1fe4aeb87904baf13d451272",
+        "held": "d08fcf1ffbf10793041f1353202a81f60d51dc3f4848557195f14b146b9135e3",
+        "paths": "0c08e926f4b8652805b08ac33bb32332a5cbf50893c4edc3b246cec71231621a",
+        "metadata": "1014c4ee46f1e6f2ccab359785fd0462c93234cbbb1feca57ebee7546bdd35b0",
+        "layouts": "e8996dcdf58d4d91501f4d890aee8f6f054868e62babc87f2161a4eb7b1f768a",
+        "physical": "919094de2015b0fe2574904ea670635f619ad9a1f2dc7d008bf0280ded5dc2b0",
+        "matrix": "1318397250ecba61171616dace84ea3463180599bd409db0a227867dd878defe",
+        "hooks": "77c27ac3119bf276ac5d767b5f2a32da5aea39936ce118119774a3d9afba3dab",
+        "pinned": "05c2014f662ac58509e42820125800f5adfa1af70d0ba266311fb41b1d3872d6",
+        "combos": "cd3f434977b3239fc8d5a500527762e96025c741c0232ffb8fbf6425f1f2c08e",
+        "cross": "d6e59a955278726fc440ba23b5e3b91f25443891c9b18d8e3a79f717d0a99ff4",
+        "diag": "71bbea3e05bb9da8a515a93c4d5f0922e0f212d02cc03936c3eb0c76f370d579",
+        "handoff": "3051aca0c980d0d1d686dc713d3526c1537af1ea4ead7c98c14d3248a445524f"
+      }
+    },
+    "limits": [
+      "doctor 使用无界面模式。构建检查不能确认主机有可用的图形会话。探针依据命中目标、导航异常类型和时间判断，无法单凭异常确定所有浏览器内部的失败原因。",
+      "使用本地回环服务和浏览器样本。未启动 Linux x64 锁定浏览器，未运行外站、跨平台或两小时稳定性测试。"
+    ]
   }
 }
