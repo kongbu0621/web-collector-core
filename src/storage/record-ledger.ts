@@ -2,6 +2,8 @@ import { pageRecordKey, recordIdentity } from '../adapters/records.js';
 import type { CollectedRecord, PageResult, SourceConfig } from '../contracts/schemas.js';
 import { storageFailure } from './storage-owner.js';
 
+const headMembers = ['status', 'content_type', 'content_length', 'last_modified'];
+
 type PageRows = {
   max: number; total: number; seen: number;
   identified: Set<string>; slots?: Uint8Array;
@@ -19,7 +21,8 @@ export class RecordLedger {
   private readonly sourceIds = new Set<string>();
   private ordinal = 0;
   private readonly feedIds: string[];
-  private readonly headStatusFields: [string, string[]][];
+  private readonly headFields: [string, string[]][];
+  private readonly projectsHeadStatus: boolean;
   private freshHeadStatus?: number;
 
   constructor(private readonly source: SourceConfig, private readonly count: number) {
@@ -30,8 +33,40 @@ export class RecordLedger {
       ? Object.keys(rule.fields).filter(key => rule.fields[key] === 'id') : [];
     // A JSON path of [] selects the whole HEAD metadata object. A field
     // named "status" may instead select an unrelated header.
-    this.headStatusFields = source.http_request?.method === 'HEAD' && rule.adapter === 'json'
-      ? Object.entries(rule.fields).filter(([, path]) => !path.length || (path.length === 1 && path[0] === 'status')) : [];
+    this.headFields = source.http_request?.method === 'HEAD' && rule.adapter === 'json' ? Object.entries(rule.fields) : [];
+    this.projectsHeadStatus = this.headFields.some(([, path]) => !path.length || (path.length === 1 && path[0] === 'status'));
+  }
+
+  private checkHeadFields(payload: CollectedRecord['payload']): void {
+    if (Object.keys(payload).length !== this.headFields.length) throw storageFailure();
+    // Only projections of this row must agree. Another response at the
+    // same URL may legitimately change or omit any of the three headers.
+    const headers = new Map<string, string | null>();
+    const observe = (name: string, value: unknown) => {
+      if (name === 'status') {
+        if (typeof value !== 'number' || (this.freshHeadStatus !== undefined && value !== this.freshHeadStatus))
+          throw storageFailure();
+        this.freshHeadStatus = value;
+      } else {
+        if ((value !== null && typeof value !== 'string') || (headers.has(name) && headers.get(name) !== value))
+          throw storageFailure();
+        headers.set(name, value);
+      }
+    };
+    for (const [key, path] of this.headFields) {
+      if (!Object.hasOwn(payload, key)) throw storageFailure();
+      const value = payload[key];
+      if (!path.length) {
+        if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== headMembers.length)
+          throw storageFailure();
+        for (const name of headMembers) observe(name, value[name]);
+      } else if (path.length === 1 && headMembers.includes(path[0]!)) {
+        observe(path[0]!, value);
+      } else if (value !== null) {
+        // atPath returns null for unknown fields and paths below scalars.
+        throw storageFailure();
+      }
+    }
   }
 
   // Short reads need the same checks without building a record ledger.
@@ -71,16 +106,7 @@ export class RecordLedger {
     const id = record.source_record_id;
     for (const key of this.feedIds)
       if (!Object.hasOwn(record.payload, key) || record.payload[key] !== id) throw storageFailure();
-    for (const [key, path] of this.headStatusFields) {
-      let status = record.payload[key];
-      if (!path.length) {
-        if (!status || typeof status !== 'object' || Array.isArray(status)) throw storageFailure();
-        status = status.status;
-      }
-      if (typeof status !== 'number' || (this.freshHeadStatus !== undefined && status !== this.freshHeadStatus))
-        throw storageFailure();
-      this.freshHeadStatus = status;
-    }
+    if (this.headFields.length) this.checkHeadFields(record.payload);
     // Historical payloads can contain already-rounded numeric IDs. Validate
     // their stored spelling without pretending that the lost digits exist.
     const raw = field ? record.payload[field] : mixed ? id : null;
@@ -122,7 +148,7 @@ export class RecordLedger {
     if (!page || count > page.max) throw storageFailure();
     // A fresh HEAD row belongs to this response. Deduplication can only
     // reuse a status already seen at this final URL in delivery order.
-    if (this.headStatusFields.length) {
+    if (this.projectsHeadStatus) {
       if (status === null || (this.fresh.size ? this.freshHeadStatus !== status : !page.headStatuses?.has(status)))
         throw storageFailure();
       (page.headStatuses ??= new Set()).add(status);
