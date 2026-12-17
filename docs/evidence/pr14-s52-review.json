@@ -663,5 +663,361 @@
       "read_only_storage": "EACCES, no requests, existing file unchanged"
     },
     "limits": "Suites overlap. The forwarder change is limited to plaintext HTTP. No external sites, real browser pair, other platforms or two-hour run in this round."
+  },
+  "http_journal_review": {
+    "round": 152,
+    "date": "2026-12-17",
+    "reviewed_pr": 14,
+    "merge_commit": "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+    "target_pr": 21,
+    "parent": "1480d79082b333f9b2055871018600de7d6a2734",
+    "baseline": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "scope": "S5.2 journal consistency for read-only POST and credentialed GET and HEAD, including commit and recovery.",
+    "platform": "GX10 ARM64, Ubuntu 24.04, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "change": {
+      "implementation": "src/storage/run-store.ts",
+      "tests": "tests/review-s52-http-journal.test.mjs",
+      "test_sha256": "82c5bdaf17788a11dba7f34675bd4c5f1fa870b14f54ea625c5d446518f94f3a",
+      "behavior": "Check every POST job against its frozen endpoint. For requests that cannot follow redirects require final_url to equal the job URL when a response status is recorded, and to be null otherwise."
+    },
+    "build": {
+      "inputs": 290,
+      "inputs_sha256": "7b4fe7c5250375973addafa7cccb7f7b633feda6b99916305cdba505133a4e76",
+      "outputs": 116,
+      "outputs_sha256": "e1575799648492f8dfd1d5801b45c208d92b7681e4b78d7110b417d099ec289c",
+      "manifest_format": "SHA-256 of sorted lines of lowercase SHA-256, two spaces, POSIX relative path and LF",
+      "changed_outputs": [
+        "dist/storage/run-store.js"
+      ],
+      "unchanged_declarations": 58,
+      "runtime_exports": 29,
+      "strict_typescript_consumers": 2,
+      "unchanged_schemas": 11,
+      "architecture_checks": 11,
+      "locked_dependencies": 145,
+      "local_examples": 5
+    },
+    "regression": {
+      "original": {
+        "tests": 21,
+        "passed": 3,
+        "failed": 18,
+        "log_sha256": "92c9e545f46b352a1a253f5648640ff2f1da0e40833d96dd32877b1f163d15c2"
+      },
+      "parent": {
+        "tests": 21,
+        "passed": 9,
+        "failed": 12,
+        "log_sha256": "3a8bc12a9d6d38b402dd35baf74e64c86f657b12541c741982647ef1b1917ee8"
+      },
+      "fixed": {
+        "tests": 21,
+        "passed": 21,
+        "failed": 0,
+        "log_sha256": "bb91c5438daa9bfaf5b95196a44a527b8945418a05c07656673be672ae1bb09b"
+      },
+      "reverse_checks": {
+        "pending": {
+          "tests": 21,
+          "passed": 20,
+          "failed": 1,
+          "log_sha256": "1e171570e3474e5ffdc9cf517c1d2fb9d4b855823a8baad41e0f4c0c0669c432"
+        },
+        "post": {
+          "tests": 21,
+          "passed": 14,
+          "failed": 7,
+          "log_sha256": "a2331d7118d5b2ad295df7845d84e45ec624015974551c75f0ad9fd0ace904fc"
+        },
+        "grant": {
+          "tests": 21,
+          "passed": 17,
+          "failed": 4,
+          "log_sha256": "e533cb8683dd8e3ed48c4c5b7584c2f216a1ed6f5eeaba66b0ea695cc89fb7ec"
+        },
+        "missing": {
+          "tests": 21,
+          "passed": 17,
+          "failed": 4,
+          "log_sha256": "e71f061c550f56e8dffe76e143638ea49d68fb2c8821197f41462a7e23f4d10c"
+        },
+        "query": {
+          "tests": 21,
+          "passed": 16,
+          "failed": 5,
+          "log_sha256": "6c06f3c7ac5340e45783329519efffdcb805fad599382a330fc3232de91b6280"
+        },
+        "write": {
+          "tests": 21,
+          "passed": 19,
+          "failed": 2,
+          "log_sha256": "89dcb189079a1a3fb69eac63f0180a1af34279294cc7096520a480a59e40b927"
+        },
+        "redirect": {
+          "tests": 21,
+          "passed": 19,
+          "failed": 2,
+          "log_sha256": "2b6d012e8cd989fc905165c5bbffa03674a4be8e1937614471e8faafde1d895e"
+        },
+        "control": {
+          "tests": 21,
+          "passed": 21,
+          "failed": 0,
+          "log_sha256": "aee2f93b50fe5743d8f325c222968bbe89b089ef65ea79d7f2511081a2d4f564"
+        }
+      },
+      "reverse_legend": {
+        "pending": "omit the pending endpoint check",
+        "post": "ignore POST response binding",
+        "grant": "ignore credentialed response binding",
+        "missing": "permit an unpaired URL or status",
+        "query": "discard trailing question marks",
+        "write": "silently replace a mismatched URL for the commit check",
+        "redirect": "enforce fixed URLs for ordinary HTTP redirects",
+        "control": "equivalent comparison split by status presence"
+      }
+    },
+    "core": {
+      "tests": 4708,
+      "passed": 4708,
+      "failed": 0,
+      "log_sha256": "c8872f676f3e628687143df27a7de4e43d5b907007f8d6e3e8156749c24078cc"
+    },
+    "core_files": 141,
+    "core_concurrency": 6,
+    "previous_core_retained": 4687,
+    "focused": {
+      "tests": 209,
+      "passed": 209,
+      "failed": 0,
+      "log_sha256": "c9b47ddc08f8b93d8aa6ce417336330143d0f7d6e57ed923466488518ebcd739"
+    },
+    "combined": {
+      "tests": 256,
+      "passed": 256,
+      "failed": 0,
+      "log_sha256": "2ee831c5585983be6a342729ae50cc65b78bdad2271eb0a68f0f285b2dd15d39"
+    },
+    "combined_installed": {
+      "tests": 256,
+      "passed": 256,
+      "failed": 0,
+      "log_sha256": "00dced99ea50f28112041affd6bad426ec01172f327a430ca4fa4395ad05c96e"
+    },
+    "installed_consumer": {
+      "tests": 2996,
+      "passed": 2996,
+      "failed": 0,
+      "log_sha256": "ff370da1e8d377f211717344adbf7668fe5338bf651478fb5e3a2ef74185f330"
+    },
+    "consumer_files": 71,
+    "consumer_concurrency": 6,
+    "previous_consumer_retained": 2975,
+    "journal_cases": {
+      "fixture": "Loopback server and synthetic local grant. Change final_url in both the job and its page event in disposable copies, leaving the other response data intact.",
+      "canonical_seeds": {
+        "cases": 108,
+        "builds": [
+          "parent",
+          "fixed",
+          "installed"
+        ],
+        "methods": [
+          "implicit GET",
+          "GET",
+          "HEAD",
+          "POST"
+        ],
+        "responses": [
+          "200",
+          "200 malformed JSON",
+          "204",
+          "304",
+          "307",
+          "401",
+          "403",
+          "404",
+          "503"
+        ],
+        "checks": "Two equivalent seeds, one request. Same page status, error, record count, retention and export across builds."
+      },
+      "cleanup_preview": {
+        "retain_days": 0,
+        "dry_run": true,
+        "inconsistent_journals": 15,
+        "parent_candidates": 10,
+        "fixed_candidates": 0,
+        "installed_candidates": 0,
+        "protected_reason": "invalid_journal",
+        "valid_controls": 108,
+        "control_candidates_per_build": 108
+      },
+      "terminal_reads": {
+        "suite-old14": {
+          "empty": {
+            "read": "OK",
+            "export": "OK",
+            "retention": "OK",
+            "resume": "RESUME_INCOMPATIBLE"
+          },
+          "fail": {
+            "read": "OK",
+            "export": "OK",
+            "retention": "OK",
+            "resume": "RESUME_INCOMPATIBLE"
+          },
+          "record": {
+            "read": "OK",
+            "export": "OK",
+            "retention": "OK",
+            "resume": "RESUME_INCOMPATIBLE"
+          }
+        },
+        "before": {
+          "empty": {
+            "read": "OK",
+            "export": "OK",
+            "retention": "OK",
+            "resume": "RESUME_INCOMPATIBLE"
+          },
+          "fail": {
+            "read": "OK",
+            "export": "OK",
+            "retention": "OK",
+            "resume": "RESUME_INCOMPATIBLE"
+          },
+          "record": {
+            "read": "OK",
+            "export": "STORAGE_ERROR",
+            "retention": "STORAGE_ERROR",
+            "resume": "RESUME_INCOMPATIBLE"
+          }
+        },
+        "final": {
+          "empty": {
+            "read": "STORAGE_ERROR",
+            "export": "STORAGE_ERROR",
+            "retention": "STORAGE_ERROR",
+            "resume": "STORAGE_ERROR"
+          },
+          "fail": {
+            "read": "STORAGE_ERROR",
+            "export": "STORAGE_ERROR",
+            "retention": "STORAGE_ERROR",
+            "resume": "STORAGE_ERROR"
+          },
+          "record": {
+            "read": "STORAGE_ERROR",
+            "export": "STORAGE_ERROR",
+            "retention": "STORAGE_ERROR",
+            "resume": "STORAGE_ERROR"
+          }
+        },
+        "relocated": {
+          "empty": {
+            "read": "STORAGE_ERROR",
+            "export": "STORAGE_ERROR",
+            "retention": "STORAGE_ERROR",
+            "resume": "STORAGE_ERROR"
+          },
+          "fail": {
+            "read": "STORAGE_ERROR",
+            "export": "STORAGE_ERROR",
+            "retention": "STORAGE_ERROR",
+            "resume": "STORAGE_ERROR"
+          },
+          "record": {
+            "read": "STORAGE_ERROR",
+            "export": "STORAGE_ERROR",
+            "retention": "STORAGE_ERROR",
+            "resume": "STORAGE_ERROR"
+          }
+        }
+      },
+      "historical": {
+        "writers": [
+          "5e08dbb",
+          "404557c",
+          "c4d3118",
+          "2703282",
+          "5ed9d0f",
+          "d6a58a1",
+          "a2f0cad",
+          "1480d79"
+        ],
+        "methods": [
+          "POST",
+          "credentialed GET",
+          "credentialed HEAD"
+        ],
+        "paths": [
+          "/item",
+          "/empty",
+          "/fail",
+          "/move"
+        ],
+        "journals": 96,
+        "reader_cases": 192,
+        "checks": "readRun, retention state and exported records against writer results"
+      },
+      "interrupted_delivery": {
+        "cases": 32,
+        "faults": 16,
+        "controls": 16,
+        "stops": [
+          "page_result",
+          "run_finished"
+        ],
+        "checks": "SDK and CLI inspection, retention, export and resume reject each corrupted copy without changing file contents. Controls resume and deliver once. No repeated HTTP request."
+      },
+      "log_sha256": {
+        "probeBefore152": "8116583d8e8aee58972d41f79036ffdfb93b07240e5d90aea8540275af28107a",
+        "probeAfter152": "0deccfdaa6ede5f60088fb701a4828ec01d92fdfe35728a10177b02604f812d6",
+        "probeDist152": "6be724c2e43fcdac5afd52a0de0fbb089d7ac007b240f426a25ff03ed7675c72",
+        "historical": "690998f48f5d1bc120fcacc3e54fdfc691d94a90a506146726873cb0c4ddb8b9",
+        "crash": "0d3c01635b9d70108f072fd92cf63d2779900de033561f7cd4b1dba2e1ca11e2",
+        "canonical": "6c7b9bf4873c2e066147c004f44d03b6c2d9e9fa08c7a29c7e8f93baea7bf06f",
+        "preview": "298b8c15ff768ed90fe3aa11617b3d811cf5de27e1915837202e0d6a52afa15c"
+      }
+    },
+    "previous_scenarios_repeated": {
+      "monotonic_clock_cases": 96,
+      "loopback_chains": 26,
+      "synthetic_local_grants": 14,
+      "cross_build": 36,
+      "url_boundaries": 54
+    },
+    "compatibility": {
+      "historical_builds": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "checks": 190,
+      "failure_journals": 57,
+      "retry_or_backend_switch_journals": 57,
+      "real_clock_cases": 10,
+      "historical_snapshots": 76,
+      "held_operations": 8,
+      "entrypoint_cases": 12,
+      "read_only_storage": "EACCES, no requests, existing file unchanged"
+    },
+    "limits": "Suites overlap. Count only the full installed rerun after an interrupted attempt. Injected journal inconsistencies do not show that normal collection corrupts data. No external sites, real browser pair, other platforms or two-hour run in this round."
   }
 }

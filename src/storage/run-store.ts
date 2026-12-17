@@ -140,7 +140,17 @@ function checkDiscoveryCounts(source: FrozenRun['source'], page: PageResult, mod
       (d.pagination_rejected > rejected || d.pagination_rejected + d.pagination_loops > 1)) throw storageError();
 }
 
+function checkHttpTarget(source: FrozenRun['source'], url: string, page: PageResult | null): void {
+  const spec = source.http_request;
+  if (spec?.method === 'POST' && spec.endpoint !== url) throw storageError();
+  // POST and credentialed requests cannot follow redirects. A failure
+  // before a target response leaves both the URL and status unset.
+  if (page && (spec?.method === 'POST' || source.credential_ref) &&
+      page.final_url !== (page.http_status === null ? null : url)) throw storageError();
+}
+
 function checkPageJob(page: PageResult, job: Job, source: FrozenRun['source']): void {
+  checkHttpTarget(source, job.url, page);
   if (page.request_id !== job.id || page.url !== job.url || page.depth !== job.depth ||
       page.attempt_count !== job.attempts || (job.attempts > 0 && page.backend !== job.backend) ||
       (page.page_status === 'success' && job.last_attempt?.data.outcome !== 'valid')) throw storageError();
@@ -915,6 +925,7 @@ export class RunStore {
       // Retain fixed-size proofs, not a copy of every pagination chain.
       queue.push({ id, depth, lastSeq: last?.seq, prefix: chain.length > 1 ? hash(chain.slice(0, -1)) : undefined });
       if (row.result === null) {
+        checkHttpTarget(source, url, null);
         if (status !== 'pending' || row.reported !== 0) throw storageError();
         counts.pending_pages++;
         continue;
