@@ -56,10 +56,12 @@ export async function launchBrowser(files: BrowserFiles, headless: boolean, sign
   try {
     const { chromium, firefox } = await import('playwright');
     checkAbort(signal);
+    files.recheck?.();
     const browser = await (files.backend === 'chromium' ? chromium : firefox).launch({ ...options, proxy, timeout: 20000 });
     const resource = owner.defer('browser', () => browser.close());
     checkAbort(signal);
     if (browser.version() !== files.version) throw new CollectorError('CAPABILITY_UNAVAILABLE', 'browser_launch', 'Running browser version does not match the pinned build.');
+    files.recheck?.();
     checkAbort(signal);
     resource.disown(); // The caller reserved ownership of this pending launch.
     return { browser, config, prefs };

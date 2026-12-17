@@ -1,7 +1,8 @@
 import { parseUniqueJson } from '../adapters/plain-json.js';
 import { realpath, lstat, access } from 'node:fs/promises';
 import { readBoundedUtf8 } from '../storage/bounded-file.js';
-import { constants, createReadStream } from 'node:fs';
+import { unchanged } from '../storage/file-resources.js';
+import { constants, createReadStream, lstatSync, type BigIntStats } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
@@ -21,7 +22,10 @@ const buildSchema = z.object({
   executable: inventoryPath,
   files: z.record(inventoryPath, z.string().regex(/^[a-f0-9]{64}$/)),
 });
-export interface BrowserFiles { backend: 'chromium' | 'camoufox'; build: string; version: string; executable: string; directory: string }
+export interface BrowserFiles {
+  backend: 'chromium' | 'camoufox'; build: string; version: string; executable: string; directory: string;
+  recheck?: () => void;
+}
 
 // The v4 binding includes the lock text even for HTTP-only runs. A matching
 // browser build is required only when selecting that browser.
@@ -61,15 +65,28 @@ async function checkBrowserFiles(inputs: ReturnType<typeof readBrowserInputs>, b
     const build = buildSchema.parse(lock.builds[selected.build]);
     if (!Object.hasOwn(build.files, build.executable)) throw new Error();
     const directory = await realpath(selected.directory);
+    const revisions = new Map<string, BigIntStats>();
     for (const [name, expected] of Object.entries(build.files)) {
       const path = join(directory, name);
-      if (!(await lstat(path)).isFile()) throw new Error();
+      const info = await lstat(path, { bigint: true });
+      if (!info.isFile()) throw new Error();
+      revisions.set(path, info);
       const digest = createHash('sha256');
       for await (const chunk of createReadStream(path)) digest.update(chunk);
       if (digest.digest('hex') !== expected) throw new Error();
     }
     const executable = join(directory, build.executable); await access(executable, constants.X_OK);
-    return { backend, build: selected.build, version: build.version, executable, directory };
+    // An earlier file may have changed while a later one was being hashed.
+    // Recheck the same inventory without yielding or rereading large binaries.
+    const recheck = () => {
+      for (const [path, info] of revisions) {
+        if (!unchanged(info, lstatSync(path, { bigint: true }))) throw new Error('Browser installation changed.');
+      }
+    };
+    recheck();
+    // Keep the per-resolution callback out of the comparable metadata.
+    const files: BrowserFiles = { backend, build: selected.build, version: build.version, executable, directory };
+    return Object.defineProperty(files, 'recheck', { value: recheck });
   } catch (error) {
     if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error;
     throw new CollectorError('CAPABILITY_UNAVAILABLE', 'browser_preflight', `Pinned ${backend} files are missing, altered, or unsupported on this platform. Install explicitly and provide a browser manifest.`);
