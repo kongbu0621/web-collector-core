@@ -17,6 +17,7 @@ const server = createServer((req, res) => {
   hits.push(req.method + ' ' + req.url);
   req.resume();
   const [code, format] = req.url.slice(1).split('/');
+  if (format === 'fragment') return res.writeHead(302, { location: '/item#section' }).end();
   if (code === '429') return res.writeHead(429, { 'retry-after': '0' }).end();
   if (format === 'decode')
     return res.writeHead(200, { 'content-type': 'application/json;charset=invalid-charset' }).end('{}');
@@ -124,6 +125,74 @@ for (const [path, cause] of [['429', 'RATE_LIMITED'], ['200/decode', 'PARSE_ERRO
     assert.equal(page.final_url, null);
     await checkCorruption(events, data_dir, { http_status: 200, final_url: page.url });
     assert.deepEqual(hits, path === 'proxy' ? [] : ['POST /' + path]);
+  });
+}
+
+// A logical request can count even when no target response reached the
+// collector. Leave enough requests in the journal to isolate the stage check.
+function failBeforePage(t, options, stage) {
+  if (stage === 'scope') {
+    options.source.allowed_private_addresses = [];
+    return;
+  }
+  t.mock.method(ImpitBackend.prototype, 'fetch', async function () {
+    this.onRequest();
+    throw new CollectorError(stage === 'dns' ? 'NETWORK_ERROR' : 'TIMEOUT', stage, 'Transfer stopped.', true);
+  });
+}
+
+for (const method of ['GET', 'HEAD', 'POST']) {
+  for (const [stage, status] of [['scope', 200], ['dns', 204], ['transport', 299]]) {
+    test('S5.2 no target response / ' + method + ' ' + stage + ' cannot acquire ' + status, async t => {
+      const { events, drain, data_dir, options } = await setup(t, method, 200);
+      failBeforePage(t, options, stage);
+      await drain();
+      const page = events.find(e => e.type === 'page_result').data;
+      assert.equal(page.error.stage, stage);
+      assert.deepEqual([page.http_status, page.final_url], [null, null]);
+      assert.equal(events.at(-1).data.counts.network_requests, 1);
+      await checkCorruption(events, data_dir, { http_status: status, final_url: page.url });
+      assert.deepEqual(hits, []);
+    });
+  }
+}
+
+for (const method of ['GET', 'HEAD']) {
+  test('S5.2 no target response / ' + method + ' rejects a 2xx after a refused redirect', async t => {
+    const { events, drain, data_dir } = await setup(t, method, '302/fragment');
+    await drain();
+    const page = events.find(e => e.type === 'page_result').data;
+    assert.equal(page.error.stage, 'scope');
+    assert.deepEqual([page.http_status, page.final_url], [null, null]);
+    await checkCorruption(events, data_dir, { http_status: 200, final_url: page.url });
+    assert.deepEqual(hits, [method + ' /302/fragment']);
+  });
+}
+
+for (const [method, stage] of [['GET', 'dns'], ['HEAD', 'scope'], ['POST', 'transport']]) {
+  test('S5.2 no target response / ' + method + ' rolls back a 2xx after ' + stage + ' and resumes', async t => {
+    const retry = stage !== 'scope';
+    const { events, drain, data_dir, options } = await setup(t, method, 200, retry);
+    failBeforePage(t, options, stage);
+    const commit = RunStore.prototype.commitPage;
+    const hook = t.mock.method(RunStore.prototype, 'commitPage', function (page, ...args) {
+      return commit.call(this, { ...page, http_status: 200, final_url: page.url }, ...args);
+    });
+    await assert.rejects(drain(), storage);
+    hook.mock.restore();
+    const last = events.at(-1);
+    assert.equal(last.type, 'attempt_result');
+    assert.equal(last.data.error.stage, stage);
+    const id = last.run_id;
+    assert.equal((await readRun(id, { data_dir })).counts.pending_pages, 1);
+    const restored = await Array.fromAsync(resume(id, options));
+    const page = restored.find(e => e.type === 'page_result').data;
+    assert.deepEqual([page.http_status, page.final_url], [null, null]);
+    assert.equal(page.error.code, retry ? 'BUDGET_EXCEEDED' : 'POLICY_DENIED');
+    assert.equal(restored.at(-1).data.counts.network_requests, retry ? 2 : 1);
+    assert.deepEqual(await readRun(id, { data_dir }), restored.at(-1).data);
+    assert.equal((await exportRun(id, { data_dir, format: 'json' })).records, 0);
+    assert.deepEqual(hits, []);
   });
 }
 

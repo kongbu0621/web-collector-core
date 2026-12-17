@@ -223,9 +223,10 @@ function checkHttpTarget(source: FrozenRun['source'], job: Job, page: PageResult
   } else if (rejection) {
     if (prior.code !== rejection.code || prior.stage !== 'http' || prior.retryable !== rejection.retryable) throw storageError();
   } else {
-    // Extraction and validation can fail after a 2xx. Transport, decoding
-    // and robots failures occur before a target page reaches the collector.
-    if (['http', 'proxy', 'decode', 'robots'].includes(prior.stage) ||
+    // Extraction can fail after a 2xx. A counted request is not proof of
+    // a target response: DNS, transport or redirect scope checks can fail
+    // before fetch returns a page to the collector.
+    if (['http', 'proxy', 'dns', 'transport', 'scope', 'decode', 'robots'].includes(prior.stage) ||
         ['HTTP_ERROR', 'AUTH_REQUIRED', 'RATE_LIMITED'].includes(prior.code)) throw storageError();
   }
 }

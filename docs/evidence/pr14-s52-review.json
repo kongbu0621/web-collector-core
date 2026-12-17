@@ -4525,5 +4525,165 @@
       "todo": 0
     },
     "limits": "Suites overlap. Old normalized URLs cannot recover malformed original strings. No live external sources, browser pair, other platforms or two-hour soak."
+  },
+  "http_failure_stage_review": {
+    "round": 165,
+    "date": "2026-12-18",
+    "reviewed_pr": 14,
+    "merge_commit": "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+    "target_pr": 21,
+    "parent": "018551fbbe286bea6a03e433c69d6ca7dc2b3f27",
+    "baseline": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "scope": "Cross-check 2xx responses against the last failed HTTP attempt at page commit and on journal reads.",
+    "platform": "GX10 ARM64, Ubuntu 24.04, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "change": {
+      "implementation": "src/storage/run-store.ts",
+      "tests": "tests/review-s52-http-failures.test.mjs",
+      "test_sha256": "1eb22bb17646d947b0c6e71f5925a1ce4c1bb05a1cb9971ecc2d95a15f9ffe60",
+      "behavior": "Reject 2xx and final URL after scope, dns or transport failure, even if an attempt limit superseded the page error. Preserve empty response fields and genuine post-response extraction failures."
+    },
+    "build": {
+      "inputs": 303,
+      "input_set": "src, tests, examples, schemas, scripts, .mjs and .py files under docs, package.json, package-lock.json, tsconfig.json, browsers.lock.json, .nvmrc",
+      "outputs": 118,
+      "manifest_format": "SHA-256 of sorted lines of lowercase SHA-256, two spaces, POSIX relative path and LF",
+      "unchanged_schemas": 11,
+      "architecture_checks": 11,
+      "locked_dependencies": 145,
+      "local_examples": 5,
+      "unchanged_public_runtime_names_and_types_vs_pr20": 29,
+      "inputs_sha256": "0e7d7f5c0ec88af43872bed272304eb22164e54dbc39aa3d980e9fa5e9ec56d6",
+      "outputs_sha256": "81332086eb3b7346487df0875df09d032786121163d1e4c6a1c9a47d4a937294",
+      "changed_outputs": [
+        "dist/storage/run-store.js"
+      ],
+      "unchanged_declarations": 59
+    },
+    "regression": {
+      "filter": "node --test --test-name-pattern=\"no target response\" tests/review-s52-http-failures.test.mjs",
+      "original_pr14": {
+        "tests": 14,
+        "passed": 0,
+        "failed": 14,
+        "log_sha256": "a634cfb6d44412599c34f66c0ff5b500d8356420253d259f37ecc972a201de27"
+      },
+      "parent": {
+        "tests": 14,
+        "passed": 0,
+        "failed": 14,
+        "log_sha256": "580552adaf74c9d71d3fc308ab815da80d93a0c8a618d420fc313353d3eb5196"
+      },
+      "fixed_whole_file": {
+        "tests": 40,
+        "passed": 40,
+        "failed": 0,
+        "log_sha256": "9d704fd82f9c561ce18dc1e7616da64a7e305763d30a035c4dd5aa3cbbb8192c"
+      },
+      "coverage": "11 paired job/event edits, 3 commit rollbacks with resume. Scope denials and redirects used a real loopback fixture. DNS and transport errors were injected after charging one request."
+    },
+    "mutation_failures_of_fifteen": {
+      "dns": 4,
+      "scope": 6,
+      "transport": 4,
+      "write-only": 11,
+      "read-only": 3,
+      "page-only": 2,
+      "reject-validation": 1,
+      "equivalent": 0
+    },
+    "wire": {
+      "builds": [
+        "parent",
+        "clean build",
+        "installed package"
+      ],
+      "methods": [
+        "GET",
+        "HEAD",
+        "read-only POST"
+      ],
+      "target_checks_per_method": 188,
+      "head_header_checks_per_build": 95,
+      "differences": 0
+    },
+    "compatibility": {
+      "historical_builds": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "checks": 190
+    },
+    "package": {
+      "non_browser_checks": 25,
+      "files": 419,
+      "build_files": 118
+    },
+    "installed_http": {
+      "tests": 404,
+      "passed": 404,
+      "failed": 0,
+      "log_sha256": "15ed489f704650a2bf8461f7d12db45b566578db600c9e712bbac38b0dd1dfe7"
+    },
+    "journal_matrix": {
+      "inputs": "18 original journals from PR #14 and the parent, three methods and three stages. Only test copies changed. Both page copies were made to claim a final URL and each code 200 through 299. Clean build and package cross-checked every status. Old readers sampled 200, 204 and 299. CLI checked six pairs.",
+      "runs": 18,
+      "old_accepted": 54,
+      "corrected_denied": 3600,
+      "old_false_exports": 54,
+      "good_reads": 36,
+      "good_exports": 36,
+      "cli_ok": 12,
+      "cli_rejected": 12,
+      "cli_unchanged": 6,
+      "databases_unchanged": 36,
+      "cleanup_protected": 36
+    },
+    "controls": {
+      "inputs": "PR #14, parent, clean build, package. Each method received 200/204/299 with failed extraction, 403/503 rejections or 429 followed by success on resume.",
+      "responses": 72,
+      "rejected_2xx": 36,
+      "rejected_4xx_5xx": 24,
+      "recovered": 12,
+      "reads": 144,
+      "exports": 144,
+      "db_unchanged": 72
+    },
+    "two_page_resume": {
+      "scenario": "GET and HEAD. First page refused a redirect with a fragment. Second page paused on 429. Copies claiming a first-page 200 stopped before dispatch with no database changes. Originals fetched only the second page and exported one record.",
+      "paused": 6,
+      "stopped": 6,
+      "unchanged": 6,
+      "resumed": 6
+    },
+    "core": {
+      "tests": 5043,
+      "passed": 5043,
+      "failed": 0,
+      "log_sha256": "b5a6ca4c64c50ccad46c5e5590ae493d31d2702ab7730ac02a40fd917c21b3a2",
+      "concurrency": 6,
+      "files": 152,
+      "previous_cases_retained": 5029,
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0
+    },
+    "limits": "Overlapping suites. No live external sites, external DNS faults, real browser pair, other platforms or two-hour soak. No attempt to reconstruct a response that was never observed or to distinguish statuses with identical recorded outcomes."
   }
 }
