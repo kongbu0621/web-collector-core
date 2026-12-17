@@ -12,11 +12,13 @@ import { source } from './fixture.mjs';
 
 const storage = { code: 'STORAGE_ERROR' };
 const hits = [];
-let base;
+let base, robotsStatus;
 const server = createServer((req, res) => {
   hits.push(req.method + ' ' + req.url);
   req.resume();
+  if (req.url === '/robots.txt') return res.writeHead(robotsStatus).end();
   const [code, format] = req.url.slice(1).split('/');
+  if (format === 'malformed') return res.writeHead(200, { 'content-type': 'application/json' }).end('{');
   if (format === 'fragment') return res.writeHead(302, { location: '/item#section' }).end();
   if (code === '429') return res.writeHead(429, { 'retry-after': '0' }).end();
   if (format === 'decode')
@@ -29,7 +31,7 @@ before(async () => {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   base = 'http://127.0.0.1:' + server.address().port;
 });
-beforeEach(() => { hits.length = 0; });
+beforeEach(() => { hits.length = 0; robotsStatus = 404; });
 after(async () => {
   server.closeAllConnections();
   await new Promise(resolve => server.close(resolve));
@@ -125,6 +127,77 @@ for (const [path, cause] of [['429', 'RATE_LIMITED'], ['200/decode', 'PARSE_ERRO
     assert.equal(page.final_url, null);
     await checkCorruption(events, data_dir, { http_status: 200, final_url: page.url });
     assert.deepEqual(hits, path === 'proxy' ? [] : ['POST /' + path]);
+  });
+}
+
+// Erase both fields in both copies. The attempt still proves that a
+// response reached the collector before this failed page was committed.
+const erased = { final_url: null, http_status: null };
+for (const [method, path, code, robots = false, retry = false] of [
+  ['HEAD', '404', 'HTTP_ERROR'], ['HEAD', '403', 'POLICY_DENIED'],
+  ['POST', '401', 'AUTH_REQUIRED'], ['GET', '200/challenge', 'BLOCKED'],
+  ['POST', '403/challenge', 'BLOCKED'], ['GET', '503', 'HTTP_ERROR', false, true],
+  ['POST', '503', 'HTTP_ERROR', false, true],
+  ['GET', '200/malformed', 'PARSE_ERROR', true], ['POST', '200', 'CONTENT_INVALID', true],
+  ['HEAD', '200', 'CONTENT_INVALID', true]
+]) {
+  test('S5.2 response evidence / ' + method + ' ' + path + ' cannot lose both fields', async t => {
+    const { events, drain, data_dir, options } = await setup(t, method, path, retry);
+    options.source.respect_robots_txt = robots;
+    if (method === 'HEAD' && path === '200') options.source.extraction.fields.code = ['last_modified'];
+    await drain();
+    const index = events.findIndex(e => e.type === 'page_result');
+    const page = events[index].data;
+    assert.equal(events[index - 1].type, 'attempt_result');
+    assert.equal(events[index - 1].data.error.code, code);
+    assert.equal(page.error.code, retry ? 'BUDGET_EXCEEDED' : code);
+    assert.equal(page.http_status, Number.parseInt(path));
+    assert.equal(page.final_url, page.url);
+    await checkCorruption(events, data_dir, erased);
+    assert.deepEqual(hits, [...(robots ? ['GET /robots.txt'] : []), ...Array(retry ? 2 : 1).fill(method + ' /' + path)]);
+  });
+}
+
+for (const [method, path, retry] of [['GET', '200/malformed', false], ['HEAD', '404', false], ['POST', '503', true]]) {
+  test('S5.2 response evidence / ' + method + ' rolls back a lost response but accepts recovery', async t => {
+    const { events, drain, data_dir, options } = await setup(t, method, path, retry);
+    const commit = RunStore.prototype.commitPage;
+    const hook = t.mock.method(RunStore.prototype, 'commitPage', function (page, ...args) {
+      assert.equal(page.http_status, Number.parseInt(path));
+      return commit.call(this, { ...page, ...erased }, ...args);
+    });
+    await assert.rejects(drain(), storage);
+    hook.mock.restore();
+    assert.equal(events.at(-1).type, 'attempt_result');
+    const id = events[0].run_id;
+    assert.equal((await readRun(id, { data_dir })).counts.pending_pages, 1);
+    const restored = await Array.fromAsync(resume(id, options));
+    const page = restored.find(e => e.type === 'page_result').data;
+    assert.deepEqual([page.http_status, page.final_url], [null, null]);
+    assert.equal(page.error.code, retry ? 'BUDGET_EXCEEDED' : events.at(-1).data.error.code);
+    assert.deepEqual(await readRun(id, { data_dir }), restored.at(-1).data);
+    assert.equal((await exportRun(id, { data_dir, format: 'json' })).records, 0);
+    assert.deepEqual(hits, Array(retry ? 2 : 1).fill(method + ' /' + path));
+  });
+}
+
+for (const [method, policy, code] of [
+  ['GET', 503, 'HTTP_ERROR'], ['HEAD', 401, 'AUTH_REQUIRED'], ['POST', 403, 'POLICY_DENIED'],
+  ['POST', null, 'POLICY_DENIED']
+]) {
+  test('S5.2 response evidence / ' + method + ' accepts no page after ' + (policy ?? 'POST redirect'), async t => {
+    const { events, drain, data_dir, options } = await setup(t, method, '302/fragment');
+    if (policy) {
+      robotsStatus = policy;
+      options.source.respect_robots_txt = true;
+    }
+    await drain();
+    const page = events.find(e => e.type === 'page_result').data;
+    assert.equal(page.error.code, code);
+    assert.deepEqual([page.http_status, page.final_url], [null, null]);
+    assert.deepEqual(hits, [policy ? 'GET /robots.txt' : 'POST /302/fragment']);
+    assert.deepEqual(await readRun(events[0].run_id, { data_dir }), events.at(-1).data);
+    assert.equal((await exportRun(events[0].run_id, { data_dir, format: 'json' })).records, 0);
   });
 }
 

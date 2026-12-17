@@ -148,6 +148,20 @@ function targetError(error: ErrorInfo): boolean {
   return error.code === 'POLICY_DENIED' && error.stage === 'credentials';
 }
 
+// Only for a page settled in the same invocation as its last attempt.
+// Extraction runs after fetch returns, but a credential check can fail
+// inside fetch. With robots enabled a rejection may be from the policy URL.
+function missingHttpResponse(source: FrozenRun['source'], page: PageResult, error: ErrorInfo | null): boolean {
+  if (source.mode !== 'http' || page.http_status !== null || !error) return false;
+  if (error.code === 'PARSE_ERROR' || error.code === 'CONTENT_INVALID') return targetError(error);
+  if (source.respect_robots_txt !== false) return false;
+  if (error.code === 'BLOCKED') return error.stage === 'validation';
+  if (error.stage !== 'http') return false;
+  // A refused redirect and a target 403 share POLICY_DENIED.
+  return error.code === 'HTTP_ERROR' || error.code === 'AUTH_REQUIRED' ||
+    (error.code === 'POLICY_DENIED' && source.http_request?.method !== 'POST' && !source.credential_ref);
+}
+
 // Only count outcomes that require a response. Pacing, a peer's cooldown,
 // cached robots rules or a deadline can stop an attempt before dispatch.
 function minimumAttemptRequests(source: FrozenRun['source'], attempt: Job['last_attempt']): number {
@@ -708,10 +722,11 @@ export class RunStore {
           if (last?.seq !== this.seq || !batch) throw storageError();
         } else {
           if (batch || result.page_status !== 'failed' || !parent.attempts) throw storageError();
-          const previous = this.previousEvent(this.seq + 1);
+          const previous = this.eventAt(this.seq);
           if (previous.type === 'attempt_result') {
             if (!isDeepStrictEqual(last, previous) || previous.data.outcome !== 'failed' ||
-                previous.data.error?.code === 'RATE_LIMITED') throw storageError();
+                previous.data.error?.code === 'RATE_LIMITED' ||
+                missingHttpResponse(config.source, result, previous.data.error)) throw storageError();
           } else if (previous.type !== 'run_resumed' && previous.type !== 'page_result') throw storageError();
           const { limits } = config.source;
           if (needsTotalLimit(result, limits) && this.attempts !== limits.max_total_attempts) throw storageError();
@@ -807,11 +822,11 @@ export class RunStore {
   }
   // The scheduler is serial. A new invocation can start another attempt,
   // but cannot supply the missing result of an interrupted attempt.
-  private previousEvent(seq: number): CollectEvent {
-    const row = this.db!.prepare('SELECT json FROM events WHERE seq=?').get(seq - 1);
-    const previous = eventSchema.parse(journalValue(row?.json));
-    if (previous.run_id !== this.run_id || previous.seq !== seq - 1) throw storageError();
-    return previous;
+  private eventAt(seq: number): CollectEvent {
+    const row = this.db!.prepare('SELECT json FROM events WHERE seq=?').get(seq);
+    const event = eventSchema.parse(journalValue(row?.json));
+    if (event.run_id !== this.run_id || event.seq !== seq) throw storageError();
+    return event;
   }
   async appendEvent(event: CollectEvent, progress?: WriteProgress & { request_id?: string; onCommitted?: () => void }, admit?: () => boolean): Promise<false | void> {
     this.requireWriter();
@@ -849,7 +864,7 @@ export class RunStore {
               event.data.attempt_count !== job.attempts + 1 || job.position >= source.limits.max_pages ||
               job.attempts >= source.limits.max_attempts_per_request || this.attempts >= source.limits.max_total_attempts ||
               event.data.backend !== attemptBackend(source, job.backend, job.last_attempt?.data.error)) throw storageError();
-          const previous = this.previousEvent(event.seq);
+          const previous = this.eventAt(event.seq - 1);
           if (previous.type === 'attempt_result') {
             if (previous.data.request_id !== job.id || previous.data.outcome !== 'failed' ||
                 previous.data.error?.code === 'RATE_LIMITED') throw storageError();
@@ -858,7 +873,7 @@ export class RunStore {
             .run(event.data.attempt_count, event.data.backend, job.id);
           if (update.changes !== 1) throw storageError();
         } else if (event.type === 'attempt_result') {
-          const previous = this.previousEvent(event.seq);
+          const previous = this.eventAt(event.seq - 1);
           const { request_id, backend, attempt_count } = event.data;
           if (previous.type !== 'attempt_started' || previous.data.request_id !== request_id ||
               previous.data.backend !== backend || previous.data.attempt_count !== attempt_count) throw storageError();
@@ -1017,7 +1032,7 @@ export class RunStore {
     if (source.mode !== 'http') return 0;
     let required = 0;
     while (last.data.attempt_count > 1) {
-      const prior = this.previousEvent(last.seq - 1);
+      const prior = this.eventAt(last.seq - 2);
       // After a restart the scheduler may finish a different pending job
       // before returning to this one. That page ends the contiguous chain.
       if (prior.type === 'run_resumed' || prior.type === 'page_result') break;
@@ -1095,6 +1110,11 @@ export class RunStore {
       // Older journals can predate the timeout marker and final time charge.
       // Attempt limits, unlike the live timer signal, remain reconstructible.
       checkPageJob(result, job, source, 'read');
+      // A failed page has no intervening records. Its attempt is still
+      // the tail before delivery, or is immediately followed by page_result.
+      // A restart in between can settle the old error without a response.
+      if (last && missingHttpResponse(source, result, last.data.error) &&
+          (last.seq === seq || this.eventAt(last.seq + 1).type === 'page_result')) throw storageError();
       required += Math.max(minimumAttemptRequests(source, last), minimumPageRequests(source, result));
       if (status === 'success') {
         checkDiscoveryCounts(source, result, 'read');

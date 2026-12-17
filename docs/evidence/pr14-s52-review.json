@@ -4685,5 +4685,175 @@
       "todo": 0
     },
     "limits": "Overlapping suites. No live external sites, external DNS faults, real browser pair, other platforms or two-hour soak. No attempt to reconstruct a response that was never observed or to distinguish statuses with identical recorded outcomes."
+  },
+  "http_response_loss_review": {
+    "round": 166,
+    "date": "2026-12-18",
+    "reviewed_pr": 14,
+    "merge_commit": "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+    "target_pr": 21,
+    "parent": "e8d5d93048bfbdf3fe9d2f67e2fcd912c83cb203",
+    "baseline": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "scope": "Check for the loss of both HTTP response fields when the last attempt proves a target response in the same invocation.",
+    "platform": "GX10 ARM64, Ubuntu 24.04, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "change": {
+      "implementation": "src/storage/run-store.ts",
+      "tests": "tests/review-s52-http-failures.test.mjs",
+      "test_sha256": "d13078ae1450510c25598d238a2127a0e60b41e607d8be5c26a5673929492b63",
+      "behavior": "Reject missing status and final URL when the last failed attempt proves delivery of a response. A prior attempt settled on resume, a robots failure or a refused POST redirect can have no response."
+    },
+    "build": {
+      "inputs": 303,
+      "input_set": "src, tests, examples, schemas, scripts, .mjs and .py files under docs, package.json, package-lock.json, tsconfig.json, browsers.lock.json, .nvmrc",
+      "outputs": 118,
+      "manifest_format": "SHA-256 of sorted lines of lowercase SHA-256, two spaces, POSIX relative path and LF",
+      "unchanged_schemas": 11,
+      "architecture_checks": 11,
+      "locked_dependencies": 145,
+      "local_examples": 5,
+      "unchanged_public_runtime_names_and_types_vs_pr20": 29,
+      "inputs_sha256": "a0d09640c7e026b29d546ae846f5b20a13be8e63cc4ab89295620d682162b208",
+      "outputs_sha256": "105fed95dac7648490d73fed64f5bd39c5ba9159d7ab7e6072127e7a3a5065ef",
+      "changed_outputs": [
+        "dist/storage/run-store.d.ts",
+        "dist/storage/run-store.js"
+      ],
+      "unchanged_declarations": 58,
+      "declaration_difference": "Only the private method previousEvent was renamed to eventAt."
+    },
+    "regression": {
+      "filter": "node --test --test-name-pattern=\"response evidence\" tests/review-s52-http-failures.test.mjs",
+      "original_pr14": {
+        "tests": 17,
+        "passed": 4,
+        "failed": 13,
+        "log_sha256": "4a6e875664b07063f20399bd31df5c52fe28f6600f64794dd9cb38bb652f9c5e"
+      },
+      "parent": {
+        "tests": 17,
+        "passed": 4,
+        "failed": 13,
+        "log_sha256": "12947112109157617de33058d15a3cad95be38d26883a1912a5355b01653879a"
+      },
+      "fixed_whole_file": {
+        "tests": 57,
+        "passed": 57,
+        "failed": 0,
+        "log_sha256": "10bd74e7987ed16f04fea5156c2d04c4080c9eb1d00249e722956c7e794c166b"
+      },
+      "coverage": "10 matched edits of job and event rows, 3 bad commits with recovery and 4 controls including robots and a refused POST redirect."
+    },
+    "mutation_failures_of_seventeen": {
+      "write-only": 10,
+      "read-only": 3,
+      "no-recovery": 3,
+      "no-robots": 2,
+      "no-post": 1,
+      "no-extraction": 4,
+      "page-only": 3,
+      "no-challenge": 2,
+      "equivalent": 0
+    },
+    "compatibility": {
+      "historical_builds": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "checks": 190
+    },
+    "package": {
+      "non_browser_checks": 25,
+      "files": 419,
+      "build_files": 118
+    },
+    "installed_http": {
+      "tests": 421,
+      "passed": 421,
+      "failed": 0,
+      "log_sha256": "d53f802fa641f039021fdaf6c4c4108ff7ff7c6d68aecb500f0f05320448be5e"
+    },
+    "journal_matrix": {
+      "inputs": "PR #14 and parent. For each method: 200, 204, 299 with robots enabled and 200, 299, 304, 401, 404, 503 without robots. Retry 503 once. Only copies had both fields erased. Clean build and package checked read, JSON/JSONL/CSV export, resume and cleanup preview. The CLI checked 12 pairs.",
+      "runs": 54,
+      "old_accepted": 54,
+      "old_false_exports": 54,
+      "corrected_denied": 108,
+      "good_reads": 108,
+      "good_exports": 108,
+      "cli_ok": 24,
+      "cli_rejected": 24,
+      "cli_cleanup_protected": 12,
+      "databases_unchanged": 108,
+      "cleanup_protected": 108
+    },
+    "interruption": {
+      "inputs": "PR #14, parent, clean build and package. HEAD 404, GET malformed 200 and POST 503 with one retry. Cut before page commit or before page_result delivery. Recovered originals with no extra request. Tested erasure on the 12 committed but undelivered copies in both corrected builds.",
+      "beforeCommit": 12,
+      "beforeDelivery": 12,
+      "denied": 24,
+      "unchanged": 12,
+      "recovered": 24
+    },
+    "two_page_resume": {
+      "scenario": "GET and HEAD, first page 404 and second page 429. Copies missing both response fields stopped before dispatch. Each original retried only page two and exported its one record.",
+      "paused": 6,
+      "stopped": 6,
+      "unchanged": 6,
+      "resumed": 6
+    },
+    "wire": {
+      "inputs": "200 through 299 for each method on loopback with a missing required field. Checked the HTTP target, status, body, request key and extraction error without journaling.",
+      "before": {
+        "GET": 100,
+        "HEAD": 100,
+        "POST": 100,
+        "CONTENT_INVALID": 296,
+        "PARSE_ERROR": 4
+      },
+      "fixed": {
+        "GET": 100,
+        "HEAD": 100,
+        "POST": 100,
+        "CONTENT_INVALID": 296,
+        "PARSE_ERROR": 4
+      },
+      "pkg-check": {
+        "GET": 100,
+        "HEAD": 100,
+        "POST": 100,
+        "CONTENT_INVALID": 296,
+        "PARSE_ERROR": 4
+      }
+    },
+    "core": {
+      "tests": 5060,
+      "passed": 5060,
+      "failed": 0,
+      "log_sha256": "7272ae75572a321583586d307dd4d1b5bc0ada4cb8758ffd04a4f618d50611fc",
+      "concurrency": 6,
+      "files": 152,
+      "previous_cases_retained": 5043,
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0
+    },
+    "limits": "Overlapping suites. Only demonstrable omissions are rejected. The journal cannot always distinguish a robots response, a refused redirect or a settlement after recovery. No external sources, real browser pair, other platforms or two-hour soak."
   }
 }
