@@ -392,6 +392,7 @@ export class RunStore {
   private requiredRequests = 0;
   private invocationRequests = 0;
   private readonly checkedOrigins = new Set<string>();
+  private readonly artifactSizes = new Map<string, number>();
   private readonly owner = new StorageOwner();
   private readonly lock = this.owner.resources.own('writer-lock', new LocalLock(), lock => lock.close(), 30);
   private phase: 'new' | 'opening' | 'recovering' | 'repairing' | 'writer' | 'export' = 'new';
@@ -498,6 +499,15 @@ export class RunStore {
     return dirname(dirname(this.directory));
   }
   get evidenceDirectory(): string { return join(this.directory, 'artifacts'); }
+  // Committed pages, including those still awaiting delivery, are the durable
+  // index. Pruning an expired file does not refund the run's capture budget.
+  private rememberEvidence(page: PageResult): void {
+    for (const file of page.evidence?.files ?? []) this.artifactSizes.set(file.path, file.bytes);
+  }
+  committedEvidenceSizes(): Map<string, number> {
+    this.requireWriter();
+    return new Map(this.artifactSizes);
+  }
   get crawlerDirectory(): string { return join(this.directory, 'crawlee', this.epoch); }
   // A journal read can also happen inside the transport, where an untyped
   // SQLite failure would otherwise be mistaken for a retryable network error.
@@ -815,6 +825,7 @@ export class RunStore {
         this.verifyNewRecords(previous, fresh);
         if ((required || plan) && Math.max(required, plan?.minimum ?? 0) > this.counter('network_requests')) throw storageError();
       }, progress);
+      this.rememberEvidence(result);
       plan?.commit();
       this.requiredRequests = required;
       if (accepted) this.pagination.add(accepted);
@@ -1115,6 +1126,7 @@ export class RunStore {
       // Older journals can predate the timeout marker and final time charge.
       // Attempt limits, unlike the live timer signal, remain reconstructible.
       checkPageJob(result, job, source, 'read');
+      if (mode === 'resume') this.rememberEvidence(result);
       // A failed page has no intervening records. Its attempt is still
       // the tail before delivery, or is immediately followed by page_result.
       // A restart in between can settle the old error without a response.

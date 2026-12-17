@@ -1,0 +1,212 @@
+{
+  "round": 169,
+  "date": "2026-12-18",
+  "reviewed_pr": 15,
+  "merge_commit": "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+  "target_pr": 21,
+  "parent": "cb3afe541cc045f788a9362ba2edd98e3effdc80",
+  "baseline": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+  "scope": "Apply max_files and max_bytes to the entire run when expired raw files or screenshots are pruned before resume.",
+  "platform": "GX10 ARM64, Ubuntu 24.04, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+  "change": {
+    "implementation": [
+      "src/storage/evidence.ts",
+      "src/storage/run-store.ts"
+    ],
+    "tests": "tests/review-s53-evidence-quota.test.mjs",
+    "test_sha256": "bf47f723138dddc3ad255a3daabac7c57230acc0b1e94e7451b117e51cbaec60",
+    "behavior": "Index committed page files after commit and during resume, including pages awaiting delivery. Count each path once at the larger of indexed and on-disk size. Unindexed files including staging files still count while present. No schema, database or pruning changes."
+  },
+  "build": {
+    "inputs": 304,
+    "input_set": "src, tests, examples, schemas, scripts, .mjs and .py files under docs, package.json, package-lock.json, tsconfig.json, browsers.lock.json, .nvmrc",
+    "outputs": 118,
+    "manifest_format": "SHA-256 of sorted lines of lowercase SHA-256, two spaces, POSIX relative path and LF",
+    "unchanged_schemas": 11,
+    "architecture_checks": 11,
+    "locked_dependencies": 145,
+    "local_examples": 5,
+    "unchanged_public_runtime_names_and_types_vs_pr20": 29,
+    "inputs_sha256": "0e666592757c38632c451e04c44c1f38a73f3449d315d48fb88d77af580f89e1",
+    "outputs_sha256": "943ca239225413d3f3cd0a051dfd26746a44b118aaf74a19ef7ab170b1b2087a",
+    "changed_outputs": [
+      "dist/storage/evidence.js",
+      "dist/storage/run-store.d.ts",
+      "dist/storage/run-store.js"
+    ],
+    "unchanged_declarations": 58
+  },
+  "regression": {
+    "command": "node --test tests/review-s53-evidence-quota.test.mjs",
+    "original_pr15": {
+      "tests": 12,
+      "passed": 5,
+      "failed": 7,
+      "log_sha256": "c4b365ff4df68babd4ab2b71272acf88f7c1ed43bc723145180a545e1bcaefd4"
+    },
+    "parent": {
+      "tests": 12,
+      "passed": 5,
+      "failed": 7,
+      "log_sha256": "24875961d33d302916cda795e3a70fcddbd74c197e648678d124ebe72a597586"
+    },
+    "fixed": {
+      "tests": 12,
+      "passed": 12,
+      "failed": 0,
+      "log_sha256": "4ee698abb683892d6c88e77adbda9c4ae7ce562eb53d35f47d67150c47630f9d"
+    },
+    "coverage": "File and byte limits, exact fits, dry run, orphans, staging, two successive prunes, and interruption between page commit and delivery. The same seven cases failed on both older builds."
+  },
+  "mutation_failures_of_twelve": {
+    "ignore-committed": 7,
+    "ignore-inventory": 2,
+    "ignore-staging": 1,
+    "ignore-raw-orphan": 1,
+    "duplicate-live": 2,
+    "deny-exact-bytes": 5,
+    "deny-last-slot": 7,
+    "extra-slot": 4,
+    "extra-byte": 2,
+    "miss-resume": 7,
+    "equivalent": 0
+  },
+  "compatibility": {
+    "historical_builds": [
+      "2703282",
+      "404557c",
+      "5176513",
+      "5b4883c",
+      "5e08dbb",
+      "5ed9d0f",
+      "621e578",
+      "72a55a9",
+      "8439e9b",
+      "8618b63",
+      "972bdee",
+      "a20233d",
+      "a2f0cad",
+      "a566a89",
+      "a8b3e4c",
+      "bc96d63",
+      "c4d3118",
+      "d6a58a1",
+      "f58195c"
+    ],
+    "checks": 190
+  },
+  "package": {
+    "non_browser_checks": 25,
+    "files": 420,
+    "build_files": 118,
+    "installed": {
+      "tests": 208,
+      "passed": 208,
+      "failed": 0,
+      "log_sha256": "045f607d0191bfaaae789b11a8be37c32c1d131d354721ef6bb5dd2c1b921255"
+    },
+    "consumer_cwd_control": {
+      "tests": 208,
+      "passed": 207,
+      "failed": 1,
+      "log_sha256": "c5754600d6af607cbc05f647385d6b1ca31ccd44322795e616a7c7163a117ba5"
+    },
+    "cwd": "The doctor package alias test symlinks process.cwd(). Its assertion failed from the consumer directory, which can be writable. All 208 passed from the actual package root with the same installed code and test files."
+  },
+  "expiry": {
+    "inputs": "Local HTTP, real one-second expiry, CLI dry run then apply and idempotent SDK prune. Original PR #15, parent, clean build and installed package. Six additional resumptions from paused parent copies. Includes two parent runs exceeding quota before a second prune and upgrade. Both fixed builds read and exported each of 20 terminal states. SQLite bytes unchanged by pruning and export.",
+    "initial": 14,
+    "cliPreviews": 16,
+    "cliApplied": 16,
+    "sdkNoop": 16,
+    "overruns": 6,
+    "denied": 8,
+    "exactFits": 6,
+    "upgrades": 6,
+    "legacyOverLimit": 2,
+    "reads": 40,
+    "exports": 40
+  },
+  "storage_matrix": {
+    "inputs": "Reopen a paused run and call the storage writer directly. Vary raw and synthetic screenshot buffers, missing or resized committed file, orphan, staging, available slots and bytes. Verify order, reasons, byte lengths, hashes and independent snapshots.",
+    "fixed": {
+      "cases": 3960,
+      "written": 1152,
+      "capacity": 3468,
+      "not_applicable": 1320,
+      "skippedRawSavedPng": 96,
+      "emptyRaw": 320
+    },
+    "pkg-check": {
+      "cases": 3960,
+      "written": 1152,
+      "capacity": 3468,
+      "not_applicable": 1320,
+      "skippedRawSavedPng": 96,
+      "emptyRaw": 320
+    }
+  },
+  "transaction_and_caps": {
+    "inputs": "Inject a failure before SQLite commit and check rollback and orphan accounting on resume. Remove a test file just after commit and check the same writer retains its charge. Separately use synthetic indexes of 1998 to 2000 names with 0 to 7 bytes remaining at 1 GiB.",
+    "fixed": {
+      "rollback": 1,
+      "afterCommit": 1,
+      "checked": 24,
+      "saved": 11,
+      "declined": 37
+    },
+    "pkg-check": {
+      "rollback": 1,
+      "afterCommit": 1,
+      "checked": 24,
+      "saved": 11,
+      "declined": 37
+    }
+  },
+  "pr15_replay": {
+    "files": [
+      "evidence",
+      "http-spec",
+      "storage-ownership",
+      "rf4-acceptance"
+    ],
+    "original": {
+      "tests": 63,
+      "passed": 63,
+      "failed": 0,
+      "log_sha256": "14162b8a35b80e9d10644b406a36dd3da9f5c9173a3c657e99a3ede8f6039058"
+    },
+    "unmodified_tests_on_fixed": {
+      "tests": 63,
+      "passed": 59,
+      "failed": 4,
+      "log_sha256": "747de2e748d059c305260a3ec5e92cec3aea933b9910c1cb4bdcdc77d68e91bc"
+    },
+    "original_ownership_on_parent": {
+      "tests": 36,
+      "passed": 32,
+      "failed": 4,
+      "log_sha256": "ba1b840b8a576297f0a0a253b582eece2b410a4e300f12fbaa973cb272c761ee"
+    },
+    "current_ownership_fixture_on_fixed": {
+      "tests": 63,
+      "passed": 63,
+      "failed": 0,
+      "log_sha256": "5f299b1d90cae40cad7ce91adfa3a4a563f1dc329fc2012646e3a141ce0eb4f9"
+    },
+    "detail": "Serial replay of the non-browser portion of docs/evidence/s53b.json. Four old storage-ownership cases use a placeholder frozen config hash rejected by both parent and fixed code at verifyStart. The current file supplies real hashes and uses the current append hook. Other three original files unchanged in the final replay."
+  },
+  "core": {
+    "tests": 5126,
+    "passed": 5126,
+    "failed": 0,
+    "log_sha256": "d42128e99753c82265af3fe0e14e384294979b1c9f60e960d61410cca43499c4",
+    "concurrency": 6,
+    "files": 153,
+    "previous_cases_retained": 5114,
+    "skipped": 0,
+    "cancelled": 0,
+    "todo": 0
+  },
+  "limits": "Overlapping suites. Existing records and legacy overages are preserved. No external sources, real browser pair, other platforms or two-hour soak."
+}

@@ -34,15 +34,21 @@ async function inventory(dir: string): Promise<Item[]> {
   return files;
 }
 
-// Runs already hold the writer lock. A crash may leave a private orphan, so count
-// every file (including staging files) after recovery, regardless of the journal.
+// The writer lock excludes pruning while we combine committed names with
+// files still on disk, including uncommitted and staging files after a crash.
 export async function retainEvidence(store: RunStore, source: SourceConfig, page: HttpPage): Promise<Evidence> {
   const policy = source.evidence!, dir = store.evidenceDirectory;
   const evidence: Evidence = { files: [], omitted: [] };
   try {
     await mkdir(dir, { recursive: true, mode: 0o700 });
-    const files = await inventory(dir);
-    let used = files.reduce((sum, file) => sum + file.bytes, 0);
+    const prefix = 'runs/' + store.run_id + '/artifacts/';
+    const sizes = store.committedEvidenceSizes();
+    for (const file of await inventory(dir)) {
+      const path = prefix + file.name;
+      sizes.set(path, Math.max(sizes.get(path) ?? 0, file.bytes));
+    }
+    let used = 0;
+    for (const size of sizes.values()) used += size;
     const lifetime = Math.min(policy.retain_seconds, (source.retention?.retain_days ?? 7) * 86400);
     const maxDays = source.retention?.source_max_days;
     const deadline = maxDays === undefined ? Infinity : Date.parse(store.startedAt(source.source_id)) + maxDays * 86400000;
@@ -52,7 +58,7 @@ export async function retainEvidence(store: RunStore, source: SourceConfig, page
       if (now >= deadline) { evidence.omitted.push({ kind, reason: 'not_applicable' }); continue; }
       const bytes = kind === 'raw' ? Buffer.from(page.text, 'utf8') : page.screenshot;
       if (!bytes) { evidence.omitted.push({ kind, reason: 'not_applicable' }); continue; }
-      if (files.length + evidence.files.length >= policy.max_files || used + bytes.length > policy.max_bytes) {
+      if (sizes.size + evidence.files.length >= policy.max_files || used + bytes.length > policy.max_bytes) {
         evidence.omitted.push({ kind, reason: 'capacity' }); continue;
       }
       const expires = Math.min(deadline, now + lifetime * 1000);
@@ -61,7 +67,7 @@ export async function retainEvidence(store: RunStore, source: SourceConfig, page
       if (await info(file)) throw storageFailure();
       await writeAtomicFile(file + '.tmp', file, handle => handle.writeFile(bytes));
       used += bytes.length;
-      evidence.files.push({ kind, path: 'runs/' + store.run_id + '/artifacts/' + name, bytes: bytes.length,
+      evidence.files.push({ kind, path: prefix + name, bytes: bytes.length,
         sha256: createHash('sha256').update(bytes).digest('hex'), expires_at: new Date(expires).toISOString() });
     }
     return evidence;
