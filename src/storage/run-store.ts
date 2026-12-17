@@ -226,6 +226,7 @@ function addWarning(errors: Record<string, number>, warning: ErrorInfo): void {
 // jobs table alone cannot tell which work preceded a particular pause.
 class JournalProgress {
   private attempts = 0;
+  requiredRequests = 0;
   records = 0;
   private succeeded = 0;
   private failed = 0;
@@ -296,9 +297,12 @@ class JournalProgress {
     if (counts.requested_pages !== this.request.seed_urls.length || counts.unique_pages !== unique ||
         counts.succeeded_pages !== this.succeeded || counts.failed_pages !== this.failed ||
         counts.pending_pages !== unique - this.succeeded - this.failed || counts.pending_pages < 0 ||
-        counts.attempts !== this.attempts || counts.records !== this.records ||
+        counts.attempts !== this.attempts || counts.records !== this.records || counts.network_requests < this.requiredRequests ||
         !isDeepStrictEqual(summary.discovery, this.discovery) || !isDeepStrictEqual(summary.errors, errors) ||
         !isDeepStrictEqual(summary.output, this.output)) throw storageError();
+    // All requests through this pause are spent, including retries, robots
+    // and extra hops. Later responses need their own requests.
+    this.requiredRequests = counts.network_requests;
   }
 }
 
@@ -756,6 +760,7 @@ export class RunStore {
       }
       // owner.run defers admission. No await between this check and COMMIT.
       if (admit && !admit()) return false as const;
+      let requestsAtStart: number | undefined;
       this.transaction(() => {
         if (event.run_id !== this.run_id || event.seq !== this.seq + 1 ||
             (event.seq === 1) !== (event.type === 'run_started')) throw storageError();
@@ -770,6 +775,10 @@ export class RunStore {
           // Check before overwriting last_attempt and charging the permit.
           // A different pending request can have the same attempt ordinal.
           const { source } = this.meta<FrozenRun>('config')!;
+          if (source.mode === 'http') {
+            requestsAtStart = this.counter('network_requests');
+            if (requestsAtStart < this.requiredRequests) throw storageError();
+          }
           const job = this.job(event.data.request_id);
           if (job.status !== 'pending' || (progress?.request_id !== undefined && progress.request_id !== job.id) ||
               event.data.attempt_count !== job.attempts + 1 || job.position >= source.limits.max_pages ||
@@ -845,6 +854,9 @@ export class RunStore {
           this.verifyReadSummary(this.inspect());
         }
       }, progress);
+      // A new attempt cannot spend earlier requests. Reopening alone can
+      // still settle a failed attempt without making another request.
+      if (requestsAtStart !== undefined) this.requiredRequests = requestsAtStart;
       // The start is authoritative even if the derived log or delivery fails.
       progress?.onCommitted?.();
       await this.append(this.events, event, progress);
@@ -1020,7 +1032,7 @@ export class RunStore {
       this.pagination = graph;
       this.requiredRequests = required;
     }
-    return { counts, discovery, errors, unreported, pending, extracted };
+    return { counts, discovery, errors, unreported, pending, extracted, required };
   }
   inspect(mode: Inspection = 'summary'): RunSummary {
     return this.readJournal(() => this.inspectState(mode), mode === 'resume' ? 'resume' : 'summary');
@@ -1033,7 +1045,7 @@ export class RunStore {
     const lifecycle = this.meta<Partial<RunSummary>>('lifecycle')!;
     if (lifecycle.lifecycle_state === 'running' && !isDeepStrictEqual(lifecycle, runningLifecycle)) throw storageError();
     const seq = this.seq;
-    const { counts, discovery, errors, unreported, pending, extracted } = this.inspectJobs(config, lifecycle, seq, mode);
+    const { counts, discovery, errors, unreported, pending, extracted, required } = this.inspectJobs(config, lifecycle, seq, mode);
     // The warning commits before the ending. A crash in between can leave
     // it as the last event of a running journal. Early cooldown recovery
     // stays in that same epoch, whereas run_resumed starts a fresh one.
@@ -1054,7 +1066,7 @@ export class RunStore {
             event.data.previous_state !== (pause ? 'paused' : 'running') || event.data.elapsed_ms > this.elapsed ||
             (pause && (event.data.elapsed_ms !== pause.elapsed_ms ||
               this.paused !== pause.paused_ms + pauseDuration(since, event.timestamp)))) throw storageError();
-        if (pause || warning) this.checkResumeProgress(pause, warning, counts, discovery, errors, unreported);
+        if (pause || warning) this.checkResumeProgress(pause, warning, counts, discovery, errors, required, unreported);
       }
       if (event.type === 'warning') {
         this.beforeTransition(seq, config, this.notBefore, event.data);
@@ -1197,11 +1209,15 @@ export class RunStore {
   private verifyHistory(config: FrozenRun, ledger: RecordLedger, state: RunSummary): CollectEvent | undefined {
     const progress = new JournalProgress(config.request, this.output);
     const jobs = new Map<string, { position: number; attempts: number; started: number; backend: BackendName | null;
+      responseAttempt: number; responseRequests: number;
       next: BackendName | undefined; last: string | null; page: string | null }>();
     const first = attemptBackend(config.source, null);
     for (const row of this.db!.prepare('SELECT id, position, result FROM jobs ORDER BY position').iterate()) {
-      if (row.result !== null) ledger.include(journalValue(row.result));
-      jobs.set(String(row.id), { position: Number(row.position), attempts: 0, started: 0, backend: null, next: first, last: null, page: null });
+      const page = row.result === null ? null : journalValue<PageResult>(row.result);
+      if (page) ledger.include(page);
+      jobs.set(String(row.id), { position: Number(row.position), attempts: 0, started: 0, backend: null,
+        responseAttempt: page?.attempt_count ?? 0, responseRequests: page ? minimumHttpRequests(config.source, page) : 0,
+        next: first, last: null, page: null });
     }
     // P2 publishes one page at a time. Validate the unacknowledged suffix
     // against the same attempt as the already delivered prefix, even if a
@@ -1339,6 +1355,9 @@ export class RunStore {
                 event.data.attempt_count !== job.attempts || event.data.backend !== job.backend)
               throw storageError();
             const until = checkAttemptResult(event);
+            // The response belongs to the final attempt. Its page can be
+            // committed or delivered after a pause, even without a retry.
+            if (event.data.attempt_count === job.responseAttempt) progress.requiredRequests += job.responseRequests;
             if (until) {
               rateLimited = true;
               cooldown = Math.max(cooldown, until);
@@ -1492,7 +1511,8 @@ export class RunStore {
         !isDeepStrictEqual(previous.output, next.output)) throw storageError();
   }
   private checkResumeProgress(pause: RunSummary | undefined, warning: ErrorInfo | undefined,
-    counts: RunSummary['counts'], discovery: RunSummary['discovery'], errors: RunSummary['errors'], unreported?: PageResult): void {
+    counts: RunSummary['counts'], discovery: RunSummary['discovery'], errors: RunSummary['errors'],
+    requiredRequests: number, unreported?: PageResult): void {
     const previousCounts = { ...counts }, previousErrors = { ...errors };
     // Before the next event, recovery can commit a failed page from an old
     // attempt. A pause tells us whether it already included that page. With
@@ -1510,9 +1530,10 @@ export class RunStore {
     }
     if (warning) addWarning(previousErrors, warning);
     if (!pause) return;
-    // A network reservation may already have advanced in the new invocation.
+    // Reservations may advance after resume, but before the next attempt
+    // all pages with responses must already be covered by the pause.
     const requests = pause.counts.network_requests;
-    if (requests < 0 || requests > counts.network_requests ||
+    if (requests < requiredRequests || requests > counts.network_requests ||
         !isDeepStrictEqual(pause.counts, { ...previousCounts, network_requests: requests }) ||
         !isDeepStrictEqual(pause.errors, previousErrors) || !isDeepStrictEqual(pause.discovery, discovery) ||
         !isDeepStrictEqual(pause.output, this.output)) throw storageError();

@@ -3144,5 +3144,388 @@
       "read_only_storage": "EACCES, no requests, existing file unchanged"
     },
     "limits": "The suites overlap. The injected changes are synthetic and do not estimate incident frequency. The v4 journal omits the individual hops. A consistent in-scope URL and sufficient aggregate requests cannot prove a redirect took place. HTTP checks do not change browser or auto mode. No external sites, browser pair, other operating systems or two-hour test in this round."
+  },
+  "http_pause_review": {
+    "round": 159,
+    "date": "2026-12-18",
+    "reviewed_pr": 14,
+    "merge_commit": "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+    "target_pr": 21,
+    "parent": "a64eaebf2e44cfee3384d79da1cf5e57cf70c869",
+    "baseline": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "scope": "S5.2 HTTP request counts across pauses, delayed page delivery, replay and the first responses after recovery.",
+    "platform": "GX10 ARM64, Ubuntu 24.04, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "change": {
+      "implementation": [
+        "src/storage/run-store.ts"
+      ],
+      "tests": "tests/review-s52-http-pauses.test.mjs",
+      "test_sha256": "4c0bfe15f1f6de871fc4d42f49d134042ac2d2ca282b6c07f82bad8ed1c843a8",
+      "behavior": "Check every recorded pause against the minimum requests consumed since the previous one. Charge each response to the final attempt that produced it, even if its failure page is committed later. Record the starting counter for each new attempt. Check the preceding pause on a run_resumed snapshot."
+    },
+    "build": {
+      "inputs": 297,
+      "inputs_sha256": "800f658b1de7e801f4eccfe03dc25ac5c0d409fa9c3532a465441d0e90f8417c",
+      "outputs": 116,
+      "outputs_sha256": "668fbe7cacebc7bb182d5067d487a64885668794569c1192400b6456bba0e850",
+      "manifest_format": "SHA-256 of sorted lines of lowercase SHA-256, two spaces, POSIX relative path and LF",
+      "changed_outputs": [
+        "dist/storage/run-store.js"
+      ],
+      "unchanged_declarations": 58,
+      "changed_internal_declaration": null,
+      "runtime_exports": 29,
+      "strict_typescript_consumers": 2,
+      "additional_checks_with_skipLibCheck_false": [
+        "project",
+        "two installed SDK consumers"
+      ],
+      "verified_original_outputs": 102,
+      "unchanged_schemas": 11,
+      "architecture_checks": 11,
+      "locked_dependencies": 145,
+      "local_examples": 5
+    },
+    "regression": {
+      "original": {
+        "tests": 24,
+        "passed": 6,
+        "failed": 18,
+        "log_sha256": "7b32343817eb386abbed11e4c81b77a345e339f721cf34343bbf1cd22b97ffef"
+      },
+      "parent": {
+        "tests": 24,
+        "passed": 6,
+        "failed": 18,
+        "log_sha256": "f4e0a5c19c28ff047fa2f6c165eeda9a48bb74d2ace7d23a010fc2f814eba81b"
+      },
+      "fixed": {
+        "tests": 24,
+        "passed": 24,
+        "failed": 0,
+        "log_sha256": "7dd503ec132fabd987597e1bba28d478aa1912fcd1239b73a59ba0c35b2fb1a7"
+      },
+      "same_failures": true,
+      "delayed_failure_correction": {
+        "first_iteration": "Initializing the request count on reopen and charging responses at page delivery double-counted a failed response committed after recovery. Four existing RF2e tests caught this in both the first core and installed suites. The tests were unchanged.",
+        "focused_rerun": {
+          "tests": 4,
+          "passed": 4,
+          "failed": 0,
+          "log_sha256": "d1f8fec4e41822881c281fc9815669d9adbad7caecd442309f6693dfa0edb5f6"
+        },
+        "full_rerun": "Selected cases present and passing in both the final core and installed suites."
+      },
+      "reverse_checks": {
+        "floor": {
+          "tests": 24,
+          "passed": 12,
+          "failed": 12,
+          "log_sha256": "002197f91d45c66474ecda63e6014287974b9c8c712632adaf33e75e571369e1"
+        },
+        "reset": {
+          "tests": 24,
+          "passed": 18,
+          "failed": 6,
+          "log_sha256": "fba72758274ddcb35e885332509e1580edfa75c23acdab0803166a6bc1ab264a"
+        },
+        "charge": {
+          "tests": 24,
+          "passed": 12,
+          "failed": 12,
+          "log_sha256": "e64232d585de70925baae352279dd7fe22a608e2e31931cc5a34333b625d0bd8"
+        },
+        "snapshot": {
+          "tests": 24,
+          "passed": 22,
+          "failed": 2,
+          "log_sha256": "f8cb7743e2b6b2b8843103213d1b45e83779c267ad036dd24b500e91c3517fd5"
+        },
+        "resume": {
+          "tests": 24,
+          "passed": 20,
+          "failed": 4,
+          "log_sha256": "a400fe1d66d1d55f20b2531dfeaac9705258fe12f976a21f92d9118d6693b123"
+        },
+        "exact": {
+          "tests": 24,
+          "passed": 20,
+          "failed": 4,
+          "log_sha256": "6a2c48d2a6ff47ef1e71d7bab6b4fd38066b246623e89d8e522f45aa6aa3d941"
+        },
+        "control": {
+          "tests": 24,
+          "passed": 24,
+          "failed": 0,
+          "log_sha256": "20796bbe70202db878040a38dc27586aa116c5fab13dd358087ef264d250d011"
+        }
+      },
+      "reverse_legend": {
+        "floor": "skip request check at historical boundaries",
+        "reset": "allow earlier excess to cover later responses",
+        "charge": "count only one request per changed address",
+        "snapshot": "skip the preceding pause at run_resumed",
+        "resume": "omit resetting the writer count on a new attempt",
+        "exact": "require exact equality even with extra hops",
+        "control": "equivalent lower-bound comparison"
+      }
+    },
+    "core": {
+      "tests": 4900,
+      "passed": 4900,
+      "failed": 0,
+      "log_sha256": "103efdf8b1af09313a91a5e19df492fe8e0f9d9a286826424c0fb4046de8c31a"
+    },
+    "core_files": 148,
+    "core_concurrency": 6,
+    "previous_core_retained": 4876,
+    "focused": {
+      "tests": 401,
+      "passed": 401,
+      "failed": 0,
+      "log_sha256": "d8ba6d73ff0961d776ec85c05c9b838039e40970ad707d039ebb8ac66ae96dea"
+    },
+    "combined": {
+      "tests": 448,
+      "passed": 448,
+      "failed": 0,
+      "log_sha256": "8e39d90e27d436f246c2927ab775d8ceb06e7c39966786e28464a5429e186567"
+    },
+    "combined_installed": {
+      "tests": 448,
+      "passed": 448,
+      "failed": 0,
+      "log_sha256": "d131c480c523c0d2f3606ef7d7ce6941c42a14d6dcc4eec5f28e58f403214b04"
+    },
+    "installed_consumer": {
+      "tests": 3188,
+      "passed": 3188,
+      "failed": 0,
+      "log_sha256": "61df3ae7c317831ee45165484fcc11bd4c7da73c684aaeeb4729b2fb998c08bc"
+    },
+    "consumer_files": 78,
+    "consumer_concurrency": 6,
+    "previous_consumer_retained": 3164,
+    "pause_cases": {
+      "fixture": "Local GET (implicit and explicit) and HEAD with three seeds. Pause after each of the first two page results, one success and one HTTP 404. Edit the first pause count in a copy, leaving all jobs, records, later counts and event ordering intact.",
+      "intervals": {
+        "cases": 360,
+        "builds": [
+          "before",
+          "suite-old14",
+          "final",
+          "relocated"
+        ],
+        "routes": {
+          "direct": 1,
+          "go": 2,
+          "long": 3
+        },
+        "route_units": "actual requests per page",
+        "states": [
+          "paused",
+          "completed"
+        ],
+        "first_pause_count": "all integers from zero through the unchanged second pause count",
+        "cases_per_build": 90,
+        "accepted_per_old_build": 90,
+        "accepted_per_new_build": 30,
+        "rejected_per_new_build": 60,
+        "checks": "Both readers reject 30 paused cases at export and resume and 30 completed cases at export, retention and cleanup preview. Read-only operations leave the SQLite bytes intact. No extra page requests occur. Short reads of the current state do not replay earlier history."
+      },
+      "deferred_delivery": {
+        "cases": 54,
+        "builds": [
+          "before",
+          "final",
+          "relocated"
+        ],
+        "methods": [
+          "GET",
+          "HEAD",
+          "POST"
+        ],
+        "stops": [
+          "record_committed",
+          "page_result",
+          "failed"
+        ],
+        "checks": "Interrupt after page commit. Pause twice during cooldown and finish delivery on resume. Lower both pause counts by one in copies. Each new build accepts all nine controls and protects the nine inconsistent terminal runs. No requests repeated."
+      },
+      "log_sha256": {
+        "probeBefore": "4f5e111f01a08ffec3799383ecb2178b50d9275896f2ad6c1decc41d7f826d5d",
+        "probeFixed": "3b2e6c1cdfc2bd6b33fef5e18176fcb5d37a5422afda48327da34e6284e50e26",
+        "pausedDelivery": "346c444a1982a6292a97fd3ac72dfbcc7f9880b34e692dd12b6020ed1f32cdd1"
+      }
+    },
+    "redirect_cases": {
+      "fixture": "Loopback HTTP service with implicit GET, explicit GET and HEAD, with and without robots. Empty and failed pages have no records. Fault injection changes both persisted copies of the page, or changes the page before commit and matches the batch key when present.",
+      "one_request": {
+        "per_build": 60,
+        "matrix": {
+          "methods": [
+            "implicit",
+            "GET",
+            "HEAD"
+          ],
+          "max_redirects": [
+            0,
+            1
+          ],
+          "targets": [
+            "original",
+            "other",
+            "query",
+            "relative",
+            "outside",
+            "spelling",
+            "fragment",
+            "emptyHash",
+            "encoded",
+            "protocol"
+          ]
+        },
+        "writers_and_readers": [
+          "before",
+          "suite-old14",
+          "final",
+          "relocated"
+        ],
+        "original_accepted": 60,
+        "parent_accepted": 6,
+        "after_accepted_per_build": 6,
+        "after_protected_per_build": 54,
+        "checks": "Summary, JSON export, retention and zero-day cleanup preview. No change to SQLite bytes or repeated traffic. Every changed address needs at least a second request."
+      },
+      "matching_records": {
+        "cases": 96,
+        "per_build": 24,
+        "original_accepted": 24,
+        "parent_accepted": 8,
+        "new_protected_per_build": 16,
+        "new_accepted_per_build": 8,
+        "checks": "Change the final page URL, record URL and key in jobs, events and records together. Only the original #14 accepted all variants. The parent and each new build accept the six originals and two in-scope replacements where robots raises the aggregate count to two. This demonstrates the limit of aggregate checks."
+      },
+      "historical_redirects": {
+        "runs": 70,
+        "writers": [
+          "a2f0cad",
+          "5e08dbb",
+          "before",
+          "final",
+          "relocated"
+        ],
+        "readers": [
+          "final",
+          "relocated"
+        ],
+        "methods": [
+          "GET",
+          "HEAD"
+        ],
+        "locations": [
+          "hash",
+          "encoded",
+          "dots",
+          "failure",
+          "limit",
+          "chain",
+          "query"
+        ],
+        "reader_checks": 140,
+        "cli_inspect": 40,
+        "checks": "Actual loopback redirects, including two-hop chains and a zero limit. Match HTTP status, request count, original summary, record keys, complete exported records and unchanged database bytes. #14 and #20 produced an empty fragment, newer writers denied it."
+      },
+      "wire": {
+        "addresses": 134,
+        "methods": [
+          "GET",
+          "HEAD",
+          "POST"
+        ],
+        "fixed_ipv4": 804,
+        "fixed_ipv6": 804,
+        "parent_ipv4": 402,
+        "original_ipv4": 402,
+        "original_empty_query_mismatches": 6,
+        "checks": "Loopback method, path with query, body and request key. The six mismatches only occurred in the original #14."
+      },
+      "log_sha256": {
+        "redirectRecords": "1b45d7add5cacf944234b31ab2b1679ebb4fa061cf403182f07ba7b28fa55812",
+        "redirectHistory": "4c68d7acd313ce4a2cc723c55f9cc8dca4123c207f9120bc88589a0e87075e75",
+        "redirectBefore": "6e52f9391d0edb1632520dcbb0614cfc5c2ec41fb02b1091aeb36e57134f353d",
+        "redirectFixed": "e68e1a30183c3dd484bff93db6871be259e437a4608a64e31a8fd17ed19e3d91",
+        "headerDelivery": "6cfc5375d206d7d4f366d7a9f396ee558e99dee463442642daab0fd632b3ebab",
+        "headerMatrix": "b3477e224cb6c25884baa3001d12159d497bbd85712eea5d709ba377079d8d14",
+        "headerEnum": "e29cde4b00c6429e1bf4e032b00084a1a1e939a155c59cedebca3c6dca81646c",
+        "enum": "a059b3be1973964fa7e3494cfd71c9738ab1f5c9d2c6dc15d7ec9b606bd6c0da",
+        "statusRead": "e521af28f716fc29b7bbab49cbb334a7ccbd4726a989083e5c7519c8575fd924",
+        "lateFixed": "723b9f0192cebece2e4317b0d6ee8c46d67095625f38faaa61e2d25a690a2df6",
+        "replayFailures": "1cb96a529dfd3796bfa23b32f2a4b736764b6c36bec8354bc00fd0ec005f9c99",
+        "failureDelivery": "2fad5248d995411a8cfed6360f4c8dafb5c2cc8c24dee660cdbce3f16e198424",
+        "classifications": "c85c89078717b0c2619c3b84cd145a6a1b4fec32e11b26b45806d2d89dd73137",
+        "wireBefore": "7160cea1121d1f6b46eb773523dbf2b12edb97bf06a676096e47664928430bea",
+        "wireFixed": "a576109d7ee21f387d0802c0e73b4dead1019c2204958f4ee7ea24e6efac73ba",
+        "wire6": "a576109d7ee21f387d0802c0e73b4dead1019c2204958f4ee7ea24e6efac73ba",
+        "headDelivery": "6cfc5375d206d7d4f366d7a9f396ee558e99dee463442642daab0fd632b3ebab",
+        "matrix": "6036391ef4ef1407abd28bb4ecbc9e7b44595bf13691e00289bc78446fcf29cc",
+        "historical": "690998f48f5d1bc120fcacc3e54fdfc691d94a90a506146726873cb0c4ddb8b9",
+        "crash": "0d3c01635b9d70108f072fd92cf63d2779900de033561f7cd4b1dba2e1ca11e2",
+        "canonical": "6c7b9bf4873c2e066147c004f44d03b6c2d9e9fa08c7a29c7e8f93baea7bf06f"
+      }
+    },
+    "previous_scenarios_repeated": {
+      "head_header_history": 128,
+      "head_header_delivery": 24,
+      "head_header_combinations": 9216,
+      "head_status_profiles": 2,
+      "prior_failure_readers": 128,
+      "prior_failure_interruption": 48,
+      "status_boundaries": 588,
+      "classification_inputs": 1800,
+      "invented_200": 8,
+      "head_delivery": 24,
+      "head_replay": 64,
+      "historical_http_readers": 192,
+      "interrupted_http_cases": 32,
+      "canonical_seeds": 108,
+      "monotonic_clock_cases": 96,
+      "loopback_chains": 26,
+      "synthetic_local_grants": 14,
+      "cross_build": 36,
+      "url_boundaries": 54
+    },
+    "compatibility": {
+      "historical_builds": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "checks": 190,
+      "failure_journals": 57,
+      "retry_or_backend_switch_journals": 57,
+      "real_clock_cases": 10,
+      "historical_snapshots": 76,
+      "held_operations": 8,
+      "entrypoint_cases": 12,
+      "read_only_storage": "EACCES, no requests, existing file unchanged"
+    },
+    "limits": "The suites overlap. The injected changes are synthetic and do not estimate incident frequency. The v4 journal omits the individual hops. An in-scope URL with sufficient requests in the same interval cannot prove a redirect took place. HTTP checks do not change browser or auto mode. No external sites, browser pair, other operating systems or two-hour test in this round."
   }
 }
