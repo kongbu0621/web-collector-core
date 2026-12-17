@@ -140,7 +140,14 @@ function checkDiscoveryCounts(source: FrozenRun['source'], page: PageResult, mod
       (d.pagination_rejected > rejected || d.pagination_rejected + d.pagination_loops > 1)) throw storageError();
 }
 
-function checkHttpTarget(source: FrozenRun['source'], job: Job, page: PageResult | null): void {
+// A changed HTTP target needs a request for the original URL and at least
+// one more for the redirect. Retries and robots can only increase the total.
+function minimumHttpRequests(source: FrozenRun['source'], page: PageResult): number {
+  if (source.mode !== 'http' || page.http_status === null) return 0;
+  return page.final_url === page.url ? 1 : 2;
+}
+
+function checkHttpTarget(source: FrozenRun['source'], job: Job, page: PageResult | null, mode: 'commit' | 'read'): void {
   const spec = source.http_request;
   if (spec?.method === 'POST' && spec.endpoint !== job.url) throw storageError();
   if (!page || source.mode !== 'http') return;
@@ -150,7 +157,14 @@ function checkHttpTarget(source: FrozenRun['source'], job: Job, page: PageResult
     if (page.final_url !== null) throw storageError();
     return;
   }
-  if (!page.final_url || ((spec?.method === 'POST' || source.credential_ref) && page.final_url !== job.url)) throw storageError();
+  if (!page.final_url) throw storageError();
+  if (page.final_url !== job.url) {
+    if (spec?.method === 'POST' || source.credential_ref || source.limits.max_redirects === 0) throw storageError();
+    // Older v4 redirects could retain an empty fragment. Check the rest of
+    // the URL without rewriting the journal or permitting it on new commits.
+    const target = mode === 'read' && page.final_url.endsWith('#') ? page.final_url.slice(0, -1) : page.final_url;
+    if (checkedUrl(target, source).href !== target) throw storageError();
+  }
   if (page.page_status !== 'failed') return;
 
   // Redirects are handled before returning a page. A rate limit pauses
@@ -172,8 +186,8 @@ function checkHttpTarget(source: FrozenRun['source'], job: Job, page: PageResult
   }
 }
 
-function checkPageJob(page: PageResult, job: Job, source: FrozenRun['source']): void {
-  checkHttpTarget(source, job, page);
+function checkPageJob(page: PageResult, job: Job, source: FrozenRun['source'], mode: 'commit' | 'read'): void {
+  checkHttpTarget(source, job, page, mode);
   if (page.request_id !== job.id || page.url !== job.url || page.depth !== job.depth ||
       page.attempt_count !== job.attempts || (job.attempts > 0 && page.backend !== job.backend) ||
       (page.page_status === 'success' && job.last_attempt?.data.outcome !== 'valid')) throw storageError();
@@ -308,6 +322,7 @@ export class RunStore {
   private db?: DatabaseSync;
   private journal?: BigIntStats;
   private pagination = new Pagination();
+  private requiredRequests = 0;
   private readonly owner = new StorageOwner();
   private readonly lock = this.owner.resources.own('writer-lock', new LocalLock(), lock => lock.close(), 30);
   private phase: 'new' | 'opening' | 'recovering' | 'repairing' | 'writer' | 'export' = 'new';
@@ -611,10 +626,13 @@ export class RunStore {
       const added: Job[] = [];
       const fresh: CollectedRecord[] = [];
       let accepted: PaginationEdge | undefined;
+      let required = this.requiredRequests;
       this.transaction(() => {
         const config = this.meta<FrozenRun>('config')!;
         const parent = this.job(result.request_id);
-        checkPageJob(result, parent, config.source);
+        checkPageJob(result, parent, config.source, 'commit');
+        required += minimumHttpRequests(config.source, result);
+        if (required && required > this.counter('network_requests')) throw storageError();
         if (parent.status !== 'pending' || result.record_count !== records.length ||
             !isDeepStrictEqual(result.discovery, emptyDiscovery())) throw storageError();
         const last = parent.last_attempt;
@@ -711,6 +729,7 @@ export class RunStore {
         }
         this.verifyNewRecords(previous, fresh);
       }, progress);
+      this.requiredRequests = required;
       if (accepted) this.pagination.add(accepted);
       for (const record of fresh) {
         await this.append(this.records, record, progress);
@@ -919,7 +938,7 @@ export class RunStore {
     const counts = { requested_pages: request.seed_urls.length, unique_pages: 0, succeeded_pages: 0, failed_pages: 0,
       pending_pages: 0, records: total,
       attempts: 0, network_requests: this.counter('network_requests') };
-    let extracted = 0, totalLimitClaimed = false;
+    let extracted = 0, required = 0, totalLimitClaimed = false;
     let unreported: PageResult | undefined;
     for (const row of this.db!.prepare('SELECT * FROM jobs ORDER BY position').iterate()) {
       const job = this.decodeJob(row);
@@ -954,7 +973,7 @@ export class RunStore {
       // Retain fixed-size proofs, not a copy of every pagination chain.
       queue.push({ id, depth, lastSeq: last?.seq, prefix: chain.length > 1 ? hash(chain.slice(0, -1)) : undefined });
       if (row.result === null) {
-        checkHttpTarget(source, job, null);
+        checkHttpTarget(source, job, null, 'read');
         if (status !== 'pending' || row.reported !== 0) throw storageError();
         counts.pending_pages++;
         continue;
@@ -963,7 +982,8 @@ export class RunStore {
           status !== (result.page_status === 'success' ? 'success' : 'failed')) throw storageError();
       // Older journals can predate the timeout marker and final time charge.
       // Attempt limits, unlike the live timer signal, remain reconstructible.
-      checkPageJob(result, job, source);
+      checkPageJob(result, job, source, 'read');
+      required += minimumHttpRequests(source, result);
       if (status === 'success') {
         checkDiscoveryCounts(source, result, 'read');
         const d = result.discovery;
@@ -987,7 +1007,8 @@ export class RunStore {
       for (const key of Object.keys(discovery) as Array<keyof typeof discovery>) discovery[key] += result.discovery[key];
       if (result.error) errors[result.error.code] = (errors[result.error.code] ?? 0) + 1;
     }
-    if (counts.unique_pages !== seeds.length + discovery.enqueued || counts.unique_pages > limits.max_queued_urls ||
+    if (required > counts.network_requests ||
+        counts.unique_pages !== seeds.length + discovery.enqueued || counts.unique_pages > limits.max_queued_urls ||
         counts.attempts > limits.max_total_attempts || counts.attempts > Math.max(0, seq - 1)) throw storageError();
     if (totalLimitClaimed && counts.attempts !== limits.max_total_attempts) throw storageError();
     if (total > extracted || pending > (unreported?.record_count ?? 0)) throw storageError();
@@ -995,7 +1016,10 @@ export class RunStore {
     // and live writer summaries need no reconstruction of duplicate edges.
     const checkEdges = mode === 'resume' || mode === 'snapshot' || (mode === 'retention' && !lifecycle.resumable);
     const graph = this.verifyQueue(source, seeds, queue, parents, checkEdges);
-    if (mode === 'resume') this.pagination = graph;
+    if (mode === 'resume') {
+      this.pagination = graph;
+      this.requiredRequests = required;
+    }
     return { counts, discovery, errors, unreported, pending, extracted };
   }
   inspect(mode: Inspection = 'summary'): RunSummary {
