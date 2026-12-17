@@ -164,10 +164,8 @@ for (const [code, stage] of [['TIMEOUT', 'http'], ['RATE_LIMITED', 'batch'], ['P
   });
 }
 
-test('S5.2 HTTP resume can complete another pending page before returning to an interrupted retry', async t => {
-  const { data_dir, request, run } = await setup(t, 'GET', '/503-200');
-  request.seed_urls.push(base + '/200');
-  const { appendEvent, pending } = RunStore.prototype;
+async function interruptAfter503(t, run) {
+  const { appendEvent } = RunStore.prototype;
   const cut = t.mock.method(RunStore.prototype, 'appendEvent', async function (event, ...args) {
     const accepted = await appendEvent.call(this, event, ...args);
     if (event.type === 'attempt_result') throw new Error('Interrupted after the 503');
@@ -176,6 +174,126 @@ test('S5.2 HTTP resume can complete another pending page before returning to an 
   let id;
   await assert.rejects(async () => { for await (const event of run()) id = event.run_id; }, storage);
   cut.mock.restore();
+  return id;
+}
+
+// Keep the current job and the event identical. After a successful retry
+// only the history still contains the failed attempt.
+function changeDeadline(file, value, current) {
+  const db = new DatabaseSync(file);
+  try {
+    const event = JSON.parse(db.prepare("SELECT json FROM events WHERE json_extract(json,'$.type')='attempt_result' ORDER BY seq LIMIT 1").get().json);
+    assert.equal(event.data.error.retryable, true);
+    assert.ok(Date.parse(event.data.not_before) > 0);
+    event.data.not_before = value;
+    const text = JSON.stringify(event);
+    assert.equal(db.prepare('UPDATE events SET json=? WHERE seq=?').run(text, event.seq).changes, 1);
+    if (current) assert.equal(db.prepare('UPDATE jobs SET last_attempt=? WHERE id=?').run(text, event.data.request_id).changes, 1);
+  } finally { db.close(); }
+}
+
+for (const method of ['GET', 'HEAD', 'POST']) {
+  for (const value of [null, new Date(0).toISOString(), new Date(-1).toISOString()]) {
+    test('S5.2 HTTP retry deadline must survive interruption / ' + method + ' ' + value, async t => {
+      const { data_dir, run } = await setup(t, method, '/503-200', { retry_base_ms: 60000 });
+      const id = await interruptAfter503(t, run);
+      const file = join(data_dir, 'runs', id, 'run.sqlite');
+      assert.equal((await readRun(id, { data_dir })).not_before, null);
+      changeDeadline(file, value, true);
+      const snapshot = await readFile(file);
+      await assert.rejects(readRun(id, { data_dir }), storage);
+      await assert.rejects(exportRun(id, { data_dir, format: 'json' }), storage);
+      await assert.rejects(resume(id, { data_dir }).next(), storage);
+      assert.deepEqual(await readFile(file), snapshot);
+      assert.deepEqual(hits, [method + ' /503-200']);
+    });
+  }
+
+  test('S5.2 HTTP retry deadline checked before committing a failure / ' + method, async t => {
+    const { data_dir, run } = await setup(t, method, '/503-200');
+    const { appendEvent } = RunStore.prototype;
+    t.mock.method(RunStore.prototype, 'appendEvent', function (event, ...args) {
+      if (event.type === 'attempt_result' && event.data.error) event.data.not_before = null;
+      return appendEvent.call(this, event, ...args);
+    });
+    const events = [];
+    await assert.rejects(async () => { for await (const event of run()) events.push(event); }, storage);
+    assert.deepEqual(events.map(e => e.type), ['run_started', 'attempt_started']);
+    assert.deepEqual(hits, [method + ' /503-200']);
+    const id = events[0].run_id;
+    assert.equal((await readRun(id, { data_dir })).seq, events.at(-1).seq);
+    assert.equal((await exportRun(id, { data_dir, format: 'json' })).records, 0);
+  });
+
+  for (const restart of [false, true]) {
+    test('S5.2 HTTP retry deadline checked in earlier results / ' + method + ' restart=' + restart, async t => {
+      const { data_dir, run } = await setup(t, method, '/503-200');
+      const stream = restart ? resume(await interruptAfter503(t, run), { data_dir }) : run();
+      const last = (await Array.fromAsync(stream)).at(-1);
+      const id = last.run_id, file = join(data_dir, 'runs', id, 'run.sqlite');
+      assert.equal(last.data.status, 'success');
+      assert.deepEqual(await readRun(id, { data_dir }), last.data);
+      changeDeadline(file, null, false);
+      const snapshot = await readFile(file);
+      // A short read stops at run_resumed. Replay checks both invocations.
+      if (restart) assert.deepEqual(await readRun(id, { data_dir }), last.data);
+      else await assert.rejects(readRun(id, { data_dir }), storage);
+      await assert.rejects(exportRun(id, { data_dir, format: 'json' }), storage);
+      const entry = (await planCleanup({ data_dir, retain_days: 0 })).entries.find(e => e.run_id === id);
+      assert.equal(entry.decision, 'protected');
+      assert.equal(entry.reason, 'invalid_journal');
+      assert.deepEqual(await readFile(file), snapshot);
+      assert.deepEqual(hits, Array(2).fill(method + ' /503-200'));
+    });
+  }
+}
+
+for (const code of ['TIMEOUT', 'NETWORK_ERROR']) {
+  test('S5.2 HTTP retry deadline required even on the final failure / ' + code, async t => {
+    const { data_dir, run } = await setup(t, 'HEAD', '/200', { max_attempts_per_request: 1 });
+    t.mock.method(ImpitBackend.prototype, 'fetch', async () => {
+      throw new CollectorError(code, 'http', 'No response.', true);
+    });
+    const events = await Array.fromAsync(run());
+    const id = events[0].run_id;
+    assert.equal(events.find(e => e.type === 'attempt_result').data.error.code, code);
+    assert.equal(events.find(e => e.type === 'page_result').data.error.code, 'BUDGET_EXCEEDED');
+    assert.deepEqual(await readRun(id, { data_dir }), events.at(-1).data);
+    changeDeadline(join(data_dir, 'runs', id, 'run.sqlite'), null, true);
+    await assert.rejects(readRun(id, { data_dir }), storage);
+    await assert.rejects(exportRun(id, { data_dir, format: 'json' }), storage);
+    assert.deepEqual(hits, []);
+  });
+}
+
+for (const [status, enabled] of [[503, false], [404, true]]) {
+  test('S5.2 HTTP retry deadline unnecessary without retry eligibility / ' + status, async t => {
+    const { data_dir, run } = await setup(t, 'POST', '/' + status, { retry_transient_errors: enabled });
+    const events = await Array.fromAsync(run());
+    const last = events.at(-1);
+    assert.equal(events.find(e => e.type === 'attempt_result').data.not_before, null);
+    assert.deepEqual(hits, ['POST /' + status]);
+    assert.deepEqual(await readRun(last.run_id, { data_dir }), last.data);
+    assert.equal((await exportRun(last.run_id, { data_dir, format: 'json' })).records, 0);
+  });
+}
+
+test('S5.2 HTTP retry deadline may already have elapsed on resume', async t => {
+  const { data_dir, run } = await setup(t, 'HEAD', '/503-200');
+  const id = await interruptAfter503(t, run);
+  changeDeadline(join(data_dir, 'runs', id, 'run.sqlite'), new Date(1).toISOString(), true);
+  assert.equal((await readRun(id, { data_dir })).not_before, null);
+  const last = (await Array.fromAsync(resume(id, { data_dir }))).at(-1);
+  assert.equal(last.data.status, 'success');
+  assert.deepEqual(hits, ['HEAD /503-200', 'HEAD /503-200']);
+  assert.equal((await exportRun(id, { data_dir, format: 'json' })).records, 1);
+});
+
+test('S5.2 HTTP resume can complete another pending page before returning to an interrupted retry', async t => {
+  const { data_dir, request, run } = await setup(t, 'GET', '/503-200');
+  request.seed_urls.push(base + '/200');
+  const { pending } = RunStore.prototype;
+  const id = await interruptAfter503(t, run);
   t.mock.method(RunStore.prototype, 'pending', function (limit) { return pending.call(this, limit).reverse(); });
   const last = (await Array.fromAsync(resume(id, { data_dir }))).at(-1);
   assert.deepEqual(hits, ['GET /503-200', 'GET /200', 'GET /503-200']);

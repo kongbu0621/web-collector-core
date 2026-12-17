@@ -4855,5 +4855,180 @@
       "todo": 0
     },
     "limits": "Overlapping suites. Only demonstrable omissions are rejected. The journal cannot always distinguish a robots response, a refused redirect or a settlement after recovery. No external sources, real browser pair, other platforms or two-hour soak."
+  },
+  "http_retry_deadline_review": {
+    "round": 167,
+    "date": "2026-12-18",
+    "reviewed_pr": 14,
+    "merge_commit": "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+    "target_pr": 21,
+    "parent": "4fe70d8d1d2d73996ac7dd1aa162904ca0306a36",
+    "baseline": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "scope": "Validate request-local retry deadlines in the HTTP journal on write, inspection and replay.",
+    "platform": "GX10 ARM64, Ubuntu 24.04, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "change": {
+      "implementation": "src/storage/run-store.ts",
+      "tests": "tests/review-s52-http-attempts.test.mjs",
+      "test_sha256": "9041a0a615081a5aed3f469e91059af96919fbab6877923a9e9da61fb4cdc673",
+      "behavior": "Require a positive deadline for retryable transient errors in HTTP mode with retry enabled, even on the last attempt. Only RATE_LIMITED establishes a run cooldown."
+    },
+    "build": {
+      "inputs": 303,
+      "input_set": "src, tests, examples, schemas, scripts, .mjs and .py files under docs, package.json, package-lock.json, tsconfig.json, browsers.lock.json, .nvmrc",
+      "outputs": 118,
+      "manifest_format": "SHA-256 of sorted lines of lowercase SHA-256, two spaces, POSIX relative path and LF",
+      "unchanged_schemas": 11,
+      "architecture_checks": 11,
+      "locked_dependencies": 145,
+      "local_examples": 5,
+      "unchanged_public_runtime_names_and_types_vs_pr20": 29,
+      "inputs_sha256": "3d341b8546666e497b4f65228d036bf68df674850ce83b03b7b090f0f9feaa47",
+      "outputs_sha256": "5a7213d4e677348122b54bc858ae8d22f4a72caf4ac8d7a70ffb7178cd41b79d",
+      "changed_outputs": [
+        "dist/storage/run-store.js"
+      ],
+      "unchanged_declarations": 59
+    },
+    "regression": {
+      "filter": "node --test --test-name-pattern=\"retry deadline\" tests/review-s52-http-attempts.test.mjs",
+      "original_pr14": {
+        "tests": 23,
+        "passed": 3,
+        "failed": 20,
+        "log_sha256": "5cd313d757ba222dd25922ce61473d3014326ee95122230ac7575188c07cc793"
+      },
+      "parent": {
+        "tests": 23,
+        "passed": 3,
+        "failed": 20,
+        "log_sha256": "60cb0d5bafeda922f41731a0f9cedfab4bd75bf6e4313d7a70024309719a1586"
+      },
+      "fixed_whole_file": {
+        "tests": 60,
+        "passed": 60,
+        "failed": 0,
+        "log_sha256": "d142c86de137b66cd423d3ef35c81c5564021500055b202b1e5fd88cf7f2d6ee"
+      },
+      "coverage": "Nine interrupted 503s with null, zero or pre-epoch deadlines, three failed writes, six overwritten results, two final failures without responses, three controls."
+    },
+    "mutation_failures_of_twenty_three": {
+      "no-append": 3,
+      "no-current": 11,
+      "no-chain": 3,
+      "no-replay": 3,
+      "no-flag": 1,
+      "no-retryable": 1,
+      "http-status-only": 2,
+      "allow-epoch": 3,
+      "global": 10,
+      "equivalent": 0
+    },
+    "compatibility": {
+      "historical_builds": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "checks": 190
+    },
+    "package": {
+      "non_browser_checks": 25,
+      "files": 419,
+      "build_files": 118
+    },
+    "installed_http": {
+      "tests": 444,
+      "passed": 444,
+      "failed": 0,
+      "log_sha256": "d54f5cd1283a569bc210d3d508eb77778e28e1e3baa013074fe07571118b4cc5"
+    },
+    "journal_matrix": {
+      "inputs": "Original PR #14 and parent. For each method, HTTP 500, 501, 502, 503, 504 and 599 with one to three attempts. Only the copies had their final backoff cleared from both job and event. Both corrected builds checked read, JSON/JSONL/CSV export, resume rejection and cleanup preview. CLI covered 12 pairs.",
+      "runs": 36,
+      "old_accepted": 36,
+      "old_false_exports": 36,
+      "corrected_denied": 72,
+      "good_reads": 72,
+      "good_exports": 72,
+      "cli_ok": 24,
+      "cli_rejected": 24,
+      "cli_cleanup_protected": 12,
+      "databases_unchanged": 72,
+      "cleanup_protected": 72
+    },
+    "interruption": {
+      "inputs": "Cut immediately after committing a 503 with a 3000 ms backoff. Compared the time of the next loopback request with the original deadline. Each of four builds produced one run per method and one copy with the deadline cleared. Only old builds were allowed to retry the damaged copies. Both corrected builds rejected every copy in read, export and resume. Original runs preserved the method, URL and body.",
+      "reproduced": 6,
+      "blocked": 24,
+      "unchanged": 12,
+      "elapsed": 12,
+      "early_ms": [
+        2330,
+        2402,
+        2336,
+        2264,
+        2399,
+        2369
+      ],
+      "waited_ms": [
+        2118,
+        2217,
+        2199,
+        2131,
+        2221,
+        2005,
+        3046,
+        3036,
+        2954,
+        2959,
+        3036,
+        2988
+      ]
+    },
+    "pause": {
+      "inputs": "Manual pause after a retryable 503, resume to 429 with zero Retry-After, resume to success. Four builds and three methods. Checked missing deadlines in the current and historical attempts on separate copies. Short inspection stopped at run_resumed. Full replay refused both copies without dispatch.",
+      "paused": 12,
+      "stopped": 12,
+      "unchanged": 12,
+      "rate_limited": 12,
+      "resumed": 12,
+      "old_history_denied": 12
+    },
+    "python_consumer": {
+      "inputs": "Python example with CLI from the clean build and the installed package. Six 503 to 200 runs waited for a 250 ms backoff. The 24 current and historical copies from the pause checks returned code 4 and STORAGE_ERROR with no records and unchanged databases.",
+      "ok": 6,
+      "delayed": 6,
+      "blocked": 24,
+      "unchanged": 24
+    },
+    "core": {
+      "tests": 5083,
+      "passed": 5083,
+      "failed": 0,
+      "log_sha256": "0f813d31ca3fb13312fc68f616503e1631d36484ec452cb75c9924fc56234d9d",
+      "concurrency": 6,
+      "files": 152,
+      "previous_cases_retained": 5060,
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0
+    },
+    "limits": "Overlapping suites. A positive deadline may already have elapsed. No independent clock sample proves its exact value. HTTP mode only. No external sources, real browser pair, other platforms or two-hour soak."
   }
 }

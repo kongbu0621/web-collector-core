@@ -20,7 +20,7 @@ export { syncDirectory } from './file-resources.js';
 import { StorageOwner, checkDatabaseFile, closeDatabase, createDatabaseFile, openDatabase } from './storage-owner.js';
 import { RecordLedger } from './record-ledger.js';
 import { Pagination, type PageOrigin, type PaginationEdge } from './pagination.js';
-import { attemptBackend, backendOrder, failedValidation, matchesEnding } from '../core/run-decision.js';
+import { attemptBackend, backendOrder, failedValidation, matchesEnding, transient } from '../core/run-decision.js';
 
 // Written synchronously at the SQLite boundary and after each derived sync.
 // Owned by the caller for this one operation, including rejected operations.
@@ -86,14 +86,18 @@ export interface FrozenRun { source: import('../contracts/schemas.js').SourceCon
 
 // Retry backoff belongs to this request. Only a rate limit also establishes
 // a minimum deadline for the entire run, until the next run_resumed.
-function checkAttemptResult({ data }: NonNullable<Job['last_attempt']>): number {
+function checkAttemptResult(source: FrozenRun['source'], { data }: NonNullable<Job['last_attempt']>): number {
   const { error, outcome, not_before } = data;
   if ((outcome === 'valid') !== !error || (!error && not_before) ||
       (error && (error.attempt_count !== data.attempt_count || error.backend !== data.backend))) throw storageError();
-  if (error?.code !== 'RATE_LIMITED') return 0;
+  if (!error) return 0;
+  // The collector records backoff before checking the remaining budget.
+  // It may have elapsed by the time the result is committed or replayed.
+  const backoff = source.mode === 'http' && source.limits.retry_transient_errors && transient(error);
+  if (!backoff && error.code !== 'RATE_LIMITED') return 0;
   const until = not_before ? Date.parse(not_before) : 0;
   if (!(until > 0)) throw storageError();
-  return until;
+  return error.code === 'RATE_LIMITED' ? until : 0;
 }
 
 // A committed rate limit permits only pause or cancellation until run_resumed.
@@ -877,8 +881,8 @@ export class RunStore {
           const { request_id, backend, attempt_count } = event.data;
           if (previous.type !== 'attempt_started' || previous.data.request_id !== request_id ||
               previous.data.backend !== backend || previous.data.attempt_count !== attempt_count) throw storageError();
-          const until = checkAttemptResult(event);
           const { source } = this.meta<FrozenRun>('config')!;
+          const until = checkAttemptResult(source, event);
           if (source.mode === 'http') {
             const minimum = minimumAttemptRequests(source, event);
             required = this.requiredRequests + minimum;
@@ -1038,6 +1042,7 @@ export class RunStore {
       if (prior.type === 'run_resumed' || prior.type === 'page_result') break;
       if (prior.type !== 'attempt_result' || prior.data.request_id !== last.data.request_id ||
           prior.data.attempt_count !== last.data.attempt_count - 1) throw storageError();
+      checkAttemptResult(source, prior);
       required += minimumAttemptRequests(source, prior);
       last = prior;
     }
@@ -1089,7 +1094,7 @@ export class RunStore {
           last.data.request_id !== id || last.data.attempt_count !== attempts ||
           last.data.backend !== backend)) throw storageError();
       if (last) {
-        const until = checkAttemptResult(last);
+        const until = checkAttemptResult(source, last);
         required += this.priorRetryRequests(source, last);
         if (until && last.seq === seq && until > this.notBefore) throw storageError();
       }
@@ -1480,7 +1485,7 @@ export class RunStore {
             if (activeRequest !== event.data.request_id || progress.awaitingPage || validated || job.last !== null ||
                 event.data.attempt_count !== job.attempts || event.data.backend !== job.backend)
               throw storageError();
-            const until = checkAttemptResult(event);
+            const until = checkAttemptResult(config.source, event);
             // Count each attempt in its own interval, even if its result
             // was later overwritten by a retry or its page was delivered late.
             const final = event.data.attempt_count === job.responseAttempt;
@@ -1700,7 +1705,7 @@ export class RunStore {
         continue;
       }
       if (event.type === 'attempt_result') {
-        const until = checkAttemptResult(event);
+        const until = checkAttemptResult(config.source, event);
         rateLimited = until > 0;
         if (!isDeepStrictEqual(this.job(event.data.request_id).last_attempt, event)) throw storageError();
         // run_resumed has already reset the live deadline. A preceding pause
