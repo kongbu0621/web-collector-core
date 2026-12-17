@@ -140,9 +140,30 @@ function checkDiscoveryCounts(source: FrozenRun['source'], page: PageResult, mod
       (d.pagination_rejected > rejected || d.pagination_rejected + d.pagination_loops > 1)) throw storageError();
 }
 
-// A changed HTTP target needs a request for the original URL and at least
-// one more for the redirect. Retries and robots can only increase the total.
-function minimumHttpRequests(source: FrozenRun['source'], page: PageResult): number {
+// Only count outcomes that require a response. Pacing, a peer's cooldown,
+// cached robots rules or a deadline can stop an attempt before dispatch.
+function minimumAttemptRequests(source: FrozenRun['source'], attempt: Job['last_attempt']): number {
+  if (source.mode !== 'http' || !attempt) return 0;
+  const { error } = attempt.data;
+  if (!error) return 1;
+  if (error.stage === 'http') {
+    // The response refusing one more redirect follows all permitted hops.
+    // This also applies to the anonymous robots chain.
+    if (error.code === 'REDIRECT_LIMIT') return source.limits.max_redirects + 1;
+    return Number(['HTTP_ERROR', 'AUTH_REQUIRED', 'RATE_LIMITED', 'POLICY_DENIED',
+      'CONTENT_INVALID', 'CONTENT_TOO_LARGE'].includes(error.code));
+  }
+  // A stage alone is insufficient. In particular, legacy page-budget
+  // settlements can carry a parse stage without any target response.
+  if (error.code === 'PARSE_ERROR') return Number(['decode', 'parse', 'feed', 'adapter', 'discovery'].includes(error.stage));
+  if (error.code === 'CONTENT_INVALID') return Number(['validation', 'parse', 'feed', 'adapter', 'discovery'].includes(error.stage));
+  return Number(error.code === 'BLOCKED' && error.stage === 'validation' ||
+    error.code === 'POLICY_DENIED' && error.stage === 'credentials');
+}
+
+// A page and its final attempt describe the same response. A changed URL
+// proves one extra hop even if the individual redirects were not journaled.
+function minimumPageRequests(source: FrozenRun['source'], page: PageResult): number {
   if (source.mode !== 'http' || page.http_status === null) return 0;
   return page.final_url === page.url ? 1 : 2;
 }
@@ -635,8 +656,8 @@ export class RunStore {
         const config = this.meta<FrozenRun>('config')!;
         const parent = this.job(result.request_id);
         checkPageJob(result, parent, config.source, 'commit');
-        required += minimumHttpRequests(config.source, result);
-        if (required && required > this.counter('network_requests')) throw storageError();
+        const charged = minimumAttemptRequests(config.source, parent.last_attempt);
+        required += Math.max(0, minimumPageRequests(config.source, result) - charged);
         if (parent.status !== 'pending' || result.record_count !== records.length ||
             !isDeepStrictEqual(result.discovery, emptyDiscovery())) throw storageError();
         const last = parent.last_attempt;
@@ -732,6 +753,7 @@ export class RunStore {
           if (!row || !isDeepStrictEqual(this.decodeJob(row), job)) throw storageError();
         }
         this.verifyNewRecords(previous, fresh);
+        if (required && required > this.counter('network_requests')) throw storageError();
       }, progress);
       this.requiredRequests = required;
       if (accepted) this.pagination.add(accepted);
@@ -760,7 +782,7 @@ export class RunStore {
       }
       // owner.run defers admission. No await between this check and COMMIT.
       if (admit && !admit()) return false as const;
-      let requestsAtStart: number | undefined;
+      let required: number | undefined;
       this.transaction(() => {
         if (event.run_id !== this.run_id || event.seq !== this.seq + 1 ||
             (event.seq === 1) !== (event.type === 'run_started')) throw storageError();
@@ -776,8 +798,8 @@ export class RunStore {
           // A different pending request can have the same attempt ordinal.
           const { source } = this.meta<FrozenRun>('config')!;
           if (source.mode === 'http') {
-            requestsAtStart = this.counter('network_requests');
-            if (requestsAtStart < this.requiredRequests) throw storageError();
+            required = this.counter('network_requests');
+            if (required < this.requiredRequests) throw storageError();
           }
           const job = this.job(event.data.request_id);
           if (job.status !== 'pending' || (progress?.request_id !== undefined && progress.request_id !== job.id) ||
@@ -798,6 +820,8 @@ export class RunStore {
           if (previous.type !== 'attempt_started' || previous.data.request_id !== request_id ||
               previous.data.backend !== backend || previous.data.attempt_count !== attempt_count) throw storageError();
           const until = checkAttemptResult(event);
+          const { source } = this.meta<FrozenRun>('config')!;
+          if (source.mode === 'http') required = this.requiredRequests + minimumAttemptRequests(source, event);
           const update = this.db!.prepare(`UPDATE jobs SET last_attempt=? WHERE id=? AND status='pending'
             AND attempts=? AND backend=? AND last_attempt IS NULL`).run(text, request_id, attempt_count, backend);
           if (update.changes !== 1) throw storageError();
@@ -846,6 +870,7 @@ export class RunStore {
           if (!this.db!.prepare(`SELECT 1 FROM jobs WHERE id=? AND status='pending'
               AND attempts=? AND backend=? AND last_attempt IS ?`)
             .get(request_id, attempt_count, backend, event.type === 'attempt_started' ? null : text)) throw storageError();
+          if (required !== undefined && required > this.counter('network_requests')) throw storageError();
         }
         // Validate the new journal boundary before another event can hide
         // it. Reconstruct counts, warnings and clocks inside the transaction.
@@ -856,7 +881,7 @@ export class RunStore {
       }, progress);
       // A new attempt cannot spend earlier requests. Reopening alone can
       // still settle a failed attempt without making another request.
-      if (requestsAtStart !== undefined) this.requiredRequests = requestsAtStart;
+      if (required !== undefined) this.requiredRequests = required;
       // The start is authoritative even if the derived log or delivery fails.
       progress?.onCommitted?.();
       await this.append(this.events, event, progress);
@@ -936,6 +961,24 @@ export class RunStore {
     if (!row || data.run_id !== this.run_id || data.source_id !== sourceId || data.record_key !== row.record_key ||
         data.content_hash !== row.content_hash || !isDeepStrictEqual(data, journalValue(row.body))) throw storageError();
   }
+  // Within a serial retry chain the previous result immediately precedes
+  // the start. Follow at most max_attempts_per_request - 1 indexed entries.
+  // Only full replay can attribute older attempts across a resume boundary.
+  private priorRetryRequests(source: FrozenRun['source'], last: NonNullable<Job['last_attempt']>): number {
+    if (source.mode !== 'http') return 0;
+    let required = 0;
+    while (last.data.attempt_count > 1) {
+      const prior = this.previousEvent(last.seq - 1);
+      // After a restart the scheduler may finish a different pending job
+      // before returning to this one. That page ends the contiguous chain.
+      if (prior.type === 'run_resumed' || prior.type === 'page_result') break;
+      if (prior.type !== 'attempt_result' || prior.data.request_id !== last.data.request_id ||
+          prior.data.attempt_count !== last.data.attempt_count - 1) throw storageError();
+      required += minimumAttemptRequests(source, prior);
+      last = prior;
+    }
+    return required;
+  }
   // Both short reads and replay reconstruct counts from these same rows.
   // Check the frozen seed prefix and the fields used by the summary in one
   // ordered scan. Replay additionally checks the complete event history.
@@ -980,12 +1023,14 @@ export class RunStore {
           last.data.backend !== backend)) throw storageError();
       if (last) {
         const until = checkAttemptResult(last);
+        required += this.priorRetryRequests(source, last);
         if (until && last.seq === seq && until > this.notBefore) throw storageError();
       }
       // Retain fixed-size proofs, not a copy of every pagination chain.
       queue.push({ id, depth, lastSeq: last?.seq, prefix: chain.length > 1 ? hash(chain.slice(0, -1)) : undefined });
       if (row.result === null) {
         checkHttpTarget(source, job, null, 'read');
+        required += minimumAttemptRequests(source, last);
         if (status !== 'pending' || row.reported !== 0) throw storageError();
         counts.pending_pages++;
         continue;
@@ -995,7 +1040,7 @@ export class RunStore {
       // Older journals can predate the timeout marker and final time charge.
       // Attempt limits, unlike the live timer signal, remain reconstructible.
       checkPageJob(result, job, source, 'read');
-      required += minimumHttpRequests(source, result);
+      required += Math.max(minimumAttemptRequests(source, last), minimumPageRequests(source, result));
       if (status === 'success') {
         checkDiscoveryCounts(source, result, 'read');
         const d = result.discovery;
@@ -1216,7 +1261,7 @@ export class RunStore {
       const page = row.result === null ? null : journalValue<PageResult>(row.result);
       if (page) ledger.include(page);
       jobs.set(String(row.id), { position: Number(row.position), attempts: 0, started: 0, backend: null,
-        responseAttempt: page?.attempt_count ?? 0, responseRequests: page ? minimumHttpRequests(config.source, page) : 0,
+        responseAttempt: page?.attempt_count ?? 0, responseRequests: page ? minimumPageRequests(config.source, page) : 0,
         next: first, last: null, page: null });
     }
     // P2 publishes one page at a time. Validate the unacknowledged suffix
@@ -1355,9 +1400,10 @@ export class RunStore {
                 event.data.attempt_count !== job.attempts || event.data.backend !== job.backend)
               throw storageError();
             const until = checkAttemptResult(event);
-            // The response belongs to the final attempt. Its page can be
-            // committed or delivered after a pause, even without a retry.
-            if (event.data.attempt_count === job.responseAttempt) progress.requiredRequests += job.responseRequests;
+            // Count each attempt in its own interval, even if its result
+            // was later overwritten by a retry or its page was delivered late.
+            const pageRequests = event.data.attempt_count === job.responseAttempt ? job.responseRequests : 0;
+            progress.requiredRequests += Math.max(minimumAttemptRequests(config.source, event), pageRequests);
             if (until) {
               rateLimited = true;
               cooldown = Math.max(cooldown, until);

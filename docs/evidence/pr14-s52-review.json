@@ -3527,5 +3527,184 @@
       "read_only_storage": "EACCES, no requests, existing file unchanged"
     },
     "limits": "The suites overlap. The injected changes are synthetic and do not estimate incident frequency. The v4 journal omits the individual hops. An in-scope URL with sufficient requests in the same interval cannot prove a redirect took place. HTTP checks do not change browser or auto mode. No external sites, browser pair, other operating systems or two-hour test in this round."
+  },
+  "http_attempt_review": {
+    "round": 160,
+    "date": "2026-12-18",
+    "reviewed_pr": 14,
+    "merge_commit": "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+    "target_pr": 21,
+    "parent": "85b3a0570a3785c218d4eb3bb2a4d78320fcc7a5",
+    "baseline": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "scope": "S5.2 HTTP responses before page commit, across retries and around rate-limit pauses. Includes redirect exhaustion and interrupted settlement.",
+    "platform": "GX10 ARM64, Ubuntu 24.04, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "change": {
+      "implementation": [
+        "src/storage/run-store.ts"
+      ],
+      "tests": "tests/review-s52-http-attempts.test.mjs",
+      "test_sha256": "72c25d5445f448e47509483ed8503488ab8b94fd069ead895512b6b53e4f3da4",
+      "behavior": "Charge response-backed attempt outcomes before delivery. The associated page can prove additional hops but cannot charge the same response twice. Bound the summary lookup by the consecutive retry chain. Replay all attempts in their original pause intervals."
+    },
+    "build": {
+      "inputs": 299,
+      "input_set": "src, tests, examples, schemas, scripts, .mjs and .py files under docs, package.json, package-lock.json, tsconfig.json, browsers.lock.json, .nvmrc",
+      "inputs_sha256": "d5c1564c0177013c9d87e2d8260e43b858b747a8be2cf6886d561f550b56a03d",
+      "outputs": 116,
+      "outputs_sha256": "5ff4e0bc07c38ec039146fd05188a835ecff5e5b248d8f3373584671bc3e196f",
+      "manifest_format": "SHA-256 of sorted lines of lowercase SHA-256, two spaces, POSIX relative path and LF",
+      "changed_outputs": [
+        "dist/storage/run-store.d.ts",
+        "dist/storage/run-store.js"
+      ],
+      "unchanged_declarations": 57,
+      "changed_internal_declaration": "Private method only. Package root exports retain all 29 runtime names and types from PR #20.",
+      "unchanged_schemas": 11,
+      "architecture_checks": 11,
+      "locked_dependencies": 145,
+      "local_examples": 5
+    },
+    "regression": {
+      "original": {
+        "tests": 37,
+        "passed": 5,
+        "failed": 32,
+        "log_sha256": "2ddeca4fa6569748ee40810b08669909b23ee88805da2f18b01498bb4843512a"
+      },
+      "parent": {
+        "tests": 37,
+        "passed": 5,
+        "failed": 32,
+        "log_sha256": "ab198b5fb10f864037843815d74c4ff782630fb5bfa08abda3b7990b78dc6ff8"
+      },
+      "fixed": {
+        "tests": 37,
+        "passed": 37,
+        "failed": 0,
+        "log_sha256": "4515f4e768cdced7fa8ce288b08f1796212b521a822fd4df013828375a918dba"
+      },
+      "same_failures": 32,
+      "diagnosis": "Original missed 32 rejections. Parent missed 31 rejections and emitted a POST success attempt before failing the page commit. All five controls passed on both."
+    },
+    "corrections": [
+      "Stop short reads at another page after a restart.",
+      "Check the error code with its stage to retain pre-dispatch budget failures.",
+      "A GET with an invalid next URL can fail during discovery after the response. The added interruption test failed on the first 36-case build."
+    ],
+    "additional_probes": {
+      "method": "Temporary loopback fixtures and SQLite copies. Change the network counter in metadata, lifecycle and the final event together, or only an earlier pause. Check server observations and compare the database bytes before and after read operations.",
+      "boundary": {
+        "attempts": "1..10 for GET, HEAD and read-only POST",
+        "redirect_limits": "0..10 for GET and HEAD",
+        "counters": "0 through observed requests plus one",
+        "runs": 52,
+        "rejected_below_minimum": 297,
+        "accepted_at_or_above": 104
+      },
+      "interrupted_before_page": {
+        "outcomes": 15,
+        "readers": [
+          "clean build",
+          "installed package"
+        ],
+        "permanent_or_non_retried_failures_settled_without_another_request": 14,
+        "successful_response_refetched": 1
+      },
+      "roundtrip": {
+        "writers": [
+          "a2f0cad",
+          "85b3a05",
+          "clean build",
+          "installed package"
+        ],
+        "methods": [
+          "GET",
+          "HEAD",
+          "read-only POST"
+        ],
+        "responses": [
+          503,
+          429,
+          200
+        ],
+        "intact_snapshots": 24,
+        "altered_copies": 24,
+        "additional_requests_on_rejection": 0,
+        "invalid_runs_deleted": 0,
+        "cli_calls": 21,
+        "python_consumers": 3
+      },
+      "mutation_cases_detected": [
+        "forget-discovery",
+        "count-all",
+        "limit",
+        "charge-page-twice",
+        "cut",
+        "skip-retries",
+        "late",
+        "forget-pause",
+        "forget-retry",
+        "ignore-pending"
+      ],
+      "equivalent_redirect_expression_passed": true,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      }
+    },
+    "compatibility": {
+      "historical_builds": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "checks": 190
+    },
+    "package": {
+      "non_browser_checks": 25,
+      "files": 417,
+      "build_files": 116
+    },
+    "installed_http": {
+      "tests": 298,
+      "passed": 298,
+      "failed": 0,
+      "log_sha256": "2713dec2649fea1c5949b8feb59f7bb71aa17ef4ecf73b67812d7e3eea334bb4"
+    },
+    "core": {
+      "tests": 4937,
+      "passed": 4937,
+      "failed": 0,
+      "log_sha256": "b717661dece4d16c24e3ed446cfb20e25c97de1242a5e98d8dd378391a20ddfe",
+      "concurrency": 6,
+      "files": 149,
+      "previous_cases_retained": 4900,
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0
+    },
+    "limits": "Suites overlap. Fault injection demonstrates validation gaps without estimating production incidence. The v4 journal provides lower bounds and omits individual hops. HTTP checks exclude auto and browser modes. No live external sites, real browser pair, cross-platform run or two-hour soak."
   }
 }
