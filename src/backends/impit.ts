@@ -322,7 +322,7 @@ export class ImpitBackend {
           }
         };
         // Dispatch and response headers are still inside the active budget.
-        // Only a timely EOF ends it for decoding and metadata reads.
+        // HEAD ends at the headers. Other final responses need a timely EOF.
         let awaitingTransport = true;
         let errorStatus: number | undefined;
         try {
@@ -362,6 +362,17 @@ export class ImpitBackend {
             try { next = new URL(location, url); } catch { throw new CollectorError('CONTENT_INVALID', 'http', 'Redirect has an invalid Location.'); }
             url = checkedUrl(next.href, this.source); continue;
           }
+          if (method === 'HEAD') {
+            // The headers describe a GET representation. Do not acquire a
+            // reader for it. The exchange still owns the unused stream.
+            awaitingTransport = false;
+            const metadata = { status, content_type: response.headers.get('content-type'),
+              content_length: response.headers.get('content-length'), last_modified: response.headers.get('last-modified') };
+            rejectReflection(metadata, credential);
+            completed = { url: url.href, status, media_type: 'application/json',
+              text: JSON.stringify(metadata), retry_after: response.headers.get('retry-after') };
+            return completed;
+          }
           // Followed redirects have already continued. Other 3xx responses
           // are final rejections even if the body stream breaks. Never cache
           // a truncated robots response as an absent policy.
@@ -369,14 +380,6 @@ export class ImpitBackend {
           const chunks = await exchange.read(response, byteLimit, checkElapsed);
           awaitingTransport = false;
           const contentType = response.headers.get('content-type') ?? '';
-          if (method === 'HEAD') {
-            const metadata = { status, content_type: contentType || null,
-              content_length: response.headers.get('content-length'), last_modified: response.headers.get('last-modified') };
-            rejectReflection(metadata, credential);
-            completed = { url: url.href, status, media_type: 'application/json',
-              text: JSON.stringify(metadata), retry_after: response.headers.get('retry-after') };
-            return completed;
-          }
           let text: string;
           try {
             // A bodyless response has no bytes to decode. If a server does

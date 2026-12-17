@@ -1,0 +1,372 @@
+{
+  "round": 150,
+  "date": "2026-12-17",
+  "reviewed_pr": 14,
+  "merge_commit": "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+  "target_pr": 21,
+  "parent": "ca58f1fc3c474ccc764ae5ef1610e7987d697dbb",
+  "baseline": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+  "scope": "S5.2 HEAD metadata, stream ownership and status handling. GET, robots and read-only POST controls.",
+  "platform": "GX10 ARM64, Ubuntu 24.04, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+  "change": {
+    "implementation": "src/backends/impit.ts",
+    "tests": "tests/review-s52-head.test.mjs",
+    "test_sha256": "aa29aa6711559adb13527322d4c5c959262d716f0db80135289880de724a1002",
+    "behavior": "Handle HEAD before acquiring a reader. Cancel the unused stream in HttpExchange.close. Preserve empty Content-Type as an empty string and missing headers as null."
+  },
+  "build": {
+    "inputs": 288,
+    "inputs_sha256": "f394eecdfda2a850dd99f9f9f4375d3e64596382a8704879597a661d24236d99",
+    "outputs": 116,
+    "outputs_sha256": "e3d6cf85b29e91eb73a6026a216d45cf9156ead0db9a580dce5fa0fc0abfa9c9",
+    "manifest_format": "SHA-256 of sorted lines of lowercase SHA-256, two spaces, POSIX relative path and LF",
+    "changed_outputs": [
+      "dist/backends/impit.js"
+    ],
+    "unchanged_declarations": 58,
+    "runtime_exports": 29,
+    "strict_typescript_consumers": 2,
+    "unchanged_schemas": 11,
+    "architecture_checks": 11,
+    "locked_dependencies": 145,
+    "local_examples": 5
+  },
+  "regression": {
+    "original": {
+      "tests": 16,
+      "passed": 3,
+      "failed": 13,
+      "log_sha256": "81ed4f246f9c2f837b2c397efc1b0b5284897b29da8d1084ee24417009d11089"
+    },
+    "parent": {
+      "tests": 16,
+      "passed": 5,
+      "failed": 11,
+      "log_sha256": "c2447826f7d135443da1028855c65dbea298eedb548e03c9a8e490ba1676c080"
+    },
+    "fixed": {
+      "tests": 16,
+      "passed": 16,
+      "failed": 0,
+      "log_sha256": "022e343a03bc093896108a406a42492a18c02833c15bf1fb579196680f6de7d8"
+    },
+    "parent_already_fixed_statuses": [
+      401,
+      429
+    ],
+    "reverse_checks": {
+      "read": {
+        "tests": 16,
+        "passed": 6,
+        "failed": 10,
+        "log_sha256": "9b3fbd6975162c682e982395c25dba37f8883bf5d2646823adee1fa252bfd848"
+      },
+      "empty": {
+        "tests": 16,
+        "passed": 15,
+        "failed": 1,
+        "log_sha256": "4c89c4c6d5cf975a30d8f673e85b0cde4712712add9ca7c46837ad1bb9d42c2c"
+      },
+      "release": {
+        "tests": 16,
+        "passed": 5,
+        "failed": 11,
+        "log_sha256": "db405eab53da29055be87e6b7d796d7c2d1be14e8a8c271bf773617cc618cbc8"
+      },
+      "robots": {
+        "tests": 16,
+        "passed": 15,
+        "failed": 1,
+        "log_sha256": "8a3dc54f1130fd893c7e7406773c265363403bf6626bf5b514cf53e0fab9b567"
+      },
+      "limit": {
+        "tests": 16,
+        "passed": 14,
+        "failed": 2,
+        "log_sha256": "8335352db67069ec19c52c369868dc7809e2736dffe63e120173e3ed52efaa5c"
+      },
+      "cancel": {
+        "tests": 16,
+        "passed": 15,
+        "failed": 1,
+        "log_sha256": "65ca2bdf95ca30d143034b034e192c20d013ed5953ccf994626901521c3937b3"
+      },
+      "onecheck": {
+        "tests": 16,
+        "passed": 16,
+        "failed": 0,
+        "log_sha256": "1852747aa63776a02c7ffd1bffe471c39d7b5b6c599e548c3d4c8f609346b66d"
+      }
+    },
+    "reverse_legend": {
+      "read": "read the HEAD body",
+      "empty": "map empty Content-Type to null",
+      "release": "skip cancellation without a reader",
+      "robots": "inherit HEAD for robots",
+      "limit": "omit GET and POST size check",
+      "cancel": "omit both post-release stop checks",
+      "onecheck": "control retaining the outer stop check"
+    },
+    "reverse_note": "Failures expected only on deliberately altered builds. All include the same browser lock and tests."
+  },
+  "core": {
+    "tests": 4665,
+    "passed": 4665,
+    "failed": 0,
+    "log_sha256": "c4bb7415f715141c880fdf52c0a7284d8f4b655f53a7412cdccf80498fc465fa"
+  },
+  "core_files": 139,
+  "core_concurrency": 6,
+  "previous_core_retained": 4649,
+  "focused": {
+    "tests": 79,
+    "passed": 79,
+    "failed": 0,
+    "log_sha256": "d47761ab9ee7f0fdd7b9e3319387f05c013e62a2a4682f95b82a105b0dca59e2"
+  },
+  "combined": {
+    "tests": 126,
+    "passed": 126,
+    "failed": 0,
+    "log_sha256": "c3dec766a5377260eb6aa56a1efbb5c4a177a54333c692cabdc32f4eedee70e7"
+  },
+  "combined_installed": {
+    "tests": 126,
+    "passed": 126,
+    "failed": 0,
+    "log_sha256": "4eda36e2285836c28baea344eabb0171179ee4c0111e569241627f37698f7f39"
+  },
+  "installed_consumer": {
+    "tests": 2953,
+    "passed": 2953,
+    "failed": 0,
+    "log_sha256": "82e11b32e0449570dd7fd1298b7ab01bd604fdb8ceb7dad68002dabeeac413cb"
+  },
+  "consumer_files": 69,
+  "consumer_concurrency": 4,
+  "previous_consumer_retained": 2937,
+  "sampled_checks": {
+    "direct_transport_cases": 21,
+    "loopback_metadata_cases": 15,
+    "loopback_observation": "Five cases per build. Original and parent call HttpExchange.read for robots and target. Fixed build calls it for robots only.",
+    "injected_target_body_reads": [
+      {
+        "mode": "unreadable",
+        "build": "suite-old14",
+        "targets": 3,
+        "intercepted": 3,
+        "records": 0,
+        "error": "BUDGET_EXCEEDED",
+        "status": "failed"
+      },
+      {
+        "mode": "large",
+        "build": "suite-old14",
+        "targets": 1,
+        "intercepted": 1,
+        "records": 0,
+        "error": "CONTENT_TOO_LARGE",
+        "status": "failed"
+      },
+      {
+        "mode": "normal",
+        "build": "suite-old14",
+        "targets": 1,
+        "intercepted": 1,
+        "records": 1,
+        "status": "success"
+      },
+      {
+        "mode": "unreadable",
+        "build": "before",
+        "targets": 3,
+        "intercepted": 3,
+        "records": 0,
+        "error": "BUDGET_EXCEEDED",
+        "status": "failed"
+      },
+      {
+        "mode": "large",
+        "build": "before",
+        "targets": 1,
+        "intercepted": 1,
+        "records": 0,
+        "error": "CONTENT_TOO_LARGE",
+        "status": "failed"
+      },
+      {
+        "mode": "normal",
+        "build": "before",
+        "targets": 1,
+        "intercepted": 1,
+        "records": 1,
+        "status": "success"
+      },
+      {
+        "mode": "unreadable",
+        "build": "final",
+        "targets": 1,
+        "intercepted": 0,
+        "records": 1,
+        "status": "success"
+      },
+      {
+        "mode": "large",
+        "build": "final",
+        "targets": 1,
+        "intercepted": 0,
+        "records": 1,
+        "status": "success"
+      },
+      {
+        "mode": "normal",
+        "build": "final",
+        "targets": 1,
+        "intercepted": 0,
+        "records": 1,
+        "status": "success"
+      },
+      {
+        "mode": "unreadable",
+        "build": "relocated",
+        "targets": 1,
+        "intercepted": 0,
+        "records": 1,
+        "status": "success"
+      },
+      {
+        "mode": "large",
+        "build": "relocated",
+        "targets": 1,
+        "intercepted": 0,
+        "records": 1,
+        "status": "success"
+      },
+      {
+        "mode": "normal",
+        "build": "relocated",
+        "targets": 1,
+        "intercepted": 0,
+        "records": 1,
+        "status": "success"
+      }
+    ],
+    "injection_scope": "Loopback SDK. Intercept only reads of the target HTML stream to simulate an unavailable or oversized body. Three attempts allowed. The underlying NETWORK_ERROR becomes BUDGET_EXCEEDED after three attempts.",
+    "monotonic_clock": {
+      "cases": 96,
+      "deadline_ms": 1000,
+      "arrival_ms": [
+        999,
+        1000,
+        1001
+      ],
+      "statuses": [
+        200,
+        204,
+        304,
+        401,
+        403,
+        404,
+        429,
+        503
+      ],
+      "paths": [
+        "direct",
+        "redirect"
+      ],
+      "builds": [
+        "final",
+        "relocated"
+      ],
+      "target_reader_calls": 0
+    },
+    "loopback_chains": {
+      "cases": 26,
+      "builds": [
+        "final",
+        "relocated"
+      ],
+      "per_build": [
+        "implicit",
+        "explicit",
+        "none",
+        "empty",
+        "head-retry",
+        "head-pause",
+        "unauthorized",
+        "unchanged",
+        "redirect",
+        "post-65535",
+        "post-retry-65536",
+        "post-pause-65536",
+        "post-65537"
+      ],
+      "accepted_post_bytes": [
+        65535,
+        65536
+      ],
+      "rejected_post_bytes_before_io": [
+        65537
+      ],
+      "checks": "Exact UTF-8 bytes, request and record keys, payload hash, retry or resume, SDK readRun, CLI inspect and JSON export on success."
+    },
+    "local_grants": {
+      "cases": 14,
+      "builds": [
+        "final",
+        "relocated"
+      ],
+      "per_build": [
+        "normal",
+        "pause",
+        "denied",
+        "move",
+        "reflection",
+        "wrong-method",
+        "no-manifest"
+      ],
+      "fixture": "Synthetic local marker only. No real credentials."
+    },
+    "log_sha256": {
+      "head-check": "e5879026ca1a7b2432a587a71765a91e200df8ca0138695f79b8a9a8f7bc5776",
+      "live-before": "23f8be6b3d717ee3703ce3b44019fa036a00741fdf04b943524e6d0e325ab14f",
+      "live-check": "542bf9dbe745280c1fba7e9606699894b974639f089783a83f7dbf68e8190ece",
+      "failures": "fb7c2d8b593275dffa5b7d2f9b6c382f957ffc03fcc0b060d1724037fb329836",
+      "deadline": "4fd6d238814974643c69d3f9e257a89df5066bb898c8aa5528f312866b3fc5b5",
+      "chain": "6f01348ee5f6ca01add285180df3088fa8c2e2e4f2f9aac4b3210d7f0376e310",
+      "grant": "1073eb8cb5e22277b848550260716bc97671777f412b54deae55490820f97758"
+    }
+  },
+  "compatibility": {
+    "historical_builds": [
+      "2703282",
+      "404557c",
+      "5176513",
+      "5b4883c",
+      "5e08dbb",
+      "5ed9d0f",
+      "621e578",
+      "72a55a9",
+      "8439e9b",
+      "8618b63",
+      "972bdee",
+      "a20233d",
+      "a2f0cad",
+      "a566a89",
+      "a8b3e4c",
+      "bc96d63",
+      "c4d3118",
+      "d6a58a1",
+      "f58195c"
+    ],
+    "checks": 190,
+    "failure_journals": 57,
+    "retry_or_backend_switch_journals": 57,
+    "real_clock_cases": 10,
+    "historical_snapshots": 76,
+    "held_operations": 8,
+    "entrypoint_cases": 12,
+    "read_only_storage": "EACCES, no requests, existing file unchanged"
+  },
+  "limits": "Suites overlap. Fault injection demonstrates behavior, not field frequency. No external sites, real browser pair, other platforms or two-hour run in this round."
+}
