@@ -5172,5 +5172,370 @@
       "预检核对当前引擎的启动方法和 Camoufox 两个入口文件可读性，不启动浏览器。Camoufox 运行依赖和配置仍由子进程实际加载，图形会话与原生库依赖需在支持的平台验证。",
       "使用本地回环服务和浏览器样本。未启动 Linux x64 锁定浏览器，未运行外站、跨平台或两小时稳定性测试。"
     ]
+  },
+  "impit_entry_review": {
+    "review_round": 147,
+    "date": "2026-12-17",
+    "target_pr": 21,
+    "topic": "S5.1 F01 / A02 缓存的 Impit 入口与主文件缺失",
+    "merged_commit": "a20233d7a292d66d996fd7a77d9d427c271d2860",
+    "parent": "7639ac068c250acaeb0d27f4e8d5a67d29c1ef31",
+    "main": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "environment": "GX10 Ubuntu 24.04 arm64 / Node 24.24.0 / npm 11.21.3 / Python 3.12.3",
+    "scope": "对照长期运行的 SDK 与新 CLI，验证缓存的入口文件仍有效，主入口缺失时不误认原生回退模块。以下专项与全量有重叠。",
+    "build": {
+      "offline": true,
+      "tsc_no_emit": true,
+      "tsc": true,
+      "schemas": 11,
+      "inputs": 285,
+      "outputs": 116,
+      "inputs_sha256": "d1fd6f6dbd2ead9e615f4b35929966dcb1aaebe55e3dfc3bcae57a9f6f166d27",
+      "dist_sha256": "f0d940a618e573d14a8e2b39f7570ed91703121c559133183d6ac05919f81420",
+      "changed_vs_parent": [
+        "dist/backends/http-dependencies.d.ts",
+        "dist/backends/http-dependencies.js",
+        "dist/core/capabilities.d.ts",
+        "dist/core/capabilities.js",
+        "dist/core/collect.js"
+      ],
+      "unchanged_declarations": 56,
+      "strict_consumers": 2,
+      "public_values": 29,
+      "architecture_checks": 11,
+      "dependency_entries": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "lock_sha256": {
+        "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1",
+        "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9"
+      }
+    },
+    "commands": [
+      "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
+      "npm run build",
+      "node scripts/generate-schemas.mjs --check",
+      "node --test tests/review-s51-impit-entry.test.mjs",
+      "node --test --test-concurrency=1 tests/review-s51-*.test.mjs",
+      "node --test --test-concurrency=2 tests/doctor-ownership.test.mjs tests/collector.test.mjs tests/cli.test.mjs tests/review-s51-*.test.mjs",
+      "node --test --test-concurrency=6 tests/*.test.mjs",
+      "COLLECTOR_TEST_BROWSER_MANIFEST=untrusted-manifest node --test --test-isolation=none --test-name-pattern='malformed path' tests/browser/doctor-paths.test.mjs"
+    ],
+    "regressions": {
+      "added": 13,
+      "file": "tests/review-s51-impit-entry.test.mjs",
+      "original": {
+        "tests": 13,
+        "passed": 3,
+        "failed": 10,
+        "log_sha256": "e8e40d403651b1bdd0f1198c7d84ba145e76c91611fe8d464e1e1ff8316c6849"
+      },
+      "parent": {
+        "tests": 13,
+        "passed": 1,
+        "failed": 12,
+        "log_sha256": "23858391050f0a192c3f9a791b01ca480ebbf59c201e2518ae1b09f19341eac3"
+      },
+      "repaired": {
+        "tests": 13,
+        "passed": 13,
+        "failed": 0,
+        "log_sha256": "eeb2a3777905096b6d13f724c8340d777c1890bfeea93d6b364ad3c190f390c3"
+      },
+      "shared_failed_names": [
+        "S5.1 Impit change during diagnostic",
+        "S5.1 Impit entry disappears during first evaluation",
+        "S5.1 Impit without its package main / collect",
+        "S5.1 Impit without its package main / doctor",
+        "S5.1 Impit without its package main / resume",
+        "S5.1 cached Impit does not repair files or advance a paused run after an update",
+        "S5.1 cached Impit with entry directory",
+        "S5.1 cached Impit with entry removed",
+        "S5.1 cached Impit with entry replaced",
+        "S5.1 cached Impit with entry rewritten"
+      ],
+      "parent_only": [
+        "S5.1 Impit change during browser",
+        "S5.1 Impit change during stealth"
+      ],
+      "notes": "父提交失败 12 项。#13 失败 10 项，其中 3 项是旧版报告理由不含 Impit，另 7 项为路径或预检断言。失败项有共同原因，不能按缺陷数理解。"
+    },
+    "reverse_checks": {
+      "failures": {
+        "cache": 3,
+        "stale": 4,
+        "publish": 1,
+        "shared": 1,
+        "http": 8,
+        "browser": 2,
+        "headers": 3
+      },
+      "covered": 12,
+      "methods": "7 份独立副本分别改为每次覆盖首次文件信息、保留构造后的路径、提前生成诊断、取消浏览器对最终公共错误的处理、删除首次运行检查、删除浏览器导入后复核、取消对象请求头。每份均重新编译、运行同一测试文件。失败并集与父提交相同。"
+    },
+    "process_checks": {
+      "history_exit_codes": {
+        "a20233d": {
+          "normal": [
+            0,
+            0,
+            0
+          ],
+          "fallback": [
+            0,
+            4,
+            4
+          ]
+        },
+        "5e08dbb": {
+          "normal": [
+            0,
+            0,
+            0
+          ],
+          "fallback": [
+            0,
+            4,
+            4
+          ]
+        },
+        "before": {
+          "normal": [
+            0,
+            0,
+            0
+          ],
+          "fallback": [
+            0,
+            4,
+            4
+          ]
+        },
+        "final": {
+          "normal": [
+            0,
+            0,
+            0
+          ],
+          "fallback": [
+            2,
+            2,
+            2
+          ]
+        }
+      },
+      "history_legend": "每行依次为 doctor、启用 robots 的采集、关闭 robots 的采集。before 代表父提交，final 代表修复版。",
+      "cli": {
+        "entry_recheck_only": {
+          "normal": {
+            "doctor": 0,
+            "collect": [
+              0,
+              0
+            ],
+            "requests": [
+              2,
+              1
+            ]
+          },
+          "fallback": {
+            "doctor": 0,
+            "collect": [
+              4,
+              4
+            ],
+            "requests": [
+              0,
+              0
+            ]
+          }
+        },
+        "repaired": {
+          "normal": {
+            "doctor": 0,
+            "collect": [
+              0,
+              0
+            ],
+            "requests": [
+              2,
+              1
+            ]
+          },
+          "fallback": {
+            "doctor": 2,
+            "collect": [
+              2,
+              2
+            ],
+            "requests": [
+              0,
+              0
+            ]
+          }
+        }
+      },
+      "cli_notes": "用 npm 包内实际 Impit 0.14.10 做对照。移走主入口 index.wrapper.js 后 Node 可加载 index.js。只检查文件变化的中间版误报可用，启用与关闭 robots 的采集均报告 NETWORK_ERROR。增加对象请求头验证后，两组在尝试前以 CAPABILITY_UNAVAILABLE 退出。",
+      "builds": [
+        "parent",
+        "clean",
+        "installed"
+      ],
+      "variants": [
+        "absent",
+        "replace",
+        "rewrite",
+        "same-bytes",
+        "unrelated",
+        "control"
+      ],
+      "observations": 18,
+      "sdk_probes": 72,
+      "scenarios": "每组先暂停一个新任务，给事件和记录文件各附加不完整行，再分别测试全新 CLI、4 路并发 SDK 诊断、新任务和原任务恢复。按原 ID 在新进程恢复并用 inspect 回读。使用真实入口、SQLite 和本机回环服务。",
+      "blocked": 8,
+      "fresh_cli_resume_rejections": 6,
+      "recoveries": 8,
+      "controls": "两种修复版各有 4 次已有进程停止，均未创建新运行、未发请求、未改变两份旧输出的内容和 inode。完整安装下新 CLI 都能恢复，每次访问 robots.txt 和目标页各一次。同内容替换后旧进程停止，新进程可正常使用。另有无关文件变化及不更改入口两组对照。",
+      "combinations": 64,
+      "concurrent_checks": [
+        {
+          "build": "final",
+          "callers": 8,
+          "diagnostics": 40,
+          "passed": 24,
+          "expectedFailures": 16,
+          "registrations": 680,
+          "remaining": 0,
+          "max": 1
+        },
+        {
+          "build": "relocated",
+          "callers": 8,
+          "diagnostics": 40,
+          "passed": 24,
+          "expectedFailures": 16,
+          "registrations": 680,
+          "remaining": 0,
+          "max": 1
+        }
+      ]
+    },
+    "core": {
+      "tests": 4625,
+      "passed": 4625,
+      "failed": 0,
+      "log_sha256": "afca9905b3564ff194afef105b239854913bb05fd5a9bb7942347c935c841b9f"
+    },
+    "core_files": 136,
+    "core_concurrency": 6,
+    "installed_consumer": {
+      "tests": 2913,
+      "passed": 2913,
+      "failed": 0,
+      "log_sha256": "598f8a0618918a2c421bf23ba82169cc75bf9833f5d91c632cdc78740670c272"
+    },
+    "installed_consumer_files": 66,
+    "installed_concurrency": 4,
+    "examples": 5,
+    "focused": {
+      "tests": 198,
+      "passed": 198,
+      "failed": 0,
+      "log_sha256": "afee1684e5bff1b05e3bd01275a4b44b3ee7a1214f2456b2b266575737178123"
+    },
+    "combined": {
+      "tests": 244,
+      "passed": 244,
+      "failed": 0,
+      "log_sha256": "bf5c80ec45d8ea1d366ec97c46cbb772efe00a49678d7e0838ee49d5499007db"
+    },
+    "installed_combined": {
+      "tests": 244,
+      "passed": 244,
+      "failed": 0,
+      "log_sha256": "a5887fcc77afb29917b42f9ab5500b16418dcba7ed4619a8ee2f6b026ea36ead"
+    },
+    "original_malformed_path": {
+      "release": {
+        "tests": 1,
+        "passed": 1,
+        "failed": 0,
+        "log_sha256": "eaaae5c95f79e2585763ee791067dcdbf311c03487f92c4fae57f09eacda0bfc"
+      },
+      "installed-check": {
+        "tests": 1,
+        "passed": 1,
+        "failed": 0,
+        "log_sha256": "9bf0f2f017a8e9b4c7ece5fe2db2d1820c3f2eb7af5b2fd69919009544bd90dd"
+      }
+    },
+    "counting": "与第 146 轮逐项比较名称和次数，核心和独立安装各保留上轮全部用例，分别新增 13 项。",
+    "compatibility": {
+      "revisions": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "checks": 190,
+      "failed_logs": 57,
+      "attempt_order_logs": 57,
+      "real_clock": 10,
+      "snapshots": 76,
+      "held_locks": 8,
+      "read_and_export": 12,
+      "dependency_layouts": 17,
+      "sdk_cli_comparisons": 34,
+      "preflight_stops": 9,
+      "browser_sample_files": 15,
+      "package_metadata_cases": 8,
+      "browser_selection": 24,
+      "logs_sha256": {
+        "legacy": "1ef2f20db053fcd83a3b77f7ea74732c293fa5d5dde720b0099aac0820f7e2e3",
+        "orders": "5e1673adb6970624493275e9a6dacb10eb8e049b083e8a113c74ed7386fb1eb0",
+        "real": "51460b54856d18a66828765d8b800a4c53abb217963d905c5713a68ecdc9e468",
+        "g10": "2a36501ff53027725d76416fc1ae4036e2c9b41e1fe4aeb87904baf13d451272",
+        "held": "d08fcf1ffbf10793041f1353202a81f60d51dc3f4848557195f14b146b9135e3",
+        "paths": "0c08e926f4b8652805b08ac33bb32332a5cbf50893c4edc3b246cec71231621a",
+        "metadata": "1014c4ee46f1e6f2ccab359785fd0462c93234cbbb1feca57ebee7546bdd35b0",
+        "layouts": "e8996dcdf58d4d91501f4d890aee8f6f054868e62babc87f2161a4eb7b1f768a",
+        "physical": "919094de2015b0fe2574904ea670635f619ad9a1f2dc7d008bf0280ded5dc2b0",
+        "matrix": "1318397250ecba61171616dace84ea3463180599bd409db0a227867dd878defe",
+        "hooks": "77c27ac3119bf276ac5d767b5f2a32da5aea39936ce118119774a3d9afba3dab",
+        "pinned": "05c2014f662ac58509e42820125800f5adfa1af70d0ba266311fb41b1d3872d6",
+        "combos": "cd3f434977b3239fc8d5a500527762e96025c741c0232ffb8fbf6425f1f2c08e",
+        "entry": "48aa45676c9ef327553260dbf199b531341cf0287b3a59300f7e94778ff78fe3",
+        "normal-entry": "ce0fda5facd136051dc74716f10bad9f99d7a6daef836125bded8e4277ab1542",
+        "fallback-entry": "b339b6215b1418af10e0f7ac8fe536b10df6544b5d83cd132487fcf65b517b04"
+      }
+    },
+    "limits": [
+      "入口文件取样不锁定目录，不验证所有传递依赖或预检完成后的变化。更换入口后建议重启进程。",
+      "使用本地回环服务与浏览器样本。未运行 Linux x64 锁定浏览器、外站、跨平台或两小时稳定性测试。"
+    ]
   }
 }

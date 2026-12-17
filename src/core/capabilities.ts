@@ -86,7 +86,7 @@ export function versions(): Record<string, string> {
 }
 
 export async function runtimeAvailability() {
-  const { impitPath, parser, backend } = await probeHttpDependencies();
+  const { verifiedPath, parser, backend } = await probeHttpDependencies();
   let storage = false;
   try {
     const { FileSystemStorageBackend } = await import('@crawlee/fs-storage');
@@ -110,12 +110,16 @@ export async function runtimeAvailability() {
   const node = Number(process.versions.node.split('.')[0]) === 24;
   // Browser runs also use Impit for policy requests. A successful launch
   // remains useful evidence even when collection would fail preflight.
-  const prerequisite = !node ? 'Node 24 is required.' : !storage ? 'Crawlee file storage is unavailable.'
-    : !scheduler ? 'Crawlee scheduler is unavailable.'
-    : impitPath === null ? 'Impit or its native binding is unavailable.'
-    : !parser ? 'The HTTP backend requires robots-parser.'
-    : !backend ? 'The HTTP backend or its dependencies are unavailable.' : null;
-  return { node, storage, impitPath, prerequisite };
+  function check() {
+    const impitPath = verifiedPath();
+    const prerequisite = !node ? 'Node 24 is required.' : !storage ? 'Crawlee file storage is unavailable.'
+      : !scheduler ? 'Crawlee scheduler is unavailable.'
+      : impitPath === null ? 'Impit or its native binding is unavailable.'
+      : !parser ? 'The HTTP backend requires robots-parser.'
+      : !backend ? 'The HTTP backend or its dependencies are unavailable.' : null;
+    return { impitPath, prerequisite };
+  }
+  return { node, storage, check };
 }
 
 // A successful launch probe does not load the page collection adapter.
@@ -137,14 +141,12 @@ export async function capabilities(options: { data_dir?: string; browser_manifes
   let writable: boolean | null = null;
   try { dataDir = options.data_dir; } catch { writable = false; }
   try { manifest = options.browser_manifest; } catch { /* Report both browsers unavailable. */ }
-  const { node, storage, impitPath, prerequisite } = await runtimeAvailability();
+  const { node, storage, check } = await runtimeAvailability();
   const installed = versions();
   let resolveBrowser: ReturnType<typeof browserFileResolver> | undefined;
   let lockCleanupFailed = false;
   try { resolveBrowser = browserFileResolver(manifest, await readBrowserLock()); }
   catch (error) { lockCleanupFailed = error instanceof CollectorError && error.code === 'STORAGE_ERROR'; }
-  const reason = prerequisite ?? (resolveBrowser ? null : lockCleanupFailed
-    ? 'Browser build lock cleanup failed.' : 'Browser build lock is unavailable for the run binding.');
   const unavailable = (cleanupFailed: boolean) => ({
     available: false, launch_verified: false, request_guard_verified: false, version: null, path: null,
     reason: cleanupFailed
@@ -158,7 +160,7 @@ export async function capabilities(options: { data_dir?: string; browser_manifes
     try {
       const files = await resolveBrowser(backend);
       const result = await probeBrowser(files);
-      if (result.verified) verified.push({ files, reason: reason ?? (await browserRuntime(backend)).reason });
+      if (result.verified) verified.push({ files, reason: check().prerequisite ?? (await browserRuntime(backend)).reason });
       else browsers[backend] = unavailable(result.cleanup_failed);
     } catch (error) {
       browsers[backend] = unavailable(error instanceof CollectorError && error.code === 'STORAGE_ERROR');
@@ -169,9 +171,13 @@ export async function capabilities(options: { data_dir?: string; browser_manifes
   }
   // The other browser and the write probe can finish long after this
   // browser closed. Publish only paths that still match the verified files.
-  for (const { files, reason } of verified) {
+  const { impitPath, prerequisite } = check();
+  const reason = prerequisite ?? (resolveBrowser ? null : lockCleanupFailed
+    ? 'Browser build lock cleanup failed.' : 'Browser build lock is unavailable for the run binding.');
+  for (const { files, reason: browserReason } of verified) {
     try {
       files.recheck?.();
+      const reason = prerequisite ?? browserReason;
       browsers[files.backend] = { available: reason === null, launch_verified: true, request_guard_verified: true, version: files.version, path: files.executable, reason };
     } catch { browsers[files.backend] = unavailable(false); }
   }

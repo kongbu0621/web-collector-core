@@ -67,9 +67,16 @@ async function preflight(source: SourceConfig, runtime: RuntimeSnapshot, manifes
   // checks each build when selected and can still try its next backend.
   const files = source.mode === 'browser' || source.mode === 'stealth'
     ? await selectBrowser(source, source.mode === 'browser' ? 'chromium' : 'camoufox', runtime, manifest) : undefined;
-  const { prerequisite } = await runtimeAvailability();
-  if (prerequisite !== null) throw new CollectorError('CAPABILITY_UNAVAILABLE', 'preflight', prerequisite);
-  if (files) await requireBrowserBackend(files);
+  const { check } = await runtimeAvailability();
+  const requireRuntime = () => {
+    const { prerequisite } = check();
+    if (prerequisite !== null) throw new CollectorError('CAPABILITY_UNAVAILABLE', 'preflight', prerequisite);
+  };
+  requireRuntime();
+  if (files) {
+    await requireBrowserBackend(files);
+    requireRuntime();
+  }
 }
 export async function* collect(input: unknown, options: CollectOptions): AsyncGenerator<CollectEvent> {
   options = { ...options };
