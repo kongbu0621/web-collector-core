@@ -4368,5 +4368,162 @@
       "todo": 0
     },
     "limits": "Suites overlap. Historical tasks keep their frozen target. Previously trimmed adapter seeds can change their binding. No external sites, real browser pair, other platforms or two-hour soak."
+  },
+  "seed_utf16_review": {
+    "round": 164,
+    "date": "2026-12-18",
+    "reviewed_pr": 14,
+    "merge_commit": "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+    "target_pr": 21,
+    "parent": "e68534335ec086fc841b7203bffafdbc5c42cc89",
+    "baseline": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "scope": "Validate raw seed UTF-16 before ASCII cleanup for requests and adapter manifests. Prevent malformed inputs from matching a real GET, HEAD or read-only POST target.",
+    "platform": "GX10 ARM64, Ubuntu 24.04, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "change": {
+      "implementation": [
+        "src/contracts/seed-url.ts",
+        "src/config/index.ts"
+      ],
+      "tests": "tests/review-s52-seed-urls.test.mjs",
+      "test_sha256": "cefdbae38845064e54294e966192a709db4519e6f1e7c97ad473559a775de901",
+      "behavior": "Reject unpaired surrogates with CONFIG_INVALID before parsing, deduplication or hashing adapter seeds. Preserve valid pairs, U+FFFD and percent-encoded spellings. Existing journals retain their frozen address."
+    },
+    "build": {
+      "inputs": 303,
+      "input_set": "src, tests, examples, schemas, scripts, .mjs and .py files under docs, package.json, package-lock.json, tsconfig.json, browsers.lock.json, .nvmrc",
+      "outputs": 118,
+      "manifest_format": "SHA-256 of sorted lines of lowercase SHA-256, two spaces, POSIX relative path and LF",
+      "unchanged_schemas": 11,
+      "architecture_checks": 11,
+      "locked_dependencies": 145,
+      "local_examples": 5,
+      "unchanged_public_runtime_names_and_types_vs_pr20": 29,
+      "inputs_sha256": "4dea7dd13d0243bb8b82d3886d60bbddd8796b68591efdc8b88c0aa7cc8d7e45",
+      "outputs_sha256": "cf44b1b7cbf32db44f51825a66201a7925811319e2c01f1b53f942aef0c67a5b",
+      "changed_outputs": [
+        "dist/config/index.js",
+        "dist/contracts/seed-url.js"
+      ],
+      "unchanged_declarations": 59
+    },
+    "regression": {
+      "filter": "node --test --test-name-pattern=\"UTF-16|intact pairs|split\" tests/review-s52-seed-urls.test.mjs",
+      "original_pr14": {
+        "tests": 8,
+        "passed": 2,
+        "failed": 6,
+        "log_sha256": "d78446591222ff1cc97cf136b2c3ff97f0175124edff07abd8c039c7822a6929"
+      },
+      "parent": {
+        "tests": 8,
+        "passed": 2,
+        "failed": 6,
+        "log_sha256": "87dad071ab226b0bcbab1e76e153fa6f46b8320e4042b3090b31415ce1f055e6"
+      },
+      "fixed_whole_file": {
+        "tests": 37,
+        "passed": 37,
+        "failed": 0,
+        "log_sha256": "44fb38bd854177eb1ece70a664e31655f48d7a9ec759897b5dec2564e54398d5"
+      },
+      "original_http_spec_pr14": {
+        "tests": 9,
+        "passed": 9,
+        "failed": 0,
+        "log_sha256": "9adfdfa56db3aba9251c1a2d3459094de194db1ba0c3e651872241dcfea5ed73"
+      },
+      "original_http_spec_parent": {
+        "tests": 10,
+        "passed": 10,
+        "failed": 0,
+        "log_sha256": "f9781a15ea3d7f6ca1a5fe654df312bb8003b5f435e82df96020b0413386b196"
+      }
+    },
+    "boundary_checks": {
+      "reference": "String.isWellFormed() on each raw input, URL.href on valid inputs. Both schemas, separately on the clean build and installed package.",
+      "cases_per_build": {
+        "valid": 4452,
+        "invalid": 12384,
+        "raw_and_canonical_length_boundaries": 24
+      },
+      "cases": "Each of 2048 surrogate code units alone, as part of intact pairs, and separated by TAB, CR, LF or TAB-CR-LF. Also 2500 mixed strings and lengths 8191 through 8193.",
+      "mutation_failures_of_eight": {
+        "late": 6,
+        "only-high": 2,
+        "only-low": 2,
+        "no-unicode-mode": 3,
+        "native-control": 0
+      }
+    },
+    "loopback": {
+      "methods": [
+        "GET",
+        "HEAD",
+        "read-only POST"
+      ],
+      "builds": [
+        "a2f0cad",
+        "e685343",
+        "clean build",
+        "installed package"
+      ],
+      "single_malformed_input": "Each old build dispatched all three to the URL of the joined pair. No corrected single or batch invocation dispatched or created a run.",
+      "valid_429_resumes": 12,
+      "sqlite_read_and_export_checks": 24,
+      "sqlite_unchanged_by_read_and_export": true,
+      "cli_calls": 24,
+      "python_consumers": 12,
+      "adapter_resumes": 6,
+      "changed_bindings_denied_with_unchanged_journal": 6,
+      "malformed_manifests_rejected": 6
+    },
+    "compatibility": {
+      "historical_builds": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "checks": 190
+    },
+    "package": {
+      "non_browser_checks": 25,
+      "files": 419,
+      "build_files": 118
+    },
+    "installed_http": {
+      "tests": 390,
+      "passed": 390,
+      "failed": 0,
+      "log_sha256": "6d2ac08d2c52bfb1ddc6b1ee67cbbe09c823f8b5fbbc499727ad7604741ad467"
+    },
+    "core": {
+      "tests": 5029,
+      "passed": 5029,
+      "failed": 0,
+      "log_sha256": "c2bb1c6e80b1eaf6f96b31fcdd3719f6b1ef9cf4057b6d37d891b871bd49e6ea",
+      "concurrency": 6,
+      "files": 152,
+      "previous_cases_retained": 5021,
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0
+    },
+    "limits": "Suites overlap. Old normalized URLs cannot recover malformed original strings. No live external sources, browser pair, other platforms or two-hour soak."
   }
 }

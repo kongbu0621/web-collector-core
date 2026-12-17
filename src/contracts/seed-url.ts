@@ -5,6 +5,9 @@ import { z } from 'zod';
 // adapter seed hashes. Measure the original string before any cleanup.
 const asciiWhitespace = /[ \t\n\v\f\r]/;
 export const seedUrlSchema = z.string().max(8192, { abort: true })
+  // Removing a tab or newline can join two lone surrogates into a valid
+  // pair. Check the original seed before it can acquire another URL's identity.
+  .refine(value => !/[\uD800-\uDFFF]/u.test(value), { abort: true })
   .overwrite(value => {
     let start = 0, end = value.length;
     while (start < end && asciiWhitespace.test(value[start]!)) start++;

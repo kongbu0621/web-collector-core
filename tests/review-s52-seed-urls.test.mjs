@@ -4,9 +4,10 @@ import { createServer } from 'node:http';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { adapterManifestSchema, collect, exportRun, hash, readRun, requestSchema, resume,
+import { adapterManifestSchema, collect, exportRun, hash, loadAdapterRegistry, readRun, requestSchema, resume,
   validateConfig, validateRequest } from '../dist/index.js';
 import { source } from './fixture.mjs';
+import { adapterManifest } from './plugin-fixture.mjs';
 
 const hits = [];
 const invalid = { code: 'CONFIG_INVALID' };
@@ -67,7 +68,34 @@ for (const [label, schema, input, seeds] of [
   test('S5.2 ' + label + ' rejects a non-breaking space before the protocol', () => {
     assert.equal(schema.safeParse(input('\u00a0' + base)).success, false);
   });
+
+  test('S5.2 ' + label + ' rejects malformed UTF-16 before stripping ASCII controls', () => {
+    for (const prefix of ['/item/', '/item?q=']) {
+      for (const gap of ['\t', '\n', '\r', '\r\n', '\n\t\r']) {
+        for (const [hi, lo] of [['\ud800', '\udc00'], ['\ud83d', '\ude00'], ['\udbff', '\udfff']]) {
+          const raw = base + prefix + hi + gap + lo;
+          assert.equal(schema.safeParse(input(raw)).success, false, JSON.stringify(raw));
+        }
+      }
+      for (const unit of ['\ud800', '\udfff'])
+        assert.equal(schema.safeParse(input(base + prefix + unit)).success, false);
+    }
+  });
+
+  test('S5.2 ' + label + ' preserves intact pairs on both sides of ASCII controls', () => {
+    const raw = base + '/\u{10000}\t😀\r\n\u{10ffff}?q=�';
+    assert.deepEqual(seeds(schema.parse(input(raw))), [base + '/\u{10000}😀\u{10ffff}?q=�']);
+  });
 }
+
+test('S5.2 registry refuses a split pair before it can alias a valid seed binding', async () => {
+  const dir = await mkdtemp(join(root, 'registry-'));
+  const seed = base + '/😀';
+  const good = await loadAdapterRegistry(await adapterManifest(dir, { seeds: [seed] }));
+  assert.equal(good.resolve('mixed-pages', '1.0.0').binding.seeds_hash, hash([seed]));
+  const file = await adapterManifest(dir, { seeds: [base + '/\ud83d\n\ude00'] });
+  await assert.rejects(loadAdapterRegistry(file), invalid);
+});
 
 test('S5.2 checks percent-encoded length with a trailing non-ASCII space', () => {
   const prefix = base + '/';
@@ -108,6 +136,18 @@ for (const suffix of ['\u00a0', '\u3000', '\ufeff']) {
     const data_dir = await mkdtemp(join(root, 'reject-'));
     const job = { source: config('POST', endpoint), request: request(endpoint, endpoint + suffix) };
     await assert.rejects(Array.fromAsync(collect(job.request, { data_dir, source: job.source })), invalid);
+    assert.deepEqual(hits, []);
+    assert.deepEqual(await readdir(data_dir), []);
+  });
+}
+
+for (const method of ['GET', 'HEAD', 'POST']) {
+  test('S5.2 ' + method + ' rejects a split surrogate pair before deduplication or dispatch', async () => {
+    const endpoint = base + '/item?q=%F0%9F%98%80';
+    const raw = base + '/item?q=\ud83d\r\n\ude00';
+    const data_dir = await mkdtemp(join(root, 'invalid-'));
+    await assert.rejects(Array.fromAsync(collect(request(endpoint, raw),
+      { data_dir, source: config(method, endpoint) })), invalid);
     assert.deepEqual(hits, []);
     assert.deepEqual(await readdir(data_dir), []);
   });

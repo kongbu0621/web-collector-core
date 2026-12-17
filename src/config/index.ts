@@ -141,8 +141,6 @@ export function validateRequest(input: unknown, source: SourceConfig): CollectRe
     throw new CollectorError('CONFIG_INVALID', 'config', 'Request must match the source schema and source_id.');
   const seeds = new Set<string>();
   for (const input of parsed.data.seed_urls) {
-    if (/[\uD800-\uDFFF]/u.test(input))
-      throw new CollectorError('CONFIG_INVALID', 'config', 'Seed URL contains an unpaired surrogate.');
     const url = checkedUrl(input, source);
     // The canonical URL is persisted and must pass this same check on resume.
     if (url.href.length > 8192) throw new CollectorError('CONFIG_INVALID', 'config', 'Normalized seed URL exceeds 8192 characters.');
