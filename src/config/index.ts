@@ -33,7 +33,11 @@ function validateJsonInputs(input: unknown): void {
     return descriptor.value;
   };
   try {
-    const body = field(field(input, 'http_request'), 'json');
+    const spec = field(input, 'http_request');
+    // Require the same explicit declaration a JSON source file can carry.
+    // Inspect descriptors before Zod reads the method to select a schema.
+    for (const key of ['method', 'endpoint', 'read_only', 'idempotent']) field(spec, key);
+    const body = field(spec, 'json');
     if (body !== undefined) checkPlainJson(body, 65536, 1);
     const rule = field(input, 'extraction');
     const options = field(rule, 'options');
@@ -41,7 +45,7 @@ function validateJsonInputs(input: unknown): void {
     const fields = field(rule, 'fields');
     if (fields && Object.hasOwn(fields, '__proto__')) throw new Error();
   } catch {
-    throw new CollectorError('CONFIG_INVALID', 'config', 'Invalid POST fields, extraction mapping or plugin options.');
+    throw new CollectorError('CONFIG_INVALID', 'config', 'Invalid HTTP request, extraction mapping or plugin options.');
   }
 }
 export function validateConfig(input: unknown): SourceConfig {

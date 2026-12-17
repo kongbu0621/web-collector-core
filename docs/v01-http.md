@@ -79,6 +79,10 @@ HEAD 经过允许的重定向后仍使用 HEAD。目标响应的传输时限检�
 }
 ```
 
+通过 SDK 传入 `http_request` 时，请把 `method` 写成对象自身可枚举的数据属性。POST 的 `endpoint`、`read_only`、`idempotent` 和 `json` 也遵守这一要求。声明可以冻结，也可以用无原型对象。省略整个 `http_request` 时仍使用 GET。
+
+`validateConfig` 会在读取这些字段之前检查属性描述符。通过原型继承、隐藏属性或访问器提供的声明会触发 `CONFIG_INVALID`。单次和批量采集在发出请求前检查，恢复时也会检查显式传入的来源。只检查 JSON Schema 无法核对 JavaScript 属性描述符。
+
 SDK 的 POST 正文应使用普通对象，每个字段都须是对象自身可枚举的数据属性。访问器、隐藏字段、自定义原型和 `__proto__` 键会触发 `CONFIG_INVALID`。提取字段映射也会拒绝 `__proto__` 键。SDK 请直接传入 `http_request`、`json`、`extraction`、`fields` 和插件 `options` 的值，避免使用 getter 动态构造。
 
 ## 本地凭据授权

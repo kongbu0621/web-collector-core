@@ -2040,5 +2040,406 @@
       "read_only_storage": "EACCES, no requests, existing file unchanged"
     },
     "limits": "Suites overlap. Summary reads do not scan payloads. Terminal resume may stop at RESUME_INCOMPATIBLE. Agreement does not establish the original value of an unrecorded or consistently rewritten header. Fault injection does not show that normal collection changes headers. No external sites, real browser pair, other platforms or two-hour run in this round."
+  },
+  "http_declaration_review": {
+    "round": 156,
+    "date": "2026-12-17",
+    "reviewed_pr": 14,
+    "merge_commit": "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+    "target_pr": 21,
+    "parent": "6b7793897a68c368b1febdb06ec2b06c9a4b90ed",
+    "baseline": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "scope": "S5.2 HTTP request declarations through validation, single collection, batch preflight, frozen configuration and explicit resume.",
+    "platform": "GX10 ARM64, Ubuntu 24.04, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "change": {
+      "implementation": [
+        "src/config/index.ts"
+      ],
+      "tests": "tests/review-s52-request-declarations.test.mjs",
+      "test_sha256": "df955321e7f989c4ce120aab573ce77e2edb2d89b26750d9b77689c704a8d1e1",
+      "behavior": "Check the property descriptors of method, endpoint, read_only and idempotent alongside json before schema parsing. Reject inherited, hidden or accessor declarations as CONFIG_INVALID."
+    },
+    "build": {
+      "inputs": 294,
+      "inputs_sha256": "3642d0213e801b8a5c3e30b02436214c8faf824eff14d1e06412cd99916d9a9c",
+      "outputs": 116,
+      "outputs_sha256": "94e8cbc4ab546efbcab8d0eaa6e4edd6e35ec07fa56606f34d28c9737115b03c",
+      "manifest_format": "SHA-256 of sorted lines of lowercase SHA-256, two spaces, POSIX relative path and LF",
+      "changed_outputs": [
+        "dist/config/index.js"
+      ],
+      "unchanged_declarations": 58,
+      "changed_internal_declaration": null,
+      "runtime_exports": 29,
+      "strict_typescript_consumers": 2,
+      "additional_checks_with_skipLibCheck_false": [
+        "project",
+        "two installed SDK consumers"
+      ],
+      "verified_original_outputs": 102,
+      "unchanged_schemas": 11,
+      "architecture_checks": 11,
+      "locked_dependencies": 145,
+      "local_examples": 5
+    },
+    "regression": {
+      "original": {
+        "tests": 32,
+        "passed": 4,
+        "failed": 28,
+        "log_sha256": "5e24abcdcf20154ce35a6ef32444cc29da2c0e89e6cf15b7802a3d32f987354d"
+      },
+      "parent": {
+        "tests": 32,
+        "passed": 4,
+        "failed": 28,
+        "log_sha256": "6e5403a509f5ac38148bf5ec3dc778c212d83d5b7f2cd9d6cf0a50b467e54778"
+      },
+      "fixed": {
+        "tests": 32,
+        "passed": 32,
+        "failed": 0,
+        "log_sha256": "86430f02a48a4efee9958c8466b54f62c97d08e601208704c9cba6f42dbc2047"
+      },
+      "same_failures": true,
+      "reverse_checks": {
+        "method": {
+          "tests": 32,
+          "passed": 20,
+          "failed": 12,
+          "log_sha256": "fe8eaca8ae9a214894b8dd202fa1c785ed1f0d46d7a1ec7065367acd11e73895"
+        },
+        "endpoint": {
+          "tests": 32,
+          "passed": 28,
+          "failed": 4,
+          "log_sha256": "56ac1220d1b19205b149ecffc58ffa84cbec0879610930e23c0efbaf9121635d"
+        },
+        "read_only": {
+          "tests": 32,
+          "passed": 26,
+          "failed": 6,
+          "log_sha256": "8287dadac9439cb3019ad48da16977750e919edeeffba4c6850933c4843a25d7"
+        },
+        "idempotent": {
+          "tests": 32,
+          "passed": 26,
+          "failed": 6,
+          "log_sha256": "cc0db7128e973c791f8d531dc97a748cd93eeeea9eeba080016c31306873d0b7"
+        },
+        "hidden": {
+          "tests": 32,
+          "passed": 24,
+          "failed": 8,
+          "log_sha256": "8e8d30dd7f293c5f37e0acc58d994f8d6a8a94592c17947286bc920d3c0ae10b"
+        },
+        "inherit": {
+          "tests": 32,
+          "passed": 24,
+          "failed": 8,
+          "log_sha256": "6ca3f7363aa8f2e199608b04581c3b432ef8a431f13a08cab62dcc26c47dd343"
+        },
+        "getter": {
+          "tests": 32,
+          "passed": 20,
+          "failed": 12,
+          "log_sha256": "1e3ce0ae2b4201675a9217bbce7c406904cdf034aa092b3b52db6d902a196211"
+        },
+        "control": {
+          "tests": 32,
+          "passed": 32,
+          "failed": 0,
+          "log_sha256": "a5696066739445e9d96a4f334cc027d0eb90384e27d19062a6e99ddd5f6d369f"
+        }
+      },
+      "reverse_legend": {
+        "method": "skip method",
+        "endpoint": "skip endpoint",
+        "read_only": "skip read_only",
+        "idempotent": "skip idempotent",
+        "hidden": "accept non-enumerable data",
+        "inherit": "ignore a missing own descriptor",
+        "getter": "evaluate accessors",
+        "control": "check the four fields in reverse order"
+      }
+    },
+    "core": {
+      "tests": 4807,
+      "passed": 4807,
+      "failed": 0,
+      "log_sha256": "b98eeccae44afb7f140beece1598ca4d4d19d1752333279dc638aa681c3975f1"
+    },
+    "core_files": 145,
+    "core_concurrency": 6,
+    "previous_core_retained": 4775,
+    "focused": {
+      "tests": 308,
+      "passed": 308,
+      "failed": 0,
+      "log_sha256": "d1c740c9f91621930b176e4e9a1f72a1f7e91713b1e0c48d55d17808564e2f43"
+    },
+    "combined": {
+      "tests": 355,
+      "passed": 355,
+      "failed": 0,
+      "log_sha256": "19204a6b9f2fb176bb2de7700775315b446ca910011d92c36e438e8a52d24cb0"
+    },
+    "combined_installed": {
+      "tests": 355,
+      "passed": 355,
+      "failed": 0,
+      "log_sha256": "82df91ce115be5c3c2047d047101b992648d98635a1fdb3710dd2feb8a0ec0bb"
+    },
+    "installed_consumer": {
+      "tests": 3095,
+      "passed": 3095,
+      "failed": 0,
+      "log_sha256": "8a50c9a9564ecacabe4015b1bbc50393c785e4317929752f83dd06bd1300d168"
+    },
+    "consumer_files": 75,
+    "consumer_concurrency": 6,
+    "previous_consumer_retained": 3063,
+    "request_cases": {
+      "fixture": "Local read-only POST, fixed request body, JSON extraction and HTTP 429 pause. Old builds refer to the #14 merge and the parent commit. New builds refer to the clean build and the installed package.",
+      "individual_fields": {
+        "inputs": 140,
+        "keys": [
+          "method",
+          "endpoint",
+          "read_only",
+          "idempotent",
+          "json"
+        ],
+        "forms": [
+          "inherited",
+          "hidden",
+          "accessor",
+          "throws",
+          "plain",
+          "frozen",
+          "no-prototype"
+        ],
+        "checks": "Compare SDK validation with JSON round trips where no getter is present. The parent already checked json. All five fields now reject inherited, hidden and accessor properties without reading getters."
+      },
+      "combinations": {
+        "forms": [
+          "ordinary",
+          "inherited",
+          "hidden",
+          "getter",
+          "throwing getter",
+          "omitted"
+        ],
+        "fields": [
+          "method",
+          "endpoint",
+          "read_only",
+          "idempotent",
+          "json"
+        ],
+        "cases_per_method": 7776,
+        "results": [
+          {
+            "build": "final",
+            "method": "POST",
+            "accepted": 1,
+            "refused": 7775,
+            "reads": 0
+          },
+          {
+            "build": "final",
+            "method": "GET",
+            "accepted": 1,
+            "refused": 7775,
+            "reads": 0
+          },
+          {
+            "build": "final",
+            "method": "HEAD",
+            "accepted": 1,
+            "refused": 7775,
+            "reads": 0
+          },
+          {
+            "build": "relocated",
+            "method": "POST",
+            "accepted": 1,
+            "refused": 7775,
+            "reads": 0
+          },
+          {
+            "build": "relocated",
+            "method": "GET",
+            "accepted": 1,
+            "refused": 7775,
+            "reads": 0
+          },
+          {
+            "build": "relocated",
+            "method": "HEAD",
+            "accepted": 1,
+            "refused": 7775,
+            "reads": 0
+          }
+        ],
+        "expected": "For these fixed values POST requires all five ordinary properties. GET and HEAD require only an ordinary method and the rest omitted."
+      },
+      "dispatch": {
+        "cases": 56,
+        "modes": "Single collection in all builds. Batch for parent and new builds. CLI validate for inputs without accessors.",
+        "old_hidden_or_inherited_posts": 12,
+        "fixed_invalid_requests": 0,
+        "fixed_invalid_directories_with_entries": 0,
+        "controls": "Plain and frozen requests succeed once. Returning getters previously yielded a POST and throwing getters escaped as Error. Both now fail with CONFIG_INVALID."
+      },
+      "flag_pairs": {
+        "test": "Cross 17 values for each flag. Only two literal true values pass. Then add a second seed with a different query to the allowed endpoint in three ways. All three fail.",
+        "results": [
+          {
+            "build": "before",
+            "valid": 1,
+            "rejected": 288,
+            "pairs": 3
+          },
+          {
+            "build": "final",
+            "valid": 1,
+            "rejected": 288,
+            "pairs": 3
+          },
+          {
+            "build": "relocated",
+            "valid": 1,
+            "rejected": 288,
+            "pairs": 3
+          }
+        ]
+      },
+      "cross_build_resume": {
+        "checks": "For each pair, pass each hidden or inherited field in turn to collect, two-job batch and resume via SDK and CLI. The CLI receives JSON with that field missing. Neither interface dispatches or creates a fresh data directory. The paused summary stays unchanged. Two valid but different requests fail resume at both interfaces. Reordering JSON fields succeeds in CLI, followed by SDK read and one exported record. Only the initial POST and the valid retry reach the server.",
+        "results": [
+          {
+            "writer": "before",
+            "reader": "final",
+            "failures": 10,
+            "checks": 60,
+            "incompatible": 4,
+            "success": 1,
+            "hits": 2
+          },
+          {
+            "writer": "final",
+            "reader": "relocated",
+            "failures": 10,
+            "checks": 60,
+            "incompatible": 4,
+            "success": 1,
+            "hits": 2
+          },
+          {
+            "writer": "relocated",
+            "reader": "final",
+            "failures": 10,
+            "checks": 60,
+            "incompatible": 4,
+            "success": 1,
+            "hits": 2
+          }
+        ]
+      },
+      "wire": {
+        "addresses": 134,
+        "methods": [
+          "GET",
+          "HEAD",
+          "POST"
+        ],
+        "fixed_ipv4": 804,
+        "fixed_ipv6": 804,
+        "parent_ipv4": 402,
+        "original_ipv4": 402,
+        "original_empty_query_mismatches": 6,
+        "checks": "Loopback method, path with query, body and request key. The six mismatches only occurred in the original #14."
+      },
+      "log_sha256": {
+        "declarations-before": "085f396ebccaecfe9cb9df54da391fe446ef8352307ae93effdf23b9bdcaf2cb",
+        "declarations-fixed": "7c2dd2529cc1ee9b64effd9274889c8c75d6868f1e3f991be02a09bba43ad3e5",
+        "exhaustive": "e10d3e1bff6129997e31560fd3282c557db3a25f9845fb04c49c1a353ed6bb12",
+        "flags": "28b0de58f39f0bc2d2d184f899fbb52e3c3334d73b2e052022e60859bfc9dbec",
+        "bridge": "b34f148fd694a87bf6df3178afdacdfe6647446fdd41a1545add746237d157c4",
+        "probeBefore": "7e7043349f55af22e0b1c8965d476c9b593f25e9411660b84cb38cbfccdfac64",
+        "probeFixed": "6a5734b1f5ef512355c4b40aa423317275658fe3ebcf6222766f591a60fd4b03",
+        "headerDelivery": "6cfc5375d206d7d4f366d7a9f396ee558e99dee463442642daab0fd632b3ebab",
+        "headerMatrix": "b3477e224cb6c25884baa3001d12159d497bbd85712eea5d709ba377079d8d14",
+        "headerEnum": "e29cde4b00c6429e1bf4e032b00084a1a1e939a155c59cedebca3c6dca81646c",
+        "enum": "a059b3be1973964fa7e3494cfd71c9738ab1f5c9d2c6dc15d7ec9b606bd6c0da",
+        "statusRead": "e521af28f716fc29b7bbab49cbb334a7ccbd4726a989083e5c7519c8575fd924",
+        "lateFixed": "723b9f0192cebece2e4317b0d6ee8c46d67095625f38faaa61e2d25a690a2df6",
+        "replayFailures": "1cb96a529dfd3796bfa23b32f2a4b736764b6c36bec8354bc00fd0ec005f9c99",
+        "failureDelivery": "2fad5248d995411a8cfed6360f4c8dafb5c2cc8c24dee660cdbce3f16e198424",
+        "classifications": "c85c89078717b0c2619c3b84cd145a6a1b4fec32e11b26b45806d2d89dd73137",
+        "wireBefore": "7160cea1121d1f6b46eb773523dbf2b12edb97bf06a676096e47664928430bea",
+        "wireFixed": "a576109d7ee21f387d0802c0e73b4dead1019c2204958f4ee7ea24e6efac73ba",
+        "wire6": "a576109d7ee21f387d0802c0e73b4dead1019c2204958f4ee7ea24e6efac73ba",
+        "headDelivery": "6cfc5375d206d7d4f366d7a9f396ee558e99dee463442642daab0fd632b3ebab",
+        "matrix": "6036391ef4ef1407abd28bb4ecbc9e7b44595bf13691e00289bc78446fcf29cc",
+        "historical": "690998f48f5d1bc120fcacc3e54fdfc691d94a90a506146726873cb0c4ddb8b9",
+        "crash": "0d3c01635b9d70108f072fd92cf63d2779900de033561f7cd4b1dba2e1ca11e2",
+        "canonical": "6c7b9bf4873c2e066147c004f44d03b6c2d9e9fa08c7a29c7e8f93baea7bf06f"
+      }
+    },
+    "previous_scenarios_repeated": {
+      "head_header_history": 128,
+      "head_header_delivery": 24,
+      "head_header_combinations": 9216,
+      "head_status_profiles": 2,
+      "prior_failure_readers": 128,
+      "prior_failure_interruption": 48,
+      "status_boundaries": 588,
+      "classification_inputs": 1800,
+      "invented_200": 8,
+      "head_delivery": 24,
+      "head_replay": 64,
+      "historical_http_readers": 192,
+      "interrupted_http_cases": 32,
+      "canonical_seeds": 108,
+      "monotonic_clock_cases": 96,
+      "loopback_chains": 26,
+      "synthetic_local_grants": 14,
+      "cross_build": 36,
+      "url_boundaries": 54
+    },
+    "compatibility": {
+      "historical_builds": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "checks": 190,
+      "failure_journals": 57,
+      "retry_or_backend_switch_journals": 57,
+      "real_clock_cases": 10,
+      "historical_snapshots": 76,
+      "held_operations": 8,
+      "entrypoint_cases": 12,
+      "read_only_storage": "EACCES, no requests, existing file unchanged"
+    },
+    "limits": "Suites overlap. Completed reruns replace runs interrupted by SIGTERM. Tests exercise ordinary SDK objects and JSON files via validateConfig and the collector. The structural schema alone does not check JS descriptors. No claim about active proxies or concurrent mutation. No external sites, real browser pair, other platforms or two-hour run in this round."
   }
 }
