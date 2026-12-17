@@ -179,10 +179,13 @@ export class GuardProxy {
         const upstream = http.request({ hostname: address, port: Number(url.port || 80), method: req.method,
           path: url.href.slice(url.origin.length), headers, agent: false }, response => {
           if (owner.closed || res.destroyed) { response.destroy(); return; }
-          res.writeHead(response.statusCode ?? 502, response.headers);
-          // Deliver status, redirects and cookies even if the upstream never
-          // sends its first body byte. The response owner may cancel on headers.
-          res.flushHeaders();
+          const status = response.statusCode ?? 502;
+          res.writeHead(status, response.headers);
+          // Node 24 flushHeaders() encodes the parsed header bytes as UTF-8.
+          // An empty Latin-1 write sends the original bytes immediately, even
+          // when a redirect or rate limit never sends its first body byte.
+          // HEAD, 204 and 304 end at the headers and need no body write.
+          if (req.method !== 'HEAD' && status !== 204 && status !== 304) res.write('', 'latin1');
           response.pipe(res);
           response.on('error', () => res.destroy());
         });

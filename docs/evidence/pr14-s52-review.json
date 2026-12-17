@@ -3883,5 +3883,260 @@
       "todo": 0
     },
     "limits": "Suites overlap. The corruption is synthetic. The v4 journal omits intermediate hops and can leave the source of an HTTP rejection ambiguous. No live external sites, real browser pair, other operating systems or two-hour soak."
+  },
+  "http_header_bytes_review": {
+    "round": 162,
+    "date": "2026-12-18",
+    "reviewed_pr": 14,
+    "merge_commit": "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+    "target_pr": 21,
+    "parent": "55385b65762876f3f40f4fca1e6ccfe2af60eb17",
+    "baseline": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "scope": "Plain HTTP responses in the shared proxy, including S5.2 HEAD metadata, permitted redirects and read-only POST. HTTPS CONNECT is unchanged.",
+    "platform": "GX10 ARM64, Ubuntu 24.04, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "change": {
+      "implementation": [
+        "src/backends/guard-proxy.ts"
+      ],
+      "tests": "tests/review-s52-http-wire.test.mjs",
+      "test_sha256": "d56a46387907ba6ea488641055ef8e0088634cfea9917127e00d1c3fb7cef132",
+      "behavior": "On Node 24 use an empty Latin-1 write for responses that can carry a body. For HEAD, 204 and 304 let the pipe end at the headers. Preserve parsed field bytes without delaying early status handling."
+    },
+    "build": {
+      "inputs": 301,
+      "input_set": "src, tests, examples, schemas, scripts, .mjs and .py files under docs, package.json, package-lock.json, tsconfig.json, browsers.lock.json, .nvmrc",
+      "inputs_sha256": "5bff3c72c335ddc16de78232621fc3e45d6fc1d2c8f2e7d42201ac74fbd7597c",
+      "outputs": 116,
+      "outputs_sha256": "683994983c02d6f8723f60e1d13352d0f16f051b8ffdc28d1b67178a3d638dd5",
+      "manifest_format": "SHA-256 of sorted lines of lowercase SHA-256, two spaces, POSIX relative path and LF",
+      "changed_outputs": [
+        "dist/backends/guard-proxy.js"
+      ],
+      "unchanged_declarations": 58,
+      "unchanged_schemas": 11,
+      "architecture_checks": 11,
+      "locked_dependencies": 145,
+      "local_examples": 5,
+      "unchanged_public_runtime_names_and_types_vs_pr20": 29
+    },
+    "regression": {
+      "original": {
+        "commit": "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+        "tests": 22,
+        "passed": 17,
+        "failed": 5,
+        "log_sha256": "305a0a0c3569f772064e8dc6f09628d84a1adf6afb3153bb0b4784c170dbb98a",
+        "error_code": "TIMEOUT"
+      },
+      "before_flush": {
+        "commit": "4ecc239c836b11f41d2299d0f50456258631097d",
+        "tests": 22,
+        "passed": 17,
+        "failed": 5,
+        "log_sha256": "78f52ad269dcf433174350f143ae7f838264f51c8211fabb16577023ff3817db",
+        "error_code": "TIMEOUT"
+      },
+      "first_flush": {
+        "commit": "cef486a6b8c2c876748ba748562838453f55e3b2",
+        "tests": 22,
+        "passed": 1,
+        "failed": 21,
+        "log_sha256": "8f82e8fc4c9df9768370521deb423b38aed4ab8074f1251329f79e206a4fec32",
+        "error_code": "ERR_ASSERTION"
+      },
+      "parent": {
+        "commit": "55385b65762876f3f40f4fca1e6ccfe2af60eb17",
+        "tests": 22,
+        "passed": 1,
+        "failed": 21,
+        "log_sha256": "7c0d603c99a1dde151b91bc5461428e1e565d0a64629e62f4e77e8e0b4e2e592",
+        "error_code": "ERR_ASSERTION"
+      },
+      "fixed": {
+        "tests": 22,
+        "passed": 22,
+        "failed": 0,
+        "log_sha256": "a3692faac92c21094e89e1b591da54cbbfd4c0903bf9db2453575ce6f5497400"
+      },
+      "diagnosis": "The original and pre-flush versions timed out on held 401 and 429 responses to GET and POST and on a held GET redirect. Flushing fixed delivery but re-encoded high bytes. Only the ASCII control passed at the first flush commit and at the parent."
+    },
+    "additional_probes": {
+      "direct_comparison": {
+        "hex": [
+          "61",
+          "c3a9",
+          "e9",
+          "e4b8ad",
+          "80",
+          "ff"
+        ],
+        "setup": "Literal Content-Type parameter. Direct Node and Impit both preserved all six inputs. The previous proxy and SDK widened the five non-ASCII sequences. Clean and installed builds match both direct clients."
+      },
+      "field_bytes": {
+        "profiles": [
+          "chrome",
+          "firefox"
+        ],
+        "methods": [
+          "GET",
+          "HEAD",
+          "read-only POST"
+        ],
+        "values": "a + one byte (09, 20-7E or 80-FF) + b in X-Catalog",
+        "cases": 1344,
+        "requests": 5376,
+        "reference": "direct Impit",
+        "mismatches": {
+          "parent": 768,
+          "clean_build": 0,
+          "installed_package": 0
+        }
+      },
+      "http_targets": {
+        "methods": 3,
+        "paths_and_queries_each": 201,
+        "mismatches_per_build": 0
+      },
+      "status_checks": {
+        "statuses": [
+          200,
+          201,
+          204,
+          205,
+          206,
+          299,
+          300,
+          301,
+          302,
+          303,
+          304,
+          305,
+          306,
+          307,
+          308,
+          399,
+          400,
+          401,
+          403,
+          404,
+          410,
+          429,
+          500,
+          502,
+          503,
+          599
+        ],
+        "methods": 3,
+        "cases_each_build": 78,
+        "requests_each_build": 88,
+        "builds": [
+          "clean",
+          "installed"
+        ],
+        "post_bytes_sent": 65536,
+        "post_bytes_rejected_by_config": 65537,
+        "additional_keep_alive_bodyless_combinations": 19
+      },
+      "roundtrip": {
+        "writers": [
+          "a2f0cad",
+          "4ecc239",
+          "cef486a",
+          "55385b6",
+          "clean build",
+          "installed package"
+        ],
+        "hex": [
+          "65",
+          "e9",
+          "c3a9"
+        ],
+        "journals": 18,
+        "previously_transcoded_values_preserved": 4,
+        "readers": [
+          "clean build and JSON export",
+          "installed package and JSONL export"
+        ],
+        "sqlite_unchanged": true,
+        "additional_requests_on_read": 0,
+        "cli_calls": 9,
+        "csv_round_trips": 3,
+        "python_consumers": 3
+      },
+      "mutations_detected": [
+        "flush-all",
+        "utf8",
+        "no-early-send",
+        "delay-post",
+        "flush-bodyless",
+        "flush-redirect",
+        "write-extra-byte"
+      ],
+      "empty_buffer_gzip_control_passed": true,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      }
+    },
+    "compatibility": {
+      "historical_builds": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "checks": 190
+    },
+    "package": {
+      "non_browser_checks": 25,
+      "files": 417,
+      "build_files": 116
+    },
+    "proxy_and_lifecycle": {
+      "tests": 463,
+      "passed": 463,
+      "failed": 0,
+      "log_sha256": "847e9dcff32fa8c05cf53b81e607f6fc0407ee2ce7a532de02f717c1494b5619"
+    },
+    "installed_http": {
+      "tests": 353,
+      "passed": 353,
+      "failed": 0,
+      "log_sha256": "cd289f8614233cf9ec036b91a4b38c22b91a9c983ebc7a70837d9435c39cbb12"
+    },
+    "core": {
+      "tests": 4992,
+      "passed": 4992,
+      "failed": 0,
+      "log_sha256": "a505c7a5b8a522eb436df9eadfd8161ee1ebc8519a3885796b25a96327a9b9c8",
+      "concurrency": 6,
+      "files": 151,
+      "previous_cases_retained": 4970,
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0
+    },
+    "limits": "Suites overlap. The claim concerns field values after parsing, not exact whitespace or ordering. Existing records have no original wire bytes to reconstruct. Loopback only. Impit profiles do not exercise real browsers. No external sites, other operating systems or two-hour soak."
   }
 }
