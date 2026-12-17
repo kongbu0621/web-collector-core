@@ -154,7 +154,11 @@ function checkPageJob(page: PageResult, job: Job, source: FrozenRun['source']): 
   if (page.request_id !== job.id || page.url !== job.url || page.depth !== job.depth ||
       page.attempt_count !== job.attempts || (job.attempts > 0 && page.backend !== job.backend) ||
       (page.page_status === 'success' && job.last_attempt?.data.outcome !== 'valid')) throw storageError();
-  if (page.page_status === 'success') return;
+  if (page.page_status === 'success') {
+    // HEAD extracts one metadata object, even if its row was already stored.
+    if (source.http_request?.method === 'HEAD' && page.record_count !== 1) throw storageError();
+    return;
+  }
   const error = page.error, prior = job.last_attempt?.data.error;
   if (!error || page.validation !== failedValidation(error.code) ||
       !isDeepStrictEqual(page.discovery, emptyDiscovery())) throw storageError();
@@ -664,7 +668,7 @@ export class RunStore {
           if (inserted.changes !== 1) throw storageError();
           fresh.push(record);
         }
-        if (result.page_status === 'success') ledger.completePage(result.final_url!, result.record_count);
+        if (result.page_status === 'success') ledger.completePage(result);
         const status = result.page_status === 'success' ? 'success' : 'failed', text = JSON.stringify(result);
         const update = this.db!.prepare("UPDATE jobs SET status=?,result=? WHERE id=? AND status='pending'")
           .run(status, text, result.request_id);
@@ -1187,7 +1191,7 @@ export class RunStore {
       if (page.page_status === 'success') {
         if (validated?.id !== page.request_id || !page.final_url ||
             (validated.fresh && validated.url !== page.final_url)) throw storageError();
-        ledger.completePage(page.final_url, page.record_count);
+        ledger.completePage(page);
       } else if (validated?.fresh) throw storageError();
       progress.page(page, config.source.limits);
     };

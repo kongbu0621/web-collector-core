@@ -5,6 +5,7 @@ import { storageFailure } from './storage-owner.js';
 type PageRows = {
   max: number; total: number; seen: number;
   identified: Set<string>; slots?: Uint8Array;
+  headStatuses?: Set<number>;
   key: ReturnType<typeof pageRecordKey>;
 };
 
@@ -18,6 +19,8 @@ export class RecordLedger {
   private readonly sourceIds = new Set<string>();
   private ordinal = 0;
   private readonly feedIds: string[];
+  private readonly headStatusFields: [string, string[]][];
+  private freshHeadStatus?: number;
 
   constructor(private readonly source: SourceConfig, private readonly count: number) {
     const rule = source.extraction;
@@ -25,6 +28,10 @@ export class RecordLedger {
     // automatic identity. An explicit id_field may select a different value.
     this.feedIds = rule.adapter === 'feed' && !rule.id_field
       ? Object.keys(rule.fields).filter(key => rule.fields[key] === 'id') : [];
+    // A JSON path of [] selects the whole HEAD metadata object. A field
+    // named "status" may instead select an unrelated header.
+    this.headStatusFields = source.http_request?.method === 'HEAD' && rule.adapter === 'json'
+      ? Object.entries(rule.fields).filter(([, path]) => !path.length || (path.length === 1 && path[0] === 'status')) : [];
   }
 
   // Short reads need the same checks without building a record ledger.
@@ -64,6 +71,16 @@ export class RecordLedger {
     const id = record.source_record_id;
     for (const key of this.feedIds)
       if (!Object.hasOwn(record.payload, key) || record.payload[key] !== id) throw storageFailure();
+    for (const [key, path] of this.headStatusFields) {
+      let status = record.payload[key];
+      if (!path.length) {
+        if (!status || typeof status !== 'object' || Array.isArray(status)) throw storageFailure();
+        status = status.status;
+      }
+      if (typeof status !== 'number' || (this.freshHeadStatus !== undefined && status !== this.freshHeadStatus))
+        throw storageFailure();
+      this.freshHeadStatus = status;
+    }
     // Historical payloads can contain already-rounded numeric IDs. Validate
     // their stored spelling without pretending that the lost digits exist.
     const raw = field ? record.payload[field] : mixed ? id : null;
@@ -98,9 +115,19 @@ export class RecordLedger {
     page.seen++;
   }
 
-  completePage(url: string, count: number): void {
+  completePage(result: PageResult): void {
+    const { final_url: url, record_count: count, http_status: status } = result;
+    if (!url) throw storageFailure();
     const page = this.pages.get(url);
     if (!page || count > page.max) throw storageFailure();
+    // A fresh HEAD row belongs to this response. Deduplication can only
+    // reuse a status already seen at this final URL in delivery order.
+    if (this.headStatusFields.length) {
+      if (status === null || (this.fresh.size ? this.freshHeadStatus !== status : !page.headStatuses?.has(status)))
+        throw storageFailure();
+      (page.headStatuses ??= new Set()).add(status);
+      this.freshHeadStatus = undefined;
+    }
     // Between two fresh positional rows, every fresh ID needs a slot, and
     // every slot without an earlier positional key needs an ID. The same ID
     // can meet both requirements, but cannot fill two slots on this page.

@@ -1019,5 +1019,316 @@
       "read_only_storage": "EACCES, no requests, existing file unchanged"
     },
     "limits": "Suites overlap. Count only the full installed rerun after an interrupted attempt. Injected journal inconsistencies do not show that normal collection corrupts data. No external sites, real browser pair, other platforms or two-hour run in this round."
+  },
+  "head_journal_review": {
+    "round": 153,
+    "date": "2026-12-17",
+    "reviewed_pr": 14,
+    "merge_commit": "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+    "target_pr": 21,
+    "parent": "ac2abda1079514aa57855d2a3132c60b631ad691",
+    "baseline": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "scope": "S5.2 HEAD metadata, projected status and deduplicated records during commit, replay, export and retention.",
+    "platform": "GX10 ARM64, Ubuntu 24.04, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "change": {
+      "implementation": [
+        "src/storage/run-store.ts",
+        "src/storage/record-ledger.ts"
+      ],
+      "tests": "tests/review-s52-head-journal.test.mjs",
+      "test_sha256": "c7f431125f7a910dfcc7b9b768f2c86e429ba7f22f3ef8f15a7d23dfccfb2ec7",
+      "behavior": "Require exactly one extracted row for a successful HEAD page, even when deduplicated. If status was selected, check each alias and each full metadata projection. A reused row must have a matching earlier status for this final URL."
+    },
+    "build": {
+      "inputs": 291,
+      "inputs_sha256": "2b6d328b86dcfeca36fb733ff1cbb2c99e385b197d31254353db20ab1d6f2214",
+      "outputs": 116,
+      "outputs_sha256": "a48f1761c64986481e40fc3c4cf09fd64a95570848589cc8fd519a616a22f656",
+      "manifest_format": "SHA-256 of sorted lines of lowercase SHA-256, two spaces, POSIX relative path and LF",
+      "changed_outputs": [
+        "dist/storage/record-ledger.d.ts",
+        "dist/storage/record-ledger.js",
+        "dist/storage/run-store.js"
+      ],
+      "unchanged_declarations": 57,
+      "changed_internal_declaration": "dist/storage/record-ledger.d.ts",
+      "runtime_exports": 29,
+      "strict_typescript_consumers": 2,
+      "unchanged_schemas": 11,
+      "architecture_checks": 11,
+      "locked_dependencies": 145,
+      "local_examples": 5
+    },
+    "regression": {
+      "original": {
+        "tests": 18,
+        "passed": 4,
+        "failed": 14,
+        "log_sha256": "fdafefa28f5e7b646de61706ee80e97990cf7f4ca49334873f1bc15d8f55a3f8"
+      },
+      "parent": {
+        "tests": 18,
+        "passed": 4,
+        "failed": 14,
+        "log_sha256": "2458c1f42e0949360ef819e8d5c818f6005058b41540c0bcaaedb09fc6b8c0e8"
+      },
+      "fixed": {
+        "tests": 18,
+        "passed": 18,
+        "failed": 0,
+        "log_sha256": "48c5d7efb95b421bd5b1321d7475e4f7a967afb477d16627fc785dc8a7aa1a56"
+      },
+      "same_failures": true,
+      "reverse_checks": {
+        "count": {
+          "tests": 18,
+          "passed": 16,
+          "failed": 2,
+          "log_sha256": "c71c405dad46cc89dc2a27f1de3ad7a988801b72f073e57dc82151c5533755a5"
+        },
+        "direct": {
+          "tests": 18,
+          "passed": 9,
+          "failed": 9,
+          "log_sha256": "d94c526ec4f948fa3d79724a309e6dc3fa2c6f790e92b60e2ba86b3929bee32c"
+        },
+        "object": {
+          "tests": 18,
+          "passed": 16,
+          "failed": 2,
+          "log_sha256": "5ca7842289d14cea5c7117799dbc69bdf8d8505257b70e8a02c2f3ebbdf507a3"
+        },
+        "aliases": {
+          "tests": 18,
+          "passed": 17,
+          "failed": 1,
+          "log_sha256": "4cbc3dd4315509a2e6fe29b201fe1d02201bee4cf14032f24d79b71bcb81adad"
+        },
+        "fresh": {
+          "tests": 18,
+          "passed": 13,
+          "failed": 5,
+          "log_sha256": "12f374aa95a068e0c7c6a612f62584f261c2c55e35246db1ebd8f70d40c919af"
+        },
+        "reuse": {
+          "tests": 18,
+          "passed": 16,
+          "failed": 2,
+          "log_sha256": "c0f59b7d608755df27600926864653e28559cc2e22e5e036a6757f1a1e595e79"
+        },
+        "latest": {
+          "tests": 18,
+          "passed": 15,
+          "failed": 3,
+          "log_sha256": "7c91dd59c3f5b55d9149eb2ef4ee1655ac487480d5b82345e3357f43a03a3ecb"
+        },
+        "control": {
+          "tests": 18,
+          "passed": 18,
+          "failed": 0,
+          "log_sha256": "90343353b4124bc7ea4475796fcf7e81b6fc6283381c98c58860c7d3ddf05547"
+        }
+      },
+      "reverse_legend": {
+        "count": "omit the single-row rule",
+        "direct": "ignore direct status aliases",
+        "object": "ignore whole metadata projections",
+        "aliases": "ignore disagreement between fields",
+        "fresh": "skip fresh row comparison",
+        "reuse": "allow any reused status",
+        "latest": "allow only the most recent status",
+        "control": "equivalent check for the root JSON path"
+      }
+    },
+    "core": {
+      "tests": 4726,
+      "passed": 4726,
+      "failed": 0,
+      "log_sha256": "b457574ee9dbb6aa1fe5ff0252b2d421b8eabfadfe498d59c70d65b93bf36262"
+    },
+    "core_files": 142,
+    "core_concurrency": 6,
+    "previous_core_retained": 4708,
+    "focused": {
+      "tests": 227,
+      "passed": 227,
+      "failed": 0,
+      "log_sha256": "5e3ba687256c9024db9985c986509b533342f1898098c0e9ce90f91f944c31a7"
+    },
+    "combined": {
+      "tests": 274,
+      "passed": 274,
+      "failed": 0,
+      "log_sha256": "8c7c964a2564cba2d5cfe6a3acdc0de3fe0922cfe7f27dedc4fc2d9db4c42bb8"
+    },
+    "combined_installed": {
+      "tests": 274,
+      "passed": 274,
+      "failed": 0,
+      "log_sha256": "a0dee862c17d7870e1315b809d0a0378bc06f1cee769b2a95da4185292c0db02"
+    },
+    "installed_consumer": {
+      "tests": 3014,
+      "passed": 3014,
+      "failed": 0,
+      "log_sha256": "a14bea220fdc8b3f446d22768261106cc0625f4f8576a4220feac6d9ccb88701"
+    },
+    "consumer_files": 72,
+    "consumer_concurrency": 6,
+    "previous_consumer_retained": 2996,
+    "journal_cases": {
+      "fixture": "Local HEAD requests. Preserve record data, keys and hashes. Update the job and page event together to claim another successful HTTP status, or an empty extraction after deduplication.",
+      "status_pairs": {
+        "layer": "RecordLedger in isolation, synthetic inputs",
+        "range": [
+          200,
+          299
+        ],
+        "profiles": [
+          "alias",
+          "whole metadata",
+          "id field",
+          "header only"
+        ],
+        "per_build": [
+          {
+            "name": "final",
+            "valid": 10300,
+            "mismatch": 29700,
+            "unobserved": 29700,
+            "reuse": 10300
+          },
+          {
+            "name": "relocated",
+            "valid": 10300,
+            "mismatch": 29700,
+            "unobserved": 29700,
+            "reuse": 10300
+          }
+        ],
+        "checks": "All pairs with a fresh row and with a reused row. Mismatches are observable only when the status is present in the record."
+      },
+      "terminal_reads": {
+        "cases": 24,
+        "builds": [
+          "#14",
+          "parent",
+          "fixed",
+          "installed"
+        ],
+        "mismatches": [
+          "direct status",
+          "whole metadata",
+          "reused status",
+          "empty result"
+        ],
+        "controls": [
+          "no status projection",
+          "unchanged duplicate"
+        ],
+        "before": "All four inconsistencies passed export and cleanup preview on both earlier builds.",
+        "after": "Both new builds rejected all four during export and protected all four during cleanup. Both controls remained exportable and eligible with zero-day retention."
+      },
+      "interrupted_delivery": {
+        "cases": 24,
+        "modified": 12,
+        "controls": 12,
+        "stops": [
+          "record_committed",
+          "page_result",
+          "run_finished"
+        ],
+        "checks": "Faults rejected before export and resume without changing run files. Controls resumed and delivered exactly once. No additional requests."
+      },
+      "redirects": {
+        "writers": [
+          "5e08dbb",
+          "404557c",
+          "c4d3118",
+          "2703282",
+          "5ed9d0f",
+          "d6a58a1",
+          "a2f0cad",
+          "ac2abda"
+        ],
+        "final_paths": [
+          "/a",
+          "/b",
+          "/a",
+          "/a",
+          "/a"
+        ],
+        "statuses": [
+          200,
+          201,
+          200,
+          201,
+          200
+        ],
+        "profiles": [
+          "direct",
+          "nested",
+          "identified",
+          "noStatus"
+        ],
+        "normal_journals": 32,
+        "reader_cases": 64,
+        "alteration": "Third status changed to 201, previously observed only on /b and later on /a.",
+        "protected_with_projection": 48,
+        "without_projection": 16
+      },
+      "log_sha256": {
+        "probeBefore": "35dd0a5086a2dbe027f909325f67e00419aeff22b7e2341c9b06215d3869916f",
+        "probeFixed": "da671b1336258ce45918b615247d7955b3b8d9de093eb72d3d8a3bb6b410e215",
+        "enum": "a059b3be1973964fa7e3494cfd71c9738ab1f5c9d2c6dc15d7ec9b606bd6c0da",
+        "headDelivery": "6cfc5375d206d7d4f366d7a9f396ee558e99dee463442642daab0fd632b3ebab",
+        "matrix": "6036391ef4ef1407abd28bb4ecbc9e7b44595bf13691e00289bc78446fcf29cc",
+        "historical": "690998f48f5d1bc120fcacc3e54fdfc691d94a90a506146726873cb0c4ddb8b9",
+        "crash": "0d3c01635b9d70108f072fd92cf63d2779900de033561f7cd4b1dba2e1ca11e2",
+        "canonical": "6c7b9bf4873c2e066147c004f44d03b6c2d9e9fa08c7a29c7e8f93baea7bf06f"
+      }
+    },
+    "previous_scenarios_repeated": {
+      "historical_http_readers": 192,
+      "interrupted_http_cases": 32,
+      "canonical_seeds": 108,
+      "monotonic_clock_cases": 96,
+      "loopback_chains": 26,
+      "synthetic_local_grants": 14,
+      "cross_build": 36,
+      "url_boundaries": 54
+    },
+    "compatibility": {
+      "historical_builds": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "checks": 190,
+      "failure_journals": 57,
+      "retry_or_backend_switch_journals": 57,
+      "real_clock_cases": 10,
+      "historical_snapshots": 76,
+      "held_operations": 8,
+      "entrypoint_cases": 12,
+      "read_only_storage": "EACCES, no requests, existing file unchanged"
+    },
+    "limits": "Suites overlap. Short reads check the count without scanning records. Terminal resume can stop at RESUME_INCOMPATIBLE. Status values without a projection cannot be recomputed. Injected journal inconsistencies do not show that normal collection corrupts data. No external sites, real browser pair, other platforms or two-hour run in this round."
   }
 }
