@@ -10,7 +10,7 @@ import { LocalLock } from './local-lock.js';
 import {withMaintenanceLock,assertRunAvailable} from './maintenance.js';
 import { emptyDiscovery, type DiscoveryBatch } from '../adapters/discover.js';
 import { requestKey } from '../contracts/request-key.js';
-import { checkedUrl } from '../config/index.js';
+import { checkedUrl, validHeadExtraction } from '../config/index.js';
 import { hash } from '../contracts/hash.js';
 import { randomUUID } from 'node:crypto';
 import { CollectorError, httpRejection, isHttpRedirect } from '../contracts/errors.js';
@@ -178,8 +178,10 @@ function checkPageJob(page: PageResult, job: Job, source: FrozenRun['source']): 
       page.attempt_count !== job.attempts || (job.attempts > 0 && page.backend !== job.backend) ||
       (page.page_status === 'success' && job.last_attempt?.data.outcome !== 'valid')) throw storageError();
   if (page.page_status === 'success') {
-    // HEAD extracts one metadata object, even if its row was already stored.
-    if (source.http_request?.method === 'HEAD' && page.record_count !== 1) throw storageError();
+    // Older runs can contain failed attempts with unreachable HEAD paths.
+    // Only a successful page promises one extractable metadata object.
+    if (source.http_request?.method === 'HEAD' &&
+        (page.record_count !== 1 || !validHeadExtraction(source.extraction))) throw storageError();
     return;
   }
   const error = page.error, prior = job.last_attempt?.data.error;

@@ -2441,5 +2441,374 @@
       "read_only_storage": "EACCES, no requests, existing file unchanged"
     },
     "limits": "Suites overlap. Completed reruns replace runs interrupted by SIGTERM. Tests exercise ordinary SDK objects and JSON files via validateConfig and the collector. The structural schema alone does not check JS descriptors. No claim about active proxies or concurrent mutation. No external sites, real browser pair, other platforms or two-hour run in this round."
+  },
+  "head_mapping_review": {
+    "round": 157,
+    "date": "2026-12-18",
+    "reviewed_pr": 14,
+    "merge_commit": "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+    "target_pr": 21,
+    "parent": "46700b64d45bf12c4b6c481363e56cf4033c937f",
+    "baseline": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "scope": "S5.2 HEAD record selection, field paths and identity, collection preflight, page checks and historical compatibility.",
+    "platform": "GX10 ARM64, Ubuntu 24.04, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "change": {
+      "implementation": [
+        "src/config/index.ts",
+        "src/storage/record-ledger.ts",
+        "src/storage/run-store.ts"
+      ],
+      "tests": "tests/review-s52-head-mapping.test.mjs",
+      "test_sha256": "591624750c0110dabd2c9fec1a489b25216bbc043f3023f860a824e51b8d4382",
+      "behavior": "Validate that the HEAD record can be extracted from one flat metadata object. Permit optional unknown paths and required complete objects, but only individual named members for identity. Apply the same rule to successful pages in storage."
+    },
+    "build": {
+      "inputs": 295,
+      "inputs_sha256": "24880c188584f5b6987112a2896326050fc02f6b500fd216614b1879cc4fd324",
+      "outputs": 116,
+      "outputs_sha256": "1e736e4d7cf4c05515403ced48aa40436e698bfcbe4cb91308be0667615379e6",
+      "manifest_format": "SHA-256 of sorted lines of lowercase SHA-256, two spaces, POSIX relative path and LF",
+      "changed_outputs": [
+        "dist/config/index.d.ts",
+        "dist/config/index.js",
+        "dist/storage/record-ledger.js",
+        "dist/storage/run-store.js"
+      ],
+      "unchanged_declarations": 57,
+      "changed_internal_declaration": "dist/config/index.d.ts",
+      "runtime_exports": 29,
+      "strict_typescript_consumers": 2,
+      "additional_checks_with_skipLibCheck_false": [
+        "project",
+        "two installed SDK consumers"
+      ],
+      "verified_original_outputs": 102,
+      "unchanged_schemas": 11,
+      "architecture_checks": 11,
+      "locked_dependencies": 145,
+      "local_examples": 5
+    },
+    "regression": {
+      "original": {
+        "tests": 30,
+        "passed": 7,
+        "failed": 23,
+        "log_sha256": "f74697de4b6a6ac00e01b3e9f61d1ab30014b8661c07116d792493208ee37661"
+      },
+      "parent": {
+        "tests": 30,
+        "passed": 7,
+        "failed": 23,
+        "log_sha256": "1b033fa92b1b8d6175c705c69de08fc516b2423ca8bf6b013485cae100de6565"
+      },
+      "fixed": {
+        "tests": 30,
+        "passed": 30,
+        "failed": 0,
+        "log_sha256": "9a288fed2808c6454075ab98523d081ab39c56ef29636e1ce583b811a521c36b"
+      },
+      "same_failures": true,
+      "reverse_checks": {
+        "record": {
+          "tests": 30,
+          "passed": 23,
+          "failed": 7,
+          "log_sha256": "3ea9bdd7fef732f36ce6af867e5189f73b4293347e0d509f5e5c417630c6e390"
+        },
+        "required": {
+          "tests": 30,
+          "passed": 23,
+          "failed": 7,
+          "log_sha256": "4cfde113616cab3c4ad38ac7972b81e825f29514a350abe0d990b0efbe37d34a"
+        },
+        "id": {
+          "tests": 30,
+          "passed": 21,
+          "failed": 9,
+          "log_sha256": "d964d80e82af6500aa467da7c0d66f862e637cf07a823cb1b0daf07fc723c67f"
+        },
+        "whole": {
+          "tests": 30,
+          "passed": 26,
+          "failed": 4,
+          "log_sha256": "ca8ff21f7461d5e311c631395bc53c2ac33c223a4508620c938a80687ce5bf16"
+        },
+        "depth": {
+          "tests": 30,
+          "passed": 26,
+          "failed": 4,
+          "log_sha256": "ae2862e2c3ac4ade1575c542105f9cc5bb9686d4b61b52063ec37605bdde69f4"
+        },
+        "members": {
+          "tests": 30,
+          "passed": 22,
+          "failed": 8,
+          "log_sha256": "c808ad29be3c40c9020866a2c87a2059a0beeef4943c1afd8d25970d5bc3aa32"
+        },
+        "history": {
+          "tests": 30,
+          "passed": 27,
+          "failed": 3,
+          "log_sha256": "aa5ef2db6f221c68dac4a316c4a0715077eda853b01788def40adaf734940a66"
+        },
+        "control": {
+          "tests": 30,
+          "passed": 30,
+          "failed": 0,
+          "log_sha256": "ad6d260255d8dac38f6796d5ff0ce68d993f30ff06eb69422eff0960b0619077"
+        }
+      },
+      "reverse_legend": {
+        "record": "allow a nonempty records path",
+        "required": "skip required fields",
+        "id": "skip identity",
+        "whole": "accept a complete object for identity",
+        "depth": "traverse beyond a scalar",
+        "members": "accept arbitrary fields",
+        "history": "omit successful page check",
+        "control": "equivalent membership test"
+      }
+    },
+    "core": {
+      "tests": 4837,
+      "passed": 4837,
+      "failed": 0,
+      "log_sha256": "889bfbdd286c89d364d0537280be9b09da94aff4d824e2f61ac0a2f8259d8789"
+    },
+    "core_files": 146,
+    "core_concurrency": 6,
+    "previous_core_retained": 4807,
+    "focused": {
+      "tests": 338,
+      "passed": 338,
+      "failed": 0,
+      "log_sha256": "ba3dde66ee432490e6016d69535aff8becf39402dc8e74e1553ef4e2dad7458e"
+    },
+    "combined": {
+      "tests": 385,
+      "passed": 385,
+      "failed": 0,
+      "log_sha256": "8d2cac1cdcbd6114ae4861ee7500c78b53ba905bcfde8b42d4eff8f5c1ff6b3d"
+    },
+    "combined_installed": {
+      "tests": 385,
+      "passed": 385,
+      "failed": 0,
+      "log_sha256": "c2e1473e5fbe724c62dd4eb3eb55990e6927d0dc4bf83e3bf55d9800414f1c61"
+    },
+    "installed_consumer": {
+      "tests": 3125,
+      "passed": 3125,
+      "failed": 0,
+      "log_sha256": "254b1ae4f5e4da1ed716f7d38a70fb0559209ce9c154546d340e8fbe2ddc6530"
+    },
+    "consumer_files": 76,
+    "consumer_concurrency": 6,
+    "previous_consumer_retained": 3095,
+    "mapping_cases": {
+      "fixture": "Local HEAD with status 200 and all three selected headers, plus missing header and pause controls. Old builds are the #14 merge and the parent. New builds are the clean build and the installed package.",
+      "previous_fixture": {
+        "file": "tests/review-s52-request-declarations.test.mjs",
+        "test_sha256": "a6e7d4e763e3cb3e1f617cb94a72352cea2921fe110ba5d5d39b28963e39166e",
+        "change": "The earlier declaration test used a required body field named ok, which cannot exist on a HEAD response. The fixture now maps the status member for all methods. All assertions are unchanged.",
+        "original_baseline": "6b77938",
+        "cases_per_new_build": 23328,
+        "results": {
+          "suite-old14": {
+            "tests": 32,
+            "passed": 4,
+            "failed": 28,
+            "log_sha256": "dbc6dc354f669abc8ce68ada0c646ad70b1ec7876045dd2cff17eaa61374458e"
+          },
+          "suite-before": {
+            "tests": 32,
+            "passed": 4,
+            "failed": 28,
+            "log_sha256": "3a60702c5dffc455f96ba81da9fdb0c48fd39c28ac5e9f78d4ed4c126cb0cda5"
+          },
+          "final": {
+            "tests": 32,
+            "passed": 32,
+            "failed": 0,
+            "log_sha256": "fea516f419316bf615d7ea57f791c95b814da20d176169ece98e6a6b09e115b8"
+          },
+          "relocated": {
+            "tests": 32,
+            "passed": 32,
+            "failed": 0,
+            "log_sha256": "2330297375ddba2ac856f35b9965ba2e3290a5570761f8f576d66643ab41ee3f"
+          }
+        }
+      },
+      "dispatch": {
+        "cases": 40,
+        "invalid": [
+          "pathStatus",
+          "pathUnknown",
+          "pathHeader",
+          "reqUnknown",
+          "reqNested",
+          "idRoot",
+          "idUnknown"
+        ],
+        "controls": [
+          "optional",
+          "all",
+          "idStatus"
+        ],
+        "checks": "CLI validate, SDK validateConfig and collection. Each old build validated seven impossible mappings and sent one HEAD for each before reporting CONTENT_INVALID. Both new builds rejected them as CONFIG_INVALID before creating a directory or sending a request. All three controls succeeded on all four builds."
+      },
+      "field_paths": {
+        "method": "Cross 15 record paths with 15 field paths and four combinations of required and identity flags. Compare validation with actual JSON extraction of a complete metadata object.",
+        "usable_per_role_out_of_225": {
+          "optional": 15,
+          "required": 5,
+          "identity": 4,
+          "both": 4
+        },
+        "accepted_out_of_900": {
+          "before": 900,
+          "final": 28,
+          "relocated": 28,
+          "suite-old14": 900
+        },
+        "validation_mismatches": {
+          "before": 872,
+          "final": 0,
+          "relocated": 0,
+          "suite-old14": 872
+        }
+      },
+      "historical_runs": {
+        "method": "Each writer created completed and paused runs with three impossible mappings and a valid control. Both readers used SDK readRun and CLI inspect. Completed runs also passed retention and JSON export. Invalid pauses did not change files or repeat requests.",
+        "counts": {
+          "exported empty": 12,
+          "RESUME_INCOMPATIBLE": 8,
+          "exported one": 4,
+          "CONFIG_INVALID": 6,
+          "resumed": 2
+        }
+      },
+      "commit_faults": {
+        "method": "Substitute one inconsistent mapping during commit of a valid response. The parent rejected two cases during record checks but accepted the invalid records path. The new builds reject all three before record delivery. With the fault removed each interrupted run retried once, delivered one page and one record and exported one record. The control needed no retry.",
+        "outcomes": {
+          "before": {
+            "records": "OK",
+            "required": "STORAGE_ERROR",
+            "identity": "STORAGE_ERROR",
+            "control": "OK"
+          },
+          "final": {
+            "records": "STORAGE_ERROR",
+            "required": "STORAGE_ERROR",
+            "identity": "STORAGE_ERROR",
+            "control": "OK"
+          },
+          "relocated": {
+            "records": "STORAGE_ERROR",
+            "required": "STORAGE_ERROR",
+            "identity": "STORAGE_ERROR",
+            "control": "OK"
+          }
+        },
+        "single_record_exports": 12
+      },
+      "cli_preflight": {
+        "count": 12,
+        "checks": "CLI collect and batch with a valid first job and invalid second job stopped with CONFIG_INVALID, exit 2, no traffic and no data directory."
+      },
+      "wire": {
+        "addresses": 134,
+        "methods": [
+          "GET",
+          "HEAD",
+          "POST"
+        ],
+        "fixed_ipv4": 804,
+        "fixed_ipv6": 804,
+        "parent_ipv4": 402,
+        "original_ipv4": 402,
+        "original_empty_query_mismatches": 6,
+        "checks": "Loopback method, path with query, body and request key. The six mismatches only occurred in the original #14."
+      },
+      "log_sha256": {
+        "commitProbe": "dc03a6ec654c4c95475e9b13af3ebd8021dc731aa81ab994836743c51af70f56",
+        "combinations": "5e7e5623b4886a63b4cd777d153ce8bfff19c307347d38dce75788528ca29692",
+        "exhaustive": "e10d3e1bff6129997e31560fd3282c557db3a25f9845fb04c49c1a353ed6bb12",
+        "headHistory": "8ac6915fb83669ad1e8e967d1305f01d192c4dc97c3a330696cdd367475aa91d",
+        "probeBefore": "d04d0f9b83944389e2283d62f843f3b63668f13494c7b8463433765244b61dc6",
+        "probeFixed": "23216e5f554d24f6cc3a8e1c4f3dfa7ebf968bb3a0d3ddbbb03bc51dbb7ad9e8",
+        "headerDelivery": "6cfc5375d206d7d4f366d7a9f396ee558e99dee463442642daab0fd632b3ebab",
+        "headerMatrix": "b3477e224cb6c25884baa3001d12159d497bbd85712eea5d709ba377079d8d14",
+        "headerEnum": "e29cde4b00c6429e1bf4e032b00084a1a1e939a155c59cedebca3c6dca81646c",
+        "enum": "a059b3be1973964fa7e3494cfd71c9738ab1f5c9d2c6dc15d7ec9b606bd6c0da",
+        "statusRead": "e521af28f716fc29b7bbab49cbb334a7ccbd4726a989083e5c7519c8575fd924",
+        "lateFixed": "723b9f0192cebece2e4317b0d6ee8c46d67095625f38faaa61e2d25a690a2df6",
+        "replayFailures": "1cb96a529dfd3796bfa23b32f2a4b736764b6c36bec8354bc00fd0ec005f9c99",
+        "failureDelivery": "2fad5248d995411a8cfed6360f4c8dafb5c2cc8c24dee660cdbce3f16e198424",
+        "classifications": "c85c89078717b0c2619c3b84cd145a6a1b4fec32e11b26b45806d2d89dd73137",
+        "wireBefore": "7160cea1121d1f6b46eb773523dbf2b12edb97bf06a676096e47664928430bea",
+        "wireFixed": "a576109d7ee21f387d0802c0e73b4dead1019c2204958f4ee7ea24e6efac73ba",
+        "wire6": "a576109d7ee21f387d0802c0e73b4dead1019c2204958f4ee7ea24e6efac73ba",
+        "headDelivery": "6cfc5375d206d7d4f366d7a9f396ee558e99dee463442642daab0fd632b3ebab",
+        "matrix": "6036391ef4ef1407abd28bb4ecbc9e7b44595bf13691e00289bc78446fcf29cc",
+        "historical": "690998f48f5d1bc120fcacc3e54fdfc691d94a90a506146726873cb0c4ddb8b9",
+        "crash": "0d3c01635b9d70108f072fd92cf63d2779900de033561f7cd4b1dba2e1ca11e2",
+        "canonical": "6c7b9bf4873c2e066147c004f44d03b6c2d9e9fa08c7a29c7e8f93baea7bf06f"
+      }
+    },
+    "previous_scenarios_repeated": {
+      "head_header_history": 128,
+      "head_header_delivery": 24,
+      "head_header_combinations": 9216,
+      "head_status_profiles": 2,
+      "prior_failure_readers": 128,
+      "prior_failure_interruption": 48,
+      "status_boundaries": 588,
+      "classification_inputs": 1800,
+      "invented_200": 8,
+      "head_delivery": 24,
+      "head_replay": 64,
+      "historical_http_readers": 192,
+      "interrupted_http_cases": 32,
+      "canonical_seeds": 108,
+      "monotonic_clock_cases": 96,
+      "loopback_chains": 26,
+      "synthetic_local_grants": 14,
+      "cross_build": 36,
+      "url_boundaries": 54
+    },
+    "compatibility": {
+      "historical_builds": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "checks": 190,
+      "failure_journals": 57,
+      "retry_or_backend_switch_journals": 57,
+      "real_clock_cases": 10,
+      "historical_snapshots": 76,
+      "held_operations": 8,
+      "entrypoint_cases": 12,
+      "read_only_storage": "EACCES, no requests, existing file unchanged"
+    },
+    "limits": "These suites overlap. The path grid covers deliberately selected inputs and cannot estimate frequency. Real headers can be absent or blank, which still produces a content failure for a required value. A paused invalid mapping cannot be resumed under the tightened validation. Old runtime bindings can fail earlier. No external sites, real browser pair, other platforms or two-hour run in this round."
   }
 }

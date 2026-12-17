@@ -1,17 +1,33 @@
 # PR #3 至 #20 合并后复核
 
-2026-12-12 至 17 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)和[PR #14 专项复核](evidence/pr14-s52-review.json)。
+2026-12-12 至 18 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)和[PR #14 专项复核](evidence/pr14-s52-review.json)。
 
 | 验收项 | 最终结果 |
 | --- | --- |
-| 全新安装与编译 | 分别离线安装并编译修复版、父提交 `6b77938` 和 #14 合并提交 `a2f0cad`。#14 的 102 个产物与回归测试所用的原始构建逐文件一致。工作区与干净副本的 294 个验证输入、116 个编译输出逐文件相同。相较父提交，只有 `dist/config/index.js` 改变，58 份声明逐字节不变。与 #20 相比，29 个公开值导出的名称和运行时类型不变。项目与两个独立 TypeScript 调用方在启用依赖声明检查后也通过严格类型检查 |
-| 核心与 Schema | 类型检查、编译及 11 份 Schema 一致性检查通过。并发 6 全量 4807/4807，失败、取消、跳过、待办均为 0。按用例名称和出现次数核对，保留上轮全部 4775 项，较 #20 的 647 项累计新增 4160 项 |
+| 全新安装与编译 | 分别离线安装并编译修复版、父提交 `46700b6` 和 #14 合并提交 `a2f0cad`。#14 的 102 个产物与回归测试所用的原始构建逐文件一致。工作区与干净副本的 295 个验证输入、116 个编译输出逐文件相同。相较父提交，变更涉及 `config/index.js`、`storage/record-ledger.js`、`storage/run-store.js` 和内部声明 `config/index.d.ts`，其余 57 份声明逐字节不变。与 #20 相比，29 个公开值导出的名称和运行时类型不变。项目与两个独立 TypeScript 调用方在启用依赖声明检查后也通过严格类型检查 |
+| 核心与 Schema | 类型检查、编译及 11 份 Schema 一致性检查通过。并发 6 全量 4837/4837，失败、取消、跳过、待办均为 0。按用例名称和出现次数核对，保留上轮全部 4807 项，较 #20 的 647 项累计新增 4190 项 |
 | 跨版本 | 19 个历史构建共 190 项兼容检查通过，其中 #3 至 #20 共 180 项，#1 另有 10 项。另用这 19 版产生的 57 份失败日志和 57 份重试或切换后端的日志复核读取和导出。全量核心测试在修复版执行 |
-| 跨模块与时序 | HTTP 与存储专项串行 308/308。全新构建和独立安装副本的联测各通过 355/355。另核对 36 组跨版本请求和恢复、54 组 URL 边界、96 组传输截止时间与 76 组历史快照。各组有重叠，分别计数 |
-| 独立安装 | 按迁移测试要求链接 npm 实际安装的依赖，独立副本在并发 6 下通过 3095/3095。五个示例在默认安装目录通过，非浏览器独立包检查 25/25 |
+| 跨模块与时序 | HTTP 与存储专项串行 338/338。全新构建和独立安装副本的联测各通过 385/385。另核对 36 组跨版本请求和恢复、54 组 URL 边界、96 组传输截止时间与 76 组历史快照。各组有重叠，分别计数 |
+| 独立安装 | 按迁移测试要求链接 npm 实际安装的依赖，独立副本在并发 6 下通过 3125/3125。五个示例在默认安装目录通过，非浏览器独立包检查 25/25 |
 | 架构与存储 | 58 个编译模块无环，58 份声明与源码构建一致，未新增源码引用环。145 个锁定依赖条目一致。只读目录返回 EACCES，采集没有发出请求，原文件保持不变 |
 
 首轮修复曾使 401 处理提前跳过目标站发来的单项 Cookie 过期指令。新增反例复现后修正了响应头处理顺序。最终干净构建同时通过该反例、异常正文和匿名 robots 隔离测试。
+
+## 第一百五十七轮复核 · PR #14 HEAD 提取路径
+
+原 #14 和父提交 `46700b6` 允许把 `records_path` 指向数字状态码、要求不存在的成员，或把整份元数据当作 ID。两版的 CLI 和 SDK 校验都接受了 7 种不可能成功的配置。采集器建好目录并发出 HEAD 后才报告 `CONTENT_INVALID`。
+
+[配置校验](../src/config/index.ts)按 HEAD 元数据结构检查记录路径、必填字段和 ID。[页面提交与读回](../src/storage/run-store.ts)也核对成功页面能否按冻结配置提取。可选未知路径仍返回 `null`。响应头缺失或为空白需要等到收到响应后才能判定。GET、POST 的 JSON 提取仍支持嵌套路径。用法见[HTTP 说明](v01-http.md)。
+
+[新增 30 项回归](../tests/review-s52-head-mapping.test.mjs)在原 #14 和父提交均失败 23 项，修复后全部通过。单独撤回 7 项检查都能触发失败，等价改写全部通过。联测发现[上轮的请求声明测试](../tests/review-s52-request-declarations.test.mjs)依赖 HEAD 不提供的正文字段。将测试响应和映射统一为 `status` 后，保留全部断言。上轮的 32 项在原 #14 和 `6b77938` 上仍各失败相同的 28 项，在本轮构建和安装包上全部通过。
+
+把 15 种记录路径、15 种字段路径和 4 种必填与 ID 组合交给实际提取器。提供全部响应头时，每版 900 组中有 28 组可提取。两个旧版都放行了其余 872 组。两个修复构建的校验结果均与提取结果一致。样本用于检查边界，不能估计线上发生率。
+
+另在提交有效页面时临时替换提取配置。父提交的记录校验已能识别两类字段矛盾，但漏掉了非空记录路径。修复后的两个构建都对三类错误回滚，未交付页面和记录。移除故障后，恢复时各重试一次，最终各交付一个页面和一条记录。
+
+旧版已完成的成功和失败任务均可读取、导出。父提交创建的合法暂停任务可恢复。使用无效映射的旧任务恢复时报告 `CONFIG_INVALID`，未修改文件或再次发请求，需修正配置后新建任务。原 #14 暂停任务因运行时绑定不同，先报告 `RESUME_INCOMPATIBLE`。
+
+[验收记录](evidence/pr14-s52-review.json)中的 `head_mapping_review` 保存本轮结果。范围限于 GX10 ARM64 和本机服务，未运行外站、真实双浏览器、跨平台和两小时长测。
 
 ## 第一百五十六轮复核 · PR #14 HTTP 请求声明
 

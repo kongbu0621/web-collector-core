@@ -15,7 +15,7 @@ const site = createServer(async (req, res) => {
   for await (const chunk of req) body += chunk;
   hits.push([req.method, req.url, body]);
   if (req.url === '/pause' && hits.length === 1) return res.writeHead(429, { 'retry-after': '0' }).end();
-  res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":1}');
+  res.writeHead(200, { 'content-type': 'application/json' }).end('{"status":200}');
 });
 before(async () => {
   await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
@@ -38,7 +38,7 @@ function post(url = endpoint) {
 }
 function config(http_request) {
   return source({ http_request, respect_robots_txt: false,
-    extraction: { adapter: 'json', fields: { ok: ['ok'] }, required_fields: ['ok'] },
+    extraction: { adapter: 'json', fields: { ok: ['status'] }, required_fields: ['ok'] },
     limits: { min_interval_ms: 0, http_timeout_ms: 5000, run_timeout_ms: 30000 } });
 }
 function change(spec, key, kind, read) {

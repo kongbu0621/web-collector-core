@@ -1,8 +1,7 @@
 import { pageRecordKey, recordIdentity } from '../adapters/records.js';
+import { headMembers } from '../config/index.js';
 import type { CollectedRecord, PageResult, SourceConfig } from '../contracts/schemas.js';
 import { storageFailure } from './storage-owner.js';
-
-const headMembers = ['status', 'content_type', 'content_length', 'last_modified'];
 
 type PageRows = {
   max: number; total: number; seen: number;

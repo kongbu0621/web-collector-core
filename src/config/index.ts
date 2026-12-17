@@ -23,6 +23,22 @@ function normalizedPath(value: string): boolean {
   try { return new URL(value, 'https://scope.invalid').pathname === value; }
   catch { return false; }
 }
+
+export const headMembers: readonly string[] = Object.freeze(['status', 'content_type', 'content_length', 'last_modified']);
+
+// HEAD always supplies one flat object. Optional paths may resolve to null,
+// but a required field must be reachable and an identity must be scalar.
+export function validHeadExtraction(rule: SourceConfig['extraction']): boolean {
+  if (rule.adapter !== 'json' || !Array.isArray(rule.records_path) || rule.records_path.length !== 0) return false;
+  const reachable = (key: string, allowRoot: boolean) => {
+    const path = rule.fields[key];
+    if (!Array.isArray(path)) return false;
+    return path.length === 0 ? allowRoot : path.length === 1 && headMembers.includes(path[0]!);
+  };
+  return rule.required_fields.every(key => reachable(key, true)) &&
+    (rule.id_field === undefined || reachable(rule.id_field, false));
+}
+
 // Check the original data before schema normalization can omit a reserved
 // member, read a getter or turn a non-plain POST body into a different request.
 function validateJsonInputs(input: unknown): void {
@@ -70,8 +86,8 @@ export function validateConfig(input: unknown): SourceConfig {
     throw new CollectorError('CONFIG_INVALID', 'config', 'Evidence requires a permitted, non-session source and applicable capture type.');
   if ((spec || source.credential_ref) && source.mode !== 'http')
     throw new CollectorError('CONFIG_INVALID', 'config', 'Explicit HTTP requests require HTTP mode.');
-  if (spec?.method === 'HEAD' && (extraction.adapter !== 'json' || source.discovery))
-    throw new CollectorError('CONFIG_INVALID', 'config', 'HEAD requires JSON metadata extraction without discovery.');
+  if (spec?.method === 'HEAD' && (source.discovery || !validHeadExtraction(extraction)))
+    throw new CollectorError('CONFIG_INVALID', 'config', 'HEAD requires a single JSON metadata object without discovery. Check the records path, required fields and scalar identity.');
   if (spec?.method === 'POST') {
     const endpoint = checkedUrl(spec.endpoint, source);
     if (endpoint.href !== spec.endpoint || source.discovery || extraction.adapter === 'plugin' ||
