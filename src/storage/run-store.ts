@@ -140,6 +140,14 @@ function checkDiscoveryCounts(source: FrozenRun['source'], page: PageResult, mod
       (d.pagination_rejected > rejected || d.pagination_rejected + d.pagination_loops > 1)) throw storageError();
 }
 
+// Extraction runs only on the target. Decode errors, challenges and HTTP
+// rejections can instead come from an anonymous robots.txt request.
+function targetError(error: ErrorInfo): boolean {
+  if (error.code === 'PARSE_ERROR') return ['parse', 'feed', 'adapter', 'discovery'].includes(error.stage);
+  if (error.code === 'CONTENT_INVALID') return ['validation', 'parse', 'feed', 'adapter', 'discovery'].includes(error.stage);
+  return error.code === 'POLICY_DENIED' && error.stage === 'credentials';
+}
+
 // Only count outcomes that require a response. Pacing, a peer's cooldown,
 // cached robots rules or a deadline can stop an attempt before dispatch.
 function minimumAttemptRequests(source: FrozenRun['source'], attempt: Job['last_attempt']): number {
@@ -155,10 +163,8 @@ function minimumAttemptRequests(source: FrozenRun['source'], attempt: Job['last_
   }
   // A stage alone is insufficient. In particular, legacy page-budget
   // settlements can carry a parse stage without any target response.
-  if (error.code === 'PARSE_ERROR') return Number(['decode', 'parse', 'feed', 'adapter', 'discovery'].includes(error.stage));
-  if (error.code === 'CONTENT_INVALID') return Number(['validation', 'parse', 'feed', 'adapter', 'discovery'].includes(error.stage));
-  return Number(error.code === 'BLOCKED' && error.stage === 'validation' ||
-    error.code === 'POLICY_DENIED' && error.stage === 'credentials');
+  return Number(targetError(error) || error.code === 'PARSE_ERROR' && error.stage === 'decode' ||
+    error.code === 'BLOCKED' && error.stage === 'validation');
 }
 
 // A page and its final attempt describe the same response. A changed URL
@@ -167,6 +173,23 @@ function minimumPageRequests(source: FrozenRun['source'], page: PageResult): num
   if (source.mode !== 'http' || page.http_status === null) return 0;
   return page.final_url === page.url ? 1 : 2;
 }
+
+// A cached denial proves a policy check too, even without a target request.
+function checkedPolicy(attempt: Job['last_attempt']): boolean {
+  if (!attempt) return false;
+  const { error } = attempt.data;
+  return !error || targetError(error) || error.code === 'POLICY_DENIED' && error.stage === 'robots';
+}
+
+// Impit caches robots.txt by origin for one invocation. A target response
+// proves checks at both ends of a redirect. Intermediate hops are unknown.
+function policyOrigins(url: string, finalUrl?: string | null): string[] {
+  const from = new URL(url).origin;
+  const to = finalUrl ? new URL(finalUrl).origin : from;
+  return from === to ? [from] : [from, to];
+}
+
+interface RequestPlan { minimum: number; commit(): void }
 
 function checkHttpTarget(source: FrozenRun['source'], job: Job, page: PageResult | null, mode: 'commit' | 'read'): void {
   const spec = source.http_request;
@@ -348,6 +371,8 @@ export class RunStore {
   private journal?: BigIntStats;
   private pagination = new Pagination();
   private requiredRequests = 0;
+  private invocationRequests = 0;
+  private readonly checkedOrigins = new Set<string>();
   private readonly owner = new StorageOwner();
   private readonly lock = this.owner.resources.own('writer-lock', new LocalLock(), lock => lock.close(), 30);
   private phase: 'new' | 'opening' | 'recovering' | 'repairing' | 'writer' | 'export' = 'new';
@@ -644,6 +669,16 @@ export class RunStore {
     }
     if (index !== fresh.length) throw storageError();
   }
+  // Keep this lower bound separate from the counter at attempt_started.
+  // An earlier timeout can have populated the cache without proving it.
+  // Publish new origins only after the corresponding transaction commits.
+  private planRequests(requests: number, origins: string[]): RequestPlan {
+    const minimum = this.invocationRequests + requests + origins.filter(origin => !this.checkedOrigins.has(origin)).length;
+    return { minimum, commit: () => {
+      this.invocationRequests = minimum;
+      for (const origin of origins) this.checkedOrigins.add(origin);
+    } };
+  }
   async commitPage(result: PageResult, records: CollectedRecord[], batch?: DiscoveryBatch,
     progress?: WriteProgress, observedStop?: CollectorError): Promise<Job[]> {
     this.requireWriter();
@@ -652,12 +687,17 @@ export class RunStore {
       const fresh: CollectedRecord[] = [];
       let accepted: PaginationEdge | undefined;
       let required = this.requiredRequests;
+      let plan: RequestPlan | undefined;
       this.transaction(() => {
         const config = this.meta<FrozenRun>('config')!;
         const parent = this.job(result.request_id);
         checkPageJob(result, parent, config.source, 'commit');
         const charged = minimumAttemptRequests(config.source, parent.last_attempt);
-        required += Math.max(0, minimumPageRequests(config.source, result) - charged);
+        const extra = Math.max(0, minimumPageRequests(config.source, result) - charged);
+        required += extra;
+        // A failed attempt settled after restart has no new target response.
+        if (result.final_url && config.source.respect_robots_txt && config.source.mode === 'http')
+          plan = this.planRequests(extra, policyOrigins(parent.url, result.final_url));
         if (parent.status !== 'pending' || result.record_count !== records.length ||
             !isDeepStrictEqual(result.discovery, emptyDiscovery())) throw storageError();
         const last = parent.last_attempt;
@@ -753,8 +793,9 @@ export class RunStore {
           if (!row || !isDeepStrictEqual(this.decodeJob(row), job)) throw storageError();
         }
         this.verifyNewRecords(previous, fresh);
-        if (required && required > this.counter('network_requests')) throw storageError();
+        if ((required || plan) && Math.max(required, plan?.minimum ?? 0) > this.counter('network_requests')) throw storageError();
       }, progress);
+      plan?.commit();
       this.requiredRequests = required;
       if (accepted) this.pagination.add(accepted);
       for (const record of fresh) {
@@ -783,6 +824,7 @@ export class RunStore {
       // owner.run defers admission. No await between this check and COMMIT.
       if (admit && !admit()) return false as const;
       let required: number | undefined;
+      let plan: RequestPlan | undefined;
       this.transaction(() => {
         if (event.run_id !== this.run_id || event.seq !== this.seq + 1 ||
             (event.seq === 1) !== (event.type === 'run_started')) throw storageError();
@@ -821,7 +863,12 @@ export class RunStore {
               previous.data.backend !== backend || previous.data.attempt_count !== attempt_count) throw storageError();
           const until = checkAttemptResult(event);
           const { source } = this.meta<FrozenRun>('config')!;
-          if (source.mode === 'http') required = this.requiredRequests + minimumAttemptRequests(source, event);
+          if (source.mode === 'http') {
+            const minimum = minimumAttemptRequests(source, event);
+            required = this.requiredRequests + minimum;
+            if (source.respect_robots_txt)
+              plan = this.planRequests(minimum, checkedPolicy(event) ? policyOrigins(this.job(request_id).url) : []);
+          }
           const update = this.db!.prepare(`UPDATE jobs SET last_attempt=? WHERE id=? AND status='pending'
             AND attempts=? AND backend=? AND last_attempt IS NULL`).run(text, request_id, attempt_count, backend);
           if (update.changes !== 1) throw storageError();
@@ -870,7 +917,7 @@ export class RunStore {
           if (!this.db!.prepare(`SELECT 1 FROM jobs WHERE id=? AND status='pending'
               AND attempts=? AND backend=? AND last_attempt IS ?`)
             .get(request_id, attempt_count, backend, event.type === 'attempt_started' ? null : text)) throw storageError();
-          if (required !== undefined && required > this.counter('network_requests')) throw storageError();
+          if (required !== undefined && Math.max(required, plan?.minimum ?? 0) > this.counter('network_requests')) throw storageError();
         }
         // Validate the new journal boundary before another event can hide
         // it. Reconstruct counts, warnings and clocks inside the transaction.
@@ -881,6 +928,7 @@ export class RunStore {
       }, progress);
       // A new attempt cannot spend earlier requests. Reopening alone can
       // still settle a failed attempt without making another request.
+      plan?.commit();
       if (required !== undefined) this.requiredRequests = required;
       // The start is authoritative even if the derived log or delivery fails.
       progress?.onCommitted?.();
@@ -994,6 +1042,9 @@ export class RunStore {
       pending_pages: 0, records: total,
       attempts: 0, network_requests: this.counter('network_requests') };
     let extracted = 0, required = 0, totalLimitClaimed = false;
+    // A short read cannot distinguish invocations. Count each proven
+    // origin once across the snapshot and leave the boundaries to replay.
+    const policies = new Set<string>();
     let unreported: PageResult | undefined;
     for (const row of this.db!.prepare('SELECT * FROM jobs ORDER BY position').iterate()) {
       const job = this.decodeJob(row);
@@ -1028,6 +1079,9 @@ export class RunStore {
       }
       // Retain fixed-size proofs, not a copy of every pagination chain.
       queue.push({ id, depth, lastSeq: last?.seq, prefix: chain.length > 1 ? hash(chain.slice(0, -1)) : undefined });
+      if (source.mode === 'http' && source.respect_robots_txt && (result?.final_url || checkedPolicy(last))) {
+        for (const origin of policyOrigins(url, result?.final_url)) policies.add(origin);
+      }
       if (row.result === null) {
         checkHttpTarget(source, job, null, 'read');
         required += minimumAttemptRequests(source, last);
@@ -1064,6 +1118,7 @@ export class RunStore {
       for (const key of Object.keys(discovery) as Array<keyof typeof discovery>) discovery[key] += result.discovery[key];
       if (result.error) errors[result.error.code] = (errors[result.error.code] ?? 0) + 1;
     }
+    required += policies.size;
     if (required > counts.network_requests ||
         counts.unique_pages !== seeds.length + discovery.enqueued || counts.unique_pages > limits.max_queued_urls ||
         counts.attempts > limits.max_total_attempts || counts.attempts > Math.max(0, seq - 1)) throw storageError();
@@ -1076,6 +1131,7 @@ export class RunStore {
     if (mode === 'resume') {
       this.pagination = graph;
       this.requiredRequests = required;
+      this.invocationRequests = counts.network_requests;
     }
     return { counts, discovery, errors, unreported, pending, extracted, required };
   }
@@ -1254,13 +1310,16 @@ export class RunStore {
   private verifyHistory(config: FrozenRun, ledger: RecordLedger, state: RunSummary): CollectEvent | undefined {
     const progress = new JournalProgress(config.request, this.output);
     const jobs = new Map<string, { position: number; attempts: number; started: number; backend: BackendName | null;
-      responseAttempt: number; responseRequests: number;
+      origins: string[]; responseAttempt: number; responseRequests: number;
       next: BackendName | undefined; last: string | null; page: string | null }>();
     const first = attemptBackend(config.source, null);
-    for (const row of this.db!.prepare('SELECT id, position, result FROM jobs ORDER BY position').iterate()) {
+    const policies = new Set<string>();
+    const robots = config.source.mode === 'http' && config.source.respect_robots_txt;
+    for (const row of this.db!.prepare('SELECT id, url, position, attempts, result FROM jobs ORDER BY position').iterate()) {
       const page = row.result === null ? null : journalValue<PageResult>(row.result);
       if (page) ledger.include(page);
       jobs.set(String(row.id), { position: Number(row.position), attempts: 0, started: 0, backend: null,
+        origins: robots && row.attempts ? policyOrigins(String(row.url), page?.final_url) : [],
         responseAttempt: page?.attempt_count ?? 0, responseRequests: page ? minimumPageRequests(config.source, page) : 0,
         next: first, last: null, page: null });
     }
@@ -1334,6 +1393,7 @@ export class RunStore {
           // for any record and page acknowledgements still due on replay.
           activeRequest = undefined;
           rateLimited = false;
+          policies.clear();
           // A resume with time left rules out an earlier, unmarked timeout.
           // A resume at the limit must preserve evidence through further cuts.
           if (elapsed < config.source.limits.run_timeout_ms) {
@@ -1402,8 +1462,17 @@ export class RunStore {
             const until = checkAttemptResult(event);
             // Count each attempt in its own interval, even if its result
             // was later overwritten by a retry or its page was delivered late.
-            const pageRequests = event.data.attempt_count === job.responseAttempt ? job.responseRequests : 0;
+            const final = event.data.attempt_count === job.responseAttempt;
+            const pageRequests = final ? job.responseRequests : 0;
             progress.requiredRequests += Math.max(minimumAttemptRequests(config.source, event), pageRequests);
+            // Earlier attempts can prove only the starting origin. Charge
+            // the final origin here even when the page is delivered later.
+            if (robots && (pageRequests || checkedPolicy(event))) {
+              const prior = policies.size;
+              if (pageRequests) for (const origin of job.origins) policies.add(origin);
+              else policies.add(job.origins[0]!);
+              progress.requiredRequests += policies.size - prior;
+            }
             if (until) {
               rateLimited = true;
               cooldown = Math.max(cooldown, until);

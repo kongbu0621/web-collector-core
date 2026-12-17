@@ -3706,5 +3706,182 @@
       "todo": 0
     },
     "limits": "Suites overlap. Fault injection demonstrates validation gaps without estimating production incidence. The v4 journal provides lower bounds and omits individual hops. HTTP checks exclude auto and browser modes. No live external sites, real browser pair, cross-platform run or two-hour soak."
+  },
+  "http_robots_review": {
+    "round": 161,
+    "date": "2026-12-18",
+    "reviewed_pr": 14,
+    "merge_commit": "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+    "target_pr": 21,
+    "parent": "7e40b241b71d568a3433885c5efa76078e776f08",
+    "baseline": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "scope": "HTTP robots.txt requests and target requests in S5.2 GET, HEAD and read-only POST. Shared cache, distinct origins, interrupted delivery, retry and recovery.",
+    "platform": "GX10 ARM64, Ubuntu 24.04, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "change": {
+      "implementation": [
+        "src/storage/run-store.ts"
+      ],
+      "tests": "tests/review-s52-http-robots-counts.test.mjs",
+      "test_sha256": "ef4422a0325daed8f082ecd968648dfa0f41eaf1054f2443ad47ba808506e2f2",
+      "behavior": "Require one policy request per proven origin in each invocation. Short reads count each origin once across the snapshot. Full replay clears the origin set at run_resumed and attributes a page to its original attempt. A standalone 429 can come from the policy itself."
+    },
+    "build": {
+      "inputs": 300,
+      "input_set": "src, tests, examples, schemas, scripts, .mjs and .py files under docs, package.json, package-lock.json, tsconfig.json, browsers.lock.json, .nvmrc",
+      "inputs_sha256": "60ca266d7f7d87b00f39fae3ffb75eee8e1d9279ddda7f3b083d2bc23c83f000",
+      "outputs": 116,
+      "outputs_sha256": "6337d9e5764f41d1fb9c15ce50a1fc4d89a3acc0bae880de6f174d971d033c24",
+      "manifest_format": "SHA-256 of sorted lines of lowercase SHA-256, two spaces, POSIX relative path and LF",
+      "changed_outputs": [
+        "dist/storage/run-store.d.ts",
+        "dist/storage/run-store.js"
+      ],
+      "unchanged_declarations": 57,
+      "changed_internal_declaration": "Two private fields and one private method. The 29 public runtime names and types match PR #20.",
+      "unchanged_schemas": 11,
+      "architecture_checks": 11,
+      "locked_dependencies": 145,
+      "local_examples": 5
+    },
+    "regression": {
+      "original": {
+        "tests": 33,
+        "passed": 5,
+        "failed": 28,
+        "log_sha256": "e176348649559ed7b84ed6ec4ed620c1b3e11be996bb467ad7b695733ca448c6"
+      },
+      "parent": {
+        "tests": 33,
+        "passed": 5,
+        "failed": 28,
+        "log_sha256": "8206c8b0c2bea9b24562cf2ba72c49972616bf4be9547fbe9a1b5ff7e790a8d8"
+      },
+      "fixed": {
+        "tests": 33,
+        "passed": 33,
+        "failed": 0,
+        "log_sha256": "a2a3db4b32c43c02b6f5065b9246490e22c241ee0cbeead0b17a2250bc0293cc"
+      },
+      "same_failures": 28,
+      "diagnosis": "Both baselines missed the same 28 expected rejections. Five controls passed on both. In the initial reproduction the local server observed a policy GET and a target request. Both older builds read and exported a copy reporting only one request and marked the expired run eligible for cleanup."
+    },
+    "additional_probes": {
+      "boundary": {
+        "setup": "Loopback, two ports, implicit GET, explicit GET, HEAD, read-only POST. Vary policy, retry, redirects and origin reuse. Vary the count across all current copies from zero through observed requests plus one. Compare the installed summary and clean-build export with the server trace. Verify SQLite bytes and no additional requests.",
+        "runs": 66,
+        "counter_variants": 281,
+        "rejected_below_minimum": 149,
+        "accepted_at_or_above": 132
+      },
+      "roundtrip": {
+        "writers": [
+          "a2f0cad",
+          "7e40b24",
+          "clean build",
+          "installed package"
+        ],
+        "methods": [
+          "GET",
+          "HEAD",
+          "read-only POST"
+        ],
+        "responses": [
+          "policy 404",
+          "target 503",
+          "target 429",
+          "policy 404",
+          "target 200"
+        ],
+        "observed_counts": [
+          3,
+          5
+        ],
+        "altered_counts": [
+          1,
+          4
+        ],
+        "intact_snapshots": 24,
+        "altered_copies": 24,
+        "additional_requests_on_rejection": 0,
+        "invalid_runs_deleted": 0,
+        "cli_calls": 21,
+        "python_consumers": 3
+      },
+      "mutations_detected": [
+        "charged-twice",
+        "ignore-snapshot",
+        "ignore-origin",
+        "forget-reset",
+        "forget-pause",
+        "ignore-denial",
+        "rejection-is-target",
+        "missing-attempt",
+        "ignore-page",
+        "timeout-paid-twice"
+      ],
+      "equivalent_origin_comparison_passed": true,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      }
+    },
+    "compatibility": {
+      "historical_builds": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "checks": 190,
+      "additional_two_origin_journals": 19,
+      "requests_each": 6,
+      "records_each": 3,
+      "before_exit_observations": "Loading 19 independent Crawlee installations in one process produced a listener warning on the 11th. Each isolated version used one listener. One current build retained one listener over 20 runs."
+    },
+    "package": {
+      "non_browser_checks": 25,
+      "files": 417,
+      "build_files": 116
+    },
+    "installed_http": {
+      "tests": 331,
+      "passed": 331,
+      "failed": 0,
+      "log_sha256": "756df199a311261b67ebf8ed6926030f8194fd639bcee9021058c47fb5d5cce8"
+    },
+    "core": {
+      "tests": 4970,
+      "passed": 4970,
+      "failed": 0,
+      "log_sha256": "9a59de9e9e1de7f16e211fd2f833a09e8d420a220afaa4040d1611bf720cf180",
+      "concurrency": 6,
+      "files": 150,
+      "previous_cases_retained": 4937,
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0
+    },
+    "limits": "Suites overlap. The corruption is synthetic. The v4 journal omits intermediate hops and can leave the source of an HTTP rejection ambiguous. No live external sites, real browser pair, other operating systems or two-hour soak."
   }
 }
