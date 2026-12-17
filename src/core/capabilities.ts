@@ -85,7 +85,7 @@ export function versions(): Record<string, string> {
 }
 
 export async function runtimeAvailability() {
-  const { impitPath, parser } = await probeHttpDependencies();
+  const { impitPath, parser, backend } = await probeHttpDependencies();
   let storage = false;
   try {
     const { FileSystemStorageBackend } = await import('@crawlee/fs-storage');
@@ -112,7 +112,8 @@ export async function runtimeAvailability() {
   const prerequisite = !node ? 'Node 24 is required.' : !storage ? 'Crawlee file storage is unavailable.'
     : !scheduler ? 'Crawlee scheduler is unavailable.'
     : impitPath === null ? 'Impit or its native binding is unavailable.'
-    : !parser ? 'The HTTP backend requires robots-parser.' : null;
+    : !parser ? 'The HTTP backend requires robots-parser.'
+    : !backend ? 'The HTTP backend or its dependencies are unavailable.' : null;
   return { node, storage, impitPath, prerequisite };
 }
 

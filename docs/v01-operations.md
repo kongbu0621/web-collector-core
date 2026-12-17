@@ -22,7 +22,8 @@ SDK 的 `capabilities()` 在调用时读取一次路径选项。省略 `data_dir
 诊断时请分开看安装版本、加载结果和采集可用性。
 
 - `versions` 列出依赖版本，缺失或无法识别的版本显示为 `unavailable`。包版本的主、次、修订号和纯数字预发布标识不能有多余的前导零，例如 `1.2.3-rc.01` 无效，`1.2.3-rc.1+001` 有效。Impit 版本不可识别时，`backends.impit.version` 为 `null`。版本和路径从 HTTP 后端所在目录解析。只有成功构造客户端且 `fetch` 可调用时，`path` 才显示模块入口。即使已知安装版本，原生绑定加载失败时路径仍为 `null`。
-- 如果 Impit 有路径但 `available=false`，请查看 `reason`。例如，项目必须能直接加载 `robots-parser`。仅在 Crawlee 内部安装一份，无法满足 HTTP 后端的导入要求。启动时会加载该后端，即使本次请求不读取 robots.txt。
+- 如果 Impit 有路径但 `available=false`，请查看 `reason`。例如，项目必须能直接加载 `robots-parser`。仅在 Crawlee 内部安装一份，无法满足 HTTP 后端的导入要求。启动时会加载该后端，即使本次请求不读取 robots.txt。诊断会在内存中解析空策略，检查返回对象是否提供 `isAllowed` 和 `getCrawlDelay`。
+- 若提示 `The HTTP backend or its dependencies are unavailable.`，请检查安装包里的 `dist/backends/impit.js` 和 `http-exchange.js`，以及后端实际加载的 `cheerio`、`tough-cookie`。诊断和采集预检会加载 HTTP 后端、创建内存 Cookie 容器并解析空 HTML。若检查失败，已验证的 Impit 路径和版本仍会显示，CLI 以 2 退出。修复安装后请启动新进程复查，再恢复原任务。
 - `storage_available` 按 Crawlee 文件存储包的 `import` 条件检查原生请求队列入口，并检查队列创建和存储关闭方法。调度器还需要能打开请求队列、运行任务、添加请求、停止和释放资源。缺少这些能力时，`doctor` 以 2 退出，采集预检返回 `CAPABILITY_UNAVAILABLE`，两处给出相同的依赖错误说明。请核对项目锁定的依赖及本机架构对应的原生包。
 - 浏览器采集也需要 Impit 处理策略请求。即便 `launch_verified` 和 `request_guard_verified` 均为真，公共依赖缺失时仍会报告 `available=false` 并保留已验证的路径。省略 `--browser-manifest` 时，缺少浏览器不会单独导致非零退出码。显式提供清单时，两种浏览器都必须可用。
 
