@@ -1,13 +1,13 @@
-import { createRequire, registerHooks } from 'node:module';
+import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseUniqueJson } from '../adapters/plain-json.js';
 import { CollectorError } from '../contracts/errors.js';
 import { browserFileResolver, readBrowserLock } from '../backends/browser-files.js';
 import { impitEntryPoint, probeHttpDependencies } from '../backends/http-dependencies.js';
 import { probeDataDirectory } from '../storage/run-store.js';
 import { probeBrowser } from './doctor-probe.js';
-const require = createRequire(import.meta.url);
 const packageVersion = /^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}(?:-([a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*))?(?:\+[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*)?$/;
 
 function validPackageVersion(value: unknown): value is string {
@@ -18,12 +18,10 @@ function validPackageVersion(value: unknown): value is string {
   return match !== null && !match[1]?.split('.').some(part => /^0\d+$/.test(part));
 }
 
-// Crawlee dynamically imports its native client from the storage package.
-// require.resolve can select a different export. Node 24 needs a synchronous
+// Use the caller's ESM conditions. require.resolve can select a different
+// export or reject an import-only dependency. Node 24 needs a synchronous
 // resolver hook to change the parent URL without an experimental CLI flag.
-function storageNativeEntry(): string {
-  const parentURL = import.meta.resolve('@crawlee/fs-storage');
-  const name = '@crawlee/fs-storage-native';
+function resolveFrom(name: string, parentURL: string): string {
   const hook = registerHooks({
     resolve(specifier, context, next) {
       if (specifier === name && context.parentURL === import.meta.url)
@@ -36,32 +34,53 @@ function storageNativeEntry(): string {
   finally { hook.deregister(); }
 }
 
-function entryPoint(name: string): string {
-  if (name === 'impit') return impitEntryPoint();
-  if (name === '@crawlee/fs-storage-native') return fileURLToPath(storageNativeEntry());
-  return require.resolve(name);
+function packageVersionAt(name: string, entry: string): string {
+  // Some ESM builds put a type-only package.json next to the entry.
+  // Never borrow a version from the application outside node_modules.
+  let directory = dirname(entry);
+  while (basename(directory) !== 'node_modules') {
+    const parent = dirname(directory);
+    if (basename(parent) === 'node_modules' && basename(directory).startsWith('@')) break;
+    try {
+      const pkg = parseUniqueJson(readFileSync(join(directory, 'package.json'), 'utf8')) as
+        { name?: unknown; version?: unknown } | null;
+      if (pkg?.name !== undefined)
+        return pkg.name === name && validPackageVersion(pkg.version) ? pkg.version : 'unavailable';
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') break;
+    }
+    if (parent === directory) break;
+    directory = parent;
+  }
+  return 'unavailable';
 }
 
 export function versions(): Record<string, string> {
   const result: Record<string, string> = { node: process.version };
-  for (const name of ['@crawlee/basic', '@crawlee/fs-storage', '@crawlee/fs-storage-native', 'impit', 'cheerio', 'zod', 'playwright', 'camoufox-js', 'better-sqlite3', 'tough-cookie', 'sax']) {
+  function record(name: string, parent: string | null = import.meta.url): string | null {
     result[name] = 'unavailable';
+    if (parent === null) return null;
     try {
-      let directory = dirname(entryPoint(name));
-      while (true) {
-        try {
-          const pkg = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'));
-          if (pkg?.name === name) {
-            // These values also enter the v4 run_started event and binding.
-            if (validPackageVersion(pkg.version))
-              result[name] = pkg.version;
-            break;
-          }
-        } catch { /* Some packages export their entry point, but not package.json. */ }
-        const parent = dirname(directory); if (parent === directory) break; directory = parent;
-      }
-    } catch { /* Keep a truthful missing-version marker. */ }
+      const url = parent === import.meta.url ? import.meta.resolve(name) : resolveFrom(name, parent);
+      result[name] = packageVersionAt(name, fileURLToPath(url));
+      return url;
+    } catch { return null; }
   }
+  // v4 has one slot per dependency. Resolve each from its consumer and
+  // reuse the selected parent URL for its transitive native dependency.
+  const local = (path: string) => new URL(path, import.meta.url).href;
+  record('@crawlee/basic');
+  const storage = record('@crawlee/fs-storage');
+  record('@crawlee/fs-storage-native', storage);
+  try { result.impit = packageVersionAt('impit', impitEntryPoint()); }
+  catch { result.impit = 'unavailable'; }
+  record('cheerio', local('../adapters/extract.js'));
+  record('zod', local('../contracts/schemas.js'));
+  record('playwright', local('../backends/browser-launch.js'));
+  const camoufox = record('camoufox-js', local('../backends/camoufox-options-worker.js'));
+  record('better-sqlite3', camoufox);
+  record('tough-cookie', local('../storage/session-store.js'));
+  record('sax', local('../adapters/feed.js'));
   return result;
 }
 
@@ -71,7 +90,7 @@ export async function runtimeAvailability() {
   try {
     const { FileSystemStorageBackend } = await import('@crawlee/fs-storage');
     // The wrapper alone loads successfully even without the native binding.
-    const native = await import(storageNativeEntry());
+    const native = await import(resolveFrom('@crawlee/fs-storage-native', import.meta.resolve('@crawlee/fs-storage')));
     storage = typeof FileSystemStorageBackend === 'function'
       && typeof FileSystemStorageBackend.prototype?.createRequestQueueBackend === 'function'
       && typeof FileSystemStorageBackend.prototype.teardown === 'function'

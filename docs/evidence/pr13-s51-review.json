@@ -1911,5 +1911,447 @@
       "依赖诊断检查调用所需入口和方法是否存在，实际运行仍可能因 I/O 或网络失败。",
       "使用本地回环服务和浏览器样本。未启动 Linux x64 锁定浏览器，未运行外站、跨平台或两小时稳定性测试。"
     ]
+  },
+  "esm_version_review": {
+    "review_round": 142,
+    "date": "2026-12-17",
+    "target_pr": 21,
+    "topic": "S5.1 F01 / A02 依赖版本归属与恢复",
+    "merged_commit": "a20233d7a292d66d996fd7a77d9d427c271d2860",
+    "parent": "a37cf8d358a3b68f66b2236de58ec028d9136d10",
+    "main": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "environment": "GX10 Ubuntu 24.04 arm64 / Node 24.24.0 / npm 11.21.3 / Python 3.12.3",
+    "scope": "核对 ESM 入口、包版本、启动事件与恢复校验。在临时副本内改变安装布局或撤回单项修改，原始验收归档保持不变。下列专项结果与全量有重叠。",
+    "build": {
+      "offline": true,
+      "tsc_no_emit": true,
+      "tsc": true,
+      "schemas": 11,
+      "inputs": 280,
+      "outputs": 116,
+      "inputs_sha256": "47cbb8b3e23c40a8094a7bc5f5babb68c3db0cb0bd02c44f510f06c7e58da0ef",
+      "dist_sha256": "95ad779578b4f5c68bcf1d1a0732fefbbdf6f712d3bcb04e2f320115b656024b",
+      "changed_vs_parent": [
+        "dist/core/capabilities.js"
+      ],
+      "unchanged_declarations": 58,
+      "strict_consumers": 2,
+      "public_values": 29,
+      "architecture_checks": 11,
+      "dependency_entries": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "lock_sha256": {
+        "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1",
+        "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9"
+      }
+    },
+    "commands": [
+      "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
+      "npm run build",
+      "node scripts/generate-schemas.mjs --check",
+      "node --test tests/review-s51-versions.test.mjs",
+      "node --test --test-concurrency=1 tests/review-s51-*.test.mjs",
+      "node --test --test-concurrency=2 tests/doctor-ownership.test.mjs tests/collector.test.mjs tests/cli.test.mjs tests/review-s51-*.test.mjs",
+      "node --test --test-concurrency=6 tests/*.test.mjs",
+      "COLLECTOR_TEST_BROWSER_MANIFEST=untrusted-manifest node --test --test-isolation=none --test-name-pattern='malformed path' tests/browser/doctor-paths.test.mjs"
+    ],
+    "regressions": {
+      "added": 17,
+      "file": "tests/review-s51-versions.test.mjs",
+      "original": {
+        "tests": 17,
+        "passed": 0,
+        "failed": 17,
+        "log_sha256": "4fa6326889c42ab56585173ed1edf32c05af795bd8f28d7c76f347d87f4eb6cc"
+      },
+      "parent": {
+        "tests": 17,
+        "passed": 2,
+        "failed": 15,
+        "log_sha256": "275cb681ed5d43b15379c9410b43cf028d9c1addc6c72727e236a3d8db563071"
+      },
+      "repaired": {
+        "tests": 17,
+        "passed": 17,
+        "failed": 0,
+        "log_sha256": "22e4471675420de38cd15e42243cd61bc27436b79cdb51eaff3d40e7bbe6c4d8"
+      },
+      "common_failures": [
+        "S5.1 Impit package boundary with different name",
+        "S5.1 Impit package boundary with duplicate name",
+        "S5.1 Impit package boundary with duplicate version",
+        "S5.1 Impit package boundary with escaped duplicate",
+        "S5.1 Impit package boundary with missing name",
+        "S5.1 the scope directory cannot supply a missing package name",
+        "S5.1 version binding follows the import-only copy of @crawlee/basic",
+        "S5.1 version binding follows the import-only copy of @crawlee/fs-storage",
+        "S5.1 version binding follows the import-only copy of better-sqlite3",
+        "S5.1 version binding follows the import-only copy of camoufox-js",
+        "S5.1 version binding follows the import-only copy of cheerio",
+        "S5.1 version binding follows the import-only copy of playwright",
+        "S5.1 version binding follows the import-only copy of sax",
+        "S5.1 version binding follows the import-only copy of tough-cookie",
+        "S5.1 version binding follows the import-only copy of zod"
+      ],
+      "notes": "原合并提交和父提交各有 9 项未拒绝版本变化。另有 8 项和 6 项包元数据或入口断言失败。父提交已通过缺少版本和内层仅声明模块类型两项。修复版核对 CLI、SDK、run_started 以及恢复拒绝前后的事件文件。"
+    },
+    "reverse_changes": {
+      "results": {
+        "esm": {
+          "tests": 17,
+          "passed": 15,
+          "failed": 2,
+          "log_sha256": "38d646022c8423d0b61ffa2935b9259332fc886418849a8966f4b9030476eeaa"
+        },
+        "scope": {
+          "tests": 17,
+          "passed": 10,
+          "failed": 7,
+          "log_sha256": "a6fa28de23e6b56eb74bc7880f37329db3ae9100640c65cc8ec4fc302fae2457"
+        },
+        "sqlite": {
+          "tests": 17,
+          "passed": 16,
+          "failed": 1,
+          "log_sha256": "fc5bf1bc4f0d16bf77a5c1f0fbae391d7ebd09f8f39561d539e79dc252271b7b"
+        },
+        "boundary": {
+          "tests": 17,
+          "passed": 14,
+          "failed": 3,
+          "log_sha256": "c907452755202bc7e697dfeafe104a119730604485ddb6e22f488b2d0ee82d4b"
+        },
+        "duplicates": {
+          "tests": 17,
+          "passed": 14,
+          "failed": 3,
+          "log_sha256": "62d2184deecae202cdd6b0b3c76351c42fc14ce42ffb0a868b37f49b06afd030"
+        }
+      },
+      "distinct_failures": 15,
+      "method": "五份副本分别撤回 ESM 条件、导入位置、嵌套 SQLite、包范围或重复字段处理并复编。失败用例并集与父提交完全一致，SQLite 一项也在导入位置组中。"
+    },
+    "original_a02_malformed_manifest": {
+      "release": {
+        "tests": 1,
+        "passed": 1,
+        "failed": 0,
+        "log_sha256": "d30d8396a4d711cd705d8e48b4b545436d475cacad5e3cbab2ec250923473e72"
+      },
+      "installed-check": {
+        "tests": 1,
+        "passed": 1,
+        "failed": 0,
+        "log_sha256": "4acf0c4a75b909f04b5b4c860c899b4635d7e74d70d6040e5e195cbfd0474a0e"
+      }
+    },
+    "default_versions": {
+      "builds": [
+        "before",
+        "release",
+        "relocated"
+      ],
+      "node": "v24.24.0",
+      "matched_lockfile": 11,
+      "method": "默认安装中逐个比对 versions()、capabilities().versions 和 package-lock.json 的依赖版本。"
+    },
+    "process_checks": {
+      "version_change": [
+        {
+          "build": "before",
+          "name": "@crawlee/basic",
+          "v1": "4.0.0",
+          "v2": "4.0.0-test.1",
+          "reported": [
+            "unavailable",
+            "unavailable"
+          ],
+          "after": 1,
+          "unchanged": false,
+          "firstOutcome": "success",
+          "final": "success"
+        },
+        {
+          "build": "before",
+          "name": "@crawlee/fs-storage",
+          "v1": "4.0.0",
+          "v2": "4.0.0-test.1",
+          "reported": [
+            "unavailable",
+            "unavailable"
+          ],
+          "after": 1,
+          "unchanged": false,
+          "firstOutcome": "success",
+          "final": "success"
+        },
+        {
+          "build": "before",
+          "name": "better-sqlite3",
+          "v1": "13.2.0",
+          "v2": "13.2.0-test.1",
+          "reported": [
+            "unavailable",
+            "unavailable"
+          ],
+          "after": 1,
+          "unchanged": false,
+          "firstOutcome": "success",
+          "final": "success"
+        },
+        {
+          "build": "installed",
+          "name": "@crawlee/basic",
+          "v1": "4.0.0",
+          "v2": "4.0.0-test.1",
+          "reported": [
+            "4.0.0",
+            "4.0.0-test.1"
+          ],
+          "after": 0,
+          "unchanged": true,
+          "firstOutcome": "RESUME_INCOMPATIBLE",
+          "final": "success"
+        },
+        {
+          "build": "installed",
+          "name": "@crawlee/fs-storage",
+          "v1": "4.0.0",
+          "v2": "4.0.0-test.1",
+          "reported": [
+            "4.0.0",
+            "4.0.0-test.1"
+          ],
+          "after": 0,
+          "unchanged": true,
+          "firstOutcome": "RESUME_INCOMPATIBLE",
+          "final": "success"
+        },
+        {
+          "build": "installed",
+          "name": "better-sqlite3",
+          "v1": "13.2.0",
+          "v2": "13.2.0-test.1",
+          "reported": [
+            "13.2.0",
+            "13.2.0-test.1"
+          ],
+          "after": 0,
+          "unchanged": true,
+          "firstOutcome": "RESUME_INCOMPATIBLE",
+          "final": "success"
+        }
+      ],
+      "upgrade": [
+        {
+          "layout": "normal",
+          "changes": [],
+          "first": 1,
+          "reader": "success",
+          "resumedBy": "current"
+        },
+        {
+          "layout": "import-only",
+          "changes": [
+            "@crawlee/basic"
+          ],
+          "first": 0,
+          "reader": "success",
+          "resumedBy": "previous"
+        }
+      ],
+      "method": "独立 npm 安装，暂停、诊断、恢复和读取各用单独进程。分别只改调度、存储和 Camoufox 下 SQLite 的包版本。after 表示首次恢复时本机回环站点收到的请求数，unchanged 表示事件文件是否逐字节相同。修复版拒绝恢复后还原版本，原任务均成功。",
+      "upgrade_method": "由父提交暂停，切换到修复版恢复。正常安装的版本表和键序不变。仅有 import 入口的调度包在父提交被记为 unavailable，修复版检测到差异，在写事件和请求前停止。改用父提交完成任务，两种终态均可由新版读取。"
+    },
+    "installations": {
+      "cli_and_readback": [
+        {
+          "id": "baseline",
+          "code": 0,
+          "hits": 2,
+          "version": "0.14.10",
+          "reason": null
+        },
+        {
+          "id": "parser-transitive-only",
+          "code": 2,
+          "hits": 0,
+          "version": "0.14.10",
+          "reason": "The HTTP backend requires robots-parser."
+        },
+        {
+          "id": "native-require-only",
+          "code": 2,
+          "hits": 0,
+          "version": "0.14.10",
+          "reason": "Crawlee file storage is unavailable."
+        },
+        {
+          "id": "native-import-only",
+          "code": 0,
+          "hits": 2,
+          "version": "0.14.10",
+          "reason": null
+        },
+        {
+          "id": "off-path",
+          "code": 0,
+          "hits": 2,
+          "version": "0.14.10",
+          "reason": null
+        },
+        {
+          "id": "restored",
+          "code": 0,
+          "hits": 2,
+          "version": "0.14.10",
+          "reason": null
+        },
+        {
+          "id": "resume-repaired",
+          "code": 0,
+          "hits": 2,
+          "events_unchanged_on_rejection": true
+        }
+      ],
+      "combinations": {
+        "layouts_per_build": 16,
+        "builds": [
+          "final",
+          "relocated"
+        ],
+        "mode_checks": 128,
+        "accepted": 8,
+        "rejected": 120,
+        "method": "在独立进程枚举 Impit、robots-parser、原生存储和调度器缺失的全部组合。浏览器文件与探针返回成功样本。检查 HTTP、auto、browser、stealth 的预检错误说明和数据目录，正常对照使用启动即暂停。"
+      },
+      "protocol": "独立 npm 安装副本轮换依赖布局，CLI 采集访问本机回环站点，核对 robots.txt、目标页、版本和终态回读。故障时未发请求、未创建运行。另对已暂停任务移走直接依赖，确认错误原因和文件内容，再还原依赖继续采集。",
+      "concurrent_probes": [
+        {
+          "build": "final",
+          "callers": 8,
+          "diagnostics": 40,
+          "passed": 24,
+          "expectedFailures": 16,
+          "registrations": 680,
+          "remaining": 0,
+          "max": 1
+        },
+        {
+          "build": "relocated",
+          "callers": 8,
+          "diagnostics": 40,
+          "passed": 24,
+          "expectedFailures": 16,
+          "registrations": 680,
+          "remaining": 0,
+          "max": 1
+        }
+      ],
+      "probe_notes": "每份副本连续执行五批 8 路并发诊断，两批模拟原生模块解析失败，其余均正常。含额外的版本读取。统计同步解析钩子的登记和释放，结束时均无残留。"
+    },
+    "core": {
+      "tests": 4547,
+      "passed": 4547,
+      "failed": 0,
+      "log_sha256": "a47836bd608a43e337c30d4203e57ad7f0451e13081c526025926a9210112259"
+    },
+    "core_files": 131,
+    "core_concurrency": 6,
+    "installed_consumer": {
+      "tests": 2835,
+      "passed": 2835,
+      "failed": 0,
+      "log_sha256": "23c940147c8ab57720ad101f4e4f33bd90257e1ef07275ae80fe0e84c72a848d"
+    },
+    "installed_consumer_files": 61,
+    "installed_concurrency": 3,
+    "examples": 5,
+    "focused": {
+      "tests": 120,
+      "passed": 120,
+      "failed": 0,
+      "log_sha256": "87ca14515293f4ebdb564622734a1caaf6c38c954879a4b67e19f3e1721cf829"
+    },
+    "combined": {
+      "tests": 166,
+      "passed": 166,
+      "failed": 0,
+      "log_sha256": "b822eba3ae27ee87fd4d79e28c784f4cb67ecb1d5ac7e6b06a2140a59567e8a9"
+    },
+    "installed_combined": {
+      "tests": 166,
+      "passed": 166,
+      "failed": 0,
+      "log_sha256": "079e7f8cab9e97cbfefc0aef2e0a441cffbae96275ab6223d619d9fc1e644554"
+    },
+    "counting": "两套全量分别一次完成。按测试名称和出现次数核对，均保留第 141 轮全部用例，各自新增 17 项。",
+    "compatibility": {
+      "revisions": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "checks": 190,
+      "failed_logs": 57,
+      "attempt_order_logs": 57,
+      "real_clock": 10,
+      "snapshots": 76,
+      "held_locks": 8,
+      "read_and_export": 12,
+      "dependency_layouts": 17,
+      "sdk_cli_comparisons": 34,
+      "preflight_stops": 9,
+      "browser_sample_files": 15,
+      "package_metadata_cases": 8,
+      "browser_selection": 24,
+      "logs_sha256": {
+        "legacy": "1ef2f20db053fcd83a3b77f7ea74732c293fa5d5dde720b0099aac0820f7e2e3",
+        "orders": "5e1673adb6970624493275e9a6dacb10eb8e049b083e8a113c74ed7386fb1eb0",
+        "real": "134aad9c4e53428137031aac605be90f9f8937b7172c2ae04d61e1b0ca712f1b",
+        "g10": "2a36501ff53027725d76416fc1ae4036e2c9b41e1fe4aeb87904baf13d451272",
+        "held": "d08fcf1ffbf10793041f1353202a81f60d51dc3f4848557195f14b146b9135e3",
+        "paths": "0c08e926f4b8652805b08ac33bb32332a5cbf50893c4edc3b246cec71231621a",
+        "metadata": "1014c4ee46f1e6f2ccab359785fd0462c93234cbbb1feca57ebee7546bdd35b0",
+        "layouts": "e8996dcdf58d4d91501f4d890aee8f6f054868e62babc87f2161a4eb7b1f768a",
+        "physical": "919094de2015b0fe2574904ea670635f619ad9a1f2dc7d008bf0280ded5dc2b0",
+        "matrix": "1318397250ecba61171616dace84ea3463180599bd409db0a227867dd878defe",
+        "hooks": "77c27ac3119bf276ac5d767b5f2a32da5aea39936ce118119774a3d9afba3dab",
+        "pinned": "05c2014f662ac58509e42820125800f5adfa1af70d0ba266311fb41b1d3872d6",
+        "combos": "cfa3b4f5e8895de3d4e1f91398aebe3b431da3d195da0e794fb88512641629f6",
+        "cross": "1220c800157d48b317cddcfa5996fc7b557d4eaf5f1d1057d2da165440583e1a",
+        "upgrade": "dc0c5a98990d4bb0a566827439f34fba4b2b4b9c8fb4dc5ca71f4ec3a37773a9"
+      }
+    },
+    "limits": [
+      "v4 每个依赖仅记录一个版本，不能穷举同一包的多份安装。版本表不区分相同版本的不同构建，也不能区分两次均不可识别的版本。",
+      "使用本地回环服务和浏览器样本。未启动 Linux x64 锁定浏览器，未运行外站、跨平台或两小时稳定性测试。"
+    ]
   }
 }
