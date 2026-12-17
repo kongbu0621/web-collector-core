@@ -26,6 +26,9 @@ SDK 的 `capabilities()` 在调用时读取一次路径选项。省略 `data_dir
 - 若提示 `The HTTP backend or its dependencies are unavailable.`，请检查安装包里的 `dist/backends/impit.js` 和 `http-exchange.js`，以及后端实际加载的 `cheerio`、`tough-cookie`。诊断和采集预检会加载 HTTP 后端、创建内存 Cookie 容器并解析空 HTML。若检查失败，已验证的 Impit 路径和版本仍会显示，CLI 以 2 退出。修复安装后请启动新进程复查，再恢复原任务。
 - `storage_available` 按 Crawlee 文件存储包的 `import` 条件检查原生请求队列入口，并检查队列创建和存储关闭方法。调度器还需要能打开请求队列、运行任务、添加请求、停止和释放资源。缺少这些能力时，`doctor` 以 2 退出，采集预检返回 `CAPABILITY_UNAVAILABLE`，两处给出相同的依赖错误说明。请核对项目锁定的依赖及本机架构对应的原生包。
 - 浏览器采集也需要 Impit 处理策略请求。即便 `launch_verified` 和 `request_guard_verified` 均为真，公共依赖缺失时仍会报告 `available=false` 并保留已验证的路径。省略 `--browser-manifest` 时，缺少浏览器不会单独导致非零退出码。显式提供清单时，两种浏览器都必须可用。
+- 如果 `doctor` 已列出浏览器路径和版本，但提示 `The browser collection backend or its dependencies are unavailable.`，请检查安装包的 `dist/backends/browser.js`、`browser-resources.js` 和 `browser-errors.js`。启动和请求验证通过后，采集还要能加载后端并调用 `fetch` 和 `close`。恢复完整安装后，在新进程中重新运行诊断。
+
+显式 `browser` 和 `stealth` 任务会在创建运行或重建输出前检查采集模块及所选 Playwright 引擎的启动方法。`stealth` 还会检查 `camoufox-options-worker.js` 和 `camoufox-js` 包入口是否为可读的普通文件。检查失败时，CLI 在 `browser_preflight` 阶段报告 `CAPABILITY_UNAVAILABLE` 并以 2 退出。`auto` 只在选到对应浏览器时检查，仍可按允许顺序尝试下一个后端。纯 HTTP 任务不会因此要求安装浏览器。预检不会启动浏览器，Camoufox 仍在独立子进程中加载配置。
 
 一次诊断中的两种浏览器共用同一份清单和版本锁，各自校验文件并尝试启动。共用输入读取失败时，两种浏览器都会报告不可用。单个后端文件不匹配或启动、清理失败时，另一个后端仍会接受检查。修改清单后请重新运行诊断。
 

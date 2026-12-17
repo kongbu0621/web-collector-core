@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { parseUniqueJson } from '../adapters/plain-json.js';
 import { CollectorError } from '../contracts/errors.js';
 import { browserFileResolver, readBrowserLock, type BrowserFiles } from '../backends/browser-files.js';
+import { launcherAvailable } from '../backends/browser-launch.js';
 import { impitEntryPoint, probeHttpDependencies } from '../backends/http-dependencies.js';
 import { probeDataDirectory } from '../storage/run-store.js';
 import { probeBrowser } from './doctor-probe.js';
@@ -117,6 +118,18 @@ export async function runtimeAvailability() {
   return { node, storage, impitPath, prerequisite };
 }
 
+// A successful launch probe does not load the page collection adapter.
+// Keep it optional for HTTP runs and resolve it only for a selected browser.
+export async function browserRuntime(backend: BrowserFiles['backend']) {
+  try {
+    const { BrowserBackend } = await import('../backends/browser.js');
+    if (typeof BrowserBackend === 'function' && typeof BrowserBackend.prototype?.fetch === 'function'
+      && typeof BrowserBackend.prototype.close === 'function' && await launcherAvailable(backend))
+      return { BrowserBackend, reason: null };
+  } catch { /* Do not expose local loader errors or dependency paths. */ }
+  return { BrowserBackend: null, reason: 'The browser collection backend or its dependencies are unavailable.' };
+}
+
 export async function capabilities(options: { data_dir?: string; browser_manifest?: string } = {}) {
   // Capture both paths once before yielding. A bad option only affects
   // its own diagnostic, and must not redirect a later write probe.
@@ -139,13 +152,13 @@ export async function capabilities(options: { data_dir?: string; browser_manifes
       : 'Pinned files, native libraries, or browser launch unavailable; no download attempted.',
   });
   const browsers: Record<string, { available: boolean; launch_verified: boolean; request_guard_verified: boolean; version: string | null; path: string | null; reason: string | null }> = {};
-  const verified: BrowserFiles[] = [];
+  const verified: { files: BrowserFiles; reason: string | null }[] = [];
   for (const backend of ['chromium', 'camoufox'] as const) {
     if (!resolveBrowser) { browsers[backend] = unavailable(lockCleanupFailed); continue; }
     try {
       const files = await resolveBrowser(backend);
       const result = await probeBrowser(files);
-      if (result.verified) verified.push(files);
+      if (result.verified) verified.push({ files, reason: reason ?? (await browserRuntime(backend)).reason });
       else browsers[backend] = unavailable(result.cleanup_failed);
     } catch (error) {
       browsers[backend] = unavailable(error instanceof CollectorError && error.code === 'STORAGE_ERROR');
@@ -156,7 +169,7 @@ export async function capabilities(options: { data_dir?: string; browser_manifes
   }
   // The other browser and the write probe can finish long after this
   // browser closed. Publish only paths that still match the verified files.
-  for (const files of verified) {
+  for (const { files, reason } of verified) {
     try {
       files.recheck?.();
       browsers[files.backend] = { available: reason === null, launch_verified: true, request_guard_verified: true, version: files.version, path: files.executable, reason };

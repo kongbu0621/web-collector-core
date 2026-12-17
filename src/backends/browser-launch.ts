@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { access, constants, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { Browser, LaunchOptions } from 'playwright';
 import { CollectorError, abortError, checkAbort } from '../contracts/errors.js';
@@ -9,6 +10,7 @@ import { decideOperationFailure } from '../core/run-decision.js';
 
 type GeneratedOptions = { options: LaunchOptions & { env: Record<string, string> }; config: Record<string, unknown> };
 const maxMessageBytes = 1_048_576;
+const optionsWorker = fileURLToPath(new URL('./camoufox-options-worker.js', import.meta.url));
 
 function launchFailure(error: unknown, signal: AbortSignal, message: string): CollectorError {
   const caught = error instanceof CollectorError ? error : new CollectorError('CAPABILITY_UNAVAILABLE', 'browser_launch', message);
@@ -18,6 +20,24 @@ function launchFailure(error: unknown, signal: AbortSignal, message: string): Co
 export function checkBrowserMode(files: BrowserFiles, headless: boolean, stage: 'browser_preflight' | 'browser_launch'): void {
   if (!headless && files.build === 'chromium-headless')
     throw new CollectorError('CAPABILITY_UNAVAILABLE', stage, 'Headed diagnosis requires the full Chromium build.');
+}
+
+async function engineFor(backend: BrowserFiles['backend']) {
+  const { chromium, firefox } = await import('playwright');
+  return backend === 'chromium' ? chromium : firefox;
+}
+
+export async function launcherAvailable(backend: BrowserFiles['backend']): Promise<boolean> {
+  if (typeof (await engineFor(backend))?.launch !== 'function') return false;
+  if (backend === 'camoufox') {
+    // camoufox-js reads its installation directory at import time. Leave
+    // execution to the isolated worker, but check both entry files here.
+    for (const path of [optionsWorker, fileURLToPath(import.meta.resolve('camoufox-js'))]) {
+      if (!(await stat(path)).isFile()) return false;
+      await access(path, constants.R_OK);
+    }
+  }
+  return true;
 }
 
 export async function launchBrowser(files: BrowserFiles, headless: boolean, signal: AbortSignal,
@@ -54,10 +74,10 @@ export async function launchBrowser(files: BrowserFiles, headless: boolean, sign
   const owner = new ResourceScope();
   let primary: CollectorError | undefined;
   try {
-    const { chromium, firefox } = await import('playwright');
+    const engine = await engineFor(files.backend);
     checkAbort(signal);
     files.recheck?.();
-    const browser = await (files.backend === 'chromium' ? chromium : firefox).launch({ ...options, proxy, timeout: 20000 });
+    const browser = await engine.launch({ ...options, proxy, timeout: 20000 });
     const resource = owner.defer('browser', () => browser.close());
     checkAbort(signal);
     if (browser.version() !== files.version) throw new CollectorError('CAPABILITY_UNAVAILABLE', 'browser_launch', 'Running browser version does not match the pinned build.');
@@ -81,7 +101,7 @@ async function camoufoxOptions(files: BrowserFiles, headless: boolean, signal: A
     const input = JSON.stringify({ executable: files.executable, headless, ...saved });
     if (Buffer.byteLength(input) > maxMessageBytes) throw new Error();
     checkAbort(signal);
-    const child = spawn(process.execPath, [fileURLToPath(new URL('./camoufox-options-worker.js', import.meta.url))], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [optionsWorker], { env, stdio: ['pipe', 'pipe', 'pipe'] });
     const chunks: Buffer[] = [];
     let size = 0, failed = false, closed = false;
     const completed = new Promise<number | null>(resolve => child.once('close', code => { closed = true; resolve(code); }));

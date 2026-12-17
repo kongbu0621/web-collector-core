@@ -4185,5 +4185,992 @@
       "根据每个文件的设备号、inode、类型、长度及修改和状态变更时间比较，未持有安装目录锁。不能发现最后一次检查之后的变化，也不保证检出所有文件系统上的瞬时变化。",
       "使用本地回环服务和浏览器样本。未启动 Linux x64 锁定浏览器，未运行外站、跨平台或两小时稳定性测试。"
     ]
+  },
+  "browser_runtime_review": {
+    "review_round": 146,
+    "date": "2026-12-17",
+    "target_pr": 21,
+    "topic": "S5.1 F01 / A02 浏览器采集模块与启动依赖",
+    "merged_commit": "a20233d7a292d66d996fd7a77d9d427c271d2860",
+    "parent": "0ca93e13cf6d6e10e18d94b284b76d14a011887c",
+    "main": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "environment": "GX10 Ubuntu 24.04 arm64 / Node 24.24.0 / npm 11.21.3 / Python 3.12.3",
+    "scope": "核对模拟启动探针通过后实际采集模块是否就绪，复核显式采集、恢复及 auto 切换。在临时副本内改变安装布局或撤回单项修改，原始验收归档保持不变。下列专项结果与全量有重叠。",
+    "build": {
+      "offline": true,
+      "tsc_no_emit": true,
+      "tsc": true,
+      "schemas": 11,
+      "inputs": 284,
+      "outputs": 116,
+      "inputs_sha256": "db09506740b2a987a712e3563db42d233e1381bd63bf1b1019af299bdbaf67b3",
+      "dist_sha256": "8d426d8ec7c22b7a44c29e3f6c0b1edc540f2345859ccc5d7c29a20d6c400b40",
+      "changed_vs_parent": [
+        "dist/backends/browser-launch.d.ts",
+        "dist/backends/browser-launch.js",
+        "dist/core/capabilities.d.ts",
+        "dist/core/capabilities.js",
+        "dist/core/collect.js"
+      ],
+      "unchanged_declarations": 56,
+      "strict_consumers": 2,
+      "public_values": 29,
+      "architecture_checks": 11,
+      "dependency_entries": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "lock_sha256": {
+        "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1",
+        "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9"
+      }
+    },
+    "commands": [
+      "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
+      "npm run build",
+      "node scripts/generate-schemas.mjs --check",
+      "node --test tests/review-s51-browser-runtime.test.mjs",
+      "node --test --test-concurrency=1 tests/review-s51-*.test.mjs",
+      "node --test --test-concurrency=2 tests/doctor-ownership.test.mjs tests/collector.test.mjs tests/cli.test.mjs tests/review-s51-*.test.mjs",
+      "node --test --test-concurrency=6 tests/*.test.mjs",
+      "COLLECTOR_TEST_BROWSER_MANIFEST=untrusted-manifest node --test --test-isolation=none --test-name-pattern='malformed path' tests/browser/doctor-paths.test.mjs"
+    ],
+    "regressions": {
+      "added": 18,
+      "file": "tests/review-s51-browser-runtime.test.mjs",
+      "original": {
+        "tests": 18,
+        "passed": 3,
+        "failed": 15,
+        "log_sha256": "8bb9bc8e0f52da8903d3bd819538ca9990a1932e36037c0080d850d79398d76a"
+      },
+      "parent": {
+        "tests": 18,
+        "passed": 3,
+        "failed": 15,
+        "log_sha256": "1acda0a544196d86637f83ea2fdf456322d0cc302c36374255b322e72fa8e418"
+      },
+      "repaired": {
+        "tests": 18,
+        "passed": 18,
+        "failed": 0,
+        "log_sha256": "d9f317d2a40781863931739e81027f63ee0944b57ada65e57e8ba6c77bf95136"
+      },
+      "shared_failed_names": [
+        "S5.1 Camoufox worker directory is not a runnable module",
+        "S5.1 browser collection runtime / absent adapter",
+        "S5.1 browser collection runtime / absent error mapping",
+        "S5.1 browser collection runtime / absent resources",
+        "S5.1 browser collection runtime / import failure",
+        "S5.1 browser collection runtime / missing close",
+        "S5.1 browser collection runtime / missing fetch",
+        "S5.1 missing browser adapter leaves paused outputs untouched until repaired",
+        "S5.1 missing browser adapter with auto starting on chromium",
+        "S5.1 selected browser launcher / Camoufox module entry",
+        "S5.1 selected browser launcher / Camoufox worker",
+        "S5.1 selected browser launcher / Chromium export",
+        "S5.1 selected browser launcher / Firefox export",
+        "S5.1 selected browser launcher / Playwright import"
+      ],
+      "original_only": [
+        "S5.1 missing browser adapter with auto starting on impit"
+      ],
+      "parent_only": [
+        "S5.1 preflight rechecks browser files after importing the launcher"
+      ],
+      "notes": "两个基线各失败 15 项，其中 14 项重合。#13 静态导入浏览器后端和 Playwright，缺失采集模块时即便 HTTP 优先也可能无法导入 SDK。父提交可按需加载，但导入发生在创建运行之后，未在预检阶段发现依赖导入期间的文件变化。"
+    },
+    "reverse_changes": {
+      "results": {
+        "doctor": {
+          "tests": 18,
+          "passed": 12,
+          "failed": 6,
+          "log_sha256": "6b9646aecd59ce3f3b5041e1fc11feccb23c6eec3a86b28bffdc15cb16971ac8"
+        },
+        "eager": {
+          "tests": 18,
+          "passed": 4,
+          "failed": 14,
+          "log_sha256": "92b1941b0a167e2dca58f5253edbc0bdde8600030685ce33f5fae7a55670be0c"
+        },
+        "auto": {
+          "tests": 18,
+          "passed": 17,
+          "failed": 1,
+          "log_sha256": "28d54ae0304ef6425af3776f5dcddf8d4f297669d94fe732dea6a3e954c601f8"
+        },
+        "engine": {
+          "tests": 18,
+          "passed": 14,
+          "failed": 4,
+          "log_sha256": "806134f935108d44a500997fc9164214d792156b9af1cee2d613fb4da778454c"
+        },
+        "worker": {
+          "tests": 18,
+          "passed": 15,
+          "failed": 3,
+          "log_sha256": "473d869ab679db5f05ec6566147837089e80eb4db9b287327419417503ca709b"
+        },
+        "revision": {
+          "tests": 18,
+          "passed": 17,
+          "failed": 1,
+          "log_sha256": "b7e2926a2de84a52a69f5afe98024862b3417afd99ecbf1a602549d4904a4ca5"
+        },
+        "methods": {
+          "tests": 18,
+          "passed": 16,
+          "failed": 2,
+          "log_sha256": "bf526cd3a0df43387d0adab7c9b9f6c195bf78c6d138b037e2d8a8ec22aa860c"
+        }
+      },
+      "failed_names": {
+        "doctor": [
+          "S5.1 browser collection runtime / absent adapter",
+          "S5.1 browser collection runtime / absent error mapping",
+          "S5.1 browser collection runtime / absent resources",
+          "S5.1 browser collection runtime / import failure",
+          "S5.1 browser collection runtime / missing close",
+          "S5.1 browser collection runtime / missing fetch"
+        ],
+        "eager": [
+          "S5.1 Camoufox worker directory is not a runnable module",
+          "S5.1 browser collection runtime / absent adapter",
+          "S5.1 browser collection runtime / absent error mapping",
+          "S5.1 browser collection runtime / absent resources",
+          "S5.1 browser collection runtime / import failure",
+          "S5.1 browser collection runtime / missing close",
+          "S5.1 browser collection runtime / missing fetch",
+          "S5.1 missing browser adapter leaves paused outputs untouched until repaired",
+          "S5.1 preflight rechecks browser files after importing the launcher",
+          "S5.1 selected browser launcher / Camoufox module entry",
+          "S5.1 selected browser launcher / Camoufox worker",
+          "S5.1 selected browser launcher / Chromium export",
+          "S5.1 selected browser launcher / Firefox export",
+          "S5.1 selected browser launcher / Playwright import"
+        ],
+        "auto": [
+          "S5.1 missing browser adapter with auto starting on chromium"
+        ],
+        "engine": [
+          "S5.1 preflight rechecks browser files after importing the launcher",
+          "S5.1 selected browser launcher / Chromium export",
+          "S5.1 selected browser launcher / Firefox export",
+          "S5.1 selected browser launcher / Playwright import"
+        ],
+        "worker": [
+          "S5.1 Camoufox worker directory is not a runnable module",
+          "S5.1 selected browser launcher / Camoufox module entry",
+          "S5.1 selected browser launcher / Camoufox worker"
+        ],
+        "revision": [
+          "S5.1 preflight rechecks browser files after importing the launcher"
+        ],
+        "methods": [
+          "S5.1 browser collection runtime / missing close",
+          "S5.1 browser collection runtime / missing fetch"
+        ]
+      },
+      "method": "七份临时副本各撤回一处修改，复编后重放 18 项用例。撤回显式预检及实际选择时的检查分别失败 14 项和 1 项，合计复现父提交的 15 项失败。其余五组分别撤回诊断、引擎、Camoufox 入口、导入后复查及方法检查，失败 6、4、3、1、2 项，存在重叠。"
+    },
+    "original_a02_malformed_manifest": {
+      "release": {
+        "tests": 1,
+        "passed": 1,
+        "failed": 0,
+        "log_sha256": "a23e942b60466a30479d0a984fd8b310e9882663e89a0a4cb65bc57bd4d64250"
+      },
+      "installed-check": {
+        "tests": 1,
+        "passed": 1,
+        "failed": 0,
+        "log_sha256": "6aa72c9f34d79b9fe5d38b6fdf2eb87e8e0b0431328573980faac47ba3da9d93"
+      }
+    },
+    "default_versions": {
+      "builds": [
+        "before",
+        "release",
+        "relocated"
+      ],
+      "node": "v24.24.0",
+      "matched_lockfile": 11,
+      "method": "将 versions()、capabilities().versions 的各项依赖版本与 package-lock.json 逐一核对。"
+    },
+    "process_checks": {
+      "doctor_cases": 36,
+      "doctor_samples": [
+        "ok",
+        "browser.js",
+        "browser-resources.js",
+        "browser-errors.js",
+        "chromium",
+        "camoufox",
+        "playwright",
+        "camoufox-js",
+        "camoufox-options-worker.js"
+      ],
+      "doctor_exit_2": {
+        "before": [
+          "chromium",
+          "camoufox",
+          "playwright",
+          "camoufox-js",
+          "camoufox-options-worker.js"
+        ],
+        "installed": [
+          "browser.js",
+          "browser-resources.js",
+          "browser-errors.js",
+          "chromium",
+          "camoufox",
+          "playwright",
+          "camoufox-js",
+          "camoufox-options-worker.js"
+        ]
+      },
+      "doctor_method": "两份临时 npm 安装副本，九种布局，分别省略与提供浏览器清单。使用真实 CLI、文件校验、诊断逻辑和配置子进程，模拟 Playwright 启动、Camoufox 选项生成与导航回调。采集模块缺失时核对启动与请求验证、路径、版本和可用性。启动本身未通过时对应路径与版本为空。省略清单的 18 次均以 0 退出，未加载模拟驱动。",
+      "adapter_cases": 60,
+      "modules": [
+        "browser.js",
+        "browser-resources.js",
+        "browser-errors.js"
+      ],
+      "order": [
+        "fresh",
+        "resume",
+        "auto-browser",
+        "auto-http",
+        "http"
+      ],
+      "adapter_method": "两套构建分别移走三种编译模块，覆盖 Chromium 与 Camoufox 的新建、恢复、两种 auto 顺序及纯 HTTP。恢复前在事件与记录输出末尾各追加半行。对比退出码、请求计数、尝试顺序、输出内容及 inode。修复版换回模块后继续原任务并请求暂停，检查输出重建。同一行为的六种组合按阶段汇总。",
+      "adapter_results": {
+        "before": {
+          "fresh": [
+            4,
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "resume": [
+            4,
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "auto-browser": [
+            4,
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "auto-http": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "http": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "installed": {
+          "fresh": [
+            2,
+            2,
+            2,
+            2,
+            2,
+            2
+          ],
+          "resume": [
+            2,
+            2,
+            2,
+            2,
+            2,
+            2
+          ],
+          "auto-browser": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "auto-http": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "http": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "untouched_recoveries": 6,
+      "launcher_cases": 30,
+      "launcher_layouts": [
+        [
+          "chromium",
+          "chromium"
+        ],
+        [
+          "firefox",
+          "camoufox"
+        ],
+        [
+          "worker",
+          "camoufox"
+        ],
+        [
+          "entry",
+          "camoufox"
+        ],
+        [
+          "playwright",
+          "chromium"
+        ],
+        [
+          "playwright",
+          "camoufox"
+        ]
+      ],
+      "launcher_method": "另在修复版切换两个引擎导出、配置子进程文件、Camoufox 包入口及两种浏览器的 Playwright 导入故障。安装版本保持不变。每组同样检查五个阶段，核对驱动求值、命令退出、原任务恢复及回环站点命中次数。",
+      "launcher_no_load": 12,
+      "launcher_recoveries": 6,
+      "revision_cases": 36,
+      "revision_phases": [
+        "unchanged",
+        "unlisted",
+        "nested",
+        "replacement",
+        "permission",
+        "missing",
+        "in-place",
+        "last-probe",
+        "data"
+      ],
+      "revision_result": {
+        "before": {
+          "chromium": [
+            "nested",
+            "replacement",
+            "permission",
+            "missing",
+            "in-place",
+            "last-probe",
+            "data"
+          ],
+          "camoufox": [
+            "nested",
+            "replacement",
+            "permission",
+            "missing",
+            "in-place",
+            "last-probe",
+            "data"
+          ]
+        },
+        "installed": {
+          "chromium": [
+            "nested",
+            "replacement",
+            "permission",
+            "missing",
+            "in-place",
+            "last-probe",
+            "data"
+          ],
+          "camoufox": [
+            "nested",
+            "replacement",
+            "permission",
+            "missing",
+            "in-place",
+            "last-probe",
+            "data"
+          ]
+        }
+      },
+      "revision_method": "临时 npm 安装副本各跑 18 次 CLI 诊断。模拟启动、导航与请求回调，真实读写文件、检查摘要和数据目录。对每个浏览器分别执行无变化、无关文件、资源改写、同长度替换、权限改变、删除、原地改写、最后一个浏览器关闭时替换、数据目录核对时替换。检查实际调用顺序、退出码、路径、版本、验证标志和未变化后端。两套构建各 14 次安装变化均以 2 退出，各 4 次对照均以 0 退出。",
+      "startup_cases": 26,
+      "launches": 20,
+      "close_calls": 20,
+      "startup_method": "在干净构建和安装副本模拟两种浏览器，测试正常启动、启动前删除、重启时资源缺失、启动中删除、关闭失败和同时取消。Camoufox 另用本机模拟配置子进程改写资源，确认未调用启动接口。检查每次已取得的浏览器只关闭一次，取消优先级与清理错误保留。",
+      "swap": [
+        {
+          "build": "before",
+          "phase": "fresh",
+          "code": 2,
+          "outcome": "CAPABILITY_UNAVAILABLE",
+          "hits": [],
+          "stages": [],
+          "same": [],
+          "retry": null,
+          "trace": [
+            "replaced"
+          ]
+        },
+        {
+          "build": "before",
+          "phase": "resume",
+          "code": 2,
+          "outcome": "CAPABILITY_UNAVAILABLE",
+          "hits": [],
+          "stages": [],
+          "same": [
+            true,
+            true
+          ],
+          "retry": "run_paused",
+          "trace": [
+            "replaced"
+          ]
+        },
+        {
+          "build": "before",
+          "phase": "auto-browser",
+          "code": 0,
+          "outcome": "success",
+          "hits": [
+            "/ok"
+          ],
+          "stages": [
+            [
+              "chromium",
+              "browser_preflight"
+            ],
+            [
+              "impit",
+              "valid"
+            ]
+          ],
+          "same": [],
+          "retry": null,
+          "trace": [
+            "replaced"
+          ]
+        },
+        {
+          "build": "before",
+          "phase": "auto-http",
+          "code": 0,
+          "outcome": "success",
+          "hits": [
+            "/ok"
+          ],
+          "stages": [
+            [
+              "impit",
+              "valid"
+            ]
+          ],
+          "same": [],
+          "retry": null,
+          "trace": []
+        },
+        {
+          "build": "before",
+          "phase": "http",
+          "code": 0,
+          "outcome": "success",
+          "hits": [
+            "/ok"
+          ],
+          "stages": [
+            [
+              "impit",
+              "valid"
+            ]
+          ],
+          "same": [],
+          "retry": null,
+          "trace": []
+        },
+        {
+          "build": "installed",
+          "phase": "fresh",
+          "code": 2,
+          "outcome": "CAPABILITY_UNAVAILABLE",
+          "hits": [],
+          "stages": [],
+          "same": [],
+          "retry": null,
+          "trace": [
+            "replaced"
+          ]
+        },
+        {
+          "build": "installed",
+          "phase": "resume",
+          "code": 2,
+          "outcome": "CAPABILITY_UNAVAILABLE",
+          "hits": [],
+          "stages": [],
+          "same": [
+            true,
+            true
+          ],
+          "retry": "run_paused",
+          "trace": [
+            "replaced"
+          ]
+        },
+        {
+          "build": "installed",
+          "phase": "auto-browser",
+          "code": 0,
+          "outcome": "success",
+          "hits": [
+            "/ok"
+          ],
+          "stages": [
+            [
+              "chromium",
+              "browser_preflight"
+            ],
+            [
+              "impit",
+              "valid"
+            ]
+          ],
+          "same": [],
+          "retry": null,
+          "trace": [
+            "replaced"
+          ]
+        },
+        {
+          "build": "installed",
+          "phase": "auto-http",
+          "code": 0,
+          "outcome": "success",
+          "hits": [
+            "/ok"
+          ],
+          "stages": [
+            [
+              "impit",
+              "valid"
+            ]
+          ],
+          "same": [],
+          "retry": null,
+          "trace": []
+        },
+        {
+          "build": "installed",
+          "phase": "http",
+          "code": 0,
+          "outcome": "success",
+          "hits": [
+            "/ok"
+          ],
+          "stages": [
+            [
+              "impit",
+              "valid"
+            ]
+          ],
+          "same": [],
+          "retry": null,
+          "trace": []
+        }
+      ],
+      "swap_method": "对父提交、修复版分别运行显式新建、恢复、两种 auto 顺序与 HTTP。真实命令行加载清单并核对摘要。在读取第二个文件时改写第一个文件。用测试替身记录是否到达浏览器 fetch，HTTP 使用本机回环站点。恢复前在事件和记录输出各追加未完成的一行，same 逐个检查内容及 inode。修复版拒绝恢复后，复原文件再恢复并请求暂停，核对原运行 ID 与重建结果。",
+      "previous_mode_checks": [
+        {
+          "build": "before",
+          "phase": "fresh",
+          "code": 2,
+          "outcome": "CAPABILITY_UNAVAILABLE",
+          "hits": [],
+          "stages": [],
+          "same": [],
+          "retry": null
+        },
+        {
+          "build": "before",
+          "phase": "resume",
+          "code": 2,
+          "outcome": "CAPABILITY_UNAVAILABLE",
+          "hits": [],
+          "stages": [],
+          "same": [
+            true,
+            true
+          ],
+          "retry": "run_paused"
+        },
+        {
+          "build": "before",
+          "phase": "auto-browser",
+          "code": 0,
+          "outcome": "success",
+          "hits": [
+            "/ok"
+          ],
+          "stages": [
+            [
+              "chromium",
+              "browser_preflight"
+            ],
+            [
+              "impit",
+              "valid"
+            ]
+          ],
+          "same": [],
+          "retry": null
+        },
+        {
+          "build": "before",
+          "phase": "auto-http",
+          "code": 0,
+          "outcome": "success",
+          "hits": [
+            "/ok"
+          ],
+          "stages": [
+            [
+              "impit",
+              "valid"
+            ]
+          ],
+          "same": [],
+          "retry": null
+        },
+        {
+          "build": "before",
+          "phase": "http",
+          "code": 0,
+          "outcome": "success",
+          "hits": [
+            "/ok"
+          ],
+          "stages": [
+            [
+              "impit",
+              "valid"
+            ]
+          ],
+          "same": [],
+          "retry": null
+        },
+        {
+          "build": "installed",
+          "phase": "fresh",
+          "code": 2,
+          "outcome": "CAPABILITY_UNAVAILABLE",
+          "hits": [],
+          "stages": [],
+          "same": [],
+          "retry": null
+        },
+        {
+          "build": "installed",
+          "phase": "resume",
+          "code": 2,
+          "outcome": "CAPABILITY_UNAVAILABLE",
+          "hits": [],
+          "stages": [],
+          "same": [
+            true,
+            true
+          ],
+          "retry": "run_paused"
+        },
+        {
+          "build": "installed",
+          "phase": "auto-browser",
+          "code": 0,
+          "outcome": "success",
+          "hits": [
+            "/ok"
+          ],
+          "stages": [
+            [
+              "chromium",
+              "browser_preflight"
+            ],
+            [
+              "impit",
+              "valid"
+            ]
+          ],
+          "same": [],
+          "retry": null
+        },
+        {
+          "build": "installed",
+          "phase": "auto-http",
+          "code": 0,
+          "outcome": "success",
+          "hits": [
+            "/ok"
+          ],
+          "stages": [
+            [
+              "impit",
+              "valid"
+            ]
+          ],
+          "same": [],
+          "retry": null
+        },
+        {
+          "build": "installed",
+          "phase": "http",
+          "code": 0,
+          "outcome": "success",
+          "hits": [
+            "/ok"
+          ],
+          "stages": [
+            [
+              "impit",
+              "valid"
+            ]
+          ],
+          "same": [],
+          "retry": null
+        }
+      ],
+      "diagnostic_cases": 36,
+      "diagnostic_phases": [
+        "response",
+        "null",
+        "timeout",
+        "unseen",
+        "refusal",
+        "cleanup",
+        "4999",
+        "5000",
+        "5001"
+      ],
+      "diagnostic_method": "重放第 144 轮命令行模式选择及导航时限检查，包括 4999、5000、5001 毫秒。两套构建均只接受探针被拒绝及 4999 毫秒两项。",
+      "selection_cases": 24,
+      "selected_early_stops": 6,
+      "selection_method": "在初始化或输出重建结束时切换到 Headless Shell 或保持完整 Chromium。在父提交、干净构建和独立安装中分别核对有界面与无界面两种模式。"
+    },
+    "installations": {
+      "cli_and_readback": [
+        {
+          "id": "baseline",
+          "code": 0,
+          "hits": 2,
+          "version": "0.14.10",
+          "reason": null
+        },
+        {
+          "id": "parser-transitive-only",
+          "code": 2,
+          "hits": 0,
+          "version": "0.14.10",
+          "reason": "The HTTP backend requires robots-parser."
+        },
+        {
+          "id": "native-require-only",
+          "code": 2,
+          "hits": 0,
+          "version": "0.14.10",
+          "reason": "Crawlee file storage is unavailable."
+        },
+        {
+          "id": "native-import-only",
+          "code": 0,
+          "hits": 2,
+          "version": "0.14.10",
+          "reason": null
+        },
+        {
+          "id": "off-path",
+          "code": 0,
+          "hits": 2,
+          "version": "0.14.10",
+          "reason": null
+        },
+        {
+          "id": "restored",
+          "code": 0,
+          "hits": 2,
+          "version": "0.14.10",
+          "reason": null
+        },
+        {
+          "id": "resume-repaired",
+          "code": 0,
+          "hits": 2,
+          "events_unchanged_on_rejection": true
+        }
+      ],
+      "combinations": {
+        "layouts_per_build": 32,
+        "builds": [
+          "final",
+          "relocated"
+        ],
+        "mode_checks": 256,
+        "accepted": 8,
+        "rejected": 248,
+        "method": "在独立进程枚举 Impit、robots-parser、原生存储、调度器和 HTTP 交换模块缺失的全部组合。浏览器文件与探针返回成功样本。检查 HTTP、auto、browser、stealth 的预检错误说明和数据目录，正常对照使用启动即暂停。"
+      },
+      "protocol": "独立 npm 安装副本轮换依赖布局，CLI 采集访问本机回环站点，核对 robots.txt、目标页、版本和终态回读。故障时未发请求、未创建运行。另对已暂停任务移走直接依赖，确认错误原因和文件内容，再还原依赖继续采集。",
+      "concurrent_probes": [
+        {
+          "build": "final",
+          "callers": 8,
+          "diagnostics": 40,
+          "passed": 24,
+          "expectedFailures": 16,
+          "registrations": 680,
+          "remaining": 0,
+          "max": 1
+        },
+        {
+          "build": "relocated",
+          "callers": 8,
+          "diagnostics": 40,
+          "passed": 24,
+          "expectedFailures": 16,
+          "registrations": 680,
+          "remaining": 0,
+          "max": 1
+        }
+      ],
+      "probe_notes": "每份副本连续执行五批 8 路并发诊断，两批模拟原生模块解析失败，其余均正常。含额外的版本读取。统计同步解析钩子的登记和释放，结束时均无残留。"
+    },
+    "core": {
+      "tests": 4612,
+      "passed": 4612,
+      "failed": 0,
+      "log_sha256": "193f05e584d2903f4cd21df1aaec7591e3ad5b8e0b39fad19041f819cf4f42df"
+    },
+    "core_files": 135,
+    "core_concurrency": 6,
+    "installed_consumer": {
+      "tests": 2900,
+      "passed": 2900,
+      "failed": 0,
+      "log_sha256": "4819e35f64aef1dc3858e5a690dc065829aba454ebb360ac3da14b11c2a801d7"
+    },
+    "installed_consumer_files": 65,
+    "installed_concurrency": 3,
+    "examples": 5,
+    "focused": {
+      "tests": 185,
+      "passed": 185,
+      "failed": 0,
+      "log_sha256": "b05192880c391130643bc5283102947a9d12d850d285c1406e9970090d075cad"
+    },
+    "combined": {
+      "tests": 231,
+      "passed": 231,
+      "failed": 0,
+      "log_sha256": "fc935545a6089ebcf2a4299e64d362c300b9c40df71e983351deb31411bb13bf"
+    },
+    "installed_combined": {
+      "tests": 231,
+      "passed": 231,
+      "failed": 0,
+      "log_sha256": "4da9f363b802f3f4b6dc92cfd3026071401b96ab2ce6a78960d9ee85c7a457c5"
+    },
+    "counting": "两套全量分别一次完成。按测试名称和出现次数核对，均保留第 145 轮全部用例，各自新增 18 项。",
+    "compatibility": {
+      "revisions": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "checks": 190,
+      "failed_logs": 57,
+      "attempt_order_logs": 57,
+      "real_clock": 10,
+      "snapshots": 76,
+      "held_locks": 8,
+      "read_and_export": 12,
+      "dependency_layouts": 17,
+      "sdk_cli_comparisons": 34,
+      "preflight_stops": 9,
+      "browser_sample_files": 15,
+      "package_metadata_cases": 8,
+      "browser_selection": 24,
+      "logs_sha256": {
+        "legacy": "1ef2f20db053fcd83a3b77f7ea74732c293fa5d5dde720b0099aac0820f7e2e3",
+        "orders": "5e1673adb6970624493275e9a6dacb10eb8e049b083e8a113c74ed7386fb1eb0",
+        "real": "3fa07fe10eee5594abda9f713a57e8393aebdf9aedce375556bf966cfaf69846",
+        "g10": "2a36501ff53027725d76416fc1ae4036e2c9b41e1fe4aeb87904baf13d451272",
+        "held": "d08fcf1ffbf10793041f1353202a81f60d51dc3f4848557195f14b146b9135e3",
+        "paths": "0c08e926f4b8652805b08ac33bb32332a5cbf50893c4edc3b246cec71231621a",
+        "metadata": "1014c4ee46f1e6f2ccab359785fd0462c93234cbbb1feca57ebee7546bdd35b0",
+        "layouts": "e8996dcdf58d4d91501f4d890aee8f6f054868e62babc87f2161a4eb7b1f768a",
+        "physical": "919094de2015b0fe2574904ea670635f619ad9a1f2dc7d008bf0280ded5dc2b0",
+        "matrix": "1318397250ecba61171616dace84ea3463180599bd409db0a227867dd878defe",
+        "hooks": "77c27ac3119bf276ac5d767b5f2a32da5aea39936ce118119774a3d9afba3dab",
+        "pinned": "05c2014f662ac58509e42820125800f5adfa1af70d0ba266311fb41b1d3872d6",
+        "combos": "cd3f434977b3239fc8d5a500527762e96025c741c0232ffb8fbf6425f1f2c08e",
+        "cross": "93d06e51a5322d17215a7ab3405fcfc6d350d0ff5c587ae351900e745ad2d562",
+        "diag": "63c5508ac5ff899678aebcb1e6bd21792c753ce86396680687b2fb51539da084",
+        "handoff": "fd2a15a5bdd0fc0673d947f33e269e89c8cee06a51ff3fcede72db48453bb1c0",
+        "revision": "020d129bbcae36dbb21729462d1897e2f71d97e4fa1f817340e0a3059834147c",
+        "swap": "6acc605c4ba114b2562225b0bbf24578eeaba635df220b65362400f5ccad4683",
+        "startup": "ead320e493b7dca435642950890baf2e4c12e017d42b4a8037a2170e3f406548",
+        "driver": "86a6e3e1019a28fcad0bad3d13cb832c920ab2c4b7b45ff72f15892958506076",
+        "adapter": "fbfebec50c8bdf10307218e062cffafcea0eebf9c27246062c04a1eb302aab03",
+        "launchers": "a6bdd07d73a02f6b57b7bd82d998c0a6ae2b9ab283b31f3c07afaff074b67941"
+      }
+    },
+    "limits": [
+      "预检核对当前引擎的启动方法和 Camoufox 两个入口文件可读性，不启动浏览器。Camoufox 运行依赖和配置仍由子进程实际加载，图形会话与原生库依赖需在支持的平台验证。",
+      "使用本地回环服务和浏览器样本。未启动 Linux x64 锁定浏览器，未运行外站、跨平台或两小时稳定性测试。"
+    ]
   }
 }

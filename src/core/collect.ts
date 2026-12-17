@@ -13,8 +13,8 @@ import { resolveAdapter, type AdapterRegistry } from '../adapters/registry.js';
 import { makeRecords } from '../adapters/records.js';
 import { extract } from '../adapters/extract.js';
 import { RunStore, type Job, type FrozenRun } from '../storage/run-store.js';
-import { runtimeAvailability, versions } from './capabilities.js';
-import { browserFiles, readBrowserLock } from '../backends/browser-files.js';
+import { browserRuntime, runtimeAvailability, versions } from './capabilities.js';
+import { browserFiles, readBrowserLock, type BrowserFiles } from '../backends/browser-files.js';
 import { checkBrowserMode } from '../backends/browser-launch.js';
 import type { BrowserBackend } from '../backends/browser.js';
 import { SessionStore } from '../storage/session-store.js';
@@ -54,13 +54,22 @@ async function selectBrowser(source: SourceConfig, backend: 'chromium' | 'camouf
   checkBrowserMode(files, source.browser.headless, 'browser_preflight');
   return files;
 }
+async function requireBrowserBackend(files: BrowserFiles) {
+  const runtime = await browserRuntime(files.backend);
+  if (!runtime.BrowserBackend) throw new CollectorError('CAPABILITY_UNAVAILABLE', 'browser_preflight', runtime.reason);
+  // Dependency imports can outlive the installation checked above.
+  try { files.recheck?.(); }
+  catch { throw new CollectorError('CAPABILITY_UNAVAILABLE', 'browser_preflight', 'Browser installation changed during preflight.'); }
+  return runtime.BrowserBackend;
+}
 async function preflight(source: SourceConfig, runtime: RuntimeSnapshot, manifest?: string): Promise<void> {
   // Only explicit modes require a browser before opening the run. Auto
   // checks each build when selected and can still try its next backend.
-  if (source.mode === 'browser' || source.mode === 'stealth')
-    await selectBrowser(source, source.mode === 'browser' ? 'chromium' : 'camoufox', runtime, manifest);
+  const files = source.mode === 'browser' || source.mode === 'stealth'
+    ? await selectBrowser(source, source.mode === 'browser' ? 'chromium' : 'camoufox', runtime, manifest) : undefined;
   const { prerequisite } = await runtimeAvailability();
   if (prerequisite !== null) throw new CollectorError('CAPABILITY_UNAVAILABLE', 'preflight', prerequisite);
+  if (files) await requireBrowserBackend(files);
 }
 export async function* collect(input: unknown, options: CollectOptions): AsyncGenerator<CollectEvent> {
   options = { ...options };
@@ -367,7 +376,7 @@ async function run(store: RunStore, config: FrozenRun, runtime: RuntimeSnapshot,
                       let browser = browsers.get(selected);
                       if (!browser) {
                         const files = await selectBrowser(source, selected, runtime, options.browser_manifest);
-                        const { BrowserBackend } = await import('../backends/browser.js');
+                        const BrowserBackend = await requireBrowserBackend(files);
                         browser = backends.own(selected, new BrowserBackend(source, files, policy, store.dataDirectory, onRequest, limited), browser => browser.close(), 10);
                         browsers.set(selected, browser);
                       }
