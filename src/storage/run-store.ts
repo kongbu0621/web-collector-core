@@ -13,7 +13,7 @@ import { requestKey } from '../contracts/request-key.js';
 import { checkedUrl } from '../config/index.js';
 import { hash } from '../contracts/hash.js';
 import { randomUUID } from 'node:crypto';
-import { CollectorError } from '../contracts/errors.js';
+import { CollectorError, httpRejection, isHttpRedirect } from '../contracts/errors.js';
 import { runIdSchema, backendSchema, discoveryStatsSchema, summarySchema, recordSchema, recordEnvelopeSchema, eventSchema, pageSchema, sourceSchema, type BackendName, type CollectedRecord, type CollectEvent, type ErrorInfo, type PageResult, type RunSummary } from '../contracts/schemas.js';
 import { assertFileRevision, CheckedWriter, closeFile, probeWritableFile, sameFile, singleFileState, syncDirectory, unchanged, writeAtomicFile, type FileRevision } from './file-resources.js';
 export { syncDirectory } from './file-resources.js';
@@ -140,17 +140,40 @@ function checkDiscoveryCounts(source: FrozenRun['source'], page: PageResult, mod
       (d.pagination_rejected > rejected || d.pagination_rejected + d.pagination_loops > 1)) throw storageError();
 }
 
-function checkHttpTarget(source: FrozenRun['source'], url: string, page: PageResult | null): void {
+function checkHttpTarget(source: FrozenRun['source'], job: Job, page: PageResult | null): void {
   const spec = source.http_request;
-  if (spec?.method === 'POST' && spec.endpoint !== url) throw storageError();
-  // POST and credentialed requests cannot follow redirects. A failure
-  // before a target response leaves both the URL and status unset.
-  if (page && (spec?.method === 'POST' || source.credential_ref) &&
-      page.final_url !== (page.http_status === null ? null : url)) throw storageError();
+  if (spec?.method === 'POST' && spec.endpoint !== job.url) throw storageError();
+  if (!page || source.mode !== 'http') return;
+  const status = page.http_status;
+  // Recovery can settle an earlier attempt without a target response.
+  if (status === null) {
+    if (page.final_url !== null) throw storageError();
+    return;
+  }
+  if (!page.final_url || ((spec?.method === 'POST' || source.credential_ref) && page.final_url !== job.url)) throw storageError();
+  if (page.page_status !== 'failed') return;
+
+  // Redirects are handled before returning a page. A rate limit pauses
+  // dispatch. Neither can be the final response of a committed failure.
+  if (status < 100 || status > 999 || isHttpRedirect(status) || status === 429) throw storageError();
+  // A retry budget or a timeout can replace the page error only.
+  const prior = job.last_attempt?.data.error;
+  if (!prior) throw storageError();
+  const rejection = httpRejection(status);
+  if (prior.code === 'BLOCKED') {
+    if (spec?.method === 'HEAD' || status === 401 || prior.stage !== 'validation' || prior.retryable) throw storageError();
+  } else if (rejection) {
+    if (prior.code !== rejection.code || prior.stage !== 'http' || prior.retryable !== rejection.retryable) throw storageError();
+  } else {
+    // Extraction and validation can fail after a 2xx. Transport, decoding
+    // and robots failures occur before a target page reaches the collector.
+    if (['http', 'proxy', 'decode', 'robots'].includes(prior.stage) ||
+        ['HTTP_ERROR', 'AUTH_REQUIRED', 'RATE_LIMITED'].includes(prior.code)) throw storageError();
+  }
 }
 
 function checkPageJob(page: PageResult, job: Job, source: FrozenRun['source']): void {
-  checkHttpTarget(source, job.url, page);
+  checkHttpTarget(source, job, page);
   if (page.request_id !== job.id || page.url !== job.url || page.depth !== job.depth ||
       page.attempt_count !== job.attempts || (job.attempts > 0 && page.backend !== job.backend) ||
       (page.page_status === 'success' && job.last_attempt?.data.outcome !== 'valid')) throw storageError();
@@ -929,7 +952,7 @@ export class RunStore {
       // Retain fixed-size proofs, not a copy of every pagination chain.
       queue.push({ id, depth, lastSeq: last?.seq, prefix: chain.length > 1 ? hash(chain.slice(0, -1)) : undefined });
       if (row.result === null) {
-        checkHttpTarget(source, url, null);
+        checkHttpTarget(source, job, null);
         if (status !== 'pending' || row.reported !== 0) throw storageError();
         counts.pending_pages++;
         continue;

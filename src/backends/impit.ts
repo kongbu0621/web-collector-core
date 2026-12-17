@@ -7,7 +7,7 @@ import robotsParser from 'robots-parser';
 import { load } from 'cheerio';
 import { Impit, type ImpitResponse } from 'impit';
 import type { SourceConfig } from '../contracts/schemas.js';
-import { CollectorError, abortError, checkAbort, safeError } from '../contracts/errors.js';
+import { CollectorError, abortError, checkAbort, httpRejection, isHttpRedirect, safeError } from '../contracts/errors.js';
 import { checkedUrl } from '../config/index.js';
 import { GuardProxy } from './guard-proxy.js';
 import { HttpExchange } from './http-exchange.js';
@@ -60,15 +60,13 @@ export function isChallenge(text: string, media: string): boolean {
 // Keep the header-time decision with the page so callers still receive the
 // final URL and status. A delayed cleanup must not shorten an HTTP-date delay.
 const receivedFailure = Symbol('receivedFailure');
-const unsuccessfulStatus = (status: number) => status < 200 || status >= 300;
 export function statusError(page: HttpPage): CollectorError | null {
   if (receivedFailure in page && page[receivedFailure] instanceof CollectorError) return page[receivedFailure];
-  if (page.status === 429) return new CollectorError('RATE_LIMITED', 'http', 'Source rate limit reached.', true, retryAfter(page.retry_after));
-  if (page.status === 401) return new CollectorError('AUTH_REQUIRED', 'http', 'Source requires a valid authenticated session.');
-  if (isChallenge(page.text, page.media_type)) return new CollectorError('BLOCKED', 'validation', 'A challenge page was detected; no content was accepted.');
-  if (page.status === 403) return new CollectorError('POLICY_DENIED', 'http', 'Source denied access; the reason is not established.');
-  if (unsuccessfulStatus(page.status)) return new CollectorError('HTTP_ERROR', 'http', 'Source returned an unsuccessful HTTP status.', page.status >= 500);
-  return null;
+  const rejection = httpRejection(page.status);
+  if (rejection?.code !== 'RATE_LIMITED' && rejection?.code !== 'AUTH_REQUIRED' && isChallenge(page.text, page.media_type))
+    return new CollectorError('BLOCKED', 'validation', 'A challenge page was detected; no content was accepted.');
+  return rejection && new CollectorError(rejection.code, 'http', rejection.message, rejection.retryable,
+    rejection.code === 'RATE_LIMITED' ? retryAfter(page.retry_after) : null);
 }
 
 const missingRobots = (status: number) => status === 404 || status === 410;
@@ -352,7 +350,7 @@ export class ImpitBackend {
           const failure = proxyError();
           if (failure) throw failure;
           const status = response.status;
-          if ([301, 302, 303, 307, 308].includes(status)) {
+          if (isHttpRedirect(status)) {
             if (credential || method === 'POST')
               throw new CollectorError('POLICY_DENIED', 'http', 'Credentialed and POST requests cannot redirect.');
             if (redirects >= this.source.limits.max_redirects) throw new CollectorError('REDIRECT_LIMIT', 'http', 'Redirect limit reached.');
@@ -376,7 +374,7 @@ export class ImpitBackend {
           // Followed redirects have already continued. Other 3xx responses
           // are final rejections even if the body stream breaks. Never cache
           // a truncated robots response as an absent policy.
-          if (unsuccessfulStatus(status) && !(robotsRequest && missingRobots(status))) errorStatus = status;
+          if (httpRejection(status) && !(robotsRequest && missingRobots(status))) errorStatus = status;
           const chunks = await exchange.read(response, byteLimit, checkElapsed);
           awaitingTransport = false;
           const contentType = response.headers.get('content-type') ?? '';
