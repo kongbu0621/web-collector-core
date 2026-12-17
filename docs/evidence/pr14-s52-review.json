@@ -368,5 +368,300 @@
     "entrypoint_cases": 12,
     "read_only_storage": "EACCES, no requests, existing file unchanged"
   },
-  "limits": "Suites overlap. Fault injection demonstrates behavior, not field frequency. No external sites, real browser pair, other platforms or two-hour run in this round."
+  "limits": "Suites overlap. Fault injection demonstrates behavior, not field frequency. No external sites, real browser pair, other platforms or two-hour run in this round.",
+  "http_target_review": {
+    "round": 151,
+    "date": "2026-12-17",
+    "reviewed_pr": 14,
+    "merge_commit": "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+    "target_pr": 21,
+    "parent": "2b78447fcaa3546b1077bb474d3b3b97267d281e",
+    "baseline": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "scope": "S5.2 exact HTTP target, request identity, read-only POST, HEAD and GET pagination.",
+    "platform": "GX10 ARM64, Ubuntu 24.04, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "change": {
+      "implementation": "src/backends/guard-proxy.ts",
+      "tests": "tests/review-s52-http-target.test.mjs",
+      "test_sha256": "e93127dde6671480bb50ff39a7a8c58b54c345f5fd7081575a1587a2d7030245",
+      "behavior": "Forward the checked path and query from the serialized HTTP URL. Preserve an explicit empty query, encoded values and separators."
+    },
+    "build": {
+      "inputs": 289,
+      "inputs_sha256": "f3520069c6c26e5e5195bdf467bc05a3e3cbb617a39952c70f00a3a44c2d8c36",
+      "outputs": 116,
+      "outputs_sha256": "dd7472fc4ffcd8b6306d6641ae8023692f478f5e1a880583431ad2205ba95ef7",
+      "manifest_format": "SHA-256 of sorted lines of lowercase SHA-256, two spaces, POSIX relative path and LF",
+      "changed_outputs": [
+        "dist/backends/guard-proxy.js"
+      ],
+      "unchanged_declarations": 58,
+      "runtime_exports": 29,
+      "strict_typescript_consumers": 2,
+      "unchanged_schemas": 11,
+      "architecture_checks": 11,
+      "locked_dependencies": 145,
+      "local_examples": 5
+    },
+    "regression": {
+      "original": {
+        "tests": 22,
+        "passed": 10,
+        "failed": 12,
+        "log_sha256": "7f5088c99e3e5c99d1743e80d90bd407ac770403f99814ca7abf681e6079a48d"
+      },
+      "parent": {
+        "tests": 22,
+        "passed": 10,
+        "failed": 12,
+        "log_sha256": "6425c53af21f44a030f4bfb877e5e8655895940e26ef51c32cce8a6394934b3e"
+      },
+      "fixed": {
+        "tests": 22,
+        "passed": 22,
+        "failed": 0,
+        "log_sha256": "88b51b8bcae1ec2f05bbf2991248965836a6f4a8cf3a7d69677a75d919f4164c"
+      },
+      "same_failures": true,
+      "reverse_checks": {
+        "drop": {
+          "tests": 22,
+          "passed": 10,
+          "failed": 12,
+          "log_sha256": "0e79d482cae66dd3b84013742c69fb8922a91b9291589dd79d9e8e853fbd1bba"
+        },
+        "append": {
+          "tests": 22,
+          "passed": 17,
+          "failed": 5,
+          "log_sha256": "ab8c723da2fbd29fd9b68f6fe041ae1bd273db2405c5eeb63d6a18badf3bbc32"
+        },
+        "twice": {
+          "tests": 22,
+          "passed": 19,
+          "failed": 3,
+          "log_sha256": "ad1fa70ac645c27d9bb62abc3ccb7ed7eaa83a906cec7302c3dd7b83175b8917"
+        },
+        "normalize": {
+          "tests": 22,
+          "passed": 16,
+          "failed": 6,
+          "log_sha256": "c78793026922a4e97443e803d3f5ee45a931365fb518c27ed5fec5b558436aca"
+        },
+        "nobody": {
+          "tests": 22,
+          "passed": 4,
+          "failed": 18,
+          "log_sha256": "932d31ef287f8297e5488c8915ed6e854d26948340682650304fee5a450c663a"
+        },
+        "control": {
+          "tests": 22,
+          "passed": 22,
+          "failed": 0,
+          "log_sha256": "7f876c486c5348c1054d5757f7d24cc24ed809a07082ebdb132bbadeadf9a29c"
+        }
+      },
+      "reverse_legend": {
+        "drop": "drop empty query",
+        "append": "add delimiter even without a query",
+        "twice": "append twice when the query ends in a question mark",
+        "normalize": "serialize the query with URLSearchParams",
+        "nobody": "discard every query",
+        "control": "reconstruct the empty query while retaining the raw search when nonempty"
+      }
+    },
+    "core": {
+      "tests": 4687,
+      "passed": 4687,
+      "failed": 0,
+      "log_sha256": "c396271ae7552ca784865d6582569e8795f19a4cb3289bfe7ba06404fe838a89"
+    },
+    "core_files": 140,
+    "core_concurrency": 6,
+    "previous_core_retained": 4665,
+    "focused": {
+      "tests": 153,
+      "passed": 153,
+      "failed": 0,
+      "log_sha256": "1ce5a7bb5bf1eaeb9ba8c824cdb85a60ec701d7b3fa0333f978b00245d7569e0"
+    },
+    "combined": {
+      "tests": 200,
+      "passed": 200,
+      "failed": 0,
+      "log_sha256": "45b000637b756623a21911928d6fae32a97bf8912b10adbed799774a63fb438a"
+    },
+    "combined_installed": {
+      "tests": 200,
+      "passed": 200,
+      "failed": 0,
+      "log_sha256": "f4cf17566244796edba2bea4e8e05fc7c3367a289d072f0073da6d1fb3845186"
+    },
+    "installed_consumer": {
+      "tests": 2975,
+      "passed": 2975,
+      "failed": 0,
+      "log_sha256": "221f66a91c956680a5ebe0f6df0ca75a626a6428bff442788f8752a0b0036ac6"
+    },
+    "consumer_files": 70,
+    "consumer_concurrency": 4,
+    "previous_consumer_retained": 2953,
+    "http_target": {
+      "methods": [
+        "GET",
+        "HEAD",
+        "POST"
+      ],
+      "fixture": "Real Impit and local forward proxy using loopback origins. Compare the URL seen by the proxy, the target received by the HTTP server, and method and body.",
+      "direct": {
+        "paths": [
+          "/?",
+          "/data",
+          "/data?",
+          "/data??",
+          "/data?x=",
+          "/data?x=a+b",
+          "/more?one&&two=",
+          "/more?x=%2f%20+",
+          "/more?x=hi?",
+          "/more?x=~",
+          "/path%3F",
+          "/path%3F?"
+        ],
+        "cases_per_build": 36,
+        "original_mismatches": 9,
+        "parent_mismatches": 9,
+        "fixed_mismatches": 0
+      },
+      "matrix": {
+        "paths": [
+          "/",
+          "/item",
+          "/s%3F",
+          "/nested/a%20b",
+          "/%E4%B9%A6",
+          "/books/"
+        ],
+        "queries": [
+          "",
+          "?",
+          "??",
+          "???",
+          "?x=?",
+          "?q=%3F",
+          "?x=a+b",
+          "?q=%2f%20+",
+          "?x=1&x=2",
+          "?x=",
+          "?x",
+          "?x=&",
+          "?a&&b=3",
+          "?q=%E4%B9%A6",
+          "?q=~",
+          "?q=%26%3d?"
+        ],
+        "loopback_families": [
+          "IPv4",
+          "IPv6"
+        ],
+        "cases_per_build_per_family": 288,
+        "parent_mismatches_per_family": 18,
+        "fixed_mismatches_per_family": 0,
+        "installed_mismatches_per_family": 0
+      },
+      "url_boundaries": {
+        "cases": 54,
+        "accepted": 42,
+        "max_chars": {
+          "POST": 4096,
+          "GET": 8192,
+          "HEAD": 8192
+        },
+        "accepted_cases": [
+          "limit-1",
+          "limit",
+          "encoded hash",
+          "encoded Unicode",
+          "escaped query",
+          "empty query",
+          "absent query"
+        ],
+        "no_dispatch": [
+          "limit+1",
+          "empty fragment"
+        ]
+      },
+      "cross_build": {
+        "cases": 36,
+        "writer_reader_pairs": [
+          [
+            "before",
+            "final"
+          ],
+          [
+            "before",
+            "relocated"
+          ],
+          [
+            "final",
+            "relocated"
+          ],
+          [
+            "relocated",
+            "final"
+          ]
+        ],
+        "scenarios": [
+          "429 and resume",
+          "503 and retry",
+          "Python consumer using CLI"
+        ],
+        "checks": "Duplicate seeds, exact method, POST bytes, request and record identity, content hash, CLI inspect and SDK JSON export. After upgrade, compatible pending requests retain the original empty query. Existing rows are not rewritten."
+      },
+      "log_sha256": {
+        "queryBefore151": "4117680f8d1312b3e66d2ae83739b7d0290c57d0470e0fe35471035abd70b044",
+        "queryFixed151": "0888785ab7956fbb18253035a54e97c2413eb91dd9a20a1c9c8da3ac857326e8",
+        "matrix-v4": "49229379ed9bd07e2b24a49d552eacfb5fc4a48ae069ecae28a2c38b4503de1d",
+        "matrix-v6": "49229379ed9bd07e2b24a49d552eacfb5fc4a48ae069ecae28a2c38b4503de1d",
+        "edge": "93aab08b1ac0aa654346043e67a68aef6ac534eacffb1f793a9a99ad0cc4ea1b",
+        "cross": "18911afd2813a4500a736644b9a3db444a67ba987b62b07214687bfab95e511e"
+      }
+    },
+    "prior_round_repeated": {
+      "monotonic_clock_cases": 96,
+      "loopback_chains": 26,
+      "synthetic_local_grants": 14
+    },
+    "compatibility": {
+      "historical_builds": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "checks": 190,
+      "failure_journals": 57,
+      "retry_or_backend_switch_journals": 57,
+      "real_clock_cases": 10,
+      "historical_snapshots": 76,
+      "held_operations": 8,
+      "entrypoint_cases": 12,
+      "read_only_storage": "EACCES, no requests, existing file unchanged"
+    },
+    "limits": "Suites overlap. The forwarder change is limited to plaintext HTTP. No external sites, real browser pair, other platforms or two-hour run in this round."
+  }
 }

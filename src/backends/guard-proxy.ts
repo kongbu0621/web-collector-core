@@ -174,8 +174,10 @@ export class GuardProxy {
         if (this.stopped || owner.closed || req.destroyed || res.destroyed) return;
         const headers: http.OutgoingHttpHeaders = { ...req.headers, host: url.host };
         delete headers['proxy-authorization']; delete headers['proxy-connection'];
+        // URL.search loses an explicit empty query. Keep the exact path and
+        // query of the checked HTTP URL, including a trailing "?".
         const upstream = http.request({ hostname: address, port: Number(url.port || 80), method: req.method,
-          path: url.pathname + url.search, headers, agent: false }, response => {
+          path: url.href.slice(url.origin.length), headers, agent: false }, response => {
           if (owner.closed || res.destroyed) { response.destroy(); return; }
           res.writeHead(response.statusCode ?? 502, response.headers);
           // Deliver status, redirects and cookies even if the upstream never
