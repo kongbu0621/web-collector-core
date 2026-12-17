@@ -208,5 +208,242 @@
     "cancelled": 0,
     "todo": 0
   },
-  "limits": "Overlapping suites. Existing records and legacy overages are preserved. No external sources, real browser pair, other platforms or two-hour soak."
+  "limits": "Overlapping suites. Existing records and legacy overages are preserved. No external sources, real browser pair, other platforms or two-hour soak.",
+  "evidence_index_review": {
+    "round": 170,
+    "date": "2026-12-18",
+    "reviewed_pr": 15,
+    "merge_commit": "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+    "target_pr": 21,
+    "parent": "752322693f2c42c65d616ada99c72522dbdbbf05",
+    "baseline": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "scope": "Check per-page evidence decisions and paths, without depending on the presence of files that can expire independently.",
+    "platform": "GX10 ARM64, Ubuntu 24.04, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "change": {
+      "implementation": [
+        "src/storage/run-store.ts"
+      ],
+      "tests": "tests/review-s53-evidence-journal.test.mjs",
+      "test_sha256": "cd154b2ac294b8b282d7b3bc0128a17aa7ee9ab880d90f07b109b99d4391aab8",
+      "behavior": "Validate the page index at commit and while scanning jobs, including undelivered pages. Check configured kinds, HTTP screenshot omissions, per-page limits, run and filename, expiry agreement and distinct file paths across pages. Preserve legacy overages across pages and separate pruning."
+    },
+    "build": {
+      "inputs": 305,
+      "input_set": "src, tests, examples, schemas, scripts, .mjs and .py files under docs, package.json, package-lock.json, tsconfig.json, browsers.lock.json, .nvmrc",
+      "outputs": 118,
+      "manifest_format": "SHA-256 of sorted lines of lowercase SHA-256, two spaces, POSIX relative path and LF",
+      "unchanged_schemas": 11,
+      "architecture_checks": 11,
+      "locked_dependencies": 145,
+      "local_examples": 5,
+      "unchanged_public_runtime_names_and_types_vs_pr20": 29,
+      "inputs_sha256": "24cbfc28911950f8fa278e26e53474277f6dc46936ef98897a8a1d7f55852462",
+      "outputs_sha256": "a7397627b26c6f0435d621a1e83acc467b09c858b17ad0b8a56e5ab33f9cc33d",
+      "changed_outputs": [
+        "dist/storage/run-store.d.ts",
+        "dist/storage/run-store.js"
+      ],
+      "unchanged_declarations": 58
+    },
+    "regression": {
+      "command": "node --test tests/review-s53-evidence-journal.test.mjs",
+      "original_pr15": {
+        "tests": 26,
+        "passed": 1,
+        "failed": 25,
+        "log_sha256": "d756a076e253ff5310976e7f71e234abfd9b5611d2df725589dcd318975b9fe2"
+      },
+      "parent": {
+        "tests": 26,
+        "passed": 4,
+        "failed": 22,
+        "log_sha256": "0d3164bcffc07f575120846e5dfc5e5a4fbb9ed9bb27219b765f84b2843deb0f"
+      },
+      "fixed": {
+        "tests": 26,
+        "passed": 26,
+        "failed": 0,
+        "log_sha256": "126ca78b3b408dc8f846aa47a3741d9e74dd676d6465bedf89219ca1ea349952"
+      },
+      "coverage": "19 malformed terminal fixtures with matching job and event data, a paused run, a write-time fault, an undelivered page and 4 positive controls. Original PR #15 also failed 3 positive cleanup controls because its full cleanup predates the artifacts directory allowlist."
+    },
+    "mutation_failures_of_twenty_six": {
+      "ignore-snapshot": 21,
+      "ignore-commit": 1,
+      "missing-index": 1,
+      "missing-outcome": 2,
+      "duplicate-kind": 3,
+      "no-scope": 1,
+      "wrong-kind-or-tmp": 4,
+      "expiry": 1,
+      "path-reuse": 1,
+      "allow-byte-overrun": 2,
+      "allow-impit-png": 1,
+      "ignore-omission": 1,
+      "ignore-expiry-rule": 1,
+      "equivalent": 0
+    },
+    "compatibility": {
+      "historical_builds": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "checks": 190
+    },
+    "package": {
+      "non_browser_checks": 25,
+      "files": 420,
+      "build_files": 118,
+      "installed": {
+        "tests": 234,
+        "passed": 234,
+        "failed": 0,
+        "log_sha256": "7721e3ce58f03e7b4bad07a5285eab585ed066cd36a133dd6147ec095827db03"
+      }
+    },
+    "terminal_copies": {
+      "inputs": "Private copies of a completed two-page run. Each build checked 23 malformed HTTP cases, 6 malformed cases per synthetic browser backend and 14 controls. Used readRun, JSON export, cleanup preview and Linux apply on malformed cases with retain_days=0. Parent inventory independently protected two copies with unexpected files. Fixed builds retained all malformed copies and their SQLite bytes.",
+      "before": {
+        "oldInventoryProtection": 2,
+        "bad": 35,
+        "ok": 14,
+        "readReject": 0,
+        "exportReject": 0,
+        "protected": 0,
+        "deletedBad": 33,
+        "keptBad": 0,
+        "validReads": 14,
+        "validExports": 14,
+        "validCandidates": 14
+      },
+      "fixed": {
+        "oldInventoryProtection": 0,
+        "bad": 35,
+        "ok": 14,
+        "readReject": 35,
+        "exportReject": 35,
+        "protected": 35,
+        "deletedBad": 0,
+        "keptBad": 35,
+        "validReads": 14,
+        "validExports": 14,
+        "validCandidates": 14
+      },
+      "pkg-check": {
+        "oldInventoryProtection": 0,
+        "bad": 35,
+        "ok": 14,
+        "readReject": 35,
+        "exportReject": 35,
+        "protected": 35,
+        "deletedBad": 0,
+        "keptBad": 35,
+        "validReads": 14,
+        "validExports": 14,
+        "validCandidates": 14
+      }
+    },
+    "consumer": {
+      "inputs": "CLI inspect, cleanup preview and resume, and Python resume. Paused HTTP runs with a staging path, different expiry or duplicate decision, plus an unchanged control. Each corrected build returned exit 4 with unchanged SQLite on all nine bad inspect and resume calls. Only the two valid resumes sent requests.",
+      "before": {
+        "rejected": 0,
+        "passed": 12,
+        "requests": 8,
+        "validResumes": 2,
+        "noWrite": 0,
+        "cleanup": 4
+      },
+      "fixed": {
+        "rejected": 9,
+        "passed": 3,
+        "requests": 2,
+        "validResumes": 2,
+        "noWrite": 9,
+        "cleanup": 4
+      },
+      "pkg-check": {
+        "rejected": 9,
+        "passed": 3,
+        "requests": 2,
+        "validResumes": 2,
+        "noWrite": 9,
+        "cleanup": 4
+      }
+    },
+    "expiry": {
+      "inputs": "Real one-second expiry and CLI prune. PR #15, pre-quota fix cb3afe5, clean build and npm install. Both corrected builds read and exported 20 terminal runs, including two older runs already over the cumulative limit. No check required the pruned bytes.",
+      "initial": 14,
+      "cliPreviews": 16,
+      "cliApplied": 16,
+      "sdkNoop": 16,
+      "overruns": 6,
+      "denied": 8,
+      "exactFits": 6,
+      "upgrades": 6,
+      "legacyOverLimit": 2,
+      "reads": 40,
+      "exports": 40
+    },
+    "historical_materials": {
+      "inputs": "Five local source scenarios on each merge from PR #15 to #20. Raw, byte capacity, auto with raw and screenshot, auto screenshot only and one failed page. Verified all saved files against their hashes. Both fixed builds read each summary, exported the records and checked cleanup eligibility without changing the database.",
+      "builds": [
+        "d6a58a1",
+        "5ed9d0f",
+        "2703282",
+        "c4d3118",
+        "404557c",
+        "5e08dbb"
+      ],
+      "runs": 30,
+      "indexes": 54,
+      "hashes": 18,
+      "omitted": 48,
+      "readBack": 60,
+      "exports": 60,
+      "eligible": 60,
+      "failures": 6
+    },
+    "core": {
+      "tests": 5152,
+      "passed": 5152,
+      "failed": 0,
+      "log_sha256": "9a894cade9c05024837480436f6c4f3bc8e5f00974fd2019fb3bb0802125ed60",
+      "concurrency": 6,
+      "files": 154,
+      "previous_cases_retained": 5126,
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0
+    },
+    "shared_process": {
+      "tests": 43,
+      "passed": 43,
+      "failed": 0,
+      "log_sha256": "e12b384e3383ce6831f7490817511dd57128468c8e2262ed9b52cb2f4eeb5f0b",
+      "files": [
+        "evidence",
+        "review-s53-evidence-journal",
+        "review-s53-evidence-quota"
+      ],
+      "isolation": "none"
+    },
+    "limits": "Overlapping checks. Index validation does not verify a file against its recorded digest. Synthetic browser journals only. No external websites, real browser pair, other platforms or two-hour soak."
+  }
 }

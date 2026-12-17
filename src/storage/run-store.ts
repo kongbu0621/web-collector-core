@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import type { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import { LocalLock } from './local-lock.js';
+import { artifactName } from './cleanup-files.js';
 import {withMaintenanceLock,assertRunAvailable} from './maintenance.js';
 import { emptyDiscovery, type DiscoveryBatch } from '../adapters/discover.js';
 import { requestKey } from '../contracts/request-key.js';
@@ -270,6 +271,40 @@ function checkPageJob(page: PageResult, job: Job, source: FrozenRun['source'], m
   } else if (!isRunTimeout(error) && (retry || !isDeepStrictEqual(error, prior))) throw storageError();
 }
 
+// A pruned file need not exist. Check only facts recoverable from the page
+// and the frozen policy, even when the event and job agree on a bad index.
+function checkEvidence(page: PageResult, source: FrozenRun['source'], runId: string, prior: ReadonlyMap<string, number>): void {
+  const policy = source.evidence;
+  if (!page.evidence) {
+    if (policy && page.page_status === 'success') throw storageError();
+    return;
+  }
+  if (!policy) throw storageError();
+  const { files, omitted } = page.evidence;
+  const expected = new Set<string>();
+  if (policy.raw) expected.add('raw');
+  if (policy.screenshot) expected.add('png');
+  for (const decisions of [files, omitted]) {
+    if (decisions.length === 2 && decisions[0]!.kind !== 'raw') throw storageError();
+    for (const item of decisions) if (!expected.delete(item.kind)) throw storageError();
+  }
+  if (expected.size) throw storageError();
+  for (const { kind, reason } of omitted) {
+    if (kind === 'png' && page.backend === 'impit' && reason !== 'not_applicable') throw storageError();
+    if (kind === 'raw' && reason === 'not_applicable' && source.retention?.source_max_days === undefined) throw storageError();
+  }
+  // Old runs could reuse capacity after a prune, but even then a single
+  // page could never exceed either limit or publish the same path twice.
+  if (files.length > policy.max_files || files.reduce((sum, file) => sum + file.bytes, 0) > policy.max_bytes) throw storageError();
+  const prefix = 'runs/' + runId + '/artifacts/';
+  for (const file of files) {
+    if (file.kind === 'png' && page.backend === 'impit') throw storageError();
+    const match = artifactName.exec(file.path.slice(prefix.length));
+    if (!file.path.startsWith(prefix) || !match || !file.path.endsWith('.' + file.kind) ||
+        new Date(Number(match[1])).toISOString() !== file.expires_at || prior.has(file.path)) throw storageError();
+  }
+}
+
 function checkRunWarning(warning: ErrorInfo): void {
   if (warning.backend !== null || warning.attempt_count !== 0 ||
       ['PAUSED', 'CANCELLED', 'STORAGE_ERROR'].includes(warning.code)) throw storageError();
@@ -392,7 +427,7 @@ export class RunStore {
   private requiredRequests = 0;
   private invocationRequests = 0;
   private readonly checkedOrigins = new Set<string>();
-  private readonly artifactSizes = new Map<string, number>();
+  private artifactSizes = new Map<string, number>();
   private readonly owner = new StorageOwner();
   private readonly lock = this.owner.resources.own('writer-lock', new LocalLock(), lock => lock.close(), 30);
   private phase: 'new' | 'opening' | 'recovering' | 'repairing' | 'writer' | 'export' = 'new';
@@ -501,8 +536,8 @@ export class RunStore {
   get evidenceDirectory(): string { return join(this.directory, 'artifacts'); }
   // Committed pages, including those still awaiting delivery, are the durable
   // index. Pruning an expired file does not refund the run's capture budget.
-  private rememberEvidence(page: PageResult): void {
-    for (const file of page.evidence?.files ?? []) this.artifactSizes.set(file.path, file.bytes);
+  private rememberEvidence(page: PageResult, index = this.artifactSizes): void {
+    for (const file of page.evidence?.files ?? []) index.set(file.path, file.bytes);
   }
   committedEvidenceSizes(): Map<string, number> {
     this.requireWriter();
@@ -790,6 +825,7 @@ export class RunStore {
           checkDiscoveryCounts(config.source, result, 'commit');
         }
         pageSchema.parse(result);
+        checkEvidence(result, config.source, this.run_id, this.artifactSizes);
         if (result.discovery.enqueued !== added.length) throw storageError();
         // Check the whole extraction in page order, including rows that
         // already exist. Only fresh rows enter SQLite and the derived log.
@@ -1077,6 +1113,7 @@ export class RunStore {
     // A short read cannot distinguish invocations. Count each proven
     // origin once across the snapshot and leave the boundaries to replay.
     const policies = new Set<string>();
+    const artifactSizes = new Map<string, number>();
     let unreported: PageResult | undefined;
     for (const row of this.db!.prepare('SELECT * FROM jobs ORDER BY position').iterate()) {
       const job = this.decodeJob(row);
@@ -1126,7 +1163,8 @@ export class RunStore {
       // Older journals can predate the timeout marker and final time charge.
       // Attempt limits, unlike the live timer signal, remain reconstructible.
       checkPageJob(result, job, source, 'read');
-      if (mode === 'resume') this.rememberEvidence(result);
+      checkEvidence(result, source, this.run_id, artifactSizes);
+      this.rememberEvidence(result, artifactSizes);
       // A failed page has no intervening records. Its attempt is still
       // the tail before delivery, or is immediately followed by page_result.
       // A restart in between can settle the old error without a response.
@@ -1168,6 +1206,7 @@ export class RunStore {
     const graph = this.verifyQueue(source, seeds, queue, parents, checkEdges);
     if (mode === 'resume') {
       this.pagination = graph;
+      this.artifactSizes = artifactSizes;
       this.requiredRequests = required;
       this.invocationRequests = counts.network_requests;
     }
