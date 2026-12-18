@@ -21,10 +21,12 @@ export interface PaceState {
   interval?(origin: string): number;
   get(origin: string): number;
   set(origin: string, value: number): void;
+  dispatched?(origin: string, value: number): void;
   checkCooldown?(): void;
   wait?(ms: number, signal: AbortSignal): Promise<void>;
   limited?(retryAfterMs: number | null): void;
 }
+type PaceOptions = { beforeWait: () => void; prepareOnly: boolean };
 export interface HttpPage { screenshot?: Buffer; url: string; status: number; media_type: string; text: string; retry_after: string | null }
 export function retryAfter(value: string | null): number | null {
   if (!value) return null;
@@ -158,25 +160,34 @@ export class ImpitBackend {
     return this.startOnce();
   }
   close(): Promise<void> { return this.finish(); }
-  pace(url: URL, signal: AbortSignal, observedRedirectAt = 0, beforeWait?: () => void): Promise<void> {
-    return this.operations.run(() => this.waitForPace(url, AbortSignal.any([signal, this.stopped.signal]), observedRedirectAt, beforeWait));
+  pace(url: URL, signal: AbortSignal, observedRedirectAt = 0, options?: PaceOptions): Promise<void> {
+    return this.operations.run(() => this.waitForPace(url, AbortSignal.any([signal, this.stopped.signal]), observedRedirectAt, options));
   }
-  private async waitForPace(url: URL, signal: AbortSignal, observedRedirectAt: number, beforeWait?: () => void): Promise<void> {
-    checkAbort(signal);
+  private paceDue(url: URL, observedRedirectAt = 0): number {
     const delay = Math.max(this.source.limits.min_interval_ms, this.paceState?.interval?.(url.origin) ?? 0,
       (this.robots.get(url.origin)?.getCrawlDelay('web-collector-core') ?? 0) * 1000);
-    const due = () => Math.max(this.paceState?.get(url.origin) ?? this.lastRequest.get(url.origin) ?? 0, observedRedirectAt) + delay;
-    while (due() > Date.now()) {
+    return Math.max(this.paceState?.get(url.origin) ?? this.lastRequest.get(url.origin) ?? 0, observedRedirectAt) + delay;
+  }
+  private recordPace(url: URL): void {
+    const now = Date.now();
+    this.lastRequest.set(url.origin, now);
+    this.paceState?.set(url.origin, now);
+  }
+  private async waitForPace(url: URL, signal: AbortSignal, observedRedirectAt: number, options?: PaceOptions): Promise<void> {
+    checkAbort(signal);
+    for (;;) {
+      const remaining = this.paceDue(url, observedRedirectAt) - Date.now();
+      if (remaining <= 0) break;
       this.paceState?.checkCooldown?.();
-      beforeWait?.();
+      options?.beforeWait();
       // Node clamps an overflowing timer to 1 ms. Chunk long source delays
       // without shortening them, and keep the caller's deadline/cancel active.
-      const ms = Math.min(due() - Date.now(), 2147483647);
+      const ms = Math.min(remaining, 2147483647);
       if (this.paceState?.wait) await this.paceState.wait(ms, signal);
       else try { await sleep(ms, undefined, { signal }); } catch { throw abortError(signal); }
     }
     checkAbort(signal); this.paceState?.checkCooldown?.();
-    this.lastRequest.set(url.origin, Date.now()); this.paceState?.set(url.origin, Date.now());
+    if (!options?.prepareOnly) this.recordPace(url);
   }
   ensureRobots(url: URL, signal: AbortSignal, dispatchSignal?: AbortSignal): Promise<void> {
     return this.operations.run(() => this.checkRobots(url, AbortSignal.any([signal, this.stopped.signal]), dispatchSignal));
@@ -257,15 +268,22 @@ export class ImpitBackend {
           if (this.source.respect_robots_txt && !this.robots.has(url.origin)) suspend();
           await this.ensureRobots(url, signal);
         }
-        await this.pace(url, admission, 0, suspend);
-        if (activeSince === undefined) {
-          activeSince = performance.now();
-          timeout = setTimeout(expire, Math.ceil(remaining));
-        }
-        this.proxy.last_error = null;
-        const cookie = checkRobots && !credential ? await this.cookieJar.getCookieString(url.href) : '';
+        const markDispatched = this.paceState?.dispatched;
         const headers: Record<string, string> = {};
-        if (cookie) headers.cookie = cookie;
+        const prepare = async () => {
+          await this.pace(url, admission, 0, { beforeWait: suspend, prepareOnly: !!markDispatched });
+          if (activeSince === undefined) {
+            activeSince = performance.now();
+            timeout = setTimeout(expire, Math.ceil(remaining));
+          }
+          if (checkRobots && !credential) {
+            const cookie = await this.cookieJar.getCookieString(url.href);
+            if (cookie) headers.cookie = cookie;
+            else delete headers.cookie;
+          }
+        };
+        await prepare();
+        this.proxy.last_error = null;
         if (credential) headers.authorization = 'Bearer ' + credential;
         if (spec?.method === 'POST') headers['content-type'] = 'application/json';
         checkAbort(admission);
@@ -305,7 +323,7 @@ export class ImpitBackend {
           }
           // A response proves dispatch completed; keep later arrivals conservatively
           // spaced even when journal fsync delayed the previous request.
-          this.lastRequest.set(url.origin, Date.now()); this.paceState?.set(url.origin, Date.now());
+          this.recordPace(url);
           // Target responses may expire existing cookies even on 401 or 429.
           if (updateSession) {
             const cookies = readHeader('set-cookie', () => response.headers.getSetCookie(), []);
@@ -328,7 +346,17 @@ export class ImpitBackend {
           let response: ImpitResponse | undefined;
           try {
             response = await exchange.receive(async signal => {
+              // A peer can start during cookie lookup or listener startup.
+              // Recheck after every await and refresh cookies after waiting.
+              // Keep the final check, journal writes and handoff synchronous.
+              if (markDispatched) {
+                while (this.paceDue(url) > Date.now()) await prepare();
+                checkTransport();
+                this.paceState?.checkCooldown?.();
+                this.recordPace(url);
+              }
               this.onRequest(checkTransport);
+              markDispatched?.(url.origin, Date.now());
               this.network_requests++;
               const reply = await (extra?.client ?? this.client!).fetch(url.href, { method, redirect: 'manual', signal, headers, ...body,
                 timeout: this.source.limits.http_timeout_ms });

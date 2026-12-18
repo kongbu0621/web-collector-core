@@ -1,0 +1,482 @@
+{
+  "round": 177,
+  "date": "2026-12-18",
+  "reviewed_pr": 16,
+  "merge_commit": "5ed9d0fca1c097e63e30714486e4501c67b47796",
+  "target_pr": 21,
+  "parent": "9a0bcb51da1d356cca42784f11aaf9d5a1038ab4",
+  "baseline": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+  "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+  "scope": [
+    "Recheck the same-origin interval at HTTP handoff and stamp the batch clock after synchronous request accounting.",
+    "Snapshot source budgets before parsing nested job data. Reject implicit limits without evaluating getters."
+  ],
+  "inputs_sha256": {
+    "src/backends/impit.ts": "f202282fc206e9f5d2e85f30396d8f83d0f6c1a2df6233b879ee2ca5994a25a1",
+    "src/config/index.ts": "74f19878f23c391fa7f5cff9fc8da182f28ddcde805aec62ab245cbbc0413a60",
+    "src/contracts/schemas.ts": "79c8e8f90a0ef1a4077d10201630a57bbc61db57ac128395b3d028d4b86e1ea9",
+    "src/core/batch.ts": "30018682f4cebfbaf07434640cbec312888f560416b26acead369f09258fa4fe",
+    "src/core/collect.ts": "e2a2263adae9bfb85ed54391212b784a5560c34d72e650389a1950b94a341732",
+    "tests/review-s54-dispatch.test.mjs": "5ec21cb9559879e6b08fd22f86e2c389166d80ea2acf64dfeaefd6651c60598b",
+    "tests/review-s54-budgets.test.mjs": "ddf2d6d9fd5cc40757fe18f81bdb2f090c79b779aaa59ca73077050b2c70d934"
+  },
+  "regression": {
+    "command": "node --test --test-concurrency=2 tests/review-s54-dispatch.test.mjs tests/review-s54-budgets.test.mjs",
+    "interval_ms": 350,
+    "slow_counter_ms": 400,
+    "method": "Hold response headers until all starts. Delay a cookie read until a peer reaches the loopback server, or block the first counter write. Gate on client handoff gaps with 2 ms tolerance. Arrival gaps are diagnostic.",
+    "pr16": {
+      "dispatch": {
+        "tests": 6,
+        "pass": 0,
+        "fail": 6,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "budgets": {
+        "tests": 15,
+        "pass": 1,
+        "fail": 14,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "client_gaps_ms": {
+        "cookie_delay": [
+          9
+        ],
+        "slow_counter_commit": [
+          263
+        ],
+        "two_waiters": [
+          24,
+          0
+        ]
+      },
+      "loopback_arrival_gaps_ms": {
+        "cookie_delay": [
+          2
+        ],
+        "slow_counter_commit": [
+          257
+        ],
+        "two_waiters": [
+          1,
+          0
+        ]
+      },
+      "shared_limits_server_requests": {
+        "source_live": 4,
+        "source_resume": 4,
+        "request_live": 3,
+        "request_resume": 3
+      }
+    },
+    "pr21_parent": {
+      "dispatch": {
+        "tests": 6,
+        "pass": 0,
+        "fail": 6,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "budgets": {
+        "tests": 15,
+        "pass": 1,
+        "fail": 14,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "client_gaps_ms": {
+        "cookie_delay": [
+          50
+        ],
+        "slow_counter_commit": [
+          227
+        ],
+        "two_waiters": [
+          38,
+          49
+        ]
+      },
+      "loopback_arrival_gaps_ms": {
+        "cookie_delay": [
+          43
+        ],
+        "slow_counter_commit": [
+          234
+        ],
+        "two_waiters": [
+          157,
+          0
+        ]
+      },
+      "shared_limits_server_requests": {
+        "source_live": 4,
+        "source_resume": 4,
+        "request_live": 3,
+        "request_resume": 3
+      }
+    },
+    "fixed": {
+      "dispatch": {
+        "tests": 6,
+        "pass": 6,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "budgets": {
+        "tests": 15,
+        "pass": 15,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "client_gaps_ms": {
+        "cookie_delay": [
+          417
+        ],
+        "slow_counter_commit": [
+          417
+        ],
+        "two_waiters": [
+          411,
+          419
+        ]
+      },
+      "loopback_arrival_gaps_ms": {
+        "cookie_delay": [
+          414
+        ],
+        "slow_counter_commit": [
+          407
+        ],
+        "two_waiters": [
+          413,
+          416
+        ]
+      },
+      "shared_limits_server_requests": {
+        "source_live": 2,
+        "source_resume": 2,
+        "request_live": 2,
+        "request_resume": 2
+      }
+    }
+  },
+  "limits_parity": {
+    "fields": 21,
+    "cases": 1443,
+    "accepted": 438,
+    "rejected": 1005,
+    "hidden_fields_rejected": 105
+  },
+  "reverted_checks": [
+    {
+      "removed": "stale",
+      "test": "S5.4 same-origin starts stay spaced across cookies",
+      "exception": "ERR_ASSERTION"
+    },
+    {
+      "removed": "stamp",
+      "test": "S5.4 same-origin starts stay spaced across journal",
+      "exception": "ERR_ASSERTION"
+    },
+    {
+      "removed": "cookie",
+      "test": "S5.4 same-origin starts stay spaced across cookies",
+      "exception": "ERR_ASSERTION"
+    },
+    {
+      "removed": "snapshot",
+      "test": "S5.4 pin source limits before reading nested settings / base",
+      "exception": "ERR_ASSERTION"
+    },
+    {
+      "removed": "nested",
+      "test": "S5.4 every source budget requires an explicit data field / inherited",
+      "exception": "ERR_ASSERTION"
+    },
+    {
+      "removed": "batch",
+      "test": "S5.4 shared attempt budget survives first request parse / live",
+      "exception": "ERR_ASSERTION"
+    }
+  ],
+  "time_checks": {
+    "transport_limit_ms": 1400,
+    "spacing_ms": [
+      2400,
+      8000
+    ],
+    "run_limits_ms": [
+      15000,
+      3300
+    ],
+    "observations": [
+      {
+        "outcomes": [
+          [
+            "success",
+            "queue_exhausted",
+            1
+          ],
+          [
+            "success",
+            "queue_exhausted",
+            1
+          ]
+        ],
+        "network": 2,
+        "interval_ms": 2454
+      },
+      {
+        "outcomes": [
+          [
+            "success",
+            "queue_exhausted",
+            1
+          ],
+          [
+            "failed",
+            "run_timeout",
+            0
+          ]
+        ],
+        "network": 1,
+        "interval_ms": null
+      }
+    ]
+  },
+  "standalone_consumer": [
+    {
+      "driver": "sdk",
+      "scenario": "pace",
+      "origins": 1,
+      "jobs": 3,
+      "attempts": 3,
+      "network_requests": 9,
+      "records": 3,
+      "exit": null,
+      "sigint_delta": 0,
+      "interval_ms": 300,
+      "arrival_gaps_ms": [
+        432,
+        399,
+        376,
+        377,
+        380,
+        376,
+        362,
+        370
+      ]
+    },
+    {
+      "driver": "cli",
+      "scenario": "pace",
+      "origins": 1,
+      "jobs": 3,
+      "attempts": 3,
+      "network_requests": 9,
+      "records": 3,
+      "exit": 0,
+      "sigint_delta": 0,
+      "interval_ms": 300,
+      "arrival_gaps_ms": [
+        388,
+        408,
+        370,
+        372,
+        393,
+        373,
+        374,
+        392
+      ]
+    },
+    {
+      "driver": "python",
+      "scenario": "pace",
+      "origins": 1,
+      "jobs": 3,
+      "attempts": 3,
+      "network_requests": 9,
+      "records": 3,
+      "exit": 0,
+      "sigint_delta": 0,
+      "interval_ms": 300,
+      "arrival_gaps_ms": [
+        425,
+        392,
+        390,
+        365,
+        381,
+        373,
+        395,
+        375
+      ]
+    },
+    {
+      "driver": "sdk",
+      "scenario": "cap",
+      "origins": 1,
+      "jobs": 3,
+      "attempts": 2,
+      "network_requests": 2,
+      "records": 2,
+      "exit": null,
+      "sigint_delta": 0
+    },
+    {
+      "driver": "cli",
+      "scenario": "cap",
+      "origins": 1,
+      "jobs": 3,
+      "attempts": 2,
+      "network_requests": 2,
+      "records": 2,
+      "exit": 4,
+      "sigint_delta": 0
+    },
+    {
+      "driver": "python",
+      "scenario": "cap",
+      "origins": 1,
+      "jobs": 3,
+      "attempts": 2,
+      "network_requests": 2,
+      "records": 2,
+      "exit": 4,
+      "sigint_delta": 0
+    },
+    {
+      "driver": "sdk",
+      "scenario": "limit16",
+      "origins": 1,
+      "jobs": 16,
+      "attempts": 16,
+      "network_requests": 16,
+      "records": 16,
+      "exit": null,
+      "sigint_delta": 0
+    }
+  ],
+  "paused_run_compatibility": [
+    {
+      "from": "5ed9d0f",
+      "to": "5ed9d0f",
+      "paused": 2,
+      "refused_incompatible": 2,
+      "requests": 2,
+      "records": 2
+    },
+    {
+      "from": "9a0bcb5",
+      "to": "package",
+      "paused": 2,
+      "refused_incompatible": 0,
+      "requests": 2,
+      "records": 2
+    },
+    {
+      "from": "package",
+      "to": "9a0bcb5",
+      "paused": 2,
+      "refused_incompatible": 0,
+      "requests": 2,
+      "records": 2
+    }
+  ],
+  "validation": {
+    "offline_clean_build": "npm ci --offline --ignore-scripts --no-audit --no-fund && npm run build",
+    "schemas": 11,
+    "packages_in_lock_review": 145,
+    "architecture_baseline": "972bdee2e6651ae9901317528ec282e23beeb612",
+    "architecture": [
+      "dependency-and-browser-locks",
+      "all-rf4-schema-fields-preserved",
+      "rf4-root-reexports-preserved",
+      "rf4-test-files-and-pinned-revisions",
+      "source-and-compiled-module-paths",
+      "no-new-source-cycles-including-types",
+      "acyclic-compiled-static-and-literal-dynamic-imports",
+      "one-page-and-event-protocol-and-three-decision-boundaries",
+      "local-runtime-bindings",
+      "declarations-match-source-build",
+      "rf4-sdk-consumer"
+    ],
+    "read_only": {
+      "test": "A21",
+      "access": "EACCES",
+      "mode": "0500",
+      "writable": false,
+      "status": "STORAGE_ERROR",
+      "events": 0,
+      "network": 0,
+      "existing_file_unchanged": true
+    },
+    "full_command": "node --test --test-concurrency=8 --test-reporter=tap tests/*.test.mjs",
+    "full": {
+      "tests": 5376,
+      "pass": 5376,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "full_tap_sha256": "15557e585826694654c879a983e871fa678dcdc2d2e639b3482f1788b9110689",
+    "installed_subset": {
+      "tests": 427,
+      "pass": 427,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "installed_tap_sha256": "740626902e42d41c07db1d3bf96be5f4fb625d4961abe47c60ad8032b91c8dfa",
+    "installed_added_cases_passed": 21,
+    "identical_dist_files": 120,
+    "dist_sha256_of_sorted_path_space_sha256_lf": "58cb379ade7f58f9d8b4a521db2c84e920757e323de634943aae6f2c112dc5c5",
+    "verify_package": {
+      "status": "PASS",
+      "files": 423,
+      "buildFiles": 120,
+      "checks": [
+        "package-allowlist",
+        "fresh-consumer-install",
+        "installed-dist-matches-build",
+        "public-package-import",
+        "relocated-cli",
+        "real-HTTP",
+        "persisted-record-readback",
+        "relocated-pause-resume",
+        "relocated-pagination",
+        "relocated-jsonl-json-csv-export",
+        "relocated-rss-atom",
+        "relocated-cleanup-preview",
+        "relocated-cleanup-apply",
+        "relocated-cleanup-sdk",
+        "relocated-plugin-cli",
+        "relocated-plugin-sdk-equivalence",
+        "relocated-plugin-python-equivalence",
+        "relocated-plugin-python-error",
+        "relocated-plugin-types",
+        "relocated-batch-js",
+        "relocated-batch-typescript-runtime",
+        "relocated-batch-cli",
+        "relocated-batch-python",
+        "relocated-batch-python-error",
+        "relocated-rf4-sdk-types"
+      ]
+    }
+  },
+  "limitations": [
+    "Counts overlap across suites. Timing observations are samples from the local machine.",
+    "No live browsers, remote sites, external proxies, Windows, macOS or two-hour soak test."
+  ]
+}

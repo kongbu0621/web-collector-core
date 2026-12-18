@@ -67,8 +67,8 @@ const sourceFields = explicitFields(...Object.keys(sourceSchema.shape));
 export function snapshotSource(input: unknown) {
   const snapshot = sourceFields(input);
   if (snapshot) snapshotPolicies(snapshot);
-  if (!snapshot || snapshot.evidence === null || snapshot.retention === null)
-    throw new CollectorError('CONFIG_INVALID', 'config', 'Expected explicit source and retention fields.');
+  if (!snapshot || snapshot.limits === null || snapshot.evidence === null || snapshot.retention === null)
+    throw new CollectorError('CONFIG_INVALID', 'config', 'Expected explicit source, budget and retention fields.');
   return snapshot;
 }
 

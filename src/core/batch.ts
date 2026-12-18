@@ -36,7 +36,7 @@ export async function* collectMany(jobs: readonly SourceJob[], options: BatchOpt
     throw new CollectorError('CONFIG_INVALID', 'batch', 'Expected 1 to 16 independent sources and bounded limits.');
   const limits = parsed.data;
   const ids = new Set<string>();
-  // Jobs may share the same evidence or retention object. Pin every policy
+  // Jobs may share source limits, evidence or retention. Pin every policy
   // before parsing any nested source or request fields from the first job.
   const snapshots = items.map(item => {
     const job = jobFields(item);

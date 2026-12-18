@@ -55,8 +55,10 @@ function policySchema(field: unknown) {
   return field;
 }
 
-// Copy both policies before any sibling (e.g. allowed_hosts) can be read.
+// Pin budgets and retention before any sibling (e.g. allowed_hosts) can be read.
 export function snapshotPolicies(fields: Record<string, unknown>, shape: z.core.$ZodShape = sourceSchema.shape) {
+  if (fields.limits !== undefined && policySchema(shape.limits) === sourceSchema.shape.limits)
+    fields.limits = snapshotFields(fields.limits, limitKeys);
   if (fields.evidence !== undefined && policySchema(shape.evidence) === evidenceSchema)
     fields.evidence = snapshotFields(fields.evidence, evidenceKeys);
   if (fields.retention !== undefined && policySchema(shape.retention) === retentionSchema)
@@ -116,7 +118,7 @@ export const sourceSchema = declaredObject({
     json_cursor: z.strictObject({ path: path.min(1), parameter: fieldName }).optional(),
     include_path_prefixes: z.array(z.string().min(1).max(500)).min(1).max(20).default(['/']),
   }).optional(),
-  limits: z.strictObject({
+  limits: declaredObject({
     adapter_timeout_ms: z.number().int().min(10).max(60000).default(5000),
     max_adapter_output_bytes: z.number().int().min(1).max(16777216).default(4194304),
     max_pages: z.number().int().min(1).max(1000).default(100),
@@ -143,6 +145,7 @@ export const sourceSchema = declaredObject({
   output: z.strictObject({ format: z.literal('jsonl').default('jsonl'), retain_raw: z.literal(false).default(false) })
     .default({ format: 'jsonl', retain_raw: false }),
 }, snapshotPolicies);
+const limitKeys = Object.keys(sourceSchema.shape.limits.unwrap().shape);
 export const requestSchema = z.strictObject({
   schema_version: z.enum(['1', '2', '3', '4']), source_id: identifier,
   seed_urls: z.array(seedUrlSchema).min(1).max(1000),

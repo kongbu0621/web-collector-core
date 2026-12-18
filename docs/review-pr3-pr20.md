@@ -1,6 +1,42 @@
 # PR #3 至 #20 合并后复核
 
-2026-12-12 至 18 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)和[PR #15 专项复核](evidence/pr15-s53-review.json)。
+2026-12-12 至 18 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)和[PR #16 专项复核](evidence/pr16-s54-review.json)。
+
+## 第一百七十七轮复核 · PR #16 同源请求间隔和来源预算
+
+在 #16 合并版 `5ed9d0f` 和 #21 父提交 `9a0bcb5` 上，两个同源尝试都取得了名额。第一个在读取 Cookie 时等待，第二个先发出。设定间隔 350 毫秒，父提交两次调用客户端只隔 50 毫秒。另一次将网络计数写入延迟 400 毫秒，调用间隔也只有 227 毫秒。测试先扣住响应头，避免收到响应时的时间更新掩盖问题。
+
+[HTTP 后端](../src/backends/impit.ts)在异步准备后复查间隔。多个等待者同时恢复时，每次等待后重读 Cookie，再查同源发送时间。[批次调度](../src/core/collect.ts)在同步记账完成后更新共享时间，随后立即调用客户端。等待期间遇到 429、暂停或取消，已经提交的尝试保留，未发送的请求不计数。服务端和客户端分别记录时间，断言以客户端为准。
+
+| 350 毫秒间隔的回环实测 | #16 合并版 | #21 父提交 | 修复版 | 独立安装包 |
+| --- | ---: | ---: | ---: | ---: |
+| 读取 Cookie 时同伴先发，毫秒 | 9 | 50 | 417 | 416 |
+| 同步写入较慢，毫秒 | 263 | 227 | 417 | 416 |
+| 两个等待者同时恢复，毫秒 | 24、0 | 38、49 | 411、419 | 417、420 |
+
+另有两项任务共用 `source.limits`，每项限一次尝试。解析第一项的来源或请求时修改原对象，旧版会合计发出 4 次或 3 次请求，暂停再恢复也一样。修复后四种情况都只发 2 次。[来源解析](../src/contracts/schemas.ts)和[批次预检](../src/core/batch.ts)在解析嵌套字段前复制所有来源预算。SDK 需要使用对象自身可枚举的数据字段。见[批次说明](v01-batch.md)。
+
+| 新增测试通过数 | #16 合并版 | #21 父提交 | 修复版 | 独立安装包 |
+| --- | ---: | ---: | ---: | ---: |
+| [并发发送、429、暂停和取消](../tests/review-s54-dispatch.test.mjs) | 0/6 | 0/6 | 6/6 | 6/6 |
+| [来源预算、批次预检和恢复](../tests/review-s54-budgets.test.mjs) | 1/15 | 1/15 | 15/15 | 15/15 |
+
+用独立安装包和干净构建对照父提交，1,443 组常规和边界输入的解析与校验结果一致。21 个字段各测 5 种隐式声明，105 组均被拒绝。再从六个独立编译副本分别撤掉一项修复，对应用例均能检出。
+
+在没有替换内部方法的安装包上，SDK、CLI 和 Python 各跑 3 个同源任务，包含 robots.txt 和重定向。每次 9 个请求，设定 300 毫秒的间隔时，服务端最短间隔依次为 362、370、365 毫秒。共享额度改为 2 的独立场景中，三个入口均只发出 2 次请求并导出 2 条记录。另跑 16 个并发来源，收到 16 次请求，导出 16 条记录。
+
+#21 父提交和安装包互相恢复了 4 份暂停任务。#16 的 2 份旧任务被新版按运行绑定拒绝，再用原版本恢复。每份任务都只发出一次请求并导出一条记录。
+
+```bash
+npm run build
+node --test --test-concurrency=2 tests/review-s54-dispatch.test.mjs tests/review-s54-budgets.test.mjs
+```
+
+另用独立包将 HTTP 超时设为 1,400 毫秒。同源等待 2,400 毫秒时两个请求都成功。将间隔改为 8,000 毫秒、运行总时限改为 3,300 毫秒后，等待者因运行超时停止，网络计数为零。
+
+干净构建的 5,376 项核心测试全部通过，零失败、跳过或取消。独立安装包的 427 项专项回归全部通过，包含新增的 21 项。各组覆盖范围有重叠。工作区、干净构建和独立安装包的 120 个编译文件一致。11 份 JSON Schema、11 项 RF4 架构检查、依赖清单、只读目录和 25 项非浏览器打包检查通过。
+
+[第 177 轮记录](evidence/pr16-s54-review.json)包含时间采样、历史对照和验证范围。环境为 GX10 Linux ARM64，使用本机回环服务。未覆盖真实浏览器、外部站点、实际代理、Windows、macOS 或修复版两小时长测。
 
 ## 第一百七十六轮复核 · PR #15 公开来源解析与完整清理期限
 

@@ -228,6 +228,9 @@ async function run(store: RunStore, config: FrozenRun, runtime: RuntimeSnapshot,
     limited, checkCooldown, wait,
     get: (origin: string) => Math.max(pool?.seen(origin) ?? 0, store.paceAt(origin)),
     set: (origin: string, value: number) => { pool?.mark(origin, value); store.setPace(origin, value); },
+    // A synchronous journal commit can consume the entire interval. Peers
+    // must measure from the client handoff even before headers arrive.
+    dispatched: pool?.mark.bind(pool),
     interval: (origin: string) => pool?.interval(origin) ?? 0,
   };
   const httpSession = backends.own('http-session', new SessionStore(), session => session.close(), 30);
