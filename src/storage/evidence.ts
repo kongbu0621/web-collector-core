@@ -1,14 +1,14 @@
 import { parseUniqueJson } from '../adapters/plain-json.js';
 import { createHash, randomUUID } from 'node:crypto';
-import type { BigIntStats } from 'node:fs';
-import { mkdir, unlink } from 'node:fs/promises';
+import { constants, lstatSync, type BigIntStats } from 'node:fs';
+import { mkdir, open, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { HttpPage } from '../backends/impit.js';
 import { runIdSchema, type PageResult, type SourceConfig } from '../contracts/schemas.js';
 import { CollectorError } from '../contracts/errors.js';
 import { artifactName, directory, info, visitDirectory } from './cleanup-files.js';
-import { assertFileRevision, singleFileState, syncDirectory, unchanged, writeAtomicFile } from './file-resources.js';
+import { assertFileRevision, closeFile, singleFileState, unchanged, writeAtomicFile, type FileRevision } from './file-resources.js';
 import { readBoundedUtf8 } from './bounded-file.js';
 import { LocalLock } from './local-lock.js';
 import { assertRunAvailable, withMaintenanceLock } from './maintenance.js';
@@ -18,10 +18,22 @@ import { classifyStorage, StorageOwner, storageFailure } from './storage-owner.j
 type Evidence = NonNullable<PageResult['evidence']>;
 type Item = { name: string; expires: number; stat: BigIntStats };
 
-async function inventory(dir: string): Promise<Item[]> {
+function assertDirectory(path: string, expected: BigIntStats): BigIntStats {
+  const current = lstatSync(path, { bigint: true });
+  if (!current.isDirectory() || expected.dev !== current.dev || expected.ino !== current.ino) throw storageFailure();
+  return current;
+}
+
+function checkInventory(dir: string, identity: BigIntStats, files: Item[]): void {
+  const current = assertDirectory(dir, identity);
+  if (current.mtimeNs !== identity.mtimeNs || current.ctimeNs !== identity.ctimeNs) throw storageFailure();
+  for (const file of files) assertFileRevision(join(dir, file.name), file.stat);
+}
+
+async function inventory(dir: string) {
   const files: Item[] = [];
   const before = await info(dir);
-  if (!before) return files;
+  if (!before) return { files, identity: null };
   if (!before.isDirectory()) throw storageFailure();
   await visitDirectory(dir, async entry => {
     const stat = await info(join(dir, entry.name)), match = artifactName.exec(entry.name);
@@ -32,11 +44,8 @@ async function inventory(dir: string): Promise<Item[]> {
   // A directory revision detects entries added or removed during traversal.
   // In-place writes need a separate check, including live and staging files.
   // Check the entire list before spending capacity or removing the first file.
-  const after = await directory(dir);
-  if (before.dev !== after.dev || before.ino !== after.ino ||
-      before.mtimeNs !== after.mtimeNs || before.ctimeNs !== after.ctimeNs) throw storageFailure();
-  for (const file of files) assertFileRevision(join(dir, file.name), file.stat);
-  return files;
+  checkInventory(dir, before, files);
+  return { files, identity: before };
 }
 
 // The writer lock excludes pruning while we combine committed names with
@@ -45,10 +54,15 @@ export async function retainEvidence(store: RunStore, source: SourceConfig, page
   const policy = source.evidence!, dir = store.evidenceDirectory;
   const evidence: Evidence = { files: [], omitted: [] };
   try {
+    store.checkWriter();
     await mkdir(dir, { recursive: true, mode: 0o700 });
     const prefix = 'runs/' + store.run_id + '/artifacts/';
     const sizes = store.committedEvidenceSizes();
-    for (const file of await inventory(dir)) {
+    const { files, identity } = await inventory(dir);
+    if (!identity) throw storageFailure();
+    const published: { path: string; stat: BigIntStats }[] = [];
+    const check = () => { store.checkWriter(); assertDirectory(dir, identity); };
+    for (const file of files) {
       const path = prefix + file.name;
       sizes.set(path, Math.max(sizes.get(path) ?? 0, Number(file.stat.size)));
     }
@@ -66,14 +80,28 @@ export async function retainEvidence(store: RunStore, source: SourceConfig, page
         evidence.omitted.push({ kind, reason: 'capacity' }); continue;
       }
       const expires = Math.min(deadline, now + lifetime * 1000);
-      const name = expires + '-' + randomUUID() + '.' + kind;
+      const name = String(expires).padStart(13, '0') + '-' + randomUUID() + '.' + kind;
+      if (!artifactName.test(name) || sizes.has(prefix + name)) throw storageFailure();
       const file = join(dir, name);
-      if (await info(file)) throw storageFailure();
-      await writeAtomicFile(file + '.tmp', file, handle => handle.writeFile(bytes));
+      // This is a new capture. An intervening file must never become the
+      // accepted previous revision of a replaceable destination.
+      check();
+      const revision: FileRevision = { current: undefined };
+      await writeAtomicFile(file + '.tmp', file, handle => handle.writeFile(bytes),
+        revision, undefined, () => { check(); });
+      check();
+      if (!revision.current) throw storageFailure();
+      published.push({ path: file, stat: revision.current });
       used += bytes.length;
       evidence.files.push({ kind, path: prefix + name, bytes: bytes.length,
         sha256: createHash('sha256').update(bytes).digest('hex'), expires_at: new Date(expires).toISOString() });
     }
+    // attempt_result delivery can separate the last write from page COMMIT.
+    // Keep the confirmed revisions, never adopt a fresh stat at commit time.
+    store.stageEvidence(evidence, () => {
+      check();
+      for (const file of published) assertFileRevision(file.path, file.stat);
+    });
     return evidence;
   } catch { throw storageFailure(); }
 }
@@ -85,6 +113,39 @@ const selection = z.union([
 ]);
 export type PruneTarget = z.infer<typeof selection>;
 const pruneOptions = z.strictObject({ data_dir: z.string().min(1), target: selection, apply: z.boolean().default(false) });
+
+// Hold the scanned directory through removal. A later unlink can fail, and a
+// retry after a failed sync can find no expired files at all. In both cases
+// flush this same directory before closing the handle and releasing the lock.
+async function pruneExpired(owner: StorageOwner, lock: LocalLock, area: string, identity: BigIntStats,
+  files: Item[], expired: Item[]) {
+  const check = () => { lock.assertHeld(); assertDirectory(area, identity); };
+  if (process.platform !== 'win32') {
+    const handle = await owner.resources.acquire('prune-directory',
+      () => open(area, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW), closeFile, 10);
+    const opened = await handle.stat({ bigint: true });
+    if (opened.dev !== identity.dev || opened.ino !== identity.ino) throw storageFailure();
+    owner.resources.defer('prune-sync', async () => {
+      try { await handle.sync(); } catch { throw storageFailure(); }
+    });
+  }
+  for (const [index, item] of expired.entries()) {
+    const path = join(area, item.name), stat = await info(path);
+    if (!stat || stat.nlink !== 1n || !unchanged(item.stat, stat)) throw storageFailure();
+    check();
+    // Directory acquisition and the first asynchronous lookup both yield.
+    // Revalidate live and temporary files too before the first removal.
+    if (index === 0) checkInventory(area, identity, files);
+    else assertFileRevision(path, stat);
+    await unlink(path);
+  }
+  owner.resources.defer('prune-confirm', () => {
+    try {
+      check();
+      for (const item of expired) assertFileRevision(join(area, item.name), undefined);
+    } catch { throw storageFailure(); }
+  }, 15);
+}
 
 // Only expired optional files. No access to run.sqlite, outputs or live browser state.
 export async function pruneLocal(options: { data_dir: string; target: PruneTarget; apply?: boolean }) {
@@ -101,7 +162,7 @@ export async function pruneLocal(options: { data_dir: string; target: PruneTarge
     const acquire = async () => {
       let path = root;
       for (const part of parts) { path = join(path, part); await directory(path); }
-      const lock = owner.resources.own('writer', new LocalLock(), lock => lock.close());
+      const lock = owner.resources.own('writer', new LocalLock(), lock => lock.close(), 20);
       await lock.acquire(join(dir, 'writer.sqlite'), false);
       return lock;
     };
@@ -114,10 +175,15 @@ export async function pruneLocal(options: { data_dir: string; target: PruneTarge
       lock = await acquire();
     }
     const now = Date.now(), run = 'run_id' in target, area = run ? join(dir, 'artifacts') : dir;
-    const expired: Item[] = [];
+    let files: Item[];
+    let identity: BigIntStats | null;
     if (run) {
-      for (const item of await inventory(area)) if (item.expires <= now) expired.push(item);
+      const snapshot = await inventory(area);
+      identity = snapshot.identity;
+      files = snapshot.files;
     } else {
+      files = [];
+      identity = await directory(area);
       const path = join(dir, 'state.json'), stat = await info(path);
       if (stat) {
         if (!stat.isFile() || stat.nlink !== 1n) throw storageFailure();
@@ -126,21 +192,12 @@ export async function pruneLocal(options: { data_dir: string; target: PruneTarge
         if (state?.schema_version !== '1' || typeof state.binding !== 'string' || !/^[a-f0-9]{64}$/.test(state.binding) ||
             !state.state || typeof state.state !== 'object' || Array.isArray(state.state) ||
             (state.expires_at !== undefined && !Number.isSafeInteger(state.expires_at))) throw storageFailure();
-        if (typeof state.expires_at === 'number' && state.expires_at <= now)
-          expired.push({ name: 'state.json', expires: state.expires_at, stat });
+        files.push({ name: 'state.json', expires: typeof state.expires_at === 'number' ? state.expires_at : Infinity, stat });
       }
     }
     lock.assertHeld();
-    if (apply && expired.length) {
-      for (const item of expired) {
-        const path = join(area, item.name), stat = await info(path);
-        if (!stat || stat.nlink !== 1n || !unchanged(item.stat, stat)) throw storageFailure();
-        lock.assertHeld();
-        assertFileRevision(path, stat);
-        await unlink(path);
-      }
-      await syncDirectory(area);
-    }
+    const expired = files.filter(item => item.expires <= now);
+    if (apply && identity) await pruneExpired(owner, lock, area, identity, files, expired);
     report = { schema_version: '4', operation: 'prune', dry_run: !apply, target,
       expired_files: expired.length, bytes: expired.reduce((sum, item) => sum + Number(item.stat.size), 0),
       removed: apply ? expired.length : 0 };

@@ -274,7 +274,7 @@ function checkPageJob(page: PageResult, job: Job, source: FrozenRun['source'], m
 // A pruned file need not exist. Check only facts recoverable from the page
 // and the frozen policy, even when the event and job agree on a bad index.
 function checkEvidence(page: PageResult, source: FrozenRun['source'], runId: string, prior: ReadonlyMap<string, number>,
-  deadline: number, last: Job['last_attempt']): void {
+  deadline: number, last: Job['last_attempt'], mode: 'commit' | 'history'): void {
   const policy = source.evidence;
   if (!page.evidence) {
     if (policy && page.page_status === 'success') throw storageError();
@@ -298,9 +298,14 @@ function checkEvidence(page: PageResult, source: FrozenRun['source'], runId: str
     if (kind === 'png' && page.backend === 'impit' && reason !== 'not_applicable') throw storageError();
     if (kind === 'raw' && reason === 'not_applicable' && source.retention?.source_max_days === undefined) throw storageError();
   }
-  // Old runs could reuse capacity after a prune, but even then a single
-  // page could never exceed either limit or publish the same path twice.
-  if (files.length > policy.max_files || files.reduce((sum, file) => sum + file.bytes, 0) > policy.max_bytes) throw storageError();
+  // Old runs could reuse capacity after a prune. Read their original pages
+  // and allow omissions, but never commit another file beyond the run cap.
+  let count = files.length, bytes = files.reduce((sum, file) => sum + file.bytes, 0);
+  if (mode === 'commit' && count) {
+    count += prior.size;
+    for (const size of prior.values()) bytes += size;
+  }
+  if (count > policy.max_files || bytes > policy.max_bytes) throw storageError();
   const prefix = 'runs/' + runId + '/artifacts/';
   for (const file of files) {
     if (file.kind === 'png' && page.backend === 'impit') throw storageError();
@@ -434,6 +439,7 @@ export class RunStore {
   private invocationRequests = 0;
   private readonly checkedOrigins = new Set<string>();
   private artifactSizes = new Map<string, number>();
+  private pendingEvidence?: { index: NonNullable<PageResult['evidence']>; confirm: () => void };
   private readonly owner = new StorageOwner();
   private readonly lock = this.owner.resources.own('writer-lock', new LocalLock(), lock => lock.close(), 30);
   private phase: 'new' | 'opening' | 'recovering' | 'repairing' | 'writer' | 'export' = 'new';
@@ -560,6 +566,13 @@ export class RunStore {
   committedEvidenceSizes(): Map<string, number> {
     this.requireWriter();
     return new Map(this.artifactSizes);
+  }
+  // One writer processes one page at a time. This check belongs only to
+  // that page, never to history (pruning committed files is legitimate).
+  stageEvidence(index: NonNullable<PageResult['evidence']>, confirm: () => void): void {
+    this.requireWriter();
+    if (this.pendingEvidence) throw storageError();
+    this.pendingEvidence = { index: structuredClone(index), confirm };
   }
   get crawlerDirectory(): string { return join(this.directory, 'crawlee', this.epoch); }
   // A journal read can also happen inside the transport, where an untyped
@@ -843,7 +856,7 @@ export class RunStore {
           checkDiscoveryCounts(config.source, result, 'commit');
         }
         pageSchema.parse(result);
-        checkEvidence(result, config.source, this.run_id, this.artifactSizes, this.evidenceDeadline(config.source), last);
+        checkEvidence(result, config.source, this.run_id, this.artifactSizes, this.evidenceDeadline(config.source), last, 'commit');
         if (result.discovery.enqueued !== added.length) throw storageError();
         // Check the whole extraction in page order, including rows that
         // already exist. Only fresh rows enter SQLite and the derived log.
@@ -878,7 +891,10 @@ export class RunStore {
         }
         this.verifyNewRecords(previous, fresh);
         if ((required || plan) && Math.max(required, plan?.minimum ?? 0) > this.counter('network_requests')) throw storageError();
+        if (!isDeepStrictEqual(result.evidence, this.pendingEvidence?.index)) throw storageError();
+        this.pendingEvidence?.confirm();
       }, progress);
+      this.pendingEvidence = undefined;
       this.rememberEvidence(result);
       plan?.commit();
       this.requiredRequests = required;
@@ -1182,7 +1198,7 @@ export class RunStore {
       // Older journals can predate the timeout marker and final time charge.
       // Attempt limits, unlike the live timer signal, remain reconstructible.
       checkPageJob(result, job, source, 'read');
-      checkEvidence(result, source, this.run_id, artifactSizes, deadline, last);
+      checkEvidence(result, source, this.run_id, artifactSizes, deadline, last, 'history');
       this.rememberEvidence(result, artifactSizes);
       // A failed page has no intervening records. Its attempt is still
       // the tail before delivery, or is immediately followed by page_result.

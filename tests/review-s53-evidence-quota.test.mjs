@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { collect, CollectorError, exportRun, pruneLocal, readRun, resume } from '../dist/index.js';
@@ -41,6 +42,62 @@ async function setup(t, max_files, max_bytes, paths = ['/first', '/pause']) {
 
 const evidence = events => events.filter(e => e.type === 'page_result').map(e => e.data.evidence);
 const omitted = { files: [], omitted: [{ kind: 'raw', reason: 'capacity' }] };
+
+// A validated attempt is delivered after capture but before SQLite accepts
+// the page. Even a well-formed replacement index is not the one we wrote.
+for (const change of ['removed', 'replaced', 'rewritten', 'directory', 'hash', 'bytes', 'name', 'omitted']) {
+  test('S5.3 rejects changed evidence before page commit / ' + change,
+    { skip: change === 'directory' && process.platform === 'win32' }, async t => {
+    const { data_dir, run } = await setup(t, 2, 3 * bytes, ['/first']);
+    const commit = RunStore.prototype.commitPage;
+    let path, id;
+    const hook = t.mock.method(RunStore.prototype, 'commitPage', async function (page, ...args) {
+      id = this.run_id;
+      const file = page.evidence.files[0];
+      path = join(data_dir, file.path);
+      if (change === 'removed') await rm(path);
+      if (change === 'replaced') {
+        await writeFile(path + '.other', body);
+        await rename(path + '.other', path);
+      }
+      if (change === 'rewritten') {
+        await writeFile(path, 'x'.repeat(bytes));
+        await utimes(path, 1, 1);
+      }
+      if (change === 'directory') {
+        const dir = this.evidenceDirectory;
+        await rename(dir, dir + '-moved');
+        await symlink(dir + '-moved', dir, 'dir');
+      }
+      if (change === 'hash') file.sha256 = '0'.repeat(64);
+      if (change === 'bytes') file.bytes++;
+      if (change === 'name') file.path = file.path.replace(/[a-f0-9-]{36}\.raw$/, randomUUID() + '.raw');
+      if (change === 'omitted') page.evidence = structuredClone(omitted);
+      return commit.call(this, page, ...args);
+    });
+    const seen = [];
+    await assert.rejects(async () => { for await (const event of run()) seen.push(event.type); }, { code: 'STORAGE_ERROR' });
+    hook.mock.restore();
+    assert.ok(path);
+    assert.equal(seen.at(-1), 'attempt_result');
+    assert.deepEqual(hits, ['/first']);
+    const db = new DatabaseSync(join(data_dir, 'runs', id, 'run.sqlite'), { readOnly: true });
+    try {
+      assert.equal(db.prepare('SELECT COUNT(*) AS n FROM jobs WHERE result IS NOT NULL').get().n, 0);
+      assert.equal(db.prepare('SELECT COUNT(*) AS n FROM records').get().n, 0);
+    } finally { db.close(); }
+    if (change === 'directory') {
+      const dir = join(data_dir, 'runs', id, 'artifacts');
+      await rm(dir);
+      await rename(dir + '-moved', dir);
+    }
+    if (change !== 'removed') assert.equal(await readFile(path, 'utf8'), change === 'rewritten' ? 'x'.repeat(bytes) : body);
+    const rest = await Array.fromAsync(resume(id, { data_dir }));
+    await checkRun(rest, data_dir, 1);
+    assert.deepEqual(hits, ['/first', '/first']);
+    assert.equal(evidence(rest)[0].files.length, 1);
+  });
+}
 
 async function expire(t, data_dir, run_id, file, apply = true) {
   const clock = t.mock.method(Date, 'now', () => Date.parse(file.expires_at));
@@ -129,3 +186,24 @@ test('S5.3 cumulative evidence quota includes a committed page before delivery',
   assert.deepEqual(hits, ['/first', '/second']);
   await checkRun(rest, data_dir, 2);
 });
+
+for (const limit of ['files', 'bytes']) {
+  test('S5.3 commit rejects a second page over the cumulative ' + limit + ' limit', async t => {
+    const { data_dir, run } = await setup(t, limit === 'files' ? 1 : 2, 2 * bytes - Number(limit === 'bytes'));
+    const first = await Array.fromAsync(run()), id = first[0].run_id;
+    assert.equal(first.at(-1).type, 'run_paused');
+    await expire(t, data_dir, id, evidence(first)[0].files[0]);
+    // Simulate an incomplete inventory in the capture layer. The actual file
+    // and its index agree, so only the independent transaction cap can stop it.
+    // Original S5.3 only counted on-disk files.
+    const hook = RunStore.prototype.committedEvidenceSizes &&
+      t.mock.method(RunStore.prototype, 'committedEvidenceSizes', () => new Map());
+    await assert.rejects(Array.fromAsync(resume(id, { data_dir })), { code: 'STORAGE_ERROR' });
+    hook?.mock.restore();
+    assert.equal((await readdir(join(data_dir, 'runs', id, 'artifacts'))).length, 1);
+    assert.equal((await readRun(id, { data_dir })).counts.records, 1);
+    const rest = await Array.fromAsync(resume(id, { data_dir }));
+    assert.deepEqual(evidence(rest), [omitted]);
+    await checkRun(rest, data_dir, 2);
+  });
+}

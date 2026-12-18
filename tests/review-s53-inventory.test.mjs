@@ -85,7 +85,8 @@ for (const limit of ['files', 'bytes']) {
   test('S5.3 retain does not spend stale ' + limit + ' allowance after directory scan', async t => {
     const { area, run_id } = await directory(t);
     const evidence = { raw: true, max_files: 2, max_bytes: 8, retain_seconds: 60 };
-    const store = { run_id, evidenceDirectory: area, committedEvidenceSizes: () => new Map(), evidenceDeadline: () => Infinity };
+    const store = { run_id, evidenceDirectory: area, checkWriter() {}, committedEvidenceSizes: () => new Map(),
+      evidenceDeadline: () => Infinity, stageEvidence: (_, confirm) => confirm() };
     const save = () => retainEvidence(store, { evidence }, { text: 'abcd' });
     const first = join(area, expired());
     await writeFile(first, 'abcd');
