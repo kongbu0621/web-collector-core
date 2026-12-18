@@ -2020,5 +2020,136 @@
       "Consistent changes to a permitted deadline made before the scheduler reads it can look like a genuine elapsed deadline.",
       "No live browsers, remote sites, external proxies, Windows, macOS or two-hour soak test."
     ]
+  },
+  "dispatch_recovery_review": {
+    "round": 181,
+    "date": "2026-12-18",
+    "parent": "5525a12ffccfd6eea617c1f8503c5ba1d5dd8a49",
+    "inputs_sha256": {
+      "src/backends/impit.ts": "b54399335ed2179eefae42fd49ea40774963b01e694765e01883ec71fd405469",
+      "src/core/collect.ts": "85663293698c74b758eac26cd9871cfa5f0f2294e82fa4672408aa9672bebe25",
+      "tests/review-s54-dispatch.test.mjs": "acfb96199370cad328dc3e2c33ba809cfba3b48c4a3432e7d1536d8bfa039e7b"
+    },
+    "http_dispatch": {
+      "conditions": "Delay the first network counter commit by 1000 ms. Read the timestamp through a separate SQLite connection when the loopback server sees the request. Pause before headers, then resume. Repeat starting from an already paused batch. For robots, wait 1050 ms at the first page counter and close its socket before headers.",
+      "file": "tests/review-s54-dispatch.test.mjs",
+      "new_cases_filter": "pause before headers|dispatch write failure|robots delay alone",
+      "columns": [
+        "batch pause",
+        "pause during resume",
+        "retry with Crawl-delay alone"
+      ],
+      "minimum_ms": [
+        950,
+        950,
+        1000
+      ],
+      "client_gap_ms": {
+        "pr16": [
+          402,
+          366,
+          null
+        ],
+        "parent": [
+          409,
+          380,
+          214
+        ],
+        "fixed": [
+          1012,
+          1013,
+          1066
+        ],
+        "installed": [
+          1004,
+          1007,
+          1046
+        ]
+      },
+      "old_results": "Both old builds showed two stale SQLite timestamps and two early sends. Three write fault tests cannot reach the new write on either old build. The parent retried before Crawl-delay. PR #16 reported HTTP_ERROR instead of NETWORK_ERROR, so that test stopped before its timing assertion.",
+      "fixed_results": "All six new cases passed in both builds. For a failed dispatch timestamp write, preserve STORAGE_ERROR on 200, 429 and simultaneous pause. Skip body reads and apply the received 429 deadline before resuming.",
+      "failures_out_of_six_after_single_change": {
+        "stale": 3,
+        "pool-only": 2,
+        "no-robots": 1,
+        "ignore-write": 3,
+        "read-after-error": 1,
+        "mask-on-abort": 1,
+        "control": 0
+      }
+    },
+    "interruption": {
+      "conditions": "First server hit kills only the temporary writer process before headers. Delay the counter by 1530 ms. Resume by ID and verify two requests, two attempts and one exported record. Times in ms. Server arrivals are diagnostic.",
+      "from_to_server_gap_ms_and_age_of_timestamp_at_first_hit_ms": [
+        [
+          "pr16",
+          "pr16",
+          364,
+          1623
+        ],
+        [
+          "parent",
+          "parent",
+          418,
+          1632
+        ],
+        [
+          "installed",
+          "installed",
+          1511,
+          50
+        ],
+        [
+          "installed",
+          "parent",
+          1451,
+          59
+        ],
+        [
+          "parent",
+          "installed",
+          323,
+          1627
+        ]
+      ],
+      "minimum_ms": 1450
+    },
+    "network_retry": {
+      "conditions": "Single-source HTTP. Reset the first page before headers. Retry backoff 1 ms. All six cases recorded NETWORK_ERROR, then success and one exported record.",
+      "policy_minimum_ms": {
+        "min": 720,
+        "robots": 1000,
+        "zero": 0
+      },
+      "client_gaps_ms": {
+        "parent": {
+          "min": 234,
+          "robots": 204,
+          "zero": 209
+        },
+        "installed": {
+          "min": 780,
+          "robots": 1067,
+          "zero": 219
+        }
+      }
+    },
+    "verification": {
+      "core": "5464 distinct passing cases. First run used node --test --test-concurrency=8 --test-reporter=tap tests/*.test.mjs (5463/5463). Rebuilt from a clean archive with the robots case added and reran all 12 tests in the only changed test file. 11 names overlap. No implementation changes between runs.",
+      "installed_command": "node --test --test-concurrency=3 --test-reporter=tap tests/review-s54-*.test.mjs tests/batch.test.mjs tests/review-rf1-dispatch.test.mjs tests/review-rf2-dispatch-close.test.mjs tests/review-rf2-dispatch-stop.test.mjs tests/http-ownership.test.mjs tests/review-s52-http-*.test.mjs",
+      "installed_passed": 555,
+      "public_package_checks_passed": 25,
+      "schemas": 11,
+      "architecture_checks": 11,
+      "readonly": "A21 passed",
+      "dependency_locks": "verified",
+      "identical_dist_files": 120,
+      "dist_sha256_of_sorted_path_space_sha256_lf": "059286f89b8307109ea9b2a65a21760bb18050f545d3efe3da04dfb79b203d39"
+    },
+    "limitations": [
+      "Same machine and local loopback only. Timing values are individual samples. Test groups overlap.",
+      "A previous writer can leave a stale reservation. A new reader alone cannot reconstruct its missing handoff time. Network and SQLite are not one atomic operation.",
+      "No real browser, external target, Windows, macOS or two-hour soak run."
+    ]
   }
 }

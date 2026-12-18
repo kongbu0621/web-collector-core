@@ -21,7 +21,7 @@ export interface PaceState {
   interval?(origin: string): number;
   get(origin: string): number;
   set(origin: string, value: number): void;
-  dispatched?(origin: string, value: number): void;
+  dispatched?(origin: string, value: number, reservedAt: number): void;
   checkCooldown?(): void;
   wait?(ms: number, signal: AbortSignal): Promise<void>;
   limited?(retryAfterMs: number | null): void;
@@ -168,10 +168,11 @@ export class ImpitBackend {
       (this.robots.get(url.origin)?.getCrawlDelay('web-collector-core') ?? 0) * 1000);
     return Math.max(this.paceState?.get(url.origin) ?? this.lastRequest.get(url.origin) ?? 0, observedRedirectAt) + delay;
   }
-  private recordPace(url: URL): void {
+  private recordPace(url: URL): number {
     const now = Date.now();
     this.lastRequest.set(url.origin, now);
     this.paceState?.set(url.origin, now);
+    return now;
   }
   private async waitForPace(url: URL, signal: AbortSignal, observedRedirectAt: number, options?: PaceOptions): Promise<void> {
     checkAbort(signal);
@@ -341,6 +342,7 @@ export class ImpitBackend {
         // HEAD ends at the headers. Other final responses need a timely EOF.
         let awaitingTransport = true;
         let errorStatus: number | undefined;
+        let dispatchFailure: CollectorError | undefined;
         try {
           let headerWork: Promise<void> | undefined;
           let response: ImpitResponse | undefined;
@@ -349,17 +351,27 @@ export class ImpitBackend {
               // A peer can start during cookie lookup or listener startup.
               // Recheck after every await and refresh cookies after waiting.
               // Keep the final check, journal writes and handoff synchronous.
+              let reservedAt = 0;
               if (markDispatched) {
                 while (this.paceDue(url) > Date.now()) await prepare();
                 checkTransport();
                 this.paceState?.checkCooldown?.();
-                this.recordPace(url);
+                reservedAt = this.recordPace(url);
               }
               this.onRequest(checkTransport);
-              markDispatched?.(url.origin, Date.now());
               this.network_requests++;
-              const reply = await (extra?.client ?? this.client!).fetch(url.href, { method, redirect: 'manual', signal, headers, ...body,
-                timeout: this.source.limits.http_timeout_ms });
+              const dispatchedAt = Date.now();
+              let pending: Promise<ImpitResponse>;
+              try {
+                pending = (extra?.client ?? this.client!).fetch(url.href, { method, redirect: 'manual', signal, headers, ...body,
+                  timeout: this.source.limits.http_timeout_ms });
+              } finally {
+                // Persist the handoff before yielding, even without headers.
+                // A failed write must not orphan a live response or its body.
+                try { markDispatched?.(url.origin, dispatchedAt, reservedAt); }
+                catch (error) { dispatchFailure = classifyStorage(error); }
+              }
+              const reply = await pending;
               // A stop can close the exchange before it hands us the body.
               // Start header work on arrival, but always give the owner the
               // response to release, even if processing the headers fails.
@@ -370,6 +382,8 @@ export class ImpitBackend {
           } catch (error) {
             if (!headerWork || !signal.aborted || error instanceof CollectorError) throw error;
           } finally { await headerWork; }
+          // Keep header effects such as 429, but do not read an unusable body.
+          if (dispatchFailure) throw dispatchFailure;
           checkAbort(runSignal);
           // A transport deadline cannot turn a received 401/429 into a retry.
           if (rejected) return rejected.page;
@@ -419,6 +433,8 @@ export class ImpitBackend {
             retry_after: response.headers.get('retry-after') };
           return completed;
         } catch (error) {
+          if (dispatchFailure && error !== dispatchFailure)
+            failures.push({ resource: 'dispatch-pace', error: dispatchFailure });
           const proxy = proxyError();
           const failure = this.failure(error, runSignal, deadline.signal, proxy, awaitingTransport ? checkElapsed : undefined);
           // A generic body read failure must not turn a known HTTP rejection

@@ -4,9 +4,12 @@ import { createServer } from 'node:http';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { DatabaseSync } from 'node:sqlite';
 import { CookieJar } from 'tough-cookie';
-import { collectMany, readRun, resume } from '../dist/index.js';
+import { collect, collectMany, readRun, resume } from '../dist/index.js';
 import { ImpitBackend } from '../dist/backends/impit.js';
+import { HttpExchange } from '../dist/backends/http-exchange.js';
+import { CollectorError } from '../dist/contracts/errors.js';
 import { RunStore } from '../dist/storage/run-store.js';
 import { source } from './fixture.mjs';
 
@@ -32,11 +35,12 @@ async function setup(t, respond) {
     await start.call(this);
     const fetch = this.client.fetch.bind(this.client);
     this.client.fetch = (url, options) => {
-      calls.push({ path: new URL(url).pathname, at: performance.now(), cookie: options.headers.cookie });
+      calls.push({ path: new URL(url).pathname, at: performance.now(), wall: Date.now(), cookie: options.headers.cookie });
       return fetch(url, options);
     };
   });
   async function run(count = 2, delay = interval, options = {}) {
+    const pausedAtStart = options.pause_signal?.aborted;
     const jobs = Array.from({ length: count }, (_, i) => {
       const source_id = 'job-' + i;
       return {
@@ -51,13 +55,26 @@ async function setup(t, respond) {
     const ends = events.filter(x => ['run_finished', 'run_paused'].includes(x.event.type)).map(x => x.event.data);
     assert.equal(ends.length, count);
     for (const end of ends) {
-      assert.equal(end.counts.attempts, 1);
+      assert.equal(end.counts.attempts, pausedAtStart ? 0 : 1);
       assert.deepEqual(await readRun(end.run_id, { data_dir }), end);
     }
     assert.deepEqual(calls.map(x => x.path), hits.map(x => x.path));
     return ends;
   }
-  return { run, hits, calls, data_dir };
+  return { run, hits, calls, data_dir, origin };
+}
+
+function slowCommit(t, delay, index = 1) {
+  const { networkRequest } = RunStore.prototype;
+  const commit = {};
+  t.mock.method(RunStore.prototype, 'networkRequest', function () {
+    networkRequest.call(this);
+    if (--index !== 0) return;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delay);
+    commit.id = this.run_id;
+    commit.at = Date.now();
+  });
+  return commit;
 }
 
 // Let the peer reach the server while the first source is preparing its
@@ -86,13 +103,8 @@ for (const cut of ['cookies', 'journal', 'two waiters']) {
       // Withhold every response header so it cannot mask a premature start.
       if (n === count) responses.forEach(ok);
     });
-    if (cut === 'journal') {
-      const { networkRequest } = RunStore.prototype;
-      t.mock.method(RunStore.prototype, 'networkRequest', function () {
-        networkRequest.call(this);
-        if (!calls.length) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, interval + 50);
-      });
-    } else stallCookies(t, gate, count - 1);
+    if (cut === 'journal') slowCommit(t, interval + 50);
+    else stallCookies(t, gate, count - 1);
     const ends = await run(count);
     assert.ok(ends.every(x => x.status === 'success' && x.counts.network_requests === 1));
     assert.equal(calls.length, count);
@@ -156,3 +168,108 @@ for (const action of ['pause', 'cancel']) {
     }
   });
 }
+
+// A response normally refreshes the timestamp. Pause while the server still
+// owns the request and inspect the durable timestamp before any header arrives.
+for (const start of ['batch', 'resume']) {
+  test('S5.4 pause before headers during ' + start + ' preserves spacing on resume', { timeout: 20000 }, async t => {
+    const pause = new AbortController(), delay = 950;
+    const first = slowCommit(t, delay + 50);
+    let stamp;
+    const { run, calls, hits, data_dir, origin } = await setup(t, (res, n) => {
+      if (n > 1) return ok(res);
+      const db = new DatabaseSync(join(data_dir, 'runs', first.id, 'run.sqlite'), { readOnly: true });
+      try { stamp = Number(db.prepare('SELECT value FROM meta WHERE key=?').get('pace:' + origin)?.value); }
+      finally { db.close(); }
+      pause.abort();
+    });
+    const [initial] = await run(1, delay, { pause_signal: start === 'batch' ? pause.signal : AbortSignal.abort() });
+    const end = start === 'batch' ? initial :
+      (await Array.fromAsync(resume(initial.run_id, { data_dir, pause_signal: pause.signal }))).at(-1).data;
+    assert.equal(end.stop_reason, 'caller_paused');
+    assert.equal(end.counts.network_requests, 1);
+    assert.equal(end.counts.attempts, 1);
+    assert.deepEqual(await readRun(end.run_id, { data_dir }), end);
+    const result = (await Array.fromAsync(resume(end.run_id, { data_dir }))).at(-1).data;
+    assert.equal(result.status, 'success');
+    assert.equal(result.counts.network_requests, 2);
+    assert.equal(result.counts.attempts, 2);
+    assert.deepEqual(await readRun(end.run_id, { data_dir }), result);
+    assert.deepEqual(calls.map(x => x.path), ['/job-0', '/job-0']);
+    assert.deepEqual(hits.map(x => x.path), calls.map(x => x.path));
+    const gap = calls[1].at - calls[0].at;
+    t.diagnostic('client gap ' + Math.round(gap) + ' ms, journal relative to counter commit ' + (stamp - first.at) + ' ms');
+    assert.ok(stamp >= first.at && stamp <= calls[0].wall, 'missing or stale dispatch time');
+    assert.ok(gap >= delay - 2, 'early dispatch on resume');
+  });
+}
+
+// The corrective write is after fetch() has returned its promise. A storage
+// fault must still join that promise, process headers, and release the body.
+for (const status of [200, 429, 'pause before headers']) {
+  test('S5.4 dispatch write failure joins HTTP ' + status, { timeout: 15000 }, async t => {
+    const pause = new AbortController();
+    const first = slowCommit(t, 25);
+    const { run, calls, hits, data_dir } = await setup(t, (res, n) => {
+      if (n === 1 && status === 'pause before headers') return pause.abort();
+      if (status === 429) res.writeHead(status, { 'retry-after': '120' }).end();
+      else ok(res);
+    });
+    const { setPace } = RunStore.prototype;
+    const read = t.mock.method(HttpExchange.prototype, 'read');
+    let failed = false, headers = false;
+    t.mock.method(RunStore.prototype, 'setPace', function (...args) {
+      if (calls.length && !hits.length && !failed) {
+        failed = true;
+        throw new CollectorError('STORAGE_ERROR', 'pace', 'Dispatch write failed.');
+      }
+      if (hits.length) headers = true;
+      return setPace.apply(this, args);
+    });
+    await assert.rejects(run(1, interval, { pause_signal: pause.signal }), { code: 'STORAGE_ERROR', stage: 'pace' });
+    assert.ok(failed);
+    assert.equal(headers, status !== 'pause before headers');
+    assert.equal(read.mock.callCount(), 0);
+    assert.equal(calls.length, 1);
+    assert.equal(hits.length, 1);
+    const state = await readRun(first.id, { data_dir });
+    assert.equal(state.counts.network_requests, 1);
+    assert.equal(state.resumable, true);
+    const next = (await Array.fromAsync(resume(first.id, { data_dir }))).at(-1).data;
+    assert.equal(next.status, status === 429 ? null : 'success');
+    if (status === 429) {
+      assert.equal(next.lifecycle_state, 'paused');
+      assert.equal(next.stop_reason, 'rate_limited');
+      assert.ok(Date.parse(next.not_before) > Date.now());
+    }
+    assert.equal(calls.length, status === 429 ? 1 : 2);
+    assert.equal(next.counts.network_requests, calls.length);
+  });
+}
+
+test('S5.4 robots delay alone spaces a headerless network retry', { timeout: 20000 }, async t => {
+  // The first counter commit is for robots.txt. Stall only the first page.
+  slowCommit(t, 1050, 2);
+  const { calls, hits, data_dir, origin } = await setup(t, (res, n) => {
+    if (n === 1) return res.writeHead(200, { 'content-type': 'text/plain' }).end('User-agent: *\nCrawl-delay: 1\n');
+    if (n === 2) return res.destroy();
+    ok(res);
+  });
+  const config = source({ respect_robots_txt: true, limits: {
+    min_interval_ms: 0, retry_transient_errors: true, retry_base_ms: 1, max_attempts_per_request: 2,
+    http_timeout_ms: 5000, run_timeout_ms: 18000,
+  } });
+  const request = { schema_version: '4', source_id: config.source_id, seed_urls: [origin + '/page'] };
+  const events = await Array.fromAsync(collect(request, { data_dir, source: config, signal: t.signal }));
+  const end = events.at(-1).data;
+  assert.equal(events.find(e => e.type === 'attempt_result').data.error.code, 'NETWORK_ERROR');
+  assert.equal(end.status, 'success');
+  assert.equal(end.counts.attempts, 2);
+  assert.equal(end.counts.network_requests, 3);
+  assert.deepEqual(await readRun(end.run_id, { data_dir }), end);
+  assert.deepEqual(hits.map(x => x.path), ['/robots.txt', '/page', '/page']);
+  assert.deepEqual(calls.map(x => x.path), hits.map(x => x.path));
+  const gap = calls[2].at - calls[1].at;
+  t.diagnostic('robots retry gap ' + Math.round(gap) + ' ms');
+  assert.ok(gap >= 998, 'retry violated Crawl-delay');
+});
