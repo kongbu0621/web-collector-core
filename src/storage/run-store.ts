@@ -21,7 +21,7 @@ export { syncDirectory } from './file-resources.js';
 import { StorageOwner, checkDatabaseFile, closeDatabase, createDatabaseFile, openDatabase } from './storage-owner.js';
 import { RecordLedger } from './record-ledger.js';
 import { Pagination, type PageOrigin, type PaginationEdge } from './pagination.js';
-import { attemptBackend, backendOrder, failedValidation, matchesEnding, transient } from '../core/run-decision.js';
+import { attemptBackend, backendOrder, failedValidation, matchesEnding, usesRetryBackoff } from '../core/run-decision.js';
 
 // Written synchronously at the SQLite boundary and after each derived sync.
 // Owned by the caller for this one operation, including rejected operations.
@@ -94,8 +94,7 @@ function checkAttemptResult(source: FrozenRun['source'], { data }: NonNullable<J
   if (!error) return 0;
   // The collector records backoff before checking the remaining budget.
   // It may have elapsed by the time the result is committed or replayed.
-  const backoff = source.mode === 'http' && source.limits.retry_transient_errors && transient(error);
-  if (!backoff && error.code !== 'RATE_LIMITED') return 0;
+  if (error.code !== 'RATE_LIMITED' && !usesRetryBackoff(source, error)) return 0;
   const until = not_before ? Date.parse(not_before) : 0;
   if (!(until > 0)) throw storageError();
   return error.code === 'RATE_LIMITED' ? until : 0;
@@ -913,7 +912,9 @@ export class RunStore {
     if (event.run_id !== this.run_id || event.seq !== seq) throw storageError();
     return event;
   }
-  async appendEvent(event: CollectEvent, progress?: WriteProgress & { request_id?: string; onCommitted?: () => void }, admit?: () => boolean): Promise<false | void> {
+  async appendEvent(event: CollectEvent, progress?: WriteProgress & {
+    request_id?: string; onCommitted?: () => void; expectedAttempt?: Job['last_attempt'];
+  }, admit?: () => boolean): Promise<false | void> {
     this.requireWriter();
     return this.owner.run(async () => {
       eventSchema.parse(event);
@@ -945,6 +946,10 @@ export class RunStore {
             if (required < this.requiredRequests) throw storageError();
           }
           const job = this.job(event.data.request_id);
+          // The scheduler may have waited before entering the writer queue.
+          // Both rows must still describe the result it used to select this attempt.
+          if (progress?.expectedAttempt !== undefined && !isDeepStrictEqual(progress.expectedAttempt, job.last_attempt))
+            throw storageError();
           if (job.status !== 'pending' || (progress?.request_id !== undefined && progress.request_id !== job.id) ||
               event.data.attempt_count !== job.attempts + 1 || job.position >= source.limits.max_pages ||
               job.attempts >= source.limits.max_attempts_per_request || this.attempts >= source.limits.max_total_attempts ||
@@ -952,8 +957,17 @@ export class RunStore {
           const previous = this.eventAt(event.seq - 1);
           if (previous.type === 'attempt_result') {
             if (previous.data.request_id !== job.id || previous.data.outcome !== 'failed' ||
-                previous.data.error?.code === 'RATE_LIMITED') throw storageError();
+                previous.data.error?.code === 'RATE_LIMITED' || previous.seq !== job.last_attempt?.seq) throw storageError();
           } else if (!['run_started', 'run_resumed', 'page_result'].includes(previous.type)) throw storageError();
+          // A resumed request can have a result from an earlier invocation.
+          // Do not let a new start erase the last copy of a conflicting deadline.
+          if (job.last_attempt) {
+            const prior = previous.type === 'attempt_result' ? previous : this.eventAt(job.last_attempt.seq);
+            if (prior.type !== 'attempt_result' || prior.data.request_id !== job.id ||
+                prior.data.attempt_count !== job.attempts || prior.data.backend !== job.backend ||
+                !isDeepStrictEqual(prior, job.last_attempt)) throw storageError();
+            checkAttemptResult(source, prior);
+          }
           const update = this.db!.prepare('UPDATE jobs SET attempts=?,backend=?,last_attempt=NULL WHERE id=?')
             .run(event.data.attempt_count, event.data.backend, job.id);
           if (update.changes !== 1) throw storageError();
@@ -1113,8 +1127,7 @@ export class RunStore {
   // Within a serial retry chain the previous result immediately precedes
   // the start. Follow at most max_attempts_per_request - 1 indexed entries.
   // Only full replay can attribute older attempts across a resume boundary.
-  private priorRetryRequests(source: FrozenRun['source'], last: NonNullable<Job['last_attempt']>): number {
-    if (source.mode !== 'http') return 0;
+  private checkPriorRetries(source: FrozenRun['source'], last: NonNullable<Job['last_attempt']>): number {
     let required = 0;
     while (last.data.attempt_count > 1) {
       const prior = this.eventAt(last.seq - 2);
@@ -1178,7 +1191,7 @@ export class RunStore {
           last.data.backend !== backend)) throw storageError();
       if (last) {
         const until = checkAttemptResult(source, last);
-        required += this.priorRetryRequests(source, last);
+        required += this.checkPriorRetries(source, last);
         if (until && last.seq === seq && until > this.notBefore) throw storageError();
       }
       // Retain fixed-size proofs, not a copy of every pagination chain.

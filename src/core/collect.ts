@@ -25,7 +25,7 @@ import { TimeBudget } from './time-budget.js';
 import { OperationGroup } from './lifecycle.js';
 import { ResourceScope } from './resource-scope.js';
 import { decideCleanup } from './cleanup-decision.js';
-import { attemptBackend, backendOrder, decideRun, decideOperationFailure, failedValidation, transient } from './run-decision.js';
+import { attemptBackend, backendOrder, decideRun, decideOperationFailure, failedValidation, usesRetryBackoff } from './run-decision.js';
 
 export interface ResumeOptions { credential_manifest?: string; data_dir: string; source?: unknown; signal?: AbortSignal; pause_signal?: AbortSignal; browser_manifest?: string; adapter_registry?: AdapterRegistry }
 export interface CollectOptions extends ResumeOptions { source: unknown }
@@ -352,7 +352,7 @@ async function run(store: RunStore, config: FrozenRun, runtime: RuntimeSnapshot,
                     // this write. The uncommitted permit can still be returned.
                     checkCooldown();
                     return true;
-                  }, release?.commit);
+                  }, release?.commit, job.last_attempt);
                   attemptDeadline = undefined;
                   result.attempt_count = attempt_count; result.backend = selected; result.final_url = null; result.http_status = null;
                   const started = performance.now();
@@ -425,7 +425,7 @@ async function run(store: RunStore, config: FrozenRun, runtime: RuntimeSnapshot,
                     // session persistence or page teardown delayed this event.
                     if (failure.code === 'RATE_LIMITED' && attemptDeadline === undefined) limited(failure.retry_after_ms);
                     const until = failure.code === 'RATE_LIMITED' ? attemptDeadline! :
-                      source.limits.retry_transient_errors && transient(info)
+                      usesRetryBackoff(source, info)
                         ? deadline(Math.min(source.limits.max_retry_delay_ms, source.limits.retry_base_ms * 2 ** (result.attempt_count - 1))) : null;
                     if (!admitResult() || !await attemptResult(info, until, admitResult)) {
                       // nextBackend reads this durable result on explicit resume.

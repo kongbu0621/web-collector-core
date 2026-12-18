@@ -5,8 +5,11 @@ export function failedValidation(code: ErrorInfo['code']) {
   return ['CONTENT_INVALID', 'PARSE_ERROR', 'BLOCKED', 'HUMAN_REQUIRED'].includes(code) ? 'invalid' : 'not_run';
 }
 
-export function transient(error: ErrorInfo): boolean {
-  return error.retryable && ['NETWORK_ERROR', 'TIMEOUT', 'HTTP_ERROR', 'BROWSER_CRASH'].includes(error.code);
+// A retry deadline is recorded before any remaining attempt budget is
+// considered. Backend changes and shared rate limits use separate rules.
+export function usesRetryBackoff(source: SourceConfig, error: ErrorInfo): boolean {
+  return source.limits.retry_transient_errors && error.retryable &&
+    ['NETWORK_ERROR', 'TIMEOUT', 'HTTP_ERROR', 'BROWSER_CRASH'].includes(error.code);
 }
 
 export function backendOrder(source: SourceConfig): BackendName[] {
@@ -24,7 +27,7 @@ export function attemptBackend(source: SourceConfig, previous: BackendName | nul
     const order = source.allowed_backends;
     return order[order.indexOf(selected) + 1];
   }
-  if (source.limits.retry_transient_errors && transient(error)) return selected;
+  if (usesRetryBackoff(source, error)) return selected;
 }
 
 /** Facts are sampled by the orchestrator. This module performs no I/O, reads no

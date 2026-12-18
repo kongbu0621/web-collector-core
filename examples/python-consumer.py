@@ -22,19 +22,19 @@ CLEANUP_SECONDS = 5
 Attempt = namedtuple("Attempt", "request_id count backend outcome")
 
 
-def cooldown_deadline(value):
+def parse_deadline(value, kind="cooldown"):
     # Compare UTC instants at the journal's millisecond precision. An expired
     # deadline still has to be present, including for Retry-After: 0.
     pattern = r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?Z"
     if not isinstance(value, str) or not re.fullmatch(pattern, value):
-        raise RuntimeError("Invalid cooldown deadline")
+        raise RuntimeError(f"Invalid {kind} deadline")
     try:
         instant = datetime.fromisoformat(value[:-1])
     except ValueError:
-        raise RuntimeError("Invalid cooldown deadline") from None
+        raise RuntimeError(f"Invalid {kind} deadline") from None
     instant = instant.replace(microsecond=instant.microsecond // 1000 * 1000)
     if instant <= datetime(1970, 1, 1):
-        raise RuntimeError("Invalid cooldown deadline")
+        raise RuntimeError(f"Invalid {kind} deadline")
     return instant
 
 
@@ -226,7 +226,12 @@ class Observed:
                         or type(error["attempt_count"]) is not int or error["attempt_count"] != n))):
                 raise RuntimeError("Invalid attempt result")
             if error and error["code"] == "RATE_LIMITED":
-                self.cooldown = cooldown_deadline(data.get("not_before"))
+                self.cooldown = parse_deadline(data.get("not_before"))
+            elif (error and self.limits.get("retry_transient_errors") and error.get("retryable")
+                  and error["code"] in ("NETWORK_ERROR", "TIMEOUT", "HTTP_ERROR", "BROWSER_CRASH")):
+                # Backoff is per request, even on the last permitted attempt.
+                # On resume without a source only the CLI knows the policy.
+                parse_deadline(data.get("not_before"), "retry")
             self.attempt = prior._replace(outcome=outcome)
         else:
             # Recovery can acknowledge a page committed before this stream.
@@ -272,7 +277,7 @@ class Observed:
             self.timed_out = True
 
     def check(self, summary):
-        until = cooldown_deadline(summary["not_before"]) if summary.get("not_before") is not None else None
+        until = parse_deadline(summary["not_before"]) if summary.get("not_before") is not None else None
         if self.cooldown is not None and (until is None or until < self.cooldown
                                           or summary["status"] not in (None, "cancelled")):
             raise RuntimeError("Inconsistent rate limit")

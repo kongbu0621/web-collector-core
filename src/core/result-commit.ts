@@ -7,6 +7,7 @@ import { ConsumerClosed } from './channel.js';
 
 interface EventProgress extends WriteProgress {
   onCommitted?: () => void;
+  expectedAttempt?: Job['last_attempt'];
   run_id: string;
   seq: number;
   type: CollectEvent['type'];
@@ -43,12 +44,13 @@ export class ResultCommit {
     catch (error) { throw journalFailure(error); }
   }
 
-  readonly emit = async (type: CollectEvent['type'], data: unknown, admit?: () => boolean, onCommitted?: () => void) => {
+  readonly emit = async (type: CollectEvent['type'], data: unknown, admit?: () => boolean, onCommitted?: () => void,
+    expectedAttempt?: Job['last_attempt']) => {
     const run_id = this.store.run_id;
     const seq = await this.storage(() => this.store.seq + 1);
     const event = eventSchema.parse({ schema_version: '4', run_id, seq, timestamp: new Date().toISOString(), type, data });
     const fact: EventProgress = {
-      run_id, seq, type, committed: false, derived: 0, accepted: false, onCommitted,
+      run_id, seq, type, committed: false, derived: 0, accepted: false, onCommitted, expectedAttempt,
       ...('request_id' in event.data ? { request_id: event.data.request_id } : {}),
       ...(event.type === 'record_committed' ? { record_key: event.data.record_key, content_hash: event.data.content_hash } : {}),
     };
