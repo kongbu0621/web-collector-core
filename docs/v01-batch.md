@@ -2,6 +2,8 @@
 
 每个来源保留独立 run_id、公开事件序列、SQLite 写者及恢复预算。一个批次可包含 1 至 16 个不同 source_id 的完整来源和请求。所有参数在首个运行前做结构校验，凭据和浏览器仍由各运行检查。SDK 返回有界异步流，每个来源最多有一个已读未交付事件。CLI 输出相同的 source_id 和 event 包装对象。单来源 collect 接口及输出不变。
 
+使用[本地适配插件](usage-s4.md#显式注册)时，SDK 通过 `adapter_registry` 传入已加载的注册表，CLI 和 Python 示例通过 `--adapters` 指定清单。批次完成结构校验后，会在分配浏览器名额前核对所有插件的 ID 和版本。只要有一项未注册，整个批次就在 `adapter_registry` 阶段返回 `CAPABILITY_UNAVAILABLE`，不创建运行、不发送请求，也不交付其他来源的记录。CLI 和 Python 示例均以 2 退出。此检查只查询注册表，插件的解析代码仍在采集时执行。
+
 每个任务只接受 `source` 和 `request`。SDK 按数组长度和索引读取 1 至 16 个任务，拒绝缺项，不调用数组自定义的迭代器。批次预算写在 `collectMany` 的 `options.limits` 或 CLI 批次文件顶层的 `limits`。单来源预算写在 `source.limits`。把 `limits` 直接放在某个任务上、把 `max_total_attempts` 放在 SDK 选项顶层或传入未知选项，都会使整个批次在首个请求前返回 `CONFIG_INVALID`。
 
 SDK 的任务数组索引、任务的 `source` 和 `request`、批次选项、批次预算和 `source.limits` 中的字段都须是对象自身可枚举的数据属性。首次迭代时，SDK 先复制所有来源的预算和[留存设置](v01-retention.md#sdk-参数)，再逐项解析来源和请求。即使多项任务共用一个 `limits` 或 `evidence` 对象，解析第一项时发生的修改也不会让后续任务多发请求或额外保存正文。

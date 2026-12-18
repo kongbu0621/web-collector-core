@@ -2151,5 +2151,171 @@
       "A previous writer can leave a stale reservation. A new reader alone cannot reconstruct its missing handoff time. Network and SQLite are not one atomic operation.",
       "No real browser, external target, Windows, macOS or two-hour soak run."
     ]
+  },
+  "adapter_preflight_review": {
+    "round": 182,
+    "date": "2026-12-18",
+    "parent": "c8497e9ddeae98c92a2e340fbb15051345dc5708",
+    "inputs_sha256": {
+      "src/core/batch.ts": "fab1688dc4070f75176b5c9367831b4efc77c0b1940796fa7edd37c2c467e9d7",
+      "tests/review-s54-adapter-preflight.test.mjs": "fa6313801b32d6879b8d28e6d487e2cb49a88b9b6410d73034334bc2d5d90398"
+    },
+    "scope": "Look up every plugin ID and version in the registered snapshot after all batch structure checks, before any run opens. Keep per-run validation and existing error codes.",
+    "two_jobs": {
+      "conditions": "Two auto sources, each reserving one browser slot, with Impit first. One built-in extraction and one unregistered plugin. Swap order and set max_browsers to 1 or 2. All 16 calls failed with CAPABILITY_UNAVAILABLE at adapter_registry.",
+      "pr16_and_parent": "With one slot and valid source first, each delivered six events, made one HTTP request and stored a successful run with one record. Reversing the jobs avoided side effects. With two slots, both orders left a cancelled run although the consumer received no events.",
+      "fixed_and_installed": "Both orders at both capacities produced no source events, no HTTP requests and no run directories."
+    },
+    "last_of_sixteen_unregistered": {
+      "conditions": "15 valid built-in sources followed by one unregistered plugin, auto with Impit first, max_browsers and concurrency both 1. Read back and export every created run. Each process exited 2.",
+      "columns": [
+        "writer",
+        "client",
+        "stdout_lines",
+        "requests",
+        "stored_runs",
+        "records_emitted",
+        "records_exported"
+      ],
+      "rows": [
+        [
+          "pr16",
+          "cli",
+          91,
+          15,
+          15,
+          15,
+          15
+        ],
+        [
+          "parent",
+          "cli",
+          91,
+          15,
+          15,
+          15,
+          15
+        ],
+        [
+          "parent",
+          "python",
+          15,
+          15,
+          15,
+          15,
+          15
+        ],
+        [
+          "installed",
+          "cli",
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          "installed",
+          "python",
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    "installed_matrix": {
+      "conditions": "Source counts 1, 2 and 16. Distinct first, middle and last positions, 1 or 16 browser slots, all four modes, missing registry, ID or version, normal, already cancelled or already paused.",
+      "unregistered": {
+        "checks": 432,
+        "events": 0,
+        "hits": 0,
+        "files": 0
+      },
+      "mixed_sixteen": "Eight built-ins plus eight registered plugins. Invalidate or restore only the final version. Each successful run was read back and exported.",
+      "clients": [
+        {
+          "client": "cli",
+          "valid": false,
+          "code": 2,
+          "lines": 1,
+          "runs": 0,
+          "hits": 0,
+          "records": 0
+        },
+        {
+          "client": "python",
+          "valid": false,
+          "code": 2,
+          "lines": 0,
+          "runs": 0,
+          "hits": 0,
+          "records": 0
+        },
+        {
+          "client": "cli",
+          "valid": true,
+          "code": 0,
+          "lines": 96,
+          "runs": 16,
+          "hits": 16,
+          "records": 16
+        },
+        {
+          "client": "python",
+          "valid": true,
+          "code": 0,
+          "lines": 16,
+          "runs": 16,
+          "hits": 16,
+          "records": 16
+        }
+      ]
+    },
+    "regression": {
+      "command": "node --test --test-reporter=tap tests/review-s54-adapter-preflight.test.mjs",
+      "pr16_exclusion": "--test-skip-pattern=\"S5.4 Python\" because the original consumer has no --jobs option.",
+      "passed_total": {
+        "pr16": [
+          6,
+          12
+        ],
+        "parent": [
+          6,
+          13
+        ],
+        "candidate": [
+          13,
+          13
+        ]
+      },
+      "failures_out_of_thirteen_by_mutation": {
+        "none": 7,
+        "first": 6,
+        "last": 1,
+        "only-loaded": 3,
+        "skip-paused": 2,
+        "early": 3,
+        "control": 0
+      }
+    },
+    "verification": {
+      "core_command": "node --test --test-concurrency=8 --test-reporter=tap tests/*.test.mjs",
+      "core_passed": 5477,
+      "installed_command": "node --test --test-concurrency=3 --test-reporter=tap tests/review-s54-*.test.mjs tests/batch.test.mjs tests/plugins.test.mjs tests/review-rf0-consumer.test.mjs tests/review-rf0-delivery.test.mjs tests/review-rf2-ownership.test.mjs tests/review-rf2-shutdown.test.mjs tests/cli.test.mjs",
+      "installed_passed": 277,
+      "public_package_checks_passed": 25,
+      "schemas": 11,
+      "architecture_checks": 11,
+      "readonly": "A21 passed",
+      "dependency_locks": "verified",
+      "identical_dist_files": 120,
+      "dist_sha256_of_sorted_path_space_sha256_lf": "aa08be4ed330fe0f7bb3b656bf7e76cb1f581c66281be829b91dbc5ee7140441"
+    },
+    "limitations": [
+      "Local loopback, real Impit, local pinned adapters and SQLite. Test groups overlap. No live browsers, external sites, Windows, macOS or two-hour soak run.",
+      "Registration does not guarantee successful execution. Credentials and browser availability are still checked per run. Existing partial output is not removed."
+    ]
   }
 }

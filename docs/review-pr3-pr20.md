@@ -2,6 +2,28 @@
 
 2026-12-12 至 18 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)和[PR #16 专项复核](evidence/pr16-s54-review.json)。
 
+## 第一百八十二轮复核 · PR #16 批次启动前检查插件注册
+
+在 16 个来源中，前 15 项使用内置解析器，最后一项引用未注册的插件。每项都允许先用 HTTP，再尝试 Chromium，批次只提供一个浏览器名额。所有命令都以 2 退出。逐个读回工作目录里的运行并导出，发现旧版在报错前已经成功处理了前 15 项。
+
+| 第 16 项缺少注册 | 标准输出行数 | 服务端请求 | 已创建运行 | 可导出记录 |
+| --- | ---: | ---: | ---: | ---: |
+| #16 合并版 `5ed9d0f` CLI | 91 | 15 | 15 | 15 |
+| #21 父提交 `c8497e9` CLI | 91 | 15 | 15 | 15 |
+| 父提交 Python | 15 | 15 | 15 | 15 |
+| 修复版安装包 CLI | 1 条错误 | 0 | 0 | 0 |
+| 修复版安装包 Python | 0 | 0 | 0 | 0 |
+
+旧版把插件检查推迟到来源获得名额时。缩小到两个来源，交换顺序或把名额增加到两个，症状就变了。有两个名额时，调用方没有收到来源事件，磁盘上仍多了一个已取消的运行。
+
+[批次入口](../src/core/batch.ts)现在先检查所有来源、请求和容量，再逐项核对已加载注册表里的插件 ID 和版本，最后才创建调度器和运行。缺少注册仍返回 `CAPABILITY_UNAVAILABLE`，结构错误仍优先返回 `CONFIG_INVALID`。[批次说明](v01-batch.md)列出了参数和退出行为。插件代码执行、浏览器和凭据仍由每个运行负责。修复不会删除旧批次已经写出的数据。
+
+[新增回归](../tests/review-s54-adapter-preflight.test.mjs)在父提交通过 6/13，在修复版和安装包通过 13/13。原始 #16 的 Python 示例不支持 `--jobs`，其余 12 项通过 6 项。临时副本分别撤掉检查、只查首项或末项、只查已提供的注册表、跳过已暂停的批次、在结构检查前查插件，均有相应用例失败。
+
+安装包另测 432 组无效输入，覆盖 1、2、16 个来源，四种模式，缺少注册表、ID 或版本，以及正常、预先暂停和预先取消。各组在第一次读取时拒绝，均未发请求或生成文件。再用 8 个内置来源和 8 个插件来源，只改最后一项的版本。错误版本无输出记录，正确版本下 CLI 和 Python 各完成 16 次请求、16 个运行、16 条导出。
+
+核心全量 5,477 项、独立安装包专项 277 项、公开接口检查 25 项全部通过，分别计数。120 个编译文件一致，11 份 Schema、依赖锁、RF4 架构和只读目录检查通过。使用本机 HTTP 服务、Impit 和 SQLite。未运行真实浏览器、外站或两小时长测。详见[验收记录](evidence/pr16-s54-review.json)中的 `adapter_preflight_review`。
+
 ## 第一百八十一轮复核 · PR #16 响应头到达前暂停或断线
 
 同源间隔设为 950 毫秒，模拟 SQLite 提交请求计数耗时 1 秒。本机服务器收到请求后，先用另一条 SQLite 连接读取发送时间，再触发暂停，暂不返回响应头。#16 合并版和 #21 父提交都在恢复后提前发出第二次请求。两个版本最终都报告成功。

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { resolveAdapter } from '../adapters/registry.js';
 import { explicitFields, explicitItems } from '../contracts/data-fields.js';
 import { snapshotSource, validateSnapshot, validateRequest } from '../config/index.js';
 import type { CollectEvent } from '../contracts/schemas.js';
@@ -53,6 +54,10 @@ export async function* collectMany(jobs: readonly SourceJob[], options: BatchOpt
     ids.add(source.source_id);
     return { source, request, cost };
   });
+  // Check every binding after structural validation, before opening any run.
+  // Otherwise a job waiting for browser capacity can hide a missing adapter
+  // until another source has already published records.
+  for (const { source } of pending) resolveAdapter(source, options.adapter_registry);
   const pool = new Admission(limits, pending.map(item => item.source));
   const owner = new ResourceScope(), control = new AbortController();
   owner.defer('abort-streams', () => control.abort(), 0);
