@@ -10,6 +10,10 @@ SDK 的任务数组索引、任务的 `source` 和 `request`、批次选项、�
 
 使用 SDK 时，请把来自原型、不可枚举属性或 getter 的来源预算改为普通对象字段。例如，直接传入 `limits: { max_total_attempts: 1 }`。公开的 `sourceSchema` 和 `validateConfig` 同样检查这些字段。省略字段仍使用原有默认值，JSON 文件格式不变。
 
+批次预算和来源预算都需要已经就绪的字段。用 `Map` 保存预算时，先用 `Object.fromEntries(map)` 转换。异步加载时，先用 `await` 取得配置。直接传入集合、迭代器、带有 `then` 的对象或其他可迭代对象会返回 `CONFIG_INVALID`，以免误用默认预算。任务列表仍用数组传入。
+
+如果旧版 SDK 曾把这类输入当作空对象处理，暂停任务里保存的可能是默认来源预算或留存设置。`resume` 省略 `source` 会沿用已保存的配置。需要更正时，请用正确配置新建任务。已经保存的材料需按[留存说明](v01-retention.md)单独处理。
+
 ```js
 import { collectMany } from 'web-collector-core';
 const jobs = [{ source: sourceA, request: requestA }, { source: sourceB, request: requestB }];

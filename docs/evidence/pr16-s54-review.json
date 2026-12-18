@@ -2317,5 +2317,93 @@
       "Local loopback, real Impit, local pinned adapters and SQLite. Test groups overlap. No live browsers, external sites, Windows, macOS or two-hour soak run.",
       "Registration does not guarantee successful execution. Credentials and browser availability are still checked per run. Existing partial output is not removed."
     ]
+  },
+  "budget_input_review": {
+    "round": 183,
+    "date": "2026-12-18",
+    "parent": "bf4fb16edc326c6022c066282eee0abc1b6d7701",
+    "inputs_sha256": {
+      "src/contracts/data-fields.ts": "b44e28bac37341ff65a3de44c51545042d669001b0dc750e73559dff13db4451",
+      "tests/review-s54-budget-containers.test.mjs": "f5bc59f79bec9ed01750afddf0ece86cad33f8fdeddcb2c689d01e6631739b1f"
+    },
+    "scope": "Reject collection and deferred SDK inputs before field copying can replace budgets or retention rules with defaults. Preserve explicit records and user-defined schema fields.",
+    "budget_probe": {
+      "conditions": "Two URLs per source. Set max_total_attempts to 1 as a field, a Map entry or a Promise resolving to the record. Vary batch or source scope and normal or pre-paused execution followed by single-run resume. Twelve cases in each of four builds.",
+      "pr16_and_parent": "All eight Map and Promise cases in each build made two requests and returned two records.",
+      "final_and_bundle": "All eight malformed cases in each build returned CONFIG_INVALID with zero events, requests or files.",
+      "record_controls": "One request on direct collection and one on resume with a source limit. Two requests on standalone resume with only a prior batch limit, which is per invocation."
+    },
+    "retention_probe": {
+      "conditions": "Enable raw evidence on a local fixture. Supply source_max_days zero in a record, Map or Promise. Use one day in the positive control.",
+      "pr16_and_parent": "Each Map and Promise input caused one request and one verified 48-byte raw file.",
+      "final_and_bundle": "The same inputs returned CONFIG_INVALID with zero events, requests or files.",
+      "record_controls": "All four builds rejected the zero-day record before starting and saved exactly one 48-byte file with the one-day record."
+    },
+    "paused_run_probe": {
+      "conditions": "Pause before requests with a one-attempt source limit as a Map, Promise or record in each old build. Use the final installed SDK for all resume calls. Incorrect containers failed as CONFIG_INVALID with byte-identical SQLite files in all six cases.",
+      "pr16": "Runtime binding changed from s54 to s54.2. A valid explicit limit or omitted source returned RESUME_INCOMPATIBLE in all three cases.",
+      "parent": "The Map and Promise cases persisted 300. A corrected limit of 1 was incompatible and left SQLite unchanged. Omitting source used the saved policy and sent two requests. An explicit record saved and enforced 1."
+    },
+    "json_differential": {
+      "conditions": "Compare parent and installed bundle after JSON round trip. Vary 12 attempt limits, 6 minimum intervals, 7 retention caps and 4 evidence configurations. Compare public schema acceptance and either the entire normalized configuration or error code and stage.",
+      "unchanged": {
+        "ok": 140,
+        "CONFIG_INVALID": 1876
+      }
+    },
+    "installed_matrix": {
+      "conditions": "One, two and sixteen jobs. Batch budget or source budget at distinct first, middle and last positions. Map, Promise, proxy-wrapped Map, iterator, iterator helper or async generator. Normal, pre-cancelled or pre-paused. First next() rejected with CONFIG_INVALID at batch or config as appropriate.",
+      "cases": 162,
+      "hits": 0,
+      "files": 0,
+      "events": 0
+    },
+    "regression": {
+      "command": "node --test --test-reporter=tap tests/review-s54-budget-containers.test.mjs",
+      "passed_total": {
+        "pr16": [
+          2,
+          20
+        ],
+        "parent": [
+          2,
+          20
+        ],
+        "final": [
+          20,
+          20
+        ]
+      },
+      "failures_out_of_twenty_by_removed_check": {
+        "native": 3,
+        "sync": 6,
+        "async": 1,
+        "then": 1,
+        "map": 1,
+        "promise": 1,
+        "extension": 1,
+        "control": 0
+      }
+    },
+    "verification": {
+      "core_command": "node --test --test-concurrency=8 --test-reporter=tap tests/*.test.mjs",
+      "core_passed": 5497,
+      "installed_command": "node --test --test-concurrency=3 --test-reporter=tap tests/review-s54-*.test.mjs tests/batch.test.mjs tests/review-s53-retention-options.test.mjs tests/review-input-boundaries.test.mjs tests/review-precision.test.mjs tests/review-s52-request-declarations.test.mjs tests/review-rf0-consumer.test.mjs tests/cli.test.mjs",
+      "installed_passed": 298,
+      "public_package_checks_passed": 25,
+      "schemas": 11,
+      "architecture_checks": 11,
+      "readonly": "A21 passed",
+      "dependency_locks": "verified",
+      "identical_dist_files": 120,
+      "dist_changes_from_parent": [
+        "dist/contracts/data-fields.js"
+      ],
+      "dist_sha256_of_sorted_path_space_sha256_lf": "4f5bac9432f224e2087103a7cc363db62cb04874b1dbf54809f99e1538e6cc8d"
+    },
+    "limitations": [
+      "Local loopback, Impit and SQLite. Test groups overlap. No live browsers, external sites, Windows, macOS or two-hour soak run.",
+      "Stored defaults are indistinguishable from intentional values. Existing runs and files are unchanged. Callers must pass resolved field records. Arbitrary custom objects hiding their inputs cannot be identified reliably."
+    ]
   }
 }

@@ -2,6 +2,26 @@
 
 2026-12-12 至 18 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)和[PR #16 专项复核](evidence/pr16-s54-review.json)。
 
+## 第一百八十三轮复核 · PR #16 预算与留存设置被当作空对象
+
+在 SDK 里分别用普通对象、`Map` 和未等待的 `Promise` 传入 `max_total_attempts: 1`，向本机服务提交两个不同网址。旧版复制对象属性时丢失了后两种输入里的设置，预算回到默认的 300 次。同一问题也会丢失 `source_max_days: 0`，允许原本与零天上限互斥的正文保存。
+
+| 输入与观测 | #16 合并版 `5ed9d0f` 及 #21 父提交 `bf4fb16` | 修复版及独立安装包 |
+| --- | --- | --- |
+| 普通对象设一次上限，直接采集 | 1 次请求 | 1 次请求 |
+| `Map` 或 `Promise` 传入批次或来源预算，直接采集 | 2 次请求、2 条记录 | `CONFIG_INVALID`，无事件、请求和文件 |
+| 同样的来源预算，启动前暂停再单独恢复 | 恢复后发出 2 次请求 | 暂停前拒绝，无运行可恢复 |
+| `Map` 或 `Promise` 传入零天上限并启用正文保存 | 实际写出 48 字节测试正文 | `CONFIG_INVALID`，无请求和文件 |
+| 用普通对象分别传入零天和一天上限，启用正文保存 | 零天拒绝，一天保存 | 零天拒绝，一天保存 |
+
+[字段检查](../src/contracts/data-fields.ts)在应用默认值前识别集合、Promise 等内置值和迭代协议，不读取协议 getter。普通字段、冻结对象、无原型对象和自有字段的类实例仍有效。扩展 Schema 显式声明的 `then` 字符串字段可以解析。批次共享上限仍只对当前调用有效，单独恢复沿用来源预算。
+
+用最终安装包恢复六份旧任务。传入错误容器均返回 `CONFIG_INVALID`，SQLite 文件逐字节不变。原始 #16 使用不同的运行时绑定，恢复仍返回 `RESUME_INCOMPATIBLE`。#21 父提交已将错误来源预算保存为 300，改传 1 会触发配置不兼容，省略来源则仍发出两次请求。保存为 1 的对照任务仅请求一次。见[旧任务处理说明](v01-batch.md)。
+
+[新增回归](../tests/review-s54-budget-containers.test.mjs)在两个旧版本各通过 2/20。修复版与独立包通过 20/20。分别撤掉七处校验或兼容判断，每份副本都有对应测试失败。安装包另测 162 组输入，覆盖 1、2、16 个来源、批次及各代表位置、正常、预先取消及预先暂停，均在首次读取时拒绝，无副作用。
+
+对照父提交和安装包解析 2,016 组 JSON 输入。140 组合法配置的完整解析结果一致，1,876 组无效配置的错误码和阶段一致。核心全量 5,497 项、独立安装包专项 298 项、公开接口检查 25 项全部通过，分别计数。120 个编译文件一致，11 份 Schema、依赖锁、RF4 架构和只读目录检查通过。使用本机 HTTP 服务、Impit 和 SQLite，未运行真实浏览器、外站或两小时长测。详见[验收记录](evidence/pr16-s54-review.json)中的 `budget_input_review`。
+
 ## 第一百八十二轮复核 · PR #16 批次启动前检查插件注册
 
 在 16 个来源中，前 15 项使用内置解析器，最后一项引用未注册的插件。每项都允许先用 HTTP，再尝试 Chromium，批次只提供一个浏览器名额。所有命令都以 2 退出。逐个读回工作目录里的运行并导出，发现旧版在报错前已经成功处理了前 15 项。

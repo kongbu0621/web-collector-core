@@ -1,3 +1,14 @@
+import { types } from 'node:util';
+
+// These built-ins keep their contents outside ordinary data properties.
+// Copying their keys can turn a supplied policy into {} and enable defaults.
+// Native checks also work across realms without reading caller getters.
+const opaqueValues = [
+  types.isMap, types.isSet, types.isWeakMap, types.isWeakSet,
+  types.isPromise, types.isDate, types.isBoxedPrimitive,
+  types.isAnyArrayBuffer, types.isArrayBufferView,
+];
+
 // Check declarations before schema defaults can turn inherited, hidden or
 // computed values into ordinary own properties. Optional fields may be absent.
 export function dataField(parent: unknown, key: string | symbol): unknown {
@@ -11,7 +22,12 @@ export function dataField(parent: unknown, key: string | symbol): unknown {
 // Direct SDK options instead supply a fixed allowlist.
 export function snapshotFields(value: unknown, keys: readonly (string | symbol)[], allowed?: ReadonlySet<string | symbol>) {
   try {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    if (!value || typeof value !== 'object' || Array.isArray(value) || opaqueValues.some(test => test(value))) return null;
+    // Wrapped collections and lazy inputs may lack their native brand.
+    // Check for the protocols without calling or reading their methods.
+    if (Symbol.iterator in value || Symbol.asyncIterator in value) return null;
+    // A derived public schema can explicitly declare "then" as a data field.
+    if ('then' in value && !keys.includes('then')) return null;
     const copy: Record<string | symbol, unknown> = Object.create(null);
     for (const key of Object.getOwnPropertyNames(value)) {
       if (allowed && !allowed.has(key)) return null;
