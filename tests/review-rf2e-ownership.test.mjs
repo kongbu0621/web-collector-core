@@ -1707,6 +1707,7 @@ const attemptOutcomeFaults = {
   'failed without error': data => { data.error = null; },
   'foreign error backend': data => { data.error.backend = 'chromium'; },
   'foreign error ordinal': data => { data.error.attempt_count++; },
+  'unexpected backoff on 404': data => { data.not_before = new Date(Date.now() + 10000).toISOString(); },
   'missing cooldown': data => { data.error.code = 'RATE_LIMITED'; data.not_before = null; },
   'invalid cooldown': data => { data.error.code = 'RATE_LIMITED'; data.not_before = new Date(0).toISOString(); },
 };
@@ -1780,8 +1781,21 @@ for (const stage of ['attempt', 'pause', 'warning', 'resumed']) {
 }
 
 test('RF2e outcome snapshot retry backoff is local to a failed attempt', async t => {
-  const { root, id, journal } = await interruptedFailure(t, false);
-  editOutcome(journal, 'last_attempt', data => { data.not_before = new Date(Date.now() + 10000).toISOString(); });
+  const root = await directory(t), site = await fixture();
+  t.after(() => site.close());
+  const request = { schema_version: '4', source_id: 'fixture', seed_urls: [site.base + '/status/503'] };
+  // Preserve a real request deadline at the same interrupted checkpoint.
+  // The last permitted attempt records backoff without waiting for a retry.
+  const events = await Array.fromAsync(collect(request, { data_dir: root, source: source({ respect_robots_txt: false,
+    limits: { retry_transient_errors: true, retry_base_ms: 60000, max_retry_delay_ms: 60000, max_attempts_per_request: 1 },
+  }) }));
+  const result = events.find(e => e.type === 'attempt_result').data;
+  assert.equal(result.error.code, 'HTTP_ERROR');
+  assert.equal(result.error.retryable, true);
+  assert.ok(Date.parse(result.not_before) > Date.now());
+  const id = events[0].run_id, journal = join(root, 'runs', id, 'run.sqlite');
+  cutAfter(journal, 'attempt_result');
+  editJournal(journal, "UPDATE jobs SET status='pending',result=NULL,reported=0");
   assert.equal((await readRun(id, { data_dir: root })).not_before, null);
   assert.equal((await RunStore.retentionInfo(id, root)).state.not_before, null);
   await exportRun(id, { data_dir: root, format: 'json' });

@@ -106,6 +106,9 @@ class Observed:
     def __init__(self, full, source=None, batch=False):
         self.full = full
         self.limits = source.get("limits", {}) if source else {}
+        # Only resume by ID can omit the frozen policy. A supplied source
+        # with no retry switch uses the same default as the collector.
+        self.retry_enabled = self.limits.get("retry_transient_errors", False) if source is not None else None
         self.batch = batch
         self.timed_out = False
         self.elapsed = 0
@@ -221,17 +224,21 @@ class Observed:
             outcome, error = data["outcome"], data["error"]
             if (prior != Attempt(request, n, data["backend"], None) or outcome not in ("valid", "failed")
                     or (outcome == "valid") != (error is None)
-                    or (error is None and data.get("not_before") is not None)
+                    or "not_before" not in data or (error is None and data["not_before"] is not None)
                     or (error is not None and (not isinstance(error, dict) or error["backend"] != data["backend"]
+                        or type(error.get("retryable")) is not bool
                         or type(error["attempt_count"]) is not int or error["attempt_count"] != n))):
                 raise RuntimeError("Invalid attempt result")
             if error and error["code"] == "RATE_LIMITED":
-                self.cooldown = parse_deadline(data.get("not_before"))
-            elif (error and self.limits.get("retry_transient_errors") and error.get("retryable")
-                  and error["code"] in ("NETWORK_ERROR", "TIMEOUT", "HTTP_ERROR", "BROWSER_CRASH")):
-                # Backoff is per request, even on the last permitted attempt.
-                # On resume without a source only the CLI knows the policy.
-                parse_deadline(data.get("not_before"), "retry")
+                self.cooldown = parse_deadline(data["not_before"])
+            elif error:
+                transient = error["retryable"] and error["code"] in (
+                    "NETWORK_ERROR", "TIMEOUT", "HTTP_ERROR", "BROWSER_CRASH")
+                if not transient or self.retry_enabled is False:
+                    if data["not_before"] is not None:
+                        raise RuntimeError("Unexpected retry deadline")
+                elif self.retry_enabled or data["not_before"] is not None:
+                    parse_deadline(data["not_before"], "retry")
             self.attempt = prior._replace(outcome=outcome)
         else:
             # Recovery can acknowledge a page committed before this stream.

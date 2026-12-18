@@ -329,7 +329,7 @@ async function run(store: RunStore, config: FrozenRun, runtime: RuntimeSnapshot,
             let batch: DiscoveryBatch | undefined;
             try {
               while (true) {
-                checkAbort(signal); budget!.check(); job = store.job(job.id);
+                checkAbort(signal); budget!.check(); job = store.jobForAttempt(job.id, source);
                 const selected = nextBackend(job, source);
                 if (job.attempts >= source.limits.max_attempts_per_request || store.attempts >= source.limits.max_total_attempts)
                   throw new CollectorError('BUDGET_EXCEEDED', 'strategy', 'Cumulative backend attempt budget reached.');

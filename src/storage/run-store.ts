@@ -89,12 +89,15 @@ export interface FrozenRun { source: import('../contracts/schemas.js').SourceCon
 // a minimum deadline for the entire run, until the next run_resumed.
 function checkAttemptResult(source: FrozenRun['source'], { data }: NonNullable<Job['last_attempt']>): number {
   const { error, outcome, not_before } = data;
-  if ((outcome === 'valid') !== !error || (!error && not_before) ||
+  if ((outcome === 'valid') !== !error ||
       (error && (error.attempt_count !== data.attempt_count || error.backend !== data.backend))) throw storageError();
-  if (!error) return 0;
+  // A pause or backend change must not inherit an unrelated retry delay.
+  if (!error || (error.code !== 'RATE_LIMITED' && !usesRetryBackoff(source, error))) {
+    if (not_before !== null) throw storageError();
+    return 0;
+  }
   // The collector records backoff before checking the remaining budget.
   // It may have elapsed by the time the result is committed or replayed.
-  if (error.code !== 'RATE_LIMITED' && !usesRetryBackoff(source, error)) return 0;
   const until = not_before ? Date.parse(not_before) : 0;
   if (!(until > 0)) throw storageError();
   return error.code === 'RATE_LIMITED' ? until : 0;
@@ -720,6 +723,22 @@ export class RunStore {
       return this.decodeJob(row);
     });
   }
+  private checkLastAttempt(source: FrozenRun['source'], job: Job, previous?: CollectEvent): void {
+    if (!job.last_attempt) return;
+    const prior = previous?.type === 'attempt_result' ? previous : this.eventAt(job.last_attempt.seq);
+    if (prior.type !== 'attempt_result' || prior.data.request_id !== job.id ||
+        prior.data.attempt_count !== job.attempts || prior.data.backend !== job.backend ||
+        !isDeepStrictEqual(prior, job.last_attempt)) throw storageError();
+    checkAttemptResult(source, prior);
+  }
+  // A bad delay can exhaust the run before the next start transaction.
+  jobForAttempt(id: string, source: FrozenRun['source']): Job {
+    return this.readJournal(() => {
+      const job = this.job(id);
+      this.checkLastAttempt(source, job);
+      return job;
+    });
+  }
   private decodeJob(row: Record<string, unknown>): Job {
     return { id: String(row.id), url: String(row.url), position: Number(row.position), depth: Number(row.depth), pagination_chain: journalValue(row.pagination_chain), status: String(row.status), attempts: Number(row.attempts),
       backend: row.backend as BackendName | null, last_attempt: row.last_attempt === null ? null : journalValue(row.last_attempt), result: row.result === null ? null : journalValue(row.result) };
@@ -961,13 +980,7 @@ export class RunStore {
           } else if (!['run_started', 'run_resumed', 'page_result'].includes(previous.type)) throw storageError();
           // A resumed request can have a result from an earlier invocation.
           // Do not let a new start erase the last copy of a conflicting deadline.
-          if (job.last_attempt) {
-            const prior = previous.type === 'attempt_result' ? previous : this.eventAt(job.last_attempt.seq);
-            if (prior.type !== 'attempt_result' || prior.data.request_id !== job.id ||
-                prior.data.attempt_count !== job.attempts || prior.data.backend !== job.backend ||
-                !isDeepStrictEqual(prior, job.last_attempt)) throw storageError();
-            checkAttemptResult(source, prior);
-          }
+          this.checkLastAttempt(source, job, previous);
           const update = this.db!.prepare('UPDATE jobs SET attempts=?,backend=?,last_attempt=NULL WHERE id=?')
             .run(event.data.attempt_count, event.data.backend, job.id);
           if (update.changes !== 1) throw storageError();
