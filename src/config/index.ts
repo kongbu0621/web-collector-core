@@ -1,4 +1,4 @@
-import { checkPlainJson } from '../adapters/plain-json.js';
+import { checkPlainJson, dataField as field, explicitFields } from '../adapters/plain-json.js';
 import { isIP } from 'node:net';
 import { load } from 'cheerio';
 import { sourceSchema, requestSchema, type SourceConfig, type CollectRequest } from '../contracts/schemas.js';
@@ -42,12 +42,6 @@ export function validHeadExtraction(rule: SourceConfig['extraction']): boolean {
 // Check the original data before schema normalization can omit a reserved
 // member, read a getter or turn a non-plain POST body into a different request.
 function validateJsonInputs(input: unknown): void {
-  const field = (parent: unknown, key: string): unknown => {
-    if (!parent || typeof parent !== 'object' || !(key in parent)) return undefined;
-    const descriptor = Object.getOwnPropertyDescriptor(parent, key);
-    if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) throw new Error();
-    return descriptor.value;
-  };
   try {
     const spec = field(input, 'http_request');
     // Require the same explicit declaration a JSON source file can carry.
@@ -64,9 +58,31 @@ function validateJsonInputs(input: unknown): void {
     throw new CollectorError('CONFIG_INVALID', 'config', 'Invalid HTTP request, extraction mapping or plugin options.');
   }
 }
+
+const sourceFields = explicitFields(...Object.keys(sourceSchema.shape));
+const evidenceFields = explicitFields(...Object.keys(sourceSchema.shape.evidence.unwrap().shape));
+const retentionFields = explicitFields(...Object.keys(sourceSchema.shape.retention.unwrap().shape));
+
+// Snapshot only the declarations that need to survive subsequent reads of
+// nested input, e.g. a getter in allowed_hosts. This is not schema validation.
+export function snapshotSource(input: unknown) {
+  const snapshot = sourceFields(input);
+  if (snapshot) {
+    if (snapshot.evidence !== undefined) snapshot.evidence = evidenceFields(snapshot.evidence);
+    if (snapshot.retention !== undefined) snapshot.retention = retentionFields(snapshot.retention);
+  }
+  if (!snapshot || snapshot.evidence === null || snapshot.retention === null)
+    throw new CollectorError('CONFIG_INVALID', 'config', 'Expected explicit source and retention fields.');
+  return snapshot;
+}
+
 export function validateConfig(input: unknown): SourceConfig {
-  validateJsonInputs(input);
-  const parsed = sourceSchema.safeParse(input);
+  return validateSnapshot(snapshotSource(input));
+}
+
+export function validateSnapshot(snapshot: Record<string, unknown>): SourceConfig {
+  validateJsonInputs(snapshot);
+  const parsed = sourceSchema.safeParse(snapshot);
   if (!parsed.success) throw new CollectorError('CONFIG_INVALID', 'config', 'Source configuration does not match the source schema.');
   const source = parsed.data;
   for (const host of [...source.allowed_hosts, ...source.resource_hosts]) {

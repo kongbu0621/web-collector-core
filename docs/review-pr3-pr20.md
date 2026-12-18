@@ -2,6 +2,38 @@
 
 2026-12-12 至 18 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)和[PR #15 专项复核](evidence/pr15-s53-review.json)。
 
+## 第一百七十五轮复核 · PR #15 留存设置与清理范围
+
+在 #15 合并版和 #21 的父提交 `fdeb6d8` 上，来源从原型继承 `evidence` 时，即使把来源写成 JSON 看不到该字段，SDK 仍会请求页面并保存正文。两版的 `pruneLocal` 也都会按不可枚举的 `apply: true` 删除过期会话。
+
+在父提交上还观察到两种行为。恢复调用丢弃了不可枚举的 `source`，继续按旧配置保存正文。完整清理从原型读到 `retain_days: 0`，删除了原本应保留的运行。相同输入在 #15 上没有导致这两种结果。
+
+- [参数读取](../src/adapters/plain-json.ts)在填充默认值前核对字段归属、可枚举性和属性描述符。来源顶层、会话字段、`evidence` 和 `retention` 的隐式设置会触发 `CONFIG_INVALID`。[清理](../src/storage/cleanup.ts)先检查运行 ID 数量，再逐项核对。[过期清理](../src/storage/evidence.ts)对目标、目标标识和删除开关执行相同的字段检查。
+- [恢复](../src/core/collect.ts)在首次迭代时校验传入的来源并计算摘要。打开日志期间复用原对象，既不能让不同的配置通过，也不会让原本匹配的配置失效。省略来源时沿用原任务设置。
+- [批量采集](../src/core/batch.ts)先复制全部来源的[留存设置](../src/config/index.ts)。只逐项复制时，第一项的主机或种子地址读取动作都可能改变共享设置，导致第二项多保存一份正文。两种复现中，修复版和安装包均只发出预期的两个请求，两个材料目录均为空。
+
+| [新增回归](../tests/review-s53-retention-options.test.mjs) | 适用 | 通过 | 失败 |
+| --- | ---: | ---: | ---: |
+| #15 合并提交 `d6a58a1` | 39 | 1 | 38 |
+| #21 父提交 `fdeb6d8` | 46 | 2 | 44 |
+| 修复版 | 46 | 46 | 0 |
+
+#16 才加入批量采集，因此在 #15 上排除 7 项批量测试。失败数包含错误码、字段读取顺序和参数拒绝行为，不能据此推算实际删除次数。独立磁盘对照另核对了请求数、日志原文、文件和导出摘要。修复后，拒绝隐式参数时不发送请求或删除文件，显式预览、执行和重复清理仍按预期工作。
+
+四份构建各核对 1,660 组普通配置，包括四种采集模式、材料配额、保留期限和会话限制。每份均接受 183 组并拒绝 1,477 组。在临时副本逐项改错 12 处均触发相应回归。最初只检查 getter 是否被调用，无法识别超限后先读取属性描述符再拒绝的情况，现已直接检查描述符访问。只调换字段检查顺序的对照组通过 46 项。
+
+另用 #15 至 #20 和父提交各创建一个暂停任务。前六个任务由原运行时恢复，父提交的任务由新版安装包恢复。七次各发送一个请求，核对正文摘要、导出记录与运行数据库后，按 ID 删除并确认再次清理不重复计数。干净构建和安装包还分别测试了 Python 传入匹配来源和省略来源两种恢复方式。每次先通过 CLI 尝试四种无效或不匹配的来源，暂停日志均未改变。
+
+```bash
+npm run build
+node --test tests/review-s53-retention-options.test.mjs
+node --test --test-concurrency=3 tests/evidence.test.mjs tests/review-s53*.test.mjs
+```
+
+离线安装后编译并执行核心测试，5,326 项全部通过。工作区、两次干净构建和独立安装包的 118 个编译文件完全一致。11 份 Schema、11 项 RF4 架构检查、依赖核对、只读目录检查和 25 项非浏览器包检查通过。安装包的 217 项留存测试均通过，与全量用例有重叠。
+
+[第 175 轮执行记录](evidence/pr15-s53-review.json)见 `explicit_retention_review`。本轮验证使用 GX10 Linux ARM64 和本机回环站点，未运行真实浏览器、外部来源、Windows 或两小时稳定性测试。SDK 参数检查只覆盖所列字段，不隔离调用方执行的任意 JavaScript。
+
 ## 第一百七十四轮复核 · PR #15 材料配额和清理结果
 
 复现时将运行上限设为两个文件。第二页写入临时文件期间，另一个写入者在材料目录新增一份 `.tmp`。#15 合并版和父提交 `173f1c2` 都留下三个文件，并提交了两页。把第一页的材料扩到整个字节上限也会出现同样的问题。

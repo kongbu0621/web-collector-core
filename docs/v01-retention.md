@@ -1,5 +1,13 @@
 # 会话与采集材料的留存
 
+## SDK 参数
+
+请用普通对象传入来源顶层字段、`evidence` 和 `retention` 内的设置，以及采集、恢复和清理选项。字段必须是对象自身可枚举的数据属性。继承来的设置、不可枚举字段和 getter 会触发 `CONFIG_INVALID`。例如，把 `raw: true` 放在 `evidence` 的原型上会使配置校验失败。可选项仍可省略，冻结对象和无原型对象也可使用。
+
+请把原始来源对象直接传给 `validateConfig` 或采集入口。`sourceSchema.parse` 只做结构解析，可能把继承来的值写成解析结果自身的字段。如果先做了这类转换，SDK 无法再判断值原来来自哪里。
+
+`resume` 省略 `source` 时沿用任务保存的配置。传入 `source` 时，SDK 在首次迭代、打开运行日志前校验并计算配置摘要。显式配置与原任务不一致会返回 `RESUME_INCOMPATIBLE`。如需更改留存设置，请新建任务。
+
 ## 会话
 
 未设置 `session_ref` 时，浏览器会在同一次采集、同一后端内保留已保存的 Cookie 和本地存储。浏览器重启后可以继续使用这些状态。状态只保存在内存中，另起任务或暂停后调用 `resume` 都会从空状态开始。
@@ -64,7 +72,7 @@ HTTP 错误或内容校验失败的页面不能登记材料，也不能声称因
 
 SDK 用 `pruneLocal({ data_dir, target, apply: false })`，核实后改为 true。CLI 的 target 文件只能指定一个运行或一个会话，例如 `{"run_id":"实际运行 UUID"}` 或 `{"source_id":"demo","backend":"impit","session_ref":"local"}`。
 
-SDK 省略 `apply` 时仅预览。执行删除须在参数对象自身设置 `apply: true`。若 `data_dir`、`target`、目标标识或 `apply` 来自原型，或传入 `dry_run` 等未知字段，SDK 返回 `CONFIG_INVALID`，不执行删除。
+SDK 省略 `apply` 时仅预览。执行删除须在参数对象自身设置 `apply: true`。`data_dir`、`target`、目标标识和 `apply` 都遵循上述字段要求。即使隐藏的 `apply` 值为 true，也会返回 `CONFIG_INVALID` 并保留文件。传入 `dry_run` 等未知字段同样会被拒绝。
 
 预览或执行会话清理时，`prune` 会复核文件是否仍然缺失，或是否仍为刚读完的版本。即使旧内容显示会话尚未过期，发现文件已被替换、改写或移走时也会返回 `STORAGE_ERROR`。执行前再次检查文件身份、大小、修改时间和状态变更时间。确认删除结果时，还会复核清单中应保留的文件。即使本次没有到期文件，执行期间检测到清单变化也会报错。已完成的删除无法撤回。
 

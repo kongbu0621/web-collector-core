@@ -1531,5 +1531,266 @@
       "fail": 0,
       "log_sha256": "cac9000aa76f107e2ec2d317e9e68b3a8a61fc1e6a6f32a6c9ca016cd5193666"
     }
+  },
+  "explicit_retention_review": {
+    "round": 175,
+    "date": "2026-12-18",
+    "reviewed_pr": 15,
+    "merge_commit": "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+    "target_pr": 21,
+    "parent": "fdeb6d8935a6a2b947f84341114ec650b7831f1d",
+    "scope": "Check explicit SDK declarations before defaults, bind a supplied resume source before opening storage and copy all batch retention settings before parsing nested inputs. Require explicit prune and full cleanup selections.",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node.js 24.24.0, npm 11.21.3, Python 3.12.3",
+    "files_sha256": {
+      "src/adapters/plain-json.ts": "5f41dd336c846eec703b30e6126351a68df389128bbc042557409826a780498f",
+      "src/config/index.ts": "372775f8ba4761a133929461a33f3fe28b250d6c9d9a05b26248705719621a4b",
+      "src/core/batch.ts": "35a39eeda1f5c1870f0c04ea006a4d1fffc8817e6d55e084e11b4060f8951516",
+      "src/core/collect.ts": "0e301d35c4539acc53a5416476014d16f9e3b8d76514a41a09282582ef09df06",
+      "src/storage/cleanup.ts": "84487f57cfc9bfc6d6af247f6ff1186b7a8417e400fe761bd722d20d001f8e2b",
+      "src/storage/evidence.ts": "05195e682d63cf5dfe0716947af0514113a173371dd92fc06156161e2ff31d46",
+      "tests/review-s53-retention-options.test.mjs": "00831f7a8c3ed72d0cabb34687a1934cf6ccd5f485c56a13d80a4b9e38985f71"
+    },
+    "build": {
+      "commands": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check",
+        "node scripts/verify-dependencies.mjs",
+        "node scripts/verify-architecture.mjs <built RF4 checkout>",
+        "node scripts/verify-readonly.mjs"
+      ],
+      "outputs": 118,
+      "dist_sha256": "8431a76905971d2ff8ad151c03ed162d44b1d57bacd0c7d007752a8af2b24af9",
+      "manifest": "Sorted lines of file SHA-256, two spaces, dist/... path and LF. Two clean builds, workspace and standalone installation agree.",
+      "schemas": 11,
+      "rf4": "972bdee2e6651ae9901317528ec282e23beeb612",
+      "architecture_checks": 11,
+      "modules": 59,
+      "declarations": 59,
+      "dependencies": 145,
+      "dependencies_report_sha256": "9e8aff1650f1f91e34e055bd2f5134200857bc39538194682f0ba373abd05ccd",
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      }
+    },
+    "comparisons": {
+      "command": "node --test --test-reporter=tap tests/review-s53-retention-options.test.mjs",
+      "method": "Identical updated tests. Add --test-skip-pattern=batch only on #15 because #16 introduced collectMany. Failures include expected rejection, error-code and timing assertions. File effects are checked separately.",
+      "results": {
+        "d6a58a1": {
+          "tests": 39,
+          "pass": 1,
+          "fail": 38,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "b16139ebd29c6f375649242af75b02ee1d07cc61a06f2324ea135ba7c0a2d911"
+        },
+        "fdeb6d8": {
+          "tests": 46,
+          "pass": 2,
+          "fail": 44,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "b14adfed76e0b251ec92331c950841afdcf78c82b35941802be10abe6f17ac85"
+        },
+        "fixed": {
+          "tests": 46,
+          "pass": 46,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "748b15150eeb7206cdf8eca10d5d7516641dbf229ed6806ff1d59019c053180f"
+        }
+      }
+    },
+    "installed": {
+      "verification": "env -u COLLECTOR_TEST_BROWSER_MANIFEST node scripts/verify-package.mjs with offline npm",
+      "checks": 25,
+      "package_sha256_before_reporting": "1d3d6a6485dedd6f7d0949240948207c032ab3a8242b1cb7c29c3837ecf8180d",
+      "command": "node --test --test-concurrency=3 --test-reporter=tap tests/evidence.test.mjs tests/review-s53*.test.mjs",
+      "tests": 217,
+      "pass": 217,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "log_sha256": "8398c71ff2007062327463af25663d55244bf35d8977939641b281bf841138ee"
+    },
+    "cross_checks": {
+      "disk": {
+        "method": "Loopback HTTP. Inherit evidence, hide a different source on resume, hide apply on an expired session, then inherit retain_days=0 for a selected completed run. Check request delta, files, event log, raw and export digests. Explicitly resume and clean on the fixed builds, then repeat cleanup.",
+        "observations": {
+          "d6a58a1": {
+            "implicit_capture_hits": 1,
+            "hidden_source_resume": {
+              "hits": 0,
+              "files": 0,
+              "events_unchanged": true
+            },
+            "implicit_prune_kept": false,
+            "implicit_cleanup_kept": true
+          },
+          "fdeb6d8": {
+            "implicit_capture_hits": 1,
+            "hidden_source_resume": {
+              "hits": 1,
+              "files": 1,
+              "events_unchanged": false
+            },
+            "implicit_prune_kept": false,
+            "implicit_cleanup_kept": false
+          },
+          "final": {
+            "implicit_capture_hits": 0,
+            "hidden_source_resume": {
+              "hits": 0,
+              "files": 0,
+              "events_unchanged": true
+            },
+            "implicit_prune_kept": true,
+            "implicit_cleanup_kept": true
+          },
+          "installed": {
+            "implicit_capture_hits": 0,
+            "hidden_source_resume": {
+              "hits": 0,
+              "files": 0,
+              "events_unchanged": true
+            },
+            "implicit_prune_kept": true,
+            "implicit_cleanup_kept": true
+          }
+        }
+      },
+      "shared_policy": {
+        "method": "Two jobs sharing evidence with raw=false. Read an element of the first allowed_hosts or seed_urls that changes the shared raw flag. Inspect metadata and count files for both tasks.",
+        "second_job_raw_files_by_case": {
+          "per_job_snapshot": [
+            1,
+            1
+          ],
+          "fixed": [
+            0,
+            0
+          ],
+          "installed": [
+            0,
+            0
+          ]
+        }
+      },
+      "compact_inputs": {
+        "builds": [
+          "d6a58a1",
+          "fdeb6d8",
+          "final",
+          "installed"
+        ],
+        "method": "Four modes, both capture flags, minima, maxima and one step outside each range for files, bytes and expiry. Also vary local and source days, session reference, idle duration and auth-failure action. Compare JSON round trips and normalization of accepted configurations.",
+        "cases_per_build": 1660,
+        "results_per_build": {
+          "evidence": {
+            "accepted": 80,
+            "rejected": 944
+          },
+          "retention": {
+            "accepted": 90,
+            "rejected": 486
+          },
+          "session": {
+            "accepted": 13,
+            "rejected": 47
+          }
+        }
+      },
+      "mutations": {
+        "method": "Change one behavior per compiled copy. Check the matching regression. Increasing the early array limit by one used to pass because getters stayed unread. Count descriptor lookups too. Dropping batch admission causes competing initialization to fail on a writer lock. A single-job control with a one-attempt limit also checks actual requests. Reverse field inspection order as an equivalent control.",
+        "failures_by_variant": {
+          "copy-evidence": 1,
+          "copy-retention": 1,
+          "run-spread": 1,
+          "late-resume-check": 1,
+          "cleanup-selection": 1,
+          "array-lookup": 1,
+          "read-first": 1,
+          "prune-apply": 1,
+          "prune-target": 1,
+          "batch-budget": 1,
+          "batch-delayed": 2,
+          "batch-permit": 1
+        },
+        "reverse_order_pass": 46,
+        "one_attempt_control": [
+          {
+            "rev": "verified",
+            "count": 1,
+            "attempts": 1,
+            "coverage": "capped"
+          },
+          {
+            "rev": "installed",
+            "count": 1,
+            "attempts": 1,
+            "coverage": "capped"
+          },
+          {
+            "rev": "mutations/batch-permit",
+            "count": 2,
+            "attempts": 2,
+            "coverage": "complete"
+          }
+        ]
+      },
+      "history": {
+        "commits": [
+          "d6a58a1",
+          "5ed9d0f",
+          "2703282",
+          "c4d3118",
+          "404557c",
+          "5e08dbb",
+          "fdeb6d8"
+        ],
+        "method": "One paused run per commit. Verify readback and unchanged event log on rejection from both fixed builds. Use each original runtime to resume #15 through #20. Resume the parent with the installed package. Verify raw and export hashes, database bytes and explicit targeted deletion followed by an empty retry.",
+        "runs": 7,
+        "implicit_rejections": 14,
+        "incompatible_runtime_rejections": 12,
+        "requests": 7,
+        "exports": 14,
+        "deleted_runs": 7,
+        "log_sha256": "206f50d0c61ba19e08039498a94f9ed88882998dfa83a6939401edcdefb39965"
+      },
+      "cli_python": {
+        "method": "SDK pause, CLI rejects null evidence and zero files with exit 2 and two incompatible sources with exit 4. Confirm no change in requests or event log. Resume with Python with the matching source or no source, compare the record against SDK export, preview prune, preview and apply cleanup by ID. Repeat with installed CLI.",
+        "runs": 4,
+        "rejections": 16,
+        "requests": 4,
+        "matching_records": 4,
+        "deleted_runs": 4,
+        "log_sha256": "017c7391e82b356db56e70c351d9eca4b3bc0451231aaea17a600d529b74095f"
+      }
+    },
+    "limits": "Overlapping suites. Local loopback, synthetic sessions and Linux storage only. No real browser, external source, Windows or two-hour soak. Field validation is not isolation from arbitrary caller-side JavaScript.",
+    "core": {
+      "command": "node --test --test-concurrency=6 --test-reporter=tap tests/*.test.mjs",
+      "files": 160,
+      "tests": 5326,
+      "pass": 5326,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "log_sha256": "b01d07a909582e80c6c484b8fa293d4759e6f512f468c9a608c1c81e5be1b229"
+    }
   }
 }

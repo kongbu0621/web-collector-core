@@ -11,6 +11,7 @@ import { discover, discoverPlugin, emptyDiscovery, type DiscoveryBatch } from '.
 import { parsePlugin } from '../adapters/plugin.js';
 import { resolveAdapter, type AdapterRegistry } from '../adapters/registry.js';
 import { makeRecords } from '../adapters/records.js';
+import { explicitFields } from '../adapters/plain-json.js';
 import { extract } from '../adapters/extract.js';
 import { RunStore, type Job, type FrozenRun } from '../storage/run-store.js';
 import { browserRuntime, runtimeAvailability, versions } from './capabilities.js';
@@ -34,11 +35,14 @@ export function validateSignals(options: ResumeOptions): void {
       throw new CollectorError('CONFIG_INVALID', 'config', 'signal and pause_signal must be AbortSignal instances.');
   }
 }
-const runOptions = new Set(['source', 'data_dir', 'credential_manifest', 'browser_manifest', 'adapter_registry', 'signal', 'pause_signal']);
-function validateRunOptions(options: ResumeOptions): void {
-  if (Object.keys(options).some(key => !runOptions.has(key)))
-    throw new CollectorError('CONFIG_INVALID', 'config', 'Unknown run option. Put single-source budgets in source.limits.');
+const runFields = explicitFields('source', 'data_dir', 'credential_manifest', 'browser_manifest', 'adapter_registry',
+  'signal', 'pause_signal', admission);
+function validateRunOptions<T extends ResumeOptions>(input: T): T {
+  const options = runFields(input);
+  if (!options)
+    throw new CollectorError('CONFIG_INVALID', 'config', 'Invalid run options. Put single-source budgets in source.limits.');
   validateSignals(options);
+  return options;
 }
 const runtimeVersion = 's54.2';
 // Share the exact binding inputs across preflight, run_started and backend
@@ -79,8 +83,7 @@ async function preflight(source: SourceConfig, runtime: RuntimeSnapshot, manifes
   }
 }
 export async function* collect(input: unknown, options: CollectOptions): AsyncGenerator<CollectEvent> {
-  options = { ...options };
-  validateRunOptions(options);
+  options = validateRunOptions(options);
   const source = validateConfig(options.source);
   const adapter = resolveAdapter(source, options.adapter_registry);
   const raw = validateRequest(input === undefined && adapter?.seed_urls.length ? {schema_version:'4',source_id:source.source_id,seed_urls:adapter.seed_urls} : input, source);
@@ -97,8 +100,10 @@ export async function* collect(input: unknown, options: CollectOptions): AsyncGe
   finally { const failure = decideCleanup(primary, await owner.close()); if (failure) throw failure; }
 }
 export async function* resume(runId: string, options: ResumeOptions): AsyncGenerator<CollectEvent> {
-  options = { ...options };
-  validateRunOptions(options);
+  options = validateRunOptions(options);
+  // Bind a supplied policy before reopening the journal. The caller may reuse
+  // the original source object while we wait for the lock or read the log.
+  const suppliedHash = options.source === undefined ? undefined : hash(validateConfig(options.source));
   const owner = new ResourceScope();
   const store = owner.own('run-store', new RunStore(runId), store => store.close());
   let primary: unknown;
@@ -112,7 +117,7 @@ export async function* resume(runId: string, options: ResumeOptions): AsyncGener
     try {source_adapter = resolveAdapter(source, options.adapter_registry)?.binding ?? null;}
     catch {throw new CollectorError('RESUME_INCOMPATIBLE','recovery','The frozen adapter is not explicitly registered.');}
     if (hash(source_adapter) !== hash(config.source_adapter ?? null) || config.config_hash !== hash({ source, request, source_adapter }) ||
-      (options.source !== undefined && hash(validateConfig(options.source)) !== hash(source)))
+      (suppliedHash !== undefined && suppliedHash !== hash(source)))
       throw new CollectorError('RESUME_INCOMPATIBLE', 'recovery', 'Frozen configuration, adapter, dependency or browser lock changed.');
     await preflight(source, runtime, options.browser_manifest);
     await store.repairOutputs();

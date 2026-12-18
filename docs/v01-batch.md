@@ -4,6 +4,8 @@
 
 每个任务只接受 `source` 和 `request`。SDK 按数组长度和索引读取 1 至 16 个任务，拒绝缺项，不调用数组自定义的迭代器。批次预算写在 `collectMany` 的 `options.limits` 或 CLI 批次文件顶层的 `limits`。单来源预算写在 `source.limits`。把 `limits` 直接放在某个任务上、把 `max_total_attempts` 放在 SDK 选项顶层或传入未知选项，都会使整个批次在首个请求前返回 `CONFIG_INVALID`。
 
+SDK 的任务数组索引、任务的 `source` 和 `request`、批次选项及批次预算字段都须是对象自身可枚举的数据属性。首次迭代时，SDK 先复制所有来源的[留存设置](v01-retention.md#sdk-参数)，再逐项解析来源和请求。即使多项任务共用一个 `evidence` 对象，解析第一项时发生的修改也不会让后续任务额外保存正文。
+
 ```js
 import { collectMany } from 'web-collector-core';
 const jobs = [{ source: sourceA, request: requestA }, { source: sourceB, request: requestB }];

@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { validateConfig, validateRequest } from '../config/index.js';
+import { explicitFields, explicitItems } from '../adapters/plain-json.js';
+import { snapshotSource, validateSnapshot, validateRequest } from '../config/index.js';
 import type { CollectEvent } from '../contracts/schemas.js';
 import { CollectorError } from '../contracts/errors.js';
 import { Admission, admission, type BatchLimits } from './admission.js';
@@ -10,7 +11,8 @@ import { ResourceScope } from './resource-scope.js';
 export interface SourceJob { source: unknown; request: unknown }
 export type BatchOptions = Omit<ResumeOptions, 'source'> & { limits?: Partial<BatchLimits> };
 export interface BatchEvent { source_id: string; event: CollectEvent }
-const optionKeys = new Set(['data_dir', 'signal', 'pause_signal', 'adapter_registry', 'credential_manifest', 'browser_manifest', 'limits']);
+const batchFields = explicitFields('data_dir', 'signal', 'pause_signal', 'adapter_registry', 'credential_manifest', 'browser_manifest', 'limits');
+const jobFields = explicitFields('source', 'request');
 
 const limitsSchema = z.strictObject({
   concurrency: z.number().int().min(1).max(16).default(4),
@@ -18,29 +20,33 @@ const limitsSchema = z.strictObject({
   max_browsers: z.number().int().min(0).max(16).default(2),
   max_total_attempts: z.number().int().min(1).max(48000).default(300),
 });
+const limitFields = explicitFields(...Object.keys(limitsSchema.shape));
 
 // At most one unread event per run. A browser reservation is held until the
 // owning stream finishes cleanup, including when the consumer exits early.
 export async function* collectMany(jobs: readonly SourceJob[], options: BatchOptions): AsyncGenerator<BatchEvent> {
-  if (!options || typeof options !== 'object' || Array.isArray(options) || Object.keys(options).some(key => !optionKeys.has(key)))
-    throw new CollectorError('CONFIG_INVALID', 'batch', 'Unknown batch option. Put shared budgets in limits.');
-  options = { ...options };
+  const snapshot = batchFields(options);
+  if (!snapshot)
+    throw new CollectorError('CONFIG_INVALID', 'batch', 'Invalid batch options. Put shared budgets in limits.');
+  options = snapshot;
   validateSignals(options);
-  const parsed = limitsSchema.safeParse(options.limits === undefined ? {} : options.limits);
-  const length = Array.isArray(jobs) ? jobs.length : 0;
-  if (!parsed.success || !Number.isInteger(length) || length < 1 || length > 16)
+  const parsed = limitsSchema.safeParse(limitFields(options.limits === undefined ? {} : options.limits));
+  const items = explicitItems(jobs, 16);
+  if (!parsed.success || !items)
     throw new CollectorError('CONFIG_INVALID', 'batch', 'Expected 1 to 16 independent sources and bounded limits.');
   const limits = parsed.data;
   const ids = new Set<string>();
-  // Validate exactly the bounded, indexed jobs. An array can override its
-  // iterator and silently omit jobs or produce an unbounded sequence.
-  const pending = Array.from({ length }, (_, index) => {
-    const job = Object.hasOwn(jobs, index) ? jobs[index] : undefined;
-    if (!job || typeof job !== 'object' || Array.isArray(job) ||
-        Object.keys(job).some(key => key !== 'source' && key !== 'request'))
+  // Jobs may share the same evidence or retention object. Pin every policy
+  // before parsing any nested source or request fields from the first job.
+  const snapshots = items.map(item => {
+    const job = jobFields(item);
+    if (!job)
       throw new CollectorError('CONFIG_INVALID', 'batch', 'Each job must contain only source and request.');
-    const source = validateConfig(job?.source);
-    const request = validateRequest(job?.request, source);
+    return { source: snapshotSource(job.source), request: job.request };
+  });
+  const pending = snapshots.map(job => {
+    const source = validateSnapshot(job.source);
+    const request = validateRequest(job.request, source);
     const cost = source.mode === 'auto' ? source.allowed_backends.filter(b => b !== 'impit').length : Number(source.mode !== 'http');
     if (cost > limits.max_browsers || ids.has(source.source_id))
       throw new CollectorError('CONFIG_INVALID', 'batch', 'Duplicate source or insufficient browser capacity for its backend list.');

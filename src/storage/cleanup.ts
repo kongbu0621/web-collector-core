@@ -2,6 +2,7 @@ import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
+import { explicitFields, explicitItems } from '../adapters/plain-json.js';
 import { safeDirectory, RunStore } from './run-store.js';
 import { CollectorError, checkAbort } from '../contracts/errors.js';
 import { runIdSchema, cleanupSchema, type CleanupReport, type CleanupEntry } from '../contracts/schemas.js';
@@ -12,17 +13,20 @@ import type { FileRevision } from './file-resources.js';
 import {CleanupIssue,visitDirectory,inventory,directory,info,readReceipt,type CleanupItem} from './cleanup-files.js';
 
 export interface CleanupOptions { data_dir: string; retain_days?: number; max_entries?: number; run_ids?:string[]; signal?: AbortSignal }
+const maxRunIds = 1000;
+const runIds = z.preprocess(value => explicitItems(value, maxRunIds), z.array(runIdSchema).min(1).max(maxRunIds));
 const selection = z.strictObject({
   data_dir: z.string().min(1),
   retain_days: z.number().int().min(0).max(36500).optional(),
   max_entries: z.number().int().min(1).max(100000).default(10000),
-  run_ids: z.array(runIdSchema).min(1).max(1000).optional(),
+  run_ids: runIds.optional(),
   signal: z.instanceof(AbortSignal).optional(),
 });
+const explicitSelection = explicitFields(...Object.keys(selection.shape));
 export function cleanupOptions(input: CleanupOptions) {
   // Parse before the first await. This also copies run_ids, so the caller
   // cannot accidentally change the selection between preview and deletion.
-  const parsed = selection.safeParse(input);
+  const parsed = selection.safeParse(explicitSelection(input));
   if (!parsed.success)
     throw new CollectorError('CONFIG_INVALID','cleanup','Invalid retention, scan limit or run selection.');
   const options = parsed.data;

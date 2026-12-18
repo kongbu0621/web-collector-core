@@ -1,5 +1,46 @@
 import { CollectorError } from '../contracts/errors.js';
 
+// Check declarations before schema defaults can turn inherited, hidden or
+// computed values into ordinary own properties. Optional fields may be absent.
+export function dataField(parent: unknown, key: string | symbol): unknown {
+  if (!parent || typeof parent !== 'object' || !(key in parent)) return undefined;
+  const descriptor = Object.getOwnPropertyDescriptor(parent, key);
+  if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) throw new Error('Expected a data field.');
+  return descriptor.value;
+}
+
+// Snapshot a strict option object without invoking getters. Invalid input
+// must not become undefined, which would select defaults on optional fields.
+export function explicitFields(...keys: (string | symbol)[]) {
+  const allowed = new Set(keys);
+  function snapshot<T extends object>(value: T): T | null;
+  function snapshot(value: unknown): Record<string, unknown> | null;
+  function snapshot(value: unknown) {
+    try {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+      const copy: Record<string | symbol, unknown> = Object.create(null);
+      for (const key of Object.getOwnPropertyNames(value)) if (!allowed.has(key)) return null;
+      // Include only explicitly requested symbols (the internal batch permit).
+      for (const key of keys) if (key in value) copy[key] = dataField(value, key);
+      // Preserve strict rejection of enumerable prototype keys.
+      for (const key in value) if (!Object.hasOwn(copy, key)) return null;
+      return copy;
+    } catch { return null; }
+  }
+  return snapshot;
+}
+
+// Check the bound before touching the first element. Do not use a caller's
+// iterator, species or inherited elements to select jobs or cleanup targets.
+export function explicitItems(value: unknown, max: number): unknown[] | null {
+  try {
+    if (!Array.isArray(value)) return null;
+    const length = value.length;
+    if (!Number.isSafeInteger(length) || length < 1 || length > max) return null;
+    return Array.from({ length }, (_, index) => dataField(value, String(index)));
+  } catch { return null; }
+}
+
 // Compare decimal values, not their spelling. For example 0.120e1 and 1.2
 // have the same coefficient and exponent. Never expand an input exponent.
 function decimalForm(token: string): string {

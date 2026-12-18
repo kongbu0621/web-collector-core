@@ -68,6 +68,8 @@ node scripts/verify-dependencies.mjs
 
 ## 调用与升级
 
+SDK 调用方请检查[留存与清理参数](v01-retention.md#sdk-参数)和[批次选项](v01-batch.md)。若原先通过类的 getter 或原型提供设置，请在调用前把所需值明确写入普通对象。CLI 的 JSON 格式保持不变。
+
 读取来源、请求、批次、清理目标、插件清单及模块或浏览器清单与版本锁时，若文件句柄关闭失败，CLI 会报告 `STORAGE_ERROR` 并以 4 退出。读取与关闭同时失败时也按存储故障处理。请先检查本地存储。单独的配置读取错误仍按配置或能力检查失败处理。`doctor` 会保留诊断报告，在受影响的浏览器项中指出清理失败。
 
 请在写完来源和请求文件后再启动采集。CLI 会按文件大小和字节上限读取，单次读取不足时继续读取。若提前到达文件末尾，或读取前后的文件大小、修改时间或状态变更时间不同，即使已读部分可以解析为 JSON，`collect` 也会在创建任务前报告 `CONFIG_INVALID` 并以 2 退出。请确认文件已写完再重试。
@@ -108,7 +110,7 @@ CLI 采集期间，`SIGINT` 请求暂停，`SIGTERM` 请求取消。运行结果
 
 从 `0.1.0-s54.1` 起，CLI 拒绝重复或空白选项值，数值选项只接受十进制整数。完整清理时省略 `--run-id` 会检查所有运行。按单个运行清理前先核对 ID，保留天数为 0 时要显式写出 `--retain-days 0`。
 
-SDK 用 `planCleanup({ data_dir, run_ids: [runId] })` 预览，用 `executeCleanup` 执行。两者只接受 `data_dir`、`run_ids`、`retain_days`、`max_entries` 和 `signal`。省略 `run_ids` 会检查全部运行。误写为 `run_id`、传空数组或混入 `dry_run` 等未知字段会返回 `CONFIG_INVALID`。每次调用各自读取一份参数，预览和执行之间仍需传入相同的选择范围。运行期间修改原数组不会扩大本次删除范围。
+SDK 用 `planCleanup({ data_dir, run_ids: [runId] })` 预览，用 `executeCleanup` 执行。两者只接受 `data_dir`、`run_ids`、`retain_days`、`max_entries` 和 `signal`。省略 `run_ids` 会检查全部运行。提供时请传入含 1 至 1000 个运行 ID 的连续数组。选项和数组索引都须是对象自身可枚举的数据属性。从原型继承 `retain_days: 0`、误写为 `run_id`、传空数组或混入 `dry_run` 等未知字段都会在扫描前返回 `CONFIG_INVALID`。每次调用各自读取一份参数，预览和执行之间仍需传入相同的选择范围。运行期间修改原数组不会扩大本次删除范围。
 
 读取、恢复、导出、清理和按运行 ID 删除过期材料时，请原样传入程序返回的小写 UUID。格式不合法的选择参数会返回 `CONFIG_INVALID`。扫描目录时遇到不合法的运行 ID，会保护对应目录，继续检查其他任务。
 

@@ -1,4 +1,4 @@
-import { parseUniqueJson } from '../adapters/plain-json.js';
+import { explicitFields, parseUniqueJson } from '../adapters/plain-json.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { opendirSync, type BigIntStats } from 'node:fs';
 import { mkdir, unlink } from 'node:fs/promises';
@@ -117,16 +117,6 @@ export async function retainEvidence(store: RunStore, source: SourceConfig, page
     store.stageEvidence(evidence, () => confirm());
     return evidence;
   } catch { throw storageFailure(); }
-}
-
-// Zod also reads inherited properties. Neither the deletion flag nor any
-// part of a cleanup selection may come from defaults on a prototype.
-function explicitFields(...keys: string[]) {
-  return (value: unknown) => {
-    if (value && typeof value === 'object' && keys.some(key => key in value && !Object.hasOwn(value, key)))
-      return undefined;
-    return value;
-  };
 }
 
 const id = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/);

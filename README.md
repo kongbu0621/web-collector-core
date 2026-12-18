@@ -6,7 +6,7 @@
 
 [安装、升级、跨语言调用与验收命令](docs/v01-operations.md) · [依赖与许可清单](docs/evidence/s55-dependencies.json)
 
-**升级提示**　[PR #3 至 #20 复核](docs/review-pr3-pr20.md)修复了清理范围意外扩大、会话或导出目录错位、首条事件缺失及批量限流恢复等问题。当前开发版为 `0.1.0-s54.2`。旧暂停任务请保留原运行时完成。执行完整清理前先用 `--dry-run` 核对范围。未知调度文件会使整个任务及其导出受到保护。SDK 的 [`pruneLocal`](docs/v01-retention.md#预览和删除) 拒绝从原型继承清理目标和删除开关。SDK 导出会拒绝拼错的参数，具体见[调用与升级](docs/v01-operations.md#调用与升级)。
+**升级提示**　[PR #3 至 #20 复核](docs/review-pr3-pr20.md)修复了清理范围意外扩大、会话或导出目录错位、首条事件缺失及批量限流恢复等问题。当前开发版为 `0.1.0-s54.2`。旧暂停任务请保留原运行时完成。执行完整清理前先用 `--dry-run` 核对范围。未知调度文件会使整个任务及其导出受到保护。SDK 的[留存与清理参数](docs/v01-retention.md#sdk-参数)请使用对象自身可枚举的数据字段。SDK 导出会拒绝拼错的参数，具体见[调用与升级](docs/v01-operations.md#调用与升级)。
 
 内置 JSON 提取器把超出安全整数范围或转成 JavaScript 数字再写回时会变值的有限数字保留为字符串，包括编号和游标。POST 参数中的长编号请显式使用字符串。已发生舍入的历史编号需要从原始数据重新获取。
 
@@ -115,7 +115,7 @@ node examples/local-browser-demo.mjs /absolute/collector-browsers/manifest.json
 | HTTPS 浏览器逐跳检查 | 已实现；原生 TLS，文档/资源范围、robots、预算、限速在发送前检查 |
 | 清理与来源留存 | [正文、截图、容量和过期清理](docs/v01-retention.md)。Linux 支持终态任务清理和中断续删 |
 | 编译、单元与集成测试 | s54 在 Linux x64 核心 647/647，11 份 Schema 一致，独立包 28/28。见[历史记录](docs/evidence/s58.json) |
-| GX10 ARM64 | [s54.2 合并后复核](docs/review-pr3-pr20.md)核心 5280/5280，11 份 Schema 一致，独立包非浏览器检查 25/25。双浏览器仍待适配 |
+| GX10 ARM64 | [s54.2 合并后复核](docs/review-pr3-pr20.md)核心 5326/5326，11 份 Schema 一致，独立包非浏览器检查 25/25。双浏览器仍待适配 |
 | Windows x86_64 / macOS | Windows BLOCKED，macOS NOT_RUN。仅 Linux x64 有已验证浏览器构建锁 |
 | 真实来源反爬验收 | BLOCKED，采集器 9 次本机 DNS 失败。[独立代理诊断](docs/v01-validation.md#本机代理对照)取得静态和动态内容，挑战页 6 次均为 403 |
 | 两小时稳定性验收 | [s54 的 A29 记录](docs/v01-validation.md)覆盖 7,359.909 秒、420 页。s54.2 需要重新计时 |
