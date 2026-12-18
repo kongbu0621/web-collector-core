@@ -1,28 +1,22 @@
 import { parseUniqueJson } from '../adapters/plain-json.js';
 import { createHash, randomUUID } from 'node:crypto';
-import { constants, lstatSync, type BigIntStats } from 'node:fs';
-import { mkdir, open, unlink } from 'node:fs/promises';
+import type { BigIntStats } from 'node:fs';
+import { mkdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { HttpPage } from '../backends/impit.js';
 import { runIdSchema, type PageResult, type SourceConfig } from '../contracts/schemas.js';
 import { CollectorError } from '../contracts/errors.js';
 import { artifactName, directory, info, visitDirectory } from './cleanup-files.js';
-import { assertFileRevision, closeFile, singleFileState, unchanged, writeAtomicFile, type FileRevision } from './file-resources.js';
+import { assertFileRevision, singleFileState, unchanged, writeAtomicFile, type FileRevision } from './file-resources.js';
 import { readBoundedUtf8 } from './bounded-file.js';
 import { LocalLock } from './local-lock.js';
 import { assertRunAvailable, withMaintenanceLock } from './maintenance.js';
 import { safeDirectory, type RunStore } from './run-store.js';
-import { classifyStorage, StorageOwner, storageFailure } from './storage-owner.js';
+import { assertDirectory, classifyStorage, holdDirectoryForSync, StorageOwner, storageFailure } from './storage-owner.js';
 
 type Evidence = NonNullable<PageResult['evidence']>;
 type Item = { name: string; expires: number; stat: BigIntStats };
-
-function assertDirectory(path: string, expected: BigIntStats): BigIntStats {
-  const current = lstatSync(path, { bigint: true });
-  if (!current.isDirectory() || expected.dev !== current.dev || expected.ino !== current.ino) throw storageFailure();
-  return current;
-}
 
 function checkInventory(dir: string, identity: BigIntStats, files: Item[]): void {
   const current = assertDirectory(dir, identity);
@@ -106,29 +100,32 @@ export async function retainEvidence(store: RunStore, source: SourceConfig, page
   } catch { throw storageFailure(); }
 }
 
+// Zod also reads inherited properties. Neither the deletion flag nor any
+// part of a cleanup selection may come from defaults on a prototype.
+function explicitFields(...keys: string[]) {
+  return (value: unknown) => {
+    if (value && typeof value === 'object' && keys.some(key => key in value && !Object.hasOwn(value, key)))
+      return undefined;
+    return value;
+  };
+}
+
 const id = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/);
-const selection = z.union([
+const selection = z.preprocess(explicitFields('run_id', 'source_id', 'backend', 'session_ref'), z.union([
   z.strictObject({ run_id: runIdSchema }),
   z.strictObject({ source_id: id, backend: z.enum(['impit', 'chromium', 'camoufox']), session_ref: id }),
-]);
+]));
 export type PruneTarget = z.infer<typeof selection>;
-const pruneOptions = z.strictObject({ data_dir: z.string().min(1), target: selection, apply: z.boolean().default(false) });
+const pruneOptions = z.preprocess(explicitFields('data_dir', 'target', 'apply'),
+  z.strictObject({ data_dir: z.string().min(1), target: selection, apply: z.boolean().default(false) }));
 
 // Hold the scanned directory through removal. A later unlink can fail, and a
 // retry after a failed sync can find no expired files at all. In both cases
 // flush this same directory before closing the handle and releasing the lock.
-async function pruneExpired(owner: StorageOwner, lock: LocalLock, area: string, identity: BigIntStats,
+async function pruneExpired(owner: StorageOwner, checkWriter: () => void, area: string, identity: BigIntStats,
   files: Item[], expired: Item[]) {
-  const check = () => { lock.assertHeld(); assertDirectory(area, identity); };
-  if (process.platform !== 'win32') {
-    const handle = await owner.resources.acquire('prune-directory',
-      () => open(area, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW), closeFile, 10);
-    const opened = await handle.stat({ bigint: true });
-    if (opened.dev !== identity.dev || opened.ino !== identity.ino) throw storageFailure();
-    owner.resources.defer('prune-sync', async () => {
-      try { await handle.sync(); } catch { throw storageFailure(); }
-    });
-  }
+  const check = () => { checkWriter(); assertDirectory(area, identity); };
+  await holdDirectoryForSync(owner, area, identity);
   for (const [index, item] of expired.entries()) {
     const path = join(area, item.name), stat = await info(path);
     if (!stat || stat.nlink !== 1n || !unchanged(item.stat, stat)) throw storageFailure();
@@ -142,7 +139,13 @@ async function pruneExpired(owner: StorageOwner, lock: LocalLock, area: string, 
   owner.resources.defer('prune-confirm', () => {
     try {
       check();
-      for (const item of expired) assertFileRevision(join(area, item.name), undefined);
+      // An empty retry still yields during directory sync. Confirm the
+      // snapshot used to report zero removals, including in-place changes.
+      if (!expired.length) checkInventory(area, identity, files);
+      else {
+        const removed = new Set(expired);
+        for (const item of files) assertFileRevision(join(area, item.name), removed.has(item) ? undefined : item.stat);
+      }
     } catch { throw storageFailure(); }
   }, 15);
 }
@@ -195,9 +198,20 @@ export async function pruneLocal(options: { data_dir: string; target: PruneTarge
         files.push({ name: 'state.json', expires: typeof state.expires_at === 'number' ? state.expires_at : Infinity, stat });
       }
     }
-    lock.assertHeld();
+    const checkWriter = () => {
+      lock.assertHeld();
+      if (!run) {
+        assertFileRevision(join(dir, 'writer.lock'), undefined);
+        if (!files.length) assertFileRevision(join(dir, 'state.json'), undefined);
+      }
+    };
+    checkWriter();
+    // The final async lookup can already be stale when its promise settles.
+    // Preview and a live session must get the same check as a deletion.
+    if (!identity) assertFileRevision(area, undefined);
+    else if (!run) checkInventory(area, identity, files);
     const expired = files.filter(item => item.expires <= now);
-    if (apply && identity) await pruneExpired(owner, lock, area, identity, files, expired);
+    if (apply && identity) await pruneExpired(owner, checkWriter, area, identity, files, expired);
     report = { schema_version: '4', operation: 'prune', dry_run: !apply, target,
       expired_files: expired.length, bytes: expired.reduce((sum, item) => sum + Number(item.stat.size), 0),
       removed: apply ? expired.length : 0 };

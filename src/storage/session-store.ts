@@ -1,5 +1,6 @@
 import { parseUniqueJson } from '../adapters/plain-json.js';
-import { mkdir, unlink } from 'node:fs/promises';
+import type { BigIntStats } from 'node:fs';
+import { lstat, mkdir, unlink } from 'node:fs/promises';
 import { readBoundedUtf8 } from './bounded-file.js';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -10,13 +11,14 @@ import { CollectorError } from '../contracts/errors.js';
 import { LocalLock } from './local-lock.js';
 import { hash } from '../contracts/hash.js';
 import type { BackendName, SourceConfig } from '../contracts/schemas.js';
-import { assertFileRevision, singleFileState, unchanged, writeAtomicFile, syncDirectory, type FileRevision } from './file-resources.js';
-import { StorageOwner, storageFailure } from './storage-owner.js';
+import { assertFileRevision, singleFileState, unchanged, writeAtomicFile, type FileRevision } from './file-resources.js';
+import { assertDirectory, classifyStorage, holdDirectoryForSync, StorageOwner, storageFailure } from './storage-owner.js';
 
 // Cookie jars and fingerprint state are private local data, never public events.
 export class SessionStore {
   state: Record<string, unknown> = {};
   private directory = '';
+  private identity!: BigIntStats;
   private lock?: LocalLock;
   private invalidated = false;
   private invalidation?: Promise<void>;
@@ -46,7 +48,10 @@ export class SessionStore {
       const root = await safeDirectory(dataDir, true);
       let directory = root;
       for (const part of ['sessions', source.source_id, backend, sessionRef]) {
-        directory = join(directory, part); await mkdir(directory, { recursive: true, mode: 0o700 }); await noSymlink(directory);
+        directory = join(directory, part);
+        await mkdir(directory, { recursive: true, mode: 0o700 });
+        this.identity = await lstat(directory, { bigint: true });
+        if (!this.identity.isDirectory()) throw storageFailure();
       }
       this.directory = directory;
       // Old exclusive-file locks are not silently removed during migration.
@@ -57,24 +62,25 @@ export class SessionStore {
       const file = join(directory, 'state.json');
       // Only the initial lookup can establish that there is no saved session.
       const before = await singleFileState(file);
-      this.lock.assertHeld();
-      if (!before) return;
+      this.checkWriter();
+      if (!before) { assertFileRevision(file, undefined); return; }
       const text = await readBoundedUtf8(file, 8 * 1024 * 1024);
       // Do not restore or expire a different generation using the old bytes.
       if (!unchanged(before, await singleFileState(file))) throw storageFailure();
-      this.lock.assertHeld();
+      this.checkWriter();
       const saved = parseUniqueJson(text) as Record<string, unknown> | null;
       if (!saved || typeof saved !== 'object' || Array.isArray(saved)) throw new Error();
       if (saved.schema_version !== '1' || saved.binding !== this.binding)
         throw new CollectorError('RESUME_INCOMPATIBLE', 'session', 'Session configuration or browser build changed; use a new session_ref.');
       if (!saved.state || typeof saved.state !== 'object' || Array.isArray(saved.state)) throw new Error();
       if (saved.expires_at !== undefined && !Number.isSafeInteger(saved.expires_at)) throw storageFailure();
-      const expiry = Math.min(typeof saved.expires_at === 'number' ? saved.expires_at : Infinity,
-        this.idle ? Number(before.mtimeNs) / 1e6 + this.idle * 1000 : Infinity);
-      assertFileRevision(file, before);
-      if (Date.now() >= expiry) {
-        await unlink(file); await syncDirectory(directory);
+      // Epoch nanoseconds lose precision as a Number right at the idle boundary.
+      const now = Date.now();
+      if ((typeof saved.expires_at === 'number' && now >= saved.expires_at) ||
+          (this.idle && BigInt(now - this.idle * 1000) * 1000000n >= before.mtimeNs)) {
+        await this.removeState(file, before);
       } else {
+        assertFileRevision(file, before);
         this.revision.current = before;
         this.state = saved.state as Record<string, unknown>;
         this.restored = true;
@@ -84,6 +90,25 @@ export class SessionStore {
     } catch (error) {
       return owner.fail(error instanceof CollectorError ? error : new CollectorError('STORAGE_ERROR', 'session', 'Cannot read the private session state.'));
     } finally { this.opening = false; }
+  }
+  private checkWriter(): void {
+    this.lock!.assertHeld();
+    assertDirectory(this.directory, this.identity);
+    assertFileRevision(join(this.directory, 'writer.lock'), undefined);
+  }
+  private async removeState(path: string, expected: BigIntStats | undefined): Promise<void> {
+    const removal = new StorageOwner();
+    try {
+      await holdDirectoryForSync(removal, this.directory, this.identity);
+      this.checkWriter();
+      assertFileRevision(path, expected);
+      if (expected) await unlink(path);
+    } catch (error) { return removal.fail(error); }
+    // Finish the directory sync and close while the session still owns its lock.
+    await removal.close();
+    this.checkWriter();
+    assertFileRevision(path, undefined);
+    this.revision.current = undefined;
   }
   async restoreHttpCookies(): Promise<CookieJar> {
     const empty = new CookieJar();
@@ -126,14 +151,8 @@ export class SessionStore {
         const path = join(this.directory, 'state.json');
         const current = await singleFileState(path);
         if (!unchanged(this.revision.current, current)) throw storageFailure();
-        this.lock!.assertHeld();
-        if (current) {
-          assertFileRevision(path, current);
-          await unlink(path);
-        }
-        this.revision.current = undefined;
-        await syncDirectory(this.directory);
-      } catch { throw storageFailure(); }
+        await this.removeState(path, current);
+      } catch (error) { throw classifyStorage(error); }
     });
   }
   save(jar?: CookieJar): Promise<void> {
@@ -148,9 +167,10 @@ export class SessionStore {
         const content = JSON.stringify({ schema_version: '1', binding: this.binding, state: this.state,
           ...(this.idle ? { expires_at: Date.now() + this.idle * 1000 } : {}) }) + '\n';
         if (Buffer.byteLength(content) > 8 * 1024 * 1024) throw new Error();
+        this.checkWriter();
         await writeAtomicFile(temp, join(this.directory, 'state.json'), file => file.writeFile(content),
-          this.revision, undefined, () => { this.lock!.assertHeld(); });
-        this.lock!.assertHeld();
+          this.revision, undefined, () => { this.checkWriter(); });
+        this.checkWriter();
       } catch (error) { if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error; throw new CollectorError('STORAGE_ERROR', 'session', 'Cannot commit private session state.'); }
     });
   }

@@ -86,7 +86,9 @@ for (const phase of ['open', 'stat', 'read', 'close', 'recheck', 'unlink', 'dire
     });
     assert.equal(faults, 1);
     assert.equal(closes, ['stat', 'read', 'close', 'directory sync'].includes(phase) ? 1 : 0);
-    if (phase.startsWith('directory')) await assert.rejects(readFile(file), { code: 'ENOENT' });
+    // Failure to acquire the directory now precedes deletion. A failed
+    // sync still follows the unlink and cannot bring the file back.
+    if (phase === 'directory sync') await assert.rejects(readFile(file), { code: 'ENOENT' });
     else assert.deepEqual(await readFile(file), bytes);
     const reopened = new SessionStore();
     await reopened.open(...args);

@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { lstatSync, type BigIntStats } from 'node:fs';
+import { constants, lstatSync, type BigIntStats } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { ResourceScope, type CleanupReport } from '../core/resource-scope.js';
@@ -80,6 +80,25 @@ export class StorageOwner {
     }
     throw decideCleanup(error, failures)!;
   }
+}
+
+export function assertDirectory(path: string, expected: BigIntStats): BigIntStats {
+  const current = lstatSync(path, { bigint: true });
+  if (!current.isDirectory() || expected.dev !== current.dev || expected.ino !== current.ino) throw storageFailure();
+  return current;
+}
+
+// Open before the first removal. Even on partial failure or a concurrent
+// rename, flush that same directory before closing it and checking the result.
+export async function holdDirectoryForSync(owner: StorageOwner, path: string, expected: BigIntStats): Promise<void> {
+  if (process.platform === 'win32') return;
+  const handle = await owner.resources.acquire('removal-directory',
+    () => open(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW), closeFile, 10);
+  const opened = await handle.stat({ bigint: true });
+  if (opened.dev !== expected.dev || opened.ino !== expected.ino) throw storageFailure();
+  owner.resources.defer('removal-sync', async () => {
+    try { await handle.sync(); } catch { throw storageFailure(); }
+  });
 }
 
 // SQLite opens by name, not through the file handle used for exclusive

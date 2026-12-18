@@ -864,5 +864,368 @@
       }
     },
     "limits": "Checks overlap. No external site, live browser, additional OS, two-hour soak or physical power failure. File checks do not make external filesystem actions atomic with SQLite."
+  },
+  "session_and_prune_review": {
+    "round": 173,
+    "date": "2026-12-18",
+    "reviewed_pr": 15,
+    "merge_commit": "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+    "target_pr": 21,
+    "parent": "275a6c332c4c1e23f430ded647a635df089d7e6f",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node.js 24.24.0, npm 11.21.3, Python 3.12.3",
+    "scope": "Use exact idle deadlines, require explicit prune scope, verify file and directory identity and confirm removal under the original writer lock.",
+    "files_sha256": {
+      "src/storage/evidence.ts": "69b6b7929596a1770295d8bef9a0d7916abc2ea6d885f38cc924774e00d315e5",
+      "src/storage/session-store.ts": "82417f21f2edccd461301d03a795ae127ae0af3abfdafd1ffca39727ff7f9059",
+      "src/storage/storage-owner.ts": "1c5d99decf6081e3622c11839b7179ec65f7a0c3a67cd13b0a6f20565a01f59e",
+      "tests/review-rf2d-ownership.test.mjs": "5687fa1ec1cac518ddc58ca4a6b4d852b2201434b37dce5cdc09e120caa57748",
+      "tests/review-s53-session-expiry.test.mjs": "2edc016836eb15c2e5ae27ec721a27efde7bf262d160154a259b65e1077c90f3",
+      "tests/review-s53-prune-sync.test.mjs": "e0591f0fa5c98741158470fa4528ddb191c159f2efd6a14e32ce474dde45ddcc"
+    },
+    "build": {
+      "commands": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check",
+        "node scripts/verify-dependencies.mjs",
+        "node scripts/verify-architecture.mjs <built RF4 checkout>"
+      ],
+      "outputs": 118,
+      "dist_sha256": "bc0828e850bbf25938c44bd9bd4b3db27510673b6a6f0af5fc85b66424ad59ac",
+      "manifest": "Sorted lines of file SHA-256, two spaces, dist/... path and LF. Clean offline install, working tree and installed tarball agree.",
+      "schemas": 11,
+      "rf4": "972bdee2e6651ae9901317528ec282e23beeb612",
+      "architecture_checks": 11,
+      "modules": 59,
+      "declarations": 59,
+      "dependencies_report_sha256": "9e8aff1650f1f91e34e055bd2f5134200857bc39538194682f0ba373abd05ccd"
+    },
+    "comparisons": {
+      "commands": [
+        "node --test --test-isolation=none --test-reporter=tap tests/review-s53-session-expiry.test.mjs",
+        "node --test --test-isolation=none --test-reporter=tap --test-name-pattern='prune snapshot' tests/review-s53-prune-sync.test.mjs"
+      ],
+      "method": "The same two test inputs against separately compiled #15, parent #21, pre-existing uncommitted storage edits on the parent, and final sources. Pre-existing changes have no separate commit.",
+      "preexisting_storage_sha256": {
+        "src/storage/evidence.ts": "b1412c6bc704a214e0fe07443fce38fc5ae993cdb41c127692837659012f5ef3",
+        "src/storage/session-store.ts": "29eda34995c0b9d5d2225d9ff4424d76b1a32c8ed5f3b1bcba75221be5de3aa5",
+        "src/storage/storage-owner.ts": "1c5d99decf6081e3622c11839b7179ec65f7a0c3a67cd13b0a6f20565a01f59e"
+      },
+      "results": {
+        "d6a58a1": {
+          "session": {
+            "tests": 33,
+            "pass": 5,
+            "fail": 28,
+            "log_sha256": "cf42feab794e7de1b14df0800b18ead59c938b2da672d30660363b22d0106017"
+          },
+          "prune": {
+            "tests": 23,
+            "pass": 0,
+            "fail": 23,
+            "log_sha256": "c32ecb80b3b8dc4c7b9a17de31a51c82ca6c47f99a1f83e1f9979d2b07cfe649"
+          }
+        },
+        "275a6c3": {
+          "session": {
+            "tests": 33,
+            "pass": 5,
+            "fail": 28,
+            "log_sha256": "3c09d68529f52ef755724a5c84dccea39915cc670af7cc3c228a1b7dacc30a06"
+          },
+          "prune": {
+            "tests": 23,
+            "pass": 1,
+            "fail": 22,
+            "log_sha256": "25b2f65cc87a26602eedf2d91d768e74aa7f15dcb2a5fe20db9d61c825135239"
+          }
+        },
+        "preexisting": {
+          "session": {
+            "tests": 33,
+            "pass": 30,
+            "fail": 3,
+            "log_sha256": "0760f91bda4a00f5b6d3e8155784b13da14bc30f992ed5baad88e1f1037aac86"
+          },
+          "prune": {
+            "tests": 23,
+            "pass": 1,
+            "fail": 22,
+            "log_sha256": "ce3e21c60cde4448e558ab6c0a988971bbb5d0826b818e7b916ad96906e1db60"
+          }
+        },
+        "final": {
+          "session": {
+            "tests": 33,
+            "pass": 33,
+            "fail": 0,
+            "log_sha256": "3fea9a7028a503b3e117a454da2b6bfd97f94c5a25136875fb95ab82f8e7b12f"
+          },
+          "prune": {
+            "tests": 23,
+            "pass": 23,
+            "fail": 0,
+            "log_sha256": "b7c083335d18e3504d7c5f6a67890b78ac7f6842d0c574c9f865844f821eed1b"
+          }
+        }
+      }
+    },
+    "focused": {
+      "command": "node --test --test-concurrency=3 --test-reporter=tap tests/review-s53-*.test.mjs tests/review-rf2d-ownership.test.mjs tests/evidence.test.mjs",
+      "tests": 486,
+      "pass": 486,
+      "fail": 0,
+      "log_sha256": "e5af485ece2c69b809eb3b924efaa05545645dd787325329e5702092dd3d8390"
+    },
+    "installed": {
+      "verification": "node scripts/verify-package.mjs with offline npm, no browser manifest",
+      "checks": 25,
+      "package_sha256_before_reporting": "58218726cae6406f9171afccfd594adf3179e415d1edcd45ac911a27ec0741eb",
+      "retention": "tests/evidence.test.mjs and tests/review-s53-*.test.mjs with packaged dist in an isolated consumer",
+      "tests": 156,
+      "pass": 156,
+      "fail": 0,
+      "log_sha256": "1efdf96ca8675e4358fb701dfe476d10bdbe079e0a3c0972846857663186e9cd"
+    },
+    "cross_checks": {
+      "method": "Two builds: clean and installed package. Synthetic data only. Real Linux mtimeNs set with os.utime(ns=...). The three backend names select storage paths only.",
+      "deadlines": "Each build reads files from #15 through #20, 3 backend names, idle absent/1/31536000 seconds, saved expiry absent or -1/0/+1 ms, file mtime -1/0/+1 ns from threshold. Check preview, open, bytes or absence, apply. roundedWrong compares the old floating-point expression with the integer oracle.",
+      "deadline_results": [
+        {
+          "kind": "final",
+          "cases": 648,
+          "removed": 468,
+          "retained": 180,
+          "roundedWrong": 36
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "cases": 648,
+          "removed": 468,
+          "retained": 180,
+          "roundedWrong": 36
+        }
+      ],
+      "retention": "Each build checks 1134 raw and simulated image combinations including caps and deadlines, 36 session cases, rejection of 2001 entries and removal of 1334 of 2000.",
+      "retention_results": [
+        {
+          "kind": "final",
+          "checks": 1134,
+          "retained": 485,
+          "missing": 1027,
+          "sessions": 36,
+          "entries": 2000,
+          "removed": 1334,
+          "remaining": 666,
+          "overLimitRejected": true
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "checks": 1134,
+          "retained": 485,
+          "missing": 1027,
+          "sessions": 36,
+          "entries": 2000,
+          "removed": 1334,
+          "remaining": 666,
+          "overLimitRejected": true
+        }
+      ],
+      "history": "Read, export, prune and clean 5 loopback runs per historical merge, including pause/resume, invalid content and capacity. Confirm SQLite unchanged before full cleanup. over counts old indexes exceeding the new source-wide deadline, still readable by design.",
+      "history_results": [
+        {
+          "v": "d6a58a1",
+          "runs": 5,
+          "over": 3,
+          "files": 3,
+          "records": 4,
+          "failed": 1,
+          "expired": 3
+        },
+        {
+          "v": "5ed9d0f",
+          "runs": 5,
+          "over": 3,
+          "files": 3,
+          "records": 4,
+          "failed": 1,
+          "expired": 3
+        },
+        {
+          "v": "2703282",
+          "runs": 5,
+          "over": 3,
+          "files": 3,
+          "records": 4,
+          "failed": 1,
+          "expired": 3
+        },
+        {
+          "v": "c4d3118",
+          "runs": 5,
+          "over": 3,
+          "files": 3,
+          "records": 4,
+          "failed": 1,
+          "expired": 3
+        },
+        {
+          "v": "404557c",
+          "runs": 5,
+          "over": 3,
+          "files": 3,
+          "records": 4,
+          "failed": 1,
+          "expired": 3
+        },
+        {
+          "v": "5e08dbb",
+          "runs": 5,
+          "over": 3,
+          "files": 3,
+          "records": 4,
+          "failed": 1,
+          "expired": 3
+        }
+      ],
+      "interruptions": "SIGKILL of temporary CLI subprocesses. Before rename, after rename and after page commit: Python resume and export exactly one record, checking request count, hash and evidence. Before unlink, after unlink and after directory sync: preview and repeat prune twice, checking sibling bytes.",
+      "capture_results": [
+        {
+          "kind": "final",
+          "cut": "staging",
+          "requests": 2,
+          "records": 1,
+          "material": 0
+        },
+        {
+          "kind": "final",
+          "cut": "published",
+          "requests": 2,
+          "records": 1,
+          "material": 0
+        },
+        {
+          "kind": "final",
+          "cut": "committed",
+          "requests": 1,
+          "records": 1,
+          "material": 1
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "cut": "staging",
+          "requests": 2,
+          "records": 1,
+          "material": 0
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "cut": "published",
+          "requests": 2,
+          "records": 1,
+          "material": 0
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "cut": "committed",
+          "requests": 1,
+          "records": 1,
+          "material": 1
+        }
+      ],
+      "scope_and_removal_results": [
+        {
+          "kind": "pr15",
+          "inherited": 1,
+          "preserved": false
+        },
+        {
+          "kind": "head",
+          "inherited": 1,
+          "preserved": false
+        },
+        {
+          "kind": "clean",
+          "inherited": "CONFIG_INVALID",
+          "preserved": true
+        },
+        {
+          "kind": "clean",
+          "stage": "before-unlink",
+          "left": 1,
+          "unrelated": "unchanged"
+        },
+        {
+          "kind": "clean",
+          "stage": "after-unlink",
+          "left": 0,
+          "unrelated": "unchanged"
+        },
+        {
+          "kind": "clean",
+          "stage": "after-sync",
+          "left": 0,
+          "unrelated": "unchanged"
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "inherited": "CONFIG_INVALID",
+          "preserved": true
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "stage": "before-unlink",
+          "left": 1,
+          "unrelated": "unchanged"
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "stage": "after-unlink",
+          "left": 0,
+          "unrelated": "unchanged"
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "stage": "after-sync",
+          "left": 0,
+          "unrelated": "unchanged"
+        }
+      ],
+      "reverse_checks": "One edit at a time in isolated compiled copies. Failure counts from 32 storage-only session tests or 36 prune tests. All 16 adverse changes were detected. Equivalent integer arithmetic was accepted.",
+      "failures": {
+        "idle-rounding": 2,
+        "late-idle": 2,
+        "late-saved": 1,
+        "ignore-absence": 1,
+        "skip-session-directory": 4,
+        "ignore-legacy-writer": 3,
+        "skip-removal-revision": 2,
+        "ignore-recreation": 6,
+        "ignore-writer-change": 3,
+        "skip-dir-sync": 13,
+        "prune-implicit": 8,
+        "prune-late-lock": 2,
+        "prune-absent": 2,
+        "prune-stale-preview": 2,
+        "prune-skip-empty-confirm": 3,
+        "prune-skip-live": 1,
+        "equivalent-ms-to-ns": 0
+      }
+    },
+    "limits": "Overlapping checks. Local fixtures, synthetic timestamps and process interruption only. No physical power loss, external traffic, live browser, other platforms or two-hour soak. File checks are not an atomic snapshot.",
+    "core": {
+      "command": "node --test --test-concurrency=6 --test-reporter=tap tests/*.test.mjs",
+      "files": 159,
+      "tests": 5265,
+      "pass": 5265,
+      "fail": 0,
+      "log_sha256": "f7c36406794bf6e74ccbb7c8d1ffede827a9027c1ee11c0265bd716dedd31f4f"
+    },
+    "repetition": {
+      "command": "node --test --test-isolation=none --test-reporter=tap --test-skip-pattern='unconfirmed 401' tests/review-s53-session-expiry.test.mjs tests/review-s53-prune-sync.test.mjs",
+      "iterations": 8,
+      "pass_each": 68,
+      "fail_each": 0
+    }
   }
 }

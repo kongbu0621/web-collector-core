@@ -25,7 +25,7 @@ async function fixture(t, kind = 'run', expires = 1000000000000) {
   await writeFile(file, run ? 'expired' : JSON.stringify({
     schema_version: '1', binding: 'f'.repeat(64), expires_at: expires, state: {}
   }));
-  return { area, writer, file, prune: apply => pruneLocal({ data_dir, target, apply }) };
+  return { area, writer, file, data_dir, target, prune: apply => pruneLocal({ data_dir, target, apply }) };
 }
 
 function replace(t, method, wrap) {
@@ -177,3 +177,93 @@ test('S5.3 prune does not create an absent artifact directory', async t => {
   await assert.rejects(readdir(area), { code: 'ENOENT' });
   assert.ok(!actions.includes('sync'));
 });
+
+for (const kind of ['session', 'run']) {
+  for (const inherited of ['apply', 'data_dir', 'target', 'identity']) {
+    test('S5.3 prune snapshot requires explicit ' + inherited + ' / ' + kind, async t => {
+      const { data_dir, target, file, prune } = await fixture(t, kind);
+      const bytes = await readFile(file);
+      const options = { data_dir, target, apply: true };
+      const input = { ...options };
+      if (inherited === 'identity') input.target = Object.create(target);
+      else {
+        delete input[inherited];
+        Object.setPrototypeOf(input, { [inherited]: options[inherited] });
+      }
+      await assert.rejects(pruneLocal(input), { code: 'CONFIG_INVALID' });
+      assert.deepEqual(await readFile(file), bytes);
+      assert.equal((await pruneLocal({ data_dir, target })).dry_run, true);
+      assert.equal((await prune(true)).removed, 1);
+    });
+  }
+
+  for (const initial of ['absent', 'live']) {
+    test('S5.3 prune snapshot rechecks ' + initial + ' ' + kind + ' after sync', posix, async t => {
+      const { area, file, prune } = await fixture(t, kind, 9999999999999);
+      if (initial === 'absent') await rm(file);
+      const actions = observe(t, area, () => writeFile(file, 'new contents'));
+      await assert.rejects(prune(true), storage);
+      assert.deepEqual(actions.slice(-3), ['sync', 'close', 'release']);
+      assert.equal(await readFile(file, 'utf8'), 'new contents');
+    });
+  }
+}
+
+for (const apply of [false, true]) {
+  test('S5.3 prune snapshot checks that the missing artifact directory is still absent / apply=' + apply, async t => {
+    const { area, file, prune } = await fixture(t);
+    await rename(area, area + '.saved');
+    replace(t, 'lstat', lookup => async (path, ...args) => {
+      try { return await lookup(path, ...args); }
+      catch (error) {
+        if (path === area && error.code === 'ENOENT') await rename(area + '.saved', area);
+        throw error;
+      }
+    });
+    await assert.rejects(prune(apply), storage);
+    assert.equal(await readFile(file, 'utf8'), 'expired');
+  });
+}
+
+test('S5.3 prune snapshot checks retained files when confirming partial inventory removal', posix, async t => {
+  const { area, file, prune } = await fixture(t);
+  const live = join(area, artifact(9999999999999));
+  await writeFile(live, 'original');
+  observe(t, area, undefined, () => writeFile(live, 'new contents'));
+  await assert.rejects(prune(true), storage);
+  await assert.rejects(readFile(file), { code: 'ENOENT' });
+  assert.equal(await readFile(live, 'utf8'), 'new contents');
+  assert.equal((await prune(false)).expired_files, 0);
+});
+
+for (const initial of ['absent', 'live', 'expired']) for (const apply of [false, true]) {
+  test('S5.3 prune snapshot ' + initial + ' changes during final session lookup / apply=' + apply, async t => {
+    const { file, prune } = await fixture(t, 'session', initial === 'live' ? 9999999999999 : 1);
+    if (initial === 'absent') await rm(file);
+    let reads = 0;
+    replace(t, 'lstat', lookup => async (path, ...args) => {
+      try { return await lookup(path, ...args); }
+      finally {
+        if (path === file && ++reads === (initial === 'absent' ? 1 : 2))
+          await writeFile(file, 'new contents');
+      }
+    });
+    await assert.rejects(prune(apply), storage);
+    assert.equal(await readFile(file, 'utf8'), 'new contents');
+  });
+}
+
+for (const apply of [false, true]) {
+  test('S5.3 prune snapshot detects a legacy writer arriving during admission / apply=' + apply, async t => {
+    const { area, file, prune } = await fixture(t, 'session');
+    const before = await readFile(file);
+    const acquire = LocalLock.prototype.acquire;
+    t.mock.method(LocalLock.prototype, 'acquire', async function (...args) {
+      await acquire.apply(this, args);
+      await writeFile(join(area, 'writer.lock'), 'legacy');
+    });
+    await assert.rejects(prune(apply), storage);
+    assert.deepEqual(await readFile(file), before);
+    assert.equal(await readFile(join(area, 'writer.lock'), 'utf8'), 'legacy');
+  });
+}

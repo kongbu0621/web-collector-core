@@ -2,6 +2,38 @@
 
 2026-12-12 至 18 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)和[PR #15 专项复核](evidence/pr15-s53-review.json)。
 
+## 第一百七十三轮复核 · PR #15 会话过期与清理范围
+
+父提交 `275a6c3` 上，调用方只设置数据目录和目标，参数原型里有 `apply: true` 时，`pruneLocal` 会删除过期文件并报告已删除一份。现在[清理入口](../src/storage/evidence.ts)要求删除开关、目录、目标和目标标识由调用方直接提供。继承这些参数会返回 `CONFIG_INVALID` 并保留文件。省略开关仍只预览。
+
+[会话存储](../src/storage/session-store.ts)原先把文件修改时间从纳秒转换成浮点数，可能提前删除距闲置期限还差一纳秒的文件。现在按整数纳秒比较，达到已保存期限或当前闲置期限时过期。显式清理只读已保存期限。
+
+自动过期、失效清除和显式清理在 Linux 上共用[目录同步逻辑](../src/storage/storage-owner.ts)。持有写锁时先打开并核对原目录，删除前复核文件，目录同步和关闭后检查结果。复核也覆盖空目录、尚未过期的文件、同名文件重建和中途出现的旧版写锁。发现变化时报告存储错误，已删除的文件无法撤回。详见[留存说明](v01-retention.md)。
+
+| 对照 | #15 合并版 | 父提交 | 修改前工作区 | 修复版 |
+| --- | --- | --- | --- | --- |
+| [自动过期与失效清除](../tests/review-s53-session-expiry.test.mjs) | 5/33 | 5/33 | 30/33 | 33/33 |
+| [清理范围和结果确认](../tests/review-s53-prune-sync.test.mjs)中名称含 `prune snapshot` 的用例 | 0/23 | 1/23 | 1/23 | 23/23 |
+
+修改前工作区已有未提交的会话修复。沿用并补齐这些改动。[RF2d 回归](../tests/review-rf2d-ownership.test.mjs)原先要求打开目录失败后文件已经消失。现在打开失败必须保留原字节，删除后同步失败仍检查文件已经消失。
+
+- 干净构建和独立安装包各用 #15 至 #20 生成的 648 份样本检验过期时刻。每组删除 468 份，保留 180 份。旧浮点公式会误判其中 36 份。三个后端名称仅用于文件隔离测试。
+- 两个构建分别在会话删除前、删除后、目录同步后中断 CLI。按原目标重试各删除 1、0、0 份，另一会话的字节保持不变。另在材料改名前、改名后和页面提交后中断采集，Python 恢复后每次只导出一条记录，已提交页面没有重复请求。
+- 在独立副本中逐一撤掉 16 项检查或改错比较条件，每次都有回归失败。等价改写纳秒比较时 32 项存储用例通过。
+
+```bash
+npm run build
+node --test --test-isolation=none tests/review-s53-session-expiry.test.mjs
+node --test --test-isolation=none --test-name-pattern='prune snapshot' tests/review-s53-prune-sync.test.mjs
+node --test --test-concurrency=3 tests/review-s53-*.test.mjs tests/review-rf2d-ownership.test.mjs tests/evidence.test.mjs
+```
+
+离线安装的干净副本通过 5265 项核心测试，无失败、跳过、取消或待办。118 个编译产物与工作区和安装包逐一一致，11 份 Schema、11 项 RF4 架构检查、锁定依赖和 25 项非浏览器独立包检查均通过。另将 68 项文件操作测试连续执行 8 轮，全部通过。
+
+[第 173 轮执行记录](evidence/pr15-s53-review.json)见 `session_and_prune_review`。专项 486/486、独立安装包留存测试 156/156，与全量有重叠。验证范围为 GX10 Linux ARM64、本机回环站和临时文件。没有模拟物理断电，没有复验真实浏览器、外部来源、其他操作系统或两小时稳定性。
+
+## 第一百七十二轮复核 · PR #15 材料发布、页面提交和过期清理
+
 | 验收项 | 第 172 轮结果 |
 | --- | --- |
 | 构建与架构 | 在干净副本离线安装后编译，118 个编译输出与工作区逐文件一致。RF4 架构检查 11 项通过，59 个编译模块无环，59 份声明与源码一致，锁定依赖核对通过 |
@@ -11,8 +43,6 @@
 | 调用方 | 干净构建与独立安装包各验证 3 个中断点。Python 恢复后均只导出 1 条记录，已提交页面没有重复请求 |
 
 首轮修复曾使 401 处理提前跳过目标站发来的单项 Cookie 过期指令。新增反例复现后修正了响应头处理顺序。最终干净构建同时通过该反例、异常正文和匿名 robots 隔离测试。
-
-## 第一百七十二轮复核 · PR #15 材料发布、页面提交和过期清理
 
 写完正文或截图后，采集器还要交付尝试结果，随后才提交页面。父提交 `07e58f9` 在这段时间内遇到文件丢失、同名替换、等长改写，或收到结构合法但内容不符的索引，仍会提交记录。[材料保存](../src/storage/evidence.ts)现在保留本页发布时确认的文件版本。[页面事务](../src/storage/run-store.ts)独立核对累计配额，在提交前比较索引、写锁、目录和文件。发生冲突时回滚本页。读取旧记录仍允许材料已到期清除。
 
