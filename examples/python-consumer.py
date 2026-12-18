@@ -27,8 +27,7 @@ Attempt = namedtuple("Attempt", "request_id count backend outcome")
 def parse_deadline(value, kind="cooldown"):
     # Compare UTC instants at the journal's millisecond precision. An expired
     # deadline still has to be present, including for Retry-After: 0.
-    pattern = r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?Z"
-    if not isinstance(value, str) or not re.fullmatch(pattern, value):
+    if not isinstance(value, str) or not UTC_TIME.fullmatch(value):
         raise RuntimeError(f"Invalid {kind} deadline")
     try:
         instant = datetime.fromisoformat(value[:-1])
@@ -132,6 +131,42 @@ def is_digest(value):
     return isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value) is not None
 
 
+# Keep the example usable with --cli outside the package. These are the
+# v4 envelopes, not constraints on application-defined payload fields.
+EVENT_FIELDS = frozenset("schema_version run_id seq timestamp type data".split())
+START_FIELDS = frozenset(("config_hash source_id source_version adapter_version hash_algorithm "
+                          "normalization_version versions lifecycle_state status").split())
+RECORD_FIELDS = frozenset(("schema_version run_id record_key source_id source_record_id url "
+                           "collected_at published_at content_hash payload").split())
+SUMMARY_FIELDS = frozenset(("schema_version run_id lifecycle_state status coverage stop_reason counts discovery "
+                            "errors resumable next_cursor elapsed_ms paused_ms seq not_before output finished_at").split())
+UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}"
+                  r"|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff")
+UTC_TIME = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.[0-9]+)?Z")
+
+
+def is_uuid(value):
+    return isinstance(value, str) and UUID.fullmatch(value) is not None
+
+
+def is_identifier(value):
+    return isinstance(value, str) and re.fullmatch("[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}", value) is not None
+
+
+def is_timestamp(value):
+    match = isinstance(value, str) and UTC_TIME.fullmatch(value)
+    if not match:
+        return False
+    year, *parts = map(int, match.groups())
+    try:
+        # The SDK permits year 0000. Use an equivalent Gregorian leap
+        # year for calendar validation without converting the instant.
+        datetime(year or 2000, *parts)
+    except ValueError:
+        return False
+    return True
+
+
 def js_number(value):
     """Spell a finite JSON number as in the CLI, including small exponents."""
     if type(value) is int:
@@ -220,6 +255,7 @@ class Observed:
         self.full = full
         spec = (source or {}).get("http_request", {})
         self.source_id = (source or {}).get("source_id")
+        self.source_version = source.get("source_version", "1") if source is not None else None
         self.method = spec.get("method", "GET") if source is not None else None
         self.post_key = None
         if self.method == "POST":
@@ -316,17 +352,29 @@ class Observed:
             self.warning = (code, data["stage"])
             self.errors[code] = 1
         if kind == "run_started":
+            if (data.keys() - {"source_adapter"} != START_FIELDS
+                    or not is_identifier(data["source_version"]) or not is_identifier(data["adapter_version"])
+                    or (self.source_version is not None and data["source_version"] != self.source_version)
+                    or not is_digest(data["config_hash"]) or data["hash_algorithm"] != "sha256"
+                    or data["normalization_version"] != "sorted-json-v1"
+                    or not isinstance(data["versions"], dict) or not all(isinstance(v, str) for v in data["versions"].values())
+                    or data["lifecycle_state"] != "running" or data["status"] is not None):
+                raise RuntimeError("Invalid run start")
             self.source_id = data["source_id"]
         if kind == "run_resumed":
+            if (data.keys() != {"config_hash", "epoch", "previous_state", "elapsed_ms"}
+                    or not is_digest(data["config_hash"]) or not is_uuid(data["epoch"])
+                    or data["previous_state"] not in ("running", "paused")):
+                raise RuntimeError("Invalid recovery boundary")
             self.elapsed = data["elapsed_ms"]
             if type(self.elapsed) is not int or self.elapsed < 0:
                 raise RuntimeError("Invalid cumulative time")
         if kind == "record_committed":
             key = data.get("record_key")
             identity = data.get("source_record_id")
-            if (data["schema_version"] != "4" or not isinstance(data["payload"], dict)
-                    or not is_digest(key)
-                    or "source_record_id" not in data or (identity is not None and (
+            if (data.keys() != RECORD_FIELDS or data["schema_version"] != "4" or not isinstance(data["payload"], dict)
+                    or not is_timestamp(data["collected_at"]) or data["published_at"] is not None
+                    or not is_digest(key) or (identity is not None and (
                         self.positional_only or not isinstance(identity, str) or not NONBLANK_ID.search(identity)))
                     or (self.id_field and (identity is None or not matches_id(data["payload"].get(self.id_field), identity)))
                     or key in self.fresh or len(self.fresh) >= self.max_rows
@@ -483,6 +531,10 @@ class Observed:
             self.timed_out = True
 
     def check(self, summary):
+        if (summary.keys() != SUMMARY_FIELDS or summary["next_cursor"] is not None
+                or (summary["finished_at"] is not None and not is_timestamp(summary["finished_at"]))
+                or summary["output"] != {name: f"runs/{summary['run_id']}/{name}.jsonl" for name in ("records", "events")}):
+            raise RuntimeError("Invalid terminal metadata")
         until = parse_deadline(summary["not_before"]) if summary.get("not_before") is not None else None
         if self.cooldown is not None and (until is None or until < self.cooldown
                                           or summary["status"] not in (None, "cancelled")):
@@ -492,7 +544,8 @@ class Observed:
             raise RuntimeError("Invalid cumulative time")
         counts = summary["counts"]
         fields = (*self.counts, "requested_pages", "unique_pages", "pending_pages", "network_requests")
-        if (any(type(counts[k]) is not int or counts[k] < 0 for k in fields)
+        if (not isinstance(counts, dict) or counts.keys() != set(fields)
+                or any(type(counts[k]) is not int or counts[k] < 0 for k in fields)
                 or self.fresh or self.max_page_rows > counts["records"]
                 or counts["unique_pages"] != counts["succeeded_pages"] + counts["failed_pages"] + counts["pending_pages"]
                 or any(counts[k] < v or (self.full and counts[k] != v) for k, v in self.counts.items())):
@@ -504,8 +557,9 @@ class Observed:
             raise RuntimeError("Event counts and terminal result disagree")
         status, coverage = summary["status"], summary["coverage"]
         totals = summary["discovery"]
-        if any(type(totals[k]) is not int or totals[k] < v or (self.full and totals[k] != v)
-               for k, v in self.discovery.items()):
+        if (not isinstance(totals, dict) or totals.keys() != self.discovery.keys()
+                or any(type(totals[k]) is not int or totals[k] < v or (self.full and totals[k] != v)
+                       for k, v in self.discovery.items())):
             raise RuntimeError("Inconsistent discovery totals")
         # Duplicate seed URLs collapse before discovery. A resumed stream
         # need not carry the original request, but these bounds still hold.
@@ -662,7 +716,7 @@ def main():
         command += ["--adapters", args.adapters]
     if args.browser_manifest:
         command += ["--browser-manifest", args.browser_manifest]
-    preflight_error = False
+    cli_error = False
     streams = {}
     summaries = {}
     observed = {}
@@ -696,16 +750,31 @@ def main():
             if stop is not None:
                 process.send_signal(stop)
             for line in process.stdout:
+                # The CLI catch handler writes one final error. It can follow
+                # partial results, even a finished peer in a batch.
+                if cli_error:
+                    raise RuntimeError("Unexpected output after CLI error")
                 event = decode_json(line)
+                if not isinstance(event, dict):
+                    raise RuntimeError("Invalid event envelope")
                 if event.get("type") == "error":
-                    preflight_error = True
+                    if (event.keys() != {"schema_version", "type", "run_id", "seq", "error"}
+                            or event["schema_version"] != "4" or event["run_id"] is not None or event["seq"] is not None
+                            or not isinstance(event["error"], dict) or not isinstance(event["error"].get("code"), str)):
+                        raise RuntimeError("Invalid CLI error envelope")
+                    cli_error = True
                     continue
                 key = None
                 if args.jobs:
+                    if event.keys() != {"source_id", "event"} or not is_identifier(event["source_id"]):
+                        raise RuntimeError("Invalid source envelope")
                     key = event["source_id"]
                     event = event["event"]
                     if key not in sources:
                         raise RuntimeError("Invalid source envelope")
+                if (not isinstance(event, dict) or event.keys() != EVENT_FIELDS or not isinstance(event["data"], dict)
+                        or not is_uuid(event["run_id"]) or not is_timestamp(event["timestamp"])):
+                    raise RuntimeError("Invalid event envelope")
                 run_id, seq = streams.get(key, (args.run_id or event["run_id"], None if args.run_id else 0))
                 if (event.get("schema_version") != "4" or type(event.get("seq")) is not int
                         or event["seq"] < 1 or (seq is not None and event["seq"] != seq + 1)):
@@ -722,9 +791,9 @@ def main():
                             or (kind == "run_finished" and event["data"]["status"] != "cancelled")):
                         raise RuntimeError("Missing recovery boundary")
                 if kind in ("run_started", "record_committed"):
-                    identity = event["data"]["source_id"]
-                    if not isinstance(identity, str) or not identity:
-                        raise RuntimeError("Missing source identity")
+                    identity = event["data"].get("source_id")
+                    if not is_identifier(identity):
+                        raise RuntimeError("Invalid source identity")
                     if not args.jobs and source_id is None:
                         source_id = identity
                     if identity != (key if args.jobs else source_id):
@@ -785,7 +854,7 @@ def main():
     if output_error is not None:
         print("Record output failed. Inspect local state.", file=sys.stderr)
         return output_error
-    if preflight_error or summaries.keys() != sources.keys():
+    if cli_error or summaries.keys() != sources.keys():
         print("Collector did not deliver a complete terminal summary; inspect local state.", file=sys.stderr)
         if stop is not None and code in (-signal.SIGINT, -signal.SIGTERM):
             return 130

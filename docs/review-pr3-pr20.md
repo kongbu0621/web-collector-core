@@ -2,6 +2,18 @@
 
 2026-12-12 至 19 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)和[PR #17 专项复核](evidence/pr17-s55-review.json)。
 
+## 第一百九十三轮复核 · PR #17 Python 事件校验和错误后的输出
+
+CLI 在顶层发出 `error` 后，原来的 [Python 示例](../examples/python-consumer.py)仍会转发后续记录。下游可能已经写入这些行，最后才能看到失败退出码。现在顶层错误终止整条流，某个来源的正常结束仍允许其他来源继续。错误前的有效记录保留。
+
+记录的哈希只覆盖 `payload`。示例现在还核对事件和记录的外层字段、运行 ID、时间、来源及恢复信息，并检查摘要文件路径是否与运行一致。缺少 `collected_at`、把 `published_at` 改为非空或在记录外层附加字段，都会在该行输出前报错。若错误出现在摘要，示例报告失败，前面已经交付的记录不会撤回。
+
+用[同一组回放](../tests/review-s55-envelope.test.mjs)对照 #17 合并版和父提交 `af13c04`。两版各接受 32 个异常样本，单来源和批次均转发了错误后的记录，还未识别重复错误和残缺的错误对象。修复后 42 项通过，含 4 个分组和 2 个正向对照。[验收记录](evidence/pr17-s55-review.json)分别保留分组与子用例的计数说明。
+
+从独立安装包复制示例，用 `--cli` 运行。在两个来源的串行和交错输出中逐个位置插入顶层错误，24 次都只保留错误前的记录。CLI 报错时的退出码 2、130 和 4 均保留。逐项删除 54 个字段，再向 7 层对象分别添加未知字段，61 次均拒绝异常输入且输出与有效前缀一致。时间、UUID、标识符共 19,103 个输入与 SDK 判定一致，包括从 0000 至 9999 年逐年验证 2 月 29 日。复验 8,830 个数字和两组 80,000 行回放也通过。
+
+Python 语法编译和 TypeScript 干净构建通过，120 个编译产物与父提交一致。核心 5,757 项、独立包内 789 项、Python 消费与安装等专项 330 项、串行复核 45 项和非浏览器独立包检查 35 项均通过。11 份 Schema、11 项架构检查和 10 项 RF4 兼容检查通过。各组有重叠，分别计数。真实浏览器及外部来源未在本轮执行。
+
 ## 第一百九十二轮复核 · PR #17 Python 跨页交付和数字精度
 
 [Python 示例](../examples/python-consumer.py)以前只检查同页重复键，跨页时可能把已交付的版本再次输出。现在按来源核对本次收到的 `record_key` 与 `content_hash` 组合，和采集器运行库的唯一约束一致。允许同一键在不同页面出现内容更新，也允许不同键的内容相同。恢复时只检查本次可见的事件。

@@ -275,6 +275,14 @@ try {
     && e.stdout.trim().split('\n').map(JSON.parse).filter(identified).length === 1);
   await assert.rejects(replay(ndjson(observed).replace('"amount":0', '"amount":1e-400')),
     e => e.code === 1 && /precision/.test(e.stderr) && !e.stdout);
+  const damaged = structuredClone(observed);
+  delete damaged.find(item => item.event.type === 'record_committed').event.data.collected_at;
+  await assert.rejects(replay(ndjson(damaged)), e => e.code === 1 && /Invalid record/.test(e.stderr) && !e.stdout);
+  const failure = { schema_version: '4', type: 'error', run_id: null, seq: null,
+    error: { code: 'STORAGE_ERROR', stage: 'storage', message: 'failure', retryable: false,
+      attempt_count: 0, backend: null, retry_after_ms: null } };
+  await assert.rejects(replay(ndjson([failure, ...observed])),
+    e => e.code === 1 && /Unexpected output after CLI error/.test(e.stderr) && !e.stdout);
 
   const browserChecks = [];
   if (process.env.COLLECTOR_TEST_BROWSER_MANIFEST) {
@@ -314,5 +322,6 @@ try {
   console.log(JSON.stringify({ status: 'PASS', package: pack.filename, sha256: createHash('sha256').update(tarball).digest('hex'),
     consumerDependencies, files: pack.files.length, buildFiles, assets: assets.length, checks: ['package-allowlist', 'fresh-consumer-install', 'installed-dependency-inventory', 'installed-browser-lock', 'installed-assets-match-source', 'installed-dist-matches-build', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-rss-atom', 'relocated-cleanup-preview','relocated-cleanup-apply','relocated-cleanup-sdk', 'relocated-plugin-cli', 'relocated-plugin-sdk-equivalence', 'relocated-plugin-python-equivalence', 'relocated-plugin-python-error', 'relocated-plugin-types',
       'generated-schema-contracts','installed-cli-entry','redirected-head-identity','relocated-batch-js','relocated-batch-typescript-runtime','relocated-batch-cli',
-      'relocated-batch-python','relocated-batch-python-error','relocated-python-version-dedup','relocated-python-number-precision','relocated-rf4-sdk-types', ...browserChecks] }));
+      'relocated-batch-python','relocated-batch-python-error','relocated-python-version-dedup','relocated-python-number-precision',
+      'relocated-python-record-envelope','relocated-python-terminal-error','relocated-rf4-sdk-types', ...browserChecks] }));
 } finally { await tlsSite?.close();await feedSite?.close(); await paginationSite?.close(); await site?.close(); await rm(temporary, { recursive: true, force: true }); }

@@ -1638,5 +1638,300 @@
       "all_prior_case_names_preserved": true,
       "scope": "Suites overlap. The temporary SQLite index covers only the current Python invocation. No persisted delivery history is read. Linux ARM64 with local HTTP. The original not_run list applies."
     }
+  },
+  "python_envelope_review": {
+    "round": 193,
+    "date": "2026-12-19",
+    "parent": "af13c042b520954d0c38a458d017a6439f492777",
+    "inputs_sha256": {
+      "examples/python-consumer.py": "61f8224f29484f633fc53adf55a61d165aeb9027941aee10fe5b40d7230ad161",
+      "scripts/verify-package.mjs": "06d9831d87a02a0d8f2b7a89fd8432799e2612fd49fea0e1b606f18b0dde8676",
+      "tests/review-s55-envelope.test.mjs": "842c43cbc5587fe876a42ebfe098c2c9f8cd3bc27dafbc7ae09e7ac376d7024e",
+      "src/storage/run-store.ts": "604d5c29b1055e16cf69c335e76cdf39dca47173ec7ae6790028529a6d07bce5",
+      "src/contracts/schemas.ts": "79c8e8f90a0ef1a4077d10201630a57bbc61db57ac128395b3d028d4b86e1ea9",
+      "src/cli/index.ts": "88a28eca8ba2ce2030850f2ef9a0c5287602819d401673348c2ea2d5ae90a18e",
+      "schemas/event.schema.json": "1dbae00e64c041434f31e561b0b919cb8e0bc8632f2a935c0a35bd25a64da446",
+      "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9",
+      "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1"
+    },
+    "regression": {
+      "command": "node --test --test-reporter=tap tests/review-s55-envelope.test.mjs",
+      "method": "Build the PR 17 merge, the PR 21 parent and the fix separately. Capture local collect and resume streams, compare readRun and validate original SDK events. Replay each stream through the Python example with one change at a time.",
+      "pr17": {
+        "tests": 42,
+        "pass": 2,
+        "fail": 40,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "parent": {
+        "tests": 42,
+        "pass": 2,
+        "fail": 40,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "fixed": {
+        "tests": 42,
+        "pass": 42,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "interpretation": "Both earlier builds accepted 32 malformed streams as successful. They forwarded a record after the CLI error in single and batch mode. They treated a repeated or malformed error as an ordinary CLI failure. TAP counts the four failing groups in addition to the 36 failing subtests. Two positive controls passed on all builds."
+    },
+    "installed_metadata": {
+      "method": "Compare the standalone Python predicates with the installed recordSchema for collected_at, run_id and source_id. Include non-string values, all 10000 four-digit years on February 29, month/day and clock limits, UTC suffixes and fractions, UUID versions and variants, nil and max UUIDs, and identifier lengths and characters.",
+      "inputs": 19103,
+      "results": {
+        "timestamp": {
+          "accepted": 6102,
+          "rejected": 9202
+        },
+        "uuid": {
+          "accepted": 51,
+          "rejected": 499
+        },
+        "identifier": {
+          "accepted": 877,
+          "rejected": 2372
+        }
+      },
+      "mismatches": 0
+    },
+    "installed_cli_error": {
+      "method": "Run an installed CLI batch with two sources, including an 80-character ID and source version. Copy the Python script outside its package. Check sequential and alternating source order. Insert a top-level error before each of the 12 events in both orders and compare output with only the valid prefix. Check normal final errors and a real preflight failure with a malformed source version.",
+      "results": {
+        "sources": 2,
+        "normal_orders": 2,
+        "insertions": 24,
+        "legitimate_error_exits": [
+          2,
+          130,
+          4
+        ],
+        "actual_preflight_exit": 2,
+        "total_http_requests": 2,
+        "status": "PASS"
+      }
+    },
+    "installed_fields": {
+      "method": "Replay the complete two-source input as a positive control. At the first record and first terminal summary, remove every field separately or add one unknown member to each indicated object. Each of the 61 trials exited 1 and forwarded exactly the valid prefix.",
+      "results": {
+        "record_committed.wrapper": {
+          "omissions": 2,
+          "additions": 1
+        },
+        "record_committed.event": {
+          "omissions": 6,
+          "additions": 1
+        },
+        "record_committed.data": {
+          "omissions": 10,
+          "additions": 1
+        },
+        "run_finished.data": {
+          "omissions": 17,
+          "additions": 1
+        },
+        "run_finished.counts": {
+          "omissions": 8,
+          "additions": 1
+        },
+        "run_finished.discovery": {
+          "omissions": 9,
+          "additions": 1
+        },
+        "run_finished.output": {
+          "omissions": 2,
+          "additions": 1
+        }
+      }
+    },
+    "round_192_replay": {
+      "method": "Use the numeric and volume checks described in python_delivery_and_precision_review with the newly installed Python consumer.",
+      "numeric": {
+        "inputs": 8830,
+        "config": 2476,
+        "event": 4651,
+        "hashes": 4651,
+        "mismatches": 0
+      },
+      "volume": [
+        {
+          "repeat_first_version_on_final_row": false,
+          "forwarded": 80000,
+          "exit_code": 0,
+          "python_peak_rss_kib": 24668,
+          "leftover_temp_files": 0
+        },
+        {
+          "repeat_first_version_on_final_row": true,
+          "forwarded": 79999,
+          "exit_code": 1,
+          "python_peak_rss_kib": 24664,
+          "leftover_temp_files": 0
+        }
+      ]
+    },
+    "verification": {
+      "build": [
+        "python3 -m py_compile examples/python-consumer.py",
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check"
+      ],
+      "compiled_files_identical_to_parent": 120,
+      "schemas": 11,
+      "architecture_checks": 11,
+      "rf4_compatibility_checks": 10,
+      "read_only_directory": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "focused_command": "node --test --test-concurrency=4 --test-reporter=tap tests/review-s55-*.test.mjs tests/review-rf0-{keys,consumer}.test.mjs tests/review-s54-consumer-limits.test.mjs tests/review-stream-contract.test.mjs",
+      "focused": {
+        "tests": 330,
+        "pass": 330,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "serial": {
+        "tests": 45,
+        "pass": 45,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "serial_command": "node --test --test-concurrency=1 --test-reporter=tap tests/batch.test.mjs tests/http-spec.test.mjs tests/cli.test.mjs tests/cache-safety.test.mjs tests/plugins.test.mjs",
+      "installed_files": "The 34 files from round 192 plus tests/review-s55-envelope.test.mjs.",
+      "installed": {
+        "tests": 789,
+        "pass": 789,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "non_browser_package": {
+        "command": "npm run verify:package",
+        "checks": 35,
+        "added_checks": [
+          "relocated-python-record-envelope",
+          "relocated-python-terminal-error"
+        ],
+        "files": 424,
+        "compiled": 120,
+        "assets": 14,
+        "consumer_inventory_sha256": "0a8a071aad5ef6d8de6bc3ae81754483f33c52cbe4b896d10d29a675c9fc43f6"
+      },
+      "loopback": {
+        "GET": {
+          "sources": 16,
+          "hits": 16,
+          "records": 192,
+          "identities_per_source": 12,
+          "compared": [
+            "Python CLI",
+            "SDK readRun",
+            "SDK exportRun json",
+            "hash of expected key and payload"
+          ],
+          "status": "PASS"
+        },
+        "POST": {
+          "method": "POST",
+          "sources": 16,
+          "hits": 16,
+          "records": 192,
+          "identities_per_source": 12,
+          "compared": [
+            "Python CLI",
+            "SDK readRun",
+            "SDK exportRun json",
+            "hash of expected key and payload"
+          ],
+          "status": "PASS"
+        },
+        "HEAD": {
+          "sources": 16,
+          "method": "HEAD",
+          "sequence": [
+            200,
+            201,
+            200
+          ],
+          "hits": 96,
+          "pages": 48,
+          "records": 28,
+          "projection_variants": 4,
+          "status": "PASS"
+        },
+        "resume": {
+          "cases": [
+            {
+              "method": "GET",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "GET",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "HEAD",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "HEAD",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "POST",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "POST",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            }
+          ],
+          "status": "PASS"
+        }
+      },
+      "full_command": "node --test --test-reporter=tap --test-concurrency=10 tests/*.test.mjs",
+      "full": {
+        "tests": 5757,
+        "pass": 5757,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "all_prior_case_names_preserved": true,
+      "scope": "Suites overlap. Checks cover visible events in this invocation. An error cannot retract records already delivered. Linux ARM64 with local HTTP. The original not_run list applies."
+    }
   }
 }
