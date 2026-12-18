@@ -36,6 +36,9 @@ before(async () => {
   for (const [backend, build] of Object.entries(builds)) {
     const directory = join(work, backend + ' 数据 #1');
     await mkdir(join(directory, 'browser'), { recursive: true });
+    if (backend === 'camoufox') {
+      await writeFile(join(directory, 'version.json'), JSON.stringify({ version: '152.0.4', release: 'beta.30' }));
+    }
     const files = {};
     for (const name of ['bin', 'browser/omni.ja']) {
       const body = backend + name;
@@ -118,3 +121,10 @@ for (const backend of Object.keys(builds)) {
     return check(current, Object.keys(builds).filter(key => key !== backend), label === 'digest absent');
   });
 }
+
+test('S5.1 Camoufox release mismatch only disables Camoufox before launch', async () => {
+  const path = join(work, 'camoufox 数据 #1', 'version.json');
+  await writeFile(path, JSON.stringify({ version: '152.0.4', release: 'beta.29' }));
+  try { await check(lock, ['chromium'], true); }
+  finally { await writeFile(path, JSON.stringify({ version: '152.0.4', release: 'beta.30' })); }
+});

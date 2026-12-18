@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { decodeJson, readMetadata, validateBuild } from './install-browsers.mjs';
 
-export const json = path => JSON.parse(readFileSync(path, 'utf8'));
+export const json = path => decodeJson(readFileSync(path), path);
 const digest = (algorithm, bytes) => createHash(algorithm).update(bytes).digest();
 const nonempty = value => typeof value === 'string' && value.trim().length > 0;
 
@@ -120,20 +121,15 @@ export function consumerReport(inventory, source) {
     sha256: digest('sha256', JSON.stringify(sorted)).toString('hex'), differences, sourceOnly };
 }
 
-export function browserArtifacts(lock) {
-  assert.equal(lock.schema_version, '1');
+export async function browserInventory(path) {
+  const { value: lock, bytes } = await readMetadata(path);
   assert.equal(lock.platform, 'linux-x64');
   assert.deepEqual(Object.keys(lock.builds).sort(), ['camoufox', 'chromium-full', 'chromium-headless']);
-  return Object.entries(lock.builds).map(([name, build]) => {
-    assert.match(build.version, /^[A-Za-z0-9][A-Za-z0-9.+-]*$/, name);
+  const artifacts = Object.entries(lock.builds).map(([name, build]) => {
+    validateBuild(lock, name);
     assert.equal(new URL(build.url).protocol, 'https:', name);
     assert.match(build.archive_sha256, /^[a-f0-9]{64}$/, name);
-    assert.ok(build.files && typeof build.files === 'object' && !Array.isArray(build.files) &&
-      nonempty(build.executable) && Object.hasOwn(build.files, build.executable), name);
-    for (const [file, hash] of Object.entries(build.files)) {
-      assert.ok(!file.includes('\\') && file.split('/').every(part => part && part !== '.' && part !== '..'), name);
-      assert.match(hash, /^[a-f0-9]{64}$/, name + '/' + file);
-    }
     return { name, version: build.version, sha256: build.archive_sha256 };
   });
+  return { browser_lock_sha256: digest('sha256', bytes).toString('hex'), external_browser_artifacts: artifacts };
 }

@@ -1,6 +1,22 @@
 # PR #3 至 #20 合并后复核
 
-2026-12-12 至 18 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)和[PR #17 专项复核](evidence/pr17-s55-review.json)。
+2026-12-12 至 19 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)和[PR #17 专项复核](evidence/pr17-s55-review.json)。
+
+## 第一百九十一轮复核 · PR #17 浏览器锁和 Camoufox 版本
+
+在 `browsers.lock.json` 的 `builds` 前插入一个转义后同名的字段，父提交的独立包验收仍给出 30 项通过，安装器却拒绝读取。反过来，符合运行时要求、带 BOM 的文件被依赖清单拒绝。现在[依赖清单](../scripts/dependency-inventory.mjs)和[独立包验收](../scripts/verify-package.mjs)复用[安装器](../scripts/install-browsers.mjs)的读取和构建检查。独立安装拒绝了相同的重复字段，带 BOM 且恰好 1 MiB 的锁通过了 31 项检查。对照 Python 十进制计算，包内两处解析器在 1,920 组输入上均符合预期，接受 452 组，拒绝 1,468 组。
+
+Camoufox 安装器此前无论锁定哪一版都写入 `152.0.4-beta.30`，缓存中的版本文件缺失或不符也能通过。现在从锁定版本生成 `version.json`。若锁单独列出该文件摘要，就保留归档中的原始字节。安装器发布清单和[运行时](../src/backends/browser-files.ts)启动前都会复查版本文件。模拟诊断中，Camoufox 版本不符时只有 Chromium 进入启动探测。
+
+对安装包枚举 6 种 `version`、7 种 `release` 和 7 种 `build` 值。安装器和运行时在 294 组输入上结论一致。9 组有效值均通过 `camoufox-js` 的版本与目录读取，其余 285 组均保留原清单。操作方法和旧缓存处理见[安装说明](v01-operations.md#从干净检出安装)。
+
+| [回归用例](evidence/pr17-s55-review.json) | 通过 | 失败 |
+| --- | ---: | ---: |
+| #17 合并版可对照的清单和安装器用例 | 2 | 26 |
+| #21 父提交，含后续增加的运行时接口 | 2 | 38 |
+| 修复后同一组用例 | 40 | 0 |
+
+干净构建的 120 个产物中，只有 `backends/browser-files.js` 与父提交不同。核心 5,686 项、独立安装包内 718 项、安装及浏览器等专项 236 项、串行 45 项和非浏览器独立包检查 31 项均通过，原有用例全部保留。11 份 Schema、11 项架构检查和 10 项 RF4 兼容检查均通过。各组有重叠，分别计数。ARM64 上使用小型离线 ZIP 和模拟启动探测，没有启动真实浏览器。
 
 ## 第一百九十轮复核 · PR #17 依赖清单和独立安装
 

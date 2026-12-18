@@ -11,7 +11,7 @@ import { feedFixture, feedSource } from '../tests/feed-fixture.mjs';
 import { discoveryFixture, discoverySource } from '../tests/discovery-fixture.mjs';
 import { fixture, source } from '../tests/fixture.mjs';
 import { trustedFixture } from '../tests/tls/trusted-fixture.mjs';
-import { browserArtifacts, consumerReport, json, verifyTree } from './dependency-inventory.mjs';
+import { browserInventory, consumerReport, json, verifyTree } from './dependency-inventory.mjs';
 import { verifyPackagedBuild, verifySdkConsumer } from './architecture.mjs';
 
 const exec = promisify(execFile);
@@ -36,7 +36,7 @@ try {
   const installed = join(consumer, 'node_modules', 'web-collector-core');
   const inventory = verifyTree(consumer, json(join(consumer, 'package-lock.json')), json('package.json'), tarball);
   const consumerDependencies = consumerReport(inventory, json('package-lock.json'));
-  browserArtifacts(json(join(installed, 'browsers.lock.json')));
+  await browserInventory(join(installed, 'browsers.lock.json'));
   const cli = join(installed, 'dist', 'cli', 'index.js');
   const bin = JSON.parse(await readFile(join(installed, 'package.json'), 'utf8')).bin;
   assert.equal(bin?.['web-collector'], 'dist/cli/index.js', 'Missing or incorrect web-collector command');
@@ -275,7 +275,7 @@ try {
     }
   }
   console.log(JSON.stringify({ status: 'PASS', package: pack.filename, sha256: createHash('sha256').update(tarball).digest('hex'),
-    consumerDependencies, files: pack.files.length, buildFiles, assets: assets.length, checks: ['package-allowlist', 'fresh-consumer-install', 'installed-dependency-inventory', 'installed-assets-match-source', 'installed-dist-matches-build', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-rss-atom', 'relocated-cleanup-preview','relocated-cleanup-apply','relocated-cleanup-sdk', 'relocated-plugin-cli', 'relocated-plugin-sdk-equivalence', 'relocated-plugin-python-equivalence', 'relocated-plugin-python-error', 'relocated-plugin-types',
+    consumerDependencies, files: pack.files.length, buildFiles, assets: assets.length, checks: ['package-allowlist', 'fresh-consumer-install', 'installed-dependency-inventory', 'installed-browser-lock', 'installed-assets-match-source', 'installed-dist-matches-build', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-rss-atom', 'relocated-cleanup-preview','relocated-cleanup-apply','relocated-cleanup-sdk', 'relocated-plugin-cli', 'relocated-plugin-sdk-equivalence', 'relocated-plugin-python-equivalence', 'relocated-plugin-python-error', 'relocated-plugin-types',
       'generated-schema-contracts','installed-cli-entry','redirected-head-identity','relocated-batch-js','relocated-batch-typescript-runtime','relocated-batch-cli',
       'relocated-batch-python','relocated-batch-python-error','relocated-rf4-sdk-types', ...browserChecks] }));
 } finally { await tlsSite?.close();await feedSite?.close(); await paginationSite?.close(); await site?.close(); await rm(temporary, { recursive: true, force: true }); }

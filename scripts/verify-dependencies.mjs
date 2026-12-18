@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
-import { browserArtifacts, json, verifyTree } from './dependency-inventory.mjs';
+import { browserInventory, json, verifyTree } from './dependency-inventory.mjs';
 
 const sha = path => createHash('sha256').update(readFileSync(path)).digest('hex');
 const pkg = json('package.json');
@@ -21,7 +21,6 @@ for (const { path, version, license, installed } of verifyTree('.', json('packag
 }
 const scoped = packages.filter(p => /AGPL|^CC-BY|^MPL-/.test(p.license)).map(p=>p.path);
 console.log(JSON.stringify({version:pkg.version, platform:process.platform, architecture:process.arch,
-  lock_sha256:sha('package-lock.json'), browser_lock_sha256:sha('browsers.lock.json'),
-  external_browser_artifacts:browserArtifacts(json('browsers.lock.json')),
+  lock_sha256:sha('package-lock.json'), ...await browserInventory('browsers.lock.json'),
   dependency_count:packages.length, installed:packages.filter(p=>p.installed).length, declarations,
   explicit_review:scoped, status:'INVENTORY_VERIFIED', redistribution_clearance:'NOT_ASSESSED', packages},null,2));

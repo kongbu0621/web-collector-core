@@ -1,6 +1,6 @@
 import { parseUniqueJson } from '../adapters/plain-json.js';
 import { realpath, lstat, access } from 'node:fs/promises';
-import { readBoundedUtf8 } from '../storage/bounded-file.js';
+import { readBoundedFile, readBoundedUtf8 } from '../storage/bounded-file.js';
 import { unchanged } from '../storage/file-resources.js';
 import { constants, createReadStream, lstatSync, type BigIntStats } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -74,6 +74,23 @@ async function checkBrowserFiles(inputs: ReturnType<typeof readBrowserInputs>, b
       const digest = createHash('sha256');
       for await (const chunk of createReadStream(path)) digest.update(chunk);
       if (digest.digest('hex') !== expected) throw new Error();
+    }
+    // The installer generates this file for version-release builds. On Linux
+    // camoufox-js reads it to locate resources even with an explicit binary.
+    const split = build.version.indexOf('-');
+    if (backend === 'camoufox' && split >= 0) {
+      const path = join(directory, 'version.json');
+      const info = await lstat(path, { bigint: true });
+      if (!info.isFile()) throw new Error();
+      if (!revisions.has(path)) revisions.set(path, info);
+      // Match JSON.parse in camoufox-js: retain a leading BOM so it fails
+      // parsing. Newer layouts use build in preference to the flat release.
+      const bytes = await readBoundedFile(path, 1048576);
+      const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+      const metadata = z.object({ version: z.string(), build: z.unknown().optional(), release: z.unknown().optional() })
+        .parse(parseUniqueJson(text));
+      if (metadata.version !== build.version.slice(0, split) ||
+          (metadata.build ?? metadata.release) !== build.version.slice(split + 1)) throw new Error();
     }
     const executable = join(directory, build.executable); await access(executable, constants.X_OK);
     // An earlier file may have changed while a later one was being hashed.

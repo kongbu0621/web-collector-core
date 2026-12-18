@@ -313,3 +313,101 @@ for (const fault of ['digest', 'permissions', 'unrelated error']) {
     assert.equal(await readFile(join(ctx.dir('camoufox'), 'data'), 'utf8'), fault === 'digest' ? 'wrong' : 'resource');
   });
 }
+
+const release = '152.0.4-beta.30';
+const flat = { version: '152.0.4', release: 'beta.30' };
+for (const version of [release, '152.0.5-beta.31', '152.0.5-beta.31-local']) {
+  test('S5.5 Camoufox installer writes the selected release / ' + version, { skip: !zipAvailable }, async t => {
+    const ctx = await setup(t);
+    ctx.builds.camoufox.version = version;
+    await ctx.cached(ctx.chromium);
+    await ctx.archive('camoufox');
+    await ctx.install();
+    const { Version } = await import('camoufox-js/dist/pkgman.js');
+    assert.equal(Version.fromPath(ctx.dir('camoufox')).fullString, version);
+    await ctx.install();
+  });
+}
+
+async function warmRelease(t, text) {
+  const ctx = await setup(t);
+  ctx.builds.camoufox.version = release;
+  await ctx.cached(ctx.chromium);
+  await ctx.cached('camoufox');
+  const metadata = join(ctx.dir('camoufox'), 'version.json');
+  if (text !== undefined) await writeFile(metadata, text);
+  const manifest = join(ctx.root, 'runtime.json');
+  await writeFile(manifest, JSON.stringify({ schema_version: '1',
+    camoufox: { build: 'camoufox', directory: ctx.dir('camoufox') } }));
+  return { ...ctx, metadata, resolve: () => browserFiles(manifest, 'camoufox', JSON.stringify(ctx.lock)) };
+}
+
+for (const [label, text] of [
+  ['missing', undefined],
+  ['wrong version', JSON.stringify({ ...flat, version: '152.0.3' })],
+  ['wrong release', JSON.stringify({ ...flat, release: 'beta.29' })],
+  ['build takes precedence', JSON.stringify({ ...flat, build: 'beta.29' })],
+  ['wrong type', JSON.stringify({ ...flat, release: ['beta.30'] })],
+  ['duplicate', '{"release":"beta.29","version":"152.0.4","rele\\u0061se":"beta.30"}'],
+  ['truncated', '{"version":'],
+  ['oversize', JSON.stringify(flat).padEnd(1048577)],
+  ['BOM not accepted by camoufox-js', '\uFEFF' + JSON.stringify(flat)],
+]) {
+  test('S5.5 Camoufox installer rejects stale cache metadata / ' + label, async t => {
+    const ctx = await warmRelease(t, text);
+    await assert.rejects(ctx.install());
+    await ctx.intact();
+    if (text !== undefined) assert.equal(await readFile(ctx.metadata, 'utf8'), text);
+  });
+  test('S5.5 Camoufox runtime rejects stale cache metadata / ' + label, async t => {
+    const ctx = await warmRelease(t, text);
+    await assert.rejects(ctx.resolve(), { code: 'CAPABILITY_UNAVAILABLE', stage: 'browser_preflight' });
+  });
+}
+
+for (const version of [flat, { version: flat.version, build: flat.release, prerelease: true }]) {
+  test('S5.5 Camoufox metadata participates in revision checks / ' + Object.keys(version)[1], async t => {
+    const ctx = await warmRelease(t, JSON.stringify(version, null, 2));
+    await ctx.install();
+    const { Version } = await import('camoufox-js/dist/pkgman.js');
+    assert.equal(Version.fromPath(ctx.dir('camoufox')).fullString, release);
+    const files = await ctx.resolve();
+    files.recheck();
+    await writeFile(ctx.metadata, '{}');
+    assert.throws(files.recheck, /changed/);
+  });
+}
+
+test('S5.5 Camoufox archive with a pinned version.json keeps its exact bytes', { skip: !zipAvailable }, async t => {
+  const ctx = await setup(t);
+  ctx.builds.camoufox.version = release;
+  await ctx.cached(ctx.chromium);
+  await ctx.archive('camoufox');
+  const text = JSON.stringify({ version: flat.version, build: flat.release, prerelease: true }, null, 2);
+  const archive = join(ctx.root, 'camoufox.zip');
+  await run('python3', ['-c', [
+    'import sys,zipfile', 'with zipfile.ZipFile(sys.argv[1], "a") as z: z.writestr("version.json", sys.argv[2])',
+  ].join('\n'), archive, text]);
+  ctx.builds.camoufox.files['version.json'] = sha(text);
+  ctx.builds.camoufox.archive_sha256 = sha(await readFile(archive));
+  await ctx.install();
+  assert.equal(await readFile(join(ctx.dir('camoufox'), 'version.json'), 'utf8'), text);
+  (await browserFiles(ctx.manifest, 'camoufox', JSON.stringify(ctx.lock))).recheck();
+});
+
+test('S5.5 Camoufox installer rechecks metadata before publishing the manifest', async t => {
+  const ctx = await warmRelease(t, JSON.stringify(flat));
+  const preload = join(ctx.root, 'change-version.mjs');
+  await writeFile(preload, [
+    "import fs from 'node:fs';",
+    "import { syncBuiltinESMExports } from 'node:module';",
+    'const write = fs.promises.writeFile;',
+    'fs.promises.writeFile = async (path, ...args) => {',
+    '  await write(path, ...args);',
+    '  if (path.endsWith("manifest.json")) await write(' + JSON.stringify(ctx.metadata) + ', "{}");',
+    '};',
+    'syncBuiltinESMExports();',
+  ].join('\n'));
+  await assert.rejects(ctx.install({ preload }), /changed during verification/);
+  await ctx.intact();
+});

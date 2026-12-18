@@ -1187,5 +1187,227 @@
       },
       "scope": "Overlapping suites, counted separately. The third-party lock check validates metadata and hash format. It does not rehash third-party archives or browser binaries. The browser lock targets Linux x64. The original not_run list applies."
     }
+  },
+  "browser_lock_and_release_review": {
+    "round": 191,
+    "started": "2026-12-18",
+    "date": "2026-12-19",
+    "parent": "b4127975ec00b7aa73497dee0c97dab47ef2c600",
+    "inputs_sha256": {
+      "scripts/dependency-inventory.mjs": "40cf806e72d8e94a6962f573ca787cd738ad7cca7781a8b5aa862f98708bcbbc",
+      "scripts/install-browsers.mjs": "71dd606ed109ca2ba740b5388b5c3a0d03645f0ecb13ff10710de7620619fc19",
+      "scripts/verify-dependencies.mjs": "0c344bdd4524043c85e2ddf38d644c054f3ff2077c815467bb68ea7575861009",
+      "scripts/verify-package.mjs": "5341b5f57db2d3cfc048f201d3d8e1bfbc71c1dd00b6700a0712fcfc29c2a536",
+      "src/backends/browser-files.ts": "66485516203bd49c6a7e48a45e4e70a1d0a54848b48ab81b08e1cf18f3fb5a09",
+      "tests/review-s51-browser-lock.test.mjs": "57578f1c7b4690ba65bf51ab034470b8cce0e3eb515456768e2fbf892e1ff49c",
+      "tests/review-s55-install.test.mjs": "205eaa5bcde9d1b1292e017b0c93aa05c9a3ebe5916f27872577313f6d9b3c4f",
+      "tests/review-s55-lock-inputs.test.mjs": "b31270b3e737c37a7085e3a29e78031f1759381abb74ab17c7603de3c643e0b4",
+      "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9",
+      "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1"
+    },
+    "regression": {
+      "command": "node --test --test-reporter=tap --test-name-pattern='S5.5 Camoufox|S5.5 inventory|S5.1 Camoufox release mismatch' tests/review-s55-{lock-inputs,install}.test.mjs tests/review-s51-browser-lock.test.mjs",
+      "method": "Two controls passed before and after. The PR 17 merge ran the 14 inventory cases and 14 installer cases using the parent runtime decoder as a reference for the inventory. Omit the 12 later runtime checks there because it lacks the lock-text override, revision callback and per-backend probe used by those cases. The PR 21 parent and the fixed build ran identical tests.",
+      "pr17": {
+        "tests": 28,
+        "pass": 2,
+        "fail": 26,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "parent": {
+        "tests": 40,
+        "pass": 2,
+        "fail": 38,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "fixed": {
+        "tests": 40,
+        "pass": 40,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    "browser_lock": {
+      "duplicate": "An escaped duplicate builds member passed all 30 non-browser package checks on the parent. The same archive input was rejected during installed lock verification after the fix.",
+      "bom_at_limit": {
+        "bytes": 1048576,
+        "status": "PASS",
+        "package_checks": 31,
+        "added_check": "installed-browser-lock"
+      },
+      "inputs": "Two signs, 12 coefficients, 20 exponents, with or without UTF-8 BOM, with or without an escaped duplicate key. Compare the standalone installer and compiled parser from the installed package against Python Decimal using the Node number round trip.",
+      "decimal_crosscheck": {
+        "total": 1920,
+        "accepted": 452,
+        "rejected": 1468
+      },
+      "checkout_inventory_unchanged": true,
+      "consumer_inventory_sha256": "0a8a071aad5ef6d8de6bc3ae81754483f33c52cbe4b896d10d29a675c9fc43f6"
+    },
+    "camoufox": {
+      "inputs": "Cross six version values with seven release and seven build values. Resolve build before release unless absent or null. Check every combination using the packaged installer and compiled browser preflight. On rejection preserve the prior manifest. On acceptance confirm camoufox-js Version.fromPath and camoufoxPath.",
+      "matrix": {
+        "checked": 294,
+        "accepted": 9,
+        "rejected": 285,
+        "consumer": 9,
+        "status": "PASS"
+      },
+      "version": "152.0.4-beta.30",
+      "offline_zip": "Check the current pin, two alternative release labels, a pinned version.json retained byte for byte, stale metadata and a change just before manifest publication."
+    },
+    "verification": {
+      "build": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check"
+      ],
+      "compiled_files": 120,
+      "changed_relative_to_parent": [
+        "backends/browser-files.js"
+      ],
+      "compiled_sha256": "6578c00f5892f5e69a7485b45ff5561b6c8bcc66e9069eeda8e0fe31d8bea913",
+      "schemas": 11,
+      "architecture_checks": 11,
+      "rf4_compatibility_checks": 10,
+      "read_only_directory": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "focused_command": "node --test --test-reporter=tap --test-concurrency=5 tests/review-s55-*.test.mjs tests/cache-safety.test.mjs tests/review-s51-browser*.test.mjs",
+      "focused": {
+        "tests": 236,
+        "pass": 236,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "serial": {
+        "tests": 45,
+        "pass": 45,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "serial_command": "node --test --test-concurrency=1 --test-reporter=tap tests/batch.test.mjs tests/http-spec.test.mjs tests/cli.test.mjs tests/cache-safety.test.mjs tests/plugins.test.mjs",
+      "installed_files": "Same 33 files as round 190, including 25 additional Camoufox tests in review-s55-install.test.mjs.",
+      "installed": {
+        "tests": 718,
+        "pass": 718,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "loopback": {
+        "GET": {
+          "sources": 16,
+          "hits": 16,
+          "records": 192,
+          "identities_per_source": 12,
+          "compared": [
+            "Python CLI",
+            "SDK readRun",
+            "SDK exportRun json",
+            "hash of expected key and payload"
+          ],
+          "status": "PASS"
+        },
+        "POST": {
+          "method": "POST",
+          "sources": 16,
+          "hits": 16,
+          "records": 192,
+          "identities_per_source": 12,
+          "compared": [
+            "Python CLI",
+            "SDK readRun",
+            "SDK exportRun json",
+            "hash of expected key and payload"
+          ],
+          "status": "PASS"
+        },
+        "HEAD": {
+          "sources": 16,
+          "method": "HEAD",
+          "sequence": [
+            200,
+            201,
+            200
+          ],
+          "hits": 96,
+          "pages": 48,
+          "records": 28,
+          "projection_variants": 4,
+          "status": "PASS"
+        },
+        "resume": {
+          "cases": [
+            {
+              "method": "GET",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "GET",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "HEAD",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "HEAD",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "POST",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "POST",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            }
+          ],
+          "status": "PASS"
+        }
+      },
+      "full_command": "node --test --test-reporter=tap --test-concurrency=10 tests/*.test.mjs",
+      "full": {
+        "tests": 5686,
+        "pass": 5686,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "all_prior_case_names_preserved": true,
+      "scope": "Counts overlap. Linux ARM64, synthetic offline archives and local HTTP. Launch probe simulated in the per-backend diagnostics. No real browser was started. The original not_run list applies."
+    }
   }
 }

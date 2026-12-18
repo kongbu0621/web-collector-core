@@ -15,7 +15,11 @@ node dist/cli/index.js doctor --browser-manifest "$COLLECTOR_TEST_BROWSER_MANIFE
 
 安装器支持显式传入 `--archive-dir /absolute/archives` 使用已下载且摘要匹配的归档。仅在安装步骤下载，运行时不自动下载或退回云服务。缓存目录及其父目录应由可信用户控制。不能把浏览器可执行文件改名冒充已校验版本。目前浏览器锁为 Linux x64。Windows、ARM64 和 macOS 还需实际构建清单、平台原生模块和实机验证。
 
-每个安装选项只能传一次。显式指定 `--archive-dir` 时必须提供非空绝对路径。安装器和运行时都要求 `browsers.lock.json` 为不超过 1 MiB 的 UTF-8 普通文件，允许开头带 BOM。对象内的字段名不能重复，数字不能因解析而溢出、下溢或丢失十进制有效位。离线 ZIP 必须是普通文件，安装器遇到命名管道会直接报错。
+每个安装选项只能传一次。显式指定 `--archive-dir` 时必须提供非空绝对路径。安装器、浏览器预检、依赖清单和独立包验收均要求 `browsers.lock.json` 为不超过 1 MiB 的 UTF-8 普通文件，允许开头带 BOM。对象内的字段名不能重复，数字不能因解析而溢出、下溢或丢失十进制有效位。离线 ZIP 必须是普通文件，安装器遇到命名管道会直接报错。
+
+Camoufox 的锁定版本包含版本号和发行标识。例如 `152.0.4-beta.30` 对应 `version.json` 中的 `version` 为 `152.0.4`、`release` 为 `beta.30`。安装器在第一个连字符处分开两部分。若锁中单独列出了 `version.json` 的摘要，安装器保留并核对归档中的原文件。否则由安装器生成。复用缓存和启动前都会复查版本信息。检查时优先读取 `build`，仅当该字段缺失或为 `null` 时才读取 `release`，与 `camoufox-js` 一致。
+
+`version.json` 由 `camoufox-js` 直接解析，请使用不带 BOM 的 UTF-8 普通文件，大小不超过 1 MiB。文件缺失、内容损坏或与锁不符时，安装器会保留原缓存和清单。换用新的缓存目录重新安装，再用 `doctor` 验证。单独的 Camoufox 版本错误不会使 Chromium 的诊断结果失效。
 
 安装器先校验归档，在临时目录核对锁定文件的摘要和主程序执行权限，全部通过才把该构建移入缓存。两种浏览器都就绪后，安装器会再次检查锁文件和构建文件是否变化，再替换 `manifest.json`。安装成功表示文件检查通过，实际启动还需运行 `doctor`。
 
@@ -75,6 +79,8 @@ node scripts/verify-dependencies.mjs
 测试需要在本机回环地址监听临时端口。独立安装会在临时目录安装受测包及依赖。此处明确只验证非浏览器路径，统计时分开记录核心用例、Schema 和独立安装结果。浏览器仍需对应平台的构建锁和实际启动验证。
 
 ### 依赖清单复算
+
+独立包报告中的 `installed-browser-lock` 使用安装器的读取规则检查包内浏览器锁和三个构建的文件清单。它不需要下载浏览器。清单中 `browser_lock_sha256` 取自本次实际解析的原始字节，包括文件开头可能存在的 BOM。npm 项目声明和锁文件出现重复字段时也会拒绝。
 
 `node scripts/verify-dependencies.mjs` 按源码的 `package-lock.json`（`lockfileVersion: 3`）核对安装目录、包名、版本、许可声明和依赖声明。它会检查嵌套副本、必需依赖能否找到、锁中的 SHA-512 格式和三份浏览器构建信息。未安装的可选包仍列入清单。若包目录已经存在，缺少 `package.json` 会使检查失败。遇到 `Unlisted installation` 时，保留报错路径，在新的检出目录运行上面的 `npm ci` 对照。
 
