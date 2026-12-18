@@ -2,6 +2,18 @@
 
 2026-12-12 至 19 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)和[PR #17 专项复核](evidence/pr17-s55-review.json)。
 
+## 第一百九十四轮复核 · PR #17 Python 重试、后端切换与恢复计数
+
+先用本机服务触发一次 HTTP 503，重试成功后取得一条记录。仅把第一次失败改为不可重试并去掉退避时间，旧版 [Python 示例](../examples/python-consumer.py)仍会输出这条记录。现在只有可重试的瞬时错误能按配置在原后端重试，自动切换须符合来源配置的后端顺序。失败页还会核对错误原因、校验结果和发现计数，保留真实超时与策略预算耗尽的处理。
+
+只传运行 ID 恢复时，示例会保留与已知事件一致的后端顺序。可见请求的首次尝试序号已经包含该请求较早的尝试。核对摘要时，示例按未见请求的数量和单请求上限计算可接受范围。用逐页枚举的可行次数作对照，7,056 组判断一致。
+
+[回归测试](../tests/review-s55-strategy.test.mjs)在 #17 合并版和父提交 `10a5797` 上分别通过 16 个正向对照，漏检 77 个异常样本。其中 53 个转发了不应交付的记录，16 个未识别失败原因或页面状态矛盾，8 个未识别恢复计数或时间越界。修复后 106 项均通过，含 13 个测试分组。[验收记录](evidence/pr17-s55-review.json)保留三份结果。
+
+用独立包的 SDK 对照固定模式和全部 15 种自动顺序，覆盖 22 个错误码及重试开关。9,504 次后续尝试判断和 2,880 次失败页判断均符合预期。再把 15 种顺序放进同一个批次，11 个含 HTTP 后端的来源成功，4 个仅配置浏览器的来源如实报告不可用。12 组中断恢复均与 SDK 读取及导出结果一致，覆盖第二、第三次尝试前中断和补交记录、失败页等情况。
+
+Python 语法编译和 TypeScript 干净构建通过，120 个编译产物与父提交一致。核心 5,863 项、独立包内 895 项、Python 消费与安装等专项 436 项、串行复核 45 项和非浏览器独立包检查 37 项均通过。11 份 Schema、11 项架构检查和 10 项 RF4 兼容检查通过。各组有重叠，分别计数。真实浏览器及外部来源未在本轮执行。
+
 ## 第一百九十三轮复核 · PR #17 Python 事件校验和错误后的输出
 
 CLI 在顶层发出 `error` 后，原来的 [Python 示例](../examples/python-consumer.py)仍会转发后续记录。下游可能已经写入这些行，最后才能看到失败退出码。现在顶层错误终止整条流，某个来源的正常结束仍允许其他来源继续。错误前的有效记录保留。

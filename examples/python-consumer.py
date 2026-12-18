@@ -5,6 +5,7 @@ from contextlib import ExitStack
 from datetime import datetime
 from decimal import Decimal
 from hashlib import sha256
+from itertools import permutations
 import json
 import math
 import os
@@ -21,7 +22,7 @@ import time
 
 
 CLEANUP_SECONDS = 5
-Attempt = namedtuple("Attempt", "request_id count backend outcome")
+Attempt = namedtuple("Attempt", "request_id count backend outcome error", defaults=[None])
 
 
 def parse_deadline(value, kind="cooldown"):
@@ -136,6 +137,16 @@ def is_digest(value):
 EVENT_FIELDS = frozenset("schema_version run_id seq timestamp type data".split())
 START_FIELDS = frozenset(("config_hash source_id source_version adapter_version hash_algorithm "
                           "normalization_version versions lifecycle_state status").split())
+ATTEMPT_FIELDS = frozenset(("request_id", "attempt_count", "backend"))
+RESULT_FIELDS = ATTEMPT_FIELDS.union(("duration_ms", "browser_version", "outcome", "error", "not_before"))
+ERROR_FIELDS = frozenset("code stage retryable attempt_count backend message retry_after_ms".split())
+ERROR_CODES = frozenset(("CONFIG_INVALID CAPABILITY_UNAVAILABLE POLICY_DENIED AUTH_REQUIRED RATE_LIMITED BLOCKED "
+                          "HUMAN_REQUIRED NETWORK_ERROR TLS_ERROR TIMEOUT REDIRECT_LIMIT CONTENT_TOO_LARGE CONTENT_INVALID "
+                          "PARSE_ERROR BROWSER_CRASH BUDGET_EXCEEDED STORAGE_ERROR RESUME_INCOMPATIBLE PAUSED CANCELLED "
+                          "HTTP_ERROR INTERNAL_ERROR").split())
+BACKENDS = ("impit", "chromium", "camoufox")
+FIXED_BACKEND = dict(http="impit", browser="chromium", stealth="camoufox")
+FALLBACK_CODES = ("BLOCKED", "CONTENT_INVALID", "CAPABILITY_UNAVAILABLE")
 RECORD_FIELDS = frozenset(("schema_version run_id record_key source_id source_record_id url "
                            "collected_at published_at content_hash payload").split())
 SUMMARY_FIELDS = frozenset(("schema_version run_id lifecycle_state status coverage stop_reason counts discovery "
@@ -151,6 +162,21 @@ def is_uuid(value):
 
 def is_identifier(value):
     return isinstance(value, str) and re.fullmatch("[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}", value) is not None
+
+
+def matches_error(error, backend, count):
+    if not isinstance(error, dict) or error.keys() != ERROR_FIELDS:
+        return False
+    delay = error["retry_after_ms"]
+    return (isinstance(error["code"], str) and error["code"] in ERROR_CODES
+            and isinstance(error["stage"], str) and isinstance(error["message"], str)
+            and type(error["retryable"]) is bool and error["backend"] == backend
+            and type(error["attempt_count"]) is int and error["attempt_count"] == count
+            and (delay is None or (type(delay) in (int, float) and delay >= 0)))
+
+
+def transient(error):
+    return error["retryable"] and error["code"] in ("NETWORK_ERROR", "TIMEOUT", "HTTP_ERROR", "BROWSER_CRASH")
 
 
 def is_timestamp(value):
@@ -246,7 +272,8 @@ class Observed:
     # Match sourceSchema, independently of the batch's shared allowance.
     default_limits = dict(max_pages=100, max_attempts_per_request=3, max_records_per_page=1000,
                           max_total_attempts=300, run_timeout_ms=900000)
-    row_ceiling = 10000  # Only the schema maximum is known on ID-only resume.
+    maximum_limits = dict(max_pages=1000, max_attempts_per_request=10, max_records_per_page=10000,
+                          max_total_attempts=3000, run_timeout_ms=3600000)
     non_warning_codes = ("STORAGE_ERROR", "CANCELLED", "PAUSED")
     caps = {"pagination_rejected": "pagination_target_rejected", "pagination_loops": "pagination_loop",
             "queue_limited": "max_queued_urls", "depth_limited": "max_depth", "link_limited": "max_links_per_page"}
@@ -278,11 +305,22 @@ class Observed:
         # Only resume by ID can omit the frozen policy. Do not assume
         # defaults for a source that might have configured higher limits.
         self.limits = {**self.default_limits, **source.get("limits", {})} if source is not None else {}
-        rows = self.limits.get("max_records_per_page", self.row_ceiling)
-        if type(rows) not in (int, float) or not 1 <= rows <= self.row_ceiling or rows != int(rows):
+        # A ceiling can rule out an event, but cannot prove which lower
+        # limit actually stopped a source whose config is unavailable.
+        self.bounds = self.limits or self.maximum_limits
+        rows = self.bounds["max_records_per_page"]
+        if type(rows) not in (int, float) or not 1 <= rows <= self.maximum_limits["max_records_per_page"] or rows != int(rows):
             raise RuntimeError("Invalid max_records_per_page")
         self.max_rows = int(rows)
         self.retry_enabled = self.limits.get("retry_transient_errors", False) if source is not None else None
+        # The order is frozen for the whole run. On ID-only resume keep
+        # the possible non-repeating orders (15 at most) across pages.
+        if source is None:
+            self.orders = [order for n in range(1, len(BACKENDS) + 1) for order in permutations(BACKENDS, n)]
+        elif source.get("mode", "http") == "auto":
+            self.orders = [tuple(source.get("allowed_backends", BACKENDS))]
+        else:
+            self.orders = [(FIXED_BACKEND[source.get("mode", "http")],)]
         self.batch = batch
         self.timed_out = False
         self.elapsed = 0
@@ -301,6 +339,49 @@ class Observed:
         self.identified = {}
         self.positional = {}
         self.response_url = None
+
+    def next_backend(self, order):
+        """Match attemptBackend for retries visible in this invocation."""
+        prior = self.attempt
+        if prior.error["code"] in FALLBACK_CODES:
+            index = order.index(prior.backend) + 1
+            return order[index] if index < len(order) else None
+        if self.retry_enabled and transient(prior.error):
+            return prior.backend
+        return None
+
+    def check_backend(self, backend, n):
+        if self.attempt:
+            self.orders = [order for order in self.orders if self.next_backend(order) == backend]
+        else:
+            # The first visible attempt or recovered page may follow n-1
+            # hidden attempts. Each can advance by at most one position.
+            self.orders = [order for order in self.orders if backend in order[:max(1, n)]]
+        if not self.orders:
+            raise RuntimeError("Invalid attempt backend or retry")
+
+    def check_failed_page(self, page):
+        error = page["error"]
+        invalid = error["code"] in ("CONTENT_INVALID", "PARSE_ERROR", "BLOCKED", "HUMAN_REQUIRED")
+        if (page["validation"] != ("invalid" if invalid else "not_run")
+                or any(page["discovery"].values())):
+            raise RuntimeError("Invalid failed page")
+        # A recovered page may have no visible attempt. A live deadline
+        # can supersede the attempt before the page is committed.
+        if not self.attempt or (error["code"] == "BUDGET_EXCEEDED" and error["stage"] == "runtime"):
+            return
+        limited = error["code"] == "BUDGET_EXCEEDED" and error["stage"] == "strategy"
+        if limited:
+            if (self.full and self.limits and page["attempt_count"] < self.limits["max_attempts_per_request"]
+                    and self.counts["attempts"] < self.limits["max_total_attempts"]):
+                raise RuntimeError("Invalid failed page strategy limit")
+        elif error != self.attempt.error:
+            raise RuntimeError("Invalid failed page cause")
+        # A strategy limit only replaces an error eligible for another
+        # attempt. A permanent failure must retain its own cause.
+        self.orders = [order for order in self.orders if (self.next_backend(order) is not None) == limited]
+        if not self.orders:
+            raise RuntimeError("Invalid failed page retry decision")
 
     def check_keys(self, page):
         """Match fresh keys in order, allowing gaps for previously seen rows."""
@@ -411,6 +492,10 @@ class Observed:
             self.counts["records"] += 1
         if kind not in ("attempt_started", "attempt_result", "page_result"):
             return
+        if ((kind == "attempt_started" and data.keys() != ATTEMPT_FIELDS)
+                or (kind == "attempt_result" and data.keys() != RESULT_FIELDS)
+                or data.get("backend") not in BACKENDS):
+            raise RuntimeError("Invalid attempt metadata")
         request, n = data["request_id"], data["attempt_count"]
         if self.post_key and request != self.post_key:
             raise RuntimeError("Invalid request for configured POST")
@@ -420,8 +505,8 @@ class Observed:
                     or (self.post_key and (url != self.endpoint or data.get("final_url") not in (None, self.endpoint)))
                     or (not self.post_key and request != digest(self.source_id, self.method, url))):
                 raise RuntimeError("Invalid page request identity")
-        if (not isinstance(request, str) or not request or request in self.pages or type(n) is not int
-                or n < 0 or n > self.limits.get("max_attempts_per_request", n)):
+        if (not is_digest(request) or request in self.pages or type(n) is not int
+                or n < 0 or n > self.bounds["max_attempts_per_request"]):
             raise RuntimeError("Invalid or already completed request")
         # Each source is serial. Other sources in a batch have their own
         # Observed instance and can make progress independently.
@@ -433,42 +518,41 @@ class Observed:
         # request. An already committed page can also arrive without a start.
         if kind == "attempt_started" or (kind == "page_result" and not prior):
             attempts = self.counts["attempts"] + (1 if prior else n)
-            if (attempts > self.limits.get("max_total_attempts", math.inf)
-                    or len(self.pages) >= self.limits.get("max_pages", math.inf)):
+            if attempts > self.bounds["max_total_attempts"] or len(self.pages) >= self.bounds["max_pages"]:
                 raise RuntimeError("Invalid or already completed request: source budget exceeded")
             self.counts["attempts"] = attempts
         if kind == "attempt_started":
             # A resume at the deadline may deliver committed output, but
             # cannot start an attempt. The source is optional on resume.
-            deadline = self.limits.get("run_timeout_ms")
-            if deadline is not None and self.elapsed >= deadline:
+            if self.elapsed >= self.bounds["run_timeout_ms"]:
                 raise RuntimeError("Attempt after run deadline")
             if (self.fresh or n < 1 or (prior and (n != prior.count + 1 or prior.outcome != "failed"))
                     or (self.full and not prior and n != 1)):
                 raise RuntimeError("Invalid attempt sequence")
+            self.check_backend(data["backend"], n)
             self.recovering = False
             self.attempt = Attempt(request, n, data["backend"], None)
             return
         if kind == "attempt_result":
             outcome, error = data["outcome"], data["error"]
             if (prior != Attempt(request, n, data["backend"], None) or outcome not in ("valid", "failed")
+                    or type(data["duration_ms"]) is not int or not 0 <= data["duration_ms"] <= MAX_SAFE_INTEGER
+                    or (data["browser_version"] is not None and not isinstance(data["browser_version"], str))
                     or (outcome == "valid") != (error is None)
-                    or "not_before" not in data or (error is None and data["not_before"] is not None)
-                    or (error is not None and (not isinstance(error, dict) or error["backend"] != data["backend"]
-                        or type(error.get("retryable")) is not bool
-                        or type(error["attempt_count"]) is not int or error["attempt_count"] != n))):
+                    or (error is None and data["not_before"] is not None)
+                    or (error is not None and not matches_error(error, data["backend"], n))):
                 raise RuntimeError("Invalid attempt result")
             if error and error["code"] == "RATE_LIMITED":
                 self.cooldown = parse_deadline(data["not_before"])
             elif error:
-                transient = error["retryable"] and error["code"] in (
-                    "NETWORK_ERROR", "TIMEOUT", "HTTP_ERROR", "BROWSER_CRASH")
-                if not transient or self.retry_enabled is False:
+                if transient(error) and self.retry_enabled is None:
+                    self.retry_enabled = data["not_before"] is not None
+                if not transient(error) or not self.retry_enabled:
                     if data["not_before"] is not None:
                         raise RuntimeError("Unexpected retry deadline")
-                elif self.retry_enabled or data["not_before"] is not None:
+                else:
                     parse_deadline(data["not_before"], "retry")
-            self.attempt = prior._replace(outcome=outcome)
+            self.attempt = prior._replace(outcome=outcome, error=error)
         else:
             # Recovery can acknowledge a page committed before this stream.
             success = data["page_status"] == "success"
@@ -483,6 +567,8 @@ class Observed:
                     or (prior and (n != prior.count or data["backend"] != prior.backend))
                     or (self.full and not prior and not denied)):
                 raise RuntimeError("Invalid page result")
+            if not prior:
+                self.check_backend(data["backend"], n)
             if success:
                 status, url = data["http_status"], data["final_url"]
                 if (not n or error is not None or type(status) is not int or not 200 <= status < 300
@@ -505,11 +591,10 @@ class Observed:
                 if self.full:
                     self.check_keys(data)
             elif (count or (prior and prior.outcome != "failed")
-                  or not isinstance(error, dict) or error["backend"] != data["backend"]
-                  or type(error["attempt_count"]) is not int or error["attempt_count"] != n
-                  or data["validation"] not in ("invalid", "not_run")):
+                  or not matches_error(error, data["backend"], n)):
                 raise RuntimeError("Invalid failed page")
             else:
+                self.check_failed_page(data)
                 code = error["code"]
                 self.errors[code] = self.errors.get(code, 0) + 1
             for key in self.discovery:
@@ -555,6 +640,14 @@ class Observed:
         unseen_pages = counts["succeeded_pages"] - self.counts["succeeded_pages"]
         if counts["records"] > self.reported_rows + unseen_pages * self.max_rows:
             raise RuntimeError("Event counts and terminal result disagree")
+        # The first visible ordinal already includes earlier starts of
+        # that request. Only unobserved requests can add more attempts.
+        # An active attempt may be counted before its page is delivered.
+        active = int(self.attempt is not None)
+        hidden = min(counts["unique_pages"], self.bounds["max_pages"]) - len(self.pages) - active
+        extra_attempts = counts["attempts"] - self.counts["attempts"]
+        if not max(0, unseen_pages - active) <= extra_attempts <= hidden * self.bounds["max_attempts_per_request"]:
+            raise RuntimeError("Event counts and terminal result disagree")
         status, coverage = summary["status"], summary["coverage"]
         totals = summary["discovery"]
         if (not isinstance(totals, dict) or totals.keys() != self.discovery.keys()
@@ -599,10 +692,10 @@ class Observed:
         deadline = self.limits.get("run_timeout_ms")
         pending = counts["pending_pages"] > 0
         timeout = self.timed_out or self.warning == ("BUDGET_EXCEEDED", "runtime")
-        if ((pages is not None and counts["unique_pages"] - counts["pending_pages"] > pages)
-                or (attempts is not None and counts["attempts"] > attempts)
-                or (deadline is not None and (summary["elapsed_ms"] > deadline or
-                    ((timeout or reason == "run_timeout") and summary["elapsed_ms"] != deadline)))):
+        if (counts["unique_pages"] - counts["pending_pages"] > self.bounds["max_pages"]
+                or counts["attempts"] > self.bounds["max_total_attempts"]
+                or summary["elapsed_ms"] > self.bounds["run_timeout_ms"]
+                or (deadline is not None and (timeout or reason == "run_timeout") and summary["elapsed_ms"] != deadline)):
             raise RuntimeError("Inconsistent terminal result")
         budget = bool(errors.get("BUDGET_EXCEEDED"))
         page_cap = pages is not None and counts["unique_pages"] > pages

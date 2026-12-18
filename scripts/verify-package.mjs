@@ -284,6 +284,30 @@ try {
   await assert.rejects(replay(ndjson([failure, ...observed])),
     e => e.code === 1 && /Unexpected output after CLI error/.test(e.stderr) && !e.stdout);
 
+  const switched = structuredClone(observed);
+  for (const { event } of switched) {
+    if (['attempt_started', 'attempt_result', 'page_result'].includes(event.type)) event.data.backend = 'chromium';
+  }
+  await assert.rejects(replay(ndjson(switched)), e => e.code === 1 && /Invalid attempt backend/.test(e.stderr) && !e.stdout);
+
+  // A genuine transient HTTP failure permits a second attempt. Make the
+  // first failure permanent without changing the later successful record.
+  const retryJob = {
+    source: source({ schema_version: '4', respect_robots_txt: false,
+      limits: { min_interval_ms: 0, retry_transient_errors: true, retry_base_ms: 1, http_timeout_ms: 10000 } }),
+    request: { schema_version: '4', source_id: 'fixture', seed_urls: [site.base + '/retry-once?package'] },
+  };
+  await writeFile(batchFile, JSON.stringify({ jobs: [retryJob] }));
+  const retried = (await exec(process.execPath, [cli, 'batch', '--jobs', batchFile, '--data-dir', data_dir], batchOptions))
+    .stdout.trim().split('\n').map(JSON.parse);
+  assert.equal(JSON.parse((await replay(ndjson(retried))).stdout).payload.title, 'Retried');
+  const firstFailure = retried.find(item => item.event.type === 'attempt_result').event.data;
+  assert.equal(firstFailure.error.code, 'HTTP_ERROR');
+  assert.equal(firstFailure.error.retryable, true);
+  firstFailure.error.retryable = false;
+  firstFailure.not_before = null;
+  await assert.rejects(replay(ndjson(retried)), e => e.code === 1 && /Invalid attempt backend/.test(e.stderr) && !e.stdout);
+
   const browserChecks = [];
   if (process.env.COLLECTOR_TEST_BROWSER_MANIFEST) {
     await npm(['rebuild', '--prefix', consumer, 'better-sqlite3', '--no-audit', '--no-fund']);
@@ -323,5 +347,6 @@ try {
     consumerDependencies, files: pack.files.length, buildFiles, assets: assets.length, checks: ['package-allowlist', 'fresh-consumer-install', 'installed-dependency-inventory', 'installed-browser-lock', 'installed-assets-match-source', 'installed-dist-matches-build', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-rss-atom', 'relocated-cleanup-preview','relocated-cleanup-apply','relocated-cleanup-sdk', 'relocated-plugin-cli', 'relocated-plugin-sdk-equivalence', 'relocated-plugin-python-equivalence', 'relocated-plugin-python-error', 'relocated-plugin-types',
       'generated-schema-contracts','installed-cli-entry','redirected-head-identity','relocated-batch-js','relocated-batch-typescript-runtime','relocated-batch-cli',
       'relocated-batch-python','relocated-batch-python-error','relocated-python-version-dedup','relocated-python-number-precision',
-      'relocated-python-record-envelope','relocated-python-terminal-error','relocated-rf4-sdk-types', ...browserChecks] }));
+      'relocated-python-record-envelope','relocated-python-terminal-error','relocated-python-backend-order',
+      'relocated-python-retry-eligibility','relocated-rf4-sdk-types', ...browserChecks] }));
 } finally { await tlsSite?.close();await feedSite?.close(); await paginationSite?.close(); await site?.close(); await rm(temporary, { recursive: true, force: true }); }

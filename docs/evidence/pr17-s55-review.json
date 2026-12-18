@@ -1933,5 +1933,447 @@
       "all_prior_case_names_preserved": true,
       "scope": "Suites overlap. Checks cover visible events in this invocation. An error cannot retract records already delivered. Linux ARM64 with local HTTP. The original not_run list applies."
     }
+  },
+  "python_retry_strategy_review": {
+    "round": 194,
+    "date": "2026-12-19",
+    "parent": "10a5797fb2a5c11f5c327d16b95ca322b9533f3a",
+    "inputs_sha256": {
+      "examples/python-consumer.py": "4fcc8686578bf5fec78fe2424cbe23961bd29215e97a9a8ebb128fe4fe358a73",
+      "scripts/verify-package.mjs": "7f3fe1d47906f446b28e7eae07ddd1a454de777ba891568b121eaedf492f3763",
+      "tests/review-s55-strategy.test.mjs": "d409f56b23db05d51698d2ba82c806d3c1306935973c81005636099848508e46",
+      "src/storage/run-store.ts": "604d5c29b1055e16cf69c335e76cdf39dca47173ec7ae6790028529a6d07bce5",
+      "src/core/run-decision.ts": "bf4c30f2d3d2fd01e65bf565d97b8e6571e5edd6eeba72a27d7d1537544e729b",
+      "src/core/collect.ts": "f419529c0032628ff79da7704e80dd62d994d4a9d19a40c94c6dbf42e75775ac",
+      "src/contracts/schemas.ts": "79c8e8f90a0ef1a4077d10201630a57bbc61db57ac128395b3d028d4b86e1ea9",
+      "src/cli/index.ts": "88a28eca8ba2ce2030850f2ef9a0c5287602819d401673348c2ea2d5ae90a18e",
+      "schemas/event.schema.json": "1dbae00e64c041434f31e561b0b919cb8e0bc8632f2a935c0a35bd25a64da446",
+      "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9",
+      "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1"
+    },
+    "regression": {
+      "command": "node --test --test-reporter=tap tests/review-s55-strategy.test.mjs",
+      "method": "Run the same test file with separate builds of the PR 17 merge, the PR 21 parent and the fix. Capture actual loopback collect and resume output, compare to readRun and replay it before changing one assumption. Keep attempt, result and page backend fields in agreement. Check both exit and exact record output.",
+      "pr17": {
+        "tests": 106,
+        "pass": 16,
+        "fail": 90,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "parent": {
+        "tests": 106,
+        "pass": 16,
+        "fail": 90,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "fixed": {
+        "tests": 106,
+        "pass": 106,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "interpretation": "Each earlier build passed 13 original streams and 3 valid boundary controls. It forwarded a record in 53 inconsistent attempts, accepted 16 invalid failure streams as ordinary failures, and missed 8 additional resume count and deadline faults. TAP counts 13 groups in addition to the 77 negative and 16 positive cases."
+    },
+    "installed_decisions": {
+      "method": "Compare the installed Python example to SDK backendOrder, attemptBackend, usesRetryBackoff and failedValidation. Cross 3 fixed modes and all 15 distinct nonempty backend orders with both retry settings. Enumerate every available backend, 22 error codes and both retryable values. Try each successor. Pause and rate limit stop this invocation and permit the same backend on resume. Test ordinal 1 through 10 at the first visible start.",
+      "results": {
+        "status": "PASS",
+        "counts": {
+          "policies": 36,
+          "first_visible_attempt": 1080,
+          "results": 3168,
+          "within_invocation": 9504,
+          "failed_page": 2880,
+          "id_only_results": 3168,
+          "new_epoch": 288
+        },
+        "error_codes": 22
+      }
+    },
+    "installed_counts": {
+      "method": "Replay an installed one-page success with each possible first visible attempt number. Vary the per-request cap among 1, 3, 10 and ID-only resume. Add zero through six hidden successful pages. Enumerate the full set of attainable totals by adding 1 through the cap for each hidden success. Compare Observed.check on every total from zero through one above the schema maximum for those pages.",
+      "results": {
+        "status": "PASS",
+        "policies": {
+          "1": {
+            "accepted": 7,
+            "rejected": 287
+          },
+          "3": {
+            "accepted": 147,
+            "rejected": 735
+          },
+          "10": {
+            "accepted": 1960,
+            "rejected": 980
+          },
+          "id_only": {
+            "accepted": 1960,
+            "rejected": 980
+          }
+        },
+        "trials": 7056
+      }
+    },
+    "installed_orders": {
+      "method": "Run the Python example and installed CLI as one batch with all 15 orders, no browser manifest, and a local HTTP fixture. Compare JSON output, exit 4, persisted readRun summaries, expected attempt counts and exportRun records. No browser was launched.",
+      "results": {
+        "status": "PASS",
+        "orders": 15,
+        "successful": 11,
+        "unavailable": 4,
+        "requests": 11,
+        "records": 11,
+        "attempts": 25,
+        "exit": 4
+      }
+    },
+    "installed_interruptions": {
+      "method": "Interrupt the journal writer before attempt 2 or 3, on a transient retry, before record delivery or before a permanent or budget failure page. Resume each through the installed CLI and Python example both with the source and by ID only. Compare HTTP hit counts, SDK summary and JSON export.",
+      "results": {
+        "status": "PASS",
+        "trials": [
+          {
+            "cut": "second",
+            "configured": true,
+            "hidden": 1,
+            "attempts": 3,
+            "records": 1,
+            "requests": 1,
+            "exit": 0
+          },
+          {
+            "cut": "second",
+            "configured": false,
+            "hidden": 1,
+            "attempts": 3,
+            "records": 1,
+            "requests": 1,
+            "exit": 0
+          },
+          {
+            "cut": "third",
+            "configured": true,
+            "hidden": 2,
+            "attempts": 3,
+            "records": 1,
+            "requests": 1,
+            "exit": 0
+          },
+          {
+            "cut": "third",
+            "configured": false,
+            "hidden": 2,
+            "attempts": 3,
+            "records": 1,
+            "requests": 1,
+            "exit": 0
+          },
+          {
+            "cut": "transient",
+            "configured": true,
+            "hidden": 1,
+            "attempts": 2,
+            "records": 1,
+            "requests": 2,
+            "exit": 0
+          },
+          {
+            "cut": "transient",
+            "configured": false,
+            "hidden": 1,
+            "attempts": 2,
+            "records": 1,
+            "requests": 2,
+            "exit": 0
+          },
+          {
+            "cut": "record",
+            "configured": true,
+            "hidden": 3,
+            "attempts": 3,
+            "records": 1,
+            "requests": 1,
+            "exit": 0
+          },
+          {
+            "cut": "record",
+            "configured": false,
+            "hidden": 3,
+            "attempts": 3,
+            "records": 1,
+            "requests": 1,
+            "exit": 0
+          },
+          {
+            "cut": "failed-page",
+            "configured": true,
+            "hidden": 3,
+            "attempts": 3,
+            "records": 0,
+            "requests": 1,
+            "exit": 4
+          },
+          {
+            "cut": "failed-page",
+            "configured": false,
+            "hidden": 3,
+            "attempts": 3,
+            "records": 0,
+            "requests": 1,
+            "exit": 4
+          },
+          {
+            "cut": "budget-page",
+            "configured": true,
+            "hidden": 3,
+            "attempts": 3,
+            "records": 0,
+            "requests": 1,
+            "exit": 4
+          },
+          {
+            "cut": "budget-page",
+            "configured": false,
+            "hidden": 3,
+            "attempts": 3,
+            "records": 0,
+            "requests": 1,
+            "exit": 4
+          }
+        ]
+      }
+    },
+    "prior_controls": {
+      "method": "Rerun the numeric and volume checks from round 192 and the error insertion and field tests from round 193 in this installed package.",
+      "cli_error": {
+        "sources": 2,
+        "normal_orders": 2,
+        "insertions": 24,
+        "legitimate_error_exits": [
+          2,
+          130,
+          4
+        ],
+        "actual_preflight_exit": 2,
+        "total_http_requests": 2,
+        "status": "PASS"
+      },
+      "fields": {
+        "record_committed.wrapper": {
+          "omissions": 2,
+          "additions": 1
+        },
+        "record_committed.event": {
+          "omissions": 6,
+          "additions": 1
+        },
+        "record_committed.data": {
+          "omissions": 10,
+          "additions": 1
+        },
+        "run_finished.data": {
+          "omissions": 17,
+          "additions": 1
+        },
+        "run_finished.counts": {
+          "omissions": 8,
+          "additions": 1
+        },
+        "run_finished.discovery": {
+          "omissions": 9,
+          "additions": 1
+        },
+        "run_finished.output": {
+          "omissions": 2,
+          "additions": 1
+        }
+      },
+      "numeric": {
+        "inputs": 8830,
+        "config": 2476,
+        "event": 4651,
+        "hashes": 4651,
+        "mismatches": 0
+      },
+      "volume": [
+        {
+          "repeat_first_version_on_final_row": false,
+          "forwarded": 80000,
+          "exit_code": 0,
+          "python_peak_rss_kib": 24656,
+          "leftover_temp_files": 0
+        },
+        {
+          "repeat_first_version_on_final_row": true,
+          "forwarded": 79999,
+          "exit_code": 1,
+          "python_peak_rss_kib": 24776,
+          "leftover_temp_files": 0
+        }
+      ]
+    },
+    "verification": {
+      "build": [
+        "python3 -m py_compile examples/python-consumer.py",
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check"
+      ],
+      "compiled_files_identical_to_parent": 120,
+      "schemas": 11,
+      "architecture_checks": 11,
+      "rf4_compatibility_checks": 10,
+      "read_only_directory": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "focused_command": "node --test --test-concurrency=4 --test-reporter=tap tests/review-s55-*.test.mjs tests/review-rf0-{keys,consumer}.test.mjs tests/review-s54-consumer-limits.test.mjs tests/review-stream-contract.test.mjs",
+      "focused": {
+        "tests": 436,
+        "pass": 436,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "serial": {
+        "tests": 45,
+        "pass": 45,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "serial_command": "node --test --test-concurrency=1 --test-reporter=tap tests/batch.test.mjs tests/http-spec.test.mjs tests/cli.test.mjs tests/cache-safety.test.mjs tests/plugins.test.mjs",
+      "installed_files": "The 35 files from round 193 plus tests/review-s55-strategy.test.mjs.",
+      "installed": {
+        "tests": 895,
+        "pass": 895,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "non_browser_package": {
+        "command": "npm run verify:package",
+        "checks": 37,
+        "added_checks": [
+          "relocated-python-backend-order",
+          "relocated-python-retry-eligibility"
+        ],
+        "files": 424,
+        "compiled": 120,
+        "assets": 14,
+        "consumer_inventory_sha256": "0a8a071aad5ef6d8de6bc3ae81754483f33c52cbe4b896d10d29a675c9fc43f6"
+      },
+      "loopback": {
+        "GET": {
+          "sources": 16,
+          "hits": 16,
+          "records": 192,
+          "identities_per_source": 12,
+          "compared": [
+            "Python CLI",
+            "SDK readRun",
+            "SDK exportRun json",
+            "hash of expected key and payload"
+          ],
+          "status": "PASS"
+        },
+        "POST": {
+          "method": "POST",
+          "sources": 16,
+          "hits": 16,
+          "records": 192,
+          "identities_per_source": 12,
+          "compared": [
+            "Python CLI",
+            "SDK readRun",
+            "SDK exportRun json",
+            "hash of expected key and payload"
+          ],
+          "status": "PASS"
+        },
+        "HEAD": {
+          "sources": 16,
+          "method": "HEAD",
+          "sequence": [
+            200,
+            201,
+            200
+          ],
+          "hits": 96,
+          "pages": 48,
+          "records": 28,
+          "projection_variants": 4,
+          "status": "PASS"
+        },
+        "resume": {
+          "cases": [
+            {
+              "method": "GET",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "GET",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "HEAD",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "HEAD",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "POST",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "POST",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            }
+          ],
+          "status": "PASS"
+        }
+      },
+      "full_command": "node --test --test-reporter=tap --test-concurrency=10 tests/*.test.mjs",
+      "full": {
+        "tests": 5863,
+        "pass": 5863,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "all_prior_case_names_preserved": true,
+      "scope": "Suites overlap. Checks cover visible events in this invocation. An error cannot retract records already delivered. Linux ARM64 with local HTTP. The original not_run list applies."
+    }
   }
 }
