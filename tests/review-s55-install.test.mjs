@@ -1,0 +1,183 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFile, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
+import { browserFiles } from '../dist/backends/browser-files.js';
+
+const run = promisify(execFile);
+const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const zipAvailable = process.platform !== 'win32' && spawnSync('unzip', ['-v']).status === 0 &&
+  spawnSync('python3', ['--version']).status === 0;
+
+// Offline, tiny, never launched. Exercise the standalone script as shipped.
+async function setup(t, variant = 'headless') {
+  const root = await mkdtemp(join(tmpdir(), 's55-install-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const cache = join(root, 'cache'), pkg = join(root, 'package');
+  const script = join(pkg, 'scripts/install-browsers.mjs');
+  await mkdir(join(pkg, 'scripts'), { recursive: true });
+  await copyFile('scripts/install-browsers.mjs', script);
+  await mkdir(cache);
+  const manifest = join(cache, 'manifest.json');
+  await writeFile(manifest, 'previous');
+  const chromium = 'chromium-' + variant;
+  const entry = () => ({ version: 'fixture', executable: 'engine', files: { engine: sha('binary'), data: sha('resource') } });
+  const builds = { [chromium]: entry(), camoufox: entry() };
+  const lock = { schema_version: '1', platform: process.platform + '-' + process.arch, builds };
+  const dir = build => join(cache, build + '-' + builds[build].version);
+  async function cached(build) {
+    await mkdir(dir(build));
+    await writeFile(join(dir(build), 'engine'), 'binary', { mode: 0o700 });
+    await writeFile(join(dir(build), 'data'), 'resource');
+  }
+  async function archive(build, fault) {
+    const prefix = build === 'camoufox' ? '' : variant === 'full' ? 'chrome-linux64/' : 'chrome-headless-shell-linux64/';
+    const file = join(root, build + '.zip');
+    await run('python3', ['-c', `
+import sys, zipfile
+path, prefix, fault = sys.argv[1:]
+with zipfile.ZipFile(path, 'w') as z:
+    engine = zipfile.ZipInfo(prefix + 'engine')
+    engine.external_attr = (0o100644 if fault == 'permissions' else 0o100755) << 16
+    z.writestr(engine, 'binary')
+    if fault != 'missing':
+        z.writestr(prefix + 'data', 'wrong' if fault == 'digest' else 'resource')
+`, file, prefix, fault ?? 'valid']);
+    builds[build].url = 'https://fixture.invalid/' + build + '.zip';
+    builds[build].archive_sha256 = sha(await readFile(file));
+  }
+  const lockPath = join(pkg, 'browsers.lock.json');
+  async function install({ preload, archives = root, bytes = JSON.stringify(lock), extra = [] } = {}) {
+    await writeFile(lockPath, bytes);
+    const { stdout } = await run(process.execPath, [...(preload ? ['--import', pathToFileURL(preload).href] : []),
+      script, '--cache-dir', cache, '--archive-dir', archives, '--chromium', variant, ...extra], { timeout: 15000 });
+    assert.deepEqual(JSON.parse(stdout), { manifest, installed: ['chromium', 'camoufox'], runtime_downloads: false });
+  }
+  async function intact() {
+    assert.equal(await readFile(manifest, 'utf8'), 'previous');
+    assert.deepEqual((await readdir(cache)).filter(name => name.startsWith('.')), []);
+  }
+  return { root, lock, lockPath, builds, chromium, manifest, dir, cached, archive, install, intact };
+}
+
+for (const [variant, backend, fault] of [
+  ['headless', 'chromium', 'digest'], ['full', 'chromium', 'missing'], ['full', 'chromium', 'permissions'],
+  ['headless', 'camoufox', 'missing'], ['full', 'camoufox', 'digest'], ['headless', 'camoufox', 'permissions'],
+]) {
+  test('S5.5 failed extraction leaves a retryable cache / ' + [variant, backend, fault].join(' '),
+    { skip: !zipAvailable }, async t => {
+      const ctx = await setup(t, variant);
+      const build = backend === 'chromium' ? ctx.chromium : 'camoufox';
+      const peer = backend === 'chromium' ? 'camoufox' : ctx.chromium;
+      await ctx.cached(peer);
+      await ctx.archive(build, fault);
+      await assert.rejects(ctx.install());
+      await ctx.intact();
+      await assert.rejects(readdir(ctx.dir(build)), { code: 'ENOENT' });
+      assert.equal(await readFile(join(ctx.dir(peer), 'engine'), 'utf8'), 'binary');
+      await ctx.archive(build);
+      await ctx.install();
+      for (const engine of ['chromium', 'camoufox']) {
+        const files = await browserFiles(ctx.manifest, engine, JSON.stringify(ctx.lock));
+        assert.equal(files.directory, await realpath(ctx.dir(engine === backend ? build : peer)));
+        files.recheck();
+      }
+    });
+}
+
+for (const fault of ['unlisted', 'permissions', 'schema', 'version', 'archives']) {
+  test('S5.5 reject unusable cache or installer inputs / ' + fault,
+    { skip: fault === 'permissions' && process.platform === 'win32' }, async t => {
+      const ctx = await setup(t);
+      if (fault === 'version') ctx.builds.camoufox.version = 'bad version';
+      await ctx.cached(ctx.chromium);
+      await ctx.cached('camoufox');
+      const engine = join(ctx.dir('camoufox'), 'engine');
+      if (fault === 'unlisted') delete ctx.builds.camoufox.files.engine;
+      if (fault === 'permissions') await chmod(engine, 0o600);
+      if (fault === 'schema') ctx.lock.schema_version = '2';
+      await assert.rejects(ctx.install(fault === 'archives' ? { archives: '' } : {}));
+      await ctx.intact();
+      assert.equal(await readFile(engine, 'utf8'), 'binary');
+    });
+}
+
+test('S5.5 recheck Chromium after hashing Camoufox before replacing the manifest', async t => {
+  const ctx = await setup(t);
+  await ctx.cached(ctx.chromium);
+  await ctx.cached('camoufox');
+  const preload = join(ctx.root, 'change.mjs');
+  const earlier = join(ctx.dir(ctx.chromium), 'data');
+  await writeFile(preload, `
+    import fs from 'node:fs';
+    import { syncBuiltinESMExports } from 'node:module';
+    const read = fs.createReadStream;
+    fs.createReadStream = (path, ...args) => {
+      if (path === ${JSON.stringify(join(ctx.dir('camoufox'), 'data'))})
+        fs.writeFileSync(${JSON.stringify(earlier)}, 'modified');
+      return read(path, ...args);
+    };
+    syncBuiltinESMExports();
+  `);
+  await assert.rejects(ctx.install({ preload }), /changed during verification/);
+  assert.equal(await readFile(earlier, 'utf8'), 'modified');
+  await ctx.intact();
+});
+
+for (const [fault, encode] of [
+  ['duplicate member', text => text.replace('"engine":', '"eng\\u0069ne":"other","engine":')],
+  ['oversize', text => text.padEnd(1048577)],
+  ['invalid UTF-8', text => Buffer.concat([Buffer.from('{"note":"'), Buffer.of(255), Buffer.from('",' + text.slice(1))])],
+]) test('S5.5 reject a lock the runtime cannot read / ' + fault, async t => {
+  const ctx = await setup(t);
+  await ctx.cached(ctx.chromium);
+  await ctx.cached('camoufox');
+  const bytes = encode(JSON.stringify(ctx.lock));
+  await assert.rejects(ctx.install({ bytes }));
+  await ctx.intact();
+});
+
+test('S5.5 lock at byte ceiling accepts BOM, escaped quotes and colons', async t => {
+  const ctx = await setup(t);
+  await ctx.cached(ctx.chromium);
+  await ctx.cached('camoufox');
+  const bytes = Buffer.alloc(1048576, 32);
+  bytes.write('\uFEFF' + JSON.stringify({ ...ctx.lock, note: ['测试: "a:b"', 'https://example.invalid/'] }));
+  await ctx.install({ bytes });
+  const text = new TextDecoder('utf8', { fatal: true }).decode(bytes);
+  for (const backend of ['chromium', 'camoufox']) (await browserFiles(ctx.manifest, backend, text)).recheck();
+});
+
+test('S5.5 do not publish against an obsolete lock', async t => {
+  const ctx = await setup(t);
+  await ctx.cached(ctx.chromium);
+  await ctx.cached('camoufox');
+  const preload = join(ctx.root, 'update.mjs');
+  await writeFile(preload, `
+    import fs from 'node:fs';
+    import { syncBuiltinESMExports } from 'node:module';
+    const read = fs.createReadStream;
+    fs.createReadStream = (path, ...args) => {
+      if (path === ${JSON.stringify(join(ctx.dir('camoufox'), 'data'))})
+        fs.writeFileSync(${JSON.stringify(ctx.lockPath)}, '{}');
+      return read(path, ...args);
+    };
+    syncBuiltinESMExports();
+  `);
+  await assert.rejects(ctx.install({ preload }), /lock changed/i);
+  assert.equal(await readFile(ctx.lockPath, 'utf8'), '{}');
+  await ctx.intact();
+});
+
+test('S5.5 repeated directory flags do not silently select the last path', async t => {
+  const ctx = await setup(t);
+  await ctx.cached(ctx.chromium);
+  await ctx.cached('camoufox');
+  await assert.rejects(ctx.install({ extra: ['--archive-dir', ctx.root] }));
+  await ctx.intact();
+});

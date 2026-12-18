@@ -98,6 +98,8 @@ F12、F13、F16、A09、A15–A19、A23、A25 经共享限额、并发计数、�
 
 ### S5.5 安装与跨语言验收
 
+[PR #17 合并后复核](evidence/pr17-s55-review.json)补查失败安装重试、缓存复用、锁文件变动、包内必需文件和 Python 输出前的记录校验。当前 ARM64 环境使用离线归档夹具和本机 HTTP 服务。下文保留原阶段的验收范围和结果。
+
 F01、F16、F17、F19、F20 的[使用与复验](v01-operations.md)。保留原 23 项独立包检查并新增 5 项，真实独立安装包 JS、编译后 TS、CLI、Python 的批量记录键、内容哈希、载荷和失败码校验通过。48 项相关回归通过。安装器拒绝缓存目录别名、被替换的构建目录，使用私有临时目录发布清单。145 个锁定依赖逐项核对，见[清单](evidence/s55-dependencies.json)。[架构与联网记录](evidence/s55-acceptance.json)包含无厂商密钥的 12 页回环抽样和真实来源 9 次 DNS 失败。A07 仍阻塞。A28 为已连接套接字抽样，未宣称完整抓包。上述工具及示例变更没有改变 S5.4 运行时。
 
 [执行记录](evidence/s55.json)。输入摘要按 src、schemas、tests、scripts、examples 下的文件，根目录 tsconfig.json、package.json、package-lock.json、browsers.lock.json 及 docs/evidence 下的 mjs、py 文件计算。使用相对路径到 SHA-256 的有序紧凑 JSON 再取 SHA-256。

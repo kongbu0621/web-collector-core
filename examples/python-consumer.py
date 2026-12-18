@@ -3,6 +3,7 @@ import argparse
 from collections import namedtuple
 from contextlib import ExitStack
 from datetime import datetime
+from decimal import Decimal
 from hashlib import sha256
 import json
 import math
@@ -95,6 +96,53 @@ class Once(argparse.Action):
         setattr(namespace, self.dest, values)
 
 
+def digest(*parts):
+    # Key tuples contain strings and safe integer positions. JSON.stringify
+    # emits UTF-8 for scalar values and escapes isolated UTF-16 surrogates.
+    text = json.dumps(parts, ensure_ascii=False, separators=(",", ":"))
+    return sha256(text.encode("utf-8", "backslashreplace")).hexdigest()
+
+
+def is_digest(value):
+    return isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value) is not None
+
+
+def js_number(value):
+    """Spell a finite JSON number as in the CLI, including small exponents."""
+    if type(value) is int:
+        return str(value)
+    if value == 0:
+        return "0"
+    text = repr(value)
+    if 1e-6 <= abs(value) < 1e21:
+        if "e" in text:
+            text = format(Decimal(text), "f")
+        return text.removesuffix(".0")
+    return text.replace("e-0", "e-")
+
+
+def canonical_json(value):
+    """Match src/contracts/hash.ts, whose object keys sort by UTF-16 code unit."""
+    if isinstance(value, dict):
+        keys = sorted(value, key=lambda key: key.encode("utf-16-be", "surrogatepass"))
+        return "{" + ",".join(canonical_json(k) + ":" + canonical_json(value[k]) for k in keys) + "}"
+    if isinstance(value, list):
+        return "[" + ",".join(map(canonical_json, value)) + "]"
+    if type(value) in (int, float):
+        return js_number(value)
+    return json.dumps(value, ensure_ascii=False)
+
+
+def matches_id(value, identity):
+    if type(value) in (int, float):
+        return js_number(value) == identity
+    return isinstance(value, str) and value == identity
+
+
+# ECMAScript trim includes BOM and excludes several Python whitespace controls.
+NONBLANK_ID = re.compile(r"[^ \t\n\r\v\f\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]")
+
+
 class Observed:
     """Track per-source counts without buffering payloads or the event stream."""
 
@@ -108,6 +156,10 @@ class Observed:
 
     def __init__(self, full, source=None, batch=False):
         self.full = full
+        self.method = source.get("http_request", {}).get("method", "GET") if source is not None else None
+        rule = source.get("extraction", {}) if source is not None else {}
+        self.id_field = rule.get("id_field")
+        self.positional_only = not self.id_field and rule.get("adapter") in ("html", "json")
         # Only resume by ID can omit the frozen policy. Do not assume
         # defaults for a source that might have configured higher limits.
         self.limits = {**self.default_limits, **source.get("limits", {})} if source is not None else {}
@@ -139,9 +191,6 @@ class Observed:
         """Match fresh keys in order, allowing gaps for previously seen rows."""
         url, count = page["final_url"], page["record_count"]
         request = page["request_id"]
-
-        def digest(*parts):
-            return sha256(json.dumps(parts, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
 
         # GET shares IDs across URLs. HEAD binds to the final URL. POST
         # cannot redirect, so its request ID already includes the body hash.
@@ -195,14 +244,32 @@ class Observed:
                 raise RuntimeError("Invalid cumulative time")
         if kind == "record_committed":
             key = data.get("record_key")
+            identity = data.get("source_record_id")
             if (data["schema_version"] != "4" or not isinstance(data["payload"], dict)
-                    or not isinstance(key, str) or len(key) != 64 or key in self.fresh or len(self.fresh) >= self.max_rows
+                    or not is_digest(key)
+                    or "source_record_id" not in data or (identity is not None and (
+                        self.positional_only or not isinstance(identity, str) or not NONBLANK_ID.search(identity)))
+                    or (self.id_field and (identity is None or not matches_id(data["payload"].get(self.id_field), identity)))
+                    or key in self.fresh or len(self.fresh) >= self.max_rows
                     or not isinstance(data["url"], str) or not data["url"]
                     or (not self.recovering and (not self.attempt or self.attempt.outcome != "valid"))
                     or (self.fresh and self.response_url != data["url"])):
                 raise RuntimeError("Invalid record")
+            payload = canonical_json(data["payload"]).encode("utf-8", "backslashreplace")
+            if data.get("content_hash") != sha256(payload).hexdigest():
+                raise RuntimeError("Invalid record content hash")
+            # On ID-only resume the method is unknown. A POST recovered
+            # before its page event may also have no visible request ID.
+            if identity is not None and self.method:
+                scope = data["source_id"]
+                if self.method == "HEAD":
+                    scope = digest(scope, "HEAD", data["url"])
+                elif self.method == "POST":
+                    scope = self.attempt.request_id if self.attempt else None
+                if scope is not None and key != digest(scope, "id", identity):
+                    raise RuntimeError("Invalid record identity")
             self.response_url = data["url"]
-            self.fresh[key] = data.get("source_record_id") is None
+            self.fresh[key] = identity is None
             self.counts["records"] += 1
         if kind not in ("attempt_started", "attempt_result", "page_result"):
             return

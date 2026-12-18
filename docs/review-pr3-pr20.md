@@ -1,6 +1,24 @@
 # PR #3 至 #20 合并后复核
 
-2026-12-12 至 18 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)和[PR #16 专项复核](evidence/pr16-s54-review.json)。
+2026-12-12 至 18 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)和[PR #17 专项复核](evidence/pr17-s55-review.json)。
+
+## 第一百八十七轮复核 · PR #17 独立安装与跨语言交付
+
+对照 #17 合并版 `2703282` 和 #21 父提交 `e1be058`，沿安装、打包、消费和导出复查了三个问题。
+
+| 复现条件 | 原行为 | 修复后 |
+| --- | --- | --- |
+| ZIP 本身的摘要正确，解压后缺文件、文件摘要错误或主程序无执行权限 | 可能先占用正式目录，重试仍读到坏构建，部分情况还会写出无法使用的清单 | [安装器](../scripts/install-browsers.mjs)在临时目录验证，失败保留旧清单，修正归档后可原地重试 |
+| 在临时副本中从打包列表删掉安装器 | 父提交的 25 项检查仍全部通过 | [独立包验收](../scripts/verify-package.mjs)明确报告缺失路径，还逐字节比对安装器、浏览器锁、Python 示例和 11 份 Schema |
+| 在四来源批次的一条记录里替换内容哈希、配置的 ID 或记录键 | Python 仍输出异常记录并成功退出 | [示例](../examples/python-consumer.py)在该条输出前报错，已输出的正常记录保持原样 |
+
+[安装测试](../tests/review-s55-install.test.mjs)覆盖 Chromium 两种目录布局和 Camoufox。锁文件限 1 MiB，按严格 UTF-8 解码并拒绝重复字段。发布清单前复查锁文件、两份构建和执行权限。另用安装包模拟第二份归档损坏，在两种布局下都能复用第一份构建，分别通过 12 个并发缓存读取。已损坏的同名缓存会被保留，处理方式见[安装说明](v01-operations.md#从干净检出安装)。
+
+[消费测试](../tests/review-s55-consumer.test.mjs)覆盖按位置识别的 GET、有 ID 的 GET、重定向 HEAD 和只读 POST。逐条按 SDK 的 UTF-16 键顺序和数字表示重算内容哈希，并在能确定请求范围时复算有 ID 的记录键。另对照 10 万个数字和 1 万个嵌套对象。独立安装后用默认 CLI 采集 16 个本地来源，Python 收到的运行摘要与 SDK 读回结果一致，192 条记录的内容、键和哈希与 JSON 导出和预期值逐条一致。另在存储已提交、首条记录尚未确认时模拟中断，三种方法分别带来源配置和仅传运行 ID 恢复，六次均补交一条记录，没有重复请求。仅提供运行 ID 或补交旧 POST 记录时可见的信息有限，详见[恢复说明](v01-operations.md)。
+
+新增测试在两个旧版本各失败 32 项，包含 18 个安装用例、13 个单行错误和 1 个父测试。修复后连同两项既有缓存测试通过 34/34。分别撤掉一项判断的 17 份副本均触发失败。历史 #17 的 A15 曾因兄弟请求先于 429 请求发出而失败，#21 已去除该顺序假设，本轮未修改调度。核心 5,554 项、安装包专项 591 项、非浏览器独立包 26 项全部通过。各次验收有重叠，详见[复验记录](evidence/pr17-s55-review.json)。
+
+本轮没有修改采集运行时、公开类型、依赖或锁文件。ARM64 主机与当前 Linux x64 浏览器锁不匹配，离线安装夹具只验证文件与清单。未运行真实浏览器、外站、Windows、macOS 或两小时长测。
 
 ## 第一百八十六轮复核 · PR #16 Python 消费端遗漏单页记录上限
 

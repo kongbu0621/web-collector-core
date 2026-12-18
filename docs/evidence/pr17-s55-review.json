@@ -1,0 +1,323 @@
+{
+  "round": 187,
+  "date": "2026-12-18",
+  "reviewed_pr": 17,
+  "merge_commit": "270328283af190cce72ea8f652e8cb6b2ceeed7b",
+  "target_pr": 21,
+  "parent": "e1be058392b589db55227d718e77bf499d392c06",
+  "baseline": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+  "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+  "inputs_sha256": {
+    "examples/python-consumer.py": "b9e528c65830ac4315f4d1fabcc682272c28231c3a826112aadee511d0966619",
+    "scripts/install-browsers.mjs": "7cde0e54e1b2f7fd8a61e3f76ea9e7bb879124dad802ce8926a510f9a7f04d56",
+    "scripts/verify-package.mjs": "8d1359048799d4d17e185d22672445abd9ed11c64ae53b00adcd305f1b9a0305",
+    "tests/cache-safety.test.mjs": "d8fd7ed40c5723d564b2eab183351dc647a33f6f70eb95578c303012acaa1b16",
+    "tests/review-s55-consumer.test.mjs": "96f95dafc9cf1e7ad37f62d6aadffc3d0b91bca5598e22b12d1a3a65e65f2914",
+    "tests/review-s55-install.test.mjs": "696b85332a1a4a158a1d37e8da422056ef264f50908083440f2f777f2c160301",
+    "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9",
+    "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1"
+  },
+  "scope": [
+    "Validate locked files before installing a build, then recheck both builds and the lock before publishing the manifest.",
+    "Verify installed files and batch results across JS, compiled TypeScript, the CLI and Python.",
+    "Match source identities and canonical payload hashes before Python forwards each record."
+  ],
+  "regression": {
+    "command": "node --test --test-reporter=tap tests/review-s55-*.test.mjs",
+    "method": "Run the same two new files on separately compiled checkouts. Node counts the parent of the 13 Python fault cases and the 18 installer tests.",
+    "pr17": {
+      "tests": 32,
+      "pass": 0,
+      "fail": 32,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "parent": {
+      "tests": 32,
+      "pass": 0,
+      "fail": 32,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "fixed_including_two_cache_tests": {
+      "tests": 34,
+      "pass": 34,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "control_copies_passed": 2,
+    "single_changes_detected": [
+      "early-publish",
+      "permissions",
+      "file-digest",
+      "lock-members",
+      "lock-size",
+      "lock-encoding",
+      "stale-lock",
+      "stale-build",
+      "duplicate-options",
+      "key-format",
+      "content-hash",
+      "id-required",
+      "id-field",
+      "positional-only",
+      "blank-id",
+      "id-spelling",
+      "key-value"
+    ],
+    "pack_omission": {
+      "removed_from_files": "scripts/install-browsers.mjs",
+      "parent_checks_passed": 25,
+      "updated_verifier": "Missing packaged file: scripts/install-browsers.mjs"
+    }
+  },
+  "installer": {
+    "method": "Use tiny synthetic ZIP archives with the installed script and a fixture lock for this platform. Exercise a bad second archive, warm concurrent reuse, and nested file changes. No browser is launched.",
+    "layouts": [
+      {
+        "mode": "full",
+        "invalid_second_zip_rejected": true,
+        "first_reused": true,
+        "parallel_reuse": 12,
+        "nested_corruptions_preserved": 2,
+        "final_recovery": true,
+        "no_staging_left": true
+      },
+      {
+        "mode": "headless",
+        "invalid_second_zip_rejected": true,
+        "first_reused": true,
+        "parallel_reuse": 12,
+        "nested_corruptions_preserved": 2,
+        "final_recovery": true,
+        "no_staging_left": true
+      }
+    ]
+  },
+  "python": {
+    "numeric_and_hash_comparison": {
+      "numbers": 100000,
+      "nested_objects": 10000,
+      "seed": "0x5517feed",
+      "status": "PASS"
+    },
+    "method": "Compare JS canonicalJson number tokens and SDK hash outputs against the Python implementation. Include decimal/exponent boundaries, deterministic binary64 samples, nested keys ordered by UTF-16, astral characters and lone surrogates.",
+    "installed_local_batch": {
+      "sources": 16,
+      "hits": 16,
+      "records": 192,
+      "identities_per_source": 12,
+      "compared": [
+        "Python CLI",
+        "SDK readRun",
+        "SDK exportRun json",
+        "hash of expected key and payload"
+      ],
+      "status": "PASS"
+    },
+    "resume_after_storage_interrupt": {
+      "cases": [
+        {
+          "method": "GET",
+          "configured": false,
+          "recovered": 1,
+          "repeated_requests": 0
+        },
+        {
+          "method": "GET",
+          "configured": true,
+          "recovered": 1,
+          "repeated_requests": 0
+        },
+        {
+          "method": "HEAD",
+          "configured": false,
+          "recovered": 1,
+          "repeated_requests": 0
+        },
+        {
+          "method": "HEAD",
+          "configured": true,
+          "recovered": 1,
+          "repeated_requests": 0
+        },
+        {
+          "method": "POST",
+          "configured": false,
+          "recovered": 1,
+          "repeated_requests": 0
+        },
+        {
+          "method": "POST",
+          "configured": true,
+          "recovered": 1,
+          "repeated_requests": 0
+        }
+      ],
+      "status": "PASS"
+    },
+    "resume_method": "Interrupt before acknowledging a stored record. Compare the installed Python CLI output to the prior JSON export and the terminal summary to SDK readRun. Run with and without a source file.",
+    "limits": "No method inference on ID-only resume. A recovered POST record may precede any visible attempt. Stable keys are recomputed only with a known scope. Full streams check positions at page_result."
+  },
+  "checks": {
+    "clean_build": [
+      "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "npm run build",
+      "node scripts/generate-schemas.mjs --check"
+    ],
+    "schema_count": 11,
+    "compiled_files_identical_to_parent": 120,
+    "syntax": [
+      "node --check on scripts/*.mjs and changed tests",
+      "python3 -m py_compile examples/python-consumer.py scripts/network-audit.py scripts/observe-stability.py"
+    ],
+    "architecture": {
+      "status": "PASS",
+      "baseline": "972bdee2e6651ae9901317528ec282e23beeb612",
+      "checks": [
+        "dependency-and-browser-locks",
+        "all-rf4-schema-fields-preserved",
+        "rf4-root-reexports-preserved",
+        "rf4-test-files-and-pinned-revisions",
+        "source-and-compiled-module-paths",
+        "no-new-source-cycles-including-types",
+        "acyclic-compiled-static-and-literal-dynamic-imports",
+        "one-page-and-event-protocol-and-three-decision-boundaries",
+        "local-runtime-bindings",
+        "declarations-match-source-build",
+        "rf4-sdk-consumer"
+      ]
+    },
+    "dependencies": {
+      "status": "INVENTORY_VERIFIED",
+      "dependency_count": 145,
+      "installed": 130
+    },
+    "read_only_directory": {
+      "test": "A21",
+      "access": "EACCES",
+      "mode": "0500",
+      "writable": false,
+      "status": "STORAGE_ERROR",
+      "events": 0,
+      "network": 0,
+      "existing_file_unchanged": true
+    },
+    "historical_command": "node --test --test-concurrency=1 tests/batch.test.mjs tests/http-spec.test.mjs tests/cli.test.mjs tests/cache-safety.test.mjs tests/plugins.test.mjs",
+    "historical_merge_run": {
+      "tests": 45,
+      "pass": 44,
+      "fail": 1,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "historical_difference": "A15 observed /second before /busy. The parent already removes this ordering assumption. No scheduling changes in this round.",
+    "same_scope_fixed": {
+      "tests": 45,
+      "pass": 45,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "installed": {
+      "command": "node --test --test-concurrency=4 --test-reporter=tap <files>",
+      "files": [
+        "tests/batch.test.mjs",
+        "tests/cache-safety.test.mjs",
+        "tests/cli.test.mjs",
+        "tests/http-spec.test.mjs",
+        "tests/plugins.test.mjs",
+        "tests/review-journal-contract.test.mjs",
+        "tests/review-json-members.test.mjs",
+        "tests/review-ledger.test.mjs",
+        "tests/review-page-events.test.mjs",
+        "tests/review-pr3-pr20.test.mjs",
+        "tests/review-rf0-clocks.test.mjs",
+        "tests/review-rf0-consumer.test.mjs",
+        "tests/review-rf0-delivery.test.mjs",
+        "tests/review-rf0-keys.test.mjs",
+        "tests/review-rf1-admission.test.mjs",
+        "tests/review-rf1-decision.test.mjs",
+        "tests/review-rf1-epochs.test.mjs",
+        "tests/review-rf1-outcomes.test.mjs",
+        "tests/review-rf1-pauses.test.mjs",
+        "tests/review-rf1-rate-limit.test.mjs",
+        "tests/review-rf1-serial.test.mjs",
+        "tests/review-rf1-startup.test.mjs",
+        "tests/review-rf1-warning.test.mjs",
+        "tests/review-s54-adapter-preflight.test.mjs",
+        "tests/review-s54-consumer-limits.test.mjs",
+        "tests/review-s54-retry-eligibility.test.mjs",
+        "tests/review-s54-retry-journal.test.mjs",
+        "tests/review-s55-consumer.test.mjs",
+        "tests/review-s55-install.test.mjs",
+        "tests/review-stream-contract.test.mjs"
+      ],
+      "method": "Run from the installed package root with a copy of the tests. An earlier invocation from the outer consumer directory misresolved a working-directory-relative path. Only the package-root result is counted.",
+      "result": {
+        "tests": 591,
+        "pass": 591,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    "isolated_package": {
+      "command": "node scripts/verify-package.mjs",
+      "status": "PASS",
+      "compiled_files": 120,
+      "other_assets": 14,
+      "checks": [
+        "package-allowlist",
+        "fresh-consumer-install",
+        "installed-assets-match-source",
+        "installed-dist-matches-build",
+        "public-package-import",
+        "relocated-cli",
+        "real-HTTP",
+        "persisted-record-readback",
+        "relocated-pause-resume",
+        "relocated-pagination",
+        "relocated-jsonl-json-csv-export",
+        "relocated-rss-atom",
+        "relocated-cleanup-preview",
+        "relocated-cleanup-apply",
+        "relocated-cleanup-sdk",
+        "relocated-plugin-cli",
+        "relocated-plugin-sdk-equivalence",
+        "relocated-plugin-python-equivalence",
+        "relocated-plugin-python-error",
+        "relocated-plugin-types",
+        "relocated-batch-js",
+        "relocated-batch-typescript-runtime",
+        "relocated-batch-cli",
+        "relocated-batch-python",
+        "relocated-batch-python-error",
+        "relocated-rf4-sdk-types"
+      ]
+    },
+    "full_command": "node --test --test-concurrency=8 --test-reporter=tap tests/*.test.mjs",
+    "full": {
+      "tests": 5554,
+      "pass": 5554,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "accounting": "The focused, installed and full checks overlap. Totals are independent."
+  },
+  "not_run": [
+    "Real Chromium or Camoufox launch with the Linux x64 lock on ARM64",
+    "Remote source and proxy tests",
+    "Windows and macOS",
+    "Two-hour stability run"
+  ]
+}

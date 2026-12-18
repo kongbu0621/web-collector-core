@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
-import { copyFile, mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { copyFile, mkdtemp, mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -29,6 +29,14 @@ try {
   await writeFile(join(consumer, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
   await npm(['install', '--prefix', consumer, '--ignore-scripts', '--no-audit', '--no-fund', join(temporary, pack.filename)]);
   const installed = join(consumer, 'node_modules', 'web-collector-core');
+  // A path allowlist alone also accepts an archive missing the installer
+  // or a public contract. Check the bytes the new consumer actually got.
+  const assets = ['scripts/install-browsers.mjs', 'browsers.lock.json', 'examples/python-consumer.py',
+    ...(await readdir('schemas')).filter(name => name.endsWith('.schema.json')).map(name => 'schemas/' + name)];
+  for (const path of assets) {
+    assert.ok(pack.files.some(file => file.path === path), 'Missing packaged file: ' + path);
+    assert.ok((await readFile(join(installed, path))).equals(await readFile(path)), 'Installed file differs: ' + path);
+  }
   const buildFiles = verifyPackagedBuild(process.cwd(), pack.files, installed);
   const rf4 = join(consumer, 'rf4-sdk-consumer.mts');
   await copyFile(new URL('../tests/rf4-sdk-consumer.mts', import.meta.url), rf4);
@@ -143,17 +151,47 @@ try {
   const batchOptions = { cwd: consumer, encoding: 'utf8', timeout: 30000 };
   const normalize = records => records.map(r => [r.source_id, r.payload, r.content_hash, r.record_key])
     .sort((a,b) => a[0].localeCompare(b[0]));
+  function checkBatch(records, summaries) {
+    assert.deepEqual(Object.keys(summaries).sort(), ['GET', 'HEAD']);
+    assert.notEqual(summaries.GET.run_id, summaries.HEAD.run_id);
+    for (const [id, summary] of Object.entries(summaries)) {
+      assert.equal(summary.status, 'success');
+      assert.equal(summary.coverage, 'complete');
+      assert.equal(summary.counts.records, 1);
+      assert.equal(records.filter(r => r.source_id === id && r.run_id === summary.run_id).length, 1);
+    }
+    return normalize(records);
+  }
   function accepted(stdout) {
     const items = stdout.trim().split('\n').map(JSON.parse);
-    assert.equal(items.filter(x => x.event.type === 'run_finished' && x.event.data.status === 'success').length, 2);
-    return normalize(items.filter(x => x.event.type === 'record_committed').map(x => x.event.data));
+    const summaries = {}, records = [];
+    for (const id of ['GET', 'HEAD']) {
+      const stream = items.filter(item => item.source_id === id).map(item => item.event);
+      assert.equal(stream[0].type, 'run_started');
+      assert.equal(stream[0].data.source_id, id);
+      assert.equal(stream.at(-1).type, 'run_finished');
+      assert.equal(stream.filter(event => ['run_finished', 'run_paused'].includes(event.type)).length, 1);
+      summaries[id] = stream.at(-1).data;
+      assert.equal(summaries[id].seq, stream.length);
+      for (const [index, event] of stream.entries()) {
+        assert.equal(event.seq, index + 1);
+        assert.equal(event.run_id, summaries[id].run_id);
+        if (event.type === 'record_committed') {
+          assert.equal(event.data.source_id, id);
+          records.push(event.data);
+        }
+      }
+    }
+    assert.equal(items.length, summaries.GET.seq + summaries.HEAD.seq);
+    return checkBatch(records, summaries);
   }
   const jsBatch = accepted((await exec(process.execPath, ['--input-type=module','-e',program], batchOptions)).stdout);
   assert.deepEqual(jsBatch.map(row => row.slice(0,2)), [['GET',{title:'测试项目 Café'}],['HEAD',{status:200}]]);
   assert.deepEqual(accepted((await exec(process.execPath, [join(consumer,'batch.js')], batchOptions)).stdout), jsBatch);
   assert.deepEqual(accepted((await exec(process.execPath, [cli,'batch','--jobs',batchFile,'--data-dir',data_dir], batchOptions)).stdout), jsBatch);
-  const pyBatch = await exec(pythonBin,[python,'--cli',cli,'--jobs',batchFile,'--data-dir',data_dir],batchOptions);
-  assert.deepEqual(normalize(pyBatch.stdout.trim().split('\n').map(JSON.parse)), jsBatch);
+  const pyBatch = await exec(pythonBin,[python,'--jobs',batchFile,'--data-dir',data_dir],batchOptions);
+  assert.deepEqual(checkBatch(pyBatch.stdout.trim().split('\n').map(JSON.parse),
+    JSON.parse(pyBatch.stderr.trim().split('\n').at(-1))), jsBatch);
   jobs[1].request.seed_urls = [site.base + '/status/403'];
   await writeFile(batchFile, JSON.stringify({ jobs }));
   await assert.rejects(exec(pythonBin,[python,'--cli',cli,'--jobs',batchFile,'--data-dir',data_dir],batchOptions), error => {
@@ -201,7 +239,7 @@ try {
   }
   const tarball = await readFile(join(temporary, pack.filename));
   console.log(JSON.stringify({ status: 'PASS', package: pack.filename, sha256: createHash('sha256').update(tarball).digest('hex'),
-    files: pack.files.length, buildFiles, checks: ['package-allowlist', 'fresh-consumer-install', 'installed-dist-matches-build', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-rss-atom', 'relocated-cleanup-preview','relocated-cleanup-apply','relocated-cleanup-sdk', 'relocated-plugin-cli', 'relocated-plugin-sdk-equivalence', 'relocated-plugin-python-equivalence', 'relocated-plugin-python-error', 'relocated-plugin-types',
+    files: pack.files.length, buildFiles, assets: assets.length, checks: ['package-allowlist', 'fresh-consumer-install', 'installed-assets-match-source', 'installed-dist-matches-build', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-rss-atom', 'relocated-cleanup-preview','relocated-cleanup-apply','relocated-cleanup-sdk', 'relocated-plugin-cli', 'relocated-plugin-sdk-equivalence', 'relocated-plugin-python-equivalence', 'relocated-plugin-python-error', 'relocated-plugin-types',
       'relocated-batch-js','relocated-batch-typescript-runtime','relocated-batch-cli',
       'relocated-batch-python','relocated-batch-python-error','relocated-rf4-sdk-types', ...browserChecks] }));
 } finally { await tlsSite?.close();await feedSite?.close(); await paginationSite?.close(); await site?.close(); await rm(temporary, { recursive: true, force: true }); }
