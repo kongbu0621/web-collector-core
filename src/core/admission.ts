@@ -11,6 +11,7 @@ export interface BatchLimits {
 }
 type Waiter = { hosts: string[]; grant(): void; reject(error: CollectorError): void };
 type Permit = { (): void; commit(): void };
+export type WaitKind = 'pace' | 'retry';
 
 // A permit covers one logical attempt including redirects, subresources and
 // commit of its outcome. No permit is held while waiting for a retry deadline.
@@ -23,7 +24,7 @@ export class Admission {
   private readonly last = new Map<string, number>();
   private readonly spacing = new Map<string, number>();
   private readonly cooldown = new Map<string, number>();
-  private readonly sleeping = new Set<{ hosts: string[]; wake: AbortController }>();
+  private readonly sleeping = new Set<{ hosts: string[]; kind: WaitKind; wake: AbortController }>();
   constructor(private readonly limits: BatchLimits, sources: SourceConfig[]) {
     for (const source of sources) for (const host of [...source.allowed_hosts, ...source.resource_hosts]) {
       this.spacing.set(host, Math.max(this.spacing.get(host) ?? 0, source.limits.min_interval_ms));
@@ -38,6 +39,7 @@ export class Admission {
   interval(origin: string): number { return this.spacing.get(new URL(origin).hostname) ?? 0; }
   seen(origin: string): number { return this.last.get(origin) ?? 0; }
   mark(origin: string, time: number): void { this.last.set(origin, Math.max(time, this.seen(origin))); }
+  get exhausted(): boolean { return this.attempts >= this.limits.max_total_attempts; }
   limited(hosts: string[], until: number): void {
     for (const host of hosts) this.cooldown.set(host, Math.max(until, this.cooldown.get(host) ?? 0));
     const now = Date.now();
@@ -48,10 +50,10 @@ export class Admission {
   }
   // Only interrupt waits before dispatch. The caller rechecks the shared
   // deadline on wake. Requests already on the wire keep their original signal.
-  async wait(hosts: string[], ms: number, signal: AbortSignal): Promise<void> {
+  async wait(hosts: string[], ms: number, signal: AbortSignal, kind: WaitKind = 'pace'): Promise<void> {
     checkAbort(signal);
-    if (this.cooldownUntil(hosts) > Date.now()) return;
-    const sleeper = { hosts, wake: new AbortController() };
+    if (this.cooldownUntil(hosts) > Date.now() || (kind === 'retry' && this.exhausted)) return;
+    const sleeper = { hosts, kind, wake: new AbortController() };
     this.sleeping.add(sleeper);
     try { await sleep(ms, undefined, { signal: AbortSignal.any([signal, sleeper.wake.signal]) }); }
     catch (error) { checkAbort(signal); if (!sleeper.wake.signal.aborted) throw error; }
@@ -69,14 +71,17 @@ export class Admission {
         next.reject(new CollectorError('RATE_LIMITED', 'batch', 'Another source is cooling down.', true, until - now));
         continue;
       }
-      if (this.running >= this.limits.concurrency ||
-          next.hosts.some(host => (this.active.get(host) ?? 0) >= this.limits.per_origin_concurrency)) {
-        index++; continue;
-      }
-      if (this.attempts >= this.limits.max_total_attempts) {
+      if (this.exhausted) {
+        // Only an overlapping holder can still publish a shared 429.
+        // A disjoint request has no reason to wait for a free slot.
+        if (next.hosts.some(host => this.active.get(host))) { index++; continue; }
         this.queue.splice(index, 1);
         next.reject(new CollectorError('BUDGET_EXCEEDED', 'batch', 'Batch attempt budget exhausted.'));
         continue;
+      }
+      if (this.running >= this.limits.concurrency ||
+          next.hosts.some(host => (this.active.get(host) ?? 0) >= this.limits.per_origin_concurrency)) {
+        index++; continue;
       }
       // A holder can still time out before its start is journaled. Keep
       // eligible peers queued until that reservation commits or returns.
@@ -107,7 +112,12 @@ export class Admission {
             if (state !== 'reserved') return;
             state = 'committed';
             this.reserved--; this.attempts++;
-            if (this.attempts === this.limits.max_total_attempts) this.dispatch();
+            if (this.exhausted) {
+              // Backoff precedes a new attempt. A pacing wait belongs to
+              // an already committed attempt, including the last one.
+              for (const sleeper of this.sleeping) if (sleeper.kind === 'retry') sleeper.wake.abort();
+              this.dispatch();
+            }
           };
           const release = () => {
             if (state === 'released') return;

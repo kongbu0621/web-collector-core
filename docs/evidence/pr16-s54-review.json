@@ -478,5 +478,438 @@
   "limitations": [
     "Counts overlap across suites. Timing observations are samples from the local machine.",
     "No live browsers, remote sites, external proxies, Windows, macOS or two-hour soak test."
-  ]
+  ],
+  "retry_budget_review": {
+    "round": 178,
+    "date": "2026-12-18",
+    "parent": "1d12d85de7ecb50f213d24249ba4daa64cd463f1",
+    "scope": [
+      "End retry backoff when the final shared attempt is committed. Preserve pacing and uncommitted reservations.",
+      "After exhaustion, wait only for holders that can still announce a shared cooldown."
+    ],
+    "inputs_sha256": {
+      "src/core/admission.ts": "9bd0213e34d829ba2795e3cf1a8126acf3637714338b91dcfb8cca4106ac6153",
+      "src/core/collect.ts": "d8b909ed42efd408732123c4df8878601bec77965e6028670ff3d5393e251133",
+      "tests/review-s54-retry-budget.test.mjs": "ea8f75e5019f4fe8653937b9e3c09a266f4d76a8bd1aa130aa805460111edd4a",
+      "tests/review-s54-waiters.test.mjs": "03e89c6eb5cd2e3dace3bef6676e186f241261cd15dd1759032e9ec62d8b489d"
+    },
+    "single_503": {
+      "run_timeout_ms": 1800,
+      "fields": [
+        "retry_base_ms",
+        "batch_cap",
+        "source_cap",
+        "wall_ms",
+        "stop_reason",
+        "pending_pages",
+        "failed_pages"
+      ],
+      "pr16": [
+        [
+          5,
+          1,
+          3,
+          517,
+          "page_budget",
+          0,
+          1
+        ],
+        [
+          60000,
+          1,
+          3,
+          2042,
+          "run_timeout",
+          0,
+          1
+        ],
+        [
+          60000,
+          2,
+          3,
+          2029,
+          "run_timeout",
+          0,
+          1
+        ],
+        [
+          60000,
+          1,
+          1,
+          414,
+          "page_budget",
+          0,
+          1
+        ]
+      ],
+      "parent": [
+        [
+          5,
+          1,
+          3,
+          572,
+          "max_total_attempts",
+          1,
+          0
+        ],
+        [
+          60000,
+          1,
+          3,
+          2027,
+          "run_timeout",
+          0,
+          1
+        ],
+        [
+          60000,
+          2,
+          3,
+          2016,
+          "run_timeout",
+          0,
+          1
+        ],
+        [
+          60000,
+          1,
+          1,
+          464,
+          "page_budget",
+          0,
+          1
+        ]
+      ],
+      "installed": [
+        [
+          5,
+          1,
+          3,
+          784,
+          "max_total_attempts",
+          1,
+          0
+        ],
+        [
+          60000,
+          1,
+          3,
+          584,
+          "max_total_attempts",
+          1,
+          0
+        ],
+        [
+          60000,
+          2,
+          3,
+          2087,
+          "run_timeout",
+          0,
+          1
+        ],
+        [
+          60000,
+          1,
+          1,
+          604,
+          "page_budget",
+          0,
+          1
+        ]
+      ],
+      "invariant": "One request, one attempt and zero exported records. readRun agrees with the terminal event."
+    },
+    "regression": {
+      "command": "node --test --test-isolation=none tests/review-s54-retry-budget.test.mjs tests/review-s54-waiters.test.mjs",
+      "pr16_http": {
+        "tests": 13,
+        "pass": 4,
+        "fail": 9,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "pr16_queue": "Not applicable. The historical permit lacks commit and interruptible wait.",
+      "parent_http": {
+        "tests": 13,
+        "pass": 8,
+        "fail": 5,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "parent_queue": {
+        "tests": 11,
+        "pass": 2,
+        "fail": 9,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "clean": {
+        "tests": 24,
+        "pass": 24,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "installed": {
+        "tests": 24,
+        "pass": 24,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    "queue_model": {
+      "dimensions": [
+        "n = 1..4 holders with distinct primary and resource hosts, n attempts",
+        "global slots n or n+1, per host 1 or n+1",
+        "all subsets of the n resource hosts overlap a new contender",
+        "enqueue before commits or after all commits",
+        "all n! release orders, no cooldown or any single holder announces 429 before release"
+      ],
+      "expected": "Wait until no overlapping holder remains, or until the first overlapping 429. Compare after all commits, each cooldown and each release, including repeated commits and releases.",
+      "metrics": "rate counts expected rate limits. wrongTiming counts cases with at least one differing intermediate or final state. wrongEnd counts final outcome differences. stale counts leftover queue entries or invalid permit counts.",
+      "results": {
+        "1d12d85": {
+          "cases": 17120,
+          "rate": 6792,
+          "wrongTiming": 7880,
+          "wrongEnd": 2954,
+          "stale": 0
+        },
+        "final": {
+          "cases": 17120,
+          "rate": 6792,
+          "wrongTiming": 0,
+          "wrongEnd": 0,
+          "stale": 0
+        },
+        "package": {
+          "cases": 17120,
+          "rate": 6792,
+          "wrongTiming": 0,
+          "wrongEnd": 0,
+          "stale": 0
+        }
+      }
+    },
+    "mutation_checks": [
+      {
+        "change": "no-wake",
+        "test": "S5.4 exhaustion interrupts only retry waits / before commit",
+        "caught": "ERR_ASSERTION"
+      },
+      {
+        "change": "pace",
+        "test": "S5.4 exhaustion interrupts only retry waits / before commit",
+        "caught": "ERR_ASSERTION"
+      },
+      {
+        "change": "overlap",
+        "test": "S5.4 only the shared resource host overlaps / 429",
+        "caught": "ERR_ASSERTION"
+      },
+      {
+        "change": "capacity",
+        "test": "S5.4 disjoint sources settle on final commit even at capacity 1",
+        "caught": "ERR_ASSERTION"
+      },
+      {
+        "change": "reservation",
+        "test": "S5.4 a returned reservation cannot shorten retry backoff",
+        "caught": "ERR_ASSERTION"
+      },
+      {
+        "change": "late",
+        "test": "S5.4 exhaustion interrupts only retry waits / after commit",
+        "caught": "ERR_ASSERTION"
+      },
+      {
+        "change": "classify",
+        "test": "S5.4 peer commits during retry backoff / disjoint",
+        "caught": "ERR_ASSERTION"
+      }
+    ],
+    "consumer_checks": {
+      "entries": 15,
+      "requests": 24,
+      "exported": 3,
+      "assertions": "Real package import, CLI and Python. Compare server requests, pending and failed pages, readRun, JSON export and exit values. Immediately resume each rate-limited run and verify the original deadline and no additional requests.",
+      "scenarios": [
+        {
+          "name": "exhausted",
+          "requests": 1,
+          "pending_pages": 1,
+          "exported": 0,
+          "reason": "max_total_attempts",
+          "exit_codes": {
+            "sdk": null,
+            "cli": 4,
+            "python": 4
+          }
+        },
+        {
+          "name": "partial",
+          "requests": 2,
+          "pending_pages": 1,
+          "exported": 1,
+          "reason": "max_total_attempts",
+          "exit_codes": {
+            "sdk": null,
+            "cli": 3,
+            "python": 3
+          }
+        },
+        {
+          "name": "shared-429",
+          "requests": 1,
+          "pending_pages": 2,
+          "exported": 0,
+          "reason": "rate_limited",
+          "exit_codes": {
+            "sdk": null,
+            "cli": 5,
+            "python": 5
+          }
+        },
+        {
+          "name": "retry-429",
+          "requests": 2,
+          "pending_pages": 2,
+          "exported": 0,
+          "reason": "rate_limited",
+          "exit_codes": {
+            "sdk": null,
+            "cli": 5,
+            "python": 5
+          }
+        },
+        {
+          "name": "competing",
+          "requests": 2,
+          "pending_pages": 3,
+          "exported": 0,
+          "reason": "max_total_attempts",
+          "exit_codes": {
+            "sdk": null,
+            "cli": 4,
+            "python": 4
+          }
+        }
+      ]
+    },
+    "resume_after_503": [
+      {
+        "from": "1d12d85",
+        "to": "package",
+        "retry_base_ms": 3500,
+        "second_request_after_deadline_ms": 170,
+        "requests": 2,
+        "exported": 1
+      },
+      {
+        "from": "package",
+        "to": "1d12d85",
+        "retry_base_ms": 3500,
+        "second_request_after_deadline_ms": 134,
+        "requests": 2,
+        "exported": 1
+      },
+      {
+        "from": "package",
+        "to": "package",
+        "retry_base_ms": 3500,
+        "second_request_after_deadline_ms": 158,
+        "requests": 2,
+        "exported": 1
+      },
+      {
+        "from": "5ed9d0f",
+        "to": "5ed9d0f",
+        "retry_base_ms": 3500,
+        "second_request_after_deadline_ms": 168,
+        "requests": 2,
+        "exported": 1
+      }
+    ],
+    "validation": {
+      "offline_clean_build": "npm ci --offline --ignore-scripts --no-audit --no-fund && npm run build",
+      "full_command": "node --test --test-concurrency=8 --test-reporter=tap tests/*.test.mjs",
+      "full": {
+        "tests": 5400,
+        "pass": 5400,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "full_tap_sha256": "9a1d6f33d9fd30333720e3cdb21e56137ddf93075eb47e5185588977c78acb0e",
+      "installed_subset": {
+        "tests": 328,
+        "pass": 328,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "installed_tap_sha256": "c23c6a0486f95abc9d01100c3d9e9dfb649ba2f7134deea83a8f20bd182ba730",
+      "schemas": 11,
+      "packages_in_lock_review": 145,
+      "architecture_baseline": "972bdee2e6651ae9901317528ec282e23beeb612",
+      "architecture_checks": 11,
+      "read_only": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "verify_package": {
+        "status": "PASS",
+        "files": 423,
+        "buildFiles": 120,
+        "checks": [
+          "package-allowlist",
+          "fresh-consumer-install",
+          "installed-dist-matches-build",
+          "public-package-import",
+          "relocated-cli",
+          "real-HTTP",
+          "persisted-record-readback",
+          "relocated-pause-resume",
+          "relocated-pagination",
+          "relocated-jsonl-json-csv-export",
+          "relocated-rss-atom",
+          "relocated-cleanup-preview",
+          "relocated-cleanup-apply",
+          "relocated-cleanup-sdk",
+          "relocated-plugin-cli",
+          "relocated-plugin-sdk-equivalence",
+          "relocated-plugin-python-equivalence",
+          "relocated-plugin-python-error",
+          "relocated-plugin-types",
+          "relocated-batch-js",
+          "relocated-batch-typescript-runtime",
+          "relocated-batch-cli",
+          "relocated-batch-python",
+          "relocated-batch-python-error",
+          "relocated-rf4-sdk-types"
+        ]
+      },
+      "identical_dist_files": 120,
+      "dist_sha256_of_sorted_path_space_sha256_lf": "e2c15a8dc44a43007f96f489b89c7d5949195e550988a5863798e8ec87aba41b"
+    },
+    "limitations": [
+      "Counts overlap across suites. Timing observations are samples from the local machine.",
+      "No live browsers, remote sites, external proxies, Windows, macOS or two-hour soak test."
+    ]
+  }
 }

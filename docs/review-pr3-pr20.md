@@ -2,6 +2,38 @@
 
 2026-12-12 至 18 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)和[PR #16 专项复核](evidence/pr16-s54-review.json)。
 
+## 第一百七十八轮复核 · PR #16 重试退避和最后一次批次额度
+
+同一个本机服务只返回一次 503，来源允许重试，批次只允许一次尝试。#21 父提交 `1d12d85` 在退避 5 毫秒时按批次额度结束，改成 60 秒后却等到运行超时，还多写了一个失败页。下表使用相同的 1,800 毫秒运行时限，逐项检查事件、摘要读回和导出。
+
+| 批次额度 | 退避 | 父提交结束原因 | 修复版安装包结束原因 | 修复版待处理 / 失败页 |
+| ---: | ---: | --- | --- | ---: |
+| 1 | 5 毫秒 | max_total_attempts | max_total_attempts | 1 / 0 |
+| 1 | 60 秒 | run_timeout | max_total_attempts | 1 / 0 |
+| 2 | 60 秒 | run_timeout | run_timeout | 0 / 1 |
+
+[采集循环](../src/core/collect.ts)在进入退避前检查批次剩余额度。[调度器](../src/core/admission.ts)在 SQLite 提交最后一次 `attempt_started` 后唤醒正在退避的任务。预留额度、退还预留和已开始请求的发送间隔不触发这次唤醒。原始重试时间保留在尝试结果里，暂停恢复后仍有效。
+
+同主机还有在途请求时，旧版是否收到最后一次 429 的冷却期限还取决于并发上限。复现时让两个任务都进入队列，批次额度为 1。主机并发上限为 1 时两个任务都暂停，改为 2 时其中一个提前按额度结束。现在会等相关尝试发布冷却或释放名额。只有资源主机重叠也适用。无关主机无需等待空位。详见[预算与恢复](v01-batch.md#预算与恢复)。
+
+| 新增测试通过数 | #16 合并版 | #21 父提交 | 修复版 | 独立安装包 |
+| --- | ---: | ---: | ---: | ---: |
+| [HTTP、事件、读回与恢复](../tests/review-s54-retry-budget.test.mjs) | 4/13 | 8/13 | 13/13 | 13/13 |
+| [队列、预留、唤醒与停止](../tests/review-s54-waiters.test.mjs) | 不适用 | 2/11 | 11/11 | 11/11 |
+
+#16 合并版缺少后续引入的额度提交和等待接口。队列对照从 #21 父提交开始。另枚举 1 至 4 个在途尝试，组合并发上限、主机重叠范围、入队时点、释放顺序和 429 来源。每版各跑 17,120 组。父提交有 7,880 组结算时点偏差，其中 2,954 组最终结果也不同。干净构建和安装包均无偏差。七个临时副本各撤掉一处判断，对应测试均失败。
+
+独立安装包通过 SDK、CLI 和 Python 分别验证无成功页、有成功页、最后一次 429、退避期间收到 429 和三个来源争用两次额度。15 组共发出 24 次请求，实际请求数、摘要和导出一致。另在 503 后主动暂停，跨 #21 父提交与安装包双向恢复，再各测安装包和 #16 原版本自行恢复。四次都等到原有重试期限后才发出第二次请求，每份任务导出一条记录。
+
+```bash
+npm run build
+node --test --test-isolation=none tests/review-s54-retry-budget.test.mjs tests/review-s54-waiters.test.mjs
+```
+
+干净构建 5,400 项核心测试全部通过，零失败、跳过或取消。独立安装包通过 328 项关联回归及 25 项非浏览器打包检查。工作区、干净构建和安装包的 120 个编译文件逐一相同。11 份 JSON Schema、11 项 RF4 架构检查、依赖清单与只读目录检查通过。各组测试有重叠。
+
+[第 178 轮记录](evidence/pr16-s54-review.json)见 `retry_budget_review`。本轮在 GX10 Linux ARM64 上使用回环服务，未覆盖真实浏览器、外部站点、实际代理、Windows、macOS 或修复版两小时长测。
+
 ## 第一百七十七轮复核 · PR #16 同源请求间隔和来源预算
 
 在 #16 合并版 `5ed9d0f` 和 #21 父提交 `9a0bcb5` 上，两个同源尝试都取得了名额。第一个在读取 Cookie 时等待，第二个先发出。设定间隔 350 毫秒，父提交两次调用客户端只隔 50 毫秒。另一次将网络计数写入延迟 400 毫秒，调用间隔也只有 227 毫秒。测试先扣住响应头，避免收到响应时的时间更新掩盖问题。

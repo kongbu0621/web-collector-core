@@ -1,4 +1,4 @@
-import { admission, type Admission } from './admission.js';
+import { admission, type Admission, type WaitKind } from './admission.js';
 import { retainEvidence } from '../storage/evidence.js';
 import { resolveCredential, rejectReflection } from '../config/credentials.js';
 import { addAbortListener } from 'node:events';
@@ -207,9 +207,9 @@ async function run(store: RunStore, config: FrozenRun, runtime: RuntimeSnapshot,
     commits.deferUntil(until);
     throw new CollectorError('RATE_LIMITED', 'batch', 'Another source is cooling down.', true, until - now);
   };
-  const wait = async (ms: number, signal: AbortSignal) => {
+  const wait = async (ms: number, signal: AbortSignal, kind: WaitKind = 'pace') => {
     if (pool) {
-      await pool.wait(hosts, ms, signal);
+      await pool.wait(hosts, ms, signal, kind);
       checkCooldown();
     } else {
       try { await sleep(ms, undefined, { signal }); } catch { throw abortError(signal); }
@@ -334,8 +334,11 @@ async function run(store: RunStore, config: FrozenRun, runtime: RuntimeSnapshot,
                 if (job.attempts >= source.limits.max_attempts_per_request || store.attempts >= source.limits.max_total_attempts)
                   throw new CollectorError('BUDGET_EXCEEDED', 'strategy', 'Cumulative backend attempt budget reached.');
                 const notBefore = job.last_attempt?.data.not_before;
-                while (notBefore && Date.parse(notBefore) > Date.now())
-                  await wait(Math.min(Date.parse(notBefore) - Date.now(), 2147483647), signal);
+                // Preserve the durable retry deadline for recovery. If no
+                // attempt remains in this batch, let acquire settle it now.
+                const due = notBefore ? Date.parse(notBefore) : 0;
+                while (!pool?.exhausted && due > Date.now())
+                  await wait(Math.min(due - Date.now(), 2147483647), signal, 'retry');
                 checkAbort(signal); budget!.check();
                 const release = pool ? await pool.acquire(hosts, signal) : undefined;
                 try {
