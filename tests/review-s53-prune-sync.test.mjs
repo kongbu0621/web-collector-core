@@ -236,6 +236,34 @@ test('S5.3 prune snapshot checks retained files when confirming partial inventor
   assert.equal((await prune(false)).expired_files, 0);
 });
 
+for (const added of ['staging', 'unknown']) {
+  test('S5.3 inventory after removal detects a new ' + added + ' entry', posix, async t => {
+    const { area, file, prune } = await fixture(t);
+    const live = join(area, artifact(9999999999999));
+    const extra = join(area, added === 'staging' ? artifact() + '.tmp' : 'unexpected');
+    await writeFile(live, 'original');
+    let once = true;
+    const add = async () => {
+      if (once) await writeFile(extra, 'independent', { flag: 'wx' });
+      once = false;
+    };
+    const actions = added === 'staging' ? observe(t, area, add) : observe(t, area, undefined, add);
+    await assert.rejects(prune(true), storage);
+    assert.deepEqual(actions.slice(-3), ['sync', 'close', 'release']);
+    await assert.rejects(readFile(file), { code: 'ENOENT' });
+    assert.equal(await readFile(live, 'utf8'), 'original');
+    assert.equal(await readFile(extra, 'utf8'), 'independent');
+    if (added === 'unknown') {
+      await assert.rejects(prune(false), storage);
+      await rm(extra);
+    }
+    const remaining = added === 'staging' ? 1 : 0;
+    assert.equal((await prune(false)).expired_files, remaining);
+    assert.equal((await prune(true)).removed, remaining);
+    assert.deepEqual((await readdir(area)).map(name => join(area, name)), [live]);
+  });
+}
+
 for (const initial of ['absent', 'live', 'expired']) for (const apply of [false, true]) {
   test('S5.3 prune snapshot ' + initial + ' changes during final session lookup / apply=' + apply, async t => {
     const { file, prune } = await fixture(t, 'session', initial === 'live' ? 9999999999999 : 1);

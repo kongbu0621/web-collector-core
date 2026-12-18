@@ -21,7 +21,8 @@ async function setup(t) {
   const store = { run_id, evidenceDirectory: area, committedEvidenceSizes: () => new Map(prior),
     checkWriter: () => lock.assertHeld(), evidenceDeadline: () => Infinity, stageEvidence: (_, confirm) => confirm() };
   const evidence = { raw: true, max_files: 3, max_bytes: 128, retain_seconds: 1 };
-  const save = () => retainEvidence(store, { evidence }, { text: 'local sample' });
+  const save = screenshot => retainEvidence(store, { evidence: { ...evidence, screenshot: !!screenshot } },
+    { text: 'local sample', screenshot });
   const prune = async () => {
     await lock.close();
     return pruneLocal({ data_dir, target: { run_id }, apply: true });
@@ -33,6 +34,67 @@ function hook(t, object, name, action) {
   const mock = t.mock.method(object, name, action);
   syncBuiltinESMExports();
   t.after(() => { mock.mock.restore(); syncBuiltinESMExports(); });
+}
+
+for (const change of ['larger orphan', 'extra staging file', 'changed raw before png']) {
+  test('S5.3 inventory before publication / ' + change, async t => {
+    const { area, save } = await setup(t);
+    const png = change === 'changed raw before png';
+    const old = join(area, '9000000000000-' + randomUUID() + '.raw');
+    if (!png) await writeFile(old, 'old');
+    const { open } = fs.promises;
+    let changed;
+    hook(t, fs.promises, 'open', async (path, ...args) => {
+      const handle = await open(path, ...args);
+      if (!path.endsWith(png ? '.png.tmp' : '.raw.tmp')) return handle;
+      const sync = handle.sync.bind(handle);
+      handle.sync = async () => {
+        await sync();
+        changed = png ? join(area, (await readdir(area)).find(name => name.endsWith('.raw')))
+          : change === 'larger orphan' ? old : old + '.tmp';
+        await writeFile(changed, 'x'.repeat(128));
+      };
+      return handle;
+    });
+    await assert.rejects(save(png ? Buffer.from([137, 80, 78, 71]) : undefined), storage);
+    assert.equal(await readFile(changed, 'utf8'), 'x'.repeat(128));
+    const kept = new Set(png ? [changed] : [old, changed]);
+    assert.deepEqual(new Set((await readdir(area)).map(name => join(area, name))), kept);
+  });
+}
+
+for (const failure of ['open', 'read', 'close', 'missing name', 'unexpected name']) {
+  test('S5.3 inventory confirmation releases its directory on ' + failure, async t => {
+    const { area, save } = await setup(t);
+    const { opendirSync } = fs;
+    let reads = 0, closes = 0, injected = false;
+    hook(t, fs, 'opendirSync', (path, ...args) => {
+      if (path !== area || injected) return opendirSync(path, ...args);
+      injected = true;
+      if (failure === 'open') throw new Error('open');
+      const dir = opendirSync(path, ...args);
+      const read = dir.readSync.bind(dir), close = dir.closeSync.bind(dir);
+      dir.readSync = () => {
+        reads++;
+        if (failure === 'read') throw new Error('read');
+        if (failure === 'missing name') return null;
+        if (failure === 'unexpected name' && reads === 1) return { name: 'unexpected' };
+        return read();
+      };
+      dir.closeSync = () => {
+        closes++;
+        close();
+        if (failure === 'close') throw new Error('close');
+      };
+      return dir;
+    });
+    await assert.rejects(save(), storage);
+    assert.ok(injected);
+    assert.equal(closes, Number(failure !== 'open'));
+    if (failure === 'unexpected name') assert.equal(reads, 1);
+    assert.deepEqual(await readdir(area), []);
+    assert.equal((await save()).files.length, 1);
+  });
 }
 
 for (const when of ['before', 'after']) {

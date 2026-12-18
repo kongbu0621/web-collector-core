@@ -2,6 +2,37 @@
 
 2026-12-12 至 18 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)和[PR #15 专项复核](evidence/pr15-s53-review.json)。
 
+## 第一百七十四轮复核 · PR #15 材料配额和清理结果
+
+复现时将运行上限设为两个文件。第二页写入临时文件期间，另一个写入者在材料目录新增一份 `.tmp`。#15 合并版和父提交 `173f1c2` 都留下三个文件，并提交了两页。把第一页的材料扩到整个字节上限也会出现同样的问题。
+
+[材料存储](../src/storage/evidence.ts)现在在每次改名前和页面提交前按原清单核对文件名与文件版本，只计入本次已知的变动。发现冲突会返回 `STORAGE_ERROR`。改名前发现冲突时会尝试清除自己的临时文件。提交前发现冲突时回滚本页及其记录，已发布的材料仍占用额度。即使因容量不足省略了整页材料，也会复查当时的清单。
+
+过期清理原先只核对清单里的路径。现在删除后还会核对剩余文件名。清理期间新增的陌生文件或临时文件会保留，并触发错误。已完成的删除不能撤销。处理方式见[留存说明](v01-retention.md)。
+
+| 新增对照 | #15 合并版 | 父提交 | 修复版 |
+| --- | --- | --- | --- |
+| [改名前的目录变化及目录读取异常](../tests/review-s53-publication.test.mjs) | 0/8 | 0/8 | 8/8 |
+| [页面回滚、恢复与导出](../tests/review-s53-evidence-quota.test.mjs) | 0/5 | 0/5 | 5/5 |
+| [删除期间出现新文件](../tests/review-s53-prune-sync.test.mjs) | 0/2 | 0/2 | 2/2 |
+
+10 项用例改变磁盘文件，另 5 项验证新增的目录检查能处理打开、读取、关闭失败及条目缺失或多出。两个旧版均没有这次目录检查。对独立副本逐项修改 11 处判断，每次都触发了对应回归。仅调换清单顺序时 8 项对照全部通过。
+
+另用公开 SDK 做了 24 次采集对照。收到第二次 `attempt_result` 时，直接查询 SQLite 发现两页都已提交。改用文件系统通知捕捉第二个临时文件时，库中只有第一页。干净构建和安装包均拒绝了此时的新增或扩写，保留第一页，按原 ID 恢复后各导出两条不同的记录。提交后发生的变化不追溯改写历史。
+
+另做了 16 次清理对照。每次准备 40 份过期材料，在第一份删除后新增未到期截图、过期临时文件或陌生文件，另设不添加文件的对照。两个旧版在 6 次新增后均报告成功。修复版和独立安装包在 6 次新增后均报告存储错误，保留新增文件。重新预览后，只有过期临时文件符合删除条件。
+
+干净构建和独立安装包各验证 1,134 组保存与过期条件、1,161 组磁盘和索引配额组合，包括 1 GiB 边界、1,998 至 2,000 个文件，并确认拒绝 2,001 个文件。另核对 #15 至 #20 生成的 30 个任务。两种构建分别在改名前、改名后和提交页面后中断 CLI，Python 恢复后均只导出一条记录。
+
+```bash
+npm run build
+node --test --test-concurrency=2 --test-name-pattern='S5.3 inventory (at page commit|after removal|before publication|confirmation)' tests/review-s53-evidence-quota.test.mjs tests/review-s53-publication.test.mjs tests/review-s53-prune-sync.test.mjs
+```
+
+离线安装后编译并运行全部核心测试，5,280 项通过，无失败、跳过、取消或待办。118 个编译输出与工作区和独立安装包一致，11 份 Schema、11 项 RF4 架构检查、锁定依赖和 25 项非浏览器包检查均通过。独立安装包留存测试 171/171，与全量有重叠。
+
+[第 174 轮执行记录](evidence/pr15-s53-review.json)见 `inventory_confirmation_review`。验证环境为 GX10 Linux ARM64 和本机回环站点，截图使用模拟字节。文件核对和 SQLite 提交之间仍有时间窗口。本轮没有验证物理断电、真实浏览器、外部来源、其他平台或两小时稳定性。
+
 ## 第一百七十三轮复核 · PR #15 会话过期与清理范围
 
 父提交 `275a6c3` 上，调用方只设置数据目录和目标，参数原型里有 `apply: true` 时，`pruneLocal` 会删除过期文件并报告已删除一份。现在[清理入口](../src/storage/evidence.ts)要求删除开关、目录、目标和目标标识由调用方直接提供。继承这些参数会返回 `CONFIG_INVALID` 并保留文件。省略开关仍只预览。

@@ -1227,5 +1227,309 @@
       "pass_each": 68,
       "fail_each": 0
     }
+  },
+  "inventory_confirmation_review": {
+    "round": 174,
+    "date": "2026-12-18",
+    "reviewed_pr": 15,
+    "merge_commit": "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+    "target_pr": 21,
+    "parent": "173f1c2b5cf91969c9027bfa9b249947818e941a",
+    "scope": "Confirm the files and revisions used to calculate the allowance before each rename and page commit. Confirm the exact survivors after pruning expired artifacts.",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node.js 24.24.0, npm 11.21.3, Python 3.12.3",
+    "files_sha256": {
+      "src/storage/evidence.ts": "bcc079ef9272a3254d58fac1db81e0c2ab79240add9a4690db24b53e986e97d0",
+      "tests/review-s53-evidence-quota.test.mjs": "89c059f39b6641bc924b78818dd07594521ed006b8f8d3cbfbd932ed6d133cf5",
+      "tests/review-s53-publication.test.mjs": "39a9a9fca57b965e409516ad5f5b11ba8f47963b1a96b2ec9bd20dbfa8070b64",
+      "tests/review-s53-prune-sync.test.mjs": "943a395a4d2e5b85df9fc3bdc5843ddf1b90aa13f781f844e8beb3412307796e"
+    },
+    "build": {
+      "commands": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check",
+        "node scripts/verify-dependencies.mjs",
+        "node scripts/verify-architecture.mjs <built RF4 checkout>"
+      ],
+      "outputs": 118,
+      "dist_sha256": "92451314dac3dce3a698355a46e6fafa97125a57b5501b78c685c1dfca711c86",
+      "manifest": "Sorted lines of file SHA-256, two spaces, dist/... path and LF. Clean offline install, workspace and installed tarball agree.",
+      "schemas": 11,
+      "rf4": "972bdee2e6651ae9901317528ec282e23beeb612",
+      "architecture_checks": 11,
+      "modules": 59,
+      "declarations": 59,
+      "dependencies_report_sha256": "9e8aff1650f1f91e34e055bd2f5134200857bc39538194682f0ba373abd05ccd"
+    },
+    "comparisons": {
+      "command": "node --test --test-concurrency=2 --test-name-pattern='S5.3 inventory (at page commit|after removal|before publication|confirmation)' --test-reporter=tap tests/review-s53-evidence-quota.test.mjs tests/review-s53-publication.test.mjs tests/review-s53-prune-sync.test.mjs",
+      "method": "Run identical inputs on the built #15 merge, #21 parent and fixed code. Ten cases change real files. Five inject failures or incomplete directory reads into the new synchronous check. The two older builds have no such check.",
+      "results": {
+        "d6a58a1": {
+          "tests": 15,
+          "pass": 0,
+          "fail": 15,
+          "log_sha256": "2241cdb00d954c7b48914209ee9aba422435aadd9c2033ebfd5a5e758c67ee75"
+        },
+        "173f1c2": {
+          "tests": 15,
+          "pass": 0,
+          "fail": 15,
+          "log_sha256": "6b137d18b6b8fd25d51d7ae55db3608e774f8f56eed1449ea30ce41b0a32ceeb"
+        },
+        "fixed": {
+          "tests": 15,
+          "pass": 15,
+          "fail": 0,
+          "log_sha256": "92ae088fb0818ba352e571d888528ab2a7e0a423e6c966f226155c781760ccb3"
+        }
+      }
+    },
+    "installed": {
+      "verification": "node scripts/verify-package.mjs with offline npm and no browser manifest",
+      "checks": 25,
+      "package_sha256_before_reporting": "33c33a0c4147422366374b6c7b3c308da6701aef614b4552943d05d91c8a929f",
+      "command": "node --test --test-concurrency=2 --test-reporter=tap tests/review-s53-*.test.mjs tests/evidence.test.mjs",
+      "tests": 171,
+      "pass": 171,
+      "fail": 0,
+      "log_sha256": "4172ffbd369aa1b13717049b02cc103a35de70ec5a001ea7875e5b5b1057dfe2"
+    },
+    "cross_checks": {
+      "capacity": "Per build, 1152 combinations of indexed, pruned, on-disk and staging files, with zero or differing byte counts. Nine sparse file cases at 1998, 1999 and 2000 entries and -1/0/+1 byte around the combined 1 GiB limit. Reject 2001 entries. Check bytes, SHA-256, order and omissions.",
+      "capacity_results": [
+        {
+          "label": "clean",
+          "checks": 1161,
+          "stored": 717,
+          "omitted": 1605,
+          "overRejected": true
+        },
+        {
+          "label": "consumer/node_modules/web-collector-core",
+          "checks": 1161,
+          "stored": 717,
+          "omitted": 1605,
+          "overRejected": true
+        }
+      ],
+      "retention": "Each build checks 1134 raw and simulated image combinations including deadlines, 36 session cases, rejection of 2001 entries and removal of 1334 of 2000.",
+      "retention_results": [
+        {
+          "kind": "final",
+          "checks": 1134,
+          "retained": 485,
+          "missing": 1027,
+          "sessions": 36,
+          "entries": 2000,
+          "removed": 1334,
+          "remaining": 666,
+          "overLimitRejected": true
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "checks": 1134,
+          "retained": 485,
+          "missing": 1027,
+          "sessions": 36,
+          "entries": 2000,
+          "removed": 1334,
+          "remaining": 666,
+          "overLimitRejected": true
+        }
+      ],
+      "history": "Five loopback runs per historical merge. Verify read, export, prune, SQLite bytes and cleanup. over counts historical indexes above the current deadline, readable by design. failed counts expected content failures.",
+      "history_results": [
+        {
+          "v": "d6a58a1",
+          "runs": 5,
+          "over": 3,
+          "files": 3,
+          "records": 4,
+          "failed": 1,
+          "expired": 3
+        },
+        {
+          "v": "5ed9d0f",
+          "runs": 5,
+          "over": 3,
+          "files": 3,
+          "records": 4,
+          "failed": 1,
+          "expired": 3
+        },
+        {
+          "v": "2703282",
+          "runs": 5,
+          "over": 3,
+          "files": 3,
+          "records": 4,
+          "failed": 1,
+          "expired": 3
+        },
+        {
+          "v": "c4d3118",
+          "runs": 5,
+          "over": 3,
+          "files": 3,
+          "records": 4,
+          "failed": 1,
+          "expired": 3
+        },
+        {
+          "v": "404557c",
+          "runs": 5,
+          "over": 3,
+          "files": 3,
+          "records": 4,
+          "failed": 1,
+          "expired": 3
+        },
+        {
+          "v": "5e08dbb",
+          "runs": 5,
+          "over": 3,
+          "files": 3,
+          "records": 4,
+          "failed": 1,
+          "expired": 3
+        }
+      ],
+      "interruptions": "Kill a temporary CLI before rename, after rename or after page commit. Resume with the Python consumer. Compare request count, one exported record, SHA-256 and the evidence decision.",
+      "capture_results": [
+        {
+          "kind": "final",
+          "cut": "staging",
+          "requests": 2,
+          "records": 1,
+          "material": 0
+        },
+        {
+          "kind": "final",
+          "cut": "published",
+          "requests": 2,
+          "records": 1,
+          "material": 0
+        },
+        {
+          "kind": "final",
+          "cut": "committed",
+          "requests": 1,
+          "records": 1,
+          "material": 1
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "cut": "staging",
+          "requests": 2,
+          "records": 1,
+          "material": 0
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "cut": "published",
+          "requests": 2,
+          "records": 1,
+          "material": 0
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "cut": "committed",
+          "requests": 1,
+          "records": 1,
+          "material": 1
+        }
+      ],
+      "reverse_checks": "One modification at a time in isolated compiled copies. Pairs are test count and failure count. Reversing the expected names is equivalent.",
+      "mutations": {
+        "skip-pre-rename": [
+          3,
+          3
+        ],
+        "allow-unknown-name": [
+          4,
+          2
+        ],
+        "allow-missing-name": [
+          5,
+          1
+        ],
+        "skip-revisions": [
+          3,
+          2
+        ],
+        "drop-prior-png-check": [
+          3,
+          1
+        ],
+        "ignore-close-failure": [
+          5,
+          1
+        ],
+        "allow-additions-after-prune": [
+          3,
+          2
+        ],
+        "ignore-retained-file": [
+          3,
+          1
+        ],
+        "skip-page-check": [
+          5,
+          5
+        ],
+        "skip-omitted-page": [
+          1,
+          1
+        ],
+        "skip-prior-at-commit": [
+          3,
+          3
+        ],
+        "equivalent-reorder": [
+          8,
+          0
+        ]
+      },
+      "sdk": {
+        "method": "Public API without internal hooks. On page two add a staging file, enlarge the first capture or just read. Query committed pages in SQLite before each change. File notifications caught the second temporary write before commit. By the time the iterator consumer handled attempt_result both pages had committed. Recheck records, requests, prune, resume and distinct exported keys.",
+        "builds": [
+          "d6a58a1",
+          "173f1c2",
+          "clean",
+          "installed"
+        ],
+        "before_commit": {
+          "runs": 12,
+          "earlier_builds_accepted_changes": 4,
+          "fixed_builds_rejected_changes": 4,
+          "unchanged_controls": 4,
+          "one_pending_page_recovered_each": 4
+        },
+        "after_commit": {
+          "runs": 12,
+          "intact_two_record_exports": 12
+        },
+        "before_sha256": "7885fe6bee429a5875d421b6ee817d0bda50ed4122184fb76e8fae9d29d16ba3",
+        "after_sha256": "881bd879d8320079aac942f91663b94db6bcc64420c6b9a0d502a9fc23b39070"
+      },
+      "prune": {
+        "method": "Watch removal of the first of forty expired files. Add a live image, expired staging file, unrelated file or nothing with 39 left. Verify existing and new bytes, preview, apply and retry on the four SDK builds. Remove the unrelated fixture only after preview rejects it.",
+        "runs": 16,
+        "earlier_builds_reported_success_despite_addition": 6,
+        "fixed_builds_detected_addition": 6,
+        "controls": 4,
+        "log_sha256": "fbb446227c5f229245ec2a579f193dfd84b9df70335ffbafc1c54ea2f2177f9a"
+      }
+    },
+    "limits": "Overlapping checks. Local fixtures and Linux process interruption only. No physical power loss, live browsers, external sources, other platforms or two-hour soak. Filesystem checks and SQLite commit are separate operations.",
+    "core": {
+      "command": "node --test --test-concurrency=6 --test-reporter=tap tests/*.test.mjs",
+      "files": 159,
+      "tests": 5280,
+      "pass": 5280,
+      "fail": 0,
+      "log_sha256": "cac9000aa76f107e2ec2d317e9e68b3a8a61fc1e6a6f32a6c9ca016cd5193666"
+    }
   }
 }

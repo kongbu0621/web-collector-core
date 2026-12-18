@@ -1,6 +1,6 @@
 import { parseUniqueJson } from '../adapters/plain-json.js';
 import { createHash, randomUUID } from 'node:crypto';
-import type { BigIntStats } from 'node:fs';
+import { opendirSync, type BigIntStats } from 'node:fs';
 import { mkdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -19,9 +19,27 @@ type Evidence = NonNullable<PageResult['evidence']>;
 type Item = { name: string; expires: number; stat: BigIntStats };
 
 function checkInventory(dir: string, identity: BigIntStats, files: Item[]): void {
+  assertDirectory(dir, identity);
+  for (const file of files) assertFileRevision(join(dir, file.name), file.stat);
   const current = assertDirectory(dir, identity);
   if (current.mtimeNs !== identity.mtimeNs || current.ctimeNs !== identity.ctimeNs) throw storageFailure();
-  for (const file of files) assertFileRevision(join(dir, file.name), file.stat);
+}
+
+// Our own renames and unlinks change the directory timestamps. Compare the
+// exact names against the original inventory plus only our changes. Stop at
+// the first unexpected name, even if the directory has grown beyond the cap.
+function confirmArtifacts(dir: string, identity: BigIntStats, files: Item[], staging?: string): void {
+  const before = assertDirectory(dir, identity);
+  const expected = new Set(files.map(file => file.name));
+  // writeAtomicFile verifies its own temporary file immediately before rename.
+  if (staging) expected.add(staging);
+  const entries = opendirSync(dir);
+  try {
+    for (let entry; (entry = entries.readSync()) !== null;)
+      if (!expected.delete(entry.name)) throw storageFailure();
+  } finally { entries.closeSync(); }
+  if (expected.size) throw storageFailure();
+  checkInventory(dir, before, files);
 }
 
 async function inventory(dir: string) {
@@ -54,8 +72,12 @@ export async function retainEvidence(store: RunStore, source: SourceConfig, page
     const sizes = store.committedEvidenceSizes();
     const { files, identity } = await inventory(dir);
     if (!identity) throw storageFailure();
-    const published: { path: string; stat: BigIntStats }[] = [];
     const check = () => { store.checkWriter(); assertDirectory(dir, identity); };
+    const confirm = (staging?: string) => {
+      store.checkWriter();
+      confirmArtifacts(dir, identity, files, staging);
+      store.checkWriter();
+    };
     for (const file of files) {
       const path = prefix + file.name;
       sizes.set(path, Math.max(sizes.get(path) ?? 0, Number(file.stat.size)));
@@ -82,20 +104,17 @@ export async function retainEvidence(store: RunStore, source: SourceConfig, page
       check();
       const revision: FileRevision = { current: undefined };
       await writeAtomicFile(file + '.tmp', file, handle => handle.writeFile(bytes),
-        revision, undefined, () => { check(); });
+        revision, undefined, () => { confirm(name + '.tmp'); });
       check();
       if (!revision.current) throw storageFailure();
-      published.push({ path: file, stat: revision.current });
+      files.push({ name, expires, stat: revision.current });
       used += bytes.length;
       evidence.files.push({ kind, path: prefix + name, bytes: bytes.length,
         sha256: createHash('sha256').update(bytes).digest('hex'), expires_at: new Date(expires).toISOString() });
     }
     // attempt_result delivery can separate the last write from page COMMIT.
-    // Keep the confirmed revisions, never adopt a fresh stat at commit time.
-    store.stageEvidence(evidence, () => {
-      check();
-      for (const file of published) assertFileRevision(file.path, file.stat);
-    });
+    // Even an omission depends on the files that consumed the allowance.
+    store.stageEvidence(evidence, () => confirm());
     return evidence;
   } catch { throw storageFailure(); }
 }
@@ -123,7 +142,7 @@ const pruneOptions = z.preprocess(explicitFields('data_dir', 'target', 'apply'),
 // retry after a failed sync can find no expired files at all. In both cases
 // flush this same directory before closing the handle and releasing the lock.
 async function pruneExpired(owner: StorageOwner, checkWriter: () => void, area: string, identity: BigIntStats,
-  files: Item[], expired: Item[]) {
+  files: Item[], expired: Item[], run: boolean) {
   const check = () => { checkWriter(); assertDirectory(area, identity); };
   await holdDirectoryForSync(owner, area, identity);
   for (const [index, item] of expired.entries()) {
@@ -142,10 +161,11 @@ async function pruneExpired(owner: StorageOwner, checkWriter: () => void, area: 
       // An empty retry still yields during directory sync. Confirm the
       // snapshot used to report zero removals, including in-place changes.
       if (!expired.length) checkInventory(area, identity, files);
-      else {
+      else if (run) {
         const removed = new Set(expired);
-        for (const item of files) assertFileRevision(join(area, item.name), removed.has(item) ? undefined : item.stat);
-      }
+        confirmArtifacts(area, identity, files.filter(item => !removed.has(item)));
+      } else assertFileRevision(join(area, 'state.json'), undefined);
+      checkWriter();
     } catch { throw storageFailure(); }
   }, 15);
 }
@@ -211,7 +231,7 @@ export async function pruneLocal(options: { data_dir: string; target: PruneTarge
     if (!identity) assertFileRevision(area, undefined);
     else if (!run) checkInventory(area, identity, files);
     const expired = files.filter(item => item.expires <= now);
-    if (apply && identity) await pruneExpired(owner, checkWriter, area, identity, files, expired);
+    if (apply && identity) await pruneExpired(owner, checkWriter, area, identity, files, expired, run);
     report = { schema_version: '4', operation: 'prune', dry_run: !apply, target,
       expired_files: expired.length, bytes: expired.reduce((sum, item) => sum + Number(item.stat.size), 0),
       removed: apply ? expired.length : 0 };

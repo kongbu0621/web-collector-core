@@ -117,6 +117,50 @@ async function checkRun(events, data_dir, count) {
   assert.equal((await exportRun(run_id, { data_dir, format: 'json' })).records, count);
 }
 
+// Pause after one committed page. Change a different file from the current
+// capture in the gap between accounting and the next page transaction.
+for (const change of ['indexed growth', 'indexed replacement', 'new temp', 'orphan growth', 'temp removed']) {
+  test('S5.3 inventory at page commit / ' + change, async t => {
+    const blocked = change === 'temp removed';
+    const { data_dir, run } = await setup(t, change === 'new temp' || blocked ? 2 : 4, 2 * bytes);
+    const first = await Array.fromAsync(run()), id = first[0].run_id;
+    assert.equal(first.at(-1).type, 'run_paused');
+    const dir = join(data_dir, 'runs', id, 'artifacts');
+    const prior = join(data_dir, evidence(first)[0].files[0].path);
+    const extra = join(dir, '9000000000000-' + randomUUID() + '.raw' + (change === 'orphan growth' ? '' : '.tmp'));
+    if (blocked || change === 'orphan growth') await writeFile(extra, '');
+    const { commitPage } = RunStore.prototype;
+    let attempted;
+    const hook = t.mock.method(RunStore.prototype, 'commitPage', async function (page, ...args) {
+      attempted = page.evidence;
+      if (blocked) await rm(extra);
+      else if (change === 'indexed replacement') {
+        await writeFile(extra, body);
+        await rename(extra, prior);
+      } else if (change === 'indexed growth') await writeFile(prior, body + '!');
+      else await writeFile(extra, change === 'new temp' ? '' : '!');
+      return commitPage.call(this, page, ...args);
+    });
+    await assert.rejects(Array.fromAsync(resume(id, { data_dir })), { code: 'STORAGE_ERROR' });
+    hook.mock.restore();
+    if (blocked) assert.deepEqual(attempted, omitted);
+    else assert.equal(await readFile(join(data_dir, attempted.files[0].path), 'utf8'), body);
+    assert.equal(await readFile(prior, 'utf8'), change === 'indexed growth' ? body + '!' : body);
+    if (change === 'new temp' || change === 'orphan growth')
+      assert.equal(await readFile(extra, 'utf8'), change === 'new temp' ? '' : '!');
+    const db = new DatabaseSync(join(data_dir, 'runs', id, 'run.sqlite'), { readOnly: true });
+    try {
+      assert.equal(db.prepare('SELECT COUNT(*) AS n FROM jobs WHERE result IS NOT NULL').get().n, 1);
+      assert.equal(db.prepare('SELECT COUNT(*) AS n FROM records').get().n, 1);
+    } finally { db.close(); }
+    const rest = await Array.fromAsync(resume(id, { data_dir }));
+    if (blocked) assert.equal(evidence(rest)[0].files.length, 1);
+    else assert.deepEqual(evidence(rest), [omitted]);
+    assert.deepEqual(hits, ['/first', '/pause', '/pause', '/pause']);
+    await checkRun(rest, data_dir, 2);
+  });
+}
+
 for (const [name, maxFiles, maxBytes, remove, extra, fits] of [
   ['file limit', 1, 4 * bytes, true, '', false],
   ['byte limit', 4, 2 * bytes - 1, true, '', false],
