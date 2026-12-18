@@ -7,7 +7,7 @@ import type http from 'node:http';
 import type { Browser, Page, CDPSession } from 'playwright';
 import { z } from 'zod';
 import { CollectorError, abortError, checkAbort } from '../contracts/errors.js';
-import { ResourceScope } from '../core/resource-scope.js';
+import { ResourceScope, type CleanupFailure } from '../core/resource-scope.js';
 import { decideCleanup } from '../core/cleanup-decision.js';
 import { OperationGroup, onceAsync } from '../core/lifecycle.js';
 
@@ -19,6 +19,31 @@ const checkSchema=decisionSchema.extend({binding_id:bindingIdSchema});
 export type BrowserDispatch = z.infer<typeof decisionSchema> & {main_document:boolean};
 export interface LocalProxyHandler { accepts(url:string):boolean; handle(req:http.IncomingMessage,res:http.ServerResponse):Promise<void> }
 
+// A completed interception may no longer have a valid id. Failure to cancel
+// that id must not mask the dispatch error or skip other pending requests.
+async function cancelPausedRequest(session: CDPSession, requestId: string, errorReason: 'Aborted' | 'BlockedByClient'): Promise<void> {
+  try { await session.send('Fetch.failRequest', { requestId, errorReason }); }
+  catch { /* Best effort, including a synchronous failure during detach. */ }
+}
+
+// Only a confirmed disconnect releases the native session implicitly.
+// A failed status read still requires a detach attempt and a cleanup report.
+async function detachSession(session: CDPSession, connected: () => boolean): Promise<void> {
+  const failures: CleanupFailure[] = [];
+  const disconnected = () => {
+    try { return !connected(); }
+    catch (error) { failures.push({ resource: 'connection-status', error }); return false; }
+  };
+  if (disconnected()) return;
+  try { await session.detach(); }
+  catch (error) {
+    // A disconnect can explain a native protocol error, never a failed write.
+    if ((error instanceof CollectorError && error.code === 'STORAGE_ERROR') || !disconnected())
+      failures.unshift({ resource: 'detach', error });
+  }
+  if (failures.length) throw decideCleanup(undefined, failures);
+}
+
 // Browser-native pause points. TLS remains end-to-end; no response refetch or local CA.
 export class BrowserRequestGate implements LocalProxyHandler {
   readonly controlUrl = 'http://collector-guard.invalid/' + randomBytes(32).toString('hex');
@@ -26,6 +51,9 @@ export class BrowserRequestGate implements LocalProxyHandler {
   private session?: CDPSession;
   private ownerSession?: CDPSession;
   private page?: Page;
+  // Each bind has its own signal, even if the page or caller signal is reused.
+  // Unbind aborts it before clearing the page and detaching its listeners.
+  private pageSignal?: AbortSignal;
   private mainFrame = '';
   private binding?:{id:string;url:string;acknowledged:boolean;tabId:number|null;ready:Promise<void>;resolve:()=>void};
   private readonly ownedFrames=new Set<string>();
@@ -38,8 +66,7 @@ export class BrowserRequestGate implements LocalProxyHandler {
   private readonly dispatches = new OperationGroup();
   private readonly stopped = new AbortController();
   private bindingStarting = false;
-  private bindingOwner?: { scope: ResourceScope; cdp: ResourceScope; work: OperationGroup; stop: AbortController };
-  private unbindOnce = onceAsync(() => this.finishBinding());
+  private unbindOnce = onceAsync(async () => {});
   private readonly prepareOnce = onceAsync(() => this.initialization.run(() => this.prepareFiles()));
   private readonly finish = onceAsync(async () => {
     const failure = decideCleanup(undefined, await this.owner.close()); if (failure) throw failure;
@@ -111,22 +138,30 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
     return this.initialization.run(async () => {
       checkAbort(this.stopped.signal);
       if(this.backend!=='chromium')return;
-      const session=await this.cdp.acquire('session', () => browser.newBrowserCDPSession(), async session => {
-        if (browser.isConnected()) {
-          try { await session.detach(); } catch (error) { if (browser.isConnected()) throw error; }
-        }
+      const session=await this.cdp.acquire('session', () => browser.newBrowserCDPSession(), session => {
         if (this.session === session) this.session = undefined;
+        return detachSession(session, () => browser.isConnected());
       }, 10);
       checkAbort(this.stopped.signal); this.session=session;
-      const paused = (event: unknown) => { this.callbacks.task('dispatch', () => this.dispatches.run(() => this.dispatchChromium(event))); };
-      session.on('Fetch.requestPaused', paused);
+      const paused = (event: unknown) => {
+        if (this.stopped.signal.aborted) return;
+        const owner = this.pageSignal;
+        this.callbacks.task('dispatch', () => this.dispatches.run(() => this.dispatchChromium(event, owner)));
+      };
       this.cdp.defer('listener', () => { session.off('Fetch.requestPaused', paused); }, 0);
+      session.on('Fetch.requestPaused', paused);
+      checkAbort(this.stopped.signal);
       await session.send('Fetch.enable',{patterns:[{urlPattern:'*',requestStage:'Request'}]});
       checkAbort(this.stopped.signal);
     });
   }
-  private async dispatchChromium(event:any):Promise<void>{
-    const session=this.session;if(!session)return;this.pending.add(event.requestId);
+  private async dispatchChromium(event:any, owner: AbortSignal | undefined):Promise<void>{
+    const session=this.session;if(!session)return;
+    if (!owner || owner.aborted) {
+      await cancelPausedRequest(session, event.requestId, owner ? 'Aborted' : 'BlockedByClient');
+      return;
+    }
+    this.pending.add(event.requestId);
     try{
       if(!this.page||!this.ownerSession)throw new CollectorError('POLICY_DENIED','browser_guard','No page owns this browser request.');
       const count=event.redirectedRequestId ? (this.redirects.get(event.redirectedRequestId)??0)+1 : 0;
@@ -140,60 +175,79 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       const body_bytes=body?.every((part:any)=>typeof part.bytes==='string') ? body.reduce((n:number,part:any)=>n+Buffer.from(part.bytes,'base64').length,0) :
         typeof event.request.postData==='string' ? Buffer.byteLength(event.request.postData) : event.request.hasPostData ? -1 : 0;
       await this.authorize({...decisionSchema.parse({url:event.request.url,method:event.request.method,type:event.resourceType,redirect_count:count,body_bytes}),main_document:main});
+      checkAbort(owner);
       if(this.pending.delete(event.requestId))await session.send('Fetch.continueRequest',{requestId:event.requestId});
     }catch(error){
+      // Unbind already took the old pending ids. A new page can use the same
+      // id while an earlier authorization or protocol reply is still pending.
+      if (owner !== this.pageSignal) return;
       const failure=error instanceof CollectorError?error:new CollectorError('POLICY_DENIED','browser_guard','Browser request guard could not validate a request.');
-      if(this.pending.delete(event.requestId))await session.send('Fetch.failRequest',{requestId:event.requestId,errorReason:'BlockedByClient'}).catch(()=>{});
-      if(this.page)this.fail(failure);
-    }finally{this.pending.delete(event.requestId);}
+      if (this.pending.delete(event.requestId)) await cancelPausedRequest(session, event.requestId, owner.aborted ? 'Aborted' : 'BlockedByClient');
+      if(!owner.aborted)this.fail(failure);
+    }
   }
   bind(page: Page, signal: AbortSignal): Promise<void> {
+    if (this.stopped.signal.aborted) return Promise.reject(abortError(this.stopped.signal));
     if (this.bindingStarting) return Promise.reject(new CollectorError('INTERNAL_ERROR', 'browser_guard', 'Another page binding is still starting.'));
     this.bindingStarting = true;
+    // Capture the old release and publish the new one before either operation
+    // can run. An immediate unbind must cancel this handoff and join both sides.
+    const previous = Promise.resolve().then(this.unbindOnce);
+    const scope = new ResourceScope(), stop = new AbortController();
+    const combined = AbortSignal.any([signal, this.stopped.signal, stop.signal]);
+    scope.defer('stop', () => stop.abort(new CollectorError('CANCELLED', 'browser_guard', 'The page binding is closing.')), 0);
+    scope.defer('previous-binding', () => previous, 1);
     const operation = this.initialization.run(async () => {
-      await this.unbind(); checkAbort(signal); checkAbort(this.stopped.signal);
-      const scope = new ResourceScope(), cdp = new ResourceScope(), work = new OperationGroup(), stop = new AbortController();
-      const bindingOwner = { scope, cdp, work, stop }; this.bindingOwner = bindingOwner;
+      await previous; checkAbort(combined);
+      const cdp = new ResourceScope();
       let pending: string[] = [];
-      scope.defer('stop', () => {
-        work.stop(); stop.abort(new CollectorError('CANCELLED', 'browser_guard', 'The page binding is closing.'));
-        this.page=undefined;this.binding=undefined;this.redirects.clear();this.ownedFrames.clear();
+      scope.defer('clear-page', () => {
+        this.pageSignal = undefined;
+        this.page=undefined;this.binding=undefined;this.mainFrame='';this.redirects.clear();this.ownedFrames.clear();
         pending=[...this.pending];this.pending.clear();
       }, 0);
-      // A request already completed by the browser may no longer have a valid
-      // interception id. Preserve best-effort cancellation of these protocol ids.
-      scope.defer('pending-dispatches', async () => { const session=this.session; if(session)await Promise.allSettled(pending.map(requestId=>session.send('Fetch.failRequest',{requestId,errorReason:'Aborted'}))); }, 5);
+      scope.defer('pending-dispatches', async () => {
+        const session = this.session;
+        if (session) await Promise.all(pending.map(id => cancelPausedRequest(session, id, 'Aborted')));
+      }, 5);
       scope.child('page-cdp', cdp, 10);
-      scope.defer('binding-initialization', () => work.drain(), 20);
-      this.unbindOnce = onceAsync(() => this.finishBinding());
-      const combined = AbortSignal.any([signal, this.stopped.signal, stop.signal]);
-      return work.run(async () => {
-        try { await this.bindPage(page, combined, cdp); }
-        catch (error) { if(combined.aborted)throw abortError(combined);throw error; }
-      });
+      try { await this.bindPage(page, combined, cdp); checkAbort(combined); }
+      catch (error) {
+        if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error;
+        checkAbort(combined);
+        throw error;
+      }
     });
-    void operation.then(() => { this.bindingStarting=false; }, () => { this.bindingStarting=false; });
+    const done = () => { this.bindingStarting = false; };
+    const settled = operation.then(done, done);
+    // Detaching CDP can unblock setup. Join it only after the detach phase.
+    scope.defer('binding-initialization', () => settled, 20);
+    this.unbindOnce = onceAsync(async () => {
+      const failure = decideCleanup(undefined, await scope.close()); if (failure) throw failure;
+    });
     return operation;
   }
   private async bindPage(page:Page,signal:AbortSignal,owner:ResourceScope):Promise<void>{
     checkAbort(signal);this.redirects.clear();this.binding=undefined;this.page=page;
+    this.pageSignal = signal;
     if(this.backend==='chromium'){
-      const session=await owner.acquire('session', () => page.context().newCDPSession(page), async session => {
-        const connected=()=>!page.isClosed() && !!page.context().browser()?.isConnected();
-        if (connected()) {
-          try { await session.detach(); } catch (error) { if (connected()) throw error; }
-        }
+      const session=await owner.acquire('session', () => page.context().newCDPSession(page), session => {
         if(this.ownerSession===session)this.ownerSession=undefined;
+        return detachSession(session, () => !page.isClosed() && !!page.context().browser()?.isConnected());
       },10);
       checkAbort(signal); this.ownerSession=session;
-      const attached=(event:any)=>{if(this.ownedFrames.has(event.parentFrameId))this.ownedFrames.add(event.frameId);};
-      const detached=(event:any)=>{if(event.reason!=='swap')this.ownedFrames.delete(event.frameId);};
-      session.on('Page.frameAttached',attached);session.on('Page.frameDetached',detached);
-      owner.defer('frame-listeners',()=>{session.off('Page.frameAttached',attached);session.off('Page.frameDetached',detached);},0);
-      await this.ownerSession.send('Page.enable');
-      const {frameTree}=await this.ownerSession.send('Page.getFrameTree');this.mainFrame=frameTree.frame.id;
+      const attached=(event:any)=>{if(!signal.aborted&&this.ownedFrames.has(event.parentFrameId))this.ownedFrames.add(event.frameId);};
+      const detached=(event:any)=>{if(!signal.aborted&&event.reason!=='swap')this.ownedFrames.delete(event.frameId);};
+      owner.defer('frame-attached-listener',()=>{session.off('Page.frameAttached',attached);},0);
+      session.on('Page.frameAttached',attached);
+      owner.defer('frame-detached-listener',()=>{session.off('Page.frameDetached',detached);},0);
+      session.on('Page.frameDetached',detached);
+      checkAbort(signal);
+      await session.send('Page.enable'); checkAbort(signal);
+      const {frameTree}=await session.send('Page.getFrameTree'); checkAbort(signal);
+      this.mainFrame=frameTree.frame.id;
       const remember=(tree:any)=>{this.ownedFrames.add(tree.frame.id);for(const child of tree.childFrames??[])remember(child);};remember(frameTree);
-      await this.ownerSession.send('Network.setCacheDisabled',{cacheDisabled:true});checkAbort(signal);return;
+      await session.send('Network.setCacheDisabled',{cacheDisabled:true});checkAbort(signal);return;
     }
     let timeout:ReturnType<typeof setTimeout>|undefined;let aborted:()=>void=()=>{};
     try{
@@ -218,17 +272,14 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
     finally{clearTimeout(timeout);signal.removeEventListener('abort',aborted);}
   }
   unbind(): Promise<void> { return this.unbindOnce(); }
-  private async finishBinding(): Promise<void> {
-    if (!this.bindingOwner) { this.page=undefined; this.binding=undefined; return; }
-    const failure=decideCleanup(undefined,await this.bindingOwner.scope.close());if(failure)throw failure;
-  }
   async idle(): Promise<void> { await this.dispatches.drain(); }
   handle(req:http.IncomingMessage,res:http.ServerResponse):Promise<void>{
     if(this.stopped.signal.aborted){res.destroy();return Promise.resolve();}
-    const work=this.dispatches.run(()=>this.decide(req,res));
+    const owner = this.pageSignal;
+    const work=this.dispatches.run(()=>this.decide(req,res,owner));
     this.callbacks.task('local-decision',()=>work);return work;
   }
-  private async decide(req:http.IncomingMessage,res:http.ServerResponse):Promise<void>{
+  private async decide(req:http.IncomingMessage,res:http.ServerResponse,owner:AbortSignal|undefined):Promise<void>{
     res.setHeader('content-type','application/json');res.setHeader('cache-control','no-store');
     if(req.url===this.controlUrl+'/ready'&&req.method==='POST'){this.readyResolve();res.end('{}');return;}
     if(req.url===this.binding?.url&&req.method==='GET'){res.end('{}');return;}
@@ -237,6 +288,7 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
     try{
       let length=0;const chunks:Buffer[]=[];
       for await(const chunk of req){length+=chunk.length;if(length>16384)throw new Error();chunks.push(chunk);}
+      if (!owner || owner.aborted) { res.end('{"allow":false}'); return; }
       const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
       if(acknowledgement){
         const value=acknowledgementSchema.parse(body),binding=this.binding;
@@ -248,9 +300,9 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       // budget or fail its run. They remain denied without affecting its owner.
       if(!this.page||!binding?.acknowledged||binding_id!==binding.id){res.end('{"allow":false}');return;}
       await this.authorize({...value,main_document:value.type==='main_frame'});
-      res.end('{"allow":true}');
+      res.end(owner.aborted ? '{"allow":false}' : '{"allow":true}');
     }catch(error){
-      if(this.page&&!acknowledgement)this.fail(error instanceof CollectorError?error:new CollectorError('POLICY_DENIED','browser_guard','The local request guard rejected an invalid decision request.'));
+      if(owner&&!owner.aborted&&!acknowledgement)this.fail(error instanceof CollectorError?error:new CollectorError('POLICY_DENIED','browser_guard','The local request guard rejected an invalid decision request.'));
       res.end('{"allow":false}');
     }
   }

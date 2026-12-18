@@ -1,0 +1,2980 @@
+{
+  "round": 177,
+  "date": "2026-12-18",
+  "reviewed_pr": 16,
+  "merge_commit": "5ed9d0fca1c097e63e30714486e4501c67b47796",
+  "target_pr": 21,
+  "parent": "9a0bcb51da1d356cca42784f11aaf9d5a1038ab4",
+  "baseline": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+  "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+  "scope": [
+    "Recheck the same-origin interval at HTTP handoff and stamp the batch clock after synchronous request accounting.",
+    "Snapshot source budgets before parsing nested job data. Reject implicit limits without evaluating getters."
+  ],
+  "inputs_sha256": {
+    "src/backends/impit.ts": "f202282fc206e9f5d2e85f30396d8f83d0f6c1a2df6233b879ee2ca5994a25a1",
+    "src/config/index.ts": "74f19878f23c391fa7f5cff9fc8da182f28ddcde805aec62ab245cbbc0413a60",
+    "src/contracts/schemas.ts": "79c8e8f90a0ef1a4077d10201630a57bbc61db57ac128395b3d028d4b86e1ea9",
+    "src/core/batch.ts": "30018682f4cebfbaf07434640cbec312888f560416b26acead369f09258fa4fe",
+    "src/core/collect.ts": "e2a2263adae9bfb85ed54391212b784a5560c34d72e650389a1950b94a341732",
+    "tests/review-s54-dispatch.test.mjs": "5ec21cb9559879e6b08fd22f86e2c389166d80ea2acf64dfeaefd6651c60598b",
+    "tests/review-s54-budgets.test.mjs": "ddf2d6d9fd5cc40757fe18f81bdb2f090c79b779aaa59ca73077050b2c70d934"
+  },
+  "regression": {
+    "command": "node --test --test-concurrency=2 tests/review-s54-dispatch.test.mjs tests/review-s54-budgets.test.mjs",
+    "interval_ms": 350,
+    "slow_counter_ms": 400,
+    "method": "Hold response headers until all starts. Delay a cookie read until a peer reaches the loopback server, or block the first counter write. Gate on client handoff gaps with 2 ms tolerance. Arrival gaps are diagnostic.",
+    "pr16": {
+      "dispatch": {
+        "tests": 6,
+        "pass": 0,
+        "fail": 6,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "budgets": {
+        "tests": 15,
+        "pass": 1,
+        "fail": 14,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "client_gaps_ms": {
+        "cookie_delay": [
+          9
+        ],
+        "slow_counter_commit": [
+          263
+        ],
+        "two_waiters": [
+          24,
+          0
+        ]
+      },
+      "loopback_arrival_gaps_ms": {
+        "cookie_delay": [
+          2
+        ],
+        "slow_counter_commit": [
+          257
+        ],
+        "two_waiters": [
+          1,
+          0
+        ]
+      },
+      "shared_limits_server_requests": {
+        "source_live": 4,
+        "source_resume": 4,
+        "request_live": 3,
+        "request_resume": 3
+      }
+    },
+    "pr21_parent": {
+      "dispatch": {
+        "tests": 6,
+        "pass": 0,
+        "fail": 6,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "budgets": {
+        "tests": 15,
+        "pass": 1,
+        "fail": 14,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "client_gaps_ms": {
+        "cookie_delay": [
+          50
+        ],
+        "slow_counter_commit": [
+          227
+        ],
+        "two_waiters": [
+          38,
+          49
+        ]
+      },
+      "loopback_arrival_gaps_ms": {
+        "cookie_delay": [
+          43
+        ],
+        "slow_counter_commit": [
+          234
+        ],
+        "two_waiters": [
+          157,
+          0
+        ]
+      },
+      "shared_limits_server_requests": {
+        "source_live": 4,
+        "source_resume": 4,
+        "request_live": 3,
+        "request_resume": 3
+      }
+    },
+    "fixed": {
+      "dispatch": {
+        "tests": 6,
+        "pass": 6,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "budgets": {
+        "tests": 15,
+        "pass": 15,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "client_gaps_ms": {
+        "cookie_delay": [
+          417
+        ],
+        "slow_counter_commit": [
+          417
+        ],
+        "two_waiters": [
+          411,
+          419
+        ]
+      },
+      "loopback_arrival_gaps_ms": {
+        "cookie_delay": [
+          414
+        ],
+        "slow_counter_commit": [
+          407
+        ],
+        "two_waiters": [
+          413,
+          416
+        ]
+      },
+      "shared_limits_server_requests": {
+        "source_live": 2,
+        "source_resume": 2,
+        "request_live": 2,
+        "request_resume": 2
+      }
+    }
+  },
+  "limits_parity": {
+    "fields": 21,
+    "cases": 1443,
+    "accepted": 438,
+    "rejected": 1005,
+    "hidden_fields_rejected": 105
+  },
+  "reverted_checks": [
+    {
+      "removed": "stale",
+      "test": "S5.4 same-origin starts stay spaced across cookies",
+      "exception": "ERR_ASSERTION"
+    },
+    {
+      "removed": "stamp",
+      "test": "S5.4 same-origin starts stay spaced across journal",
+      "exception": "ERR_ASSERTION"
+    },
+    {
+      "removed": "cookie",
+      "test": "S5.4 same-origin starts stay spaced across cookies",
+      "exception": "ERR_ASSERTION"
+    },
+    {
+      "removed": "snapshot",
+      "test": "S5.4 pin source limits before reading nested settings / base",
+      "exception": "ERR_ASSERTION"
+    },
+    {
+      "removed": "nested",
+      "test": "S5.4 every source budget requires an explicit data field / inherited",
+      "exception": "ERR_ASSERTION"
+    },
+    {
+      "removed": "batch",
+      "test": "S5.4 shared attempt budget survives first request parse / live",
+      "exception": "ERR_ASSERTION"
+    }
+  ],
+  "time_checks": {
+    "transport_limit_ms": 1400,
+    "spacing_ms": [
+      2400,
+      8000
+    ],
+    "run_limits_ms": [
+      15000,
+      3300
+    ],
+    "observations": [
+      {
+        "outcomes": [
+          [
+            "success",
+            "queue_exhausted",
+            1
+          ],
+          [
+            "success",
+            "queue_exhausted",
+            1
+          ]
+        ],
+        "network": 2,
+        "interval_ms": 2454
+      },
+      {
+        "outcomes": [
+          [
+            "success",
+            "queue_exhausted",
+            1
+          ],
+          [
+            "failed",
+            "run_timeout",
+            0
+          ]
+        ],
+        "network": 1,
+        "interval_ms": null
+      }
+    ]
+  },
+  "standalone_consumer": [
+    {
+      "driver": "sdk",
+      "scenario": "pace",
+      "origins": 1,
+      "jobs": 3,
+      "attempts": 3,
+      "network_requests": 9,
+      "records": 3,
+      "exit": null,
+      "sigint_delta": 0,
+      "interval_ms": 300,
+      "arrival_gaps_ms": [
+        432,
+        399,
+        376,
+        377,
+        380,
+        376,
+        362,
+        370
+      ]
+    },
+    {
+      "driver": "cli",
+      "scenario": "pace",
+      "origins": 1,
+      "jobs": 3,
+      "attempts": 3,
+      "network_requests": 9,
+      "records": 3,
+      "exit": 0,
+      "sigint_delta": 0,
+      "interval_ms": 300,
+      "arrival_gaps_ms": [
+        388,
+        408,
+        370,
+        372,
+        393,
+        373,
+        374,
+        392
+      ]
+    },
+    {
+      "driver": "python",
+      "scenario": "pace",
+      "origins": 1,
+      "jobs": 3,
+      "attempts": 3,
+      "network_requests": 9,
+      "records": 3,
+      "exit": 0,
+      "sigint_delta": 0,
+      "interval_ms": 300,
+      "arrival_gaps_ms": [
+        425,
+        392,
+        390,
+        365,
+        381,
+        373,
+        395,
+        375
+      ]
+    },
+    {
+      "driver": "sdk",
+      "scenario": "cap",
+      "origins": 1,
+      "jobs": 3,
+      "attempts": 2,
+      "network_requests": 2,
+      "records": 2,
+      "exit": null,
+      "sigint_delta": 0
+    },
+    {
+      "driver": "cli",
+      "scenario": "cap",
+      "origins": 1,
+      "jobs": 3,
+      "attempts": 2,
+      "network_requests": 2,
+      "records": 2,
+      "exit": 4,
+      "sigint_delta": 0
+    },
+    {
+      "driver": "python",
+      "scenario": "cap",
+      "origins": 1,
+      "jobs": 3,
+      "attempts": 2,
+      "network_requests": 2,
+      "records": 2,
+      "exit": 4,
+      "sigint_delta": 0
+    },
+    {
+      "driver": "sdk",
+      "scenario": "limit16",
+      "origins": 1,
+      "jobs": 16,
+      "attempts": 16,
+      "network_requests": 16,
+      "records": 16,
+      "exit": null,
+      "sigint_delta": 0
+    }
+  ],
+  "paused_run_compatibility": [
+    {
+      "from": "5ed9d0f",
+      "to": "5ed9d0f",
+      "paused": 2,
+      "refused_incompatible": 2,
+      "requests": 2,
+      "records": 2
+    },
+    {
+      "from": "9a0bcb5",
+      "to": "package",
+      "paused": 2,
+      "refused_incompatible": 0,
+      "requests": 2,
+      "records": 2
+    },
+    {
+      "from": "package",
+      "to": "9a0bcb5",
+      "paused": 2,
+      "refused_incompatible": 0,
+      "requests": 2,
+      "records": 2
+    }
+  ],
+  "validation": {
+    "offline_clean_build": "npm ci --offline --ignore-scripts --no-audit --no-fund && npm run build",
+    "schemas": 11,
+    "packages_in_lock_review": 145,
+    "architecture_baseline": "972bdee2e6651ae9901317528ec282e23beeb612",
+    "architecture": [
+      "dependency-and-browser-locks",
+      "all-rf4-schema-fields-preserved",
+      "rf4-root-reexports-preserved",
+      "rf4-test-files-and-pinned-revisions",
+      "source-and-compiled-module-paths",
+      "no-new-source-cycles-including-types",
+      "acyclic-compiled-static-and-literal-dynamic-imports",
+      "one-page-and-event-protocol-and-three-decision-boundaries",
+      "local-runtime-bindings",
+      "declarations-match-source-build",
+      "rf4-sdk-consumer"
+    ],
+    "read_only": {
+      "test": "A21",
+      "access": "EACCES",
+      "mode": "0500",
+      "writable": false,
+      "status": "STORAGE_ERROR",
+      "events": 0,
+      "network": 0,
+      "existing_file_unchanged": true
+    },
+    "full_command": "node --test --test-concurrency=8 --test-reporter=tap tests/*.test.mjs",
+    "full": {
+      "tests": 5376,
+      "pass": 5376,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "full_tap_sha256": "15557e585826694654c879a983e871fa678dcdc2d2e639b3482f1788b9110689",
+    "installed_subset": {
+      "tests": 427,
+      "pass": 427,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "installed_tap_sha256": "740626902e42d41c07db1d3bf96be5f4fb625d4961abe47c60ad8032b91c8dfa",
+    "installed_added_cases_passed": 21,
+    "identical_dist_files": 120,
+    "dist_sha256_of_sorted_path_space_sha256_lf": "58cb379ade7f58f9d8b4a521db2c84e920757e323de634943aae6f2c112dc5c5",
+    "verify_package": {
+      "status": "PASS",
+      "files": 423,
+      "buildFiles": 120,
+      "checks": [
+        "package-allowlist",
+        "fresh-consumer-install",
+        "installed-dist-matches-build",
+        "public-package-import",
+        "relocated-cli",
+        "real-HTTP",
+        "persisted-record-readback",
+        "relocated-pause-resume",
+        "relocated-pagination",
+        "relocated-jsonl-json-csv-export",
+        "relocated-rss-atom",
+        "relocated-cleanup-preview",
+        "relocated-cleanup-apply",
+        "relocated-cleanup-sdk",
+        "relocated-plugin-cli",
+        "relocated-plugin-sdk-equivalence",
+        "relocated-plugin-python-equivalence",
+        "relocated-plugin-python-error",
+        "relocated-plugin-types",
+        "relocated-batch-js",
+        "relocated-batch-typescript-runtime",
+        "relocated-batch-cli",
+        "relocated-batch-python",
+        "relocated-batch-python-error",
+        "relocated-rf4-sdk-types"
+      ]
+    }
+  },
+  "limitations": [
+    "Counts overlap across suites. Timing observations are samples from the local machine.",
+    "No live browsers, remote sites, external proxies, Windows, macOS or two-hour soak test."
+  ],
+  "retry_budget_review": {
+    "round": 178,
+    "date": "2026-12-18",
+    "parent": "1d12d85de7ecb50f213d24249ba4daa64cd463f1",
+    "scope": [
+      "End retry backoff when the final shared attempt is committed. Preserve pacing and uncommitted reservations.",
+      "After exhaustion, wait only for holders that can still announce a shared cooldown."
+    ],
+    "inputs_sha256": {
+      "src/core/admission.ts": "9bd0213e34d829ba2795e3cf1a8126acf3637714338b91dcfb8cca4106ac6153",
+      "src/core/collect.ts": "d8b909ed42efd408732123c4df8878601bec77965e6028670ff3d5393e251133",
+      "tests/review-s54-retry-budget.test.mjs": "ea8f75e5019f4fe8653937b9e3c09a266f4d76a8bd1aa130aa805460111edd4a",
+      "tests/review-s54-waiters.test.mjs": "03e89c6eb5cd2e3dace3bef6676e186f241261cd15dd1759032e9ec62d8b489d"
+    },
+    "single_503": {
+      "run_timeout_ms": 1800,
+      "fields": [
+        "retry_base_ms",
+        "batch_cap",
+        "source_cap",
+        "wall_ms",
+        "stop_reason",
+        "pending_pages",
+        "failed_pages"
+      ],
+      "pr16": [
+        [
+          5,
+          1,
+          3,
+          517,
+          "page_budget",
+          0,
+          1
+        ],
+        [
+          60000,
+          1,
+          3,
+          2042,
+          "run_timeout",
+          0,
+          1
+        ],
+        [
+          60000,
+          2,
+          3,
+          2029,
+          "run_timeout",
+          0,
+          1
+        ],
+        [
+          60000,
+          1,
+          1,
+          414,
+          "page_budget",
+          0,
+          1
+        ]
+      ],
+      "parent": [
+        [
+          5,
+          1,
+          3,
+          572,
+          "max_total_attempts",
+          1,
+          0
+        ],
+        [
+          60000,
+          1,
+          3,
+          2027,
+          "run_timeout",
+          0,
+          1
+        ],
+        [
+          60000,
+          2,
+          3,
+          2016,
+          "run_timeout",
+          0,
+          1
+        ],
+        [
+          60000,
+          1,
+          1,
+          464,
+          "page_budget",
+          0,
+          1
+        ]
+      ],
+      "installed": [
+        [
+          5,
+          1,
+          3,
+          784,
+          "max_total_attempts",
+          1,
+          0
+        ],
+        [
+          60000,
+          1,
+          3,
+          584,
+          "max_total_attempts",
+          1,
+          0
+        ],
+        [
+          60000,
+          2,
+          3,
+          2087,
+          "run_timeout",
+          0,
+          1
+        ],
+        [
+          60000,
+          1,
+          1,
+          604,
+          "page_budget",
+          0,
+          1
+        ]
+      ],
+      "invariant": "One request, one attempt and zero exported records. readRun agrees with the terminal event."
+    },
+    "regression": {
+      "command": "node --test --test-isolation=none tests/review-s54-retry-budget.test.mjs tests/review-s54-waiters.test.mjs",
+      "pr16_http": {
+        "tests": 13,
+        "pass": 4,
+        "fail": 9,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "pr16_queue": "Not applicable. The historical permit lacks commit and interruptible wait.",
+      "parent_http": {
+        "tests": 13,
+        "pass": 8,
+        "fail": 5,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "parent_queue": {
+        "tests": 11,
+        "pass": 2,
+        "fail": 9,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "clean": {
+        "tests": 24,
+        "pass": 24,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "installed": {
+        "tests": 24,
+        "pass": 24,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    "queue_model": {
+      "dimensions": [
+        "n = 1..4 holders with distinct primary and resource hosts, n attempts",
+        "global slots n or n+1, per host 1 or n+1",
+        "all subsets of the n resource hosts overlap a new contender",
+        "enqueue before commits or after all commits",
+        "all n! release orders, no cooldown or any single holder announces 429 before release"
+      ],
+      "expected": "Wait until no overlapping holder remains, or until the first overlapping 429. Compare after all commits, each cooldown and each release, including repeated commits and releases.",
+      "metrics": "rate counts expected rate limits. wrongTiming counts cases with at least one differing intermediate or final state. wrongEnd counts final outcome differences. stale counts leftover queue entries or invalid permit counts.",
+      "results": {
+        "1d12d85": {
+          "cases": 17120,
+          "rate": 6792,
+          "wrongTiming": 7880,
+          "wrongEnd": 2954,
+          "stale": 0
+        },
+        "final": {
+          "cases": 17120,
+          "rate": 6792,
+          "wrongTiming": 0,
+          "wrongEnd": 0,
+          "stale": 0
+        },
+        "package": {
+          "cases": 17120,
+          "rate": 6792,
+          "wrongTiming": 0,
+          "wrongEnd": 0,
+          "stale": 0
+        }
+      }
+    },
+    "mutation_checks": [
+      {
+        "change": "no-wake",
+        "test": "S5.4 exhaustion interrupts only retry waits / before commit",
+        "caught": "ERR_ASSERTION"
+      },
+      {
+        "change": "pace",
+        "test": "S5.4 exhaustion interrupts only retry waits / before commit",
+        "caught": "ERR_ASSERTION"
+      },
+      {
+        "change": "overlap",
+        "test": "S5.4 only the shared resource host overlaps / 429",
+        "caught": "ERR_ASSERTION"
+      },
+      {
+        "change": "capacity",
+        "test": "S5.4 disjoint sources settle on final commit even at capacity 1",
+        "caught": "ERR_ASSERTION"
+      },
+      {
+        "change": "reservation",
+        "test": "S5.4 a returned reservation cannot shorten retry backoff",
+        "caught": "ERR_ASSERTION"
+      },
+      {
+        "change": "late",
+        "test": "S5.4 exhaustion interrupts only retry waits / after commit",
+        "caught": "ERR_ASSERTION"
+      },
+      {
+        "change": "classify",
+        "test": "S5.4 peer commits during retry backoff / disjoint",
+        "caught": "ERR_ASSERTION"
+      }
+    ],
+    "consumer_checks": {
+      "entries": 15,
+      "requests": 24,
+      "exported": 3,
+      "assertions": "Real package import, CLI and Python. Compare server requests, pending and failed pages, readRun, JSON export and exit values. Immediately resume each rate-limited run and verify the original deadline and no additional requests.",
+      "scenarios": [
+        {
+          "name": "exhausted",
+          "requests": 1,
+          "pending_pages": 1,
+          "exported": 0,
+          "reason": "max_total_attempts",
+          "exit_codes": {
+            "sdk": null,
+            "cli": 4,
+            "python": 4
+          }
+        },
+        {
+          "name": "partial",
+          "requests": 2,
+          "pending_pages": 1,
+          "exported": 1,
+          "reason": "max_total_attempts",
+          "exit_codes": {
+            "sdk": null,
+            "cli": 3,
+            "python": 3
+          }
+        },
+        {
+          "name": "shared-429",
+          "requests": 1,
+          "pending_pages": 2,
+          "exported": 0,
+          "reason": "rate_limited",
+          "exit_codes": {
+            "sdk": null,
+            "cli": 5,
+            "python": 5
+          }
+        },
+        {
+          "name": "retry-429",
+          "requests": 2,
+          "pending_pages": 2,
+          "exported": 0,
+          "reason": "rate_limited",
+          "exit_codes": {
+            "sdk": null,
+            "cli": 5,
+            "python": 5
+          }
+        },
+        {
+          "name": "competing",
+          "requests": 2,
+          "pending_pages": 3,
+          "exported": 0,
+          "reason": "max_total_attempts",
+          "exit_codes": {
+            "sdk": null,
+            "cli": 4,
+            "python": 4
+          }
+        }
+      ]
+    },
+    "resume_after_503": [
+      {
+        "from": "1d12d85",
+        "to": "package",
+        "retry_base_ms": 3500,
+        "second_request_after_deadline_ms": 170,
+        "requests": 2,
+        "exported": 1
+      },
+      {
+        "from": "package",
+        "to": "1d12d85",
+        "retry_base_ms": 3500,
+        "second_request_after_deadline_ms": 134,
+        "requests": 2,
+        "exported": 1
+      },
+      {
+        "from": "package",
+        "to": "package",
+        "retry_base_ms": 3500,
+        "second_request_after_deadline_ms": 158,
+        "requests": 2,
+        "exported": 1
+      },
+      {
+        "from": "5ed9d0f",
+        "to": "5ed9d0f",
+        "retry_base_ms": 3500,
+        "second_request_after_deadline_ms": 168,
+        "requests": 2,
+        "exported": 1
+      }
+    ],
+    "validation": {
+      "offline_clean_build": "npm ci --offline --ignore-scripts --no-audit --no-fund && npm run build",
+      "full_command": "node --test --test-concurrency=8 --test-reporter=tap tests/*.test.mjs",
+      "full": {
+        "tests": 5400,
+        "pass": 5400,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "full_tap_sha256": "9a1d6f33d9fd30333720e3cdb21e56137ddf93075eb47e5185588977c78acb0e",
+      "installed_subset": {
+        "tests": 328,
+        "pass": 328,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "installed_tap_sha256": "c23c6a0486f95abc9d01100c3d9e9dfb649ba2f7134deea83a8f20bd182ba730",
+      "schemas": 11,
+      "packages_in_lock_review": 145,
+      "architecture_baseline": "972bdee2e6651ae9901317528ec282e23beeb612",
+      "architecture_checks": 11,
+      "read_only": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "verify_package": {
+        "status": "PASS",
+        "files": 423,
+        "buildFiles": 120,
+        "checks": [
+          "package-allowlist",
+          "fresh-consumer-install",
+          "installed-dist-matches-build",
+          "public-package-import",
+          "relocated-cli",
+          "real-HTTP",
+          "persisted-record-readback",
+          "relocated-pause-resume",
+          "relocated-pagination",
+          "relocated-jsonl-json-csv-export",
+          "relocated-rss-atom",
+          "relocated-cleanup-preview",
+          "relocated-cleanup-apply",
+          "relocated-cleanup-sdk",
+          "relocated-plugin-cli",
+          "relocated-plugin-sdk-equivalence",
+          "relocated-plugin-python-equivalence",
+          "relocated-plugin-python-error",
+          "relocated-plugin-types",
+          "relocated-batch-js",
+          "relocated-batch-typescript-runtime",
+          "relocated-batch-cli",
+          "relocated-batch-python",
+          "relocated-batch-python-error",
+          "relocated-rf4-sdk-types"
+        ]
+      },
+      "identical_dist_files": 120,
+      "dist_sha256_of_sorted_path_space_sha256_lf": "e2c15a8dc44a43007f96f489b89c7d5949195e550988a5863798e8ec87aba41b"
+    },
+    "limitations": [
+      "Counts overlap across suites. Timing observations are samples from the local machine.",
+      "No live browsers, remote sites, external proxies, Windows, macOS or two-hour soak test."
+    ]
+  },
+  "retry_journal_review": {
+    "round": 179,
+    "date": "2026-12-18",
+    "parent": "c4d2bafb7c1edc6d3607751bdc791ab4e6e55997",
+    "scope": [
+      "Use the same retry eligibility for backend selection, deadline generation and validation in every mode. Keep request backoff separate from shared 429 cooldown.",
+      "At attempt start, compare the scheduling input, job and indexed result before clearing last_attempt and charging the batch. Check consecutive prior attempts on summary reads and all attempts on replay.",
+      "Verify the transient deadline in Python with a supplied source. On resume by ID the CLI checks the frozen policy."
+    ],
+    "inputs_sha256": {
+      "src/core/collect.ts": "734431ed53d29ec27b632dae644948606292e945a302d839f5630f9c0e1c2273",
+      "src/core/result-commit.ts": "ee384927b5bb69b15a5148204fd1af58413bdffa5aed14db59f83948c026cc20",
+      "src/core/run-decision.ts": "bf4c30f2d3d2fd01e65bf565d97b8e6571e5edd6eeba72a27d7d1537544e729b",
+      "src/storage/run-store.ts": "912c538970f805c3467342c8c44e9461a5fe732decb9f51aef81e33bc9b2bc32",
+      "examples/python-consumer.py": "0ca750d65cba87a78cf092f40706f3bd54d6c57af38b51c2b513cdb33c966427",
+      "tests/review-s54-retry-journal.test.mjs": "01efcf48d6d8533c3c088701710a3cd4408b7e3308ff2f54e808ed0d2ebd5f86"
+    },
+    "regression": {
+      "command": "node --test --test-reporter=tap tests/review-s54-retry-journal.test.mjs",
+      "pr16_raw": {
+        "tests": 32,
+        "pass": 2,
+        "fail": 30,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "pr16_exclusion": "The Python example in 5ed9d0f does not accept --jobs. Its argument error is excluded from the behavioral comparison.",
+      "pr16_additional_options": "--test-isolation=none --test-skip-pattern='Python checks request backoff separately from rate limits / batch true'",
+      "pr16_applicable": {
+        "tests": 31,
+        "pass": 2,
+        "fail": 29,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "parent": {
+        "tests": 32,
+        "pass": 5,
+        "fail": 27,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "clean": {
+        "tests": 32,
+        "pass": 32,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "installed_matching_passes": 32,
+      "controls": [
+        "Select cleanup entries by run ID, apply cleanup and recheck both the deleted count and database bytes.",
+        "Inject from committed SQLite rows even if batch delivery lags. Verify the injection before checking rollback, sequence, attempts and loopback hits.",
+        "The initial candidate missed three of four extra cases. Postponing both deadlines during the wait passed twice, and dropping the whole last result passed after a resume. The final candidate compares against the result read before waiting."
+      ]
+    },
+    "synthetic_journal": {
+      "method": "For each mode and backend, append a started attempt to a fresh SQLite run. Assert commit or rollback, sequence, cooldown, summary counts and empty export. No browser launch or external network.",
+      "deadline_ms_since_epoch": [
+        null,
+        -1,
+        0,
+        1,
+        "now + 90000"
+      ],
+      "transient": [
+        "HTTP_ERROR",
+        "NETWORK_ERROR",
+        "TIMEOUT",
+        "BROWSER_CRASH"
+      ],
+      "other": [
+        "CAPABILITY_UNAVAILABLE",
+        "CONTENT_INVALID",
+        "PAUSED",
+        "CANCELLED",
+        "AUTH_REQUIRED",
+        "BUDGET_EXCEEDED"
+      ],
+      "per_pair": "20 eligible transient cases, 8 missing deadlines with retry disabled or error non-retryable, 10 RATE_LIMITED cases with retry enabled or disabled, 6 other errors without deadlines.",
+      "expected": {
+        "allow": 156,
+        "reject": 108
+      },
+      "parent_mismatches": {
+        "http/impit": 0,
+        "browser/chromium": 12,
+        "stealth/camoufox": 12,
+        "auto/impit": 12,
+        "auto/chromium": 12,
+        "auto/camoufox": 12
+      },
+      "clean_mismatches": {
+        "http/impit": 0,
+        "browser/chromium": 0,
+        "stealth/camoufox": 0,
+        "auto/impit": 0,
+        "auto/chromium": 0,
+        "auto/camoufox": 0
+      }
+    },
+    "python_observer": {
+      "method": "Replay the same 264 cases into Observed with a supplied source in single and batch mode. Only RATE_LIMITED may set cooldown.",
+      "parent": [
+        {
+          "batch": false,
+          "cases": 264,
+          "actual_allowed": 228,
+          "expected_allowed": 156,
+          "mismatches": 72
+        },
+        {
+          "batch": true,
+          "cases": 264,
+          "actual_allowed": 228,
+          "expected_allowed": 156,
+          "mismatches": 72
+        }
+      ],
+      "installed": [
+        {
+          "batch": false,
+          "cases": 264,
+          "actual_allowed": 156,
+          "expected_allowed": 156,
+          "mismatches": 0
+        },
+        {
+          "batch": true,
+          "cases": 264,
+          "actual_allowed": 156,
+          "expected_allowed": 156,
+          "mismatches": 0
+        }
+      ]
+    },
+    "mutation_checks": [
+      {
+        "mutation": "http_only",
+        "failed_test": "S5.4 paused retry refuses absent deadline / auto impit"
+      },
+      {
+        "mutation": "no_prior_replay",
+        "failed_test": "S5.4 verify replaced auto retry before cleanup / resume false"
+      },
+      {
+        "mutation": "no_comparison",
+        "failed_test": "S5.4 verify retry at admission / event resume true"
+      },
+      {
+        "mutation": "no_commit_check",
+        "failed_test": "S5.4 loss of both deadlines before retry selection still prevents dispatch"
+      },
+      {
+        "mutation": "no_snapshot",
+        "failed_test": "S5.4 verify retry at admission / postponed resume true"
+      },
+      {
+        "mutation": "python_ignore",
+        "failed_test": "S5.4 Python checks request backoff separately from rate limits / batch true"
+      },
+      {
+        "mutation": "global_backoff",
+        "failed_test": "S5.4 elapsed auto retry deadline remains local to the request"
+      }
+    ],
+    "cleanup": {
+      "method": "Select one successful run by ID with retain_days 0. Clear the superseded retry deadline only in the event for corrupt cases. Preview and apply, then compare SQLite bytes for protected runs.",
+      "parent": [
+        {
+          "restart": false,
+          "corrupt": false,
+          "decision": "candidate",
+          "reason": "expired",
+          "deleted": 1
+        },
+        {
+          "restart": false,
+          "corrupt": true,
+          "decision": "candidate",
+          "reason": "expired",
+          "deleted": 1
+        },
+        {
+          "restart": true,
+          "corrupt": false,
+          "decision": "candidate",
+          "reason": "expired",
+          "deleted": 1
+        },
+        {
+          "restart": true,
+          "corrupt": true,
+          "decision": "candidate",
+          "reason": "expired",
+          "deleted": 1
+        }
+      ],
+      "installed": [
+        {
+          "restart": false,
+          "corrupt": false,
+          "decision": "candidate",
+          "reason": "expired",
+          "deleted": 1
+        },
+        {
+          "restart": false,
+          "corrupt": true,
+          "decision": "protected",
+          "reason": "invalid_journal",
+          "deleted": 0
+        },
+        {
+          "restart": true,
+          "corrupt": false,
+          "decision": "candidate",
+          "reason": "expired",
+          "deleted": 1
+        },
+        {
+          "restart": true,
+          "corrupt": true,
+          "decision": "protected",
+          "reason": "invalid_journal",
+          "deleted": 0
+        }
+      ]
+    },
+    "loopback": {
+      "method": "One auto source with impit then chromium allowed. The loopback service returns 503 then 200. Pause on the first result with a single batch attempt. Set both deadlines to null for the 60000 ms cases. Keep both for the 2000 ms controls. Record request arrival relative to the original deadline.",
+      "legend": "before and after are export record counts or errors. unchanged compares SQLite bytes immediately before inspection and after recovery checks. installed is a fresh installation of the candidate tarball.",
+      "observations": [
+        {
+          "from": "pr16",
+          "to": "pr16",
+          "consumer": "SDK",
+          "corrupt": true,
+          "inspect": "paused",
+          "before": 0,
+          "resumed": "success",
+          "after": 1,
+          "hits": 2,
+          "second_minus_deadline_ms": -59587,
+          "unchanged": false
+        },
+        {
+          "from": "parent",
+          "to": "parent",
+          "consumer": "SDK",
+          "corrupt": true,
+          "inspect": "paused",
+          "before": 0,
+          "resumed": "success",
+          "after": 1,
+          "hits": 2,
+          "second_minus_deadline_ms": -59527,
+          "unchanged": false
+        },
+        {
+          "from": "parent",
+          "to": "installed",
+          "consumer": "SDK",
+          "corrupt": true,
+          "inspect": "STORAGE_ERROR",
+          "before": "STORAGE_ERROR",
+          "resumed": "STORAGE_ERROR",
+          "after": "STORAGE_ERROR",
+          "hits": 1,
+          "second_minus_deadline_ms": null,
+          "unchanged": true
+        },
+        {
+          "from": "installed",
+          "to": "installed",
+          "consumer": "CLI",
+          "corrupt": true,
+          "inspect": "STORAGE_ERROR",
+          "before": "STORAGE_ERROR",
+          "resumed": "exit 4",
+          "after": "STORAGE_ERROR",
+          "hits": 1,
+          "second_minus_deadline_ms": null,
+          "unchanged": true
+        },
+        {
+          "from": "installed",
+          "to": "installed",
+          "consumer": "Python",
+          "corrupt": true,
+          "inspect": "STORAGE_ERROR",
+          "before": "STORAGE_ERROR",
+          "resumed": "exit 4",
+          "after": "STORAGE_ERROR",
+          "hits": 1,
+          "second_minus_deadline_ms": null,
+          "unchanged": true
+        },
+        {
+          "from": "parent",
+          "to": "installed",
+          "consumer": "SDK",
+          "corrupt": false,
+          "inspect": "paused",
+          "before": 0,
+          "resumed": "success",
+          "after": 1,
+          "hits": 2,
+          "second_minus_deadline_ms": 157,
+          "unchanged": false
+        },
+        {
+          "from": "installed",
+          "to": "parent",
+          "consumer": "SDK",
+          "corrupt": false,
+          "inspect": "paused",
+          "before": 0,
+          "resumed": "success",
+          "after": 1,
+          "hits": 2,
+          "second_minus_deadline_ms": 157,
+          "unchanged": false
+        },
+        {
+          "from": "installed",
+          "to": "installed",
+          "consumer": "CLI",
+          "corrupt": false,
+          "inspect": "paused",
+          "before": 0,
+          "resumed": "exit 0",
+          "after": 1,
+          "hits": 2,
+          "second_minus_deadline_ms": 158,
+          "unchanged": false
+        },
+        {
+          "from": "installed",
+          "to": "installed",
+          "consumer": "Python",
+          "corrupt": false,
+          "inspect": "paused",
+          "before": 0,
+          "resumed": "exit 0",
+          "after": 1,
+          "hits": 2,
+          "second_minus_deadline_ms": 166,
+          "unchanged": false
+        }
+      ]
+    },
+    "validation": {
+      "offline_clean_build": true,
+      "full_command": "node --test --test-concurrency=8 --test-reporter=tap tests/*.test.mjs",
+      "full": {
+        "tests": 5432,
+        "pass": 5432,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "full_tap_sha256": "58d8959b50b4a279f9d9099fe05984885923e10ff69176709e4305a95cf82e34",
+      "installed_command": "node --test --test-concurrency=3 --test-reporter=tap tests/review-s54-*.test.mjs tests/review-s52-http-attempts.test.mjs tests/review-rf3-attempt-policy.test.mjs tests/review-rf1-rate-limit.test.mjs tests/review-rf1-serial.test.mjs",
+      "installed_subset": {
+        "tests": 200,
+        "pass": 200,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "installed_tap_sha256": "8218a3ce8246abc2f37cb881a244518dcefddc04bad53d731c93c660b8a9d8f1",
+      "schemas": 11,
+      "packages_in_lock_review": 145,
+      "architecture_baseline": "972bdee2e6651ae9901317528ec282e23beeb612",
+      "architecture_checks": 11,
+      "read_only": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "verify_package": {
+        "status": "PASS",
+        "files": 423,
+        "buildFiles": 120,
+        "checks": [
+          "package-allowlist",
+          "fresh-consumer-install",
+          "installed-dist-matches-build",
+          "public-package-import",
+          "relocated-cli",
+          "real-HTTP",
+          "persisted-record-readback",
+          "relocated-pause-resume",
+          "relocated-pagination",
+          "relocated-jsonl-json-csv-export",
+          "relocated-rss-atom",
+          "relocated-cleanup-preview",
+          "relocated-cleanup-apply",
+          "relocated-cleanup-sdk",
+          "relocated-plugin-cli",
+          "relocated-plugin-sdk-equivalence",
+          "relocated-plugin-python-equivalence",
+          "relocated-plugin-python-error",
+          "relocated-plugin-types",
+          "relocated-batch-js",
+          "relocated-batch-typescript-runtime",
+          "relocated-batch-cli",
+          "relocated-batch-python",
+          "relocated-batch-python-error",
+          "relocated-rf4-sdk-types"
+        ]
+      },
+      "identical_dist_files": 120,
+      "dist_sha256_of_sorted_path_space_sha256_lf": "06e802dba5ba7e15ead41c812152bac8029b7990c0a1a5edefd8eaaed006ce67"
+    },
+    "limitations": [
+      "A positive deadline that already elapsed is legal. Matching positive substitutions made before the scheduler first reads the result cannot be distinguished from a genuine elapsed deadline.",
+      "Summary reads cover contiguous retries. Replay checks earlier attempts across resume boundaries.",
+      "Counts overlap. Arrival offsets are local samples. Browser cases use synthetic journals. No live browsers, external sites or proxies, Windows, macOS or two-hour soak test."
+    ]
+  },
+  "retry_eligibility_review": {
+    "round": 180,
+    "date": "2026-12-18",
+    "parent": "25438a27931a522065dfd8c8a5c182b7483be4bc",
+    "scope": [
+      "Require a null attempt deadline for every outcome other than a rate limit or an enabled retryable transient failure.",
+      "Validate the indexed result and job before selecting a backend or waiting, and again in the transaction that starts the next attempt.",
+      "Validate Python events with a supplied source, the default disabled retry policy and an unknown policy on resume by ID."
+    ],
+    "inputs_sha256": {
+      "src/core/collect.ts": "ade66ebee064f83f09a56a53601f14fc3b58329131a119283a6ef49f414aabc0",
+      "src/storage/run-store.ts": "353692b6f7e583f0b0fbc076c5ae5beea716e5d7bf05d32ace7a3078ba6d3ae2",
+      "examples/python-consumer.py": "9ea44d373233f0cc5f5a907f5d517ac83c6bf7c044cc323560feea772d8395ac",
+      "tests/review-s54-retry-eligibility.test.mjs": "623050a4b11faca3475fb7fcaa1844cb8ff58b01db632e3d7386aee1bf20c168",
+      "tests/review-rf2e-ownership.test.mjs": "61a65907148aa908482109b730691d44b6158388cddfe0d2314e00688dcf6cda"
+    },
+    "regression": {
+      "command": "node --test --test-reporter=tap tests/review-s54-retry-eligibility.test.mjs",
+      "pr16_extra_options": "--test-isolation=none --test-skip-pattern='before sleeping|/ batch '",
+      "pr16_exclusions": "The merge lacks Admission.wait (3 cases) and Python --jobs (4 cases).",
+      "pr16_applicable": {
+        "tests": 18,
+        "pass": 2,
+        "fail": 16,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "parent": {
+        "tests": 25,
+        "pass": 2,
+        "fail": 23,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "clean": {
+        "tests": 25,
+        "pass": 25,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "installed_matching_passes": 25,
+      "controls": "Both original builds passed only healthy HTTP and auto pause/resume controls. Faults were applied to disposable databases or event copies. The pre-wait tests also check whether the timer was entered."
+    },
+    "rf2e_control": {
+      "initial_full": {
+        "tests": 5457,
+        "pass": 5456,
+        "fail": 1,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "first_failure": "The RF2e positive control added a deadline to a 404 with transient retries off. The writer cannot produce that combination.",
+      "correction": "Preserve the interrupted checkpoint, summary, retention and export assertions with a real retryable 503 on the last allowed attempt. Keep the original 404 mutation as an additional negative test including reopen and file preservation.",
+      "pair": {
+        "pr16": {
+          "tests": 2,
+          "pass": 1,
+          "fail": 1,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        },
+        "parent": {
+          "tests": 2,
+          "pass": 1,
+          "fail": 1,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        },
+        "candidate": {
+          "tests": 2,
+          "pass": 2,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        },
+        "installed": {
+          "tests": 2,
+          "pass": 2,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      },
+      "snapshot_command": "node --test --test-reporter=tap --test-name-pattern='^RF2e outcome snapshot ' tests/review-rf2e-ownership.test.mjs",
+      "parent": {
+        "tests": 26,
+        "pass": 25,
+        "fail": 1,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "installed": {
+        "tests": 26,
+        "pass": 26,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "installed_tap_sha256": "b15afc18db9cd8ced3c6025ae87a83d915562e7ea2e6c9da74c2db6bc459b28b",
+      "new_cases_including_404": 26,
+      "parent_failures_including_404": 24
+    },
+    "cleanup": {
+      "method": "Preview and apply retain_days 0 by run ID on temporary runs after 404, retry-disabled 503 and a browser fallback. Compare healthy runs with copies carrying a spurious future deadline. Check bytes of protected databases.",
+      "runs": 12,
+      "parent": {
+        "valid_expired_deleted": 3,
+        "invalid_deleted": 3,
+        "invalid_protected_and_unchanged": 0
+      },
+      "installed": {
+        "valid_expired_deleted": 3,
+        "invalid_deleted": 0,
+        "invalid_protected_and_unchanged": 3
+      }
+    },
+    "history": {
+      "writers": [
+        "pr16",
+        "parent",
+        "installed"
+      ],
+      "readers": [
+        "parent",
+        "clean",
+        "installed"
+      ],
+      "modes": [
+        "http",
+        "auto"
+      ],
+      "scenarios": [
+        "200",
+        "404",
+        "503 retry off",
+        "503 last attempt",
+        "503 then 200",
+        "429",
+        "pause",
+        "cancel"
+      ],
+      "runs": 48,
+      "requests": 54,
+      "checks_per_reader": [
+        "summary",
+        "retentionInfo",
+        "export"
+      ],
+      "checks": 432,
+      "failures": 0,
+      "unchanged_databases": 48
+    },
+    "loopback": {
+      "method": "The server pauses the batch on the first request. The PAUSED result has no deadline. For the corrupt cases set both copies to 60 seconds in the future. The run budget is 2600 ms.",
+      "columns": [
+        "writer",
+        "reader",
+        "consumer",
+        "corrupt",
+        "inspect",
+        "export_before",
+        "resume_result",
+        "resume_ms",
+        "ending_or_error",
+        "export_after",
+        "requests",
+        "sqlite_unchanged"
+      ],
+      "ending_columns": [
+        "stop_reason",
+        "attempts",
+        "failed_pages",
+        "pending_pages"
+      ],
+      "rows": [
+        [
+          "pr16",
+          "pr16",
+          "SDK",
+          false,
+          "paused",
+          0,
+          "queue_exhausted",
+          279,
+          [
+            "queue_exhausted",
+            2,
+            0,
+            0
+          ],
+          1,
+          2,
+          false
+        ],
+        [
+          "pr16",
+          "pr16",
+          "SDK",
+          true,
+          "paused",
+          0,
+          "run_timeout",
+          2576,
+          [
+            "run_timeout",
+            1,
+            1,
+            0
+          ],
+          0,
+          1,
+          false
+        ],
+        [
+          "parent",
+          "parent",
+          "SDK",
+          false,
+          "paused",
+          0,
+          "queue_exhausted",
+          281,
+          [
+            "queue_exhausted",
+            2,
+            0,
+            0
+          ],
+          1,
+          2,
+          false
+        ],
+        [
+          "parent",
+          "parent",
+          "SDK",
+          true,
+          "paused",
+          0,
+          "run_timeout",
+          2573,
+          [
+            "run_timeout",
+            1,
+            1,
+            0
+          ],
+          0,
+          1,
+          false
+        ],
+        [
+          "installed",
+          "installed",
+          "SDK",
+          false,
+          "paused",
+          0,
+          "queue_exhausted",
+          487,
+          [
+            "queue_exhausted",
+            2,
+            0,
+            0
+          ],
+          1,
+          2,
+          false
+        ],
+        [
+          "installed",
+          "installed",
+          "SDK",
+          true,
+          "STORAGE_ERROR",
+          "STORAGE_ERROR",
+          "STORAGE_ERROR",
+          2,
+          "STORAGE_ERROR",
+          "STORAGE_ERROR",
+          1,
+          true
+        ],
+        [
+          "installed",
+          "installed",
+          "CLI",
+          false,
+          "paused",
+          0,
+          "exit 0",
+          1705,
+          [
+            "queue_exhausted",
+            2,
+            0,
+            0
+          ],
+          1,
+          2,
+          false
+        ],
+        [
+          "installed",
+          "installed",
+          "CLI",
+          true,
+          "STORAGE_ERROR",
+          "STORAGE_ERROR",
+          "exit 4",
+          155,
+          "STORAGE_ERROR",
+          "STORAGE_ERROR",
+          1,
+          true
+        ],
+        [
+          "installed",
+          "installed",
+          "Python",
+          false,
+          "paused",
+          0,
+          "exit 0",
+          1812,
+          [
+            "queue_exhausted",
+            2,
+            0,
+            0
+          ],
+          1,
+          2,
+          false
+        ],
+        [
+          "installed",
+          "installed",
+          "Python",
+          true,
+          "STORAGE_ERROR",
+          "STORAGE_ERROR",
+          "exit 4",
+          205,
+          "STORAGE_ERROR",
+          "STORAGE_ERROR",
+          1,
+          true
+        ]
+      ],
+      "handoff_method": "Resume in both directions across the parent and the installed candidate. Stop on initial HTTP dispatch, after a missing browser backend or while persisting a real 429. Also test an ordinary 429. Inspect and export before and after resume.",
+      "handoff_columns": [
+        "writer",
+        "reader",
+        "scenario",
+        "first_error",
+        "attempt_deadline_present",
+        "run_deadline_present",
+        "requests_before",
+        "requests_after",
+        "records",
+        "final_reason"
+      ],
+      "handoff_rows": [
+        [
+          "parent",
+          "installed",
+          "pause",
+          "PAUSED",
+          false,
+          false,
+          1,
+          2,
+          1,
+          "queue_exhausted"
+        ],
+        [
+          "parent",
+          "installed",
+          "limit_passing",
+          "RATE_LIMITED",
+          true,
+          true,
+          1,
+          1,
+          0,
+          "rate_limited"
+        ],
+        [
+          "parent",
+          "installed",
+          "limit_paused",
+          "PAUSED",
+          false,
+          true,
+          1,
+          1,
+          0,
+          "rate_limited"
+        ],
+        [
+          "parent",
+          "installed",
+          "switch",
+          "CAPABILITY_UNAVAILABLE",
+          false,
+          false,
+          0,
+          1,
+          1,
+          "queue_exhausted"
+        ],
+        [
+          "installed",
+          "parent",
+          "pause",
+          "PAUSED",
+          false,
+          false,
+          1,
+          2,
+          1,
+          "queue_exhausted"
+        ],
+        [
+          "installed",
+          "parent",
+          "limit_passing",
+          "RATE_LIMITED",
+          true,
+          true,
+          1,
+          1,
+          0,
+          "rate_limited"
+        ],
+        [
+          "installed",
+          "parent",
+          "limit_paused",
+          "PAUSED",
+          false,
+          true,
+          1,
+          1,
+          0,
+          "rate_limited"
+        ],
+        [
+          "installed",
+          "parent",
+          "switch",
+          "CAPABILITY_UNAVAILABLE",
+          false,
+          false,
+          0,
+          1,
+          1,
+          "queue_exhausted"
+        ]
+      ]
+    },
+    "synthetic_journal": {
+      "method": "Per pair use a fresh SQLite run per input. Append an attempt, check commit or rollback, sequence and cooldown, reopen the summary and export. No browser launch.",
+      "ms_since_epoch": [
+        null,
+        -1,
+        0,
+        1,
+        "now + 3600000"
+      ],
+      "transient": [
+        "HTTP_ERROR",
+        "NETWORK_ERROR",
+        "TIMEOUT",
+        "BROWSER_CRASH"
+      ],
+      "other": [
+        "CAPABILITY_UNAVAILABLE",
+        "CONTENT_INVALID",
+        "BLOCKED",
+        "PARSE_ERROR",
+        "PAUSED",
+        "CANCELLED",
+        "AUTH_REQUIRED",
+        "BUDGET_EXCEEDED"
+      ],
+      "per_pair": "80 transient cases crossing retryable and enabled, 10 RATE_LIMITED cases crossing enabled, 40 other error cases. Each combination uses five time values.",
+      "expected": {
+        "allowed": 192,
+        "denied": 588
+      },
+      "parent_mismatches": {
+        "http/impit": 80,
+        "browser/chromium": 80,
+        "stealth/camoufox": 80,
+        "auto/impit": 80,
+        "auto/chromium": 80,
+        "auto/camoufox": 80
+      },
+      "clean_mismatches": {
+        "http/impit": 0,
+        "browser/chromium": 0,
+        "stealth/camoufox": 0,
+        "auto/impit": 0,
+        "auto/chromium": 0,
+        "auto/camoufox": 0
+      },
+      "python_method": "Repeat these inputs in the single and batch Python observers, then omit the source on resume. An unknown policy permits null or a valid deadline for retryable transient failures. Only RATE_LIMITED sets the run cooldown.",
+      "python_parent": [
+        {
+          "kind": "single",
+          "cases": 780,
+          "actual_allowed": 672,
+          "expected_allowed": 192,
+          "mismatches": 480
+        },
+        {
+          "kind": "batch",
+          "cases": 780,
+          "actual_allowed": 672,
+          "expected_allowed": 192,
+          "mismatches": 480
+        },
+        {
+          "kind": "no_source",
+          "cases": 780,
+          "actual_allowed": 744,
+          "expected_allowed": 264,
+          "mismatches": 480
+        }
+      ],
+      "python_installed": [
+        {
+          "kind": "single",
+          "cases": 780,
+          "actual_allowed": 192,
+          "expected_allowed": 192,
+          "mismatches": 0
+        },
+        {
+          "kind": "batch",
+          "cases": 780,
+          "actual_allowed": 192,
+          "expected_allowed": 192,
+          "mismatches": 0
+        },
+        {
+          "kind": "no_source",
+          "cases": 780,
+          "actual_allowed": 264,
+          "expected_allowed": 264,
+          "mismatches": 0
+        }
+      ]
+    },
+    "mutation_checks": [
+      {
+        "mutation": "allow_spurious",
+        "failed_test": "S5.4 paused attempt has no request backoff / auto elapsed"
+      },
+      {
+        "mutation": "no_pre_wait_check",
+        "failed_test": "S5.4 check retry journal before sleeping / job"
+      },
+      {
+        "mutation": "no_comparison",
+        "failed_test": "S5.4 check retry journal before sleeping / event"
+      },
+      {
+        "mutation": "no_commit_check",
+        "failed_test": "S5.4 verify retry at admission / event resume true"
+      },
+      {
+        "mutation": "python_ignore",
+        "failed_test": "S5.4 Python forbids ineligible backoff / batch default"
+      },
+      {
+        "mutation": "python_missing_means_off",
+        "failed_test": "S5.4 Python resume by ID accepts either transient policy / true"
+      },
+      {
+        "mutation": "python_skip_unknown",
+        "failed_test": "S5.4 Python resume by ID accepts either transient policy / false"
+      }
+    ],
+    "validation": {
+      "offline_clean_build": true,
+      "full_command": "node --test --test-concurrency=8 --test-reporter=tap tests/*.test.mjs",
+      "full": {
+        "tests": 5458,
+        "pass": 5458,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "full_tap_sha256": "ad504c7e295d0d5105b96b2a0655edebec55c51e2d73a5be0f603ccd7ee6ee9e",
+      "installed_command": "node --test --test-concurrency=3 --test-reporter=tap tests/review-s54-*.test.mjs tests/batch.test.mjs tests/review-s52-http-attempts.test.mjs tests/review-rf3-attempt-policy.test.mjs tests/review-rf1-rate-limit.test.mjs tests/review-rf1-serial.test.mjs tests/review-cooldown.test.mjs tests/review-stream-contract.test.mjs",
+      "installed_subset": {
+        "tests": 281,
+        "pass": 281,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "unique_installed_passes_including_rf2e": 307,
+      "installed_tap_sha256": "7acea97203ff80e7e0c11f0489ef4133bd41cb2f552b7138dcc220397cf81ef2",
+      "schemas": 11,
+      "packages_in_lock_review": 145,
+      "architecture_baseline": "972bdee2e6651ae9901317528ec282e23beeb612",
+      "architecture_checks": 11,
+      "read_only": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "verify_package": {
+        "status": "PASS",
+        "files": 423,
+        "buildFiles": 120,
+        "checks": [
+          "package-allowlist",
+          "fresh-consumer-install",
+          "installed-dist-matches-build",
+          "public-package-import",
+          "relocated-cli",
+          "real-HTTP",
+          "persisted-record-readback",
+          "relocated-pause-resume",
+          "relocated-pagination",
+          "relocated-jsonl-json-csv-export",
+          "relocated-rss-atom",
+          "relocated-cleanup-preview",
+          "relocated-cleanup-apply",
+          "relocated-cleanup-sdk",
+          "relocated-plugin-cli",
+          "relocated-plugin-sdk-equivalence",
+          "relocated-plugin-python-equivalence",
+          "relocated-plugin-python-error",
+          "relocated-plugin-types",
+          "relocated-batch-js",
+          "relocated-batch-typescript-runtime",
+          "relocated-batch-cli",
+          "relocated-batch-python",
+          "relocated-batch-python-error",
+          "relocated-rf4-sdk-types"
+        ]
+      },
+      "identical_dist_files": 120,
+      "dist_sha256_of_sorted_path_space_sha256_lf": "bc3ac4866cb36b5e9ac1cb99a8d6f334a7cf73cad9e78ae106c04969349fd6b6"
+    },
+    "limitations": [
+      "Local arrival and duration samples only. Test groups overlap. Browser cases use missing backend fallback or synthetic journals.",
+      "Consistent changes to a permitted deadline made before the scheduler reads it can look like a genuine elapsed deadline.",
+      "No live browsers, remote sites, external proxies, Windows, macOS or two-hour soak test."
+    ]
+  },
+  "dispatch_recovery_review": {
+    "round": 181,
+    "date": "2026-12-18",
+    "parent": "5525a12ffccfd6eea617c1f8503c5ba1d5dd8a49",
+    "inputs_sha256": {
+      "src/backends/impit.ts": "b54399335ed2179eefae42fd49ea40774963b01e694765e01883ec71fd405469",
+      "src/core/collect.ts": "85663293698c74b758eac26cd9871cfa5f0f2294e82fa4672408aa9672bebe25",
+      "tests/review-s54-dispatch.test.mjs": "acfb96199370cad328dc3e2c33ba809cfba3b48c4a3432e7d1536d8bfa039e7b"
+    },
+    "http_dispatch": {
+      "conditions": "Delay the first network counter commit by 1000 ms. Read the timestamp through a separate SQLite connection when the loopback server sees the request. Pause before headers, then resume. Repeat starting from an already paused batch. For robots, wait 1050 ms at the first page counter and close its socket before headers.",
+      "file": "tests/review-s54-dispatch.test.mjs",
+      "new_cases_filter": "pause before headers|dispatch write failure|robots delay alone",
+      "columns": [
+        "batch pause",
+        "pause during resume",
+        "retry with Crawl-delay alone"
+      ],
+      "minimum_ms": [
+        950,
+        950,
+        1000
+      ],
+      "client_gap_ms": {
+        "pr16": [
+          402,
+          366,
+          null
+        ],
+        "parent": [
+          409,
+          380,
+          214
+        ],
+        "fixed": [
+          1012,
+          1013,
+          1066
+        ],
+        "installed": [
+          1004,
+          1007,
+          1046
+        ]
+      },
+      "old_results": "Both old builds showed two stale SQLite timestamps and two early sends. Three write fault tests cannot reach the new write on either old build. The parent retried before Crawl-delay. PR #16 reported HTTP_ERROR instead of NETWORK_ERROR, so that test stopped before its timing assertion.",
+      "fixed_results": "All six new cases passed in both builds. For a failed dispatch timestamp write, preserve STORAGE_ERROR on 200, 429 and simultaneous pause. Skip body reads and apply the received 429 deadline before resuming.",
+      "failures_out_of_six_after_single_change": {
+        "stale": 3,
+        "pool-only": 2,
+        "no-robots": 1,
+        "ignore-write": 3,
+        "read-after-error": 1,
+        "mask-on-abort": 1,
+        "control": 0
+      }
+    },
+    "interruption": {
+      "conditions": "First server hit kills only the temporary writer process before headers. Delay the counter by 1530 ms. Resume by ID and verify two requests, two attempts and one exported record. Times in ms. Server arrivals are diagnostic.",
+      "from_to_server_gap_ms_and_age_of_timestamp_at_first_hit_ms": [
+        [
+          "pr16",
+          "pr16",
+          364,
+          1623
+        ],
+        [
+          "parent",
+          "parent",
+          418,
+          1632
+        ],
+        [
+          "installed",
+          "installed",
+          1511,
+          50
+        ],
+        [
+          "installed",
+          "parent",
+          1451,
+          59
+        ],
+        [
+          "parent",
+          "installed",
+          323,
+          1627
+        ]
+      ],
+      "minimum_ms": 1450
+    },
+    "network_retry": {
+      "conditions": "Single-source HTTP. Reset the first page before headers. Retry backoff 1 ms. All six cases recorded NETWORK_ERROR, then success and one exported record.",
+      "policy_minimum_ms": {
+        "min": 720,
+        "robots": 1000,
+        "zero": 0
+      },
+      "client_gaps_ms": {
+        "parent": {
+          "min": 234,
+          "robots": 204,
+          "zero": 209
+        },
+        "installed": {
+          "min": 780,
+          "robots": 1067,
+          "zero": 219
+        }
+      }
+    },
+    "verification": {
+      "core": "5464 distinct passing cases. First run used node --test --test-concurrency=8 --test-reporter=tap tests/*.test.mjs (5463/5463). Rebuilt from a clean archive with the robots case added and reran all 12 tests in the only changed test file. 11 names overlap. No implementation changes between runs.",
+      "installed_command": "node --test --test-concurrency=3 --test-reporter=tap tests/review-s54-*.test.mjs tests/batch.test.mjs tests/review-rf1-dispatch.test.mjs tests/review-rf2-dispatch-close.test.mjs tests/review-rf2-dispatch-stop.test.mjs tests/http-ownership.test.mjs tests/review-s52-http-*.test.mjs",
+      "installed_passed": 555,
+      "public_package_checks_passed": 25,
+      "schemas": 11,
+      "architecture_checks": 11,
+      "readonly": "A21 passed",
+      "dependency_locks": "verified",
+      "identical_dist_files": 120,
+      "dist_sha256_of_sorted_path_space_sha256_lf": "059286f89b8307109ea9b2a65a21760bb18050f545d3efe3da04dfb79b203d39"
+    },
+    "limitations": [
+      "Same machine and local loopback only. Timing values are individual samples. Test groups overlap.",
+      "A previous writer can leave a stale reservation. A new reader alone cannot reconstruct its missing handoff time. Network and SQLite are not one atomic operation.",
+      "No real browser, external target, Windows, macOS or two-hour soak run."
+    ]
+  },
+  "adapter_preflight_review": {
+    "round": 182,
+    "date": "2026-12-18",
+    "parent": "c8497e9ddeae98c92a2e340fbb15051345dc5708",
+    "inputs_sha256": {
+      "src/core/batch.ts": "fab1688dc4070f75176b5c9367831b4efc77c0b1940796fa7edd37c2c467e9d7",
+      "tests/review-s54-adapter-preflight.test.mjs": "fa6313801b32d6879b8d28e6d487e2cb49a88b9b6410d73034334bc2d5d90398"
+    },
+    "scope": "Look up every plugin ID and version in the registered snapshot after all batch structure checks, before any run opens. Keep per-run validation and existing error codes.",
+    "two_jobs": {
+      "conditions": "Two auto sources, each reserving one browser slot, with Impit first. One built-in extraction and one unregistered plugin. Swap order and set max_browsers to 1 or 2. All 16 calls failed with CAPABILITY_UNAVAILABLE at adapter_registry.",
+      "pr16_and_parent": "With one slot and valid source first, each delivered six events, made one HTTP request and stored a successful run with one record. Reversing the jobs avoided side effects. With two slots, both orders left a cancelled run although the consumer received no events.",
+      "fixed_and_installed": "Both orders at both capacities produced no source events, no HTTP requests and no run directories."
+    },
+    "last_of_sixteen_unregistered": {
+      "conditions": "15 valid built-in sources followed by one unregistered plugin, auto with Impit first, max_browsers and concurrency both 1. Read back and export every created run. Each process exited 2.",
+      "columns": [
+        "writer",
+        "client",
+        "stdout_lines",
+        "requests",
+        "stored_runs",
+        "records_emitted",
+        "records_exported"
+      ],
+      "rows": [
+        [
+          "pr16",
+          "cli",
+          91,
+          15,
+          15,
+          15,
+          15
+        ],
+        [
+          "parent",
+          "cli",
+          91,
+          15,
+          15,
+          15,
+          15
+        ],
+        [
+          "parent",
+          "python",
+          15,
+          15,
+          15,
+          15,
+          15
+        ],
+        [
+          "installed",
+          "cli",
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          "installed",
+          "python",
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    "installed_matrix": {
+      "conditions": "Source counts 1, 2 and 16. Distinct first, middle and last positions, 1 or 16 browser slots, all four modes, missing registry, ID or version, normal, already cancelled or already paused.",
+      "unregistered": {
+        "checks": 432,
+        "events": 0,
+        "hits": 0,
+        "files": 0
+      },
+      "mixed_sixteen": "Eight built-ins plus eight registered plugins. Invalidate or restore only the final version. Each successful run was read back and exported.",
+      "clients": [
+        {
+          "client": "cli",
+          "valid": false,
+          "code": 2,
+          "lines": 1,
+          "runs": 0,
+          "hits": 0,
+          "records": 0
+        },
+        {
+          "client": "python",
+          "valid": false,
+          "code": 2,
+          "lines": 0,
+          "runs": 0,
+          "hits": 0,
+          "records": 0
+        },
+        {
+          "client": "cli",
+          "valid": true,
+          "code": 0,
+          "lines": 96,
+          "runs": 16,
+          "hits": 16,
+          "records": 16
+        },
+        {
+          "client": "python",
+          "valid": true,
+          "code": 0,
+          "lines": 16,
+          "runs": 16,
+          "hits": 16,
+          "records": 16
+        }
+      ]
+    },
+    "regression": {
+      "command": "node --test --test-reporter=tap tests/review-s54-adapter-preflight.test.mjs",
+      "pr16_exclusion": "--test-skip-pattern=\"S5.4 Python\" because the original consumer has no --jobs option.",
+      "passed_total": {
+        "pr16": [
+          6,
+          12
+        ],
+        "parent": [
+          6,
+          13
+        ],
+        "candidate": [
+          13,
+          13
+        ]
+      },
+      "failures_out_of_thirteen_by_mutation": {
+        "none": 7,
+        "first": 6,
+        "last": 1,
+        "only-loaded": 3,
+        "skip-paused": 2,
+        "early": 3,
+        "control": 0
+      }
+    },
+    "verification": {
+      "core_command": "node --test --test-concurrency=8 --test-reporter=tap tests/*.test.mjs",
+      "core_passed": 5477,
+      "installed_command": "node --test --test-concurrency=3 --test-reporter=tap tests/review-s54-*.test.mjs tests/batch.test.mjs tests/plugins.test.mjs tests/review-rf0-consumer.test.mjs tests/review-rf0-delivery.test.mjs tests/review-rf2-ownership.test.mjs tests/review-rf2-shutdown.test.mjs tests/cli.test.mjs",
+      "installed_passed": 277,
+      "public_package_checks_passed": 25,
+      "schemas": 11,
+      "architecture_checks": 11,
+      "readonly": "A21 passed",
+      "dependency_locks": "verified",
+      "identical_dist_files": 120,
+      "dist_sha256_of_sorted_path_space_sha256_lf": "aa08be4ed330fe0f7bb3b656bf7e76cb1f581c66281be829b91dbc5ee7140441"
+    },
+    "limitations": [
+      "Local loopback, real Impit, local pinned adapters and SQLite. Test groups overlap. No live browsers, external sites, Windows, macOS or two-hour soak run.",
+      "Registration does not guarantee successful execution. Credentials and browser availability are still checked per run. Existing partial output is not removed."
+    ]
+  },
+  "budget_input_review": {
+    "round": 183,
+    "date": "2026-12-18",
+    "parent": "bf4fb16edc326c6022c066282eee0abc1b6d7701",
+    "inputs_sha256": {
+      "src/contracts/data-fields.ts": "b44e28bac37341ff65a3de44c51545042d669001b0dc750e73559dff13db4451",
+      "tests/review-s54-budget-containers.test.mjs": "f5bc59f79bec9ed01750afddf0ece86cad33f8fdeddcb2c689d01e6631739b1f"
+    },
+    "scope": "Reject collection and deferred SDK inputs before field copying can replace budgets or retention rules with defaults. Preserve explicit records and user-defined schema fields.",
+    "budget_probe": {
+      "conditions": "Two URLs per source. Set max_total_attempts to 1 as a field, a Map entry or a Promise resolving to the record. Vary batch or source scope and normal or pre-paused execution followed by single-run resume. Twelve cases in each of four builds.",
+      "pr16_and_parent": "All eight Map and Promise cases in each build made two requests and returned two records.",
+      "final_and_bundle": "All eight malformed cases in each build returned CONFIG_INVALID with zero events, requests or files.",
+      "record_controls": "One request on direct collection and one on resume with a source limit. Two requests on standalone resume with only a prior batch limit, which is per invocation."
+    },
+    "retention_probe": {
+      "conditions": "Enable raw evidence on a local fixture. Supply source_max_days zero in a record, Map or Promise. Use one day in the positive control.",
+      "pr16_and_parent": "Each Map and Promise input caused one request and one verified 48-byte raw file.",
+      "final_and_bundle": "The same inputs returned CONFIG_INVALID with zero events, requests or files.",
+      "record_controls": "All four builds rejected the zero-day record before starting and saved exactly one 48-byte file with the one-day record."
+    },
+    "paused_run_probe": {
+      "conditions": "Pause before requests with a one-attempt source limit as a Map, Promise or record in each old build. Use the final installed SDK for all resume calls. Incorrect containers failed as CONFIG_INVALID with byte-identical SQLite files in all six cases.",
+      "pr16": "Runtime binding changed from s54 to s54.2. A valid explicit limit or omitted source returned RESUME_INCOMPATIBLE in all three cases.",
+      "parent": "The Map and Promise cases persisted 300. A corrected limit of 1 was incompatible and left SQLite unchanged. Omitting source used the saved policy and sent two requests. An explicit record saved and enforced 1."
+    },
+    "json_differential": {
+      "conditions": "Compare parent and installed bundle after JSON round trip. Vary 12 attempt limits, 6 minimum intervals, 7 retention caps and 4 evidence configurations. Compare public schema acceptance and either the entire normalized configuration or error code and stage.",
+      "unchanged": {
+        "ok": 140,
+        "CONFIG_INVALID": 1876
+      }
+    },
+    "installed_matrix": {
+      "conditions": "One, two and sixteen jobs. Batch budget or source budget at distinct first, middle and last positions. Map, Promise, proxy-wrapped Map, iterator, iterator helper or async generator. Normal, pre-cancelled or pre-paused. First next() rejected with CONFIG_INVALID at batch or config as appropriate.",
+      "cases": 162,
+      "hits": 0,
+      "files": 0,
+      "events": 0
+    },
+    "regression": {
+      "command": "node --test --test-reporter=tap tests/review-s54-budget-containers.test.mjs",
+      "passed_total": {
+        "pr16": [
+          2,
+          20
+        ],
+        "parent": [
+          2,
+          20
+        ],
+        "final": [
+          20,
+          20
+        ]
+      },
+      "failures_out_of_twenty_by_removed_check": {
+        "native": 3,
+        "sync": 6,
+        "async": 1,
+        "then": 1,
+        "map": 1,
+        "promise": 1,
+        "extension": 1,
+        "control": 0
+      }
+    },
+    "verification": {
+      "core_command": "node --test --test-concurrency=8 --test-reporter=tap tests/*.test.mjs",
+      "core_passed": 5497,
+      "installed_command": "node --test --test-concurrency=3 --test-reporter=tap tests/review-s54-*.test.mjs tests/batch.test.mjs tests/review-s53-retention-options.test.mjs tests/review-input-boundaries.test.mjs tests/review-precision.test.mjs tests/review-s52-request-declarations.test.mjs tests/review-rf0-consumer.test.mjs tests/cli.test.mjs",
+      "installed_passed": 298,
+      "public_package_checks_passed": 25,
+      "schemas": 11,
+      "architecture_checks": 11,
+      "readonly": "A21 passed",
+      "dependency_locks": "verified",
+      "identical_dist_files": 120,
+      "dist_changes_from_parent": [
+        "dist/contracts/data-fields.js"
+      ],
+      "dist_sha256_of_sorted_path_space_sha256_lf": "4f5bac9432f224e2087103a7cc363db62cb04874b1dbf54809f99e1538e6cc8d"
+    },
+    "limitations": [
+      "Local loopback, Impit and SQLite. Test groups overlap. No live browsers, external sites, Windows, macOS or two-hour soak run.",
+      "Stored defaults are indistinguishable from intentional values. Existing runs and files are unchanged. Callers must pass resolved field records. Arbitrary custom objects hiding their inputs cannot be identified reliably."
+    ]
+  },
+  "consumer_limits_review": {
+    "round": 184,
+    "date": "2026-12-18",
+    "parent": "96f64da58c3dc4c54fbb10fb8dd1b6709a8e3c38",
+    "inputs_sha256": {
+      "examples/python-consumer.py": "63b3b2a4f88bb3f91ff2c43fa6b27daef2c50836ab841bd83eb3d45b31facc34",
+      "tests/review-s54-consumer-limits.test.mjs": "a4ca88fabb8b008667b87612db37b8a36045149c2f7ac17e991316caacfdf139"
+    },
+    "scope": "Check per-source attempt and page limits before forwarding rows in the Python consumer. Apply source defaults when supplied and derive a lower bound on attempts from resumed events. Keep the batch allowance separate.",
+    "cross_version_replay": {
+      "conditions": "Generate CLI streams from #16 merge, parent and installed package. Use 1, 2 or 16 sources, one URL each except the last with two. Each writer executed exactly N+1 requests and all N+1 records were read back via export. Compare the parent and installed Python consumers with the original input or lower only the last source limit during replay. The original #16 Python example had no --jobs.",
+      "cases": 54,
+      "matched": "Both consumers returned 0 and emitted all N+1 rows.",
+      "mismatched": "Both consumers returned 1. With max_total_attempts or max_pages reduced to 1 the parent emitted both rows from the last source before failing. The installed consumer emitted only the first.",
+      "defaults": "Parent also accepted false source attempt and page caps without explicit limits, and a fourth attempt when the configured per-request limit was removed. The installed consumer rejected all three."
+    },
+    "compatible_budget_denials": {
+      "conditions": "Two seeds, either source or batch cap set to 1. Three CLI versions and two consumer versions.",
+      "cases": 12,
+      "pr16": "Original page_budget with one started page and one zero-attempt budget denial retained partial success, exit 3.",
+      "parent_and_installed": "max_total_attempts with one started page and one pending page retained partial success, exit 3. A fresh HTTP failure without an attempt is rejected."
+    },
+    "installed_end_to_end": {
+      "conditions": "Launch the installed Python example with the packaged CLI. Four 16-source batches with 17 seeds, success after 503, pause on 429 and resume by ID. Compare each summary against SQLite and export. Attempts are cumulative, hits are per invocation.",
+      "columns": [
+        "name",
+        "sources",
+        "hits",
+        "attempts",
+        "records",
+        "exported",
+        "code"
+      ],
+      "rows": [
+        [
+          "both-fit",
+          16,
+          17,
+          17,
+          17,
+          17,
+          0
+        ],
+        [
+          "source-total",
+          16,
+          16,
+          16,
+          16,
+          16,
+          3
+        ],
+        [
+          "source-pages",
+          16,
+          16,
+          16,
+          16,
+          16,
+          3
+        ],
+        [
+          "shared",
+          16,
+          16,
+          16,
+          16,
+          16,
+          3
+        ],
+        [
+          "retry",
+          1,
+          2,
+          2,
+          1,
+          1,
+          0
+        ],
+        [
+          "paused",
+          1,
+          1,
+          1,
+          0,
+          0,
+          5
+        ],
+        [
+          "resume-id",
+          1,
+          1,
+          2,
+          1,
+          1,
+          0
+        ]
+      ]
+    },
+    "consumer_boundaries": {
+      "conditions": "Synthetic consumer inputs for default and explicit limits, below, at and above the boundary. Single, batch, known-source recovery and ID-only recovery. Include previously committed pages and resumed attempts.",
+      "outcomes": {
+        "max_pages_accepted": 45,
+        "max_pages_blocked": 15,
+        "max_total_attempts_accepted": 45,
+        "max_total_attempts_blocked": 15,
+        "max_attempts_per_request_accepted": 45,
+        "max_attempts_per_request_blocked": 15,
+        "clock_accepted": 16,
+        "clock_blocked": 8,
+        "previous_blocked": 15,
+        "new_blocked": 15,
+        "previous_accepted": 45,
+        "new_accepted": 45,
+        "total": 324
+      }
+    },
+    "regression": {
+      "command": "node --test --test-reporter=tap tests/review-s54-consumer-limits.test.mjs",
+      "passed_total": {
+        "parent": [
+          2,
+          12
+        ],
+        "fixed": [
+          12,
+          12
+        ]
+      },
+      "failures_out_of_twelve_by_mutation": {
+        "control": 0,
+        "attempts": 3,
+        "pages": 2,
+        "request-default": 1,
+        "deadline-default": 1,
+        "no-start": 1,
+        "resume": 3,
+        "sum": 1,
+        "no-defaults": 4,
+        "legacy": 2
+      }
+    },
+    "verification": {
+      "core_command": "node --test --test-concurrency=8 --test-reporter=tap tests/*.test.mjs",
+      "core_passed": 5509,
+      "installed_command": "node --test --test-concurrency=4 --test-reporter=tap tests/review-s54-*.test.mjs tests/batch.test.mjs tests/review-rf1-{decision,outcomes,warning,admission,serial,startup,epochs}.test.mjs tests/review-rf0-{consumer,keys,delivery}.test.mjs tests/cli.test.mjs",
+      "installed_passed": 374,
+      "public_package_checks_passed": 25,
+      "schemas": 11,
+      "architecture_checks": 11,
+      "readonly": "A21 passed",
+      "dependency_locks": "verified",
+      "python_compile": "pass",
+      "identical_dist_files_including_parent": 120,
+      "dist_sha256_of_sorted_path_space_sha256_lf": "4f5bac9432f224e2087103a7cc363db62cb04874b1dbf54809f99e1538e6cc8d"
+    },
+    "limitations": [
+      "The mismatched replays test consumer validation. They do not indicate over-dispatch by the scheduler. Records already written cannot be recalled. A resumed suffix cannot reconstruct unrelated prior requests.",
+      "Local loopback, Impit and SQLite. Test groups overlap. No live browsers, external sites, Windows, macOS or two-hour soak run."
+    ]
+  },
+  "crawl_delay_review": {
+    "round": 185,
+    "date": "2026-12-18",
+    "parent": "fd8ede3a1ce6293cd95e13439a134c7f2d17bfe6",
+    "inputs_sha256": {
+      "src/backends/impit.ts": "b44b6399478c7f3c318d50b0383d3645feb7d0d8dfeac6ce466424cb81aae810",
+      "src/core/collect.ts": "f419529c0032628ff79da7704e80dd62d994d4a9d19a40c94c6dbf42e75775ac",
+      "src/storage/run-store.ts": "604d5c29b1055e16cf69c335e76cdf39dca47173ec7ae6790028529a6d07bce5",
+      "tests/review-s54-crawl-delay.test.mjs": "257d9a2b2bc8cc7022667e81726b10add223687fcaf4d53f5d90e66c0bfa5923"
+    },
+    "scope": "Remember the last successfully parsed Crawl-delay for each run and origin before waiting for the first page. On recovery, apply the remaining interval to robots.txt itself. Refresh the policy and replace the delay only on success, including 404 and 410.",
+    "http_replay": {
+      "conditions": "One collectMany job, two seeds, zero minimum interval. Serve Crawl-delay 2 then 0. Pause in the first wait, before the first page headers, or after page_result. Measure successive Impit handoffs across resume. Verify readRun and JSON export of both records.",
+      "columns": [
+        "policy",
+        "headers",
+        "page"
+      ],
+      "client_gap_ms": {
+        "pr16": [
+          396,
+          363,
+          481
+        ],
+        "parent": [
+          446,
+          393,
+          517
+        ],
+        "final": [
+          2099,
+          2034,
+          2064
+        ],
+        "installed": [
+          2105,
+          2073,
+          2098
+        ]
+      },
+      "network_requests": [
+        4,
+        5,
+        4
+      ]
+    },
+    "cli_recovery": {
+      "conditions": "Run batch, stop the child after the first target reaches loopback, then start separate resume, inspect and export processes. Agent-specific delay 3 seconds then zero, wildcard zero. Each run produced two records and five network requests.",
+      "columns": [
+        "producer",
+        "reader",
+        "signal",
+        "saved_delay_ms_or_zero",
+        "journal_stamp_to_refresh_arrival_ms",
+        "resume_start_to_refresh_arrival_ms"
+      ],
+      "rows": [
+        [
+          "parent",
+          "parent",
+          "SIGINT",
+          0,
+          2130,
+          575
+        ],
+        [
+          "installed",
+          "installed",
+          "SIGINT",
+          3000,
+          3112,
+          1562
+        ],
+        [
+          "installed",
+          "installed",
+          "SIGKILL",
+          3000,
+          3101,
+          3058
+        ],
+        [
+          "parent",
+          "installed",
+          "SIGINT",
+          0,
+          2139,
+          580
+        ]
+      ]
+    },
+    "installed_budget_checks": {
+      "conditions": "Pause before the first target. With a 1 s transport timeout the 2 s policy wait succeeds. A 60 s delay exhausts the 2.3 s run deadline. A 2.4 s source interval applies even after clearing the 2 s delay. A 2.3 s pause covers the 2 s wait.",
+      "columns": [
+        "case",
+        "stop_reason",
+        "requests",
+        "records",
+        "stamp_to_refresh_handoff_ms",
+        "resume_to_refresh_handoff_ms",
+        "refresh_to_first_page_ms"
+      ],
+      "rows": [
+        [
+          "transport",
+          "queue_exhausted",
+          4,
+          2,
+          2068,
+          1840,
+          134
+        ],
+        [
+          "deadline",
+          "run_timeout",
+          1,
+          0,
+          null,
+          null,
+          null
+        ],
+        [
+          "min",
+          "queue_exhausted",
+          4,
+          2,
+          2466,
+          2217,
+          2505
+        ],
+        [
+          "elapsed",
+          "queue_exhausted",
+          4,
+          2,
+          2811,
+          280,
+          166
+        ]
+      ]
+    },
+    "component_checks": {
+      "conditions": "Installed parser and SQLite writer with synthetic policy responses. Cross user agent, rounding, saturation, live and recovered delay, minimum interval, shared spacing and redirect clock. Check corrupt metadata and separate scheme, host and port.",
+      "policies": 33,
+      "combinations": 972,
+      "rejections": 10,
+      "isolatedOrigins": 3,
+      "closedWriterRefused": true
+    },
+    "regression": {
+      "command": "node --test --test-reporter=tap tests/review-s54-crawl-delay.test.mjs",
+      "passed_total": {
+        "pr16": [
+          0,
+          7
+        ],
+        "parent": [
+          0,
+          7
+        ],
+        "final": [
+          7,
+          7
+        ]
+      },
+      "failed_test_indices_by_single_change": {
+        "control": [],
+        "noSave": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          7
+        ],
+        "noRestore": [
+          1,
+          2,
+          3,
+          4,
+          6
+        ],
+        "truncate": [
+          1,
+          2,
+          3
+        ],
+        "noClamp": [
+          4
+        ],
+        "noShorterRule": [
+          1,
+          2,
+          3
+        ],
+        "noClear": [
+          1,
+          2
+        ],
+        "earlyClear": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "invalidAsZero": [
+          6
+        ],
+        "saveIgnored": [
+          7
+        ]
+      }
+    },
+    "verification": {
+      "core_command": "node --test --test-concurrency=8 --test-reporter=tap tests/*.test.mjs",
+      "core_passed": 5516,
+      "installed_command": "node --test --test-concurrency=4 --test-reporter=tap tests/review-s54-*.test.mjs tests/batch.test.mjs tests/recovery.test.mjs tests/review-{boundaries,cooldown,rf1-admission,rf1-rate-limit,rf3-journal-reads}.test.mjs tests/http-ownership.test.mjs tests/cli.test.mjs",
+      "installed_passed": 309,
+      "public_package_checks_passed": 25,
+      "schemas": 11,
+      "architecture_checks": 11,
+      "readonly": "A21 passed",
+      "dependency_locks": "verified",
+      "identical_dist_files": 120,
+      "dist_sha256_of_sorted_path_space_sha256_lf": "be625b77f4f9281a30e9a6a38e7bbfc47e95c48cf12f2876d31ba2082318ead9"
+    },
+    "limitations": [
+      "The parent journal resumes with matching bindings but lacks the original delay. An s54 journal is rejected by s54.2 with RESUME_INCOMPATIBLE before network activity and resumes successfully on s54.",
+      "Local loopback, Impit and SQLite. Test groups overlap. No live browsers, external sites, Windows, macOS or two-hour soak run."
+    ]
+  },
+  "consumer_page_records_review": {
+    "round": 186,
+    "date": "2026-12-18",
+    "parent": "1f99743a0133902adf90df9aa11aa5198795067c",
+    "inputs_sha256": {
+      "examples/python-consumer.py": "1474c6a1a3933266bdad8c52656f55e2cc4c1a9d1884dc2b7efece309604823a",
+      "tests/review-s54-consumer-limits.test.mjs": "fa6f181bf7ad2ed0f4ef435335a5f3312d718caad180d07e794f039b9c0f0d78"
+    },
+    "scope": "Use each supplied source max_records_per_page in the Python example. Check fresh rows before output and extracted counts on page_result. On recovery bound total records by the sum of visible page counts plus the allowance of unreported successful pages.",
+    "cross_version_replay": {
+      "conditions": "Run the #16 merge, parent and installed CLI with 1, 2 and 16 sources. The final page returns two rows, all other sources return one each. Check readRun and JSON export. Replay unchanged streams into the parent and installed Python examples, with the original input or with only the final source limit lowered from two to one.",
+      "cases": 36,
+      "matched": "Both readers emitted N+1 rows and exited 0.",
+      "mismatch": "The parent emitted N+1 rows and exited 0. The installed consumer emitted the first N rows and exited 1 before the excess record."
+    },
+    "installed_end_to_end": {
+      "conditions": "Run the installed Python example with its default CLI against loopback JSON pages. Check each source summary against SQLite and every emitted row against export. The last three jobs cover default 1000 with 1001 rows, maximum 10000 with 10001 rows and a batch at both the default and explicit 1001 limit.",
+      "columns": [
+        "name",
+        "sources",
+        "requests",
+        "records",
+        "exported",
+        "code"
+      ],
+      "rows": [
+        [
+          "two limits",
+          2,
+          2,
+          3,
+          3,
+          0
+        ],
+        [
+          "overrun and valid sibling",
+          2,
+          2,
+          2,
+          2,
+          4
+        ],
+        [
+          "overrun after valid page",
+          1,
+          2,
+          1,
+          1,
+          3
+        ],
+        [
+          "deduplication",
+          2,
+          4,
+          3,
+          3,
+          0
+        ],
+        [
+          "above default",
+          1,
+          1,
+          0,
+          0,
+          4
+        ],
+        [
+          "above ceiling",
+          1,
+          1,
+          0,
+          0,
+          4
+        ],
+        [
+          "default and custom",
+          2,
+          2,
+          2001,
+          2001,
+          0
+        ]
+      ]
+    },
+    "interrupted_delivery": {
+      "conditions": "Interrupt before recording the next acknowledgement after 0, 1 or 2 deliveries from a two-record page. Resume by run ID. Replay each suffix with the matching source, ID only or a lower cap of one.",
+      "cases": 9,
+      "matched": "Both matching and ID-only readers emitted the remaining 2, 1 or 0 records and exited 0. Each run made one HTTP request across both invocations.",
+      "mismatch": "The lower cap produced exit 1 for all suffixes, including a fully acknowledged page with no new rows."
+    },
+    "component_checks": {
+      "conditions": "Compare stream, page, and cumulative recovery checks to the installed JSON Schema. Vary explicit, omitted and malformed inputs and ID-only resume. Include the boundary and both neighboring counts.",
+      "cases": 492,
+      "outcomes": {
+        "stream_ok": 56,
+        "stream_blocked": 28,
+        "malformed_blocked": 33,
+        "page_ok": 20,
+        "page_blocked": 10,
+        "history_ok": 201,
+        "history_blocked": 144
+      },
+      "default": 1000,
+      "ceiling": 10000
+    },
+    "regression": {
+      "command": "node --test --test-reporter=tap --test-name-pattern='S5.4 Python (checks rows|checks a resumed|bounds old|refuses invalid)' tests/review-s54-consumer-limits.test.mjs",
+      "passed_total": {
+        "parent": [
+          0,
+          6
+        ],
+        "final": [
+          6,
+          6
+        ]
+      },
+      "failed_test_indices_by_single_change": {
+        "control": [],
+        "global-cap": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "wrong-default": [
+          5
+        ],
+        "assume-default-on-id": [
+          5
+        ],
+        "late-check": [
+          1,
+          2,
+          3
+        ],
+        "reject-boundary": [
+          1,
+          2,
+          3
+        ],
+        "fresh-only": [
+          4
+        ],
+        "loose-history": [
+          5
+        ],
+        "omit-visible": [
+          1,
+          2,
+          3,
+          5
+        ],
+        "bad-limit": [
+          6
+        ]
+      }
+    },
+    "verification": {
+      "core_command": "node --test --test-concurrency=8 --test-reporter=tap tests/*.test.mjs",
+      "core_passed": 5522,
+      "installed_command": "node --test --test-concurrency=4 --test-reporter=tap tests/review-s54-*.test.mjs tests/batch.test.mjs tests/review-rf1-{decision,outcomes,warning,admission,serial,startup,epochs,rate-limit}.test.mjs tests/review-rf0-{consumer,keys,delivery}.test.mjs tests/review-ledger.test.mjs tests/cli.test.mjs",
+      "installed_passed": 424,
+      "public_package_checks_passed": 25,
+      "schemas": 11,
+      "architecture_checks": 11,
+      "readonly": "A21 passed",
+      "dependency_locks": "verified",
+      "python_compile": "pass",
+      "identical_dist_files_including_parent": 120,
+      "dist_sha256_of_sorted_path_space_sha256_lf": "be625b77f4f9281a30e9a6a38e7bbfc47e95c48cf12f2876d31ba2082318ead9"
+    },
+    "limitations": [
+      "Replays intentionally change the reader configuration. The scheduler obeyed its configured limits. A stream cannot recall rows already printed. With only the run ID, the example knows the schema maximum while the CLI enforces the frozen limit.",
+      "Local loopback, Impit and SQLite. Test groups overlap. No live browsers, external sites, Windows, macOS or two-hour soak run."
+    ]
+  }
+}

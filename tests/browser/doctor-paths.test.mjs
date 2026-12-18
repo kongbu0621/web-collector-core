@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { createRequire } from 'node:module';
 import { capabilities } from '../../dist/index.js';
 import { browserFiles } from '../../dist/backends/browser-files.js';
 
@@ -11,7 +10,12 @@ assert.ok(manifest);
 test('A02 CLI returns resolved module and verified executable paths with versions', async () => {
   const output = execFileSync(process.execPath, ['dist/cli/index.js', 'doctor', '--browser-manifest', manifest], { encoding: 'utf8' });
   const { backends, versions } = JSON.parse(output);
-  assert.equal(backends.impit.path, createRequire(import.meta.url).resolve('impit'));
+  // Resolve independently with the backend's ESM conditions and directory.
+  // The test directory can see a different copy or a require-only entry.
+  const expected = execFileSync(process.execPath, ['--input-type=module', '--eval',
+    "import { fileURLToPath } from 'node:url'; process.stdout.write(fileURLToPath(import.meta.resolve('impit')));",
+  ], { cwd: new URL('../../dist/backends/', import.meta.url), encoding: 'utf8' });
+  assert.equal(backends.impit.path, expected);
   assert.equal(backends.impit.version, versions.impit);
   assert.equal(backends.impit.version, '0.14.10');
   for (const name of ['chromium', 'camoufox']) {

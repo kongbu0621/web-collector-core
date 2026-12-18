@@ -1,0 +1,2379 @@
+{
+  "round": 187,
+  "date": "2026-12-18",
+  "reviewed_pr": 17,
+  "merge_commit": "270328283af190cce72ea8f652e8cb6b2ceeed7b",
+  "target_pr": 21,
+  "parent": "e1be058392b589db55227d718e77bf499d392c06",
+  "baseline": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+  "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+  "inputs_sha256": {
+    "examples/python-consumer.py": "b9e528c65830ac4315f4d1fabcc682272c28231c3a826112aadee511d0966619",
+    "scripts/install-browsers.mjs": "7cde0e54e1b2f7fd8a61e3f76ea9e7bb879124dad802ce8926a510f9a7f04d56",
+    "scripts/verify-package.mjs": "8d1359048799d4d17e185d22672445abd9ed11c64ae53b00adcd305f1b9a0305",
+    "tests/cache-safety.test.mjs": "d8fd7ed40c5723d564b2eab183351dc647a33f6f70eb95578c303012acaa1b16",
+    "tests/review-s55-consumer.test.mjs": "96f95dafc9cf1e7ad37f62d6aadffc3d0b91bca5598e22b12d1a3a65e65f2914",
+    "tests/review-s55-install.test.mjs": "696b85332a1a4a158a1d37e8da422056ef264f50908083440f2f777f2c160301",
+    "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9",
+    "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1"
+  },
+  "scope": [
+    "Validate locked files before installing a build, then recheck both builds and the lock before publishing the manifest.",
+    "Verify installed files and batch results across JS, compiled TypeScript, the CLI and Python.",
+    "Match source identities and canonical payload hashes before Python forwards each record."
+  ],
+  "regression": {
+    "command": "node --test --test-reporter=tap tests/review-s55-*.test.mjs",
+    "method": "Run the same two new files on separately compiled checkouts. Node counts the parent of the 13 Python fault cases and the 18 installer tests.",
+    "pr17": {
+      "tests": 32,
+      "pass": 0,
+      "fail": 32,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "parent": {
+      "tests": 32,
+      "pass": 0,
+      "fail": 32,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "fixed_including_two_cache_tests": {
+      "tests": 34,
+      "pass": 34,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "control_copies_passed": 2,
+    "single_changes_detected": [
+      "early-publish",
+      "permissions",
+      "file-digest",
+      "lock-members",
+      "lock-size",
+      "lock-encoding",
+      "stale-lock",
+      "stale-build",
+      "duplicate-options",
+      "key-format",
+      "content-hash",
+      "id-required",
+      "id-field",
+      "positional-only",
+      "blank-id",
+      "id-spelling",
+      "key-value"
+    ],
+    "pack_omission": {
+      "removed_from_files": "scripts/install-browsers.mjs",
+      "parent_checks_passed": 25,
+      "updated_verifier": "Missing packaged file: scripts/install-browsers.mjs"
+    }
+  },
+  "installer": {
+    "method": "Use tiny synthetic ZIP archives with the installed script and a fixture lock for this platform. Exercise a bad second archive, warm concurrent reuse, and nested file changes. No browser is launched.",
+    "layouts": [
+      {
+        "mode": "full",
+        "invalid_second_zip_rejected": true,
+        "first_reused": true,
+        "parallel_reuse": 12,
+        "nested_corruptions_preserved": 2,
+        "final_recovery": true,
+        "no_staging_left": true
+      },
+      {
+        "mode": "headless",
+        "invalid_second_zip_rejected": true,
+        "first_reused": true,
+        "parallel_reuse": 12,
+        "nested_corruptions_preserved": 2,
+        "final_recovery": true,
+        "no_staging_left": true
+      }
+    ]
+  },
+  "python": {
+    "numeric_and_hash_comparison": {
+      "numbers": 100000,
+      "nested_objects": 10000,
+      "seed": "0x5517feed",
+      "status": "PASS"
+    },
+    "method": "Compare JS canonicalJson number tokens and SDK hash outputs against the Python implementation. Include decimal/exponent boundaries, deterministic binary64 samples, nested keys ordered by UTF-16, astral characters and lone surrogates.",
+    "installed_local_batch": {
+      "sources": 16,
+      "hits": 16,
+      "records": 192,
+      "identities_per_source": 12,
+      "compared": [
+        "Python CLI",
+        "SDK readRun",
+        "SDK exportRun json",
+        "hash of expected key and payload"
+      ],
+      "status": "PASS"
+    },
+    "resume_after_storage_interrupt": {
+      "cases": [
+        {
+          "method": "GET",
+          "configured": false,
+          "recovered": 1,
+          "repeated_requests": 0
+        },
+        {
+          "method": "GET",
+          "configured": true,
+          "recovered": 1,
+          "repeated_requests": 0
+        },
+        {
+          "method": "HEAD",
+          "configured": false,
+          "recovered": 1,
+          "repeated_requests": 0
+        },
+        {
+          "method": "HEAD",
+          "configured": true,
+          "recovered": 1,
+          "repeated_requests": 0
+        },
+        {
+          "method": "POST",
+          "configured": false,
+          "recovered": 1,
+          "repeated_requests": 0
+        },
+        {
+          "method": "POST",
+          "configured": true,
+          "recovered": 1,
+          "repeated_requests": 0
+        }
+      ],
+      "status": "PASS"
+    },
+    "resume_method": "Interrupt before acknowledging a stored record. Compare the installed Python CLI output to the prior JSON export and the terminal summary to SDK readRun. Run with and without a source file.",
+    "limits": "No method inference on ID-only resume. A recovered POST record may precede any visible attempt. Stable keys are recomputed only with a known scope. Full streams check positions at page_result."
+  },
+  "checks": {
+    "clean_build": [
+      "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "npm run build",
+      "node scripts/generate-schemas.mjs --check"
+    ],
+    "schema_count": 11,
+    "compiled_files_identical_to_parent": 120,
+    "syntax": [
+      "node --check on scripts/*.mjs and changed tests",
+      "python3 -m py_compile examples/python-consumer.py scripts/network-audit.py scripts/observe-stability.py"
+    ],
+    "architecture": {
+      "status": "PASS",
+      "baseline": "972bdee2e6651ae9901317528ec282e23beeb612",
+      "checks": [
+        "dependency-and-browser-locks",
+        "all-rf4-schema-fields-preserved",
+        "rf4-root-reexports-preserved",
+        "rf4-test-files-and-pinned-revisions",
+        "source-and-compiled-module-paths",
+        "no-new-source-cycles-including-types",
+        "acyclic-compiled-static-and-literal-dynamic-imports",
+        "one-page-and-event-protocol-and-three-decision-boundaries",
+        "local-runtime-bindings",
+        "declarations-match-source-build",
+        "rf4-sdk-consumer"
+      ]
+    },
+    "dependencies": {
+      "status": "INVENTORY_VERIFIED",
+      "dependency_count": 145,
+      "installed": 130
+    },
+    "read_only_directory": {
+      "test": "A21",
+      "access": "EACCES",
+      "mode": "0500",
+      "writable": false,
+      "status": "STORAGE_ERROR",
+      "events": 0,
+      "network": 0,
+      "existing_file_unchanged": true
+    },
+    "historical_command": "node --test --test-concurrency=1 tests/batch.test.mjs tests/http-spec.test.mjs tests/cli.test.mjs tests/cache-safety.test.mjs tests/plugins.test.mjs",
+    "historical_merge_run": {
+      "tests": 45,
+      "pass": 44,
+      "fail": 1,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "historical_difference": "A15 observed /second before /busy. The parent already removes this ordering assumption. No scheduling changes in this round.",
+    "same_scope_fixed": {
+      "tests": 45,
+      "pass": 45,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "installed": {
+      "command": "node --test --test-concurrency=4 --test-reporter=tap <files>",
+      "files": [
+        "tests/batch.test.mjs",
+        "tests/cache-safety.test.mjs",
+        "tests/cli.test.mjs",
+        "tests/http-spec.test.mjs",
+        "tests/plugins.test.mjs",
+        "tests/review-journal-contract.test.mjs",
+        "tests/review-json-members.test.mjs",
+        "tests/review-ledger.test.mjs",
+        "tests/review-page-events.test.mjs",
+        "tests/review-pr3-pr20.test.mjs",
+        "tests/review-rf0-clocks.test.mjs",
+        "tests/review-rf0-consumer.test.mjs",
+        "tests/review-rf0-delivery.test.mjs",
+        "tests/review-rf0-keys.test.mjs",
+        "tests/review-rf1-admission.test.mjs",
+        "tests/review-rf1-decision.test.mjs",
+        "tests/review-rf1-epochs.test.mjs",
+        "tests/review-rf1-outcomes.test.mjs",
+        "tests/review-rf1-pauses.test.mjs",
+        "tests/review-rf1-rate-limit.test.mjs",
+        "tests/review-rf1-serial.test.mjs",
+        "tests/review-rf1-startup.test.mjs",
+        "tests/review-rf1-warning.test.mjs",
+        "tests/review-s54-adapter-preflight.test.mjs",
+        "tests/review-s54-consumer-limits.test.mjs",
+        "tests/review-s54-retry-eligibility.test.mjs",
+        "tests/review-s54-retry-journal.test.mjs",
+        "tests/review-s55-consumer.test.mjs",
+        "tests/review-s55-install.test.mjs",
+        "tests/review-stream-contract.test.mjs"
+      ],
+      "method": "Run from the installed package root with a copy of the tests. An earlier invocation from the outer consumer directory misresolved a working-directory-relative path. Only the package-root result is counted.",
+      "result": {
+        "tests": 591,
+        "pass": 591,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    "isolated_package": {
+      "command": "node scripts/verify-package.mjs",
+      "status": "PASS",
+      "compiled_files": 120,
+      "other_assets": 14,
+      "checks": [
+        "package-allowlist",
+        "fresh-consumer-install",
+        "installed-assets-match-source",
+        "installed-dist-matches-build",
+        "public-package-import",
+        "relocated-cli",
+        "real-HTTP",
+        "persisted-record-readback",
+        "relocated-pause-resume",
+        "relocated-pagination",
+        "relocated-jsonl-json-csv-export",
+        "relocated-rss-atom",
+        "relocated-cleanup-preview",
+        "relocated-cleanup-apply",
+        "relocated-cleanup-sdk",
+        "relocated-plugin-cli",
+        "relocated-plugin-sdk-equivalence",
+        "relocated-plugin-python-equivalence",
+        "relocated-plugin-python-error",
+        "relocated-plugin-types",
+        "relocated-batch-js",
+        "relocated-batch-typescript-runtime",
+        "relocated-batch-cli",
+        "relocated-batch-python",
+        "relocated-batch-python-error",
+        "relocated-rf4-sdk-types"
+      ]
+    },
+    "full_command": "node --test --test-concurrency=8 --test-reporter=tap tests/*.test.mjs",
+    "full": {
+      "tests": 5554,
+      "pass": 5554,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "accounting": "The focused, installed and full checks overlap. Totals are independent."
+  },
+  "not_run": [
+    "Real Chromium or Camoufox launch with the Linux x64 lock on ARM64",
+    "Remote source and proxy tests",
+    "Windows and macOS",
+    "Two-hour stability run"
+  ],
+  "installation_and_request_review": {
+    "round": 188,
+    "date": "2026-12-18",
+    "parent": "87b13ceab409ac46ecc94c4ac3ce6e2bad3bbf01",
+    "inputs_sha256": {
+      "examples/python-consumer.py": "5245f48b09328f2716159a3848b80f4b4e208324a2d0449a45fd794bbc21f7f7",
+      "scripts/install-browsers.mjs": "a6fcff87b39fa3d2aef4276b21dbaa8331dfd26b755038c6ea5e267670175460",
+      "scripts/verify-package.mjs": "b9a895c8e7ef214deeeab01455c4db28fe4dc6634a3fa45a53c3a62ad86a0415",
+      "tests/review-s55-install.test.mjs": "ff72cf9d17c4040c711bf46fc7f45de7e84010af6726d4d10a979d9a06779590",
+      "tests/review-s55-scope.test.mjs": "97dde31627fe3ed4d6491d634593df8859ff96b0947bb471fb4187b0e9cb1e72",
+      "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9",
+      "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1"
+    },
+    "scope": [
+      "Derive the POST request key from the endpoint and canonical body, including on recovery. Verify original GET and HEAD page URLs and extracted fields.",
+      "Reject lossy browser lock numbers and non-regular or changed archives.",
+      "Validate generated schemas independently of the files present. Check the installed web-collector entry point and run it directly on Linux."
+    ],
+    "consumer_regression": {
+      "command": "node --test --test-reporter=tap tests/review-s55-scope.test.mjs",
+      "method": "Compare identical test files on the two historical builds and the revision under review. Node counts 19 fault cases and four grouping tests.",
+      "pr17": {
+        "tests": 23,
+        "pass": 0,
+        "fail": 23,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "parent": {
+        "tests": 23,
+        "pass": 1,
+        "fail": 22,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "parent_exception": "The earlier check already caught the wrong live POST request ID when the original record key was retained. Recovery still accepted this change.",
+      "legacy_producer_current_python": {
+        "tests": 37,
+        "pass": 37,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "legacy_files": [
+        "tests/review-s55-scope.test.mjs",
+        "tests/review-s55-consumer.test.mjs"
+      ],
+      "mutations": {
+        "method": "One change in each isolated Python copy. Count individual assertion failures, excluding grouping tests. Both unchanged controls passed.",
+        "initial_gap": "Removing the comparison between the event request ID and the POST configuration initially escaped detection. Added two cases that keep the correct record while changing request IDs consistently across events.",
+        "faults_detected_per_change": {
+          "required-content": 3,
+          "required-empty": 1,
+          "feed-automatic": 3,
+          "feed-all": 1,
+          "post-url": 2,
+          "request-source": 2,
+          "page-url": 4,
+          "post-recovery": 2
+        }
+      }
+    },
+    "installer": {
+      "parent_added_cases": {
+        "tests": 7,
+        "pass": 1,
+        "fail": 6,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "method": "The unmodified control accepts exact decimal variants. Four invalid numbers, a FIFO at the ZIP path and a ZIP timestamp change after hashing were not caught by the parent.",
+      "numeric_comparison": {
+        "status": "PASS",
+        "total": 89,
+        "accepted": 49,
+        "rejected": 40
+      },
+      "numeric_method": "Give browserFiles and a copy of the installed script identical metadata with extreme decimal, integer and exponent tokens. Compare acceptance and verify preservation of the prior manifest on rejection.",
+      "offline_cache": [
+        {
+          "mode": "full",
+          "invalid_second_zip_rejected": true,
+          "first_reused": true,
+          "parallel_reuse": 12,
+          "nested_corruptions_preserved": 2,
+          "final_recovery": true,
+          "no_staging_left": true
+        },
+        {
+          "mode": "headless",
+          "invalid_second_zip_rejected": true,
+          "first_reused": true,
+          "parallel_reuse": 12,
+          "nested_corruptions_preserved": 2,
+          "final_recovery": true,
+          "no_staging_left": true
+        }
+      ]
+    },
+    "package": {
+      "false_pass_controls": [
+        {
+          "removed": "package.json bin",
+          "parent_passed": 26,
+          "current_error": "Missing or incorrect web-collector command"
+        },
+        {
+          "removed": "schemas/source.schema.json from both checkout and package",
+          "parent_passed": 26,
+          "parent_assets": 13,
+          "current_error": "ENOENT source.schema.json"
+        }
+      ],
+      "command": "node scripts/verify-package.mjs",
+      "status": "PASS",
+      "checks": [
+        "package-allowlist",
+        "fresh-consumer-install",
+        "installed-assets-match-source",
+        "installed-dist-matches-build",
+        "public-package-import",
+        "relocated-cli",
+        "real-HTTP",
+        "persisted-record-readback",
+        "relocated-pause-resume",
+        "relocated-pagination",
+        "relocated-jsonl-json-csv-export",
+        "relocated-rss-atom",
+        "relocated-cleanup-preview",
+        "relocated-cleanup-apply",
+        "relocated-cleanup-sdk",
+        "relocated-plugin-cli",
+        "relocated-plugin-sdk-equivalence",
+        "relocated-plugin-python-equivalence",
+        "relocated-plugin-python-error",
+        "relocated-plugin-types",
+        "generated-schema-contracts",
+        "installed-cli-entry",
+        "relocated-batch-js",
+        "relocated-batch-typescript-runtime",
+        "relocated-batch-cli",
+        "relocated-batch-python",
+        "relocated-batch-python-error",
+        "relocated-rf4-sdk-types"
+      ],
+      "compiled_files": 120,
+      "other_assets": 14,
+      "http_get": {
+        "sources": 16,
+        "hits": 16,
+        "records": 192,
+        "identities_per_source": 12,
+        "compared": [
+          "Python CLI",
+          "SDK readRun",
+          "SDK exportRun json",
+          "hash of expected key and payload"
+        ],
+        "status": "PASS"
+      },
+      "read_only_post": {
+        "method": "POST",
+        "sources": 16,
+        "hits": 16,
+        "records": 192,
+        "identities_per_source": 12,
+        "compared": [
+          "Python CLI",
+          "SDK readRun",
+          "SDK exportRun json",
+          "hash of expected key and payload"
+        ],
+        "status": "PASS"
+      },
+      "protocol": "Local HTTP with the installed Python example and default CLI. Verify each POST body at the server. Compare SDK summaries, JSON exports, record keys and content hashes.",
+      "resume_after_interruption": {
+        "cases": [
+          {
+            "method": "GET",
+            "configured": false,
+            "recovered": 1,
+            "repeated_requests": 0
+          },
+          {
+            "method": "GET",
+            "configured": true,
+            "recovered": 1,
+            "repeated_requests": 0
+          },
+          {
+            "method": "HEAD",
+            "configured": false,
+            "recovered": 1,
+            "repeated_requests": 0
+          },
+          {
+            "method": "HEAD",
+            "configured": true,
+            "recovered": 1,
+            "repeated_requests": 0
+          },
+          {
+            "method": "POST",
+            "configured": false,
+            "recovered": 1,
+            "repeated_requests": 0
+          },
+          {
+            "method": "POST",
+            "configured": true,
+            "recovered": 1,
+            "repeated_requests": 0
+          }
+        ],
+        "status": "PASS"
+      }
+    },
+    "verification": {
+      "build": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check"
+      ],
+      "schemas": 11,
+      "compiled_files_identical_to_parent": 120,
+      "lock_entries": 145,
+      "installed_dependencies": 130,
+      "architecture_baseline": "972bdee2e6651ae9901317528ec282e23beeb612",
+      "architecture_checks": 11,
+      "compatibility_checks": [
+        "old-terminal-inspect",
+        "old-terminal-export-on-copy",
+        "old-terminal-cleanup-on-copy",
+        "original-state-and-content-unchanged",
+        "new-runtime-rejects-old-paused-binding",
+        "rejected-resume-preserves-old-state-and-content",
+        "old-runtime-can-still-resume",
+        "old-runtime-session-committed",
+        "current-runtime-reuses-old-cookie-session",
+        "session-remains-readable-utf8-object"
+      ],
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "serial_pr17": {
+        "tests": 45,
+        "pass": 45,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "focused_command": "node --test --test-concurrency=3 tests/review-s55-*.test.mjs tests/cache-safety.test.mjs",
+      "focused": {
+        "tests": 64,
+        "pass": 64,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "installed_method": "Run the 30 files listed for round 187 plus tests/review-s55-scope.test.mjs from the installed package root, concurrency 4.",
+      "installed": {
+        "tests": 621,
+        "pass": 621,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "full_command": "node --test --test-reporter=tap --test-concurrency=10 tests/*.test.mjs",
+      "full": {
+        "tests": 5584,
+        "pass": 5584,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "counting": "The suites overlap. Each reported total is independent."
+    },
+    "limits": [
+      "ID-only resume has no source policy. A page event can expose an inconsistency after a record has been delivered.",
+      "Offline ZIP fixtures on Linux ARM64 only. No real browser launch, remote site or proxy, Windows, macOS or two-hour stability run."
+    ]
+  },
+  "concurrent_install_and_head_review": {
+    "round": 189,
+    "date": "2026-12-18",
+    "parent": "7c73bf148636aae0331def67c94a1966e81b6a10",
+    "inputs_sha256": {
+      "examples/python-consumer.py": "e005b9e37aa71f43f4dd1e7140498c487bc26497a92d853bd9cee77c23063d7b",
+      "scripts/install-browsers.mjs": "900c8ca0f34b6e3c939b3b90cff9cd3d3e9e71c9b43301c4524f723b5e526377",
+      "scripts/verify-package.mjs": "16222e3400d09f9b841f14703f2f3f2d0c1c7edb8019236d8315b86f77493ee8",
+      "tests/review-s55-scope.test.mjs": "c81f946de20e2543fea98292350e240c5cfcc78ca2499fcff73b1ccd0c1a2a17",
+      "tests/review-s55-install.test.mjs": "7370618de6bd927a0b21e21a8e4253ffa1b0b4220ca8f73ccb85f7361234d516"
+    },
+    "concurrent_install": {
+      "command": "node --test --test-name-pattern='S5.5 concurrent' tests/review-s55-install.test.mjs",
+      "parent": {
+        "tests": 5,
+        "pass": 1,
+        "fail": 4,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "method": "Synchronize two offline installers at the directory rename. Two valid races failed with ENOTEMPTY on the parent. Two invalid peer cases failed for the wrong reason. The unrelated I/O error control passed.",
+      "fixed_repetitions": 5,
+      "tests_passed_per_repetition": 5,
+      "installed_stress": "Start eight processes per empty cache, with both builds absent, three new directories per Chromium layout. Compare each manifest, executable access and all locked bytes. Check for staging leftovers.",
+      "cold_install_successes": 48,
+      "warm_cache_and_recovery": [
+        {
+          "mode": "full",
+          "invalid_second_zip_rejected": true,
+          "first_reused": true,
+          "parallel_reuse": 12,
+          "nested_corruptions_preserved": 2,
+          "final_recovery": true,
+          "no_staging_left": true
+        },
+        {
+          "mode": "headless",
+          "invalid_second_zip_rejected": true,
+          "first_reused": true,
+          "parallel_reuse": 12,
+          "nested_corruptions_preserved": 2,
+          "final_recovery": true,
+          "no_staging_left": true
+        }
+      ]
+    },
+    "head_consumer": {
+      "command": "node --test --test-name-pattern='S5.5 HEAD' tests/review-s55-scope.test.mjs",
+      "pr17": {
+        "tests": 26,
+        "pass": 2,
+        "fail": 24,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "parent": {
+        "tests": 26,
+        "pass": 2,
+        "fail": 24,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "accounting": "22 negative cases and two failing parent tests on each historical build. Both positive controls passed.",
+      "pr17_producer_current_python": {
+        "tests": 63,
+        "pass": 63,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "differential_method": "Compare RecordLedger and Python Observed with three pages, five projections, four final-URL assignments (aaa, aba, aab, abc), statuses 200/201/204 and all eight fresh-row masks. This compares record/page validation only.",
+      "differential": {
+        "compared": 4320,
+        "accepted": 855,
+        "rejected": 3465,
+        "mismatches": 0
+      },
+      "reverted_checks_detected": [
+        "field-set",
+        "alias",
+        "header-type",
+        "nested-scalar",
+        "fresh-limit",
+        "page-count",
+        "status-history",
+        "history-scope",
+        "recovered-row"
+      ],
+      "control": "The unmodified Python copy passed before the nine separate changes."
+    },
+    "installed": {
+      "command": "npm run verify:package",
+      "checks": 29,
+      "files": 424,
+      "compiled": 120,
+      "other_assets": 14,
+      "negative_control": "Change only the HEAD page status in the temporary batch verifier input from 200 to 204. The parent reported PASS, the updated verifier rejected the status.",
+      "head": {
+        "sources": 16,
+        "method": "HEAD",
+        "sequence": [
+          200,
+          201,
+          200
+        ],
+        "hits": 96,
+        "pages": 48,
+        "records": 28,
+        "projection_variants": 4,
+        "status": "PASS"
+      },
+      "head_method": "Run the installed Python CLI against local HTTP. For each source use three redirects to one final URL. Check four projection variants against the SDK summary, JSON export, expected payloads, keys and hashes.",
+      "get_records": 192,
+      "post_records": 192,
+      "recovery_cases": 6,
+      "repeated_requests": 0,
+      "test_selection": "The 31 files from round 188 plus tests/review-s52-head-headers.test.mjs and tests/review-s52-head-journal.test.mjs. Run at the installed package root, concurrency 4.",
+      "tests": {
+        "tests": 693,
+        "pass": 693,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    "verification": {
+      "build": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check"
+      ],
+      "compiled_files_identical_to_parent": 120,
+      "schemas": 11,
+      "dependencies": 145,
+      "installed_dependencies": 130,
+      "architecture_checks": 11,
+      "rf4_compatibility_checks": 10,
+      "read_only_directory": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "serial_pr17": {
+        "tests": 45,
+        "pass": 45,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "focused_command": "node --test --test-concurrency=3 tests/review-s55-*.test.mjs tests/cache-safety.test.mjs",
+      "focused": {
+        "tests": 95,
+        "pass": 95,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "full_command": "node --test --test-concurrency=10 --test-reporter=tap tests/*.test.mjs",
+      "full": {
+        "tests": 5615,
+        "pass": 5615,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "scope": "Suites overlap. Linux ARM64 with loopback HTTP and synthetic ZIP archives. No real browser, remote sites or proxies, Windows, macOS or two-hour stability run."
+    }
+  },
+  "dependency_inventory_review": {
+    "round": 190,
+    "date": "2026-12-18",
+    "parent": "0f35996ac54b6abe903e9aa92aec6ee2da1765bc",
+    "inputs_sha256": {
+      "scripts/verify-dependencies.mjs": "a74fe6f02e18c7016101609bd1f2520574478480f0edc13c83df2b0d40c2512b",
+      "scripts/dependency-inventory.mjs": "c99a2afcad6e6952a1ed5afff060997f0ecbbee3409d9dff6a1f9a9a443c91c8",
+      "scripts/verify-package.mjs": "5f09e484d68b7d558e626bfe6ada7bbc8d6ff32dede6fbf94855af56ca25466f",
+      "tests/review-s55-dependencies.test.mjs": "12b9519b1d1da59f3eb13b18fd8b782bd0479404a04c7f6316a72d02890f4316",
+      "package.json": "c1245271b75c846d14a1f186c4ea15ec88e1d734317c338029bbc54ce9df1511",
+      "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9",
+      "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1"
+    },
+    "regression": {
+      "command": "node --test --test-reporter=tap --test-name-pattern=\"offline inventory\" tests/review-s55-dependencies.test.mjs",
+      "method": "Run the same 29 CLI fixtures in the PR 17 merge and the PR 21 parent. Both missed 25 expected rejections. The unchanged positive control and three previously detected errors passed. The fixed run includes two additional tests for the consumer tarball, resolution order and inventory comparison.",
+      "pr17": {
+        "tests": 29,
+        "pass": 4,
+        "fail": 25,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "parent": {
+        "tests": 29,
+        "pass": 4,
+        "fail": 25,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "fixed_command": "node --test --test-reporter=tap tests/review-s55-dependencies.test.mjs",
+      "fixed": {
+        "tests": 31,
+        "pass": 31,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "consumer_probe": {
+        "change": "After npm install, replace only the installed sax manifest name with renamed-sax before validation.",
+        "parent_passed_checks": 29,
+        "fixed": "Rejected node_modules/sax before collection."
+      }
+    },
+    "checkout": {
+      "lock_entries": 145,
+      "installed": 130,
+      "browser_builds": 3,
+      "report_sha256": "9e8aff1650f1f91e34e055bd2f5134200857bc39538194682f0ba373abd05ccd",
+      "identical_to_parent": true,
+      "redistribution_clearance": "NOT_ASSESSED"
+    },
+    "consumer": {
+      "command": "npm_config_package_lock=false npm run verify:package",
+      "offline": true,
+      "files": 424,
+      "compiled": 120,
+      "assets": 14,
+      "checks": [
+        "package-allowlist",
+        "fresh-consumer-install",
+        "installed-dependency-inventory",
+        "installed-assets-match-source",
+        "installed-dist-matches-build",
+        "public-package-import",
+        "relocated-cli",
+        "real-HTTP",
+        "persisted-record-readback",
+        "relocated-pause-resume",
+        "relocated-pagination",
+        "relocated-jsonl-json-csv-export",
+        "relocated-rss-atom",
+        "relocated-cleanup-preview",
+        "relocated-cleanup-apply",
+        "relocated-cleanup-sdk",
+        "relocated-plugin-cli",
+        "relocated-plugin-sdk-equivalence",
+        "relocated-plugin-python-equivalence",
+        "relocated-plugin-python-error",
+        "relocated-plugin-types",
+        "generated-schema-contracts",
+        "installed-cli-entry",
+        "redirected-head-identity",
+        "relocated-batch-js",
+        "relocated-batch-typescript-runtime",
+        "relocated-batch-cli",
+        "relocated-batch-python",
+        "relocated-batch-python-error",
+        "relocated-rf4-sdk-types"
+      ],
+      "consumerDependencies": {
+        "locked": 144,
+        "installed": 129,
+        "omitted": [
+          "node_modules/@crawlee/fs-storage-native-darwin-arm64",
+          "node_modules/@crawlee/fs-storage-native-darwin-x64",
+          "node_modules/@crawlee/fs-storage-native-linux-arm64-musl",
+          "node_modules/@crawlee/fs-storage-native-linux-x64-gnu",
+          "node_modules/@crawlee/fs-storage-native-linux-x64-musl",
+          "node_modules/@crawlee/fs-storage-native-win32-arm64-msvc",
+          "node_modules/@crawlee/fs-storage-native-win32-x64-msvc",
+          "node_modules/fsevents",
+          "node_modules/impit-darwin-arm64",
+          "node_modules/impit-darwin-x64",
+          "node_modules/impit-linux-arm64-musl",
+          "node_modules/impit-linux-x64-gnu",
+          "node_modules/impit-linux-x64-musl",
+          "node_modules/impit-win32-arm64-msvc",
+          "node_modules/impit-win32-x64-msvc"
+        ],
+        "sha256": "0a8a071aad5ef6d8de6bc3ae81754483f33c52cbe4b896d10d29a675c9fc43f6",
+        "differences": [
+          {
+            "path": "node_modules/@types/node",
+            "sourceVersion": "24.10.1",
+            "version": "26.6.12",
+            "license": "MIT",
+            "integrity": "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="
+          },
+          {
+            "path": "node_modules/baseline-browser-mapping",
+            "sourceVersion": "2.11.43",
+            "version": "2.11.44",
+            "license": "Apache-2.0",
+            "integrity": "sha512-PLpJYAY52EQ4M5wQLvf3P4xUN5YkMKgvSj4blxNwUphH7AqgHzXSscLg1xGVHJp0Q7bWAONvTQ8NjUo3R5ERIw=="
+          },
+          {
+            "path": "node_modules/caniuse-lite",
+            "sourceVersion": "1.0.30001832",
+            "version": "1.0.30001833",
+            "license": "CC-BY-4.0",
+            "integrity": "sha512-XJcnnYFV24XmwtjzSWuL0kXxIzVT7o7V3FQevoF/jfMn4AYLhr3FGXAzUwyS82mXyVW6X9i9rb4SgB/jUPPYFA=="
+          },
+          {
+            "path": "node_modules/minimatch",
+            "sourceVersion": "11.0.12",
+            "version": "11.0.13",
+            "license": "BlueOak-1.0.0",
+            "integrity": "sha512-TWcAlkmh2ownNpGJH476QHAIPg4OOf/tp1RsGS6xsvdc9xmrhRvImOZamqTrcW6z22e/DAuMnGwGPS0loIE88w=="
+          },
+          {
+            "path": "node_modules/strtok3",
+            "sourceVersion": "10.8.0",
+            "version": "10.9.0",
+            "license": "MIT",
+            "integrity": "sha512-zj46JvEMz1lvN5R2YMPYTNg9nJLoJ47W/v6D22kv3Uvp8J54jWdU9oo8r18Dwy1C8FyFM99/PXX1HLs89HHGdw=="
+          },
+          {
+            "path": "node_modules/tldts",
+            "sourceVersion": "7.6.6",
+            "version": "7.6.8",
+            "license": "MIT",
+            "integrity": "sha512-ThrKz/7EJkhuYCHG89H9uWdrC22NGdmCVe741AiKpOTqVak56tpcx5U6GZGVS91tpOeuyNkrmlbuV5PumPgNdg=="
+          },
+          {
+            "path": "node_modules/tldts-core",
+            "sourceVersion": "7.6.6",
+            "version": "7.6.8",
+            "license": "MIT",
+            "integrity": "sha512-CChhaCa8RBvOIB7nSEntIWHyh9OBUr0ZrrBEDRhBf8BqCeXqzZcDQMEArtwdMRPrgWNXNMburI7RbkPnrcaKQg=="
+          },
+          {
+            "path": "node_modules/undici-types",
+            "sourceVersion": "7.16.0",
+            "version": "8.9.0",
+            "license": "MIT",
+            "integrity": "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="
+          }
+        ],
+        "sourceOnly": [
+          "node_modules/typescript"
+        ]
+      },
+      "interpretation": "The fresh project writes its own lockfileVersion 3. Its direct runtime dependencies must match the package. npm can resolve different transitive versions. The inventory excludes the collector itself. See docs/v01-operations.md for reconstruction from the checkout lock.",
+      "independent_check": "Python reconstructed the default inventory from the source lock and reported changes and matched it against the separately installed consumer. All three layout digests matched independent calculations from lock entries and on-disk manifests."
+    },
+    "layout_trials": {
+      "command": "npm install --offline --ignore-scripts --no-audit --no-fund --package-lock=true --lockfile-version=3 --install-strategy=<layout> <tarball>",
+      "method": "In three temporary consumers, alter one field at a time, require rejection naming the affected path and restore the original bytes. Change each installed name, remove each installed license, truncate each locked SHA-512 including absent optionals. Recheck the original inventory after restoration. The counters record correct rejections.",
+      "layouts": {
+        "nested": {
+          "locked": 209,
+          "installed": 194,
+          "sha256": "4b3cf384dfa9ba2210b5a44d30efc3bba53189e3c231add68d4f1544c1c8e218",
+          "optional": 15,
+          "names": 194,
+          "licenses": 194,
+          "pins": 209
+        },
+        "shallow": {
+          "locked": 144,
+          "installed": 129,
+          "sha256": "053a480cc674e8adb6519862f8ad4dda4b662bae5c7b809ac945f9bbcf82224c",
+          "optional": 15,
+          "names": 129,
+          "licenses": 129,
+          "pins": 144
+        },
+        "hoisted": {
+          "locked": 144,
+          "installed": 129,
+          "sha256": "0a8a071aad5ef6d8de6bc3ae81754483f33c52cbe4b896d10d29a675c9fc43f6",
+          "optional": 15,
+          "names": 129,
+          "licenses": 129,
+          "pins": 144
+        }
+      },
+      "rejected": 1401
+    },
+    "verification": {
+      "build": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check"
+      ],
+      "compiled_files_identical_to_parent": 120,
+      "schemas": 11,
+      "architecture_checks": 11,
+      "rf4_compatibility_checks": 10,
+      "read_only_directory": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "focused_command": "node --test --test-reporter=tap --test-concurrency=3 tests/review-s55-*.test.mjs tests/cache-safety.test.mjs",
+      "focused": {
+        "tests": 126,
+        "pass": 126,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "serial_command": "node --test --test-concurrency=1 --test-reporter=tap tests/batch.test.mjs tests/http-spec.test.mjs tests/cli.test.mjs tests/cache-safety.test.mjs tests/plugins.test.mjs",
+      "serial": {
+        "tests": 45,
+        "pass": 45,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "installed_test_files": [
+        "tests/batch.test.mjs",
+        "tests/cache-safety.test.mjs",
+        "tests/cli.test.mjs",
+        "tests/http-spec.test.mjs",
+        "tests/plugins.test.mjs",
+        "tests/review-journal-contract.test.mjs",
+        "tests/review-json-members.test.mjs",
+        "tests/review-ledger.test.mjs",
+        "tests/review-page-events.test.mjs",
+        "tests/review-pr3-pr20.test.mjs",
+        "tests/review-rf0-clocks.test.mjs",
+        "tests/review-rf0-consumer.test.mjs",
+        "tests/review-rf0-delivery.test.mjs",
+        "tests/review-rf0-keys.test.mjs",
+        "tests/review-rf1-admission.test.mjs",
+        "tests/review-rf1-decision.test.mjs",
+        "tests/review-rf1-epochs.test.mjs",
+        "tests/review-rf1-outcomes.test.mjs",
+        "tests/review-rf1-pauses.test.mjs",
+        "tests/review-rf1-rate-limit.test.mjs",
+        "tests/review-rf1-serial.test.mjs",
+        "tests/review-rf1-startup.test.mjs",
+        "tests/review-rf1-warning.test.mjs",
+        "tests/review-s52-head-headers.test.mjs",
+        "tests/review-s52-head-journal.test.mjs",
+        "tests/review-s54-adapter-preflight.test.mjs",
+        "tests/review-s54-consumer-limits.test.mjs",
+        "tests/review-s54-retry-eligibility.test.mjs",
+        "tests/review-s54-retry-journal.test.mjs",
+        "tests/review-s55-consumer.test.mjs",
+        "tests/review-s55-install.test.mjs",
+        "tests/review-s55-scope.test.mjs",
+        "tests/review-stream-contract.test.mjs"
+      ],
+      "installed": {
+        "tests": 693,
+        "pass": 693,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "loopback": {
+        "GET": {
+          "sources": 16,
+          "hits": 16,
+          "records": 192,
+          "identities_per_source": 12,
+          "compared": [
+            "Python CLI",
+            "SDK readRun",
+            "SDK exportRun json",
+            "hash of expected key and payload"
+          ],
+          "status": "PASS"
+        },
+        "POST": {
+          "method": "POST",
+          "sources": 16,
+          "hits": 16,
+          "records": 192,
+          "identities_per_source": 12,
+          "compared": [
+            "Python CLI",
+            "SDK readRun",
+            "SDK exportRun json",
+            "hash of expected key and payload"
+          ],
+          "status": "PASS"
+        },
+        "HEAD": {
+          "sources": 16,
+          "method": "HEAD",
+          "sequence": [
+            200,
+            201,
+            200
+          ],
+          "hits": 96,
+          "pages": 48,
+          "records": 28,
+          "projection_variants": 4,
+          "status": "PASS"
+        },
+        "resume": {
+          "cases": [
+            {
+              "method": "GET",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "GET",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "HEAD",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "HEAD",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "POST",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "POST",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            }
+          ],
+          "status": "PASS"
+        }
+      },
+      "full_command": "node --test --test-reporter=tap --test-concurrency=10 tests/*.test.mjs",
+      "full": {
+        "tests": 5646,
+        "pass": 5646,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "scope": "Overlapping suites, counted separately. The third-party lock check validates metadata and hash format. It does not rehash third-party archives or browser binaries. The browser lock targets Linux x64. The original not_run list applies."
+    }
+  },
+  "browser_lock_and_release_review": {
+    "round": 191,
+    "started": "2026-12-18",
+    "date": "2026-12-19",
+    "parent": "b4127975ec00b7aa73497dee0c97dab47ef2c600",
+    "inputs_sha256": {
+      "scripts/dependency-inventory.mjs": "40cf806e72d8e94a6962f573ca787cd738ad7cca7781a8b5aa862f98708bcbbc",
+      "scripts/install-browsers.mjs": "71dd606ed109ca2ba740b5388b5c3a0d03645f0ecb13ff10710de7620619fc19",
+      "scripts/verify-dependencies.mjs": "0c344bdd4524043c85e2ddf38d644c054f3ff2077c815467bb68ea7575861009",
+      "scripts/verify-package.mjs": "5341b5f57db2d3cfc048f201d3d8e1bfbc71c1dd00b6700a0712fcfc29c2a536",
+      "src/backends/browser-files.ts": "66485516203bd49c6a7e48a45e4e70a1d0a54848b48ab81b08e1cf18f3fb5a09",
+      "tests/review-s51-browser-lock.test.mjs": "57578f1c7b4690ba65bf51ab034470b8cce0e3eb515456768e2fbf892e1ff49c",
+      "tests/review-s55-install.test.mjs": "205eaa5bcde9d1b1292e017b0c93aa05c9a3ebe5916f27872577313f6d9b3c4f",
+      "tests/review-s55-lock-inputs.test.mjs": "b31270b3e737c37a7085e3a29e78031f1759381abb74ab17c7603de3c643e0b4",
+      "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9",
+      "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1"
+    },
+    "regression": {
+      "command": "node --test --test-reporter=tap --test-name-pattern='S5.5 Camoufox|S5.5 inventory|S5.1 Camoufox release mismatch' tests/review-s55-{lock-inputs,install}.test.mjs tests/review-s51-browser-lock.test.mjs",
+      "method": "Two controls passed before and after. The PR 17 merge ran the 14 inventory cases and 14 installer cases using the parent runtime decoder as a reference for the inventory. Omit the 12 later runtime checks there because it lacks the lock-text override, revision callback and per-backend probe used by those cases. The PR 21 parent and the fixed build ran identical tests.",
+      "pr17": {
+        "tests": 28,
+        "pass": 2,
+        "fail": 26,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "parent": {
+        "tests": 40,
+        "pass": 2,
+        "fail": 38,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "fixed": {
+        "tests": 40,
+        "pass": 40,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    "browser_lock": {
+      "duplicate": "An escaped duplicate builds member passed all 30 non-browser package checks on the parent. The same archive input was rejected during installed lock verification after the fix.",
+      "bom_at_limit": {
+        "bytes": 1048576,
+        "status": "PASS",
+        "package_checks": 31,
+        "added_check": "installed-browser-lock"
+      },
+      "inputs": "Two signs, 12 coefficients, 20 exponents, with or without UTF-8 BOM, with or without an escaped duplicate key. Compare the standalone installer and compiled parser from the installed package against Python Decimal using the Node number round trip.",
+      "decimal_crosscheck": {
+        "total": 1920,
+        "accepted": 452,
+        "rejected": 1468
+      },
+      "checkout_inventory_unchanged": true,
+      "consumer_inventory_sha256": "0a8a071aad5ef6d8de6bc3ae81754483f33c52cbe4b896d10d29a675c9fc43f6"
+    },
+    "camoufox": {
+      "inputs": "Cross six version values with seven release and seven build values. Resolve build before release unless absent or null. Check every combination using the packaged installer and compiled browser preflight. On rejection preserve the prior manifest. On acceptance confirm camoufox-js Version.fromPath and camoufoxPath.",
+      "matrix": {
+        "checked": 294,
+        "accepted": 9,
+        "rejected": 285,
+        "consumer": 9,
+        "status": "PASS"
+      },
+      "version": "152.0.4-beta.30",
+      "offline_zip": "Check the current pin, two alternative release labels, a pinned version.json retained byte for byte, stale metadata and a change just before manifest publication."
+    },
+    "verification": {
+      "build": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check"
+      ],
+      "compiled_files": 120,
+      "changed_relative_to_parent": [
+        "backends/browser-files.js"
+      ],
+      "compiled_sha256": "6578c00f5892f5e69a7485b45ff5561b6c8bcc66e9069eeda8e0fe31d8bea913",
+      "schemas": 11,
+      "architecture_checks": 11,
+      "rf4_compatibility_checks": 10,
+      "read_only_directory": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "focused_command": "node --test --test-reporter=tap --test-concurrency=5 tests/review-s55-*.test.mjs tests/cache-safety.test.mjs tests/review-s51-browser*.test.mjs",
+      "focused": {
+        "tests": 236,
+        "pass": 236,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "serial": {
+        "tests": 45,
+        "pass": 45,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "serial_command": "node --test --test-concurrency=1 --test-reporter=tap tests/batch.test.mjs tests/http-spec.test.mjs tests/cli.test.mjs tests/cache-safety.test.mjs tests/plugins.test.mjs",
+      "installed_files": "Same 33 files as round 190, including 25 additional Camoufox tests in review-s55-install.test.mjs.",
+      "installed": {
+        "tests": 718,
+        "pass": 718,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "loopback": {
+        "GET": {
+          "sources": 16,
+          "hits": 16,
+          "records": 192,
+          "identities_per_source": 12,
+          "compared": [
+            "Python CLI",
+            "SDK readRun",
+            "SDK exportRun json",
+            "hash of expected key and payload"
+          ],
+          "status": "PASS"
+        },
+        "POST": {
+          "method": "POST",
+          "sources": 16,
+          "hits": 16,
+          "records": 192,
+          "identities_per_source": 12,
+          "compared": [
+            "Python CLI",
+            "SDK readRun",
+            "SDK exportRun json",
+            "hash of expected key and payload"
+          ],
+          "status": "PASS"
+        },
+        "HEAD": {
+          "sources": 16,
+          "method": "HEAD",
+          "sequence": [
+            200,
+            201,
+            200
+          ],
+          "hits": 96,
+          "pages": 48,
+          "records": 28,
+          "projection_variants": 4,
+          "status": "PASS"
+        },
+        "resume": {
+          "cases": [
+            {
+              "method": "GET",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "GET",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "HEAD",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "HEAD",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "POST",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "POST",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            }
+          ],
+          "status": "PASS"
+        }
+      },
+      "full_command": "node --test --test-reporter=tap --test-concurrency=10 tests/*.test.mjs",
+      "full": {
+        "tests": 5686,
+        "pass": 5686,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "all_prior_case_names_preserved": true,
+      "scope": "Counts overlap. Linux ARM64, synthetic offline archives and local HTTP. Launch probe simulated in the per-backend diagnostics. No real browser was started. The original not_run list applies."
+    }
+  },
+  "python_delivery_and_precision_review": {
+    "round": 192,
+    "date": "2026-12-19",
+    "parent": "325d724cd2b28345fabd01c7ffb5addc1fd5080a",
+    "inputs_sha256": {
+      "examples/python-consumer.py": "f0e863d10ea21a3aae28c589bd65cd14ed665d5f5a5bcd01fffe0f6bcd5e1cd9",
+      "scripts/verify-package.mjs": "f357df4a853fafefbbbe574eab3eacfd006128fa6dd2e3397c3c9475ca446fc8",
+      "tests/review-s55-delivery.test.mjs": "31923e927f8a633adb4d9d8c24a6c033b153786840dbdc3951aacd5925c85ad5",
+      "src/storage/run-store.ts": "604d5c29b1055e16cf69c335e76cdf39dca47173ec7ae6790028529a6d07bce5",
+      "src/adapters/plain-json.ts": "15444475d6ad2f3243e912a697dff9e7808bdaa10d9b049a2c899ceda2b4bcef",
+      "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9",
+      "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1"
+    },
+    "regression": {
+      "command": "node --test --test-reporter=tap tests/review-s55-delivery.test.mjs",
+      "method": "On each independently built checkout replay the original stream before replacing one later version with a previously delivered pair. Check stable GET IDs, positional GET and redirected HEAD across single, batch, configured resume and ID-only resume. Test raw numeric tokens without reserializing through JavaScript.",
+      "pr17": {
+        "tests": 29,
+        "pass": 7,
+        "fail": 22,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "parent": {
+        "tests": 29,
+        "pass": 7,
+        "fail": 22,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "fixed": {
+        "tests": 29,
+        "pass": 29,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "interpretation": "Each historical checkout missed 12 repeated versions, 7 changed numeric tokens and 2 configuration cases. The numeric parent suite also fails when a child fails. Seven positive controls passed before and after."
+    },
+    "numeric": {
+      "method": "Compare the installed Python decoder to SDK parseUniqueJson for event values and roundTripsAsNumber for configuration. Use both signs, 16 coefficients, 21 exponent variants and deterministic binary64 values with decimal perturbations. Compare the accepted payload hashes to SDK hash.",
+      "deterministic_samples": "LCG seed 15001, a=1664525, c=1013904223 mod 2^32. Interpret each of 4096 word pairs as a big-endian double. Discard nonfinite values. Use the JS spelling and append a coefficient digit 1 to noninteger spellings with a decimal point.",
+      "results": {
+        "inputs": 8830,
+        "config": 2476,
+        "event": 4651,
+        "hashes": 4651,
+        "mismatches": 0
+      }
+    },
+    "volume": {
+      "method": "Expand the eight loopback page envelopes into 10000 distinct IDs per page, each with updated content. Replay once unchanged and once repeating the first-page version of the final ID on the last line. Test only the Python wrapper. Count emitted rows, verify order and payloads, record Linux getrusage(RUSAGE_SELF) and inspect the designated SQLite temporary directory after each exit.",
+      "trials": [
+        {
+          "repeat_first_version_on_final_row": false,
+          "forwarded": 80000,
+          "exit_code": 0,
+          "python_peak_rss_kib": 24612,
+          "leftover_temp_files": 0
+        },
+        {
+          "repeat_first_version_on_final_row": true,
+          "forwarded": 79999,
+          "exit_code": 1,
+          "python_peak_rss_kib": 24392,
+          "leftover_temp_files": 0
+        }
+      ]
+    },
+    "verification": {
+      "build": [
+        "python3 -m py_compile examples/python-consumer.py",
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check"
+      ],
+      "compiled_files_identical_to_parent": 120,
+      "schemas": 11,
+      "architecture_checks": 11,
+      "rf4_compatibility_checks": 10,
+      "read_only_directory": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "focused_command": "node --test --test-concurrency=4 --test-reporter=tap tests/review-s55-*.test.mjs tests/review-rf0-{keys,consumer}.test.mjs tests/review-s54-consumer-limits.test.mjs tests/review-stream-contract.test.mjs",
+      "focused": {
+        "tests": 288,
+        "pass": 288,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "serial": {
+        "tests": 45,
+        "pass": 45,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "serial_command": "node --test --test-concurrency=1 --test-reporter=tap tests/batch.test.mjs tests/http-spec.test.mjs tests/cli.test.mjs tests/cache-safety.test.mjs tests/plugins.test.mjs",
+      "installed_files": "The 33 files from round 191 plus tests/review-s55-delivery.test.mjs.",
+      "installed": {
+        "tests": 747,
+        "pass": 747,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "non_browser_package": {
+        "command": "npm run verify:package",
+        "checks": 33,
+        "added_checks": [
+          "relocated-python-version-dedup",
+          "relocated-python-number-precision"
+        ],
+        "files": 424,
+        "compiled": 120,
+        "assets": 14,
+        "consumer_inventory_sha256": "0a8a071aad5ef6d8de6bc3ae81754483f33c52cbe4b896d10d29a675c9fc43f6"
+      },
+      "loopback": {
+        "GET": {
+          "sources": 16,
+          "hits": 16,
+          "records": 192,
+          "identities_per_source": 12,
+          "compared": [
+            "Python CLI",
+            "SDK readRun",
+            "SDK exportRun json",
+            "hash of expected key and payload"
+          ],
+          "status": "PASS"
+        },
+        "POST": {
+          "method": "POST",
+          "sources": 16,
+          "hits": 16,
+          "records": 192,
+          "identities_per_source": 12,
+          "compared": [
+            "Python CLI",
+            "SDK readRun",
+            "SDK exportRun json",
+            "hash of expected key and payload"
+          ],
+          "status": "PASS"
+        },
+        "HEAD": {
+          "sources": 16,
+          "method": "HEAD",
+          "sequence": [
+            200,
+            201,
+            200
+          ],
+          "hits": 96,
+          "pages": 48,
+          "records": 28,
+          "projection_variants": 4,
+          "status": "PASS"
+        },
+        "resume": {
+          "cases": [
+            {
+              "method": "GET",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "GET",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "HEAD",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "HEAD",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "POST",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "POST",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            }
+          ],
+          "status": "PASS"
+        }
+      },
+      "full_command": "node --test --test-reporter=tap --test-concurrency=10 tests/*.test.mjs",
+      "full": {
+        "tests": 5715,
+        "pass": 5715,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "all_prior_case_names_preserved": true,
+      "scope": "Suites overlap. The temporary SQLite index covers only the current Python invocation. No persisted delivery history is read. Linux ARM64 with local HTTP. The original not_run list applies."
+    }
+  },
+  "python_envelope_review": {
+    "round": 193,
+    "date": "2026-12-19",
+    "parent": "af13c042b520954d0c38a458d017a6439f492777",
+    "inputs_sha256": {
+      "examples/python-consumer.py": "61f8224f29484f633fc53adf55a61d165aeb9027941aee10fe5b40d7230ad161",
+      "scripts/verify-package.mjs": "06d9831d87a02a0d8f2b7a89fd8432799e2612fd49fea0e1b606f18b0dde8676",
+      "tests/review-s55-envelope.test.mjs": "842c43cbc5587fe876a42ebfe098c2c9f8cd3bc27dafbc7ae09e7ac376d7024e",
+      "src/storage/run-store.ts": "604d5c29b1055e16cf69c335e76cdf39dca47173ec7ae6790028529a6d07bce5",
+      "src/contracts/schemas.ts": "79c8e8f90a0ef1a4077d10201630a57bbc61db57ac128395b3d028d4b86e1ea9",
+      "src/cli/index.ts": "88a28eca8ba2ce2030850f2ef9a0c5287602819d401673348c2ea2d5ae90a18e",
+      "schemas/event.schema.json": "1dbae00e64c041434f31e561b0b919cb8e0bc8632f2a935c0a35bd25a64da446",
+      "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9",
+      "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1"
+    },
+    "regression": {
+      "command": "node --test --test-reporter=tap tests/review-s55-envelope.test.mjs",
+      "method": "Build the PR 17 merge, the PR 21 parent and the fix separately. Capture local collect and resume streams, compare readRun and validate original SDK events. Replay each stream through the Python example with one change at a time.",
+      "pr17": {
+        "tests": 42,
+        "pass": 2,
+        "fail": 40,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "parent": {
+        "tests": 42,
+        "pass": 2,
+        "fail": 40,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "fixed": {
+        "tests": 42,
+        "pass": 42,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "interpretation": "Both earlier builds accepted 32 malformed streams as successful. They forwarded a record after the CLI error in single and batch mode. They treated a repeated or malformed error as an ordinary CLI failure. TAP counts the four failing groups in addition to the 36 failing subtests. Two positive controls passed on all builds."
+    },
+    "installed_metadata": {
+      "method": "Compare the standalone Python predicates with the installed recordSchema for collected_at, run_id and source_id. Include non-string values, all 10000 four-digit years on February 29, month/day and clock limits, UTC suffixes and fractions, UUID versions and variants, nil and max UUIDs, and identifier lengths and characters.",
+      "inputs": 19103,
+      "results": {
+        "timestamp": {
+          "accepted": 6102,
+          "rejected": 9202
+        },
+        "uuid": {
+          "accepted": 51,
+          "rejected": 499
+        },
+        "identifier": {
+          "accepted": 877,
+          "rejected": 2372
+        }
+      },
+      "mismatches": 0
+    },
+    "installed_cli_error": {
+      "method": "Run an installed CLI batch with two sources, including an 80-character ID and source version. Copy the Python script outside its package. Check sequential and alternating source order. Insert a top-level error before each of the 12 events in both orders and compare output with only the valid prefix. Check normal final errors and a real preflight failure with a malformed source version.",
+      "results": {
+        "sources": 2,
+        "normal_orders": 2,
+        "insertions": 24,
+        "legitimate_error_exits": [
+          2,
+          130,
+          4
+        ],
+        "actual_preflight_exit": 2,
+        "total_http_requests": 2,
+        "status": "PASS"
+      }
+    },
+    "installed_fields": {
+      "method": "Replay the complete two-source input as a positive control. At the first record and first terminal summary, remove every field separately or add one unknown member to each indicated object. Each of the 61 trials exited 1 and forwarded exactly the valid prefix.",
+      "results": {
+        "record_committed.wrapper": {
+          "omissions": 2,
+          "additions": 1
+        },
+        "record_committed.event": {
+          "omissions": 6,
+          "additions": 1
+        },
+        "record_committed.data": {
+          "omissions": 10,
+          "additions": 1
+        },
+        "run_finished.data": {
+          "omissions": 17,
+          "additions": 1
+        },
+        "run_finished.counts": {
+          "omissions": 8,
+          "additions": 1
+        },
+        "run_finished.discovery": {
+          "omissions": 9,
+          "additions": 1
+        },
+        "run_finished.output": {
+          "omissions": 2,
+          "additions": 1
+        }
+      }
+    },
+    "round_192_replay": {
+      "method": "Use the numeric and volume checks described in python_delivery_and_precision_review with the newly installed Python consumer.",
+      "numeric": {
+        "inputs": 8830,
+        "config": 2476,
+        "event": 4651,
+        "hashes": 4651,
+        "mismatches": 0
+      },
+      "volume": [
+        {
+          "repeat_first_version_on_final_row": false,
+          "forwarded": 80000,
+          "exit_code": 0,
+          "python_peak_rss_kib": 24668,
+          "leftover_temp_files": 0
+        },
+        {
+          "repeat_first_version_on_final_row": true,
+          "forwarded": 79999,
+          "exit_code": 1,
+          "python_peak_rss_kib": 24664,
+          "leftover_temp_files": 0
+        }
+      ]
+    },
+    "verification": {
+      "build": [
+        "python3 -m py_compile examples/python-consumer.py",
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check"
+      ],
+      "compiled_files_identical_to_parent": 120,
+      "schemas": 11,
+      "architecture_checks": 11,
+      "rf4_compatibility_checks": 10,
+      "read_only_directory": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "focused_command": "node --test --test-concurrency=4 --test-reporter=tap tests/review-s55-*.test.mjs tests/review-rf0-{keys,consumer}.test.mjs tests/review-s54-consumer-limits.test.mjs tests/review-stream-contract.test.mjs",
+      "focused": {
+        "tests": 330,
+        "pass": 330,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "serial": {
+        "tests": 45,
+        "pass": 45,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "serial_command": "node --test --test-concurrency=1 --test-reporter=tap tests/batch.test.mjs tests/http-spec.test.mjs tests/cli.test.mjs tests/cache-safety.test.mjs tests/plugins.test.mjs",
+      "installed_files": "The 34 files from round 192 plus tests/review-s55-envelope.test.mjs.",
+      "installed": {
+        "tests": 789,
+        "pass": 789,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "non_browser_package": {
+        "command": "npm run verify:package",
+        "checks": 35,
+        "added_checks": [
+          "relocated-python-record-envelope",
+          "relocated-python-terminal-error"
+        ],
+        "files": 424,
+        "compiled": 120,
+        "assets": 14,
+        "consumer_inventory_sha256": "0a8a071aad5ef6d8de6bc3ae81754483f33c52cbe4b896d10d29a675c9fc43f6"
+      },
+      "loopback": {
+        "GET": {
+          "sources": 16,
+          "hits": 16,
+          "records": 192,
+          "identities_per_source": 12,
+          "compared": [
+            "Python CLI",
+            "SDK readRun",
+            "SDK exportRun json",
+            "hash of expected key and payload"
+          ],
+          "status": "PASS"
+        },
+        "POST": {
+          "method": "POST",
+          "sources": 16,
+          "hits": 16,
+          "records": 192,
+          "identities_per_source": 12,
+          "compared": [
+            "Python CLI",
+            "SDK readRun",
+            "SDK exportRun json",
+            "hash of expected key and payload"
+          ],
+          "status": "PASS"
+        },
+        "HEAD": {
+          "sources": 16,
+          "method": "HEAD",
+          "sequence": [
+            200,
+            201,
+            200
+          ],
+          "hits": 96,
+          "pages": 48,
+          "records": 28,
+          "projection_variants": 4,
+          "status": "PASS"
+        },
+        "resume": {
+          "cases": [
+            {
+              "method": "GET",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "GET",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "HEAD",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "HEAD",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "POST",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "POST",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            }
+          ],
+          "status": "PASS"
+        }
+      },
+      "full_command": "node --test --test-reporter=tap --test-concurrency=10 tests/*.test.mjs",
+      "full": {
+        "tests": 5757,
+        "pass": 5757,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "all_prior_case_names_preserved": true,
+      "scope": "Suites overlap. Checks cover visible events in this invocation. An error cannot retract records already delivered. Linux ARM64 with local HTTP. The original not_run list applies."
+    }
+  },
+  "python_retry_strategy_review": {
+    "round": 194,
+    "date": "2026-12-19",
+    "parent": "10a5797fb2a5c11f5c327d16b95ca322b9533f3a",
+    "inputs_sha256": {
+      "examples/python-consumer.py": "4fcc8686578bf5fec78fe2424cbe23961bd29215e97a9a8ebb128fe4fe358a73",
+      "scripts/verify-package.mjs": "7f3fe1d47906f446b28e7eae07ddd1a454de777ba891568b121eaedf492f3763",
+      "tests/review-s55-strategy.test.mjs": "d409f56b23db05d51698d2ba82c806d3c1306935973c81005636099848508e46",
+      "src/storage/run-store.ts": "604d5c29b1055e16cf69c335e76cdf39dca47173ec7ae6790028529a6d07bce5",
+      "src/core/run-decision.ts": "bf4c30f2d3d2fd01e65bf565d97b8e6571e5edd6eeba72a27d7d1537544e729b",
+      "src/core/collect.ts": "f419529c0032628ff79da7704e80dd62d994d4a9d19a40c94c6dbf42e75775ac",
+      "src/contracts/schemas.ts": "79c8e8f90a0ef1a4077d10201630a57bbc61db57ac128395b3d028d4b86e1ea9",
+      "src/cli/index.ts": "88a28eca8ba2ce2030850f2ef9a0c5287602819d401673348c2ea2d5ae90a18e",
+      "schemas/event.schema.json": "1dbae00e64c041434f31e561b0b919cb8e0bc8632f2a935c0a35bd25a64da446",
+      "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9",
+      "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1"
+    },
+    "regression": {
+      "command": "node --test --test-reporter=tap tests/review-s55-strategy.test.mjs",
+      "method": "Run the same test file with separate builds of the PR 17 merge, the PR 21 parent and the fix. Capture actual loopback collect and resume output, compare to readRun and replay it before changing one assumption. Keep attempt, result and page backend fields in agreement. Check both exit and exact record output.",
+      "pr17": {
+        "tests": 106,
+        "pass": 16,
+        "fail": 90,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "parent": {
+        "tests": 106,
+        "pass": 16,
+        "fail": 90,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "fixed": {
+        "tests": 106,
+        "pass": 106,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "interpretation": "Each earlier build passed 13 original streams and 3 valid boundary controls. It forwarded a record in 53 inconsistent attempts, accepted 16 invalid failure streams as ordinary failures, and missed 8 additional resume count and deadline faults. TAP counts 13 groups in addition to the 77 negative and 16 positive cases."
+    },
+    "installed_decisions": {
+      "method": "Compare the installed Python example to SDK backendOrder, attemptBackend, usesRetryBackoff and failedValidation. Cross 3 fixed modes and all 15 distinct nonempty backend orders with both retry settings. Enumerate every available backend, 22 error codes and both retryable values. Try each successor. Pause and rate limit stop this invocation and permit the same backend on resume. Test ordinal 1 through 10 at the first visible start.",
+      "results": {
+        "status": "PASS",
+        "counts": {
+          "policies": 36,
+          "first_visible_attempt": 1080,
+          "results": 3168,
+          "within_invocation": 9504,
+          "failed_page": 2880,
+          "id_only_results": 3168,
+          "new_epoch": 288
+        },
+        "error_codes": 22
+      }
+    },
+    "installed_counts": {
+      "method": "Replay an installed one-page success with each possible first visible attempt number. Vary the per-request cap among 1, 3, 10 and ID-only resume. Add zero through six hidden successful pages. Enumerate the full set of attainable totals by adding 1 through the cap for each hidden success. Compare Observed.check on every total from zero through one above the schema maximum for those pages.",
+      "results": {
+        "status": "PASS",
+        "policies": {
+          "1": {
+            "accepted": 7,
+            "rejected": 287
+          },
+          "3": {
+            "accepted": 147,
+            "rejected": 735
+          },
+          "10": {
+            "accepted": 1960,
+            "rejected": 980
+          },
+          "id_only": {
+            "accepted": 1960,
+            "rejected": 980
+          }
+        },
+        "trials": 7056
+      }
+    },
+    "installed_orders": {
+      "method": "Run the Python example and installed CLI as one batch with all 15 orders, no browser manifest, and a local HTTP fixture. Compare JSON output, exit 4, persisted readRun summaries, expected attempt counts and exportRun records. No browser was launched.",
+      "results": {
+        "status": "PASS",
+        "orders": 15,
+        "successful": 11,
+        "unavailable": 4,
+        "requests": 11,
+        "records": 11,
+        "attempts": 25,
+        "exit": 4
+      }
+    },
+    "installed_interruptions": {
+      "method": "Interrupt the journal writer before attempt 2 or 3, on a transient retry, before record delivery or before a permanent or budget failure page. Resume each through the installed CLI and Python example both with the source and by ID only. Compare HTTP hit counts, SDK summary and JSON export.",
+      "results": {
+        "status": "PASS",
+        "trials": [
+          {
+            "cut": "second",
+            "configured": true,
+            "hidden": 1,
+            "attempts": 3,
+            "records": 1,
+            "requests": 1,
+            "exit": 0
+          },
+          {
+            "cut": "second",
+            "configured": false,
+            "hidden": 1,
+            "attempts": 3,
+            "records": 1,
+            "requests": 1,
+            "exit": 0
+          },
+          {
+            "cut": "third",
+            "configured": true,
+            "hidden": 2,
+            "attempts": 3,
+            "records": 1,
+            "requests": 1,
+            "exit": 0
+          },
+          {
+            "cut": "third",
+            "configured": false,
+            "hidden": 2,
+            "attempts": 3,
+            "records": 1,
+            "requests": 1,
+            "exit": 0
+          },
+          {
+            "cut": "transient",
+            "configured": true,
+            "hidden": 1,
+            "attempts": 2,
+            "records": 1,
+            "requests": 2,
+            "exit": 0
+          },
+          {
+            "cut": "transient",
+            "configured": false,
+            "hidden": 1,
+            "attempts": 2,
+            "records": 1,
+            "requests": 2,
+            "exit": 0
+          },
+          {
+            "cut": "record",
+            "configured": true,
+            "hidden": 3,
+            "attempts": 3,
+            "records": 1,
+            "requests": 1,
+            "exit": 0
+          },
+          {
+            "cut": "record",
+            "configured": false,
+            "hidden": 3,
+            "attempts": 3,
+            "records": 1,
+            "requests": 1,
+            "exit": 0
+          },
+          {
+            "cut": "failed-page",
+            "configured": true,
+            "hidden": 3,
+            "attempts": 3,
+            "records": 0,
+            "requests": 1,
+            "exit": 4
+          },
+          {
+            "cut": "failed-page",
+            "configured": false,
+            "hidden": 3,
+            "attempts": 3,
+            "records": 0,
+            "requests": 1,
+            "exit": 4
+          },
+          {
+            "cut": "budget-page",
+            "configured": true,
+            "hidden": 3,
+            "attempts": 3,
+            "records": 0,
+            "requests": 1,
+            "exit": 4
+          },
+          {
+            "cut": "budget-page",
+            "configured": false,
+            "hidden": 3,
+            "attempts": 3,
+            "records": 0,
+            "requests": 1,
+            "exit": 4
+          }
+        ]
+      }
+    },
+    "prior_controls": {
+      "method": "Rerun the numeric and volume checks from round 192 and the error insertion and field tests from round 193 in this installed package.",
+      "cli_error": {
+        "sources": 2,
+        "normal_orders": 2,
+        "insertions": 24,
+        "legitimate_error_exits": [
+          2,
+          130,
+          4
+        ],
+        "actual_preflight_exit": 2,
+        "total_http_requests": 2,
+        "status": "PASS"
+      },
+      "fields": {
+        "record_committed.wrapper": {
+          "omissions": 2,
+          "additions": 1
+        },
+        "record_committed.event": {
+          "omissions": 6,
+          "additions": 1
+        },
+        "record_committed.data": {
+          "omissions": 10,
+          "additions": 1
+        },
+        "run_finished.data": {
+          "omissions": 17,
+          "additions": 1
+        },
+        "run_finished.counts": {
+          "omissions": 8,
+          "additions": 1
+        },
+        "run_finished.discovery": {
+          "omissions": 9,
+          "additions": 1
+        },
+        "run_finished.output": {
+          "omissions": 2,
+          "additions": 1
+        }
+      },
+      "numeric": {
+        "inputs": 8830,
+        "config": 2476,
+        "event": 4651,
+        "hashes": 4651,
+        "mismatches": 0
+      },
+      "volume": [
+        {
+          "repeat_first_version_on_final_row": false,
+          "forwarded": 80000,
+          "exit_code": 0,
+          "python_peak_rss_kib": 24656,
+          "leftover_temp_files": 0
+        },
+        {
+          "repeat_first_version_on_final_row": true,
+          "forwarded": 79999,
+          "exit_code": 1,
+          "python_peak_rss_kib": 24776,
+          "leftover_temp_files": 0
+        }
+      ]
+    },
+    "verification": {
+      "build": [
+        "python3 -m py_compile examples/python-consumer.py",
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check"
+      ],
+      "compiled_files_identical_to_parent": 120,
+      "schemas": 11,
+      "architecture_checks": 11,
+      "rf4_compatibility_checks": 10,
+      "read_only_directory": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "focused_command": "node --test --test-concurrency=4 --test-reporter=tap tests/review-s55-*.test.mjs tests/review-rf0-{keys,consumer}.test.mjs tests/review-s54-consumer-limits.test.mjs tests/review-stream-contract.test.mjs",
+      "focused": {
+        "tests": 436,
+        "pass": 436,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "serial": {
+        "tests": 45,
+        "pass": 45,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "serial_command": "node --test --test-concurrency=1 --test-reporter=tap tests/batch.test.mjs tests/http-spec.test.mjs tests/cli.test.mjs tests/cache-safety.test.mjs tests/plugins.test.mjs",
+      "installed_files": "The 35 files from round 193 plus tests/review-s55-strategy.test.mjs.",
+      "installed": {
+        "tests": 895,
+        "pass": 895,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "non_browser_package": {
+        "command": "npm run verify:package",
+        "checks": 37,
+        "added_checks": [
+          "relocated-python-backend-order",
+          "relocated-python-retry-eligibility"
+        ],
+        "files": 424,
+        "compiled": 120,
+        "assets": 14,
+        "consumer_inventory_sha256": "0a8a071aad5ef6d8de6bc3ae81754483f33c52cbe4b896d10d29a675c9fc43f6"
+      },
+      "loopback": {
+        "GET": {
+          "sources": 16,
+          "hits": 16,
+          "records": 192,
+          "identities_per_source": 12,
+          "compared": [
+            "Python CLI",
+            "SDK readRun",
+            "SDK exportRun json",
+            "hash of expected key and payload"
+          ],
+          "status": "PASS"
+        },
+        "POST": {
+          "method": "POST",
+          "sources": 16,
+          "hits": 16,
+          "records": 192,
+          "identities_per_source": 12,
+          "compared": [
+            "Python CLI",
+            "SDK readRun",
+            "SDK exportRun json",
+            "hash of expected key and payload"
+          ],
+          "status": "PASS"
+        },
+        "HEAD": {
+          "sources": 16,
+          "method": "HEAD",
+          "sequence": [
+            200,
+            201,
+            200
+          ],
+          "hits": 96,
+          "pages": 48,
+          "records": 28,
+          "projection_variants": 4,
+          "status": "PASS"
+        },
+        "resume": {
+          "cases": [
+            {
+              "method": "GET",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "GET",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "HEAD",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "HEAD",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "POST",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "POST",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            }
+          ],
+          "status": "PASS"
+        }
+      },
+      "full_command": "node --test --test-reporter=tap --test-concurrency=10 tests/*.test.mjs",
+      "full": {
+        "tests": 5863,
+        "pass": 5863,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "all_prior_case_names_preserved": true,
+      "scope": "Suites overlap. Checks cover visible events in this invocation. An error cannot retract records already delivered. Linux ARM64 with local HTTP. The original not_run list applies."
+    }
+  }
+}

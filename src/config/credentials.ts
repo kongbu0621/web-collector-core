@@ -1,3 +1,4 @@
+import { parseUniqueJson } from '../adapters/plain-json.js';
 import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import { CollectorError } from '../contracts/errors.js';
@@ -20,7 +21,7 @@ export async function resolveCredential(source: SourceConfig, request: CollectRe
   if (!ref) return;
   try {
     if (!manifest || !isAbsolute(manifest)) throw new Error();
-    const g = grant.parse(JSON.parse(await readBoundedUtf8(manifest, 16384)));
+    const g = grant.parse(parseUniqueJson(await readBoundedUtf8(manifest, 16384)));
     const url = new URL(g.url);
     if (g.id !== ref.id || g.version !== ref.version || g.source_id !== source.source_id ||
         g.method !== (source.http_request?.method ?? 'GET') || g.url !== url.href ||

@@ -1,12 +1,41 @@
+import { isPromise } from 'node:util/types';
+
 export interface CleanupFailure { readonly resource: string; readonly error: unknown }
 export type CleanupReport = readonly CleanupFailure[];
 export interface ResourceHandle { release(): Promise<void>; disown(): void }
 interface Entry {
   name: string; phase: number; index: number;
   action: () => void | Promise<void>;
-  started: boolean; done: boolean; pending?: Promise<void>;
+  started: boolean; done: boolean;
   completed: Promise<void>; complete: () => void;
   failures: CleanupFailure[];
+}
+
+// Observe ordinary promises directly so completed tasks leave the queue on
+// the first microtask. A proxy can share the prototype without the promise's
+// internal state. A custom then or constructor can throw.
+function ordinaryPromise(value: unknown): boolean {
+  return isPromise(value) && Object.getPrototypeOf(value) === Promise.prototype
+    && !Object.hasOwn(value, 'then') && !Object.hasOwn(value, 'constructor');
+}
+
+// Invoke immediately after registration, including for reentrant close().
+// A throwing then getter must reject the work instead of stranding its entry.
+function invoke<T>(action: () => Promise<T>): Promise<T> {
+  try {
+    const result = action();
+    if (ordinaryPromise(result)) return result;
+    return new Promise<T>(resolve => resolve(result));
+  } catch (error) { return Promise.reject(error); }
+}
+
+// A synchronous release must stay synchronous. Read a custom then only once
+// and let a native promise adopt nested work and enforce single settlement.
+function observeRelease(result: void | Promise<void>): void | Promise<void> {
+  if (!result || ordinaryPromise(result)) return result;
+  const then = result.then;
+  if (typeof then !== 'function') return;
+  return new Promise<void>((resolve, reject) => { Reflect.apply(then, result, [resolve, reject]); });
 }
 
 /** One owner, explicit release phases, and an observed, shared close promise.
@@ -32,17 +61,17 @@ export class ResourceScope {
     if (this.closing || this.closed) throw new Error('Resource scope is closing.');
   }
   private release(entry: Entry): void | Promise<void> {
-    if (entry.started) return entry.done ? undefined : entry.pending;
+    if (entry.started) return entry.done ? undefined : entry.completed;
     entry.started = true;
-    // Publish the in-flight release BEFORE calling it: synchronous callbacks
-    // may trigger another close path before the action returns its promise.
-    entry.pending = entry.completed;
     const finish = () => { entry.done = true; entry.complete(); };
     try {
-      const pending = entry.action();
+      const result = entry.action();
+      // A synchronous callback can return the result of re-entering release().
+      // That promise is resolved by finish() itself, so it cannot be awaited here.
+      const pending = result !== entry.completed && observeRelease(result);
       if (pending) {
         void pending.then(finish, error => { entry.failures.push({ resource: entry.name, error }); finish(); });
-        return entry.pending;
+        return entry.completed;
       }
     } catch (error) { entry.failures.push({ resource: entry.name, error }); }
     finish();
@@ -50,9 +79,8 @@ export class ResourceScope {
   defer(name: string, action: Entry['action'], phase = 0): ResourceHandle {
     this.assertOpen();
     const entry = this.register(name, action, phase);
-    let released: Promise<void> | undefined;
     return {
-      release: () => released ??= Promise.resolve(this.release(entry)),
+      release: () => { this.release(entry); return entry.completed; },
       disown: () => {
         this.assertOpen();
         if (entry.started) throw new Error('Resource release already started.');
@@ -80,9 +108,8 @@ export class ResourceScope {
     let value: T, acquired = false;
     let settle!: () => void;
     const settled = new Promise<void>(resolve => { settle = resolve; });
-    const entry = this.register(name, async () => { await settled; if (acquired) await release(value); }, phase);
-    let raw: Promise<T>;
-    try { raw = factory(); } catch (error) { raw = Promise.reject(error); }
+    const entry = this.register(name, async () => { await settled; if (acquired) await observeRelease(release(value)); }, phase);
+    const raw = invoke(factory);
     void raw.then(result => { value = result; acquired = true; settle(); }, settle);
     const result = raw.then(async result => {
       if (this.closing || this.closed) {
@@ -105,9 +132,7 @@ export class ResourceScope {
     let complete!: () => void;
     const settled = new Promise<void>(resolve => { complete = resolve; });
     const entry = this.register(name, () => settled, phase);
-    let pending: Promise<void>;
-    try { pending = action(); } catch (error) { pending = Promise.reject(error); }
-    void pending.then(() => {
+    void invoke(action).then(() => {
       // A long-lived proxy can finish many callbacks before its final close.
       // Successful settled tasks own nothing; retain only active tasks and
       // failures, rather than growing a history entry for every request/socket.

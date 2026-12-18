@@ -13,6 +13,8 @@ async function run(root,extra={},options={}){const events=[];for await(const eve
 async function touch(path,date){const s=await lstat(path);if(s.isDirectory())for(const name of await readdir(path))await touch(join(path,name),date);await utimes(path,date,date);}
 async function age(root,id,days=20){const date=new Date(Date.now()-days*86400000),db=new DatabaseSync(join(root,'runs',id,'run.sqlite'));
  const life=JSON.parse(db.prepare("SELECT value FROM meta WHERE key='lifecycle'").get().value);life.finished_at=date.toISOString();db.prepare("UPDATE meta SET value=? WHERE key='lifecycle'").run(JSON.stringify(life));
+ // Both copies of the terminal summary are committed in the same transaction.
+ db.prepare("UPDATE events SET json=json_set(json,'$.data.finished_at',?) WHERE seq=(SELECT MAX(seq) FROM events)").run(date.toISOString());
  const first=JSON.parse(db.prepare('SELECT json FROM events WHERE seq=1').get().json);first.timestamp=date.toISOString();db.prepare('UPDATE events SET json=? WHERE seq=1').run(JSON.stringify(first));db.close();
  await touch(join(root,'runs',id),date);try{await touch(join(root,'exports',id),date)}catch(e){if(e.code!=='ENOENT')throw e;}}
 async function snapshot(root){const result={};async function walk(path,rel){const s=await lstat(path);result[rel]={mtime:s.mtimeMs,size:s.size,mode:s.mode};if(s.isFile())result[rel].hash=createHash('sha256').update(await readFile(path)).digest('hex');if(s.isDirectory())for(const name of await readdir(path))await walk(join(path,name),rel+'/'+name);}await walk(root,'');return result;}

@@ -1,0 +1,1223 @@
+{
+  "scope": "PR #3 RF0 follow-up on PR #21",
+  "date": "2026-12-13",
+  "platform": "Ubuntu 24.04 ARM64 GX10",
+  "node": "24.24.0",
+  "npm": "11.21.3",
+  "python": "3.12.3",
+  "historical": {
+    "base": "f5fb034fa68582d0508e84108374483fa299990e",
+    "head": "ffaf52f751f79f2c4c1e97faecca3f0704ddc87f",
+    "merge": "a566a8993b9adaec4693357da203fce56f594fa4",
+    "head_and_merge_tree": "3273e80a083e0cee97daaf7ac33affebdfeeb189",
+    "changed_files": 9,
+    "production_changes": false,
+    "verified": {
+      "base_blobs": 293,
+      "unchanged_inputs": 102,
+      "new_test_file": 1,
+      "documents": 4,
+      "logs": 3,
+      "states": 16,
+      "resources": 24,
+      "acceptance_gaps": 12
+    },
+    "rf0": {
+      "tests": 11,
+      "passed": 11,
+      "failed": 0,
+      "log_sha256": "b5aa517e3bcde3a74e6cfe376a9af1bd035ec9b8137c08cf7a2ee0c12dc4cf85"
+    },
+    "all_including_rf0": {
+      "tests": 226,
+      "passed": 225,
+      "failed": 1,
+      "log_sha256": "4930842dc039a9e9c963aee4a2a404c6c4bac8ce12b47630d23664240f3325d9"
+    },
+    "failure": "abort during request returns cancelled and preserves prior committed records",
+    "cancel_probe_repeats": {
+      "attempts_per_case": 3,
+      "fixed_200ms_passed": 0,
+      "on_second_request_passed_on_pr3": 3,
+      "on_second_request_passed_on_fix": 3
+    },
+    "D01_cross_check": {
+      "current_assertion_on_pr3": "failed as expected: INTERNAL_ERROR",
+      "pr3_assertion_on_38128e9": "failed as expected: STORAGE_ERROR"
+    }
+  },
+  "parent": "38128e98c700927cfc224fc872f35eb8dac7fe68",
+  "input_count": 206,
+  "inputs_sha256": "0b030e364041683838afb9199e1879704c64e5c5bd1414967a245a97717c99f4",
+  "compiled_files": 112,
+  "dist_sha256": "43e6bf9f59da6da2ee6ad37789ef6deab86bf2c2e874ec89a6a9c7e3051ddde6",
+  "changed_input_sha256": {
+    "src/core/collect.ts": "767f55a51d210567a5fc66d9ec0d98f769d38baa1bc3a985bac02b1d79004d36",
+    "src/core/resource-scope.ts": "4cda0030976cd6bae31d63694365a65d9c977a7a9a515219d72f4e3c733b8c96",
+    "tests/review-rf0-cleanup.test.mjs": "cee4463176c33901fc8fdcfcdadd460f8df83db3217eeb3c380c7f78ce4e2429"
+  },
+  "regression": {
+    "command": "node --test tests/review-rf0-cleanup.test.mjs",
+    "pr20": {
+      "tests": 22,
+      "passed": 1,
+      "failed": 21,
+      "log_sha256": "9f2fdafaf56d378cb21c0cdb8d0c0d67f8e073dabe4a925e665fde012766c189"
+    },
+    "parent": {
+      "tests": 22,
+      "passed": 1,
+      "failed": 21,
+      "log_sha256": "c635de848ec0429bb8eced6b6efdc2c105e9e743e0e3ee7012c554c90c0d0143"
+    },
+    "failures_per_control": {
+      "wrong_storage_classification": 18,
+      "reentrant_promise_identity": 2,
+      "direct_self_wait": 1
+    },
+    "focused_including_rf0_and_regression": {
+      "tests": 124,
+      "passed": 124,
+      "failed": 0,
+      "log_sha256": "e6d3c93fe6c6c5dc2de9d4dd034a78a2ef4e40798a76d707434503a765b57dbb"
+    },
+    "sqlite_abort": {
+      "tests": 12,
+      "passed": 12,
+      "failed": 0,
+      "log_sha256": "98079814305f88d1685e55606adbcedddec6c7e297e8c0c056eee44508867eb2"
+    },
+    "multiple_faults_across_commit": {
+      "tests": 18,
+      "passed": 18,
+      "failed": 0,
+      "log_sha256": "960d5b68f805bfb7f6ded980eadf36a7b1e6fe0ce6b4eccbc6a83c01fae012f2"
+    },
+    "pure_function_combinations": {
+      "cleanups": 10885,
+      "stops": 180,
+      "ops": 450,
+      "status": "PASS"
+    },
+    "mutation_controls": [
+      "skip-reservation",
+      "merged-signal",
+      "ignore-close",
+      "drop-cleanup",
+      "skip-abort-gate",
+      "wait-for-self",
+      "replace-completion",
+      "skip-finish",
+      "invert-priority"
+    ],
+    "passed_in_current_suite": 22
+  },
+  "architecture": {
+    "baseline": "972bdee2e6651ae9901317528ec282e23beeb612",
+    "checks": [
+      "dependency-and-browser-locks",
+      "all-rf4-schema-fields-preserved",
+      "rf4-root-reexports-preserved",
+      "rf4-test-files-and-pinned-revisions",
+      "no-new-source-cycles-including-types",
+      "acyclic-compiled-static-and-literal-dynamic-imports",
+      "one-page-and-event-protocol-and-three-decision-boundaries"
+    ],
+    "modules": 56
+  },
+  "pr3_compatibility": [
+    "old-terminal-inspect",
+    "old-terminal-export-on-copy",
+    "old-terminal-cleanup-on-copy",
+    "original-state-and-content-unchanged",
+    "new-runtime-rejects-old-paused-binding",
+    "rejected-resume-preserves-old-state-and-content",
+    "old-runtime-can-still-resume",
+    "old-runtime-session-committed",
+    "current-runtime-reuses-old-cookie-session",
+    "session-remains-readable-utf8-object"
+  ],
+  "pr3_pagination": {
+    "commit": "a566a8993b9adaec4693357da203fce56f594fa4",
+    "records": 5,
+    "enqueued": 4,
+    "export": "equal",
+    "cleanup": 1,
+    "original": "unchanged"
+  },
+  "pr3_endings": [
+    {
+      "status": "partial",
+      "pauses": 0,
+      "records": 1
+    },
+    {
+      "status": "failed",
+      "pauses": 0,
+      "records": 0
+    },
+    {
+      "status": "cancelled",
+      "pauses": 2,
+      "records": 0
+    },
+    {
+      "status": "success",
+      "pauses": 2,
+      "records": 1
+    }
+  ],
+  "process_interruption": {
+    "status": "PASS",
+    "signal": "SIGKILL",
+    "records": 1000,
+    "acknowledged": 137,
+    "recovered": 863,
+    "requests": 1,
+    "damaged_events": 0,
+    "damaged_export_rejected": true,
+    "distinct_keys": 1000
+  },
+  "python_recovery": {
+    "status": "PASS",
+    "cases": [
+      {
+        "ack": 0,
+        "after_page": false,
+        "delivered": 17,
+        "records": 17
+      },
+      {
+        "ack": 1,
+        "after_page": false,
+        "delivered": 16,
+        "records": 17
+      },
+      {
+        "ack": 8,
+        "after_page": false,
+        "delivered": 9,
+        "records": 17
+      },
+      {
+        "ack": 16,
+        "after_page": false,
+        "delivered": 1,
+        "records": 17
+      },
+      {
+        "ack": 17,
+        "after_page": false,
+        "delivered": 0,
+        "records": 17
+      },
+      {
+        "ack": 17,
+        "after_page": true,
+        "delivered": 0,
+        "records": 17
+      }
+    ],
+    "requests": 6
+  },
+  "independent_pre_doc_package_checks": 23,
+  "not_run": [
+    "live browser binaries on GX10",
+    "external sites",
+    "other operating systems",
+    "physical disk failure",
+    "two-hour stability on the current build"
+  ],
+  "core": {
+    "command": "npm run check",
+    "tests": 1057,
+    "passed": 1057,
+    "failed": 0,
+    "log_sha256": "2b88fa53eb96649a84eea372aa1c62e344eb37f3d46b32e7a47437adf9398898",
+    "skipped": 0,
+    "cancelled": 0,
+    "todo": 0,
+    "schemas": 11,
+    "parent_cases_retained": 1035,
+    "added_here": 22,
+    "added_since_pr20": 410
+  },
+  "delivery_review": {
+    "date": "2026-12-13",
+    "parent": "9cb52c90361199b20f5bc18305c22e210c4b1d91",
+    "input_count": 207,
+    "inputs_sha256": "1c02f734d4d2b677f73a027d950fcef2dd662793a00dc4fdf1c1ef268ffab939",
+    "compiled_files": 112,
+    "dist_sha256": "ef4fa68fb01af48516357d870c80013323e6c1749b96e3c6ce8ec105fc1d4710",
+    "changed_input_sha256": {
+      "tests/review-rf0-delivery.test.mjs": "25f687e2aa7741af2cd65a6c7ca055e82e071ede05d67c6d6675048c66a594b2",
+      "examples/python-consumer.py": "270d3b117a29bfb6ff30ae834f8dd3040a1b2ca0ec1b34519fc5d41ee9474497",
+      "src/storage/record-ledger.ts": "0bc820c6c75b167346f4efb1118f34ef070434b16788c68ed1c2d40b86111c26",
+      "src/storage/run-store.ts": "91321a10bd9408fe2c4b140cb03e787e40c4d77995e0aac327737a21b08f2d62"
+    },
+    "command": "node --test tests/review-rf0-delivery.test.mjs",
+    "pr20": {
+      "tests": 19,
+      "passed": 6,
+      "failed": 13,
+      "log_sha256": "e951a04c01b9268ad276ff112ea3938737d26f6210b6f8c0268cbc2cdfdde188"
+    },
+    "parent_build": {
+      "tests": 19,
+      "passed": 6,
+      "failed": 13,
+      "log_sha256": "8d93e8d085a7989d32035d0d771542f140bae27b1572f256fc3f376e95d89fae"
+    },
+    "current": {
+      "tests": 19,
+      "passed": 19,
+      "failed": 0,
+      "log_sha256": "6b3c615593237b476f814e01c4399294e78585a4f99f1c5a47e335deac583e55"
+    },
+    "control_inputs": "Same new test file, each checkout retains its original fixture and Python example.",
+    "rf0_tests_at_merge": {
+      "tests": 11,
+      "passed": 11,
+      "failed": 0,
+      "log_sha256": "42cde38f1def7ec63b29827de0e8bb13e3d1311ca32423dd89bb556e29232628"
+    },
+    "two_pages_four_records": {
+      "combinations": 256,
+      "per_state": {
+        "running": {
+          "valid": 4,
+          "rejected": 60,
+          "previously_accepted_invalid": 8,
+          "resumes": 4,
+          "protected": 0
+        },
+        "paused": {
+          "valid": 4,
+          "rejected": 60,
+          "previously_accepted_invalid": 8,
+          "resumes": 4,
+          "protected": 0
+        },
+        "cancelled": {
+          "valid": 4,
+          "rejected": 60,
+          "previously_accepted_invalid": 8,
+          "resumes": 0,
+          "protected": 60
+        },
+        "success": {
+          "valid": 1,
+          "rejected": 63,
+          "previously_accepted_invalid": 0,
+          "resumes": 0,
+          "protected": 63
+        }
+      },
+      "old_invalid_exports": 24,
+      "valid_exports": 13,
+      "invalid_exports_rejected": 243,
+      "resumed_without_network": 8,
+      "invalid_terminal_runs_protected": 123
+    },
+    "mutation_controls_rejected_and_restored": [
+      "url",
+      "owner",
+      "rows",
+      "unreported",
+      "deferred",
+      "late",
+      "python",
+      "wrong-url-sql",
+      "wrong-url-py",
+      "no-global-key",
+      "no-global-key-py",
+      "deduplication",
+      "recovery",
+      "cancel"
+    ],
+    "architecture_checks_passed": 7,
+    "repeated_checks_matching_prior_results": [
+      "process_interruption",
+      "python_recovery",
+      "pr3_pagination",
+      "pr3_endings"
+    ],
+    "cli_invalid_journal": {
+      "export_cases_exit_4": 6,
+      "resume_cli_exit": 4,
+      "resume_python_exit": 4,
+      "cleanup_preview_exit": 0,
+      "cleanup_apply_exit": 0,
+      "cleanup_deleted_runs": 0,
+      "preserved_files": [
+        "run.sqlite",
+        "events.jsonl",
+        "records.jsonl",
+        "state.json"
+      ]
+    },
+    "compatibility": {
+      "from_pr": 3,
+      "to_pr": 20,
+      "compiled_snapshots": 18,
+      "checks_per_snapshot": 10,
+      "passed": 180
+    },
+    "focused_including_new_cases": {
+      "tests": 226,
+      "passed": 226,
+      "failed": 0,
+      "log_sha256": "aa85ec33e4e2fae5e5570c55a8e6759bb526041c3f4ce355bd8138d0f29b4ef7"
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1076,
+      "passed": 1076,
+      "failed": 0,
+      "log_sha256": "6aa57b018a4401f94de13fa81786a3db20d9f3e0e0c26912518b7a97f74f29bb",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "parent_cases_retained": 1057,
+      "added_here": 19,
+      "added_since_pr20": 429
+    }
+  },
+  "key_review": {
+    "date": "2026-12-13",
+    "parent": "539639e554a0b20566120067f9c5cd81880cbda5",
+    "input_count": 208,
+    "inputs_sha256": "a998ca962abc043cb496bd8077b1a2a8036abe792af5e9e0549d8c7b28b24285",
+    "compiled_files": 112,
+    "dist_sha256": "bdcdad46f0e1f0f29e59f1f7d9332cd472e38e6ec2dee75dcb5aaaccf5977f54",
+    "changed_input_sha256": {
+      "tests/review-rf0-keys.test.mjs": "f34a87f36ba0e19cf3f52e1d52f4b1a74818afbdbe04b1ded379add24da5d98f",
+      "examples/python-consumer.py": "e54c76924bed8de51ac4f9d0280f3c4a6c2e3926e3e92784fcd5116d026f6f3f",
+      "src/storage/record-ledger.ts": "beac7dbfbc75b099a88b82f8c56f981b72abc902d98666eb7954b66321ce8a50",
+      "src/storage/run-store.ts": "303e16425c74c8ece8d6588de49d67a61f67d798357acb821dc965b64c2033bd"
+    },
+    "command": "node --test tests/review-rf0-keys.test.mjs",
+    "pr20": {
+      "tests": 30,
+      "passed": 9,
+      "failed": 21,
+      "log_sha256": "596f2cdf1f88b2af353e10c94b7a7fb32626dd9ee203e4910ecc4afd3706cee1"
+    },
+    "parent_build": {
+      "tests": 30,
+      "passed": 9,
+      "failed": 21,
+      "log_sha256": "79bc0a4d61b7c961453a7b3feca55e9a2c32ac2556fd4bbab2099a529f7123a2"
+    },
+    "current": {
+      "tests": 30,
+      "passed": 30,
+      "failed": 0,
+      "log_sha256": "37c04e16cf094f323c19b3cfd6c2ed84c0d93b7f34f7b7a7f8a0e59f9523b465"
+    },
+    "control_inputs": "Only the new test file copied. Each build uses its own fixture and Python consumer.",
+    "rf0_tests_at_merge": {
+      "tests": 11,
+      "passed": 11,
+      "failed": 0,
+      "log_sha256": "89038c1cf0406ca05c5fc7844deddb8528d02eff5fd2493017c152131bc11391"
+    },
+    "two_pages_four_records": {
+      "combinations": 256,
+      "per_state": {
+        "running": {
+          "valid": 4,
+          "rejected": 60,
+          "previously_accepted_invalid": 0,
+          "resumes": 4,
+          "protected": 0
+        },
+        "paused": {
+          "valid": 4,
+          "rejected": 60,
+          "previously_accepted_invalid": 0,
+          "resumes": 4,
+          "protected": 0
+        },
+        "cancelled": {
+          "valid": 4,
+          "rejected": 60,
+          "previously_accepted_invalid": 0,
+          "resumes": 0,
+          "protected": 60
+        },
+        "success": {
+          "valid": 1,
+          "rejected": 63,
+          "previously_accepted_invalid": 0,
+          "resumes": 0,
+          "protected": 63
+        }
+      }
+    },
+    "forward_enumeration": {
+      "previous_page": "0..3 rows from A, B or current position, no duplicate ID",
+      "next_page": "0..3 rows from A, B, C or current position, no duplicate ID",
+      "fresh_candidates": "All sequences up to next page length over A, B, C, 0, 1, 2, 3. A key present on the previous page can be omitted or updated.",
+      "previous_layouts": 24,
+      "cases_per_reader": 11184,
+      "accepted": 1961,
+      "rejected": 9223,
+      "typescript_mismatches": 0,
+      "python_mismatches": 0
+    },
+    "in_memory_limit_per_reader": {
+      "max_records_per_page": 10000,
+      "stable": {
+        "records": 20002,
+        "pages": 6
+      },
+      "positions": {
+        "records": 20002,
+        "pages": 6
+      },
+      "mixed": {
+        "records": 20002,
+        "pages": 6
+      },
+      "rejected": 3
+    },
+    "repeat_interruption": {
+      "builds": [
+        "a566a8993b9adaec4693357da203fce56f594fa4",
+        "current"
+      ],
+      "cases": 12,
+      "modes": [
+        "stable",
+        "positional",
+        "feed"
+      ],
+      "cut": [
+        "before",
+        "after"
+      ],
+      "interruptions_on_page_2": 3,
+      "pages": 4,
+      "redirects": 4,
+      "http_requests": 8,
+      "delivered_when_interrupted_before_ack": 5,
+      "delivered_when_interrupted_after_ack": 3,
+      "rows_exported": 5
+    },
+    "cli": {
+      "damaged_copies": 8,
+      "exports_accepted_by_parent": 8,
+      "resumed_as_success_by_parent": 4,
+      "eligible_for_deletion_by_parent": 4,
+      "checks": 40,
+      "export_exit_4": 24,
+      "resume_exit_4": 4,
+      "python_exit_4": 4,
+      "cleanup_exit_0": 8,
+      "deleted_runs": 0,
+      "files_unchanged": true
+    },
+    "multi_resume_negative_controls": {
+      "tests": 4,
+      "passed": 4,
+      "failed": 0,
+      "log_sha256": "30418bed1e4568e37799106853964947278ab8839c29274efc1b4304b575f532"
+    },
+    "mutation_controls_rejected_and_restored": [
+      "version-as-id",
+      "order",
+      "count-range",
+      "gap-minimum",
+      "positional-history",
+      "double-count-gap",
+      "no-updates",
+      "no-positions",
+      "python-duplicate",
+      "python-version-as-id",
+      "python-mixed-gap",
+      "python-post-scope",
+      "python-head-redirect",
+      "python-forget-history"
+    ],
+    "architecture_checks_passed": 7,
+    "repeated_checks_matching_prior_results": [
+      "process_interruption",
+      "python_recovery",
+      "pr3_pagination",
+      "pr3_endings"
+    ],
+    "compatibility": {
+      "from_pr": 3,
+      "to_pr": 20,
+      "compiled_snapshots": 18,
+      "checks_per_snapshot": 10,
+      "passed": 180,
+      "separate_pr1_passed": 10
+    },
+    "local_examples": [
+      "local-demo",
+      "local-feed-demo",
+      "local-pagination-demo",
+      "local-adapter-demo",
+      "local-cleanup-demo"
+    ],
+    "independent_pre_doc_package_checks": 23,
+    "focused_including_new_cases": {
+      "tests": 256,
+      "passed": 256,
+      "failed": 0,
+      "log_sha256": "dd0d23c905afb4eaa3859ffee393a6afb356cfb870797e907af3819aeeebb478"
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1106,
+      "passed": 1106,
+      "failed": 0,
+      "log_sha256": "39a5004700833824ee7a5529576fd344a5cd08d96bbb331fc599961b73e6f6c2",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "parent_cases_retained": 1076,
+      "added_here": 30,
+      "added_since_pr20": 459
+    }
+  },
+  "clock_review": {
+    "inflight_process_kill": [
+      {
+        "when": "dispatch",
+        "limit": 1000,
+        "saved": 1000,
+        "end": 1000,
+        "status": "failed",
+        "requests": 1,
+        "exported": 0
+      },
+      {
+        "when": "afterTick",
+        "limit": 1000,
+        "saved": 1000,
+        "end": 1000,
+        "status": "failed",
+        "requests": 1,
+        "exported": 0
+      },
+      {
+        "when": "dispatch",
+        "limit": 30000,
+        "saved": 1133,
+        "end": 1505,
+        "status": "success",
+        "requests": 2,
+        "exported": 1
+      },
+      {
+        "when": "afterTick",
+        "limit": 30000,
+        "saved": 1420,
+        "end": 1686,
+        "status": "success",
+        "requests": 2,
+        "exported": 1
+      }
+    ],
+    "date": "2026-12-13",
+    "parent": "632c19b1c9a7c08fd03ffe3eb7d8adff17edc160",
+    "input_count": 209,
+    "inputs_sha256": "964141d23db61d8b825af0c621bfe4f2ba3f83dbf175b673d30859a4dddbd8f5",
+    "compiled_files": 112,
+    "dist_sha256": "25f51339f0784f51e6f07a2ef4976b06fc08883766678a49aaac0438ebf48582",
+    "changed_input_sha256": {
+      "tests/review-rf0-clocks.test.mjs": "3615bc0da0064117a39401e644f4e78ce0f8ee58c2aeb6608c89709aec75d45c",
+      "examples/python-consumer.py": "6af586ae6d6841a1bc37e0984162a4c8f77d34e25c6ccb82d35b1d2e6c6057a9",
+      "src/storage/run-store.ts": "258fb9fc9891dff9d520e74f4aeebdb5ed4a2fc6faf22e3d2c98aefe0570bd4a"
+    },
+    "command": "node --test tests/review-rf0-clocks.test.mjs",
+    "pr20": {
+      "tests": 28,
+      "passed": 2,
+      "failed": 26,
+      "log_sha256": "a75bba3e3139758364fe61e013643bf287c2248b57043191efb048c4102afc72"
+    },
+    "parent_build": {
+      "tests": 28,
+      "passed": 4,
+      "failed": 24,
+      "log_sha256": "2caa201f37691d6cb049298266a5f47a884cf921ae2bb0af322ac883f0a46030"
+    },
+    "current": {
+      "tests": 28,
+      "passed": 28,
+      "failed": 0,
+      "log_sha256": "1db2a6f786dd2ce1f53e6075e9d079af4ebacb7bc0d9eaba5ae92cad714cecfe"
+    },
+    "control_inputs": "Only the new tests copied. Six PR20 tests fail at setup because the 429 deadline does not yet exist before the result event.",
+    "rf0_tests_at_merge": {
+      "tests": 11,
+      "passed": 11,
+      "failed": 0,
+      "log_sha256": "22d0ab2db9f3beaec91837eaa0a117d5fc6a1643653e3fa87210c4404dff82a2"
+    },
+    "time_request_cooldown_grid": {
+      "running": {
+        "total": 12,
+        "valid": 3,
+        "rejected": 9,
+        "old_accepted_invalid": 9
+      },
+      "paused": {
+        "total": 27,
+        "valid": 1,
+        "rejected": 26,
+        "old_accepted_invalid": 17
+      },
+      "cancelled": {
+        "total": 27,
+        "valid": 1,
+        "rejected": 26,
+        "old_accepted_invalid": 17
+      }
+    },
+    "history": {
+      "builds": [
+        "5176513",
+        "a566a89",
+        "8618b63",
+        "a8b3e4c",
+        "72a55a9",
+        "bc96d63",
+        "f58195c",
+        "8439e9b",
+        "5b4883c",
+        "621e578",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "d6a58a1",
+        "5ed9d0f",
+        "2703282",
+        "c4d3118",
+        "404557c",
+        "5e08dbb",
+        "final"
+      ],
+      "runs": 40,
+      "pause_or_end_snapshots": 120,
+      "cooldown_requests_per_run": 1,
+      "pause_then_complete_requests_per_run": 2,
+      "damaged_originals": 0
+    },
+    "sqlite_rollback": {
+      "faults": [
+        "before attempt_result committed on HTTP 429",
+        "after run_resumed committed, before next attempt_started"
+      ],
+      "intact": [
+        {
+          "kind": "429",
+          "extra_requests": 0
+        },
+        {
+          "kind": "resume",
+          "extra_requests": 1
+        }
+      ],
+      "damaged": [
+        {
+          "type": "429",
+          "key": "not_before",
+          "old_requests": 1,
+          "new_requests": 0
+        },
+        {
+          "type": "resume",
+          "key": "elapsed_ms",
+          "old_requests": 1,
+          "new_requests": 0
+        },
+        {
+          "type": "resume",
+          "key": "network_requests",
+          "old_requests": 1,
+          "new_requests": 0
+        },
+        {
+          "type": "terminal",
+          "key": "elapsed_ms",
+          "old_candidate": true,
+          "new_requests": 0
+        },
+        {
+          "type": "terminal",
+          "key": "network_requests",
+          "old_candidate": true,
+          "new_requests": 0
+        }
+      ],
+      "parent_exports_allowed": 5,
+      "cli_invocations": 25,
+      "export_exit_4": 15,
+      "resume_exit_4": 3,
+      "python_exit_4": 3,
+      "cleanup_exit_0": 4,
+      "runs_deleted": 0,
+      "original_files_unchanged": true
+    },
+    "delivery_combinations": {
+      "cases": 256,
+      "valid": 13,
+      "invalid_rejected": 243,
+      "extra_requests": 0,
+      "invalid_terminal_runs_protected": 123
+    },
+    "mutation_controls_rejected_and_restored": [
+      "null-fallback",
+      "missing-cooldown",
+      "integer",
+      "resume-floor",
+      "elapsed-floor",
+      "requests-floor",
+      "cooldown-elapsed",
+      "cooldown-network",
+      "cooldown-until",
+      "stored-elapsed",
+      "stored-network",
+      "upper-limit",
+      "exact-limit",
+      "forbid-recovery",
+      "python-resume",
+      "python-final",
+      "python-paused"
+    ],
+    "architecture_checks_passed": 7,
+    "repeated_checks_matching_prior_results": [
+      "process_interruption",
+      "python_recovery",
+      "pr3_pagination",
+      "pr3_endings"
+    ],
+    "compatibility": {
+      "from_pr": 3,
+      "to_pr": 20,
+      "compiled_snapshots": 18,
+      "checks_per_snapshot": 10,
+      "passed": 180,
+      "separate_pr1_passed": 10
+    },
+    "local_examples": [
+      "local-demo",
+      "local-feed-demo",
+      "local-pagination-demo",
+      "local-adapter-demo",
+      "local-cleanup-demo"
+    ],
+    "independent_pre_doc_package_checks": 23,
+    "focused_including_new_cases": {
+      "tests": 284,
+      "passed": 284,
+      "failed": 0,
+      "log_sha256": "5b0cee657e32e10be123c83d50db8ac8bba9af8a17ecfefbeba3d8e1e0a2496e"
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1134,
+      "passed": 1134,
+      "failed": 0,
+      "log_sha256": "ade5c7c6fbf0272e8433c4860f773a1143078cf5b88366be69c204fc98e913bf",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "parent_cases_retained": 1106,
+      "added_here": 28,
+      "added_since_pr20": 487
+    }
+  },
+  "output_review": {
+    "date": "2026-12-13",
+    "parent": "2a63abcdaba732cbc1a1b0ddd1cb850bcca247da",
+    "input_count": 210,
+    "inputs_sha256": "c87f2204e168b0e263756145f7b372e37dea8843b808970ee94bd42c0e407ad3",
+    "compiled_files": 112,
+    "dist_sha256": "2eb710ac7d7e89ea70aca1d430e3a7412b0e55ac51421e2c24c7c18d4e2a74a9",
+    "changed_input_sha256": {
+      "tests/review-rf0-output.test.mjs": "e8543ac570203048f59793c2988262daf914f7f804655d8fd3216d884f3b3f2f",
+      "src/cli/index.ts": "289802bc6762a0cb8681f908eb9c8519d2bc18f08092b51c28752cca3e6fb2d1"
+    },
+    "command": "node --test tests/review-rf0-output.test.mjs",
+    "pr20": {
+      "tests": 21,
+      "passed": 6,
+      "failed": 15,
+      "log_sha256": "9b2abaeb30abed43a1d8fc2f6cd4c43e665b7739ddcf6a6690544d183d40ba8b"
+    },
+    "parent_build": {
+      "tests": 21,
+      "passed": 6,
+      "failed": 15,
+      "log_sha256": "d75be8d2e09a18050ba163254cbcd498431fb996527e58ca7b07b028cbb80b26"
+    },
+    "current": {
+      "tests": 21,
+      "passed": 21,
+      "failed": 0,
+      "log_sha256": "c711dc9d05cc779e9bceaa77a579bf5f5abbb4f204774590bd92151ef1648b61"
+    },
+    "control_inputs": "Only the new test file copied. Both previous builds failed the same 15 cases.",
+    "rf0_tests_at_merge": {
+      "tests": 11,
+      "passed": 11,
+      "failed": 0,
+      "log_sha256": "73b4efa72b256b0727c3f5884c324e89ba97999627b8bface1712dced677efa8"
+    },
+    "small_write_stop_grace_ms": 1000,
+    "linux_pipe": {
+      "mechanism": "Fill an anonymous pipe to its kernel capacity before starting the CLI. Check write() accepted the final line. Use the real receiver to release or close the pipe.",
+      "parent_validate": {
+        "epipe_exit": 0,
+        "timed_out_after_ms": 2400,
+        "timed_out_signals": [
+          "SIGINT",
+          "SIGTERM"
+        ]
+      },
+      "commands": [
+        "collect",
+        "batch",
+        "inspect",
+        "export",
+        "validate"
+      ],
+      "scenarios_per_command": [
+        "close",
+        "SIGINT",
+        "SIGTERM",
+        "SIGINT-twice-flow",
+        "SIGTERM-twice-flow",
+        "flow"
+      ],
+      "passed": 30,
+      "exit_130": 15,
+      "exit_0": 15,
+      "runs_inspected_and_exported": 12,
+      "requests": 12,
+      "log_sha256": "f34021324c96f3524cc62d2f29f6e41ac1391129bed347e0cd083a35406282cd"
+    },
+    "closing_order": {
+      "commands": [
+        "collect",
+        "resume"
+      ],
+      "legend": {
+        "I": "SIGINT",
+        "T": "SIGTERM",
+        "B": "1500 ms run deadline"
+      },
+      "signals_during_backend_close": [
+        "IT",
+        "TI",
+        "IB",
+        "BI",
+        "IBT",
+        "BIT"
+      ],
+      "output": [
+        "released",
+        "closed"
+      ],
+      "passed": 24,
+      "requests": 24,
+      "durable_status": {
+        "cancelled": 16,
+        "paused": 4,
+        "partial": 4
+      },
+      "log_sha256": "4d13853121c42bdbe920bd73392c3e06ba11edce13068735f0b81686690de9d5"
+    },
+    "delivery_combinations": {
+      "cases": 256,
+      "valid": 13,
+      "invalid_rejected": 243,
+      "extra_requests": 0,
+      "invalid_terminal_runs_protected": 123
+    },
+    "mutation_controls_rejected_and_restored": [
+      "ignore-callback",
+      "ignore-event",
+      "stale-success",
+      "early-unlisten",
+      "initial-abort",
+      "late-abort",
+      "slow-pipe",
+      "zero-grace",
+      "repeat-interrupt",
+      "repeat-terminate"
+    ],
+    "architecture_checks_passed": 7,
+    "repeated_checks_matching_prior_results": [
+      "process_interruption",
+      "python_recovery",
+      "pr3_pagination",
+      "pr3_endings"
+    ],
+    "compatibility": {
+      "from_pr": 3,
+      "to_pr": 20,
+      "compiled_snapshots": 18,
+      "checks_per_snapshot": 10,
+      "passed": 180,
+      "separate_pr1_passed": 10
+    },
+    "local_examples": [
+      "local-demo",
+      "local-feed-demo",
+      "local-pagination-demo",
+      "local-adapter-demo",
+      "local-cleanup-demo"
+    ],
+    "independent_pre_doc_package_checks": 23,
+    "focused_including_new_cases": {
+      "tests": 401,
+      "passed": 401,
+      "failed": 0,
+      "log_sha256": "3fd5b239151c99a1fb487d2c9ec496b1775beaf18eb82a7861b4f5221f577be3"
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1155,
+      "passed": 1155,
+      "failed": 0,
+      "log_sha256": "a498da3d9ae889e5dee3f19933cda25c166a2271c33a45575fb014c24b4c6baf",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "parent_cases_retained": 1134,
+      "added_here": 21,
+      "added_since_pr20": 508
+    }
+  },
+  "consumer_review": {
+    "date": "2026-12-13",
+    "parent": "2e254bc9a1639ff7293c3e6e2d46803a5e50a481",
+    "input_count": 211,
+    "inputs_sha256": "c863628c7f92f351c6723662a388437122581ea32724f6f1080eadca7843c665",
+    "compiled_files": 112,
+    "dist_sha256": "2eb710ac7d7e89ea70aca1d430e3a7412b0e55ac51421e2c24c7c18d4e2a74a9",
+    "changed_input_sha256": {
+      "tests/review-rf0-consumer.test.mjs": "73afa60a3b78d7a479f9be191ecfa70304c646abfe9e2612fb6cc02d2255a7ac",
+      "examples/python-consumer.py": "b303cf753a10c8c1251948935d6c39879ac92cd946751b0d338b57a2b6b5d276"
+    },
+    "command": "node --test tests/review-rf0-consumer.test.mjs",
+    "pr20": {
+      "tests": 18,
+      "passed": 1,
+      "failed": 17,
+      "log_sha256": "71601caaf9ab97e76a2a031881981c8c01f3cc7fcab8815f09f1f3dc1062d37e"
+    },
+    "parent_build": {
+      "tests": 18,
+      "passed": 1,
+      "failed": 17,
+      "log_sha256": "bf4c8ed80a20b418fbb2ba2f07683ffc2f1fb1013f89b019263a1768c9f194bc"
+    },
+    "current": {
+      "tests": 18,
+      "passed": 18,
+      "failed": 0,
+      "log_sha256": "c8e506849467c44769fb3c50d59356f683a1a19f01c0690bf57a90d323de56ad"
+    },
+    "control_inputs": "Only the new test file copied. Both previous builds failed the same 17 cases.",
+    "rf0_tests_at_merge": {
+      "tests": 11,
+      "passed": 11,
+      "failed": 0,
+      "log_sha256": "1e2f16adf4c20e5c5e4158d5c459c9a4ccb0aec6a5ebdfebee01fe2a5536d0b7"
+    },
+    "parent_reproduction": {
+      "single_and_group_sigint": "exit by SIGINT, stored caller_cancelled",
+      "small_record_closed_pipe": "success summary then exit 120"
+    },
+    "linux_pipe": {
+      "commands": [
+        "collect",
+        "resume",
+        "batch"
+      ],
+      "cases_per_command": [
+        "closed",
+        "slow",
+        "SIGINT-released",
+        "SIGINT-blocked",
+        "SIGINT-trickle",
+        "SIGTERM-released",
+        "SIGTERM-blocked",
+        "SIGTERM-trickle"
+      ],
+      "passed": 24,
+      "pipe_capacity_bytes": 65536,
+      "payload_bytes_per_record": 1048576,
+      "source": "Replayed real loopback CLI event streams including two sources for batch. Compared all complete rows and summaries with the original events.",
+      "healthy_slow_wait_ms": 1300,
+      "trickle_read_bytes": 4096,
+      "trickle_interval_ms": 40,
+      "stop_grace_per_record_ms": 1000,
+      "delivered_exit_0": 9,
+      "interrupted_exit_130": 15,
+      "log_sha256": "802575d0dc412c7a55085de31c4d14bd5ecf432fe49e80a29a88496f2b17defd"
+    },
+    "commit_windows": {
+      "commands": [
+        "collect",
+        "resume"
+      ],
+      "timings": [
+        "before",
+        "after"
+      ],
+      "signals": {
+        "I": "SIGINT",
+        "T": "SIGTERM"
+      },
+      "combinations": [
+        {
+          "signals": "I",
+          "close_error": false
+        },
+        {
+          "signals": "T",
+          "close_error": false
+        },
+        {
+          "signals": "IT",
+          "close_error": false
+        },
+        {
+          "signals": "TI",
+          "close_error": false
+        },
+        {
+          "signals": "II",
+          "close_error": false
+        },
+        {
+          "signals": "TT",
+          "close_error": false
+        },
+        {
+          "signals": "I",
+          "close_error": true
+        },
+        {
+          "signals": "T",
+          "close_error": true
+        }
+      ],
+      "passed": 32,
+      "stored": {
+        "success": 16,
+        "cancelled": 10,
+        "paused": 6
+      },
+      "storage_errors_reported": 8,
+      "inspected_and_exported": 32,
+      "resumed_without_new_requests": 6,
+      "requests": 32,
+      "log_sha256": "059c8e6aeeccab785bfebac4fe315181c0aed82e381ce221a334bbb64509cc5a"
+    },
+    "combined_failures": {
+      "storage_close_error_reported": 16,
+      "false_success_summaries": 0,
+      "broken_pipe_exit_130": 8,
+      "full_device_exit_4": 8,
+      "inspected_and_exported": 16,
+      "log_sha256": "e4e5bdeb85a5cfc47fb0890fffef324f3e906043e7bb8cb427291a3bc3ce5704"
+    },
+    "resource_checks": {
+      "rounds": 3,
+      "verified": {
+        "ok": 3,
+        "full": 3,
+        "closed": 3,
+        "invalid": 3,
+        "empty": 3,
+        "spawn-error": 3
+      },
+      "child_leaks": 0,
+      "descriptor_leaks": 0,
+      "timer_leaks": 0,
+      "handler_changes": 0,
+      "descriptor_flag_changes": 0
+    },
+    "relocated_consumer_tests": {
+      "tests": 18,
+      "passed": 18,
+      "failed": 0,
+      "log_sha256": "df18126849ce7f664ea61d5fd4280b2c3384a42c7ada5c454cdc6e87425fd0c2"
+    },
+    "delivery_combinations": {
+      "cases": 256,
+      "valid": 13,
+      "invalid_rejected": 243,
+      "extra_requests": 0,
+      "invalid_terminal_runs_protected": 123
+    },
+    "mutation_controls_rejected_and_restored": [
+      "drop-interrupt",
+      "cancel-pause",
+      "pause-cancel",
+      "buffer-rows",
+      "wrong-exit",
+      "publish-on-loss",
+      "unconditional-deadline",
+      "no-reap",
+      "no-stop-delay"
+    ],
+    "architecture_checks_passed": 7,
+    "repeated_checks_matching_prior_results": [
+      "process_interruption",
+      "python_recovery",
+      "pr3_pagination",
+      "pr3_endings"
+    ],
+    "compatibility": {
+      "from_pr": 3,
+      "to_pr": 20,
+      "compiled_snapshots": 18,
+      "checks_per_snapshot": 10,
+      "passed": 180,
+      "separate_pr1_passed": 10
+    },
+    "local_examples": [
+      "local-demo",
+      "local-feed-demo",
+      "local-pagination-demo",
+      "local-adapter-demo",
+      "local-cleanup-demo"
+    ],
+    "independent_pre_doc_package_checks": 23,
+    "focused_including_new_cases": {
+      "tests": 504,
+      "passed": 504,
+      "failed": 0,
+      "log_sha256": "666576b0ecd823340c8cea739734494f8284fa48814e8dc2cedf3a4ccb0e957d"
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1173,
+      "passed": 1173,
+      "failed": 0,
+      "log_sha256": "e38f0914d2c7e32c85558f4361bbbb6b7390b4ef10c61b197eb780145993aa45",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "parent_cases_retained": 1155,
+      "added_here": 18,
+      "added_since_pr20": 526
+    }
+  }
+}

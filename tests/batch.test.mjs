@@ -8,9 +8,10 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { collectMany, eventSchema, readRun, resume } from '../dist/index.js';
+import { Admission } from '../dist/core/admission.js';
 import { source } from './fixture.mjs';
 
-async function setup(t) {
+async function setup(t, beforeResponse) {
   const data_dir = await mkdtemp(join(tmpdir(), 'batch-'));
   const hits = [], active = new Map();
   let concurrent = 0, peak = 0, perHost = 0;
@@ -20,6 +21,7 @@ async function setup(t) {
     peak = Math.max(peak, ++concurrent);
     active.set(host, (active.get(host) ?? 0) + 1);
     perHost = Math.max(perHost, active.get(host));
+    if (beforeResponse) await beforeResponse(concurrent);
     await sleep(req.url === '/slow' ? 450 : 70);
     active.set(host, active.get(host) - 1);
     concurrent--;
@@ -55,12 +57,28 @@ async function setup(t) {
   return { data_dir, job, run, hits, stats: () => ({ peak, perHost }) };
 }
 
-test('A15 global and shared host capacity measured by local server, FIFO across pages', async t => {
-  const { job, run, hits, stats } = await setup(t);
+test('A15 global and shared host capacity measured by local server, FIFO across pages', { timeout: 15000 }, async t => {
+  // Hold the first responses until both hosts overlap and the same-host peer
+  // has joined the real admission queue before /one-more can be submitted.
+  const overlap = Promise.withResolvers(), queued = Promise.withResolvers();
+  const acquire = Admission.prototype.acquire;
+  let sharedAttempts = 0;
+  t.mock.method(Admission.prototype, 'acquire', function (hosts, signal) {
+    const permit = acquire.call(this, hosts, signal);
+    if (hosts.includes('127.0.0.1') && ++sharedAttempts === 2) queued.resolve();
+    return permit;
+  });
+  const ready = Promise.all([overlap.promise, queued.promise]);
+  const { job, run, hits, stats } = await setup(t, concurrent => {
+    if (concurrent === 2) overlap.resolve();
+    return ready;
+  });
   const results = await run([job('one', 1, ['/one','/one-more']), job('two', 1, ['/two']),
-    job('three', 2, ['/three']), job('four', 3, ['/four'])], { concurrency: 2 });
+    job('three', 2, ['/three']), job('four', 3, ['/four'])], { concurrency: 2 }, { signal: t.signal });
   assert.deepEqual(stats(), { peak: 2, perHost: 1 });
-  assert.ok(hits.findIndex(h => h.path === '/two') < hits.findIndex(h => h.path === '/one-more'));
+  assert.equal(hits.length, 5);
+  const paths = hits.map(h => h.path);
+  assert.ok(paths.includes('/two') && paths.indexOf('/two') < paths.indexOf('/one-more'));
   assert.ok(results.every(r => r.status === 'success'));
 });
 test('A15 pacing shared across jobs using the most conservative origin interval', async t => {
@@ -69,17 +87,32 @@ test('A15 pacing shared across jobs using the most conservative origin interval'
   assert.equal(hits.length, 2);
   assert.ok(hits[1].at - hits[0].at >= 150);
 });
-test('A15 one slot released during retry backoff, different host finishes before retry', async t => {
-  const { job, run, hits } = await setup(t);
+test('A15 one slot released during retry backoff, different host finishes before retry', { timeout: 15000 }, async t => {
+  // Start the retrying host first and hold its response until its peer has
+  // actually queued. Independent crawler startup has no ordering guarantee.
+  const started = Promise.withResolvers(), queued = Promise.withResolvers();
+  const acquire = Admission.prototype.acquire;
+  t.mock.method(Admission.prototype, 'acquire', async function (hosts, signal) {
+    const peer = hosts.includes('127.0.0.2');
+    if (peer) await started.promise;
+    const permit = acquire.call(this, hosts, signal);
+    if (peer) queued.resolve();
+    else started.resolve();
+    return permit;
+  });
+  const { job, run, hits } = await setup(t, () => queued.promise);
   const results = await run([job('left', 1, ['/retry'], { retry_transient_errors: true, retry_base_ms: 500 }),
-    job('right', 2, ['/right'])], { concurrency: 1 });
+    job('right', 2, ['/right'])], { concurrency: 1 }, { signal: t.signal });
   assert.ok(results.every(r => r.status === 'success'));
   assert.deepEqual(hits.map(h => h.path), ['/retry','/right','/retry']);
 });
 test('A15 shared 429 prevents sibling dispatch and survives immediate resume, unrelated origin proceeds', async t => {
   const { data_dir, job, run, hits } = await setup(t);
-  const results = await run([job('busy', 1, ['/busy']), job('second', 1, ['/second']), job('free', 2, ['/free'])], { concurrency: 1 });
-  assert.deepEqual(hits.map(h => h.path), ['/busy','/free']);
+  // Whichever crawler arrives first must cool the shared host. No ordering
+  // relative to the independent host is required by the admission contract.
+  const results = await run([job('busy', 1, ['/busy']), job('second', 1, ['/busy']), job('free', 2, ['/free'])], { concurrency: 1 });
+  assert.deepEqual(hits.map(h => h.path).sort(), ['/busy','/free']);
+  assert.equal(results.filter(r => r.status === 'success').length, 1);
   assert.equal(results.filter(r => r.resumable).length, 2);
   const waiting = results.find(r => r.counts.attempts === 0);
   assert.equal(waiting.stop_reason, 'rate_limited');

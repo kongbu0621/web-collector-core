@@ -86,14 +86,36 @@ test('simultaneous resume cannot steal the run lock', async () => {
   try { const other = await subprocess(['resume', '--run-id', id, '--data-dir', root]); assert.equal(other.code, 4); assert.equal(other.events[0].error.code, 'RESUME_INCOMPATIBLE'); }
   finally { await first.return(); }
 });
-test('429 pauses the request; early resume sends nothing and later resume honors cooldown', async () => {
+test('429 pauses the request; early resume sends nothing and later resume honors cooldown', async t => {
   const before = await drain(collect(request(['/rate-once?id='+crypto.randomUUID(), '/ok']), { source: source(), data_dir: root }));
   const a = before.at(-1).data; assert.equal(a.lifecycle_state, 'paused'); assert.equal(a.counts.pending_pages, 2); assert.equal(a.counts.failed_pages, 0);
-  const hits = site.hits.length; const early = await restart(a.run_id); assert.equal(early.at(-1).type, 'run_paused'); assert.equal(early.at(-1).data.counts.attempts, 1); assert.equal(site.hits.length, hits);
-  const pause=new AbortController();pause.abort();
-  const repaused=await drain(resume(a.run_id,{data_dir:root,pause_signal:pause.signal}));assert.equal(repaused.at(-1).data.not_before,a.not_before);assert.equal(site.hits.length,hits);
-  await new Promise(r => setTimeout(r, Math.max(0, Date.parse(a.not_before) - Date.now()) + 30));
-  const after = await restart(a.run_id); assert.equal(after.at(-1).data.status, 'success'); assert.equal(after.at(-1).data.counts.attempts, 3); assert.ok(after.at(-1).data.paused_ms > 900);
+  const hits = site.hits.length, until = Date.parse(a.not_before), pausedAt = Date.parse(before.at(-1).timestamp);
+  // Test both early calls at the last millisecond before admission, even on
+  // a slow host where teardown may have consumed the entire Retry-After.
+  const clock = t.mock.method(Date, 'now', () => until - 1);
+  try {
+    const early = await restart(a.run_id);
+    assert.deepEqual(early.map(e => e.type), ['run_paused']);
+    assert.equal(early[0].data.counts.attempts, 1);
+    assert.equal(early[0].data.not_before, a.not_before);
+    assert.equal(site.hits.length, hits);
+    const repaused = await drain(resume(a.run_id, { data_dir: root, pause_signal: AbortSignal.abort() }));
+    assert.deepEqual(repaused.map(e => e.type), ['run_paused']);
+    assert.equal(repaused[0].data.not_before, a.not_before);
+    assert.equal(site.hits.length, hits);
+  } finally { clock.mock.restore(); }
+  // The cooldown starts at the response. Paused time starts later, when
+  // run_paused is committed, and repeated early replies must not reset it.
+  const ready = Math.max(until, pausedAt + 1000);
+  await new Promise(r => setTimeout(r, Math.max(0, ready - Date.now()) + 30));
+  const after = await restart(a.run_id), end = after.at(-1).data;
+  assert.equal(after[0].type, 'run_resumed');
+  const resumedAt = Date.parse(after[0].timestamp);
+  assert.ok(resumedAt >= until);
+  assert.equal(end.status, 'success');
+  assert.equal(end.counts.attempts, 3);
+  assert.ok(end.paused_ms > 900);
+  assert.equal(end.paused_ms, resumedAt - pausedAt);
 });
 test('optional transient retries are bounded, wait, and never retry policy denials', async () => {
   const config = source({ limits: { min_interval_ms: 0, retry_transient_errors: true, retry_base_ms: 60, max_retry_delay_ms: 100, max_attempts_per_request: 2 } });

@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | G01 PASS | collect 和 resume 在页面报告后或结束提交后遇到派生写故障，同时同步和异步释放均失败。主错误仍是 STORAGE_ERROR，两项释放失败都保留，锁可再取得。结束前可恢复，结束后只导出 | [RF4 G01](../tests/rf4-acceptance.test.mjs)、[D01](../tests/rf2-ownership.test.mjs) |
 | G02 PASS | 预先双信号、两种先后次序、暂停和预算后取消、冷却期间再次恢复。提交前重新观察，提交后延迟取消不改写。预算和请求计数不回退 | [RF1](../tests/rf1-integration.test.mjs)、[状态表](../tests/run-decision.test.mjs)、RF4 G02/G08 |
-| G03 PASS | 成功双记录和失败页，交叉无信号、暂停、取消。事务内回滚、文件同步前后和通道接收两侧逐项核对 SQLite、事件、两个 JSONL、导出和恢复。仅 P0 未提交的有效响应可能按剩余预算重新获取 | [RF3 窗口矩阵](../tests/result-commit.test.mjs)、[提交协议](rf3-result-commit.md) |
+| G03 PASS | 成功双记录和失败页，交叉无信号、暂停、取消。事务内回滚、文件同步前后和通道接收两侧逐项核对 SQLite、事件、两个 JSONL、导出和恢复。P0 已记录尝试成功、P1 尚未提交时，恢复可按剩余额度重新获取该页。P1 提交后不再请求该页，只补未确认的记录和页面事件 | [RF3 窗口矩阵](../tests/result-commit.test.mjs)、[提交协议](rf3-result-commit.md) |
 | G04 PASS | 逐类核对 R01–R24 归属、部分取得、关闭共享、迟到任务、异常时其余释放继续。实际浏览器故障检查在测试兜底之前记录页面、进程与回调状态 | [资源入口表](rf2f-ownership.md)、[作用域](../tests/resource-scope.test.mjs)、[页面](../tests/browser/rf2-page-ownership.test.mjs)、[后端](../tests/browser/rf2b-generation.test.mjs) |
 | G05 PASS | link 后目录同步、临时路径删除、目标撤回及替换均单独验证。撤回失败可留下本次文件。rename 之后保留已发布的清理凭据 | [RF2f](../tests/rf2f-ownership.test.mjs)、[原子文件](../tests/file-ownership.test.mjs) |
 | G06 PASS | inspect 和 retention 的读快照同步释放，排队写入可完成。SDK 消费者退出先唤醒通道再等生产者，插件、端口、数据库和会话锁分别验证 | [存储](../tests/storage-ownership.test.mjs)、[Worker](../tests/worker-ownership.test.mjs)、[运行](../tests/rf2-ownership.test.mjs) |
@@ -31,6 +31,14 @@
 5. 与 PR #1 比较，根导出和公开声明保留，事件 Schema 只追加各阶段运行标识，锁文件仅自身版本变化。RF4 与 RF3 的生产输入及原有测试逐文件一致。旧暂停任务需在匹配版本继续。
 
 ## 复验方法
+
+### 当前版本
+
+检查当前版本时，先分别构建当前源码和干净的 `972bdee`。在当前仓库运行 `node scripts/verify-architecture.mjs "$RF4"`，其中 `RF4` 指向后者。再运行 `node --test tests/rf4-acceptance.test.mjs tests/review-rf4-*.test.mjs`，核对架构反例及首次采集、恢复两条路径的中断窗口。参见[合并后复核](review-pr3-pr20.md)。
+
+### PR #12 历史版本
+
+下列命令用于复验 PR #12 的历史结果，请在合并提交 `972bdee` 的独立构建目录执行。归档脚本和测试的摘要保存在 [RF4 原始报告](evidence/rf4-validation.json) 中。
 
 用锁定的 Node 24、依赖和两种本地浏览器。分别检出并构建 PR #1 的 5176513b5a813606da77c14eca0d930b35dc6dd2 和 PR #10 的 5b4883c666666d86c9436e2ff5722a6987ebde1a。以下环境变量分别指向浏览器安装清单和两个独立构建目录的绝对路径。
 

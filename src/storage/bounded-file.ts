@@ -2,7 +2,11 @@ import { open } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { ResourceScope } from '../core/resource-scope.js';
 import { decideCleanup } from '../core/cleanup-decision.js';
-import { closeFile } from './file-resources.js';
+import { closeFile, unchanged } from './file-resources.js';
+
+// A caller inspecting a collection of files can isolate an invalid input.
+// An I/O failure instead means it could not complete the inspection.
+export class InvalidLocalFile extends Error {}
 
 // Local configuration/state inputs must be finite ordinary files. Nonblocking
 // open prevents a FIFO from hanging before its type can be checked. Check the
@@ -12,19 +16,32 @@ export async function readBoundedFile(path: string | URL, maxBytes: number, priv
   const owner = new ResourceScope(); let primary: unknown;
   try {
     const file = await owner.acquire('input-file', () => open(path, constants.O_RDONLY | constants.O_NONBLOCK | (privateFile ? constants.O_NOFOLLOW : 0)), closeFile);
-    const info = await file.stat();
-    if (privateFile && (!process.getuid || info.uid !== process.getuid() || info.nlink !== 1 || (info.mode & 0o077) !== 0))
-      throw new Error('Expected owner-only private file');
-    if (!info.isFile() || info.size > maxBytes) throw new Error('Unsupported local input file');
+    const info = await file.stat({ bigint: true });
+    if (privateFile && (!process.getuid || info.uid !== BigInt(process.getuid()) || info.nlink !== 1n || (info.mode & 0o077n) !== 0n))
+      throw new InvalidLocalFile('Expected owner-only private file');
+    if (!info.isFile() || info.size > maxBytes) throw new InvalidLocalFile('Unsupported local input file');
     const chunks: Buffer[] = []; let size = 0;
+    // A short read is not EOF. Fill the same allocation before reserving
+    // another one, so a small slice never retains a whole chunk per read.
+    let chunk = Buffer.alloc(Math.min(65536, maxBytes + 1)), offset = 0;
     while (true) {
-      const chunk = Buffer.alloc(Math.min(65536, maxBytes - size + 1));
-      const { bytesRead } = await file.read(chunk, 0, chunk.length, null);
+      const { bytesRead } = await file.read(chunk, offset, chunk.length - offset, null);
       if (!bytesRead) break;
       size += bytesRead;
-      if (size > maxBytes) throw new Error('Local file exceeds its byte limit');
-      chunks.push(chunk.subarray(0, bytesRead));
+      if (size > maxBytes) throw new InvalidLocalFile('Local file exceeds its byte limit');
+      offset += bytesRead;
+      if (offset === chunk.length) {
+        chunks.push(chunk);
+        chunk = Buffer.alloc(Math.min(65536, maxBytes - size + 1));
+        offset = 0;
+      }
     }
+    // A prefix or a mixture of two revisions can itself be valid JSON.
+    // Recheck the open handle before passing any bytes to a parser.
+    if (!unchanged(info, await file.stat({ bigint: true })))
+      throw new InvalidLocalFile('Local input changed during the read');
+    if (size < info.size) throw new Error('Local input ended prematurely');
+    if (offset) chunks.push(chunk.subarray(0, offset));
     return Buffer.concat(chunks, size);
   } catch (error) { primary = error; throw error; }
   finally { const failures = await owner.close(); if (failures.length) throw decideCleanup(primary, failures)!; }

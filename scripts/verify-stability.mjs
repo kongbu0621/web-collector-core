@@ -18,11 +18,15 @@ function inputs() {
 }
 
 export function verify(rows) {
+  assert.ok(Array.isArray(rows) && rows.length >= 5, 'Incomplete observer stream');
   for (const row of rows) {
+    assert.ok(row && typeof row === 'object' && !Array.isArray(row), 'Invalid observer row');
     for (const [key, value] of Object.entries(row)) {
       if (['elapsed_ms', 'elapsed_s', 'rounds', 'pages', 'node_rss', 'peak_processes',
         'observed_processes', 'peak_cpu_pct', 'peak_rss', 'samples'].includes(key)) {
         assert.ok(Number.isFinite(value) && value >= 0, 'Invalid metric ' + key);
+        if (!['elapsed_s', 'peak_cpu_pct'].includes(key))
+          assert.ok(Number.isSafeInteger(value), 'Expected an integer count, time or byte size for ' + key);
       }
     }
   }
@@ -34,6 +38,14 @@ export function verify(rows) {
   assert.equal(env.inputs, inputs(), 'Build or workload input mismatch');
   assert.equal(env.sample_seconds, 0.5);
   assert.ok(Number.isFinite(Date.parse(env.utc)));
+  for (const value of [env.os, env.machine, env.psutil, start.platform, start.arch])
+    assert.ok(typeof value === 'string' && value.trim().length > 0, 'Missing observer or workload identity');
+  assert.ok(Number.isSafeInteger(env.memory_bytes) && env.memory_bytes > 0);
+  assert.ok(env.logical_cpus === null || (Number.isSafeInteger(env.logical_cpus) && env.logical_cpus > 0));
+  assert.match(start.versions?.node ?? '', /^v24\.\d+\.\d+$/);
+  const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+  for (const name of ['@crawlee/basic', '@crawlee/fs-storage', 'impit', 'playwright', 'camoufox-js'])
+    assert.equal(start.versions[name], lock.packages['node_modules/' + name].version, 'Runtime mismatch for ' + name);
   assert.equal(end.type, 'end');
   assert.equal(stats.type, 'resources');
   for (const section of [env, start, end, stats]) assert.equal(section.smoke, false);
@@ -65,6 +77,20 @@ export function verify(rows) {
     assert.ok(gap >= 120 * env.sample_seconds - 0.01 && window.elapsed_s <= stats.elapsed_s);
     assert.ok(Number.isSafeInteger(window.rounds_completed));
     assert.ok(window.rounds_completed >= (windows[index-1]?.rounds_completed ?? 0) && window.rounds_completed <= end.rounds);
+    // The observer starts before Node and reads the round count after sampling.
+    // Budget all unaccounted time to sampling/startup, including clock rounding.
+    const remaining = stats.samples - (index + 1) * 120;
+    const latestRead = (stats.elapsed_s - remaining * env.sample_seconds) * 1000 + 10;
+    assert.ok(window.elapsed_s * 1000 <= latestRead, 'Impossible sampling window');
+    const completed = window.rounds_completed;
+    if (completed > 0)
+      assert.ok(rounds[completed - 1].elapsed_ms <= latestRead, 'Round reported before it could finish');
+    // By the second subsequent round, the first missing row must already
+    // have been emitted to the observer's regular file.
+    const next = rounds[completed + 1];
+    if (next)
+      assert.ok(window.elapsed_s * 1000 <= stats.elapsed_s * 1000 - end.elapsed_ms + next.elapsed_ms + 12,
+        'Window omits completed rounds');
     for (const key of ['peak_rss', 'peak_processes', 'peak_cpu_pct']) {
       assert.ok(Number.isFinite(stats[key]) && Number.isFinite(window[key]) && window[key] >= 0 && window[key] <= stats[key]);
     }

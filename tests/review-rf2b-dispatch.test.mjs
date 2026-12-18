@@ -1,0 +1,278 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { setImmediate as tick } from 'node:timers/promises';
+import { BrowserRequestGate } from '../dist/backends/request-gate.js';
+import { CollectorError } from '../dist/contracts/errors.js';
+
+const paused = 'Fetch.requestPaused';
+const url = 'https://fixture.invalid/';
+const failure = () => new CollectorError('NETWORK_ERROR', 'fixture', 'page dispatch failed');
+const event = (requestId = 'one') => ({
+  requestId, frameId: 'main', resourceType: 'Document', request: { url, method: 'GET' },
+});
+
+async function local(gate, path, value = {}, beforeRead) {
+  let body;
+  const req = {
+    url: gate.controlUrl + path, method: 'POST',
+    async *[Symbol.asyncIterator]() {
+      await beforeRead?.();
+      yield Buffer.from(JSON.stringify(value));
+    },
+  };
+  await gate.handle(req, { setHeader() {}, end(data) { body = JSON.parse(data); } });
+  return body;
+}
+
+async function fixture(t, backend, authorize = async () => {}, send = async () => {}) {
+  const failures = [], calls = [];
+  const gate = new BrowserRequestGate(backend, authorize, error => failures.push(error));
+  const protocol = Object.assign(new EventEmitter(), {
+    async send(method, params) {
+      calls.push(method);
+      await send(method, params);
+    },
+    async detach() {},
+  });
+  const browser = { isConnected: () => true, newBrowserCDPSession: async () => protocol };
+  t.after(() => gate.close().catch(() => {}));
+  await gate.attach(browser);
+  if (backend === 'camoufox') await local(gate, '/ready');
+  async function bind(signal = t.signal) {
+    const cdp = Object.assign(new EventEmitter(), {
+      async send() { return { frameTree: { frame: { id: 'main' } } }; },
+      async detach() {},
+    });
+    const context = { browser: () => browser, newCDPSession: async () => cdp };
+    let id;
+    const page = {
+      isClosed: () => false, context: () => context,
+      async evaluate(_fn, endpoint) {
+        id = endpoint.split('/').at(-1);
+        assert.deepEqual(await local(gate, '/bound', { binding_id: id, tab_id: 1 }), { allow: true });
+      },
+    };
+    await gate.bind(page, signal);
+    return {
+      cdp,
+      dispatch: (key, beforeRead) => {
+        if (backend === 'chromium') {
+          protocol.emit(paused, event(key));
+          return gate.idle();
+        }
+        return local(gate, '/check', {
+          binding_id: id, type: 'main_frame', method: 'GET', url, redirect_count: 0, body_bytes: 0,
+        }, beforeRead);
+      },
+    };
+  }
+  return { gate, bind, failures, calls, protocol };
+}
+
+for (const failedRemoval of [false, true]) {
+  test('RF2b stopped browser ignores captured dispatch, off failure=' + failedRemoval, async t => {
+    const { gate, protocol, calls } = await fixture(t, 'chromium');
+    const listener = protocol.listeners(paused)[0];
+    if (failedRemoval) protocol.off = () => { throw failure(); };
+    const closing = gate.close();
+    if (failedRemoval) await assert.rejects(closing, { code: 'NETWORK_ERROR' });
+    else await closing;
+    assert.equal(gate.close(), closing);
+    listener(event());
+    await tick();
+    assert.deepEqual(calls, ['Fetch.enable']);
+  });
+}
+
+for (const name of ['Page.frameAttached', 'Page.frameDetached']) {
+  test('RF2b detached ' + name + ' cannot edit a subsequent frame tree', async t => {
+    const { gate, bind } = await fixture(t, 'chromium');
+    const { cdp } = await bind();
+    const callback = cdp.listeners(name)[0];
+    await gate.unbind();
+    const next = await bind();
+    next.cdp.emit('Page.frameAttached', { parentFrameId: 'main', frameId: 'child' });
+    callback({ parentFrameId: 'main', frameId: name === 'Page.frameAttached' ? 'old' : 'child' });
+    assert.deepEqual([...gate.ownedFrames], ['main', 'child']);
+    next.cdp.emit('Page.frameDetached', { frameId: 'child', reason: 'swap' });
+    assert.ok(gate.ownedFrames.has('child'));
+    next.cdp.emit('Page.frameDetached', { frameId: 'child', reason: 'remove' });
+    assert.deepEqual([...gate.ownedFrames], ['main']);
+    await gate.close();
+  });
+}
+
+for (const backend of ['chromium', 'camoufox']) {
+  for (const stop of ['rebind', 'abort', 'close']) for (const outcome of ['resolve', 'reject']) {
+    test('RF2b ' + backend + ' late dispatch ' + outcome + ' after ' + stop, { timeout: 5000 }, async t => {
+      const entered = Promise.withResolvers(), release = Promise.withResolvers();
+      const controller = new AbortController();
+      let count = 0;
+      const { gate, bind, calls, failures } = await fixture(t, backend, async () => {
+        if (++count === 1) {
+          entered.resolve();
+          await release.promise;
+          if (outcome === 'reject') throw failure();
+        }
+      });
+      const first = await bind(controller.signal);
+      const pending = first.dispatch();
+      await entered.promise;
+      let next, closed = false;
+      if (stop === 'rebind') next = await bind();
+      if (stop === 'abort') controller.abort();
+      const closing = stop === 'close' ? gate.close().then(() => { closed = true; }) : undefined;
+      await tick();
+      const early = closed;
+      release.resolve();
+      const reply = await pending;
+      await closing;
+      assert.equal(early, false);
+      assert.deepEqual(failures, []);
+      if (backend === 'camoufox') assert.deepEqual(reply, { allow: false });
+      else assert.deepEqual(calls, ['Fetch.enable', 'Fetch.failRequest']);
+      if (next) {
+        const result = await next.dispatch('two');
+        if (backend === 'camoufox') assert.deepEqual(result, { allow: true });
+        else assert.equal(calls.at(-1), 'Fetch.continueRequest');
+        assert.equal(count, 2);
+      }
+      await gate.close();
+    });
+  }
+
+  test('RF2b ' + backend + ' current dispatch still reports its error once', async t => {
+    const err = failure();
+    const { gate, bind, failures, calls } = await fixture(t, backend, async () => { throw err; });
+    const current = await bind();
+    const result = await current.dispatch();
+    assert.deepEqual(failures, [err]);
+    if (backend === 'camoufox') assert.deepEqual(result, { allow: false });
+    else assert.deepEqual(calls, ['Fetch.enable', 'Fetch.failRequest']);
+    await gate.close();
+  });
+}
+
+for (const method of ['Fetch.continueRequest', 'Fetch.failRequest']) {
+  test('RF2b old ' + method + ' completion cannot fail the next page', { timeout: 5000 }, async t => {
+    const entered = Promise.withResolvers(), release = Promise.withResolvers();
+    const { bind, gate, failures } = await fixture(t, 'chromium', async () => {
+      if (method === 'Fetch.failRequest') throw failure();
+    }, async name => {
+      if (name !== method) return;
+      entered.resolve();
+      await release.promise;
+      throw failure();
+    });
+    const first = await bind();
+    const work = first.dispatch();
+    await entered.promise;
+    await bind();
+    release.resolve();
+    await work;
+    assert.deepEqual(failures, []);
+    await gate.close();
+  });
+}
+
+test('RF2b a late local read failure belongs to the original binding', async t => {
+  const { gate, bind, failures } = await fixture(t, 'camoufox');
+  const first = await bind();
+  const entered = Promise.withResolvers(), release = Promise.withResolvers();
+  const work = first.dispatch('one', async () => { entered.resolve(); await release.promise; throw failure(); });
+  await entered.promise;
+  await bind();
+  release.resolve();
+  assert.deepEqual(await work, { allow: false });
+  assert.deepEqual(failures, []);
+  await gate.close();
+});
+
+for (const outcome of ['resolve', 'reject']) {
+  test('RF2b old dispatch cannot settle a reused protocol id on ' + outcome, { timeout: 5000 }, async t => {
+    const waits = [Promise.withResolvers(), Promise.withResolvers()];
+    const starts = [Promise.withResolvers(), Promise.withResolvers()];
+    let index = 0;
+    const { gate, bind, calls, failures } = await fixture(t, 'chromium', async () => {
+      const n = index++;
+      starts[n].resolve();
+      await waits[n].promise;
+      if (n === 0 && outcome === 'reject') throw failure();
+    });
+    const first = await bind();
+    const work = first.dispatch('same');
+    await starts[0].promise;
+    const second = await bind();
+    const current = second.dispatch('same');
+    await starts[1].promise;
+    waits[0].resolve();
+    await tick();
+    const before = [...calls];
+    waits[1].resolve();
+    await Promise.all([work, current]);
+    assert.deepEqual(before, ['Fetch.enable', 'Fetch.failRequest']);
+    assert.deepEqual(calls, [...before, 'Fetch.continueRequest']);
+    assert.deepEqual(failures, []);
+    await gate.close();
+  });
+}
+
+for (const backend of ['chromium', 'camoufox']) {
+  test('RF2b ' + backend + ' cancellation before queued dispatch skips the work', async t => {
+    const controller = new AbortController();
+    const authorize = t.mock.fn(async () => {});
+    const { gate, bind, failures, calls } = await fixture(t, backend, authorize);
+    const current = await bind(controller.signal);
+    const work = current.dispatch();
+    controller.abort();
+    const reply = await work;
+    assert.equal(authorize.mock.callCount(), 0);
+    assert.deepEqual(failures, []);
+    if (backend === 'camoufox') assert.deepEqual(reply, { allow: false });
+    else assert.deepEqual(calls, ['Fetch.enable', 'Fetch.failRequest']);
+    await gate.close();
+  });
+}
+
+for (const kind of ['throw', 'reject']) {
+  test('RF2b failed protocol cancellation cannot skip later ids on ' + kind, { timeout: 5000 }, async t => {
+    const ready = Promise.withResolvers(), release = Promise.withResolvers();
+    let count = 0;
+    const { gate, bind, failures, protocol } = await fixture(t, 'chromium', async () => {
+      if (++count === 2) ready.resolve();
+      await release.promise;
+    });
+    const current = await bind();
+    const cancelled = [];
+    protocol.send = (method, { requestId }) => {
+      assert.equal(method, 'Fetch.failRequest');
+      cancelled.push(requestId);
+      if (requestId === 'one') {
+        if (kind === 'throw') throw failure();
+        return Promise.reject(failure());
+      }
+      return Promise.resolve();
+    };
+    const work = Promise.all([current.dispatch('one'), current.dispatch('two')]);
+    await ready.promise;
+    try { await gate.unbind(); }
+    finally { release.resolve(); await work; }
+    assert.deepEqual(cancelled, ['one', 'two']);
+    assert.deepEqual(failures, []);
+    await gate.close();
+  });
+
+  test('RF2b failed protocol cancellation preserves the operation error on ' + kind, async t => {
+    const err = failure();
+    const { gate, bind, failures, protocol } = await fixture(t, 'chromium', async () => { throw err; });
+    const current = await bind();
+    protocol.send = () => {
+      if (kind === 'throw') throw new Error('already released');
+      return Promise.reject(new Error('already released'));
+    };
+    await current.dispatch();
+    assert.deepEqual(failures, [err]);
+    await gate.close();
+  });
+}

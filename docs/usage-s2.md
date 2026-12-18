@@ -24,7 +24,7 @@ node examples/local-browser-demo.mjs /absolute/collector-browsers/manifest.json
 
 默认安装官方 Chromium Headless Shell。需要有界面诊断时，显式传 `--chromium full` 安装同版本完整 Chrome for Testing，并将来源 `browser.headless` 设为 `false`；主机还需可用图形会话。当前验证环境限制普通 Chrome 的单实例套接字，完整有界面构建未完成启动验收；Headless Shell 与 Camoufox 已实测。不会静默换成其他版本或后端。
 
-可离线安装：先按 `browsers.lock.json` 的 URL 下载对应 ZIP，再传 `--archive-dir /absolute/archives`。文件名须与 URL 中的文件名一致。脚本先校验整个归档 SHA-256，再解压。运行时校验关键可执行文件/内核/资源哈希及实际启动版本；这不是对主机上任意文件篡改的完整证明。
+离线安装时，先按 `browsers.lock.json` 的 URL 下载对应 ZIP，再传 `--archive-dir /absolute/archives`。文件名须与 URL 中的文件名一致。脚本校验整个归档的 SHA-256，解压后核对锁定文件和主程序执行权限，通过后才移入缓存。运行时再次校验文件摘要与实际启动版本。安装失败时请参阅[缓存与重试说明](v01-operations.md#从干净检出安装)。
 
 安装/运行不调用厂商采集云、远程浏览器、模型或验证码服务。浏览器启动不触发自动下载、扩展下载、GeoIP 查询或版本升级。Camoufox 选项在独立的本地辅助进程生成，避免修改调用方环境和混用不同会话指纹。
 

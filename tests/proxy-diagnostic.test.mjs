@@ -4,7 +4,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { endpoint, permitted, outcome } from '../scripts/diagnose-practice-proxy.mjs';
+import { endpoint, permitted, outcome, finalOutcome } from '../scripts/diagnose-practice-proxy.mjs';
 
 const site = 'https://www.scrapingcourse.com';
 const dynamic = site + '/javascript-rendering';
@@ -60,6 +60,16 @@ test('practice probe never promotes a challenge, denial, rate limit or empty res
   }
   assert.equal(outcome(200, false, false), 'UNVERIFIED');
   assert.equal(outcome(200, false, true), 'CONTENT');
+});
+
+test('a late 429 outlives a DOM timeout or a provisional content result', () => {
+  const timeout = { name: 'TimeoutError', message: 'wait expired' };
+  assert.equal(finalOutcome({http:200,rate_limited:true}, timeout), 'RATE_LIMITED');
+  assert.equal(finalOutcome({http:200,rate_limited:true,result:'CONTENT'}), 'RATE_LIMITED');
+  assert.equal(finalOutcome({http:429}, timeout), 'RATE_LIMITED');
+  assert.equal(finalOutcome({http:200}, timeout), 'TIMEOUT');
+  assert.equal(finalOutcome({http:200,result:'CONTENT'}, new Error('close failed')), 'PROBE_ERROR');
+  assert.equal(finalOutcome({}, new Error('ERR_CERT_AUTHORITY_INVALID')), 'TLS_ERROR');
 });
 
 test('practice probe requires opt-in and redacts configuration errors before dialing', async () => {

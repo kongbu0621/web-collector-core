@@ -1,0 +1,2057 @@
+{
+  "round": 169,
+  "date": "2026-12-18",
+  "reviewed_pr": 15,
+  "merge_commit": "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+  "target_pr": 21,
+  "parent": "cb3afe541cc045f788a9362ba2edd98e3effdc80",
+  "baseline": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+  "scope": "Apply max_files and max_bytes to the entire run when expired raw files or screenshots are pruned before resume.",
+  "platform": "GX10 ARM64, Ubuntu 24.04, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+  "change": {
+    "implementation": [
+      "src/storage/evidence.ts",
+      "src/storage/run-store.ts"
+    ],
+    "tests": "tests/review-s53-evidence-quota.test.mjs",
+    "test_sha256": "bf47f723138dddc3ad255a3daabac7c57230acc0b1e94e7451b117e51cbaec60",
+    "behavior": "Index committed page files after commit and during resume, including pages awaiting delivery. Count each path once at the larger of indexed and on-disk size. Unindexed files including staging files still count while present. No schema, database or pruning changes."
+  },
+  "build": {
+    "inputs": 304,
+    "input_set": "src, tests, examples, schemas, scripts, .mjs and .py files under docs, package.json, package-lock.json, tsconfig.json, browsers.lock.json, .nvmrc",
+    "outputs": 118,
+    "manifest_format": "SHA-256 of sorted lines of lowercase SHA-256, two spaces, POSIX relative path and LF",
+    "unchanged_schemas": 11,
+    "architecture_checks": 11,
+    "locked_dependencies": 145,
+    "local_examples": 5,
+    "unchanged_public_runtime_names_and_types_vs_pr20": 29,
+    "inputs_sha256": "0e666592757c38632c451e04c44c1f38a73f3449d315d48fb88d77af580f89e1",
+    "outputs_sha256": "943ca239225413d3f3cd0a051dfd26746a44b118aaf74a19ef7ab170b1b2087a",
+    "changed_outputs": [
+      "dist/storage/evidence.js",
+      "dist/storage/run-store.d.ts",
+      "dist/storage/run-store.js"
+    ],
+    "unchanged_declarations": 58
+  },
+  "regression": {
+    "command": "node --test tests/review-s53-evidence-quota.test.mjs",
+    "original_pr15": {
+      "tests": 12,
+      "passed": 5,
+      "failed": 7,
+      "log_sha256": "c4b365ff4df68babd4ab2b71272acf88f7c1ed43bc723145180a545e1bcaefd4"
+    },
+    "parent": {
+      "tests": 12,
+      "passed": 5,
+      "failed": 7,
+      "log_sha256": "24875961d33d302916cda795e3a70fcddbd74c197e648678d124ebe72a597586"
+    },
+    "fixed": {
+      "tests": 12,
+      "passed": 12,
+      "failed": 0,
+      "log_sha256": "4ee698abb683892d6c88e77adbda9c4ae7ce562eb53d35f47d67150c47630f9d"
+    },
+    "coverage": "File and byte limits, exact fits, dry run, orphans, staging, two successive prunes, and interruption between page commit and delivery. The same seven cases failed on both older builds."
+  },
+  "mutation_failures_of_twelve": {
+    "ignore-committed": 7,
+    "ignore-inventory": 2,
+    "ignore-staging": 1,
+    "ignore-raw-orphan": 1,
+    "duplicate-live": 2,
+    "deny-exact-bytes": 5,
+    "deny-last-slot": 7,
+    "extra-slot": 4,
+    "extra-byte": 2,
+    "miss-resume": 7,
+    "equivalent": 0
+  },
+  "compatibility": {
+    "historical_builds": [
+      "2703282",
+      "404557c",
+      "5176513",
+      "5b4883c",
+      "5e08dbb",
+      "5ed9d0f",
+      "621e578",
+      "72a55a9",
+      "8439e9b",
+      "8618b63",
+      "972bdee",
+      "a20233d",
+      "a2f0cad",
+      "a566a89",
+      "a8b3e4c",
+      "bc96d63",
+      "c4d3118",
+      "d6a58a1",
+      "f58195c"
+    ],
+    "checks": 190
+  },
+  "package": {
+    "non_browser_checks": 25,
+    "files": 420,
+    "build_files": 118,
+    "installed": {
+      "tests": 208,
+      "passed": 208,
+      "failed": 0,
+      "log_sha256": "045f607d0191bfaaae789b11a8be37c32c1d131d354721ef6bb5dd2c1b921255"
+    },
+    "consumer_cwd_control": {
+      "tests": 208,
+      "passed": 207,
+      "failed": 1,
+      "log_sha256": "c5754600d6af607cbc05f647385d6b1ca31ccd44322795e616a7c7163a117ba5"
+    },
+    "cwd": "The doctor package alias test symlinks process.cwd(). Its assertion failed from the consumer directory, which can be writable. All 208 passed from the actual package root with the same installed code and test files."
+  },
+  "expiry": {
+    "inputs": "Local HTTP, real one-second expiry, CLI dry run then apply and idempotent SDK prune. Original PR #15, parent, clean build and installed package. Six additional resumptions from paused parent copies. Includes two parent runs exceeding quota before a second prune and upgrade. Both fixed builds read and exported each of 20 terminal states. SQLite bytes unchanged by pruning and export.",
+    "initial": 14,
+    "cliPreviews": 16,
+    "cliApplied": 16,
+    "sdkNoop": 16,
+    "overruns": 6,
+    "denied": 8,
+    "exactFits": 6,
+    "upgrades": 6,
+    "legacyOverLimit": 2,
+    "reads": 40,
+    "exports": 40
+  },
+  "storage_matrix": {
+    "inputs": "Reopen a paused run and call the storage writer directly. Vary raw and synthetic screenshot buffers, missing or resized committed file, orphan, staging, available slots and bytes. Verify order, reasons, byte lengths, hashes and independent snapshots.",
+    "fixed": {
+      "cases": 3960,
+      "written": 1152,
+      "capacity": 3468,
+      "not_applicable": 1320,
+      "skippedRawSavedPng": 96,
+      "emptyRaw": 320
+    },
+    "pkg-check": {
+      "cases": 3960,
+      "written": 1152,
+      "capacity": 3468,
+      "not_applicable": 1320,
+      "skippedRawSavedPng": 96,
+      "emptyRaw": 320
+    }
+  },
+  "transaction_and_caps": {
+    "inputs": "Inject a failure before SQLite commit and check rollback and orphan accounting on resume. Remove a test file just after commit and check the same writer retains its charge. Separately use synthetic indexes of 1998 to 2000 names with 0 to 7 bytes remaining at 1 GiB.",
+    "fixed": {
+      "rollback": 1,
+      "afterCommit": 1,
+      "checked": 24,
+      "saved": 11,
+      "declined": 37
+    },
+    "pkg-check": {
+      "rollback": 1,
+      "afterCommit": 1,
+      "checked": 24,
+      "saved": 11,
+      "declined": 37
+    }
+  },
+  "pr15_replay": {
+    "files": [
+      "evidence",
+      "http-spec",
+      "storage-ownership",
+      "rf4-acceptance"
+    ],
+    "original": {
+      "tests": 63,
+      "passed": 63,
+      "failed": 0,
+      "log_sha256": "14162b8a35b80e9d10644b406a36dd3da9f5c9173a3c657e99a3ede8f6039058"
+    },
+    "unmodified_tests_on_fixed": {
+      "tests": 63,
+      "passed": 59,
+      "failed": 4,
+      "log_sha256": "747de2e748d059c305260a3ec5e92cec3aea933b9910c1cb4bdcdc77d68e91bc"
+    },
+    "original_ownership_on_parent": {
+      "tests": 36,
+      "passed": 32,
+      "failed": 4,
+      "log_sha256": "ba1b840b8a576297f0a0a253b582eece2b410a4e300f12fbaa973cb272c761ee"
+    },
+    "current_ownership_fixture_on_fixed": {
+      "tests": 63,
+      "passed": 63,
+      "failed": 0,
+      "log_sha256": "5f299b1d90cae40cad7ce91adfa3a4a563f1dc329fc2012646e3a141ce0eb4f9"
+    },
+    "detail": "Serial replay of the non-browser portion of docs/evidence/s53b.json. Four old storage-ownership cases use a placeholder frozen config hash rejected by both parent and fixed code at verifyStart. The current file supplies real hashes and uses the current append hook. Other three original files unchanged in the final replay."
+  },
+  "core": {
+    "tests": 5126,
+    "passed": 5126,
+    "failed": 0,
+    "log_sha256": "d42128e99753c82265af3fe0e14e384294979b1c9f60e960d61410cca43499c4",
+    "concurrency": 6,
+    "files": 153,
+    "previous_cases_retained": 5114,
+    "skipped": 0,
+    "cancelled": 0,
+    "todo": 0
+  },
+  "limits": "Overlapping suites. Existing records and legacy overages are preserved. No external sources, real browser pair, other platforms or two-hour soak.",
+  "evidence_index_review": {
+    "round": 170,
+    "date": "2026-12-18",
+    "reviewed_pr": 15,
+    "merge_commit": "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+    "target_pr": 21,
+    "parent": "752322693f2c42c65d616ada99c72522dbdbbf05",
+    "baseline": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "scope": "Check per-page evidence decisions and paths, without depending on the presence of files that can expire independently.",
+    "platform": "GX10 ARM64, Ubuntu 24.04, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "change": {
+      "implementation": [
+        "src/storage/run-store.ts"
+      ],
+      "tests": "tests/review-s53-evidence-journal.test.mjs",
+      "test_sha256": "cd154b2ac294b8b282d7b3bc0128a17aa7ee9ab880d90f07b109b99d4391aab8",
+      "behavior": "Validate the page index at commit and while scanning jobs, including undelivered pages. Check configured kinds, HTTP screenshot omissions, per-page limits, run and filename, expiry agreement and distinct file paths across pages. Preserve legacy overages across pages and separate pruning."
+    },
+    "build": {
+      "inputs": 305,
+      "input_set": "src, tests, examples, schemas, scripts, .mjs and .py files under docs, package.json, package-lock.json, tsconfig.json, browsers.lock.json, .nvmrc",
+      "outputs": 118,
+      "manifest_format": "SHA-256 of sorted lines of lowercase SHA-256, two spaces, POSIX relative path and LF",
+      "unchanged_schemas": 11,
+      "architecture_checks": 11,
+      "locked_dependencies": 145,
+      "local_examples": 5,
+      "unchanged_public_runtime_names_and_types_vs_pr20": 29,
+      "inputs_sha256": "24cbfc28911950f8fa278e26e53474277f6dc46936ef98897a8a1d7f55852462",
+      "outputs_sha256": "a7397627b26c6f0435d621a1e83acc467b09c858b17ad0b8a56e5ab33f9cc33d",
+      "changed_outputs": [
+        "dist/storage/run-store.d.ts",
+        "dist/storage/run-store.js"
+      ],
+      "unchanged_declarations": 58
+    },
+    "regression": {
+      "command": "node --test tests/review-s53-evidence-journal.test.mjs",
+      "original_pr15": {
+        "tests": 26,
+        "passed": 1,
+        "failed": 25,
+        "log_sha256": "d756a076e253ff5310976e7f71e234abfd9b5611d2df725589dcd318975b9fe2"
+      },
+      "parent": {
+        "tests": 26,
+        "passed": 4,
+        "failed": 22,
+        "log_sha256": "0d3164bcffc07f575120846e5dfc5e5a4fbb9ed9bb27219b765f84b2843deb0f"
+      },
+      "fixed": {
+        "tests": 26,
+        "passed": 26,
+        "failed": 0,
+        "log_sha256": "126ca78b3b408dc8f846aa47a3741d9e74dd676d6465bedf89219ca1ea349952"
+      },
+      "coverage": "19 malformed terminal fixtures with matching job and event data, a paused run, a write-time fault, an undelivered page and 4 positive controls. Original PR #15 also failed 3 positive cleanup controls because its full cleanup predates the artifacts directory allowlist."
+    },
+    "mutation_failures_of_twenty_six": {
+      "ignore-snapshot": 21,
+      "ignore-commit": 1,
+      "missing-index": 1,
+      "missing-outcome": 2,
+      "duplicate-kind": 3,
+      "no-scope": 1,
+      "wrong-kind-or-tmp": 4,
+      "expiry": 1,
+      "path-reuse": 1,
+      "allow-byte-overrun": 2,
+      "allow-impit-png": 1,
+      "ignore-omission": 1,
+      "ignore-expiry-rule": 1,
+      "equivalent": 0
+    },
+    "compatibility": {
+      "historical_builds": [
+        "2703282",
+        "404557c",
+        "5176513",
+        "5b4883c",
+        "5e08dbb",
+        "5ed9d0f",
+        "621e578",
+        "72a55a9",
+        "8439e9b",
+        "8618b63",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "a566a89",
+        "a8b3e4c",
+        "bc96d63",
+        "c4d3118",
+        "d6a58a1",
+        "f58195c"
+      ],
+      "checks": 190
+    },
+    "package": {
+      "non_browser_checks": 25,
+      "files": 420,
+      "build_files": 118,
+      "installed": {
+        "tests": 234,
+        "passed": 234,
+        "failed": 0,
+        "log_sha256": "7721e3ce58f03e7b4bad07a5285eab585ed066cd36a133dd6147ec095827db03"
+      }
+    },
+    "terminal_copies": {
+      "inputs": "Private copies of a completed two-page run. Each build checked 23 malformed HTTP cases, 6 malformed cases per synthetic browser backend and 14 controls. Used readRun, JSON export, cleanup preview and Linux apply on malformed cases with retain_days=0. Parent inventory independently protected two copies with unexpected files. Fixed builds retained all malformed copies and their SQLite bytes.",
+      "before": {
+        "oldInventoryProtection": 2,
+        "bad": 35,
+        "ok": 14,
+        "readReject": 0,
+        "exportReject": 0,
+        "protected": 0,
+        "deletedBad": 33,
+        "keptBad": 0,
+        "validReads": 14,
+        "validExports": 14,
+        "validCandidates": 14
+      },
+      "fixed": {
+        "oldInventoryProtection": 0,
+        "bad": 35,
+        "ok": 14,
+        "readReject": 35,
+        "exportReject": 35,
+        "protected": 35,
+        "deletedBad": 0,
+        "keptBad": 35,
+        "validReads": 14,
+        "validExports": 14,
+        "validCandidates": 14
+      },
+      "pkg-check": {
+        "oldInventoryProtection": 0,
+        "bad": 35,
+        "ok": 14,
+        "readReject": 35,
+        "exportReject": 35,
+        "protected": 35,
+        "deletedBad": 0,
+        "keptBad": 35,
+        "validReads": 14,
+        "validExports": 14,
+        "validCandidates": 14
+      }
+    },
+    "consumer": {
+      "inputs": "CLI inspect, cleanup preview and resume, and Python resume. Paused HTTP runs with a staging path, different expiry or duplicate decision, plus an unchanged control. Each corrected build returned exit 4 with unchanged SQLite on all nine bad inspect and resume calls. Only the two valid resumes sent requests.",
+      "before": {
+        "rejected": 0,
+        "passed": 12,
+        "requests": 8,
+        "validResumes": 2,
+        "noWrite": 0,
+        "cleanup": 4
+      },
+      "fixed": {
+        "rejected": 9,
+        "passed": 3,
+        "requests": 2,
+        "validResumes": 2,
+        "noWrite": 9,
+        "cleanup": 4
+      },
+      "pkg-check": {
+        "rejected": 9,
+        "passed": 3,
+        "requests": 2,
+        "validResumes": 2,
+        "noWrite": 9,
+        "cleanup": 4
+      }
+    },
+    "expiry": {
+      "inputs": "Real one-second expiry and CLI prune. PR #15, pre-quota fix cb3afe5, clean build and npm install. Both corrected builds read and exported 20 terminal runs, including two older runs already over the cumulative limit. No check required the pruned bytes.",
+      "initial": 14,
+      "cliPreviews": 16,
+      "cliApplied": 16,
+      "sdkNoop": 16,
+      "overruns": 6,
+      "denied": 8,
+      "exactFits": 6,
+      "upgrades": 6,
+      "legacyOverLimit": 2,
+      "reads": 40,
+      "exports": 40
+    },
+    "historical_materials": {
+      "inputs": "Five local source scenarios on each merge from PR #15 to #20. Raw, byte capacity, auto with raw and screenshot, auto screenshot only and one failed page. Verified all saved files against their hashes. Both fixed builds read each summary, exported the records and checked cleanup eligibility without changing the database.",
+      "builds": [
+        "d6a58a1",
+        "5ed9d0f",
+        "2703282",
+        "c4d3118",
+        "404557c",
+        "5e08dbb"
+      ],
+      "runs": 30,
+      "indexes": 54,
+      "hashes": 18,
+      "omitted": 48,
+      "readBack": 60,
+      "exports": 60,
+      "eligible": 60,
+      "failures": 6
+    },
+    "core": {
+      "tests": 5152,
+      "passed": 5152,
+      "failed": 0,
+      "log_sha256": "9a894cade9c05024837480436f6c4f3bc8e5f00974fd2019fb3bb0802125ed60",
+      "concurrency": 6,
+      "files": 154,
+      "previous_cases_retained": 5126,
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0
+    },
+    "shared_process": {
+      "tests": 43,
+      "passed": 43,
+      "failed": 0,
+      "log_sha256": "e12b384e3383ce6831f7490817511dd57128468c8e2262ed9b52cb2f4eeb5f0b",
+      "files": [
+        "evidence",
+        "review-s53-evidence-journal",
+        "review-s53-evidence-quota"
+      ],
+      "isolation": "none"
+    },
+    "limits": "Overlapping checks. Index validation does not verify a file against its recorded digest. Synthetic browser journals only. No external websites, real browser pair, other platforms or two-hour soak."
+  },
+  "inventory_and_deadline_review": {
+    "round": 171,
+    "date": "2026-12-18",
+    "reviewed_pr": 15,
+    "merge_commit": "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+    "target_pr": 21,
+    "parent": "5842d7ec93ed49291e74071f74ad5a582de69bdc",
+    "platform": "Linux arm64, Node 24.24.0, local HTTP fixtures and disposable directories",
+    "scope": "Recheck the full artifact list after traversal. Enforce the source deadline and validation stage at page commit and during journal inspection. Preserve earlier save-relative deadlines and the post-capture timeout case.",
+    "files_sha256": {
+      "src/storage/evidence.ts": "5061cb811b2849b4eb785ecf7d50af38b119a3af8cbe6912e27fbd072dbe79b8",
+      "src/storage/run-store.ts": "40e14ea5a8d3cceb7d4dd25dd430996563b48f396a0ec5a65867d8405b2a9a97",
+      "tests/review-s53-evidence-boundaries.test.mjs": "05eeb7d963c95a981ed8716e31e38db36b7423b74afc1d66e2ebf1086ee3ab21",
+      "tests/review-s53-inventory.test.mjs": "c30355f6cab8b5c288542a724c76100df3942dce9f5e8a64c303bdb482defc88"
+    },
+    "build": {
+      "installation": "npm ci --ignore-scripts --offline --no-audit --no-fund in clean copy",
+      "matched_outputs": 118,
+      "changed_outputs": [
+        "dist/storage/evidence.js",
+        "dist/storage/run-store.d.ts",
+        "dist/storage/run-store.js"
+      ],
+      "schemas": 11,
+      "architecture_checks": 11,
+      "locked_dependencies": 145
+    },
+    "regression": {
+      "command": "node --test --test-isolation=none tests/review-s53-evidence-boundaries.test.mjs tests/review-s53-inventory.test.mjs",
+      "method": "Run identical tests on separately compiled snapshots. Directories contain synthetic fixture data only. The post-scan edits and counterfactual SQLite rows are fault injections.",
+      "results": {
+        "d6a58a1": {
+          "passed": 6,
+          "failed": 16,
+          "log_sha256": "acab49f3048608e84877b3f47d39db4023791b6ed446bfd0884254c88955db1d"
+        },
+        "5842d7e": {
+          "passed": 6,
+          "failed": 16,
+          "log_sha256": "a7668b8ddb63d977f35302f41ca8350e1ed2ffe4b418d511841ed69eaf9f55fc"
+        },
+        "fixed": {
+          "passed": 22,
+          "failed": 0,
+          "log_sha256": "21d39f4bd4a9bfb8ea8283234d9399566205dc05330498b11474d66d183375f6"
+        }
+      },
+      "same_failed_cases_on_both_baselines": 16
+    },
+    "core": {
+      "tests": 5174,
+      "pass": 5174,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "concurrency": 6,
+      "files": 156,
+      "log_sha256": "05b25bd6dc8428ecafd3d33f2db7d9dc69e37eb8f13516faec33d912fd60129c"
+    },
+    "package": {
+      "non_browser_checks": 25,
+      "installed_tests": "tests/evidence.test.mjs tests/review-s53-*.test.mjs",
+      "passed": 65,
+      "failed": 0,
+      "log_sha256": "ae19a300272da328ea1ccdf284d7d81cad183ff789067d051b51498e1c10fc3c"
+    },
+    "compatibility": {
+      "checks_per_build": 10,
+      "builds": [
+        "d6a58a1",
+        "5ed9d0f",
+        "2703282",
+        "c4d3118",
+        "404557c",
+        "5e08dbb"
+      ],
+      "checks_passed": 60,
+      "terminal_runs": 30,
+      "save_relative_expiry_after_start_cap": 18,
+      "artifacts_pruned_at_expiry": 18,
+      "checks": "Each build generated a success, resumed success, invalid page, capacity omission and HTTP auto run with screenshot unavailable. Compared file sizes and SHA-256, read and exported results, checked the database after prune, deleted only temporary runs and verified a second cleanup deleted zero."
+    },
+    "consumer": {
+      "cases": "Two builds (clean and installed) x CLI and Python x exact source deadline and 1 ms beyond it. Paused copies generated by parent. Each rejected resume exited 4 with unchanged database, records, events and state. Each accepted resume made one remaining request and preserved the prior charge.",
+      "inspections": 8,
+      "previews": 8,
+      "rejects": 4,
+      "resumed": 4,
+      "requests": 4
+    },
+    "storage_matrix_per_build": {
+      "builds": [
+        "clean",
+        "installed"
+      ],
+      "capture_cases": 1008,
+      "dimensions": "3 material combinations x 3 file limits x 8 byte limits x 7 remaining source lifetimes x 2 synthetic screenshot availability states",
+      "session_cases": 27,
+      "session_dimensions": "3 backend names x idle unset, 1 or 31536000 seconds x deadline offsets -1, 0, 1 ms",
+      "files_2001": "preview and apply refused",
+      "files_2000": "1334 expired files removed, repeated removal zero",
+      "rejected_entries": [
+        "symbolic link",
+        "hard link",
+        "unknown name"
+      ]
+    },
+    "mutations": {
+      "method": "Single changes to compiled checks in an isolated copy. Run affected tests by name. All 22 pass for the equivalent comparison.",
+      "failures": {
+        "scan-dir": 3,
+        "scan-file": 3,
+        "scan-live": 2,
+        "deadline-late": 2,
+        "deadline-equal": 1,
+        "deadline-history": 2,
+        "commit-only": 1,
+        "read-only": 1,
+        "failed-index": 4,
+        "no-timeout": 1,
+        "equivalent": 0
+      }
+    },
+    "limits": "Overlapping checks. No external sites, live browsers, additional platforms or two-hour soak. The filesystem does not provide an atomic multi-file delete. Per-file save time is not present in the v4 journal."
+  },
+  "publication_and_prune_review": {
+    "round": 172,
+    "date": "2026-12-18",
+    "reviewed_pr": 15,
+    "target_pr": 21,
+    "merge_commit": "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+    "parent": "07e58f98a0308edc772b712ab22148270d811ef0",
+    "platform": "GX10 Linux ARM64, Node.js 24.24.0, npm 11.21.3, Python 3.12.3, loopback HTTP and temporary directories",
+    "scope": "Check newly published material until the page transaction, enforce the cumulative capture limits again at commit, and sync expired-file removals under the same lock even after partial failure.",
+    "files_sha256": {
+      "src/storage/evidence.ts": "c68968e73fc9c05f75f0386daa29bb29d24aa99fb094c6f2c153e74d7c94a99b",
+      "src/storage/run-store.ts": "c98cec88aa872aba8c573f3cda6f0346f138a4e4af076f630a5d69ff3865dab9",
+      "tests/review-s53-evidence-boundaries.test.mjs": "05eeb7d963c95a981ed8716e31e38db36b7423b74afc1d66e2ebf1086ee3ab21",
+      "tests/review-s53-evidence-journal.test.mjs": "cd154b2ac294b8b282d7b3bc0128a17aa7ee9ab880d90f07b109b99d4391aab8",
+      "tests/review-s53-evidence-quota.test.mjs": "08bd6163130a58a5fd214e6edf2e289b1553bb52205f85b510d90fba153fcd72",
+      "tests/review-s53-inventory.test.mjs": "993805aa27b83a3c8b8a4f593573ed7c2c35c355f9a4dfc02cf62ba42c67d54a",
+      "tests/review-s53-prune-sync.test.mjs": "bf8fff9dbe19793a7e6ff8e5d4a6cfe9e3ec4401e9771cc7c4de9fbf9310e449",
+      "tests/review-s53-publication.test.mjs": "205a8088e43078077d67953487bcdad06d2590696c5a29c3e2eadf984b80d0cd"
+    },
+    "build": {
+      "installation": "npm ci --ignore-scripts --offline --no-audit --no-fund, npm run build",
+      "matched_outputs": 118,
+      "changed_from_parent": [
+        "dist/storage/evidence.js",
+        "dist/storage/run-store.d.ts",
+        "dist/storage/run-store.js"
+      ],
+      "schemas": 11,
+      "rf4": "972bdee2e6651ae9901317528ec282e23beeb612",
+      "architecture_checks": 11,
+      "locked_dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      }
+    },
+    "regression": {
+      "command": "node --test --test-reporter=tap --test-isolation=none tests/review-s53-publication.test.mjs tests/review-s53-prune-sync.test.mjs tests/review-s53-evidence-quota.test.mjs",
+      "method": "Run identical tests with each separately compiled tree. pre is the starting working copy before this review, with local edits on top of 07e58f9. It has no separate Git commit.",
+      "pre_source_sha256": {
+        "src/storage/evidence.ts": "1b9f3874e6233e158e2016e878c340d88bcd6572993ea34ce9612491c7dbadcf",
+        "src/storage/run-store.ts": "b3bec82bd48749da4b9310d9ad1f6afab37ff64b0e38b9197bbf82defcf239b3"
+      },
+      "results": {
+        "d6a58a1": {
+          "tests": 47,
+          "pass": 9,
+          "fail": 38,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "2e755347204e8c098ff795251b3f1f982667783755b80b9415ddb4152c4b6597"
+        },
+        "07e58f9": {
+          "tests": 47,
+          "pass": 16,
+          "fail": 31,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "56d2b853c5e2c8542bf7d7c06c1d58fc31418132c6f9d372c6ae32415b21911b"
+        },
+        "pre": {
+          "tests": 47,
+          "pass": 36,
+          "fail": 11,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "819309e9321497f0107b688bea1352c32377d47f583483b20e9f1357a23f5727"
+        },
+        "final": {
+          "tests": 47,
+          "pass": 47,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "ca32adcbd8cae2d40454d56b60843f73796fb274502e5e2637d4aac7ccc8f094"
+        }
+      }
+    },
+    "core": {
+      "command": "node --test --test-concurrency=6 --test-reporter=tap tests/*.test.mjs",
+      "files": 158,
+      "tests": 5209,
+      "pass": 5209,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "log_sha256": "56752762fe476266bacc86e3e5863119ca12e542ea673ce7815035528848c4ba"
+    },
+    "package": {
+      "non_browser_checks": 25,
+      "files": 420,
+      "build_files": 118,
+      "tests": 100,
+      "pass": 100,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "log_sha256": "62fe2825d3053d101dfc41f0af12f43f4de1dce3e512f430526b3c00705fad69"
+    },
+    "compatibility": {
+      "command": "node docs/evidence/refactor-compatibility.mjs /absolute/built-checkout",
+      "commits": [
+        "270328283af190cce72ea8f652e8cb6b2ceeed7b",
+        "404557c9fdd8801990c4f19885b621a26d277767",
+        "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+        "5ed9d0fca1c097e63e30714486e4501c67b47796",
+        "c4d3118df566bd10fed994ed49f6a3a08b309819",
+        "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e"
+      ],
+      "checks": 60,
+      "status": "PASS",
+      "additional_runs": "Five runs per merge with immediate collection, pause/resume, failed extraction, capacity omission and auto HTTP. Read, export, prune expired files, reread, then apply cleanup twice.",
+      "historical_runs": 30,
+      "expired_files": 18,
+      "over_quota_replay": "For PR 15, PR 20 and the fix, pause after one committed page, prune at its deadline, then resume with a one-file cap or a byte cap sufficient only for one file. Both historical builds captured twice. The fix omitted the second file in both cases. Clean and installed consumers each inspected, exported two records and previewed cleanup for all six runs."
+    },
+    "interruptions": {
+      "method": "Terminate only the test CLI using SIGKILL immediately before or after raw-file rename or after commitPage before delivery. Inspect, resume via Python, verify the exported JSONL, SHA-256, request count and retained files. Unconfirmed files still on disk consume the only slot.",
+      "rows": [
+        {
+          "kind": "final",
+          "cut": "staging",
+          "requests": 2,
+          "records": 1,
+          "material": 0
+        },
+        {
+          "kind": "final",
+          "cut": "published",
+          "requests": 2,
+          "records": 1,
+          "material": 0
+        },
+        {
+          "kind": "final",
+          "cut": "committed",
+          "requests": 1,
+          "records": 1,
+          "material": 1
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "cut": "staging",
+          "requests": 2,
+          "records": 1,
+          "material": 0
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "cut": "published",
+          "requests": 2,
+          "records": 1,
+          "material": 0
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "cut": "committed",
+          "requests": 1,
+          "records": 1,
+          "material": 1
+        }
+      ]
+    },
+    "boundary_enumeration": {
+      "per_build": 1134,
+      "axes": "3 capture policies x 2 simulated screenshot states x 3 file caps x 9 byte caps x 7 source deadline offsets. UTF-8 raw size 10, simulated PNG size 4. Check each decision, content, mode, expiry and hash.",
+      "file_caps": [
+        1,
+        2,
+        3
+      ],
+      "byte_caps": [
+        3,
+        4,
+        5,
+        9,
+        10,
+        11,
+        13,
+        14,
+        15
+      ],
+      "deadline_offsets_ms": [
+        -1,
+        0,
+        1,
+        999,
+        1000,
+        1001,
+        "unbounded"
+      ],
+      "session_axes": "3 backend names x absent, -1 ms, exact, +1 ms expiry x open, preview, apply. Local state only.",
+      "inventory": "Reject 2001 entries. At 2000, remove the 1334 at or past expiry, then remove zero on retry.",
+      "builds": [
+        {
+          "kind": "final",
+          "checks": 1134,
+          "retained": 485,
+          "missing": 1027,
+          "sessions": 36,
+          "entries": 2000,
+          "removed": 1334,
+          "remaining": 666,
+          "overLimitRejected": true
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "checks": 1134,
+          "retained": 485,
+          "missing": 1027,
+          "sessions": 36,
+          "entries": 2000,
+          "removed": 1334,
+          "remaining": 666,
+          "overLimitRejected": true
+        }
+      ]
+    },
+    "mutations": {
+      "method": "One compiled check at a time in an isolated copy. Each pair is [failures, selected tests]. Equivalent comparison is the negative control.",
+      "results": {
+        "no-commit-file-cap": [
+          1,
+          1
+        ],
+        "no-commit-byte-cap": [
+          1,
+          1
+        ],
+        "accept-other-index": [
+          4,
+          4
+        ],
+        "no-confirmation": [
+          4,
+          4
+        ],
+        "clobber-on-first-read": [
+          1,
+          2
+        ],
+        "reuse-path": [
+          1,
+          1
+        ],
+        "no-padding": [
+          2,
+          6
+        ],
+        "no-writer-check": [
+          2,
+          2
+        ],
+        "skip-empty-retry": [
+          2,
+          2
+        ],
+        "no-partial-sync": [
+          2,
+          2
+        ],
+        "no-recheck": [
+          1,
+          1
+        ],
+        "no-final-presence-check": [
+          2,
+          2
+        ],
+        "no-final-writer-check": [
+          1,
+          1
+        ],
+        "equivalent": [
+          0,
+          13
+        ]
+      }
+    },
+    "limits": "Checks overlap. No external site, live browser, additional OS, two-hour soak or physical power failure. File checks do not make external filesystem actions atomic with SQLite."
+  },
+  "session_and_prune_review": {
+    "round": 173,
+    "date": "2026-12-18",
+    "reviewed_pr": 15,
+    "merge_commit": "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+    "target_pr": 21,
+    "parent": "275a6c332c4c1e23f430ded647a635df089d7e6f",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node.js 24.24.0, npm 11.21.3, Python 3.12.3",
+    "scope": "Use exact idle deadlines, require explicit prune scope, verify file and directory identity and confirm removal under the original writer lock.",
+    "files_sha256": {
+      "src/storage/evidence.ts": "69b6b7929596a1770295d8bef9a0d7916abc2ea6d885f38cc924774e00d315e5",
+      "src/storage/session-store.ts": "82417f21f2edccd461301d03a795ae127ae0af3abfdafd1ffca39727ff7f9059",
+      "src/storage/storage-owner.ts": "1c5d99decf6081e3622c11839b7179ec65f7a0c3a67cd13b0a6f20565a01f59e",
+      "tests/review-rf2d-ownership.test.mjs": "5687fa1ec1cac518ddc58ca4a6b4d852b2201434b37dce5cdc09e120caa57748",
+      "tests/review-s53-session-expiry.test.mjs": "2edc016836eb15c2e5ae27ec721a27efde7bf262d160154a259b65e1077c90f3",
+      "tests/review-s53-prune-sync.test.mjs": "e0591f0fa5c98741158470fa4528ddb191c159f2efd6a14e32ce474dde45ddcc"
+    },
+    "build": {
+      "commands": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check",
+        "node scripts/verify-dependencies.mjs",
+        "node scripts/verify-architecture.mjs <built RF4 checkout>"
+      ],
+      "outputs": 118,
+      "dist_sha256": "bc0828e850bbf25938c44bd9bd4b3db27510673b6a6f0af5fc85b66424ad59ac",
+      "manifest": "Sorted lines of file SHA-256, two spaces, dist/... path and LF. Clean offline install, working tree and installed tarball agree.",
+      "schemas": 11,
+      "rf4": "972bdee2e6651ae9901317528ec282e23beeb612",
+      "architecture_checks": 11,
+      "modules": 59,
+      "declarations": 59,
+      "dependencies_report_sha256": "9e8aff1650f1f91e34e055bd2f5134200857bc39538194682f0ba373abd05ccd"
+    },
+    "comparisons": {
+      "commands": [
+        "node --test --test-isolation=none --test-reporter=tap tests/review-s53-session-expiry.test.mjs",
+        "node --test --test-isolation=none --test-reporter=tap --test-name-pattern='prune snapshot' tests/review-s53-prune-sync.test.mjs"
+      ],
+      "method": "The same two test inputs against separately compiled #15, parent #21, pre-existing uncommitted storage edits on the parent, and final sources. Pre-existing changes have no separate commit.",
+      "preexisting_storage_sha256": {
+        "src/storage/evidence.ts": "b1412c6bc704a214e0fe07443fce38fc5ae993cdb41c127692837659012f5ef3",
+        "src/storage/session-store.ts": "29eda34995c0b9d5d2225d9ff4424d76b1a32c8ed5f3b1bcba75221be5de3aa5",
+        "src/storage/storage-owner.ts": "1c5d99decf6081e3622c11839b7179ec65f7a0c3a67cd13b0a6f20565a01f59e"
+      },
+      "results": {
+        "d6a58a1": {
+          "session": {
+            "tests": 33,
+            "pass": 5,
+            "fail": 28,
+            "log_sha256": "cf42feab794e7de1b14df0800b18ead59c938b2da672d30660363b22d0106017"
+          },
+          "prune": {
+            "tests": 23,
+            "pass": 0,
+            "fail": 23,
+            "log_sha256": "c32ecb80b3b8dc4c7b9a17de31a51c82ca6c47f99a1f83e1f9979d2b07cfe649"
+          }
+        },
+        "275a6c3": {
+          "session": {
+            "tests": 33,
+            "pass": 5,
+            "fail": 28,
+            "log_sha256": "3c09d68529f52ef755724a5c84dccea39915cc670af7cc3c228a1b7dacc30a06"
+          },
+          "prune": {
+            "tests": 23,
+            "pass": 1,
+            "fail": 22,
+            "log_sha256": "25b2f65cc87a26602eedf2d91d768e74aa7f15dcb2a5fe20db9d61c825135239"
+          }
+        },
+        "preexisting": {
+          "session": {
+            "tests": 33,
+            "pass": 30,
+            "fail": 3,
+            "log_sha256": "0760f91bda4a00f5b6d3e8155784b13da14bc30f992ed5baad88e1f1037aac86"
+          },
+          "prune": {
+            "tests": 23,
+            "pass": 1,
+            "fail": 22,
+            "log_sha256": "ce3e21c60cde4448e558ab6c0a988971bbb5d0826b818e7b916ad96906e1db60"
+          }
+        },
+        "final": {
+          "session": {
+            "tests": 33,
+            "pass": 33,
+            "fail": 0,
+            "log_sha256": "3fea9a7028a503b3e117a454da2b6bfd97f94c5a25136875fb95ab82f8e7b12f"
+          },
+          "prune": {
+            "tests": 23,
+            "pass": 23,
+            "fail": 0,
+            "log_sha256": "b7c083335d18e3504d7c5f6a67890b78ac7f6842d0c574c9f865844f821eed1b"
+          }
+        }
+      }
+    },
+    "focused": {
+      "command": "node --test --test-concurrency=3 --test-reporter=tap tests/review-s53-*.test.mjs tests/review-rf2d-ownership.test.mjs tests/evidence.test.mjs",
+      "tests": 486,
+      "pass": 486,
+      "fail": 0,
+      "log_sha256": "e5af485ece2c69b809eb3b924efaa05545645dd787325329e5702092dd3d8390"
+    },
+    "installed": {
+      "verification": "node scripts/verify-package.mjs with offline npm, no browser manifest",
+      "checks": 25,
+      "package_sha256_before_reporting": "58218726cae6406f9171afccfd594adf3179e415d1edcd45ac911a27ec0741eb",
+      "retention": "tests/evidence.test.mjs and tests/review-s53-*.test.mjs with packaged dist in an isolated consumer",
+      "tests": 156,
+      "pass": 156,
+      "fail": 0,
+      "log_sha256": "1efdf96ca8675e4358fb701dfe476d10bdbe079e0a3c0972846857663186e9cd"
+    },
+    "cross_checks": {
+      "method": "Two builds: clean and installed package. Synthetic data only. Real Linux mtimeNs set with os.utime(ns=...). The three backend names select storage paths only.",
+      "deadlines": "Each build reads files from #15 through #20, 3 backend names, idle absent/1/31536000 seconds, saved expiry absent or -1/0/+1 ms, file mtime -1/0/+1 ns from threshold. Check preview, open, bytes or absence, apply. roundedWrong compares the old floating-point expression with the integer oracle.",
+      "deadline_results": [
+        {
+          "kind": "final",
+          "cases": 648,
+          "removed": 468,
+          "retained": 180,
+          "roundedWrong": 36
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "cases": 648,
+          "removed": 468,
+          "retained": 180,
+          "roundedWrong": 36
+        }
+      ],
+      "retention": "Each build checks 1134 raw and simulated image combinations including caps and deadlines, 36 session cases, rejection of 2001 entries and removal of 1334 of 2000.",
+      "retention_results": [
+        {
+          "kind": "final",
+          "checks": 1134,
+          "retained": 485,
+          "missing": 1027,
+          "sessions": 36,
+          "entries": 2000,
+          "removed": 1334,
+          "remaining": 666,
+          "overLimitRejected": true
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "checks": 1134,
+          "retained": 485,
+          "missing": 1027,
+          "sessions": 36,
+          "entries": 2000,
+          "removed": 1334,
+          "remaining": 666,
+          "overLimitRejected": true
+        }
+      ],
+      "history": "Read, export, prune and clean 5 loopback runs per historical merge, including pause/resume, invalid content and capacity. Confirm SQLite unchanged before full cleanup. over counts old indexes exceeding the new source-wide deadline, still readable by design.",
+      "history_results": [
+        {
+          "v": "d6a58a1",
+          "runs": 5,
+          "over": 3,
+          "files": 3,
+          "records": 4,
+          "failed": 1,
+          "expired": 3
+        },
+        {
+          "v": "5ed9d0f",
+          "runs": 5,
+          "over": 3,
+          "files": 3,
+          "records": 4,
+          "failed": 1,
+          "expired": 3
+        },
+        {
+          "v": "2703282",
+          "runs": 5,
+          "over": 3,
+          "files": 3,
+          "records": 4,
+          "failed": 1,
+          "expired": 3
+        },
+        {
+          "v": "c4d3118",
+          "runs": 5,
+          "over": 3,
+          "files": 3,
+          "records": 4,
+          "failed": 1,
+          "expired": 3
+        },
+        {
+          "v": "404557c",
+          "runs": 5,
+          "over": 3,
+          "files": 3,
+          "records": 4,
+          "failed": 1,
+          "expired": 3
+        },
+        {
+          "v": "5e08dbb",
+          "runs": 5,
+          "over": 3,
+          "files": 3,
+          "records": 4,
+          "failed": 1,
+          "expired": 3
+        }
+      ],
+      "interruptions": "SIGKILL of temporary CLI subprocesses. Before rename, after rename and after page commit: Python resume and export exactly one record, checking request count, hash and evidence. Before unlink, after unlink and after directory sync: preview and repeat prune twice, checking sibling bytes.",
+      "capture_results": [
+        {
+          "kind": "final",
+          "cut": "staging",
+          "requests": 2,
+          "records": 1,
+          "material": 0
+        },
+        {
+          "kind": "final",
+          "cut": "published",
+          "requests": 2,
+          "records": 1,
+          "material": 0
+        },
+        {
+          "kind": "final",
+          "cut": "committed",
+          "requests": 1,
+          "records": 1,
+          "material": 1
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "cut": "staging",
+          "requests": 2,
+          "records": 1,
+          "material": 0
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "cut": "published",
+          "requests": 2,
+          "records": 1,
+          "material": 0
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "cut": "committed",
+          "requests": 1,
+          "records": 1,
+          "material": 1
+        }
+      ],
+      "scope_and_removal_results": [
+        {
+          "kind": "pr15",
+          "inherited": 1,
+          "preserved": false
+        },
+        {
+          "kind": "head",
+          "inherited": 1,
+          "preserved": false
+        },
+        {
+          "kind": "clean",
+          "inherited": "CONFIG_INVALID",
+          "preserved": true
+        },
+        {
+          "kind": "clean",
+          "stage": "before-unlink",
+          "left": 1,
+          "unrelated": "unchanged"
+        },
+        {
+          "kind": "clean",
+          "stage": "after-unlink",
+          "left": 0,
+          "unrelated": "unchanged"
+        },
+        {
+          "kind": "clean",
+          "stage": "after-sync",
+          "left": 0,
+          "unrelated": "unchanged"
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "inherited": "CONFIG_INVALID",
+          "preserved": true
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "stage": "before-unlink",
+          "left": 1,
+          "unrelated": "unchanged"
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "stage": "after-unlink",
+          "left": 0,
+          "unrelated": "unchanged"
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "stage": "after-sync",
+          "left": 0,
+          "unrelated": "unchanged"
+        }
+      ],
+      "reverse_checks": "One edit at a time in isolated compiled copies. Failure counts from 32 storage-only session tests or 36 prune tests. All 16 adverse changes were detected. Equivalent integer arithmetic was accepted.",
+      "failures": {
+        "idle-rounding": 2,
+        "late-idle": 2,
+        "late-saved": 1,
+        "ignore-absence": 1,
+        "skip-session-directory": 4,
+        "ignore-legacy-writer": 3,
+        "skip-removal-revision": 2,
+        "ignore-recreation": 6,
+        "ignore-writer-change": 3,
+        "skip-dir-sync": 13,
+        "prune-implicit": 8,
+        "prune-late-lock": 2,
+        "prune-absent": 2,
+        "prune-stale-preview": 2,
+        "prune-skip-empty-confirm": 3,
+        "prune-skip-live": 1,
+        "equivalent-ms-to-ns": 0
+      }
+    },
+    "limits": "Overlapping checks. Local fixtures, synthetic timestamps and process interruption only. No physical power loss, external traffic, live browser, other platforms or two-hour soak. File checks are not an atomic snapshot.",
+    "core": {
+      "command": "node --test --test-concurrency=6 --test-reporter=tap tests/*.test.mjs",
+      "files": 159,
+      "tests": 5265,
+      "pass": 5265,
+      "fail": 0,
+      "log_sha256": "f7c36406794bf6e74ccbb7c8d1ffede827a9027c1ee11c0265bd716dedd31f4f"
+    },
+    "repetition": {
+      "command": "node --test --test-isolation=none --test-reporter=tap --test-skip-pattern='unconfirmed 401' tests/review-s53-session-expiry.test.mjs tests/review-s53-prune-sync.test.mjs",
+      "iterations": 8,
+      "pass_each": 68,
+      "fail_each": 0
+    }
+  },
+  "inventory_confirmation_review": {
+    "round": 174,
+    "date": "2026-12-18",
+    "reviewed_pr": 15,
+    "merge_commit": "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+    "target_pr": 21,
+    "parent": "173f1c2b5cf91969c9027bfa9b249947818e941a",
+    "scope": "Confirm the files and revisions used to calculate the allowance before each rename and page commit. Confirm the exact survivors after pruning expired artifacts.",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node.js 24.24.0, npm 11.21.3, Python 3.12.3",
+    "files_sha256": {
+      "src/storage/evidence.ts": "bcc079ef9272a3254d58fac1db81e0c2ab79240add9a4690db24b53e986e97d0",
+      "tests/review-s53-evidence-quota.test.mjs": "89c059f39b6641bc924b78818dd07594521ed006b8f8d3cbfbd932ed6d133cf5",
+      "tests/review-s53-publication.test.mjs": "39a9a9fca57b965e409516ad5f5b11ba8f47963b1a96b2ec9bd20dbfa8070b64",
+      "tests/review-s53-prune-sync.test.mjs": "943a395a4d2e5b85df9fc3bdc5843ddf1b90aa13f781f844e8beb3412307796e"
+    },
+    "build": {
+      "commands": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check",
+        "node scripts/verify-dependencies.mjs",
+        "node scripts/verify-architecture.mjs <built RF4 checkout>"
+      ],
+      "outputs": 118,
+      "dist_sha256": "92451314dac3dce3a698355a46e6fafa97125a57b5501b78c685c1dfca711c86",
+      "manifest": "Sorted lines of file SHA-256, two spaces, dist/... path and LF. Clean offline install, workspace and installed tarball agree.",
+      "schemas": 11,
+      "rf4": "972bdee2e6651ae9901317528ec282e23beeb612",
+      "architecture_checks": 11,
+      "modules": 59,
+      "declarations": 59,
+      "dependencies_report_sha256": "9e8aff1650f1f91e34e055bd2f5134200857bc39538194682f0ba373abd05ccd"
+    },
+    "comparisons": {
+      "command": "node --test --test-concurrency=2 --test-name-pattern='S5.3 inventory (at page commit|after removal|before publication|confirmation)' --test-reporter=tap tests/review-s53-evidence-quota.test.mjs tests/review-s53-publication.test.mjs tests/review-s53-prune-sync.test.mjs",
+      "method": "Run identical inputs on the built #15 merge, #21 parent and fixed code. Ten cases change real files. Five inject failures or incomplete directory reads into the new synchronous check. The two older builds have no such check.",
+      "results": {
+        "d6a58a1": {
+          "tests": 15,
+          "pass": 0,
+          "fail": 15,
+          "log_sha256": "2241cdb00d954c7b48914209ee9aba422435aadd9c2033ebfd5a5e758c67ee75"
+        },
+        "173f1c2": {
+          "tests": 15,
+          "pass": 0,
+          "fail": 15,
+          "log_sha256": "6b137d18b6b8fd25d51d7ae55db3608e774f8f56eed1449ea30ce41b0a32ceeb"
+        },
+        "fixed": {
+          "tests": 15,
+          "pass": 15,
+          "fail": 0,
+          "log_sha256": "92ae088fb0818ba352e571d888528ab2a7e0a423e6c966f226155c781760ccb3"
+        }
+      }
+    },
+    "installed": {
+      "verification": "node scripts/verify-package.mjs with offline npm and no browser manifest",
+      "checks": 25,
+      "package_sha256_before_reporting": "33c33a0c4147422366374b6c7b3c308da6701aef614b4552943d05d91c8a929f",
+      "command": "node --test --test-concurrency=2 --test-reporter=tap tests/review-s53-*.test.mjs tests/evidence.test.mjs",
+      "tests": 171,
+      "pass": 171,
+      "fail": 0,
+      "log_sha256": "4172ffbd369aa1b13717049b02cc103a35de70ec5a001ea7875e5b5b1057dfe2"
+    },
+    "cross_checks": {
+      "capacity": "Per build, 1152 combinations of indexed, pruned, on-disk and staging files, with zero or differing byte counts. Nine sparse file cases at 1998, 1999 and 2000 entries and -1/0/+1 byte around the combined 1 GiB limit. Reject 2001 entries. Check bytes, SHA-256, order and omissions.",
+      "capacity_results": [
+        {
+          "label": "clean",
+          "checks": 1161,
+          "stored": 717,
+          "omitted": 1605,
+          "overRejected": true
+        },
+        {
+          "label": "consumer/node_modules/web-collector-core",
+          "checks": 1161,
+          "stored": 717,
+          "omitted": 1605,
+          "overRejected": true
+        }
+      ],
+      "retention": "Each build checks 1134 raw and simulated image combinations including deadlines, 36 session cases, rejection of 2001 entries and removal of 1334 of 2000.",
+      "retention_results": [
+        {
+          "kind": "final",
+          "checks": 1134,
+          "retained": 485,
+          "missing": 1027,
+          "sessions": 36,
+          "entries": 2000,
+          "removed": 1334,
+          "remaining": 666,
+          "overLimitRejected": true
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "checks": 1134,
+          "retained": 485,
+          "missing": 1027,
+          "sessions": 36,
+          "entries": 2000,
+          "removed": 1334,
+          "remaining": 666,
+          "overLimitRejected": true
+        }
+      ],
+      "history": "Five loopback runs per historical merge. Verify read, export, prune, SQLite bytes and cleanup. over counts historical indexes above the current deadline, readable by design. failed counts expected content failures.",
+      "history_results": [
+        {
+          "v": "d6a58a1",
+          "runs": 5,
+          "over": 3,
+          "files": 3,
+          "records": 4,
+          "failed": 1,
+          "expired": 3
+        },
+        {
+          "v": "5ed9d0f",
+          "runs": 5,
+          "over": 3,
+          "files": 3,
+          "records": 4,
+          "failed": 1,
+          "expired": 3
+        },
+        {
+          "v": "2703282",
+          "runs": 5,
+          "over": 3,
+          "files": 3,
+          "records": 4,
+          "failed": 1,
+          "expired": 3
+        },
+        {
+          "v": "c4d3118",
+          "runs": 5,
+          "over": 3,
+          "files": 3,
+          "records": 4,
+          "failed": 1,
+          "expired": 3
+        },
+        {
+          "v": "404557c",
+          "runs": 5,
+          "over": 3,
+          "files": 3,
+          "records": 4,
+          "failed": 1,
+          "expired": 3
+        },
+        {
+          "v": "5e08dbb",
+          "runs": 5,
+          "over": 3,
+          "files": 3,
+          "records": 4,
+          "failed": 1,
+          "expired": 3
+        }
+      ],
+      "interruptions": "Kill a temporary CLI before rename, after rename or after page commit. Resume with the Python consumer. Compare request count, one exported record, SHA-256 and the evidence decision.",
+      "capture_results": [
+        {
+          "kind": "final",
+          "cut": "staging",
+          "requests": 2,
+          "records": 1,
+          "material": 0
+        },
+        {
+          "kind": "final",
+          "cut": "published",
+          "requests": 2,
+          "records": 1,
+          "material": 0
+        },
+        {
+          "kind": "final",
+          "cut": "committed",
+          "requests": 1,
+          "records": 1,
+          "material": 1
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "cut": "staging",
+          "requests": 2,
+          "records": 1,
+          "material": 0
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "cut": "published",
+          "requests": 2,
+          "records": 1,
+          "material": 0
+        },
+        {
+          "kind": "consumer/node_modules/web-collector-core",
+          "cut": "committed",
+          "requests": 1,
+          "records": 1,
+          "material": 1
+        }
+      ],
+      "reverse_checks": "One modification at a time in isolated compiled copies. Pairs are test count and failure count. Reversing the expected names is equivalent.",
+      "mutations": {
+        "skip-pre-rename": [
+          3,
+          3
+        ],
+        "allow-unknown-name": [
+          4,
+          2
+        ],
+        "allow-missing-name": [
+          5,
+          1
+        ],
+        "skip-revisions": [
+          3,
+          2
+        ],
+        "drop-prior-png-check": [
+          3,
+          1
+        ],
+        "ignore-close-failure": [
+          5,
+          1
+        ],
+        "allow-additions-after-prune": [
+          3,
+          2
+        ],
+        "ignore-retained-file": [
+          3,
+          1
+        ],
+        "skip-page-check": [
+          5,
+          5
+        ],
+        "skip-omitted-page": [
+          1,
+          1
+        ],
+        "skip-prior-at-commit": [
+          3,
+          3
+        ],
+        "equivalent-reorder": [
+          8,
+          0
+        ]
+      },
+      "sdk": {
+        "method": "Public API without internal hooks. On page two add a staging file, enlarge the first capture or just read. Query committed pages in SQLite before each change. File notifications caught the second temporary write before commit. By the time the iterator consumer handled attempt_result both pages had committed. Recheck records, requests, prune, resume and distinct exported keys.",
+        "builds": [
+          "d6a58a1",
+          "173f1c2",
+          "clean",
+          "installed"
+        ],
+        "before_commit": {
+          "runs": 12,
+          "earlier_builds_accepted_changes": 4,
+          "fixed_builds_rejected_changes": 4,
+          "unchanged_controls": 4,
+          "one_pending_page_recovered_each": 4
+        },
+        "after_commit": {
+          "runs": 12,
+          "intact_two_record_exports": 12
+        },
+        "before_sha256": "7885fe6bee429a5875d421b6ee817d0bda50ed4122184fb76e8fae9d29d16ba3",
+        "after_sha256": "881bd879d8320079aac942f91663b94db6bcc64420c6b9a0d502a9fc23b39070"
+      },
+      "prune": {
+        "method": "Watch removal of the first of forty expired files. Add a live image, expired staging file, unrelated file or nothing with 39 left. Verify existing and new bytes, preview, apply and retry on the four SDK builds. Remove the unrelated fixture only after preview rejects it.",
+        "runs": 16,
+        "earlier_builds_reported_success_despite_addition": 6,
+        "fixed_builds_detected_addition": 6,
+        "controls": 4,
+        "log_sha256": "fbb446227c5f229245ec2a579f193dfd84b9df70335ffbafc1c54ea2f2177f9a"
+      }
+    },
+    "limits": "Overlapping checks. Local fixtures and Linux process interruption only. No physical power loss, live browsers, external sources, other platforms or two-hour soak. Filesystem checks and SQLite commit are separate operations.",
+    "core": {
+      "command": "node --test --test-concurrency=6 --test-reporter=tap tests/*.test.mjs",
+      "files": 159,
+      "tests": 5280,
+      "pass": 5280,
+      "fail": 0,
+      "log_sha256": "cac9000aa76f107e2ec2d317e9e68b3a8a61fc1e6a6f32a6c9ca016cd5193666"
+    }
+  },
+  "explicit_retention_review": {
+    "round": 175,
+    "date": "2026-12-18",
+    "reviewed_pr": 15,
+    "merge_commit": "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+    "target_pr": 21,
+    "parent": "fdeb6d8935a6a2b947f84341114ec650b7831f1d",
+    "scope": "Check explicit SDK declarations before defaults, bind a supplied resume source before opening storage and copy all batch retention settings before parsing nested inputs. Require explicit prune and full cleanup selections.",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node.js 24.24.0, npm 11.21.3, Python 3.12.3",
+    "files_sha256": {
+      "src/adapters/plain-json.ts": "5f41dd336c846eec703b30e6126351a68df389128bbc042557409826a780498f",
+      "src/config/index.ts": "372775f8ba4761a133929461a33f3fe28b250d6c9d9a05b26248705719621a4b",
+      "src/core/batch.ts": "35a39eeda1f5c1870f0c04ea006a4d1fffc8817e6d55e084e11b4060f8951516",
+      "src/core/collect.ts": "0e301d35c4539acc53a5416476014d16f9e3b8d76514a41a09282582ef09df06",
+      "src/storage/cleanup.ts": "84487f57cfc9bfc6d6af247f6ff1186b7a8417e400fe761bd722d20d001f8e2b",
+      "src/storage/evidence.ts": "05195e682d63cf5dfe0716947af0514113a173371dd92fc06156161e2ff31d46",
+      "tests/review-s53-retention-options.test.mjs": "00831f7a8c3ed72d0cabb34687a1934cf6ccd5f485c56a13d80a4b9e38985f71"
+    },
+    "build": {
+      "commands": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check",
+        "node scripts/verify-dependencies.mjs",
+        "node scripts/verify-architecture.mjs <built RF4 checkout>",
+        "node scripts/verify-readonly.mjs"
+      ],
+      "outputs": 118,
+      "dist_sha256": "8431a76905971d2ff8ad151c03ed162d44b1d57bacd0c7d007752a8af2b24af9",
+      "manifest": "Sorted lines of file SHA-256, two spaces, dist/... path and LF. Two clean builds, workspace and standalone installation agree.",
+      "schemas": 11,
+      "rf4": "972bdee2e6651ae9901317528ec282e23beeb612",
+      "architecture_checks": 11,
+      "modules": 59,
+      "declarations": 59,
+      "dependencies": 145,
+      "dependencies_report_sha256": "9e8aff1650f1f91e34e055bd2f5134200857bc39538194682f0ba373abd05ccd",
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      }
+    },
+    "comparisons": {
+      "command": "node --test --test-reporter=tap tests/review-s53-retention-options.test.mjs",
+      "method": "Identical updated tests. Add --test-skip-pattern=batch only on #15 because #16 introduced collectMany. Failures include expected rejection, error-code and timing assertions. File effects are checked separately.",
+      "results": {
+        "d6a58a1": {
+          "tests": 39,
+          "pass": 1,
+          "fail": 38,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "b16139ebd29c6f375649242af75b02ee1d07cc61a06f2324ea135ba7c0a2d911"
+        },
+        "fdeb6d8": {
+          "tests": 46,
+          "pass": 2,
+          "fail": 44,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "b14adfed76e0b251ec92331c950841afdcf78c82b35941802be10abe6f17ac85"
+        },
+        "fixed": {
+          "tests": 46,
+          "pass": 46,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "748b15150eeb7206cdf8eca10d5d7516641dbf229ed6806ff1d59019c053180f"
+        }
+      }
+    },
+    "installed": {
+      "verification": "env -u COLLECTOR_TEST_BROWSER_MANIFEST node scripts/verify-package.mjs with offline npm",
+      "checks": 25,
+      "package_sha256_before_reporting": "1d3d6a6485dedd6f7d0949240948207c032ab3a8242b1cb7c29c3837ecf8180d",
+      "command": "node --test --test-concurrency=3 --test-reporter=tap tests/evidence.test.mjs tests/review-s53*.test.mjs",
+      "tests": 217,
+      "pass": 217,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "log_sha256": "8398c71ff2007062327463af25663d55244bf35d8977939641b281bf841138ee"
+    },
+    "cross_checks": {
+      "disk": {
+        "method": "Loopback HTTP. Inherit evidence, hide a different source on resume, hide apply on an expired session, then inherit retain_days=0 for a selected completed run. Check request delta, files, event log, raw and export digests. Explicitly resume and clean on the fixed builds, then repeat cleanup.",
+        "observations": {
+          "d6a58a1": {
+            "implicit_capture_hits": 1,
+            "hidden_source_resume": {
+              "hits": 0,
+              "files": 0,
+              "events_unchanged": true
+            },
+            "implicit_prune_kept": false,
+            "implicit_cleanup_kept": true
+          },
+          "fdeb6d8": {
+            "implicit_capture_hits": 1,
+            "hidden_source_resume": {
+              "hits": 1,
+              "files": 1,
+              "events_unchanged": false
+            },
+            "implicit_prune_kept": false,
+            "implicit_cleanup_kept": false
+          },
+          "final": {
+            "implicit_capture_hits": 0,
+            "hidden_source_resume": {
+              "hits": 0,
+              "files": 0,
+              "events_unchanged": true
+            },
+            "implicit_prune_kept": true,
+            "implicit_cleanup_kept": true
+          },
+          "installed": {
+            "implicit_capture_hits": 0,
+            "hidden_source_resume": {
+              "hits": 0,
+              "files": 0,
+              "events_unchanged": true
+            },
+            "implicit_prune_kept": true,
+            "implicit_cleanup_kept": true
+          }
+        }
+      },
+      "shared_policy": {
+        "method": "Two jobs sharing evidence with raw=false. Read an element of the first allowed_hosts or seed_urls that changes the shared raw flag. Inspect metadata and count files for both tasks.",
+        "second_job_raw_files_by_case": {
+          "per_job_snapshot": [
+            1,
+            1
+          ],
+          "fixed": [
+            0,
+            0
+          ],
+          "installed": [
+            0,
+            0
+          ]
+        }
+      },
+      "compact_inputs": {
+        "builds": [
+          "d6a58a1",
+          "fdeb6d8",
+          "final",
+          "installed"
+        ],
+        "method": "Four modes, both capture flags, minima, maxima and one step outside each range for files, bytes and expiry. Also vary local and source days, session reference, idle duration and auth-failure action. Compare JSON round trips and normalization of accepted configurations.",
+        "cases_per_build": 1660,
+        "results_per_build": {
+          "evidence": {
+            "accepted": 80,
+            "rejected": 944
+          },
+          "retention": {
+            "accepted": 90,
+            "rejected": 486
+          },
+          "session": {
+            "accepted": 13,
+            "rejected": 47
+          }
+        }
+      },
+      "mutations": {
+        "method": "Change one behavior per compiled copy. Check the matching regression. Increasing the early array limit by one used to pass because getters stayed unread. Count descriptor lookups too. Dropping batch admission causes competing initialization to fail on a writer lock. A single-job control with a one-attempt limit also checks actual requests. Reverse field inspection order as an equivalent control.",
+        "failures_by_variant": {
+          "copy-evidence": 1,
+          "copy-retention": 1,
+          "run-spread": 1,
+          "late-resume-check": 1,
+          "cleanup-selection": 1,
+          "array-lookup": 1,
+          "read-first": 1,
+          "prune-apply": 1,
+          "prune-target": 1,
+          "batch-budget": 1,
+          "batch-delayed": 2,
+          "batch-permit": 1
+        },
+        "reverse_order_pass": 46,
+        "one_attempt_control": [
+          {
+            "rev": "verified",
+            "count": 1,
+            "attempts": 1,
+            "coverage": "capped"
+          },
+          {
+            "rev": "installed",
+            "count": 1,
+            "attempts": 1,
+            "coverage": "capped"
+          },
+          {
+            "rev": "mutations/batch-permit",
+            "count": 2,
+            "attempts": 2,
+            "coverage": "complete"
+          }
+        ]
+      },
+      "history": {
+        "commits": [
+          "d6a58a1",
+          "5ed9d0f",
+          "2703282",
+          "c4d3118",
+          "404557c",
+          "5e08dbb",
+          "fdeb6d8"
+        ],
+        "method": "One paused run per commit. Verify readback and unchanged event log on rejection from both fixed builds. Use each original runtime to resume #15 through #20. Resume the parent with the installed package. Verify raw and export hashes, database bytes and explicit targeted deletion followed by an empty retry.",
+        "runs": 7,
+        "implicit_rejections": 14,
+        "incompatible_runtime_rejections": 12,
+        "requests": 7,
+        "exports": 14,
+        "deleted_runs": 7,
+        "log_sha256": "206f50d0c61ba19e08039498a94f9ed88882998dfa83a6939401edcdefb39965"
+      },
+      "cli_python": {
+        "method": "SDK pause, CLI rejects null evidence and zero files with exit 2 and two incompatible sources with exit 4. Confirm no change in requests or event log. Resume with Python with the matching source or no source, compare the record against SDK export, preview prune, preview and apply cleanup by ID. Repeat with installed CLI.",
+        "runs": 4,
+        "rejections": 16,
+        "requests": 4,
+        "matching_records": 4,
+        "deleted_runs": 4,
+        "log_sha256": "017c7391e82b356db56e70c351d9eca4b3bc0451231aaea17a600d529b74095f"
+      }
+    },
+    "limits": "Overlapping suites. Local loopback, synthetic sessions and Linux storage only. No real browser, external source, Windows or two-hour soak. Field validation is not isolation from arbitrary caller-side JavaScript.",
+    "core": {
+      "command": "node --test --test-concurrency=6 --test-reporter=tap tests/*.test.mjs",
+      "files": 160,
+      "tests": 5326,
+      "pass": 5326,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "log_sha256": "b01d07a909582e80c6c484b8fa293d4759e6f512f468c9a608c1c81e5be1b229"
+    }
+  },
+  "source_schema_and_cleanup_time_review": {
+    "round": 176,
+    "date": "2026-12-18",
+    "reviewed_pr": 15,
+    "merge_commit": "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+    "target_pr": 21,
+    "parent": "13371bf8052e07f6a793c6e81485512c733425c5",
+    "scope": "Keep SDK source and retention declarations explicit even when parsed through the public schema first. Compute full cleanup eligibility at the first millisecond on or after the latest content timestamp plus the local retention interval, subject to the existing source cap.",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node.js 24.24.0, npm 11.21.3, Python 3.12.3",
+    "files_sha256": {
+      "src/adapters/plain-json.ts": "15444475d6ad2f3243e912a697dff9e7808bdaa10d9b049a2c899ceda2b4bcef",
+      "src/config/index.ts": "30ae0dd5874476c0465194f58ba0ed21bcafeef40bab2621b18c40396bd89273",
+      "src/contracts/data-fields.ts": "c25508a71409c7400fc8d5e1036da4c0f2077f65235c5164c68d73d612a4d865",
+      "src/contracts/schemas.ts": "7e81d6ef9fb6251c52420ee18cac42d7f458190bc399f806e12d796d4422e30d",
+      "src/core/batch.ts": "ae8b7b5723c30327a25719473fd5060efa63d13d348ee86575820c56c79f9e4b",
+      "src/core/collect.ts": "5c08d95467c840cdc5831bb57078388488a735f8adb0c426cf4ba308b5be8992",
+      "src/storage/cleanup.ts": "e74fc439dd494068c968e9fd29529aa7131ef54f0adfae7ff533a80019a54140",
+      "src/storage/evidence.ts": "5a8976f5bdf010a1516d2b93c84bcceffa2dc07d909c2cd202beb5b93ac102cb",
+      "tests/review-s53-cleanup-precision.test.mjs": "f1a0984d36f1a46f5713893b1a7085eea2f809c18325047a082e5358e6391b09",
+      "tests/review-s53-source-schema.test.mjs": "073346a595f68ca50501c8e9d0cd56e4b0c75d66e0298ea8211d49e8a89ee4e5"
+    },
+    "build": {
+      "commands": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check",
+        "node scripts/verify-dependencies.mjs",
+        "node scripts/verify-architecture.mjs <built RF4 checkout>",
+        "node scripts/verify-readonly.mjs"
+      ],
+      "outputs": 120,
+      "dist_sha256": "cae7f6530a5c4918541505e61c93408ffa5f001779221083bef048acb79bb831",
+      "manifest": "Sorted SHA-256, two spaces, dist/... path and LF per file. The clean build, workspace and standalone installed files agree.",
+      "schemas": 11,
+      "rf4": "972bdee2e6651ae9901317528ec282e23beeb612",
+      "architecture_checks": 11,
+      "modules": 60,
+      "declarations": 60,
+      "dependencies": 145,
+      "dependencies_report_sha256": "9e8aff1650f1f91e34e055bd2f5134200857bc39538194682f0ba373abd05ccd",
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      }
+    },
+    "comparisons": {
+      "command": "node --test --test-reporter=tap --test-concurrency=2 tests/review-s53-source-schema.test.mjs tests/review-s53-cleanup-precision.test.mjs",
+      "method": "Run the same two files on four builds. Both old versions pass the object API and source cap controls. On #15 two raw-file failures reflect unknown_entry protection, not early deletion.",
+      "results": {
+        "d6a58a1": {
+          "tests": 29,
+          "pass": 2,
+          "fail": 27,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "059b9be3df4fa3ba18495353ff7a4185024e1b489bd7179739f7e6c672d71a01"
+        },
+        "13371bf": {
+          "tests": 29,
+          "pass": 2,
+          "fail": 27,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "6115dc603fb6186fa36f7d4a11ae1a2bc6cc0c6212cd0f0e07724c9afbe61e48"
+        },
+        "final": {
+          "tests": 29,
+          "pass": 29,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "5789faf0e887a9ba1a7781209fbdb24650595c118522b2d6cc71fd2c82461f0a"
+        },
+        "package": {
+          "tests": 29,
+          "pass": 29,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "0e42a41f2ad841b7111e292ada9e1d1f5a6a39d00262fc26463197923f1c5b15"
+        }
+      }
+    },
+    "installed": {
+      "verification": "env -u COLLECTOR_TEST_BROWSER_MANIFEST node scripts/verify-package.mjs with offline npm",
+      "checks": 25,
+      "files": 422,
+      "package_sha256_before_reporting": "002454b2ed18dc2b6448e54e676f547aa49a81fb13b20ab23ac791adde155b68",
+      "command": "node --test --test-concurrency=3 --test-reporter=tap tests/evidence.test.mjs tests/review-s53*.test.mjs",
+      "typescript": "Compile a strict NodeNext consumer against the installed package, then execute it. Check input and output typing, picking, extension, encoding and defaults.",
+      "typescript_consumer_sha256": "b673c4a2497640d642409aad93e4e714de3f07a5a7d264b00045ea1107c89e4f",
+      "tests": 246,
+      "pass": 246,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "log_sha256": "a0a3d18eee79ab500ff6bf9aef747e69279321f2209c9dd5d9557b469384fa37"
+    },
+    "cross_checks": {
+      "schema_then_collect": {
+        "method": "Pass an inherited evidence option or inherited retention with retain_days=0 through sourceSchema.safeParse before collection. Count loopback hits, raw files and runs removed by targeted cleanup.",
+        "order": [
+          "d6a58a1",
+          "13371bf",
+          "final",
+          "package"
+        ],
+        "raw_files": [
+          1,
+          1,
+          0,
+          0
+        ],
+        "deleted_with_inherited_zero_days": [
+          1,
+          1,
+          0,
+          0
+        ],
+        "requests_across_both_inputs": [
+          2,
+          2,
+          0,
+          0
+        ],
+        "observation_sha256": {
+          "d6a58a1": "8bf61524939f78e76ba8733670f6f296c4c418f45062d261b2c3fad4a32042d1",
+          "13371bf": "97dfb8d34a52902a9dbac307d5fd6135baa643bb98b1b8039292e437c7115ab9",
+          "final": "57b821c866b2f3c20f4e85ee07b655fee250752a4a4503a54449cba5010b47f9",
+          "package": "b26181a3a9c4f02abff51823e365e3d4f84a64f2aa8cd3df18a80951e8eb6c70"
+        }
+      },
+      "input_matrix": {
+        "method": "Compare schema success and output against parent. Check full validation separately, including JSON round trips of accepted inputs. Four modes, capture flags, file and byte limits, durations, retention days and session options.",
+        "builds": [
+          "final",
+          "package"
+        ],
+        "per_build": 1660,
+        "structurally_accepted": 420,
+        "fully_accepted": 183,
+        "config_results": {
+          "evidence": {
+            "accepted": 80,
+            "rejected": 944
+          },
+          "retention": {
+            "accepted": 90,
+            "rejected": 486
+          },
+          "session": {
+            "accepted": 13,
+            "rejected": 47
+          }
+        }
+      },
+      "file_times": {
+        "method": "Set exact nanoseconds with os.utime and confirm mtimeNs. For each file, call SDK preview at fixed times, followed by CLI dry-run and apply one nanosecond before local expiry. If retained, check bytes and run state, advance one millisecond, apply and confirm no double count.",
+        "mtime_offsets_ns": [
+          -1000001,
+          -1000000,
+          -999999,
+          -1,
+          0,
+          1,
+          999999,
+          1000000,
+          1000001,
+          1
+        ],
+        "areas": [
+          "records.jsonl",
+          "export",
+          "raw"
+        ],
+        "sdk_previews_per_build": 30,
+        "early_cli_deletions": {
+          "d6a58a1": 2,
+          "13371bf": 3,
+          "final": 0,
+          "package": 0
+        },
+        "fixed_next_ms_deletions": 6,
+        "historical_exception": "#15 protects the entire run if an artifacts directory is present. No eligible_after in that case.",
+        "log_sha256": "7cea25428d70948b2c292c7dfd2c46cb870ce212fa90b7ecf8d13725673ebf54"
+      },
+      "mutation_checks": {
+        "method": "One change per temporary build. Run all 22 schema or all 7 cleanup cases. The cap mutation chooses the later deadline. The controls reverse field inspection order or use quotient and remainder for rounding.",
+        "failures": {
+          "no-descriptor-enumerability": 13,
+          "no-prototype-presence": 9,
+          "unprotected-evidence": 5,
+          "unprotected-retention": 2,
+          "late-policy": 5,
+          "same-name-extension": 1,
+          "eager-keys": 1,
+          "floor": 6,
+          "round-exact-up": 3,
+          "float-precision": 3,
+          "omit-exports": 2,
+          "omit-artifacts": 2,
+          "omit-cap": 7
+        },
+        "equivalent_pass": {
+          "field-order-control": 22,
+          "rounding-control": 7
+        },
+        "log_sha256": "5368fb65e4c3b955a22325c8e1381663925e472667be892d8661254f0a34a417"
+      },
+      "history": {
+        "method": "Pause one run per historical merge and parent. Reject implicit source, verify unchanged log and runtime binding. Resume #15 through #20 with the original runtime and the parent with the installed package. Verify raw and exported bytes, then clean by ID and retry.",
+        "revisions": [
+          "d6a58a1",
+          "13371bf",
+          "5ed9d0f",
+          "2703282",
+          "c4d3118",
+          "404557c",
+          "5e08dbb"
+        ],
+        "runs": 7,
+        "incompatible_runtime_rejections": 12,
+        "implicit_rejections": 14,
+        "requests": 7,
+        "exports": 14,
+        "deleted_runs": 7
+      },
+      "cli_python": {
+        "method": "SDK pause, CLI invalid and incompatible source checks, Python resume with matching or omitted source. Compare record to SDK export, preview prune and apply full cleanup. Repeat with installed CLI.",
+        "runs": 4,
+        "rejections": 16,
+        "requests": 4,
+        "matching_records": 4,
+        "deleted_runs": 4,
+        "log_sha256": "59018ad49bc966b75495095c041187362c27d72011c2e7c922c77fbe58e76740"
+      }
+    },
+    "limits": "Overlapping test sets. Local HTTP loopback and Linux test files. No live browsers, external sources, Windows or two-hour soak. Check the Zod Core extension on dependency upgrades. Values normalized by external code cannot recover their original property descriptors.",
+    "core": {
+      "command": "node --test --test-concurrency=6 --test-reporter=tap tests/*.test.mjs",
+      "files": 162,
+      "tests": 5355,
+      "pass": 5355,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "log_sha256": "2a7270bd6fa00b185db5d92dece0be03d79abc414322e5e9e2679f0c3d7fd8ea"
+    }
+  }
+}
