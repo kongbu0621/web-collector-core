@@ -133,6 +133,10 @@ def canonical_json(value):
     return json.dumps(value, ensure_ascii=False)
 
 
+def json_digest(value):
+    return sha256(canonical_json(value).encode("utf-8", "backslashreplace")).hexdigest()
+
+
 def matches_id(value, identity):
     if type(value) in (int, float):
         return js_number(value) == identity
@@ -156,10 +160,22 @@ class Observed:
 
     def __init__(self, full, source=None, batch=False):
         self.full = full
-        self.method = source.get("http_request", {}).get("method", "GET") if source is not None else None
-        rule = source.get("extraction", {}) if source is not None else {}
+        spec = (source or {}).get("http_request", {})
+        self.source_id = (source or {}).get("source_id")
+        self.method = spec.get("method", "GET") if source is not None else None
+        self.post_key = None
+        if self.method == "POST":
+            # One canonical endpoint, no redirect or discovery. This also
+            # binds a recovered row delivered before any visible attempt.
+            self.endpoint = spec["endpoint"]
+            self.post_key = digest(self.source_id, "POST", self.endpoint, json_digest(spec["json"]))
+        rule = (source or {}).get("extraction", {})
+        self.required = rule.get("required_fields", [])
         self.id_field = rule.get("id_field")
         self.positional_only = not self.id_field and rule.get("adapter") in ("html", "json")
+        self.feed_ids = []
+        if rule.get("adapter") == "feed" and not self.id_field:
+            self.feed_ids = [name for name, field in rule.get("fields", {"id": "id"}).items() if field == "id"]
         # Only resume by ID can omit the frozen policy. Do not assume
         # defaults for a source that might have configured higher limits.
         self.limits = {**self.default_limits, **source.get("limits", {})} if source is not None else {}
@@ -255,18 +271,25 @@ class Observed:
                     or (not self.recovering and (not self.attempt or self.attempt.outcome != "valid"))
                     or (self.fresh and self.response_url != data["url"])):
                 raise RuntimeError("Invalid record")
-            payload = canonical_json(data["payload"]).encode("utf-8", "backslashreplace")
-            if data.get("content_hash") != sha256(payload).hexdigest():
+            payload = data["payload"]
+            for field in self.required:
+                value = payload.get(field)
+                if value is None or (isinstance(value, str) and not NONBLANK_ID.search(value)):
+                    raise RuntimeError("Invalid record required field")
+            if any(field not in payload or payload[field] != identity for field in self.feed_ids):
+                raise RuntimeError("Invalid record feed identity")
+            if data.get("content_hash") != json_digest(payload):
                 raise RuntimeError("Invalid record content hash")
-            # On ID-only resume the method is unknown. A POST recovered
-            # before its page event may also have no visible request ID.
+            if self.post_key and data["url"] != self.endpoint:
+                raise RuntimeError("Invalid record POST endpoint")
+            # On ID-only resume the method is unknown.
             if identity is not None and self.method:
                 scope = data["source_id"]
                 if self.method == "HEAD":
                     scope = digest(scope, "HEAD", data["url"])
-                elif self.method == "POST":
-                    scope = self.attempt.request_id if self.attempt else None
-                if scope is not None and key != digest(scope, "id", identity):
+                elif self.post_key:
+                    scope = self.post_key
+                if key != digest(scope, "id", identity):
                     raise RuntimeError("Invalid record identity")
             self.response_url = data["url"]
             self.fresh[key] = identity is None
@@ -274,6 +297,14 @@ class Observed:
         if kind not in ("attempt_started", "attempt_result", "page_result"):
             return
         request, n = data["request_id"], data["attempt_count"]
+        if self.post_key and request != self.post_key:
+            raise RuntimeError("Invalid request for configured POST")
+        if kind == "page_result" and self.method:
+            url = data.get("url")
+            if (not isinstance(url, str) or not url
+                    or (self.post_key and (url != self.endpoint or data.get("final_url") not in (None, self.endpoint)))
+                    or (not self.post_key and request != digest(self.source_id, self.method, url))):
+                raise RuntimeError("Invalid page request identity")
         if (not isinstance(request, str) or not request or request in self.pages or type(n) is not int
                 or n < 0 or n > self.limits.get("max_attempts_per_request", n)):
             raise RuntimeError("Invalid or already completed request")

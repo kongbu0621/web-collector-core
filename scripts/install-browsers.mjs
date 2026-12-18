@@ -27,6 +27,19 @@ function unchanged(before, now) {
     before.mtimeNs === now.mtimeNs && before.ctimeNs === now.ctimeNs;
 }
 
+// Same decimal comparison as parseUniqueJson in src/adapters/plain-json.ts.
+// Normalize the coefficient, never expand an exponent supplied in the lock.
+function decimalForm(token) {
+  const [mantissa, power = '0'] = token.replace(/^-/, '').split(/[eE]/);
+  const digits = mantissa.replace('.', '');
+  let end = digits.length;
+  while (end && digits[end - 1] === '0') end--;
+  if (!end) return '0';
+  const point = mantissa.indexOf('.');
+  const exponent = Number(power) + (point < 0 ? digits.length : point) - end;
+  return digits.slice(0, end).replace(/^0+/, '') + 'e' + exponent;
+}
+
 // Standalone, including before tsc runs. Match the runtime's UTF-8 byte
 // limit and plain-json's duplicate check, including escaped member names.
 async function readLock(path) {
@@ -46,8 +59,11 @@ async function readLock(path) {
     recheck();
     const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     let members = 0, quoted = false;
-    const lock = JSON.parse(text, (_, value) => {
+    const lock = JSON.parse(text, (_, value, context) => {
       if (value && typeof value === 'object' && !Array.isArray(value)) members += Object.keys(value).length;
+      if (typeof value === 'number' && (!Number.isFinite(value) ||
+          (context.source !== String(value) && decimalForm(context.source) !== decimalForm(String(value)))))
+        throw new Error('Browser lock number would lose precision.');
       return value;
     });
     for (let i = 0; i < text.length; i++) {
@@ -129,7 +145,10 @@ for (const [backend, build] of Object.entries(builds)) {
         if (!response.ok || !response.body) throw new Error(`Browser download failed: ${response.status}`);
         await pipeline(Readable.fromWeb(response.body), createWriteStream(archive, { flags: 'wx', mode: 0o600 }));
       }
-      if (await sha(archive) !== entry.archive_sha256) throw new Error('Browser archive checksum mismatch.');
+      const archiveInfo = statSync(archive, { bigint: true });
+      if (!archiveInfo.isFile()) throw new Error('Browser archive must be a regular file.');
+      if (await sha(archive) !== entry.archive_sha256 || !unchanged(archiveInfo, statSync(archive, { bigint: true })))
+        throw new Error('Browser archive checksum mismatch or archive changed.');
       const extracted = join(temporary, 'extracted'); await mkdir(extracted);
       await promisify(execFile)('unzip', ['-q', archive, '-d', extracted], { timeout: 120000 });
       const directory = backend === 'camoufox' ? extracted : join(extracted, values.chromium === 'headless' ? 'chrome-headless-shell-linux64' : 'chrome-linux64');

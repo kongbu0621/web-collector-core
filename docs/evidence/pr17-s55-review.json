@@ -319,5 +319,302 @@
     "Remote source and proxy tests",
     "Windows and macOS",
     "Two-hour stability run"
-  ]
+  ],
+  "installation_and_request_review": {
+    "round": 188,
+    "date": "2026-12-18",
+    "parent": "87b13ceab409ac46ecc94c4ac3ce6e2bad3bbf01",
+    "inputs_sha256": {
+      "examples/python-consumer.py": "5245f48b09328f2716159a3848b80f4b4e208324a2d0449a45fd794bbc21f7f7",
+      "scripts/install-browsers.mjs": "a6fcff87b39fa3d2aef4276b21dbaa8331dfd26b755038c6ea5e267670175460",
+      "scripts/verify-package.mjs": "b9a895c8e7ef214deeeab01455c4db28fe4dc6634a3fa45a53c3a62ad86a0415",
+      "tests/review-s55-install.test.mjs": "ff72cf9d17c4040c711bf46fc7f45de7e84010af6726d4d10a979d9a06779590",
+      "tests/review-s55-scope.test.mjs": "97dde31627fe3ed4d6491d634593df8859ff96b0947bb471fb4187b0e9cb1e72",
+      "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9",
+      "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1"
+    },
+    "scope": [
+      "Derive the POST request key from the endpoint and canonical body, including on recovery. Verify original GET and HEAD page URLs and extracted fields.",
+      "Reject lossy browser lock numbers and non-regular or changed archives.",
+      "Validate generated schemas independently of the files present. Check the installed web-collector entry point and run it directly on Linux."
+    ],
+    "consumer_regression": {
+      "command": "node --test --test-reporter=tap tests/review-s55-scope.test.mjs",
+      "method": "Compare identical test files on the two historical builds and the revision under review. Node counts 19 fault cases and four grouping tests.",
+      "pr17": {
+        "tests": 23,
+        "pass": 0,
+        "fail": 23,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "parent": {
+        "tests": 23,
+        "pass": 1,
+        "fail": 22,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "parent_exception": "The earlier check already caught the wrong live POST request ID when the original record key was retained. Recovery still accepted this change.",
+      "legacy_producer_current_python": {
+        "tests": 37,
+        "pass": 37,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "legacy_files": [
+        "tests/review-s55-scope.test.mjs",
+        "tests/review-s55-consumer.test.mjs"
+      ],
+      "mutations": {
+        "method": "One change in each isolated Python copy. Count individual assertion failures, excluding grouping tests. Both unchanged controls passed.",
+        "initial_gap": "Removing the comparison between the event request ID and the POST configuration initially escaped detection. Added two cases that keep the correct record while changing request IDs consistently across events.",
+        "faults_detected_per_change": {
+          "required-content": 3,
+          "required-empty": 1,
+          "feed-automatic": 3,
+          "feed-all": 1,
+          "post-url": 2,
+          "request-source": 2,
+          "page-url": 4,
+          "post-recovery": 2
+        }
+      }
+    },
+    "installer": {
+      "parent_added_cases": {
+        "tests": 7,
+        "pass": 1,
+        "fail": 6,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "method": "The unmodified control accepts exact decimal variants. Four invalid numbers, a FIFO at the ZIP path and a ZIP timestamp change after hashing were not caught by the parent.",
+      "numeric_comparison": {
+        "status": "PASS",
+        "total": 89,
+        "accepted": 49,
+        "rejected": 40
+      },
+      "numeric_method": "Give browserFiles and a copy of the installed script identical metadata with extreme decimal, integer and exponent tokens. Compare acceptance and verify preservation of the prior manifest on rejection.",
+      "offline_cache": [
+        {
+          "mode": "full",
+          "invalid_second_zip_rejected": true,
+          "first_reused": true,
+          "parallel_reuse": 12,
+          "nested_corruptions_preserved": 2,
+          "final_recovery": true,
+          "no_staging_left": true
+        },
+        {
+          "mode": "headless",
+          "invalid_second_zip_rejected": true,
+          "first_reused": true,
+          "parallel_reuse": 12,
+          "nested_corruptions_preserved": 2,
+          "final_recovery": true,
+          "no_staging_left": true
+        }
+      ]
+    },
+    "package": {
+      "false_pass_controls": [
+        {
+          "removed": "package.json bin",
+          "parent_passed": 26,
+          "current_error": "Missing or incorrect web-collector command"
+        },
+        {
+          "removed": "schemas/source.schema.json from both checkout and package",
+          "parent_passed": 26,
+          "parent_assets": 13,
+          "current_error": "ENOENT source.schema.json"
+        }
+      ],
+      "command": "node scripts/verify-package.mjs",
+      "status": "PASS",
+      "checks": [
+        "package-allowlist",
+        "fresh-consumer-install",
+        "installed-assets-match-source",
+        "installed-dist-matches-build",
+        "public-package-import",
+        "relocated-cli",
+        "real-HTTP",
+        "persisted-record-readback",
+        "relocated-pause-resume",
+        "relocated-pagination",
+        "relocated-jsonl-json-csv-export",
+        "relocated-rss-atom",
+        "relocated-cleanup-preview",
+        "relocated-cleanup-apply",
+        "relocated-cleanup-sdk",
+        "relocated-plugin-cli",
+        "relocated-plugin-sdk-equivalence",
+        "relocated-plugin-python-equivalence",
+        "relocated-plugin-python-error",
+        "relocated-plugin-types",
+        "generated-schema-contracts",
+        "installed-cli-entry",
+        "relocated-batch-js",
+        "relocated-batch-typescript-runtime",
+        "relocated-batch-cli",
+        "relocated-batch-python",
+        "relocated-batch-python-error",
+        "relocated-rf4-sdk-types"
+      ],
+      "compiled_files": 120,
+      "other_assets": 14,
+      "http_get": {
+        "sources": 16,
+        "hits": 16,
+        "records": 192,
+        "identities_per_source": 12,
+        "compared": [
+          "Python CLI",
+          "SDK readRun",
+          "SDK exportRun json",
+          "hash of expected key and payload"
+        ],
+        "status": "PASS"
+      },
+      "read_only_post": {
+        "method": "POST",
+        "sources": 16,
+        "hits": 16,
+        "records": 192,
+        "identities_per_source": 12,
+        "compared": [
+          "Python CLI",
+          "SDK readRun",
+          "SDK exportRun json",
+          "hash of expected key and payload"
+        ],
+        "status": "PASS"
+      },
+      "protocol": "Local HTTP with the installed Python example and default CLI. Verify each POST body at the server. Compare SDK summaries, JSON exports, record keys and content hashes.",
+      "resume_after_interruption": {
+        "cases": [
+          {
+            "method": "GET",
+            "configured": false,
+            "recovered": 1,
+            "repeated_requests": 0
+          },
+          {
+            "method": "GET",
+            "configured": true,
+            "recovered": 1,
+            "repeated_requests": 0
+          },
+          {
+            "method": "HEAD",
+            "configured": false,
+            "recovered": 1,
+            "repeated_requests": 0
+          },
+          {
+            "method": "HEAD",
+            "configured": true,
+            "recovered": 1,
+            "repeated_requests": 0
+          },
+          {
+            "method": "POST",
+            "configured": false,
+            "recovered": 1,
+            "repeated_requests": 0
+          },
+          {
+            "method": "POST",
+            "configured": true,
+            "recovered": 1,
+            "repeated_requests": 0
+          }
+        ],
+        "status": "PASS"
+      }
+    },
+    "verification": {
+      "build": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check"
+      ],
+      "schemas": 11,
+      "compiled_files_identical_to_parent": 120,
+      "lock_entries": 145,
+      "installed_dependencies": 130,
+      "architecture_baseline": "972bdee2e6651ae9901317528ec282e23beeb612",
+      "architecture_checks": 11,
+      "compatibility_checks": [
+        "old-terminal-inspect",
+        "old-terminal-export-on-copy",
+        "old-terminal-cleanup-on-copy",
+        "original-state-and-content-unchanged",
+        "new-runtime-rejects-old-paused-binding",
+        "rejected-resume-preserves-old-state-and-content",
+        "old-runtime-can-still-resume",
+        "old-runtime-session-committed",
+        "current-runtime-reuses-old-cookie-session",
+        "session-remains-readable-utf8-object"
+      ],
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "serial_pr17": {
+        "tests": 45,
+        "pass": 45,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "focused_command": "node --test --test-concurrency=3 tests/review-s55-*.test.mjs tests/cache-safety.test.mjs",
+      "focused": {
+        "tests": 64,
+        "pass": 64,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "installed_method": "Run the 30 files listed for round 187 plus tests/review-s55-scope.test.mjs from the installed package root, concurrency 4.",
+      "installed": {
+        "tests": 621,
+        "pass": 621,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "full_command": "node --test --test-reporter=tap --test-concurrency=10 tests/*.test.mjs",
+      "full": {
+        "tests": 5584,
+        "pass": 5584,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "counting": "The suites overlap. Each reported total is independent."
+    },
+    "limits": [
+      "ID-only resume has no source policy. A page event can expose an inconsistency after a record has been delivered.",
+      "Offline ZIP fixtures on Linux ARM64 only. No real browser launch, remote site or proxy, Windows, macOS or two-hour stability run."
+    ]
+  }
 }

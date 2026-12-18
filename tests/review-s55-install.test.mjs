@@ -52,10 +52,10 @@ with zipfile.ZipFile(path, 'w') as z:
     builds[build].archive_sha256 = sha(await readFile(file));
   }
   const lockPath = join(pkg, 'browsers.lock.json');
-  async function install({ preload, archives = root, bytes = JSON.stringify(lock), extra = [] } = {}) {
+  async function install({ preload, archives = root, bytes = JSON.stringify(lock), extra = [], timeout = 15000 } = {}) {
     await writeFile(lockPath, bytes);
     const { stdout } = await run(process.execPath, [...(preload ? ['--import', pathToFileURL(preload).href] : []),
-      script, '--cache-dir', cache, '--archive-dir', archives, '--chromium', variant, ...extra], { timeout: 15000 });
+      script, '--cache-dir', cache, '--archive-dir', archives, '--chromium', variant, ...extra], { timeout });
     assert.deepEqual(JSON.parse(stdout), { manifest, installed: ['chromium', 'camoufox'], runtime_downloads: false });
   }
   async function intact() {
@@ -180,4 +180,69 @@ test('S5.5 repeated directory flags do not silently select the last path', async
   await ctx.cached('camoufox');
   await assert.rejects(ctx.install({ extra: ['--archive-dir', ctx.root] }));
   await ctx.intact();
+});
+
+for (const token of ['1e309', '1e-400', '9007199254740993', '0.10000000000000001']) {
+  test('S5.5 reject a lossy lock number before publishing / ' + token, async t => {
+    const ctx = await setup(t);
+    await ctx.cached(ctx.chromium);
+    await ctx.cached('camoufox');
+    await ctx.install();
+    const bytes = JSON.stringify(ctx.lock).replace('{', '{"metadata":[' + token + '],');
+    await assert.rejects(browserFiles(ctx.manifest, 'chromium', bytes));
+    await writeFile(ctx.manifest, 'previous');
+    await assert.rejects(ctx.install({ bytes }));
+    await ctx.intact();
+  });
+}
+
+test('S5.5 accept exact numeric spellings supported by the runtime', async t => {
+  const ctx = await setup(t);
+  await ctx.cached(ctx.chromium);
+  await ctx.cached('camoufox');
+  const bytes = JSON.stringify(ctx.lock).replace('{', '{"metadata":[-0,0.120e1,1e+03,5e-324,9007199254740992],');
+  await ctx.install({ bytes });
+  (await browserFiles(ctx.manifest, 'chromium', bytes)).recheck();
+});
+
+test('S5.5 an offline ZIP must not wait for a FIFO writer', { skip: !zipAvailable }, async t => {
+  const ctx = await setup(t);
+  await ctx.cached(ctx.chromium);
+  const archive = join(ctx.root, 'camoufox.zip');
+  ctx.builds.camoufox.url = 'https://fixture.invalid/camoufox.zip';
+  ctx.builds.camoufox.archive_sha256 = sha('test');
+  await run('python3', ['-c', 'import os,sys; os.mkfifo(sys.argv[1])', archive]);
+  await assert.rejects(ctx.install({ timeout: 5000 }), error => {
+    assert.equal(error.killed, false);
+    assert.match(error.stderr, /regular file/);
+    return true;
+  });
+  await ctx.intact();
+  await rm(archive);
+  await ctx.archive('camoufox');
+  await ctx.install();
+});
+
+test('S5.5 recheck the offline archive before extraction', { skip: !zipAvailable }, async t => {
+  const ctx = await setup(t);
+  await ctx.cached(ctx.chromium);
+  await ctx.archive('camoufox');
+  const preload = join(ctx.root, 'archive-change.mjs');
+  // All bytes delivered to the hash are correct. Only the revision changes.
+  await writeFile(preload, `
+    import fs from 'node:fs';
+    import { syncBuiltinESMExports } from 'node:module';
+    const read = fs.createReadStream;
+    fs.createReadStream = (path, ...args) => {
+      const stream = read(path, ...args);
+      if (path === ${JSON.stringify(join(ctx.root, 'camoufox.zip'))})
+        stream.once('end', () => fs.utimesSync(path, 1, 1));
+      return stream;
+    };
+    syncBuiltinESMExports();
+  `);
+  await assert.rejects(ctx.install({ preload }), /archive changed/);
+  await ctx.intact();
+  await assert.rejects(readdir(ctx.dir('camoufox')), { code: 'ENOENT' });
+  await ctx.install();
 });

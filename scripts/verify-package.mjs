@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
-import { copyFile, mkdtemp, mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promises';
+import { access, copyFile, mkdtemp, mkdir, writeFile, readFile, readdir, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -20,6 +20,9 @@ const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'np
   { maxBuffer: 4 * 1024 * 1024, timeout: 120000, encoding: 'utf8' });
 let site, paginationSite, feedSite, tlsSite;
 try {
+  // Check the SDK's contract list, even if a schema disappeared from both
+  // the source directory and the archive.
+  await exec(process.execPath, ['scripts/generate-schemas.mjs', '--check']);
   const { stdout } = await npm(['pack', '--json', '--pack-destination', temporary]);
   const [pack] = JSON.parse(stdout);
   assert.ok(pack.files.some(file => file.path === 'dist/cli/index.js'));
@@ -29,6 +32,13 @@ try {
   await writeFile(join(consumer, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
   await npm(['install', '--prefix', consumer, '--ignore-scripts', '--no-audit', '--no-fund', join(temporary, pack.filename)]);
   const installed = join(consumer, 'node_modules', 'web-collector-core');
+  const cli = join(installed, 'dist', 'cli', 'index.js');
+  const bin = JSON.parse(await readFile(join(installed, 'package.json'), 'utf8')).bin;
+  assert.equal(bin?.['web-collector'], 'dist/cli/index.js', 'Missing or incorrect web-collector command');
+  const command = join(consumer, 'node_modules', '.bin', 'web-collector');
+  // On Windows npm writes a batch shim. Avoid a shell for the invocation.
+  if (process.platform === 'win32') await access(command + '.cmd');
+  else assert.equal(await realpath(command), await realpath(cli));
   // A path allowlist alone also accepts an archive missing the installer
   // or a public contract. Check the bytes the new consumer actually got.
   const assets = ['scripts/install-browsers.mjs', 'browsers.lock.json', 'examples/python-consumer.py',
@@ -47,8 +57,9 @@ try {
   const config = join(temporary, 'source.json'), request = join(temporary, 'request.json'), data_dir = join(temporary, 'data');
   await writeFile(config, JSON.stringify(source()));
   await writeFile(request, JSON.stringify({ schema_version: '1', source_id: 'fixture', seed_urls: [site.base + '/ok'] }));
-  const cli = join(installed, 'dist', 'cli', 'index.js');
-  const result = await exec(process.execPath, [cli, 'collect', '--source', config, '--request', request, '--data-dir', data_dir], { cwd: consumer, encoding: 'utf8', timeout: 10000 });
+  const collectArgs = ['collect', '--source', config, '--request', request, '--data-dir', data_dir];
+  const invocation = process.platform === 'win32' ? [process.execPath, [cli, ...collectArgs]] : [command, collectArgs];
+  const result = await exec(...invocation, { cwd: consumer, encoding: 'utf8', timeout: 10000 });
   const events = result.stdout.trim().split('\n').map(JSON.parse);
   assert.equal(events.at(-1).data.status, 'success');
   const record = events.find(event => event.type === 'record_committed').data;
@@ -240,6 +251,6 @@ try {
   const tarball = await readFile(join(temporary, pack.filename));
   console.log(JSON.stringify({ status: 'PASS', package: pack.filename, sha256: createHash('sha256').update(tarball).digest('hex'),
     files: pack.files.length, buildFiles, assets: assets.length, checks: ['package-allowlist', 'fresh-consumer-install', 'installed-assets-match-source', 'installed-dist-matches-build', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-rss-atom', 'relocated-cleanup-preview','relocated-cleanup-apply','relocated-cleanup-sdk', 'relocated-plugin-cli', 'relocated-plugin-sdk-equivalence', 'relocated-plugin-python-equivalence', 'relocated-plugin-python-error', 'relocated-plugin-types',
-      'relocated-batch-js','relocated-batch-typescript-runtime','relocated-batch-cli',
+      'generated-schema-contracts','installed-cli-entry','relocated-batch-js','relocated-batch-typescript-runtime','relocated-batch-cli',
       'relocated-batch-python','relocated-batch-python-error','relocated-rf4-sdk-types', ...browserChecks] }));
 } finally { await tlsSite?.close();await feedSite?.close(); await paginationSite?.close(); await site?.close(); await rm(temporary, { recursive: true, force: true }); }

@@ -2,6 +2,27 @@
 
 2026-12-12 至 18 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)和[PR #17 专项复核](evidence/pr17-s55-review.json)。
 
+## 第一百八十八轮复核 · PR #17 请求归属与独立安装复验
+
+上一轮认为，恢复时若没有看到原尝试，Python 就无法核对补交的 POST 记录键。复查[请求键算法](../src/contracts/request-key.ts)后确认，只读 POST 固定端点和正文。提供来源配置后，示例已经拥有重算请求 ID 所需的全部输入。仅提供运行 ID 恢复时仍缺少这些信息。
+
+[Python 示例](../examples/python-consumer.py)现在依据来源配置重算 POST 请求 ID，核对尝试、页面和有 ID 的记录。GET 与 HEAD 按重定向前的地址核对页面请求 ID，HEAD 记录键仍使用最终地址。输出前还核对必填字段与自动订阅 ID 的每个映射。显式选择 `id_field` 的订阅源仍按指定字段识别记录。只在页面结果中可见的错误可能晚于记录输出，调用方必须核对退出码。
+
+[请求归属回归](../tests/review-s55-scope.test.mjs)包含 19 个异常场景。#17 合并版全部漏检，#21 父提交 `87b13ce` 漏检 18 个。父提交能通过记录键发现新任务的 POST 请求 ID 被替换，但在补交记录时漏检。最初只改动配置，记录键校验也能报错，单独撤掉请求 ID 判断没有触发失败。新增两例只改事件的请求 ID，原记录键保持正确，分别验证首次交付和中断恢复。
+
+| 独立副本 | 父提交结果 | 修复后结果 |
+| --- | --- | --- |
+| 从包清单移除命令入口 | 直接调用包内文件，26 项仍通过 | 指出缺少 `web-collector` 命令 |
+| 从源码和安装包同时移除 `source.schema.json` | 预期文件数从 14 降至 13，26 项仍通过 | 打包前依据 SDK 公开契约发现缺失 |
+| 锁文件含不能精确转换的数字 | 发布清单后运行时拒绝使用 | 安装器与运行时对 89 个数字逐项一致，接受 49 个、拒绝 40 个 |
+| 离线 ZIP 是命名管道，或归档在读完后变动 | 等待写入方直到测试超时，或继续解压 | 安装失败，保留原清单和可复用构建 |
+
+[安装器回归](../tests/review-s55-install.test.mjs)使用离线小型 ZIP。另从独立包分别运行 16 来源 GET、16 来源只读 POST，核对服务端收到的 POST 正文、Python 输出、SDK 摘要和 JSON 导出，共 384 条记录。6 组中断恢复均只补交一条记录，无重复请求。#17 原编译产物配合当前 Python 回放通过 37 项，RF4 兼容检查通过 10 项。
+
+本轮 64 项专项、621 项包内回归、28 项非浏览器独立包检查和 5,584 项核心测试均通过，范围有重叠。分别撤掉一项判断的 8 份 Python 副本均触发相应失败。
+
+本轮未改采集运行时、依赖、公开契约或版本。Linux ARM64 主机未运行锁定为 Linux x64 的真实浏览器，未测外站和代理、Windows、macOS 或两小时长测。详见[第 188 轮记录](evidence/pr17-s55-review.json)中的 `installation_and_request_review` 及[使用与复验说明](v01-operations.md)。
+
 ## 第一百八十七轮复核 · PR #17 独立安装与跨语言交付
 
 对照 #17 合并版 `2703282` 和 #21 父提交 `e1be058`，沿安装、打包、消费和导出复查了三个问题。
