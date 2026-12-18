@@ -2,6 +2,21 @@
 
 2026-12-12 至 18 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)和[PR #16 专项复核](evidence/pr16-s54-review.json)。
 
+## 第一百八十六轮复核 · PR #16 Python 消费端遗漏单页记录上限
+
+[Python 示例](../examples/python-consumer.py)一直用 Schema 允许的最大值 10000 检查每页记录数，忽略了来源指定的 `max_records_per_page` 和默认值 1000。用 16 个来源生成批次，前 15 个各有一条记录，最后一个有两条。采集器按原配置正确导出 17 条。保持事件流不变，只调整消费端读取的最后一个来源的限额。
+
+| 消费端单页上限 | #21 父提交 `1f99743` | 修复后 |
+| --- | --- | --- |
+| 2 条，配置一致 | 输出 17 条，退出 0 | 输出 17 条，退出 0 |
+| 1 条，配置不一致 | 输出 17 条，退出 0 | 输出 16 条，退出 1 |
+
+现在按来源和当前页面检查，第一条超限记录不会写到标准输出。已交付的记录无法撤回。跨页去重可能让整页都没有新记录，因此还要检查页面报告的提取数。恢复时按本轮已报告的提取数和未报告的成功页数核对累计上限。仅提供运行 ID 时，示例知道的上限仍是 10000 条，CLI 继续执行冻结的来源配置。详见[批次说明](v01-batch.md#预算与恢复)和[恢复说明](v01-operations.md)。
+
+用 #16 合并版 `5ed9d0f`、#21 父提交和独立安装包的 CLI 分别生成 1、2、16 来源批次，交给两版消费者，共 36 组回放。另直接运行安装包的 Python 示例和默认 CLI，7 组真实批次的输出均与 SQLite 摘要和导出一致。两个来源分别使用默认上限和 1001 条上限时，共交付 2001 条。中断前分别交付 0、1、2 条，恢复时只补交剩余条目，均未重新请求页面。
+
+[新增 6 项回归](../tests/review-s54-consumer-limits.test.mjs)在父提交全部失败，修复版和安装包全部通过。另有 492 组边界检查符合预期，分别改动一项判断的 9 份副本均触发回归失败。核心全量 5,522 项、安装包专项 424 项和公开接口 25 项均通过，分别计数。TypeScript、Python 编译及 11 份 Schema、依赖锁、RF4 架构和只读目录检查通过。120 个编译文件与父提交一致。本轮使用本机 HTTP、Impit 和 SQLite，未运行真实浏览器、外站、Windows、macOS 或两小时长测。详见[验收记录](evidence/pr16-s54-review.json)。
+
 ## 第一百八十五轮复核 · PR #16 恢复时提前请求 robots.txt
 
 站点要求同源请求至少间隔 2 秒。批次在第一个页面收到响应头之前暂停，按运行 ID 恢复后，#21 父提交只等了 393 毫秒就重新请求 `robots.txt`。若站点此时取消延迟，页面也会提前发出。第一百八十一轮对发送时间的修复保住了时间戳，但后端关闭时会丢失已解析的延迟。

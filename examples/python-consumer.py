@@ -99,9 +99,9 @@ class Observed:
     """Track per-source counts without buffering payloads or the event stream."""
 
     # Match sourceSchema, independently of the batch's shared allowance.
-    default_limits = dict(max_pages=100, max_attempts_per_request=3,
+    default_limits = dict(max_pages=100, max_attempts_per_request=3, max_records_per_page=1000,
                           max_total_attempts=300, run_timeout_ms=900000)
-    max_rows = 10000  # SourceConfig.limits.max_records_per_page upper bound
+    row_ceiling = 10000  # Only the schema maximum is known on ID-only resume.
     non_warning_codes = ("STORAGE_ERROR", "CANCELLED", "PAUSED")
     caps = {"pagination_rejected": "pagination_target_rejected", "pagination_loops": "pagination_loop",
             "queue_limited": "max_queued_urls", "depth_limited": "max_depth", "link_limited": "max_links_per_page"}
@@ -111,6 +111,10 @@ class Observed:
         # Only resume by ID can omit the frozen policy. Do not assume
         # defaults for a source that might have configured higher limits.
         self.limits = {**self.default_limits, **source.get("limits", {})} if source is not None else {}
+        rows = self.limits.get("max_records_per_page", self.row_ceiling)
+        if type(rows) not in (int, float) or not 1 <= rows <= self.row_ceiling or rows != int(rows):
+            raise RuntimeError("Invalid max_records_per_page")
+        self.max_rows = int(rows)
         self.retry_enabled = self.limits.get("retry_transient_errors", False) if source is not None else None
         self.batch = batch
         self.timed_out = False
@@ -126,6 +130,7 @@ class Observed:
         self.recovering = not full
         self.fresh = {}
         self.max_page_rows = 0
+        self.reported_rows = 0
         self.identified = {}
         self.positional = {}
         self.response_url = None
@@ -289,6 +294,7 @@ class Observed:
                 self.discovery[key] += value
             # Pages may share deduplicated records. Each page has unique keys.
             self.max_page_rows = max(self.max_page_rows, count)
+            self.reported_rows += count
             self.recovering = False
             self.attempt = self.response_url = None
             self.fresh.clear()
@@ -313,6 +319,11 @@ class Observed:
                 or self.fresh or self.max_page_rows > counts["records"]
                 or counts["unique_pages"] != counts["succeeded_pages"] + counts["failed_pages"] + counts["pending_pages"]
                 or any(counts[k] < v or (self.full and counts[k] != v) for k, v in self.counts.items())):
+            raise RuntimeError("Event counts and terminal result disagree")
+        # A resumed stream may omit old pages or replay only a suffix of
+        # their records. Deduplication can only reduce the cumulative count.
+        unseen_pages = counts["succeeded_pages"] - self.counts["succeeded_pages"]
+        if counts["records"] > self.reported_rows + unseen_pages * self.max_rows:
             raise RuntimeError("Event counts and terminal result disagree")
         status, coverage = summary["status"], summary["coverage"]
         totals = summary["discovery"]

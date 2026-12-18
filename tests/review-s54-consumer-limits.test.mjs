@@ -156,3 +156,71 @@ for (const stage of ['batch', 'strategy']) {
     assert.equal(output.records.length, 1);
   });
 }
+
+for (const mode of ['jobs', 'source', 'resume-source']) {
+  test('S5.4 Python checks rows before delivery on each page / ' + mode, async t => {
+    const { job, run, replay, data_dir } = await setup(t, ['/ok', '/items'], { max_records_per_page: 2 });
+    Object.assign(job.source.extraction, { item_selector: 'h1', fields: { title: { selector: ':scope' } } });
+    const restart = mode === 'resume-source';
+    const initial = await run(2, restart ? new AbortController() : undefined);
+    const events = restart ? await Array.fromAsync(resume(initial[0].run_id, { data_dir })) : initial;
+    const valid = await replay(events, mode);
+    assert.equal(valid.status, 0, valid.error);
+    assert.equal(valid.records.length, restart ? 2 : 3);
+    job.source.limits.max_records_per_page = 1;
+    const bad = await replay(events, mode);
+    assert.equal(bad.status, 1);
+    assert.match(bad.error, /Invalid record/);
+    assert.deepEqual(bad.records, valid.records.slice(0, -1));
+    if (restart) assert.equal((await replay(events, 'resume-id')).status, 0);
+  });
+}
+
+test('S5.4 Python checks a resumed page even when all rows were deduplicated', async t => {
+  const { job, run, replay, data_dir } = await setup(t, ['/items?a', '/items?b'], { max_records_per_page: 2 });
+  Object.assign(job.source.extraction, { item_selector: 'article', id_field: 'title' });
+  const paused = await run(2, new AbortController());
+  const rest = await Array.fromAsync(resume(paused[0].run_id, { data_dir }));
+  assert.equal(rest.find(e => e.type === 'page_result').data.record_count, 2);
+  assert.equal(rest.filter(e => e.type === 'record_committed').length, 0);
+  assert.equal((await replay(rest, 'resume-source')).status, 0);
+  job.source.limits.max_records_per_page = 1;
+  const bad = await replay(rest, 'resume-source');
+  assert.equal(bad.status, 1);
+  assert.match(bad.error, /Invalid page result/);
+});
+
+test('S5.4 Python bounds old pages separately from visible rows on resume', async t => {
+  const { job, run, replay, data_dir } = await setup(t, ['/items', '/ok'], { max_records_per_page: 2 });
+  Object.assign(job.source.extraction, { item_selector: 'h1', fields: { title: { selector: ':scope' } } });
+  const paused = await run(2, new AbortController());
+  const rest = await Array.fromAsync(resume(paused[0].run_id, { data_dir }));
+  const counts = rest.at(-1).data.counts;
+  assert.equal(counts.succeeded_pages, 2);
+  assert.equal(counts.records, 3);
+  assert.equal((await replay(rest, 'resume-source')).status, 0);
+  // One visible row leaves at most two from the previous page.
+  counts.records++;
+  assert.equal((await replay(rest, 'resume-source')).status, 1);
+  delete job.source.limits;
+  counts.records = defaults.max_records_per_page + 1;
+  assert.equal((await replay(rest, 'resume-source')).status, 0);
+  counts.records++;
+  assert.equal((await replay(rest, 'resume-source')).status, 1);
+  counts.records = 10001;
+  assert.equal((await replay(rest, 'resume-id')).status, 0);
+  counts.records++;
+  assert.equal((await replay(rest, 'resume-id')).status, 1);
+});
+
+test('S5.4 Python refuses invalid per-page limits before publishing rows', async t => {
+  const { job, run, replay } = await setup(t, ['/ok']);
+  const events = await run();
+  for (const value of [null, true, '1', 0, 1.5, 10001]) {
+    job.source.limits.max_records_per_page = value;
+    const bad = await replay(events);
+    assert.equal(bad.status, 1);
+    assert.deepEqual(bad.records, []);
+    assert.match(bad.error, /Invalid max_records_per_page/);
+  }
+});

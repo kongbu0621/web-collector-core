@@ -2798,5 +2798,183 @@
       "The parent journal resumes with matching bindings but lacks the original delay. An s54 journal is rejected by s54.2 with RESUME_INCOMPATIBLE before network activity and resumes successfully on s54.",
       "Local loopback, Impit and SQLite. Test groups overlap. No live browsers, external sites, Windows, macOS or two-hour soak run."
     ]
+  },
+  "consumer_page_records_review": {
+    "round": 186,
+    "date": "2026-12-18",
+    "parent": "1f99743a0133902adf90df9aa11aa5198795067c",
+    "inputs_sha256": {
+      "examples/python-consumer.py": "1474c6a1a3933266bdad8c52656f55e2cc4c1a9d1884dc2b7efece309604823a",
+      "tests/review-s54-consumer-limits.test.mjs": "fa6f181bf7ad2ed0f4ef435335a5f3312d718caad180d07e794f039b9c0f0d78"
+    },
+    "scope": "Use each supplied source max_records_per_page in the Python example. Check fresh rows before output and extracted counts on page_result. On recovery bound total records by the sum of visible page counts plus the allowance of unreported successful pages.",
+    "cross_version_replay": {
+      "conditions": "Run the #16 merge, parent and installed CLI with 1, 2 and 16 sources. The final page returns two rows, all other sources return one each. Check readRun and JSON export. Replay unchanged streams into the parent and installed Python examples, with the original input or with only the final source limit lowered from two to one.",
+      "cases": 36,
+      "matched": "Both readers emitted N+1 rows and exited 0.",
+      "mismatch": "The parent emitted N+1 rows and exited 0. The installed consumer emitted the first N rows and exited 1 before the excess record."
+    },
+    "installed_end_to_end": {
+      "conditions": "Run the installed Python example with its default CLI against loopback JSON pages. Check each source summary against SQLite and every emitted row against export. The last three jobs cover default 1000 with 1001 rows, maximum 10000 with 10001 rows and a batch at both the default and explicit 1001 limit.",
+      "columns": [
+        "name",
+        "sources",
+        "requests",
+        "records",
+        "exported",
+        "code"
+      ],
+      "rows": [
+        [
+          "two limits",
+          2,
+          2,
+          3,
+          3,
+          0
+        ],
+        [
+          "overrun and valid sibling",
+          2,
+          2,
+          2,
+          2,
+          4
+        ],
+        [
+          "overrun after valid page",
+          1,
+          2,
+          1,
+          1,
+          3
+        ],
+        [
+          "deduplication",
+          2,
+          4,
+          3,
+          3,
+          0
+        ],
+        [
+          "above default",
+          1,
+          1,
+          0,
+          0,
+          4
+        ],
+        [
+          "above ceiling",
+          1,
+          1,
+          0,
+          0,
+          4
+        ],
+        [
+          "default and custom",
+          2,
+          2,
+          2001,
+          2001,
+          0
+        ]
+      ]
+    },
+    "interrupted_delivery": {
+      "conditions": "Interrupt before recording the next acknowledgement after 0, 1 or 2 deliveries from a two-record page. Resume by run ID. Replay each suffix with the matching source, ID only or a lower cap of one.",
+      "cases": 9,
+      "matched": "Both matching and ID-only readers emitted the remaining 2, 1 or 0 records and exited 0. Each run made one HTTP request across both invocations.",
+      "mismatch": "The lower cap produced exit 1 for all suffixes, including a fully acknowledged page with no new rows."
+    },
+    "component_checks": {
+      "conditions": "Compare stream, page, and cumulative recovery checks to the installed JSON Schema. Vary explicit, omitted and malformed inputs and ID-only resume. Include the boundary and both neighboring counts.",
+      "cases": 492,
+      "outcomes": {
+        "stream_ok": 56,
+        "stream_blocked": 28,
+        "malformed_blocked": 33,
+        "page_ok": 20,
+        "page_blocked": 10,
+        "history_ok": 201,
+        "history_blocked": 144
+      },
+      "default": 1000,
+      "ceiling": 10000
+    },
+    "regression": {
+      "command": "node --test --test-reporter=tap --test-name-pattern='S5.4 Python (checks rows|checks a resumed|bounds old|refuses invalid)' tests/review-s54-consumer-limits.test.mjs",
+      "passed_total": {
+        "parent": [
+          0,
+          6
+        ],
+        "final": [
+          6,
+          6
+        ]
+      },
+      "failed_test_indices_by_single_change": {
+        "control": [],
+        "global-cap": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "wrong-default": [
+          5
+        ],
+        "assume-default-on-id": [
+          5
+        ],
+        "late-check": [
+          1,
+          2,
+          3
+        ],
+        "reject-boundary": [
+          1,
+          2,
+          3
+        ],
+        "fresh-only": [
+          4
+        ],
+        "loose-history": [
+          5
+        ],
+        "omit-visible": [
+          1,
+          2,
+          3,
+          5
+        ],
+        "bad-limit": [
+          6
+        ]
+      }
+    },
+    "verification": {
+      "core_command": "node --test --test-concurrency=8 --test-reporter=tap tests/*.test.mjs",
+      "core_passed": 5522,
+      "installed_command": "node --test --test-concurrency=4 --test-reporter=tap tests/review-s54-*.test.mjs tests/batch.test.mjs tests/review-rf1-{decision,outcomes,warning,admission,serial,startup,epochs,rate-limit}.test.mjs tests/review-rf0-{consumer,keys,delivery}.test.mjs tests/review-ledger.test.mjs tests/cli.test.mjs",
+      "installed_passed": 424,
+      "public_package_checks_passed": 25,
+      "schemas": 11,
+      "architecture_checks": 11,
+      "readonly": "A21 passed",
+      "dependency_locks": "verified",
+      "python_compile": "pass",
+      "identical_dist_files_including_parent": 120,
+      "dist_sha256_of_sorted_path_space_sha256_lf": "be625b77f4f9281a30e9a6a38e7bbfc47e95c48cf12f2876d31ba2082318ead9"
+    },
+    "limitations": [
+      "Replays intentionally change the reader configuration. The scheduler obeyed its configured limits. A stream cannot recall rows already printed. With only the run ID, the example knows the schema maximum while the CLI enforces the frozen limit.",
+      "Local loopback, Impit and SQLite. Test groups overlap. No live browsers, external sites, Windows, macOS or two-hour soak run."
+    ]
   }
 }
