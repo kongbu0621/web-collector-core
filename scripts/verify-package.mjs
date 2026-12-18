@@ -239,6 +239,43 @@ try {
     return JSON.parse(error.stdout.trim()).source_id === 'GET';
   });
 
+  // Identical JSON on two URLs is one version for an ID and two separate
+  // positional records. Replay only the local CLI output for the fault cases.
+  const copies = ['identified', 'positional'].map(source_id => ({
+    source: source({ schema_version: '4', source_id, respect_robots_txt: false,
+      extraction: { adapter: 'json', records_path: ['items'], fields: { id: ['id'], amount: ['amount'] },
+        required_fields: ['id'], ...(source_id === 'identified' ? { id_field: 'id' } : {}) } }),
+    request: { schema_version: '4', source_id, seed_urls: [1, 2].map(n => site.base + '/json?copy=' + n) },
+  }));
+  await writeFile(batchFile, JSON.stringify({ jobs: copies }));
+  const observed = (await exec(process.execPath, [cli, 'batch', '--jobs', batchFile, '--data-dir', data_dir], batchOptions))
+    .stdout.trim().split('\n').map(JSON.parse);
+  const replayFile = join(consumer, 'replay.mjs');
+  async function replay(text) {
+    await writeFile(replayFile, 'process.stdout.write(' + JSON.stringify(text) + ');');
+    return exec(pythonBin, [python, '--cli', replayFile, '--jobs', batchFile, '--data-dir', data_dir], batchOptions);
+  }
+  const ndjson = items => items.map(item => JSON.stringify(item)).join('\n') + '\n';
+  const delivered = (await replay(ndjson(observed))).stdout.trim().split('\n').map(JSON.parse);
+  assert.equal(delivered.filter(row => row.source_id === 'identified').length, 1);
+  assert.equal(delivered.filter(row => row.source_id === 'positional').length, 2);
+  assert.equal(new Set(delivered.map(row => row.content_hash)).size, 1);
+  const altered = structuredClone(observed);
+  const identified = item => item.source_id === 'identified';
+  const duplicate = structuredClone(altered.find(item => identified(item) && item.event.type === 'record_committed'));
+  const lastPage = altered.findLastIndex(item => identified(item) && item.event.type === 'page_result');
+  assert.equal(altered[lastPage].event.data.record_count, 1);
+  duplicate.event.data.url = altered[lastPage].event.data.final_url;
+  altered.splice(lastPage, 0, duplicate);
+  const stream = altered.filter(identified);
+  stream.forEach(({ event }, i) => event.seq = i + 1);
+  stream.at(-1).event.data.seq = stream.length;
+  stream.at(-1).event.data.counts.records++;
+  await assert.rejects(replay(ndjson(altered)), e => e.code === 1 && /version already delivered/.test(e.stderr)
+    && e.stdout.trim().split('\n').map(JSON.parse).filter(identified).length === 1);
+  await assert.rejects(replay(ndjson(observed).replace('"amount":0', '"amount":1e-400')),
+    e => e.code === 1 && /precision/.test(e.stderr) && !e.stdout);
+
   const browserChecks = [];
   if (process.env.COLLECTOR_TEST_BROWSER_MANIFEST) {
     await npm(['rebuild', '--prefix', consumer, 'better-sqlite3', '--no-audit', '--no-fund']);
@@ -277,5 +314,5 @@ try {
   console.log(JSON.stringify({ status: 'PASS', package: pack.filename, sha256: createHash('sha256').update(tarball).digest('hex'),
     consumerDependencies, files: pack.files.length, buildFiles, assets: assets.length, checks: ['package-allowlist', 'fresh-consumer-install', 'installed-dependency-inventory', 'installed-browser-lock', 'installed-assets-match-source', 'installed-dist-matches-build', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-rss-atom', 'relocated-cleanup-preview','relocated-cleanup-apply','relocated-cleanup-sdk', 'relocated-plugin-cli', 'relocated-plugin-sdk-equivalence', 'relocated-plugin-python-equivalence', 'relocated-plugin-python-error', 'relocated-plugin-types',
       'generated-schema-contracts','installed-cli-entry','redirected-head-identity','relocated-batch-js','relocated-batch-typescript-runtime','relocated-batch-cli',
-      'relocated-batch-python','relocated-batch-python-error','relocated-rf4-sdk-types', ...browserChecks] }));
+      'relocated-batch-python','relocated-batch-python-error','relocated-python-version-dedup','relocated-python-number-precision','relocated-rf4-sdk-types', ...browserChecks] }));
 } finally { await tlsSite?.close();await feedSite?.close(); await paginationSite?.close(); await site?.close(); await rm(temporary, { recursive: true, force: true }); }

@@ -1409,5 +1409,234 @@
       "all_prior_case_names_preserved": true,
       "scope": "Counts overlap. Linux ARM64, synthetic offline archives and local HTTP. Launch probe simulated in the per-backend diagnostics. No real browser was started. The original not_run list applies."
     }
+  },
+  "python_delivery_and_precision_review": {
+    "round": 192,
+    "date": "2026-12-19",
+    "parent": "325d724cd2b28345fabd01c7ffb5addc1fd5080a",
+    "inputs_sha256": {
+      "examples/python-consumer.py": "f0e863d10ea21a3aae28c589bd65cd14ed665d5f5a5bcd01fffe0f6bcd5e1cd9",
+      "scripts/verify-package.mjs": "f357df4a853fafefbbbe574eab3eacfd006128fa6dd2e3397c3c9475ca446fc8",
+      "tests/review-s55-delivery.test.mjs": "31923e927f8a633adb4d9d8c24a6c033b153786840dbdc3951aacd5925c85ad5",
+      "src/storage/run-store.ts": "604d5c29b1055e16cf69c335e76cdf39dca47173ec7ae6790028529a6d07bce5",
+      "src/adapters/plain-json.ts": "15444475d6ad2f3243e912a697dff9e7808bdaa10d9b049a2c899ceda2b4bcef",
+      "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9",
+      "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1"
+    },
+    "regression": {
+      "command": "node --test --test-reporter=tap tests/review-s55-delivery.test.mjs",
+      "method": "On each independently built checkout replay the original stream before replacing one later version with a previously delivered pair. Check stable GET IDs, positional GET and redirected HEAD across single, batch, configured resume and ID-only resume. Test raw numeric tokens without reserializing through JavaScript.",
+      "pr17": {
+        "tests": 29,
+        "pass": 7,
+        "fail": 22,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "parent": {
+        "tests": 29,
+        "pass": 7,
+        "fail": 22,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "fixed": {
+        "tests": 29,
+        "pass": 29,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "interpretation": "Each historical checkout missed 12 repeated versions, 7 changed numeric tokens and 2 configuration cases. The numeric parent suite also fails when a child fails. Seven positive controls passed before and after."
+    },
+    "numeric": {
+      "method": "Compare the installed Python decoder to SDK parseUniqueJson for event values and roundTripsAsNumber for configuration. Use both signs, 16 coefficients, 21 exponent variants and deterministic binary64 values with decimal perturbations. Compare the accepted payload hashes to SDK hash.",
+      "deterministic_samples": "LCG seed 15001, a=1664525, c=1013904223 mod 2^32. Interpret each of 4096 word pairs as a big-endian double. Discard nonfinite values. Use the JS spelling and append a coefficient digit 1 to noninteger spellings with a decimal point.",
+      "results": {
+        "inputs": 8830,
+        "config": 2476,
+        "event": 4651,
+        "hashes": 4651,
+        "mismatches": 0
+      }
+    },
+    "volume": {
+      "method": "Expand the eight loopback page envelopes into 10000 distinct IDs per page, each with updated content. Replay once unchanged and once repeating the first-page version of the final ID on the last line. Test only the Python wrapper. Count emitted rows, verify order and payloads, record Linux getrusage(RUSAGE_SELF) and inspect the designated SQLite temporary directory after each exit.",
+      "trials": [
+        {
+          "repeat_first_version_on_final_row": false,
+          "forwarded": 80000,
+          "exit_code": 0,
+          "python_peak_rss_kib": 24612,
+          "leftover_temp_files": 0
+        },
+        {
+          "repeat_first_version_on_final_row": true,
+          "forwarded": 79999,
+          "exit_code": 1,
+          "python_peak_rss_kib": 24392,
+          "leftover_temp_files": 0
+        }
+      ]
+    },
+    "verification": {
+      "build": [
+        "python3 -m py_compile examples/python-consumer.py",
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check"
+      ],
+      "compiled_files_identical_to_parent": 120,
+      "schemas": 11,
+      "architecture_checks": 11,
+      "rf4_compatibility_checks": 10,
+      "read_only_directory": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "focused_command": "node --test --test-concurrency=4 --test-reporter=tap tests/review-s55-*.test.mjs tests/review-rf0-{keys,consumer}.test.mjs tests/review-s54-consumer-limits.test.mjs tests/review-stream-contract.test.mjs",
+      "focused": {
+        "tests": 288,
+        "pass": 288,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "serial": {
+        "tests": 45,
+        "pass": 45,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "serial_command": "node --test --test-concurrency=1 --test-reporter=tap tests/batch.test.mjs tests/http-spec.test.mjs tests/cli.test.mjs tests/cache-safety.test.mjs tests/plugins.test.mjs",
+      "installed_files": "The 33 files from round 191 plus tests/review-s55-delivery.test.mjs.",
+      "installed": {
+        "tests": 747,
+        "pass": 747,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "non_browser_package": {
+        "command": "npm run verify:package",
+        "checks": 33,
+        "added_checks": [
+          "relocated-python-version-dedup",
+          "relocated-python-number-precision"
+        ],
+        "files": 424,
+        "compiled": 120,
+        "assets": 14,
+        "consumer_inventory_sha256": "0a8a071aad5ef6d8de6bc3ae81754483f33c52cbe4b896d10d29a675c9fc43f6"
+      },
+      "loopback": {
+        "GET": {
+          "sources": 16,
+          "hits": 16,
+          "records": 192,
+          "identities_per_source": 12,
+          "compared": [
+            "Python CLI",
+            "SDK readRun",
+            "SDK exportRun json",
+            "hash of expected key and payload"
+          ],
+          "status": "PASS"
+        },
+        "POST": {
+          "method": "POST",
+          "sources": 16,
+          "hits": 16,
+          "records": 192,
+          "identities_per_source": 12,
+          "compared": [
+            "Python CLI",
+            "SDK readRun",
+            "SDK exportRun json",
+            "hash of expected key and payload"
+          ],
+          "status": "PASS"
+        },
+        "HEAD": {
+          "sources": 16,
+          "method": "HEAD",
+          "sequence": [
+            200,
+            201,
+            200
+          ],
+          "hits": 96,
+          "pages": 48,
+          "records": 28,
+          "projection_variants": 4,
+          "status": "PASS"
+        },
+        "resume": {
+          "cases": [
+            {
+              "method": "GET",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "GET",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "HEAD",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "HEAD",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "POST",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "POST",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            }
+          ],
+          "status": "PASS"
+        }
+      },
+      "full_command": "node --test --test-reporter=tap --test-concurrency=10 tests/*.test.mjs",
+      "full": {
+        "tests": 5715,
+        "pass": 5715,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "all_prior_case_names_preserved": true,
+      "scope": "Suites overlap. The temporary SQLite index covers only the current Python invocation. No persisted delivery history is read. Linux ARM64 with local HTTP. The original not_run list applies."
+    }
   }
 }

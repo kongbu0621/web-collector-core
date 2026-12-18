@@ -2,6 +2,18 @@
 
 2026-12-12 至 19 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)和[PR #17 专项复核](evidence/pr17-s55-review.json)。
 
+## 第一百九十二轮复核 · PR #17 Python 跨页交付和数字精度
+
+[Python 示例](../examples/python-consumer.py)以前只检查同页重复键，跨页时可能把已交付的版本再次输出。现在按来源核对本次收到的 `record_key` 与 `content_hash` 组合，和采集器运行库的唯一约束一致。允许同一键在不同页面出现内容更新，也允许不同键的内容相同。恢复时只检查本次可见的事件。
+
+[回放测试](../tests/review-s55-delivery.test.mjs)先从本机服务采集，在原始事件能够通过后，单独插入一项矛盾。#17 合并版与父提交各漏掉 12 个跨页重复、7 个数字失真和 2 个配置读取场景。两版均通过 7 个正常数字和字符串对照。Node 另计一个汇总子测试的父项，修复后共 29 项通过。
+
+数字检查比对原始十进制值和解析后再序列化的值，防止按舍入后的内容验哈希。独立包中用 8,830 个数字分别对照 CLI 配置和 SDK 事件的读取规则，判定全部一致。能够按事件读取的 4,651 项又逐个核对了内容哈希。独立包验收还用两个来源读取同一对 URL，验证相同内容按稳定 ID 只输出一次，按位置输出两次。
+
+另把 8 个真实页面的事件扩展成每页 10,000 条的合成回放。第一组交付全部 80,000 条。第二组仅把最后一条改回第一页的版本，示例输出前 79,999 条后拒绝重复行。两次 Python 进程峰值常驻内存分别为 24,612 和 24,392 KiB，指定的临时目录结束后均为空。这些数值只描述[本机复核](evidence/pr17-s55-review.json)的两次运行。
+
+Python 语法编译和 TypeScript 干净构建通过，120 个编译产物与父提交一致。核心 5,715 项、独立包内 747 项、Python 交付和安装等专项 288 项、串行复核 45 项和非浏览器独立包检查 33 项均通过。11 份 Schema、11 项架构检查和 10 项 RF4 兼容检查通过。各组有重叠，分别计数。真实浏览器及外部来源未在本轮执行。
+
 ## 第一百九十一轮复核 · PR #17 浏览器锁和 Camoufox 版本
 
 在 `browsers.lock.json` 的 `builds` 前插入一个转义后同名的字段，父提交的独立包验收仍给出 30 项通过，安装器却拒绝读取。反过来，符合运行时要求、带 BOM 的文件被依赖清单拒绝。现在[依赖清单](../scripts/dependency-inventory.mjs)和[独立包验收](../scripts/verify-package.mjs)复用[安装器](../scripts/install-browsers.mjs)的读取和构建检查。独立安装拒绝了相同的重复字段，带 BOM 且恰好 1 MiB 的锁通过了 31 项检查。对照 Python 十进制计算，包内两处解析器在 1,920 组输入上均符合预期，接受 452 组，拒绝 1,468 组。

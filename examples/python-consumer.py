@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import select
 import signal
+import sqlite3
 import stat
 import subprocess
 import sys
@@ -39,20 +40,44 @@ def parse_deadline(value, kind="cooldown"):
     return instant
 
 
-def decode_json(text):
+MAX_SAFE_INTEGER = 2**53 - 1
+
+
+def decode_json(text, *, configuration=False):
     def unique(pairs):
         fields = dict(pairs)
         if len(fields) != len(pairs):
             raise ValueError("Duplicate JSON member")
         return fields
 
-    def finite(token):
+    def number(token):
         value = float(token)
         if not math.isfinite(value):
             raise ValueError("Non-finite JSON number")
+        if configuration and value.is_integer() and abs(value) > MAX_SAFE_INTEGER:
+            raise ValueError("JSON integer would lose precision")
+        # Compare decimal values without expanding exponents. A rounded
+        # payload must not pass just because its hash matches the rounding.
+        if value == 0:
+            exact = not re.search(r"[1-9]", token.lower().partition("e")[0])
+        else:
+            exact = Decimal(token) == Decimal(repr(value))
+        if not exact:
+            raise ValueError("JSON number would lose precision")
         return value
 
-    return json.loads(text, object_pairs_hook=unique, parse_constant=finite, parse_float=finite)
+    def integer(token):
+        # Keep counters as integers. Historical events can also contain
+        # exactly round-tripping integers outside the configuration range.
+        if len(token) > 22:
+            return number(token)
+        value = int(token)
+        if abs(value) <= MAX_SAFE_INTEGER:
+            return value
+        checked = number(token)
+        return value if abs(value) < 10**21 else checked
+
+    return json.loads(text, object_pairs_hook=unique, parse_constant=number, parse_float=number, parse_int=integer)
 
 
 def read_input(path):
@@ -69,7 +94,7 @@ def read_input(path):
         os.close(fd)
     if len(raw) > limit:
         raise ValueError()
-    return decode_json(raw.decode("utf-8-sig"))
+    return decode_json(raw.decode("utf-8-sig"), configuration=True)
 
 
 def batch_sources(path):
@@ -653,6 +678,13 @@ def main():
                 process.send_signal(signum)
 
     with ExitStack() as owner:
+        # Match the per-run UNIQUE(record_key, content_hash) constraint. A
+        # private temporary database can spill to disk for large batches.
+        # Store only the stream index and two fixed-width hashes, never rows.
+        versions = sqlite3.connect("")
+        owner.callback(versions.close)
+        versions.execute("CREATE TABLE seen (stream INTEGER, pair BLOB, PRIMARY KEY(stream, pair)) WITHOUT ROWID")
+        source_index = {key: index for index, key in enumerate(sources)}
         # Forward the original intent and keep reading until the CLI reports
         # the durable decision. In particular, Ctrl+C must not become SIGTERM.
         if os.name == "posix":
@@ -711,9 +743,15 @@ def main():
                 if kind == "record_committed":
                     if event["data"]["run_id"] != run_id:
                         raise RuntimeError("Mismatched record envelope")
+                    record = event["data"]
+                    pair = bytes.fromhex(record["record_key"] + record["content_hash"])
+                    try:
+                        versions.execute("INSERT INTO seen VALUES (?, ?)", (source_index[key], pair))
+                    except sqlite3.IntegrityError:
+                        raise RuntimeError("Invalid record: version already delivered in this stream") from None
                     if output_error is None:
                         try:
-                            write_record(event["data"], lambda: stop is not None)
+                            write_record(record, lambda: stop is not None)
                         except OSError as error:
                             output_error = 130 if isinstance(error, (BrokenPipeError, ConnectionResetError)) else 4
                             # Drain the remaining CLI events without publishing
