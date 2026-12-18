@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { explicitFields, explicitItems } from '../adapters/plain-json.js';
+import { explicitFields, explicitItems } from '../contracts/data-fields.js';
 import { snapshotSource, validateSnapshot, validateRequest } from '../config/index.js';
 import type { CollectEvent } from '../contracts/schemas.js';
 import { CollectorError } from '../contracts/errors.js';

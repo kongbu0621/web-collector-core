@@ -2,7 +2,7 @@ import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
-import { explicitFields, explicitItems } from '../adapters/plain-json.js';
+import { explicitFields, explicitItems } from '../contracts/data-fields.js';
 import { safeDirectory, RunStore } from './run-store.js';
 import { CollectorError, checkAbort } from '../contracts/errors.js';
 import { runIdSchema, cleanupSchema, type CleanupReport, type CleanupEntry } from '../contracts/schemas.js';
@@ -75,7 +75,15 @@ export async function assessRun(root:string,id:string,options:CleanupOptions,con
     const files=items.filter(x=>x.kind==='file'),bytes=files.reduce((n,x)=>n+x.size,0);if(!Number.isSafeInteger(bytes))throw new CleanupIssue('unsafe_entry');
     // Directory/lock mtimes may change merely by acquiring a lock. Content and
     // export mtimes extend local retention, but never extend the source maximum.
-    const modified=files.filter(x=>!(x.area==='run'&&/^writer\.sqlite/.test(x.path))).reduce((latest,x)=>Math.max(latest,Number(BigInt(x.mtime)/1000000n)),Date.parse(state.finished_at));
+    // The report and Date.now() use whole milliseconds. Use the first
+    // representable instant at or after the last content change.
+    let modifiedNs = BigInt(Date.parse(state.finished_at)) * 1000000n;
+    for (const file of files) {
+      if (file.area === 'run' && /^writer\.sqlite/.test(file.path)) continue;
+      const mtime = BigInt(file.mtime);
+      if (mtime > modifiedNs) modifiedNs = mtime;
+    }
+    const modified = Number((modifiedNs + 999999n) / 1000000n);
     const localDeadline=modified+entry.local_retain_days*86400000;
     const deadline=Math.min(localDeadline,entry.source_max_days===null?Infinity:Date.parse(before.started_at)+entry.source_max_days*86400000);
     entry.bytes=bytes;entry.files=files.length;entry.eligible_after=new Date(deadline).toISOString();entry.reason=deadline<=Date.now()?'expired':'not_expired';entry.decision=entry.reason==='expired'?'candidate':'protected';

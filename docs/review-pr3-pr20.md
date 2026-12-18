@@ -2,6 +2,34 @@
 
 2026-12-12 至 18 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)和[PR #15 专项复核](evidence/pr15-s53-review.json)。
 
+## 第一百七十六轮复核 · PR #15 公开来源解析与完整清理期限
+
+在 #15 合并提交 `d6a58a1` 和 #21 父提交 `13371bf` 上，先用 `sourceSchema.parse` 解析来源，再传给 `collect`，原型上的留存设置会变成普通字段。实际采集时，两版都按继承的 `evidence` 写出了一份正文。在另一组任务中，两版都按继承的 `retain_days: 0` 允许完整清理删除刚完成的运行。
+
+[来源及留存子对象](../src/contracts/schemas.ts)现在先检查[字段描述符](../src/contracts/data-fields.ts)，在读取其他字段前复制两份留存设置。两种隐式设置在解析时都会被拒绝，不产生请求。同步、异步、组合解析和直接使用子对象都做了复验。保留 Zod 对象的字段选择、扩展和编码接口，自定义的同名替代字段仍由调用方的定义解析。递归扩展在解析时才读取子项定义。
+
+[完整清理](../src/storage/cleanup.ts)之前会把文件时间向下取整到毫秒，导致保留期还差一纳秒时就可能删除任务。现在先按整数纳秒找出最后一次数据变更，然后取不早于本地期限的首个整毫秒。来源上限仍从首次启动计算。
+
+| 新增测试通过数 | #15 合并版 | #21 父提交 | 修复版 | 独立安装包 |
+| --- | ---: | ---: | ---: | ---: |
+| [来源解析和实际采集](../tests/review-s53-source-schema.test.mjs) | 1/22 | 1/22 | 22/22 | 22/22 |
+| [清理期限、预览、执行与重试](../tests/review-s53-cleanup-precision.test.mjs) | 1/7 | 1/7 | 7/7 | 7/7 |
+
+另用 Python 设置真实文件的纳秒修改时间，逐个读回确认。每版各对记录、导出和正文做 10 次 SDK 预览，再用 CLI 检查到期前一纳秒能否删除。#15 提前删除记录和导出对应的两次运行，对含正文目录的运行报告 `unknown_entry` 并保留。父提交提前删除三次。修复版和独立安装包共 60 次预览符合预期，六次提前执行均保留文件和运行摘要，下一毫秒各删除一次，重试均未重复计数。
+
+干净构建和独立安装包各对照 1,660 组普通输入，结构解析与父提交一致。通过结构解析的 420 组里有 183 组通过完整配置校验。另在独立 TypeScript 项目中编译并执行公开接口示例。逐项改错 13 处均有用例失败。调换字段检查顺序和等价改写向上取整公式，两组分别通过 22 项和 7 项。
+
+核对 #15 至 #20 以及父提交产生的七个暂停任务。前六个在原运行时完成，父提交的任务可直接用修复版安装包恢复。七次各发送一个请求，校验正文和导出后按 ID 清理。另做四次 SDK 暂停、CLI 拒绝错误来源、Python 恢复和导出比对。16 次拒绝均未改写暂停日志。
+
+```bash
+npm run build
+node --test --test-concurrency=2 tests/review-s53-source-schema.test.mjs tests/review-s53-cleanup-precision.test.mjs
+```
+
+干净构建的 5,355 项核心测试全部通过，零失败、跳过或取消。工作区、干净构建与独立安装包的 120 个编译文件一致。11 份 JSON Schema、11 项 RF4 架构检查、依赖和只读目录检查、25 项非浏览器包检查均通过。安装包另跑留存专项 246/246，与核心测试有重叠。
+
+[第 176 轮记录](evidence/pr15-s53-review.json)见 `source_schema_and_cleanup_time_review`。测试使用 GX10 Linux ARM64 和本机回环服务，未覆盖真实浏览器、外部站点、Windows 或两小时长测。解析器使用锁定版本的 Zod Core 对象构造接口，升级依赖时需复跑解析和扩展用例。SDK 无法还原调用方在传入对象前自行转换丢失的属性信息。
+
 ## 第一百七十五轮复核 · PR #15 留存设置与清理范围
 
 在 #15 合并版和 #21 的父提交 `fdeb6d8` 上，来源从原型继承 `evidence` 时，即使把来源写成 JSON 看不到该字段，SDK 仍会请求页面并保存正文。两版的 `pruneLocal` 也都会按不可枚举的 `apply: true` 删除过期会话。

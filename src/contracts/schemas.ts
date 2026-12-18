@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { adapterBindingSchema } from '../adapters/plugin-contract.js';
 import { seedUrlSchema } from './seed-url.js';
+import { snapshotFields } from './data-fields.js';
 
 const identifier = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/);
 // Directory names are canonical lowercase UUIDs. A hex-shaped but invalid
@@ -12,8 +13,57 @@ const htmlField = z.strictObject({ selector: z.string().min(1).max(500), attribu
 const path = z.array(z.string().max(200)).max(20);
 export const backendSchema = z.enum(['impit', 'chromium', 'camoufox']);
 export type BackendName = z.infer<typeof backendSchema>;
-export const retentionSchema=z.strictObject({retain_days:z.number().int().min(0).max(36500).default(7),source_max_days:z.number().int().min(0).max(36500).optional()});
-export const sourceSchema = z.strictObject({
+// Zod's object parser reads properties before refinements run. Intercept
+// input in a Zod Core object constructor so shape, pick, extend, encode and
+// nested/async parsing still use the same object contract.
+function declaredObject<T extends z.core.$ZodShape>(shape: T, prepare?: (fields: Record<string, unknown>, shape: T) => void) {
+  const Declared = z.core.$constructor<z.ZodObject<T, z.core.$strict>>('DeclaredObject', (schema, def) => {
+    z.ZodObject.init(schema, def);
+    const parse = schema._zod.parse;
+    // A derived schema can refer to itself through a lazy shape getter.
+    let keys: (string | symbol)[] | undefined;
+    schema._zod.parse = (payload, ctx) => {
+      if (!payload.value || typeof payload.value !== 'object' || Array.isArray(payload.value))
+        return parse(payload, ctx);
+      const fields = snapshotFields(payload.value, keys ??= Reflect.ownKeys(def.shape));
+      if (!fields) {
+        payload.issues.push({ code: 'custom', message: 'Expected own enumerable data fields.', input: payload.value });
+        return payload;
+      }
+      prepare?.(fields, def.shape);
+      payload.value = fields;
+      return parse(payload, ctx);
+    };
+  });
+  return new Declared({ type: 'object', shape, catchall: z.never() });
+}
+
+export const retentionSchema=declaredObject({retain_days:z.number().int().min(0).max(36500).default(7),source_max_days:z.number().int().min(0).max(36500).optional()});
+const evidenceSchema = declaredObject({
+  raw: z.boolean().default(false), screenshot: z.boolean().default(false),
+  max_files: z.number().int().min(1).max(2000), max_bytes: z.number().int().min(1).max(1073741824),
+  retain_seconds: z.number().int().min(1).max(31536000),
+});
+const evidenceKeys = Object.keys(evidenceSchema.shape);
+const retentionKeys = Object.keys(retentionSchema.shape);
+
+// partial() and required() wrap existing fields. An extension may replace
+// the field entirely, in which case the new schema owns its parsing.
+function policySchema(field: unknown) {
+  while (field instanceof z.ZodOptional || field instanceof z.ZodExactOptional || field instanceof z.ZodNonOptional)
+    field = field.unwrap();
+  return field;
+}
+
+// Copy both policies before any sibling (e.g. allowed_hosts) can be read.
+export function snapshotPolicies(fields: Record<string, unknown>, shape: z.core.$ZodShape = sourceSchema.shape) {
+  if (fields.evidence !== undefined && policySchema(shape.evidence) === evidenceSchema)
+    fields.evidence = snapshotFields(fields.evidence, evidenceKeys);
+  if (fields.retention !== undefined && policySchema(shape.retention) === retentionSchema)
+    fields.retention = snapshotFields(fields.retention, retentionKeys);
+}
+
+export const sourceSchema = declaredObject({
   schema_version: z.enum(['1', '2', '3', '4']),
   source_id: identifier,
   source_version: identifier.default('1'),
@@ -26,11 +76,7 @@ export const sourceSchema = z.strictObject({
   session_ref: identifier.optional(),
   session_clear_on_auth_failure: z.boolean().optional(),
   session_idle_seconds: z.number().int().min(1).max(31536000).optional(),
-  evidence: z.strictObject({
-    raw: z.boolean().default(false), screenshot: z.boolean().default(false),
-    max_files: z.number().int().min(1).max(2000), max_bytes: z.number().int().min(1).max(1073741824),
-    retain_seconds: z.number().int().min(1).max(31536000),
-  }).optional(),
+  evidence: evidenceSchema.optional(),
   credential_ref: z.strictObject({ id: identifier, version: identifier }).optional(),
   http_request: z.discriminatedUnion('method', [
     z.strictObject({ method: z.literal('GET') }),
@@ -96,7 +142,7 @@ export const sourceSchema = z.strictObject({
     run_timeout_ms: 900000, min_interval_ms: 1000, max_response_bytes: 20971520, max_redirects: 5, max_records_per_page: 1000 }),
   output: z.strictObject({ format: z.literal('jsonl').default('jsonl'), retain_raw: z.literal(false).default(false) })
     .default({ format: 'jsonl', retain_raw: false }),
-});
+}, snapshotPolicies);
 export const requestSchema = z.strictObject({
   schema_version: z.enum(['1', '2', '3', '4']), source_id: identifier,
   seed_urls: z.array(seedUrlSchema).min(1).max(1000),

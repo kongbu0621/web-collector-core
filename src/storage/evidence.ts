@@ -1,4 +1,5 @@
-import { explicitFields, parseUniqueJson } from '../adapters/plain-json.js';
+import { parseUniqueJson } from '../adapters/plain-json.js';
+import { explicitFields } from '../contracts/data-fields.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { opendirSync, type BigIntStats } from 'node:fs';
 import { mkdir, unlink } from 'node:fs/promises';

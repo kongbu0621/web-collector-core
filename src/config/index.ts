@@ -1,7 +1,8 @@
-import { checkPlainJson, dataField as field, explicitFields } from '../adapters/plain-json.js';
+import { checkPlainJson } from '../adapters/plain-json.js';
+import { dataField as field, explicitFields } from '../contracts/data-fields.js';
 import { isIP } from 'node:net';
 import { load } from 'cheerio';
-import { sourceSchema, requestSchema, type SourceConfig, type CollectRequest } from '../contracts/schemas.js';
+import { sourceSchema, requestSchema, snapshotPolicies, type SourceConfig, type CollectRequest } from '../contracts/schemas.js';
 import { CollectorError } from '../contracts/errors.js';
 
 export function checkedUrl(input: string, source: SourceConfig): URL {
@@ -60,17 +61,12 @@ function validateJsonInputs(input: unknown): void {
 }
 
 const sourceFields = explicitFields(...Object.keys(sourceSchema.shape));
-const evidenceFields = explicitFields(...Object.keys(sourceSchema.shape.evidence.unwrap().shape));
-const retentionFields = explicitFields(...Object.keys(sourceSchema.shape.retention.unwrap().shape));
 
 // Snapshot only the declarations that need to survive subsequent reads of
 // nested input, e.g. a getter in allowed_hosts. This is not schema validation.
 export function snapshotSource(input: unknown) {
   const snapshot = sourceFields(input);
-  if (snapshot) {
-    if (snapshot.evidence !== undefined) snapshot.evidence = evidenceFields(snapshot.evidence);
-    if (snapshot.retention !== undefined) snapshot.retention = retentionFields(snapshot.retention);
-  }
+  if (snapshot) snapshotPolicies(snapshot);
   if (!snapshot || snapshot.evidence === null || snapshot.retention === null)
     throw new CollectorError('CONFIG_INVALID', 'config', 'Expected explicit source and retention fields.');
   return snapshot;

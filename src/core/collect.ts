@@ -11,7 +11,7 @@ import { discover, discoverPlugin, emptyDiscovery, type DiscoveryBatch } from '.
 import { parsePlugin } from '../adapters/plugin.js';
 import { resolveAdapter, type AdapterRegistry } from '../adapters/registry.js';
 import { makeRecords } from '../adapters/records.js';
-import { explicitFields } from '../adapters/plain-json.js';
+import { explicitFields } from '../contracts/data-fields.js';
 import { extract } from '../adapters/extract.js';
 import { RunStore, type Job, type FrozenRun } from '../storage/run-store.js';
 import { browserRuntime, runtimeAvailability, versions } from './capabilities.js';
