@@ -2,6 +2,24 @@
 
 2026-12-12 至 18 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)和[PR #16 专项复核](evidence/pr16-s54-review.json)。
 
+## 第一百八十四轮复核 · PR #16 在交付记录前核对来源额度
+
+在本机生成 16 个来源的批次。前 15 个来源各有一个网址，最后一个有两个。每个来源允许两次尝试，批次允许 17 次。三个版本的 CLI 都完成 17 次请求，读回各运行再导出，均得到 17 条记录。随后固定事件流，只在回放给 Python 示例时降低最后一个来源的额度。
+
+| 消费端读取的最后一项配置 | #21 父提交 `96f64da` 的标准输出 | 修复后的标准输出 | 两版退出码 |
+| --- | ---: | ---: | ---: |
+| 保持原配置 | 17 条 | 17 条 | 0 |
+| 降为一次尝试 | 17 条 | 16 条 | 1 |
+| 降为一页 | 17 条 | 16 条 | 1 |
+
+旧消费者在摘要阶段才发现超限，额外一条记录已经写入下游。[Python 示例](../examples/python-consumer.py)现在收到 `attempt_started` 就按来源核对尝试次数和页数。省略限额时按来源 Schema 的默认值核对。恢复时按首次可见的尝试序号计算已知次数，只传运行 ID 时不假设来源上限。调用方仍需检查退出码，已经交付的记录无法撤回。见[批次说明](v01-batch.md)和[恢复说明](v01-operations.md)。
+
+原始 #16 的 Python 示例尚不支持 `--jobs`，因此用 #16 合并版 `5ed9d0f`、#21 父提交和最终安装包的 CLI 生成事件，再交给两版消费者。1、2、16 个来源共 54 组回放符合预期。另用真实配置分别耗尽批次和来源额度。#16 把未获准的下一页记为零次尝试的预算失败页，新版保留待处理页。两种格式均正确返回部分成功。新任务中没有开始事件的 HTTP 失败页仍会被拒绝。
+
+直接运行安装包中的 Python 示例和默认 CLI。四组 16 来源批次里，额度充足时请求、输出、导出各 17 条，限制单来源尝试次数、单来源页数或共享尝试次数时各 16 条。503 后重试成功，429 暂停后按运行 ID 恢复成功。两项均累计尝试两次，交付一条记录。
+
+[新增回归](../tests/review-s54-consumer-limits.test.mjs)在父提交通过 2/12，修复版和安装包通过 12/12。324 组消费端边界符合预期，9 份分别修改一项判断的副本均有测试失败。核心全量 5,509 项、独立包专项 374 项和公开接口 25 项全部通过，分别计数。TypeScript、Python 编译及 11 份 Schema、依赖锁、RF4 架构和只读目录检查通过。120 个编译文件与父提交一致。使用本机 HTTP 服务、Impit 和 SQLite，未运行真实浏览器、外站或两小时长测。详见[验收记录](evidence/pr16-s54-review.json)中的 `consumer_limits_review`。
+
 ## 第一百八十三轮复核 · PR #16 预算与留存设置被当作空对象
 
 在 SDK 里分别用普通对象、`Map` 和未等待的 `Promise` 传入 `max_total_attempts: 1`，向本机服务提交两个不同网址。旧版复制对象属性时丢失了后两种输入里的设置，预算回到默认的 300 次。同一问题也会丢失 `source_max_days: 0`，允许原本与零天上限互斥的正文保存。

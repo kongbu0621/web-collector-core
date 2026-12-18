@@ -98,6 +98,9 @@ class Once(argparse.Action):
 class Observed:
     """Track per-source counts without buffering payloads or the event stream."""
 
+    # Match sourceSchema, independently of the batch's shared allowance.
+    default_limits = dict(max_pages=100, max_attempts_per_request=3,
+                          max_total_attempts=300, run_timeout_ms=900000)
     max_rows = 10000  # SourceConfig.limits.max_records_per_page upper bound
     non_warning_codes = ("STORAGE_ERROR", "CANCELLED", "PAUSED")
     caps = {"pagination_rejected": "pagination_target_rejected", "pagination_loops": "pagination_loop",
@@ -105,9 +108,9 @@ class Observed:
 
     def __init__(self, full, source=None, batch=False):
         self.full = full
-        self.limits = source.get("limits", {}) if source else {}
-        # Only resume by ID can omit the frozen policy. A supplied source
-        # with no retry switch uses the same default as the collector.
+        # Only resume by ID can omit the frozen policy. Do not assume
+        # defaults for a source that might have configured higher limits.
+        self.limits = {**self.default_limits, **source.get("limits", {})} if source is not None else {}
         self.retry_enabled = self.limits.get("retry_transient_errors", False) if source is not None else None
         self.batch = batch
         self.timed_out = False
@@ -207,6 +210,15 @@ class Observed:
         prior = self.attempt
         if prior and prior.request_id != request:
             raise RuntimeError("Interleaved page attempts")
+        # Check before forwarding any rows from the next attempt. On resume
+        # the first observed attempt number includes earlier starts for that
+        # request. An already committed page can also arrive without a start.
+        if kind == "attempt_started" or (kind == "page_result" and not prior):
+            attempts = self.counts["attempts"] + (1 if prior else n)
+            if (attempts > self.limits.get("max_total_attempts", math.inf)
+                    or len(self.pages) >= self.limits.get("max_pages", math.inf)):
+                raise RuntimeError("Invalid or already completed request: source budget exceeded")
+            self.counts["attempts"] = attempts
         if kind == "attempt_started":
             # A resume at the deadline may deliver committed output, but
             # cannot start an attempt. The source is optional on resume.
@@ -218,7 +230,6 @@ class Observed:
                 raise RuntimeError("Invalid attempt sequence")
             self.recovering = False
             self.attempt = Attempt(request, n, data["backend"], None)
-            self.counts["attempts"] += 1
             return
         if kind == "attempt_result":
             outcome, error = data["outcome"], data["error"]
@@ -244,10 +255,15 @@ class Observed:
             # Recovery can acknowledge a page committed before this stream.
             success = data["page_status"] == "success"
             count, error = data["record_count"], data["error"]
+            # Older v4 writers reported a denial before admission as a
+            # zero-attempt budget failure. It cannot be an HTTP outcome.
+            denied = (n == 0 and data["page_status"] == "failed" and isinstance(error, dict)
+                      and error.get("code") == "BUDGET_EXCEEDED"
+                      and error.get("stage") in ("batch", "strategy", "runtime"))
             if (data["page_status"] not in ("success", "failed", "cancelled")
                     or type(count) is not int or not len(self.fresh) <= count <= self.max_rows
                     or (prior and (n != prior.count or data["backend"] != prior.backend))
-                    or (self.full and not prior and n)):
+                    or (self.full and not prior and not denied)):
                 raise RuntimeError("Invalid page result")
             if success:
                 status, url = data["http_status"], data["final_url"]
@@ -335,8 +351,7 @@ class Observed:
                 or (status == "partial" and not counts["succeeded_pages"])
                 or (status == "failed" and counts["succeeded_pages"])):
             raise RuntimeError("Inconsistent terminal result")
-        # Use the caller's explicit bounds. A resume can omit the source,
-        # and a shared attempt limit can stop a batch before a source's cap.
+        # A shared limit can stop a batch before a source reaches its cap.
         pages = self.limits.get("max_pages")
         attempts = self.limits.get("max_total_attempts")
         deadline = self.limits.get("run_timeout_ms")
@@ -581,7 +596,7 @@ def main():
             state = observed[key]
             if (state.warning == ("BUDGET_EXCEEDED", "batch") or
                     (summary["stop_reason"] == "max_total_attempts" and
-                     state.counts["attempts"] != state.limits.get("max_total_attempts", 300))):
+                     state.counts["attempts"] != state.limits["max_total_attempts"])):
                 raise RuntimeError("Batch attempt limit not reached")
     exits = {"success": 0, "partial": 3, "failed": 4, "cancelled": 130, None: 5}
     codes = {exits[summary["status"]] for summary in summaries.values()}

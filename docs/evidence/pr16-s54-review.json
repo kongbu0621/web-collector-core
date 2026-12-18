@@ -2405,5 +2405,166 @@
       "Local loopback, Impit and SQLite. Test groups overlap. No live browsers, external sites, Windows, macOS or two-hour soak run.",
       "Stored defaults are indistinguishable from intentional values. Existing runs and files are unchanged. Callers must pass resolved field records. Arbitrary custom objects hiding their inputs cannot be identified reliably."
     ]
+  },
+  "consumer_limits_review": {
+    "round": 184,
+    "date": "2026-12-18",
+    "parent": "96f64da58c3dc4c54fbb10fb8dd1b6709a8e3c38",
+    "inputs_sha256": {
+      "examples/python-consumer.py": "63b3b2a4f88bb3f91ff2c43fa6b27daef2c50836ab841bd83eb3d45b31facc34",
+      "tests/review-s54-consumer-limits.test.mjs": "a4ca88fabb8b008667b87612db37b8a36045149c2f7ac17e991316caacfdf139"
+    },
+    "scope": "Check per-source attempt and page limits before forwarding rows in the Python consumer. Apply source defaults when supplied and derive a lower bound on attempts from resumed events. Keep the batch allowance separate.",
+    "cross_version_replay": {
+      "conditions": "Generate CLI streams from #16 merge, parent and installed package. Use 1, 2 or 16 sources, one URL each except the last with two. Each writer executed exactly N+1 requests and all N+1 records were read back via export. Compare the parent and installed Python consumers with the original input or lower only the last source limit during replay. The original #16 Python example had no --jobs.",
+      "cases": 54,
+      "matched": "Both consumers returned 0 and emitted all N+1 rows.",
+      "mismatched": "Both consumers returned 1. With max_total_attempts or max_pages reduced to 1 the parent emitted both rows from the last source before failing. The installed consumer emitted only the first.",
+      "defaults": "Parent also accepted false source attempt and page caps without explicit limits, and a fourth attempt when the configured per-request limit was removed. The installed consumer rejected all three."
+    },
+    "compatible_budget_denials": {
+      "conditions": "Two seeds, either source or batch cap set to 1. Three CLI versions and two consumer versions.",
+      "cases": 12,
+      "pr16": "Original page_budget with one started page and one zero-attempt budget denial retained partial success, exit 3.",
+      "parent_and_installed": "max_total_attempts with one started page and one pending page retained partial success, exit 3. A fresh HTTP failure without an attempt is rejected."
+    },
+    "installed_end_to_end": {
+      "conditions": "Launch the installed Python example with the packaged CLI. Four 16-source batches with 17 seeds, success after 503, pause on 429 and resume by ID. Compare each summary against SQLite and export. Attempts are cumulative, hits are per invocation.",
+      "columns": [
+        "name",
+        "sources",
+        "hits",
+        "attempts",
+        "records",
+        "exported",
+        "code"
+      ],
+      "rows": [
+        [
+          "both-fit",
+          16,
+          17,
+          17,
+          17,
+          17,
+          0
+        ],
+        [
+          "source-total",
+          16,
+          16,
+          16,
+          16,
+          16,
+          3
+        ],
+        [
+          "source-pages",
+          16,
+          16,
+          16,
+          16,
+          16,
+          3
+        ],
+        [
+          "shared",
+          16,
+          16,
+          16,
+          16,
+          16,
+          3
+        ],
+        [
+          "retry",
+          1,
+          2,
+          2,
+          1,
+          1,
+          0
+        ],
+        [
+          "paused",
+          1,
+          1,
+          1,
+          0,
+          0,
+          5
+        ],
+        [
+          "resume-id",
+          1,
+          1,
+          2,
+          1,
+          1,
+          0
+        ]
+      ]
+    },
+    "consumer_boundaries": {
+      "conditions": "Synthetic consumer inputs for default and explicit limits, below, at and above the boundary. Single, batch, known-source recovery and ID-only recovery. Include previously committed pages and resumed attempts.",
+      "outcomes": {
+        "max_pages_accepted": 45,
+        "max_pages_blocked": 15,
+        "max_total_attempts_accepted": 45,
+        "max_total_attempts_blocked": 15,
+        "max_attempts_per_request_accepted": 45,
+        "max_attempts_per_request_blocked": 15,
+        "clock_accepted": 16,
+        "clock_blocked": 8,
+        "previous_blocked": 15,
+        "new_blocked": 15,
+        "previous_accepted": 45,
+        "new_accepted": 45,
+        "total": 324
+      }
+    },
+    "regression": {
+      "command": "node --test --test-reporter=tap tests/review-s54-consumer-limits.test.mjs",
+      "passed_total": {
+        "parent": [
+          2,
+          12
+        ],
+        "fixed": [
+          12,
+          12
+        ]
+      },
+      "failures_out_of_twelve_by_mutation": {
+        "control": 0,
+        "attempts": 3,
+        "pages": 2,
+        "request-default": 1,
+        "deadline-default": 1,
+        "no-start": 1,
+        "resume": 3,
+        "sum": 1,
+        "no-defaults": 4,
+        "legacy": 2
+      }
+    },
+    "verification": {
+      "core_command": "node --test --test-concurrency=8 --test-reporter=tap tests/*.test.mjs",
+      "core_passed": 5509,
+      "installed_command": "node --test --test-concurrency=4 --test-reporter=tap tests/review-s54-*.test.mjs tests/batch.test.mjs tests/review-rf1-{decision,outcomes,warning,admission,serial,startup,epochs}.test.mjs tests/review-rf0-{consumer,keys,delivery}.test.mjs tests/cli.test.mjs",
+      "installed_passed": 374,
+      "public_package_checks_passed": 25,
+      "schemas": 11,
+      "architecture_checks": 11,
+      "readonly": "A21 passed",
+      "dependency_locks": "verified",
+      "python_compile": "pass",
+      "identical_dist_files_including_parent": 120,
+      "dist_sha256_of_sorted_path_space_sha256_lf": "4f5bac9432f224e2087103a7cc363db62cb04874b1dbf54809f99e1538e6cc8d"
+    },
+    "limitations": [
+      "The mismatched replays test consumer validation. They do not indicate over-dispatch by the scheduler. Records already written cannot be recalled. A resumed suffix cannot reconstruct unrelated prior requests.",
+      "Local loopback, Impit and SQLite. Test groups overlap. No live browsers, external sites, Windows, macOS or two-hour soak run."
+    ]
   }
 }
