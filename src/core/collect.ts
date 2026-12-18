@@ -235,7 +235,11 @@ async function run(store: RunStore, config: FrozenRun, runtime: RuntimeSnapshot,
       if (value > reservedAt && (source.limits.min_interval_ms > 0 || source.respect_robots_txt))
         store.setPace(origin, value);
     },
-    interval: (origin: string) => pool?.interval(origin) ?? 0,
+    // A fresh backend still owes the previous interval before it can
+    // refetch robots.txt. Keep this policy local to the run and origin.
+    interval: (origin: string) => Math.max(pool?.interval(origin) ?? 0,
+      source.respect_robots_txt ? store.crawlDelay(origin) : 0),
+    setCrawlDelay: (origin: string, ms: number) => store.setCrawlDelay(origin, ms),
   };
   const httpSession = backends.own('http-session', new SessionStore(), session => session.close(), 30);
   let sessionStatus: number | undefined;

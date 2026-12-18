@@ -2566,5 +2566,237 @@
       "The mismatched replays test consumer validation. They do not indicate over-dispatch by the scheduler. Records already written cannot be recalled. A resumed suffix cannot reconstruct unrelated prior requests.",
       "Local loopback, Impit and SQLite. Test groups overlap. No live browsers, external sites, Windows, macOS or two-hour soak run."
     ]
+  },
+  "crawl_delay_review": {
+    "round": 185,
+    "date": "2026-12-18",
+    "parent": "fd8ede3a1ce6293cd95e13439a134c7f2d17bfe6",
+    "inputs_sha256": {
+      "src/backends/impit.ts": "b44b6399478c7f3c318d50b0383d3645feb7d0d8dfeac6ce466424cb81aae810",
+      "src/core/collect.ts": "f419529c0032628ff79da7704e80dd62d994d4a9d19a40c94c6dbf42e75775ac",
+      "src/storage/run-store.ts": "604d5c29b1055e16cf69c335e76cdf39dca47173ec7ae6790028529a6d07bce5",
+      "tests/review-s54-crawl-delay.test.mjs": "257d9a2b2bc8cc7022667e81726b10add223687fcaf4d53f5d90e66c0bfa5923"
+    },
+    "scope": "Remember the last successfully parsed Crawl-delay for each run and origin before waiting for the first page. On recovery, apply the remaining interval to robots.txt itself. Refresh the policy and replace the delay only on success, including 404 and 410.",
+    "http_replay": {
+      "conditions": "One collectMany job, two seeds, zero minimum interval. Serve Crawl-delay 2 then 0. Pause in the first wait, before the first page headers, or after page_result. Measure successive Impit handoffs across resume. Verify readRun and JSON export of both records.",
+      "columns": [
+        "policy",
+        "headers",
+        "page"
+      ],
+      "client_gap_ms": {
+        "pr16": [
+          396,
+          363,
+          481
+        ],
+        "parent": [
+          446,
+          393,
+          517
+        ],
+        "final": [
+          2099,
+          2034,
+          2064
+        ],
+        "installed": [
+          2105,
+          2073,
+          2098
+        ]
+      },
+      "network_requests": [
+        4,
+        5,
+        4
+      ]
+    },
+    "cli_recovery": {
+      "conditions": "Run batch, stop the child after the first target reaches loopback, then start separate resume, inspect and export processes. Agent-specific delay 3 seconds then zero, wildcard zero. Each run produced two records and five network requests.",
+      "columns": [
+        "producer",
+        "reader",
+        "signal",
+        "saved_delay_ms_or_zero",
+        "journal_stamp_to_refresh_arrival_ms",
+        "resume_start_to_refresh_arrival_ms"
+      ],
+      "rows": [
+        [
+          "parent",
+          "parent",
+          "SIGINT",
+          0,
+          2130,
+          575
+        ],
+        [
+          "installed",
+          "installed",
+          "SIGINT",
+          3000,
+          3112,
+          1562
+        ],
+        [
+          "installed",
+          "installed",
+          "SIGKILL",
+          3000,
+          3101,
+          3058
+        ],
+        [
+          "parent",
+          "installed",
+          "SIGINT",
+          0,
+          2139,
+          580
+        ]
+      ]
+    },
+    "installed_budget_checks": {
+      "conditions": "Pause before the first target. With a 1 s transport timeout the 2 s policy wait succeeds. A 60 s delay exhausts the 2.3 s run deadline. A 2.4 s source interval applies even after clearing the 2 s delay. A 2.3 s pause covers the 2 s wait.",
+      "columns": [
+        "case",
+        "stop_reason",
+        "requests",
+        "records",
+        "stamp_to_refresh_handoff_ms",
+        "resume_to_refresh_handoff_ms",
+        "refresh_to_first_page_ms"
+      ],
+      "rows": [
+        [
+          "transport",
+          "queue_exhausted",
+          4,
+          2,
+          2068,
+          1840,
+          134
+        ],
+        [
+          "deadline",
+          "run_timeout",
+          1,
+          0,
+          null,
+          null,
+          null
+        ],
+        [
+          "min",
+          "queue_exhausted",
+          4,
+          2,
+          2466,
+          2217,
+          2505
+        ],
+        [
+          "elapsed",
+          "queue_exhausted",
+          4,
+          2,
+          2811,
+          280,
+          166
+        ]
+      ]
+    },
+    "component_checks": {
+      "conditions": "Installed parser and SQLite writer with synthetic policy responses. Cross user agent, rounding, saturation, live and recovered delay, minimum interval, shared spacing and redirect clock. Check corrupt metadata and separate scheme, host and port.",
+      "policies": 33,
+      "combinations": 972,
+      "rejections": 10,
+      "isolatedOrigins": 3,
+      "closedWriterRefused": true
+    },
+    "regression": {
+      "command": "node --test --test-reporter=tap tests/review-s54-crawl-delay.test.mjs",
+      "passed_total": {
+        "pr16": [
+          0,
+          7
+        ],
+        "parent": [
+          0,
+          7
+        ],
+        "final": [
+          7,
+          7
+        ]
+      },
+      "failed_test_indices_by_single_change": {
+        "control": [],
+        "noSave": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          7
+        ],
+        "noRestore": [
+          1,
+          2,
+          3,
+          4,
+          6
+        ],
+        "truncate": [
+          1,
+          2,
+          3
+        ],
+        "noClamp": [
+          4
+        ],
+        "noShorterRule": [
+          1,
+          2,
+          3
+        ],
+        "noClear": [
+          1,
+          2
+        ],
+        "earlyClear": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "invalidAsZero": [
+          6
+        ],
+        "saveIgnored": [
+          7
+        ]
+      }
+    },
+    "verification": {
+      "core_command": "node --test --test-concurrency=8 --test-reporter=tap tests/*.test.mjs",
+      "core_passed": 5516,
+      "installed_command": "node --test --test-concurrency=4 --test-reporter=tap tests/review-s54-*.test.mjs tests/batch.test.mjs tests/recovery.test.mjs tests/review-{boundaries,cooldown,rf1-admission,rf1-rate-limit,rf3-journal-reads}.test.mjs tests/http-ownership.test.mjs tests/cli.test.mjs",
+      "installed_passed": 309,
+      "public_package_checks_passed": 25,
+      "schemas": 11,
+      "architecture_checks": 11,
+      "readonly": "A21 passed",
+      "dependency_locks": "verified",
+      "identical_dist_files": 120,
+      "dist_sha256_of_sorted_path_space_sha256_lf": "be625b77f4f9281a30e9a6a38e7bbfc47e95c48cf12f2876d31ba2082318ead9"
+    },
+    "limitations": [
+      "The parent journal resumes with matching bindings but lacks the original delay. An s54 journal is rejected by s54.2 with RESUME_INCOMPATIBLE before network activity and resumes successfully on s54.",
+      "Local loopback, Impit and SQLite. Test groups overlap. No live browsers, external sites, Windows, macOS or two-hour soak run."
+    ]
   }
 }

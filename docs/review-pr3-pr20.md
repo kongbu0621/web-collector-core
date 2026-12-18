@@ -2,6 +2,24 @@
 
 2026-12-12 至 18 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)和[PR #16 专项复核](evidence/pr16-s54-review.json)。
 
+## 第一百八十五轮复核 · PR #16 恢复时提前请求 robots.txt
+
+站点要求同源请求至少间隔 2 秒。批次在第一个页面收到响应头之前暂停，按运行 ID 恢复后，#21 父提交只等了 393 毫秒就重新请求 `robots.txt`。若站点此时取消延迟，页面也会提前发出。第一百八十一轮对发送时间的修复保住了时间戳，但后端关闭时会丢失已解析的延迟。
+
+用两个种子网址、`min_interval_ms: 0` 和本机 HTTP 服务重放。首次返回 `Crawl-delay: 2`，刷新时改为 0。下表是暂停前最后一次交给 Impit 的请求与恢复后第一次请求之间的毫秒数。每组都核对了 SQLite 摘要并导出两条记录。
+
+| 暂停位置 | #16 合并版 `5ed9d0f` | #21 父提交 `fd8ede3` | 修复版 | 独立安装包 |
+| --- | ---: | ---: | ---: | ---: |
+| 正在等第一个页面 | 396 | 446 | 2099 | 2105 |
+| 第一个页面响应头到达前 | 363 | 393 | 2034 | 2073 |
+| 第一个页面完成后 | 481 | 517 | 2064 | 2098 |
+
+每次成功解析规则后，采集器在等待目标页之前将适用延迟按 origin 记入当前运行的 SQLite 日志。恢复时先等完剩余间隔，再刷新访问规则。新规则可以缩短或清除延迟。刷新失败保留旧值。详见[批次恢复](v01-batch.md#预算与恢复)和 [HTTP 间隔](v01-http.md)。
+
+另用独立进程执行安装包的 `batch`、`resume`、`inspect` 和 `export`。站点为当前采集器指定 3 秒间隔。正常暂停和强制中断后，刷新请求分别在日志时间戳后 3112 和 3101 毫秒到达服务端。#21 父提交的旧日志可在相同运行环境中恢复，但无法补回未保存的延迟。#16 原版日志在新版恢复时触发 `RESUME_INCOMPATIBLE`，未新增请求，回到原版本续跑成功。
+
+[新增 7 项回归](../tests/review-s54-crawl-delay.test.mjs)在两个旧版本全部失败，修复版和安装包全部通过。分别撤销一项处理的 9 份副本均有测试失败。[复核记录](evidence/pr16-s54-review.json)另列出 4 组预算边界、33 组规则与响应、972 组间隔组合和 10 种异常日志值。核心全量 5,516 项、独立包专项 309 项和公开接口 25 项均通过，分别计数。TypeScript、11 份 Schema、依赖锁、RF4 架构及只读目录检查通过。工作区、干净构建和独立包的 120 个编译文件一致。未运行真实浏览器、外站、Windows、macOS 或两小时长测。
+
 ## 第一百八十四轮复核 · PR #16 在交付记录前核对来源额度
 
 在本机生成 16 个来源的批次。前 15 个来源各有一个网址，最后一个有两个。每个来源允许两次尝试，批次允许 17 次。三个版本的 CLI 都完成 17 次请求，读回各运行再导出，均得到 17 条记录。随后固定事件流，只在回放给 Python 示例时降低最后一个来源的额度。

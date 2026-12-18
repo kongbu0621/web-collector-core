@@ -1081,11 +1081,17 @@ export class RunStore {
     this.requireWriter();
     this.transaction(() => this.writeElapsed(value, timedOut));
   }
-  paceAt(origin: string): number {
-    const value = this.meta<unknown>('pace:' + origin);
+  private optionalTiming(key: string): number {
+    const value = this.meta<unknown>(key);
     if (value === undefined) return 0;
     if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw storageError();
     return value;
+  }
+  paceAt(origin: string): number { return this.optionalTiming('pace:' + origin); }
+  crawlDelay(origin: string): number { return this.optionalTiming('crawl_delay:' + origin); }
+  setCrawlDelay(origin: string, ms: number): void {
+    this.requireWriter();
+    if (ms !== this.crawlDelay(origin)) this.transaction(() => this.put('crawl_delay:' + origin, ms));
   }
   setPace(origin: string, value: number): void {
     this.requireWriter();

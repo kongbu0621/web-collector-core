@@ -19,12 +19,17 @@ import { decideOperationFailure } from '../core/run-decision.js';
 
 export interface PaceState {
   interval?(origin: string): number;
+  setCrawlDelay?(origin: string, ms: number): void;
   get(origin: string): number;
   set(origin: string, value: number): void;
   dispatched?(origin: string, value: number, reservedAt: number): void;
   checkCooldown?(): void;
   wait?(ms: number, signal: AbortSignal): Promise<void>;
   limited?(retryAfterMs: number | null): void;
+}
+function crawlDelayMs(policy: ReturnType<typeof robotsParser> | undefined): number {
+  const seconds = policy?.getCrawlDelay('web-collector-core') ?? 0;
+  return Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.ceil(seconds * 1000)));
 }
 type PaceOptions = { beforeWait: () => void; prepareOnly: boolean };
 export interface HttpPage { screenshot?: Buffer; url: string; status: number; media_type: string; text: string; retry_after: string | null }
@@ -165,7 +170,7 @@ export class ImpitBackend {
   }
   private paceDue(url: URL, observedRedirectAt = 0): number {
     const delay = Math.max(this.source.limits.min_interval_ms, this.paceState?.interval?.(url.origin) ?? 0,
-      (this.robots.get(url.origin)?.getCrawlDelay('web-collector-core') ?? 0) * 1000);
+      crawlDelayMs(this.robots.get(url.origin)));
     return Math.max(this.paceState?.get(url.origin) ?? this.lastRequest.get(url.origin) ?? 0, observedRedirectAt) + delay;
   }
   private recordPace(url: URL): number {
@@ -206,7 +211,11 @@ export class ImpitBackend {
         if (error) throw error;
         if (response.media_type.includes('html')) throw new CollectorError('POLICY_DENIED', 'robots', 'robots.txt returned HTML instead of a robots policy.');
       }
-      this.robots.set(url.origin, robotsParser(robotsUrl, missingRobots(response.status) ? '' : response.text));
+      const policy = robotsParser(robotsUrl, missingRobots(response.status) ? '' : response.text);
+      // Even the wait for the first target can be interrupted. Only a
+      // successful policy refresh may replace the previous interval.
+      this.paceState?.setCrawlDelay?.(url.origin, crawlDelayMs(policy));
+      this.robots.set(url.origin, policy);
     }
     if (this.robots.get(url.origin)!.isAllowed(url.href, 'web-collector-core') === false)
       throw new CollectorError('POLICY_DENIED', 'robots', 'robots.txt disallows this target.');
