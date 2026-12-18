@@ -1,5 +1,6 @@
 import { parseUniqueJson } from '../adapters/plain-json.js';
 import { createHash, randomUUID } from 'node:crypto';
+import type { BigIntStats } from 'node:fs';
 import { mkdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -15,22 +16,26 @@ import { safeDirectory, type RunStore } from './run-store.js';
 import { classifyStorage, StorageOwner, storageFailure } from './storage-owner.js';
 
 type Evidence = NonNullable<PageResult['evidence']>;
-type Item = { name: string; bytes: number; expires: number; dev: bigint; ino: bigint; mtime: bigint; ctime: bigint };
-
-function item(name: string, expires: number, stat: import('node:fs').BigIntStats): Item {
-  return { name, expires, bytes: Number(stat.size), dev: stat.dev, ino: stat.ino, mtime: stat.mtimeNs, ctime: stat.ctimeNs };
-}
+type Item = { name: string; expires: number; stat: BigIntStats };
 
 async function inventory(dir: string): Promise<Item[]> {
   const files: Item[] = [];
-  if (!await info(dir)) return files;
-  await directory(dir);
+  const before = await info(dir);
+  if (!before) return files;
+  if (!before.isDirectory()) throw storageFailure();
   await visitDirectory(dir, async entry => {
     const stat = await info(join(dir, entry.name)), match = artifactName.exec(entry.name);
     if (!match || files.length >= 2000 || !stat?.isFile() || stat.nlink !== 1n || stat.size > 1073741824n)
       throw storageFailure();
-    files.push(item(entry.name, Number(match[1]), stat));
+    files.push({ name: entry.name, expires: Number(match[1]), stat });
   });
+  // A directory revision detects entries added or removed during traversal.
+  // In-place writes need a separate check, including live and staging files.
+  // Check the entire list before spending capacity or removing the first file.
+  const after = await directory(dir);
+  if (before.dev !== after.dev || before.ino !== after.ino ||
+      before.mtimeNs !== after.mtimeNs || before.ctimeNs !== after.ctimeNs) throw storageFailure();
+  for (const file of files) assertFileRevision(join(dir, file.name), file.stat);
   return files;
 }
 
@@ -45,13 +50,12 @@ export async function retainEvidence(store: RunStore, source: SourceConfig, page
     const sizes = store.committedEvidenceSizes();
     for (const file of await inventory(dir)) {
       const path = prefix + file.name;
-      sizes.set(path, Math.max(sizes.get(path) ?? 0, file.bytes));
+      sizes.set(path, Math.max(sizes.get(path) ?? 0, Number(file.stat.size)));
     }
     let used = 0;
     for (const size of sizes.values()) used += size;
     const lifetime = Math.min(policy.retain_seconds, (source.retention?.retain_days ?? 7) * 86400);
-    const maxDays = source.retention?.source_max_days;
-    const deadline = maxDays === undefined ? Infinity : Date.parse(store.startedAt(source.source_id)) + maxDays * 86400000;
+    const deadline = store.evidenceDeadline(source);
     for (const kind of ['raw', 'png'] as const) {
       if (kind === 'raw' ? !policy.raw : !policy.screenshot) continue;
       const now = Date.now();
@@ -122,15 +126,15 @@ export async function pruneLocal(options: { data_dir: string; target: PruneTarge
         if (state?.schema_version !== '1' || typeof state.binding !== 'string' || !/^[a-f0-9]{64}$/.test(state.binding) ||
             !state.state || typeof state.state !== 'object' || Array.isArray(state.state) ||
             (state.expires_at !== undefined && !Number.isSafeInteger(state.expires_at))) throw storageFailure();
-        if (typeof state.expires_at === 'number' && state.expires_at <= now) expired.push(item('state.json', state.expires_at, stat));
+        if (typeof state.expires_at === 'number' && state.expires_at <= now)
+          expired.push({ name: 'state.json', expires: state.expires_at, stat });
       }
     }
     lock.assertHeld();
     if (apply && expired.length) {
       for (const item of expired) {
         const path = join(area, item.name), stat = await info(path);
-        if (!stat?.isFile() || stat.nlink !== 1n || stat.dev !== item.dev || stat.ino !== item.ino ||
-            Number(stat.size) !== item.bytes || stat.mtimeNs !== item.mtime || stat.ctimeNs !== item.ctime) throw storageFailure();
+        if (!stat || stat.nlink !== 1n || !unchanged(item.stat, stat)) throw storageFailure();
         lock.assertHeld();
         assertFileRevision(path, stat);
         await unlink(path);
@@ -138,7 +142,7 @@ export async function pruneLocal(options: { data_dir: string; target: PruneTarge
       await syncDirectory(area);
     }
     report = { schema_version: '4', operation: 'prune', dry_run: !apply, target,
-      expired_files: expired.length, bytes: expired.reduce((sum, item) => sum + item.bytes, 0),
+      expired_files: expired.length, bytes: expired.reduce((sum, item) => sum + Number(item.stat.size), 0),
       removed: apply ? expired.length : 0 };
   } catch (error) { return owner.fail(classifyStorage(error)); }
   // Do not feed the same release failure back to its owner as a primary.

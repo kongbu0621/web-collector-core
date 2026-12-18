@@ -273,13 +273,18 @@ function checkPageJob(page: PageResult, job: Job, source: FrozenRun['source'], m
 
 // A pruned file need not exist. Check only facts recoverable from the page
 // and the frozen policy, even when the event and job agree on a bad index.
-function checkEvidence(page: PageResult, source: FrozenRun['source'], runId: string, prior: ReadonlyMap<string, number>): void {
+function checkEvidence(page: PageResult, source: FrozenRun['source'], runId: string, prior: ReadonlyMap<string, number>,
+  deadline: number, last: Job['last_attempt']): void {
   const policy = source.evidence;
   if (!page.evidence) {
     if (policy && page.page_status === 'success') throw storageError();
     return;
   }
   if (!policy) throw storageError();
+  // Evidence is produced after validation. The runtime can still expire
+  // between writing the files and committing the successful attempt.
+  if (page.page_status !== 'success' && (!isRunTimeout(page.error) || !isRunTimeout(last?.data.error) ||
+      !page.final_url || page.http_status === null || httpRejection(page.http_status))) throw storageError();
   const { files, omitted } = page.evidence;
   const expected = new Set<string>();
   if (policy.raw) expected.add('raw');
@@ -301,7 +306,8 @@ function checkEvidence(page: PageResult, source: FrozenRun['source'], runId: str
     if (file.kind === 'png' && page.backend === 'impit') throw storageError();
     const match = artifactName.exec(file.path.slice(prefix.length));
     if (!file.path.startsWith(prefix) || !match || !file.path.endsWith('.' + file.kind) ||
-        new Date(Number(match[1])).toISOString() !== file.expires_at || prior.has(file.path)) throw storageError();
+        Number(match[1]) > deadline || new Date(Number(match[1])).toISOString() !== file.expires_at ||
+        prior.has(file.path)) throw storageError();
   }
 }
 
@@ -534,6 +540,18 @@ export class RunStore {
     return dirname(dirname(this.directory));
   }
   get evidenceDirectory(): string { return join(this.directory, 'artifacts'); }
+  // Only the source-wide cap has a durable time origin. The per-file
+  // retention periods start at capture, which v4 does not timestamp.
+  evidenceDeadline(source: FrozenRun['source'], historical = false): number {
+    const days = source.retention?.source_max_days;
+    if (!source.evidence || days === undefined) return Infinity;
+    const first = this.eventAt(1);
+    if (first.type !== 'run_started' || first.data.source_id !== source.source_id) throw storageError();
+    // Older releases counted source_max_days from each save. Never use
+    // that exception for a new capture or a page being committed now.
+    if (historical && ['s53', 's54', 's54.1'].includes(first.data.adapter_version)) return Infinity;
+    return Date.parse(first.timestamp) + days * 86400000;
+  }
   // Committed pages, including those still awaiting delivery, are the durable
   // index. Pruning an expired file does not refund the run's capture budget.
   private rememberEvidence(page: PageResult, index = this.artifactSizes): void {
@@ -825,7 +843,7 @@ export class RunStore {
           checkDiscoveryCounts(config.source, result, 'commit');
         }
         pageSchema.parse(result);
-        checkEvidence(result, config.source, this.run_id, this.artifactSizes);
+        checkEvidence(result, config.source, this.run_id, this.artifactSizes, this.evidenceDeadline(config.source), last);
         if (result.discovery.enqueued !== added.length) throw storageError();
         // Check the whole extraction in page order, including rows that
         // already exist. Only fresh rows enter SQLite and the derived log.
@@ -1114,6 +1132,7 @@ export class RunStore {
     // origin once across the snapshot and leave the boundaries to replay.
     const policies = new Set<string>();
     const artifactSizes = new Map<string, number>();
+    const deadline = seq ? this.evidenceDeadline(source, true) : Infinity;
     let unreported: PageResult | undefined;
     for (const row of this.db!.prepare('SELECT * FROM jobs ORDER BY position').iterate()) {
       const job = this.decodeJob(row);
@@ -1163,7 +1182,7 @@ export class RunStore {
       // Older journals can predate the timeout marker and final time charge.
       // Attempt limits, unlike the live timer signal, remain reconstructible.
       checkPageJob(result, job, source, 'read');
-      checkEvidence(result, source, this.run_id, artifactSizes);
+      checkEvidence(result, source, this.run_id, artifactSizes, deadline, last);
       this.rememberEvidence(result, artifactSizes);
       // A failed page has no intervening records. Its attempt is still
       // the tail before delivery, or is immediately followed by page_result.
