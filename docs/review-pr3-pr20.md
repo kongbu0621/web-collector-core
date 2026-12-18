@@ -2,6 +2,24 @@
 
 2026-12-12 至 18 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)和[PR #17 专项复核](evidence/pr17-s55-review.json)。
 
+## 第一百九十轮复核 · PR #17 依赖清单和独立安装
+
+在独立安装后把 `sax` 的包名改为 `renamed-sax`，保留版本和代码，父提交的 29 项验收全部通过。[独立包验收](../scripts/verify-package.mjs)现在会在运行采集前报告 `node_modules/sax` 的包名不符。它还会对照临时锁核验本次打包文件的 SHA-512，核对直接依赖时优先检查受测包自己目录下的副本。
+
+把同一组 29 个[命令行用例](../tests/review-s55-dependencies.test.mjs)分别放到 #17 合并版和父提交，两者都放过了 25 个异常输入。正常安装和原先能识别的三种错误在两版中均符合预期。[清单检查](../scripts/dependency-inventory.mjs)补查了目录与锁条目的对应关系、安装包身份、许可和依赖声明、摘要格式，以及浏览器构建缺项。可选包允许整个目录缺席，目录存在却缺少清单时会报错。修复后这 29 项和两项独立安装回归全部通过。
+
+| npm 安装布局 | 锁中依赖 | 已安装 | 改错包名 | 删除许可字段 | 截短摘要 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| hoisted | 144 | 129 | 129 | 129 | 144 |
+| shallow | 144 | 129 | 129 | 129 | 144 |
+| nested | 209 | 194 | 194 | 194 | 209 |
+
+各布局均在独立临时目录离线安装。每次只改一处，检查是否指出对应路径，再恢复原值。共 1,401 次异常均被识别，三份清单恢复后复验一致。另用 Python 读取各目录和锁文件，独立重算的清单摘要与 Node 一致。
+
+源码锁共 145 项，本机安装 130 项。默认独立安装少了开发依赖 TypeScript，另有 8 个相同路径的版本不同。两次安装的直接运行依赖都符合项目声明。独立安装允许 npm 重新解析间接依赖，报告保留[差异与清单摘要](evidence/pr17-s55-review.json)，可按[复算说明](v01-operations.md#依赖清单复算)交叉核对。即使默认关闭 npm 锁文件，临时项目也会单独生成锁。源码清单输出与修复前逐字节一致。
+
+干净安装后编译通过，120 个编译产物与父提交逐字节相同。核心 5,646 项、安装与消费专项 126 项、串行复核 45 项、独立包内 693 项和非浏览器独立包检查 30 项均通过。11 份 Schema、11 项架构检查、10 项 RF4 兼容检查及只读目录检查通过。GET、POST 各 192 条记录，HEAD 的 48 个页面交付 28 条记录，6 组中断恢复无重复请求。各组有重叠，分别计数。本轮在 ARM64 使用回环服务，没有启动 Linux x64 真实浏览器。
+
 ## 第一百八十九轮复核 · PR #17 并发首次安装与 HEAD 响应
 
 [安装器](../scripts/install-browsers.mjs)此前只验证了多个进程复用已有缓存。让两个进程同时解压同一构建，并在真正重命名目录前同步，父提交 `7c73bf1` 在 Chromium 和 Camoufox 两个场景都出现一方成功、另一方收到 `ENOTEMPTY`。现在仅对 `EEXIST` 和 `ENOTEMPTY` 检查先发布的目录。复用前重新检查文件摘要、执行权限和锁文件，更新清单前再次核对。其他写入错误直接上报。

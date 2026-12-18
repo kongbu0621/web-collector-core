@@ -797,5 +797,395 @@
       },
       "scope": "Suites overlap. Linux ARM64 with loopback HTTP and synthetic ZIP archives. No real browser, remote sites or proxies, Windows, macOS or two-hour stability run."
     }
+  },
+  "dependency_inventory_review": {
+    "round": 190,
+    "date": "2026-12-18",
+    "parent": "0f35996ac54b6abe903e9aa92aec6ee2da1765bc",
+    "inputs_sha256": {
+      "scripts/verify-dependencies.mjs": "a74fe6f02e18c7016101609bd1f2520574478480f0edc13c83df2b0d40c2512b",
+      "scripts/dependency-inventory.mjs": "c99a2afcad6e6952a1ed5afff060997f0ecbbee3409d9dff6a1f9a9a443c91c8",
+      "scripts/verify-package.mjs": "5f09e484d68b7d558e626bfe6ada7bbc8d6ff32dede6fbf94855af56ca25466f",
+      "tests/review-s55-dependencies.test.mjs": "12b9519b1d1da59f3eb13b18fd8b782bd0479404a04c7f6316a72d02890f4316",
+      "package.json": "c1245271b75c846d14a1f186c4ea15ec88e1d734317c338029bbc54ce9df1511",
+      "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9",
+      "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1"
+    },
+    "regression": {
+      "command": "node --test --test-reporter=tap --test-name-pattern=\"offline inventory\" tests/review-s55-dependencies.test.mjs",
+      "method": "Run the same 29 CLI fixtures in the PR 17 merge and the PR 21 parent. Both missed 25 expected rejections. The unchanged positive control and three previously detected errors passed. The fixed run includes two additional tests for the consumer tarball, resolution order and inventory comparison.",
+      "pr17": {
+        "tests": 29,
+        "pass": 4,
+        "fail": 25,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "parent": {
+        "tests": 29,
+        "pass": 4,
+        "fail": 25,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "fixed_command": "node --test --test-reporter=tap tests/review-s55-dependencies.test.mjs",
+      "fixed": {
+        "tests": 31,
+        "pass": 31,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "consumer_probe": {
+        "change": "After npm install, replace only the installed sax manifest name with renamed-sax before validation.",
+        "parent_passed_checks": 29,
+        "fixed": "Rejected node_modules/sax before collection."
+      }
+    },
+    "checkout": {
+      "lock_entries": 145,
+      "installed": 130,
+      "browser_builds": 3,
+      "report_sha256": "9e8aff1650f1f91e34e055bd2f5134200857bc39538194682f0ba373abd05ccd",
+      "identical_to_parent": true,
+      "redistribution_clearance": "NOT_ASSESSED"
+    },
+    "consumer": {
+      "command": "npm_config_package_lock=false npm run verify:package",
+      "offline": true,
+      "files": 424,
+      "compiled": 120,
+      "assets": 14,
+      "checks": [
+        "package-allowlist",
+        "fresh-consumer-install",
+        "installed-dependency-inventory",
+        "installed-assets-match-source",
+        "installed-dist-matches-build",
+        "public-package-import",
+        "relocated-cli",
+        "real-HTTP",
+        "persisted-record-readback",
+        "relocated-pause-resume",
+        "relocated-pagination",
+        "relocated-jsonl-json-csv-export",
+        "relocated-rss-atom",
+        "relocated-cleanup-preview",
+        "relocated-cleanup-apply",
+        "relocated-cleanup-sdk",
+        "relocated-plugin-cli",
+        "relocated-plugin-sdk-equivalence",
+        "relocated-plugin-python-equivalence",
+        "relocated-plugin-python-error",
+        "relocated-plugin-types",
+        "generated-schema-contracts",
+        "installed-cli-entry",
+        "redirected-head-identity",
+        "relocated-batch-js",
+        "relocated-batch-typescript-runtime",
+        "relocated-batch-cli",
+        "relocated-batch-python",
+        "relocated-batch-python-error",
+        "relocated-rf4-sdk-types"
+      ],
+      "consumerDependencies": {
+        "locked": 144,
+        "installed": 129,
+        "omitted": [
+          "node_modules/@crawlee/fs-storage-native-darwin-arm64",
+          "node_modules/@crawlee/fs-storage-native-darwin-x64",
+          "node_modules/@crawlee/fs-storage-native-linux-arm64-musl",
+          "node_modules/@crawlee/fs-storage-native-linux-x64-gnu",
+          "node_modules/@crawlee/fs-storage-native-linux-x64-musl",
+          "node_modules/@crawlee/fs-storage-native-win32-arm64-msvc",
+          "node_modules/@crawlee/fs-storage-native-win32-x64-msvc",
+          "node_modules/fsevents",
+          "node_modules/impit-darwin-arm64",
+          "node_modules/impit-darwin-x64",
+          "node_modules/impit-linux-arm64-musl",
+          "node_modules/impit-linux-x64-gnu",
+          "node_modules/impit-linux-x64-musl",
+          "node_modules/impit-win32-arm64-msvc",
+          "node_modules/impit-win32-x64-msvc"
+        ],
+        "sha256": "0a8a071aad5ef6d8de6bc3ae81754483f33c52cbe4b896d10d29a675c9fc43f6",
+        "differences": [
+          {
+            "path": "node_modules/@types/node",
+            "sourceVersion": "24.10.1",
+            "version": "26.6.12",
+            "license": "MIT",
+            "integrity": "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="
+          },
+          {
+            "path": "node_modules/baseline-browser-mapping",
+            "sourceVersion": "2.11.43",
+            "version": "2.11.44",
+            "license": "Apache-2.0",
+            "integrity": "sha512-PLpJYAY52EQ4M5wQLvf3P4xUN5YkMKgvSj4blxNwUphH7AqgHzXSscLg1xGVHJp0Q7bWAONvTQ8NjUo3R5ERIw=="
+          },
+          {
+            "path": "node_modules/caniuse-lite",
+            "sourceVersion": "1.0.30001832",
+            "version": "1.0.30001833",
+            "license": "CC-BY-4.0",
+            "integrity": "sha512-XJcnnYFV24XmwtjzSWuL0kXxIzVT7o7V3FQevoF/jfMn4AYLhr3FGXAzUwyS82mXyVW6X9i9rb4SgB/jUPPYFA=="
+          },
+          {
+            "path": "node_modules/minimatch",
+            "sourceVersion": "11.0.12",
+            "version": "11.0.13",
+            "license": "BlueOak-1.0.0",
+            "integrity": "sha512-TWcAlkmh2ownNpGJH476QHAIPg4OOf/tp1RsGS6xsvdc9xmrhRvImOZamqTrcW6z22e/DAuMnGwGPS0loIE88w=="
+          },
+          {
+            "path": "node_modules/strtok3",
+            "sourceVersion": "10.8.0",
+            "version": "10.9.0",
+            "license": "MIT",
+            "integrity": "sha512-zj46JvEMz1lvN5R2YMPYTNg9nJLoJ47W/v6D22kv3Uvp8J54jWdU9oo8r18Dwy1C8FyFM99/PXX1HLs89HHGdw=="
+          },
+          {
+            "path": "node_modules/tldts",
+            "sourceVersion": "7.6.6",
+            "version": "7.6.8",
+            "license": "MIT",
+            "integrity": "sha512-ThrKz/7EJkhuYCHG89H9uWdrC22NGdmCVe741AiKpOTqVak56tpcx5U6GZGVS91tpOeuyNkrmlbuV5PumPgNdg=="
+          },
+          {
+            "path": "node_modules/tldts-core",
+            "sourceVersion": "7.6.6",
+            "version": "7.6.8",
+            "license": "MIT",
+            "integrity": "sha512-CChhaCa8RBvOIB7nSEntIWHyh9OBUr0ZrrBEDRhBf8BqCeXqzZcDQMEArtwdMRPrgWNXNMburI7RbkPnrcaKQg=="
+          },
+          {
+            "path": "node_modules/undici-types",
+            "sourceVersion": "7.16.0",
+            "version": "8.9.0",
+            "license": "MIT",
+            "integrity": "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="
+          }
+        ],
+        "sourceOnly": [
+          "node_modules/typescript"
+        ]
+      },
+      "interpretation": "The fresh project writes its own lockfileVersion 3. Its direct runtime dependencies must match the package. npm can resolve different transitive versions. The inventory excludes the collector itself. See docs/v01-operations.md for reconstruction from the checkout lock.",
+      "independent_check": "Python reconstructed the default inventory from the source lock and reported changes and matched it against the separately installed consumer. All three layout digests matched independent calculations from lock entries and on-disk manifests."
+    },
+    "layout_trials": {
+      "command": "npm install --offline --ignore-scripts --no-audit --no-fund --package-lock=true --lockfile-version=3 --install-strategy=<layout> <tarball>",
+      "method": "In three temporary consumers, alter one field at a time, require rejection naming the affected path and restore the original bytes. Change each installed name, remove each installed license, truncate each locked SHA-512 including absent optionals. Recheck the original inventory after restoration. The counters record correct rejections.",
+      "layouts": {
+        "nested": {
+          "locked": 209,
+          "installed": 194,
+          "sha256": "4b3cf384dfa9ba2210b5a44d30efc3bba53189e3c231add68d4f1544c1c8e218",
+          "optional": 15,
+          "names": 194,
+          "licenses": 194,
+          "pins": 209
+        },
+        "shallow": {
+          "locked": 144,
+          "installed": 129,
+          "sha256": "053a480cc674e8adb6519862f8ad4dda4b662bae5c7b809ac945f9bbcf82224c",
+          "optional": 15,
+          "names": 129,
+          "licenses": 129,
+          "pins": 144
+        },
+        "hoisted": {
+          "locked": 144,
+          "installed": 129,
+          "sha256": "0a8a071aad5ef6d8de6bc3ae81754483f33c52cbe4b896d10d29a675c9fc43f6",
+          "optional": 15,
+          "names": 129,
+          "licenses": 129,
+          "pins": 144
+        }
+      },
+      "rejected": 1401
+    },
+    "verification": {
+      "build": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check"
+      ],
+      "compiled_files_identical_to_parent": 120,
+      "schemas": 11,
+      "architecture_checks": 11,
+      "rf4_compatibility_checks": 10,
+      "read_only_directory": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "focused_command": "node --test --test-reporter=tap --test-concurrency=3 tests/review-s55-*.test.mjs tests/cache-safety.test.mjs",
+      "focused": {
+        "tests": 126,
+        "pass": 126,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "serial_command": "node --test --test-concurrency=1 --test-reporter=tap tests/batch.test.mjs tests/http-spec.test.mjs tests/cli.test.mjs tests/cache-safety.test.mjs tests/plugins.test.mjs",
+      "serial": {
+        "tests": 45,
+        "pass": 45,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "installed_test_files": [
+        "tests/batch.test.mjs",
+        "tests/cache-safety.test.mjs",
+        "tests/cli.test.mjs",
+        "tests/http-spec.test.mjs",
+        "tests/plugins.test.mjs",
+        "tests/review-journal-contract.test.mjs",
+        "tests/review-json-members.test.mjs",
+        "tests/review-ledger.test.mjs",
+        "tests/review-page-events.test.mjs",
+        "tests/review-pr3-pr20.test.mjs",
+        "tests/review-rf0-clocks.test.mjs",
+        "tests/review-rf0-consumer.test.mjs",
+        "tests/review-rf0-delivery.test.mjs",
+        "tests/review-rf0-keys.test.mjs",
+        "tests/review-rf1-admission.test.mjs",
+        "tests/review-rf1-decision.test.mjs",
+        "tests/review-rf1-epochs.test.mjs",
+        "tests/review-rf1-outcomes.test.mjs",
+        "tests/review-rf1-pauses.test.mjs",
+        "tests/review-rf1-rate-limit.test.mjs",
+        "tests/review-rf1-serial.test.mjs",
+        "tests/review-rf1-startup.test.mjs",
+        "tests/review-rf1-warning.test.mjs",
+        "tests/review-s52-head-headers.test.mjs",
+        "tests/review-s52-head-journal.test.mjs",
+        "tests/review-s54-adapter-preflight.test.mjs",
+        "tests/review-s54-consumer-limits.test.mjs",
+        "tests/review-s54-retry-eligibility.test.mjs",
+        "tests/review-s54-retry-journal.test.mjs",
+        "tests/review-s55-consumer.test.mjs",
+        "tests/review-s55-install.test.mjs",
+        "tests/review-s55-scope.test.mjs",
+        "tests/review-stream-contract.test.mjs"
+      ],
+      "installed": {
+        "tests": 693,
+        "pass": 693,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "loopback": {
+        "GET": {
+          "sources": 16,
+          "hits": 16,
+          "records": 192,
+          "identities_per_source": 12,
+          "compared": [
+            "Python CLI",
+            "SDK readRun",
+            "SDK exportRun json",
+            "hash of expected key and payload"
+          ],
+          "status": "PASS"
+        },
+        "POST": {
+          "method": "POST",
+          "sources": 16,
+          "hits": 16,
+          "records": 192,
+          "identities_per_source": 12,
+          "compared": [
+            "Python CLI",
+            "SDK readRun",
+            "SDK exportRun json",
+            "hash of expected key and payload"
+          ],
+          "status": "PASS"
+        },
+        "HEAD": {
+          "sources": 16,
+          "method": "HEAD",
+          "sequence": [
+            200,
+            201,
+            200
+          ],
+          "hits": 96,
+          "pages": 48,
+          "records": 28,
+          "projection_variants": 4,
+          "status": "PASS"
+        },
+        "resume": {
+          "cases": [
+            {
+              "method": "GET",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "GET",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "HEAD",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "HEAD",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "POST",
+              "configured": false,
+              "recovered": 1,
+              "repeated_requests": 0
+            },
+            {
+              "method": "POST",
+              "configured": true,
+              "recovered": 1,
+              "repeated_requests": 0
+            }
+          ],
+          "status": "PASS"
+        }
+      },
+      "full_command": "node --test --test-reporter=tap --test-concurrency=10 tests/*.test.mjs",
+      "full": {
+        "tests": 5646,
+        "pass": 5646,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "scope": "Overlapping suites, counted separately. The third-party lock check validates metadata and hash format. It does not rehash third-party archives or browser binaries. The browser lock targets Linux x64. The original not_run list applies."
+    }
   }
 }

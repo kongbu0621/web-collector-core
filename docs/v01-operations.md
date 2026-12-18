@@ -74,6 +74,14 @@ node scripts/verify-dependencies.mjs
 
 测试需要在本机回环地址监听临时端口。独立安装会在临时目录安装受测包及依赖。此处明确只验证非浏览器路径，统计时分开记录核心用例、Schema 和独立安装结果。浏览器仍需对应平台的构建锁和实际启动验证。
 
+### 依赖清单复算
+
+`node scripts/verify-dependencies.mjs` 按源码的 `package-lock.json`（`lockfileVersion: 3`）核对安装目录、包名、版本、许可声明和依赖声明。它会检查嵌套副本、必需依赖能否找到、锁中的 SHA-512 格式和三份浏览器构建信息。未安装的可选包仍列入清单。若包目录已经存在，缺少 `package.json` 会使检查失败。遇到 `Unlisted installation` 时，保留报错路径，在新的检出目录运行上面的 `npm ci` 对照。
+
+独立安装使用临时项目自己的锁。脚本核对本次打包文件的 SHA-512、安装后的项目声明以及直接依赖的精确版本。间接依赖可由 npm 重新解析。查看报告的 `consumerDependencies` 时，`locked` 和 `installed` 均不含受测包本身，`omitted` 列出未安装的可选项。按安装路径对照源码锁，`differences` 记录新增项以及版本、许可或摘要有差异的项，`sourceOnly` 记录仅源码锁有的项。
+
+复算 `consumerDependencies.sha256` 时，从源码锁的依赖项中移除 `sourceOnly`，按路径应用 `differences`，再依据 `omitted` 填写安装状态。每行依次取 `path`、`version`、`license`、`integrity`、`installed`，按路径升序排列，对整个数组的 `JSON.stringify` 结果取 UTF-8 字节计算 SHA-256。这个摘要标识本轮依赖清单。第三方归档和浏览器文件没有在这一步逐一重新下载并计算摘要，许可清单也不代表已获再分发许可。
+
 ## 调用与升级
 
 SDK 调用方请检查[留存与清理参数](v01-retention.md#sdk-参数)和[批次选项](v01-batch.md)。若原先通过类的 getter 或原型提供设置，请在调用前把所需值明确写入普通对象。使用 `sourceSchema` 预先解析来源时也须遵守该要求。CLI 的 JSON 格式保持不变。
