@@ -2,6 +2,22 @@
 
 2026-12-12 至 18 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)和[PR #17 专项复核](evidence/pr17-s55-review.json)。
 
+## 第一百八十九轮复核 · PR #17 并发首次安装与 HEAD 响应
+
+[安装器](../scripts/install-browsers.mjs)此前只验证了多个进程复用已有缓存。让两个进程同时解压同一构建，并在真正重命名目录前同步，父提交 `7c73bf1` 在 Chromium 和 Camoufox 两个场景都出现一方成功、另一方收到 `ENOTEMPTY`。现在仅对 `EEXIST` 和 `ENOTEMPTY` 检查先发布的目录。复用前重新检查文件摘要、执行权限和锁文件，更新清单前再次核对。其他写入错误直接上报。
+
+[并发回归](../tests/review-s55-install.test.mjs)连续五轮通过，含摘要错误、执行权限缺失和其他写入错误。另用安装包在六个空缓存目录各启动八个进程，两种 Chromium 布局各三轮，每次均需安装 Camoufox。48 次全部成功，清单和锁定文件一致，无临时目录残留。
+
+[Python 示例](../examples/python-consumer.py)此前接受了与页面结果矛盾的 HEAD 记录，即使只有一个响应也可能输出两条记录。现在按配置核对完整元数据、别名和可空字段，在第二条记录输出前拒绝。收到页面结果时，核对提取数和映射出的状态码。前面已经输出的行无法撤回。配置把响应类型命名为 `status` 时，示例仍按响应类型处理。
+
+[回放用例](../tests/review-s55-scope.test.mjs)中的 22 个异常场景在 #17 合并版和父提交都被放行。另对照 SDK 的 `RecordLedger`，枚举 5 种字段映射、4 种最终地址分配、3 页各 3 种状态码以及每页是否交付记录。4,320 组结果完全一致，接受 855 组，拒绝 3,465 组。分别撤掉一项判断的 9 份 Python 副本均触发失败。
+
+[独立包验收](../scripts/verify-package.mjs)改用真实本机重定向，按原始地址核对 HEAD 请求 ID，按最终地址核对记录键。只把验收输入中的页面状态从 200 改为 204，旧验收通过，新验收拒绝。另运行 16 个 HEAD 来源，每个来源依次返回 200、201、200。48 个成功页去重后交付 28 条记录，Python 输出与 SDK 摘要、JSON 导出和预期键值相符。
+
+本轮核心测试 5,615 项、独立安装包专项 693 项、非浏览器独立包检查 29 项和安装与消费专项 95 项均通过。各组测试有重叠，分别计数。
+
+本轮未更改采集运行时、版本或依赖。使用 Linux ARM64 本机 HTTP 服务和离线 ZIP 夹具，未启动锁定为 Linux x64 的真实浏览器，未测外站、代理、Windows、macOS 或两小时长测。详见[复验记录](evidence/pr17-s55-review.json)中的 `concurrent_install_and_head_review` 和[安装与恢复说明](v01-operations.md)。
+
 ## 第一百八十八轮复核 · PR #17 请求归属与独立安装复验
 
 上一轮认为，恢复时若没有看到原尝试，Python 就无法核对补交的 POST 记录键。复查[请求键算法](../src/contracts/request-key.ts)后确认，只读 POST 固定端点和正文。提供来源配置后，示例已经拥有重算请求 ID 所需的全部输入。仅提供运行 ID 恢复时仍缺少这些信息。

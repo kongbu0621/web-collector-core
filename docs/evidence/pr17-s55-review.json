@@ -616,5 +616,186 @@
       "ID-only resume has no source policy. A page event can expose an inconsistency after a record has been delivered.",
       "Offline ZIP fixtures on Linux ARM64 only. No real browser launch, remote site or proxy, Windows, macOS or two-hour stability run."
     ]
+  },
+  "concurrent_install_and_head_review": {
+    "round": 189,
+    "date": "2026-12-18",
+    "parent": "7c73bf148636aae0331def67c94a1966e81b6a10",
+    "inputs_sha256": {
+      "examples/python-consumer.py": "e005b9e37aa71f43f4dd1e7140498c487bc26497a92d853bd9cee77c23063d7b",
+      "scripts/install-browsers.mjs": "900c8ca0f34b6e3c939b3b90cff9cd3d3e9e71c9b43301c4524f723b5e526377",
+      "scripts/verify-package.mjs": "16222e3400d09f9b841f14703f2f3f2d0c1c7edb8019236d8315b86f77493ee8",
+      "tests/review-s55-scope.test.mjs": "c81f946de20e2543fea98292350e240c5cfcc78ca2499fcff73b1ccd0c1a2a17",
+      "tests/review-s55-install.test.mjs": "7370618de6bd927a0b21e21a8e4253ffa1b0b4220ca8f73ccb85f7361234d516"
+    },
+    "concurrent_install": {
+      "command": "node --test --test-name-pattern='S5.5 concurrent' tests/review-s55-install.test.mjs",
+      "parent": {
+        "tests": 5,
+        "pass": 1,
+        "fail": 4,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "method": "Synchronize two offline installers at the directory rename. Two valid races failed with ENOTEMPTY on the parent. Two invalid peer cases failed for the wrong reason. The unrelated I/O error control passed.",
+      "fixed_repetitions": 5,
+      "tests_passed_per_repetition": 5,
+      "installed_stress": "Start eight processes per empty cache, with both builds absent, three new directories per Chromium layout. Compare each manifest, executable access and all locked bytes. Check for staging leftovers.",
+      "cold_install_successes": 48,
+      "warm_cache_and_recovery": [
+        {
+          "mode": "full",
+          "invalid_second_zip_rejected": true,
+          "first_reused": true,
+          "parallel_reuse": 12,
+          "nested_corruptions_preserved": 2,
+          "final_recovery": true,
+          "no_staging_left": true
+        },
+        {
+          "mode": "headless",
+          "invalid_second_zip_rejected": true,
+          "first_reused": true,
+          "parallel_reuse": 12,
+          "nested_corruptions_preserved": 2,
+          "final_recovery": true,
+          "no_staging_left": true
+        }
+      ]
+    },
+    "head_consumer": {
+      "command": "node --test --test-name-pattern='S5.5 HEAD' tests/review-s55-scope.test.mjs",
+      "pr17": {
+        "tests": 26,
+        "pass": 2,
+        "fail": 24,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "parent": {
+        "tests": 26,
+        "pass": 2,
+        "fail": 24,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "accounting": "22 negative cases and two failing parent tests on each historical build. Both positive controls passed.",
+      "pr17_producer_current_python": {
+        "tests": 63,
+        "pass": 63,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "differential_method": "Compare RecordLedger and Python Observed with three pages, five projections, four final-URL assignments (aaa, aba, aab, abc), statuses 200/201/204 and all eight fresh-row masks. This compares record/page validation only.",
+      "differential": {
+        "compared": 4320,
+        "accepted": 855,
+        "rejected": 3465,
+        "mismatches": 0
+      },
+      "reverted_checks_detected": [
+        "field-set",
+        "alias",
+        "header-type",
+        "nested-scalar",
+        "fresh-limit",
+        "page-count",
+        "status-history",
+        "history-scope",
+        "recovered-row"
+      ],
+      "control": "The unmodified Python copy passed before the nine separate changes."
+    },
+    "installed": {
+      "command": "npm run verify:package",
+      "checks": 29,
+      "files": 424,
+      "compiled": 120,
+      "other_assets": 14,
+      "negative_control": "Change only the HEAD page status in the temporary batch verifier input from 200 to 204. The parent reported PASS, the updated verifier rejected the status.",
+      "head": {
+        "sources": 16,
+        "method": "HEAD",
+        "sequence": [
+          200,
+          201,
+          200
+        ],
+        "hits": 96,
+        "pages": 48,
+        "records": 28,
+        "projection_variants": 4,
+        "status": "PASS"
+      },
+      "head_method": "Run the installed Python CLI against local HTTP. For each source use three redirects to one final URL. Check four projection variants against the SDK summary, JSON export, expected payloads, keys and hashes.",
+      "get_records": 192,
+      "post_records": 192,
+      "recovery_cases": 6,
+      "repeated_requests": 0,
+      "test_selection": "The 31 files from round 188 plus tests/review-s52-head-headers.test.mjs and tests/review-s52-head-journal.test.mjs. Run at the installed package root, concurrency 4.",
+      "tests": {
+        "tests": 693,
+        "pass": 693,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    "verification": {
+      "build": [
+        "npm ci --offline --ignore-scripts --no-audit --no-fund",
+        "npm run build",
+        "node scripts/generate-schemas.mjs --check"
+      ],
+      "compiled_files_identical_to_parent": 120,
+      "schemas": 11,
+      "dependencies": 145,
+      "installed_dependencies": 130,
+      "architecture_checks": 11,
+      "rf4_compatibility_checks": 10,
+      "read_only_directory": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "serial_pr17": {
+        "tests": 45,
+        "pass": 45,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "focused_command": "node --test --test-concurrency=3 tests/review-s55-*.test.mjs tests/cache-safety.test.mjs",
+      "focused": {
+        "tests": 95,
+        "pass": 95,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "full_command": "node --test --test-concurrency=10 --test-reporter=tap tests/*.test.mjs",
+      "full": {
+        "tests": 5615,
+        "pass": 5615,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "scope": "Suites overlap. Linux ARM64 with loopback HTTP and synthetic ZIP archives. No real browser, remote sites or proxies, Windows, macOS or two-hour stability run."
+    }
   }
 }

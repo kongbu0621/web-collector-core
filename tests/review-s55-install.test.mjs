@@ -53,7 +53,7 @@ with zipfile.ZipFile(path, 'w') as z:
   }
   const lockPath = join(pkg, 'browsers.lock.json');
   async function install({ preload, archives = root, bytes = JSON.stringify(lock), extra = [], timeout = 15000 } = {}) {
-    await writeFile(lockPath, bytes);
+    if (bytes !== null) await writeFile(lockPath, bytes);
     const { stdout } = await run(process.execPath, [...(preload ? ['--import', pathToFileURL(preload).href] : []),
       script, '--cache-dir', cache, '--archive-dir', archives, '--chromium', variant, ...extra], { timeout });
     assert.deepEqual(JSON.parse(stdout), { manifest, installed: ['chromium', 'camoufox'], runtime_downloads: false });
@@ -246,3 +246,70 @@ test('S5.5 recheck the offline archive before extraction', { skip: !zipAvailable
   await assert.rejects(readdir(ctx.dir('camoufox')), { code: 'ENOENT' });
   await ctx.install();
 });
+
+for (const [variant, backend] of [['headless', 'chromium'], ['full', 'camoufox']]) {
+  test('S5.5 concurrent cold install shares a verified build / ' + backend, { skip: !zipAvailable }, async t => {
+    const ctx = await setup(t, variant);
+    const build = backend === 'chromium' ? ctx.chromium : 'camoufox';
+    await ctx.cached(build === 'camoufox' ? ctx.chromium : 'camoufox');
+    await ctx.archive(build);
+    await writeFile(ctx.lockPath, JSON.stringify(ctx.lock));
+    // Synchronize only the two attempts to publish this directory. The
+    // actual rename, verification and manifest writes all run normally.
+    const preload = join(ctx.root, 'race.mjs');
+    await writeFile(preload, `
+      import fs from 'node:fs';
+      import { syncBuiltinESMExports } from 'node:module';
+      const rename = fs.renameSync, root = ${JSON.stringify(ctx.root)};
+      const wait = new Int32Array(new SharedArrayBuffer(4));
+      fs.renameSync = (from, to) => {
+        if (to === ${JSON.stringify(ctx.dir(build))}) {
+          fs.writeFileSync(root + '/ready-' + process.pid, '');
+          const deadline = Date.now() + 10000;
+          while (fs.readdirSync(root).filter(s => s.startsWith('ready-')).length < 2) {
+            if (Date.now() > deadline) throw new Error('Second installer did not reach publication');
+            Atomics.wait(wait, 0, 0, 10);
+          }
+        }
+        return rename(from, to);
+      };
+      syncBuiltinESMExports();
+    `);
+    const install = () => ctx.install({ preload, bytes: null, timeout: 20000 });
+    const outcomes = await Promise.allSettled([install(), install()]);
+    for (const outcome of outcomes) if (outcome.status === 'rejected') throw outcome.reason;
+    assert.equal((await readdir(ctx.root)).filter(s => s.startsWith('ready-')).length, 2);
+    for (const name of ['chromium', 'camoufox'])
+      (await browserFiles(ctx.manifest, name, JSON.stringify(ctx.lock))).recheck();
+    assert.deepEqual((await readdir(join(ctx.root, 'cache'))).filter(name => name.startsWith('.')), []);
+  });
+}
+
+for (const fault of ['digest', 'permissions', 'unrelated error']) {
+  test('S5.5 concurrent install refuses ' + fault, { skip: !zipAvailable }, async t => {
+    const ctx = await setup(t);
+    await ctx.cached(ctx.chromium);
+    await ctx.archive('camoufox');
+    const preload = join(ctx.root, 'peer.mjs');
+    await writeFile(preload, `
+      import fs from 'node:fs';
+      import { syncBuiltinESMExports } from 'node:module';
+      const rename = fs.renameSync;
+      fs.renameSync = (from, to) => {
+        if (to === ${JSON.stringify(ctx.dir('camoufox'))}) {
+          fs.cpSync(from, to, { recursive: true });
+          const fault = ${JSON.stringify(fault)};
+          if (fault === 'digest') fs.writeFileSync(to + '/data', 'wrong');
+          if (fault === 'permissions') fs.chmodSync(to + '/engine', 0o600);
+          if (fault === 'unrelated error') throw Object.assign(new Error('publish failed'), { code: 'EIO' });
+        }
+        return rename(from, to);
+      };
+      syncBuiltinESMExports();
+    `);
+    await assert.rejects(ctx.install({ preload }), fault === 'digest' ? /checksum mismatch/ :
+      fault === 'permissions' ? /EACCES/ : /publish failed/);
+    await ctx.intact();
+    assert.equal(await readFile(join(ctx.dir('camoufox'), 'data'), 'utf8'), fault === 'digest' ? 'wrong' : 'resource');
+  });
+}

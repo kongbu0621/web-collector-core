@@ -156,7 +156,16 @@ for (const [backend, build] of Object.entries(builds)) {
       recheck = await verifyBuild(directory, entry);
       recheck(directory);
       recheckLock();
-      renameSync(directory, destination);
+      try {
+        renameSync(directory, destination);
+      } catch (error) {
+        // Another installer may have published the same build while we
+        // extracted it. Its files have different identities from ours.
+        if (error.code !== 'EEXIST' && error.code !== 'ENOTEMPTY') throw error;
+        recheck = await verifyBuild(destination, entry);
+        recheck(destination);
+        recheckLock();
+      }
     } finally { await rm(temporary, { recursive: true, force: true }); }
   }
   rechecks.push(() => recheck(destination));

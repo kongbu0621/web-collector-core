@@ -147,6 +147,39 @@ def matches_id(value, identity):
 NONBLANK_ID = re.compile(r"[^ \t\n\r\v\f\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]")
 
 
+HEAD_MEMBERS = frozenset(("status", "content_type", "content_length", "last_modified"))
+
+
+def head_status(fields, payload):
+    """Reconcile aliases and whole-object projections of one HEAD response."""
+    if payload.keys() != fields.keys():
+        raise RuntimeError("Invalid record HEAD fields")
+    seen = {}
+    for name, path in fields.items():
+        value = payload[name]
+        if not path:
+            if not isinstance(value, dict) or value.keys() != HEAD_MEMBERS:
+                raise RuntimeError("Invalid record HEAD metadata")
+            members = value.items()
+        elif len(path) == 1 and path[0] in HEAD_MEMBERS:
+            members = [(path[0], value)]
+        else:
+            # The SDK returns null for absent members and paths below scalars.
+            if value is not None:
+                raise RuntimeError("Invalid record HEAD path")
+            continue
+        for key, item in members:
+            if key == "status":
+                if type(item) is not int or not 200 <= item < 300:
+                    raise RuntimeError("Invalid record HEAD status")
+            elif item is not None and not isinstance(item, str):
+                raise RuntimeError("Invalid record HEAD header")
+            if key in seen and seen[key] != item:
+                raise RuntimeError("Invalid record HEAD aliases")
+            seen[key] = item
+    return seen.get("status")
+
+
 class Observed:
     """Track per-source counts without buffering payloads or the event stream."""
 
@@ -176,6 +209,11 @@ class Observed:
         self.feed_ids = []
         if rule.get("adapter") == "feed" and not self.id_field:
             self.feed_ids = [name for name, field in rule.get("fields", {"id": "id"}).items() if field == "id"]
+        if self.method == "HEAD":
+            self.head_fields = rule["fields"]
+            self.projects_status = any(path in ([], ["status"]) for path in self.head_fields.values())
+            self.fresh_status = None
+            self.head_statuses = {}
         # Only resume by ID can omit the frozen policy. Do not assume
         # defaults for a source that might have configured higher limits.
         self.limits = {**self.default_limits, **source.get("limits", {})} if source is not None else {}
@@ -278,6 +316,10 @@ class Observed:
                     raise RuntimeError("Invalid record required field")
             if any(field not in payload or payload[field] != identity for field in self.feed_ids):
                 raise RuntimeError("Invalid record feed identity")
+            if self.method == "HEAD":
+                if self.fresh:
+                    raise RuntimeError("Invalid record count for HEAD")
+                self.fresh_status = head_status(self.head_fields, payload)
             if data.get("content_hash") != json_digest(payload):
                 raise RuntimeError("Invalid record content hash")
             if self.post_key and data["url"] != self.endpoint:
@@ -375,6 +417,18 @@ class Observed:
                         or not isinstance(url, str) or not url or (self.fresh and self.response_url != url)
                         or (not self.recovering and (not prior or prior.outcome != "valid"))):
                     raise RuntimeError("Invalid successful page")
+                if self.method == "HEAD":
+                    if count != 1:
+                        raise RuntimeError("Invalid page record count for HEAD")
+                    if self.projects_status:
+                        # A deduplicated row must come from an earlier page
+                        # at this final URL. A resumed suffix can omit it.
+                        seen = self.head_statuses.setdefault(url, set())
+                        if ((self.fresh and status != self.fresh_status)
+                                or (not self.fresh and self.full and status not in seen)):
+                            raise RuntimeError("Invalid page HEAD status")
+                        seen.add(status)
+                        self.fresh_status = None
                 if self.full:
                     self.check_keys(data)
             elif (count or (prior and prior.outcome != "failed")

@@ -145,10 +145,13 @@ try {
   await exec(process.execPath,[fileURLToPath(new URL('../node_modules/typescript/bin/tsc',import.meta.url)),types,'--noEmit','--module','nodenext','--moduleResolution','nodenext','--target','es2023','--strict','--skipLibCheck'],{cwd:consumer,encoding:'utf8',timeout:20000});
   // Compile and execute the installed declarations from a fresh consumer.
   const batchFile = join(consumer, 'jobs.json');
+  const finalUrl = site.base + '/ok';
+  const headUrl = site.base + '/redirect';
   const jobs = ['GET', 'HEAD'].map(method => ({
     source: source({ source_id: method, http_request: { method },
-      ...(method === 'HEAD' ? { extraction: { adapter: 'json', fields: { status: ['status'] }, required_fields: ['status'] } } : {}) }),
-    request: { schema_version: '4', source_id: method, seed_urls: [site.base + '/ok'] },
+      ...(method === 'HEAD' ? { extraction: { adapter: 'json', fields: { code: ['status'], mime: ['content_type'] },
+        required_fields: ['code'], id_field: 'code' } } : {}) }),
+    request: { schema_version: '4', source_id: method, seed_urls: [method === 'HEAD' ? headUrl : finalUrl] },
   }));
   await writeFile(batchFile, JSON.stringify({ jobs }));
   const typedBatch = join(consumer, 'batch.ts');
@@ -162,14 +165,23 @@ try {
   const batchOptions = { cwd: consumer, encoding: 'utf8', timeout: 30000 };
   const normalize = records => records.map(r => [r.source_id, r.payload, r.content_hash, r.record_key])
     .sort((a,b) => a[0].localeCompare(b[0]));
+  // Key tuples are arrays. Derive expectations independently of the SDK.
+  const tupleHash = (...parts) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
   function checkBatch(records, summaries) {
     assert.deepEqual(Object.keys(summaries).sort(), ['GET', 'HEAD']);
+    assert.equal(records.length, 2);
     assert.notEqual(summaries.GET.run_id, summaries.HEAD.run_id);
     for (const [id, summary] of Object.entries(summaries)) {
       assert.equal(summary.status, 'success');
       assert.equal(summary.coverage, 'complete');
       assert.equal(summary.counts.records, 1);
-      assert.equal(records.filter(r => r.source_id === id && r.run_id === summary.run_id).length, 1);
+      const record = records.find(r => r.source_id === id);
+      assert.equal(record.run_id, summary.run_id);
+      assert.equal(record.url, finalUrl);
+      assert.equal(record.source_record_id, id === 'HEAD' ? '200' : null);
+      assert.equal(record.record_key, id === 'HEAD'
+        ? tupleHash(tupleHash(id, 'HEAD', finalUrl), 'id', '200')
+        : tupleHash(id, 'url-position', finalUrl, 0));
     }
     return normalize(records);
   }
@@ -182,6 +194,14 @@ try {
       assert.equal(stream[0].data.source_id, id);
       assert.equal(stream.at(-1).type, 'run_finished');
       assert.equal(stream.filter(event => ['run_finished', 'run_paused'].includes(event.type)).length, 1);
+      const pages = stream.filter(event => event.type === 'page_result');
+      assert.equal(pages.length, 1);
+      const page = pages[0].data;
+      assert.equal(page.url, id === 'HEAD' ? headUrl : finalUrl);
+      assert.equal(page.request_id, tupleHash(id, id, page.url));
+      assert.equal(page.final_url, finalUrl);
+      assert.equal(page.http_status, 200);
+      assert.equal(page.record_count, 1);
       summaries[id] = stream.at(-1).data;
       assert.equal(summaries[id].seq, stream.length);
       for (const [index, event] of stream.entries()) {
@@ -197,7 +217,8 @@ try {
     return checkBatch(records, summaries);
   }
   const jsBatch = accepted((await exec(process.execPath, ['--input-type=module','-e',program], batchOptions)).stdout);
-  assert.deepEqual(jsBatch.map(row => row.slice(0,2)), [['GET',{title:'测试项目 Café'}],['HEAD',{status:200}]]);
+  assert.deepEqual(jsBatch.map(row => row.slice(0,2)),
+    [['GET',{title:'测试项目 Café'}],['HEAD',{code:200, mime:'text/html; charset=utf-8'}]]);
   assert.deepEqual(accepted((await exec(process.execPath, [join(consumer,'batch.js')], batchOptions)).stdout), jsBatch);
   assert.deepEqual(accepted((await exec(process.execPath, [cli,'batch','--jobs',batchFile,'--data-dir',data_dir], batchOptions)).stdout), jsBatch);
   const pyBatch = await exec(pythonBin,[python,'--jobs',batchFile,'--data-dir',data_dir],batchOptions);
@@ -251,6 +272,6 @@ try {
   const tarball = await readFile(join(temporary, pack.filename));
   console.log(JSON.stringify({ status: 'PASS', package: pack.filename, sha256: createHash('sha256').update(tarball).digest('hex'),
     files: pack.files.length, buildFiles, assets: assets.length, checks: ['package-allowlist', 'fresh-consumer-install', 'installed-assets-match-source', 'installed-dist-matches-build', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-rss-atom', 'relocated-cleanup-preview','relocated-cleanup-apply','relocated-cleanup-sdk', 'relocated-plugin-cli', 'relocated-plugin-sdk-equivalence', 'relocated-plugin-python-equivalence', 'relocated-plugin-python-error', 'relocated-plugin-types',
-      'generated-schema-contracts','installed-cli-entry','relocated-batch-js','relocated-batch-typescript-runtime','relocated-batch-cli',
+      'generated-schema-contracts','installed-cli-entry','redirected-head-identity','relocated-batch-js','relocated-batch-typescript-runtime','relocated-batch-cli',
       'relocated-batch-python','relocated-batch-python-error','relocated-rf4-sdk-types', ...browserChecks] }));
 } finally { await tlsSite?.close();await feedSite?.close(); await paginationSite?.close(); await site?.close(); await rm(temporary, { recursive: true, force: true }); }
