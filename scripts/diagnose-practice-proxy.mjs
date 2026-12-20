@@ -93,8 +93,8 @@ async function receivedJson(products, deadline, refused) {
   if (!products.size || remaining <= 0) return false;
   const timer = new AbortController();
   try {
-    // The DOM can be ready before one or more of the dispatched requests
-    // has received headers. Give each of them the same remaining budget.
+    // The DOM can be ready before a dispatched request finishes.
+    // Give all candidates the same remaining budget.
     const parsed = Promise.any([...products.values()].map(async ({ promise }) => {
       const response = await promise;
       if (!response || timer.signal.aborted || performance.now() >= deadline) throw new Error('NO_RESPONSE');
@@ -263,7 +263,7 @@ async function visit(files, target, server, pem, rules, dispatch, row) {
         if (!navigation) return await route.abort();
         const product = new URL(request.url()).pathname === '/ajax/products/json';
         const sent = await dispatch(async () => {
-          if (product) products.set(request, Promise.withResolvers());
+          if (product) products.set(request, { ...Promise.withResolvers(), response: null });
           await route.continue();
           return true;
         }, routes.signal, deadline);
@@ -275,6 +275,10 @@ async function visit(files, target, server, pem, rules, dispatch, row) {
     };
     await boundedStep(deadline, () => context.route('**/*', handleRoute));
     page.on('requestfailed', request => products.get(request)?.resolve(null));
+    page.on('requestfinished', request => {
+      const product = products.get(request);
+      if (product) product.resolve(product.response);
+    });
     page.on('response', response => {
       const headers = response.headers();
       const status = response.status();
@@ -285,8 +289,13 @@ async function visit(files, target, server, pem, rules, dispatch, row) {
         refused.resolve(null);
       }
       const product = products.get(response.request());
-      if (product) product.resolve(!marker.flagged && status === 200 &&
-        /^application\/(?:[\w.+-]+\+)?json$/.test(mediaType(headers['content-type'])) ? response : null);
+      if (!product) return;
+      // A request can still fail after headers. Only requestfinished can
+      // release the response for body validation.
+      if (!marker.flagged && status === 200 &&
+          /^application\/(?:[\w.+-]+\+)?json$/.test(mediaType(headers['content-type']))) {
+        product.response = response;
+      } else product.resolve(null);
     });
     const navigationTimeout = Math.min(35000, remainingTime(deadline));
     ready = true;

@@ -102,6 +102,71 @@ for (const [offset, rule, unicode, ok] of [
   });
 }
 
+for (const afterDom of [false, true]) {
+  for (const [name, state, body, valid, read, elapsed] of [
+    ['finished', {}, '[1]', true, true, 4500],
+    ['invalid JSON', {}, '[', false, true, 4500],
+    ['body rejected', {}, 'failed', false, true, 4500],
+    ['failed with readable bytes', { failed: true }, '[1]', false, false, 4500],
+    ['failed with pending body', { failed: true }, 'pending', false, false, 4500],
+    ['without completion', { pending: true }, '[1]', false, false, 45000],
+    ['unrelated completion', { unrelated: true }, '[1]', false, false, 45000],
+    ['unrelated failure', { unrelated: true, failed: true }, '[1]', false, false, 45000]
+  ]) {
+    test('S5.8 transfer / ' + (afterDom ? 'late' : 'early') + ' / ' + name, () => {
+      const transfer = { fetch: { ...state, afterDom } };
+      const { row, trace } = probe({ transfer, body, validHeadings: true }, false, 'CONTENT', valid ? 0 : 1);
+      assert.equal(row.records, 1);
+      assert.equal(row.json_received, valid);
+      assert.equal(row.result, valid ? 'CONTENT' : 'UNVERIFIED');
+      assert.equal(row.elapsed_ms, elapsed);
+      assert.deepEqual(trace.reads ?? [], read ? ['fetch'] : []);
+    });
+  }
+}
+
+for (const at of [44999, 45000, 45001]) {
+  test('S5.8 transfer / deadline / ' + at, () => {
+    const transfer = { fetch: { afterDom: true, at } };
+    const valid = at < 45000;
+    const { trace, row } = probe({ transfer, validHeadings: true }, false, 'CONTENT', valid ? 0 : 1);
+    assert.equal(row.elapsed_ms, at);
+    assert.equal(row.json_received, valid);
+    assert.deepEqual(trace.reads ?? [], valid ? ['fetch'] : []);
+  });
+}
+
+for (const [name, fetch, xhr, reads, valid] of [
+  ['both failed', { failed: true }, { failed: true, afterDom: true }, [], false],
+  ['second succeeds', { failed: true }, { afterDom: true }, ['xhr'], true],
+  ['first succeeds', { afterDom: true }, { failed: true }, ['fetch'], true],
+  ['first pending', { pending: true }, {}, ['xhr'], true],
+  ['second pending', {}, { pending: true }, ['fetch'], true],
+  ['failed and empty', { failed: true }, { body: '[]' }, ['xhr'], false]
+]) {
+  test('S5.8 transfer / pair / ' + name, () => {
+    const { row, trace } = probe({ transfer: { fetch, xhr }, validHeadings: true }, false, 'CONTENT', valid ? 0 : 1);
+    assert.equal(row.result, valid ? 'CONTENT' : 'UNVERIFIED');
+    assert.equal(row.json_received, valid);
+    assert.equal(row.elapsed_ms, 6000);
+    assert.deepEqual(trace.reads ?? [], reads);
+  });
+}
+
+for (const [name, options, expected] of [
+  ['wrong type', { mime: 'text/plain' }, 'UNVERIFIED'],
+  ['marked', { apiChallenge: true }, 'CHALLENGE'],
+  ['refusal', { phase: 'headers', statuses: [403] }, 'DENIED'],
+  ['limit', { phase: 'headers', statuses: [429] }, 'RATE_LIMITED']
+]) {
+  test('S5.8 transfer / stop / ' + name, () => {
+    const { row, trace } = probe({ ...options, transfer: { fetch: { pending: true } } });
+    assert.equal(row.result, expected);
+    assert.equal(row.elapsed_ms, 4500);
+    assert.equal(trace.reads, undefined);
+  });
+}
+
 const stages = ['page', 'socket', 'http'];
 for (const [i, stage] of stages.entries()) {
   for (const [name, setup, result] of [

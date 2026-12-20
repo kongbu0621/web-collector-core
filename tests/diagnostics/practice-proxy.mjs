@@ -121,6 +121,7 @@ async function launchPersistentContext() {
     if (setup.hold === stage) return new Promise(() => {});
   };
   let route, target, afterSnapshot;
+  const completions = [];
   const send = async (url, type) => {
     const request = { method: () => 'GET', url: () => url, redirectedFrom: () => null,
       resourceType: () => type, frame: () => frame };
@@ -130,11 +131,13 @@ async function launchPersistentContext() {
     return allowed ? request : null;
   };
   const respond = (request, status, flagged, mime = 'text/html', body = options.body) => {
+    const transfer = first && options.transfer?.[request.resourceType()];
     const headers = new Headers({ 'content-type': mime });
     addMarkers(headers, flagged);
     const response = { request: () => request, url: request.url, status: () => status,
       headers: () => Object.fromEntries(headers),
       body: async () => {
+        if (transfer) (trace.reads ??= []).push(request.resourceType());
         if (first && options.phase === 'body') {
           queueMicrotask(() => signal('body'));
           return new Promise(() => {});
@@ -146,6 +149,14 @@ async function launchPersistentContext() {
         return Buffer.from(body ?? '[{"name":"private-fixture-detail"}]');
       } };
     page.emit('response', response);
+    const finish = () => {
+      if (transfer?.at !== undefined) now = started + transfer.at;
+      if (transfer?.pending) return;
+      page.emit(transfer?.failed ? 'requestfailed' : 'requestfinished',
+        transfer?.unrelated ? { ...request } : request);
+    };
+    if (transfer?.afterDom) completions.push(finish);
+    else finish();
     return response;
   };
   const pending = [];
@@ -197,6 +208,10 @@ async function launchPersistentContext() {
       else headers();
     };
     else if (api) headers();
+    if (first && options.transfer?.xhr) {
+      const other = await send(product + '2', 'xhr');
+      respond(other, 200, false, 'application/json', options.transfer.xhr.body ?? '[2]');
+    }
     signal('load');
     if (first && options.phase === 'load') await send(product, 'xhr');
     if (first && options.queued) {
@@ -223,6 +238,9 @@ async function launchPersistentContext() {
       if ((first && options.stalledText === 'names') || (trace.closed === 2 && options.stalledText === 'heading'))
         return new Promise(() => {});
       if (afterSnapshot) setImmediate(() => { if (!trace.closed) afterSnapshot(); });
+      if (completions.length) setImmediate(() => {
+        if (!trace.closed) for (const finish of completions) finish();
+      });
       if (options.validHeadings && target.endsWith('/antibot-challenge'))
         return ['Synthetic fixture bypassed antibot challenge'];
       return ['item', '  '];
