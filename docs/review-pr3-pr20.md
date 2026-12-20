@@ -2,6 +2,18 @@
 
 2026-12-12 至 20 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第一百九十七轮复核 · PR #18 材料改名后的内容及目录同步
+
+在 #18 合并版和本轮父提交 `a69dfc8` 上，第二页正文改名后、第一次读取正式文件属性前，将一个字节改写并恢复原修改时间。文件身份、长度、权限和属主均未变。两个版本都报告成功，但第二份材料的实际 SHA-256 与页面索引不同。另用截图缓冲区模拟改名后复用内存，旧版会把复用后的内容摘要写入索引。
+
+[材料写入](../src/storage/evidence.ts)现在先计算预期摘要，改名并同步材料目录后，再从[正式路径分块回读](../src/storage/temporary-file.ts)。关闭文件后还会核对路径和版本。校验失败时不提交该页。留在磁盘上的未确认材料仍计入配额，恢复时不会覆盖。额外的完整回读只针对本页新保存的材料。
+
+用独立 CLI 进程采集两页，在第二次响应前将运行目录权限改成 `0300`，验证以只读方式打开目录实际返回 `EACCES`。两个旧版在报告失败前已交付两条记录。现在每页写第一份材料前会同步 `artifacts` 的上级运行目录，即使上次已创建目录也会重试同步。实测修复版以 4 退出，仅确认、交付并导出第一条记录。恢复权限后只重取第二页，最终两条记录和导出一致，第一份材料哈希未变。
+
+[新增回归](../tests/review-s56-artifacts.test.mjs)在两个旧版上均通过 1 项、未通过 20 项，其中包含旧版没有的回读及同步检查。修复后通过 21 项。另用安装包的材料模块枚举 780 组文件数、字节数、已有材料和留存类型组合，逐份核对 366 份新材料的内容和摘要。44 组无效证书检查中，32 组开启留存，没有产生材料。截图用二进制样本验证存储路径。详见[验收记录](evidence/pr18-s56-review.json)的 `artifact_review`。
+
+TypeScript 干净构建和 Python 语法编译通过，120 个编译产物中有两个内部模块和一份内部类型声明改变，公共入口与类型声明不变。核心 5,931 项、安装包内 1,947 项、专项 288 项、串行 45 项和独立包非浏览器检查 37 项均通过。按名称及出现次数核对，上一轮核心和包内用例均保留。各组有重叠，分别计数。11 份 Schema、11 项架构检查和 10 项 RF4 兼容检查通过。本轮未运行真实浏览器、外部站点、跨平台或两小时长测，未模拟整机断电。
+
 ## 第一百九十六轮复核 · PR #18 写入事务中途失去权限
 
 上一轮在打开运行和开始事务时检查了数据根目录，但执行 SQL 期间权限仍可能改变。父提交 `056d655` 会报告 `STORAGE_ERROR`，此时日志却可能已经将页面记为成功、将尚未交付的记录记为已确认，甚至将运行记为完成。请求计数提交后失去权限时，也可能继续发出请求。

@@ -3,13 +3,14 @@ import { explicitFields } from '../contracts/data-fields.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { opendirSync, type BigIntStats } from 'node:fs';
 import { mkdir, unlink } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import type { HttpPage } from '../backends/impit.js';
 import { runIdSchema, type PageResult, type SourceConfig } from '../contracts/schemas.js';
 import { CollectorError } from '../contracts/errors.js';
 import { artifactName, directory, info, visitDirectory } from './cleanup-files.js';
-import { assertFileRevision, singleFileState, unchanged, writeAtomicFile, type FileRevision } from './file-resources.js';
+import { assertFileRevision, singleFileState, syncDirectory, unchanged, writeAtomicFile, type FileRevision } from './file-resources.js';
+import { verifyPublishedFile } from './temporary-file.js';
 import { readBoundedUtf8 } from './bounded-file.js';
 import { LocalLock } from './local-lock.js';
 import { assertRunAvailable, withMaintenanceLock } from './maintenance.js';
@@ -100,18 +101,25 @@ export async function retainEvidence(store: RunStore, source: SourceConfig, page
       const name = String(expires).padStart(13, '0') + '-' + randomUUID() + '.' + kind;
       if (!artifactName.test(name) || sizes.has(prefix + name)) throw storageFailure();
       const file = join(dir, name);
+      // Flush the artifacts entry in its parent before writing the first
+      // file on this page. A previous attempt may have created the directory
+      // but failed to sync it, so existence alone is insufficient.
+      if (!evidence.files.length) await syncDirectory(dirname(dir));
       // This is a new capture. An intervening file must never become the
       // accepted previous revision of a replaceable destination.
       check();
+      const sha256 = createHash('sha256').update(bytes).digest('hex');
       const revision: FileRevision = { current: undefined };
       await writeAtomicFile(file + '.tmp', file, handle => handle.writeFile(bytes),
         revision, undefined, () => { confirm(name + '.tmp'); });
       check();
       if (!revision.current) throw storageFailure();
+      await verifyPublishedFile(file, revision.current, bytes.length, sha256);
+      check();
       files.push({ name, expires, stat: revision.current });
       used += bytes.length;
-      evidence.files.push({ kind, path: prefix + name, bytes: bytes.length,
-        sha256: createHash('sha256').update(bytes).digest('hex'), expires_at: new Date(expires).toISOString() });
+      evidence.files.push({ kind, path: prefix + name, bytes: bytes.length, sha256,
+        expires_at: new Date(expires).toISOString() });
     }
     // attempt_result delivery can separate the last write from page COMMIT.
     // Even an omission depends on the files that consumed the allowance.
