@@ -117,7 +117,6 @@ function remainingTime(deadline) {
   return ms;
 }
 
-// newPage, route registration and allTextContents have no native timeout.
 // Wait for each call separately so a late completion cannot start the next.
 async function boundedStep(deadline, start, refused) {
   remainingTime(deadline);
@@ -131,6 +130,21 @@ async function boundedStep(deadline, start, refused) {
     remainingTime(deadline);
     return value;
   } finally { timer.abort(); }
+}
+
+async function navigate(page, target, timeout, refused) {
+  // Playwright sends the timeout to its driver. Keep a local deadline in
+  // case the driver never replies, even when there are no other handles.
+  const expired = Promise.withResolvers();
+  const timer = setTimeout(() => expired.reject(new DOMException('Navigation expired', 'TimeoutError')), timeout);
+  // Keep a goto result already settling in this turn, without waiting for
+  // DOMContentLoaded on a refused request or an error document.
+  const stopped = refused.then(() => new Promise(resolve => setImmediate(resolve, null)));
+  try {
+    return await Promise.race([
+      page.goto(target, { timeout, waitUntil: 'domcontentloaded' }), stopped, expired.promise
+    ]);
+  } finally { clearTimeout(timer); }
 }
 
 function mitigation(value, status) {
@@ -247,6 +261,7 @@ async function visit(files, target, server, pem, rules, dispatch, row) {
     const deadline = performance.now() + 45000;
     const page = context.pages()[0] ?? await boundedStep(deadline, () => context.newPage());
     let count = 0, navigation, ready = false;
+    let observedHttp, documentFailure;
     const products = new Map();
     const refused = Promise.withResolvers();
     await boundedStep(deadline, () => context.routeWebSocket('**/*', socket => socket.close()));
@@ -284,11 +299,16 @@ async function visit(files, target, server, pem, rules, dispatch, row) {
       const status = response.status();
       const marker = mitigation(headers['cf-mitigated'], status);
       observe(row, status, marker);
-      if (row.stop_http) {
+      const request = response.request();
+      if (navigation && request === navigation && response.url() === target) {
+        observedHttp = status;
+        if (status !== 200 || marker.flagged) documentFailure = outcome(status, marker.flagged, false);
+      }
+      if (row.stop_http || documentFailure) {
         routes.abort();
         refused.resolve(null);
       }
-      const product = products.get(response.request());
+      const product = products.get(request);
       if (!product) return;
       // A request can still fail after headers. Only requestfinished can
       // release the response for body validation.
@@ -299,15 +319,28 @@ async function visit(files, target, server, pem, rules, dispatch, row) {
     });
     const navigationTimeout = Math.min(35000, remainingTime(deadline));
     ready = true;
-    const response = await page.goto(target, { timeout: navigationTimeout, waitUntil: 'domcontentloaded' });
-    row.http = response?.status() ?? 0;
+    let response;
+    try {
+      response = await navigate(page, target, navigationTimeout, refused.promise);
+    } catch (error) {
+      if (!documentFailure || finalOutcome(row, error) !== 'TIMEOUT') throw error;
+    } finally {
+      if (!response && observedHttp !== undefined) row.observed_http = observedHttp;
+    }
+    if (response) row.http = response.status();
+    if (row.stop_http) return;
+    if (documentFailure) {
+      row.result = documentFailure;
+      return;
+    }
+    row.http ??= 0;
     const { flagged } = mitigation(response?.headers()['cf-mitigated'], row.http);
     if (row.http === 200 && !flagged && !row.stop_http && navigation && response.request() === navigation &&
         response.url() === target && page.url() === target) {
       remainingTime(deadline);
       const locator = page.locator(target === dynamic ? '.product-name' : 'h2');
       if (target === dynamic) {
-        await Promise.race([locator.first().waitFor({ timeout: remainingTime(deadline) }), refused.promise]);
+        await boundedStep(deadline, () => locator.first().waitFor({ timeout: remainingTime(deadline) }), refused.promise);
         if (row.stop_http) return;
       }
       const texts = await boundedStep(deadline, () => locator.allTextContents(), refused.promise);

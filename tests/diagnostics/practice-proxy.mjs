@@ -113,6 +113,7 @@ async function launchPersistentContext() {
   const first = !trace.closed;
   const started = now;
   const setup = first && options.setup;
+  const during = first && options.during;
   const prepare = async stage => {
     if (!setup) return;
     (trace.steps ??= []).push(stage);
@@ -176,7 +177,25 @@ async function launchPersistentContext() {
       }
     }
     target = url;
+    if (during?.noResponse) return new Promise(() => {});
     const doc = await send(url, 'document');
+    if (during) {
+      const response = respond(during.unrelated ? { ...doc } : doc, during.status, during.marker);
+      if (during.substatus) {
+        const script = await send(new URL('/build/assets/app-test.js', url).href, 'script');
+        respond(script, during.substatus, during.submarker);
+      }
+      if (during.more) trace.more = !!await send(new URL('/ajax/products/json', url).href, 'xhr');
+      if (during.end === 'return') return response;
+      if (during.end === 'timeout') throw Object.assign(new Error(), { name: 'TimeoutError' });
+      if (during.end === 'error') throw new Error('private-fixture-detail');
+      if (during.end === 'late') {
+        await new Promise(resolve => setImmediate(() => setImmediate(resolve)));
+        trace.late = !!trace.closed;
+        throw new Error('private-fixture-detail');
+      }
+      return new Promise(() => {});
+    }
     if (options.repeatDocument && (first || url.endsWith('/antibot-challenge'))) await send(url, 'document');
     if (trace.closed === 2 && options.stalledText === 'heading') return respond(doc, 200, false);
     if (options.validHeadings && url.endsWith('/antibot-challenge')) return respond(doc, 200, false);
@@ -224,6 +243,7 @@ async function launchPersistentContext() {
   };
   page.locator = () => ({
     first: () => ({ waitFor: async config => {
+      if (first && options.pendingSelector) return new Promise(() => {});
       if (setup) trace.nameTimeout = config.timeout;
       signal('wait');
       signal('dom');
@@ -257,6 +277,7 @@ async function launchPersistentContext() {
     },
     async close() {
       trace.closed++;
+      if (during?.lateLimit) respond({ url: () => target, resourceType: () => 'script' }, 429, false);
       signal('close');
       if (first && options.closePending) return new Promise(() => {});
       if (first && options.closeTime) now += options.closeTime;

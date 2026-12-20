@@ -167,6 +167,75 @@ for (const [name, options, expected] of [
   });
 }
 
+for (const [status, result] of [[401, 'AUTH_REQUIRED'], [403, 'DENIED'], [407, 'PROBE_ERROR'], [429, 'RATE_LIMITED']]) {
+  for (const source of ['document', 'script']) {
+    for (const end of ['pending', 'return', 'late']) {
+      test('S5.8 navigation / ' + source + ' / ' + status + ' / ' + end, () => {
+        const during = source === 'document' ? { status, end } : { status: 200, substatus: status, end };
+        const { row, trace, report } = probe({ during, validHeadings: true });
+        assert.equal(report.samples.length, 2);
+        assert.equal(row.stop_http, status);
+        assert.equal(row.result, result);
+        assert.equal(row.http, end === 'return' ? during.status : undefined);
+        assert.equal(row.observed_http, end === 'return' ? undefined : during.status);
+        assert.equal(row.elapsed_ms, source === 'document' ? 1500 : 3000);
+        assert.equal(trace.sent.length, source === 'document' ? 3 : 4);
+        if (end === 'late') assert.equal(trace.late, true);
+      });
+    }
+  }
+}
+
+for (const [name, status, marker, expected] of [
+  ['error', 503, false, 'HTTP_ERROR'],
+  ['marked error', 403, true, 'CHALLENGE'],
+  ['marked OK', 200, true, 'CHALLENGE']
+]) {
+  for (const end of ['pending', 'timeout', 'return']) {
+    test('S5.8 navigation / ' + name + ' / ' + end, () => {
+      const { row, trace, report } = probe({ during: { status, marker, end, more: true }, validHeadings: true });
+      assert.equal(row.result, expected);
+      assert.equal(row.stop_http, undefined);
+      assert.equal(row.http, end === 'return' ? status : undefined);
+      assert.equal(row.observed_http, end === 'return' ? undefined : status);
+      assert.equal(trace.more, false);
+      assert.equal(row.records, 0);
+      assert.equal(report.samples.length, 9);
+    });
+  }
+}
+
+for (const [name, during, result, observed] of [
+  ['OK then timeout', { status: 200, end: 'timeout' }, 'TIMEOUT', 200],
+  ['unrelated response', { status: 503, unrelated: true, end: 'timeout' }, 'TIMEOUT', undefined],
+  ['transport error', { status: 503, end: 'error' }, 'PROBE_ERROR', 503],
+  ['script error', { status: 200, substatus: 503, end: 'timeout' }, 'TIMEOUT', 200],
+  ['limit during close', { status: 200, substatus: 401, lateLimit: true }, 'RATE_LIMITED', 200]
+]) {
+  test('S5.8 navigation / ' + name, () => {
+    const { row, report } = probe({ during, validHeadings: true });
+    assert.equal(row.http, undefined);
+    assert.equal(row.observed_http, observed);
+    assert.equal(row.result, result);
+    assert.equal(row.stop_http, during.lateLimit ? 429 : undefined);
+    assert.equal(report.samples.length, result === 'TIMEOUT' ? 9 : 2);
+  });
+}
+
+for (const stage of ['navigation', 'selector']) {
+  test('S5.8 navigation / unresponsive driver / ' + stage, () => {
+    const options = stage === 'navigation'
+      ? { setup: { socket: 44950 }, during: { noResponse: true } }
+      : { pendingSelector: true };
+    const { row, trace, report } = probe({ ...options, validHeadings: true });
+    assert.equal(row.result, 'TIMEOUT');
+    assert.equal(row.records, 0);
+    assert.equal(report.samples.length, 9);
+    if (stage === 'navigation') assert.equal(trace.navigationTimeout, 50);
+    else assert.equal(row.elapsed_ms, 45000);
+  });
+}
+
 const stages = ['page', 'socket', 'http'];
 for (const [i, stage] of stages.entries()) {
   for (const [name, setup, result] of [
