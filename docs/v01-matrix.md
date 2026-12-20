@@ -147,3 +147,5 @@ F05、F06 和 A07 仍为 BLOCKED。在同一 Linux x64 环境下，采集器 9 �
 [执行记录](evidence/s58.json)。输入摘要按 src、schemas、tests、scripts、examples 下的文件，根目录 tsconfig.json、package.json、package-lock.json、browsers.lock.json 及 docs/evidence 下的 mjs、py 文件计算。使用相对路径到 SHA-256 的有序紧凑 JSON 再取 SHA-256。
 
 PR #21 的 [S5.8 离线命令行回归](../tests/review-s58-proxy.test.mjs)覆盖请求间隔、robots 预检、商品 JSON 和关闭期间才返回的拒绝或限流。保留原始归档，两份历史动态样本均无法追溯确认 JSON 正文。此处的模拟结果不计入 A07。
+
+后续回归还覆盖单个首页标题、相对链接与文档基址、首页正文读取失败、关闭期间的新请求、清理异常和报告写入中断。双进程同时发布同名报告时，只有一个进程能成功，详见[独立复核记录](evidence/pr20-s58-review.json)。

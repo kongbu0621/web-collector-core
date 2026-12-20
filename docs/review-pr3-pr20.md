@@ -2,6 +2,24 @@
 
 2026-12-12 至 21 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百二十三轮复核 · PR #20 首页证据、浏览器清理与报告写入
+
+在 #20 合并提交 `5e08dbb` 和 #21 父提交 `d79b6cb` 上运行相同的离线对照。把首页练习链接改为其他站点，或只在查询参数中保留练习名，两版仍继续全部采样。将 `Scrap` 和 `ing` 分放在两个标题内也能通过。其他样本均有效时，三种情形下旧命令都退出 0。
+
+[新版诊断](../scripts/diagnose-practice-proxy.mjs)要求单个标题符合条件，并按首页和文档基址解析链接。首页不合格时停止，已知的 HTTP 拒绝状态不依赖正文。关闭阶段停止放行请求，浏览器上下文或临时配置清理失败时记录 `cleanup_failed` 并停止后续样本。
+
+| 核对项 | 结果 |
+| --- | --- |
+| [回归与反向对照](../tests/review-s58-proxy.test.mjs) | 新增 38 项，两版旧命令各通过 5 项，修复后全通过。单独回退 18 处行为，对应用例均失败，合法相对链接仍通过 |
+| 首页 | 5 组标题、3 种基址和 8 种链接组成 120 组。16 组合法页面均保留，两个旧版本的 80 组误通过全部消除。36 组响应中，旧版因正文读取失败丢失 18 份报告，修复后均保留 |
+| 清理 | 分别注入关闭失败、删除临时配置失败和两者同时失败，再组合 5 种响应情况。15 组均记录清理失败，未启动下一轮，限流和拒绝仍可识别 |
+| 文件大小上限 | 在 Linux 下限制测试子进程的单文件大小。正常报告 2,679 字节，旧命令在上限为 2,678 字节时退出 2，却留下仍可解析的 JSON。新命令在 5 组空间不足的对照中均未发布文件，上限恰好足够时成功 |
+| 同名报告 | 已占用路径和缺少父目录时，模拟请求数从 14 降为 0。另做 12 轮双进程竞争，两个进程写完临时文件后才同时允许发布。每轮只有一个成功，正式文件与成功者的字节完全相同，权限为 `0600`，无临时文件残留 |
+
+GX10 ARM64 离线安装并编译，197 个文件共 7016/7016 通过，按名称和次数保留 6978 项旧测试。诊断专项串行 90/90。120 份编译产物与父提交相同，11 份 Schema、37 项独立包非浏览器检查、11 项架构与 10 项兼容检查通过。第 222 轮的响应顺序、间隔、等待中止和退出码对照保持一致。
+
+[验证数据](evidence/pr20-s58-review.json)见 `homepage_and_report`。[报告发布](v01-operations.md#本机代理对照诊断)需要支持硬链接的私有目录。本轮没有访问外站或运行真实浏览器。历史归档缺少首页原文，无法按新条件追溯确认。采集器、依赖、浏览器锁及原始证据未改，A07、Windows 和整版发布仍为 **BLOCKED**。
+
 ## 第二百二十二轮复核 · PR #20 本机代理诊断
 
 从 #20 合并提交 `5e08dbb` 和 #21 父提交 `8913828` 分别执行[离线命令行测试](../tests/review-s58-proxy.test.mjs)。两版遇到返回 HTML 的商品接口时，只要页面显示了名称，仍会把 `json_received` 记为真。子请求在关闭期间返回 401，也会继续运行到第九个样本。

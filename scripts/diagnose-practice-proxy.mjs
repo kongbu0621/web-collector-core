@@ -2,9 +2,9 @@
 // verify-real-sources.mjs. This never invokes collect or awards A07.
 import { execFileSync } from 'node:child_process';
 import { X509Certificate } from 'node:crypto';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { link, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { getCACertificates } from 'node:tls';
 import { parseArgs } from 'node:util';
@@ -65,6 +65,7 @@ function observe(row, status, flagged) {
 export function finalOutcome(row, ...errors) {
   if (row.rate_limited || row.http === 429) return 'RATE_LIMITED';
   if (row.stop_http) return outcome(row.stop_http, false, false);
+  if (row.cleanup_failed && !errors.length) return 'PROBE_ERROR';
   if (!errors.length) return row.challenge_observed ? 'CHALLENGE' : row.result ?? 'PROBE_ERROR';
   const [error] = errors;
   if (error?.name === 'TimeoutError') return 'TIMEOUT';
@@ -94,6 +95,30 @@ function challenged(value) {
   return value?.trim().toLowerCase() === 'challenge';
 }
 
+function homeContent(html) {
+  const $ = load(html);
+  $('script, style, template, noscript').remove();
+  if (!$('h1').toArray().some(heading => /scraping/i.test($(heading).text()))) return false;
+  const base = URL.parse($('base[href]').first().attr('href') ?? '', origin + '/');
+  if (!base) return false;
+  return $('a[href]').toArray().some(anchor => {
+    const href = $(anchor).attr('href').trim();
+    const url = href && URL.parse(href, base);
+    if (!url) return false;
+    url.hash = '';
+    return url.href === dynamic;
+  });
+}
+
+async function homeOutcome(response) {
+  const flagged = challenged(response.headers.get('cf-mitigated'));
+  // An unavailable error page must not erase an observed refusal.
+  if (response.status !== 200 || flagged) return outcome(response.status, flagged, false);
+  if (!/^text\/html\s*(?:;|$)/i.test(response.headers.get('content-type') ?? '')) return 'UNVERIFIED';
+  try { return outcome(200, false, homeContent(await response.text())); }
+  catch { return 'PROBE_ERROR'; }
+}
+
 async function trustRoot(dir, pem) {
   await mkdir(dir, { recursive: true, mode: 0o700 });
   const db = 'sql:' + dir;
@@ -106,7 +131,7 @@ async function visit(files, target, server, pem, rules, pace, row) {
   const home = await mkdtemp(join(tmpdir(), 'practice-check-'));
   const profile = join(home, 'profile');
   const chrome = files.backend === 'chromium';
-  let context;
+  let context, closing = false;
   try {
     if (pem) {
       const dirs = chrome ? [join(home, '.pki/nssdb'), join(home, 'data/pki/nssdb')] : [profile];
@@ -131,10 +156,10 @@ async function visit(files, target, server, pem, rules, pace, row) {
     await context.route('**/*', async route => {
       const request = route.request();
       try {
-        if (row.stop_http || request.frame() !== page.mainFrame() || !permitted(target, request, rules) || ++count > 5)
+        if (closing || row.stop_http || request.frame() !== page.mainFrame() || !permitted(target, request, rules) || ++count > 5)
           return await route.abort();
         await pace();
-        if (row.stop_http || performance.now() >= deadline) return await route.abort();
+        if (closing || row.stop_http || performance.now() >= deadline) return await route.abort();
         if (new URL(request.url()).pathname === '/ajax/products/json') products.add(request);
         await route.continue();
       } catch { await route.abort().catch(() => {}); }
@@ -163,8 +188,11 @@ async function visit(files, target, server, pem, rules, pace, row) {
     row.result = outcome(row.http, flagged, page.url() === target && row.records > 0 &&
       (target !== dynamic || row.json_received));
   } finally {
+    closing = true;
     try { await context?.close(); }
-    finally { await rm(home, { recursive: true, force: true }); }
+    catch { row.cleanup_failed = true; }
+    try { await rm(home, { recursive: true, force: true }); }
+    catch { row.cleanup_failed = true; }
   }
 }
 
@@ -173,7 +201,8 @@ async function main() {
     'use-https-proxy': { type: 'boolean' }, 'use-node-extra-ca': { type: 'boolean' },
     'browser-manifest': { type: 'string' }, report: { type: 'string' }
   } });
-  if (!values['use-https-proxy'] || !isAbsolute(values.report ?? '') || !isAbsolute(values['browser-manifest'] ?? ''))
+  if (!values['use-https-proxy'] || !isAbsolute(values.report ?? '') || values.report.endsWith(sep)
+      || !isAbsolute(values['browser-manifest'] ?? ''))
     throw new Error('INVALID_OPTIONS');
   const proxy = endpoint(process.env.HTTPS_PROXY);
   let pem;
@@ -183,6 +212,29 @@ async function main() {
     pem = roots[0];
   }
   const files = await Promise.all(['chromium', 'camoufox'].map(b => browserFiles(values['browser-manifest'], b)));
+  // Reject an occupied destination before sending anything. The final link
+  // also refuses a file created by another writer during the run.
+  try {
+    await lstat(values.report);
+    throw new Error('REPORT_EXISTS');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  const folder = await mkdtemp(join(dirname(values.report), '.practice-report-'));
+  try {
+    const report = await diagnose(files, proxy, pem);
+    const staged = join(folder, 'report.json');
+    const data = Buffer.from(JSON.stringify(report, null, 2) + '\n');
+    await writeFile(staged, data, { mode: 0o600, flag: 'wx' });
+    if (!(await readFile(staged)).equals(data)) throw new Error('INCOMPLETE_REPORT');
+    await link(staged, values.report);
+    if (report.samples.length !== 9 || report.samples.some(row => row.result !== 'CONTENT')) process.exitCode = 1;
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+}
+
+async function diagnose(files, proxy, pem) {
   const client = new Impit({ proxyUrl: proxy, timeout, http3: false, followRedirects: false,
     ignoreTlsErrors: false, vanillaFallback: false });
   const started = new Date().toISOString();
@@ -208,10 +260,7 @@ async function main() {
   };
   await pace();
   const home = await client.fetch(origin + '/');
-  const $ = load(await home.text());
-  const staticOk = /scraping/i.test($('h1').text()) && $('a[href*="javascript-rendering"]').length > 0;
-  const rows = [{ kind: 'static', backend: 'impit', http: home.status,
-    result: outcome(home.status, challenged(home.headers.get('cf-mitigated')), staticOk) }];
+  const rows = [{ kind: 'static', backend: 'impit', http: home.status, result: await homeOutcome(home) }];
   if (rows[0].result === 'CONTENT') {
     trials: for (const [index, url] of [dynamic, challenge, challenge, challenge].entries()) for (const build of files) {
       const start = performance.now();
@@ -223,15 +272,13 @@ async function main() {
         row.result = finalOutcome(row);
       } catch (error) { row.result = finalOutcome(row, error); }
       row.elapsed_ms = Math.floor(performance.now() - start);
-      if (['RATE_LIMITED', 'AUTH_REQUIRED', 'DENIED', 'PROBE_ERROR'].includes(row.result)) break trials;
+      if (row.cleanup_failed || ['RATE_LIMITED', 'AUTH_REQUIRED', 'DENIED', 'PROBE_ERROR'].includes(row.result)) break trials;
     }
   }
-  const report = { diagnostic_only: true, collector_executed: false, acceptance: 'NOT_EVALUATED',
+  return { diagnostic_only: true, collector_executed: false, acceptance: 'NOT_EVALUATED',
     site: origin, via: 'explicit loopback HTTP proxy', tls_verify: true, temporary_extra_root: !!pem,
     robots_http: robots.status, min_interval_ms: interval, started_at: started, finished_at: new Date().toISOString(),
     platform: process.platform, arch: process.arch, versions: versions(), samples: rows };
-  await writeFile(values.report, JSON.stringify(report, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
-  if (rows.length !== 9 || rows.some(row => row.result !== 'CONTENT')) process.exitCode = 1;
 }
 
 if (import.meta.main) main().catch(() => {

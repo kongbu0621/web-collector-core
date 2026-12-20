@@ -298,5 +298,575 @@
     "architecture": 11,
     "compatibility": 10,
     "package_checks": 37
+  },
+  "homepage_and_report": {
+    "round": 223,
+    "date": "2026-12-21",
+    "reviewed_pr": 20,
+    "target_pr": 21,
+    "merge": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "parent": "d79b6cbcadc5020efebff46f724c1e7095afda35",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/diagnose-practice-proxy.mjs": "585f782a1603dda835815a65a41cb2af4e3334db895a9d53dedf0c6ba8ec934a",
+      "tests/diagnostics/practice-proxy.mjs": "18e4e98e783b385e4c2f86b80a77b63abb75cb48e17fe783d368ead98c89c69d",
+      "tests/review-s58-proxy.test.mjs": "e1b650993086d900a47fc52362371b83c28ce62a01d703b03f2be9ee56b225d5"
+    },
+    "regression": {
+      "added": 38,
+      "pr20": {
+        "tests": 38,
+        "pass": 5,
+        "fail": 33,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "3399bf22d94377fc3b0cac1cb5673a8ff51514fcc4d8e60ba0e2ca6d7b61e3b2"
+      },
+      "parent": {
+        "tests": 38,
+        "pass": 5,
+        "fail": 33,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "41741ff7139ae8b42efa45d3783e446d5beae2f60ecd068228ad70e12dd49e95"
+      },
+      "fixed": {
+        "tests": 38,
+        "pass": 38,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "d6e47240e29feeba2e2d807e639bfde006e31555c5f9f5870c67b85c56ae908f"
+      },
+      "serial": {
+        "tests": 90,
+        "pass": 90,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "3565202dce9a4e5f69dd281f047f30e50fe37fd37d8dcb6b45e3487512065701"
+      },
+      "retained_by_name": 52,
+      "scope": "Run the same simulated CLI tests in three built trees. Cases cover individual headings, URL resolution, response classification, cleanup failures, existing files, partial writes, short writes and publication failures.",
+      "temporary_reversals": {
+        "suffix": "S5.8 homepage / path suffix",
+        "no_origin": "S5.8 homepage / other site",
+        "ignore_base": "S5.8 homepage / different base",
+        "join_headings": "S5.8 homepage / two headings",
+        "template": "S5.8 homepage / template link",
+        "script": "S5.8 homepage / script heading",
+        "text": "S5.8 homepage / text/plain",
+        "premature_read": "S5.8 homepage / unreadable 429 / RATE_LIMITED",
+        "ignore_challenge": "S5.8 homepage / unreadable 200 / CHALLENGE",
+        "no_close_flag": "S5.8 cleanup / close",
+        "no_remove_flag": "S5.8 cleanup / remove",
+        "no_stop": "S5.8 cleanup / wait timeout",
+        "erase_timeout": "S5.8 cleanup / wait timeout",
+        "erase_refusal": "S5.8 cleanup / auth required",
+        "route_close": "S5.8 cleanup / route during close",
+        "no_preflight": "S5.8 report / occupied",
+        "no_check": "S5.8 report / short",
+        "no_staging": "S5.8 report / partial"
+      },
+      "method": "In isolated copies change one behavior at a time. The selected boundary test failed and the relative URL control passed in each pair."
+    },
+    "cli": {
+      "method": "Actual CLI with synthetic page content, transport and browser events. Start with a successful nine-sample control. Change only the homepage, browser close or output path. Requests count simulated dispatches.",
+      "results": {
+        "pr20": {
+          "valid": {
+            "exit": 0,
+            "requests": 14,
+            "closed": 8,
+            "rows": 9,
+            "static": "CONTENT"
+          },
+          "cross": {
+            "exit": 0,
+            "requests": 14,
+            "closed": 8,
+            "rows": 9,
+            "static": "CONTENT"
+          },
+          "query": {
+            "exit": 0,
+            "requests": 14,
+            "closed": 8,
+            "rows": 9,
+            "static": "CONTENT"
+          },
+          "split": {
+            "exit": 0,
+            "requests": 14,
+            "closed": 8,
+            "rows": 9,
+            "static": "CONTENT"
+          },
+          "429_no_body": {
+            "exit": 2,
+            "requests": 2,
+            "closed": 0,
+            "rows": 0,
+            "static": null
+          },
+          "close_timeout": {
+            "exit": 1,
+            "requests": 14,
+            "closed": 8,
+            "rows": 9,
+            "static": "CONTENT"
+          },
+          "existing": {
+            "exit": 2,
+            "requests": 14,
+            "closed": 8,
+            "rows": 0,
+            "static": null
+          },
+          "missing_parent": {
+            "exit": 2,
+            "requests": 14,
+            "closed": 8,
+            "rows": 0,
+            "static": null
+          }
+        },
+        "parent": {
+          "valid": {
+            "exit": 0,
+            "requests": 14,
+            "closed": 8,
+            "rows": 9,
+            "static": "CONTENT"
+          },
+          "cross": {
+            "exit": 0,
+            "requests": 14,
+            "closed": 8,
+            "rows": 9,
+            "static": "CONTENT"
+          },
+          "query": {
+            "exit": 0,
+            "requests": 14,
+            "closed": 8,
+            "rows": 9,
+            "static": "CONTENT"
+          },
+          "split": {
+            "exit": 0,
+            "requests": 14,
+            "closed": 8,
+            "rows": 9,
+            "static": "CONTENT"
+          },
+          "429_no_body": {
+            "exit": 2,
+            "requests": 2,
+            "closed": 0,
+            "rows": 0,
+            "static": null
+          },
+          "close_timeout": {
+            "exit": 1,
+            "requests": 14,
+            "closed": 8,
+            "rows": 9,
+            "static": "CONTENT"
+          },
+          "existing": {
+            "exit": 2,
+            "requests": 14,
+            "closed": 8,
+            "rows": 0,
+            "static": null
+          },
+          "missing_parent": {
+            "exit": 2,
+            "requests": 14,
+            "closed": 8,
+            "rows": 0,
+            "static": null
+          }
+        },
+        "fixed": {
+          "valid": {
+            "exit": 0,
+            "requests": 14,
+            "closed": 8,
+            "rows": 9,
+            "static": "CONTENT"
+          },
+          "cross": {
+            "exit": 1,
+            "requests": 2,
+            "closed": 0,
+            "rows": 1,
+            "static": "UNVERIFIED"
+          },
+          "query": {
+            "exit": 1,
+            "requests": 2,
+            "closed": 0,
+            "rows": 1,
+            "static": "UNVERIFIED"
+          },
+          "split": {
+            "exit": 1,
+            "requests": 2,
+            "closed": 0,
+            "rows": 1,
+            "static": "UNVERIFIED"
+          },
+          "429_no_body": {
+            "exit": 1,
+            "requests": 2,
+            "closed": 0,
+            "rows": 1,
+            "static": "RATE_LIMITED"
+          },
+          "close_timeout": {
+            "exit": 1,
+            "requests": 5,
+            "closed": 1,
+            "rows": 2,
+            "static": "CONTENT"
+          },
+          "existing": {
+            "exit": 2,
+            "requests": 0,
+            "closed": 0,
+            "rows": 0,
+            "static": null
+          },
+          "missing_parent": {
+            "exit": 2,
+            "requests": 0,
+            "closed": 0,
+            "rows": 0,
+            "static": null
+          }
+        }
+      }
+    },
+    "combinations": {
+      "method": "For each build combine 5 heading layouts, 3 document bases and 8 href values. Separately pair 9 homepage statuses with and without challenge and read failure. A missing report counts as a status mismatch. Pair 3 cleanup failures with 5 final response conditions.",
+      "results": {
+        "pr20": {
+          "home_cases": 120,
+          "expected_content": 16,
+          "false_positive": 80,
+          "false_negative": 0,
+          "status_cases": 36,
+          "lost_report": 18,
+          "status_mismatch": 20,
+          "cleanup_cases": 15,
+          "continued": 4,
+          "missing_cleanup_flag": 15
+        },
+        "parent": {
+          "home_cases": 120,
+          "expected_content": 16,
+          "false_positive": 80,
+          "false_negative": 0,
+          "status_cases": 36,
+          "lost_report": 18,
+          "status_mismatch": 18,
+          "cleanup_cases": 15,
+          "continued": 1,
+          "missing_cleanup_flag": 15
+        },
+        "fixed": {
+          "home_cases": 120,
+          "expected_content": 16,
+          "false_positive": 0,
+          "false_negative": 0,
+          "status_cases": 36,
+          "lost_report": 0,
+          "status_mismatch": 0,
+          "cleanup_cases": 15,
+          "continued": 0,
+          "missing_cleanup_flag": 0
+        }
+      }
+    },
+    "file_limits": {
+      "method": "Constrain only the subprocess output with Linux RLIMIT_FSIZE. Sample the requested final path after process exit. Null means absent. The 2678-byte prefix has a complete JSON object without its final LF.",
+      "results": {
+        "pr20": [
+          {
+            "limit": null,
+            "exit": 0,
+            "bytes": 2679,
+            "extra_entries": 0
+          },
+          {
+            "limit": 0,
+            "exit": 2,
+            "bytes": 0,
+            "extra_entries": 0
+          },
+          {
+            "limit": 1,
+            "exit": 2,
+            "bytes": 1,
+            "extra_entries": 0
+          },
+          {
+            "limit": 63,
+            "exit": 2,
+            "bytes": 63,
+            "extra_entries": 0
+          },
+          {
+            "limit": 512,
+            "exit": 2,
+            "bytes": 512,
+            "extra_entries": 0
+          },
+          {
+            "limit": 2678,
+            "exit": 2,
+            "bytes": 2678,
+            "extra_entries": 0
+          },
+          {
+            "limit": 2679,
+            "exit": 0,
+            "bytes": 2679,
+            "extra_entries": 0
+          },
+          {
+            "limit": 2680,
+            "exit": 0,
+            "bytes": 2679,
+            "extra_entries": 0
+          }
+        ],
+        "parent": [
+          {
+            "limit": null,
+            "exit": 0,
+            "bytes": 2679,
+            "extra_entries": 0
+          },
+          {
+            "limit": 0,
+            "exit": 2,
+            "bytes": 0,
+            "extra_entries": 0
+          },
+          {
+            "limit": 1,
+            "exit": 2,
+            "bytes": 1,
+            "extra_entries": 0
+          },
+          {
+            "limit": 63,
+            "exit": 2,
+            "bytes": 63,
+            "extra_entries": 0
+          },
+          {
+            "limit": 512,
+            "exit": 2,
+            "bytes": 512,
+            "extra_entries": 0
+          },
+          {
+            "limit": 2678,
+            "exit": 2,
+            "bytes": 2678,
+            "extra_entries": 0
+          },
+          {
+            "limit": 2679,
+            "exit": 0,
+            "bytes": 2679,
+            "extra_entries": 0
+          },
+          {
+            "limit": 2680,
+            "exit": 0,
+            "bytes": 2679,
+            "extra_entries": 0
+          }
+        ],
+        "fixed": [
+          {
+            "limit": null,
+            "exit": 0,
+            "bytes": 2679,
+            "extra_entries": 0
+          },
+          {
+            "limit": 0,
+            "exit": 2,
+            "bytes": null,
+            "extra_entries": 0
+          },
+          {
+            "limit": 1,
+            "exit": 2,
+            "bytes": null,
+            "extra_entries": 0
+          },
+          {
+            "limit": 63,
+            "exit": 2,
+            "bytes": null,
+            "extra_entries": 0
+          },
+          {
+            "limit": 512,
+            "exit": 2,
+            "bytes": null,
+            "extra_entries": 0
+          },
+          {
+            "limit": 2678,
+            "exit": 2,
+            "bytes": null,
+            "extra_entries": 0
+          },
+          {
+            "limit": 2679,
+            "exit": 0,
+            "bytes": 2679,
+            "extra_entries": 0
+          },
+          {
+            "limit": 2680,
+            "exit": 0,
+            "bytes": 2679,
+            "extra_entries": 0
+          }
+        ]
+      }
+    },
+    "same_destination": {
+      "method": "For each pair of CLI processes pause both immediately before link. Check the requested path is absent, release both and compare the final bytes with both distinct staged records. Verify the winner, 0600 permissions, one link and no staging leftovers.",
+      "pairs": 12,
+      "matched_winner": 12,
+      "exit_codes": [
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          0,
+          2
+        ]
+      ]
+    },
+    "prior_controls": {
+      "unchanged_inputs": {
+        "input_files": 186,
+        "inputs_sha256": "809178c181dbcdedfa25eb2b599e0103c0b2505a4a50bc4e742cefeb774a9aef",
+        "unchanged_inputs": 184,
+        "verified_script_and_lock_hashes": 4,
+        "network_control_sha256": "6c974ae11319b4f1b58e09c4c672b09f3bcbccf2a55432479572dac9c8f56085",
+        "collector_dns_errors": 9,
+        "control_content": 3,
+        "challenge_403": 6,
+        "challenge_ms": {
+          "chromium": 12595,
+          "camoufox": 15189
+        },
+        "collector_exit": 1,
+        "control_exit": 1
+      },
+      "a29_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "a29_negative_controls": 39,
+      "rechecked_unchanged": [
+        "cli_exit",
+        "response_order",
+        "waiting_request"
+      ],
+      "dispatch_gaps_ms": [
+        [
+          1502.64,
+          1501.791,
+          3250.504,
+          1501.394
+        ],
+        [
+          1502.273,
+          1501.602,
+          3250.602,
+          1501.366
+        ]
+      ]
+    },
+    "limits": [
+      "The site and real browser engines were not exercised. Raw homepage HTML is unavailable for the historical run. The collector, dependencies, locks and original evidence are unchanged.",
+      "Publication requires hard links in the destination directory. The checks do not establish power loss durability. A cleanup failure may require manual inspection. A07, Windows and release remain blocked."
+    ],
+    "validation": {
+      "clean_core": {
+        "tests": 7016,
+        "pass": 7016,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "4ecdc2ce32cfd162beb47c86d453aaa8b011d330eae81277965a3aee4f72f372"
+      },
+      "test_files": 197,
+      "retained_by_name": 6978,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
   }
 }

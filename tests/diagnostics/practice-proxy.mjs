@@ -1,17 +1,42 @@
 // Loaded only in the CLI test subprocess. Keep the command's argument parser,
 // route callbacks, report writer and exit status. No transport or browser runs.
 import { EventEmitter } from 'node:events';
+import * as fs from 'node:fs/promises';
 import { registerHooks } from 'node:module';
+import { basename } from 'node:path';
+
+export * from 'node:fs/promises';
 
 const options = JSON.parse(process.env.PROBE_CASE);
 const trace = { sent: [], closed: 0, aborted: 0 };
 process.on('exit', () => console.log(JSON.stringify(trace)));
 registerHooks({ resolve(name, context, next) {
   if (context.parentURL?.endsWith('/scripts/diagnose-practice-proxy.mjs') &&
-      ['impit', 'playwright', '../dist/backends/browser-files.js', '../dist/index.js', 'node:timers/promises'].includes(name))
+      ['impit', 'playwright', '../dist/backends/browser-files.js', '../dist/index.js',
+        'node:fs/promises', 'node:timers/promises'].includes(name))
     return { shortCircuit: true, url: import.meta.url };
   return next(name, context);
 } });
+
+export async function rm(path, ...args) {
+  await fs.rm(path, ...args);
+  if (options.removeError && basename(path).startsWith('practice-check-'))
+    throw new Error('private-fixture-detail');
+}
+
+export async function writeFile(path, data, flags) {
+  if (options.fault === 'partial' || options.fault === 'short') {
+    await fs.writeFile(path, data.slice(0, 10), flags);
+    if (options.fault === 'partial') throw new Error('private-fixture-detail');
+    return;
+  }
+  return fs.writeFile(path, data, flags);
+}
+
+export async function link(...args) {
+  if (options.fault === 'publish') throw new Error('private-fixture-detail');
+  return fs.link(...args);
+}
 
 let now = 0, jump = 0;
 Date.now = () => 1_800_000_000_000 + now + jump;
@@ -33,8 +58,14 @@ export class Impit {
     if (robots && options.robotsChallenge) headers.set('cf-mitigated', 'challenge');
     if (robots && options.robotsMime) headers.set('content-type', options.robotsMime);
     const rules = 'User-agent: *\nAllow: /\nCrawl-delay: ' + (options.delay ?? 0);
-    return { status: 200, headers, text: async () => robots ? rules :
-      '<h1>Scraping</h1><a href="/javascript-rendering">Exercise</a>' };
+    if (robots) return { status: 200, headers, text: async () => rules };
+    if (options.fault === 'race') await fs.writeFile(process.argv.at(-1), 'keep', { flag: 'wx' });
+    if (options.homeChallenge) headers.set('cf-mitigated', 'challenge');
+    if (options.homeMime) headers.set('content-type', options.homeMime);
+    return { status: options.homeStatus ?? 200, headers, text: async () => {
+      if (options.homeReadError) throw new Error('private-fixture-detail');
+      return options.html ?? '<h1>Scraping</h1><a href="/javascript-rendering">Exercise</a>';
+    } };
   }
 }
 
@@ -102,6 +133,7 @@ async function launchPersistentContext() {
     async close() {
       trace.closed++;
       signal('close');
+      if (first && options.routeOnClose) await send(new URL('/ajax/products/json', target).href, 'xhr');
       if (first && options.closeError) throw Object.assign(new Error(), { name: 'TimeoutError' });
     } };
 }
