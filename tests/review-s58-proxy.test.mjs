@@ -40,7 +40,8 @@ function probe(options, preflight = false, home = 'CONTENT', exit = preflight ? 
     assert.equal(report.collector_executed, false);
     assert.equal(report.diagnostic_only, true);
     assert.equal(report.samples[0].result, home);
-    assert.equal(trace.closed, report.samples.length - 1);
+    const noContext = ['pending', 'reject'].includes(options.launch?.wait);
+    assert.equal(trace.closed, report.samples.length - 1 - Number(noContext));
     return { trace, report, row: report.samples[1] };
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -165,6 +166,105 @@ for (const [name, options, expected] of [
     assert.equal(row.elapsed_ms, 4500);
     assert.equal(trace.reads, undefined);
   });
+}
+
+for (const target of [1, 2, 7]) {
+  for (const cost of [19999, 20000, 20001]) {
+    test('S5.8 deadlines / launch / ' + target + ' / ' + cost, () => {
+      const ok = cost < 20000;
+      const setup = target === 1 ? { page: 14000, navigationEnd: 44999 } : undefined;
+      const { trace, report } = probe({ launch: { target, cost }, setup, validHeadings: true }, false, 'CONTENT', ok ? 0 : 1);
+      const row = report.samples[target];
+      assert.equal(trace.launchTimeout, 20000);
+      assert.equal(trace.launchClosed, 1);
+      assert.equal(!!trace.navigated, ok);
+      assert.equal(row.result, ok ? 'CONTENT' : 'TIMEOUT');
+      assert.equal(row.http, ok ? 200 : undefined);
+      if (setup && ok) assert.equal(row.elapsed_ms, cost + 44999);
+      assert.equal(row.cleanup_failed, undefined);
+      assert.equal(report.samples.length, 9);
+    });
+  }
+  for (const wait of ['pending', 'resolve', 'reject']) {
+    test('S5.8 deadlines / no launch reply / ' + target + ' / ' + wait, () => {
+      const { trace, report } = probe({ launch: { target, wait }, validHeadings: true });
+      const row = report.samples[target];
+      assert.equal(row.result, 'TIMEOUT');
+      assert.equal(row.elapsed_ms, 20000);
+      assert.equal(row.cleanup_failed, true);
+      assert.equal(trace.navigated, undefined);
+      assert.equal(trace.launchClosed ?? 0, wait === 'resolve' ? 1 : 0);
+      assert.equal(report.samples.length, target + 1);
+    });
+  }
+}
+
+for (const fault of ['closeError', 'closePending', 'removeError']) {
+  test('S5.8 deadlines / launch cleanup / ' + fault, () => {
+    const { trace, row, report } = probe({ launch: { target: 1, cost: 20000 }, [fault]: true });
+    assert.equal(row.result, 'TIMEOUT');
+    assert.equal(row.cleanup_failed, true);
+    assert.equal(trace.launchClosed, 1);
+    assert.equal(trace.sent.length, 2);
+    assert.equal(report.samples.length, 2);
+  });
+}
+
+for (const page of [0, 1234, 9999, 14000]) {
+  for (const offset of [-1, 0, 1]) {
+    test('S5.8 deadlines / navigation / ' + page + ' / ' + offset, () => {
+      const navigationEnd = Math.min(45000, page + 35000) + offset;
+      const ok = offset < 0;
+      const setup = { page, navigationEnd, extra: true };
+      const { trace, row } = probe({ setup, validHeadings: true }, false, 'CONTENT', ok ? 0 : 1);
+      assert.equal(trace.navigationTimeout, Math.min(35000, 45000 - page));
+      assert.equal(trace.extra, ok);
+      assert.equal(trace.nameTimeout, ok ? 45000 - navigationEnd : undefined);
+      assert.equal(row.http, 200);
+      assert.equal(row.result, ok ? 'CONTENT' : 'TIMEOUT');
+      assert.equal(row.records, ok ? 1 : 0);
+    });
+  }
+}
+
+test('S5.8 deadlines / queue wakes after navigation deadline', () => {
+  const { trace, row } = probe({ setup: { navigationEnd: 34000, extra: 'queue' } });
+  assert.equal(trace.initial, true);
+  assert.equal(trace.extra, false);
+  assert.equal(row.result, 'TIMEOUT');
+  assert.equal(trace.nameTimeout, undefined);
+});
+
+test('S5.8 deadlines / timely navigation leaves time for later requests', () => {
+  const setup = { navigationEnd: 34999, after: 37000 };
+  const { trace, row } = probe({ setup, validHeadings: true }, false, 'CONTENT', 0);
+  assert.equal(trace.after, true);
+  assert.equal(row.result, 'CONTENT');
+});
+
+for (const [status, marker, result] of [
+  [401, false, 'AUTH_REQUIRED'], [429, false, 'RATE_LIMITED'],
+  [503, false, 'HTTP_ERROR'], [403, true, 'CHALLENGE'], [200, true, 'CHALLENGE']
+]) {
+  test('S5.8 deadlines / known outcome / ' + status, () => {
+    const { row } = probe({ during: { status, marker, at: 35001, end: 'return' } });
+    assert.equal(row.http, status);
+    assert.equal(row.result, result);
+  });
+}
+
+for (const [status, marker] of [[503, false], [403, true]]) {
+  for (const lateLimit of [false, true]) {
+    test('S5.8 deadlines / transport error / ' + status + ' / late limit ' + lateLimit, () => {
+      const during = { status, marker, end: 'once', lateLimit };
+      const { trace, row, report } = probe({ during, closeError: true });
+      assert.equal(trace.diagnosticReads, 1);
+      assert.equal(row.observed_http, status);
+      assert.equal(row.result, lateLimit ? 'RATE_LIMITED' : 'TLS_ERROR');
+      assert.equal(row.cleanup_failed, true);
+      assert.equal(report.samples.length, 2);
+    });
+  }
 }
 
 for (const [status, result] of [[401, 'AUTH_REQUIRED'], [403, 'DENIED'], [407, 'PROBE_ERROR'], [429, 'RATE_LIMITED']]) {

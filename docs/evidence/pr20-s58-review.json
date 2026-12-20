@@ -7898,5 +7898,292 @@
       "compatibility": 10,
       "package_checks": 37
     }
+  },
+  "deadline_enforcement": {
+    "round": 231,
+    "date": "2026-12-21",
+    "reviewed_pr": 20,
+    "target_pr": 21,
+    "merge": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "parent": "c37501b1cd88c4d3c011e6e3e005228b097d45d7",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/diagnose-practice-proxy.mjs": "06b6f06c2dcc2d220def140472ab0aec12307f924dd1aeffd9210563383394ed",
+      "tests/diagnostics/practice-proxy.mjs": "ce76fa21ef314e8736d0387c9aaac290b177d7fe8fcedce2e3f81b9757d5ce1d",
+      "tests/review-s58-proxy.test.mjs": "164215106e9eacc8fca2c5fd4ace55b2e24be21f5c40ba7db36304909bb04525"
+    },
+    "regression": {
+      "added": 44,
+      "pr20": {"tests": 44, "pass": 10, "fail": 34, "cancelled": 0, "skipped": 0, "todo": 0, "log_sha256": "aafdebef4e2da544b76290041c428db1808b71bcbb797c74e7f69db7c17af94d"},
+      "parent": {"tests": 44, "pass": 18, "fail": 26, "cancelled": 0, "skipped": 0, "todo": 0, "log_sha256": "57b936495ccdad2c611dc91b4f77f04dbaaf46066fffb3a40aea0b9e70a6a3ee"},
+      "fixed": {"tests": 44, "pass": 44, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "log_sha256": "889d1cab3d687e28fcc3907d916e9f4fc74580e363604d2c9baf9c32123d53e8"},
+      "serial": {"tests": 388, "pass": 388, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "log_sha256": "a248986b3c07fa8f5c7cce94d7fbb88d15c9f758fe7856d518f7a9d0e8809c6d"},
+      "retained_by_name": 344,
+      "temporary_reversals": {
+        "trust_driver": "S5.8 deadlines / no launch reply / 2 / pending",
+        "resume_after_timeout": "S5.8 deadlines / no launch reply / 1 / reject",
+        "lose_late_context": "S5.8 deadlines / no launch reply / 7 / resolve",
+        "double_close": "S5.8 deadlines / no launch reply / 2 / resolve",
+        "forget_launch_deadline": "S5.8 deadlines / launch / 2 / 20001",
+        "include_launch_endpoint": "S5.8 deadlines / launch / 1 / 20000",
+        "charge_setup": "S5.8 deadlines / launch / 1 / 19999",
+        "skip_cleanup": "S5.8 deadlines / launch cleanup / closeError",
+        "drop_cap": "S5.8 deadlines / navigation / 9999 / 0",
+        "drop_sample_deadline": "S5.8 deadlines / navigation / 14000 / -1",
+        "skip_check": "S5.8 deadlines / navigation / 1234 / 1",
+        "early_cap": "S5.8 deadlines / navigation / 1234 / -1",
+        "ignore_queued_deadline": "S5.8 deadlines / queue wakes after navigation deadline",
+        "allow_deadline_request": "S5.8 deadlines / navigation / 0 / 0",
+        "no_extension": "S5.8 deadlines / timely navigation leaves time for later requests",
+        "lose_http": "S5.8 deadlines / navigation / 0 / 1",
+        "timeout_over_http": "S5.8 deadlines / known outcome / 503",
+        "repeat_failure": "S5.8 deadlines / transport error / 503 / late limit false",
+        "overwrite_tls": "S5.8 deadlines / transport error / 403 / late limit false"
+      },
+      "method": "Run node --test --test-name-pattern=\"^S5\\.8 deadlines / \" tests/review-s58-proxy.test.mjs on all three trees with the same new test and fixture. Each temporary reversal failed its target test with the ordinary array control still passing."
+    },
+    "examples": {
+      "method": "Use the CLI with a simulated clock, driver and transport. Delay launch to 19999/20000/20001 ms, withhold the reply or settle after the alarm. Vary the navigation finish time around 35000 ms and test a response at 44999 ms with zero or 14000 ms of setup. The extra field records whether another product request was sent before navigation returned.",
+      "results": {
+        "pr20": {
+          "hang": {"phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 0, "extra": null, "exit": 0, "rows": 0, "temp": 1, "closed": 0, "outcome": null, "http": null, "seen": null, "stop": null, "elapsed": null, "cleanup": false, "more": null, "sent": 2},
+          "late": {"phase": "selector", "attempts": 8, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 0, "rows": 9, "temp": 0, "closed": 8, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 23001, "cleanup": false, "more": null, "sent": 14},
+          "exact": {"phase": "selector", "attempts": 8, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 0, "rows": 9, "temp": 0, "closed": 8, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 23000, "cleanup": false, "more": null, "sent": 14},
+          "valid": {"phase": "selector", "attempts": 8, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 0, "rows": 9, "temp": 0, "closed": 8, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 22999, "cleanup": false, "more": null, "sent": 14},
+          "nav_edge": {"phase": "selector", "attempts": 8, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 0, "rows": 9, "temp": 0, "closed": 8, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 35000, "cleanup": false, "more": null, "sent": 14},
+          "nav_late": {"phase": "selector", "attempts": 8, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": true, "exit": 0, "rows": 9, "temp": 0, "closed": 8, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 44999, "cleanup": false, "more": null, "sent": 15},
+          "nav_inside": {"phase": "selector", "attempts": 8, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": true, "exit": 0, "rows": 9, "temp": 0, "closed": 8, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 34999, "cleanup": false, "more": null, "sent": 15},
+          "short": {"phase": "selector", "attempts": 8, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 0, "rows": 9, "temp": 0, "closed": 8, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 44999, "cleanup": false, "more": null, "sent": 14},
+          "close": {"phase": "selector", "attempts": 8, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 1, "rows": 9, "temp": 0, "closed": 8, "outcome": "TIMEOUT", "http": 200, "seen": null, "stop": null, "elapsed": 23001, "cleanup": false, "more": null, "sent": 14},
+          "later": {"phase": "selector", "attempts": 8, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 0, "rows": 9, "temp": 0, "closed": 8, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 4500, "cleanup": false, "more": null, "sent": 14},
+          "late_error": {"phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 0, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 0, "outcome": "PROBE_ERROR", "http": null, "seen": null, "stop": null, "elapsed": 0, "cleanup": false, "more": null, "sent": 2},
+          "late_close_error": {"phase": "selector", "attempts": 8, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 1, "rows": 9, "temp": 0, "closed": 8, "outcome": "TIMEOUT", "http": 200, "seen": null, "stop": null, "elapsed": 4500, "cleanup": false, "more": null, "sent": 14},
+          "normal": {"phase": "selector", "attempts": 8, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 0, "rows": 9, "temp": 0, "closed": 8, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 4500, "cleanup": false, "more": null, "sent": 14}
+        },
+        "parent": {
+          "hang": {"phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 0, "extra": null, "exit": 2, "rows": 0, "temp": 2, "closed": 0, "outcome": null, "http": null, "seen": null, "stop": null, "elapsed": null, "cleanup": false, "more": null, "sent": 2},
+          "late": {"phase": "selector", "attempts": 8, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 0, "rows": 9, "temp": 0, "closed": 8, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 23001, "cleanup": false, "more": null, "sent": 14},
+          "exact": {"phase": "selector", "attempts": 8, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 0, "rows": 9, "temp": 0, "closed": 8, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 23000, "cleanup": false, "more": null, "sent": 14},
+          "valid": {"phase": "selector", "attempts": 8, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 0, "rows": 9, "temp": 0, "closed": 8, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 22999, "cleanup": false, "more": null, "sent": 14},
+          "nav_edge": {"phase": "selector", "attempts": 8, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 0, "rows": 9, "temp": 0, "closed": 8, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 35000, "cleanup": false, "more": null, "sent": 14},
+          "nav_late": {"phase": "selector", "attempts": 8, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": true, "exit": 0, "rows": 9, "temp": 0, "closed": 8, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 44999, "cleanup": false, "more": null, "sent": 15},
+          "nav_inside": {"phase": "selector", "attempts": 8, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": true, "exit": 0, "rows": 9, "temp": 0, "closed": 8, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 34999, "cleanup": false, "more": null, "sent": 15},
+          "short": {"phase": "selector", "attempts": 8, "budget": 20000, "navBudget": 31000, "closeCalls": 1, "extra": null, "exit": 0, "rows": 9, "temp": 0, "closed": 8, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 44999, "cleanup": false, "more": null, "sent": 14},
+          "close": {"phase": "selector", "attempts": 1, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "PROBE_ERROR", "http": 200, "seen": null, "stop": null, "elapsed": 23001, "cleanup": true, "more": null, "sent": 5},
+          "later": {"phase": "selector", "attempts": 8, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 0, "rows": 9, "temp": 0, "closed": 8, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 4500, "cleanup": false, "more": null, "sent": 14},
+          "late_error": {"phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 0, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 0, "outcome": "PROBE_ERROR", "http": null, "seen": null, "stop": null, "elapsed": 0, "cleanup": false, "more": null, "sent": 2},
+          "late_close_error": {"phase": "selector", "attempts": 1, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "PROBE_ERROR", "http": 200, "seen": null, "stop": null, "elapsed": 4500, "cleanup": true, "more": null, "sent": 5},
+          "normal": {"phase": "selector", "attempts": 8, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 0, "rows": 9, "temp": 0, "closed": 8, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 4500, "cleanup": false, "more": null, "sent": 14}
+        },
+        "fixed": {
+          "hang": {"phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 0, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 0, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20000, "cleanup": true, "more": null, "sent": 2},
+          "late": {"phase": "launch", "attempts": 8, "budget": 20000, "navBudget": null, "closeCalls": 1, "extra": null, "exit": 1, "rows": 9, "temp": 0, "closed": 8, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20001, "cleanup": false, "more": null, "sent": 11},
+          "exact": {"phase": "launch", "attempts": 8, "budget": 20000, "navBudget": null, "closeCalls": 1, "extra": null, "exit": 1, "rows": 9, "temp": 0, "closed": 8, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20000, "cleanup": false, "more": null, "sent": 11},
+          "valid": {"phase": "selector", "attempts": 8, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 0, "rows": 9, "temp": 0, "closed": 8, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 22999, "cleanup": false, "more": null, "sent": 14},
+          "nav_edge": {"phase": "goto", "attempts": 8, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 1, "rows": 9, "temp": 0, "closed": 8, "outcome": "TIMEOUT", "http": 200, "seen": null, "stop": null, "elapsed": 35000, "cleanup": false, "more": null, "sent": 14},
+          "nav_late": {"phase": "goto", "attempts": 8, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": false, "exit": 1, "rows": 9, "temp": 0, "closed": 8, "outcome": "TIMEOUT", "http": 200, "seen": null, "stop": null, "elapsed": 44999, "cleanup": false, "more": null, "sent": 14},
+          "nav_inside": {"phase": "selector", "attempts": 8, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": true, "exit": 0, "rows": 9, "temp": 0, "closed": 8, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 34999, "cleanup": false, "more": null, "sent": 15},
+          "short": {"phase": "selector", "attempts": 8, "budget": 20000, "navBudget": 31000, "closeCalls": 1, "extra": null, "exit": 0, "rows": 9, "temp": 0, "closed": 8, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 44999, "cleanup": false, "more": null, "sent": 14},
+          "close": {"phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 1, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20001, "cleanup": true, "more": null, "sent": 2},
+          "later": {"phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 1, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20000, "cleanup": true, "more": null, "sent": 2},
+          "late_error": {"phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 0, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 0, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20000, "cleanup": true, "more": null, "sent": 2},
+          "late_close_error": {"phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 1, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20000, "cleanup": true, "more": null, "sent": 2},
+          "normal": {"phase": "selector", "attempts": 8, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 0, "rows": 9, "temp": 0, "closed": 8, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 4500, "cleanup": false, "more": null, "sent": 14}
+        }
+      }
+    },
+    "combinations": {
+      "method": "Launch on trial 1, 2, 3, 4, 7 or 8. Use 0/19999/20000/20001/55000 ms or a pending, late resolved or late rejected call. Cross with successful, failed and stalled close. For navigation, use 0/1/1234/9999/10000/18000 ms of setup and offsets -1000/-1/0/1/2/999 from min(setup + 35000, 45000). Toggle one extra request and a close failure. Counts of defects can overlap.",
+      "results": {
+        "pr20": {"launch": 144, "missing_report": 54, "temporary_left": 54, "late_navigation": 72, "launch_false_content": 24, "wrong_launch_result": 108, "wrong_cleanup": 114, "navigation": 144, "nav_false_content": 48, "late_check": 96, "late_request": 26, "lost_request": 0, "wrong_nav_result": 72},
+        "parent": {"launch": 144, "missing_report": 18, "temporary_left": 18, "late_navigation": 72, "launch_false_content": 24, "wrong_launch_result": 108, "wrong_cleanup": 42, "navigation": 144, "nav_false_content": 26, "late_check": 52, "late_request": 26, "lost_request": 0, "wrong_nav_result": 52},
+        "fixed": {"launch": 144, "missing_report": 0, "temporary_left": 0, "late_navigation": 0, "launch_false_content": 0, "wrong_launch_result": 0, "wrong_cleanup": 0, "navigation": 144, "nav_false_content": 0, "late_check": 0, "late_request": 0, "lost_request": 0, "wrong_nav_result": 0}
+      }
+    },
+    "playwright_client": {
+      "sha256": "3258d1cf334c6afc95f22aa9c292436cb976b391e0437f1359c83b84f0cb9d66",
+      "method": "Invoke the installed BrowserType.launchPersistentContext, Page.goto, Frame.goto and response event handler in memory with synthetic channels. Vary blocked instrumentation hooks, channel replies and navigation budgets. Read a diagnostic with a one-use message after HTTP 503 or a marked 200/403. Toggle a late 429.",
+      "parent": {"launch": 8, "no_report": 3, "wrong_launch": 7, "wrong_driver_timeout": 0, "navigation": 18, "wrong_navigation": 5, "wrong_send": 5, "diagnostic": 18, "repeated_read": 6, "wrong_diagnostic": 3},
+      "fixed": {"launch": 8, "no_report": 0, "wrong_launch": 0, "wrong_driver_timeout": 0, "navigation": 18, "wrong_navigation": 0, "wrong_send": 0, "diagnostic": 18, "repeated_read": 0, "wrong_diagnostic": 0}
+    },
+    "native_timers": {
+      "method": "Use real Node timers, synthetic driver and transport, strict unhandled rejections. Delay a reply to 20500 ms, leave launch pending or occupy the event loop through the timer deadline. The after field shows if a report existed when the late launch settled. A simulated 429 stops the following trial if reached. Times include request pacing.",
+      "parent": {
+        "no_reply": {"after": null, "phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 0, "extra": null, "exit": 2, "rows": 0, "temp": 2, "closed": 0, "outcome": null, "http": null, "seen": null, "stop": null, "elapsed": null, "cleanup": false, "more": null, "sent": 2},
+        "launch_delayed_timer": {"after": null, "phase": "selector", "attempts": 2, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 23414, "cleanup": false, "more": null, "sent": 6},
+        "late_reply": {"after": false, "phase": "selector", "attempts": 2, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 23517, "cleanup": false, "more": null, "sent": 6},
+        "late_reject": {"after": false, "phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 0, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 0, "outcome": "PROBE_ERROR", "http": null, "seen": null, "stop": null, "elapsed": 20503, "cleanup": false, "more": null, "sent": 2},
+        "late_close_error": {"after": false, "phase": "selector", "attempts": 1, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "PROBE_ERROR", "http": 200, "seen": null, "stop": null, "elapsed": 23510, "cleanup": true, "more": null, "sent": 5},
+        "nav_delayed_timer": {"after": null, "phase": "selector", "attempts": 2, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": true, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 35825, "cleanup": false, "more": null, "sent": 7},
+        "nav_inside": {"after": null, "phase": "selector", "attempts": 2, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": true, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 32020, "cleanup": false, "more": null, "sent": 7},
+        "normal": {"after": null, "phase": "selector", "attempts": 2, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 4501, "cleanup": false, "more": null, "sent": 6}
+      },
+      "fixed": {
+        "no_reply": {"after": null, "phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 0, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 0, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20007, "cleanup": true, "more": null, "sent": 2},
+        "launch_delayed_timer": {"after": null, "phase": "launch", "attempts": 2, "budget": 20000, "navBudget": null, "closeCalls": 1, "extra": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20417, "cleanup": false, "more": null, "sent": 3},
+        "late_reply": {"after": true, "phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 1, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20002, "cleanup": true, "more": null, "sent": 2},
+        "late_reject": {"after": true, "phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 0, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 0, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20011, "cleanup": true, "more": null, "sent": 2},
+        "late_close_error": {"after": true, "phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 1, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20011, "cleanup": true, "more": null, "sent": 2},
+        "nav_delayed_timer": {"after": null, "phase": "goto", "attempts": 2, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": false, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "TIMEOUT", "http": 200, "seen": null, "stop": null, "elapsed": 35828, "cleanup": false, "more": null, "sent": 6},
+        "nav_inside": {"after": null, "phase": "selector", "attempts": 2, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": true, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 32036, "cleanup": false, "more": null, "sent": 7},
+        "normal": {"after": null, "phase": "selector", "attempts": 2, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 4499, "cleanup": false, "more": null, "sent": 6}
+      }
+    },
+    "publication": {
+      "method": "Allow the driver to settle only after the real report link exists and its bytes have been saved. For trials 1, 2, 7 and 8, resolve with normal, stalled or failed close, or reject without returning a context. Count close calls, verify the same report bytes after settlement, and check the row count and exit status. Also test offsets of -0.25, 0 and +0.25 ms at launch and 6 navigation budgets.",
+      "fixed": {"late_settlements": 16, "identical_report": 16, "contexts_closed_once": 12, "reject_without_context": 4, "fractional_navigation": 18, "fractional_launch": 3}
+    },
+    "prior_expectations": {
+      "browser_setup.examples.inside": {
+        "exit": 1,
+        "rows": 9,
+        "temp": 0,
+        "closed": 8,
+        "result": "TIMEOUT",
+        "elapsed": 44999,
+        "calls": ["page", "socket", "http"],
+        "navigation": 35000,
+        "wait": null,
+        "sent": 14
+      },
+      "response_order.schedules": {
+        "trials": 35,
+        "changed": [{"delay": 10, "late": 9999, "exit": 1, "aborted": 1, "gaps": 12, "min": 10000, "elapsed": 39999, "result": "TIMEOUT"}, {"delay": 10, "late": 10000, "exit": 1, "aborted": 1, "gaps": 12, "min": 10000, "elapsed": 40000, "result": "TIMEOUT"}, {"delay": 10, "late": 10001, "exit": 1, "aborted": 1, "gaps": 12, "min": 10000, "elapsed": 40001, "result": "TIMEOUT"}, {"delay": 10, "late": 11000, "exit": 1, "aborted": 1, "gaps": 12, "min": 10000, "elapsed": 41000, "result": "TIMEOUT"}]
+      },
+      "dispatch_and_policy.combinations": {
+        "trials": 216,
+        "changed_to_timeout": 18,
+        "one_fewer_send": 12,
+        "method": "At a 10000 ms interval, request positions 2 to 7 with a synchronous cost of 9999, 10000 or 10001 ms put the outstanding navigation past 35000 ms. In positions 2, 3, 5 and 6, suppress the queued last request. Check every remaining gap, result, exit status and count for parent and fixed versions."
+      }
+    },
+    "prior_controls": {
+      "unchanged_inputs": {
+        "input_files": 186,
+        "inputs_sha256": "809178c181dbcdedfa25eb2b599e0103c0b2505a4a50bc4e742cefeb774a9aef",
+        "unchanged_inputs": 184,
+        "verified_script_and_lock_hashes": 4,
+        "network_control_sha256": "6c974ae11319b4f1b58e09c4c672b09f3bcbccf2a55432479572dac9c8f56085",
+        "collector_dns_errors": 9,
+        "control_content": 3,
+        "challenge_403": 6,
+        "challenge_ms": {"chromium": 12595, "camoufox": 15189},
+        "collector_exit": 1,
+        "control_exit": 1
+      },
+      "a29_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "a29_negative_controls": 39,
+      "concurrent_writers_single_winner": 12,
+      "dispatch_gaps_ms": [[1501.354, 1501.981, 3250.853, 1501.115], [1502.525, 1502.063, 3250.562, 1501.372]],
+      "round_224_timers": {
+        "body": {"outcome": "RATE_LIMITED", "elapsed_ms": 4529, "sent": 5, "aborted": 0, "next_ms": null},
+        "headers": {"outcome": "AUTH_REQUIRED", "elapsed_ms": 4537, "sent": 5, "aborted": 0, "next_ms": null},
+        "delayed": {"outcome": "CONTENT", "elapsed_ms": 4532, "sent": 6, "aborted": 0, "next_ms": 1502.0},
+        "queue": {"outcome": "CONTENT", "elapsed_ms": 4503, "sent": 6, "aborted": 2, "next_ms": 1502.0}
+      },
+      "round_225_timers": {
+        "body": {"outcome": "RATE_LIMITED", "elapsed_ms": 4515, "sent": 5, "aborted": 0, "next_ms": null},
+        "headers": {"outcome": "AUTH_REQUIRED", "elapsed_ms": 4521, "sent": 5, "aborted": 0, "next_ms": null},
+        "delayed": {"outcome": "CONTENT", "elapsed_ms": 4529, "sent": 6, "aborted": 0, "next_ms": 1502.3},
+        "queue": {"outcome": "CONTENT", "elapsed_ms": 4506, "sent": 6, "aborted": 2, "next_ms": 1500.9}
+      },
+      "round_227_timers": {
+        "page_pending": {"exit": 1, "rows": 2, "closed": 1, "when": 45025, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": null},
+        "page_late_success": {"exit": 1, "rows": 2, "closed": 1, "when": 45026, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true},
+        "page_late_error": {"exit": 1, "rows": 2, "closed": 1, "when": 45025, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true},
+        "socket_pending": {"exit": 1, "rows": 2, "closed": 1, "when": 45026, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": null},
+        "socket_late_success": {"exit": 1, "rows": 2, "closed": 1, "when": 45026, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true},
+        "socket_late_error": {"exit": 1, "rows": 2, "closed": 1, "when": 45025, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true},
+        "http_pending": {"exit": 1, "rows": 2, "closed": 1, "when": 45025, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": null},
+        "http_late_success": {"exit": 1, "rows": 2, "closed": 1, "when": 45025, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true},
+        "http_late_error": {"exit": 1, "rows": 2, "closed": 1, "when": 45025, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true}
+      },
+      "round_228_timers": {
+        "task_1": [1501.323, 1500.704, 1501.245, 1501.736],
+        "sync_1": [3252.596, 1501.819, 1502.136, 1500.86],
+        "task_2": [1502.438, 1502.124, 1500.664, 1501.29],
+        "sync_2": [1502.862, 3252.37, 1501.698, 1501.022],
+        "task_3": [1501.724, 1501.595, 1502.016, 1500.718],
+        "sync_3": [1501.384, 1502.08, 3252.42, 1501.827]
+      },
+      "round_229_timers": {
+        "finish": {
+          "valid": true,
+          "result": "CONTENT",
+          "elapsed_ms": 4581,
+          "reads": ["first"],
+          "observed": true
+        },
+        "fail": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 4583,
+          "reads": [],
+          "observed": true
+        },
+        "pending_failure": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 4584,
+          "reads": [],
+          "observed": true
+        },
+        "wrong_request": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 45039,
+          "reads": [],
+          "observed": true
+        },
+        "no_event": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 45025,
+          "reads": [],
+          "observed": true
+        },
+        "sibling": {
+          "valid": true,
+          "result": "CONTENT",
+          "elapsed_ms": 6082,
+          "reads": ["second"],
+          "observed": true
+        },
+        "both_failed": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 6085,
+          "reads": [],
+          "observed": true
+        },
+        "failed_read": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 4584,
+          "reads": ["first"],
+          "observed": true
+        }
+      },
+      "dom_timers": {
+        "pending_names": {"exit": 1, "report": true, "closed": 8, "temporary_directories": 0, "outcome": "TIMEOUT", "elapsed_ms": 45000, "records": 0},
+        "delayed_names_real_timer": {"exit": 1, "report": true, "closed": 2, "temporary_directories": 0, "outcome": "TIMEOUT", "elapsed_ms": 45014, "records": 0},
+        "pending_heading": {"exit": 1, "report": true, "closed": 8, "temporary_directories": 0, "outcome": "TIMEOUT", "elapsed_ms": 45000, "records": 0}
+      },
+      "unchanged": ["response_pairs", "late_errors", "response_classification", "http_and_shutdown.combinations", "impit_wrapper", "browser_setup.combinations", "browser_setup.during_setup", "browser_setup.navigation_status", "dispatch_and_policy.examples", "dispatch_and_policy.combinations", "dispatch_and_policy.policy", "dispatch_and_policy.cutoff", "dispatch_and_policy.handoff", "product_completion.examples", "product_completion.pairs", "product_completion.status", "product_completion.playwright_client", "navigation_wait.examples", "navigation_wait.combinations", "navigation_wait.playwright_client"]
+    },
+    "limits": "Offline diagnostic only. No live browser, proxy or external site. A07, Windows and release remain blocked.",
+    "validation": {
+      "clean_core": {"tests": 7314, "pass": 7314, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "log_sha256": "9f5412e3fed1f2c28e8c37bb43f97ed87c3929208e0189783c2d5a2488e6c4a9"},
+      "test_files": 197,
+      "retained_by_name": 7270,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
   }
 }

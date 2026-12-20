@@ -107,7 +107,17 @@ export class Impit {
 export const versions = () => ({ node: process.version });
 export const browserFiles = async (_, backend) => ({ backend, version: 'fixture' });
 
-async function launchPersistentContext() {
+let launches = 0;
+async function launchPersistentContext(_, config) {
+  const launch = options.launch;
+  const selected = launch && ++launches === launch.target;
+  if (selected) {
+    trace.launchTimeout = config.timeout;
+    now += launch.cost ?? 0;
+    if (launch.wait === 'pending') return new Promise(() => {});
+    if (launch.wait) await new Promise(resolve => setImmediate(() => setImmediate(resolve)));
+    if (launch.wait === 'reject') throw new Error('private-fixture-detail');
+  }
   const page = new EventEmitter();
   const frame = {};
   const first = !trace.closed;
@@ -169,6 +179,7 @@ async function launchPersistentContext() {
   page.mainFrame = () => frame;
   page.url = () => target;
   page.goto = async (url, config) => {
+    if (selected) trace.navigated = true;
     if (setup) {
       trace.navigationTimeout = config.timeout;
       if (setup.navigationTimeout) {
@@ -186,7 +197,13 @@ async function launchPersistentContext() {
         respond(script, during.substatus, during.submarker);
       }
       if (during.more) trace.more = !!await send(new URL('/ajax/products/json', url).href, 'xhr');
+      if (during.at !== undefined) now = started + during.at;
       if (during.end === 'return') return response;
+      if (during.end === 'once') throw { get message() {
+        trace.diagnosticReads = (trace.diagnosticReads ?? 0) + 1;
+        if (trace.diagnosticReads > 1) throw new Error('private-fixture-detail');
+        return 'net::ERR_CERT_DATE_INVALID';
+      } };
       if (during.end === 'timeout') throw Object.assign(new Error(), { name: 'TimeoutError' });
       if (during.end === 'error') throw new Error('private-fixture-detail');
       if (during.end === 'late') {
@@ -239,12 +256,18 @@ async function launchPersistentContext() {
     if (first && options.otherNavigation) return { ...nav, request: () => ({ ...doc }) };
     if (first && options.otherUrl) return { ...nav, url: () => url + '/other' };
     if (setup && setup.navigationEnd !== undefined) now = started + setup.navigationEnd;
+    if (setup?.extra === 'queue') trace.initial = !!await send(product, 'xhr');
+    if (setup?.extra) trace.extra = !!await send(product, 'xhr');
     return nav;
   };
   page.locator = () => ({
     first: () => ({ waitFor: async config => {
       if (first && options.pendingSelector) return new Promise(() => {});
       if (setup) trace.nameTimeout = config.timeout;
+      if (setup?.after !== undefined) {
+        now = started + setup.after;
+        trace.after = !!await send(new URL('/ajax/products/json', target).href, 'xhr');
+      }
       signal('wait');
       signal('dom');
       if (first && options.phase === 'wait') throw Object.assign(new Error(), { name: 'TimeoutError' });
@@ -277,6 +300,7 @@ async function launchPersistentContext() {
     },
     async close() {
       trace.closed++;
+      if (selected) trace.launchClosed = (trace.launchClosed ?? 0) + 1;
       if (during?.lateLimit) respond({ url: () => target, resourceType: () => 'script' }, 429, false);
       signal('close');
       if (first && options.closePending) return new Promise(() => {});

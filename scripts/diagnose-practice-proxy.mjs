@@ -80,7 +80,7 @@ export function finalOutcome(row, ...errors) {
     return 'PROBE_ERROR';
   }
   // Cleanup can invalidate success but must not erase a sampling failure.
-  if (row.result === 'TIMEOUT' || row.result === 'HTTP_ERROR') return row.result;
+  if (['TIMEOUT', 'HTTP_ERROR', 'TLS_ERROR', 'PROBE_ERROR'].includes(row.result)) return row.result;
   if (row.challenge_observed) return 'CHALLENGE';
   if (row.cleanup_failed && row.result === 'CONTENT') return 'PROBE_ERROR';
   return row.result ?? 'PROBE_ERROR';
@@ -236,6 +236,22 @@ async function closeContext(context) {
   finally { timer.abort(); }
 }
 
+async function waitForLaunch(pending, deadline, row) {
+  // The driver timeout does not bound the client waiting for a reply.
+  const timer = new AbortController();
+  const expired = Symbol('launch timeout');
+  try {
+    const alarm = sleep(Math.max(1, Math.ceil(deadline - performance.now())), expired, { signal: timer.signal });
+    const context = await Promise.race([pending, alarm]);
+    if (context !== expired) return context;
+    // We cannot confirm shutdown. Stop the run and close a late context
+    // without letting it reach page setup or mutate the completed report.
+    row.cleanup_failed = true;
+    void pending.then(closeContext, () => {});
+    throw new DOMException('Browser launch expired', 'TimeoutError');
+  } finally { timer.abort(); }
+}
+
 async function visit(files, target, server, pem, rules, dispatch, row) {
   const home = await mkdtemp(join(tmpdir(), 'practice-check-'));
   const profile = join(home, 'profile');
@@ -247,7 +263,8 @@ async function visit(files, target, server, pem, rules, dispatch, row) {
       const dirs = chrome ? [join(home, '.pki/nssdb'), join(home, 'data/pki/nssdb')] : [profile];
       for (const dir of dirs) await trustRoot(dir, pem);
     }
-    context = await (chrome ? chromium : firefox).launchPersistentContext(profile, {
+    const launchDeadline = performance.now() + timeout;
+    const launch = (chrome ? chromium : firefox).launchPersistentContext(profile, {
       executablePath: files.executable, proxy: { server }, headless: true, timeout,
       env: { HOME: home, XDG_DATA_HOME: join(home, 'data'), XDG_CACHE_HOME: join(home, 'cache'),
         XDG_CONFIG_HOME: join(home, 'config'), PATH: process.env.PATH, LANG: 'en_US.UTF-8' },
@@ -256,11 +273,14 @@ async function visit(files, target, server, pem, rules, dispatch, row) {
         { firefoxUserPrefs: { 'network.dns.disablePrefetch': true, 'network.prefetch-next': false,
           'app.update.auto': false, 'media.peerconnection.enabled': false, 'network.captive-portal-service.enabled': false } })
     });
+    context = await waitForLaunch(launch, launchDeadline, row);
+    // Keep the handle for finally even if the reply beat a delayed timer.
+    remainingTime(launchDeadline);
     if (context.browser()?.version() !== files.version) throw new Error('WRONG_BUILD');
     row.version = files.version;
     const deadline = performance.now() + 45000;
     const page = context.pages()[0] ?? await boundedStep(deadline, () => context.newPage());
-    let count = 0, navigation, ready = false;
+    let count = 0, navigation, requestDeadline = 0;
     let observedHttp, documentFailure;
     const products = new Map();
     const refused = Promise.withResolvers();
@@ -268,7 +288,7 @@ async function visit(files, target, server, pem, rules, dispatch, row) {
     const handleRoute = async route => {
       const request = route.request();
       try {
-        if (!ready || routes.signal.aborted || request.frame() !== page.mainFrame() || !permitted(target, request, rules) || ++count > 5)
+        if (!requestDeadline || routes.signal.aborted || request.frame() !== page.mainFrame() || !permitted(target, request, rules) || ++count > 5)
           return await route.abort();
         if (request.resourceType() === 'document') {
           // Do not combine evidence from a reload with the initial navigation.
@@ -281,7 +301,7 @@ async function visit(files, target, server, pem, rules, dispatch, row) {
           if (product) products.set(request, { ...Promise.withResolvers(), response: null });
           await route.continue();
           return true;
-        }, routes.signal, deadline);
+        }, routes.signal, deadline, now => now < requestDeadline);
         if (!sent) await route.abort();
       } catch {
         products.get(request)?.resolve(null);
@@ -317,13 +337,18 @@ async function visit(files, target, server, pem, rules, dispatch, row) {
         product.response = response;
       } else product.resolve(null);
     });
-    const navigationTimeout = Math.min(35000, remainingTime(deadline));
-    ready = true;
+    requestDeadline = Math.min(deadline, performance.now() + 35000);
+    const navigationTimeout = remainingTime(requestDeadline);
     let response;
     try {
       response = await navigate(page, target, navigationTimeout, refused.promise);
     } catch (error) {
-      if (!documentFailure || finalOutcome(row, error) !== 'TIMEOUT') throw error;
+      if (!documentFailure) throw error;
+      // Diagnostic getters may only be readable once. Keep the classification
+      // through cleanup, where a late refusal can still take precedence.
+      const failure = finalOutcome(row, error);
+      row.result = failure === 'TIMEOUT' ? documentFailure : failure;
+      return;
     } finally {
       if (!response && observedHttp !== undefined) row.observed_http = observedHttp;
     }
@@ -333,6 +358,10 @@ async function visit(files, target, server, pem, rules, dispatch, row) {
       row.result = documentFailure;
       return;
     }
+    // A delayed timer can lose the race to an already overdue reply.
+    // Only a timely navigation unlocks the rest of the sample budget.
+    remainingTime(requestDeadline);
+    requestDeadline = deadline;
     row.http ??= 0;
     const { flagged } = mitigation(response?.headers()['cf-mitigated'], row.http);
     if (row.http === 200 && !flagged && !row.stop_http && navigation && response.request() === navigation &&
@@ -417,10 +446,10 @@ async function diagnose(files, proxy, pem) {
   const interval = Math.max(1500, Math.ceil((policy.getCrawlDelay(agent) ?? 0) * 1000));
   if (!Number.isFinite(interval) || interval > 10000 || ![origin + '/', dynamic, challenge].every(rules)) throw new Error('POLICY');
   let due = performance.now() + interval;
-  const dispatch = async (start, signal, deadline = Infinity) => {
+  const dispatch = async (start, signal, deadline = Infinity, canSend = () => true) => {
     while (!signal?.aborted) {
       const now = performance.now();
-      if (now >= deadline || due >= deadline) return false;
+      if (now >= deadline || due >= deadline || !canSend(now)) return false;
       if (now >= due) {
         // Start in this turn. Charge any synchronous dispatch delay before
         // another waiter can run, without waiting for the response.
