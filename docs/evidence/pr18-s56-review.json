@@ -1,0 +1,349 @@
+{
+  "round": 195,
+  "date": "2026-12-20",
+  "reviewed_pr": 18,
+  "merge_commit": "c4d3118df566bd10fed994ed49f6a3a08b309819",
+  "target_pr": 21,
+  "parent": "c1cb4fcab3593cc75d539667bf752caa76b6d70e",
+  "baseline": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+  "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+  "inputs_sha256": {
+    "src/storage/run-store.ts": "56c329668d375298a474903a56c73b5dbcddc57b398efaa4ac7bb1931e17ec49",
+    "scripts/verify-readonly.mjs": "42255fdc27356496ac0cf13133db28c7587e982a6773d8771a3c7880263b9513",
+    "tests/review-s56-release.test.mjs": "7e8d9a337bdda3aa8d2c9a3e04e8470de56abe2d57612ba79aaa253fa1d55cd5",
+    "tests/release-policy.test.mjs": "2b3a1931b4b75b1a8c6cf49b416da949bffd530bc1c8a9f189ca28962fa43b07",
+    "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9",
+    "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1"
+  },
+  "regression": {
+    "command": "node --test tests/review-s56-release.test.mjs",
+    "pr18_merge": {
+      "tests": 32,
+      "pass": 20,
+      "fail": 12,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "pr21_parent": {
+      "tests": 32,
+      "pass": 22,
+      "fail": 10,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "fixed": {
+      "tests": 32,
+      "pass": 32,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "failures": "Both old builds missed eight pre-existing directory denials and two permission losses during the second artifact write. The PR 18 merge also missed two readback failures.",
+    "root_denial": {
+      "operations": [
+        "collect",
+        "batch",
+        "resume",
+        "export"
+      ],
+      "injected": [
+        "EACCES",
+        "EROFS"
+      ]
+    },
+    "second_artifact": {
+      "phases": [
+        "open",
+        "one byte then ENOSPC",
+        "file sync",
+        "readback",
+        "close",
+        "rename",
+        "root permission",
+        "directory sync"
+      ],
+      "attempt_limits": [
+        1,
+        2
+      ],
+      "recovery": [
+        "partial without another request",
+        "success with one more request for page two"
+      ],
+      "renamed_before_directory_sync_failure": "Unconfirmed file occupies quota. A repeated page omits raw material for capacity."
+    },
+    "tls": {
+      "impit_profiles": [
+        "chrome",
+        "firefox"
+      ],
+      "variants": [
+        "GET",
+        "HEAD",
+        "read-only POST",
+        "auto"
+      ],
+      "retry_transient_errors": true,
+      "attempt_limit": 3,
+      "attempts_each": 1,
+      "error": "TLS_ERROR",
+      "http_requests": 0,
+      "exported_records": 0
+    }
+  },
+  "posix": {
+    "command": "node scripts/verify-readonly.mjs",
+    "check": {
+      "test": "A21",
+      "access": "EACCES",
+      "mode": "0500",
+      "writable": false,
+      "status": "STORAGE_ERROR",
+      "events": 0,
+      "network": 0,
+      "existing_file_unchanged": true,
+      "initialized": {
+        "writable": false,
+        "denied": [
+          "collect",
+          "resume",
+          "export"
+        ]
+      },
+      "journal_unchanged": true,
+      "restored": {
+        "status": "success",
+        "network": 1
+      }
+    },
+    "scenario": "Pause before the first request. Change the initialized data root to 0500 and verify EACCES. Try a new collection and then resume the original.",
+    "pr18_merge_and_pr21_parent": {
+      "new": {
+        "requests": 1,
+        "events": 6,
+        "status": "success",
+        "original_state": "paused",
+        "runs": 2
+      },
+      "resume": {
+        "requests": 1,
+        "events": 6,
+        "status": "success",
+        "original_state": "completed",
+        "runs": 2
+      }
+    },
+    "installed_fixed": {
+      "new": {
+        "requests": 0,
+        "events": 0,
+        "status": "STORAGE_ERROR",
+        "original_state": "paused",
+        "runs": 1
+      },
+      "resume": {
+        "requests": 0,
+        "events": 0,
+        "status": "STORAGE_ERROR",
+        "original_state": "paused",
+        "runs": 1
+      }
+    },
+    "cli_after_one_committed_page": {
+      "paths": [
+        "root",
+        "symlink"
+      ],
+      "denied": [
+        "collect",
+        "batch",
+        "resume",
+        "export"
+      ],
+      "exit_code": 4,
+      "errors_per_command": 1,
+      "network_while_denied": 0,
+      "inspect_unchanged": true,
+      "files_unchanged": true,
+      "restored": {
+        "status": "success",
+        "new_requests": 1,
+        "records": 2
+      }
+    },
+    "cli_doctor_exit_code": 2,
+    "permission_withdrawn_before_second_response": [
+      {
+        "attempt_limit": 1,
+        "raw": false,
+        "hits": [
+          "/first",
+          "/second"
+        ],
+        "status": "partial",
+        "records": 1
+      },
+      {
+        "attempt_limit": 1,
+        "raw": true,
+        "hits": [
+          "/first",
+          "/second"
+        ],
+        "status": "partial",
+        "records": 1
+      },
+      {
+        "attempt_limit": 2,
+        "raw": false,
+        "hits": [
+          "/first",
+          "/second",
+          "/second"
+        ],
+        "status": "success",
+        "records": 2
+      },
+      {
+        "attempt_limit": 2,
+        "raw": true,
+        "hits": [
+          "/first",
+          "/second",
+          "/second"
+        ],
+        "status": "success",
+        "records": 2
+      }
+    ]
+  },
+  "build": {
+    "offline_clean_install": true,
+    "typescript": true,
+    "python_py_compile": true,
+    "schemas": 11,
+    "compiled_files": 120,
+    "unchanged": 119,
+    "changed": "storage/run-store.js",
+    "changed_sha256": "60391c3a90043aceb02785c876a15cc64c68b9fb01cf53c3a2c1fe428494fdca",
+    "architecture_checks": 11,
+    "rf4_compatibility_checks": 10,
+    "rf4_reference": "972bdee2e6651ae9901317528ec282e23beeb612",
+    "dependency_inventory_unchanged": true
+  },
+  "installed_consumer": {
+    "scope": "Local tarball before adding the review report and evidence. Same runtime, declarations, examples and dependencies as the final build. Test files copied alongside the installed runtime.",
+    "tarball_sha256": "2f20d51afd60f9b2065252608b6c1379075a6f78854a9f3a5cc113f02a3ac94a",
+    "files": 424,
+    "non_browser_checks": 37,
+    "compiled_files": 120,
+    "assets": 14,
+    "get": {
+      "sources": 16,
+      "hits": 16,
+      "records": 192,
+      "identities_per_source": 12,
+      "compared": [
+        "Python CLI",
+        "SDK readRun",
+        "SDK exportRun json",
+        "hash of expected key and payload"
+      ],
+      "status": "PASS"
+    },
+    "post": {
+      "method": "POST",
+      "sources": 16,
+      "hits": 16,
+      "records": 192,
+      "identities_per_source": 12,
+      "compared": [
+        "Python CLI",
+        "SDK readRun",
+        "SDK exportRun json",
+        "hash of expected key and payload"
+      ],
+      "status": "PASS"
+    },
+    "head": {
+      "sources": 16,
+      "method": "HEAD",
+      "sequence": [
+        200,
+        201,
+        200
+      ],
+      "hits": 96,
+      "pages": 48,
+      "records": 28,
+      "projection_variants": 4,
+      "status": "PASS"
+    },
+    "recovery_cases": 6,
+    "repeated_requests": 0
+  },
+  "validation": {
+    "focus_files": [
+      "tests/evidence.test.mjs",
+      "tests/export.test.mjs",
+      "tests/file-ownership.test.mjs",
+      "tests/release-policy.test.mjs",
+      "tests/review-finalization.test.mjs",
+      "tests/review-publication.test.mjs",
+      "tests/review-rf4-removal.test.mjs",
+      "tests/review-s53-evidence-boundaries.test.mjs",
+      "tests/review-s53-evidence-journal.test.mjs",
+      "tests/review-s53-evidence-quota.test.mjs",
+      "tests/review-s53-inventory.test.mjs",
+      "tests/review-s53-publication.test.mjs",
+      "tests/review-s56-release.test.mjs",
+      "tests/review-storage-isolation.test.mjs",
+      "tests/storage-ownership.test.mjs",
+      "tests/tls.test.mjs"
+    ],
+    "focus": {
+      "tests": 297,
+      "pass": 297,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "serial": {
+      "tests": 45,
+      "pass": 45,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "installed_files": 52,
+    "counts_overlap": true,
+    "core_concurrency": 10,
+    "core": {
+      "tests": 5895,
+      "pass": 5895,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "installed": {
+      "tests": 1192,
+      "pass": 1192,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "names_and_multiplicities_preserved": true
+  },
+  "limits": [
+    "Local loopback only. No external sites, live browser processes, Windows, macOS or two-hour soak.",
+    "Real POSIX EACCES and injected failures. No actual disk saturation or read-only mount.",
+    "W_OK checks are point-in-time observations. Actual I/O can still fail."
+  ]
+}

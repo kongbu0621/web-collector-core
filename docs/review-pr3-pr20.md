@@ -1,6 +1,20 @@
 # PR #3 至 #20 合并后复核
 
-2026-12-12 至 19 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)和[PR #17 专项复核](evidence/pr17-s55-review.json)。
+2026-12-12 至 20 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
+
+## 第一百九十五轮复核 · PR #18 只读目录、材料写入与证书拒绝
+
+按 A21 用普通用户把已有运行的数据根目录改成 `0500`。直接创建文件返回 `EACCES`，诊断也报告不可写。但已有的维护锁和可写子目录足以让采集继续。在 #18 合并版和本轮父提交 `c1cb4fc` 上，新采集和恢复各发出一次请求、产生六个事件并报告成功。暂停任务被推进到完成状态。
+
+[运行存储](../src/storage/run-store.ts)现在在获取维护锁前检查根目录写权限，并在事务开始和文件发布等写入检查点复查。普通用户[真实权限复验](../scripts/verify-readonly.mjs)确认拒写期间没有请求或采集事件，运行数据库逐字节不变。安装包 CLI 使用原路径和符号链接分别验证 `collect`、`batch`、`resume` 和 `export`，均只输出一条 `STORAGE_ERROR` 并以 4 退出。`inspect` 仍能读取原进度。恢复权限后只取剩余一页。
+
+再让本机服务在第二页响应前撤销写权限，分别开启和关闭原始材料留存。两种配置下，尝试上限为 1 时恢复得到 `partial`，没有重复请求。上限为 2 时只重取第二页，导出的两条记录与事件一致。[写入回归](../tests/review-s56-release.test.mjs)另覆盖材料打开、部分写入、同步、回读、关闭、重命名、根目录权限变化和目录同步。重命名后目录同步失败的文件仍占容量，不作为已确认材料交付。
+
+两种 Impit 配置分别测试 GET、HEAD、只读 POST 和自动模式。即使允许重试，八次无效证书测试都在一次尝试后结束，错误为 `TLS_ERROR`，本机 TLS 服务没有收到 HTTP 请求，导出为空。沿用原有证书处理。
+
+同一组 32 项新回归在 #18 合并版上失败 12 项，在本轮父提交上失败 10 项，差异是已经补齐的两项材料回读检查。修复后 32 项均通过。原始 [S5.6 验收](evidence/s56a.json)保持原样，本轮结果见[复核记录](evidence/pr18-s56-review.json)。
+
+TypeScript 干净构建和 Python 语法编译通过。120 个编译产物中只有 `storage/run-store.js` 改变。核心 5,895 项、安装包内 1,192 项、专项 297 项、串行 45 项和独立包非浏览器检查 37 项均通过。逐一核对测试名及出现次数，保留上一轮所有核心和安装包内用例。各组有重叠，分别计数。11 份 Schema、11 项架构检查和 10 项 RF4 兼容检查通过。本轮使用 ARM64 回环服务，未运行真实浏览器、外部来源和跨平台长测。
 
 ## 第一百九十四轮复核 · PR #17 Python 重试、后端切换与恢复计数
 

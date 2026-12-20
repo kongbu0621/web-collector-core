@@ -55,7 +55,7 @@
 | A18 | F13,F18 | 同 run 双进程被阻止；配置/适配器版本不兼容时拒绝静默恢复 | [recovery](../tests/recovery.test.mjs) | 互斥与绑定 |
 | A19 | F14 | 部分失败、预算截断、有效空结果、人工暂停和取消的汇总语义符合第 9 节 | [review-lifecycle](../tests/review-lifecycle.test.mjs) | 摘要与覆盖范围 |
 | A20 | F15 | JSONL/JSON/CSV 导出一致；哈希可复算；导出不含凭据 | [export](../tests/export.test.mjs) | 三种格式 |
-| A21 | F15 | 磁盘满/只读目录不推进成功标记，已有结果不被覆盖；返回 STORAGE_ERROR | [review-finalization](../tests/review-finalization.test.mjs) | 故障不误报成功 |
+| A21 | F15 | 磁盘满或目录只读时返回 STORAGE_ERROR，不推进成功标记，不覆盖已有结果 | [结束状态](../tests/review-finalization.test.mjs)、[目录权限和材料写入](../tests/review-s56-release.test.mjs) | 故障不误报成功 |
 | A22 | F16 | JS/TS 直接调用与 Python 子进程示例得到等价记录和错误语义 | [plugins](../tests/plugins.test.mjs) | 跨语言等价 |
 | A23 | F16,F17 | stdout 严格 NDJSON，stderr 日志，退出码正确；慢消费和中断可处理 | [cli](../tests/cli.test.mjs) | 背压与退出码 |
 | A24 | F17,F18 | 日志、快照、事件和公开样例不含 token、密码、认证头、会话内容 | [review-io](../tests/review-io.test.mjs) | 新增凭据仍需复验 |
@@ -109,6 +109,8 @@ F01、F16、F17、F19、F20 的[使用与复验](v01-operations.md)。保留原 
 主干 2703282 干净重装后核心 635 项、双浏览器 94 项、独立包 28 项通过。补入[八项回归](../tests/release-policy.test.mjs)，两种 HTTP 配置与 GET、HEAD、只读 POST 交叉覆盖了无效证书。六例均到达本机 TLS 服务，未向应用发送 HTTP 请求。另两例在第二页材料打开和部分写入后注入故障，确认旧材料、记录内容和恢复计数。[真实只读目录](../scripts/verify-readonly.mjs)另行以普通用户实测。核心 643 项、双浏览器 94 项和独立包 28 项全部通过，旧回归按名称与重复次数完整保留。仅新增测试、复验程序和文档。架构复查与 RF4 对照无新增环，未改调度、提交、依赖或运行绑定。A07 和跨平台不计入该阶段结论。
 
 [执行记录](evidence/s56a.json)。输入摘要按 src、schemas、tests、scripts、examples 下的文件，根目录 tsconfig.json、package.json、package-lock.json、browsers.lock.json 及 docs/evidence 下的 mjs、py 文件计算。使用相对路径到 SHA-256 的有序紧凑 JSON 再取 SHA-256。
+
+合并后在 ARM64 上[复核 PR #18](evidence/pr18-s56-review.json)，补测已有运行的数据根目录转为只读、第二页材料写入中断和开启重试时的无效证书。原始 S5.6 结果见[当时的验收记录](evidence/s56a.json)。
 
 ### S5.7 发布条件复核
 

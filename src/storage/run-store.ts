@@ -1,7 +1,7 @@
 import { parseUniqueJson } from '../adapters/plain-json.js';
 import { mkdir, open, realpath, lstat, stat } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
-import { constants, type BigIntStats } from 'node:fs';
+import { accessSync, constants, type BigIntStats } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { DatabaseSync } from 'node:sqlite';
@@ -30,6 +30,13 @@ const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const recordDeliverySchema = recordEnvelopeSchema.extend({ data: recordSchema.omit({ payload: true }) });
 const runningLifecycle = { lifecycle_state: 'running', status: null, stop_reason: 'running', coverage: 'unknown', resumable: true, finished_at: null } as const;
 function storageError(): CollectorError { return new CollectorError('STORAGE_ERROR', 'storage', 'Local storage operation failed; no successful completion may be assumed.'); }
+// An existing maintenance lock and writable subdirectories can let every
+// operation succeed without creating an entry in the data root. Check the
+// root explicitly as well as handling failures of the actual writes.
+function checkWritableRoot(root: string): void {
+  try { accessSync(root, constants.W_OK); }
+  catch { throw storageError(); }
+}
 function pauseDuration(since: number, timestamp: string): number {
   return since ? Math.max(0, Date.parse(timestamp) - since) : 0;
 }
@@ -453,6 +460,7 @@ export class RunStore {
     try {
       const value = await this.owner.run(async () => {
         const root = await safeDirectory(dataDir, phase === 'writer');
+        checkWritableRoot(root);
         const result = await withMaintenanceLock(root, async () => { await assertRunAvailable(root, this.run_id); return work(root); });
         this.checkWriter();
         return result;
@@ -479,6 +487,7 @@ export class RunStore {
   checkWriter(): void {
     this.lock.assertHeld();
     if (!this.journal) throw storageError();
+    checkWritableRoot(this.dataDirectory);
     checkDatabaseFile(join(this.directory, 'run.sqlite'), this.journal);
   }
   private async rememberOutputs(): Promise<void> {

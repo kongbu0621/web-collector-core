@@ -78,7 +78,7 @@ S5.8 的[独立代理对照](#本机代理对照)和[增量回归](evidence/s58.
 | A18 | PASS | 双写者、配置变更、插件版本和旧绑定拒绝。拒绝后旧版仍可继续 |
 | A19 | PASS | 部分失败、空成功、截断、暂停和取消的状态优先级与汇总 |
 | A20 | PASS | relocated-jsonl-json-csv-export、内容哈希复算、敏感字段和公式处理 |
-| A21 | PASS | [真实只读目录](../scripts/verify-readonly.mjs)阻止写入。[注入故障](../tests/release-policy.test.mjs)在第二页打开时返回 EROFS 或写入一个字节后返回 ENOSPC。首条已提交记录和材料不变，恢复后恰有两条记录 |
+| A21 | PASS | [真实只读目录](../scripts/verify-readonly.mjs)覆盖首次采集和已有暂停任务。[第二页写入故障](../tests/release-policy.test.mjs)保留首条已提交记录和材料。[按尝试上限恢复](../tests/review-s56-release.test.mjs)时，预算耗尽不再请求，尚有一次机会时仅重取第二页 |
 | A22 | PASS | 独立安装包四种调用路径的记录、键、摘要与失败语义 |
 | A23 | PASS | CLI 严格 NDJSON、慢消费者、管道关闭和停止信号组合 |
 | A24 | PASS | 令牌直接回显和解析后回显、插件异常、会话内容、快照和输出隔离 |
