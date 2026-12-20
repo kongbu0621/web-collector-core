@@ -2,6 +2,26 @@
 
 2026-12-12 至 20 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百零二轮复核 · PR #18 导出回滚与目录替换
+
+从第二页材料写入中断的任务中导出首条记录，复查失败后哪些文件还在、下次导出是否可用，以及恢复会再次请求哪些页面。发现并修复三处问题，见[导出入口](../src/storage/export.ts)和[临时文件与回滚](../src/storage/temporary-file.ts)。
+
+| 场景 | #21 父提交 `c2e649f` | 修复后 |
+| --- | --- | --- |
+| 创建临时文件后第一次读文件信息失败 | 留下空的 `.tmp` | 在关闭写入句柄前再查一次。仅清理身份已确认的原始空文件，保留改写、替换或仍无法确认的文件 |
+| 导出超过额度、发布同步失败或正式文件回读失败 | 删除文件后未同步目录 | 在释放写锁前同步原目录。回滚同步也失败时返回 `STORAGE_ERROR`，保留最初的错误 |
+| 目录被移走并在原路径重建 | 在替换目录里可能报告成功，即使只替换上级目录并放回原运行目录 | 在写入、发布、清理和交付时核对两级目录。检测到替换时停止，保留可疑路径 |
+
+[新增测试](../tests/review-s56-export-rollback.test.mjs)在 #18 合并版通过 2/27，在 #21 父提交通过 3/27，修复版和独立安装各通过 27/27。测试包括清理顺序、两种错误叠加、目录句柄释放和旧文件保留。#18 尚无正式文件回读步骤，部分注入点当时不存在。[原发布测试](../tests/review-rf2f-ownership.test.mjs)将故障限定在前两次发布同步，避免在回滚同步时重复注入，保留原断言并检查第三次同步时目标已经消失。
+
+在独立安装的 CLI 进程中，用 Linux 文件大小限制让第二页材料写入失败，再将 JSON、JSONL、CSV 的输出上限分别设为完整文件大小减一字节。三次都观察到内核返回 `EFBIG`、删除临时文件、同步导出目录的顺序。旧文件和日志摘要未变，重试输出摘要一致。再分别中断记录和事件重建并恢复，服务收到的请求依次为 `/one`、`/two`、`/two`，最终两条记录、12 个连续事件。另用四组真实导出目录权限验证拒写行为。
+
+独立包另测 48 组 TLS 与存储故障组合。覆盖两种 HTTP 配置、GET、HEAD、只读 POST、自动模式、robots 开关及三类握手拒绝。每组叠加状态回读失败、续跑、导出超额和正常重试。每组只有一次连接，受测端点收到零次 HTTP 请求，最终保留一个 `TLS_ERROR` 和零条记录。
+
+GX10 Linux ARM64 上，核心分两批通过 6,049 项原测试和 27 项新增测试，逐项核对名称与重复次数。第二份干净构建专项 221/221。独立包两批 1,397 和 27 项，扣除 21 项重复后通过 1,403 项。以上测试集有重叠。TypeScript 与 Python 编译、11 份 Schema、11 项架构、10 项 RF4 兼容和 37 项非浏览器包检查通过。两个构建与安装包中的 120 个编译文件逐字节一致。公共入口、公共声明及锁文件不变。详见[验收记录](evidence/pr18-s56-review.json)中的 `export_rollback_review`。
+
+目录检查与按路径操作之间仍有时间窗口。目录替换、清理或关闭失败时，按[运维说明](v01-operations.md)核实残留文件。未填满实际磁盘、模拟断电、启动真实浏览器、访问外部站点或执行其他平台与两小时长测。
+
 ## 第二百零一轮复核 · PR #18 浏览器错误分类与中断后的导出
 
 同一个本机 HTTP 服务在收到请求后主动断连。将 Playwright 请求客户端返回的异常交给[浏览器错误分类函数](../src/backends/browser-errors.ts)，仅把路径换为 `/certificate`、`/ssl` 或 `/timeout`，#18 合并版和 #21 父提交都会改变错误码。反向测试中，`SEC_ERROR_UNKNOWN_ISSUER` 可能被归为普通网络错误。现在先去掉诊断中的 HTTP、HTTPS 地址和 Playwright 调用日志，再识别错误原因。[练习站诊断](../scripts/diagnose-practice-proxy.mjs)也使用同一规则，仍优先保留已观察到的 429。

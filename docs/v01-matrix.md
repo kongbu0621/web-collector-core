@@ -55,7 +55,7 @@
 | A18 | F13,F18 | 同 run 双进程被阻止；配置/适配器版本不兼容时拒绝静默恢复 | [recovery](../tests/recovery.test.mjs) | 互斥与绑定 |
 | A19 | F14 | 部分失败、预算截断、有效空结果、人工暂停和取消的汇总语义符合第 9 节 | [review-lifecycle](../tests/review-lifecycle.test.mjs) | 摘要与覆盖范围 |
 | A20 | F15 | JSONL/JSON/CSV 导出一致；哈希可复算；导出不含凭据 | [export](../tests/export.test.mjs) | 三种格式 |
-| A21 | F15 | 磁盘满或目录只读时返回 STORAGE_ERROR，不推进成功标记，不覆盖已有结果 | [结束状态](../tests/review-finalization.test.mjs)、[目录权限和材料写入](../tests/review-s56-release.test.mjs)、[恢复前目录同步与事件交付](../tests/review-s56-admission.test.mjs)、[中断后导出](../tests/review-s56-export.test.mjs) | 故障不误报成功 |
+| A21 | F15 | 磁盘满或目录只读时返回 STORAGE_ERROR，不推进成功标记，不覆盖已有结果 | [结束状态](../tests/review-finalization.test.mjs)、[目录权限和材料写入](../tests/review-s56-release.test.mjs)、[恢复前目录同步与事件交付](../tests/review-s56-admission.test.mjs)、[中断后导出](../tests/review-s56-export.test.mjs)、[导出回滚](../tests/review-s56-export-rollback.test.mjs) | 故障不误报成功 |
 | A22 | F16 | JS/TS 直接调用与 Python 子进程示例得到等价记录和错误语义 | [plugins](../tests/plugins.test.mjs) | 跨语言等价 |
 | A23 | F16,F17 | stdout 严格 NDJSON，stderr 日志，退出码正确；慢消费和中断可处理 | [cli](../tests/cli.test.mjs) | 背压与退出码 |
 | A24 | F17,F18 | 日志、快照、事件和公开样例不含 token、密码、认证头、会话内容 | [review-io](../tests/review-io.test.mjs) | 新增凭据仍需复验 |

@@ -1,8 +1,6 @@
-import { mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { RunStore, noSymlink, syncDirectory } from './run-store.js';
+import { RunStore } from './run-store.js';
 import { CollectorError, checkAbort } from '../contracts/errors.js';
 import { exportSchema, type ExportReport, type CollectedRecord } from '../contracts/schemas.js';
 import { exportFile } from './temporary-file.js';
@@ -34,9 +32,7 @@ export async function exportRun(runId: string, options: ExportOptions): Promise<
   try {
     checkAbort(signal); await store.openForExport(data_dir);
     const snapshot = store.exportSnapshot();
-    let directory = store.dataDirectory;
-    for (const segment of ['exports', runId]) { const parent = directory; directory = join(directory, segment); await mkdir(directory, { recursive: true, mode: 0o700 }); await noSymlink(directory); await syncDirectory(parent); }
-    const { file, publish } = await exportFile(owner, join(directory, id + '.tmp'), join(directory, id + '.' + format));
+    const { file, publish } = await exportFile(owner, store.dataDirectory, runId, id, format);
     const digest = createHash('sha256'); let bytes = 0, records = 0;
     const write = async (text: string) => {
       checkAbort(signal); const buffer = Buffer.from(text);

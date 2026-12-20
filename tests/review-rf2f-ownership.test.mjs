@@ -1316,7 +1316,7 @@ async function verifiedExport(row, format, signal) {
 
 async function atPublication(row, stage, change, task) {
   const dir = join(row.root, 'exports', row.id);
-  let target, temporary, syncs = 0, hits = 0;
+  let target, temporary, syncs = 0, hits = 0, presentAtRollback = false;
   const inject = async step => {
     if (step === stage) { hits++; await change(target); }
   };
@@ -1327,7 +1327,13 @@ async function atPublication(row, stage, change, task) {
       temporary = args[0];
       file.sync = async () => { await file.utimes(stamp, stamp); await sync(); };
     } else if (args[0] === dir) {
-      file.sync = async () => { await sync(); await inject(++syncs === 1 ? 'first sync' : 'last sync'); };
+      file.sync = async () => {
+        await sync();
+        // Only the first two syncs are publication. A later sync persists
+        // rollback, after the file used by the injector has been removed.
+        if (++syncs <= 2) await inject(syncs === 1 ? 'first sync' : 'last sync');
+        else presentAtRollback ||= fs.existsSync(target);
+      };
     }
     return file;
   }, () => intercept('link', linkFile => async (from, to) => {
@@ -1338,6 +1344,7 @@ async function atPublication(row, stage, change, task) {
     if (target && path === temporary) await inject('unlink');
   }, task)));
   assert.equal(hits, 1);
+  assert.equal(presentAtRollback, false);
 }
 
 async function rewrite(path) {
