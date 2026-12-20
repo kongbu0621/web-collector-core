@@ -61,7 +61,7 @@ S5.8 的[独立代理对照](#本机代理对照)和[增量回归](evidence/s58.
 | A01 | PASS | fresh-consumer-install、relocated-cli、public-package-import。无需业务应用或模型 |
 | A02 | PASS | doctor 启动两种引擎，核对版本、路径和请求守卫。缺失或构建错误时拒绝 |
 | A03 | PASS | 本机静态服务验证编码、解压后大小、HTTP 状态及重定向上限 |
-| A04 | PASS | Impit 0.14.10。回环站独立记录两种 HTTP 配置下 robots 及目标请求的浏览器族。[TLS 检查](../tests/release-policy.test.mjs)覆盖两种配置与三种方法，拒绝不可信证书且 HTTP 处理次数为零。未推断低层指纹等价 |
+| A04 | PASS | Impit 0.14.10。回环站独立记录两种 HTTP 配置下 robots 及目标请求的浏览器族。[TLS 检查](../tests/release-policy.test.mjs)覆盖两种配置与三种方法，拒绝不可信证书且 HTTP 处理次数为零。[握手回归](../tests/review-s56-handshake.test.mjs)另测协议协商被拒绝、端口返回明文以及瞬时错误重试。未推断低层指纹等价 |
 | A05 | PASS | 两种引擎的 real JavaScript rendering 取得必需字段，静态首页不含该值 |
 | A06 | PASS | 两种引擎读取同一本地检测页。构建版本、UA 家族与自动化标志符合[集成测试](../tests/browser/integration.test.mjs)，保存的 Camoufox 配置跨启动一致 |
 | A07 | BLOCKED | 采集器退出 1，9 次均未通过本机 DNS。[代理对照](#本机代理对照)取得静态和动态内容，挑战页 0/6 |

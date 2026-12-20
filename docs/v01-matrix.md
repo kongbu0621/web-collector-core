@@ -59,7 +59,7 @@
 | A22 | F16 | JS/TS 直接调用与 Python 子进程示例得到等价记录和错误语义 | [plugins](../tests/plugins.test.mjs) | 跨语言等价 |
 | A23 | F16,F17 | stdout 严格 NDJSON，stderr 日志，退出码正确；慢消费和中断可处理 | [cli](../tests/cli.test.mjs) | 背压与退出码 |
 | A24 | F17,F18 | 日志、快照、事件和公开样例不含 token、密码、认证头、会话内容 | [review-io](../tests/review-io.test.mjs) | 新增凭据仍需复验 |
-| A25 | F02,F18 | 跳转、子资源、内网目标和无效 TLS 按配置处理，无入口检查遗漏 | [tls](../tests/tls.test.mjs) | 请求策略 |
+| A25 | F02,F18 | 跳转、子资源、内网目标和无效 TLS 按配置处理，无入口检查遗漏 | [证书检查](../tests/tls.test.mjs)、[HTTPS 握手与重试](../tests/review-s56-handshake.test.mjs) | 请求策略 |
 | A26 | F01,F15 | 数据与浏览器缓存位置可配置；清理预览正确，不删除活动/暂停任务必需状态 | [cleanup-execute](../tests/cleanup-execute.test.mjs) | 清理与数据目录 |
 | A27 | F19 | 新增一个来源适配器，不修改核心调度及外包业务代码 | [plugins](../tests/plugins.test.mjs) | 本地插件 |
 | A28 | F01,F05,F20 | 没有任何厂商 Key 时三条采集路径可运行；网络记录没有云端回退和内容上传 | [browser/integration](../tests/browser/integration.test.mjs) | 缺后台联网审计 |

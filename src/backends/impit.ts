@@ -350,6 +350,7 @@ export class ImpitBackend {
         // Dispatch and response headers are still inside the active budget.
         // HEAD ends at the headers. Other final responses need a timely EOF.
         let awaitingTransport = true;
+        let connectingHttps = false;
         let errorStatus: number | undefined;
         let dispatchFailure: CollectorError | undefined;
         try {
@@ -372,6 +373,7 @@ export class ImpitBackend {
               const dispatchedAt = Date.now();
               let pending: Promise<ImpitResponse>;
               try {
+                connectingHttps = url.protocol === 'https:';
                 pending = (extra?.client ?? this.client!).fetch(url.href, { method, redirect: 'manual', signal, headers, ...body,
                   timeout: this.source.limits.http_timeout_ms });
               } finally {
@@ -381,6 +383,7 @@ export class ImpitBackend {
                 catch (error) { dispatchFailure = classifyStorage(error); }
               }
               const reply = await pending;
+              connectingHttps = false;
               // A stop can close the exchange before it hands us the body.
               // Start header work on arrival, but always give the owner the
               // response to release, even if processing the headers fails.
@@ -445,7 +448,7 @@ export class ImpitBackend {
           if (dispatchFailure && error !== dispatchFailure)
             failures.push({ resource: 'dispatch-pace', error: dispatchFailure });
           const proxy = proxyError();
-          const failure = this.failure(error, runSignal, deadline.signal, proxy, awaitingTransport ? checkElapsed : undefined);
+          const failure = this.failure(error, runSignal, deadline.signal, proxy, awaitingTransport ? checkElapsed : undefined, connectingHttps);
           // A generic body read failure must not turn a known HTTP rejection
           // into a network retry. Preserve explicit errors, stops and deadlines.
           if (awaitingTransport && errorStatus !== undefined && !proxy && !runSignal.aborted &&
@@ -517,20 +520,25 @@ export class ImpitBackend {
       checkAbort(runSignal);
     }
   }
-  private transportError(error: unknown): CollectorError {
+  private transportError(error: unknown, connectingHttps: boolean): CollectorError {
     let message = '';
+    let handshakeFailure = false;
     try {
       if (error instanceof CollectorError) return error;
       const detail = error instanceof Error ? error.message : undefined;
       if (typeof detail === 'string') message = detail;
+      // Impit 0.14.10 can report a rejected handshake without the words
+      // TLS or certificate. Only interpret these native variants on connect.
+      handshakeFailure = connectingHttps && error instanceof Error && error.name === 'ConnectError' &&
+        /\bkind:\s*InvalidData,\s*error:\s*(?:AlertReceived|InvalidMessage)\s*\(/.test(message);
     } catch { /* A diagnostic getter must not replace the transport failure. */ }
     return /timed?\s*out|timeout/i.test(message) ? new CollectorError('TIMEOUT', 'http', 'HTTP transport deadline reached.', true)
-      : /certificate|tls|ssl/i.test(message) ? new CollectorError('TLS_ERROR', 'http', 'TLS certificate or handshake validation failed.')
+      : handshakeFailure || /certificate|tls|ssl/i.test(message) ? new CollectorError('TLS_ERROR', 'http', 'TLS certificate or handshake validation failed.')
       : new CollectorError('NETWORK_ERROR', 'http', 'HTTP transport failed.', true);
   }
   private failure(error: unknown, runSignal: AbortSignal, deadline: AbortSignal,
-    proxyError?: CollectorError | null, checkElapsed?: () => void): CollectorError {
-    const caught = this.transportError(error);
+    proxyError?: CollectorError | null, checkElapsed?: () => void, connectingHttps = false): CollectorError {
+    const caught = this.transportError(error, connectingHttps);
     // A native rejection can beat an overdue timer. An existing collector
     // or proxy decision (e.g. a byte limit on a timely chunk) is already final.
     if (caught !== error && !proxyError) checkElapsed?.();

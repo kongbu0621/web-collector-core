@@ -1551,5 +1551,314 @@
       "Directory fsync is skipped on Windows. Synchronous metadata checks do not exclude other processes or roll back a committed event.",
       "Linux ARM64, local fixtures and child exits. No disk exhaustion, power cuts, live browsers, external sites, Windows, macOS or two-hour soak."
     ]
+  },
+  "handshake_review": {
+    "round": 200,
+    "date": "2026-12-20",
+    "parent": "4daef75f4acd24cbedf62cc5832da4251177a257",
+    "reviewed_merge": "c4d3118df566bd10fed994ed49f6a3a08b309819",
+    "inputs_sha256": {
+      "src/backends/impit.ts": "6220bcd70c55354e152cd528c4b248323a1f8940359f736420aa0e41131f7669",
+      "scripts/verify-readonly.mjs": "1dacb3ff980acfc9d182e1f4dd1523d2d6b4c6357197d5412ef1f2c40a3c251b",
+      "tests/review-s56-handshake.test.mjs": "ed63e35588603df8e20ae402181c52e9e0a417cb71136095b592db7064c7b6dc",
+      "tests/release-policy.test.mjs": "2b3a1931b4b75b1a8c6cf49b416da949bffd530bc1c8a9f189ca28962fa43b07",
+      "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9",
+      "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1"
+    },
+    "regression": {
+      "command": "node --test tests/review-s56-handshake.test.mjs",
+      "runs": {
+        "c4d3118": {
+          "tests": 34,
+          "pass": 9,
+          "fail": 25,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "c3e8deeaecac0fe8ea95abfe28281cdfab2161f13e1b1a2a0aceae8db61841c1"
+        },
+        "4daef75": {
+          "tests": 34,
+          "pass": 10,
+          "fail": 24,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "6dc39bcab048b3bbae0275049b835584e6844991966f684284876ab4e94407a8"
+        },
+        "final": {
+          "tests": 34,
+          "pass": 34,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "b01675b022ca4ff2fd47dbbea464c44eb24efec3fafed37fa6fee5c6376d3a2f"
+        }
+      },
+      "cases": {
+        "peers": [
+          "ALPN refusal",
+          "HTTP listener on HTTPS endpoint"
+        ],
+        "profiles": [
+          "chrome",
+          "firefox"
+        ],
+        "paths": [
+          "GET",
+          "HEAD",
+          "read-only POST",
+          "auto",
+          "robots",
+          "HTTP redirect to HTTPS"
+        ],
+        "handshake_cases": 24,
+        "control_cases": 10
+      },
+      "observations": [
+        "All 24 handshake cases reached the failing local peer twice on both baselines. With the fix each reached it once. The endpoint handled zero HTTP requests. A redirect also counts the initial HTTP hop.",
+        "Both baselines reported BUDGET_EXCEEDED after two attempts in direct GET probes. The fix preserves nonretryable TLS_ERROR without backoff. The PR 18 merge separately reported HTTP_ERROR for a disconnected HTTP socket. Parent and fix report NETWORK_ERROR.",
+        "Controls cover retry on real disconnection and timeout, plain HTTP, post-header errors, a different error class or native reason, absent or throwing diagnostics, timeout priority and certificate validation."
+      ]
+    },
+    "replay_from_parent": {
+      "cases": 8,
+      "paused": 4,
+      "closed": 4,
+      "observations": "Paused runs retain earlier NETWORK_ERROR events and stop after the next handshake refusal. Completed runs preserve BUDGET_EXCEEDED. All summaries and empty exports match."
+    },
+    "installed_probes": {
+      "snapshot_interruption": {
+        "peers": [
+          "invalid certificate",
+          "ALPN refusal",
+          "HTTP listener on HTTPS endpoint"
+        ],
+        "per_peer": {
+          "profiles": [
+            "chrome",
+            "firefox"
+          ],
+          "methods": [
+            "GET",
+            "HEAD",
+            "POST",
+            "auto"
+          ],
+          "robots": [
+            false,
+            true
+          ],
+          "cases": 16,
+          "tcp": 16,
+          "http": 0,
+          "recovered": 16,
+          "retention": 12
+        },
+        "total": 48,
+        "observations": "After the TLS rejection, fail the first read of the published ending snapshot. Recovery reports TLS_ERROR, makes no extra connection and exports no records."
+      },
+      "cli_python": {
+        "invocations": 9,
+        "runs": 12,
+        "commands": [
+          "single chrome",
+          "single firefox with robots",
+          "two-source batch"
+        ],
+        "peers": 3,
+        "observations": "CLI and Python exit 4, one connection per run, no HTTP request at the failed endpoint. Summaries match readRun and export is empty."
+      },
+      "storage_quota": {
+        "cases": 8,
+        "faults": [
+          "partial body ENOSPC with failed temporary unlink",
+          "directory ENOSPC after rename"
+        ],
+        "quota": [
+          "file count",
+          "bytes"
+        ],
+        "expired": [
+          "preview",
+          "apply"
+        ],
+        "observations": "Restore with the second page redirecting to a peer that refuses ALPN. Each run ended partial with TLS_ERROR, one handshake, four attempts and five network requests. The third capture was omitted while the orphan was present and saved after prune. Only the first and third records were exported."
+      },
+      "file_limits_and_permission": {
+        "artifact_limit": 2097152,
+        "first_page_bytes": 131081,
+        "second_page_bytes": 3145750,
+        "cuts": [
+          [
+            "records.jsonl",
+            131470
+          ],
+          [
+            "events.jsonl",
+            134141
+          ]
+        ],
+        "denials": [
+          "runs",
+          "root"
+        ],
+        "observed_order": [
+          "fsync(runs)",
+          "fsync(root)",
+          "rename(records.jsonl)"
+        ],
+        "requests": [
+          "/one",
+          "/two",
+          "/two"
+        ],
+        "end": "success",
+        "records": 2,
+        "events": 12
+      },
+      "process_exit_cases": 8,
+      "concurrent_change_cases": 18,
+      "read_boundaries": {
+        "lengths": [
+          0,
+          1,
+          2,
+          65535,
+          65536,
+          65537,
+          131071,
+          131072,
+          131073,
+          524293
+        ],
+        "limits": [
+          333,
+          4096,
+          65536
+        ],
+        "positive": 30,
+        "negative": 16,
+        "high_water": 65536
+      },
+      "config_session_cleanup_cases": 18
+    },
+    "build": {
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "typescript": "npm run build",
+      "python": "py_compile examples/python-consumer.py",
+      "compiled_files": 120,
+      "changed_sha256": {
+        "backends/impit.js": "a289af4f1626171c4c0f2b651a84fd9810aff24199b2579a804d42c60f0ea726"
+      },
+      "public_entry_and_types_unchanged": true,
+      "clean_and_installed_dist_byte_identical": true,
+      "schemas": 11,
+      "dependency_inventory": "INVENTORY_VERIFIED",
+      "architecture_checks": 11,
+      "rf4_compatibility_checks": 10,
+      "rf4_reference": "972bdee2e6651ae9901317528ec282e23beeb612"
+    },
+    "validation": {
+      "core": {
+        "tests": 6012,
+        "pass": 6012,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "previous_files": {
+        "command": "node --test --test-concurrency=7 tests/*.test.mjs",
+        "files": 185,
+        "tests": 5978,
+        "pass": 5978,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "a26e9e78ed439df50da7c28fec4dae15a57e7d36a635d94b22dfc189ed39040c"
+      },
+      "new_file": "Separate final regression run above. All 5978 previous names were checked against round 199. No overlap with the new 34.",
+      "installed_concurrency": 4,
+      "installed_files": [
+        "tests/review-s56-artifacts.test.mjs",
+        "tests/review-s56-recovery.test.mjs",
+        "tests/review-s56-release.test.mjs",
+        "tests/review-s56-transactions.test.mjs",
+        "tests/review-rf2d-ownership.test.mjs",
+        "tests/release-policy.test.mjs",
+        "tests/review-s53-publication.test.mjs",
+        "tests/storage-ownership.test.mjs",
+        "tests/review-rf2f-ownership.test.mjs",
+        "tests/rf2f-ownership.test.mjs",
+        "tests/review-s53-session-expiry.test.mjs",
+        "tests/export.test.mjs",
+        "tests/review-s56-admission.test.mjs",
+        "tests/tls.test.mjs",
+        "tests/review-finalization.test.mjs",
+        "tests/review-failure-recovery.test.mjs",
+        "tests/review-storage-isolation.test.mjs",
+        "tests/recovery.test.mjs",
+        "tests/review-s56-handshake.test.mjs",
+        "tests/http-ownership.test.mjs",
+        "tests/review-s52-http-robots-counts.test.mjs",
+        "tests/review-s52-http-redirects.test.mjs",
+        "tests/review-s53-evidence-quota.test.mjs"
+      ],
+      "installed": {
+        "tests": 1165,
+        "pass": 1165,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "00605809c3402f9927ac9984a2caad0bc124db2c1c05387b92d59150c26eab7e"
+      },
+      "overlap": "All installed cases are included in the core runs.",
+      "readonly_source_and_installed": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true,
+        "initialized": {
+          "writable": false,
+          "denied": [
+            "collect",
+            "resume",
+            "export"
+          ]
+        },
+        "sync_denied": {
+          "mode": "0300",
+          "parents": [
+            "root",
+            "runs"
+          ],
+          "access": "EACCES"
+        },
+        "journal_unchanged": true,
+        "restored": {
+          "status": "success",
+          "network": 1
+        }
+      },
+      "independent_package": {
+        "command": "node scripts/verify-package.mjs",
+        "pre_report_tarball_sha256": "7b9a22ce8f4cfe37ef744d7a60f13df6d136db777c2d75a4c2e69d79a198adff",
+        "files": 425,
+        "assets": 14,
+        "non_browser_checks": 37
+      }
+    },
+    "limits": [
+      "The additional classification matches the observed Impit 0.14.10 ConnectError diagnostics during HTTPS connection. Future native diagnostic formats may require updates.",
+      "Linux ARM64, local fixtures and child exits. No physical disk exhaustion, power cuts, live browsers, external sites, Windows, macOS or two-hour soak."
+    ]
   }
 }

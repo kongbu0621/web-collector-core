@@ -188,6 +188,8 @@ SDK 用 `planCleanup({ data_dir, run_ids: [runId] })` 预览，用 `executeClean
 
 成功页必须有最终地址和 2xx 状态，且验证结果与记录数一致。失败页必须带有对应后端和尝试次数的错误。即使任务和事件两处内容相同，字段互相矛盾时也会返回 `STORAGE_ERROR`。
 
+Impit 0.14.10 连接 HTTPS 端点时，如果对端拒绝应用协议协商，或返回明文 HTTP 导致 TLS 握手消息无效，采集器会报告 `TLS_ERROR`。这两种情况与不可信证书一样，不会触发瞬时错误重试。请核对端点协议、端口和服务端协议设置。没有明确握手错误的普通断连或超时仍可按配置重试。
+
 普通重试的 `not_before` 只限制对应请求。启用[瞬时错误重试](v01-batch.md#预算与恢复)时，需要退避的尝试结果必须保留晚于 Unix 纪元的 UTC 时间，已过期也要保留。若 `PAUSED` 等无需退避的结果中出现时间，即使已经过期，读取和恢复也会报 `STORAGE_ERROR`。请保留运行目录并核对备份。
 
 Python 示例按来源配置核对每次尝试使用的后端。固定模式下，`http`、`browser`、`stealth` 分别使用 `impit`、`chromium`、`camoufox`。`auto` 模式按 `allowed_backends` 顺序选择，遇到 `BLOCKED`、`CONTENT_INVALID` 或 `CAPABILITY_UNAVAILABLE` 才能切到下一项。允许重试的瞬时错误在原后端重试，`retry_transient_errors` 默认关闭。若下一次尝试违反这些规则，示例在输出相关记录前报错。

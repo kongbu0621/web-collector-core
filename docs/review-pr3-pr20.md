@@ -2,6 +2,25 @@
 
 2026-12-12 至 20 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百轮复核 · PR #18 HTTPS 握手失败与重试
+
+#18 合并版 `c4d3118` 和 #21 父提交 `4daef75` 都会把两类握手失败当作可重试的网络错误。一类是服务端拒绝应用层协议协商（ALPN），另一类是 HTTPS 端口返回明文 HTTP。启用瞬时错误重试、每页尝试上限为 2 时，两版都会再次连接，最终由 `BUDGET_EXCEEDED` 掩盖失败原因。失败端点没有收到应用层 HTTP 请求。
+
+[Impit 后端](../src/backends/impit.ts)现在仅在等待 HTTPS 连接响应期间识别 Impit 0.14.10 的两种原生诊断。连接错误中出现 `InvalidData` 并指明 `AlertReceived` 或 `InvalidMessage` 时，采集器报告不可重试的 `TLS_ERROR`，不设置退避时间。普通断连和超时仍会按配置重试。收到响应后的读取错误不使用这条新规则。升级 Impit 后需重新验证诊断格式。
+
+| [同一组回归](../tests/review-s56-handshake.test.mjs) | #18 合并版 | #21 父提交 | 修复版 |
+| --- | ---: | ---: | ---: |
+| 两种握手故障、两种配置与六条请求路径 | 0/24 | 0/24 | 24/24 |
+| 断连、超时、证书及其他错误分类 | 9/10 | 10/10 | 10/10 |
+
+六条路径覆盖 GET、HEAD、只读 POST、自动模式、robots 和从 HTTP 跳转到 HTTPS。修复版每组仅连接故障端点一次。#18 在普通 HTTP 断连对照中还会报告 `HTTP_ERROR`，父提交已将其归为 `NETWORK_ERROR`。
+
+- 在独立安装包上，对不可信证书及上述两种握手故障叠加结束快照读取失败。48 组恢复都保留了 `TLS_ERROR`，无重复连接、记录或材料。Python 示例启动 CLI 共 9 次，覆盖 12 个单任务或批量任务，退出码、终态摘要与空导出一致。
+- 在第二页写入时注入 `ENOSPC`，分别保留部分写入的临时文件或已改名的文件。恢复时让第二页跳转到拒绝协商的服务，再检查第三页的材料。按文件数或字节数限制，结合过期预览或实际清理，共 8 组。残留文件仍在时因容量不足省略第三份材料，清理后可保存。导出只含第一、第三页。
+- 用父提交创建 4 个暂停任务和 4 个已结束任务。修复版恢复时保留原事件，下一次握手被拒后不再重试。已结束任务仍保留原有的预算错误。
+
+GX10 Linux ARM64 干净构建、Python 语法编译、11 份 Schema、11 项架构检查、10 项 RF4 兼容检查和 37 项独立包检查通过。原有 5,978 项和新增 34 项分批执行，共 6,012/6,012。安装包专项 1,165/1,165 已包含在上述用例中。120 个编译产物与安装包逐字节一致。相较父提交只有 `backends/impit.js` 改变。见[验收记录](evidence/pr18-s56-review.json)中的 `handshake_review`。使用回环服务与 Impit 配置，未运行真实浏览器、外部站点、其他平台或两小时长测，未填满磁盘或模拟断电。
+
 ## 第一百九十九轮复核 · PR #18 目录同步与事件交付
 
 在 #18 合并版 `c4d3118` 和 #21 父提交 `d48a351` 上，让 `runs` 的目录同步持续返回 `ENOSPC`。首次采集报错后，目录和序号为 0 的日志仍可见。按原 ID 恢复时，两版都跳过了失败的同步，发出请求并报告成功。另将数据根目录设为 `0300`，普通用户仍能写入并按路径访问文件，却不能打开同步所需的目录句柄。两版都可能完成采集。
