@@ -3578,5 +3578,499 @@
       "compatibility": 10,
       "package_checks": 37
     }
+  },
+  "run_accounting": {
+    "round": 219,
+    "date": "2026-12-20",
+    "reviewed_pr": 19,
+    "target_pr": 21,
+    "parent": "639b303219c5c306f6c3a3f3b08b2c390a1a2b39",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/stability.mjs": "83790c8ff9a3b736ba6d60ca3accd33ce088202234dce2413ffa19b6c03882dc",
+      "tests/diagnostics/stability-workload.mjs": "d8e18332bb72745f582a69010134f1663c2294725231cf0dcdd405991644434c",
+      "tests/review-s57-observer.test.mjs": "89a135b17a076b8ba51ac1efb598b45d9a6ff967b54e12106c4890a9ea36d019"
+    },
+    "workload_fingerprints": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "base": "9aa2184fc9c6f41819c05d71548f84ebd2df71fd7df21fa6d30a830a665a1785",
+      "final": "f1b08f3d67b3d7b58f3891286c83ea2df0b1ef349be3016f81066dbe3b999e16"
+    },
+    "regression": {
+      "added": 46,
+      "pr19": {
+        "tests": 46,
+        "pass": 23,
+        "fail": 23,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "de209b325f40a079e8dea31c2bf2121dbfaea9bf3a4411f5feb99718f991cd64"
+      },
+      "parent": {
+        "tests": 46,
+        "pass": 27,
+        "fail": 19,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "84f8e4deb1e0cdd89d56fb20909598c5f6919bfd80addd8eecd86fcd7a791050"
+      },
+      "fixed": {
+        "tests": 46,
+        "pass": 46,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "a63da5b2555390d8f8b1920dbf88651b4bf2cad7b0c731c4be5a12fe2c11bec0"
+      },
+      "scope": "Exercise the workload script against a temporary event producer and clock. On #19 four additional controls stopped at round 17 instead of 18 because the old loop consulted the clock twice.",
+      "a28_a29_combined": {
+        "tests": 612,
+        "pass": 612,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "d2e93fe08638e0cf2e6ac283f2f4cabf096deb7dcf33fe36fe60c5463f39f4c5"
+      },
+      "python_optimized_serial": {
+        "tests": 612,
+        "pass": 612,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "2ce503ac43a0c63fbbe29f7bcad4eb5d7ae3250d5cd7946e6f19f930a711421e"
+      },
+      "a28": 86,
+      "a29": 526,
+      "temporary_reversals": {
+        "old_version": "A29 run accounting / all adapters stale",
+        "fixed_version": "A29 run accounting / matching prior package",
+        "first_source_only": "A29 run accounting / stealth stale",
+        "first_round_only": "A29 run accounting / stale after first round",
+        "omit_budget": "A29 run accounting / browser budget 480001",
+        "reject_equal_budget": "A29 run accounting / stealth budget 480000",
+        "last_duration": "A29 run accounting / http elapsed 999",
+        "max_duration": "A29 run accounting / browser elapsed 999",
+        "reject_equal_run": "A29 run accounting / http elapsed 1000",
+        "zero_duration": "A29 run accounting / zero length attempts",
+        "last_source_only": "A29 run accounting / serial 1 delta 1",
+        "cumulative_time": "A29 run accounting / serial 16 delta 1",
+        "tolerate_extra_ms": "A29 run accounting / serial 2 delta 1",
+        "strict_aggregate": "A29 run accounting / serial 2 delta 0",
+        "sum_overlap": "A29 run accounting / serial 1 delta -1",
+        "drop_ceiling": "A29 run accounting / stealth ceiling 350001",
+        "two_ms": "A29 run accounting / browser ceiling 350002",
+        "first_summary": "A29 run accounting / stealth ceiling 350002",
+        "last_summary": "A29 run accounting / http ceiling 350002"
+      },
+      "method": "In isolated copies modify one check per run. The selected negative or boundary control failed and its paired control passed."
+    },
+    "boundaries": {
+      "method": "Use the actual page and round checks with temporary events. Pair the 25 schema adapter labels for each mode. Compare integer attempt totals against an independent BigInt sum and check previous/current round times. Generate 50000 schedules with overlapping runs and twelve serial attempts in integer nanoseconds. Seed 219.",
+      "results": {
+        "labels": 25,
+        "adapter": {
+          "pass": 75,
+          "fail": 1800
+        },
+        "run": {
+          "pass": 525,
+          "fail": 885
+        },
+        "round": {
+          "pass": 856,
+          "fail": 2280
+        },
+        "ns": {
+          "pass": 50000,
+          "ceil_required": 25165,
+          "overlap": 50000
+        }
+      }
+    },
+    "loopback": {
+      "method": "Observe the same fixture and workload in isolated copies with real HTTP, Impit, scheduler, storage and event schemas. Simulated browser backends use the local fixture only. Change reported adapter or duration before journal commit. All temporary run directories were cleaned.",
+      "cases": {
+        "normal": "No injected fault",
+        "runtime": "All runs use s54",
+        "runtime-one": "Stealth uses s54.1",
+        "duration": "Each attempt reports 480001 ms",
+        "source": "Four 400 ms attempts in 1500 ms per run",
+        "aggregate": "Three overlapping 1800 ms runs each report four 450 ms serial attempts",
+        "summary": "Each run reports 30000 ms"
+      },
+      "results": {
+        "base": {
+          "normal": {
+            "exit": 0,
+            "round_ms": 4263
+          },
+          "runtime": {
+            "exit": 0,
+            "round_ms": 4186
+          },
+          "runtime-one": {
+            "exit": 0,
+            "round_ms": 3537
+          },
+          "duration": {
+            "exit": 0,
+            "round_ms": 3648
+          },
+          "source": {
+            "exit": 0,
+            "round_ms": 3249
+          },
+          "aggregate": {
+            "exit": 0,
+            "round_ms": 2767
+          },
+          "summary": {
+            "exit": 0,
+            "round_ms": 2711
+          }
+        },
+        "final": {
+          "normal": {
+            "exit": 0,
+            "round_ms": 2643
+          },
+          "runtime": {
+            "exit": 1,
+            "round_ms": null
+          },
+          "runtime-one": {
+            "exit": 1,
+            "round_ms": null
+          },
+          "duration": {
+            "exit": 1,
+            "round_ms": null
+          },
+          "source": {
+            "exit": 1,
+            "round_ms": null
+          },
+          "aggregate": {
+            "exit": 1,
+            "round_ms": null
+          },
+          "summary": {
+            "exit": 1,
+            "round_ms": null
+          }
+        }
+      },
+      "fixed_failures": {
+        "runtime": "Unexpected workload adapter version",
+        "duration": "Workload attempts exceed run time",
+        "source": "Workload attempts exceed run time",
+        "aggregate": "Serial attempts exceed round time",
+        "summary": "Workload run exceeds round time",
+        "runtime-one": "Unexpected workload adapter version"
+      }
+    },
+    "observer_checks": {
+      "method": "Repeat short runs through both Python observers on ARM64 using the original platform lock, then a matching temporary lock with simulated browsers. With the latter inject a stale adapter in one source or change individual attempt durations to 480001 ms. Network sampling saw too few PIDs for acceptance.",
+      "results": {
+        "version": "5.9.8",
+        "reports": {
+          "original-observe-stability": {
+            "status": 1,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 13,
+            "process_count": 1,
+            "result": false,
+            "rows": [
+              "environment",
+              "start",
+              "round",
+              "end",
+              "resources"
+            ]
+          },
+          "original-network-audit": {
+            "status": 1,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 162,
+            "process_count": 3,
+            "result": "NOT_PASSED",
+            "pages": {},
+            "external": 0,
+            "denied": 0
+          },
+          "simulation-observe-stability": {
+            "status": 0,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 12,
+            "process_count": 2,
+            "result": true,
+            "rows": [
+              "environment",
+              "start",
+              "round",
+              "end",
+              "resources"
+            ]
+          },
+          "simulation-network-audit": {
+            "status": 1,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 155,
+            "process_count": 2,
+            "result": "NOT_PASSED",
+            "pages": {
+              "http": 4,
+              "browser": 4,
+              "stealth": 4
+            },
+            "external": 0,
+            "denied": 0
+          },
+          "runtime-observe-stability": {
+            "status": 1,
+            "child_exit": 1,
+            "temporary_entries": 0,
+            "sample_count": 11,
+            "process_count": 1,
+            "result": false,
+            "rows": [
+              "environment",
+              "start",
+              "resources"
+            ]
+          },
+          "runtime-network-audit": {
+            "status": 1,
+            "child_exit": 1,
+            "temporary_entries": 0,
+            "sample_count": 131,
+            "process_count": 1,
+            "result": "NOT_PASSED",
+            "pages": {},
+            "external": 0,
+            "denied": 0
+          },
+          "duration-observe-stability": {
+            "status": 1,
+            "child_exit": 1,
+            "temporary_entries": 0,
+            "sample_count": 11,
+            "process_count": 2,
+            "result": false,
+            "rows": [
+              "environment",
+              "start",
+              "resources"
+            ]
+          },
+          "duration-network-audit": {
+            "status": 1,
+            "child_exit": 1,
+            "temporary_entries": 0,
+            "sample_count": 134,
+            "process_count": 1,
+            "result": "NOT_PASSED",
+            "pages": {},
+            "external": 0,
+            "denied": 0
+          }
+        }
+      }
+    },
+    "input_checks": {
+      "method": "Rebuild 15 trees, compare Python and Node input manifests, then mutate files and omit required inputs on temporary copies. Simulate a process disappearing after the CPU read.",
+      "builds": {
+        "404557c": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "5e08dbb": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "7807c6d": {
+          "inputs": "8dc601febcbd33d806e74edfcef9eb0dbc9a4acf8f5a8be191e47db5625fd4fc",
+          "entries": 126,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "097128a": {
+          "inputs": "dcdad00aae7945170520e528be6d2179ff240a39c17e2684326e6626ace6be34",
+          "entries": 126,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8adc662": {
+          "inputs": "dd5535306cbd0869e3b0a5d9df1d7e19bdc2e84e10f1e9d342e3e7bb8006cbe1",
+          "entries": 126,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8b7eb7c": {
+          "inputs": "18412f96b2c31ed69b0298113e9bb360079e5a582cabc88d1447d8ae3e906e35",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "204b783": {
+          "inputs": "ce254ceff7e788461f68493df14a334b990a29afacdf5f30e8400ca56322043d",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "4638c42": {
+          "inputs": "a9990193b29923e1a290c3cc650b352986666210e5b013adbbe0f3cc9e3c6cd6",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "25612e4": {
+          "inputs": "3050accd749b15c6146b64ec06c2c2ee0509a3043ddf4431d42db269dd3bf82f",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "035ce0b": {
+          "inputs": "20653393b64b566753e7a9048d9b512b65c6900e9bba66dc34c902af47ab86d8",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "7ce7c83": {
+          "inputs": "b2177966bf423e630f388aa3fc0c598f5b169c641ba0e9448634f8497fe9d120",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "485536a": {
+          "inputs": "f9dfd2e5fa79114fa7278bb91b3581b1b37fd66c2dd18545d9a82f8e0185cf82",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "4a5a0e4": {
+          "inputs": "2c0df5d1159d3e9e87efe5cf6eebe39e3eb8608cb6cdf05b7ece104bceeeb350",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "639b303": {
+          "inputs": "9aa2184fc9c6f41819c05d71548f84ebd2df71fd7df21fa6d30a830a665a1785",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "final": {
+          "inputs": "f1b08f3d67b3d7b58f3891286c83ea2df0b1ef349be3016f81066dbe3b999e16",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        }
+      },
+      "rejected_single_edits": 1894,
+      "rejected_omissions": 28,
+      "window_controls": 540
+    },
+    "historical_replay": {
+      "a29_unchanged_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "matches_rebuilt_merges": [
+        19,
+        20
+      ],
+      "a29_rejected_copies_per_merge": 39,
+      "current_build_rejects_archive": true,
+      "simulated_boundaries": {
+        "control": 120,
+        "passed": 357,
+        "rejected": 3,
+        "delays": 160,
+        "totalSamples": 2313169,
+        "uniqueRemainders": 48,
+        "slowReads": 91,
+        "formats": 4,
+        "badEncoding": 3
+      },
+      "cross_window_checks": {
+        "cases": 1116,
+        "valid": 327,
+        "invalid": 789,
+        "priorFalsePass": 0
+      },
+      "median_controls": {
+        "accepted": 239,
+        "rejected": 1434,
+        "half_medians": 357,
+        "window_lengths": 119,
+        "round_lengths": 19
+      }
+    },
+    "limits": [
+      "The historical stream lacks individual attempt and run timing. The new checks apply while the workload is running. Source budgets can overlap, and only the single-origin fixture guarantees serialized attempts.",
+      "No new real browser, external site, cross-platform or two-hour acceptance. Original evidence, collector runtime and locks remain unchanged. Release remains blocked."
+    ],
+    "validation": {
+      "clean_core": {
+        "tests": 6847,
+        "pass": 6847,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "0ac49622fb0ecce010ab1422e9d05996c2084a4228364458ed28330cbc445027"
+      },
+      "files": 196,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
   }
 }

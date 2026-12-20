@@ -16,8 +16,14 @@ const smoke = process.argv[2] === '--smoke';
 if (process.argv.length !== (smoke ? 3 : 2)) throw new Error('Usage: node scripts/stability.mjs [--smoke]');
 const browser_manifest = process.env.COLLECTOR_TEST_BROWSER_MANIFEST;
 assert.ok(browser_manifest, 'Explicit real browser manifest required');
-const {builds} = parseUniqueJson(new TextDecoder('utf-8', {fatal: true})
-  .decode(await readFile(new URL('../browsers.lock.json', import.meta.url))));
+async function metadata(name) {
+  const bytes = await readFile(new URL('../' + name, import.meta.url));
+  return parseUniqueJson(new TextDecoder('utf-8', {fatal: true}).decode(bytes));
+}
+const {builds} = await metadata('browsers.lock.json');
+// The event schema also accepts older runtimes for historical journals.
+// New runs must match this package, as in the compatibility check.
+const adapterVersion = (await metadata('package.json')).version.split('-').at(-1);
 const browserVersions = {
   http: [null],
   browser: [builds['chromium-full'].version, builds['chromium-headless'].version],
@@ -54,6 +60,7 @@ function verifyPages(events, {source: config, request, configHash}) {
   assert.equal(events[0]?.type, 'run_started');
   assert.equal(events[0].data.source_id, source_id);
   assert.equal(events[0].data.source_version, config.source_version);
+  assert.equal(events[0].data.adapter_version, adapterVersion, 'Unexpected workload adapter version');
   assert.equal(events[0].data.source_adapter, null);
   assert.equal(events[0].data.config_hash, configHash, 'Workload configuration differs from plan');
   assert.deepEqual(events[0].data.versions, installed);
@@ -68,6 +75,7 @@ function verifyPages(events, {source: config, request, configHash}) {
   assert.equal(last.data.coverage, 'complete');
   assert.equal(last.data.stop_reason, 'queue_exhausted');
   assert.equal(last.data.paused_ms, 0);
+  assert.ok(last.data.elapsed_ms <= config.limits.run_timeout_ms, 'Workload run exceeds its time budget');
   assert.equal(last.data.not_before, null);
   assert.deepEqual(last.data.errors, {});
   checkDiscovery(last.data.discovery);
@@ -82,6 +90,7 @@ function verifyPages(events, {source: config, request, configHash}) {
 
   const steps = events.slice(1, -1);
   assert.equal(steps.length, 4 * expected.size);
+  let attemptMs = 0;
   for (let i = 0; i < steps.length; i += 4) {
     const group = steps.slice(i, i + 4);
     assert.deepEqual(group.map(e => e.type), ['attempt_started', 'attempt_result', 'record_committed', 'page_result']);
@@ -94,6 +103,7 @@ function verifyPages(events, {source: config, request, configHash}) {
       assert.equal(entry.attempt_count, 1);
     }
     assert.equal(result.outcome, 'valid');
+    attemptMs += result.duration_ms;
     assert.equal(result.error, null);
     assert.equal(result.not_before, null);
     assert.ok(browserVersions[mode].includes(result.browser_version), 'Unexpected workload browser version');
@@ -112,6 +122,8 @@ function verifyPages(events, {source: config, request, configHash}) {
     assert.equal(record.source_record_id, null);
     assert.equal(record.record_key, hash([source_id, 'url-position', page.url, 0]));
   }
+  assert.ok(attemptMs <= last.data.elapsed_ms, 'Workload attempts exceed run time');
+  return attemptMs;
 }
 
 {
@@ -162,11 +174,13 @@ function verifyPages(events, {source: config, request, configHash}) {
     assert.equal(active.size, 0);
     assert.equal(peak, 1);
     const counts = {};
+    let attemptMs = 0, longestRunMs = 0;
     for (const expected of plans) {
       const config = expected.source;
       const events = streams.get(config.source_id);
-      verifyPages(events, expected);
+      attemptMs += verifyPages(events, expected);
       const last = events.at(-1);
+      longestRunMs = Math.max(longestRunMs, last.data.elapsed_ms);
       const state = await readRun(last.run_id, {data_dir});
       assert.deepEqual(state, last.data);
       assert.deepEqual(await journal(join(data_dir, state.output.events)), events);
@@ -191,7 +205,13 @@ function verifyPages(events, {source: config, request, configHash}) {
     assert.deepEqual(received.sort(), planned.sort(), 'Fixture requests differ from the planned pages');
     rounds++;
     // A clock tick during output must not turn a short round into a pass.
+    const previousMs = completedMs;
     completedMs = elapsed();
+    const roundMs = completedMs - previousMs;
+    // The single origin serializes attempts, whose times are rounded down.
+    // Runs overlap and their budgets round up, so only bound the longest.
+    assert.ok(attemptMs <= roundMs, 'Serial attempts exceed round time');
+    assert.ok(longestRunMs <= roundMs + 1, 'Workload run exceeds round time');
     emit({ type: 'round', rounds, elapsed_ms: completedMs, pages, counts, peak, node_rss: process.memoryUsage().rss });
   } while (!smoke && (completedMs < 7200000 || pages < 200));
 }

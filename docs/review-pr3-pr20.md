@@ -2,6 +2,24 @@
 
 2026-12-12 至 20 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百一十九轮复核 · PR #19 新任务的运行版本与耗时
+
+在 #21 父提交 `639b303` 上，只把一个来源的 `adapter_version` 改为旧版 `s54.1`，三个任务仍都被计入成功轮次。另一个样本中，每个任务的四次尝试各耗时 400 毫秒，但整个任务只报了 1,500 毫秒。事件、存储和读回结果彼此相符，原[工作负载](../scripts/stability.mjs)仍然通过。
+
+A28 和 A29 现在都按[兼容性检查](evidence/refactor-compatibility.mjs)的版本规则核对每个来源的启动事件。每个任务的四次尝试总耗时不得超过任务耗时，任务耗时不得超过配置预算。三个任务会重叠，但本机测试站只有一个来源主机，12 次尝试实际串行。修复前，三个任务各报 1,800 毫秒，12 次尝试合计 5,400 毫秒，整轮仅 2,767 毫秒也能通过。现在按相邻轮末记录计算本轮耗时，分别核对尝试总耗时和最长任务。任务向上取整，允许比轮次记录多 1 毫秒。
+
+| 复核 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-s57-observer.test.mjs) | 46 项在 #19 合并版通过 23 项，父提交通过 27 项，修复后全部通过。#19 多出的 4 项失败来自旧循环第二次读取时钟，提前在第 17 轮停止。逐项改变 19 处判断，目标用例均失败，正常对照均通过 |
+| 版本和计时边界 | 对三个来源分别配对 25 种版本标记，75 组匹配，1,800 组拒绝。另核对 1,410 组任务和 3,136 组轮次时长。50,000 组纳秒时间线全部通过，其中 25,165 组需要保留 1 毫秒取整余量 |
+| 本机回环 | 使用真实 HTTP 站、Impit、调度和存储，模拟浏览器后端。父提交接受 6 组异常，新版全部拒绝，均未写出错误轮次。两版正常对照均通过，14 次运行均无临时目录遗留 |
+| 两个观测入口 | 实际使用系统 psutil。原平台锁下两个入口均拒绝 ARM64 样本。临时副本使用匹配平台的模拟锁后，A29 短测通过，A28 只观察到 2 个进程，未通过。向单个来源写入旧版本或将尝试耗时改为 480,001 毫秒时，两个入口都报告失败 |
+| 历史复算 | 分别编译 15 份代码，1,894 次单文件改动和 28 次输入缺失均被识别。#19 和 #20 各拒绝 39 组异常副本，报告均与原归档逐字节一致。历史归档未保存逐次尝试和各任务耗时，无法事后补做本轮的现场检查 |
+
+GX10 ARM64 离线安装、编译后，196 个测试文件共 6847/6847 通过，无跳过或取消。关闭 Python 断言后串行重跑，A28 的 86 项和 A29 的 526 项全部通过。120 个编译文件与父提交一致，11 份 Schema、37 项独立包非浏览器检查、11 项架构和 10 项兼容检查通过。
+
+[本轮数据](evidence/pr19-s57-review.json)见 `run_accounting`。未改采集运行时、依赖锁、事件格式和历史验收记录。真实双浏览器、外站、跨平台及修复版两小时长测仍待完成，发布状态保持 **BLOCKED**。
+
 ## 第二百一十八轮复核 · PR #19 归档末行与写入失败
 
 在 Linux 上把标准输出文件的大小上限设在最后一个 LF 之前，观测器写完了含 `checks_ok: true` 的 JSON 对象，却没能写完这一行。缓冲模式退出码为 120，无缓冲模式为 1。父提交 `4a5a0e4` 的[独立复核](../scripts/verify-stability.mjs)和[诊断命令](../tests/diagnostics/stability.mjs)都返回成功。修复后，两条命令均拒绝这份残缺归档。

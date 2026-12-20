@@ -234,12 +234,12 @@ for (const name of ['denied', 'timeout']) {
 
 // Exercise the actual workload loop and disk readers in a private directory.
 // Only the clock, fixture and collector are replaced. The JSON decoder is real.
-function workload(t, fault, flags) {
+function workload(t, fault, {flags, control = {}} = {}) {
   const cwd = temp(t);
   for (const dir of ['scripts', 'tests', 'dist/adapters']) mkdirSync(join(cwd, dir), {recursive: true});
   copyFileSync('scripts/stability.mjs', join(cwd, 'scripts/stability.mjs'));
   copyFileSync('tests/diagnostics/stability-workload.mjs', join(cwd, 'dist/index.js'));
-  writeFileSync(join(cwd, 'package.json'), '{"type":"module"}');
+  writeFileSync(join(cwd, 'package.json'), JSON.stringify({type: 'module', version: control.pkg ?? '0.1.0-s54.2'}));
   writeFileSync(join(cwd, 'browsers.lock.json'), JSON.stringify({builds: {
     'chromium-full': {version: 'test-full'}, 'chromium-headless': {version: 'test-headless'},
     camoufox: {version: 'test-stealth'},
@@ -248,19 +248,75 @@ function workload(t, fault, flags) {
     'export * from ' + JSON.stringify(pathToFileURL(resolve('dist/adapters/plain-json.js')).href));
   writeFileSync(join(cwd, 'tests/fixture.mjs'),
     'export {fixture} from "../dist/index.js"; export const source = x => x;');
-  const long = ['threshold', 'reused-run', 'old-hit'].includes(fault) || fault.startsWith('clock:');
+  const long = control.round > 1 || ['threshold', 'reused-run', 'old-hit'].includes(fault) || fault.startsWith('clock:');
   const args = ['scripts/stability.mjs', ...(flags ?? (long ? [] : ['--smoke']))];
   const tmp = join(cwd, 'tmp');
   if (fault !== 'temp-error') mkdirSync(tmp);
   const result = spawnSync(process.execPath, args, {cwd, encoding: 'utf8', timeout: 15000,
     env: {...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp,
-      COLLECTOR_TEST_BROWSER_MANIFEST: 'simulated', TEST_WORKLOAD: fault}});
+      COLLECTOR_TEST_BROWSER_MANIFEST: 'simulated', TEST_WORKLOAD: fault,
+      TEST_WORKLOAD_CONTROL: JSON.stringify(control)}});
   assert.ifError(result.error);
   const rows = result.stdout ? result.stdout.trimEnd().split('\n').map(JSON.parse) : [];
   if (!flags && !['temp-error', 'open-error'].includes(fault)) assert.equal(rows[0]?.type, 'start', result.stderr);
   const log = join(cwd, 'lifecycle');
   const lifecycle = existsSync(log) ? readFileSync(log, 'utf8').trimEnd().split('\n') : [];
   return {...result, rows, lifecycle, leftovers: existsSync(tmp) ? readdirSync(tmp) : []};
+}
+
+function accounting(name, control, reason) {
+  test('A29 run accounting / ' + name, t => {
+    const result = workload(t, 'accounting', {control});
+    assert.deepEqual(result.lifecycle, ['open', 'close']);
+    assert.deepEqual(result.leftovers, []);
+    if (reason) {
+      assert.equal(result.status, 1, result.stderr);
+      assert.match(result.stderr, reason);
+      // A bad round must never be counted, including on a later iteration.
+      assert.deepEqual(result.rows.map(r => r.type), ['start', ...Array((control.round ?? 1) - 1).fill('round')]);
+    } else {
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.rows.at(-1).type, 'end');
+      assert.equal(result.rows.at(-1).rounds, control.round > 1 ? 18 : 1);
+    }
+  });
+}
+
+const old = {version: 's54.1'};
+const priorBuild = {http: old, browser: old, stealth: old};
+accounting('current package', {});
+accounting('matching prior package', {...priorBuild, pkg: '0.1.0-s54.1'});
+accounting('all adapters stale', priorBuild, /Unexpected workload adapter version/);
+accounting('changed package', {pkg: '0.1.0-s54.1'}, /Unexpected workload adapter version/);
+for (const mode of ['http', 'browser', 'stealth']) {
+  accounting(mode + ' stale', {[mode]: old}, /Unexpected workload adapter version/);
+  for (const elapsed of [999, 1000, 1001]) {
+    accounting(mode + ' elapsed ' + elapsed, {[mode]: {elapsed, attempts: [100, 200, 300, 400]}},
+      elapsed < 1000 && /Workload attempts exceed run time/);
+  }
+  // The clock is 350000.5 ms. The budget rounds up and the workload rounds down.
+  for (const elapsed of [350000, 350001, 350002]) {
+    accounting(mode + ' ceiling ' + elapsed, {extraNs: 500000, [mode]: {elapsed}},
+      elapsed > 350001 && /Workload run exceeds round time/);
+  }
+  for (const elapsed of [479999, 480000, 480001]) {
+    accounting(mode + ' budget ' + elapsed, {extraNs: 150000000000, [mode]: {elapsed}},
+      elapsed > 480000 && /Workload run exceeds its time budget/);
+  }
+}
+accounting('stale after first round', {round: 2, browser: old}, /Unexpected workload adapter version/);
+accounting('overrun after first round', {round: 2, http: {elapsed: 350002}}, /Workload run exceeds round time/);
+accounting('zero length attempts', {stealth: {elapsed: 0, attempts: [0, 0, 0, 0]}});
+for (const round of [1, 2, 16]) {
+  // Run budgets overlap. Only the twelve attempt durations add up to 350000 ms.
+  for (const delta of [-1, 0, 1]) {
+    accounting('serial ' + round + ' delta ' + delta, {
+      round, extraNs: 999999,
+      http: {elapsed: 300000, attempts: [25000, 25000, 25000, 25000]},
+      browser: {elapsed: 300000, attempts: [37500, 37500, 37500, 37500]},
+      stealth: {elapsed: 300000, attempts: [25000, 25000, 25000, 25000 + delta]},
+    }, delta > 0 && /Serial attempts exceed round time/);
+  }
 }
 
 for (const edge of [16, 17, 19]) {
@@ -284,7 +340,7 @@ test('A29 stop clock / cleanup fraction', t => {
 });
 for (const flags of [['--smok'], ['--smoke', '--smoke'], ['--smoke', 'extra'], ['extra', '--smoke']]) {
   test('A29 workload lifecycle / invalid ' + flags.join(' '), t => {
-    const result = workload(t, 'valid', flags);
+    const result = workload(t, 'valid', {flags});
     assert.equal(result.status, 1);
     assert.match(result.stderr, /Usage:/);
     assert.deepEqual(result.lifecycle, []);

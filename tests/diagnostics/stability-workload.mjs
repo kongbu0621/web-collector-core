@@ -4,6 +4,7 @@ import {appendFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 
 const fault = process.env.TEST_WORKLOAD;
+const control = JSON.parse(process.env.TEST_WORKLOAD_CONTROL ?? '{}');
 const summaries = new Map();
 const fixtureHits = [];
 const ms = 1_000_000n;
@@ -46,8 +47,11 @@ export async function* collectMany(jobs, {data_dir}) {
   const edge = Number(target ?? 17);
   time = round < edge ? BigInt(round) * 350_000n * ms :
     round === edge ? 7_200_000n * ms + BigInt(delta ?? -ms) : 7_201_000n * ms;
+  const selected = round === (control.round ?? 1);
+  if (selected) time += BigInt(control.extraNs ?? 0);
   for (const {source, request} of fault === 'job-order' ? jobs.toReversed() : jobs) {
     const {source_id, mode} = source;
+    const run = (selected && control[mode]) || {};
     if (fault === 'limits-drift') source.limits.min_interval_ms++;
     if (fault === 'request-drift') request.seed_urls.reverse();
     const run_id = source_id + (fault === 'reused-run' ? 1 : round);
@@ -57,6 +61,7 @@ export async function* collectMany(jobs, {data_dir}) {
     if (fault === 'versions') installed.impit = 'other';
     const config_hash = hash({source: validateConfig(source), request, source_adapter: null});
     emit('run_started', {source_id: fault === 'start-source' ? 'other' : source_id, versions: installed,
+      adapter_version: run.version ?? 's54.2',
       source_version: fault === 'source-version' ? '2' : '1', source_adapter: fault === 'source-adapter' ? {} : null,
       config_hash: fault === 'wrong-hash' ? 'other' : config_hash});
     if (fault === 'warning') emit('warning', {code: 'STORAGE_ERROR'});
@@ -65,7 +70,7 @@ export async function* collectMany(jobs, {data_dir}) {
     if (fault === 'reverse') urls.reverse();
     if (fault === 'favicon') fixtureHits.push({url: '/favicon.ico', method: 'GET'});
     if (fault === 'icon-head') fixtureHits.push({url: '/favicon.ico', method: 'HEAD'});
-    for (const url of urls) {
+    for (const [index, url] of urls.entries()) {
       const target = url.slice(new URL(url).origin.length);
       const method = fault === 'post-' + mode ? 'POST' : fault === 'head-' + mode ? 'HEAD' : 'GET';
       if (fault !== 'no-hits' && !(fault === 'missing-' + mode && url === urls[0]))
@@ -88,6 +93,7 @@ export async function* collectMany(jobs, {data_dir}) {
       if (fault === 'headless' && mode === 'browser') browser_version = 'test-headless';
       if (fault === 'null-version' && mode === 'stealth') browser_version = null;
       emit('attempt_result', {...attempt, browser_version, outcome: 'valid', error: null,
+        duration_ms: run.attempts?.[index] ?? 0,
         not_before: fault === 'attempt-deferred' ? '2026-12-13T00:00:00.000Z' : null});
       const title = mode === 'http' ? '测试项目 Café' : 'Rendered by JavaScript';
       const record = {url, run_id, source_id, source_record_id: null, record_key: hash([source_id, 'url-position', url, 0]),
@@ -120,6 +126,7 @@ export async function* collectMany(jobs, {data_dir}) {
     if (fault === 'extra-http' && mode === 'http') counts.network_requests++;
     if (fault === 'subresources' && mode !== 'http') counts.network_requests = 7;
     const data = {run_id, seq: events.length + 1, counts, status: 'success', output,
+      elapsed_ms: run.elapsed ?? 1,
       lifecycle_state: 'completed', coverage: 'complete', stop_reason: 'queue_exhausted',
       paused_ms: 0, not_before: null, errors: {}, discovery: {enqueued: 0}};
     if (fault === 'summary-state') data.lifecycle_state = 'failed';
