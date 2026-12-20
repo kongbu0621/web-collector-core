@@ -105,7 +105,8 @@ for (const [name, identity, pass = false] of identities) {
 for (const [command, long, elapsed] of [['A28', false, 500], ['A29', false, 500], ['A29', true, 7200500]]) {
   for (const [name, extra_ns, delta, pass] of [
     ['exact', 0, 0, true], ['one ms over', 0, 1, false], ['before half', 499999, 1, false],
-    ['half', 500000, 1, true], ['after half', 500001, 1, true], ['overstated', 0, long ? 5 : 7200000, false],
+    ['half', 500000, 1, false], ['after half', 500001, 1, false], ['before next', 999999, 1, false],
+    ['next', 1000000, 1, true], ['after next', 1000001, 1, true], ['overstated', 0, long ? 5 : 7200000, false],
   ]) {
     test(command + ' observer time / ' + (long ? 'long' : 'smoke') + ' / ' + name, () =>
       checkRuntime(command, {end_ms: elapsed + delta, extra_ns}, pass, long));
@@ -188,7 +189,7 @@ test('A29 all windows must admit the same workload start offset', () => {
   reject(rows => { slow(rows); fast(rows); });
 });
 
-// The first read is no earlier than 210425.5 ms on the workload clock.
+// The first read is no earlier than 210426 ms on the workload clock.
 // Every subsequent read needs another 120 sleeps, independently of the
 // rounding of the reported sample timestamps. Keep a nonempty tail.
 function progressSpan(count, advance, margin) {
@@ -219,7 +220,7 @@ for (const margin of [-1, 0, 1]) {
     rows.splice(5, windows(rows).length - 4);
     Object.assign(rows.at(-1), {samples: 481, elapsed_s: 7359.91});
     rows.at(-2).elapsed_ms = 7359907;
-    // The workload can start at most 8.5 ms after the observer. The
+    // The workload can start at most 8 ms after the observer. The
     // fourth read cannot be earlier than 420755 ms. If no first row is
     // visible, round two must still lie strictly beyond that read.
     rows[4].elapsed_s = 420.76;

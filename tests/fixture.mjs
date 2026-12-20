@@ -1,4 +1,6 @@
 import http from 'node:http';
+import { once } from 'node:events';
+import { promisify } from 'node:util';
 import { gzipSync } from 'node:zlib';
 
 export async function fixture() {
@@ -48,9 +50,12 @@ export async function fixture() {
     res.statusCode = 404; html('<h1>Not found</h1>');
   });
   server.on('connection', socket => { sockets.add(socket); socket.on('close', () => sockets.delete(socket)); });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  await once(server.listen(0, '127.0.0.1'), 'listening');
   return { base: `http://127.0.0.1:${server.address().port}`, hits,
-    close: async () => { for (const socket of sockets) socket.destroy(); await new Promise(resolve => server.close(resolve)); } };
+    close: async () => {
+      for (const socket of sockets) socket.destroy();
+      await promisify(server.close).call(server);
+    } };
 }
 export function source(extra = {}) {
   return { schema_version: '1', source_id: 'fixture', allowed_hosts: ['127.0.0.1'], allowed_private_addresses: ['127.0.0.1'],

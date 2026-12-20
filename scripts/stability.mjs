@@ -12,7 +12,8 @@ async function journal(path) {
   return text.slice(0, -1).split('\n').map(line => parseUniqueJson(line));
 }
 
-const smoke = process.argv.includes('--smoke');
+const smoke = process.argv[2] === '--smoke';
+if (process.argv.length !== (smoke ? 3 : 2)) throw new Error('Usage: node scripts/stability.mjs [--smoke]');
 const browser_manifest = process.env.COLLECTOR_TEST_BROWSER_MANIFEST;
 assert.ok(browser_manifest, 'Explicit real browser manifest required');
 const {builds} = parseUniqueJson(new TextDecoder('utf-8', {fatal: true})
@@ -24,10 +25,11 @@ const browserVersions = {
 };
 const installed = versions();
 const runs = new Set();
-const site = await fixture(), data_dir = await mkdtemp(join(tmpdir(), 'collector-stability-'));
 const limits = { concurrency: 3, per_origin_concurrency: 1, max_browsers: 2, max_total_attempts: 12 };
-const started = performance.now();
-const elapsed = () => Math.round(performance.now() - started);
+let started;
+// Count only complete milliseconds. A partially elapsed millisecond must
+// never advance the last round across the two-hour threshold.
+const elapsed = () => Number((process.hrtime.bigint() - started) / 1_000_000n);
 let rounds = 0, pages = 0, completedMs = 0;
 const engines = { http: 'impit', browser: 'chromium', stealth: 'camoufox' };
 const emit = item => console.log(JSON.stringify(item));
@@ -112,7 +114,13 @@ function verifyPages(events, {source: config, request, configHash}) {
   }
 }
 
-try {
+{
+  await using cleanup = new AsyncDisposableStack();
+  const data_dir = await mkdtemp(join(tmpdir(), 'collector-stability-'));
+  cleanup.defer(() => rm(data_dir, {recursive: true, force: true}));
+  const site = await fixture();
+  cleanup.defer(() => site.close());
+  started = process.hrtime.bigint();
   emit({ type: 'start', smoke, limits, versions: installed, platform: process.platform, arch: process.arch });
   do {
     site.hits.length = 0;
@@ -186,7 +194,5 @@ try {
     completedMs = elapsed();
     emit({ type: 'round', rounds, elapsed_ms: completedMs, pages, counts, peak, node_rss: process.memoryUsage().rss });
   } while (!smoke && (completedMs < 7200000 || pages < 200));
-} finally {
-  await site.close(); await rm(data_dir, {recursive:true, force:true});
 }
 emit({ type: 'end', rounds, pages, elapsed_ms: elapsed(), smoke });

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {Server} from 'node:http';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {test} from 'node:test';
@@ -160,7 +161,7 @@ for (const name of ['denied', 'timeout']) {
 
 // Exercise the actual workload loop and disk readers in a private directory.
 // Only the clock, fixture and collector are replaced. The JSON decoder is real.
-function workload(t, fault) {
+function workload(t, fault, flags) {
   const cwd = temp(t);
   for (const dir of ['scripts', 'tests', 'dist/adapters']) mkdirSync(join(cwd, dir), {recursive: true});
   copyFileSync('scripts/stability.mjs', join(cwd, 'scripts/stability.mjs'));
@@ -173,18 +174,87 @@ function workload(t, fault) {
   writeFileSync(join(cwd, 'dist/adapters/plain-json.js'),
     'export * from ' + JSON.stringify(pathToFileURL(resolve('dist/adapters/plain-json.js')).href));
   writeFileSync(join(cwd, 'tests/fixture.mjs'),
-    'import {fixtureHits as hits} from "../dist/index.js";' +
-    'export const source = x => x, fixture = () => ({base:"http://fixture.invalid",hits,close(){}});');
-  const args = ['scripts/stability.mjs'];
-  if (!['threshold', 'reused-run', 'old-hit'].includes(fault)) args.push('--smoke');
+    'export {fixture} from "../dist/index.js"; export const source = x => x;');
+  const long = ['threshold', 'reused-run', 'old-hit'].includes(fault) || fault.startsWith('clock:');
+  const args = ['scripts/stability.mjs', ...(flags ?? (long ? [] : ['--smoke']))];
+  const tmp = join(cwd, 'tmp');
+  if (fault !== 'temp-error') mkdirSync(tmp);
   const result = spawnSync(process.execPath, args, {cwd, encoding: 'utf8', timeout: 15000,
-    env: {...process.env, COLLECTOR_TEST_BROWSER_MANIFEST: 'simulated', TEST_WORKLOAD: fault}});
+    env: {...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp,
+      COLLECTOR_TEST_BROWSER_MANIFEST: 'simulated', TEST_WORKLOAD: fault}});
   assert.ifError(result.error);
-  const rows = result.stdout.trimEnd().split('\n').map(JSON.parse);
-  assert.equal(rows[0].type, 'start');
-  return {...result, rows};
+  const rows = result.stdout ? result.stdout.trimEnd().split('\n').map(JSON.parse) : [];
+  if (!flags && !['temp-error', 'open-error'].includes(fault)) assert.equal(rows[0]?.type, 'start', result.stderr);
+  const log = join(cwd, 'lifecycle');
+  const lifecycle = existsSync(log) ? readFileSync(log, 'utf8').trimEnd().split('\n') : [];
+  return {...result, rows, lifecycle, leftovers: existsSync(tmp) ? readdirSync(tmp) : []};
 }
 
+for (const edge of [16, 17, 19]) {
+  for (const delta of [-500001, -500000, -1, 0, 1, 499999, 500000, 999999]) {
+    test('A29 stop clock / round ' + edge + ' / ' + delta + ' ns', t => {
+      const result = workload(t, 'clock:' + edge + ':' + delta);
+      assert.equal(result.status, 0, result.stderr);
+      const expected = edge + Number(edge * 12 < 200 || delta < 0);
+      assert.equal(result.rows.at(-1).rounds, expected);
+      assert.equal(result.rows.at(-1).pages, expected * 12);
+      assert.equal(result.rows[edge].elapsed_ms, delta < 0 ? 7199999 : 7200000);
+      assert.equal(result.rows.at(-2).elapsed_ms, edge === expected ? 7200000 : 7201000);
+      assert.deepEqual(result.leftovers, []);
+    });
+  }
+}
+test('A29 stop clock / cleanup fraction', t => {
+  const result = workload(t, 'end-fraction');
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.rows.at(-1).elapsed_ms, result.rows[1].elapsed_ms + 1);
+});
+for (const flags of [['--smok'], ['--smoke', '--smoke'], ['--smoke', 'extra'], ['extra', '--smoke']]) {
+  test('A29 workload lifecycle / invalid ' + flags.join(' '), t => {
+    const result = workload(t, 'valid', flags);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Usage:/);
+    assert.deepEqual(result.lifecycle, []);
+    assert.deepEqual(result.rows, []);
+    assert.deepEqual(result.leftovers, []);
+  });
+}
+for (const [fault, lifecycle, types, error] of [
+  ['valid', ['open', 'close'], ['start', 'round', 'end']],
+  ['temp-error', [], [], /ENOENT/],
+  ['open-error', ['open'], [], /fixture open failed/],
+  ['collect-error', ['open', 'close'], ['start'], /collection failed/],
+  ['close-error', ['open', 'close'], ['start', 'round'], /fixture close failed/],
+  ['collect-error-close-error', ['open', 'close'], ['start'], /fixture close failed/],
+]) {
+  test('A29 workload lifecycle / ' + fault, t => {
+    const result = workload(t, fault);
+    assert.equal(result.status, error ? 1 : 0, result.stderr);
+    if (error) assert.match(result.stderr, error);
+    if (fault === 'collect-error-close-error') assert.match(result.stderr, /collection failed/);
+    assert.deepEqual(result.rows.map(row => row.type), types);
+    assert.deepEqual(result.lifecycle, lifecycle);
+    assert.deepEqual(result.leftovers, []);
+  });
+}
+
+test('A29 HTTP fixture / listen error', async t => {
+  const failure = new Error('listen failed');
+  t.mock.method(Server.prototype, 'listen', function () {
+    process.nextTick(() => this.emit('error', failure));
+    return this;
+  });
+  await assert.rejects(fixture, error => error === failure);
+});
+test('A29 HTTP fixture / close error', async t => {
+  const site = await fixture();
+  const close = Server.prototype.close;
+  const failure = new Error('close failed');
+  t.mock.method(Server.prototype, 'close', function (done) {
+    return close.call(this, () => done(failure));
+  });
+  await assert.rejects(site.close, error => error === failure);
+});
 test('A29 fixture contract / observed methods', async t => {
   const site = await fixture();
   t.after(() => site.close());

@@ -1,13 +1,36 @@
 // Test double for a temporary copy of scripts/stability.mjs. No observations
 // from this control are used for acceptance or written to the repository.
-import {writeFile} from 'node:fs/promises';
+import {appendFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 
 const fault = process.env.TEST_WORKLOAD;
 const summaries = new Map();
-export const fixtureHits = [];
-let time = 0, round = 0;
-Object.defineProperty(globalThis, 'performance', {value: {now: () => time++}});
+const fixtureHits = [];
+const ms = 1_000_000n;
+// Converting either absolute timestamp to Number before subtraction
+// would lose the difference between the deadline and one nanosecond early.
+const offset = 2n ** 53n + 1n;
+let time = 0n, round = 0;
+// Advance one millisecond per read to expose any second stop decision.
+function tick() {
+  const now = time;
+  time += ms;
+  return now;
+}
+process.hrtime.bigint = () => offset + tick();
+Object.defineProperty(globalThis, 'performance', {value: {now: () => Number(tick()) / 1e6}});
+export async function fixture() {
+  await appendFile('lifecycle', 'open\n');
+  if (fault === 'open-error') throw new Error('fixture open failed');
+  return {
+    base: 'http://fixture.invalid', hits: fixtureHits,
+    async close() {
+      await appendFile('lifecycle', 'close\n');
+      if (fault === 'end-fraction') time += ms - 1n;
+      if (fault.endsWith('close-error')) throw new Error('fixture close failed');
+    },
+  };
+}
 export const eventSchema = {parse: event => event};
 export const versions = () => ({node: process.version, impit: 'test'});
 export const hash = value => Array.isArray(value) || value.source ? JSON.stringify(value) : 'test';
@@ -17,8 +40,12 @@ export const readRun = async id => summaries.get(id);
 
 export async function* collectMany(jobs, {data_dir}) {
   round++;
+  if (fault.startsWith('collect-error')) throw new Error('collection failed');
   // The second clock read crosses the threshold after round 17 is emitted.
-  time = round < 17 ? round * 400000 : round === 17 ? 7199999 : 7201000;
+  const [, target, delta] = /^clock:(\d+):(-?\d+)$/.exec(fault) ?? [];
+  const edge = Number(target ?? 17);
+  time = round < edge ? BigInt(round) * 350_000n * ms :
+    round === edge ? 7_200_000n * ms + BigInt(delta ?? -ms) : 7_201_000n * ms;
   for (const {source, request} of fault === 'job-order' ? jobs.toReversed() : jobs) {
     const {source_id, mode} = source;
     if (fault === 'limits-drift') source.limits.min_interval_ms++;

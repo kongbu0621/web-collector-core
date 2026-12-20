@@ -111,6 +111,6 @@ def complete_workload(rows, *, smoke, observed_ns):
     return (all(positive_int(end[k]) for k in ('rounds', 'pages', 'elapsed_ms'))
             and end['rounds'] == len(rounds) and end['pages'] == rounds[-1]['pages']
             and end['elapsed_ms'] >= elapsed_ms
-            # Node uses Math.round. Bound it before rounding the observer
-            # report to centiseconds or waiting for residual processes.
-            and end['elapsed_ms'] <= (observed_ns + 500_000) // 1_000_000)
+            # Node reports complete milliseconds. Compare against the raw
+            # observation before rounding or waiting for residual processes.
+            and end['elapsed_ms'] <= observed_ns // 1_000_000)

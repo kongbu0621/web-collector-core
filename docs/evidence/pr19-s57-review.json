@@ -1859,5 +1859,453 @@
       "compatibility": 10,
       "package_checks": 37
     }
+  },
+  "workload_clock": {
+    "architecture_pin": {
+      "rf4": "7f757f2e438b9e014ef8b515cd24ca0c4ea9f896965da45e6906227aba2c4764",
+      "current": "5660c93bcbd22c2031047be3cb434f36f24a9e5f2657dd578a8ddf663cdbdc92",
+      "rejected": [
+        "prior fixture",
+        "trailing newline"
+      ]
+    },
+    "round": 215,
+    "date": "2026-12-20",
+    "reviewed_pr": 19,
+    "target_pr": 21,
+    "parent": "035ce0b0aa34a4919e79528eb9931f2faf8a7edd",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/verify-architecture.mjs": "07fa57b53bdd1d46c31ef6b0a79436d4057a916038a63db0da59abb0613eb2be",
+      "tests/fixture.mjs": "5660c93bcbd22c2031047be3cb434f36f24a9e5f2657dd578a8ddf663cdbdc92",
+      "scripts/stability.mjs": "58d173bb9a769207c0d1948602d6ec2e07dd83934ce2137ada8c9ea0d9239986",
+      "scripts/fixture_workload.py": "c5a81e52a41d69b2b196753976e7a9e50366d1236e37bd023388393e73679b38",
+      "scripts/verify-stability.mjs": "9eeba985953b7b23e863a306646e2560768e0917953a7416e7103fc718e697b1",
+      "tests/diagnostics/stability-workload.mjs": "e9d52be6258bbd44f2277ff80b1a87c915d0c2ece3ed3c353b37b84534c770ef",
+      "tests/review-s57-observer.test.mjs": "226341dd461a7a9163d6578b03a592c6436fad028a5f01289936b12654e3a3fb",
+      "tests/review-s57-stability.test.mjs": "37e9d909b0a8537a50674509f1d7de0f137f89a28945829f029faa282950168f"
+    },
+    "workload_fingerprints": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "base": "20653393b64b566753e7a9048d9b512b65c6900e9bba66dc34c902af47ab86d8",
+      "final": "b2177966bf423e630f388aa3fc0c598f5b169c641ba0e9448634f8497fe9d120"
+    },
+    "regression": {
+      "added": 46,
+      "updated": 6,
+      "pr19": {
+        "tests": 52,
+        "pass": 17,
+        "fail": 35,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "f21bc0ff653b7ef9951398c633d02850ba99e6e1d5196d7ffa0a0e9de17473d3"
+      },
+      "parent": {
+        "tests": 52,
+        "pass": 21,
+        "fail": 31,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "e24da3c5a90e5f129a038fc0b6ae24d18340a624e3bc092ec387596db9e33188"
+      },
+      "fixed": {
+        "tests": 52,
+        "pass": 52,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "0cef9e94a2d1db46bb6f9c7ba2125687afad961a8acd88fafeb0fa1d37db2f5f"
+      },
+      "scope": "Replayed the same 52 tests in isolated trees with the current test doubles. The six existing half-millisecond expectations now require a complete millisecond. Baseline failures count test outcomes, including newly specified controls.",
+      "a28_a29_combined": {
+        "tests": 439,
+        "pass": 439,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "8c2a8fd8dc18039858ffea49fde2a0479a3e76a351aec9d840991647a8ce9e4c"
+      },
+      "python_optimized_serial": {
+        "tests": 439,
+        "pass": 439,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "5eb47b5211f984cb3249213c8076950613a289b4224951cf92887f1ffc3c79c3"
+      },
+      "a28": 86,
+      "a29": 353,
+      "temporary_reversals": {
+        "nearest": "A29 stop clock / round 17 / -1 ns",
+        "precision": "A29 stop clock / round 17 / -1 ns",
+        "wait_more": "A29 stop clock / round 17 / 0 ns",
+        "skip_pages": "A29 stop clock / round 16 / 0 ns",
+        "second_read": "A29 stop clock / round 17 / -1 ns",
+        "count_cleanup": "A29 stop clock / cleanup fraction",
+        "flags": "A29 workload lifecycle / invalid --smok",
+        "skip_close": "A29 workload lifecycle / close-error",
+        "hide_close": "A29 workload lifecycle / collect-error-close-error",
+        "skip_temp_cleanup": "A29 workload lifecycle / open-error",
+        "allow_half": "A29 observer time / long / half",
+        "exclusive_limit": "A29 observer time / long / next"
+      },
+      "method": "Each temporary regression fails its targeted test and passes a paired control. The initial offset failed to expose a premature Number conversion. Repeated the suite at 2^53 + 1 ns so rounding absolute timestamps can erase the last nanosecond."
+    },
+    "timer": {
+      "cases": "Set round 16, 17 or 19 within -500001 to +999999 ns of two hours, including -1, 0 and +1. Advance the next clock read by 1 ms. Check emitted elapsed time, stop round and page count independently.",
+      "observer": "Compare the Python bound with floor(ns / 1000000) for 25790 durations, varying the report by -1, 0 or +1 ms. Include 180 short-run controls and 20 lock controls.",
+      "checks": {
+        "ticks": 25790,
+        "long_cases": 77370,
+        "accepted": 51580,
+        "rejected": 25790,
+        "smoke_cases": 180,
+        "offsets": [
+          -1,
+          0,
+          1
+        ],
+        "mismatches": 0,
+        "lock_cases": {
+          "browsers.lock.json": {
+            "absent": false,
+            "duplicate": false,
+            "invalid_bytes": false,
+            "null": false,
+            "missing": false,
+            "wrong_type": false,
+            "constant": false,
+            "truncated": false,
+            "BOM": true,
+            "changed_lock": false
+          },
+          "package-lock.json": {
+            "absent": false,
+            "duplicate": false,
+            "invalid_bytes": false,
+            "null": false,
+            "missing": false,
+            "wrong_type": false,
+            "constant": false,
+            "truncated": false,
+            "BOM": true,
+            "changed_lock": false
+          }
+        }
+      },
+      "windows": "Compare the previous and current verifiers with independent microsecond constraints for both timestamp conventions. Include 0, 1 and 119 trailing samples, progress changes, long reads and strict upper endpoints.",
+      "window_results": {
+        "cases": 1116,
+        "valid": 327,
+        "invalid": 789,
+        "priorFalsePass": 0
+      }
+    },
+    "loopback": {
+      "method": "Real local HTTP fixture and Impit, simulated browser backends. Inject a close failure after server shutdown and combine it with a browser version mismatch. Count leftover directories in a private temporary root.",
+      "results": {
+        "base-normal": {
+          "status": 0,
+          "types": [
+            "start",
+            "round",
+            "end"
+          ],
+          "leftovers": 0,
+          "closeError": false,
+          "assertion": false
+        },
+        "base-close": {
+          "status": 1,
+          "types": [
+            "start",
+            "round"
+          ],
+          "leftovers": 1,
+          "closeError": true,
+          "assertion": false
+        },
+        "base-collect-close": {
+          "status": 1,
+          "types": [
+            "start"
+          ],
+          "leftovers": 1,
+          "closeError": true,
+          "assertion": false
+        },
+        "final-normal": {
+          "status": 0,
+          "types": [
+            "start",
+            "round",
+            "end"
+          ],
+          "leftovers": 0,
+          "closeError": false,
+          "assertion": false
+        },
+        "final-close": {
+          "status": 1,
+          "types": [
+            "start",
+            "round"
+          ],
+          "leftovers": 0,
+          "closeError": true,
+          "assertion": false
+        },
+        "final-collect-close": {
+          "status": 1,
+          "types": [
+            "start"
+          ],
+          "leftovers": 0,
+          "closeError": true,
+          "assertion": true
+        }
+      },
+      "server_method": "Inject an asynchronous listen error or pass an error to the close callback of the fixture server alone. Intermediate uses the revised workload with the previous server helper. Each case runs the actual workload with simulated browser backends.",
+      "http_server": {
+        "base-listen": {
+          "status": 1,
+          "types": [],
+          "leftovers": 0,
+          "site_error": true,
+          "assertion": false
+        },
+        "base-close": {
+          "status": 0,
+          "types": [
+            "start",
+            "round",
+            "end"
+          ],
+          "leftovers": 0,
+          "site_error": false,
+          "assertion": false
+        },
+        "base-collect-close": {
+          "status": 1,
+          "types": [
+            "start"
+          ],
+          "leftovers": 0,
+          "site_error": false,
+          "assertion": true
+        },
+        "intermediate-listen": {
+          "status": 13,
+          "types": [],
+          "leftovers": 1,
+          "site_error": false,
+          "assertion": false
+        },
+        "intermediate-close": {
+          "status": 0,
+          "types": [
+            "start",
+            "round",
+            "end"
+          ],
+          "leftovers": 0,
+          "site_error": false,
+          "assertion": false
+        },
+        "intermediate-collect-close": {
+          "status": 1,
+          "types": [
+            "start"
+          ],
+          "leftovers": 0,
+          "site_error": false,
+          "assertion": true
+        },
+        "final-listen": {
+          "status": 1,
+          "types": [],
+          "leftovers": 0,
+          "site_error": true,
+          "assertion": false
+        },
+        "final-close": {
+          "status": 1,
+          "types": [
+            "start",
+            "round"
+          ],
+          "leftovers": 0,
+          "site_error": true,
+          "assertion": false
+        },
+        "final-collect-close": {
+          "status": 1,
+          "types": [
+            "start"
+          ],
+          "leftovers": 0,
+          "site_error": true,
+          "assertion": true
+        }
+      },
+      "supervision": "Use system psutil with the same simulated browsers, original Linux x64 lock and a temporary ARM64 test lock. Both commands reject the original platform mismatch. A29 smoke succeeds only in the simulation. A28 rejects the insufficient process count in both cases.",
+      "samples": {
+        "version": "5.9.8",
+        "reports": {
+          "original-observe-stability": {
+            "status": 1,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 13,
+            "process_count": 1
+          },
+          "original-network-audit": {
+            "status": 1,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 156,
+            "process_count": 2
+          },
+          "simulation-observe-stability": {
+            "status": 0,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 13,
+            "process_count": 2
+          },
+          "simulation-network-audit": {
+            "status": 1,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 150,
+            "process_count": 1
+          }
+        }
+      }
+    },
+    "input_checks": {
+      "method": "Independently compile eleven revisions. Compare Python writer, enumerated files and Node verifier. Restore each edited file before testing another. Historical controls for other revisions use a synthetic matching digest.",
+      "builds": {
+        "404557c": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "5e08dbb": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "7807c6d": {
+          "inputs": "8dc601febcbd33d806e74edfcef9eb0dbc9a4acf8f5a8be191e47db5625fd4fc",
+          "entries": 126,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "097128a": {
+          "inputs": "dcdad00aae7945170520e528be6d2179ff240a39c17e2684326e6626ace6be34",
+          "entries": 126,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8adc662": {
+          "inputs": "dd5535306cbd0869e3b0a5d9df1d7e19bdc2e84e10f1e9d342e3e7bb8006cbe1",
+          "entries": 126,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8b7eb7c": {
+          "inputs": "18412f96b2c31ed69b0298113e9bb360079e5a582cabc88d1447d8ae3e906e35",
+          "entries": 127,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "204b783": {
+          "inputs": "ce254ceff7e788461f68493df14a334b990a29afacdf5f30e8400ca56322043d",
+          "entries": 127,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "4638c42": {
+          "inputs": "a9990193b29923e1a290c3cc650b352986666210e5b013adbbe0f3cc9e3c6cd6",
+          "entries": 127,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "25612e4": {
+          "inputs": "3050accd749b15c6146b64ec06c2c2ee0509a3043ddf4431d42db269dd3bf82f",
+          "entries": 127,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "035ce0b": {
+          "inputs": "20653393b64b566753e7a9048d9b512b65c6900e9bba66dc34c902af47ab86d8",
+          "entries": 130,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "final": {
+          "inputs": "b2177966bf423e630f388aa3fc0c598f5b169c641ba0e9448634f8497fe9d120",
+          "entries": 130,
+          "changesRejected": 130,
+          "missingRejected": 4
+        }
+      },
+      "rejected_single_edits": 1374,
+      "rejected_omissions": 12
+    },
+    "historical_replay": {
+      "a29_unchanged_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "matches_rebuilt_merges": [
+        19,
+        20
+      ],
+      "a29_rejected_copies_per_merge": 37,
+      "current_build_rejects_archive": true,
+      "simulated_boundaries": {
+        "control": 120,
+        "passed": 357,
+        "rejected": 3,
+        "delays": 160,
+        "totalSamples": 2313169,
+        "uniqueRemainders": 48,
+        "slowReads": 91,
+        "formats": 8,
+        "badEncoding": 3
+      }
+    },
+    "limits": [
+      "An interrupted process can leave temporary files. Historical rounded timestamps cannot recover the original nanosecond readings.",
+      "No new real browser, external site, cross-platform or two-hour acceptance. Original evidence, runtime and dependency locks remain unchanged. Release remains blocked."
+    ],
+    "validation": {
+      "clean_core": {
+        "tests": 6674,
+        "pass": 6674,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "a57b79172ab439e6e701f86c4f5d0fefced6bf43cf47a6e727106d9fd3a440ca"
+      },
+      "files": 196,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
   }
 }

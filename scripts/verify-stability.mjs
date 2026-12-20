@@ -80,7 +80,10 @@ function verifyWindows(windows, rounds, end, stats) {
   const tail = stats.samples % windowSamples, span = windowSamples * sampleMs;
   const maxima = { peak_rss: 0, peak_processes: 0, peak_cpu_pct: 0 };
 
-  // Python rounds sample times to 10 ms, Node rounds round times to 1 ms.
+  // Python rounds sample times to 10 ms. Node reports complete milliseconds
+  // [m, m+1). Older workloads rounded to nearest: shifting all Node bounds
+  // by -0.5 ms leaves the differences unchanged. The latest allowed start
+  // is integral here, so adding 0.5 cannot change its sign test below.
   // Bound each clock reading once. Consecutive windows cannot each borrow
   // another 10 ms of rounding slack from the previous one.
   let earliestSample = 0, earliestStart = -Infinity;
@@ -96,13 +99,12 @@ function verifyWindows(windows, rounds, end, stats) {
     assert.ok(Number.isSafeInteger(completed));
     assert.ok(completed >= (windows[index-1]?.rounds_completed ?? 0) && completed <= end.rounds);
     earliestRead += span;
-    if (completed) earliestRead = Math.max(earliestRead, rounds[completed - 1].elapsed_ms - 0.5);
+    if (completed) earliestRead = Math.max(earliestRead, rounds[completed - 1].elapsed_ms);
     // The first missing row must be on disk before the following round
     // takes its timestamp, or before the end timestamp for the last round.
     const next = completed < rounds.length ? rounds[completed + 1] ?? end : undefined;
     if (next) {
-      // Math.round(t) == n has an exclusive upper endpoint n + 0.5.
-      const deadline = next.elapsed_ms + 0.5;
+      const deadline = next.elapsed_ms + 1;
       assert.ok(earliestRead < deadline, 'Window progress cannot fit the required sampling intervals');
       earliestStart = Math.max(earliestStart, earliestSample - deadline);
     }
@@ -119,12 +121,12 @@ function verifyWindows(windows, rounds, end, stats) {
   // in the next window. Propagate the latest possible read backwards from
   // the final partial window. All reads must admit the same Node start.
   const latestEnd = milliseconds(stats) + 5;
-  let latestRead = latestEnd - tail * sampleMs, latestStart = latestEnd - end.elapsed_ms + 0.5;
+  let latestRead = latestEnd - tail * sampleMs, latestStart = latestEnd - end.elapsed_ms;
   assert.ok(earliestSample <= latestRead, 'Insufficient time for final samples');
   for (let i = windows.length - 1; i >= 0; i--) {
     const window = windows[i];
     const last = rounds[window.rounds_completed - 1];
-    if (last) latestStart = Math.min(latestStart, latestRead - last.elapsed_ms + 0.5);
+    if (last) latestStart = Math.min(latestStart, latestRead - last.elapsed_ms);
     latestRead = Math.min(latestRead, milliseconds(window) + 5) - span;
   }
   // Startup cannot precede the observer. Each missing row adds a strict lower bound.

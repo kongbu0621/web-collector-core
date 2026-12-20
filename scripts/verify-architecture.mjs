@@ -52,10 +52,10 @@ checks.push('all-rf4-schema-fields-preserved');
 verifyReexports(process.cwd(), prior);
 // Pin both sides of each fixture change. No test file is excluded.
 const testRevisions = new Map([
-  // S5.7 also checks the method actually received for each fixture page.
+  // S5.7 records each request method and propagates server listen/close errors.
   [join('tests', 'fixture.mjs'), {
     rf4: '7f757f2e438b9e014ef8b515cd24ca0c4ea9f896965da45e6906227aba2c4764',
-    current: 'e814fad7fe8273bf9079da558c2cdb4235a50537efafee67b6cd17c4f15e7d72',
+    current: '5660c93bcbd22c2031047be3cb434f36f24a9e5f2657dd578a8ddf663cdbdc92',
   }],
   // The blocked-output tests wait for a partial record before reading the
   // live snapshot, so they cannot poll during the first large transaction.
