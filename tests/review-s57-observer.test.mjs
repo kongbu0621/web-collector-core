@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {test} from 'node:test';
@@ -14,8 +14,8 @@ function temp(t) {
   t.after(() => rmSync(dir, {recursive: true, force: true}));
   return dir;
 }
-function observer(name) {
-  const result = spawnSync(python, ['-B', 'tests/diagnostics/stability-observer.py', name],
+function observer(name, control = {}) {
+  const result = spawnSync(python, ['-B', 'tests/diagnostics/stability-observer.py', name, JSON.stringify(control)],
     {encoding: 'utf8', timeout: 30000});
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
@@ -97,6 +97,40 @@ for (const name of ['report-empty', 'report-wrong', 'report-rejected']) {
     assert.equal(result.ok, false);
   });
 }
+
+function checkReport(name, control, ok = false) {
+  const result = observer(name, control);
+  assert.deepEqual(result.actions, ['verify']);
+  assert.equal(result.eligible, true);
+  assert.equal(result.unchanged, name !== 'late-input');
+  assert.equal(result.ok, ok);
+  assert.equal(result.status, ok ? 0 : 1);
+}
+for (const name of ['minimal', 'changed', 'removed', 'rounded', 'duplicate', 'utf16', 'sorted']) {
+  test('A29 verifier response / ' + name, () => checkReport('report-' + name, {}, name === 'sorted'));
+}
+for (const path of ['rounds', 'pages', 'elapsed_ms', 'per_backend',
+  'resources.samples', 'resources.peak_rss', 'resources.peak_cpu_pct', 'resources.observed_processes',
+  'resources.surviving', 'resources.zombies', 'resources.exit_code',
+  ...['node_rss', 'window_rss', 'window_processes'].flatMap(section =>
+    ['quarter_samples', 'first_median', 'last_median'].map(key => section + '.' + key))]) {
+  test('A29 verifier response / ' + path, () => checkReport('report-edit', {path: path.split('.')}));
+}
+for (const [path, change] of [
+  ['resources', {remove: true}], ['window_rss', {remove: true}], ['node_rss.last_median', {remove: true}],
+  ['resources.inputs_unchanged', {value: 1}], ['resources.exit_code', {value: false}],
+  ['resources.checks_ok', {value: false}], ['resources.smoke', {value: 0}], ['limits', {value: ' '}],
+]) {
+  test('A29 verifier response / malformed ' + path, () => checkReport('report-edit', {path: path.split('.'), ...change}));
+}
+
+const verifierInputs = ['package.json', 'scripts/verify-stability.mjs', 'scripts/install-browsers.mjs'];
+for (const file of [...verifierInputs, 'scripts/fixture_workload.py', 'scripts/observe-stability.py',
+  'scripts/stability.mjs', 'tests/fixture.mjs', 'browsers.lock.json', 'package-lock.json',
+  'tsconfig.json', 'src/index.ts', 'dist/index.js']) {
+  test('A29 late input / ' + file, () => checkReport('late-input', {file}));
+}
+test('A29 late input / removed', () => checkReport('late-input', {file: 'scripts/stability.mjs', remove: true}));
 for (const name of ['zombie', 'reaped', 'became-zombie']) {
   test('A29 observer process identity / ' + name, () => {
     const result = observer(name);
@@ -251,14 +285,41 @@ function inputs(cwd) {
   return result.stdout.trim();
 }
 const archive = readFileSync('docs/evidence/s57-stability.ndjson', 'utf8');
+function inputCopy(t) {
+  const cwd = temp(t);
+  for (const dir of ['src', 'scripts', 'tests', 'dist']) mkdirSync(join(cwd, dir));
+  for (const file of [...verifierInputs, 'package-lock.json', 'browsers.lock.json', 'tsconfig.json',
+    'scripts/observe-stability.py', 'scripts/stability.mjs', 'tests/fixture.mjs'])
+    copyFileSync(file, join(cwd, file));
+  const helper = 'scripts/fixture_workload.py';
+  if (existsSync(helper)) copyFileSync(helper, join(cwd, helper));
+  writeFileSync(join(cwd, 'dist/entry.js'), 'export {};');
+  return cwd;
+}
+
+for (const file of verifierInputs) {
+  test('A29 verifier input / ' + file, t => {
+    const cwd = inputCopy(t);
+    writeFileSync(join(cwd, 'src/entry.ts'), 'export {};');
+    const rows = archive.trimEnd().split('\n').map(JSON.parse);
+    rows[0].inputs = inputs(cwd);
+    const saved = process.cwd();
+    try {
+      process.chdir(cwd);
+      assert.equal(verify(rows).structural_checks, 'PASS');
+      writeFileSync(file, readFileSync(file, 'utf8') + '\n');
+      assert.throws(() => verify(rows), /input mismatch/);
+      assert.notEqual(inputs(cwd), rows[0].inputs);
+      rmSync(file);
+      assert.throws(() => verify(rows));
+    } finally { process.chdir(saved); }
+  });
+}
+
 for (const paths of [['plain.ts'], ['核对.ts'], ['café.ts'], ['𐀀.ts', 'Ａ.ts']]) {
   test('A29 Python and Node input fingerprints agree / ' + paths.join(' + '), t => {
-    const cwd = temp(t);
-    for (const dir of ['src', 'scripts', 'tests', 'dist']) mkdirSync(join(cwd, dir));
-    for (const file of ['package-lock.json', 'browsers.lock.json', 'tsconfig.json', 'scripts/observe-stability.py',
-      'scripts/fixture_workload.py', 'scripts/stability.mjs', 'tests/fixture.mjs']) copyFileSync(file, join(cwd, file));
+    const cwd = inputCopy(t);
     for (const name of paths) writeFileSync(join(cwd, 'src', name), 'export {};');
-    writeFileSync(join(cwd, 'dist/entry.js'), 'export {};');
     const rows = archive.trimEnd().split('\n').map(JSON.parse);
     rows[0].inputs = inputs(cwd);
     const saved = process.cwd();

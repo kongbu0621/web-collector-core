@@ -1522,5 +1522,342 @@
       "compatibility": 10,
       "package_checks": 37
     }
+  },
+  "verification_report": {
+    "round": 214,
+    "date": "2026-12-20",
+    "reviewed_pr": 19,
+    "target_pr": 21,
+    "parent": "25612e4f4955e1c4b03c322c9156b62acf3d8a73",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/observe-stability.py": "f0021cdb645e8fa16af776060521429f4b6d5e20786c407a52e909a9b88bbca2",
+      "scripts/verify-stability.mjs": "71dafcfe46fe196ea0508c6341fc86341e83732ac65d029cf6d7bc9413e6c4f6",
+      "tests/diagnostics/stability-observer.py": "2ace612b2b85ea4efe9b36514a67e84ea3094b32284dba73ab0dc5c890bcfc7e",
+      "tests/review-s57-observer.test.mjs": "49e23a9d39cc8b0a0387baf6e3f282fc112392a11c026b95ba161e8eefc05c21",
+      "tests/review-s57-stability.test.mjs": "e541c73b604affc878a695baf594ce82dbef1546c0979ed936555d169a95f408"
+    },
+    "workload_fingerprints": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "base": "3050accd749b15c6146b64ec06c2c2ee0509a3043ddf4431d42db269dd3bf82f",
+      "final": "20653393b64b566753e7a9048d9b512b65c6900e9bba66dc34c902af47ab86d8"
+    },
+    "regression": {
+      "added": 51,
+      "pr19": {
+        "tests": 51,
+        "pass": 0,
+        "fail": 51,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "7d8dcf8e145c76ccbf03f84feace34d34d1ee9e7d1c774107b222fcc48051fa1"
+      },
+      "parent": {
+        "tests": 51,
+        "pass": 2,
+        "fail": 49,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "c1ce747f5f5a8c869212792ec2ff4b4eb3c1989a29a54dccb9c6ac7c8a76abfb"
+      },
+      "fixed": {
+        "tests": 51,
+        "pass": 51,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "e2e8d3534e8def3703a75addca10b31a14260adf1ab77f309b433d5178bbe9c3"
+      },
+      "scope": "PR 19 does not invoke a verifier before printing success. Its 48 verifier interaction tests fail the invocation check. The other three cover new inputs. These are coverage comparisons, not counts of independent defects.",
+      "a28_a29_combined": {
+        "tests": 393,
+        "pass": 393,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "416df53ca9ce1e4acfcf09087c1c4ad0258f2c77da43664cd3fa54ae8a5e4cbb"
+      },
+      "python_optimized_serial": {
+        "tests": 393,
+        "pass": 393,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "e213b39dbd4d36c6831be28e1c1db54cb943abc6153aa7fb596283a9ab659a5e"
+      },
+      "a28": 83,
+      "a29": 310,
+      "temporary_reversals": {
+        "trust_status": "minimal",
+        "skip_candidate": "changed",
+        "round_float": "rounded",
+        "infer_encoding": "utf16",
+        "ignore_duplicate": "duplicate",
+        "allow_blank": "malformed limits",
+        "loose_bool": "malformed resources.inputs_unchanged",
+        "bool_as_code": "malformed resources.exit_code",
+        "skip_count": "rounds",
+        "skip_pages": "pages",
+        "skip_duration": "elapsed_ms",
+        "skip_backend": "per_backend",
+        "skip_resources": "resources.samples",
+        "skip_node": "node_rss.first_median",
+        "skip_rss": "window_rss.last_median",
+        "skip_processes": "window_processes.quarter_samples",
+        "skip_late": "src/index.ts",
+        "skip_gate": "dist/index.js"
+      },
+      "method": "An initial mutation skipped only numeric comparison. The missing limits field still caused rejection. Reinstated the original two-field criterion for that control. All 18 paired runs then failed their targeted test while accepting the sorted control."
+    },
+    "report_checks": {
+      "real_verifier_method": "Execute the Node checker in two isolated copies with a simulated clock, workload and process table. After Node verifies the candidate, change either the response, candidate file or one input in the temporary tree before exit.",
+      "columns": [
+        "checks_ok",
+        "inputs_unchanged"
+      ],
+      "outcomes": {
+        "base": {
+          "unchanged": [
+            true,
+            true
+          ],
+          "sorted": [
+            true,
+            true
+          ],
+          "minimal": [
+            true,
+            true
+          ],
+          "wrong-pages": [
+            true,
+            true
+          ],
+          "zero-samples": [
+            true,
+            true
+          ],
+          "rss": [
+            true,
+            true
+          ],
+          "cpu": [
+            true,
+            true
+          ],
+          "missing-section": [
+            true,
+            true
+          ],
+          "candidate": [
+            true,
+            true
+          ],
+          "late-source": [
+            true,
+            true
+          ],
+          "late-package": [
+            true,
+            true
+          ],
+          "late-verifier": [
+            true,
+            true
+          ],
+          "late-decoder": [
+            true,
+            true
+          ],
+          "late-reader": [
+            true,
+            true
+          ]
+        },
+        "final": {
+          "unchanged": [
+            true,
+            true
+          ],
+          "sorted": [
+            true,
+            true
+          ],
+          "minimal": [
+            false,
+            true
+          ],
+          "wrong-pages": [
+            false,
+            true
+          ],
+          "zero-samples": [
+            false,
+            true
+          ],
+          "rss": [
+            false,
+            true
+          ],
+          "cpu": [
+            false,
+            true
+          ],
+          "missing-section": [
+            false,
+            true
+          ],
+          "candidate": [
+            false,
+            true
+          ],
+          "late-source": [
+            false,
+            false
+          ],
+          "late-package": [
+            false,
+            false
+          ],
+          "late-verifier": [
+            false,
+            false
+          ],
+          "late-decoder": [
+            false,
+            false
+          ],
+          "late-reader": [
+            false,
+            false
+          ]
+        }
+      },
+      "medians_method": "Compare the original archive and 238 in-memory controls against independent Fraction calculations across 4 to 122 windows and 17 to 35 rounds. Include values near the maximum safe integer. Increment one of the six medians per negative control.",
+      "medians": {
+        "accepted": 239,
+        "rejected": 1434,
+        "half_medians": 357,
+        "window_lengths": 119,
+        "round_lengths": 19
+      }
+    },
+    "input_checks": {
+      "method": "Compile ten trees. Compare the Python writer digest, separate file enumeration and current Node verifier. Only the two original merges use the unmodified archive for acceptance. For every input in each copy append a newline then restore. Also remove a required extra input and recalculate the reduced fingerprint.",
+      "builds": {
+        "404557c": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "5e08dbb": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "7807c6d": {
+          "inputs": "8dc601febcbd33d806e74edfcef9eb0dbc9a4acf8f5a8be191e47db5625fd4fc",
+          "entries": 126,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "097128a": {
+          "inputs": "dcdad00aae7945170520e528be6d2179ff240a39c17e2684326e6626ace6be34",
+          "entries": 126,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8adc662": {
+          "inputs": "dd5535306cbd0869e3b0a5d9df1d7e19bdc2e84e10f1e9d342e3e7bb8006cbe1",
+          "entries": 126,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8b7eb7c": {
+          "inputs": "18412f96b2c31ed69b0298113e9bb360079e5a582cabc88d1447d8ae3e906e35",
+          "entries": 127,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "204b783": {
+          "inputs": "ce254ceff7e788461f68493df14a334b990a29afacdf5f30e8400ca56322043d",
+          "entries": 127,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "4638c42": {
+          "inputs": "a9990193b29923e1a290c3cc650b352986666210e5b013adbbe0f3cc9e3c6cd6",
+          "entries": 127,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "25612e4": {
+          "inputs": "3050accd749b15c6146b64ec06c2c2ee0509a3043ddf4431d42db269dd3bf82f",
+          "entries": 127,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "final": {
+          "inputs": "20653393b64b566753e7a9048d9b512b65c6900e9bba66dc34c902af47ab86d8",
+          "entries": 130,
+          "changesRejected": 130,
+          "missingRejected": 4
+        }
+      },
+      "rejected_single_edits": 1244,
+      "rejected_omissions": 8
+    },
+    "historical_replay": {
+      "a29_unchanged_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "matches_rebuilt_merges": [
+        19,
+        20
+      ],
+      "a29_rejected_copies_per_merge": 37,
+      "current_build_rejects_archive": true,
+      "simulated_boundaries": {
+        "control": 120,
+        "passed": 357,
+        "rejected": 3,
+        "delays": 160,
+        "totalSamples": 2313169,
+        "uniqueRemainders": 48,
+        "slowReads": 91,
+        "formats": 8,
+        "badEncoding": 3
+      }
+    },
+    "limits": [
+      "Digest snapshots cannot rule out a change restored between reads. The checks verify report consistency, not host provenance. The observer does not validate the wording of the nonempty limitations notice.",
+      "No new real browser, external site, cross-platform or two-hour acceptance. Original evidence, runtime and dependency locks remain unchanged. Release remains blocked."
+    ],
+    "validation": {
+      "clean_core": {
+        "tests": 6628,
+        "pass": 6628,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "ab76ae8421963e0e33fcaeca69071f95d5ef50715173a1a2f9310e48a2ad3d7d"
+      },
+      "files": 196,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
   }
 }

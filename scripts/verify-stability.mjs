@@ -23,11 +23,25 @@ export function parseObserver(bytes) {
   return rows;
 }
 
+// Earlier observers did not tag their input lists. Identify the writer
+// from the actual source bytes, never by the absence of a required file.
+const reader = 'scripts/fixture_workload.py';
+const previousInputs = new Map([
+  ['ac9a60cf85f29e1d8ef6fff5a310bf6654631e0172553493de127c135586b3b4', []], // #19 and #20
+  ['cb837a9441ae3fe21bb0abfcc7a8c54462dc9c0872df1146d13a1e0ac0135add', []], // 097128a
+  ['6f664e6f05c7dd2e4ecdf44eb70c98a66acc2fd4ed346a65e6c3edede4c70277', []], // 8adc662
+  ['08927f22af8573007652a4dfebeae0e6ab85cfd5b59f3d9446d8770f066bc9e8', [reader]], // 8b7eb7c
+  ['24529016e4823e9757374a375ddffb22dcfbe1bcf3dce35acf749772bdaf329f', [reader]], // 4638c42
+  ['b992c95670b99525dc9228571ade942046345628e3c497c495e7e2c6fa984321', [reader]], // 25612e4
+]);
+
 function inputs() {
-  const files = ['scripts/observe-stability.py', 'scripts/stability.mjs', 'tests/fixture.mjs',
-    'browsers.lock.json', 'package-lock.json', 'tsconfig.json'];
-  // Historical checkouts embedded the workload reader in the observer.
-  if (existsSync('scripts/fixture_workload.py')) files.push('scripts/fixture_workload.py');
+  const observer = 'scripts/observe-stability.py', writer = readFileSync(observer);
+  const extra = previousInputs.get(sha(writer)) ??
+    [reader, 'package.json', 'scripts/verify-stability.mjs', 'scripts/install-browsers.mjs'];
+  for (const file of extra) assert.ok(existsSync(file), 'Build or workload input mismatch: missing ' + file);
+  const files = [observer, 'scripts/stability.mjs', 'tests/fixture.mjs',
+    'browsers.lock.json', 'package-lock.json', 'tsconfig.json', ...extra];
   for (const [dir, ext] of [['src', '.ts'], ['dist', '.js']]) {
     const paths = readdirSync(dir, { recursive: true }).filter(f => f.endsWith(ext));
     assert.ok(paths.length > 0);
@@ -35,12 +49,12 @@ function inputs() {
   }
   // Read each lock once. Compare its contents and fingerprint from the same bytes.
   const packages = readFileSync('package-lock.json'), browsers = readFileSync('browsers.lock.json');
-  const locks = new Map([['package-lock.json', packages], ['browsers.lock.json', browsers]]);
+  const snapshots = new Map([[observer, writer], ['package-lock.json', packages], ['browsers.lock.json', browsers]]);
   // Match Python json.dumps(sort_keys=True) even for non-ASCII filenames.
   // UTF-8 byte order follows Unicode code points. Python escapes each UTF-16
   // unit of non-BMP characters when writing its ASCII JSON representation.
   files.sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
-  const hashes = files.map(f => [f, sha(locks.get(f) ?? readFileSync(f))]);
+  const hashes = files.map(f => [f, sha(snapshots.get(f) ?? readFileSync(f))]);
   const encoded = JSON.stringify(Object.fromEntries(hashes))
     .replace(/[\x7f-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
   return { digest: sha(encoded),

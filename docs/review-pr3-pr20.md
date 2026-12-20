@@ -2,6 +2,21 @@
 
 2026-12-12 至 20 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百一十四轮复核 · PR #19 长测报告与输入核对
+
+原来的[观测器](../scripts/observe-stability.py)在复核程序正常退出后只检查通过标志和文件摘要。测试中，即使报告把 420 页改成 408 页，或只剩通过标志和摘要，仍会写出 `checks_ok=true`。现在按送检内容逐项核对报告，独立计算首尾四分之一的中位数，区分布尔值与数值，并在复核完成后再次读取送检文件和构建输入。
+
+新版摘要还覆盖 `package.json`、[复核程序](../scripts/verify-stability.mjs)及其[JSON 解码模块](../scripts/install-browsers.mjs)。旧观测器没有记录输入清单版本，按六份已知旧版源码的摘要确定原清单。删除必需文件不会让新版退回旧清单。读取前后内容相同仍无法排除两次读取之间改动后又恢复的情况。
+
+| 复核 | 结果 |
+| --- | --- |
+| [报告与输入回归](../tests/review-s57-observer.test.mjs) | 新增 51 项。#19 合并版未自动调用复核程序，48 项未进入报告核对，另 3 项未覆盖新增输入。#21 父提交 `25612e4` 通过 2 项，修复后 51 项全部通过 |
+| 真实复核进程 | 临时目录使用模拟时钟、进程表和负载。父提交接受全部 14 组。修复版接受正常报告和仅调整字段顺序的报告，拒绝 12 组报告、送检文件或输入变化，并将 5 组输入变化标记为 `inputs_unchanged=false` |
+| 独立复算与反向验证 | 原归档及 238 组模拟记录覆盖 4 至 122 个窗口、17 至 35 轮。用分数计算中位数并比对，1,434 组单项错误均被拒绝。首次只撤销统计值核对时，完整性检查仍能拦截精简报告。改为完整恢复旧判定后，18 组反向对照均触发各自的回归，正常对照继续通过 |
+| 构建与历史归档 | 十个版本分别编译，Python 与 Node 的输入摘要一致。临时逐个改动 1,244 份输入及另做 8 组缺文件对照，全部拒绝。#19、#20 各自复算的报告与归档逐字节一致，各拒绝 37 组损坏副本。新版构建不接受历史记录作为本版验收 |
+
+GX10 ARM64 离线安装和编译后，196 个文件共 6628/6628 通过，无跳过或取消，含 A28 的 83 项和 A29 的 310 项。关闭 Python 断言后串行重跑专项，393 项再次通过。120 个编译文件与父提交一致，11 份 Schema、37 项非浏览器独立安装检查、11 项架构和 10 项兼容性检查均通过。见[机器可读记录](evidence/pr19-s57-review.json)。本轮未进行真实双浏览器、两小时长测、外部来源或跨平台验收，整版仍为 **BLOCKED**。
+
 ## 第二百一十三轮复核 · PR #19 任务计划、实际请求与有效采样
 
 旧工作负载核对了 URL 和请求次数，却没有记录测试站实际收到的 HTTP 方法。模拟两种浏览器用 POST 访问原定的 8 个 GET 页面，仍能报告 12 页完成。另一组对照只把提交后的最小请求间隔从 50 毫秒改为 75 毫秒，启动事件、磁盘日志和读回摘要都能相互吻合，旧脚本也接受了这次运行。

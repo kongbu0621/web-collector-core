@@ -9,6 +9,8 @@ import sys
 import tempfile
 import time
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
+from statistics import median
 import psutil
 
 from fixture_workload import complete_workload, invalid_number, read_workload, unique_fields, workload
@@ -22,7 +24,8 @@ if not os.environ.get('COLLECTOR_TEST_BROWSER_MANIFEST'):
 
 def digest():
     names = ['scripts/observe-stability.py', 'scripts/fixture_workload.py', 'scripts/stability.mjs',
-             'tests/fixture.mjs', 'browsers.lock.json', 'package-lock.json', 'tsconfig.json']
+             'scripts/verify-stability.mjs', 'scripts/install-browsers.mjs', 'tests/fixture.mjs',
+             'browsers.lock.json', 'package.json', 'package-lock.json', 'tsconfig.json']
     files = [Path(name) for name in names] + list(Path('src').rglob('*.ts')) + list(Path('dist').rglob('*.js'))
     values = {p.as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
     return hashlib.sha256(json.dumps(values, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
@@ -41,6 +44,45 @@ def emit(record):
     print(line, flush=True)
 
 
+def trend(rows, metric):
+    quarter = len(rows) // 4
+    return dict(quarter_samples=quarter,
+                first_median=median(row[metric] for row in rows[:quarter]),
+                last_median=median(row[metric] for row in rows[-quarter:]))
+
+
+def matches(actual, expected):
+    if isinstance(expected, dict):
+        return (isinstance(actual, dict) and actual.keys() == expected.keys()
+                and all(matches(actual[key], value) for key, value in expected.items()))
+    # Python would otherwise equate a false flag with an exit code of zero.
+    if isinstance(expected, bool) or isinstance(actual, bool):
+        return actual is expected
+    if isinstance(expected, float):
+        expected = Decimal(str(expected))
+    return actual == expected
+
+
+def report_matches(report, data):
+    if not isinstance(report, dict):
+        return False
+    limits = report.get('limits')
+    if not isinstance(limits, str) or not limits.strip():
+        return False
+    # Derive the expected summary from the exact lines sent to Node.
+    rows = [json.loads(line) for line in data.splitlines()]
+    windows = [row for row in rows if row['type'] == 'window']
+    rounds = [row for row in rows if row['type'] == 'round']
+    if min(len(windows), len(rounds)) < 4:
+        return False
+    end = rows[-2]
+    return matches(report, dict(
+        structural_checks='PASS', sha256=hashlib.sha256(data).hexdigest(), limits=limits,
+        rounds=len(rounds), pages=end['pages'], elapsed_ms=end['elapsed_ms'],
+        per_backend=4 * len(rounds), resources=rows[-1], node_rss=trend(rounds, 'node_rss'),
+        window_rss=trend(windows, 'peak_rss'), window_processes=trend(windows, 'peak_processes')))
+
+
 def verified(folder, result):
     # Check the exact candidate stream before printing its success row.
     data = ('\n'.join([*stream, encode(result)]) + '\n').encode('utf-8')
@@ -50,11 +92,18 @@ def verified(folder, result):
     if check.returncode:
         return False
     try:
-        report = json.loads(check.stdout, object_pairs_hook=unique_fields, parse_constant=invalid_number)
-    except ValueError:
+        report = json.loads(check.stdout.decode('utf-8'), object_pairs_hook=unique_fields,
+                            parse_float=Decimal, parse_constant=invalid_number)
+        return candidate.read_bytes() == data and report_matches(report, data)
+    except (OSError, ValueError, InvalidOperation):
         return False
-    return (isinstance(report, dict) and report.get('structural_checks') == 'PASS'
-            and report.get('sha256') == hashlib.sha256(data).hexdigest())
+
+
+def inputs_unchanged(initial):
+    try:
+        return digest() == initial
+    except OSError:
+        return False
 
 
 def sample(root, seen, cpu_history, last, now):
@@ -137,7 +186,7 @@ with tempfile.TemporaryDirectory() as folder:
     complete = complete_workload(rows, smoke=smoke, observed_ns=observed_ns)
     eligible = (complete and not smoke and elapsed >= 7200
                 and rows[-2]['elapsed_ms'] >= 7200000 and rows[-2]['pages'] >= 200)
-    unchanged = initial == digest()
+    unchanged = inputs_unchanged(initial)
     # Even a short run needs a live resource reading. Seeing a PID or
     # waking up after the process exited does not measure its memory.
     measured = peaks[0] > 0 and peaks[1] > 0
@@ -148,7 +197,9 @@ with tempfile.TemporaryDirectory() as folder:
                   surviving=alive, zombies=zombies, exit_code=child.returncode, smoke=smoke,
                   duration_and_pages_met=eligible, inputs_unchanged=unchanged, checks_ok=ok)
     if ok and not smoke:
-        result['checks_ok'] = verified(folder, result)
+        passed = verified(folder, result)
+        result['inputs_unchanged'] = inputs_unchanged(initial)
+        result['checks_ok'] = passed and result['inputs_unchanged']
     emit(result)
     if not result['checks_ok']:
         raise SystemExit(1)

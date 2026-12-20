@@ -17,7 +17,7 @@ from unittest.mock import patch
 
 case = sys.argv[1]
 smoke = case.startswith('smoke')
-control = json.loads(sys.argv[2]) if case in ('smoke-runtime', 'long-runtime') else {}
+control = json.loads(sys.argv[2]) if len(sys.argv) > 2 else {}
 archive = [json.loads(line) for line in Path('docs/evidence/s57-stability.ndjson').read_bytes().splitlines()]
 start = next(r for r in archive if r['type'] == 'start')
 rounds = [r for r in archive if r['type'] == 'round']
@@ -187,8 +187,44 @@ def check(*args, **kwargs):
             report['sha256'] = '0' * 64
         if case == 'report-rejected':
             report['structural_checks'] = 'FAIL'
-        result.stdout = b'' if case == 'report-empty' else json.dumps(report).encode()
+        if case == 'report-minimal':
+            report = {key: report[key] for key in ('structural_checks', 'sha256')}
+        if case == 'report-edit':
+            item = report
+            for key in control['path'][:-1]:
+                item = item[key]
+            key = control['path'][-1]
+            if control.get('remove'):
+                del item[key]
+            elif 'value' in control:
+                item[key] = control['value']
+            else:
+                item[key] += 1
+        if case in ('report-changed', 'report-removed'):
+            candidate = Path(args[0][-1])
+            if case == 'report-removed':
+                candidate.unlink()
+            else:
+                candidate.write_bytes(candidate.read_bytes() + b'\n')
+        text = json.dumps(report, sort_keys=case == 'report-sorted')
+        if case == 'report-rounded':
+            text = text.replace('"pages": 420', '"pages": 420.00000000000000001')
+        if case == 'report-duplicate':
+            text = text.replace('"pages": 420', '"pages": 419, "pages": 420')
+        result.stdout = b'' if case == 'report-empty' else text.encode('utf-16' if case == 'report-utf16' else 'utf-8')
     return result
+
+
+read_bytes = Path.read_bytes
+
+
+def observed_bytes(path):
+    # Change only what the observer reads after verification, never the checkout.
+    if case == 'late-input' and actions == ['verify'] and path.as_posix() == control['file']:
+        if control.get('remove'):
+            raise FileNotFoundError(path)
+        return read_bytes(path) + b'\n'
+    return read_bytes(path)
 
 
 psutil = SimpleNamespace(Process=Process, STATUS_ZOMBIE='zombie', NoSuchProcess=ProcessLookupError,
@@ -197,6 +233,7 @@ processes = SimpleNamespace(Popen=Child, run=check, PIPE=subprocess.PIPE, Timeou
 output = io.StringIO()
 status = 0
 with (patch.dict(sys.modules, psutil=psutil, subprocess=processes),
+      patch.object(Path, 'read_bytes', observed_bytes),
       patch.object(sys, 'path', [str(Path('scripts').resolve()), *sys.path]),
       patch.dict(os.environ, COLLECTOR_TEST_BROWSER_MANIFEST='test-only'),
       patch.object(sys, 'argv', ['scripts/observe-stability.py'] + (['--smoke'] if smoke else [])),
@@ -214,6 +251,7 @@ with (patch.dict(sys.modules, psutil=psutil, subprocess=processes),
 rows = [json.loads(line) for line in output.getvalue().splitlines()]
 summary = rows[-1] if rows[-1]['type'] == 'resources' else {}
 print(json.dumps(dict(status=status, actions=actions, ok=summary.get('checks_ok'),
+                      unchanged=summary.get('inputs_unchanged'),
                       rss=summary.get('peak_rss'),
                       eligible=summary.get('duration_and_pages_met'), zombies=summary.get('zombies'),
                       cpu=summary.get('peak_cpu_pct'), windows=[r['peak_cpu_pct'] for r in rows if r['type'] == 'window'],
