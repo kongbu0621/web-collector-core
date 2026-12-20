@@ -3350,5 +3350,226 @@
       "Invalid counts were injected. Real Linux ARM64 checks used EACCES and EFBIG. No physical disk exhaustion or power interruption.",
       "Local endpoints and two Impit profiles only. No real browser, external site, other platform or two-hour stability run."
     ]
+  },
+  "partial_write_review": {
+    "round": 205,
+    "date": "2026-12-20",
+    "reviewed_pr": 18,
+    "merge_commit": "c4d3118df566bd10fed994ed49f6a3a08b309819",
+    "target_pr": 21,
+    "parent": "165e5bfd863c384fbca51652b602bc1e17763bc1",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "src/storage/file-resources.ts": "21a0b8d0b709aca1d7581272a21522c856322994e8ee04811f20d300c4cd23aa",
+      "tests/review-s56-partial.test.mjs": "84b6392228d83a3f94342f7ac1bd6c7ef469722605109ed91cc9462d12e318b3",
+      "tests/release-policy.test.mjs": "2b3a1931b4b75b1a8c6cf49b416da949bffd530bc1c8a9f189ca28962fa43b07",
+      "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9"
+    },
+    "regression": {
+      "file": "tests/review-s56-partial.test.mjs",
+      "pr18": {
+        "tests": 49,
+        "pass": 10,
+        "fail": 39,
+        "cancelled": 0,
+        "skipped": 0,
+        "log_sha256": "a83af194deffd7bf39d6b121d31b99428cf90d4111e117c60eac21804de4845d"
+      },
+      "parent": {
+        "tests": 49,
+        "pass": 13,
+        "fail": 36,
+        "cancelled": 0,
+        "skipped": 0,
+        "log_sha256": "e5b41e2acb999144ed6d5395c8901c8f132e5eeda181f89339cdb345a4863747"
+      },
+      "fixed": {
+        "tests": 49,
+        "pass": 49,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "log_sha256": "7043e5b9c0d77e97bbd4bea1b925ba0c4bc2d088bb3ba6157d50c5797e99f8c4"
+      },
+      "scope": "Earlier versions lack some readback steps. Failures include missing checkpoints as well as the incorrect removal of unrelated contents.",
+      "pr18_original_tests": {
+        "tests": 8,
+        "pass": 8,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "log_sha256": "0c45c29991eb01d019f87db60e4c401590562a030daf26fdab1d219401276665"
+      }
+    },
+    "negative_control_failures": {
+      "skip_prefix_verification": 14,
+      "accept_reused_buffer": 1,
+      "accept_oversize_read": 1,
+      "trust_unreadable_temp": 10,
+      "ignore_second_digest": 10,
+      "delete_before_sync": 10,
+      "ignore_write_error_tail": 7,
+      "ignore_close_revision": 1
+    },
+    "file_limits": {
+      "method": "Linux prlimit --fsize on child processes. Completed prefix then a partial UTF-8 or binary write, with and without a last-byte change.",
+      "tail_bytes": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        6,
+        7
+      ],
+      "boundaries": [
+        {
+          "limit": 65535,
+          "tests": 28,
+          "status": "PASS"
+        },
+        {
+          "limit": 65536,
+          "tests": 28,
+          "status": "PASS"
+        },
+        {
+          "limit": 65537,
+          "tests": 28,
+          "status": "PASS"
+        }
+      ],
+      "second_raw_file": [
+        {
+          "kind": "original",
+          "code": "EFBIG",
+          "size": 1048576,
+          "expected": 1350022,
+          "sha256": "c01f4e5039926240a10ecce34d0f872303f799dee7f816c2da9960ca6e7b85d4",
+          "remaining_tmp": 0,
+          "hits": [
+            "/first",
+            "/second",
+            "/second"
+          ],
+          "records": 2,
+          "events": 12,
+          "export_verified": true,
+          "status": "success"
+        },
+        {
+          "kind": "changed",
+          "code": "EFBIG",
+          "size": 1048576,
+          "expected": 1350022,
+          "sha256": "1427f20b7aa2e5472471364f505d0ae796c9d34c16b563c13781c42ef3f60242",
+          "remaining_tmp": 1,
+          "hits": [
+            "/first",
+            "/second",
+            "/second"
+          ],
+          "records": 2,
+          "events": 12,
+          "export_verified": true,
+          "status": "success"
+        }
+      ],
+      "clean_and_installed_match": true
+    },
+    "recovery": {
+      "producer": "parent",
+      "consumer": "installed package",
+      "impit_profiles": [
+        "chrome",
+        "firefox"
+      ],
+      "rebuild": [
+        "records",
+        "events"
+      ],
+      "interruption": [
+        "original prefix",
+        "changed prefix",
+        "read failure"
+      ],
+      "cases": 12,
+      "failures_per_case": 2,
+      "requests_during_failures": 0,
+      "delivered_during_failures": 0,
+      "old_logs_and_state_preserved": true,
+      "final_records_per_case": 2,
+      "json_export_verified": true
+    },
+    "validation": {
+      "total": 6189,
+      "unchanged_test_files": 191,
+      "prior_cases": {
+        "tests": 6140,
+        "pass": 6140,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "log_sha256": "be4651428e8dba6aa142975c539ebd8d6c9cdb2a0c099afd6fa431cd6bacecd5"
+      },
+      "additional_cases": 49,
+      "installed_subset": {
+        "tests": 405,
+        "pass": 405,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "log_sha256": "c43d4ae3917e1283c4cb573752965d003dfd67717dad121b56d34047c72c547e"
+      },
+      "installed_includes_new_and_original_pr18": true,
+      "clean_npm_ci": true,
+      "clean_build_matches": true,
+      "changed_outputs_sha256": {
+        "dist/storage/file-resources.d.ts": "5509b95030be542e27ee42df111d9d9cc82c88c8d1649a7d9dea5b0710adafd5",
+        "dist/storage/file-resources.js": "668e5ebbb1698a2299d18cee685a651e2bba73b9b694fc5e38fcd4e1842b7003"
+      },
+      "schema_count": 11,
+      "rf4_architecture": 11,
+      "rf4_compatibility": 10,
+      "dependencies": "INVENTORY_VERIFIED",
+      "package_checks": 37,
+      "tested_archive_before_docs_sha256": "6fb95213869ababda9624205b15d3595313f3872c189eb463e1d0bbfe5d069c3",
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true,
+        "initialized": {
+          "writable": false,
+          "denied": [
+            "collect",
+            "resume",
+            "export"
+          ]
+        },
+        "sync_denied": {
+          "mode": "0300",
+          "parents": [
+            "root",
+            "runs"
+          ],
+          "access": "EACCES"
+        },
+        "journal_unchanged": true,
+        "restored": {
+          "status": "success",
+          "network": 1
+        }
+      }
+    },
+    "limits": [
+      "ENOSPC was injected. Real Linux ARM64 runs used EACCES and EFBIG. No physical disk exhaustion or power interruption.",
+      "Separate path checks and unlink cannot exclude all concurrent modifications.",
+      "Local endpoints only. No real browser, external site, other platform or two-hour stability run."
+    ]
   }
 }

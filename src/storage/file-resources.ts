@@ -64,14 +64,20 @@ export function assertFileRevision(path: string, expected: BigIntStats | undefin
 // (or its continued absence) across multiple publications under one lock.
 export interface FileRevision { current: BigIntStats | undefined }
 
-async function readDigest(file: FileHandle, bytes: number, start = 0): Promise<string> {
+async function readDigest(file: FileHandle, bytes: number, start = 0, retryForRemoval = false): Promise<string> {
   const actual = createHash('sha256');
   const chunk = Buffer.allocUnsafe(Math.min(65536, bytes));
   let offset = 0;
   while (offset < bytes) {
     const length = Math.min(chunk.length, bytes - offset);
     let count: number;
-    try { count = (await file.read(chunk, 0, length, start + offset)).bytesRead; }
+    try {
+      // A failed verification read disallows publication. For cleanup only,
+      // make one independent positional pass on the same still-open handle.
+      count = retryForRemoval
+        ? (await file.readv([chunk.subarray(0, length)], start + offset)).bytesRead
+        : (await file.read(chunk, 0, length, start + offset)).bytesRead;
+    }
     catch { throw new CollectorError('STORAGE_ERROR', 'storage', 'Cannot verify a local file write.'); }
     if (!Number.isSafeInteger(count) || count <= 0 || count > length) throw changedFile();
     actual.update(chunk.subarray(0, count));
@@ -84,28 +90,60 @@ async function readDigest(file: FileHandle, bytes: number, start = 0): Promise<s
 // after a write. Hash the intended bytes as they arrive, including each
 // line of a streamed rebuild, then reread just this write's range.
 export class CheckedWriter {
-  private readonly expected = createHash('sha256');
+  private expected = createHash('sha256');
   private bytes = 0;
+  private interrupted?: { data: string | Uint8Array; digest?: string };
   constructor(private readonly file: FileHandle) {}
 
   async writeFile(data: string | Uint8Array): Promise<void> {
-    this.bytes += Buffer.byteLength(data);
-    this.expected.update(data);
-    await this.file.writeFile(data);
+    if (this.interrupted) throw changedFile();
+    const size = Buffer.byteLength(data);
+    // Keep the completed prefix until the write succeeds. Strings cannot
+    // change across await. Hash a mutable buffer before handing it to fs.
+    const next = typeof data === 'string' ? undefined : this.expected.copy().update(data);
+    try { await this.file.writeFile(data); }
+    catch (error) {
+      this.interrupted = { data, digest: next?.digest('hex') };
+      throw error;
+    }
+    this.expected = next ?? this.expected.update(data);
+    this.bytes += size;
   }
 
   async temporaryState(): Promise<BigIntStats> {
     const current = await this.file.stat({ bigint: true });
-    // An empty rebuild or a failure before the first write cannot account
-    // for any bytes. Never adopt them as ours for publication or cleanup.
-    if (this.bytes === 0 && current.size !== 0n) throw changedFile();
+    if (this.interrupted || current.size !== BigInt(this.bytes)) throw changedFile();
     return current;
   }
 
-  async verify(written: BigIntStats, start = 0n): Promise<string> {
+  // A failed write may leave a prefix of its last chunk. The same inode
+  // can also contain another writer's bytes before our first post-write
+  // stat. Only authorize removal after checking the whole observed prefix.
+  async rollbackState(written?: BigIntStats): Promise<BigIntStats> {
+    const current = await this.file.stat({ bigint: true });
+    if (written && !unchanged(written, current)) throw changedFile();
+    const partial = current.size - BigInt(this.bytes);
+    if (partial < 0n) throw changedFile();
+    if (partial > 0n) {
+      if (!this.interrupted) throw changedFile();
+      const { data, digest } = this.interrupted;
+      const chunk = typeof data === 'string' ? Buffer.from(data) : data;
+      if (partial > BigInt(chunk.byteLength) ||
+          (digest && this.expected.copy().update(chunk).digest('hex') !== digest)) throw changedFile();
+      this.expected.update(chunk.subarray(0, Number(partial)));
+      this.bytes += Number(partial);
+    }
+    await this.verify(current);
+    return current;
+  }
+
+  async verify(written: BigIntStats, start = 0n, onReadFailure?: (sha256: string) => void): Promise<string> {
     if (written.size > Number.MAX_SAFE_INTEGER || written.size !== start + BigInt(this.bytes)) throw changedFile();
     const sha256 = this.expected.digest('hex');
-    if (await readDigest(this.file, this.bytes, Number(start)) !== sha256) throw changedFile();
+    let actual: string;
+    try { actual = await readDigest(this.file, this.bytes, Number(start)); }
+    catch (error) { onReadFailure?.(sha256); throw error; }
+    if (actual !== sha256) throw changedFile();
     return sha256;
   }
 }
@@ -171,24 +209,33 @@ async function writeOwnedFile(path: string, destination: string | undefined, wri
     file = await owner.acquire('temporary-handle', async () => {
       const acquired = await open(path, 'wx+', 0o600); file = acquired; return acquired;
     }, () => close(), 10);
-    const writer = new CheckedWriter(file);
+    const handle = file, writer = new CheckedWriter(handle);
+    let written: BigIntStats | undefined;
     try {
       const created = await writer.temporaryState();
       if (!created.isFile() || created.nlink !== 1n) throw changedFile();
       await write(writer);
-      owned = await writer.temporaryState();
+      written = await writer.temporaryState();
+      await handle.sync();
     } catch (error) {
       // Even an unsuccessful write can change the file. Capture its final
       // state through the still-open handle solely for cleanup.
       owner.defer('temporary-identity', async () => {
-        try { owned = await writer.temporaryState(); }
+        try { owned = await writer.rollbackState(written); }
         catch { throw changedFile(); }
       }, 0);
       throw error;
     }
-    const written = owned;
-    await file.sync();
-    const sha256 = await writer.verify(written);
+    // Never mark a file as removable on size alone. An unreadable file may
+    // be checked once more for removal. A digest mismatch is conclusive.
+    const revisionBeforeSync = written;
+    const sha256 = await writer.verify(written, 0n, expected => {
+      owner.defer('temporary-readback', async () => {
+        if (await readDigest(handle, Number(revisionBeforeSync.size), 0, true) !== expected) throw changedFile();
+        owned = revisionBeforeSync;
+      }, 0);
+    });
+    owned = written;
     await close();
     if (destination !== undefined) {
       if (!unchanged(previous, await singleFileState(destination)) ||
