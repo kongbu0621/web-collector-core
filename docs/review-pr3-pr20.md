@@ -2,6 +2,24 @@
 
 2026-12-12 至 20 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百零一轮复核 · PR #18 浏览器错误分类与中断后的导出
+
+同一个本机 HTTP 服务在收到请求后主动断连。将 Playwright 请求客户端返回的异常交给[浏览器错误分类函数](../src/backends/browser-errors.ts)，仅把路径换为 `/certificate`、`/ssl` 或 `/timeout`，#18 合并版和 #21 父提交都会改变错误码。反向测试中，`SEC_ERROR_UNKNOWN_ISSUER` 可能被归为普通网络错误。现在先去掉诊断中的 HTTP、HTTPS 地址和 Playwright 调用日志，再识别错误原因。[练习站诊断](../scripts/diagnose-practice-proxy.mjs)也使用同一规则，仍优先保留已观察到的 429。
+
+在独立副本里用 Chromium 和 Camoufox 的导航替身运行 SDK，验证错误选择、退避、事件、SQLite 摘要与导出。14 个场景中，父提交正确分类 2 个，修复版正确分类 14 个。4 个先收到 503 再出现普通导航错误的场景都恢复了重试，第二次成功后各导出一条记录。403 保留 `POLICY_DENIED`。这里使用真实 Playwright 请求客户端和模拟的浏览器页面，没有启动真实浏览器。
+
+再在第二页正文写入一个字节后注入 `ENOSPC`，从原任务导出第一条记录。故障注入让写入缓冲区在写入时发生等长变化。旧版等写入返回才计算摘要，会把错误内容当成原记录。[导出器](../src/storage/export.ts)现在在交给异步写入前累计字节数和摘要。[回读校验](../src/storage/temporary-file.ts)在临时文件和正式文件两处拒绝无效读取计数。故障测试验证了旧导出、材料及日志保持不变，清理失败的输出后可以重新导出，原任务仅重取第二页。
+
+| 回归 | #18 合并版 | #21 父提交 | 修复版 |
+| --- | ---: | ---: | ---: |
+| [浏览器诊断和主响应](../tests/review-s56-browser-errors.test.mjs) | 4/20 | 4/20 | 20/20 |
+| [中断后的导出和恢复](../tests/review-s56-export.test.mjs) | 1/16 | 3/16 | 16/16 |
+| [练习站诊断分类](../tests/proxy-diagnostic.test.mjs) | 当时没有该脚本 | 0/1 | 1/1 |
+
+#18 缺少后续加入的导出回读步骤，部分断言在当时没有对应的注入点。写入缓冲区变化和异常读取计数均由测试注入。独立安装包另验证了 36 组合法分块读取与 64 组无效计数。JSON、JSONL、CSV 均验证了多字节内容、写完后复用缓冲区、额度恰好够用和少一个字节。
+
+GX10 Linux ARM64 上，核心 6,049/6,049，独立包专项 1,344/1,344。两组有重叠。TypeScript 编译、Python 语法编译、11 份 Schema、11 项架构检查、10 项 RF4 兼容检查和 37 项非浏览器包检查通过。120 个编译产物与独立安装包逐字节一致，公共入口和类型声明保持不变。见[验收记录](evidence/pr18-s56-review.json)中的 `browser_export_review`。没有访问外部站点、填满磁盘、模拟断电或执行其他平台与两小时长测。
+
 ## 第二百轮复核 · PR #18 HTTPS 握手失败与重试
 
 #18 合并版 `c4d3118` 和 #21 父提交 `4daef75` 都会把两类握手失败当作可重试的网络错误。一类是服务端拒绝应用层协议协商（ALPN），另一类是 HTTPS 端口返回明文 HTTP。启用瞬时错误重试、每页尝试上限为 2 时，两版都会再次连接，最终由 `BUDGET_EXCEEDED` 掩盖失败原因。失败端点没有收到应用层 HTTP 请求。

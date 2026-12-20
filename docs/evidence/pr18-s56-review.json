@@ -1860,5 +1860,394 @@
       "The additional classification matches the observed Impit 0.14.10 ConnectError diagnostics during HTTPS connection. Future native diagnostic formats may require updates.",
       "Linux ARM64, local fixtures and child exits. No physical disk exhaustion, power cuts, live browsers, external sites, Windows, macOS or two-hour soak."
     ]
+  },
+  "browser_export_review": {
+    "round": 201,
+    "date": "2026-12-20",
+    "parent": "c4b6b465298462607afc6268ceea4f50a05b2284",
+    "reviewed_merge": "c4d3118df566bd10fed994ed49f6a3a08b309819",
+    "inputs_sha256": {
+      "src/backends/browser-errors.ts": "4c87018f514dba584bb4e01c3a1380c9785df46bcbec83bd2bdbd48e6adaa1ce",
+      "src/storage/temporary-file.ts": "600dabd13366b00e59099bb384451fd53a8dae90d49916f35cdbc0380d594fc1",
+      "src/storage/export.ts": "596d68f8fc26afb64be9adc618f78a2f0c534650b2e185361716921832946769",
+      "scripts/diagnose-practice-proxy.mjs": "2680064c0ad4106fa5aa54e291181e8d1a5260f4ef986e080d1cc35af0f092cb",
+      "tests/review-s56-browser-errors.test.mjs": "6f1d6f485d90cb205e217970de37d55875b08e6852ae5c64334c8e5276eb88c5",
+      "tests/review-s56-export.test.mjs": "f010437be8694c311bdc5545cf4006dd934b7b8d968011643bd0f7c1b393ad91",
+      "tests/proxy-diagnostic.test.mjs": "80b07674186236e8221c56d6e34817620b3920e1f5ab563da3d0494ab45bade3",
+      "tests/release-policy.test.mjs": "2b3a1931b4b75b1a8c6cf49b416da949bffd530bc1c8a9f189ca28962fa43b07",
+      "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9",
+      "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1"
+    },
+    "regression": {
+      "commands": [
+        "node --test tests/review-s56-browser-errors.test.mjs",
+        "node --test tests/review-s56-export.test.mjs",
+        "node --test --test-name-pattern=\"A25 practice\" tests/proxy-diagnostic.test.mjs"
+      ],
+      "runs": {
+        "c4d3118": {
+          "browser": {
+            "tests": 20,
+            "pass": 4,
+            "fail": 16,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0,
+            "log_sha256": "5c7cd96a8bfaddc9e04fcd5c9a4f3362670e947f8400155090b504898b26000a"
+          },
+          "export": {
+            "tests": 16,
+            "pass": 1,
+            "fail": 15,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0,
+            "log_sha256": "47927862b25de99864bfb7b837ee05c9b1cb04755445ab03839f36d6e8ae4721"
+          }
+        },
+        "c4b6b46": {
+          "browser": {
+            "tests": 20,
+            "pass": 4,
+            "fail": 16,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0,
+            "log_sha256": "1c545408b4388ae8deb7b3af6e12988e174a488a15cb47b0894e282250e9a2df"
+          },
+          "export": {
+            "tests": 16,
+            "pass": 3,
+            "fail": 13,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0,
+            "log_sha256": "749d2d33678e2ff2b24db49f99a61f86024016a9bb2452ac92c93a24ab10ab54"
+          },
+          "diagnostic": {
+            "tests": 1,
+            "pass": 0,
+            "fail": 1,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0,
+            "log_sha256": "5b92cc8437818b4c37f043ca71437b92d727f5d2a89f2723de5d4bb718770390"
+          }
+        },
+        "ready": {
+          "browser": {
+            "tests": 20,
+            "pass": 20,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0,
+            "log_sha256": "2948ae532baf2ab850e2b9fced71ff144fdb4d16cb4ce0bd1d0359269f9d4e93"
+          },
+          "export": {
+            "tests": 16,
+            "pass": 16,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0,
+            "log_sha256": "c5d775f2349f86e8a6c939fc9e72f8faf8920fa18bfb2d4493debfa68dcbc0c2"
+          },
+          "diagnostic": {
+            "tests": 1,
+            "pass": 1,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0,
+            "log_sha256": "9ce084ebad4ca0ec6d85aed83d1f279fc4a5054747edc4304385d2c07f92a232"
+          }
+        }
+      },
+      "notes": [
+        "The proxy diagnostic was introduced after PR 18. The earlier export had no verification read to intercept. Counts represent checks, not distinct defects.",
+        "Real Playwright APIRequestContext errors from a loopback HTTP server were passed to the browser classifier. Navigation and main response tests use mocked browser pages.",
+        "Interrupt the second raw body after one byte with ENOSPC. Change the outgoing buffer or inject invalid read counts during export. Check rollback, original artifacts and journal, retry and resume."
+      ]
+    },
+    "sdk_browser_simulation": {
+      "environment": "Private test package with synthetic browser manifests and page events. Real collector, error selection, retry decisions, journal and export. No browser binary.",
+      "modes": [
+        "browser",
+        "stealth"
+      ],
+      "cases_each": [
+        "403 and ssl URL",
+        "503 and certificate URL",
+        "503 and timeout URL",
+        "SEC_ERROR_UNKNOWN_ISSUER",
+        "MOZILLA_PKIX_ERROR_SELF_SIGNED_CERT",
+        "NS_ERROR_NET_TIMEOUT and certificate URL",
+        "ERR_CERT_AUTHORITY_INVALID and timeout URL"
+      ],
+      "parent_correct": 2,
+      "final_correct": 14,
+      "cases": 14,
+      "recovered_http_503": 4
+    },
+    "installed_probes": {
+      "export_reads": {
+        "lengths": [
+          0,
+          1,
+          2,
+          65535,
+          65536,
+          65537,
+          131071,
+          131072,
+          131073,
+          262143,
+          262144,
+          262145
+        ],
+        "limits": [
+          331,
+          4096,
+          131072
+        ],
+        "ok": 36,
+        "rejected": 64,
+        "largest": 131072,
+        "invalid": [
+          "negative",
+          "big",
+          "zero",
+          "fract",
+          "NaN",
+          "Inf",
+          "text",
+          "absent"
+        ]
+      },
+      "after_write_reuse_and_byte_limits": [
+        {
+          "format": "csv",
+          "bytes": 209825,
+          "writes": 2
+        },
+        {
+          "format": "json",
+          "bytes": 209403,
+          "writes": 3
+        },
+        {
+          "format": "jsonl",
+          "bytes": 209399,
+          "writes": 1
+        }
+      ],
+      "tls_snapshot_read_failure": {
+        "peers": [
+          "certificate",
+          "ALPN refusal",
+          "plain HTTP on HTTPS endpoint"
+        ],
+        "per_peer": {
+          "profiles": [
+            "chrome",
+            "firefox"
+          ],
+          "methods": [
+            "GET",
+            "HEAD",
+            "POST",
+            "auto"
+          ],
+          "robots": [
+            false,
+            true
+          ],
+          "cases": 16,
+          "tcp": 16,
+          "http": 0,
+          "recovered": 16,
+          "retention": 12
+        },
+        "total": 48
+      },
+      "cli_python": {
+        "invocations": 9,
+        "runs": 12
+      },
+      "evidence_quota_cases": 8,
+      "file_limits_and_permissions": {
+        "artifact_limit": 2097152,
+        "first_page_bytes": 131081,
+        "second_page_bytes": 3145750,
+        "cuts": [
+          [
+            "records.jsonl",
+            131470
+          ],
+          [
+            "events.jsonl",
+            134141
+          ]
+        ],
+        "denials": [
+          "runs",
+          "root"
+        ],
+        "observed_order": [
+          "fsync(runs)",
+          "fsync(root)",
+          "rename(records.jsonl)"
+        ],
+        "requests": [
+          "/one",
+          "/two",
+          "/two"
+        ],
+        "end": "success",
+        "records": 2,
+        "events": 12
+      },
+      "process_exit_cases": 8,
+      "concurrent_change_cases": 18,
+      "config_session_cleanup_cases": 18,
+      "atomic_file_read_boundaries": {
+        "lengths": [
+          0,
+          1,
+          2,
+          65535,
+          65536,
+          65537,
+          131071,
+          131072,
+          131073,
+          524293
+        ],
+        "limits": [
+          333,
+          4096,
+          65536
+        ],
+        "positive": 30,
+        "negative": 16,
+        "high_water": 65536
+      }
+    },
+    "build": {
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "typescript": "npm run build",
+      "python": "py_compile examples/python-consumer.py",
+      "compiled_files": 120,
+      "changed_sha256": {
+        "backends/browser-errors.d.ts": "7cdd43c0e6ccb703e1597260b0e802feec9f7d3179df37e94b3c44ac3a43e363",
+        "backends/browser-errors.js": "56c3ed12c6c1a7d591a4d1622537a7141442deb5fd5abfc040007ad73e3f59fc",
+        "storage/export.js": "d913d5e60c25b5cbe83eff2787e6f21687d2fa49ecc37e9766478ba09a1b37ef",
+        "storage/temporary-file.js": "32f6658ce630a77bbe5ab1b1da90cc5bf75da7380b36017c74c1e90314fb4eeb"
+      },
+      "public_entry_and_public_types_unchanged": true,
+      "clean_and_installed_dist_byte_identical": true,
+      "schemas": 11,
+      "dependency_inventory": "INVENTORY_VERIFIED",
+      "architecture_checks": 11,
+      "rf4_compatibility_checks": 10,
+      "rf4_reference": "972bdee2e6651ae9901317528ec282e23beeb612"
+    },
+    "validation": {
+      "core": {
+        "tests": 6049,
+        "pass": 6049,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "fe29e82b7357d247d57624eb11cb14601987fc6240c9ae87204e35a3a1b91931"
+      },
+      "core_command": "node --test --test-concurrency=7 tests/*.test.mjs",
+      "files": 188,
+      "installed_concurrency": 4,
+      "installed_files": [
+        "tests/review-s56-artifacts.test.mjs",
+        "tests/review-s56-recovery.test.mjs",
+        "tests/review-s56-release.test.mjs",
+        "tests/review-s56-transactions.test.mjs",
+        "tests/review-rf2d-ownership.test.mjs",
+        "tests/release-policy.test.mjs",
+        "tests/review-s53-publication.test.mjs",
+        "tests/storage-ownership.test.mjs",
+        "tests/review-rf2f-ownership.test.mjs",
+        "tests/rf2f-ownership.test.mjs",
+        "tests/review-s53-session-expiry.test.mjs",
+        "tests/export.test.mjs",
+        "tests/review-s56-admission.test.mjs",
+        "tests/tls.test.mjs",
+        "tests/review-finalization.test.mjs",
+        "tests/review-failure-recovery.test.mjs",
+        "tests/review-storage-isolation.test.mjs",
+        "tests/recovery.test.mjs",
+        "tests/review-s56-handshake.test.mjs",
+        "tests/http-ownership.test.mjs",
+        "tests/review-s52-http-robots-counts.test.mjs",
+        "tests/review-s52-http-redirects.test.mjs",
+        "tests/review-s53-evidence-quota.test.mjs",
+        "tests/review-s56-browser-errors.test.mjs",
+        "tests/review-s56-export.test.mjs",
+        "tests/proxy-diagnostic.test.mjs",
+        "tests/review-rf2b-capture.test.mjs",
+        "tests/rf2b-browser-lifecycle.test.mjs"
+      ],
+      "installed": {
+        "tests": 1344,
+        "pass": 1344,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "366095a31e2424d7118ad76ac4618678fa2d9fdf3c00e9784981b25a163df70b"
+      },
+      "overlap": "The complete core run contains all installed test names. The private harness supplied tests and diagnostic scripts only.",
+      "readonly_source_and_installed": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true,
+        "initialized": {
+          "writable": false,
+          "denied": [
+            "collect",
+            "resume",
+            "export"
+          ]
+        },
+        "sync_denied": {
+          "mode": "0300",
+          "parents": [
+            "root",
+            "runs"
+          ],
+          "access": "EACCES"
+        },
+        "journal_unchanged": true,
+        "restored": {
+          "status": "success",
+          "network": 1
+        }
+      },
+      "independent_package": {
+        "command": "node scripts/verify-package.mjs",
+        "pre_report_tarball_sha256": "a31462f802dcd323156ca8a1ca1ed1613fa44196d5436e2e3d0739b5f5808d5d",
+        "files": 425,
+        "assets": 14,
+        "non_browser_checks": 37
+      }
+    },
+    "limits": [
+      "Diagnostic recognition depends on Playwright formatting and known browser error labels. The browser binaries pinned by this repository target linux-x64.",
+      "Linux ARM64. Local fixtures, injected write-buffer changes and malformed counts. No full disk, power cuts, live browsers, external sites, Windows, macOS or two-hour soak."
+    ]
   }
 }

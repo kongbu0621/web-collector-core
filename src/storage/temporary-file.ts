@@ -21,8 +21,9 @@ async function verifyDigest(file: FileHandle, bytes: number, sha256: string, sig
   let offset = 0;
   while (offset < bytes) {
     if (signal) checkAbort(signal);
-    const { bytesRead } = await file.read(buffer, 0, Math.min(buffer.length, bytes - offset), offset);
-    if (!bytesRead) throw storageFailure();
+    const length = Math.min(buffer.length, bytes - offset);
+    const { bytesRead } = await file.read(buffer, 0, length, offset);
+    if (!Number.isSafeInteger(bytesRead) || bytesRead <= 0 || bytesRead > length) throw storageFailure();
     digest.update(buffer.subarray(0, bytesRead));
     offset += bytesRead;
   }

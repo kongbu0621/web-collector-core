@@ -78,11 +78,11 @@ S5.8 的[独立代理对照](#本机代理对照)和[增量回归](evidence/s58.
 | A18 | PASS | 双写者、配置变更、插件版本和旧绑定拒绝。拒绝后旧版仍可继续 |
 | A19 | PASS | 部分失败、空成功、截断、暂停和取消的状态优先级与汇总 |
 | A20 | PASS | relocated-jsonl-json-csv-export、内容哈希复算、敏感字段和公式处理 |
-| A21 | PASS | [真实只读目录](../scripts/verify-readonly.mjs)覆盖首次采集和已有暂停任务。[第二页写入故障](../tests/release-policy.test.mjs)和[正式文件校验故障](../tests/review-s56-artifacts.test.mjs)保留首条已提交记录和材料。[按尝试上限恢复](../tests/review-s56-release.test.mjs)时，预算耗尽不再请求，尚有一次机会时仅重取第二页。[事务中途拒写](../tests/review-s56-transactions.test.mjs)检查成功页数、交付确认和终态是否提前推进。[重建文件校验](../tests/review-s56-recovery.test.mjs)覆盖改名后内容不符、读取或关闭失败及再次恢复。[目录同步与事件交付](../tests/review-s56-admission.test.mjs)验证故障持续时不重建日志、不发请求，并区分事件提交前后的文件冲突 |
+| A21 | PASS | [真实只读目录](../scripts/verify-readonly.mjs)覆盖首次采集和已有暂停任务。[第二页写入故障](../tests/release-policy.test.mjs)和[正式文件校验故障](../tests/review-s56-artifacts.test.mjs)保留首条已提交记录和材料。[按尝试上限恢复](../tests/review-s56-release.test.mjs)时，预算耗尽不再请求，尚有一次机会时仅重取第二页。[事务中途拒写](../tests/review-s56-transactions.test.mjs)检查成功页数、交付确认和终态是否提前推进。[重建文件校验](../tests/review-s56-recovery.test.mjs)覆盖改名后内容不符、读取或关闭失败及再次恢复。[目录同步与事件交付](../tests/review-s56-admission.test.mjs)验证故障持续时不重建日志、不发请求，并区分事件提交前后的文件冲突。[中断后导出](../tests/review-s56-export.test.mjs)核对写入前的预期内容、回读的有效长度及失败清理 |
 | A22 | PASS | 独立安装包四种调用路径的记录、键、摘要与失败语义 |
 | A23 | PASS | CLI 严格 NDJSON、慢消费者、管道关闭和停止信号组合 |
 | A24 | PASS | 令牌直接回显和解析后回显、插件异常、会话内容、快照和输出隔离 |
-| A25 | PASS | HTTP 和浏览器逐跳范围、私网限制、TLS 拒绝、嵌套页面、脚本及子资源检查 |
+| A25 | PASS | HTTP 和浏览器逐跳范围、私网限制、TLS 拒绝、嵌套页面、脚本及子资源检查。[浏览器诊断](../tests/review-s56-browser-errors.test.mjs)另用 Playwright 请求客户端和导航替身检查 URL、调用日志及主响应对错误分类的影响 |
 | A26 | PASS | 独立缓存和数据目录、清理计划、写锁、活动或暂停任务保护及中断恢复 |
 | A27 | PASS | [独立插件示例](../tests/plugin-fixture.mjs)走公开注册与解析路径 |
 | A28 | PASS（复测） | 三后端无厂商密钥运行。首轮复验有读取失败。独立连续三轮按原判据通过，见[完整复测记录](evidence/s57-network.json) |

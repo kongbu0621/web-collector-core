@@ -13,6 +13,7 @@ import { Impit } from 'impit';
 import { chromium, firefox } from 'playwright';
 import robotsParser from 'robots-parser';
 import { browserFiles } from '../dist/backends/browser-files.js';
+import { browserDiagnostic } from '../dist/backends/browser-errors.js';
 import { versions } from '../dist/index.js';
 
 const origin = 'https://www.scrapingcourse.com';
@@ -54,8 +55,8 @@ export function outcome(status, flagged, valid) {
 export function finalOutcome(row, error) {
   if (row.rate_limited || row.http === 429) return 'RATE_LIMITED';
   if (!error) return row.result ?? 'PROBE_ERROR';
-  if (/ERR_CERT_|SEC_ERROR_|SSL_ERROR_/.test(error.message)) return 'TLS_ERROR';
-  return error.name === 'TimeoutError' ? 'TIMEOUT' : 'PROBE_ERROR';
+  if (error.name === 'TimeoutError') return 'TIMEOUT';
+  return typeof error.message === 'string' ? browserDiagnostic(error.message) ?? 'PROBE_ERROR' : 'PROBE_ERROR';
 }
 
 async function trustRoot(dir, pem) {

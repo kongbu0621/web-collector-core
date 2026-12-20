@@ -41,7 +41,10 @@ export async function exportRun(runId: string, options: ExportOptions): Promise<
     const write = async (text: string) => {
       checkAbort(signal); const buffer = Buffer.from(text);
       if (bytes + buffer.length > maxBytes) throw new CollectorError('BUDGET_EXCEEDED', 'export', 'Export exceeds max_bytes; no completed export was published.');
-      await file.writeFile(buffer); bytes += buffer.length; digest.update(buffer);
+      // Bind the expected bytes before handing the buffer to asynchronous I/O.
+      bytes += buffer.length;
+      digest.update(buffer);
+      await file.writeFile(buffer);
     };
     if (format === 'json') await write('[');
     if (format === 'csv') await write(columns.map(csvCell).join(',') + '\r\n');

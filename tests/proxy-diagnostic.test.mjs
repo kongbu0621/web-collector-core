@@ -72,6 +72,19 @@ test('a late 429 outlives a DOM timeout or a provisional content result', () => 
   assert.equal(finalOutcome({}, new Error('ERR_CERT_AUTHORITY_INVALID')), 'TLS_ERROR');
 });
 
+test('A25 practice probe distinguishes navigation failures from URLs and call logs', () => {
+  for (const [message, expected] of [
+    ['net::ERR_CONNECTION_RESET at https://fixture.invalid/ERR_CERT_DATE_INVALID', 'PROBE_ERROR'],
+    ['page.goto: failed\nCall log:\n  - navigating to https://fixture.invalid/SEC_ERROR_UNKNOWN_ISSUER', 'PROBE_ERROR'],
+    ['MOZILLA_PKIX_ERROR_SELF_SIGNED_CERT at https://fixture.invalid/timeout', 'TLS_ERROR'],
+    ['NS_ERROR_NET_TIMEOUT at https://fixture.invalid/ssl', 'TIMEOUT'],
+  ]) {
+    const error = new Error(message);
+    assert.equal(finalOutcome({}, error), expected);
+    assert.equal(finalOutcome({http: 429}, error), 'RATE_LIMITED');
+  }
+});
+
 test('practice probe requires opt-in and redacts configuration errors before dialing', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'probe-denial-'));
   try {
