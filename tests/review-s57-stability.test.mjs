@@ -124,6 +124,39 @@ test('A29 all windows must admit the same workload start offset', () => {
   reject(rows => { slow(rows); fast(rows); });
 });
 
+for (const progress of ['none', 'all']) {
+  test('A29 diagnostic progress controls / ' + progress, t => {
+    const rows = fixture();
+    // Keep four full windows. Only the tail contains the highest RSS.
+    rows.splice(5, windows(rows).length - 4);
+    rows.at(-1).samples = 481;
+    rows.at(-1).peak_rss++;
+    if (progress === 'none') {
+      rounds(rows)[0].elapsed_ms = 300000;
+      for (const window of windows(rows)) window.rounds_completed = 0;
+    } else {
+      for (const window of windows(rows)) {
+        window.elapsed_s = Math.round((window.elapsed_s + 7400) * 100) / 100;
+        window.rounds_completed = rounds(rows).length;
+      }
+      rows.at(-1).elapsed_s += 400;
+    }
+    assert.equal(verify(rows).structural_checks, 'PASS');
+    const directory = mkdtempSync(join(tmpdir(), 'a29-'));
+    t.after(() => rmSync(directory, {recursive: true, force: true}));
+    const path = join(directory, 'control.ndjson');
+    writeFileSync(path, rows.map(row => JSON.stringify(row)).join('\n') + '\n');
+    const result = spawnSync(process.execPath, ['tests/diagnostics/stability.mjs', path],
+      {encoding: 'utf8', timeout: 15000});
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.status, 'PASS');
+    for (const name of ['impossible_early_rounds', 'missing_window_progress'])
+      assert.ok(report.rejected.includes(name));
+  });
+}
+
 test('A29 first complete round at the stop threshold is the last', () => {
   const rows = fixture();
   rows[119].rounds_completed = 33;

@@ -67,33 +67,50 @@ def verified(folder, result):
             and report.get('sha256') == hashlib.sha256(data).hexdigest())
 
 
+def positive_int(value):
+    # JSON true compares equal to 1 in Python. Node also needs exact integers.
+    return type(value) is int and 0 < value < 2**53
+
+
 def complete_workload(rows):
     if len(rows) < 3 or not all(isinstance(row, dict) for row in rows):
         return False
     first, end = rows[0], rows[-1]
-    if (first.get('type') != 'start' or end.get('type') != 'end'
-            or first.get('smoke') is not smoke or end.get('smoke') is not smoke):
+    if (first.keys() != {'type', 'smoke', 'limits', 'versions', 'platform', 'arch'}
+            or end.keys() != {'type', 'smoke', 'rounds', 'pages', 'elapsed_ms'}
+            or first['type'] != 'start' or end['type'] != 'end'
+            or first['smoke'] is not smoke or end['smoke'] is not smoke):
+        return False
+    limits = first['limits']
+    versions = first['versions']
+    if (limits != dict(concurrency=3, per_origin_concurrency=1, max_browsers=2, max_total_attempts=12)
+            or not all(positive_int(v) for v in limits.values())
+            or not isinstance(versions, dict) or 'node' not in versions
+            or not all(isinstance(v, str) and v.strip() for v in [first['platform'], first['arch'], *versions.values()])):
         return False
     rounds = rows[1:-1]
     if smoke and len(rounds) != 1:
         return False
     elapsed_ms = 0
     for index, row in enumerate(rounds, 1):
-        if (row.get('type') != 'round' or row.get('rounds') != index or row.get('pages') != 12 * index
-                or row.get('counts') != dict(http=4, browser=4, stealth=4)
-                or type(row.get('elapsed_ms')) is not int or row['elapsed_ms'] <= elapsed_ms):
+        if (row.keys() != {'type', 'rounds', 'pages', 'elapsed_ms', 'counts', 'peak', 'node_rss'}
+                or not all(positive_int(row[k]) for k in ('rounds', 'pages', 'elapsed_ms', 'peak', 'node_rss'))
+                or row['type'] != 'round' or row['rounds'] != index or row['pages'] != 12 * index
+                or row['counts'] != dict(http=4, browser=4, stealth=4)
+                or row['peak'] != 1 or row['elapsed_ms'] <= elapsed_ms):
             return False
         elapsed_ms = row['elapsed_ms']
-    return (end.get('rounds') == len(rounds) and end.get('pages') == rounds[-1]['pages']
-            and type(end.get('elapsed_ms')) is int and end['elapsed_ms'] >= elapsed_ms)
+    return (all(positive_int(end[k]) for k in ('rounds', 'pages', 'elapsed_ms'))
+            and end['rounds'] == len(rounds) and end['pages'] == rounds[-1]['pages']
+            and end['elapsed_ms'] >= elapsed_ms)
 
 
-def sample(root, seen, previous, seconds):
+def sample(root, seen, cpu_history, last, now):
     try:
         children = [root] + root.children(recursive=True)
     except psutil.NoSuchProcess:
         children = []
-    current, cpu, rss, processes = {}, 0.0, 0, 0
+    current, cpu, rss = set(), 0.0, 0
     for proc in children:
         try:
             key = (proc.pid, proc.create_time())
@@ -102,14 +119,20 @@ def sample(root, seen, previous, seconds):
             seen[key] = proc
             if key in current or proc.status() == psutil.STATUS_ZOMBIE:
                 continue
+            previous, since = cpu_history.setdefault(key, (0, last))
             times = proc.cpu_times()
-            current[key] = times.user + times.system
-            cpu += max(0, current[key] - previous.get(key, 0))
-            rss += proc.memory_info().rss
-            processes += 1
+            memory = proc.memory_info().rss
         except psutil.NoSuchProcess:
             continue
-    return current, (rss, processes, round(cpu * 100 / seconds, 2))
+        # Commit only a complete reading. A process may be absent from a
+        # snapshot, so divide its increment by its own elapsed interval.
+        current.add(key)
+        rss += memory
+        total = times.user + times.system
+        if total >= previous:
+            cpu += (total - previous) / (now - since)
+            cpu_history[key] = (total, now)
+    return rss, len(current), round(cpu * 100, 2)
 
 
 cpu = platform.processor()
@@ -124,7 +147,7 @@ emit(dict(type='environment', utc=datetime.now(timezone.utc).isoformat(), smoke=
 with tempfile.TemporaryDirectory() as folder:
     output = Path(folder) / 'workload.ndjson'
     start = last = time.monotonic()
-    seen, previous = {}, {}
+    seen, cpu_history = {}, {}
     peaks, window, samples = [0, 0, 0], [0, 0, 0], 0
     with output.open('w') as out:
         child = subprocess.Popen(['node', 'scripts/stability.mjs', *sys.argv[1:]], stdout=out)
@@ -133,7 +156,7 @@ with tempfile.TemporaryDirectory() as folder:
             while child.poll() is None:
                 time.sleep(0.5)
                 now = time.monotonic()
-                previous, values = sample(root, seen, previous, now - last)
+                values = sample(root, seen, cpu_history, last, now)
                 last = now
                 samples += 1
                 peaks = list(map(max, peaks, values))

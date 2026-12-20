@@ -22,6 +22,54 @@ const elapsed = () => Math.round(performance.now() - started);
 let rounds = 0, pages = 0, completedMs = 0;
 const engines = { http: 'impit', browser: 'chromium', stealth: 'camoufox' };
 const emit = item => console.log(JSON.stringify(item));
+
+// Each fixture GET has one attempt, one record and no redirect. Sources can
+// interleave and seeds can finish in any order, so match by URL and request.
+function verifyPages(events, config, request) {
+  const { source_id, mode } = config;
+  const last = events.at(-1);
+  assert.equal(events[0]?.type, 'run_started');
+  assert.equal(events[0].data.source_id, source_id);
+  assert.equal(last.type, 'run_finished');
+  assert.ok(events.every(e => e.run_id === last.run_id));
+  assert.equal(last.data.run_id, last.run_id);
+  assert.equal(last.data.seq, last.seq);
+  assert.equal(last.data.status, 'success');
+  const expected = new Set(request.seed_urls);
+  assert.equal(expected.size, 4);
+  for (const key of ['requested_pages', 'unique_pages', 'succeeded_pages', 'attempts', 'records'])
+    assert.equal(last.data.counts[key], expected.size, key);
+  for (const key of ['failed_pages', 'pending_pages']) assert.equal(last.data.counts[key], 0, key);
+
+  const steps = events.slice(1, -1).filter(e => e.type !== 'warning');
+  assert.equal(steps.length, 4 * expected.size);
+  for (let i = 0; i < steps.length; i += 4) {
+    const group = steps.slice(i, i + 4);
+    assert.deepEqual(group.map(e => e.type), ['attempt_started', 'attempt_result', 'record_committed', 'page_result']);
+    const [started, result, record, page] = group.map(e => e.data);
+    assert.ok(expected.delete(page.url), 'Unexpected or repeated fixture URL');
+    const requestId = hash([source_id, 'GET', page.url]);
+    for (const entry of [started, result, page]) {
+      assert.equal(entry.request_id, requestId);
+      assert.equal(entry.backend, engines[mode]);
+      assert.equal(entry.attempt_count, 1);
+    }
+    assert.equal(result.outcome, 'valid');
+    assert.equal(result.error, null);
+    assert.equal(page.page_status, 'success');
+    assert.equal(page.validation, 'valid');
+    assert.equal(page.error, null);
+    assert.equal(page.http_status, 200);
+    assert.equal(page.final_url, page.url);
+    assert.equal(page.record_count, 1);
+    assert.equal(record.run_id, last.run_id);
+    assert.equal(record.source_id, source_id);
+    assert.equal(record.url, page.url);
+    assert.equal(record.source_record_id, null);
+    assert.equal(record.record_key, hash([source_id, 'url-position', page.url, 0]));
+  }
+}
+
 try {
   emit({ type: 'start', smoke, limits, versions: versions(), platform: process.platform, arch: process.arch });
   do {
@@ -64,30 +112,13 @@ try {
     const counts = {};
     for (const {source: config, request} of jobs) {
       const events = streams.get(config.source_id);
-      assert.equal(events[0]?.type, 'run_started');
+      verifyPages(events, config, request);
       const last = events.at(-1);
-      assert.equal(last.type, 'run_finished');
-      assert.ok(events.every(e => e.run_id === last.run_id));
-      const attempts = events.filter(e => e.type === 'attempt_result');
-      assert.equal(attempts.length, 4);
-      assert.equal(new Set(attempts.map(e => e.data.request_id)).size, 4);
-      for (const event of events) {
-        if (event.type === 'attempt_started' || event.type === 'attempt_result') {
-          assert.equal(event.data.backend, engines[config.mode]);
-          assert.equal(event.data.attempt_count, 1);
-        }
-      }
-      assert.ok(attempts.every(e => e.data.outcome === 'valid' && e.data.error === null));
-      assert.equal(last.data.status, 'success');
-      assert.equal(last.data.counts.succeeded_pages, 4);
-      assert.equal(last.data.counts.attempts, 4);
-      assert.equal(last.data.counts.records, 4);
       const state = await readRun(last.run_id, {data_dir});
       assert.deepEqual(state, last.data);
       assert.deepEqual(await journal(join(data_dir, state.output.events)), events);
       const rows = await journal(join(data_dir, state.output.records));
       assert.deepEqual(rows, events.filter(e => e.type === 'record_committed').map(e => e.data));
-      assert.deepEqual(rows.map(r => r.url).sort(), request.seed_urls.slice().sort());
       for (const row of rows) {
         assert.equal(row.content_hash, hash(row.payload));
         assert.equal(row.payload.title, config.mode === 'http' ? '测试项目 Café' : 'Rendered by JavaScript');

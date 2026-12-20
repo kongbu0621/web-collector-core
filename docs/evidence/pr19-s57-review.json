@@ -342,5 +342,247 @@
       "Changed the workload and observer. Historical zero survivors and zombies only cover identities recorded by the old observer. Missed processes cannot be reconstructed.",
       "No new two-hour observation, physical browser run, external site or other platform. No runtime, dependency lock or historical archive changes. Release remains blocked."
     ]
+  },
+  "sampling_and_pages": {
+    "round": 209,
+    "date": "2026-12-20",
+    "reviewed_pr": 19,
+    "target_pr": 21,
+    "parent": "097128a57deec191a9efe2c3fe3c7f9f80acec94",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/observe-stability.py": "6f664e6f05c7dd2e4ecdf44eb70c98a66acc2fd4ed346a65e6c3edede4c70277",
+      "scripts/stability.mjs": "a8382cf257fa5b037e3ee0bc01ff576212b254ff2b68304d367972a5469845db",
+      "tests/diagnostics/stability-observer.py": "3fbbdd485ab39d832fa63e8e45d17ee65047ceccc14b0598a337943905813b8a",
+      "tests/diagnostics/stability-workload.mjs": "4a99a20e25ee911e0b6641aecc8deaa71292fb5a0e6e77cbac82e73a170c857d",
+      "tests/review-s57-observer.test.mjs": "5e09054d9cc9965e2f107f70aa344ff055ad69657e4b87d474569e5b7500369f",
+      "tests/diagnostics/stability.mjs": "51832e3e41a21ad332672e779504c15926cf5a7274959fafed77e6e274ec94bd",
+      "tests/review-s57-stability.test.mjs": "34b2a314a84e4785fdd77bdb01e4f618af400f128348acd9ad7418c356d643b0",
+      "scripts/verify-stability.mjs": "5fd093575af0b02a66343cc8c35c02787055d5100e331d7b0ace85b18a7254f6"
+    },
+    "workload_fingerprints": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "base": "dcdad00aae7945170520e528be6d2179ff240a39c17e2684326e6626ace6be34",
+      "final": "dd5535306cbd0869e3b0a5d9df1d7e19bdc2e84e10f1e9d342e3e7bb8006cbe1"
+    },
+    "regression": {
+      "sampling_smoke_pages": {
+        "file": "tests/review-s57-observer.test.mjs",
+        "pr19": {
+          "tests": 34,
+          "pass": 4,
+          "fail": 30,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "7dea420a9a0fcc7e2d18d0366be4d1d56c8f17146adfc97e9b4995d0588f26b7"
+        },
+        "parent": {
+          "tests": 34,
+          "pass": 4,
+          "fail": 30,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "dd883d66b1b1e6857b46f615db3665424a7998df3782d208516988a59995e451"
+        },
+        "fixed": {
+          "tests": 34,
+          "pass": 34,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "069e232a55f9c9640b55a074264b550d0d537bc80ae6dca654d05eaf443afbfa"
+        }
+      },
+      "progress_diagnostics": {
+        "file": "tests/review-s57-stability.test.mjs",
+        "pr19": {
+          "tests": 2,
+          "pass": 0,
+          "fail": 2,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "64f90fca5344912a5f8b85c859731299f2c0a2a46b57909503df15cae130ee4f"
+        },
+        "parent": {
+          "tests": 2,
+          "pass": 0,
+          "fail": 2,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "c6d01d7ed576d8c0ab07e417b0082f7f33b5d84c98c572351ff2176c545202c8"
+        },
+        "fixed": {
+          "tests": 2,
+          "pass": 2,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "2efb57fb52a690c4dec3743054c74f1768293ec9f06ef7800d96e46c1d5b5fea"
+        },
+        "scope": "PR 19 did not implement either progress control. The parent rejected two structurally possible streams because the mutations left their progress unchanged. These are synthetic timing controls only."
+      },
+      "s57_combined": {
+        "tests": 129,
+        "pass": 129,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "d2b0f758753744beec1e4f7523de123902f75b8bfedcb84f4d5f52d03a6399bc"
+      },
+      "reverted_checks": {
+        "lost_history": "CPU accounting / gap",
+        "last_tick": "CPU accounting / delay",
+        "mix_pid": "CPU accounting / reuse",
+        "regressing_counter": "CPU accounting / regress",
+        "include_partial": "CPU accounting / partial",
+        "count_twice": "CPU accounting / duplicate",
+        "one_core_cap": "CPU accounting / parallel",
+        "allow_boolean": "invalid smoke report / round-bool",
+        "ignore_peak": "invalid smoke report / peak$",
+        "ignore_source": "page linkage / start-source",
+        "trust_summary": "page linkage / summary-run",
+        "ignore_seq": "page linkage / summary-seq",
+        "unbound_attempt": "page linkage / foreign-request",
+        "unbound_record": "page linkage / record-run",
+        "ignore_key": "page linkage / record-key",
+        "wrong_page": "page linkage / page-final",
+        "wrong_count": "page linkage / page-count",
+        "trust_success": "page linkage / page-failed",
+        "late_read": "diagnostic progress controls / all",
+        "unseen_progress": "diagnostic progress controls / none"
+      },
+      "reversal_result": "Each reversal in a temporary copy failed the named regression and passed one positive control.",
+      "simulated_window": {
+        "scenario": "Two processes at 10% each. Omit the child at second 60 and observe it again at second 60.5.",
+        "parent_peak_pct": 1220,
+        "fixed_peak_pct": 20
+      }
+    },
+    "local_checks": {
+      "linux_cpu": {
+        "psutil": "5.9.8",
+        "readings": [
+          {
+            "elapsed": 0.5000753710046411,
+            "cumulative": 0.06,
+            "before": 12.0,
+            "fixed": 12.0
+          },
+          {
+            "elapsed": 1.0001501180231571,
+            "cumulative": 0.1,
+            "before": 0.0,
+            "fixed": 0.0
+          },
+          {
+            "elapsed": 1.5002236180007458,
+            "cumulative": 0.16,
+            "before": 32.0,
+            "fixed": 10.0
+          }
+        ],
+        "reaped": true
+      },
+      "method": "Real process and psutil CPU readings with the middle process snapshot deliberately omitted. Compare the recovery sample to the delta divided by the actual interval.",
+      "first_sample_zombie_detected": true,
+      "child_joined": [
+        "normal exit",
+        "sampling interruption",
+        "nonzero exit"
+      ],
+      "http_only": "Four real local HTTP pages in a temporary HTTP-only copy. Events, records and readRun summary agreed.",
+      "mixed_smoke": {
+        "scope": "Local fixture, real HTTP, scheduler, extraction, storage, events and observer. Browser responses simulated in a temporary build. No real browser or long run.",
+        "pages": 12,
+        "counts": {
+          "http": 4,
+          "browser": 4,
+          "stealth": 4
+        },
+        "samples": 13,
+        "surviving": 0,
+        "zombies": 0,
+        "smoke": true,
+        "duration_and_pages_met": false
+      },
+      "additional_simulations": {
+        "seed": 209,
+        "ticks": 10000,
+        "identities": 2463,
+        "mix": {
+          "normal": 43999,
+          "reused": 2455,
+          "gap": 18074,
+          "partial": 4498,
+          "duplicate": 4538,
+          "zombie": 4463,
+          "backwards": 4428
+        },
+        "invalid_smoke_rejected": 197
+      },
+      "simulation_method": "Fixed per-process CPU rates, variable intervals (0.5 to 3 seconds), eight slots, seed 209. Check the CPU sum, RSS and process count each time. Independently omit or invalidate one field at a time in a short workload."
+    },
+    "historical_replay": {
+      "unchanged_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "matches_rebuilt_merges": [
+        19,
+        20
+      ],
+      "rejected_copies_per_merge": 37,
+      "current_build_rejects_archive": true,
+      "simulated_boundaries": {
+        "control": 120,
+        "passed": 357,
+        "rejected": 3,
+        "delays": 160,
+        "totalSamples": 2313169,
+        "uniqueRemainders": 48,
+        "slowReads": 91,
+        "formats": 8,
+        "badEncoding": 3
+      }
+    },
+    "limits": [
+      "The first reading uses one sampling interval. A returning process uses the elapsed interval since its last complete reading. Averages across gaps cannot recover transient peaks or unseen processes.",
+      "No inference about missed samples or page identity in the original observation. The archive only contains aggregates.",
+      "No runtime, dependency lock or historical archive changes. A new two-hour run on the target browser builds, external sites and other platforms remain unverified. Release remains blocked."
+    ],
+    "validation_before_progress_cases": {
+      "tests": 6362,
+      "pass": 6362,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "log_sha256": "f4ecae2d6ff4fade30dfe98dbb62952dfa96db88551009714bf4e6be1c41813a"
+    },
+    "validation": {
+      "clean_core": {
+        "tests": 6364,
+        "pass": 6364,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "044eff90c808d53985fb738aad36decb776d1a66c1a0781fce649f83ac8063d4"
+      },
+      "files": 195,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
   }
 }

@@ -39,6 +39,32 @@ for (const name of ['duplicate', 'smoke-duplicate', 'rounded']) {
     assert.equal(result.ok, null);
   });
 }
+for (const name of ['round-bool', 'end-bool', 'peak', 'peak-bool', 'rss', 'rss-missing', 'limits', 'start', 'extra']) {
+  test('A29 invalid smoke report / ' + name, () => {
+    const result = observer('smoke-' + name);
+    assert.equal(result.status, 1);
+    assert.equal(result.ok, false);
+    assert.equal(result.eligible, false);
+    assert.deepEqual(result.actions, []);
+  });
+}
+// The root consumes 10% of a core. Change only the child and the sampling interval.
+for (const [name, peak] of Object.entries({
+  gap: 20, delay: 20, partial: 20, duplicate: 20, reuse: 90, regress: 30, parallel: 160,
+})) {
+  test('A29 CPU accounting / ' + name, () => {
+    const result = observer('smoke-cpu-' + name);
+    assert.equal(result.status, 0);
+    assert.equal(result.seen, name === 'reuse' ? 3 : 2);
+    assert.equal(result.cpu, peak);
+  });
+}
+test('A29 CPU accounting / sample missed across window boundary', () => {
+  const result = observer('cpu-window');
+  assert.equal(result.status, 0);
+  assert.equal(result.cpu, 20);
+  assert.deepEqual(result.windows, Array(120).fill(20));
+});
 for (const name of ['report-empty', 'report-wrong', 'report-rejected']) {
   test('A29 observer requires a matching verification result / ' + name, () => {
     const result = observer(name);
@@ -102,6 +128,21 @@ test('A29 journal field order is irrelevant', t => {
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.rows.at(-1).pages, 12);
 });
+test('A29 page linkage / reversed seed order', t => {
+  const result = workload(t, 'reverse');
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.rows.at(-1).pages, 12);
+});
+for (const fault of ['start-source', 'foreign-request', 'record-source', 'record-run', 'record-key', 'page-missing',
+  'page-repeat', 'page-backend', 'page-failed', 'page-count', 'page-id', 'page-url', 'page-final',
+  'summary-run', 'summary-seq', 'failed-count']) {
+  test('A29 page linkage / ' + fault, t => {
+    const result = workload(t, fault);
+    assert.equal(result.status, 1);
+    assert.deepEqual(result.rows.map(r => r.type), ['start']);
+    assert.match(result.stderr, /AssertionError/);
+  });
+}
 test('A29 clock crossing during output requires another complete round', t => {
   const result = workload(t, 'threshold');
   assert.equal(result.status, 0, result.stderr);

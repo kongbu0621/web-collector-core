@@ -33,8 +33,22 @@ for (const [name, mutate] of Object.entries({
   wrong_parser_version: r => { start(r).versions.cheerio = 'unavailable'; },
   fractional_processes: r => { r.at(-1).observed_processes += 0.5; },
   fractional_bytes: r => { r.at(-3).node_rss += 0.5; },
-  impossible_early_rounds: r => { for (const w of r.filter(s => s.type === 'window')) w.rounds_completed = r.at(-2).rounds; },
-  missing_window_progress: r => { for (const w of r.filter(s => s.type === 'window')) w.rounds_completed = 0; },
+  impossible_early_rounds: r => {
+    // Even the first read must finish before the next 120 sleeps.
+    // A delayed observer could otherwise already see every round.
+    r[1].elapsed_s = 60;
+    r[2].elapsed_s = 120;
+    for (const w of r.filter(s => s.type === 'window')) w.rounds_completed = r.at(-2).rounds;
+  },
+  missing_window_progress: r => {
+    // With a long final delay, every full window could precede round one.
+    // End on a full window and include any peaks from the original tail.
+    const windows = r.filter(s => s.type === 'window'), stats = r.at(-1);
+    for (const w of windows) w.rounds_completed = 0;
+    stats.samples = windows.length * 120;
+    for (const key of ['elapsed_s', 'peak_rss', 'peak_processes', 'peak_cpu_pct'])
+      windows.at(-1)[key] = stats[key];
+  },
   missing_sample_window: r => { r.splice(1, 1); },
   regressed_time: r => { r[2].elapsed_s = 1; },
   impossible_clock_precision: r => { r[1].elapsed_s += 0.001; },
@@ -56,7 +70,8 @@ for (const [name, mutate] of Object.entries({
 })) {
   const copy = structuredClone(rows);
   mutate(copy);
-  assert.throws(() => verify(copy), assert.AssertionError, name);
+  const progress = name === 'impossible_early_rounds' || name === 'missing_window_progress';
+  assert.throws(() => verify(copy), progress ? /Window progress/ : assert.AssertionError, name);
   rejected.push(name);
 }
 console.log(JSON.stringify({ status: 'PASS', rejected }));

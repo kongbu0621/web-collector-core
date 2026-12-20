@@ -2,6 +2,24 @@
 
 2026-12-12 至 20 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百零九轮复核 · PR #19 漏采、逐页核对与窗口反向检查
+
+本轮复查 [A29 观测器](../scripts/observe-stability.py)、[混合工作负载](../scripts/stability.mjs)和[反向检查](../tests/diagnostics/stability.mjs)。修复前，进程暂时未出现在采样结果中，再次出现时会把此前累计的 CPU 时间全部算进一个采样间隔。两个各占单核 10% 的进程在第 60 秒漏采其中一个，下一窗口旧版报告 1220%，修复后为 20%。本机另用真实子进程和 psutil 读数，主动略过中间一次采样，恢复时旧版算得 32%，按两次有效读数的间隔计算为 10%。
+
+| 环节 | 问题与复验 |
+| --- | --- |
+| 资源采样 | 按 PID 和创建时间分别保留 CPU 基准。内存读取中途退出的进程不留下半次采样。模拟 10,000 次变长间隔，覆盖 2,463 个进程身份、漏采、重复枚举、PID 复用、僵尸和计数器倒退，CPU、RSS 与进程数均符合预期 |
+| 短测 | 修复布尔值被当成整数 1、轮末 RSS 缺失或并发峰值错误仍可通过的问题。另对一轮有效数据做 197 次字段缺失和错误值检查，均被拒绝 |
+| 逐页核对 | 三个来源各自关联请求、尝试、记录、页面结果和结束摘要。拒绝页数正确但请求错配、缺失页面、重复页面、记录归属或摘要错误的结果。允许种子逆序完成 |
+| 窗口反向检查 | 完整窗口可能全部落在第一轮之前或最后一轮之后。旧检查可能写回原值，导致正常输入被误报。现在一组对照限定前两个窗口的时间，另一组把最后一个窗口移到观测结束时刻。两组都要确认失败源于进度矛盾。长时间缺样仍须人工复核 |
+| 本机链路 | 真实 HTTP 后端读回四页。另在临时构建中模拟两种浏览器的页面返回，保留调度、HTTP、提取、SQLite、事件、磁盘和观测器，完成 12 页短测，退出后无残留。单独验证正常退出、非零退出、采样中断和首次观察到僵尸的情况 |
+
+[观测器与工作负载](../tests/review-s57-observer.test.mjs)新增 34 项，#19 合并版 `404557c` 和 #21 父提交 `097128a` 各通过 4 项。[窗口诊断](../tests/review-s57-stability.test.mjs)新增 2 项，#19 当时没有这两项反向检查，父提交均误报。修复后新增 36/36 通过。临时撤销 20 处检查，每次对应回归均失败，正常对照仍通过。详见[机器可读记录](evidence/pr19-s57-review.json)。
+
+在 GX10 ARM64 重新离线安装和编译，195 个文件共 6364/6364 通过，无跳过或取消，已包含 A29 专项 129/129。120 个编译文件与父提交逐字节一致。11 份 Schema、37 项非浏览器独立包检查、11 项架构检查和 10 项兼容性检查通过。
+
+在重新编译的 #19 和 #20 两个目录复算历史归档，输出均与原报告逐字节一致，各拒绝 37 份错误副本。历史记录未保存逐进程计数器和逐页事件，无法判断原始峰值有无受漏采影响，也不能倒推逐页关联。采集运行时、依赖锁、历史记录均未改动。未重新执行实机双浏览器、两小时长测或外站验收，整版仍为 BLOCKED。
+
 ## 第二百零八轮复核 · PR #19 从工作负载到验收结果
 
 这次从[工作负载](../scripts/stability.mjs)追到[观测器](../scripts/observe-stability.py)和[独立复核](../scripts/verify-stability.mjs)。在 Linux 本机让一个子进程先退出，等采样结束才回收。旧观测器第一次看到的就是僵尸状态，直接跳过该进程，复查时报告 0 个。修复版保留进程身份，复查时能看到 1 个，且不会将它计入存活进程峰值。已被回收的进程不会导致失败。

@@ -30,6 +30,26 @@ if case == 'platform':
 rounds[-1]['elapsed_ms'] = 100 if smoke else 7200000 + {'early': -1, 'late': 1}.get(case, 0)
 end = dict(type='end', rounds=len(rounds), pages=rounds[-1]['pages'],
            elapsed_ms=200 if smoke else 7200010, smoke=smoke)
+if case.startswith('smoke-cpu-'):
+    end['elapsed_ms'] = 2500
+if case == 'smoke-round-bool':
+    rounds[0]['rounds'] = True
+if case == 'smoke-end-bool':
+    end['rounds'] = True
+if case == 'smoke-peak':
+    rounds[0]['peak'] = 2
+if case == 'smoke-peak-bool':
+    rounds[0]['peak'] = True
+if case == 'smoke-rss':
+    rounds[0]['node_rss'] = 0
+if case == 'smoke-rss-missing':
+    del rounds[0]['node_rss']
+if case == 'smoke-limits':
+    start['limits']['per_origin_concurrency'] = True
+if case == 'smoke-start':
+    del start['versions']
+if case == 'smoke-extra':
+    end['failure'] = True
 now = 0
 actions = []
 
@@ -75,7 +95,8 @@ class Child:
 
 def sleep(seconds):
     global now
-    now += int(seconds * 1000)
+    delay = 1000 if case == 'smoke-cpu-delay' and now == 1000 else 0
+    now += int(seconds * 1000) + delay
     while rounds and now >= rounds[0]['elapsed_ms']:
         child.write(rounds.pop(0))
     if now >= end['elapsed_ms'] and now - int(seconds * 1000) < end['elapsed_ms']:
@@ -91,9 +112,17 @@ class Process:
             raise PermissionError('simulated sampling interruption')
         if case in ('zombie', 'smoke-zombie', 'reaped', 'became-zombie'):
             return [Process(11), Process(12)]
+        if case == 'cpu-window' and now == 60000:
+            return []
+        if case in ('smoke-cpu-gap', 'smoke-cpu-delay', 'smoke-cpu-reuse') and now == 1000:
+            return []
+        if case == 'smoke-cpu-duplicate':
+            return [Process(11), Process(11)]
         return [Process(11)]
 
     def create_time(self):
+        if case == 'smoke-cpu-reuse' and self.pid == 11 and now > 1000:
+            return 99
         return self.pid
 
     def status(self):
@@ -102,9 +131,20 @@ class Process:
         return 'running'
 
     def cpu_times(self):
+        if self.pid == 11:
+            if case == 'smoke-cpu-reuse':
+                return SimpleNamespace(user=0.1 if now <= 1000 else 0.4, system=0)
+            if case == 'smoke-cpu-regress':
+                return SimpleNamespace(user=[0.1, 0.2, 0, 0.3, 0.4][now // 500 - 1], system=0)
+            if case == 'smoke-cpu-partial' and now == 1000:
+                return SimpleNamespace(user=1, system=0)
+            if case == 'smoke-cpu-parallel':
+                return SimpleNamespace(user=now / 1000, system=now / 2000)
         return SimpleNamespace(user=now / 10000, system=0)
 
     def memory_info(self):
+        if case == 'smoke-cpu-partial' and self.pid == 11 and now == 1000:
+            raise ProcessLookupError()
         return SimpleNamespace(rss=1024)
 
     def is_running(self):
@@ -147,4 +187,5 @@ rows = [json.loads(line) for line in output.getvalue().splitlines()]
 summary = rows[-1] if rows[-1]['type'] == 'resources' else {}
 print(json.dumps(dict(status=status, actions=actions, ok=summary.get('checks_ok'),
                       eligible=summary.get('duration_and_pages_met'), zombies=summary.get('zombies'),
+                      cpu=summary.get('peak_cpu_pct'), windows=[r['peak_cpu_pct'] for r in rows if r['type'] == 'window'],
                       peak=summary.get('peak_processes'), seen=summary.get('observed_processes'))))
