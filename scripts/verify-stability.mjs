@@ -34,8 +34,14 @@ function inputs() {
   // Read each lock once. Compare its contents and fingerprint from the same bytes.
   const packages = readFileSync('package-lock.json'), browsers = readFileSync('browsers.lock.json');
   const locks = new Map([['package-lock.json', packages], ['browsers.lock.json', browsers]]);
-  const hashes = files.sort().map(f => [f, sha(locks.get(f) ?? readFileSync(f))]);
-  return { digest: sha(JSON.stringify(Object.fromEntries(hashes))),
+  // Match Python json.dumps(sort_keys=True) even for non-ASCII filenames.
+  // UTF-8 byte order follows Unicode code points. Python escapes each UTF-16
+  // unit of non-BMP characters when writing its ASCII JSON representation.
+  files.sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
+  const hashes = files.map(f => [f, sha(locks.get(f) ?? readFileSync(f))]);
+  const encoded = JSON.stringify(Object.fromEntries(hashes))
+    .replace(/[\x7f-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+  return { digest: sha(encoded),
     lock: decodeJson(packages, 'Package lock'), platform: decodeJson(browsers, 'Browser lock').platform };
 }
 
@@ -69,9 +75,9 @@ function verifyWindows(windows, rounds, end, stats) {
     const completed = window.rounds_completed;
     assert.ok(Number.isSafeInteger(completed));
     assert.ok(completed >= (windows[index-1]?.rounds_completed ?? 0) && completed <= end.rounds);
-    // By the second subsequent round, the first missing row must already
-    // have been emitted to the observer's regular file.
-    const next = rounds[completed + 1];
+    // The first missing row must be on disk before the following round
+    // takes its timestamp, or before the end timestamp for the last round.
+    const next = completed < rounds.length ? rounds[completed + 1] ?? end : undefined;
     if (next) earliestStart = Math.max(earliestStart, earliestSample - next.elapsed_ms - 0.5);
     assert.ok(window.peak_processes > 0 || window.peak_rss === 0, 'RSS without an observed process');
     for (const key of peaks) {

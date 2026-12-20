@@ -71,6 +71,11 @@ test('A29 read must precede the next 120 sleeps, even when later samples are slo
   delayed[3].rounds_completed = 1;
   for (const row of [...windows(delayed).slice(3), delayed.at(-1)])
     row.elapsed_s = Math.round((row.elapsed_s + 29) * 100) / 100;
+  // With only the observer delayed, the last window still says 34 rounds
+  // even though it is now after the workload's end. Preserve that negative
+  // control, then delay the subsequent rounds and end by the same amount.
+  assert.throws(() => verify(delayed), /Window progress/);
+  for (const row of [...rounds(delayed).slice(1), delayed.at(-2)]) row.elapsed_ms += 29000;
   assert.equal(verify(delayed).structural_checks, 'PASS');
 });
 

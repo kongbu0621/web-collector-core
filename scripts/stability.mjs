@@ -3,7 +3,14 @@ import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { collectMany, readRun, hash, eventSchema, versions } from '../dist/index.js';
+import { parseUniqueJson } from '../dist/adapters/plain-json.js';
 import { fixture, source } from '../tests/fixture.mjs';
+
+async function journal(path) {
+  const text = new TextDecoder('utf-8', { fatal: true }).decode(await readFile(path));
+  assert.ok(text.endsWith('\n'), 'Incomplete workload journal');
+  return text.slice(0, -1).split('\n').map(line => parseUniqueJson(line));
+}
 
 const smoke = process.argv.includes('--smoke');
 const browser_manifest = process.env.COLLECTOR_TEST_BROWSER_MANIFEST;
@@ -12,14 +19,14 @@ const site = await fixture(), data_dir = await mkdtemp(join(tmpdir(), 'collector
 const limits = { concurrency: 3, per_origin_concurrency: 1, max_browsers: 2, max_total_attempts: 12 };
 const started = performance.now();
 const elapsed = () => Math.round(performance.now() - started);
-let rounds = 0, pages = 0;
-const engines = ['http', 'browser', 'stealth'];
+let rounds = 0, pages = 0, completedMs = 0;
+const engines = { http: 'impit', browser: 'chromium', stealth: 'camoufox' };
 const emit = item => console.log(JSON.stringify(item));
 try {
   emit({ type: 'start', smoke, limits, versions: versions(), platform: process.platform, arch: process.arch });
   do {
     site.hits.length = 0;
-    const jobs = engines.map(mode => {
+    const jobs = Object.keys(engines).map(mode => {
       const source_id = 'probe-' + mode;
       return {
         source: source({ source_id, mode, respect_robots_txt: false, browser: { wait_selector: 'h1' },
@@ -29,36 +36,56 @@ try {
           site.base + (mode === 'http' ? '/ok' : '/dynamic') + '?mode=' + mode + '&round=' + rounds + '&i=' + i) },
       };
     });
-    const streams = new Map();
-    let active = 0, peak = 0;
+    const streams = new Map(jobs.map(({source}) => [source.source_id, []]));
+    const active = new Map();
+    let peak = 0;
     for await (const {source_id, event} of collectMany(jobs, { data_dir, browser_manifest, limits })) {
       eventSchema.parse(event);
       if (event.type === 'attempt_result' && event.data.error)
         emit({ type: 'failure', source_id, elapsed_ms: elapsed(), code: event.data.error.code, stage: event.data.error.stage });
       if (event.type === 'run_finished' && event.data.status !== 'success')
         emit({ type: 'incomplete', source_id, elapsed_ms: elapsed(), reason: event.data.stop_reason, counts: event.data.counts, errors: event.data.errors });
-      if (!streams.has(source_id)) streams.set(source_id, []);
       const events = streams.get(source_id);
+      assert.ok(events, 'Unexpected workload source');
       assert.equal(event.seq, events.length + 1);
-      if (event.type === 'attempt_started') peak = Math.max(peak, ++active);
-      if (event.type === 'attempt_result') active--;
+      if (event.type === 'attempt_started') {
+        assert.ok(!active.has(source_id));
+        active.set(source_id, event.data.request_id);
+        peak = Math.max(peak, active.size);
+      }
+      if (event.type === 'attempt_result') {
+        assert.equal(active.get(source_id), event.data.request_id);
+        active.delete(source_id);
+      }
       events.push(event);
     }
-    assert.equal(active, 0);
+    assert.equal(active.size, 0);
     assert.equal(peak, 1);
     const counts = {};
     for (const {source: config, request} of jobs) {
       const events = streams.get(config.source_id);
+      assert.equal(events[0]?.type, 'run_started');
       const last = events.at(-1);
       assert.equal(last.type, 'run_finished');
+      assert.ok(events.every(e => e.run_id === last.run_id));
+      const attempts = events.filter(e => e.type === 'attempt_result');
+      assert.equal(attempts.length, 4);
+      assert.equal(new Set(attempts.map(e => e.data.request_id)).size, 4);
+      for (const event of events) {
+        if (event.type === 'attempt_started' || event.type === 'attempt_result') {
+          assert.equal(event.data.backend, engines[config.mode]);
+          assert.equal(event.data.attempt_count, 1);
+        }
+      }
+      assert.ok(attempts.every(e => e.data.outcome === 'valid' && e.data.error === null));
       assert.equal(last.data.status, 'success');
       assert.equal(last.data.counts.succeeded_pages, 4);
       assert.equal(last.data.counts.attempts, 4);
       assert.equal(last.data.counts.records, 4);
       const state = await readRun(last.run_id, {data_dir});
-      assert.deepEqual(state.counts, last.data.counts);
-      const journal = join(data_dir, state.output.records);
-      const rows = (await readFile(journal, 'utf8')).trim().split('\n').map(JSON.parse);
+      assert.deepEqual(state, last.data);
+      assert.deepEqual(await journal(join(data_dir, state.output.events)), events);
+      const rows = await journal(join(data_dir, state.output.records));
       assert.deepEqual(rows, events.filter(e => e.type === 'record_committed').map(e => e.data));
       assert.deepEqual(rows.map(r => r.url).sort(), request.seed_urls.slice().sort());
       for (const row of rows) {
@@ -69,8 +96,10 @@ try {
       pages += rows.length;
     }
     rounds++;
-    emit({ type: 'round', rounds, elapsed_ms: elapsed(), pages, counts, peak, node_rss: process.memoryUsage().rss });
-  } while (!smoke && (elapsed() < 7200000 || pages < 200));
+    // A clock tick during output must not turn a short round into a pass.
+    completedMs = elapsed();
+    emit({ type: 'round', rounds, elapsed_ms: completedMs, pages, counts, peak, node_rss: process.memoryUsage().rss });
+  } while (!smoke && (completedMs < 7200000 || pages < 200));
 } finally {
   await site.close(); await rm(data_dir, {recursive:true, force:true});
 }

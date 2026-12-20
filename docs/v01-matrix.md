@@ -118,7 +118,7 @@ F01、F16、F17、F19、F20 的[使用与复验](v01-operations.md)。保留原 
 
 [执行记录](evidence/s57.json)。输入摘要按 src、schemas、tests、scripts、examples 下的文件，根目录 tsconfig.json、package.json、package-lock.json、browsers.lock.json 及 docs/evidence 下的 mjs、py 文件计算。使用相对路径到 SHA-256 的有序紧凑 JSON 再取 SHA-256。
 
-PR #21 增加了 [A29 归档回归](../tests/review-s57-stability.test.mjs)，覆盖输入解析、版本与平台、采样时序、停止条件和尾部样本。复核历史构建时请按[长测说明](v01-operations.md#联网观察与长时测试)选定工作目录。当前版本须另做实机长测。
+PR #21 增加了 [A29 归档回归](../tests/review-s57-stability.test.mjs)和[观测器与工作负载回归](../tests/review-s57-observer.test.mjs)，覆盖输入解析、版本与平台、采样时序、进程回收、停止条件、日志读回和尾部样本。复核历史构建时请按[长测说明](v01-operations.md#联网观察与长时测试)选定工作目录。当前版本须另做实机长测。
 
 ### S5.8 代理与采集器的独立对照
 

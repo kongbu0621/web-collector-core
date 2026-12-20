@@ -1,0 +1,150 @@
+"""Drive the real observer with an in-memory clock, child and process table.
+
+The offline checker remains real. Return only the outcome of the control,
+never a synthetic stream as evidence of a long run.
+"""
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import platform
+import runpy
+import subprocess
+import sys
+from types import SimpleNamespace
+from unittest.mock import patch
+
+case = sys.argv[1]
+smoke = case.startswith('smoke')
+archive = [json.loads(line) for line in Path('docs/evidence/s57-stability.ndjson').read_bytes().splitlines()]
+start = next(r for r in archive if r['type'] == 'start')
+rounds = [r for r in archive if r['type'] == 'round']
+if smoke:
+    rounds = rounds[:1]
+start['smoke'] = smoke
+if case == 'version':
+    start['versions']['sax'] = 'unavailable'
+if case == 'platform':
+    start['arch'] = 'unavailable'
+rounds[-1]['elapsed_ms'] = 100 if smoke else 7200000 + {'early': -1, 'late': 1}.get(case, 0)
+end = dict(type='end', rounds=len(rounds), pages=rounds[-1]['pages'],
+           elapsed_ms=200 if smoke else 7200010, smoke=smoke)
+now = 0
+actions = []
+
+
+class Child:
+    pid = 10
+    returncode = 0
+
+    def __init__(self, args, stdout):
+        global child
+        child = self
+        self.out = stdout
+        self.write(start)
+
+    def write(self, row):
+        text = json.dumps(row, separators=(',', ':'))
+        if row['type'] == 'round' and row['rounds'] == 1:
+            if case in ('duplicate', 'smoke-duplicate'):
+                text = text.replace('"http":4', '"http":0,"http":4')
+            if case == 'rounded':
+                text = text.replace('"pages":12', '"pages":12.00000000000000001')
+            if case in ('missing', 'smoke-missing'):
+                return
+            if case == 'failure':
+                self.write({'type': 'failure', 'code': 'STORAGE_ERROR'})
+        self.out.write(text + '\n')
+        self.out.flush()
+
+    def poll(self):
+        return self.returncode if now >= end['elapsed_ms'] else None
+
+    def terminate(self):
+        actions.append('terminate')
+
+    def kill(self):
+        actions.append('kill')
+
+    def wait(self, timeout=None):
+        actions.append('wait')
+        if case == 'timeout' and timeout:
+            raise subprocess.TimeoutExpired('workload', timeout)
+
+
+def sleep(seconds):
+    global now
+    now += int(seconds * 1000)
+    while rounds and now >= rounds[0]['elapsed_ms']:
+        child.write(rounds.pop(0))
+    if now >= end['elapsed_ms'] and now - int(seconds * 1000) < end['elapsed_ms']:
+        child.write(end)
+
+
+class Process:
+    def __init__(self, pid):
+        self.pid = pid
+
+    def children(self, recursive):
+        if case in ('denied', 'timeout'):
+            raise PermissionError('simulated sampling interruption')
+        if case in ('zombie', 'smoke-zombie', 'reaped', 'became-zombie'):
+            return [Process(11), Process(12)]
+        return [Process(11)]
+
+    def create_time(self):
+        return self.pid
+
+    def status(self):
+        if self.pid == 12 and (case != 'became-zombie' or now > 1000):
+            return 'zombie'
+        return 'running'
+
+    def cpu_times(self):
+        return SimpleNamespace(user=now / 10000, system=0)
+
+    def memory_info(self):
+        return SimpleNamespace(rss=1024)
+
+    def is_running(self):
+        return self.pid == 12 and case != 'reaped'
+
+
+def check(*args, **kwargs):
+    actions.append('verify')
+    result = subprocess.run(*args, stderr=subprocess.PIPE, **kwargs)
+    if case.startswith('report-'):
+        assert result.returncode == 0
+        report = json.loads(result.stdout)
+        if case == 'report-wrong':
+            report['sha256'] = '0' * 64
+        if case == 'report-rejected':
+            report['structural_checks'] = 'FAIL'
+        result.stdout = b'' if case == 'report-empty' else json.dumps(report).encode()
+    return result
+
+
+psutil = SimpleNamespace(Process=Process, STATUS_ZOMBIE='zombie', NoSuchProcess=ProcessLookupError,
+                         virtual_memory=lambda: SimpleNamespace(total=1000000), cpu_count=lambda: 2, __version__='test')
+processes = SimpleNamespace(Popen=Child, run=check, PIPE=subprocess.PIPE, TimeoutExpired=subprocess.TimeoutExpired)
+output = io.StringIO()
+status = 0
+with (patch.dict(sys.modules, psutil=psutil, subprocess=processes),
+      patch.dict(os.environ, COLLECTOR_TEST_BROWSER_MANIFEST='test-only'),
+      patch.object(sys, 'argv', ['scripts/observe-stability.py'] + (['--smoke'] if smoke else [])),
+      patch.object(platform, 'processor', lambda: 'simulated'),
+      patch.object(platform, 'platform', lambda: 'simulated'),
+      patch('time.monotonic', lambda: now / 1000), patch('time.sleep', sleep),
+      contextlib.redirect_stdout(output)):
+    try:
+        runpy.run_path('scripts/observe-stability.py', run_name='__main__')
+    except SystemExit as exc:
+        status = exc.code
+    except (ValueError, PermissionError) as exc:
+        status = type(exc).__name__
+rows = [json.loads(line) for line in output.getvalue().splitlines()]
+summary = rows[-1] if rows[-1]['type'] == 'resources' else {}
+print(json.dumps(dict(status=status, actions=actions, ok=summary.get('checks_ok'),
+                      eligible=summary.get('duration_and_pages_met'), zombies=summary.get('zombies'),
+                      peak=summary.get('peak_processes'), seen=summary.get('observed_processes'))))

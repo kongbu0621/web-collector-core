@@ -1,0 +1,169 @@
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join, resolve} from 'node:path';
+import {test} from 'node:test';
+import {pathToFileURL} from 'node:url';
+import {verify} from '../scripts/verify-stability.mjs';
+
+const python = process.platform === 'win32' ? 'python' : 'python3';
+function temp(t) {
+  const dir = mkdtempSync(join(tmpdir(), 's57-observer-'));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  return dir;
+}
+function observer(name) {
+  const result = spawnSync(python, ['tests/diagnostics/stability-observer.py', name],
+    {encoding: 'utf8', timeout: 30000});
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout);
+}
+
+for (const name of ['exact', 'late', 'early', 'smoke', 'failure', 'missing', 'smoke-missing', 'version', 'platform']) {
+  test('A29 observer outcome / ' + name, () => {
+    const result = observer(name);
+    const pass = ['exact', 'late', 'smoke'].includes(name);
+    const eligible = ['exact', 'late', 'version', 'platform'].includes(name);
+    assert.equal(result.status, pass ? 0 : 1);
+    assert.equal(result.ok, pass);
+    assert.equal(result.eligible, eligible);
+    assert.deepEqual(result.actions, eligible ? ['verify'] : []);
+  });
+}
+for (const name of ['duplicate', 'smoke-duplicate', 'rounded']) {
+  test('A29 observer rejects ambiguous child output / ' + name, () => {
+    const result = observer(name);
+    assert.equal(result.status, 'ValueError');
+    assert.equal(result.ok, null);
+  });
+}
+for (const name of ['report-empty', 'report-wrong', 'report-rejected']) {
+  test('A29 observer requires a matching verification result / ' + name, () => {
+    const result = observer(name);
+    assert.deepEqual(result.actions, ['verify']);
+    assert.equal(result.eligible, true);
+    assert.equal(result.status, 1);
+    assert.equal(result.ok, false);
+  });
+}
+for (const name of ['zombie', 'reaped', 'became-zombie']) {
+  test('A29 observer process identity / ' + name, () => {
+    const result = observer(name);
+    assert.equal(result.seen, 3);
+    assert.equal(result.peak, name === 'became-zombie' ? 3 : 2);
+    assert.equal(result.zombies, name === 'reaped' ? 0 : 1);
+    assert.equal(result.ok, name === 'reaped');
+    assert.equal(result.status, name === 'reaped' ? 0 : 1);
+    if (name === 'zombie') {
+      // The independent long-run checker is not invoked during smoke tests.
+      const short = observer('smoke-zombie');
+      assert.equal(short.zombies, 1);
+      assert.equal(short.status, 1);
+      assert.equal(short.ok, false);
+      assert.deepEqual(short.actions, []);
+    }
+  });
+}
+for (const name of ['denied', 'timeout']) {
+  test('A29 observer joins child on sampling failure / ' + name, () => {
+    const result = observer(name);
+    assert.equal(result.status, 'PermissionError');
+    assert.deepEqual(result.actions, name === 'denied' ? ['terminate', 'wait'] : ['terminate', 'wait', 'kill', 'wait']);
+    assert.equal(result.ok, null);
+  });
+}
+
+// Exercise the actual workload loop and disk readers in a private directory.
+// Only the clock, fixture and collector are replaced. The JSON decoder is real.
+function workload(t, fault) {
+  const cwd = temp(t);
+  for (const dir of ['scripts', 'tests', 'dist/adapters']) mkdirSync(join(cwd, dir), {recursive: true});
+  copyFileSync('scripts/stability.mjs', join(cwd, 'scripts/stability.mjs'));
+  copyFileSync('tests/diagnostics/stability-workload.mjs', join(cwd, 'dist/index.js'));
+  writeFileSync(join(cwd, 'package.json'), '{"type":"module"}');
+  writeFileSync(join(cwd, 'dist/adapters/plain-json.js'),
+    'export * from ' + JSON.stringify(pathToFileURL(resolve('dist/adapters/plain-json.js')).href));
+  writeFileSync(join(cwd, 'tests/fixture.mjs'),
+    'export const source = x => x, fixture = () => ({base:"http://fixture.invalid",hits:[],close(){}});');
+  const args = ['scripts/stability.mjs'];
+  if (fault !== 'threshold') args.push('--smoke');
+  const result = spawnSync(process.execPath, args, {cwd, encoding: 'utf8', timeout: 15000,
+    env: {...process.env, COLLECTOR_TEST_BROWSER_MANIFEST: 'simulated', TEST_WORKLOAD: fault}});
+  assert.ifError(result.error);
+  const rows = result.stdout.trimEnd().split('\n').map(JSON.parse);
+  assert.equal(rows[0].type, 'start');
+  return {...result, rows};
+}
+
+test('A29 journal field order is irrelevant', t => {
+  const result = workload(t, 'valid');
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.rows.at(-1).pages, 12);
+});
+test('A29 clock crossing during output requires another complete round', t => {
+  const result = workload(t, 'threshold');
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.rows[17].elapsed_ms, 7199999);
+  assert.equal(result.rows.at(-2).elapsed_ms, 7201000);
+  assert.equal(result.rows.at(-1).rounds, 18);
+  assert.equal(result.rows.at(-1).pages, 216);
+});
+for (const fault of ['backend', 'repeat', 'unpaired', 'summary', 'run', 'events', 'duplicate', 'encoding', 'newline']) {
+  test('A29 workload rejects inconsistent round / ' + fault, t => {
+    const result = workload(t, fault);
+    assert.equal(result.status, 1);
+    assert.deepEqual(result.rows.map(r => r.type), ['start']);
+    assert.match(result.stderr, /AssertionError|Duplicate JSON member|encoded data/);
+  });
+}
+
+const fingerprint = `
+import ast, hashlib, json
+from pathlib import Path
+src=Path('scripts/observe-stability.py').read_bytes()
+tree=ast.parse(src)
+tree.body=[f for f in tree.body if isinstance(f,ast.FunctionDef) and f.name=='digest']
+exec(compile(tree,'writer','exec'))
+print(digest())`;
+function inputs(cwd) {
+  const result = spawnSync(python, ['-c', fingerprint], {cwd, encoding: 'utf8', timeout: 15000});
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim();
+}
+const archive = readFileSync('docs/evidence/s57-stability.ndjson', 'utf8');
+for (const paths of [['plain.ts'], ['核对.ts'], ['café.ts'], ['𐀀.ts', 'Ａ.ts']]) {
+  test('A29 Python and Node input fingerprints agree / ' + paths.join(' + '), t => {
+    const cwd = temp(t);
+    for (const dir of ['src', 'scripts', 'tests', 'dist']) mkdirSync(join(cwd, dir));
+    for (const file of ['package-lock.json', 'browsers.lock.json', 'tsconfig.json', 'scripts/observe-stability.py',
+      'scripts/stability.mjs', 'tests/fixture.mjs']) copyFileSync(file, join(cwd, file));
+    for (const name of paths) writeFileSync(join(cwd, 'src', name), 'export {};');
+    writeFileSync(join(cwd, 'dist/entry.js'), 'export {};');
+    const rows = archive.trimEnd().split('\n').map(JSON.parse);
+    rows[0].inputs = inputs(cwd);
+    const saved = process.cwd();
+    try {
+      process.chdir(cwd);
+      assert.equal(verify(rows).structural_checks, 'PASS');
+      writeFileSync(join(cwd, 'src', paths[0]), 'export const changed = true;');
+      assert.throws(() => verify(rows), /input mismatch/);
+    } finally { process.chdir(saved); }
+  });
+}
+
+test('A29 no later round is needed to prove the last row is missing', () => {
+  const rows = archive.trimEnd().split('\n').map(JSON.parse);
+  rows[0].inputs = inputs(process.cwd());
+  const index = rows.findIndex(row => row.type === 'start');
+  // Earlier windows bound startup to 2.174 s. By 7413 s the workload has
+  // already emitted its final round and end, even if process exit is slow.
+  rows.splice(index, 0, {...rows[index - 1], elapsed_s: 7413, rounds_completed: 35});
+  rows.at(-1).samples += 120;
+  rows.at(-1).elapsed_s = 7422.2;
+  assert.equal(verify(rows).structural_checks, 'PASS');
+  rows[index].rounds_completed--;
+  assert.throws(() => verify(rows), assert.AssertionError);
+});

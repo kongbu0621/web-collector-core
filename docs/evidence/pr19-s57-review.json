@@ -188,5 +188,159 @@
     "Historical counts, network and release results were cross-checked from the archived files. No new browser run, external-site test or two-hour observation was performed.",
     "The host, process identity history and absence of leaks cannot be proved by summary metrics. A partial final window can contain the global maximum.",
     "No changes to the workload, runtime, locks or historical evidence. Release remains blocked."
-  ]
+  ],
+  "observer_review": {
+    "round": 208,
+    "date": "2026-12-20",
+    "reviewed_pr": 19,
+    "target_pr": 21,
+    "parent": "7807c6df5b768221bce3adb1842e73422d2712c2",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "system_psutil": "5.9.8",
+    "inputs_sha256": {
+      "scripts/observe-stability.py": "cb837a9441ae3fe21bb0abfcc7a8c54462dc9c0872df1146d13a1e0ac0135add",
+      "scripts/stability.mjs": "e14bd4c245f99a04000f2ba7933e4ef1614d4f152fa6729a665b63cdec5df746",
+      "scripts/verify-stability.mjs": "5fd093575af0b02a66343cc8c35c02787055d5100e331d7b0ace85b18a7254f6",
+      "tests/diagnostics/stability-observer.py": "a922b93e4f6a87b140936d0eb8364da66db3768f8cecf7f99b33c59c596106c5",
+      "tests/diagnostics/stability-workload.mjs": "75a49e02fae90feb34fe24bb096f0059af9182cb0b172440e2f8a97a548cc587",
+      "tests/review-s57-observer.test.mjs": "153165edc117e8f213c1e29303873fc074884fb94ad017745e79e6610ee88b65",
+      "tests/review-s57-stability.test.mjs": "ae2f799050e5405ed0362c8637b912bb73980c45f6770f6c6ee174311a38c9c3"
+    },
+    "workload_fingerprints": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "base": "8dc601febcbd33d806e74edfcef9eb0dbc9a4acf8f5a8be191e47db5625fd4fc",
+      "ready": "dcdad00aae7945170520e528be6d2179ff240a39c17e2684326e6626ace6be34"
+    },
+    "regression": {
+      "file": "tests/review-s57-observer.test.mjs",
+      "pr19": {
+        "tests": 36,
+        "pass": 4,
+        "fail": 32,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "9338a7f7645a1019a5777bc1909f09b3c088bc00037e094af2053d0dc3fe6ded"
+      },
+      "parent": {
+        "tests": 36,
+        "pass": 4,
+        "fail": 32,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "1d3736135e4f37006283f47d3bb93fcf1b4ac8b5e6572d7adee616489b64d532"
+      },
+      "fixed": {
+        "tests": 36,
+        "pass": 36,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "2e001e2e635efb286ffa596d4ff1a47b8ae4dcc9d2c308a93e209fbbde661574"
+      },
+      "scope": "Old-version failures include absent verification steps. The tests drive clocks, workloads and process tables in isolation. They do not attest to a real long run.",
+      "s57_combined": {
+        "tests": 93,
+        "pass": 93,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "65698ad9024831c43d30f12ff1aa04c32fd954eef9f3d6acdee25c491410c7ed"
+      },
+      "before_delayed_fixture_correction": {
+        "tests": 6328,
+        "pass": 6327,
+        "fail": 1,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "6477e83ff43f0c46fd73d48d2cce18588266fd63c8a8b514fea39f745295dd04"
+      },
+      "prior_control_corrected": "Delaying every window from the fourth by 29 s while keeping the last progress count at 34 now fails. Delaying the subsequent rounds and end by the same offset passes.",
+      "negative_control_failures": {
+        "zombie": 2,
+        "unchecked_exit": 1,
+        "join": 2,
+        "end_time": 1,
+        "allow_duplicate": 2,
+        "allow_rounding": 1,
+        "trust_status": 1,
+        "ignore_hash": 1,
+        "wrong_clock": 1,
+        "ignore_events": 1,
+        "ignore_summary": 1,
+        "ignore_mode": 1,
+        "allow_duplicate_record": 1,
+        "replace_decoding_errors": 1,
+        "lost_pair": 1,
+        "allow_missing_final": 1,
+        "unicode_sort": 1
+      }
+    },
+    "linux_checks": {
+      "method": "Use a local child that exited before the first psutil sample. Check whether its identity was retained before reaping it. In separate smoke-only tests launch a temporary Node child under the observer.",
+      "first_sample_zombie": {
+        "parent_count": 0,
+        "fixed_count": 1,
+        "reaped_after_check": true
+      },
+      "child_joined": [
+        "normal exit",
+        "sampling interruption",
+        "nonzero exit"
+      ],
+      "http_branch": "Four real local HTTP pages in a temporary HTTP-only copy. Events, records and readRun summary agreed. No browser result inferred."
+    },
+    "historical_replay": {
+      "unchanged_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "matches_rebuilt_merges": [
+        19,
+        20
+      ],
+      "rejected_copies_per_merge": 37,
+      "current_build_rejects_archive": true,
+      "simulated_boundaries": {
+        "control": 120,
+        "passed": 357,
+        "rejected": 3,
+        "delays": 160,
+        "totalSamples": 2313169,
+        "uniqueRemainders": 48,
+        "slowReads": 91,
+        "formats": 8,
+        "badEncoding": 3
+      },
+      "filename_cases": {
+        "valid": 24,
+        "changed_rejected": 24
+      }
+    },
+    "validation": {
+      "clean_core": {
+        "tests": 6328,
+        "pass": 6328,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "f61c1475e0270e4a3dcad2b15d936b7c5c4c16ef975dc5d0626087f50b9a90e2"
+      },
+      "files": 195,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    },
+    "limits": [
+      "Changed the workload and observer. Historical zero survivors and zombies only cover identities recorded by the old observer. Missed processes cannot be reconstructed.",
+      "No new two-hour observation, physical browser run, external site or other platform. No runtime, dependency lock or historical archive changes. Release remains blocked."
+    ]
+  }
 }

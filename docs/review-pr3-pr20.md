@@ -2,6 +2,24 @@
 
 2026-12-12 至 20 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百零八轮复核 · PR #19 从工作负载到验收结果
+
+这次从[工作负载](../scripts/stability.mjs)追到[观测器](../scripts/observe-stability.py)和[独立复核](../scripts/verify-stability.mjs)。在 Linux 本机让一个子进程先退出，等采样结束才回收。旧观测器第一次看到的就是僵尸状态，直接跳过该进程，复查时报告 0 个。修复版保留进程身份，复查时能看到 1 个，且不会将它计入存活进程峰值。已被回收的进程不会导致失败。
+
+旧工作负载输出轮次后再次读时钟，恰好跨过两小时就可能过早停止。旧观测器又会把清理时间计入达标时间。现在以同一个轮次时间决定是否继续，正式长测还要通过完整记录复核，并核对返回的结果和文件摘要。短测不经过两小时验收，单独验证进程回收。
+
+| 检查 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-s57-observer.test.mjs) | #19 合并版 `404557c` 和 #21 父提交 `7807c6d` 均通过 4/36，修复后通过 36/36。旧版的失败数包括缺少复核步骤的对照。17 组反向验证均触发失败 |
+| 进程与时钟 | 本机子进程正常退出、非零退出或采样中断后均已回收。模拟最后一轮差 1 毫秒、恰好两小时和超出 1 毫秒，只有后两者满足时长要求 |
+| 后端和日志 | 真实 HTTP 分支读回四页夹具的记录、事件和结束摘要。模拟三种后端时，错误后端、重复或不配对的尝试、缺失事件、重复字段、编码错误和不完整末行均被拒绝 |
+| 窗口与文件名 | 修正上轮一组延迟样本。仅推迟窗口却漏报已结束的最后一轮必须失败，同时推迟后续轮次和结束时刻才是合法对照。24 组路径的 Python 和 Node 摘要一致，随后改动编译文件均被拒绝 |
+| 历史记录 | 在重新编译的 #19 和 #20 目录中分别复算，输出与原报告逐字节一致，各拒绝 37 组异常副本。旧观测器漏记过哪些进程无法从归档恢复 |
+
+修正延迟样本前的全量测试通过 6327/6328，唯一失败项是该对照。修正后在 GX10 ARM64 干净安装并编译，195 个文件共 6328/6328 通过，跳过和取消均为 0。A29 专项 93/93 已计入总数。另通过 11 份 Schema、37 项非浏览器独立包检查、11 项架构检查和 10 项兼容性检查。
+
+本轮改变了工作负载和观测器，输入摘要随之改变。采集运行时、依赖锁、原始长测和历史报告保持不变。未重新执行实机双浏览器、外站或两小时长测。模拟记录仅用于测试。整版仍为 BLOCKED。见[操作说明](v01-operations.md#联网观察与长时测试)和[验收记录](evidence/pr19-s57-review.json)的 `observer_review`。
+
 ## 第二百零七轮复核 · PR #19 长测记录与复核程序
 
 PR #19 的 A29 归档可以复算。问题出在[复核程序](../scripts/verify-stability.mjs)对异常输入的判断。合并版 `404557c` 和 PR #21 父提交 `4e17ccc` 都会接受同一行先写存活进程 8 个、再写 0 个的副本。把第 181.28 秒的窗口改成已完成一轮也能通过。下一窗口在第 241.64 秒结束，中间至少要采样 60 秒，前一窗口不可能读到第 210.426 秒才结束的第一轮。
