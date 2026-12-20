@@ -69,7 +69,11 @@ function verifyWindows(windows, rounds, end, stats) {
   // Python rounds sample times to 10 ms, Node rounds round times to 1 ms.
   // Bound each clock reading once. Consecutive windows cannot each borrow
   // another 10 ms of rounding slack from the previous one.
-  let earliestSample = 0, earliestStart = 0;
+  let earliestSample = 0, earliestStart = -Infinity;
+  // On the Node clock, a visible round bounds the time of this read
+  // and every later read. The 120 sleeps still separate adjacent reads
+  // even when the recorded sample times permit different rounding errors.
+  let earliestRead = -Infinity;
   for (const [index, window] of windows.entries()) {
     assert.equal(window.type, 'window');
     earliestSample = Math.max(earliestSample + span, milliseconds(window) - 5);
@@ -77,10 +81,17 @@ function verifyWindows(windows, rounds, end, stats) {
     const completed = window.rounds_completed;
     assert.ok(Number.isSafeInteger(completed));
     assert.ok(completed >= (windows[index-1]?.rounds_completed ?? 0) && completed <= end.rounds);
+    earliestRead += span;
+    if (completed) earliestRead = Math.max(earliestRead, rounds[completed - 1].elapsed_ms - 0.5);
     // The first missing row must be on disk before the following round
     // takes its timestamp, or before the end timestamp for the last round.
     const next = completed < rounds.length ? rounds[completed + 1] ?? end : undefined;
-    if (next) earliestStart = Math.max(earliestStart, earliestSample - next.elapsed_ms - 0.5);
+    if (next) {
+      // Math.round(t) == n has an exclusive upper endpoint n + 0.5.
+      const deadline = next.elapsed_ms + 0.5;
+      assert.ok(earliestRead < deadline, 'Window progress cannot fit the required sampling intervals');
+      earliestStart = Math.max(earliestStart, earliestSample - deadline);
+    }
     assert.ok(window.peak_processes > 0 || window.peak_rss === 0, 'RSS without an observed process');
     for (const key of peaks) {
       assert.ok(window[key] <= stats[key], 'Window exceeds global ' + key);
@@ -102,7 +113,9 @@ function verifyWindows(windows, rounds, end, stats) {
     if (last) latestStart = Math.min(latestStart, latestRead - last.elapsed_ms + 0.5);
     latestRead = Math.min(latestRead, milliseconds(window) + 5) - span;
   }
-  assert.ok(earliestStart <= latestStart, 'Window progress is inconsistent with round times');
+  // Startup cannot precede the observer. Each missing row adds a strict lower bound.
+  assert.ok(latestStart >= 0 && earliestStart < latestStart,
+    'Window progress is inconsistent with round times');
 }
 
 export function verify(rows) {

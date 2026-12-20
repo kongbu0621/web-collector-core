@@ -15,8 +15,8 @@ const sha = value => createHash('sha256').update(value).digest('hex');
 // These in-memory test inputs exercise the checker against the local build.
 // Never write them back as observations or use them for historical acceptance.
 const paths = ['browsers.lock.json', 'package-lock.json', 'scripts/observe-stability.py',
-  'scripts/fixture_workload.py', 'scripts/stability.mjs', 'tests/fixture.mjs', 'tsconfig.json',
-  ...globSync(['src/**/*.ts', 'dist/**/*.js'])];
+  'scripts/stability.mjs', 'tests/fixture.mjs', 'tsconfig.json',
+  ...globSync(['scripts/fixture_workload.py', 'src/**/*.ts', 'dist/**/*.js'])];
 const local = sha(JSON.stringify(Object.fromEntries(paths.sort().map(p => [p.split(sep).join('/'), sha(readFileSync(p))]))));
 function fixture() {
   const rows = structuredClone(archive);
@@ -124,6 +124,48 @@ test('A29 all windows must admit the same workload start offset', () => {
   }
   reject(rows => { slow(rows); fast(rows); });
 });
+
+// The first read is no earlier than 210425.5 ms on the workload clock.
+// Every subsequent read needs another 120 sleeps, independently of the
+// rounding of the reported sample timestamps. Keep a nonempty tail.
+function progressSpan(count, advance, margin) {
+  const rows = fixture();
+  rows.splice(count + 1, windows(rows).length - count);
+  rows.at(-1).samples = count * 120 + 1;
+  for (const [i, w] of windows(rows).entries()) {
+    w.elapsed_s = (210430 + 60000 * i) / 1000;
+    w.rounds_completed = advance && i >= 4 ? 2 : 1;
+  }
+  rounds(rows)[advance ? 3 : 2].elapsed_ms = 210426 + (count - 1) * 60000 + margin;
+  return rows;
+}
+
+for (const [count, advance] of [[8, false], [11, true]]) {
+  for (const margin of [-10, -2, -1, 0, 1, 10]) {
+    test('A29 progress span / ' + count + ' windows / ' + margin + ' ms', () => {
+      const rows = progressSpan(count, advance, margin);
+      if (margin < 0) assert.throws(() => verify(rows), /Window progress/);
+      else assert.equal(verify(rows).structural_checks, 'PASS');
+    });
+  }
+}
+
+for (const margin of [-1, 0, 1]) {
+  test('A29 progress span / exclusive rounding endpoint / ' + margin + ' ms', () => {
+    const rows = fixture();
+    rows.splice(5, windows(rows).length - 4);
+    Object.assign(rows.at(-1), {samples: 481, elapsed_s: 7359.91});
+    rows.at(-2).elapsed_ms = 7359907;
+    // The workload can start at most 8.5 ms after the observer. The
+    // fourth read cannot be earlier than 420755 ms. If no first row is
+    // visible, round two must still lie strictly beyond that read.
+    rows[4].elapsed_s = 420.76;
+    rows[4].rounds_completed = 0;
+    rounds(rows)[1].elapsed_ms = 420746 + margin;
+    if (margin <= 0) assert.throws(() => verify(rows), /Window progress/);
+    else assert.equal(verify(rows).structural_checks, 'PASS');
+  });
+}
 
 for (const progress of ['none', 'all']) {
   test('A29 diagnostic progress controls / ' + progress, t => {

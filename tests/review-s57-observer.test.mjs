@@ -118,12 +118,17 @@ function workload(t, fault) {
   copyFileSync('scripts/stability.mjs', join(cwd, 'scripts/stability.mjs'));
   copyFileSync('tests/diagnostics/stability-workload.mjs', join(cwd, 'dist/index.js'));
   writeFileSync(join(cwd, 'package.json'), '{"type":"module"}');
+  writeFileSync(join(cwd, 'browsers.lock.json'), JSON.stringify({builds: {
+    'chromium-full': {version: 'test-full'}, 'chromium-headless': {version: 'test-headless'},
+    camoufox: {version: 'test-stealth'},
+  }}));
   writeFileSync(join(cwd, 'dist/adapters/plain-json.js'),
     'export * from ' + JSON.stringify(pathToFileURL(resolve('dist/adapters/plain-json.js')).href));
   writeFileSync(join(cwd, 'tests/fixture.mjs'),
-    'export const source = x => x, fixture = () => ({base:"http://fixture.invalid",hits:[],close(){}});');
+    'import {fixtureHits as hits} from "../dist/index.js";' +
+    'export const source = x => x, fixture = () => ({base:"http://fixture.invalid",hits,close(){}});');
   const args = ['scripts/stability.mjs'];
-  if (fault !== 'threshold') args.push('--smoke');
+  if (!['threshold', 'reused-run', 'old-hit'].includes(fault)) args.push('--smoke');
   const result = spawnSync(process.execPath, args, {cwd, encoding: 'utf8', timeout: 15000,
     env: {...process.env, COLLECTOR_TEST_BROWSER_MANIFEST: 'simulated', TEST_WORKLOAD: fault}});
   assert.ifError(result.error);
@@ -142,6 +147,24 @@ test('A29 page linkage / reversed seed order', t => {
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.rows.at(-1).pages, 12);
 });
+for (const fault of ['favicon', 'subresources', 'hit-order', 'headless']) {
+  test('A29 fixture evidence / ' + fault, t => {
+    const result = workload(t, fault);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.rows.at(-1).pages, 12);
+  });
+}
+for (const fault of ['no-hits', 'missing-http', 'missing-browser', 'missing-stealth', 'extra-hit', 'replacement',
+  'wrong-query', 'wrong-mode', 'old-hit', 'reused-run', 'versions', 'version-http', 'version-browser',
+  'version-stealth', 'null-version', 'underreported-http', 'underreported-browser', 'underreported-stealth']) {
+  test('A29 fixture evidence / ' + fault, t => {
+    const result = workload(t, fault);
+    assert.equal(result.status, 1);
+    const second = fault === 'reused-run' || fault === 'old-hit';
+    assert.deepEqual(result.rows.map(r => r.type), second ? ['start', 'round'] : ['start']);
+    assert.match(result.stderr, /AssertionError/);
+  });
+}
 for (const fault of ['start-source', 'foreign-request', 'record-source', 'record-run', 'record-key', 'page-missing',
   'page-repeat', 'page-backend', 'page-failed', 'page-count', 'page-id', 'page-url', 'page-final',
   'summary-run', 'summary-seq', 'failed-count']) {

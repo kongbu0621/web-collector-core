@@ -857,5 +857,174 @@
       "compatibility": 10,
       "package_checks": 37
     }
+  },
+  "fixture_and_window_progress": {
+    "round": 211,
+    "date": "2026-12-20",
+    "reviewed_pr": 19,
+    "target_pr": 21,
+    "parent": "8b7eb7cfc52339b4c6b6e498f15b464efd72e166",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/stability.mjs": "be5465617e2472c4aee7327bbc67fe4720c666d9d5d58d42290f7ef2f069189a",
+      "scripts/verify-stability.mjs": "f78d93a0a02d651540bee751bf0c84f81436c7c4f541be3e42b5d37bbd68be4b",
+      "tests/diagnostics/stability-workload.mjs": "78c5dbeeebe467272ee122d6e08ac079a4199985fbc56cf529304f914e63d132",
+      "tests/review-s57-observer.test.mjs": "21216c9ea93cb6b54db1616fdc2c98640cc1677937a26246b05991afc0f7a124",
+      "tests/review-s57-stability.test.mjs": "cd34b5ca235cc328632592651b424834723559f1400b91d4cffcc9f8a1f9278e"
+    },
+    "workload_fingerprints": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "base": "18412f96b2c31ed69b0298113e9bb360079e5a582cabc88d1447d8ae3e906e35",
+      "final": "ce254ceff7e788461f68493df14a334b990a29afacdf5f30e8400ca56322043d"
+    },
+    "regression": {
+      "added": 37,
+      "pr19": {
+        "tests": 37,
+        "pass": 11,
+        "fail": 26,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "7eb70993a5cece030701567e6a9a399e16284655b458f537ba460c5a38024c73"
+      },
+      "parent": {
+        "tests": 37,
+        "pass": 12,
+        "fail": 25,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "7524535de9e2cc9ed301fa74dfd539ac47fcab3c5e615e33336e707e898b23ac"
+      },
+      "fixed": {
+        "tests": 37,
+        "pass": 37,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "07af845346eae70ea108c68df5421b759f644493aa57cbaccbbed91b7501c980"
+      },
+      "a28_a29_combined": {
+        "tests": 214,
+        "pass": 214,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "83ab3aa6d9e4da8d56072c8e16ad69dcbbb1360ac56f9f2b61dab5bfc2732b16"
+      },
+      "temporary_reversals": {
+        "no_site_match": "no-hits",
+        "deduplicate": "extra-hit",
+        "counts_only": "replacement",
+        "wrong_round": "old-hit",
+        "ignore_versions": "versions",
+        "ignore_browser": "version-browser",
+        "ignore_stealth": "version-stealth",
+        "ignore_http": "version-http",
+        "allow_null": "null-version",
+        "allow_replay": "reused-run",
+        "ignore_network": "underreported-browser",
+        "ignore_sleep": "8 windows / -10 ms",
+        "ignore_prior_read": "11 windows / -2 ms",
+        "closed_rounding": "8 windows / -1 ms",
+        "closed_origin": "exclusive rounding endpoint / 0 ms"
+      },
+      "scope": "For each reversal the named regression failed and the normal case passed. Tests use simulated events and read times."
+    },
+    "local_checks": {
+      "http_method": "Use real Impit against four local fixture pages in an HTTP-only temporary copy. Keep the HTTP responses unchanged. Remove, replace, duplicate one server entry or add an unrelated favicon entry.",
+      "http_results": {
+        "base": {
+          "valid": "completed",
+          "miss": "completed",
+          "replace": "completed",
+          "duplicate": "completed",
+          "favicon": "completed"
+        },
+        "final": {
+          "valid": "completed",
+          "miss": "rejected",
+          "replace": "rejected",
+          "duplicate": "rejected",
+          "favicon": "completed"
+        }
+      },
+      "mixed_smoke": {
+        "initial_result": "The temporary browser double omitted the runtime parameter and treated the lock string as an object. The observer failed closed. Corrected the double and reran.",
+        "scope": "Real local fixture, HTTP, scheduler, SQLite, extraction, event journals and observer. The two browser responses and version strings were simulated in a temporary build.",
+        "pages": 12,
+        "counts": {
+          "http": 4,
+          "browser": 4,
+          "stealth": 4
+        },
+        "smoke": true,
+        "duration_and_pages_met": false,
+        "surviving": 0,
+        "zombies": 0,
+        "wrong_browser_versions_rejected": [
+          "chromium",
+          "camoufox"
+        ]
+      }
+    },
+    "cross_window_checks": {
+      "method": "Independent difference constraints for Node startup, round completion, emission, sample, progress read and end. Check feasibility by relaxation on a microsecond grid. Vary 8 and 11 window spans, delays and the startup boundary over several tail sizes.",
+      "comparison": {
+        "cases": 1116,
+        "valid": 327,
+        "invalid": 789,
+        "priorFalsePass": 81
+      },
+      "fixed_disagreements": 0
+    },
+    "historical_replay": {
+      "a29_unchanged_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "matches_rebuilt_merges": [
+        19,
+        20
+      ],
+      "a29_rejected_copies_per_merge": 37,
+      "current_build_rejects_archive": true,
+      "simulated_boundaries": {
+        "control": 120,
+        "passed": 357,
+        "rejected": 3,
+        "delays": 160,
+        "totalSamples": 2313169,
+        "uniqueRemainders": 48,
+        "slowReads": 91,
+        "formats": 8,
+        "badEncoding": 3
+      }
+    },
+    "limits": [
+      "The fixture checks page URLs and multiplicity only. Subresources can increase network counts. Historical aggregate rows contain no per-attempt versions or server hits.",
+      "No new real browser, external site, cross-platform or two-hour acceptance. Original evidence, runtime and dependency locks remain unchanged. Release remains blocked."
+    ],
+    "validation": {
+      "clean_core": {
+        "tests": 6449,
+        "pass": 6449,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "3995be2d9b392fe661aa60171cf6b5e2163b5eac33de3eb8595c5cfc4817a08a"
+      },
+      "files": 196,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
   }
 }

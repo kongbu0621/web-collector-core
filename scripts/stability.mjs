@@ -15,6 +15,15 @@ async function journal(path) {
 const smoke = process.argv.includes('--smoke');
 const browser_manifest = process.env.COLLECTOR_TEST_BROWSER_MANIFEST;
 assert.ok(browser_manifest, 'Explicit real browser manifest required');
+const {builds} = parseUniqueJson(new TextDecoder('utf-8', {fatal: true})
+  .decode(await readFile(new URL('../browsers.lock.json', import.meta.url))));
+const browserVersions = {
+  http: [null],
+  browser: [builds['chromium-full'].version, builds['chromium-headless'].version],
+  stealth: [builds.camoufox.version],
+};
+const installed = versions();
+const runs = new Set();
 const site = await fixture(), data_dir = await mkdtemp(join(tmpdir(), 'collector-stability-'));
 const limits = { concurrency: 3, per_origin_concurrency: 1, max_browsers: 2, max_total_attempts: 12 };
 const started = performance.now();
@@ -30,13 +39,18 @@ function verifyPages(events, config, request) {
   const last = events.at(-1);
   assert.equal(events[0]?.type, 'run_started');
   assert.equal(events[0].data.source_id, source_id);
+  assert.deepEqual(events[0].data.versions, installed);
   assert.equal(last.type, 'run_finished');
+  assert.ok(!runs.has(last.run_id), 'Reused workload run ID');
+  runs.add(last.run_id);
   assert.ok(events.every(e => e.run_id === last.run_id));
   assert.equal(last.data.run_id, last.run_id);
   assert.equal(last.data.seq, last.seq);
   assert.equal(last.data.status, 'success');
   const expected = new Set(request.seed_urls);
   assert.equal(expected.size, 4);
+  // Browsers can also fetch subresources, which are not fixture pages.
+  assert.ok(last.data.counts.network_requests >= expected.size, 'Missing network requests');
   for (const key of ['requested_pages', 'unique_pages', 'succeeded_pages', 'attempts', 'records'])
     assert.equal(last.data.counts[key], expected.size, key);
   for (const key of ['failed_pages', 'pending_pages']) assert.equal(last.data.counts[key], 0, key);
@@ -56,6 +70,7 @@ function verifyPages(events, config, request) {
     }
     assert.equal(result.outcome, 'valid');
     assert.equal(result.error, null);
+    assert.ok(browserVersions[mode].includes(result.browser_version), 'Unexpected workload browser version');
     assert.equal(page.page_status, 'success');
     assert.equal(page.validation, 'valid');
     assert.equal(page.error, null);
@@ -71,7 +86,7 @@ function verifyPages(events, config, request) {
 }
 
 try {
-  emit({ type: 'start', smoke, limits, versions: versions(), platform: process.platform, arch: process.arch });
+  emit({ type: 'start', smoke, limits, versions: installed, platform: process.platform, arch: process.arch });
   do {
     site.hits.length = 0;
     const jobs = Object.keys(engines).map(mode => {
@@ -84,6 +99,7 @@ try {
           site.base + (mode === 'http' ? '/ok' : '/dynamic') + '?mode=' + mode + '&round=' + rounds + '&i=' + i) },
       };
     });
+    const planned = jobs.flatMap(({request}) => request.seed_urls);
     const streams = new Map(jobs.map(({source}) => [source.source_id, []]));
     const active = new Map();
     let peak = 0;
@@ -126,6 +142,12 @@ try {
       counts[config.mode] = rows.length;
       pages += rows.length;
     }
+    // Check the server's observations independently of the collector and
+    // its journals. Preserve multiplicity and the full query, not ordering.
+    const received = site.hits.map(hit => new URL(hit.url, site.base))
+      .filter(url => url.pathname === '/ok' || url.pathname === '/dynamic')
+      .map(url => url.href);
+    assert.deepEqual(received.sort(), planned.sort(), 'Fixture requests differ from the planned pages');
     rounds++;
     // A clock tick during output must not turn a short round into a pass.
     completedMs = elapsed();

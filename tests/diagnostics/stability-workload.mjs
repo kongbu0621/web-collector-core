@@ -5,10 +5,11 @@ import {join} from 'node:path';
 
 const fault = process.env.TEST_WORKLOAD;
 const summaries = new Map();
+export const fixtureHits = [];
 let time = 0, round = 0;
 Object.defineProperty(globalThis, 'performance', {value: {now: () => time++}});
 export const eventSchema = {parse: event => event};
-export const versions = () => ({});
+export const versions = () => ({node: process.version, impit: 'test'});
 export const hash = value => Array.isArray(value) ? JSON.stringify(value) : 'test';
 export const readRun = async id => summaries.get(id);
 
@@ -18,14 +19,26 @@ export async function* collectMany(jobs, {data_dir}) {
   time = round < 17 ? round * 400000 : round === 17 ? 7199999 : 7201000;
   for (const {source, request} of jobs) {
     const {source_id, mode} = source;
-    const run_id = source_id + round;
+    const run_id = source_id + (fault === 'reused-run' ? 1 : round);
     const events = [], records = [];
     const emit = (type, data) => events.push({type, data, seq: events.length + 1, run_id});
-    emit('run_started', {source_id: fault === 'start-source' ? 'other' : source_id});
+    const installed = versions();
+    if (fault === 'versions') installed.impit = 'other';
+    emit('run_started', {source_id: fault === 'start-source' ? 'other' : source_id, versions: installed});
     const backend = {http: 'impit', browser: 'chromium', stealth: 'camoufox'}[mode];
     const urls = request.seed_urls.slice();
     if (fault === 'reverse') urls.reverse();
+    if (fault === 'favicon') fixtureHits.push({url: '/favicon.ico'});
     for (const url of urls) {
+      const target = url.slice(new URL(url).origin.length);
+      if (fault !== 'no-hits' && !(fault === 'missing-' + mode && url === urls[0]))
+        fixtureHits.push({url: target});
+      if (fault === 'extra-hit' && mode === 'http') fixtureHits.push({url: target});
+      if (fault === 'replacement' && url === urls[1]) fixtureHits.at(-1).url = fixtureHits.at(-2).url;
+      if (fault === 'wrong-query') fixtureHits.at(-1).url = target.replace('round=0', 'round=9');
+      if (fault === 'wrong-mode') fixtureHits.at(-1).url = target.replace('mode=stealth', 'mode=browser');
+      if (fault === 'old-hit' && round === 2) fixtureHits.at(-1).url = target.replace('round=1', 'round=0');
+      if (fault === 'hit-order') fixtureHits.reverse();
       const request_id = hash([source_id, 'GET', url]);
       const attempt = {request_id, attempt_count: 1, backend};
       if (fault === 'backend' && mode === 'stealth') attempt.backend = 'chromium';
@@ -33,7 +46,11 @@ export async function* collectMany(jobs, {data_dir}) {
       if (fault === 'foreign-request') attempt.request_id += '-other';
       emit('attempt_started', {...attempt});
       if (fault === 'unpaired') attempt.request_id += '-changed';
-      emit('attempt_result', {...attempt, outcome: 'valid', error: null});
+      const build = {http: null, browser: 'test-full', stealth: 'test-stealth'}[mode];
+      let browser_version = fault === 'version-' + mode ? 'other' : build;
+      if (fault === 'headless' && mode === 'browser') browser_version = 'test-headless';
+      if (fault === 'null-version' && mode === 'stealth') browser_version = null;
+      emit('attempt_result', {...attempt, browser_version, outcome: 'valid', error: null});
       const title = mode === 'http' ? '测试项目 Café' : 'Rendered by JavaScript';
       const record = {url, run_id, source_id, source_record_id: null, record_key: hash([source_id, 'url-position', url, 0]),
         content_hash: 'test', payload: {title, marker: '\ufffd'}};
@@ -57,6 +74,8 @@ export async function* collectMany(jobs, {data_dir}) {
     const counts = {requested_pages: 4, unique_pages: 4, succeeded_pages: 4, failed_pages: 0,
       pending_pages: 0, attempts: 4, records: 4, network_requests: 4};
     if (fault === 'failed-count') counts.failed_pages = 1;
+    if (fault === 'underreported-' + mode) counts.network_requests = 3;
+    if (fault === 'subresources' && mode !== 'http') counts.network_requests = 7;
     const data = {run_id, seq: events.length + 1, counts, status: 'success', output};
     if (fault === 'summary-run') data.run_id = 'other';
     if (fault === 'summary-seq') data.seq--;
