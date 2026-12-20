@@ -2,6 +2,22 @@
 
 2026-12-12 至 20 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百一十三轮复核 · PR #19 任务计划、实际请求与有效采样
+
+旧工作负载核对了 URL 和请求次数，却没有记录测试站实际收到的 HTTP 方法。模拟两种浏览器用 POST 访问原定的 8 个 GET 页面，仍能报告 12 页完成。另一组对照只把提交后的最小请求间隔从 50 毫秒改为 75 毫秒，启动事件、磁盘日志和读回摘要都能相互吻合，旧脚本也接受了这次运行。
+
+现在[工作负载](../scripts/stability.mjs)在提交前计算每个来源的配置摘要，并与启动事件核对。[测试站](../tests/fixture.mjs)记录实际方法。每轮还检查尝试、页面、正文和终态是否符合固定任务，HTTP 请求数必须恰好为 4，浏览器可额外加载子资源。短测中，[观测器](../scripts/observe-stability.py)至少要读到一个存活进程的非零 RSS。只有主进程或 CPU 增量为零仍可通过。
+
+| 复核 | 结果 |
+| --- | --- |
+| [新增对照](../tests/review-s57-observer.test.mjs) | 34 项，#19 合并版 `404557c` 和 #21 父提交 `4638c42` 各通过 4 项，修复版通过 34 项。在临时副本分别改动 25 处检查，每次对应回归均失败，配对正常用例均通过 |
+| 本机回环 | 使用真实 Impit、调度、SQLite 和测试站，模拟两种浏览器。正常组在两个版本均完成 12 页。新版拒绝错误方法与配置变化。另向 HTTP 后端传入错误方法，两个版本均拒绝 4 个请求 |
+| 回放 | 从正常组取出 54 条事件，修改内存副本后同步生成对应日志和读回摘要。61 组均通过实际事件 Schema 校验。父提交全部接受，修复版拒绝 57 组异常，保留原始、图标、请求乱序和浏览器额外请求 4 组正常对照 |
+| 架构 | 初次检查拒绝了测试站新增的方法字段。按[既有登记规则](../scripts/verify-architecture.mjs)同时核对 RF4 与新版文件摘要。54 个测试文件中 43 个保持原样，11 个核对两份摘要。16 组临时改动均被拒绝，还原后通过 |
+| 归档 | 重新编译 #19 和 #20，分别复算的报告与归档逐字节相同，每个构建都拒绝 37 组异常副本。历史汇总无法补验逐页方法和当时的任务配置 |
+
+GX10 ARM64 离线安装和编译后，196 个文件共 6577/6577 通过，无跳过或取消，含 A28 的 83 项和 A29 的 259 项。关闭 Python 断言后串行重跑专项，342 项再次通过。120 个编译文件与父提交一致，11 份 Schema、37 项非浏览器独立安装检查、11 项架构和 10 项兼容性检查均通过。见[机器可读记录](evidence/pr19-s57-review.json)。本轮未进行真实双浏览器、两小时长测、外部来源或跨平台验收，整版仍为 **BLOCKED**。
+
 ## 第二百一十二轮复核 · PR #19 短测环境与实测时长
 
 A28、A29 的短测曾经只要求版本字段非空。例如，工作负载报告 `sax` 不可用，或报告的平台与浏览器锁不符，两个命令仍可能通过。现在[短测检查](../scripts/fixture_workload.py)与[长测复核](../scripts/verify-stability.mjs)都核对 Node 24 正式版、11 个依赖的名称与版本，以及平台和架构。检查只能确认记录与锁文件相符。

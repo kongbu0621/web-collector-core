@@ -6,6 +6,7 @@ import {join, resolve} from 'node:path';
 import {test} from 'node:test';
 import {pathToFileURL} from 'node:url';
 import {verify} from '../scripts/verify-stability.mjs';
+import {fixture} from './fixture.mjs';
 
 const python = process.platform === 'win32' ? 'python' : 'python3';
 function temp(t) {
@@ -55,6 +56,19 @@ for (const name of ['round-bool', 'end-bool', 'peak', 'peak-bool', 'rss', 'rss-m
     assert.equal(result.ok, false);
     assert.equal(result.eligible, false);
     assert.deepEqual(result.actions, []);
+  });
+}
+for (const [name, seen, peak, rss] of [
+  ['gone', 0, 0, 0], ['no-readings', 2, 0, 0], ['all-zombies', 2, 0, 0], ['zero-rss', 2, 2, 0],
+  ['root-only', 1, 1, 1024], ['idle', 2, 2, 2048],
+]) {
+  test('A29 smoke sampling / ' + name, () => {
+    const result = observer('smoke-' + name);
+    assert.equal(result.status, rss ? 0 : 1);
+    assert.equal(result.ok, rss > 0);
+    assert.equal(result.eligible, false);
+    assert.deepEqual([result.seen, result.peak, result.rss], [seen, peak, rss]);
+    if (name === 'idle') assert.equal(result.cpu, 0);
   });
 }
 // The root consumes 10% of a core. Change only the child and the sampling interval.
@@ -135,6 +149,36 @@ function workload(t, fault) {
   const rows = result.stdout.trimEnd().split('\n').map(JSON.parse);
   assert.equal(rows[0].type, 'start');
   return {...result, rows};
+}
+
+test('A29 fixture contract / observed methods', async t => {
+  const site = await fixture();
+  t.after(() => site.close());
+  for (const method of ['GET', 'HEAD', 'POST']) {
+    const response = await fetch(site.base + '/ok', {method});
+    assert.equal(response.status, 200);
+    await response.text();
+  }
+  assert.deepEqual(site.hits.map(hit => hit.method), ['GET', 'HEAD', 'POST']);
+});
+for (const fault of ['job-order', 'icon-head']) {
+  test('A29 fixture contract / ' + fault, t => {
+    const result = workload(t, fault);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.rows.at(-1).pages, 12);
+  });
+}
+for (const fault of ['wrong-hash', 'source-version', 'source-adapter', 'limits-drift', 'request-drift',
+  'post-http', 'post-browser', 'post-stealth', 'head-http', 'head-browser', 'head-stealth', 'extra-http',
+  'warning', 'attempt-deferred', 'page-depth', 'page-discovery', 'page-evidence', 'extra-payload',
+  'summary-state', 'summary-coverage', 'summary-stop', 'summary-paused', 'summary-deferred',
+  'summary-errors', 'summary-discovery']) {
+  test('A29 fixture contract / ' + fault, t => {
+    const result = workload(t, fault);
+    assert.equal(result.status, 1);
+    assert.deepEqual(result.rows.map(r => r.type), ['start']);
+    assert.match(result.stderr, /AssertionError/);
+  });
 }
 
 test('A29 journal field order is irrelevant', t => {

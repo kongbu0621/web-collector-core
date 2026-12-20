@@ -122,6 +122,10 @@ class Process:
         self.pid = pid
 
     def children(self, recursive):
+        if case == 'smoke-gone':
+            raise ProcessLookupError()
+        if case == 'smoke-root-only':
+            return []
         if case in ('denied', 'timeout'):
             raise PermissionError('simulated sampling interruption')
         if case in ('zombie', 'smoke-zombie', 'reaped', 'became-zombie'):
@@ -140,11 +144,15 @@ class Process:
         return self.pid
 
     def status(self):
+        if case == 'smoke-all-zombies':
+            return 'zombie'
         if self.pid == 12 and (case != 'became-zombie' or now > 1000):
             return 'zombie'
         return 'running'
 
     def cpu_times(self):
+        if case == 'smoke-idle':
+            return SimpleNamespace(user=0, system=0)
         if self.pid == 11:
             if case == 'smoke-cpu-reuse':
                 return SimpleNamespace(user=0.1 if now <= 1000 else 0.4, system=0)
@@ -157,6 +165,10 @@ class Process:
         return SimpleNamespace(user=now / 10000, system=0)
 
     def memory_info(self):
+        if case == 'smoke-no-readings':
+            raise ProcessLookupError()
+        if case == 'smoke-zero-rss':
+            return SimpleNamespace(rss=0)
         if case == 'smoke-cpu-partial' and self.pid == 11 and now == 1000:
             raise ProcessLookupError()
         return SimpleNamespace(rss=1024)
@@ -202,6 +214,7 @@ with (patch.dict(sys.modules, psutil=psutil, subprocess=processes),
 rows = [json.loads(line) for line in output.getvalue().splitlines()]
 summary = rows[-1] if rows[-1]['type'] == 'resources' else {}
 print(json.dumps(dict(status=status, actions=actions, ok=summary.get('checks_ok'),
+                      rss=summary.get('peak_rss'),
                       eligible=summary.get('duration_and_pages_met'), zombies=summary.get('zombies'),
                       cpu=summary.get('peak_cpu_pct'), windows=[r['peak_cpu_pct'] for r in rows if r['type'] == 'window'],
                       peak=summary.get('peak_processes'), seen=summary.get('observed_processes'))))

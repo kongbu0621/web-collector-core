@@ -138,7 +138,11 @@ with tempfile.TemporaryDirectory() as folder:
     eligible = (complete and not smoke and elapsed >= 7200
                 and rows[-2]['elapsed_ms'] >= 7200000 and rows[-2]['pages'] >= 200)
     unchanged = initial == digest()
-    ok = child.returncode == 0 and not alive and not zombies and unchanged and complete and (smoke or eligible)
+    # Even a short run needs a live resource reading. Seeing a PID or
+    # waking up after the process exited does not measure its memory.
+    measured = peaks[0] > 0 and peaks[1] > 0
+    ok = (child.returncode == 0 and not alive and not zombies and unchanged
+          and complete and measured and (smoke or eligible))
     result = dict(type='resources', elapsed_s=round(elapsed, 2), samples=samples, peak_rss=peaks[0],
                   peak_processes=peaks[1], peak_cpu_pct=peaks[2], observed_processes=len(seen),
                   surviving=alive, zombies=zombies, exit_code=child.returncode, smoke=smoke,

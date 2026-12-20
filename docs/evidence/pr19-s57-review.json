@@ -1264,5 +1264,263 @@
       "compatibility": 10,
       "package_checks": 37
     }
+  },
+  "fixture_contract": {
+    "round": 213,
+    "date": "2026-12-20",
+    "reviewed_pr": 19,
+    "target_pr": 21,
+    "parent": "4638c42813d482f2bd76732dbc3494443ac504ec",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/verify-architecture.mjs": "e8295834838b81df4e0781f148a4f68d257616b0f4cb82dd8e7a87eca0c90521",
+      "scripts/stability.mjs": "fbaf77a4edf301071c941cd1c5c98725824b0e1bc12c48efb6b4677122f69300",
+      "scripts/observe-stability.py": "b992c95670b99525dc9228571ade942046345628e3c497c495e7e2c6fa984321",
+      "tests/fixture.mjs": "e814fad7fe8273bf9079da558c2cdb4235a50537efafee67b6cd17c4f15e7d72",
+      "tests/diagnostics/stability-workload.mjs": "a6c8512a520dd514440d984daf23cb2ddb7ee1309a8c8295cd01975844160eeb",
+      "tests/diagnostics/stability-observer.py": "35ef13510acfd4bc4524bc8cb874d9d9278654dfc1cef7d66a853f66dcef4194",
+      "tests/review-s57-observer.test.mjs": "e8a635661454efed2b9a25e8163a19b4df2993e373064d1e34b4781159d42099"
+    },
+    "workload_fingerprints": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "base": "a9990193b29923e1a290c3cc650b352986666210e5b013adbbe0f3cc9e3c6cd6",
+      "final": "3050accd749b15c6146b64ec06c2c2ee0509a3043ddf4431d42db269dd3bf82f"
+    },
+    "regression": {
+      "added": 34,
+      "pr19": {
+        "tests": 34,
+        "pass": 4,
+        "fail": 30,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "2c0aa17993682404f2dfbb2feb1d37be4c81bfc870e2aff1dbfed9cdf696ca99"
+      },
+      "parent": {
+        "tests": 34,
+        "pass": 4,
+        "fail": 30,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "79b2cfcdedaf715e4dc8e879f5e2e7c2ad1034c55e4be14fa853df0ba023a310"
+      },
+      "fixed": {
+        "tests": 34,
+        "pass": 34,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "d8a9d6c5a639339d01c1255c4b1d192d0a7b095de9f1653c357b5850af13803c"
+      },
+      "a28_a29_combined": {
+        "tests": 342,
+        "pass": 342,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "f0eb8b0e7c1a9c2f22a0bd4b8636b5ce22048364d1dcc205ff8ecc4a6ab663d4"
+      },
+      "python_optimized_serial": {
+        "tests": 342,
+        "pass": 342,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "6b23ff4f9e565f1aa3b886d96ad99282aabf9e0489cb37ec0e8241cb0641c9a9"
+      },
+      "a28": 83,
+      "a29": 259,
+      "temporary_reversals": {
+        "no_method": "post-http",
+        "only_http_method": "head-stealth",
+        "count_http_as_browser": "extra-http",
+        "skip_hash": "wrong-hash",
+        "late_plan": "limits-drift",
+        "late_request": "request-drift",
+        "ignore_version": "source-version",
+        "ignore_adapter": "source-adapter",
+        "hide_warning": "warning",
+        "ignore_notbefore": "attempt-deferred",
+        "allow_discovery": "page-discovery",
+        "allow_evidence": "page-evidence",
+        "allow_depth": "page-depth",
+        "ignore_fields": "extra-payload",
+        "ignore_errors": "summary-errors",
+        "ignore_discovery": "summary-discovery",
+        "ignore_state": "summary-state",
+        "ignore_coverage": "summary-coverage",
+        "ignore_reason": "summary-stop",
+        "ignore_paused": "summary-paused",
+        "ignore_cooldown": "summary-deferred",
+        "allow_empty": "gone",
+        "use_pid": "no-readings",
+        "no_memory": "zero-rss",
+        "require_cpu": "idle"
+      },
+      "method": "One change at a time in a temporary copy. Each named regression failed and the paired control passed."
+    },
+    "loopback_checks": {
+      "method": "Real Impit, fixture server, event validation, SQLite and scheduler with simulated browser responses in temporary builds. Compare intended GET with POST for eight simulated browser requests. Change min_interval_ms from 50 to 75 after scheduling. Keep explicit HTTP POST denial as a separate negative control.",
+      "parent": {
+        "valid": {
+          "status": 0,
+          "types": [
+            "start",
+            "round",
+            "end"
+          ],
+          "GET": 12,
+          "POST": 0
+        },
+        "policy-denied": {
+          "status": 1,
+          "types": [
+            "start",
+            "failure",
+            "failure",
+            "failure",
+            "failure",
+            "incomplete"
+          ],
+          "GET": 8,
+          "POST": 0
+        },
+        "browser-method": {
+          "status": 0,
+          "types": [
+            "start",
+            "round",
+            "end"
+          ],
+          "GET": 4,
+          "POST": 8
+        },
+        "different-limits": {
+          "status": 0,
+          "types": [
+            "start",
+            "round",
+            "end"
+          ],
+          "GET": 12,
+          "POST": 0
+        }
+      },
+      "fixed": {
+        "valid": {
+          "status": 0,
+          "types": [
+            "start",
+            "round",
+            "end"
+          ],
+          "GET": 12,
+          "POST": 0
+        },
+        "policy-denied": {
+          "status": 1,
+          "types": [
+            "start",
+            "failure",
+            "failure",
+            "failure",
+            "failure",
+            "incomplete"
+          ],
+          "GET": 8,
+          "POST": 0
+        },
+        "browser-method": {
+          "status": 1,
+          "types": [
+            "start"
+          ],
+          "GET": 4,
+          "POST": 8
+        },
+        "different-limits": {
+          "status": 1,
+          "types": [
+            "start"
+          ],
+          "GET": 12,
+          "POST": 0
+        }
+      },
+      "event_replay": {
+        "method": "Replay 54 events captured from the normal local run. Validate each modified stream with the compiled eventSchema, write matching output journals and return the corresponding summary. Vary one request method at each of 12 positions (HEAD and POST), all nine discovery fields on both page and summary, source, status, cooldown, warning, payload and counts.",
+        "cases": 61,
+        "parent_completed": 61,
+        "fixed_rejected": 57,
+        "fixed_completed": [
+          "valid",
+          "icon",
+          "reversed",
+          "subresource"
+        ]
+      }
+    },
+    "rf4_fixture": {
+      "first_check": "Rejected the method field added to tests/fixture.mjs. Registered both versions under the existing RF4 revision check. No files excluded.",
+      "comparison": {
+        "rf4": "7f757f2e438b9e014ef8b515cd24ca0c4ea9f896965da45e6906227aba2c4764",
+        "current": "e814fad7fe8273bf9079da558c2cdb4235a50537efafee67b6cd17c4f15e7d72",
+        "pinned_files": 11,
+        "unchanged_files": 43,
+        "rejected_edits": 16,
+        "passed_controls": 2
+      },
+      "method": "Check changed baseline, wrong baseline digest, old fixture, old rule, each of 11 revised files and one unchanged file. Verify clean and restored copies."
+    },
+    "historical_replay": {
+      "a29_unchanged_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "matches_rebuilt_merges": [
+        19,
+        20
+      ],
+      "a29_rejected_copies_per_merge": 37,
+      "current_build_rejects_archive": true,
+      "simulated_boundaries": {
+        "control": 120,
+        "passed": 357,
+        "rejected": 3,
+        "delays": 160,
+        "totalSamples": 2313169,
+        "uniqueRemainders": 48,
+        "slowReads": 91,
+        "formats": 8,
+        "badEncoding": 3
+      }
+    },
+    "limits": [
+      "The archived observer stream does not contain individual HTTP methods, configuration hashes or per-page events. These are live checks.",
+      "No new real browser, external site, cross-platform or two-hour acceptance. Original evidence, runtime and dependency locks remain unchanged. Release remains blocked."
+    ],
+    "validation": {
+      "clean_core": {
+        "tests": 6577,
+        "pass": 6577,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "d28ce9760fcf00324b887a2c23e8335df75b664bb1fe6bc011ba420208d7e808"
+      },
+      "files": 196,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
   }
 }

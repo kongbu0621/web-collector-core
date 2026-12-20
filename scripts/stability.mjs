@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { collectMany, readRun, hash, eventSchema, versions } from '../dist/index.js';
+import { collectMany, readRun, hash, eventSchema, validateConfig, validateRequest, versions } from '../dist/index.js';
 import { parseUniqueJson } from '../dist/adapters/plain-json.js';
 import { fixture, source } from '../tests/fixture.mjs';
 
@@ -32,13 +32,28 @@ let rounds = 0, pages = 0, completedMs = 0;
 const engines = { http: 'impit', browser: 'chromium', stealth: 'camoufox' };
 const emit = item => console.log(JSON.stringify(item));
 
+// Snapshot the expected configuration before handing the jobs to collectMany.
+// The fixture creates canonical absolute URLs and uses no source adapter.
+function plan(job) {
+  const source = validateConfig(job.source);
+  const request = validateRequest(job.request, source);
+  return { source, request, configHash: hash({ source, request, source_adapter: null }) };
+}
+
+function checkDiscovery(stats) {
+  assert.ok(Object.values(stats).every(count => count === 0), 'Unexpected fixture discovery');
+}
+
 // Each fixture GET has one attempt, one record and no redirect. Sources can
 // interleave and seeds can finish in any order, so match by URL and request.
-function verifyPages(events, config, request) {
+function verifyPages(events, {source: config, request, configHash}) {
   const { source_id, mode } = config;
   const last = events.at(-1);
   assert.equal(events[0]?.type, 'run_started');
   assert.equal(events[0].data.source_id, source_id);
+  assert.equal(events[0].data.source_version, config.source_version);
+  assert.equal(events[0].data.source_adapter, null);
+  assert.equal(events[0].data.config_hash, configHash, 'Workload configuration differs from plan');
   assert.deepEqual(events[0].data.versions, installed);
   assert.equal(last.type, 'run_finished');
   assert.ok(!runs.has(last.run_id), 'Reused workload run ID');
@@ -47,15 +62,23 @@ function verifyPages(events, config, request) {
   assert.equal(last.data.run_id, last.run_id);
   assert.equal(last.data.seq, last.seq);
   assert.equal(last.data.status, 'success');
+  assert.equal(last.data.lifecycle_state, 'completed');
+  assert.equal(last.data.coverage, 'complete');
+  assert.equal(last.data.stop_reason, 'queue_exhausted');
+  assert.equal(last.data.paused_ms, 0);
+  assert.equal(last.data.not_before, null);
+  assert.deepEqual(last.data.errors, {});
+  checkDiscovery(last.data.discovery);
   const expected = new Set(request.seed_urls);
   assert.equal(expected.size, 4);
   // Browsers can also fetch subresources, which are not fixture pages.
-  assert.ok(last.data.counts.network_requests >= expected.size, 'Missing network requests');
+  if (mode === 'http') assert.equal(last.data.counts.network_requests, expected.size);
+  else assert.ok(last.data.counts.network_requests >= expected.size, 'Missing network requests');
   for (const key of ['requested_pages', 'unique_pages', 'succeeded_pages', 'attempts', 'records'])
     assert.equal(last.data.counts[key], expected.size, key);
   for (const key of ['failed_pages', 'pending_pages']) assert.equal(last.data.counts[key], 0, key);
 
-  const steps = events.slice(1, -1).filter(e => e.type !== 'warning');
+  const steps = events.slice(1, -1);
   assert.equal(steps.length, 4 * expected.size);
   for (let i = 0; i < steps.length; i += 4) {
     const group = steps.slice(i, i + 4);
@@ -70,12 +93,16 @@ function verifyPages(events, config, request) {
     }
     assert.equal(result.outcome, 'valid');
     assert.equal(result.error, null);
+    assert.equal(result.not_before, null);
     assert.ok(browserVersions[mode].includes(result.browser_version), 'Unexpected workload browser version');
     assert.equal(page.page_status, 'success');
     assert.equal(page.validation, 'valid');
     assert.equal(page.error, null);
     assert.equal(page.http_status, 200);
     assert.equal(page.final_url, page.url);
+    assert.equal(page.depth, 0);
+    assert.equal(page.evidence, undefined);
+    checkDiscovery(page.discovery);
     assert.equal(page.record_count, 1);
     assert.equal(record.run_id, last.run_id);
     assert.equal(record.source_id, source_id);
@@ -99,8 +126,9 @@ try {
           site.base + (mode === 'http' ? '/ok' : '/dynamic') + '?mode=' + mode + '&round=' + rounds + '&i=' + i) },
       };
     });
-    const planned = jobs.flatMap(({request}) => request.seed_urls);
-    const streams = new Map(jobs.map(({source}) => [source.source_id, []]));
+    const plans = jobs.map(plan);
+    const planned = plans.flatMap(({request}) => request.seed_urls);
+    const streams = new Map(plans.map(({source}) => [source.source_id, []]));
     const active = new Map();
     let peak = 0;
     for await (const {source_id, event} of collectMany(jobs, { data_dir, browser_manifest, limits })) {
@@ -126,9 +154,10 @@ try {
     assert.equal(active.size, 0);
     assert.equal(peak, 1);
     const counts = {};
-    for (const {source: config, request} of jobs) {
+    for (const expected of plans) {
+      const config = expected.source;
       const events = streams.get(config.source_id);
-      verifyPages(events, config, request);
+      verifyPages(events, expected);
       const last = events.at(-1);
       const state = await readRun(last.run_id, {data_dir});
       assert.deepEqual(state, last.data);
@@ -137,16 +166,20 @@ try {
       assert.deepEqual(rows, events.filter(e => e.type === 'record_committed').map(e => e.data));
       for (const row of rows) {
         assert.equal(row.content_hash, hash(row.payload));
-        assert.equal(row.payload.title, config.mode === 'http' ? '测试项目 Café' : 'Rendered by JavaScript');
+        assert.deepEqual(row.payload, {title: config.mode === 'http' ? '测试项目 Café' : 'Rendered by JavaScript'});
       }
       counts[config.mode] = rows.length;
       pages += rows.length;
     }
     // Check the server's observations independently of the collector and
     // its journals. Preserve multiplicity and the full query, not ordering.
-    const received = site.hits.map(hit => new URL(hit.url, site.base))
-      .filter(url => url.pathname === '/ok' || url.pathname === '/dynamic')
-      .map(url => url.href);
+    const received = [];
+    for (const hit of site.hits) {
+      const url = new URL(hit.url, site.base);
+      if (url.pathname !== '/ok' && url.pathname !== '/dynamic') continue;
+      assert.equal(hit.method, 'GET', 'Unexpected fixture request method');
+      received.push(url.href);
+    }
     assert.deepEqual(received.sort(), planned.sort(), 'Fixture requests differ from the planned pages');
     rounds++;
     // A clock tick during output must not turn a short round into a pass.

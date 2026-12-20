@@ -4,7 +4,7 @@ import { gzipSync } from 'node:zlib';
 export async function fixture() {
   const hits = []; const sockets = new Set();
   const server = http.createServer((req, res) => {
-    hits.push({ url: req.url, headers: req.headers, time: performance.now() });
+    hits.push({ url: req.url, method: req.method, headers: req.headers, time: performance.now() });
     const url = new URL(req.url, 'http://localhost');
     const html = body => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end(body); };
     if (url.pathname === '/robots.txt') { res.setHeader('content-type', 'text/plain'); res.end('User-agent: *\nDisallow: /denied\n'); return; }
