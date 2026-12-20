@@ -1,5 +1,6 @@
 // Independent POSIX check. A process able to write the test directory cannot attest to denial.
-import { mkdtemp, writeFile, chmod, readFile, rm, readdir } from 'node:fs/promises';
+import { mkdtemp, writeFile, chmod, readFile, rm, readdir, open } from 'node:fs/promises';
+import { constants } from 'node:fs';
 import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
@@ -53,9 +54,23 @@ try {
   assert.deepEqual(await readFile(journal), before);
   assert.deepEqual(await readdir(join(root, 'runs')), [id]);
   assert.deepEqual(await readdir(join(root, 'exports', id)), [basename(report.path)]);
+  await chmod(root, 0o700);
+  // Write and search still work with mode 0300. Directory sync needs a
+  // readable handle even when both locks and the entire run already exist.
+  for (const dir of [root, join(root, 'runs')]) {
+    await chmod(dir, 0o300);
+    try {
+      await assert.rejects(async () => {
+        const handle = await open(dir, constants.O_RDONLY | constants.O_DIRECTORY);
+        await handle.close();
+      }, {code: 'EACCES'});
+      events += await expectNoEvents(resume(id, data));
+      assert.deepEqual(await readRun(id, data), snapshot);
+      assert.deepEqual(await readFile(journal), before);
+    } finally { await chmod(dir, 0o700); }
+  }
   const network = site.hits.length;
   assert.equal(network, 0);
-  await chmod(root, 0o700);
   const rest = await Array.fromAsync(resume(id, data));
   assert.equal(rest.at(-1).data.status, 'success');
   assert.equal(rest.at(-1).data.counts.records, 1);
@@ -63,6 +78,7 @@ try {
   assert.equal(await readFile(path, 'utf8'), 'immutable');
   result = { test: 'A21', access: 'EACCES', mode: '0500', writable: initial.writable, status: storage.code,
     events, network, existing_file_unchanged: true, initialized: { writable: initialized.writable, denied: ['collect', 'resume', 'export'] },
+    sync_denied: { mode: '0300', parents: ['root', 'runs'], access: 'EACCES' },
     journal_unchanged: true, restored: { status: rest.at(-1).data.status, network: site.hits.length } };
 } finally {
   try { await site?.close(); }

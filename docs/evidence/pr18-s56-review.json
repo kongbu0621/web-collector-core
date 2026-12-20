@@ -1216,5 +1216,340 @@
       "Rebuilding reads each published log again; checks do not prevent changes after the final verification. A failed rename confirmation does not undo the rename.",
       "Injected ENOSPC and real per-process EFBIG, no full disk or power cut. PNG tests used synthetic buffers. Linux ARM64 only, no live browsers, external sites, Windows, macOS or two-hour soak."
     ]
+  },
+  "admission_review": {
+    "round": 199,
+    "date": "2026-12-20",
+    "parent": "d48a35120527a3f7f6021d0821cd6e9fbbe21d5d",
+    "reviewed_merge": "c4d3118df566bd10fed994ed49f6a3a08b309819",
+    "inputs_sha256": {
+      "src/storage/run-store.ts": "bdc8db2f60277aa06ac15bda29c0ba8b26afbbc9a27605cfae3857b88f383301",
+      "scripts/verify-readonly.mjs": "1dacb3ff980acfc9d182e1f4dd1523d2d6b4c6357197d5412ef1f2c40a3c251b",
+      "tests/review-s56-admission.test.mjs": "0f1f2a343af00b20324aa5ee265c97147738904b72362ca25a896b2a7e4f7106",
+      "tests/release-policy.test.mjs": "2b3a1931b4b75b1a8c6cf49b416da949bffd530bc1c8a9f189ca28962fa43b07",
+      "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9",
+      "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1"
+    },
+    "regression": {
+      "command": "node --test tests/review-s56-admission.test.mjs",
+      "runs": {
+        "c4d3118": {
+          "tests": 20,
+          "pass": 0,
+          "fail": 20,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "7a77b2038b3e82c0431d344256a7953295ce0687ca516162200ebe47aea96196"
+        },
+        "d48a351": {
+          "tests": 20,
+          "pass": 0,
+          "fail": 20,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "f6e19b424c5c40fa859f6891b31ceb8510ad803506bfbd982bdf5a4ac1cb33e2"
+        },
+        "final": {
+          "tests": 20,
+          "pass": 20,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "a70faecf111691f6470310c942aef0de5a462390665ecc6173fa264930c5775b"
+        }
+      },
+      "directory_matrix": {
+        "parents": [
+          "data_dir",
+          "runs"
+        ],
+        "states": [
+          "initialization and retry at seq 0",
+          "paused resume"
+        ],
+        "faults": [
+          "open EACCES",
+          "sync ENOSPC",
+          "close EIO"
+        ],
+        "cases": 12,
+        "assertions": "No event or network activity on rejection. Journal and derived outputs keep their bytes and inodes across rejected resume. One request after restoration."
+      },
+      "event_matrix": {
+        "events": [
+          "run_started",
+          "run_resumed",
+          "run_paused",
+          "run_finished"
+        ],
+        "cuts": [
+          "before commit",
+          "after commit before delivery"
+        ],
+        "cases": 8,
+        "observations": "On d48a351 an edit while the last state lookup is pending can leave run_finished committed before rejection or delivered after a log conflict. Regression tests edit records after the asynchronous lookup or at entry to a synchronous lookup. Older builds may lack an interception point. Failures count unmet checks, not distinct defects."
+      }
+    },
+    "real_file_limits": {
+      "method": "Linux prlimit --fsize on the installed CLI. The temporary body, records and events writes returned EFBIG. Two more resumes with directory mode 0300 returned STORAGE_ERROR. All five CLI failures exited 4. strace verified the two directory syncs before replacing records.",
+      "artifact_limit": 2097152,
+      "first_page_bytes": 131081,
+      "second_page_bytes": 3145750,
+      "cuts": [
+        [
+          "records.jsonl",
+          131470
+        ],
+        [
+          "events.jsonl",
+          134141
+        ]
+      ],
+      "denials": [
+        "runs",
+        "root"
+      ],
+      "observed_order": [
+        "fsync(runs)",
+        "fsync(root)",
+        "rename(records.jsonl)"
+      ],
+      "requests": [
+        "/one",
+        "/two",
+        "/two"
+      ],
+      "end": "success",
+      "records": 2,
+      "events": 12
+    },
+    "other_installed_probes": {
+      "process_exit": {
+        "method": "Child exits immediately before or after the specified directory sync. Inspect seq 0, deny resume with mode 0300, restore and verify one request and one exported record.",
+        "cases": 8,
+        "requests": 8,
+        "results": [
+          {
+            "parent": "root",
+            "moment": "before",
+            "alias": false
+          },
+          {
+            "parent": "root",
+            "moment": "before",
+            "alias": true
+          },
+          {
+            "parent": "root",
+            "moment": "after",
+            "alias": false
+          },
+          {
+            "parent": "root",
+            "moment": "after",
+            "alias": true
+          },
+          {
+            "parent": "runs",
+            "moment": "before",
+            "alias": false
+          },
+          {
+            "parent": "runs",
+            "moment": "before",
+            "alias": true
+          },
+          {
+            "parent": "runs",
+            "moment": "after",
+            "alias": false
+          },
+          {
+            "parent": "runs",
+            "moment": "after",
+            "alias": true
+          }
+        ]
+      },
+      "changes_during_directory_sync": {
+        "parents": [
+          "root",
+          "runs"
+        ],
+        "changes": [
+          "remove",
+          "replace",
+          "rewrite"
+        ],
+        "assertions": "No delivery or requests on rejected resume. Snapshot and file identities match the versions after the change. Retry succeeds once.",
+        "cases": 18,
+        "requests": 18,
+        "targets": [
+          "records.jsonl",
+          "events.jsonl",
+          "state.json"
+        ]
+      },
+      "tls_and_recovery": {
+        "profiles": [
+          "chrome",
+          "firefox"
+        ],
+        "methods": [
+          "GET",
+          "HEAD",
+          "POST",
+          "auto"
+        ],
+        "robots": [
+          false,
+          true
+        ],
+        "cases": 16,
+        "tcp": 16,
+        "http": 0,
+        "recovered": 16,
+        "retention": 12,
+        "fault": "Final snapshot read failed after local invalid TLS. No second connection or retained artifacts. Export remained empty."
+      },
+      "read_boundaries": {
+        "lengths": [
+          0,
+          1,
+          2,
+          65535,
+          65536,
+          65537,
+          131071,
+          131072,
+          131073,
+          524293
+        ],
+        "limits": [
+          333,
+          4096,
+          65536
+        ],
+        "positive": 30,
+        "negative": 16,
+        "high_water": 65536
+      },
+      "config_session_cleanup_cases": 18
+    },
+    "build": {
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "typescript": "npm run build",
+      "python": "py_compile examples/python-consumer.py",
+      "compiled_files": 120,
+      "changed_sha256": {
+        "storage/run-store.d.ts": "e9970f227ddbd4672694cc0fc360e873da4bd39cc2d6617657499305610f7234",
+        "storage/run-store.js": "ccb06025eaceb66ffccf7fe090fe8c1072047360d8206b2b1a8b5ab6bf051e05"
+      },
+      "public_entry_unchanged": true,
+      "clean_and_installed_dist_byte_identical": true,
+      "schemas": 11,
+      "dependency_inventory": "INVENTORY_VERIFIED",
+      "architecture_checks": 11,
+      "rf4_compatibility_checks": 10,
+      "rf4_reference": "972bdee2e6651ae9901317528ec282e23beeb612"
+    },
+    "validation": {
+      "core": {
+        "tests": 5978,
+        "pass": 5978,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "previous_files": {
+        "command": "node --test --test-concurrency=7 tests/*.test.mjs",
+        "files": 184,
+        "tests": 5958,
+        "pass": 5958,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "8ca653f7ca00c434e4469d21c6c9524b977b7fd4f570975149472544e69e526d"
+      },
+      "new_file": "Separate final regression run above. The original 5958 passing test names matched the previous round, with no overlap with the new 20.",
+      "installed_concurrency": 3,
+      "installed_files": [
+        "tests/review-s56-artifacts.test.mjs",
+        "tests/review-s56-recovery.test.mjs",
+        "tests/review-s56-release.test.mjs",
+        "tests/review-s56-transactions.test.mjs",
+        "tests/review-rf2d-ownership.test.mjs",
+        "tests/release-policy.test.mjs",
+        "tests/review-s53-publication.test.mjs",
+        "tests/storage-ownership.test.mjs",
+        "tests/review-rf2f-ownership.test.mjs",
+        "tests/rf2f-ownership.test.mjs",
+        "tests/review-s53-session-expiry.test.mjs",
+        "tests/export.test.mjs",
+        "tests/review-s56-admission.test.mjs",
+        "tests/tls.test.mjs",
+        "tests/review-finalization.test.mjs",
+        "tests/review-failure-recovery.test.mjs",
+        "tests/review-storage-isolation.test.mjs",
+        "tests/recovery.test.mjs"
+      ],
+      "installed": {
+        "tests": 1017,
+        "pass": 1017,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "88927a7313366567fa5af82320a99e8cb6d585eb6e92a8656d3c3ffc5504f157"
+      },
+      "overlap": "All installed test names are included in the core runs.",
+      "readonly_source_and_installed": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true,
+        "initialized": {
+          "writable": false,
+          "denied": [
+            "collect",
+            "resume",
+            "export"
+          ]
+        },
+        "sync_denied": {
+          "mode": "0300",
+          "parents": [
+            "root",
+            "runs"
+          ],
+          "access": "EACCES"
+        },
+        "journal_unchanged": true,
+        "restored": {
+          "status": "success",
+          "network": 1
+        }
+      },
+      "independent_package": {
+        "command": "node scripts/verify-package.mjs",
+        "pre_report_tarball_sha256": "e33c36efcac4af1a55f783855b8b84d7c013759c9f28f0c1749568a2fa3e7921",
+        "files": 425,
+        "assets": 14,
+        "non_browser_checks": 37
+      }
+    },
+    "limits": [
+      "Directory fsync is skipped on Windows. Synchronous metadata checks do not exclude other processes or roll back a committed event.",
+      "Linux ARM64, local fixtures and child exits. No disk exhaustion, power cuts, live browsers, external sites, Windows, macOS or two-hour soak."
+    ]
   }
 }

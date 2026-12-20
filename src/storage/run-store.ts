@@ -18,7 +18,7 @@ import { CollectorError, httpRejection, isHttpRedirect } from '../contracts/erro
 import { runIdSchema, backendSchema, discoveryStatsSchema, summarySchema, recordSchema, recordEnvelopeSchema, eventSchema, pageSchema, sourceSchema, type BackendName, type CollectedRecord, type CollectEvent, type ErrorInfo, type PageResult, type RunSummary } from '../contracts/schemas.js';
 import { assertFileRevision, CheckedWriter, closeFile, probeWritableFile, sameFile, singleFileState, syncDirectory, unchanged, writeAtomicFile, type FileRevision } from './file-resources.js';
 export { syncDirectory } from './file-resources.js';
-import { StorageOwner, checkDatabaseFile, closeDatabase, createDatabaseFile, openDatabase } from './storage-owner.js';
+import { StorageOwner, checkDatabaseFile, classifyStorage, closeDatabase, createDatabaseFile, openDatabase } from './storage-owner.js';
 import { RecordLedger } from './record-ledger.js';
 import { Pagination, type PageOrigin, type PaginationEdge } from './pagination.js';
 import { attemptBackend, backendOrder, failedValidation, matchesEnding, usesRetryBackoff } from '../core/run-decision.js';
@@ -503,19 +503,9 @@ export class RunStore {
     if ((this.outputsOpened && !expected) || !unchanged(expected, await singleFileState(join(this.directory, name + '.jsonl'))))
       throw storageError();
   }
-  private async checkOutputs(): Promise<void> {
-    try {
-      await this.checkLog('records');
-      await this.checkLog('events');
-      if (this.stateRevision &&
-          !unchanged(this.stateRevision.current, await singleFileState(join(this.directory, 'state.json'))))
-        throw storageError();
-      this.checkWriter();
-    } catch { throw storageError(); }
-  }
-  // writeAtomicFile checks the destination. Check its siblings and writer in
-  // the same synchronous step, after all temporary-file I/O has finished.
-  private checkPublication(publishing: 'records' | 'events' | 'state' | 'config'): undefined {
+  // Do not yield between revisions or before committing a transition. During
+  // atomic replacement writeAtomicFile checks the destination itself.
+  private checkOutputs(publishing?: 'records' | 'events' | 'state' | 'config'): undefined {
     for (const name of ['records', 'events'] as const) {
       if (name === publishing) continue;
       const expected = this.logs[name].current;
@@ -544,7 +534,7 @@ export class RunStore {
       }
     } catch { throw storageError(); }
     // The first path can change while opening the second handle.
-    await this.checkOutputs();
+    this.checkOutputs();
   }
   constructor(...args: [] | [string]) {
     const runId = args.length ? args[0] : randomUUID();
@@ -647,6 +637,14 @@ export class RunStore {
     }
     catch { try { this.db!.exec('ROLLBACK'); } catch {} throw storageError(); }
   }
+  private async syncRunParents(): Promise<void> {
+    // The snapshot sync covered the run directory, not its entry in runs
+    // or the runs entry in the data root. A failed sync can leave both visible.
+    try {
+      await syncDirectory(dirname(this.directory));
+      await syncDirectory(this.dataDirectory);
+    } catch (error) { throw classifyStorage(error); }
+  }
   async initialize(data_dir: string, config: FrozenRun): Promise<void> {
     return this.opening(data_dir, 'writer', async root => {
       const runs = join(root, 'runs'); await mkdir(runs, { recursive: true, mode: 0o700 }); await noSymlink(runs);
@@ -672,7 +670,9 @@ export class RunStore {
       });
       this.stateRevision = { current: undefined };
       await this.openOutputs('create');
-      await this.writeSnapshot('config.json', config); await this.writeSnapshot('state.json', this.inspect()); await syncDirectory(runs);
+      await this.writeSnapshot('config.json', config);
+      await this.writeSnapshot('state.json', this.inspect());
+      await this.syncRunParents();
     });
   }
   async reopen(data_dir: string): Promise<FrozenRun> {
@@ -704,8 +704,9 @@ export class RunStore {
     if (this.phase !== 'recovering') throw storageError();
     this.phase = 'repairing';
     await this.owner.run(async () => {
-      // Runtime preflight can outlast any of the three observed files.
-      await this.checkOutputs();
+      // Retry both parent syncs before replacing any output, even at seq 0.
+      await this.syncRunParents();
+      this.checkOutputs();
       const sourceId = this.meta<FrozenRun>('config')!.source.source_id;
       await this.rebuild('records', 'SELECT record_key, content_hash, json FROM records ORDER BY id',
         (value, row) => this.checkedRecord(sourceId, value, row));
@@ -729,7 +730,7 @@ export class RunStore {
           // SQLite may hold formatted JSON. JSONL must have one physical line per entry.
           await file.writeFile(JSON.stringify(value) + '\n');
         }
-      }, this.logs[name], undefined, () => this.checkPublication(name));
+      }, this.logs[name], undefined, () => this.checkOutputs(name));
     } catch (error) { if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error; throw storageError(); }
   }
 
@@ -954,11 +955,9 @@ export class RunStore {
     this.requireWriter();
     return this.owner.run(async () => {
       eventSchema.parse(event);
-      if (event.type === 'run_finished' || event.type === 'run_paused') {
-        // The final event may be the first write after a long idle interval.
-        // Check both logs before SQLite makes the ending authoritative.
-        await this.checkOutputs();
-      }
+      const transition = event.type === 'run_started' || event.type === 'run_resumed' ||
+        event.type === 'run_paused' || event.type === 'run_finished';
+      if (transition) this.checkOutputs();
       // owner.run defers admission. No await between this check and COMMIT.
       if (admit && !admit()) return false as const;
       let required: number | undefined;
@@ -1080,8 +1079,7 @@ export class RunStore {
       await this.append(this.events, event, progress);
       // SQLite has committed, but syncing the event log may have taken time.
       // Report a changed output before delivering the transition to the caller.
-      if (event.type === 'run_started' || event.type === 'run_resumed' ||
-          event.type === 'run_paused' || event.type === 'run_finished') await this.checkOutputs();
+      if (transition) this.checkOutputs();
     });
   }
   private writeElapsed(value: number, timedOut: boolean): void {
@@ -1419,7 +1417,7 @@ export class RunStore {
         const text = JSON.stringify(data);
         await writeAtomicFile(path, join(this.directory, name), file => file.writeFile(text + '\n'),
           name === 'state.json' ? this.stateRevision : { current: undefined },
-          undefined, () => this.checkPublication(name === 'state.json' ? 'state' : 'config'));
+          undefined, () => this.checkOutputs(name === 'state.json' ? 'state' : 'config'));
         this.checkWriter();
         // Only the live writer stages an ending. Retain the published
         // values, not an alias that could change during the next await.
