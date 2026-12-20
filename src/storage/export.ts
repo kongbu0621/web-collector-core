@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { RunStore } from './run-store.js';
 import { CollectorError, checkAbort } from '../contracts/errors.js';
@@ -32,15 +32,13 @@ export async function exportRun(runId: string, options: ExportOptions): Promise<
   try {
     checkAbort(signal); await store.openForExport(data_dir);
     const snapshot = store.exportSnapshot();
-    const { file, publish } = await exportFile(owner, store.dataDirectory, runId, id, format);
-    const digest = createHash('sha256'); let bytes = 0, records = 0;
+    const { writer, publish } = await exportFile(owner, store.dataDirectory, runId, id, format);
+    let bytes = 0, records = 0;
     const write = async (text: string) => {
       checkAbort(signal); const buffer = Buffer.from(text);
       if (bytes + buffer.length > maxBytes) throw new CollectorError('BUDGET_EXCEEDED', 'export', 'Export exceeds max_bytes; no completed export was published.');
-      // Bind the expected bytes before handing the buffer to asynchronous I/O.
+      await writer.writeFile(buffer);
       bytes += buffer.length;
-      digest.update(buffer);
-      await file.writeFile(buffer);
     };
     if (format === 'json') await write('[');
     if (format === 'csv') await write(columns.map(csvCell).join(',') + '\r\n');
@@ -53,7 +51,7 @@ export async function exportRun(runId: string, options: ExportOptions): Promise<
     }
     if (format === 'json') await write((records ? '\n' : '') + ']\n');
     if (records !== snapshot.counts.records) throw new CollectorError('STORAGE_ERROR', 'export', 'Committed record count does not match the snapshot.');
-    const sha256 = digest.digest('hex');
+    const sha256 = writer.sha256;
     store.checkWriter();
     const confirm = await publish(signal, bytes, sha256, () => store.checkWriter());
     store.checkWriter();

@@ -3,7 +3,7 @@ import { constants, type BigIntStats } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { onceAsync } from '../core/lifecycle.js';
-import { assertFileRevision, closeFile, sameFile, syncDirectory, unchanged } from './file-resources.js';
+import { assertFileRevision, CheckedWriter, closeFile, sameFile, syncDirectory, unchanged } from './file-resources.js';
 import { assertDirectory, StorageOwner, storageFailure } from './storage-owner.js';
 import { checkAbort } from '../contracts/errors.js';
 
@@ -83,13 +83,13 @@ export async function exportFile(owner: StorageOwner, root: string, runId: strin
       try { await directory.handle.sync(); } catch { throw storageFailure(); }
     }
   }, 32);
-  const remove = async (path: string, pristine = false) => {
+  const remove = async (path: string, expected?: BigIntStats) => {
     try {
       directory.check();
       // The other name may already have been rolled back. Verify the link
       // count just observed for this pinned inode before removing this name.
       const current = await check(path);
-      if (pristine && (current.size !== 0n || current.nlink !== 1n || !unchanged(identity, current))) throw storageFailure();
+      if (expected && (current.nlink !== 1n || !unchanged(expected, current))) throw storageFailure();
       directory.check();
       assertFileRevision(path, current, current.nlink);
       await unlink(path);
@@ -117,16 +117,31 @@ export async function exportFile(owner: StorageOwner, root: string, runId: strin
         // the open writer solely to identify our untouched temporary file.
         try { identity = await file.stat({ bigint: true }); } catch { throw storageFailure(); }
       }
-      await remove(temporary, true);
+      if (identity.size !== 0n) throw storageFailure();
+      await remove(temporary, identity);
     }, 0);
     throw error;
   }
-  const temp = scope.defer('export-temporary', () => remove(temporary), 30);
+  const writer = new CheckedWriter(file);
+  // Before the whole stream has synced, a pinned inode alone cannot tell
+  // whether the bytes left behind belong to our interrupted write. Check
+  // them before close (10), then require the same revision after close.
+  let synced = false, partial: BigIntStats | undefined;
+  scope.defer('export-prefix', async () => {
+    if (synced) return;
+    try { partial = await writer.rollbackState(); }
+    catch { throw storageFailure(); }
+  }, 0);
+  const temp = scope.defer('export-temporary', () => {
+    if (synced || partial) return remove(temporary, partial);
+  }, 30);
   return {
-    file,
+    writer,
     async publish(signal: AbortSignal, bytes: number, sha256: string, checkWriter: () => void) {
       checkAbort(signal);
       await file.sync();
+      checkAbort(signal);
+      synced = true;
       const written = await file.stat({ bigint: true });
       if (written.size !== BigInt(bytes) || written.nlink !== 1n) throw storageFailure();
       await verifyDigest(file, bytes, sha256, signal);

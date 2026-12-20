@@ -3571,5 +3571,199 @@
       "Separate path checks and unlink cannot exclude all concurrent modifications.",
       "Local endpoints only. No real browser, external site, other platform or two-hour stability run."
     ]
+  },
+  "export_partial_review": {
+    "round": 206,
+    "date": "2026-12-20",
+    "reviewed_pr": 18,
+    "merge_commit": "c4d3118df566bd10fed994ed49f6a3a08b309819",
+    "target_pr": 21,
+    "parent": "46e5eade242af8b09a0418eee4dc13aa8be47925",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "src/storage/export.ts": "8d9b7f64477ed0eb43ad91f75530744926217758c5bf654c3c2f2e7c9c305870",
+      "src/storage/temporary-file.ts": "05f556c3b61dda8f64183b011294f869b7c45f62a5f57390c7fbd2b86637ca6b",
+      "src/storage/file-resources.ts": "40e62233e9501a16e4632455e396a3071d01658f775d70043ac8803aacb54bbe",
+      "tests/review-s56-export-partial.test.mjs": "2c7559895284ef72c8c6c54386e50d2ead1c97371e07c05b2960d716fdbb338b",
+      "tests/release-policy.test.mjs": "2b3a1931b4b75b1a8c6cf49b416da949bffd530bc1c8a9f189ca28962fa43b07",
+      "scripts/verify-readonly.mjs": "1dacb3ff980acfc9d182e1f4dd1523d2d6b4c6357197d5412ef1f2c40a3c251b",
+      "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9"
+    },
+    "regression": {
+      "file": "tests/review-s56-export-partial.test.mjs",
+      "pr18": {
+        "tests": 46,
+        "pass": 19,
+        "fail": 27,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "7be61673bad65c5dd731b2a4bbf052e8877c3ca0c5af429f7ef53a674be14045"
+      },
+      "parent": {
+        "tests": 46,
+        "pass": 19,
+        "fail": 27,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "0d2f42bc42aeb83fd7f998a7c55d72d2580ad744ceec1b841879cf0a908d0f12"
+      },
+      "fixed": {
+        "tests": 46,
+        "pass": 46,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "8431495d544d4e9ac1a4bcc9ae8b6bbfd9669a707e4862eb0ad11effcf2412e7"
+      },
+      "pr18_original_tests": {
+        "tests": 8,
+        "pass": 8,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "e48cd911eb4268a973fe8942e5bc564f4a2f56260528bfca7c62cac791f1aee4"
+      },
+      "scope": "The old versions removed modified contents and lacked the prefix readback step. Counts include both differences.",
+      "recovery": "Two committed records, third raw write interrupted. Each retry matched the saved export. Only the third page was fetched again. Original exports and the first two evidence files were verified."
+    },
+    "negative_control_failures": {
+      "skip_prefix_digest": 23,
+      "accept_mutated_buffer": 1,
+      "accept_oversize_read": 1,
+      "ignore_partial_tail": 8,
+      "allow_extra_link": 1,
+      "ignore_close_revision": 1,
+      "ignore_sync_failure": 6,
+      "ignore_sync_cancel": 3,
+      "unlink_unverified": 24
+    },
+    "file_limits": {
+      "producer": "46e5eade242af8b09a0418eee4dc13aa8be47925",
+      "method": "Linux prlimit --fsize per child. After a real EFBIG, leave the prefix intact or change byte 0 or the last byte through an independent descriptor before propagating the error.",
+      "bytes_by_format": {
+        "jsonl": 96808,
+        "json": 96813,
+        "csv": 97529
+      },
+      "limits_bytes": [
+        65535,
+        65536,
+        65537
+      ],
+      "checks_per_build": 27,
+      "unmodified_removed": 9,
+      "changed_preserved": 18,
+      "identical_retries": 27,
+      "installed_results_identical": true,
+      "result_sha256": "74583047d62de8b86525e5dfb1584f4d5d29e5f06ebfd55cb23614269823d901"
+    },
+    "tls": {
+      "profiles": [
+        "chrome",
+        "firefox"
+      ],
+      "modes": [
+        "GET",
+        "HEAD",
+        "POST",
+        "auto"
+      ],
+      "paths": [
+        "/timeout",
+        "/ssl?error=timedout",
+        "/certificate"
+      ],
+      "installed": {
+        "tests": 24,
+        "pass": 24,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "cb8c2a2692c9282fd4d838abc1f75afacfd13b1e3689706a2141ac645331fa9a"
+      },
+      "attempts_per_run": 1,
+      "http_requests": 0,
+      "code": "TLS_ERROR",
+      "retryable": false
+    },
+    "validation": {
+      "total": 6235,
+      "unchanged_test_files": 192,
+      "prior_cases": {
+        "tests": 6189,
+        "pass": 6189,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "c6a3e53ec048af5135251a4e1d1757e80ab3ed2a7b2683c5063e9c3a815d1b0f"
+      },
+      "additional_cases": 46,
+      "installed_subset": {
+        "tests": 461,
+        "pass": 461,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "fcf1983f376a8275685881fbae800a5eca2466cd3856cf66b19140e80707fae8"
+      },
+      "installed_includes_new_and_original_pr18": true,
+      "clean_npm_ci": "offline --ignore-scripts",
+      "clean_build_matches": 120,
+      "changed_outputs_sha256": {
+        "dist/storage/export.js": "749973d318f895648d3732a9e4f4a13137025ca412e01b2082092d713662a381",
+        "dist/storage/temporary-file.js": "d49bc9cf4e0a9e924364771eb00343c882ace4b32274017d6155a48b685a0e71",
+        "dist/storage/file-resources.js": "4c5cd3c88acfc44c94e5605f42ad03ba1a00fb7a4fae9a707dce8fb77be1b05c"
+      },
+      "schema_count": 11,
+      "rf4_architecture": 11,
+      "rf4_compatibility": 10,
+      "dependencies": "INVENTORY_VERIFIED",
+      "package_checks": 37,
+      "tested_archive_before_docs_sha256": "d82f4f4413a05f480d5eb9750c75304c97eda2ad7020f4a221dc351a797fa457",
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true,
+        "initialized": {
+          "writable": false,
+          "denied": [
+            "collect",
+            "resume",
+            "export"
+          ]
+        },
+        "sync_denied": {
+          "mode": "0300",
+          "parents": [
+            "root",
+            "runs"
+          ],
+          "access": "EACCES"
+        },
+        "journal_unchanged": true,
+        "restored": {
+          "status": "success",
+          "network": 1
+        }
+      }
+    },
+    "limits": [
+      "Prefix ownership checks apply until sync succeeds and cancellation is checked. The existing completed-file verification and hard-link rollback protocol still applies after that point.",
+      "ENOSPC was injected. Real Linux ARM64 runs used EACCES and EFBIG. No physical disk exhaustion or power interruption.",
+      "Separate path checks and unlink cannot exclude all concurrent modifications.",
+      "Local endpoints only. No real browser, external site, other platform or two-hour stability run."
+    ]
   }
 }

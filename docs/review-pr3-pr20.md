@@ -2,6 +2,23 @@
 
 2026-12-12 至 20 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百零六轮复核 · PR #18 导出中断后的临时文件
+
+在 PR #18 合并版 `c4d3118` 和 PR #21 父提交 `46e5ead` 上，导出中途遇到写入失败、超额、取消或文件同步失败时，回滚可能删掉其他写入者改过的临时文件。上轮修复的写入路径使用改名发布，导出使用独立的硬链接发布流程。
+
+[导出器](../src/storage/export.ts)现在复用[写入器](../src/storage/file-resources.ts)记录每段的预期内容。若写入或同步中断，[回滚代码](../src/storage/temporary-file.ts)先用写入句柄回读完整前缀，包含最后一段实际写出的部分。关闭句柄后再核对版本和链接数。无法确认时保留文件并报告 `STORAGE_ERROR`。正常超额与取消仍分别报告 `BUDGET_EXCEEDED` 和 `CANCELLED`。文件同步成功并通过取消检查后，仍按原有的完整文件校验和发布规则处理。
+
+| 检查 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-s56-export-partial.test.mjs) | 两个旧版本各通过 19/46，修复后 46/46。旧版失败数包含缺少回读步骤的用例。逐项移除九处检查，每组均触发失败 |
+| 中断与续跑 | 前两页已提交，第三页材料写入中断。三种格式的导出重试均与原文件逐字节一致。续跑只重取第三页，原材料和已有导出保持不变 |
+| Linux 单文件大小限制 | 在 65,535、65,536、65,537 字节处触发真实 `EFBIG`。JSONL、JSON、CSV 各测三种情况。共清除 9 个原样前缀，保留 18 个首字节或末字节被改写的文件，27 次重试全部通过。独立安装包复验结果相同 |
+| 证书拒绝 | 两种 Impit 配置、四种请求模式、三种含错误关键词的地址共 24 组。每组只尝试一次，未发出 HTTP 请求，记录的 `TLS_ERROR` 不可重试 |
+
+GX10 ARM64 核心分两批通过 6235/6235，原有 192 个测试文件未改。独立包专项 461/461，包含 PR #18 原始 8 项和新增 46 项。干净安装编译、11 份 Schema、37 项独立包检查、11 项 RF4 架构检查、10 项兼容性检查和真实目录权限检查通过。专项不重复计入核心总数。详见[验收记录](evidence/pr18-s56-review.json)的 `export_partial_review`。
+
+仅测试本机服务。磁盘空间不足使用故障注入模拟。文件检查和删除仍是两次系统调用，不能排除两者之间的并发改动。未覆盖断电、真实浏览器、外站、其他平台或两小时稳定性。
+
 ## 第二百零五轮复核 · PR #18 部分写入与临时文件回滚
 
 第二页材料写入中断时，其他写入者可能已经改动同一临时文件。#18 合并版 `c4d3118` 和 #21 父提交 `165e5bf` 都可能在回滚时误删这些内容。即使写入调用已经成功，等长改写再遇到同步或回读故障也能触发误删。

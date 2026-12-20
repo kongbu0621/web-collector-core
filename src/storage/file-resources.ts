@@ -95,6 +95,10 @@ export class CheckedWriter {
   private interrupted?: { data: string | Uint8Array; digest?: string };
   constructor(private readonly file: FileHandle) {}
 
+  // Export needs the digest before sync. Keep the prefix available in case
+  // sync fails and cleanup must still verify the interrupted write.
+  get sha256(): string { return this.expected.copy().digest('hex'); }
+
   async writeFile(data: string | Uint8Array): Promise<void> {
     if (this.interrupted) throw changedFile();
     const size = Buffer.byteLength(data);
