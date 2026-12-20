@@ -3046,5 +3046,309 @@
       "Linux ARM64 and local fixtures. No physical disk exhaustion, power loss, external sites, live browsers, other platforms or two-hour soak.",
       "Final checks use file identity and revision metadata, not a third content read. They cannot exclude changes after the check. Windows lacks the directory sync used here."
     ]
+  },
+  "input_count_review": {
+    "round": 204,
+    "date": "2026-12-20",
+    "reviewed_pr": 18,
+    "merge_commit": "c4d3118df566bd10fed994ed49f6a3a08b309819",
+    "target_pr": 21,
+    "parent": "bb313b9f9bcc243541252318478766a218f4b4f5",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "src/storage/bounded-file.ts": "7067ef7b01e076ffefbde199fd104d6019c8ec7eb72f49142dfb2b965ee1ca09",
+      "scripts/install-browsers.mjs": "df1b2ec7fa86791b61983b4093105f43df8a003b125188e98a5ddff6eef2d96c",
+      "tests/review-s56-input.test.mjs": "ed008e2c70a4c57f3e164a58a619cb1b8f885e776e804dd32463c27f747aabd6",
+      "tests/release-policy.test.mjs": "2b3a1931b4b75b1a8c6cf49b416da949bffd530bc1c8a9f189ca28962fa43b07",
+      "scripts/verify-readonly.mjs": "1dacb3ff980acfc9d182e1f4dd1523d2d6b4c6357197d5412ef1f2c40a3c251b",
+      "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9",
+      "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1"
+    },
+    "regression": {
+      "command": "node tests/review-s56-input.test.mjs",
+      "merge_filter": "node --test-name-pattern='^A21' tests/review-s56-input.test.mjs",
+      "scope": "The merge lacks the later standalone readMetadata function. The 27 common tests include four valid EOF controls. The parent also passed valid short reads and premature zero rejection in the installer.",
+      "pr18_merge": {
+        "tests": 27,
+        "pass": 4,
+        "fail": 23,
+        "log_sha256": "63d411c57ff6a186b696d884d3033ec66d082ed8d0cfac36fae241aad7f311b5"
+      },
+      "pr21_parent": {
+        "tests": 32,
+        "pass": 6,
+        "fail": 26,
+        "log_sha256": "6280bff507426c602602d0cd4f19efd8e5c57cfafc60948f9f0d5cca0e829179"
+      },
+      "fixed": {
+        "tests": 32,
+        "pass": 32,
+        "fail": 0,
+        "log_sha256": "00991d56c2cc7dde2419e32b8ab1efbaa0985573d5a4e6a558bd127e38d08ba3"
+      }
+    },
+    "observed": [
+      "Fault injection changed only the reported byte count on actual file handles. Both older builds accepted false EOF after complete JSON, removed expired sessions and completed pending deletions after invalid receipt reads.",
+      "The fix preserves the original bytes and rejects session restore or prune. An unreadable receipt blocks the initial scan, or fails the affected entry during the execution reread. The same operations succeed after restoring valid reads.",
+      "The standalone installer must fill a known size. The shared reader allows numeric zero at EOF and still verifies the file revision and size."
+    ],
+    "negative_controls_failures": {
+      "loose_end": 12,
+      "numeric_coercion": 1,
+      "negative": 1,
+      "buffer_instead_of_remaining": 1,
+      "invalid_instead_of_unreadable": 3,
+      "installer_coercion": 1,
+      "installer_capacity": 1
+    },
+    "recovery": {
+      "session": {
+        "profiles": [
+          "chrome",
+          "firefox"
+        ],
+        "faults": [
+          "NaN",
+          "null",
+          "missing",
+          "EACCES",
+          "EIO",
+          "false",
+          "zero-string",
+          "negative"
+        ],
+        "retried": 32,
+        "recovered": 16,
+        "records": 32
+      },
+      "session_check": "Pause parent after first record. Fail installed resume twice before any further request, then confirm one second-page request, restored session, two records and matching export.",
+      "tls_attempts": {
+        "tls": {
+          "cases": 16,
+          "tcp": 16,
+          "http": 0,
+          "recovered": 16
+        },
+        "alpn": {
+          "cases": 16,
+          "tcp": 16,
+          "http": 0,
+          "recovered": 16
+        },
+        "plain": {
+          "cases": 16,
+          "tcp": 16,
+          "http": 0,
+          "recovered": 16
+        }
+      },
+      "cli_source_request": {
+        "sizes": [
+          65535,
+          65536,
+          65537
+        ],
+        "exit_codes": [
+          0,
+          2,
+          2,
+          0,
+          2,
+          2,
+          0,
+          2,
+          2
+        ]
+      },
+      "cli_order": [
+        "validate healthy source",
+        "collect invalid source count",
+        "collect invalid request count"
+      ],
+      "real_filesystem": {
+        "readonly": {
+          "test": "A21",
+          "access": "EACCES",
+          "mode": "0500",
+          "writable": false,
+          "status": "STORAGE_ERROR",
+          "events": 0,
+          "network": 0,
+          "existing_file_unchanged": true,
+          "initialized": {
+            "writable": false,
+            "denied": [
+              "collect",
+              "resume",
+              "export"
+            ]
+          },
+          "sync_denied": {
+            "mode": "0300",
+            "parents": [
+              "root",
+              "runs"
+            ],
+            "access": "EACCES"
+          },
+          "journal_unchanged": true,
+          "restored": {
+            "status": "success",
+            "network": 1
+          }
+        },
+        "size_limit": {
+          "artifact_limit": 2097152,
+          "first_page_bytes": 131081,
+          "second_page_bytes": 3145750,
+          "cuts": [
+            [
+              "records.jsonl",
+              131470
+            ],
+            [
+              "events.jsonl",
+              134141
+            ]
+          ],
+          "export_rollbacks": [
+            {
+              "format": "json",
+              "limit": 131474,
+              "bytes": 131475,
+              "order": [
+                "EFBIG",
+                "unlink",
+                "directory fsync"
+              ],
+              "retry_equal": true
+            },
+            {
+              "format": "jsonl",
+              "limit": 131470,
+              "bytes": 131471,
+              "order": [
+                "EFBIG",
+                "unlink",
+                "directory fsync"
+              ],
+              "retry_equal": true
+            },
+            {
+              "format": "csv",
+              "limit": 131896,
+              "bytes": 131897,
+              "order": [
+                "EFBIG",
+                "unlink",
+                "directory fsync"
+              ],
+              "retry_equal": true
+            }
+          ],
+          "export_denials": [
+            [
+              "run",
+              "0o300"
+            ],
+            [
+              "run",
+              "0o500"
+            ],
+            [
+              "exports",
+              "0o300"
+            ],
+            [
+              "exports",
+              "0o400"
+            ]
+          ],
+          "denials": [
+            "runs",
+            "root"
+          ],
+          "observed_order": [
+            "fsync(runs)",
+            "fsync(root)",
+            "rename(records.jsonl)"
+          ],
+          "requests": [
+            "/one",
+            "/two",
+            "/two"
+          ],
+          "end": "success",
+          "records": 2,
+          "events": 12,
+          "synced_removals": [
+            {
+              "target": ".raw.tmp",
+              "after_unlink_fsync": true
+            },
+            {
+              "target": "records.jsonl.",
+              "after_unlink_fsync": true
+            },
+            {
+              "target": "events.jsonl.",
+              "after_unlink_fsync": true
+            }
+          ]
+        }
+      }
+    },
+    "validation": {
+      "total": 6140,
+      "baseline": {
+        "tests": 6108,
+        "pass": 6108,
+        "fail": 0,
+        "log_sha256": "b666c7fd223aa05a6c782b2d14912cd070a3b0ac943a0b58cc6f6b9734639d75"
+      },
+      "baseline_names_and_multiplicities_preserved": true,
+      "skipped": 0,
+      "cancelled": 0,
+      "second_build": {
+        "tests": 460,
+        "pass": 460,
+        "fail": 0,
+        "log_sha256": "1d7dcc985383fc1c61673b0bf439904b342d9d09fcfe2f7935c90e8ae151cb2f"
+      },
+      "installed": {
+        "pass": 1565,
+        "prior_cases": 1533,
+        "final_new_cases": 32,
+        "first_pass": {
+          "tests": 1563,
+          "pass": 1563,
+          "fail": 0,
+          "log_sha256": "fc5fa88db5a5059d39d6d72935daf40f07fc0623afcf77cb7da83cd3a55d2bcd"
+        },
+        "serial_recheck": {
+          "tests": 75,
+          "pass": 75,
+          "fail": 0,
+          "log_sha256": "69bf60060d0d19880f598141ec0261d4761bcac214efaf298fad3860eee1057e"
+        },
+        "accounting": "Count the 1533 existing cases from 37 files and all 32 final cases from the serial recheck. Exclude the preliminary 30 and 43 repeated controls."
+      },
+      "build_outputs": 120,
+      "changed_output_sha256": {
+        "storage/bounded-file.js": "02c0e99dc5e5a759e414e8f7b1517f94e91d56b428a561b48739a9e5028748b5"
+      },
+      "unchanged_declarations": 60,
+      "schema_count": 11,
+      "python_compile": "PASS",
+      "rf4_architecture": 11,
+      "rf4_compatibility": 10,
+      "dependencies": "INVENTORY_VERIFIED",
+      "package_checks": 37,
+      "tested_archive_before_docs_sha256": "848c3503e4c80c1893257b5b6bb5785243bca6e1a76e1900802f58daf3129cb5"
+    },
+    "limits": [
+      "Invalid counts were injected. Real Linux ARM64 checks used EACCES and EFBIG. No physical disk exhaustion or power interruption.",
+      "Local endpoints and two Impit profiles only. No real browser, external site, other platform or two-hour stability run."
+    ]
   }
 }

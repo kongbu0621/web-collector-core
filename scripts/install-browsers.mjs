@@ -57,8 +57,10 @@ export async function readMetadata(path, label = 'Browser lock', allowBom = true
     if (!info.isFile() || info.size > 1048576n) throw new Error('Expected a regular file up to 1 MiB for ' + label);
     const bytes = Buffer.alloc(Number(info.size));
     for (let offset = 0; offset < bytes.length;) {
-      const { bytesRead } = await file.read(bytes, offset, bytes.length - offset, null);
-      if (!bytesRead) throw new Error('Incomplete ' + label);
+      const remaining = bytes.length - offset;
+      const { bytesRead } = await file.read(bytes, offset, remaining, null);
+      if (!Number.isSafeInteger(bytesRead) || bytesRead <= 0 || bytesRead > remaining)
+        throw new Error('Incomplete ' + label);
       offset += bytesRead;
     }
     const recheck = () => {

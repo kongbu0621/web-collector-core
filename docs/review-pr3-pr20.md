@@ -2,6 +2,25 @@
 
 2026-12-12 至 20 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百零四轮复核 · PR #18 会话恢复与清理回执
+
+在 #18 合并版 `c4d3118` 和 #21 父提交 `bb313b9` 上，先读出完整 JSON，再对文件句柄返回的字节数注入故障。两版都把 `NaN`、`false` 等值当成文件结束，随后可能恢复会话、移除过期会话或按回执继续删除文件。正常文件系统测试使用真实目录权限和文件大小限制，异常计数只在故障注入中出现。
+
+[本地输入读取](../src/storage/bounded-file.ts)现在逐次核对返回的字节数。只有数值 0 表示文件结束，正整数不得超过本次请求量。[独立安装器](../scripts/install-browsers.mjs)已知元数据长度，读足之前遇到 0 也会拒绝。两处都允许多次短读。
+
+| 故障位置 | 修复后的结果 |
+| --- | --- |
+| 第一条记录已提交，续跑时读取会话失败 | 报告 `STORAGE_ERROR`，保留会话和原记录。恢复后只请求第二页，复用第一页保存的会话 |
+| 打开过期会话、预览或执行 `prune` | 不删除原文件，解除故障后重新判断期限 |
+| 清理初扫读取回执失败 | `scan_complete=false`，整批保留 |
+| 初扫成功，执行时复读回执失败 | 该项为 `failed / unreadable`，整批为 `partial`，保留回执和暂存文件 |
+
+[32 项新增回归](../tests/review-s56-input.test.mjs)在修复版全部通过。#21 父提交通过 6 项，#18 合并版通过 4 项。后者缺少后来引入的安装器读取函数，只运行 27 项共用测试。在临时构建中分别放宽 7 处检查，测试均能发现变化。
+
+两批核心测试共 6140/6140，原 6108 项的名称和重复次数完整保留。第二份干净构建复测 460 项。独立包核对 1533 项既有测试和 32 项最终新增测试，排除草稿及重复执行的结果。11 份 Schema、37 项包检查、11 项 RF4 架构检查和 10 项兼容性检查通过。
+
+另用父版本保存会话、独立包续跑。16 组各连续失败两次，恢复后每组恰好有两条记录，导出内容一致。48 组 TLS 故障与恢复各连接一次，服务端收到 0 个 HTTP 请求。真实文件大小限制触发第二页写入失败，恢复后只重取第二页。详见[验收记录](evidence/pr18-s56-review.json)的 `input_count_review`。本轮限 Linux ARM64 和本机服务，未填满物理磁盘，未运行真实浏览器、外站或两小时长测。
+
 ## 第二百零三轮复核 · PR #18 临时文件清理与导出报告
 
 这次从两处可见结果反查执行顺序。第二页写入失败后，检查首条记录、材料、临时文件和实际同步的目录。导出完成后，按报告回读正式路径，核对内容和摘要。

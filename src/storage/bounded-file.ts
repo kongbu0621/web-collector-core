@@ -25,8 +25,13 @@ export async function readBoundedFile(path: string | URL, maxBytes: number, priv
     // another one, so a small slice never retains a whole chunk per read.
     let chunk = Buffer.alloc(Math.min(65536, maxBytes + 1)), offset = 0;
     while (true) {
-      const { bytesRead } = await file.read(chunk, offset, chunk.length - offset, null);
-      if (!bytesRead) break;
+      const remaining = chunk.length - offset;
+      const { bytesRead } = await file.read(chunk, offset, remaining, null);
+      // An invalid count is an I/O failure, even after a complete JSON value.
+      // Only a numeric zero can end the read and authorize use of the bytes.
+      if (!Number.isSafeInteger(bytesRead) || bytesRead < 0 || bytesRead > remaining)
+        throw new Error('Invalid local file read count');
+      if (bytesRead === 0) break;
       size += bytesRead;
       if (size > maxBytes) throw new InvalidLocalFile('Local file exceeds its byte limit');
       offset += bytesRead;
