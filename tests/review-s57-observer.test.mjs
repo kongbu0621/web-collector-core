@@ -34,6 +34,70 @@ for (const name of ['exact', 'late', 'early', 'smoke', 'failure', 'missing', 'sm
     assert.deepEqual(result.actions, eligible ? ['verify'] : []);
   });
 }
+function completeObservation(result) {
+  assert.equal(result.status, 0);
+  assert.equal(result.ok, true);
+  assert.equal(result.canonical, true);
+  assert.deepEqual(result.actions, ['verify']);
+  assert.equal(result.verified_bytes, true);
+}
+
+for (const ending of ['lf', 'crlf']) {
+  for (const style of ['plain', 'spaces', 'key', 'value', 'reordered']) {
+    test('A29 progress line / ' + ending + ' / ' + style, () => {
+      const result = observer('progress-' + ending, {style});
+      completeObservation(result);
+      assert.deepEqual(result.progress.slice(0, 5), [0, 0, 0, 1, 1]);
+      assert.equal(result.progress.at(-1), 35);
+    });
+  }
+  for (const split of [1, 14, 15, -2, -1]) {
+    test('A29 progress line / ' + ending + ' / split ' + split, () => {
+      const result = observer('progress-' + ending, {split, resume: 300500});
+      completeObservation(result);
+      assert.deepEqual(result.progress.slice(2, 6), [0, 0, 0, 1]);
+    });
+  }
+}
+
+for (const [at, edit] of [[120000, 'start'], [300000, 'rss'], [300000, 'truncate'],
+  [300000, 'partial'], [7200500, 'start'], [7200500, 'rss']]) {
+  test('A29 changed prefix / ' + at + ' / ' + edit, () => {
+    const partial = edit === 'partial' ? {split: 20, resume: 360500} : {};
+    const result = observer('rewrite', {at, edit, ...partial});
+    assert.equal(result.status, 'ValueError');
+    assert.equal(result.ok, null);
+    assert.deepEqual(result.actions, at === 7200500 ? [] : ['terminate', 'wait']);
+  });
+}
+
+for (const [encoding, newline] of [['utf-8', '\n'], ['utf-8', '\r\n'], ['utf-8-sig', '\n'],
+  ['utf-16', '\n'], ['utf-16-le', '\r\n'], ['utf-32', '\n'], ['ascii', '\r']]) {
+  for (const name of ['output', 'smoke-output']) {
+    test('A29 output bytes / ' + name + ' / ' + encoding + ' / ' + JSON.stringify(newline), () => {
+      const result = observer(name, {encoding, newline});
+      if (name === 'output') completeObservation(result);
+      else {
+        assert.equal(result.status, 0);
+        assert.equal(result.ok, true);
+        assert.equal(result.canonical, true);
+        assert.deepEqual(result.actions, []);
+      }
+    });
+  }
+}
+for (const size of [1, 7, 64, 128, 0, -1, null, 'oversize']) {
+  test('A29 output bytes / write ' + size, () => {
+    const result = observer('write', {size});
+    if (size > 0) completeObservation(result);
+    else {
+      assert.equal(result.status, 'OSError');
+      assert.deepEqual(result.actions, ['terminate', 'wait']);
+      assert.equal(result.ok, null);
+    }
+  });
+}
+
 for (const name of ['duplicate', 'smoke-duplicate', 'rounded', 'smoke-truncated', 'long-truncated',
   'smoke-unicode-lines', 'long-unicode-lines']) {
   test('A29 observer rejects ambiguous child output / ' + name, () => {

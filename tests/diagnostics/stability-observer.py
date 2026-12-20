@@ -54,6 +54,7 @@ if case == 'smoke-extra':
     end['failure'] = True
 now = 0
 actions = []
+candidate_bytes = None
 
 
 class Child:
@@ -64,6 +65,7 @@ class Child:
         global child
         child = self
         self.out = stdout
+        self.pending = ''
         self.write(start)
 
     def write(self, row):
@@ -85,7 +87,21 @@ class Child:
             separator = ''
         if case.endswith('-unicode-lines'):
             separator = '\u2028'
-        self.out.write(text + separator)
+        if row['type'] == 'round':
+            style = control.get('style')
+            if style == 'spaces':
+                text = json.dumps(row)
+            elif style == 'key':
+                text = text.replace('"type"', r'"t\u0079pe"')
+            elif style == 'value':
+                text = text.replace('"round"', r'"ro\u0075nd"')
+            elif style == 'reordered':
+                text = json.dumps(row, sort_keys=True, separators=(',', ':'))
+        line = text + separator
+        if row['type'] == 'round' and row['rounds'] == 1 and 'split' in control:
+            cut = control['split']
+            line, self.pending = line[:cut], line[cut:]
+        self.out.write(line)
         self.out.flush()
 
     def poll(self):
@@ -111,6 +127,11 @@ def sleep(seconds):
     global now
     delay = 1000 if case == 'smoke-cpu-delay' and now == 1000 else 0
     now += int(seconds * 1000) + delay
+    # Round one is ready by 210.5 s, between the third and fourth windows.
+    if child.pending and now >= control.get('resume', 240500):
+        child.out.write(child.pending)
+        child.out.flush()
+        child.pending = ''
     while rounds and now >= rounds[0]['elapsed_ms']:
         child.write(rounds.pop(0))
     if now >= end['elapsed_ms'] and now - int(seconds * 1000) < end['elapsed_ms']:
@@ -178,7 +199,9 @@ class Process:
 
 
 def check(*args, **kwargs):
+    global candidate_bytes
     actions.append('verify')
+    candidate_bytes = Path(args[0][-1]).read_bytes()
     result = subprocess.run(*args, stderr=subprocess.PIPE, **kwargs)
     if case.startswith('report-'):
         assert result.returncode == 0
@@ -221,6 +244,15 @@ read_bytes = Path.read_bytes
 
 
 def observed_bytes(path):
+    if case == 'rewrite' and path.name == 'workload.ndjson' and now == control['at']:
+        data = read_bytes(path)
+        if control['edit'] == 'truncate':
+            return data[:-1]
+        if control['edit'] == 'partial':
+            return data[:-1] + b' '
+        if control['edit'] == 'start':
+            return data.replace(b'"type":"start"', b'"type": "start"')
+        return data.replace(b'"node_rss":', b'"node_rss":1', 1)
     # Change only what the observer reads after verification, never the checkout.
     if case == 'late-input' and actions == ['verify'] and path.as_posix() == control['file']:
         if control.get('remove'):
@@ -232,7 +264,20 @@ def observed_bytes(path):
 psutil = SimpleNamespace(Process=Process, STATUS_ZOMBIE='zombie', NoSuchProcess=ProcessLookupError,
                          virtual_memory=lambda: SimpleNamespace(total=1000000), cpu_count=lambda: 2, __version__='test')
 processes = SimpleNamespace(Popen=Child, run=check, PIPE=subprocess.PIPE, TimeoutExpired=subprocess.TimeoutExpired)
-output = io.StringIO()
+class Capture(io.BytesIO):
+    def write(self, data):
+        if case == 'write' and now >= 60000:
+            size = control['size']
+            if size == 'oversize':
+                return len(data) + 1
+            if size is None or size <= 0:
+                return size
+            data = data[:size]
+        return super().write(data)
+
+
+sink = Capture()
+output = io.TextIOWrapper(sink, encoding=control.get('encoding', 'utf-8'), newline=control.get('newline', '\n'))
 status = 0
 with (patch.dict(sys.modules, psutil=psutil, subprocess=processes),
       patch.object(Path, 'read_bytes', observed_bytes),
@@ -248,11 +293,20 @@ with (patch.dict(sys.modules, psutil=psutil, subprocess=processes),
         runpy.run_path('scripts/observe-stability.py', run_name='__main__')
     except SystemExit as exc:
         status = exc.code
-    except (ValueError, PermissionError) as exc:
+    except (ValueError, OSError) as exc:
         status = type(exc).__name__
-rows = [json.loads(line) for line in output.getvalue().splitlines()]
-summary = rows[-1] if rows[-1]['type'] == 'resources' else {}
+raw = sink.getvalue()
+try:
+    rows = [json.loads(line) for line in raw.decode('utf-8').splitlines()]
+except ValueError:
+    if case not in ('output', 'smoke-output', 'write'):
+        raise
+    rows = []
+canonical = ''.join(json.dumps(r, separators=(',', ':')) + '\n' for r in rows).encode('utf-8')
+summary = rows[-1] if rows and rows[-1]['type'] == 'resources' else {}
 print(json.dumps(dict(status=status, actions=actions, ok=summary.get('checks_ok'),
+                      canonical=raw == canonical, verified_bytes=raw == candidate_bytes,
+                      progress=[r['rounds_completed'] for r in rows if r['type'] == 'window'],
                       unchanged=summary.get('inputs_unchanged'),
                       rss=summary.get('peak_rss'),
                       eligible=summary.get('duration_and_pages_met'), zombies=summary.get('zombies'),

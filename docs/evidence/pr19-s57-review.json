@@ -2638,5 +2638,332 @@
       "compatibility": 10,
       "package_checks": 37
     }
+  },
+  "observer_stream": {
+    "round": 217,
+    "date": "2026-12-20",
+    "reviewed_pr": 19,
+    "target_pr": 21,
+    "parent": "485536a41887cf4bbbcc838e4055effeacd1cc92",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/fixture_workload.py": "3eb84c9c12d6c6e41755953164508a5d3ad633e72edc5a405eb43c7b32a6374d",
+      "scripts/observe-stability.py": "a0d4c2af7bb4528534083e7c7e99918d7c4e672dded7099e35ed3a3ab96c485e",
+      "tests/diagnostics/stability-observer.py": "6e031ef253c0dcf1c55206726d308cf7c83a5b4593d45cf5626f05f3c7e3ebeb",
+      "tests/review-s57-observer.test.mjs": "84277ac210eb795758d4fa258b2cbdb78fe8fdc20850ff16fd75408fe4406ddc"
+    },
+    "workload_fingerprints": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "base": "f9dfd2e5fa79114fa7278bb91b3581b1b37fd66c2dd18545d9a82f8e0185cf82",
+      "final": "2c0df5d1159d3e9e87efe5cf6eebe39e3eb8608cb6cdf05b7ece104bceeeb350"
+    },
+    "regression": {
+      "added": 48,
+      "pr19": {
+        "tests": 48,
+        "pass": 1,
+        "fail": 47,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "cf9a3dfe8587ce5e2cb9ce67d585538eb0aae8065a5dec39268f2933a2c30270"
+      },
+      "parent": {
+        "tests": 48,
+        "pass": 10,
+        "fail": 38,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "5f22cf7f43e057dbaeb5322e61b408608685f285d5c7679acd872b49e7e6ded5"
+      },
+      "fixed": {
+        "tests": 48,
+        "pass": 48,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "088fe63fd4567c1e998fdc9657c4fe5a5ba09731396f7bc957efb8d07a491d2e"
+      },
+      "scope": "Replay the same tests with simulated clock, processes and workload. The original merge did not automatically run the verifier and therefore cannot demonstrate byte equality with a submitted file. These are test outcomes, not counts of independent defects.",
+      "a28_a29_combined": {
+        "tests": 537,
+        "pass": 537,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "5b0eb202ea02541162687b6cd57aba55a852965486bcff15ac465c77a97555e2"
+      },
+      "python_optimized_serial": {
+        "tests": 537,
+        "pass": 537,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "dd2b2f7c92de97722bec7ade44833dd70a204fe74fcd6a1ea08f440e41b29a3e"
+      },
+      "a28": 86,
+      "a29": 451,
+      "temporary_reversals": {
+        "no_prefix": "A29 changed prefix / 300000 / rss",
+        "only_full_prefix": "A29 changed prefix / 300000 / partial",
+        "no_final_check": "A29 changed prefix / 7200500 / start",
+        "only_final": "A29 changed prefix / 120000 / start",
+        "length_only": "A29 changed prefix / 300000 / rss",
+        "drop_partial": "A29 progress line / lf / split 15",
+        "reject_partial": "A29 progress line / lf / split -1",
+        "count_text": "A29 progress line / lf / spaces",
+        "partial_count": "A29 progress line / lf / split -2",
+        "ignore_short": "A29 output bytes / write 7",
+        "allow_zero": "A29 output bytes / write 0",
+        "allow_oversize": "A29 output bytes / write oversize",
+        "text_encoding": "A29 output bytes / output / utf-16 / \"\\n\"",
+        "text_newline": "A29 output bytes / output / utf-8 / \"\\r\\n\""
+      },
+      "method": "Remove or weaken one prefix, framing, progress or write check per run. Each targeted failure is paired with a positive control."
+    },
+    "framing": {
+      "method": "Use eight byte streams combining LF and CRLF, compact and spaced JSON, escaped and literal multibyte text. At every byte offset test repeat reads, append and finalization. Test a changed byte and a shorter file on the next window and at exit. Empty input and line boundaries are accepted by the decoder alone. Workload validation remains separate.",
+      "checks": {
+        "streams": 8,
+        "positions": 5996,
+        "final_rejected": 5956,
+        "final_accepted": 40,
+        "completed_after_append": 5996,
+        "rewrites": 11976,
+        "shortened": 11976,
+        "malformed": 9
+      }
+    },
+    "stdout": {
+      "method": "Run Python with its actual stdout to a regular file and a pipe, each with buffered and unbuffered IO. Set PYTHONIOENCODING to UTF-8, UTF-8-SIG, UTF-16, UTF-16-LE, UTF-32, cp1252 and ASCII. Use the real Node verifier, a simulated two-hour clock and synthetic child output. Compare the submitted bytes with the saved file and verify that file again.",
+      "checks": {
+        "base": {
+          "attempts": 28,
+          "child_ok": 28,
+          "identical": 12,
+          "replay": 16,
+          "bom_digest_only": 4,
+          "invalid": 12
+        },
+        "final": {
+          "attempts": 28,
+          "child_ok": 28,
+          "identical": 28,
+          "replay": 28,
+          "bom_digest_only": 0,
+          "invalid": 0
+        }
+      }
+    },
+    "loopback": {
+      "method": "Real HTTP fixture, Impit and system psutil with simulated browser backends. Use UTF-16 as the Python text output setting for A29. Both commands reject the original Linux x64 platform lock on ARM64. In a private copy with a matching simulation lock, A29 smoke succeeds and A28 still rejects too few distinct processes.",
+      "checks": {
+        "version": "5.9.8",
+        "reports": {
+          "original-observe-stability": {
+            "status": 1,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 13,
+            "process_count": 1
+          },
+          "original-network-audit": {
+            "status": 1,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 153,
+            "process_count": 2
+          },
+          "simulation-observe-stability": {
+            "status": 0,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 13,
+            "process_count": 1
+          },
+          "simulation-network-audit": {
+            "status": 1,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 154,
+            "process_count": 3
+          }
+        }
+      }
+    },
+    "input_checks": {
+      "method": "Rebuild thirteen trees and compare the Python digest, independent enumeration and Node verification. Only the historical merges use the original observation for replay. Other trees use in-memory controls. Check 36 combinations of process, CPU and RSS peaks per tree.",
+      "builds": {
+        "404557c": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "5e08dbb": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "7807c6d": {
+          "inputs": "8dc601febcbd33d806e74edfcef9eb0dbc9a4acf8f5a8be191e47db5625fd4fc",
+          "entries": 126,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "097128a": {
+          "inputs": "dcdad00aae7945170520e528be6d2179ff240a39c17e2684326e6626ace6be34",
+          "entries": 126,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8adc662": {
+          "inputs": "dd5535306cbd0869e3b0a5d9df1d7e19bdc2e84e10f1e9d342e3e7bb8006cbe1",
+          "entries": 126,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8b7eb7c": {
+          "inputs": "18412f96b2c31ed69b0298113e9bb360079e5a582cabc88d1447d8ae3e906e35",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "204b783": {
+          "inputs": "ce254ceff7e788461f68493df14a334b990a29afacdf5f30e8400ca56322043d",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "4638c42": {
+          "inputs": "a9990193b29923e1a290c3cc650b352986666210e5b013adbbe0f3cc9e3c6cd6",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "25612e4": {
+          "inputs": "3050accd749b15c6146b64ec06c2c2ee0509a3043ddf4431d42db269dd3bf82f",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "035ce0b": {
+          "inputs": "20653393b64b566753e7a9048d9b512b65c6900e9bba66dc34c902af47ab86d8",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "7ce7c83": {
+          "inputs": "b2177966bf423e630f388aa3fc0c598f5b169c641ba0e9448634f8497fe9d120",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "485536a": {
+          "inputs": "f9dfd2e5fa79114fa7278bb91b3581b1b37fd66c2dd18545d9a82f8e0185cf82",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "final": {
+          "inputs": "2c0df5d1159d3e9e87efe5cf6eebe39e3eb8608cb6cdf05b7ece104bceeeb350",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        }
+      },
+      "rejected_single_edits": 1634,
+      "rejected_omissions": 20,
+      "window_controls": 468
+    },
+    "historical_replay": {
+      "a29_unchanged_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "matches_rebuilt_merges": [
+        19,
+        20
+      ],
+      "a29_rejected_copies_per_merge": 37,
+      "current_build_rejects_archive": true,
+      "simulated_boundaries": {
+        "control": 120,
+        "passed": 357,
+        "rejected": 3,
+        "delays": 160,
+        "totalSamples": 2313169,
+        "uniqueRemainders": 48,
+        "slowReads": 91,
+        "formats": 8,
+        "badEncoding": 3
+      },
+      "cross_window_checks": {
+        "cases": 1116,
+        "valid": 327,
+        "invalid": 789,
+        "priorFalsePass": 0
+      },
+      "median_controls": {
+        "accepted": 239,
+        "rejected": 1434,
+        "half_medians": 357,
+        "window_lengths": 119,
+        "round_lengths": 19
+      }
+    },
+    "limits": [
+      "A snapshot cannot detect a change restored between reads. A downstream redirection tool could still alter the bytes. Historical archives do not include the intermediate child output snapshots.",
+      "No new real browser, external site, cross-platform or two-hour acceptance. Original evidence, collector runtime and dependency locks remain unchanged. Release remains blocked."
+    ],
+    "validation": {
+      "clean_core": {
+        "tests": 6772,
+        "pass": 6772,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "94a9342b1747c35d06f56e3391a5d7c7adf2b58f9044aa167821eaf645634444"
+      },
+      "files": 196,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
   }
 }

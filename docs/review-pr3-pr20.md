@@ -2,6 +2,24 @@
 
 2026-12-12 至 20 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百一十七轮复核 · PR #19 窗口进度和实际输出
+
+在第 240 秒读取第一轮的半行时，原[观测器](../scripts/observe-stability.py)已把它计入完成轮次。相反，合法 JSON 在冒号后多一个空格就可能漏记。现在[工作负载读取程序](../scripts/fixture_workload.py)只解析已有换行符的完整行，保留半行到下一次读取。每次都核对之前见过的字节，子进程退出后还要确认末行完整。已读内容被截断或改写时，观测器停止验收。
+
+原版按 UTF-8 加 LF 生成送检文件，却通过 Python 文本流输出，实际编码和换行可能改变。现在按相同字节写入标准输出，短写时续写余下部分，写入无进展或返回无效长度时失败。保留原始输出后仍需独立复核，下游转码和两次读取之间被还原的改动不在观测范围内。
+
+| 复核 | 结果 |
+| --- | --- |
+| [进度与输出](../tests/review-s57-observer.test.mjs) | 新增 48 项，#21 父提交 `485536a` 通过 10 项，修复后全部通过。#19 合并版仅通过 1 项，当时尚未自动调用复核程序，不能用失败项数推算独立缺陷数。14 组反向修改都触发对应失败，正常对照通过 |
+| 文件和管道 | 7 种编码、两种缓冲设置，分别重定向到文件和管道。使用实际 Python 输出及 Node 复核程序，模拟长测时钟和负载。父提交 28 次都返回成功，但 12 份无法复核，另 4 份因 BOM 导致摘要不同。修复后 28 份均与送检文件逐字节相同，全部复核通过 |
+| 分段读取 | 在 8 份输入的 5,996 个字节位置分段，含多字节字符、转义、LF 和 CRLF。补齐后全部正确解析。直接在 5,956 个非行边界结束均被拒绝。另拒绝 11,976 次改写、11,976 次截断和 9 种格式错误 |
+| 本机回环短测 | 使用真实 HTTP 站、Impit 和系统 psutil，模拟浏览器。仓库原平台锁下两个入口都拒绝 ARM64 样本。隔离副本使用匹配的模拟平台锁后，A29 在 Python 文本编码设为 UTF-16 时仍输出可读的 UTF-8，A28 因进程数不足未通过 |
+| 历史复算 | 13 份代码分别编译，1,634 次单文件改动和 20 组输入缺失均被识别。#19、#20 复算报告均与历史归档逐字节一致，各拒绝 37 组异常副本。新版仍拒绝将旧归档作为本版验收 |
+
+GX10 ARM64 离线安装和编译后，196 个测试文件共 6772/6772 通过，无跳过或取消。A28 的 86 项和 A29 的 451 项在关闭 Python 断言后串行重跑全部通过。120 个编译文件与父提交一致，11 份 Schema、37 项独立包非浏览器检查、11 项架构和 10 项兼容检查通过。
+
+[本轮记录](evidence/pr19-s57-review.json)见 `observer_stream`。未改采集运行时、依赖锁和原始验收文件。真实双浏览器、外站、跨平台和修复版两小时长测仍待完成，发布状态保持 **BLOCKED**。
+
 ## 第二百一十六轮复核 · PR #19 采样窗口和整数记录
 
 #21 父提交 `7ce7c83` 的[离线复核程序](../scripts/verify-stability.mjs)会接受进程和 RSS 峰值均为零、CPU 峰值却为 225.47% 的窗口。新版采样器只累计完整读数，这三个值不可能同时出现。复核程序现在按实际观测器源码识别采样顺序。只有两版已知的旧程序可能在进程退出前只记到 CPU，所有版本都拒绝零进程窗口中非零的 RSS。

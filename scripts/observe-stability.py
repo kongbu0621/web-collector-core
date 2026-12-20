@@ -13,7 +13,7 @@ from decimal import Decimal, InvalidOperation
 from statistics import median
 import psutil
 
-from fixture_workload import complete_workload, invalid_number, read_workload, unique_fields, workload
+from fixture_workload import WorkloadLog, complete_workload, invalid_number, unique_fields, workload
 
 smoke = sys.argv[1:] == ['--smoke']
 if not smoke and sys.argv[1:]:
@@ -35,13 +35,22 @@ stream = []
 
 
 def encode(record):
-    return json.dumps(record, separators=(',', ':'))
+    return (json.dumps(record, separators=(',', ':')) + '\n').encode('utf-8')
 
 
 def emit(record):
     line = encode(record)
+    # Write the exact candidate bytes, independent of stdout encoding and
+    # newline conversion. An unbuffered output can accept only part of a line.
+    output = sys.stdout.buffer
+    pending = memoryview(line)
+    while pending:
+        written = output.write(pending)
+        if type(written) is not int or not 0 < written <= len(pending):
+            raise OSError('Incomplete observer output')
+        pending = pending[written:]
+    output.flush()
     stream.append(line)
-    print(line, flush=True)
 
 
 def trend(rows, metric):
@@ -89,7 +98,7 @@ def report_matches(report, data):
 
 def verified(folder, result):
     # Check the exact candidate stream before printing its success row.
-    data = ('\n'.join([*stream, encode(result)]) + '\n').encode('utf-8')
+    data = b''.join([*stream, encode(result)])
     candidate = Path(folder) / 'candidate.ndjson'
     candidate.write_bytes(data)
     check = subprocess.run(['node', 'scripts/verify-stability.mjs', str(candidate)], stdout=subprocess.PIPE)
@@ -151,6 +160,7 @@ emit(dict(type='environment', utc=datetime.now(timezone.utc).isoformat(), smoke=
           psutil=psutil.__version__, sample_seconds=0.5))
 with tempfile.TemporaryDirectory() as folder:
     output = Path(folder) / 'workload.ndjson'
+    log = WorkloadLog(output)
     start = time.monotonic_ns()
     last = 0.0
     seen, cpu_history = {}, {}
@@ -166,14 +176,15 @@ with tempfile.TemporaryDirectory() as folder:
             peaks = list(map(max, peaks, values))
             window = list(map(max, window, values))
             if samples % 120 == 0:
-                rounds_done = output.read_bytes().count(b'"type":"round"')
+                rounds_done = sum(isinstance(row, dict) and row.get('type') == 'round'
+                                  for row in log.read(final=False))
                 emit(dict(type='window', rounds_completed=rounds_done, elapsed_s=round(now, 2), peak_rss=window[0],
                           peak_processes=window[1], peak_cpu_pct=window[2]))
                 window = [0, 0, 0]
     observed_ns = time.monotonic_ns() - start
     elapsed = observed_ns / 1e9
     # Reject ambiguous data before re-encoding it for the independent checker.
-    rows = read_workload(output)
+    rows = log.read(final=True)
     for row in rows:
         emit(row)
     time.sleep(2)

@@ -38,17 +38,34 @@ def invalid_number(_):
     raise ValueError('Invalid workload number')
 
 
+class WorkloadLog:
+    """Read complete rows from the same append-only child output at each window."""
+
+    def __init__(self, output):
+        self.output = output
+        self._snapshot = b''
+        self._offset = 0
+        self._rows = []
+
+    def read(self, *, final):
+        data = self.output.read_bytes()
+        if not data.startswith(self._snapshot):
+            raise ValueError('Previously observed workload output changed')
+        self._snapshot = data
+        # A window may split a UTF-8 sequence or CRLF. Decode only after LF,
+        # retaining the unfinished bytes for the next prefix check.
+        while (end := data.find(b'\n', self._offset)) >= 0:
+            line = data[self._offset:end].decode('utf-8')
+            self._rows.append(json.loads(line, object_pairs_hook=unique_fields,
+                                         parse_float=invalid_number, parse_constant=invalid_number))
+            self._offset = end + 1
+        if final and self._offset != len(data):
+            raise ValueError('Incomplete workload row')
+        return self._rows
+
+
 def read_workload(output):
-    # Split only on physical LF. A partial last row or a Unicode separator
-    # must not turn a truncated child stream into a completed workload.
-    rows = []
-    with output.open('rb') as stream:
-        for line in stream:
-            if not line.endswith(b'\n'):
-                raise ValueError('Incomplete workload row')
-            rows.append(json.loads(line.decode('utf-8'), object_pairs_hook=unique_fields,
-                                   parse_float=invalid_number, parse_constant=invalid_number))
-    return rows
+    return WorkloadLog(output).read(final=True)
 
 
 def positive_int(value):
