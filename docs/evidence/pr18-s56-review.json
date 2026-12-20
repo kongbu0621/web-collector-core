@@ -345,5 +345,247 @@
     "Local loopback only. No external sites, live browser processes, Windows, macOS or two-hour soak.",
     "Real POSIX EACCES and injected failures. No actual disk saturation or read-only mount.",
     "W_OK checks are point-in-time observations. Actual I/O can still fail."
-  ]
+  ],
+  "transaction_review": {
+    "round": 196,
+    "date": "2026-12-20",
+    "parent": "056d655a7e1ab2d392b4ce08b6665db377b0b1e5",
+    "inputs_sha256": {
+      "src/storage/run-store.ts": "9b7ea70c7a723a65a1ba2b0d2ab794f7f6010e79c4af25c70ec07646bc8820c4",
+      "scripts/verify-readonly.mjs": "42255fdc27356496ac0cf13133db28c7587e982a6773d8771a3c7880263b9513",
+      "tests/review-s56-transactions.test.mjs": "233da6b020c84e983a4f8d06626e8f43d830d074196a379e0e458baae779f267",
+      "tests/release-policy.test.mjs": "2b3a1931b4b75b1a8c6cf49b416da949bffd530bc1c8a9f189ca28962fa43b07",
+      "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9",
+      "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1"
+    },
+    "regression": {
+      "command": "node --test tests/review-s56-transactions.test.mjs",
+      "pr18_merge": {
+        "tests": 15,
+        "pass": 0,
+        "fail": 15,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "pr21_parent": {
+        "tests": 15,
+        "pass": 0,
+        "fail": 15,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "fixed": {
+        "tests": 15,
+        "pass": 15,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "scenario": "Temporary SQLite triggers mark specific writes. Inject EACCES on the root permission check, then compare readRun, journal rows, delivery flags, output files, requests and exports across resume.",
+      "results": "PR 18 missed the storage error. The parent reported it but had already advanced state or dispatched a request. All 15 invariants now hold."
+    },
+    "posix": {
+      "method": "During real transactions, switch the data root to 0500 at the marked SQL statement or immediately after the request counter commits. Verify EACCES. Restore 0700 and resume.",
+      "phases": [
+        "attempt_started",
+        "network",
+        "attempt_result",
+        "page",
+        "record_committed",
+        "page_result",
+        "run_finished",
+        "run_paused",
+        "run_resumed",
+        "after_counter"
+      ],
+      "cases_per_build": 10,
+      "pr18_storage_errors": 0,
+      "parent_storage_errors": 10,
+      "fixed_storage_errors": 10,
+      "parent_extra_event_cases": 7,
+      "fixed_extra_event_cases": 0,
+      "parent_missing_on_resume": [
+        "record_committed",
+        "page_result"
+      ],
+      "fixed_missing_on_resume": [],
+      "before_counter_commit": {
+        "parent_sent": 1,
+        "fixed_sent": 0,
+        "fixed_charge": 0
+      },
+      "after_counter_commit": {
+        "parent_sent": 1,
+        "fixed_sent": 0,
+        "fixed_charge": 1
+      },
+      "external_cli": "No injection in the child process. Observe run.sqlite-journal after the second attempt result, change the root to 0500, verify a rejected file creation and inspect the two pages before and after resume.",
+      "external_results": [
+        {
+          "version": "parent",
+          "denial": "EACCES",
+          "journal_present": true,
+          "exit_code": 4,
+          "pre_resume": {
+            "records": 451,
+            "succeeded": 2,
+            "pending": 0,
+            "exported": 451
+          },
+          "hits": [
+            "/first",
+            "/second"
+          ],
+          "restored": {
+            "status": "success",
+            "records": 451,
+            "export_matches": true
+          }
+        },
+        {
+          "version": "fixed",
+          "denial": "EACCES",
+          "journal_present": true,
+          "exit_code": 4,
+          "pre_resume": {
+            "records": 1,
+            "succeeded": 1,
+            "pending": 1,
+            "exported": 1
+          },
+          "hits": [
+            "/first",
+            "/second",
+            "/second"
+          ],
+          "restored": {
+            "status": "success",
+            "records": 451,
+            "export_matches": true
+          }
+        }
+      ],
+      "installed_replay_matches": true,
+      "previous_cli_and_second_response_cases_preserved": true
+    },
+    "tls": {
+      "surface": "Installed Impit, self-signed HTTPS on loopback. GET, HEAD, read-only POST and auto. No target redirects for POST.",
+      "cases": 44,
+      "profiles": [
+        "chrome",
+        "firefox"
+      ],
+      "by_route": {
+        "direct": 8,
+        "policy": 8,
+        "policy redirect": 8,
+        "redirect": 6,
+        "redirect policy": 6,
+        "interrupt": 8
+      },
+      "attempts": 44,
+      "tls_connections": 44,
+      "requests_at_untrusted_service": 0,
+      "prior_local_http_requests": 26,
+      "error": "TLS_ERROR",
+      "resumed_without_reconnect": 8
+    },
+    "build": {
+      "offline_clean_install": true,
+      "typescript": true,
+      "python_py_compile": true,
+      "compiled_files": 120,
+      "unchanged": 119,
+      "changed": "storage/run-store.js",
+      "changed_sha256": "ab278fa04d86a2f1b20ab92c95ff56dae4a095a5129179fee36b93d6a3192f13",
+      "dependency_inventory_unchanged": true,
+      "schemas": 11,
+      "architecture_checks": 11,
+      "rf4_compatibility_checks": 10,
+      "rf4_reference": "972bdee2e6651ae9901317528ec282e23beeb612"
+    },
+    "consumer": {
+      "tarball_before_report_sha256": "f93f43246c0f5bcc9c761542205f4920fabdc8c2673c2827262122fa51a278a4",
+      "files": 425,
+      "assets": 14,
+      "non_browser_checks": 37,
+      "get_records": 192,
+      "post_records": 192,
+      "head_records": 28,
+      "recovery_cases": 6,
+      "repeated_requests": 0
+    },
+    "validation": {
+      "focus_files": [
+        "tests/release-policy.test.mjs",
+        "tests/review-finalization.test.mjs",
+        "tests/review-rf2e-ownership.test.mjs",
+        "tests/review-rf3-acknowledgement.test.mjs",
+        "tests/review-rf3-attempt-admission.test.mjs",
+        "tests/review-rf3-delivery.test.mjs",
+        "tests/review-rf3-ending.test.mjs",
+        "tests/review-rf3-page-commit.test.mjs",
+        "tests/review-rf3-rate-limit-delivery.test.mjs",
+        "tests/review-rf3-sqlite-writes.test.mjs",
+        "tests/review-rf3-transitions.test.mjs",
+        "tests/review-s53-evidence-quota.test.mjs",
+        "tests/review-s53-publication.test.mjs",
+        "tests/review-s56-release.test.mjs",
+        "tests/review-s56-transactions.test.mjs",
+        "tests/tls.test.mjs"
+      ],
+      "focus": {
+        "tests": 778,
+        "pass": 778,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "serial": {
+        "tests": 45,
+        "pass": 45,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "overlap_files": 6,
+      "overlap": {
+        "tests": 105,
+        "pass": 105,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "counts_overlap": true,
+      "installed_files": 62,
+      "core_concurrency": 10,
+      "core": {
+        "tests": 5910,
+        "pass": 5910,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "installed": {
+        "tests": 1865,
+        "pass": 1865,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "names_and_multiplicities_preserved": true
+    },
+    "limits": [
+      "Point-in-time checks cannot reverse a committed transaction. A durable pre-charge can remain when dispatch is stopped.",
+      "GX10 Linux ARM64 loopback. No live browsers, external sites, actual disk saturation, Windows, macOS or two-hour soak."
+    ]
+  }
 }

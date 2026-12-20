@@ -636,7 +636,15 @@ export class RunStore {
   private put(key: string, value: unknown): void { this.db!.prepare('INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, JSON.stringify(value)); }
   private transaction(work: () => void, progress?: WriteProgress): void {
     this.checkWriter();
-    try { this.db!.exec('BEGIN IMMEDIATE'); work(); this.db!.exec('COMMIT'); if (progress) progress.committed = true; }
+    try {
+      this.db!.exec('BEGIN IMMEDIATE');
+      work();
+      // A transaction can outlive a permission or ownership change. Reject
+      // it while SQLite can still roll back the rows and their acknowledgements.
+      this.checkWriter();
+      this.db!.exec('COMMIT');
+      if (progress) progress.committed = true;
+    }
     catch { try { this.db!.exec('ROLLBACK'); } catch {} throw storageError(); }
   }
   async initialize(data_dir: string, config: FrozenRun): Promise<void> {
@@ -1114,8 +1122,9 @@ export class RunStore {
     check();
     this.requireWriter();
     this.networkRequest();
-    // The counter must be durable before dispatch. A slow COMMIT can outlast
-    // either deadline. No other sender can run during this synchronous check.
+    // A slow COMMIT can outlive write permission or either deadline. If we
+    // lost the writer, keep the durable charge and stop before dispatch.
+    this.checkWriter();
     try { check(); this.requireWriter(); }
     catch (error) {
       this.transaction(() => {

@@ -2,6 +2,20 @@
 
 2026-12-12 至 20 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第一百九十六轮复核 · PR #18 写入事务中途失去权限
+
+上一轮在打开运行和开始事务时检查了数据根目录，但执行 SQL 期间权限仍可能改变。父提交 `056d655` 会报告 `STORAGE_ERROR`，此时日志却可能已经将页面记为成功、将尚未交付的记录记为已确认，甚至将运行记为完成。请求计数提交后失去权限时，也可能继续发出请求。
+
+用独立进程观察普通 CLI 采集两页。第一页有 1 条记录，第二页有 450 条。第二页开始写入 SQLite 回滚日志后，将数据根目录改为 `0500` 并实际创建文件验证 `EACCES`。两版 CLI 都以 4 退出。恢复权限后、续跑前，旧版能导出 451 条，两个页面均为成功。修复版只能导出第一页的 1 条，第二页仍待处理。续跑只重取第二页，最终 451 条记录逐条匹配导出。
+
+[运行存储](../src/storage/run-store.ts)在执行 `COMMIT` 前复查写权限、写锁和数据库文件，发现变化时回滚当前事务。请求计数提交后、实际发送前再次检查，失去权限就停止发送。已经持久化的计数仍保留，恢复遵守原尝试上限。检查与系统提交之间仍存在时间窗口，已提交的事务不会因后续故障撤销。请用 `inspect` 或 `readRun` 核实进度。
+
+[15 项回归](../tests/review-s56-transactions.test.mjs)逐项核对 SQLite、事件流、派生文件、请求计数和导出。#18 合并版漏报 15 次拒写，父提交虽已报错，15 项仍出现状态、计数或交付不一致。修复版全部通过。另以真实权限变化复验 10 个时点。详见[复核记录](evidence/pr18-s56-review.json)的 `transaction_review`。
+
+独立安装包的 44 组证书测试覆盖直接访问、策略文件、重定向和失败页交付中断。两种 Impit 配置都保留了证书校验。每组只尝试一次，不受信任的 TLS 服务共收到 44 次连接、零次应用层 HTTP 请求。8 组恢复均补交失败页，未再次连接。
+
+TypeScript 干净构建和 Python 语法编译通过，120 个编译产物仅 `storage/run-store.js` 改变。核心 5,910 项、安装包内 1,865 项、专项 778 项、串行 45 项及独立包非浏览器检查 37 项均通过。安装包内覆盖上一轮 52 个文件和本轮专项 16 个文件，其中 6 个文件的 105 项重复，已按用例名及出现次数核对。各组分别计数。11 份 Schema、11 项架构检查和 10 项 RF4 兼容检查通过。本轮未运行真实浏览器、外部站点、跨平台或两小时长测。
+
 ## 第一百九十五轮复核 · PR #18 只读目录、材料写入与证书拒绝
 
 按 A21 用普通用户把已有运行的数据根目录改成 `0500`。直接创建文件返回 `EACCES`，诊断也报告不可写。但已有的维护锁和可写子目录足以让采集继续。在 #18 合并版和本轮父提交 `c1cb4fc` 上，新采集和恢复各发出一次请求、产生六个事件并报告成功。暂停任务被推进到完成状态。
