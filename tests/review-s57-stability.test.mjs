@@ -277,6 +277,19 @@ test('A29 an empty process sample cannot contribute resident bytes', () => {
   reject(rows => { rows[1].peak_processes = 0; });
 });
 
+for (const position of ['first', 'middle', 'last']) {
+  for (const [processes, cpu, pass] of [[0, 0, true], [0, 0.01, false], [0, 100, false], [1, 100, true]]) {
+    test('A29 CPU window / ' + position + ' / ' + processes + ' processes / ' + cpu, () => {
+      const rows = fixture();
+      const all = windows(rows);
+      const index = {first: 0, middle: Math.floor(all.length / 2), last: all.length - 1}[position];
+      Object.assign(all[index], {peak_rss: 0, peak_processes: processes, peak_cpu_pct: cpu});
+      if (pass) assert.equal(verify(rows).structural_checks, 'PASS');
+      else assert.throws(() => verify(rows), /CPU without an observed process/);
+    });
+  }
+}
+
 for (const key of ['peak_rss', 'peak_processes', 'peak_cpu_pct']) {
   test('A29 full windows explain every global peak / ' + key, () => {
     const rows = fixture(), stats = rows.at(-1);
@@ -294,6 +307,44 @@ for (const key of ['peak_rss', 'peak_processes', 'peak_cpu_pct']) {
       assert.equal(verify(rows).structural_checks, 'PASS');
     });
   }
+}
+
+function checkNumberToken(t, field, suffix, valid) {
+  const text = raw.replace(archive[0].inputs, local);
+  const pattern = new RegExp('"' + field + '":[0-9.]+');
+  const changed = text.replace(pattern, token => token + suffix);
+  // Plain JSON.parse erases the difference before verify() can see it.
+  assert.notEqual(changed, text);
+  assert.deepEqual(changed.trimEnd().split('\n').map(JSON.parse), fixture());
+  const dir = mkdtempSync(join(tmpdir(), 'a29-token-'));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const path = join(dir, 'control.ndjson');
+  writeFileSync(path, changed);
+  for (const script of ['scripts/verify-stability.mjs', 'tests/diagnostics/stability.mjs']) {
+    const result = spawnSync(process.execPath, [script, path], {encoding: 'utf8', timeout: 15000});
+    assert.ifError(result.error);
+    assert.equal(result.status, valid ? 0 : 1, result.stderr);
+    if (valid) {
+      const report = JSON.parse(result.stdout);
+      assert.equal(report.structural_checks ?? report.status, 'PASS');
+    } else {
+      assert.match(result.stderr, new RegExp('integer token for ' + field));
+      assert.equal(result.stdout, '');
+    }
+  }
+}
+
+for (const [field, suffix] of [
+  ['logical_cpus', '.0'], ['memory_bytes', 'e0'], ['rounds_completed', '.0'],
+  ['peak_processes', 'e0'], ['peak_rss', '.0'], ['concurrency', 'e0'],
+  ['pages', '.0'], ['rounds', 'E+0'], ['elapsed_ms', '.0'], ['http', 'e-0'],
+  ['peak', 'e0'], ['node_rss', '.0'], ['samples', 'e0'], ['observed_processes', '.0'],
+  ['exit_code', 'e3'], ['surviving', '.0'], ['zombies', 'E-9'],
+]) {
+  test('A29 integer token / ' + field, t => checkNumberToken(t, field, suffix, false));
+}
+for (const field of ['sample_seconds', 'elapsed_s', 'peak_cpu_pct']) {
+  test('A29 decimal token / ' + field, t => checkNumberToken(t, field, 'e0', true));
 }
 
 for (const [name, edit, reason] of [

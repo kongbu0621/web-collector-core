@@ -125,6 +125,15 @@ for (const [path, change] of [
   test('A29 verifier response / malformed ' + path, () => checkReport('report-edit', {path: path.split('.'), ...change}));
 }
 
+for (const path of ['rounds', 'pages', 'elapsed_ms', 'per_backend', 'resources.samples', 'resources.peak_rss',
+  'resources.peak_processes', 'resources.observed_processes', 'resources.surviving', 'resources.zombies',
+  'resources.exit_code', 'node_rss.quarter_samples', 'window_rss.quarter_samples', 'window_processes.quarter_samples',
+  'resources.elapsed_s', 'resources.peak_cpu_pct', 'node_rss.first_median', 'window_rss.last_median']) {
+  const decimal = /elapsed_s$|peak_cpu_pct$|_median$/.test(path);
+  test('A29 report number / ' + path, () =>
+    checkReport('report-edit', {path: path.split('.'), as_float: true}, decimal));
+}
+
 const verifierInputs = ['package.json', 'scripts/verify-stability.mjs', 'scripts/install-browsers.mjs'];
 for (const file of [...verifierInputs, 'scripts/fixture_workload.py', 'scripts/observe-stability.py',
   'scripts/stability.mjs', 'tests/fixture.mjs', 'browsers.lock.json', 'package-lock.json',

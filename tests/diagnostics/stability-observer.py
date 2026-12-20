@@ -194,7 +194,9 @@ def check(*args, **kwargs):
             for key in control['path'][:-1]:
                 item = item[key]
             key = control['path'][-1]
-            if control.get('remove'):
+            if control.get('as_float'):
+                item[key] = float(item[key])
+            elif control.get('remove'):
                 del item[key]
             elif 'value' in control:
                 item[key] = control['value']

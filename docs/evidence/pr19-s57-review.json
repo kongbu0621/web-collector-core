@@ -2307,5 +2307,336 @@
       "compatibility": 10,
       "package_checks": 37
     }
+  },
+  "observation_numbers": {
+    "round": 216,
+    "date": "2026-12-20",
+    "reviewed_pr": 19,
+    "target_pr": 21,
+    "parent": "7ce7c83dad02ca8a67fc02ef94e2d40821593a4c",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/observe-stability.py": "3639fe04da2cf7350486f2124ecebe870a7161589c173da1f6309ee8ad70d940",
+      "scripts/verify-stability.mjs": "cc761d4f6735894bddc0791250231ec7113e00a61808d60475bcd91549fe1d44",
+      "scripts/install-browsers.mjs": "f43a030ba737a6f229e1c39328972e95a03b8a4bd09710d88994527aec018b43",
+      "tests/diagnostics/stability-observer.py": "803f87b15d310954ca9480f7525ee8eb3f2a923af85b12135465664027937055",
+      "tests/review-s57-observer.test.mjs": "6cd59415ab897c0e6e55e714dcfb44b97aa8882e5bd8a10bf5ecdd2eb0ba1103",
+      "tests/review-s57-stability.test.mjs": "77c0a5fb7378ddb91ed9898b395f54baf3dd46ad2a988b74fd94548abcb9523b"
+    },
+    "workload_fingerprints": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "base": "b2177966bf423e630f388aa3fc0c598f5b169c641ba0e9448634f8497fe9d120",
+      "final": "f9dfd2e5fa79114fa7278bb91b3581b1b37fd66c2dd18545d9a82f8e0185cf82"
+    },
+    "regression": {
+      "added": 50,
+      "pr19": {
+        "tests": 50,
+        "pass": 9,
+        "fail": 41,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "700c841b5db59a7f53a421786f115ad64e700815356bf4d5f41cd161804f90f8"
+      },
+      "parent": {
+        "tests": 50,
+        "pass": 13,
+        "fail": 37,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "56324f9d95a6a5dd3b6ed4fddfcdeb7c54297a249b5d16d2859734f40a7320cf"
+      },
+      "fixed": {
+        "tests": 50,
+        "pass": 50,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "af95975e67cfb62da6ee6956e90282dc6d5b97f5d448a4c2659f39e9b0823482"
+      },
+      "scope": "Use the same tests in isolated copies. For PR 19 only, set the local test digest to the original archive digest. PR 19 did not invoke the verifier (18 cases) and could count CPU before reading RSS (6 cases). These are coverage comparisons. The parent accepted 17 non-integer spellings in the archive, 14 in the report and 6 inconsistent CPU windows.",
+      "a28_a29_combined": {
+        "tests": 489,
+        "pass": 489,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "f4624acabf5ba654064c2d111cf2a61267ef75f8f41944758f8af6f36764cc47"
+      },
+      "python_optimized_serial": {
+        "tests": 489,
+        "pass": 489,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "675abf756e8ad7b599cb9a0a0076bf3ceee5083ce4108b8998baf6a2a521efbe"
+      },
+      "a28": 86,
+      "a29": 403,
+      "shared_decoder": {
+        "tests": 134,
+        "pass": 134,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "d1990e502a2578c9d2fb3a7152eff87dc95a96993f22de03f7edbeb40a6352ea"
+      },
+      "shared_scope": [
+        "cache-safety",
+        "review-s55-dependencies",
+        "review-s55-install",
+        "review-s55-lock-inputs",
+        "review-s56-input"
+      ],
+      "temporary_reversals": {
+        "skip_cpu": "A29 CPU window / first / 0 processes / 0.01",
+        "require_rss": "A29 CPU window / middle / 1 processes / 100",
+        "allow_small_cpu": "A29 CPU window / last / 0 processes / 0.01",
+        "reviver": "A29 integer token / peak_rss",
+        "stop_callback": "A29 integer token / logical_cpus",
+        "reserialize": "A29 integer token / pages",
+        "allow_exponent": "A29 integer token / http",
+        "allow_decimal": "A29 integer token / pages",
+        "allow_nested": "A29 integer token / concurrency",
+        "ban_seconds": "A29 decimal token / elapsed_s",
+        "ban_cpu_decimal": "A29 decimal token / peak_cpu_pct",
+        "allow_report_float": "A29 report number / pages",
+        "allow_report_exit": "A29 report number / resources.exit_code",
+        "allow_report_quarter": "A29 report number / node_rss.quarter_samples",
+        "require_int_cpu": "A29 report number / resources.peak_cpu_pct"
+      },
+      "method": "Each changed implementation fails its targeted test and passes a control. The initial decimal-only reversal was paired with an exponent case. Repeated with pages written as 12.0 to target the actual change."
+    },
+    "archive_numbers": {
+      "method": "For every numeric occurrence in the archived rows preserve the value in four different spellings. Include escaped keys, BOM and CRLF. The prior parser and both versions of the shared decoder accept all 3636 controls. Only the archive-specific reviver distinguishes integer tokens.",
+      "checks": {
+        "rows": 161,
+        "fields": 32,
+        "tokens": 909,
+        "integers": 662,
+        "decimals": 247,
+        "changed": 3636,
+        "accepted": 988,
+        "rejected": 2648,
+        "by_name": {
+          "environment.logical_cpus": 1,
+          "environment.memory_bytes": 1,
+          "environment.sample_seconds": 1,
+          "window.rounds_completed": 122,
+          "window.elapsed_s": 122,
+          "window.peak_rss": 122,
+          "window.peak_processes": 122,
+          "window.peak_cpu_pct": 122,
+          "start.concurrency": 1,
+          "start.per_origin_concurrency": 1,
+          "start.max_browsers": 1,
+          "start.max_total_attempts": 1,
+          "round.rounds": 35,
+          "round.elapsed_ms": 35,
+          "round.pages": 35,
+          "round.http": 35,
+          "round.browser": 35,
+          "round.stealth": 35,
+          "round.peak": 35,
+          "round.node_rss": 35,
+          "end.rounds": 1,
+          "end.pages": 1,
+          "end.elapsed_ms": 1,
+          "resources.elapsed_s": 1,
+          "resources.samples": 1,
+          "resources.peak_rss": 1,
+          "resources.peak_processes": 1,
+          "resources.peak_cpu_pct": 1,
+          "resources.observed_processes": 1,
+          "resources.surviving": 1,
+          "resources.zombies": 1,
+          "resources.exit_code": 1
+        }
+      }
+    },
+    "report_numbers": {
+      "method": "Re-encode every numeric value in the historical report four ways, then separately replace it with a different value, a string, null and both booleans. Compare with the observer using the unchanged historical stream.",
+      "checks": {
+        "base": {
+          "accepted": 88,
+          "rejected": 0,
+          "wrong_value_or_type": 110
+        },
+        "final": {
+          "accepted": 32,
+          "rejected": 56,
+          "wrong_value_or_type": 110
+        }
+      },
+      "independent_median_controls": {
+        "accepted": 239,
+        "rejected": 1434,
+        "half_medians": 357,
+        "window_lengths": 119,
+        "round_lengths": 19
+      }
+    },
+    "input_checks": {
+      "method": "Rebuild twelve trees and compare Python digest, independent enumeration and Node verifier. In each tree, run the actual sample function with one process that returns CPU and then either returns RSS or disappears. Test 36 combinations of CPU, RSS and process peaks per tree at the first, middle and last window. Other than the original merges, use a synthetic matching digest only for controls.",
+      "builds": {
+        "404557c": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "5e08dbb": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "7807c6d": {
+          "inputs": "8dc601febcbd33d806e74edfcef9eb0dbc9a4acf8f5a8be191e47db5625fd4fc",
+          "entries": 126,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "097128a": {
+          "inputs": "dcdad00aae7945170520e528be6d2179ff240a39c17e2684326e6626ace6be34",
+          "entries": 126,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8adc662": {
+          "inputs": "dd5535306cbd0869e3b0a5d9df1d7e19bdc2e84e10f1e9d342e3e7bb8006cbe1",
+          "entries": 126,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8b7eb7c": {
+          "inputs": "18412f96b2c31ed69b0298113e9bb360079e5a582cabc88d1447d8ae3e906e35",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "204b783": {
+          "inputs": "ce254ceff7e788461f68493df14a334b990a29afacdf5f30e8400ca56322043d",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "4638c42": {
+          "inputs": "a9990193b29923e1a290c3cc650b352986666210e5b013adbbe0f3cc9e3c6cd6",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "25612e4": {
+          "inputs": "3050accd749b15c6146b64ec06c2c2ee0509a3043ddf4431d42db269dd3bf82f",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "035ce0b": {
+          "inputs": "20653393b64b566753e7a9048d9b512b65c6900e9bba66dc34c902af47ab86d8",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "7ce7c83": {
+          "inputs": "b2177966bf423e630f388aa3fc0c598f5b169c641ba0e9448634f8497fe9d120",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "final": {
+          "inputs": "f9dfd2e5fa79114fa7278bb91b3581b1b37fd66c2dd18545d9a82f8e0185cf82",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        }
+      },
+      "rejected_single_edits": 1504,
+      "rejected_omissions": 16,
+      "window_controls": 432,
+      "partial_read": "Four builds with two older observers report 100 percent CPU and zero processes after the simulated RSS failure. Eight builds discard the incomplete reading. All twelve return 4096 bytes, one process and 100 percent CPU for the complete reading."
+    },
+    "historical_replay": {
+      "a29_unchanged_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "matches_rebuilt_merges": [
+        19,
+        20
+      ],
+      "a29_rejected_copies_per_merge": 37,
+      "current_build_rejects_archive": true,
+      "simulated_boundaries": {
+        "control": 120,
+        "passed": 357,
+        "rejected": 3,
+        "delays": 160,
+        "totalSamples": 2313169,
+        "uniqueRemainders": 48,
+        "slowReads": 91,
+        "formats": 8,
+        "badEncoding": 3
+      },
+      "cross_window_checks": {
+        "cases": 1116,
+        "valid": 327,
+        "invalid": 789,
+        "priorFalsePass": 0
+      }
+    },
+    "limits": [
+      "Original numeric spelling is available only at byte decoding. Parsed objects cannot recover it. The input digest identifies the writer implementation for these checks but does not attest to the host.",
+      "No new real browser, external site, cross-platform or two-hour acceptance. Original evidence, collector runtime and dependency locks remain unchanged. Release remains blocked."
+    ],
+    "validation": {
+      "clean_core": {
+        "tests": 6724,
+        "pass": 6724,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "c71798f72fcd5f14135ed00225961e12a6070e57ca6ebbf4743dafbee1a1e6e4"
+      },
+      "files": 196,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
   }
 }

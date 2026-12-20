@@ -9,6 +9,13 @@ import { decodeJson } from './install-browsers.mjs';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
+// Match the observer's integer counts, byte sizes and millisecond fields.
+// Only seconds and CPU utilization can have a fractional part.
+function checkNumber(key, token) {
+  if (key !== 'sample_seconds' && key !== 'elapsed_s' && key !== 'peak_cpu_pct')
+    assert.ok(!/[.eE]/.test(token), 'Expected integer token for ' + key);
+}
+
 // Decode each original byte range. Converting the entire stream to a string
 // first would silently replace invalid UTF-8 before checking the evidence.
 export function parseObserver(bytes) {
@@ -17,7 +24,7 @@ export function parseObserver(bytes) {
   while (offset < bytes.length) {
     const newline = bytes.indexOf(10, offset);
     const end = newline < 0 ? bytes.length : newline;
-    rows.push(decodeJson(bytes.subarray(offset, end), 'Observer row ' + (rows.length + 1), offset === 0));
+    rows.push(decodeJson(bytes.subarray(offset, end), 'Observer row ' + (rows.length + 1), offset === 0, checkNumber));
     offset = end + 1;
   }
   return rows;
@@ -26,9 +33,14 @@ export function parseObserver(bytes) {
 // Earlier observers did not tag their input lists. Identify the writer
 // from the actual source bytes, never by the absence of a required file.
 const reader = 'scripts/fixture_workload.py';
+// These writers counted CPU before reading RSS. A process disappearing
+// between those calls could contribute CPU without a live process count.
+const partialCpuWriters = new Set([
+  'ac9a60cf85f29e1d8ef6fff5a310bf6654631e0172553493de127c135586b3b4', // #19 and #20
+  'cb837a9441ae3fe21bb0abfcc7a8c54462dc9c0872df1146d13a1e0ac0135add', // 097128a
+]);
 const previousInputs = new Map([
-  ['ac9a60cf85f29e1d8ef6fff5a310bf6654631e0172553493de127c135586b3b4', []], // #19 and #20
-  ['cb837a9441ae3fe21bb0abfcc7a8c54462dc9c0872df1146d13a1e0ac0135add', []], // 097128a
+  ...Array.from(partialCpuWriters, hash => [hash, []]),
   ['6f664e6f05c7dd2e4ecdf44eb70c98a66acc2fd4ed346a65e6c3edede4c70277', []], // 8adc662
   ['08927f22af8573007652a4dfebeae0e6ab85cfd5b59f3d9446d8770f066bc9e8', [reader]], // 8b7eb7c
   ['24529016e4823e9757374a375ddffb22dcfbe1bcf3dce35acf749772bdaf329f', [reader]], // 4638c42
@@ -37,7 +49,8 @@ const previousInputs = new Map([
 
 function inputs() {
   const observer = 'scripts/observe-stability.py', writer = readFileSync(observer);
-  const extra = previousInputs.get(sha(writer)) ??
+  const writerHash = sha(writer);
+  const extra = previousInputs.get(writerHash) ??
     [reader, 'package.json', 'scripts/verify-stability.mjs', 'scripts/install-browsers.mjs'];
   for (const file of extra) assert.ok(existsSync(file), 'Build or workload input mismatch: missing ' + file);
   const files = [observer, 'scripts/stability.mjs', 'tests/fixture.mjs',
@@ -57,7 +70,7 @@ function inputs() {
   const hashes = files.map(f => [f, sha(snapshots.get(f) ?? readFileSync(f))]);
   const encoded = JSON.stringify(Object.fromEntries(hashes))
     .replace(/[\x7f-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
-  return { digest: sha(encoded),
+  return { digest: sha(encoded), partialCpu: partialCpuWriters.has(writerHash),
     lock: decodeJson(packages, 'Package lock'), platform: decodeJson(browsers, 'Browser lock').platform };
 }
 
@@ -75,7 +88,7 @@ const fields = new Map([
 const windowSamples = 120, sampleMs = 500;
 const milliseconds = row => Math.round(row.elapsed_s * 1000);
 
-function verifyWindows(windows, rounds, end, stats) {
+function verifyWindows(windows, rounds, end, stats, partialCpu) {
   assert.equal(windows.length, Math.floor(stats.samples / windowSamples));
   const tail = stats.samples % windowSamples, span = windowSamples * sampleMs;
   const maxima = { peak_rss: 0, peak_processes: 0, peak_cpu_pct: 0 };
@@ -108,7 +121,10 @@ function verifyWindows(windows, rounds, end, stats) {
       assert.ok(earliestRead < deadline, 'Window progress cannot fit the required sampling intervals');
       earliestStart = Math.max(earliestStart, earliestSample - deadline);
     }
-    assert.ok(window.peak_processes > 0 || window.peak_rss === 0, 'RSS without an observed process');
+    if (window.peak_processes === 0) {
+      assert.equal(window.peak_rss, 0, 'RSS without an observed process');
+      if (!partialCpu) assert.equal(window.peak_cpu_pct, 0, 'CPU without an observed process');
+    }
     for (const key of peaks) {
       assert.ok(window[key] <= stats[key], 'Window exceeds global ' + key);
       maxima[key] = Math.max(maxima[key], window[key]);
@@ -158,7 +174,7 @@ export function verify(rows) {
   assert.ok(i > 1, 'Missing windows or workload');
   const windows = rows.slice(1, i), start = rows[i], rounds = rows.slice(i + 1, -2);
   assert.equal(env.type, 'environment');
-  const { digest, lock, platform } = inputs();
+  const { digest, lock, platform, partialCpu } = inputs();
   assert.equal(env.inputs, digest, 'Build or workload input mismatch');
   assert.equal(env.sample_seconds, sampleMs / 1000);
   assert.match(env.utc, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|\+00:00)$/);
@@ -202,7 +218,7 @@ export function verify(rows) {
       assert.ok(round.pages < 200 || round.elapsed_ms < 7_200_000, 'Workload continued after its stop condition');
   }
   assert.ok(rounds.at(-1).elapsed_ms >= 7_200_000, 'Cleanup cannot satisfy the workload duration');
-  verifyWindows(windows, rounds, end, stats);
+  verifyWindows(windows, rounds, end, stats, partialCpu);
   const trend = values => {
     const count = Math.floor(values.length / 4);
     assert.ok(count > 0);

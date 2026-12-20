@@ -2,6 +2,23 @@
 
 2026-12-12 至 20 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百一十六轮复核 · PR #19 采样窗口和整数记录
+
+#21 父提交 `7ce7c83` 的[离线复核程序](../scripts/verify-stability.mjs)会接受进程和 RSS 峰值均为零、CPU 峰值却为 225.47% 的窗口。新版采样器只累计完整读数，这三个值不可能同时出现。复核程序现在按实际观测器源码识别采样顺序。只有两版已知的旧程序可能在进程退出前只记到 CPU，所有版本都拒绝零进程窗口中非零的 RSS。
+
+同一份页数写成 `12.0` 或 `12e0` 时，现场的 Python 读取程序会拒绝，原离线复核程序却会读成 `12`。[共享 JSON 解码器](../scripts/install-browsers.mjs)现在允许归档调用方在解析时检查原始数字。安装程序和依赖清单继续使用默认解析方式。[观测器](../scripts/observe-stability.py)也会检查返回报告的整数写法，秒数、CPU 百分比和中位数仍可带小数。
+
+| 复核 | 结果 |
+| --- | --- |
+| [归档](../tests/review-s57-stability.test.mjs)和[报告](../tests/review-s57-observer.test.mjs) | 新增 50 项，父提交通过 13 项，修复后全部通过。#19 合并版按原输入摘要运行通过 9 项。原版没有自动调用复核程序，且采样顺序不同，不能将失败项数视为独立缺陷数 |
+| 数字写法 | 对归档中 909 处数字各作 4 种等值改写。拒绝 2,648 组计数等整数格式错误，接受 988 组合法写法。默认解码前后结果一致。报告另外拒绝 56 组不合规整数和 110 组错误类型或数值，接受 32 组合法改写 |
+| 采样与反向检查 | 12 份代码分别模拟进程在读取 CPU 后退出。4 份旧代码只留下 CPU，另外 8 份丢弃不完整读数，432 组窗口检查符合各自行为。15 组单项反向改动各自触发预期失败，正常对照均通过 |
+| 历史复算 | 逐个修改 1,504 份输入和另做 16 组缺文件检查，全部拒绝。#19、#20 分别编译后复算报告与归档逐字节一致，各拒绝 37 组异常副本。新版构建继续拒绝把历史记录当成本版验收 |
+
+GX10 ARM64 离线安装、编译后，196 个文件共 6724/6724 通过，无跳过或取消。A28 的 86 项、A29 的 403 项在关闭 Python 断言后串行重跑也全部通过。另跑共享解码相关测试 134 项全部通过。120 个编译文件与父提交一致，11 份 Schema、37 项独立包非浏览器检查、11 项架构与 10 项兼容检查通过。
+
+[验证数据](evidence/pr19-s57-review.json)见 `observation_numbers`。历史归档、采集运行时和依赖锁未改。真实双浏览器、外站、跨平台和修复版两小时长测仍待完成，发布状态维持 **BLOCKED**。
+
 ## 第二百一十五轮复核 · PR #19 两小时门槛与测试站清理
 
 第 17 轮完成 204 页时，如果计时距离两小时还差一纳秒，原[工作负载](../scripts/stability.mjs)会把 7,199,999.999999 毫秒舍入为 7,200,000 毫秒并提前停止。现在先计算单调时钟的纳秒差，再取完整毫秒数。轮末记录和停止判断共用一次读数。[两个观测入口](../scripts/fixture_workload.py)也按完整毫秒核对结束记录。误写或重复传入 `--smoke` 会在创建资源前报错。

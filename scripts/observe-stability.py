@@ -51,13 +51,17 @@ def trend(rows, metric):
                 last_median=median(row[metric] for row in rows[-quarter:]))
 
 
-def matches(actual, expected):
+def matches(actual, expected, field=None):
     if isinstance(expected, dict):
         return (isinstance(actual, dict) and actual.keys() == expected.keys()
-                and all(matches(actual[key], value) for key, value in expected.items()))
+                and all(matches(actual[key], value, key) for key, value in expected.items()))
     # Python would otherwise equate a false flag with an exit code of zero.
     if isinstance(expected, bool) or isinstance(actual, bool):
         return actual is expected
+    # Decimal('12.0') compares equal to 12. Counts must be integer tokens
+    # even when a decimal or exponent would have the same numeric value.
+    if type(expected) is int and field not in ('elapsed_s', 'peak_cpu_pct', 'first_median', 'last_median'):
+        return type(actual) is int and actual == expected
     if isinstance(expected, float):
         expected = Decimal(str(expected))
     return actual == expected

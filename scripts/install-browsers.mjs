@@ -31,14 +31,16 @@ function decimalForm(token) {
 
 // Keep this standalone installer usable before tsc or npm install. The
 // offline checks import the same decoder without running the CLI.
-export function decodeJson(bytes, label, allowBom = true) {
+export function decodeJson(bytes, label, allowBom = true, checkNumber) {
   const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: !allowBom }).decode(bytes);
   let members = 0, quoted = false;
-  const parsed = JSON.parse(text, (_, value, context) => {
+  const parsed = JSON.parse(text, (key, value, context) => {
     if (value && typeof value === 'object' && !Array.isArray(value)) members += Object.keys(value).length;
     if (typeof value === 'number' && (!Number.isFinite(value) ||
         (context.source !== String(value) && decimalForm(context.source) !== decimalForm(String(value)))))
       throw new Error(label + ' number would lose precision.');
+    // Only the reviver can still distinguish an integer from e.g. 12.0.
+    if (typeof value === 'number') checkNumber?.(key, context.source);
     return value;
   });
   for (let i = 0; i < text.length; i++) {
