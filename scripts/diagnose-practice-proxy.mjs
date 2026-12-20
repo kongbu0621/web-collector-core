@@ -74,20 +74,38 @@ export function finalOutcome(row, ...errors) {
 
 // A response event only means headers arrived. A pending or failed body
 // cannot establish that the page received JSON. Do not retain payloads.
-async function receivedJson(responses, deadline) {
+async function receivedJson(products, deadline, refused) {
   const remaining = deadline - performance.now();
-  if (!responses.length || remaining <= 0) return false;
+  if (!products.size || remaining <= 0) return false;
   const timer = new AbortController();
   try {
-    const parsed = Promise.any(responses.map(async response => {
+    // The DOM can be ready before one or more of the dispatched requests
+    // has received headers. Give each of them the same remaining budget.
+    const parsed = Promise.any([...products.values()].map(async ({ promise }) => {
+      const response = await promise;
+      if (!response || timer.signal.aborted || performance.now() >= deadline) throw new Error('NO_RESPONSE');
       const bytes = await response.body();
+      if (timer.signal.aborted || performance.now() >= deadline) throw new Error('LATE_BODY');
       const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
       if (data === null || typeof data !== 'object' || !Object.keys(data).length)
         throw new Error('INVALID_JSON_SHAPE');
       return true;
     })).catch(() => false);
-    return await Promise.race([parsed, sleep(Math.ceil(remaining), false, { signal: timer.signal })])
-      && performance.now() < deadline;
+    const valid = await Promise.race([parsed, refused, sleep(Math.ceil(remaining), false, { signal: timer.signal })]);
+    return valid === true && performance.now() < deadline;
+  } finally { timer.abort(); }
+}
+
+// Playwright's allTextContents() has no timeout of its own.
+async function readTexts(locator, deadline, refused) {
+  const remaining = deadline - performance.now();
+  if (remaining <= 0) return null;
+  const timer = new AbortController();
+  try {
+    const texts = await Promise.race([
+      locator.allTextContents(), refused, sleep(Math.ceil(remaining), null, { signal: timer.signal })
+    ]);
+    return performance.now() < deadline ? texts : null;
   } finally { timer.abort(); }
 }
 
@@ -131,7 +149,8 @@ async function visit(files, target, server, pem, rules, pace, row) {
   const home = await mkdtemp(join(tmpdir(), 'practice-check-'));
   const profile = join(home, 'profile');
   const chrome = files.backend === 'chromium';
-  let context, closing = false;
+  const routes = new AbortController();
+  let context;
   try {
     if (pem) {
       const dirs = chrome ? [join(home, '.pki/nssdb'), join(home, 'data/pki/nssdb')] : [profile];
@@ -149,46 +168,73 @@ async function visit(files, target, server, pem, rules, pace, row) {
     if (context.browser()?.version() !== files.version) throw new Error('WRONG_BUILD');
     row.version = files.version;
     const page = context.pages()[0] ?? await context.newPage();
-    let count = 0;
-    const products = new WeakSet(), responses = [];
+    let count = 0, navigation;
+    const products = new Map();
+    const refused = Promise.withResolvers();
     const deadline = performance.now() + 45000;
     await context.routeWebSocket('**/*', socket => socket.close());
     await context.route('**/*', async route => {
       const request = route.request();
       try {
-        if (closing || row.stop_http || request.frame() !== page.mainFrame() || !permitted(target, request, rules) || ++count > 5)
+        if (routes.signal.aborted || request.frame() !== page.mainFrame() || !permitted(target, request, rules) || ++count > 5)
           return await route.abort();
-        await pace();
-        if (closing || row.stop_http || performance.now() >= deadline) return await route.abort();
-        if (new URL(request.url()).pathname === '/ajax/products/json') products.add(request);
+        if (request.resourceType() === 'document') {
+          // Do not combine evidence from a reload with the initial navigation.
+          if (navigation) return await route.abort();
+          navigation = request;
+        }
+        if (!navigation || !await pace(routes.signal, deadline) || routes.signal.aborted || performance.now() >= deadline)
+          return await route.abort();
+        if (new URL(request.url()).pathname === '/ajax/products/json') products.set(request, Promise.withResolvers());
         await route.continue();
-      } catch { await route.abort().catch(() => {}); }
+      } catch {
+        products.get(request)?.resolve(null);
+        await route.abort().catch(() => {});
+      }
     });
+    page.on('requestfailed', request => products.get(request)?.resolve(null));
     page.on('response', response => {
       const headers = response.headers();
       const flagged = challenged(headers['cf-mitigated']);
       observe(row, response.status(), flagged);
-      if (!flagged && response.status() === 200 && products.has(response.request())
-          && /^application\/(?:[\w.+-]+\+)?json\s*(?:;|$)/i.test(headers['content-type'] ?? ''))
-        responses.push(response);
+      if (row.stop_http) {
+        routes.abort();
+        refused.resolve(null);
+      }
+      const product = products.get(response.request());
+      if (product) product.resolve(!flagged && response.status() === 200 &&
+        /^application\/(?:[\w.+-]+\+)?json\s*(?:;|$)/i.test(headers['content-type'] ?? '') ? response : null);
     });
     const response = await page.goto(target, { timeout: 35000, waitUntil: 'domcontentloaded' });
     row.http = response?.status() ?? 0;
     const flagged = challenged(response?.headers()['cf-mitigated']);
-    if (row.http === 200 && !flagged && !row.stop_http && page.url() === target) {
+    if (row.http === 200 && !flagged && !row.stop_http && navigation && response.request() === navigation &&
+        response.url() === target && page.url() === target) {
+      const locator = page.locator(target === dynamic ? '.product-name' : 'h2');
       if (target === dynamic) {
-        const names = page.locator('.product-name');
-        await names.first().waitFor({ timeout: Math.max(1, deadline - performance.now()) });
-        row.records = (await names.allTextContents()).filter(name => name.trim()).length;
-        row.json_received = await receivedJson(responses, deadline);
+        await Promise.race([locator.first().waitFor({ timeout: Math.max(1, deadline - performance.now()) }), refused.promise]);
+        if (row.stop_http) return;
+      }
+      const texts = await readTexts(locator, deadline, refused.promise);
+      // Freeze the eligible requests at the DOM snapshot. Cancel queued
+      // routes before they consume pacing slots in the following sample.
+      routes.abort();
+      if (row.stop_http) return;
+      if (!texts) {
+        row.result = 'TIMEOUT';
+        return;
+      }
+      if (target === dynamic) {
+        row.records = texts.filter(name => name.trim()).length;
+        row.json_received = await receivedJson(products, deadline, refused.promise);
       } else {
-        row.records = (await page.locator('h2').allTextContents()).filter(t => /bypassed.*antibot challenge/i.test(t)).length;
+        row.records = texts.filter(t => /bypassed.*antibot challenge/i.test(t)).length;
       }
     }
-    row.result = outcome(row.http, flagged, page.url() === target && row.records > 0 &&
+    row.result = outcome(row.http, flagged, performance.now() < deadline && page.url() === target && row.records > 0 &&
       (target !== dynamic || row.json_received));
   } finally {
-    closing = true;
+    routes.abort();
     try { await context?.close(); }
     catch { row.cleanup_failed = true; }
     try { await rm(home, { recursive: true, force: true }); }
@@ -246,17 +292,19 @@ async function diagnose(files, proxy, pem) {
   const interval = Math.max(1500, (policy.getCrawlDelay(agent) ?? 0) * 1000);
   if (!Number.isFinite(interval) || interval > 10000 || ![origin + '/', dynamic, challenge].every(rules)) throw new Error('POLICY');
   let due = performance.now() + interval;
-  const pace = async () => {
+  const pace = async (signal, deadline = Infinity) => {
     // Several timers may wake together after an event loop stall. Claim
     // the next slot only on wakeup and recheck it after every wait.
-    for (;;) {
+    while (!signal?.aborted) {
       const now = performance.now();
+      if (now >= deadline || due >= deadline) return false;
       if (now >= due) {
         due = now + interval;
-        return;
+        return true;
       }
-      await sleep(Math.ceil(due - now));
+      await sleep(Math.ceil(due - now), undefined, { signal });
     }
+    return false;
   };
   await pace();
   const home = await client.fetch(origin + '/');

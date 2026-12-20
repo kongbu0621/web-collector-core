@@ -156,7 +156,84 @@ for (const [name, options, expected] of [
   });
 }
 
+for (const [name, options, valid] of [
+  ['in flight', { late: true }, true],
+  ['failed before headers', { late: 'failed' }, false],
+  ['late wrong type', { late: true, mime: 'text/plain' }, false],
+  ['late malformed body', { late: true, body: '[' }, false],
+  ['unrelated response', { late: true, unrouted: true }, false],
+  ['second beats pending', { body: 'pending', secondBody: '[1]' }, true],
+  ['second after failure', { body: 'failed', secondBody: '{"item":1}' }, true],
+  ['second also invalid', { body: '[]', secondBody: 'null' }, false],
+  ['failure after success', { body: '[1]', secondBody: 'failed' }, true]
+]) {
+  test('S5.8 timing / ' + name, () => {
+    const { row } = probe(options);
+    assert.equal(row.json_received, valid);
+    assert.equal(row.result, valid ? 'CONTENT' : 'UNVERIFIED');
+    if (!options.unrouted) assert.ok(row.elapsed_ms < 45000);
+  });
+}
+
+for (const stage of ['headersAt', 'bodyAt']) {
+  for (const at of [44999, 45000, 45001]) {
+    test('S5.8 timing / ' + stage + ' / ' + at, () => {
+      const { row } = probe({ late: true, [stage]: at });
+      assert.equal(row.json_received, at < 45000);
+      assert.equal(row.result, at < 45000 ? 'CONTENT' : 'UNVERIFIED');
+    });
+  }
+}
+
+for (const name of ['otherNavigation', 'otherUrl']) {
+  test('S5.8 timing / ' + name, () => {
+    const { row } = probe({ [name]: true });
+    assert.equal(row.http, 200);
+    assert.equal(row.result, 'UNVERIFIED');
+    assert.equal(row.records, 0);
+  });
+}
+
+test('S5.8 timing / initial document only', () => {
+  const { trace } = probe({ repeatDocument: true });
+  assert.equal(trace.aborted, 7);
+  assert.equal(trace.sent.length, 14);
+});
+
+for (const delay of [0, 3, 10]) {
+  for (const queued of [1, 2]) {
+    test('S5.8 timing / cancel queued / ' + delay + ' / ' + queued, () => {
+      const { trace, report } = probe({ delay, queued });
+      assert.equal(trace.aborted, queued);
+      assert.equal(trace.sent.length, 14);
+      assert.equal(trace.sent[5] - trace.sent[4], report.min_interval_ms);
+    });
+  }
+}
+
+for (const [stalledText, index] of [['names', 1], ['heading', 3]]) {
+  test('S5.8 timing / stalled ' + stalledText, () => {
+    const { report, trace } = probe({ stalledText });
+    const row = report.samples[index];
+    assert.equal(row.result, 'TIMEOUT');
+    assert.equal(row.elapsed_ms, 45000);
+    assert.equal(row.records, 0);
+    assert.equal(trace.closed, 8);
+  });
+}
+
 for (const [status, result] of [[401, 'AUTH_REQUIRED'], [403, 'DENIED'], [407, 'PROBE_ERROR'], [429, 'RATE_LIMITED']]) {
+  for (const phase of ['dom', 'texts', 'headers', 'body']) {
+    test('S5.8 timing / refusal / ' + status + ' / ' + phase, () => {
+      const { trace, report, row } = probe({ phase, statuses: [status] });
+      assert.equal(report.samples.length, 2);
+      assert.equal(row.stop_http, status);
+      assert.equal(row.result, result);
+      assert.equal(trace.readAfterStop, undefined);
+      assert.equal(trace.sent.length, 5);
+      assert.equal(row.elapsed_ms, 4500);
+    });
+  }
   for (const phase of ['load', 'wait', 'close', 'close error', 'navigation']) {
     test('S5.8 stop / ' + status + ' / ' + phase, () => {
       const closeError = phase === 'close error';

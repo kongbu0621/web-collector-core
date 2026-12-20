@@ -868,5 +868,577 @@
       "compatibility": 10,
       "package_checks": 37
     }
+  },
+  "observation_timing": {
+    "round": 224,
+    "date": "2026-12-21",
+    "reviewed_pr": 20,
+    "target_pr": 21,
+    "merge": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "parent": "4ce70e8b0e106271c3ebe4fd72bd642170a1866f",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/diagnose-practice-proxy.mjs": "ad0f2067f7b08b078dc47a8f83bda537a5ec86237d6558da829af22d5a6d74e7",
+      "tests/diagnostics/practice-proxy.mjs": "daee4dc3a3db50f0e9a1c46ec6ea100de437ffc1c8c6739c569ad49b7e645740",
+      "tests/review-s58-proxy.test.mjs": "870580c43bbb81b807c20b121551733584f5dc8cf3185fffff1e7d5b3930459c"
+    },
+    "playwright_client": {
+      "version": "1.62.0",
+      "resolved_bundle": "node_modules/playwright/node_modules/playwright-core/lib/coreBundle.js",
+      "sha256": "3258d1cf334c6afc95f22aa9c292436cb976b391e0437f1359c83b84f0cb9d66",
+      "review": "Checked the installed client. Route and response resolve the shared request object. The page receives response and requestfailed events. Locator.allTextContents calls Frame.$$eval without a timeout."
+    },
+    "regression": {
+      "added": 42,
+      "pr20": {
+        "tests": 42,
+        "pass": 11,
+        "fail": 31,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "a9efcccf4a4e80fe62d6c018cfc985545f96e22fd8b946acd11a58f61c43d587"
+      },
+      "parent": {
+        "tests": 42,
+        "pass": 10,
+        "fail": 32,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "7c92dcfea4ac84f7317001c46c444d799ef1b5f580642b23c8bfaf9b5d46fc22"
+      },
+      "fixed": {
+        "tests": 42,
+        "pass": 42,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "f0dc72cd326752fcb9349a53ce424242d7b1aa6a9f2667afe01e7a5e5665b02c"
+      },
+      "serial": {
+        "tests": 132,
+        "pass": 132,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "d6dce505fcf0a4884d121bac903579bdf684bb97cd2955136eb68add68b86de3"
+      },
+      "retained_by_name": 90,
+      "scope": "Run identical CLI tests on three offline builds. Vary the dispatched requests, navigation identity, document text reads, response order, refusals, queue depth and time relative to the deadline.",
+      "temporary_reversals": {
+        "early_snapshot": "S5.8 timing / in flight",
+        "first_request_only": "S5.8 timing / second beats pending",
+        "stop_at_first_error": "S5.8 timing / second after failure",
+        "last_request_only": "S5.8 timing / failure after success",
+        "miss_failed": "S5.8 timing / failed before headers",
+        "ignore_mime": "S5.8 timing / late wrong type",
+        "trust_unrelated": "S5.8 timing / unrelated response",
+        "wrong_request": "S5.8 timing / otherNavigation",
+        "wrong_url": "S5.8 timing / otherUrl",
+        "admit_reload": "S5.8 timing / initial document only",
+        "no_wait_cancel": "S5.8 timing / cancel queued / 0 / 2",
+        "no_stop_signal": "S5.8 timing / refusal / 401 / headers",
+        "body_wait": "S5.8 timing / refusal / 429 / body",
+        "post_stop_read": "S5.8 timing / refusal / 403 / dom",
+        "dom_unbounded": "S5.8 timing / stalled names",
+        "heading_unbounded": "S5.8 timing / stalled heading",
+        "dom_refusal": "S5.8 timing / refusal / 407 / texts",
+        "early_deadline": "S5.8 timing / headersAt / 44999",
+        "late_deadline": "S5.8 timing / bodyAt / 45000"
+      },
+      "method": "In isolated copies change one behavior at a time. Verify that the selected test fails and the dynamic array control still passes."
+    },
+    "scenarios": {
+      "method": "Keep a successful nine-sample control. Change a single condition in the first simulated browser visit. The 429 is emitted by body(), which PR 20 never called. Compare only parent and fixed for that case. Times are simulated milliseconds.",
+      "results": {
+        "pr20": {
+          "normal": {
+            "exit": 0,
+            "rows": 9,
+            "result": "CONTENT",
+            "ms": 4500,
+            "requests": 14,
+            "aborted": 0,
+            "next_gap": 1500
+          },
+          "in_flight": {
+            "exit": 1,
+            "rows": 9,
+            "result": "UNVERIFIED",
+            "ms": 4500,
+            "requests": 14,
+            "aborted": 0,
+            "next_gap": 1500
+          },
+          "other_request": {
+            "exit": 0,
+            "rows": 9,
+            "result": "CONTENT",
+            "ms": 4500,
+            "requests": 14,
+            "aborted": 0,
+            "next_gap": 1500
+          },
+          "reload": {
+            "exit": 0,
+            "rows": 9,
+            "result": "CONTENT",
+            "ms": 6000,
+            "requests": 15,
+            "aborted": 0,
+            "next_gap": 1500
+          },
+          "429_during_read": {
+            "exit": 0,
+            "rows": 9,
+            "result": "CONTENT",
+            "ms": 4500,
+            "requests": 14,
+            "aborted": 0,
+            "next_gap": 1500
+          },
+          "old_queue": {
+            "exit": 0,
+            "rows": 9,
+            "result": "CONTENT",
+            "ms": 7500,
+            "requests": 16,
+            "aborted": 0,
+            "next_gap": 1500
+          }
+        },
+        "parent": {
+          "normal": {
+            "exit": 0,
+            "rows": 9,
+            "result": "CONTENT",
+            "ms": 4500,
+            "requests": 14,
+            "aborted": 0,
+            "next_gap": 1500
+          },
+          "in_flight": {
+            "exit": 1,
+            "rows": 9,
+            "result": "UNVERIFIED",
+            "ms": 4500,
+            "requests": 14,
+            "aborted": 0,
+            "next_gap": 1500
+          },
+          "other_request": {
+            "exit": 0,
+            "rows": 9,
+            "result": "CONTENT",
+            "ms": 4500,
+            "requests": 14,
+            "aborted": 0,
+            "next_gap": 1500
+          },
+          "reload": {
+            "exit": 0,
+            "rows": 9,
+            "result": "CONTENT",
+            "ms": 6000,
+            "requests": 15,
+            "aborted": 0,
+            "next_gap": 1500
+          },
+          "429_during_read": {
+            "exit": 1,
+            "rows": 2,
+            "result": "RATE_LIMITED",
+            "ms": 45000,
+            "requests": 5,
+            "aborted": 0,
+            "next_gap": null
+          },
+          "old_queue": {
+            "exit": 0,
+            "rows": 9,
+            "result": "CONTENT",
+            "ms": 7500,
+            "requests": 14,
+            "aborted": 2,
+            "next_gap": 4500
+          }
+        },
+        "fixed": {
+          "normal": {
+            "exit": 0,
+            "rows": 9,
+            "result": "CONTENT",
+            "ms": 4500,
+            "requests": 14,
+            "aborted": 0,
+            "next_gap": 1500
+          },
+          "in_flight": {
+            "exit": 0,
+            "rows": 9,
+            "result": "CONTENT",
+            "ms": 4500,
+            "requests": 14,
+            "aborted": 0,
+            "next_gap": 1500
+          },
+          "other_request": {
+            "exit": 1,
+            "rows": 9,
+            "result": "UNVERIFIED",
+            "ms": 4500,
+            "requests": 14,
+            "aborted": 0,
+            "next_gap": 1500
+          },
+          "reload": {
+            "exit": 0,
+            "rows": 9,
+            "result": "CONTENT",
+            "ms": 4500,
+            "requests": 14,
+            "aborted": 1,
+            "next_gap": 1500
+          },
+          "429_during_read": {
+            "exit": 1,
+            "rows": 2,
+            "result": "RATE_LIMITED",
+            "ms": 4500,
+            "requests": 5,
+            "aborted": 0,
+            "next_gap": null
+          },
+          "old_queue": {
+            "exit": 0,
+            "rows": 9,
+            "result": "CONTENT",
+            "ms": 4500,
+            "requests": 14,
+            "aborted": 2,
+            "next_gap": 1500
+          }
+        }
+      }
+    },
+    "response_pairs": {
+      "method": "Combine two dispatched product requests. For each, deliver valid JSON, malformed JSON, HTTP 500, wrong media type, request failure, body failure, pending body or no headers. Deliver before or after the name snapshot independently. Expect CONTENT and exit 0 exactly when at least one is valid. Count a simulated visit reaching 45000 ms as timed_out.",
+      "results": {
+        "pr20": {
+          "cases": 256,
+          "expected": 60,
+          "missed": 21,
+          "false_positive": 96,
+          "timed_out": 0
+        },
+        "parent": {
+          "cases": 256,
+          "expected": 60,
+          "missed": 29,
+          "false_positive": 0,
+          "timed_out": 29
+        },
+        "fixed": {
+          "cases": 256,
+          "expected": 60,
+          "missed": 0,
+          "false_positive": 0,
+          "timed_out": 96
+        }
+      }
+    },
+    "text_reads": {
+      "method": "Leave the first name or heading read unresolved with no active browser handles, using the virtual clock. Count leftover directories before removing the temporary test parent. Separately use real timers to resolve the name read after 43000 ms plus about 4500 ms of prior work. End the real-timer control with a simulated 429 on the next navigation.",
+      "results": {
+        "pr20": {
+          "pending_names": {
+            "exit": 0,
+            "report": false,
+            "closed": 0,
+            "temporary_directories": 1
+          },
+          "delayed_names_real_timer": {
+            "exit": 1,
+            "report": true,
+            "closed": 2,
+            "temporary_directories": 0,
+            "outcome": "CONTENT",
+            "elapsed_ms": 47538,
+            "records": 1
+          },
+          "pending_heading": {
+            "exit": 0,
+            "report": false,
+            "closed": 2,
+            "temporary_directories": 1
+          }
+        },
+        "parent": {
+          "pending_names": {
+            "exit": 0,
+            "report": false,
+            "closed": 0,
+            "temporary_directories": 2
+          },
+          "delayed_names_real_timer": {
+            "exit": 1,
+            "report": true,
+            "closed": 2,
+            "temporary_directories": 0,
+            "outcome": "UNVERIFIED",
+            "elapsed_ms": 47543,
+            "records": 1
+          },
+          "pending_heading": {
+            "exit": 0,
+            "report": false,
+            "closed": 2,
+            "temporary_directories": 2
+          }
+        },
+        "fixed": {
+          "pending_names": {
+            "exit": 1,
+            "report": true,
+            "closed": 8,
+            "temporary_directories": 0,
+            "outcome": "TIMEOUT",
+            "elapsed_ms": 45000,
+            "records": 0
+          },
+          "delayed_names_real_timer": {
+            "exit": 1,
+            "report": true,
+            "closed": 2,
+            "temporary_directories": 0,
+            "outcome": "TIMEOUT",
+            "elapsed_ms": 45039,
+            "records": 0
+          },
+          "pending_heading": {
+            "exit": 1,
+            "report": true,
+            "closed": 8,
+            "temporary_directories": 0,
+            "outcome": "TIMEOUT",
+            "elapsed_ms": 45000,
+            "records": 0
+          }
+        }
+      }
+    },
+    "timer_control": {
+      "method": "Keep native Node timers and monotonic clock with simulated transport. Deliver the delayed response or refusal after 25 ms. Measure the first browser sample and interval to the next dispatch, if any. The next navigation returns 429 to end the control.",
+      "parent": {
+        "body": {
+          "outcome": "RATE_LIMITED",
+          "elapsed_ms": 45040,
+          "sent": 5,
+          "aborted": 0,
+          "next_ms": null
+        },
+        "headers": {
+          "outcome": "UNVERIFIED",
+          "elapsed_ms": 4501,
+          "sent": 6,
+          "aborted": 0,
+          "next_ms": 1502.0
+        },
+        "delayed": {
+          "outcome": "UNVERIFIED",
+          "elapsed_ms": 4501,
+          "sent": 6,
+          "aborted": 0,
+          "next_ms": 1502.1
+        },
+        "queue": {
+          "outcome": "CONTENT",
+          "elapsed_ms": 4502,
+          "sent": 6,
+          "aborted": 2,
+          "next_ms": 4504.0
+        }
+      },
+      "fixed": {
+        "body": {
+          "outcome": "RATE_LIMITED",
+          "elapsed_ms": 4529,
+          "sent": 5,
+          "aborted": 0,
+          "next_ms": null
+        },
+        "headers": {
+          "outcome": "AUTH_REQUIRED",
+          "elapsed_ms": 4527,
+          "sent": 5,
+          "aborted": 0,
+          "next_ms": null
+        },
+        "delayed": {
+          "outcome": "CONTENT",
+          "elapsed_ms": 4527,
+          "sent": 6,
+          "aborted": 0,
+          "next_ms": 1501.0
+        },
+        "queue": {
+          "outcome": "CONTENT",
+          "elapsed_ms": 4503,
+          "sent": 6,
+          "aborted": 2,
+          "next_ms": 1503.3
+        }
+      }
+    },
+    "late_errors": {
+      "method": "Use --unhandled-rejections=strict and reject a still pending promise during context close. Combine 4 stop responses with cancellation of the first element wait, text read and body read. Add text timeout, body timeout and a second successful response while the first body remains pending. Check that each process exits 1, writes its report, preserves the expected stop or outcome, closes the expected number of contexts and leaves no temporary entries.",
+      "fixed": {
+        "401_waiting": {
+          "result": "AUTH_REQUIRED",
+          "closed": 1,
+          "late_rejections": 1
+        },
+        "401_texts": {
+          "result": "AUTH_REQUIRED",
+          "closed": 1,
+          "late_rejections": 1
+        },
+        "401_body": {
+          "result": "AUTH_REQUIRED",
+          "closed": 1,
+          "late_rejections": 1
+        },
+        "403_waiting": {
+          "result": "DENIED",
+          "closed": 1,
+          "late_rejections": 1
+        },
+        "403_texts": {
+          "result": "DENIED",
+          "closed": 1,
+          "late_rejections": 1
+        },
+        "403_body": {
+          "result": "DENIED",
+          "closed": 1,
+          "late_rejections": 1
+        },
+        "407_waiting": {
+          "result": "PROBE_ERROR",
+          "closed": 1,
+          "late_rejections": 1
+        },
+        "407_texts": {
+          "result": "PROBE_ERROR",
+          "closed": 1,
+          "late_rejections": 1
+        },
+        "407_body": {
+          "result": "PROBE_ERROR",
+          "closed": 1,
+          "late_rejections": 1
+        },
+        "429_waiting": {
+          "result": "RATE_LIMITED",
+          "closed": 1,
+          "late_rejections": 1
+        },
+        "429_texts": {
+          "result": "RATE_LIMITED",
+          "closed": 1,
+          "late_rejections": 1
+        },
+        "429_body": {
+          "result": "RATE_LIMITED",
+          "closed": 1,
+          "late_rejections": 1
+        },
+        "names": {
+          "result": "TIMEOUT",
+          "closed": 8,
+          "late_rejections": 1
+        },
+        "body_timeout": {
+          "result": "UNVERIFIED",
+          "closed": 8,
+          "late_rejections": 2
+        },
+        "second_succeeds": {
+          "result": "CONTENT",
+          "closed": 8,
+          "late_rejections": 2
+        }
+      }
+    },
+    "prior_controls": {
+      "unchanged_inputs": {
+        "input_files": 186,
+        "inputs_sha256": "809178c181dbcdedfa25eb2b599e0103c0b2505a4a50bc4e742cefeb774a9aef",
+        "unchanged_inputs": 184,
+        "verified_script_and_lock_hashes": 4,
+        "network_control_sha256": "6c974ae11319b4f1b58e09c4c672b09f3bcbccf2a55432479572dac9c8f56085",
+        "collector_dns_errors": 9,
+        "control_content": 3,
+        "challenge_403": 6,
+        "challenge_ms": {
+          "chromium": 12595,
+          "camoufox": 15189
+        },
+        "collector_exit": 1,
+        "control_exit": 1
+      },
+      "a29_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "a29_negative_controls": 39,
+      "rechecked_unchanged": [
+        "cli_exit",
+        "response_order",
+        "waiting_request",
+        "homepage_and_report.combinations",
+        "homepage_and_report.file_limits"
+      ],
+      "concurrent_writers_single_winner": 12,
+      "dispatch_gaps_ms": [
+        [
+          1502.981,
+          1502.065,
+          3250.548,
+          1501.393
+        ],
+        [
+          1502.11,
+          1502.065,
+          3250.534,
+          1501.471
+        ]
+      ]
+    },
+    "limits": [
+      "Synthetic transport and page events only. Historical request timing and response bodies cannot be reconstructed. Presence of JSON does not prove correspondence with individual displayed names.",
+      "The content deadline excludes browser startup and cleanup. The original evidence, collector, dependencies and browser locks are unchanged. A07, Windows and release remain blocked."
+    ],
+    "validation": {
+      "clean_core": {
+        "tests": 7058,
+        "pass": 7058,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "e37b7ab064a77008356b8d1909a087dd8129fbee163f92a10a601bab5765bd71"
+      },
+      "test_files": 197,
+      "retained_by_name": 7016,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
   }
 }

@@ -76,7 +76,8 @@ async function launchPersistentContext() {
   const page = new EventEmitter();
   const frame = {};
   const first = !trace.closed;
-  let route, target;
+  const started = now;
+  let route, target, afterSnapshot;
   const send = async (url, type) => {
     const request = { method: () => 'GET', url: () => url, redirectedFrom: () => null,
       resourceType: () => type, frame: () => frame };
@@ -85,14 +86,19 @@ async function launchPersistentContext() {
       continue: () => { trace.sent.push(now); allowed = true; } });
     return allowed ? request : null;
   };
-  const respond = (request, status, flagged, mime = 'text/html') => {
+  const respond = (request, status, flagged, mime = 'text/html', body = options.body) => {
     const response = { request: () => request, url: request.url, status: () => status,
       headers: () => ({ 'content-type': mime, 'cf-mitigated': flagged ? 'challenge' : undefined }),
       body: async () => {
-        if (options.body === 'failed') throw new Error('private-fixture-detail');
-        if (options.body === 'pending') return new Promise(() => {});
-        if (options.body === 'encoding') return Buffer.from([91, 34, 255, 34, 93]);
-        return Buffer.from(options.body ?? '[{"name":"private-fixture-detail"}]');
+        if (first && options.phase === 'body') {
+          queueMicrotask(() => signal('body'));
+          return new Promise(() => {});
+        }
+        if (first && options.bodyAt !== undefined) now = started + options.bodyAt;
+        if (body === 'failed') throw new Error('private-fixture-detail');
+        if (body === 'pending') return new Promise(() => {});
+        if (body === 'encoding') return Buffer.from([91, 34, 255, 34, 93]);
+        return Buffer.from(body ?? '[{"name":"private-fixture-detail"}]');
       } };
     page.emit('response', response);
     return response;
@@ -108,6 +114,8 @@ async function launchPersistentContext() {
   page.goto = async url => {
     target = url;
     const doc = await send(url, 'document');
+    if (options.repeatDocument && (first || url.endsWith('/antibot-challenge'))) await send(url, 'document');
+    if (trace.closed === 2 && options.stalledText === 'heading') return respond(doc, 200, false);
     if (url.endsWith('/antibot-challenge')) return respond(doc, 403, true);
     const nav = respond(doc, first ? options.navigation ?? 200 : 200, false);
     if (first && options.navigation) throw Object.assign(new Error(), { name: 'TimeoutError' });
@@ -115,18 +123,45 @@ async function launchPersistentContext() {
     const [api, script] = await Promise.all([send(product, 'fetch'), send(new URL('/build/assets/app-test.js', url).href, 'script')]);
     pending.push(script);
     if (first && options.statuses?.length > 1) pending.push(await send(product + '2', 'xhr'));
-    if (api) respond(options.unrouted ? { ...api } : api, 200, options.apiChallenge,
+    if (first && options.secondBody) {
+      const other = await send(product + '2', 'xhr');
+      afterSnapshot = () => respond(other, 200, false, 'application/json', options.secondBody);
+    }
+    const headers = () => respond(options.unrouted ? { ...api } : api, 200, options.apiChallenge,
       options.mime ?? 'application/json; charset=utf-8');
+    if (first && options.phase === 'headers') afterSnapshot = () => signal('headers');
+    else if (first && options.late) afterSnapshot = () => {
+      if (options.headersAt !== undefined) now = started + options.headersAt;
+      if (options.late === 'failed') page.emit('requestfailed', api);
+      else headers();
+    };
+    else if (api) headers();
     signal('load');
     if (first && options.phase === 'load') await send(product, 'xhr');
+    if (first && options.queued) {
+      for (let i = 0; i < options.queued; i++) void send(product + i, 'xhr');
+    }
+    if (first && options.otherNavigation) return { ...nav, request: () => ({ ...doc }) };
+    if (first && options.otherUrl) return { ...nav, url: () => url + '/other' };
     return nav;
   };
   page.locator = () => ({
     first: () => ({ waitFor: async () => {
       signal('wait');
+      signal('dom');
       if (first && options.phase === 'wait') throw Object.assign(new Error(), { name: 'TimeoutError' });
     } }),
-    allTextContents: async () => ['item', '  ']
+    allTextContents: async () => {
+      if (first && options.phase === 'dom') trace.readAfterStop = true;
+      if (first && options.phase === 'texts') {
+        queueMicrotask(() => signal('texts'));
+        return new Promise(() => {});
+      }
+      if ((first && options.stalledText === 'names') || (trace.closed === 2 && options.stalledText === 'heading'))
+        return new Promise(() => {});
+      if (afterSnapshot) setImmediate(() => { if (!trace.closed) afterSnapshot(); });
+      return ['item', '  '];
+    }
   });
   return { browser: () => ({ version: () => 'fixture' }), pages: () => [page],
     routeWebSocket() {}, route(_, handler) { route = handler; },
