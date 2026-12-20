@@ -155,12 +155,17 @@ export async function exportFile(owner: StorageOwner, root: string, runId: strin
       await verifyDigest(reader.file, bytes, sha256);
       await reader.close();
       if (!unchanged(published, await check(target, written, 1n))) throw storageFailure();
-      // The caller still checks the writer and builds the report. Keep
-      // rollback armed until that work and the final path check succeed.
-      return () => {
+      const checkPublished = () => {
         directory.check();
         assertFileRevision(target, published);
+      };
+      return () => {
+        checkPublished();
+        // Closing the identity and directory handles can yield. Check the
+        // writer once more before releasing the store (phase 40).
+        scope.defer('export-writer-check', checkWriter, 37);
         rollback.disown();
+        return checkPublished;
       };
     },
   };

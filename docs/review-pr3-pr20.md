@@ -2,6 +2,26 @@
 
 2026-12-12 至 20 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百零三轮复核 · PR #18 临时文件清理与导出报告
+
+这次从两处可见结果反查执行顺序。第二页写入失败后，检查首条记录、材料、临时文件和实际同步的目录。导出完成后，按报告回读正式路径，核对内容和摘要。
+
+| 复现条件 | #21 父提交 `a06c5b3` | 修复后 |
+| --- | --- | --- |
+| 采集器尚未写入字节，临时文件里已出现其他内容 | 首次读文件信息失败后可能清除其他内容，空日志重建也可能误删 | [写入器](../src/storage/file-resources.ts)核对已提交给文件系统的字节数。若没有提交任何字节却发现非空内容，则保留文件并报错 |
+| 第二页正文或重建日志写到一半失败 | 删除临时文件后未同步所在目录 | 等待目录同步后返回，区分临时文件已经不存在与同步阶段找不到目录 |
+| 正式文件回读完毕，关闭剩余句柄期间发生改写、替换或删除 | SDK 仍可能返回与实际文件不符的成功报告 | [释放写锁前](../src/storage/temporary-file.ts)检查写锁与运行库，[返回报告前](../src/storage/export.ts)再核对目录和正式文件版本。发现变动时报告 `STORAGE_ERROR`，保留现场 |
+
+[32 项回归](../tests/review-s56-file-release.test.mjs)在 #18 合并版和 #21 父提交各通过 4 项，修复版通过 32 项。#18 当时没有后续增加的文件和目录句柄，部分注入点不同。#21 父提交通过的是 4 项只读对照。另在独立编译副本中分别撤去上述字节数检查、清理同步、写锁检查、返回前检查，分别检出 5、5、2、12 项失败。
+
+用 Linux 的进程文件大小限制触发实际 `EFBIG`。对照父提交和独立安装包的系统调用，第二页正文、记录日志和事件日志三次失败都能观察到临时文件删除，仅修复版随后同步所在目录。JSON、JSONL、CSV 输出分别差一字节写完时均能回滚，重试摘要一致。首条记录和材料未变，续跑只重新请求第二页，最终两条记录和 12 个连续事件。
+
+另由父提交创建任务，独立安装包续跑。48 组组合覆盖不可信证书、协议协商被拒、HTTPS 端口返回明文，两种 HTTP 配置、GET、HEAD、只读 POST、自动模式与 robots 开关。状态文件回读中断后再叠加导出超额和关闭期间改写。每组只连接一次，受测端点收到零次 HTTP 请求，重试导出得到空数组，运行摘要仍保留一次 `TLS_ERROR`。
+
+GX10 Linux ARM64 上，原有 6,076 项与新增 32 项全部通过，逐项核对名称与出现次数。第二份干净构建专项 316/316，安装包专项 1498/1498。各组有重叠。TypeScript 和 Python 编译、11 份 Schema、11 项架构、10 项 RF4 兼容和 37 项非浏览器包检查通过。两个构建和独立包的 120 个编译文件逐字节一致，公共入口、公共类型声明与锁文件不变。详见[验收记录](evidence/pr18-s56-review.json)中的 `file_release_review`。
+
+返回前检查使用目录和文件元数据，不会第三次回读全文。检查之后仍有外部修改的时间窗口。未实际填满磁盘、模拟断电、启动真实浏览器、访问外部站点或执行其他平台与两小时长测。
+
 ## 第二百零二轮复核 · PR #18 导出回滚与目录替换
 
 从第二页材料写入中断的任务中导出首条记录，复查失败后哪些文件还在、下次导出是否可用，以及恢复会再次请求哪些页面。发现并修复三处问题，见[导出入口](../src/storage/export.ts)和[临时文件与回滚](../src/storage/temporary-file.ts)。

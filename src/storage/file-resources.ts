@@ -94,6 +94,14 @@ export class CheckedWriter {
     await this.file.writeFile(data);
   }
 
+  async temporaryState(): Promise<BigIntStats> {
+    const current = await this.file.stat({ bigint: true });
+    // An empty rebuild or a failure before the first write cannot account
+    // for any bytes. Never adopt them as ours for publication or cleanup.
+    if (this.bytes === 0 && current.size !== 0n) throw changedFile();
+    return current;
+  }
+
   async verify(written: BigIntStats, start = 0n): Promise<string> {
     if (written.size > Number.MAX_SAFE_INTEGER || written.size !== start + BigInt(this.bytes)) throw changedFile();
     const sha256 = this.expected.digest('hex');
@@ -148,6 +156,15 @@ async function writeOwnedFile(path: string, destination: string | undefined, wri
       // probe, however, must demonstrate that it can remove its own file.
       if (destination === undefined || (error as NodeJS.ErrnoException).code !== 'ENOENT')
         throw new CollectorError('STORAGE_ERROR', 'storage', 'Cannot remove an owned temporary file.');
+      return;
+    }
+    // A failed publication never reaches the post-rename directory sync.
+    // Flush the removal before returning the failure. An ENOENT here is a
+    // sync failure, not a missing temporary. The write probe syncs its root
+    // separately on success.
+    if (destination !== undefined || primary !== undefined) {
+      try { await syncDirectory(dirname(path)); }
+      catch { throw new CollectorError('STORAGE_ERROR', 'storage', 'Cannot sync a temporary file removal.'); }
     }
   }, 20);
   try {
@@ -156,16 +173,15 @@ async function writeOwnedFile(path: string, destination: string | undefined, wri
     }, () => close(), 10);
     const writer = new CheckedWriter(file);
     try {
-      const created = await file.stat({bigint:true});
+      const created = await writer.temporaryState();
       if (!created.isFile() || created.nlink !== 1n) throw changedFile();
       await write(writer);
-      owned = await file.stat({bigint:true});
+      owned = await writer.temporaryState();
     } catch (error) {
       // Even an unsuccessful write can change the file. Capture its final
       // state through the still-open handle solely for cleanup.
-      const handle = file;
       owner.defer('temporary-identity', async () => {
-        try { owned = await handle.stat({bigint:true}); }
+        try { owned = await writer.temporaryState(); }
         catch { throw changedFile(); }
       }, 0);
       throw error;

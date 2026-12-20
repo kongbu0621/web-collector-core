@@ -2632,5 +2632,419 @@
       "Linux ARM64, loopback fixtures. No physical disk exhaustion, power loss, external sites, live browsers, other platforms or two-hour soak.",
       "Directory and file checks do not make path-based operations atomic against external changes. Suspect entries may be retained for inspection. Node does not provide the directory sync used here on Windows."
     ]
+  },
+  "file_release_review": {
+    "round": 203,
+    "date": "2026-12-20",
+    "reviewed_pr": 18,
+    "merge_commit": "c4d3118df566bd10fed994ed49f6a3a08b309819",
+    "target_pr": 21,
+    "parent": "a06c5b36fd888ad7777b6684026e773f4055a5a3",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "src/storage/export.ts": "5d3b920b2b9488edacbe49c09023ef527386403ccf29f09c2383ec0a98442961",
+      "src/storage/temporary-file.ts": "c4619d1fd8314dd35daa30def4b1b92ee7d6e8cd117ab790f46c6d3416147959",
+      "src/storage/file-resources.ts": "5c124a45bc07754b31e93ebe53e31ade91f9591c1dc6c164abbd8dd3632b4531",
+      "tests/review-s56-file-release.test.mjs": "979696268e722de5cbde4abe7e9f0f8882f235637786a26257bae57d39a373f7",
+      "tests/release-policy.test.mjs": "2b3a1931b4b75b1a8c6cf49b416da949bffd530bc1c8a9f189ca28962fa43b07",
+      "tests/review-s56-export-rollback.test.mjs": "9c3db525089ce3026c1904e98ae4008562d1a03cfc31e94feab17029b7816d47",
+      "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9",
+      "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1"
+    },
+    "regression": {
+      "command": "node tests/review-s56-file-release.test.mjs",
+      "pr18_merge": {
+        "tests": 32,
+        "pass": 4,
+        "fail": 28,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "86bea0de0a6724bd09b63f5b292ac6cd455d57c58bb3e47b1bd6ab0102125263"
+      },
+      "pr21_parent": {
+        "tests": 32,
+        "pass": 4,
+        "fail": 28,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "5d33f3c080c23de06953569ba3434f6b70dcf6b4d5d1423214fbffe07d11d160"
+      },
+      "fixed": {
+        "tests": 32,
+        "pass": 32,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "726a57d2690613239c8e25cd7471c58bba6b8831ad9337a971eecd3cf42041b0"
+      },
+      "interpretation": "The PR #18 merge did not have the later file and directory identity handles. Absent injection points and different release phases make those cases non-equivalent. The PR #21 parent passed only the four read-only controls."
+    },
+    "sensitivity_on_separate_build": [
+      {
+        "omitted": "temporary bytes",
+        "suite": "A21 untouched temporary",
+        "tests": 5,
+        "pass": 0,
+        "fail": 5,
+        "cancelled": 0,
+        "skipped": 0
+      },
+      {
+        "omitted": "directory sync",
+        "suite": "A21 rollback directory",
+        "tests": 5,
+        "pass": 0,
+        "fail": 5,
+        "cancelled": 0,
+        "skipped": 0
+      },
+      {
+        "omitted": "writer check",
+        "suite": "A21 lost ",
+        "tests": 2,
+        "pass": 0,
+        "fail": 2,
+        "cancelled": 0,
+        "skipped": 0
+      },
+      {
+        "omitted": "report check",
+        "suite": "A21 export release /",
+        "tests": 16,
+        "pass": 4,
+        "fail": 12,
+        "cancelled": 0,
+        "skipped": 0
+      }
+    ],
+    "verified_behavior": [
+      "Nonempty temporary content with zero bytes submitted by the writer is neither published nor removed, including a first stat retry and an empty rebuild.",
+      "Removing an owned temporary after a failed write syncs the containing directory. A sync error is separate from the original failure, including ENOENT during sync.",
+      "Recheck writer ownership after the export identity and directory handles close. Recheck the directories and file revision after closing the store and before reporting success. Preserve any file that changed after transfer."
+    ],
+    "cli_comparison": {
+      "method": "Linux prlimit --fsize and strace on the local CLI. Compared the parent build and the installed fix after EFBIG on page two, interrupted log rebuilds and three one-byte-short exports. Verified old files and SHA-256 after each failure, then resumed.",
+      "parent_removals": [
+        {
+          "target": ".raw.tmp",
+          "after_unlink_fsync": false
+        },
+        {
+          "target": "records.jsonl.",
+          "after_unlink_fsync": false
+        },
+        {
+          "target": "events.jsonl.",
+          "after_unlink_fsync": false
+        }
+      ],
+      "installed": {
+        "artifact_limit": 2097152,
+        "first_page_bytes": 131081,
+        "second_page_bytes": 3145750,
+        "cuts": [
+          [
+            "records.jsonl",
+            131470
+          ],
+          [
+            "events.jsonl",
+            134141
+          ]
+        ],
+        "export_rollbacks": [
+          {
+            "format": "json",
+            "limit": 131474,
+            "bytes": 131475,
+            "order": [
+              "EFBIG",
+              "unlink",
+              "directory fsync"
+            ],
+            "retry_equal": true
+          },
+          {
+            "format": "jsonl",
+            "limit": 131470,
+            "bytes": 131471,
+            "order": [
+              "EFBIG",
+              "unlink",
+              "directory fsync"
+            ],
+            "retry_equal": true
+          },
+          {
+            "format": "csv",
+            "limit": 131896,
+            "bytes": 131897,
+            "order": [
+              "EFBIG",
+              "unlink",
+              "directory fsync"
+            ],
+            "retry_equal": true
+          }
+        ],
+        "export_denials": [
+          [
+            "run",
+            "0o300"
+          ],
+          [
+            "run",
+            "0o500"
+          ],
+          [
+            "exports",
+            "0o300"
+          ],
+          [
+            "exports",
+            "0o400"
+          ]
+        ],
+        "denials": [
+          "runs",
+          "root"
+        ],
+        "observed_order": [
+          "fsync(runs)",
+          "fsync(root)",
+          "rename(records.jsonl)"
+        ],
+        "requests": [
+          "/one",
+          "/two",
+          "/two"
+        ],
+        "end": "success",
+        "records": 2,
+        "events": 12,
+        "synced_removals": [
+          {
+            "target": ".raw.tmp",
+            "after_unlink_fsync": true
+          },
+          {
+            "target": "records.jsonl.",
+            "after_unlink_fsync": true
+          },
+          {
+            "target": "events.jsonl.",
+            "after_unlink_fsync": true
+          }
+        ]
+      },
+      "sha256": {
+        "trace-limit.py": "0795f34ef0554de8837037538567e218b9277ff6bae8db91e8a986e960f1aa9c",
+        "parent-trace.log": "bca78c7621ae172ab8b6ccad34ecf042e5c404c5a11799b3e02338320b939727",
+        "trace.log": "0c19571183b3da5ebbbcb370ebe7c3ee40f4ce0606c2b1202cb2b3c6dcab532a",
+        "parent-trace.json": "bd0850810e47d77ad0837ca9f059013378487a7e516a2be096c908120e7f84c4",
+        "trace.json": "68352e58a5d70d17a929471a1c7e5f64bb2a3f63f1022deba1b1a3c9f5d99efb"
+      }
+    },
+    "readonly": {
+      "test": "A21",
+      "access": "EACCES",
+      "mode": "0500",
+      "writable": false,
+      "status": "STORAGE_ERROR",
+      "events": 0,
+      "network": 0,
+      "existing_file_unchanged": true,
+      "initialized": {
+        "writable": false,
+        "denied": [
+          "collect",
+          "resume",
+          "export"
+        ]
+      },
+      "sync_denied": {
+        "mode": "0300",
+        "parents": [
+          "root",
+          "runs"
+        ],
+        "access": "EACCES"
+      },
+      "journal_unchanged": true,
+      "restored": {
+        "status": "success",
+        "network": 1
+      }
+    },
+    "tls_and_storage": {
+      "method": "Started on the PR #21 parent and resumed on the installed fix. TLS refusal, state.json readback failure, resume, export budget failure, export rewrite on store close, final retry. Checked one connection, zero HTTP requests, one non-retryable TLS_ERROR, the retained edited output, an unchanged summary and a subsequent empty JSON array.",
+      "tls": {
+        "profiles": [
+          "chrome",
+          "firefox"
+        ],
+        "methods": [
+          "GET",
+          "HEAD",
+          "POST",
+          "auto"
+        ],
+        "robots": [
+          false,
+          true
+        ],
+        "cases": 16,
+        "tcp": 16,
+        "http": 0,
+        "recovered": 16,
+        "retention": 12
+      },
+      "alpn": {
+        "profiles": [
+          "chrome",
+          "firefox"
+        ],
+        "methods": [
+          "GET",
+          "HEAD",
+          "POST",
+          "auto"
+        ],
+        "robots": [
+          false,
+          true
+        ],
+        "cases": 16,
+        "tcp": 16,
+        "http": 0,
+        "recovered": 16,
+        "retention": 12
+      },
+      "plain": {
+        "profiles": [
+          "chrome",
+          "firefox"
+        ],
+        "methods": [
+          "GET",
+          "HEAD",
+          "POST",
+          "auto"
+        ],
+        "robots": [
+          false,
+          true
+        ],
+        "cases": 16,
+        "tcp": 16,
+        "http": 0,
+        "recovered": 16,
+        "retention": 12
+      }
+    },
+    "validation": {
+      "build": "Two clean npm ci --offline builds, Python syntax compilation and 11 schemas. Identical package entry points and lockfiles.",
+      "original_command": "node --test --test-concurrency=7 tests/*.test.mjs (189 files before adding the new test file)",
+      "original": {
+        "tests": 6076,
+        "pass": 6076,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "7e3777b57205bab13002f11d0712f6d49876d47d59c5ded4b506533c3281e028"
+      },
+      "new": {
+        "tests": 32,
+        "pass": 32,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "726a57d2690613239c8e25cd7471c58bba6b8831ad9337a971eecd3cf42041b0"
+      },
+      "total": 6108,
+      "previous_test_name_multiplicities_preserved": true,
+      "second_build_command": "node --test --test-concurrency=4 tests/release-policy.test.mjs tests/review-s56-*.test.mjs tests/tls.test.mjs tests/file-ownership.test.mjs tests/review-publication.test.mjs tests/review-rf4-publication.test.mjs",
+      "second_build": {
+        "tests": 316,
+        "pass": 316,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "9a6ad05fee7eb2a7916212df80a97efed4f9913b8ff79e3ea7176596bf5bc2e8"
+      },
+      "installed_files": [
+        "tests/review-s56-artifacts.test.mjs",
+        "tests/review-s56-recovery.test.mjs",
+        "tests/review-s56-release.test.mjs",
+        "tests/review-s56-transactions.test.mjs",
+        "tests/review-rf2d-ownership.test.mjs",
+        "tests/release-policy.test.mjs",
+        "tests/review-s53-publication.test.mjs",
+        "tests/storage-ownership.test.mjs",
+        "tests/review-rf2f-ownership.test.mjs",
+        "tests/rf2f-ownership.test.mjs",
+        "tests/review-s53-session-expiry.test.mjs",
+        "tests/export.test.mjs",
+        "tests/review-s56-admission.test.mjs",
+        "tests/tls.test.mjs",
+        "tests/review-finalization.test.mjs",
+        "tests/review-failure-recovery.test.mjs",
+        "tests/review-storage-isolation.test.mjs",
+        "tests/recovery.test.mjs",
+        "tests/review-s56-handshake.test.mjs",
+        "tests/http-ownership.test.mjs",
+        "tests/review-s52-http-robots-counts.test.mjs",
+        "tests/review-s52-http-redirects.test.mjs",
+        "tests/review-s53-evidence-quota.test.mjs",
+        "tests/review-s56-browser-errors.test.mjs",
+        "tests/review-s56-export.test.mjs",
+        "tests/proxy-diagnostic.test.mjs",
+        "tests/review-rf2b-capture.test.mjs",
+        "tests/rf2b-browser-lifecycle.test.mjs",
+        "tests/review-s56-export-rollback.test.mjs",
+        "tests/review-rf4-removal.test.mjs",
+        "tests/review-s56-file-release.test.mjs",
+        "tests/file-ownership.test.mjs",
+        "tests/review-publication.test.mjs",
+        "tests/review-rf4-publication.test.mjs"
+      ],
+      "installed": {
+        "tests": 1498,
+        "pass": 1498,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "106d3b4eabe40be40f9934df5044f7be795971cc1a19def79b1f76dbaa199826"
+      },
+      "architecture_checks": 11,
+      "rf4_compatibility_checks": 10,
+      "dependency_inventory": "INVENTORY_VERIFIED",
+      "changed_build_files_sha256": {
+        "storage/export.js": "87970521100f5a9887385405aae45c856f87b4078c6c9d6879363ff74cd5b806",
+        "storage/file-resources.d.ts": "fd762bb3698dfdc108f5cbba413c5511580520c4d593eb7d95cb9e25515beef8",
+        "storage/file-resources.js": "97ca5f2320331f01899593e3f3d7f754d29f45004cd7653c634ac22e1c452c31",
+        "storage/temporary-file.d.ts": "32403139008c10ddef3ddce8f22652197f828adba6146646c65e878c81b77ddc",
+        "storage/temporary-file.js": "89ff9714a5bed49cd065a6f0c999977bcc0db303e659582fe61cc6b9a9718a31"
+      },
+      "package": {
+        "command": "node scripts/verify-package.mjs",
+        "non_browser_checks": 37,
+        "pre_report_tarball_sha256": "9b1d779d20377c3d9ae78ac3d79fb574950b212be4a7a50e983d8e483edc9fa3",
+        "files": 425,
+        "assets": 14,
+        "identical_build_files": 120
+      }
+    },
+    "limits": [
+      "Linux ARM64 and local fixtures. No physical disk exhaustion, power loss, external sites, live browsers, other platforms or two-hour soak.",
+      "Final checks use file identity and revision metadata, not a third content read. They cannot exclude changes after the check. Windows lacks the directory sync used here."
+    ]
   }
 }

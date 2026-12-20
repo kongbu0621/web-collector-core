@@ -28,7 +28,7 @@ export async function exportRun(runId: string, options: ExportOptions): Promise<
   const { format, data_dir, max_bytes: maxBytes, signal = new AbortController().signal } = parsed.data;
   const owner = new StorageOwner(), id = randomUUID();
   const store = owner.resources.own('export-store', new RunStore(runId), store => store.close(), 40);
-  let report: ExportReport;
+  let report: ExportReport, checkPublished: () => void;
   try {
     checkAbort(signal); await store.openForExport(data_dir);
     const snapshot = store.exportSnapshot();
@@ -61,11 +61,14 @@ export async function exportRun(runId: string, options: ExportOptions): Promise<
       path: `exports/${runId}/${id}.${format}`, sha256, bytes, records, snapshot_seq: snapshot.seq,
       run_state: snapshot.lifecycle_state, run_status: snapshot.status, coverage: snapshot.coverage,
       csv_formula_escaped: format === 'csv', created_at: new Date().toISOString() });
-    confirm();
+    checkPublished = confirm();
   } catch (error) {
     return owner.fail(error instanceof CollectorError ? error :
       new CollectorError('STORAGE_ERROR', 'export', 'Cannot read the committed snapshot or publish the export.'));
   }
   await owner.close();
+  // Teardown may have outlived the verified file or its directory. At this
+  // point ownership has transferred, so report a change without unlinking.
+  checkPublished();
   return report;
 }
