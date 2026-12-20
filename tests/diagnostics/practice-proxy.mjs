@@ -1,6 +1,7 @@
 // Loaded only in the CLI test subprocess. Keep the command's argument parser,
 // route callbacks, report writer and exit status. No transport or browser runs.
 import { EventEmitter } from 'node:events';
+import { writeFileSync } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import { registerHooks } from 'node:module';
 import { basename } from 'node:path';
@@ -35,6 +36,7 @@ export async function writeFile(path, data, flags) {
 
 export async function link(...args) {
   if (options.fault === 'publish') throw new Error('private-fixture-detail');
+  if (options.fault === 'unfinished') return new Promise(() => {});
   return fs.link(...args);
 }
 
@@ -58,19 +60,31 @@ function addMarkers(headers, markers) {
 }
 
 export class Impit {
-  async fetch(url) {
+  async fetch(url, { signal } = {}) {
     trace.sent.push(now);
     const robots = url.endsWith('/robots.txt');
+    const timing = (robots ? options.robotsTiming : options.homeTiming) ?? {};
+    if (timing.track) signal?.addEventListener('abort', () => { trace.cancelled = true; });
+    if (timing.pending === 'headers') return new Promise(() => {});
+    if (timing.fetchError) throw Object.assign(new Error('private-fixture-detail'), { name: timing.fetchError });
+    now += timing.headers ?? 0;
+    const read = async text => {
+      if (timing.track) trace.read = true;
+      if (timing.pending === 'body') return new Promise(() => {});
+      if (timing.readError) throw Object.assign(new Error('private-fixture-detail'), { name: timing.readError });
+      now += timing.body ?? 0;
+      return text;
+    };
     const headers = new Headers({ 'content-type': robots ? 'text/plain' : 'text/html' });
     addMarkers(headers, robots ? options.robotsChallenge : options.homeChallenge);
     if (robots && options.robotsMime) headers.set('content-type', options.robotsMime);
     const rules = 'User-agent: *\nAllow: /\nCrawl-delay: ' + (options.delay ?? 0);
-    if (robots) return { status: 200, headers, text: async () => rules };
-    if (options.fault === 'race') await fs.writeFile(process.argv.at(-1), 'keep', { flag: 'wx' });
+    if (robots) return { status: 200, headers, text: () => read(options.policy ?? rules) };
+    if (options.fault === 'race') writeFileSync(process.argv.at(-1), 'keep', { flag: 'wx' });
     if (options.homeMime) headers.set('content-type', options.homeMime);
     return { status: options.homeStatus ?? 200, headers, text: async () => {
       if (options.homeReadError) throw new Error('private-fixture-detail');
-      return options.html ?? '<h1>Scraping</h1><a href="/javascript-rendering">Exercise</a>';
+      return read(options.html ?? '<h1>Scraping</h1><a href="/javascript-rendering">Exercise</a>');
     } };
   }
 }
@@ -187,6 +201,8 @@ async function launchPersistentContext() {
     async close() {
       trace.closed++;
       signal('close');
+      if (first && options.closePending) return new Promise(() => {});
+      if (first && options.closeTime) now += options.closeTime;
       if (first && options.routeOnClose) await send(new URL('/ajax/products/json', target).href, 'xhr');
       if (first && options.closeError) throw Object.assign(new Error(), { name: 'TimeoutError' });
     } };

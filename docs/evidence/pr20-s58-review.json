@@ -2131,5 +2131,918 @@
       "compatibility": 10,
       "package_checks": 37
     }
+  },
+  "http_and_shutdown": {
+    "round": 226,
+    "date": "2026-12-21",
+    "reviewed_pr": 20,
+    "target_pr": 21,
+    "merge": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "parent": "3e57b17810c1c9c4928053e02b242aa2851712b1",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/diagnose-practice-proxy.mjs": "35412d31f1dcdeaf33fa8ac53a674dabc83310ff8376a593ce6f411a5dcb33e3",
+      "tests/diagnostics/practice-proxy.mjs": "febedc082336c2771dc24ac7102c842edfa471d7316ff5340e3b1e806d6fa505",
+      "tests/review-s58-proxy.test.mjs": "3e3b38a3cd3a4fd9c94a74cc5779d9edaced8f7d11279eb5bcf64a4b4f3ba410"
+    },
+    "regression": {
+      "added": 40,
+      "pr20": {
+        "tests": 40,
+        "pass": 9,
+        "fail": 31,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "d0fd970d745362e8d87ed079f9b3481637e8bf320eb1f2dcc0d72d9426a3aa0c"
+      },
+      "parent": {
+        "tests": 40,
+        "pass": 10,
+        "fail": 30,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "7614c5aed2e57ebaf174e3ee79b239b59559606a590d909b457b70b2e5def247"
+      },
+      "fixed": {
+        "tests": 40,
+        "pass": 40,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "5b8ff0c567f519904272179d901883871c6d62a77891762a920db44125b85b4a"
+      },
+      "serial": {
+        "tests": 211,
+        "pass": 211,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "2766f7a5daf2a3bd1340c302d8bd2326c09b635009181d4dfecee02fbeeda406"
+      },
+      "retained_by_name": 171,
+      "scope": "Run identical offline CLI tests in three builds. Vary HTTP completion and error timing, policy and homepage bodies, browser close and report publication.",
+      "temporary_reversals": {
+        "policy_html": "S5.8 lifecycle / policy / markup",
+        "leading_comment": "S5.8 lifecycle / policy / leading comment",
+        "policy_in_rule": "S5.8 lifecycle / policy / literal in rule",
+        "policy_carriage": "S5.8 lifecycle / policy / mixed",
+        "allow_empty": "S5.8 lifecycle / policy / empty",
+        "home_form": "S5.8 lifecycle / home markup / form",
+        "home_template": "S5.8 lifecycle / home markup / inert",
+        "skip_header_timeout": "S5.8 lifecycle / homeTiming / headers pending",
+        "skip_body_timeout": "S5.8 lifecycle / robotsTiming / body pending",
+        "late_headers": "S5.8 lifecycle / homeTiming / headers at",
+        "late_body": "S5.8 lifecycle / robotsTiming / body at",
+        "reset_deadline": "S5.8 lifecycle / homeTiming / body late",
+        "early_deadline": "S5.8 lifecycle / robotsTiming / body before",
+        "signal": "S5.8 lifecycle / homeTiming / body pending",
+        "missing_status": "S5.8 lifecycle / home / decode",
+        "timeout_name": "S5.8 lifecycle / home / connect",
+        "decode_timeout": "S5.8 lifecycle / home / read",
+        "close_wait": "S5.8 lifecycle / close / pending",
+        "close_edge": "S5.8 lifecycle / close / at",
+        "close_early": "S5.8 lifecycle / close / before",
+        "fallback": "S5.8 lifecycle / unfinished publication"
+      },
+      "method": "Change one behavior at a time. Require the target to fail and a normal array case to pass. A preliminary close substitution also broke the normal case. Corrected its success return and repeated all pairs."
+    },
+    "examples": {
+      "method": "Use the previous test fixture with successful page samples. Inject one condition per run. All event times simulated. The result and HTTP status describe the static sample if present. Count temporary directories before removal of the test parent.",
+      "results": {
+        "pr20": {
+          "valid": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "result": "CONTENT",
+            "http": 200,
+            "closed": 8,
+            "read": false,
+            "temp": 0
+          },
+          "policy_markup": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "result": "CONTENT",
+            "http": 200,
+            "closed": 8,
+            "read": true,
+            "temp": 0
+          },
+          "home_form": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "result": "CONTENT",
+            "http": 200,
+            "closed": 8,
+            "read": true,
+            "temp": 0
+          },
+          "home_title": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "result": "CONTENT",
+            "http": 200,
+            "closed": 8,
+            "read": true,
+            "temp": 0
+          },
+          "policy_denied": {
+            "exit": 2,
+            "sent": 1,
+            "rows": 0,
+            "result": null,
+            "http": null,
+            "closed": 0,
+            "read": true,
+            "temp": 0
+          },
+          "unreadable_home": {
+            "exit": 2,
+            "sent": 2,
+            "rows": 0,
+            "result": null,
+            "http": null,
+            "closed": 0,
+            "read": false,
+            "temp": 0
+          },
+          "robots_headers_pending": {
+            "exit": 0,
+            "sent": 1,
+            "rows": 0,
+            "result": null,
+            "http": null,
+            "closed": 0,
+            "read": false,
+            "temp": 0
+          },
+          "robots_body_pending": {
+            "exit": 0,
+            "sent": 1,
+            "rows": 0,
+            "result": null,
+            "http": null,
+            "closed": 0,
+            "read": true,
+            "temp": 0
+          },
+          "robots_body_late": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "result": "CONTENT",
+            "http": 200,
+            "closed": 8,
+            "read": true,
+            "temp": 0
+          },
+          "robots_headers_late": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "result": "CONTENT",
+            "http": 200,
+            "closed": 8,
+            "read": true,
+            "temp": 0
+          },
+          "home_headers_pending": {
+            "exit": 0,
+            "sent": 2,
+            "rows": 0,
+            "result": null,
+            "http": null,
+            "closed": 0,
+            "read": false,
+            "temp": 0
+          },
+          "home_body_pending": {
+            "exit": 0,
+            "sent": 2,
+            "rows": 0,
+            "result": null,
+            "http": null,
+            "closed": 0,
+            "read": true,
+            "temp": 0
+          },
+          "home_body_late": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "result": "CONTENT",
+            "http": 200,
+            "closed": 8,
+            "read": true,
+            "temp": 0
+          },
+          "home_headers_late": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "result": "CONTENT",
+            "http": 200,
+            "closed": 8,
+            "read": true,
+            "temp": 0
+          }
+        },
+        "parent": {
+          "valid": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "result": "CONTENT",
+            "http": 200,
+            "closed": 8,
+            "read": false,
+            "temp": 0
+          },
+          "policy_markup": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "result": "CONTENT",
+            "http": 200,
+            "closed": 8,
+            "read": true,
+            "temp": 0
+          },
+          "home_form": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "result": "CONTENT",
+            "http": 200,
+            "closed": 8,
+            "read": true,
+            "temp": 0
+          },
+          "home_title": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "result": "CONTENT",
+            "http": 200,
+            "closed": 8,
+            "read": true,
+            "temp": 0
+          },
+          "policy_denied": {
+            "exit": 2,
+            "sent": 1,
+            "rows": 0,
+            "result": null,
+            "http": null,
+            "closed": 0,
+            "read": true,
+            "temp": 0
+          },
+          "unreadable_home": {
+            "exit": 2,
+            "sent": 2,
+            "rows": 0,
+            "result": null,
+            "http": null,
+            "closed": 0,
+            "read": false,
+            "temp": 0
+          },
+          "robots_headers_pending": {
+            "exit": 0,
+            "sent": 1,
+            "rows": 0,
+            "result": null,
+            "http": null,
+            "closed": 0,
+            "read": false,
+            "temp": 1
+          },
+          "robots_body_pending": {
+            "exit": 0,
+            "sent": 1,
+            "rows": 0,
+            "result": null,
+            "http": null,
+            "closed": 0,
+            "read": true,
+            "temp": 1
+          },
+          "robots_body_late": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "result": "CONTENT",
+            "http": 200,
+            "closed": 8,
+            "read": true,
+            "temp": 0
+          },
+          "robots_headers_late": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "result": "CONTENT",
+            "http": 200,
+            "closed": 8,
+            "read": true,
+            "temp": 0
+          },
+          "home_headers_pending": {
+            "exit": 0,
+            "sent": 2,
+            "rows": 0,
+            "result": null,
+            "http": null,
+            "closed": 0,
+            "read": false,
+            "temp": 1
+          },
+          "home_body_pending": {
+            "exit": 0,
+            "sent": 2,
+            "rows": 0,
+            "result": null,
+            "http": null,
+            "closed": 0,
+            "read": true,
+            "temp": 1
+          },
+          "home_body_late": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "result": "CONTENT",
+            "http": 200,
+            "closed": 8,
+            "read": true,
+            "temp": 0
+          },
+          "home_headers_late": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "result": "CONTENT",
+            "http": 200,
+            "closed": 8,
+            "read": true,
+            "temp": 0
+          }
+        },
+        "fixed": {
+          "valid": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "result": "CONTENT",
+            "http": 200,
+            "closed": 8,
+            "read": false,
+            "temp": 0
+          },
+          "policy_markup": {
+            "exit": 2,
+            "sent": 1,
+            "rows": 0,
+            "result": null,
+            "http": null,
+            "closed": 0,
+            "read": true,
+            "temp": 0
+          },
+          "home_form": {
+            "exit": 1,
+            "sent": 2,
+            "rows": 1,
+            "result": "CHALLENGE",
+            "http": 200,
+            "closed": 0,
+            "read": true,
+            "temp": 0
+          },
+          "home_title": {
+            "exit": 1,
+            "sent": 2,
+            "rows": 1,
+            "result": "CHALLENGE",
+            "http": 200,
+            "closed": 0,
+            "read": true,
+            "temp": 0
+          },
+          "policy_denied": {
+            "exit": 2,
+            "sent": 1,
+            "rows": 0,
+            "result": null,
+            "http": null,
+            "closed": 0,
+            "read": true,
+            "temp": 0
+          },
+          "unreadable_home": {
+            "exit": 1,
+            "sent": 2,
+            "rows": 1,
+            "result": "PROBE_ERROR",
+            "http": 0,
+            "closed": 0,
+            "read": false,
+            "temp": 0
+          },
+          "robots_headers_pending": {
+            "exit": 2,
+            "sent": 1,
+            "rows": 0,
+            "result": null,
+            "http": null,
+            "closed": 0,
+            "read": false,
+            "temp": 0
+          },
+          "robots_body_pending": {
+            "exit": 2,
+            "sent": 1,
+            "rows": 0,
+            "result": null,
+            "http": null,
+            "closed": 0,
+            "read": true,
+            "temp": 0
+          },
+          "robots_body_late": {
+            "exit": 2,
+            "sent": 1,
+            "rows": 0,
+            "result": null,
+            "http": null,
+            "closed": 0,
+            "read": true,
+            "temp": 0
+          },
+          "robots_headers_late": {
+            "exit": 2,
+            "sent": 1,
+            "rows": 0,
+            "result": null,
+            "http": null,
+            "closed": 0,
+            "read": false,
+            "temp": 0
+          },
+          "home_headers_pending": {
+            "exit": 1,
+            "sent": 2,
+            "rows": 1,
+            "result": "TIMEOUT",
+            "http": 0,
+            "closed": 0,
+            "read": false,
+            "temp": 0
+          },
+          "home_body_pending": {
+            "exit": 1,
+            "sent": 2,
+            "rows": 1,
+            "result": "TIMEOUT",
+            "http": 200,
+            "closed": 0,
+            "read": true,
+            "temp": 0
+          },
+          "home_body_late": {
+            "exit": 1,
+            "sent": 2,
+            "rows": 1,
+            "result": "TIMEOUT",
+            "http": 200,
+            "closed": 0,
+            "read": true,
+            "temp": 0
+          },
+          "home_headers_late": {
+            "exit": 1,
+            "sent": 2,
+            "rows": 1,
+            "result": "TIMEOUT",
+            "http": 200,
+            "closed": 0,
+            "read": false,
+            "temp": 0
+          }
+        }
+      }
+    },
+    "combinations": {
+      "method": "For robots and the homepage combine 7 header times and 10 body durations. Require completion strictly before 20000 ms in total per request. Cross 5 failure statuses with 19999, 20000 and 20001 ms and a never resolving body. Combine 8 policy lines with 3 line separators. Place 12 HTML fragments before and after otherwise valid content.",
+      "results": {
+        "pr20": {
+          "timings": 140,
+          "within_budget": 50,
+          "late_success": 90,
+          "valid_lost": 0,
+          "late_read": 40,
+          "known_status": 15,
+          "lost_status": 15,
+          "policies": 24,
+          "markup_accepted": 12,
+          "policy_false_reject": 0,
+          "home_clues": 24,
+          "challenge_accepted": 14,
+          "home_false_reject": 0
+        },
+        "parent": {
+          "timings": 140,
+          "within_budget": 50,
+          "late_success": 90,
+          "valid_lost": 0,
+          "late_read": 40,
+          "known_status": 15,
+          "lost_status": 0,
+          "policies": 24,
+          "markup_accepted": 12,
+          "policy_false_reject": 0,
+          "home_clues": 24,
+          "challenge_accepted": 14,
+          "home_false_reject": 0
+        },
+        "fixed": {
+          "timings": 140,
+          "within_budget": 50,
+          "late_success": 0,
+          "valid_lost": 0,
+          "late_read": 0,
+          "known_status": 15,
+          "lost_status": 0,
+          "policies": 24,
+          "markup_accepted": 0,
+          "policy_false_reject": 0,
+          "home_clues": 24,
+          "challenge_accepted": 0,
+          "home_false_reject": 0
+        }
+      }
+    },
+    "native_timers": {
+      "method": "Native Node timers with simulated transport. Withhold headers or deliver headers after 12000 ms and leave the body pending until cancelled. Separately withhold browser close with and without a 429. Measure until abort or start of temporary profile removal. Old runs without active handles exited before producing reports.",
+      "parent": {
+        "robots_headers": {
+          "exit": 0,
+          "requests": 1,
+          "rows": 0,
+          "temporary_directories": 1,
+          "wait_ms": null,
+          "signal_aborted": false,
+          "last_result": null,
+          "cleanup_failed": false
+        },
+        "robots_body": {
+          "exit": 0,
+          "requests": 1,
+          "rows": 0,
+          "temporary_directories": 1,
+          "wait_ms": null,
+          "signal_aborted": false,
+          "last_result": null,
+          "cleanup_failed": false
+        },
+        "home_headers": {
+          "exit": 0,
+          "requests": 2,
+          "rows": 0,
+          "temporary_directories": 1,
+          "wait_ms": null,
+          "signal_aborted": false,
+          "last_result": null,
+          "cleanup_failed": false
+        },
+        "home_body": {
+          "exit": 0,
+          "requests": 2,
+          "rows": 0,
+          "temporary_directories": 1,
+          "wait_ms": null,
+          "signal_aborted": false,
+          "last_result": null,
+          "cleanup_failed": false
+        },
+        "close": {
+          "exit": 0,
+          "requests": 5,
+          "rows": 0,
+          "temporary_directories": 2,
+          "wait_ms": null,
+          "signal_aborted": false,
+          "last_result": null,
+          "cleanup_failed": false
+        },
+        "limit_close": {
+          "exit": 0,
+          "requests": 5,
+          "rows": 0,
+          "temporary_directories": 2,
+          "wait_ms": null,
+          "signal_aborted": false,
+          "last_result": null,
+          "cleanup_failed": false
+        }
+      },
+      "fixed": {
+        "robots_headers": {
+          "exit": 2,
+          "requests": 1,
+          "rows": 0,
+          "temporary_directories": 0,
+          "wait_ms": 20010.9,
+          "signal_aborted": true,
+          "last_result": null,
+          "cleanup_failed": false
+        },
+        "robots_body": {
+          "exit": 2,
+          "requests": 1,
+          "rows": 0,
+          "temporary_directories": 0,
+          "wait_ms": 20007.7,
+          "signal_aborted": true,
+          "last_result": null,
+          "cleanup_failed": false
+        },
+        "home_headers": {
+          "exit": 1,
+          "requests": 2,
+          "rows": 1,
+          "temporary_directories": 0,
+          "wait_ms": 20013.5,
+          "signal_aborted": true,
+          "last_result": "TIMEOUT",
+          "cleanup_failed": false
+        },
+        "home_body": {
+          "exit": 1,
+          "requests": 2,
+          "rows": 1,
+          "temporary_directories": 0,
+          "wait_ms": 20008.2,
+          "signal_aborted": true,
+          "last_result": "TIMEOUT",
+          "cleanup_failed": false
+        },
+        "close": {
+          "exit": 1,
+          "requests": 5,
+          "rows": 2,
+          "temporary_directories": 0,
+          "wait_ms": 20009.1,
+          "signal_aborted": false,
+          "last_result": "PROBE_ERROR",
+          "cleanup_failed": true
+        },
+        "limit_close": {
+          "exit": 1,
+          "requests": 5,
+          "rows": 2,
+          "temporary_directories": 0,
+          "wait_ms": 20017.1,
+          "signal_aborted": false,
+          "last_result": "RATE_LIMITED",
+          "cleanup_failed": true
+        }
+      }
+    },
+    "impit_wrapper": {
+      "method": "Run the installed Impit JS wrapper with a simulated native class. Check body access, abort notification and strict rejection handling. Values are exit code, sample count and calls to response.abort. There is no response object before headers.",
+      "sha256": "1c98b495819d406930cc5db92d20dd7522b43d6f1d43251bad3e86cea3f6fedb",
+      "fixed": {
+        "robots_headers": [
+          2,
+          0,
+          0
+        ],
+        "robots_pending": [
+          2,
+          0,
+          1
+        ],
+        "robots_limit": [
+          2,
+          0,
+          1
+        ],
+        "robots_marked": [
+          2,
+          0,
+          1
+        ],
+        "robots_failure": [
+          2,
+          0,
+          0
+        ],
+        "robots_success": [
+          0,
+          9,
+          0
+        ],
+        "home_headers": [
+          1,
+          1,
+          0
+        ],
+        "home_pending": [
+          1,
+          1,
+          1
+        ],
+        "home_limit": [
+          1,
+          1,
+          1
+        ],
+        "home_marked": [
+          1,
+          1,
+          1
+        ],
+        "home_failure": [
+          1,
+          1,
+          0
+        ],
+        "home_success": [
+          0,
+          9,
+          0
+        ]
+      }
+    },
+    "prior_controls": {
+      "unchanged_inputs": {
+        "input_files": 186,
+        "inputs_sha256": "809178c181dbcdedfa25eb2b599e0103c0b2505a4a50bc4e742cefeb774a9aef",
+        "unchanged_inputs": 184,
+        "verified_script_and_lock_hashes": 4,
+        "network_control_sha256": "6c974ae11319b4f1b58e09c4c672b09f3bcbccf2a55432479572dac9c8f56085",
+        "collector_dns_errors": 9,
+        "control_content": 3,
+        "challenge_403": 6,
+        "challenge_ms": {
+          "chromium": 12595,
+          "camoufox": 15189
+        },
+        "collector_exit": 1,
+        "control_exit": 1
+      },
+      "a29_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "a29_negative_controls": 39,
+      "rechecked_unchanged": [
+        "cli_exit",
+        "response_order",
+        "waiting_request",
+        "homepage_and_report.combinations",
+        "homepage_and_report.file_limits",
+        "observation_timing.response_pairs",
+        "observation_timing.late_errors",
+        "response_classification.combinations",
+        "response_classification.precedence"
+      ],
+      "concurrent_writers_single_winner": 12,
+      "dispatch_gaps_ms": [
+        [
+          1502.003,
+          1501.056,
+          3250.545,
+          1501.562
+        ],
+        [
+          1502.734,
+          1500.896,
+          3250.548,
+          1501.687
+        ]
+      ],
+      "text_reads": {
+        "pending_names": {
+          "exit": 1,
+          "report": true,
+          "closed": 8,
+          "temporary_directories": 0,
+          "outcome": "TIMEOUT",
+          "elapsed_ms": 45000,
+          "records": 0
+        },
+        "delayed_names_real_timer": {
+          "exit": 1,
+          "report": true,
+          "closed": 2,
+          "temporary_directories": 0,
+          "outcome": "TIMEOUT",
+          "elapsed_ms": 45038,
+          "records": 0
+        },
+        "pending_heading": {
+          "exit": 1,
+          "report": true,
+          "closed": 8,
+          "temporary_directories": 0,
+          "outcome": "TIMEOUT",
+          "elapsed_ms": 45000,
+          "records": 0
+        }
+      },
+      "round_224_timers": {
+        "body": {
+          "outcome": "RATE_LIMITED",
+          "elapsed_ms": 4528,
+          "sent": 5,
+          "aborted": 0,
+          "next_ms": null
+        },
+        "headers": {
+          "outcome": "AUTH_REQUIRED",
+          "elapsed_ms": 4525,
+          "sent": 5,
+          "aborted": 0,
+          "next_ms": null
+        },
+        "delayed": {
+          "outcome": "CONTENT",
+          "elapsed_ms": 4528,
+          "sent": 6,
+          "aborted": 0,
+          "next_ms": 1502.0
+        },
+        "queue": {
+          "outcome": "CONTENT",
+          "elapsed_ms": 4502,
+          "sent": 6,
+          "aborted": 2,
+          "next_ms": 1502.0
+        }
+      },
+      "round_225_timers": {
+        "body": {
+          "outcome": "RATE_LIMITED",
+          "elapsed_ms": 4527,
+          "sent": 5,
+          "aborted": 0,
+          "next_ms": null
+        },
+        "headers": {
+          "outcome": "AUTH_REQUIRED",
+          "elapsed_ms": 4528,
+          "sent": 5,
+          "aborted": 0,
+          "next_ms": null
+        },
+        "delayed": {
+          "outcome": "CONTENT",
+          "elapsed_ms": 4527,
+          "sent": 6,
+          "aborted": 0,
+          "next_ms": 1502.0
+        },
+        "queue": {
+          "outcome": "CONTENT",
+          "elapsed_ms": 4501,
+          "sent": 6,
+          "aborted": 2,
+          "next_ms": 1501.1
+        }
+      }
+    },
+    "limits": [
+      "All transport and page events were simulated. Ending a wait does not guarantee termination of a live native process. An unfinished publication can leave a staging directory. No historical body or timing was inferred.",
+      "Original evidence, collector, dependencies and browser locks are unchanged. A07, Windows and release remain blocked."
+    ],
+    "validation": {
+      "clean_core": {
+        "tests": 7137,
+        "pass": 7137,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "5386e0f80368e8b5ea395d2f903000993ba04289364e0ed85be96bdae13b9298"
+      },
+      "test_files": 197,
+      "retained_by_name": 7097,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
   }
 }

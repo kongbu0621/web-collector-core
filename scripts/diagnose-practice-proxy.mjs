@@ -14,6 +14,7 @@ import { chromium, firefox } from 'playwright';
 import robotsParser from 'robots-parser';
 import { browserFiles } from '../dist/backends/browser-files.js';
 import { browserDiagnostic } from '../dist/backends/browser-errors.js';
+import { isChallenge } from '../dist/backends/impit.js';
 import { versions } from '../dist/index.js';
 
 const origin = 'https://www.scrapingcourse.com';
@@ -140,28 +141,52 @@ function mediaType(value) {
   return quoted ? '' : value.split(';', 1)[0].trim().toLowerCase();
 }
 
-function homeContent(html) {
+function homeOutcome(html) {
   const $ = load(html);
   $('script, style, template, noscript').remove();
-  if (!$('h1').toArray().some(heading => /scraping/i.test($(heading).text()))) return false;
+  if (isChallenge($.html(), 'text/html')) return 'CHALLENGE';
+  if (!$('h1').toArray().some(heading => /scraping/i.test($(heading).text()))) return 'UNVERIFIED';
   const base = URL.parse($('base[href]').first().attr('href') ?? '', origin + '/');
-  if (!base) return false;
-  return $('a[href]').toArray().some(anchor => {
+  if (!base) return 'UNVERIFIED';
+  const linked = $('a[href]').toArray().some(anchor => {
     const href = $(anchor).attr('href').trim();
     const url = href && URL.parse(href, base);
     if (!url) return false;
     url.hash = '';
     return url.href === dynamic;
   });
+  return linked ? 'CONTENT' : 'UNVERIFIED';
 }
 
-async function homeOutcome(response) {
-  const { flagged } = mitigation(response.headers.get('cf-mitigated'), response.status);
-  // An unavailable error page must not erase an observed refusal.
-  if (response.status !== 200 || flagged) return outcome(response.status, flagged, false);
-  if (mediaType(response.headers.get('content-type')) !== 'text/html') return 'UNVERIFIED';
-  try { return outcome(200, false, homeContent(await response.text())); }
-  catch { return 'PROBE_ERROR'; }
+// Keep one referenced timer across headers and body. A pending Promise alone
+// cannot keep this CLI alive, and the transport may finish after its timeout.
+async function readPage(client, url, expected) {
+  const controller = new AbortController();
+  const { signal } = controller;
+  const deadline = performance.now() + timeout;
+  let http = 0;
+  try {
+    const pending = client.fetch(url, { signal });
+    const alarm = sleep(Math.max(1, Math.ceil(deadline - performance.now())), null, { signal });
+    const response = await Promise.race([pending, alarm]);
+    if (!response) return { http, result: 'TIMEOUT' };
+    http = response.status;
+    const { flagged } = mitigation(response.headers.get('cf-mitigated'), http);
+    // A known refusal needs no body, even at the boundary.
+    if (http !== 200 || flagged) return { http, result: outcome(http, flagged, false) };
+    if (performance.now() >= deadline) return { http, result: 'TIMEOUT' };
+    if (mediaType(response.headers.get('content-type')) !== expected) return { http, result: 'UNVERIFIED' };
+    const text = await Promise.race([response.text(), alarm]);
+    if (text === null || performance.now() >= deadline) return { http, result: 'TIMEOUT' };
+    return { http, text };
+  } catch (error) {
+    let result = 'PROBE_ERROR';
+    try {
+      if (['TimeoutError', 'ConnectTimeout', 'ReadTimeout', 'WriteTimeout', 'PoolTimeout'].includes(error?.name))
+        result = 'TIMEOUT';
+    } catch { /* An unreadable transport error still produces a sample. */ }
+    return { http, result };
+  } finally { controller.abort(); }
 }
 
 async function trustRoot(dir, pem) {
@@ -170,6 +195,19 @@ async function trustRoot(dir, pem) {
   execFileSync('certutil', ['-N', '-d', db, '--empty-password'], { stdio: 'ignore', timeout });
   execFileSync('certutil', ['-A', '-d', db, '-n', 'diagnostic', '-t', 'C,,', '-a'],
     { input: pem, stdio: ['pipe', 'ignore', 'ignore'], timeout });
+}
+
+async function closeContext(context) {
+  const timer = new AbortController();
+  const deadline = performance.now() + timeout;
+  try {
+    const closed = await Promise.race([
+      context.close().then(() => true),
+      sleep(Math.max(1, Math.ceil(deadline - performance.now())), false, { signal: timer.signal })
+    ]);
+    return closed && performance.now() < deadline;
+  } catch { return false; }
+  finally { timer.abort(); }
 }
 
 async function visit(files, target, server, pem, rules, pace, row) {
@@ -263,8 +301,7 @@ async function visit(files, target, server, pem, rules, pace, row) {
       (target !== dynamic || row.json_received));
   } finally {
     routes.abort();
-    try { await context?.close(); }
-    catch { row.cleanup_failed = true; }
+    if (context && !await closeContext(context)) row.cleanup_failed = true;
     try { await rm(home, { recursive: true, force: true }); }
     catch { row.cleanup_failed = true; }
   }
@@ -302,7 +339,7 @@ async function main() {
     await writeFile(staged, data, { mode: 0o600, flag: 'wx' });
     if (!(await readFile(staged)).equals(data)) throw new Error('INCOMPLETE_REPORT');
     await link(staged, values.report);
-    if (report.samples.length !== 9 || report.samples.some(row => row.result !== 'CONTENT')) process.exitCode = 1;
+    return report.samples.length === 9 && report.samples.every(row => row.result === 'CONTENT') ? 0 : 1;
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
@@ -312,10 +349,11 @@ async function diagnose(files, proxy, pem) {
   const client = new Impit({ proxyUrl: proxy, timeout, http3: false, followRedirects: false,
     ignoreTlsErrors: false, vanillaFallback: false });
   const started = new Date().toISOString();
-  const robots = await client.fetch(robotsUrl);
-  if (robots.status !== 200 || mitigation(robots.headers.get('cf-mitigated'), robots.status).observed ||
-      mediaType(robots.headers.get('content-type')) !== 'text/plain') throw new Error('ROBOTS');
-  const policy = robotsParser(robotsUrl, await robots.text());
+  const robots = await readPage(client, robotsUrl, 'text/plain');
+  // An HTML error document parsed as empty rules would allow every target.
+  if (robots.result || robots.text.split(/[\r\n]/).some(line => line.trimStart().startsWith('<')))
+    throw new Error('ROBOTS');
+  const policy = robotsParser(robotsUrl, robots.text);
   const rules = url => policy.isAllowed(url, agent) === true;
   const interval = Math.max(1500, (policy.getCrawlDelay(agent) ?? 0) * 1000);
   if (!Number.isFinite(interval) || interval > 10000 || ![origin + '/', dynamic, challenge].every(rules)) throw new Error('POLICY');
@@ -335,8 +373,11 @@ async function diagnose(files, proxy, pem) {
     return false;
   };
   await pace();
-  const home = await client.fetch(origin + '/');
-  const rows = [{ kind: 'static', backend: 'impit', http: home.status, result: await homeOutcome(home) }];
+  const home = await readPage(client, origin + '/', 'text/html');
+  let result = home.result;
+  try { result ??= homeOutcome(home.text); }
+  catch { result = 'PROBE_ERROR'; }
+  const rows = [{ kind: 'static', backend: 'impit', http: home.http, result }];
   if (rows[0].result === 'CONTENT') {
     trials: for (const [index, url] of [dynamic, challenge, challenge, challenge].entries()) for (const build of files) {
       const start = performance.now();
@@ -353,11 +394,15 @@ async function diagnose(files, proxy, pem) {
   }
   return { diagnostic_only: true, collector_executed: false, acceptance: 'NOT_EVALUATED',
     site: origin, via: 'explicit loopback HTTP proxy', tls_verify: true, temporary_extra_root: !!pem,
-    robots_http: robots.status, min_interval_ms: interval, started_at: started, finished_at: new Date().toISOString(),
+    robots_http: robots.http, min_interval_ms: interval, started_at: started, finished_at: new Date().toISOString(),
     platform: process.platform, arch: process.arch, versions: versions(), samples: rows };
 }
 
-if (import.meta.main) main().catch(() => {
-  process.stderr.write('Practice network probe failed. Check opt-in, local proxy, trusted CA, builds, policy and output path.\n');
+if (import.meta.main) {
+  // Even if the event loop drains during an unfinished operation, success
+  // requires a completed report and successful staging cleanup.
   process.exitCode = 2;
-});
+  main().then(code => { process.exitCode = code; }, () => {
+    process.stderr.write('Practice network probe failed. Check opt-in, local proxy, trusted CA, builds, policy and output path.\n');
+  });
+}

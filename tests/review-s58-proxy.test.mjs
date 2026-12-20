@@ -50,6 +50,109 @@ function probe(options, preflight = false, home = 'CONTENT', exit = preflight ? 
 const heading = '<h1>Scraping</h1>';
 const exercise = '<a href="/javascript-rendering">Exercise</a>';
 
+for (const stage of ['robotsTiming', 'homeTiming']) {
+  for (const [name, timing, ok] of [
+    ['headers pending', { pending: 'headers' }],
+    ['body pending', { pending: 'body' }],
+    ['headers before', { headers: 19999 }, true],
+    ['headers at', { headers: 20000 }],
+    ['headers late', { headers: 20001 }],
+    ['body before', { headers: 12000, body: 7999 }, true],
+    ['body at', { headers: 12000, body: 8000 }],
+    ['body late', { headers: 12000, body: 8001 }]
+  ]) {
+    test('S5.8 lifecycle / ' + stage + ' / ' + name, () => {
+      const home = stage === 'homeTiming';
+      const result = probe({ validHeadings: true, [stage]: { ...timing, track: home } },
+        !home && !ok, ok ? 'CONTENT' : 'TIMEOUT', ok ? 0 : home ? 1 : 2);
+      if (!home && !ok) return;
+      const { report, trace } = result;
+      assert.equal(report.samples.length, ok ? 9 : 1);
+      if (home) {
+        assert.equal(report.samples[0].http, timing.pending === 'headers' ? 0 : 200);
+        assert.equal(trace.cancelled, true);
+        assert.equal(!!trace.read, timing.pending !== 'headers' && !(timing.headers >= 20000));
+      }
+    });
+  }
+}
+
+for (const [name, timing, http, expected] of [
+  ['connect', { fetchError: 'ConnectTimeout' }, 0, 'TIMEOUT'],
+  ['transport', { fetchError: 'ConnectError' }, 0, 'PROBE_ERROR'],
+  ['read', { readError: 'ReadTimeout' }, 200, 'TIMEOUT'],
+  ['decode', { readError: 'DecodingError' }, 200, 'PROBE_ERROR']
+]) {
+  test('S5.8 lifecycle / home / ' + name, () => {
+    const { report, trace } = probe({ homeTiming: timing }, false, expected);
+    assert.equal(report.samples[0].http, http);
+    assert.equal(trace.sent.length, 2);
+  });
+}
+
+test('S5.8 lifecycle / late refusal', () => {
+  const { trace } = probe({ homeTiming: { headers: 20001, track: true }, homeStatus: 429 }, false, 'RATE_LIMITED');
+  assert.equal(trace.cancelled, true);
+  assert.equal(trace.read, undefined);
+});
+
+for (const [name, policy, ok] of [
+  ['markup', '<!doctype html><title>Unavailable</title>'],
+  ['leading comment', '# cache\n  <html>Unavailable</html>'],
+  ['mixed', 'User-agent: *\rAllow: /\r\t<main>Maintenance</main>'],
+  ['comment only', '# <html> is not a rule', true],
+  ['empty', '', true],
+  ['literal in rule', 'User-agent: *\nDisallow: /a<b', true],
+  ['denied', 'User-agent: *\nDisallow: /javascript-rendering']
+]) {
+  test('S5.8 lifecycle / policy / ' + name, () => {
+    probe({ policy, validHeadings: true }, !ok, 'CONTENT', ok ? 0 : 2);
+  });
+}
+
+for (const [name, fragment, ok] of [
+  ['title', '<title>Just a moment...</title>'],
+  ['form', '<form id="challenge-form"></form>'],
+  ['stage', '<div id="cf-challenge-stage"></div>'],
+  ['inert', '<template><form id="challenge-form"></form></template>', true],
+  ['literal', '<script>const example = "cf-challenge-stage";</script>', true]
+]) {
+  test('S5.8 lifecycle / home markup / ' + name, () => {
+    const { trace } = probe({ html: fragment + heading + exercise, validHeadings: true },
+      false, ok ? 'CONTENT' : 'CHALLENGE', ok ? 0 : 1);
+    assert.equal(trace.sent.length, ok ? 14 : 2);
+  });
+}
+
+for (const [name, options, expected] of [
+  ['before', { closeTime: 19999 }, 'CONTENT'],
+  ['at', { closeTime: 20000 }, 'PROBE_ERROR'],
+  ['late', { closeTime: 20001 }, 'PROBE_ERROR'],
+  ['pending', { closePending: true }, 'PROBE_ERROR'],
+  ['pending after refusal', { closePending: true, phase: 'close', statuses: [429] }, 'RATE_LIMITED'],
+  ['pending after timeout', { closePending: true, stalledText: 'names' }, 'TIMEOUT']
+]) {
+  test('S5.8 lifecycle / close / ' + name, () => {
+    const ok = expected === 'CONTENT';
+    const { report, row } = probe({ ...options, validHeadings: true }, false, 'CONTENT', ok ? 0 : 1);
+    assert.equal(row.result, expected);
+    assert.equal(!!row.cleanup_failed, !ok);
+    assert.equal(report.samples.length, ok ? 9 : 2);
+  });
+}
+
+test('S5.8 lifecycle / unfinished publication', () => {
+  const dir = mkdtempSync(join(tmpdir(), 's58-output-'));
+  try {
+    const path = join(dir, 'report.json');
+    const p = command(dir, path, { validHeadings: true, fault: 'unfinished' });
+    assert.equal(p.status, 2);
+    assert.ok(!readdirSync(dir).includes('report.json'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // All other samples succeed, so accepting ambiguous headers also flips the exit code.
 for (const [name, header, type, marker] of [
   ['robots', 'robotsMime', 'text/plain', 'robotsChallenge'],
