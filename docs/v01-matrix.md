@@ -145,3 +145,5 @@ A29 还会核对归档和报告中的整数写法，以及同一窗口的进程�
 F05、F06 和 A07 仍为 BLOCKED。在同一 Linux x64 环境下，采集器 9 次均停在本机 DNS。显式启用本机代理后，独立诊断取得 1 份静态内容和 2 份动态结果。两种浏览器的 6 个挑战样本均为 HTTP 403。两组分别退出 1，详见[逐次记录](evidence/s58-network.json)和[范围说明](v01-validation.md#本机代理对照)。未改变运行时、目标地址策略、SDK、数据库、构建锁与验收条件。来自上阶段的 184 个输入文件逐字节一致，新增代理诊断与 4 项测试。核心 647 项、11 份 Schema、真实浏览器 94 项、独立安装 28 项、跨版本 40 项通过。A29 使用相同运行时重验已有观测及 15 类损坏输入。
 
 [执行记录](evidence/s58.json)。输入摘要按 src、schemas、tests、scripts、examples 下的文件，根目录 tsconfig.json、package.json、package-lock.json、browsers.lock.json 及 docs/evidence 下的 mjs、py 文件计算。使用相对路径到 SHA-256 的有序紧凑 JSON 再取 SHA-256。
+
+PR #21 的 [S5.8 离线命令行回归](../tests/review-s58-proxy.test.mjs)覆盖请求间隔、robots 预检、商品 JSON 和关闭期间才返回的拒绝或限流。保留原始归档，两份历史动态样本均无法追溯确认 JSON 正文。此处的模拟结果不计入 A07。

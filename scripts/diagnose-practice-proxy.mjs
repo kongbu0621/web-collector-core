@@ -44,19 +44,54 @@ export function permitted(target, request, rules) {
 export function outcome(status, flagged, valid) {
   if (status === 429) return 'RATE_LIMITED';
   if (status === 401) return 'AUTH_REQUIRED';
+  if (status === 407) return 'PROBE_ERROR';
   if (flagged) return 'CHALLENGE';
   if (status === 403) return 'DENIED';
   if (status !== 200) return 'HTTP_ERROR';
   return valid ? 'CONTENT' : 'UNVERIFIED';
 }
 
-// A subrequest may return 429 while waiting for the DOM or closing the
-// context. Keep that observation even if a timeout or an earlier result follows.
-export function finalOutcome(row, error) {
+// Keep the navigation status separate from a refusal on a subrequest.
+// A late rate limit takes precedence over any earlier refusal.
+function observe(row, status, flagged) {
+  if (status === 429) {
+    row.rate_limited = true;
+    row.stop_http = status;
+  } else if (status === 401 || status === 407 || (status === 403 && !flagged)) {
+    row.stop_http ??= status;
+  } else if (flagged) row.challenge_observed = true;
+}
+
+export function finalOutcome(row, ...errors) {
   if (row.rate_limited || row.http === 429) return 'RATE_LIMITED';
-  if (!error) return row.result ?? 'PROBE_ERROR';
-  if (error.name === 'TimeoutError') return 'TIMEOUT';
-  return typeof error.message === 'string' ? browserDiagnostic(error.message) ?? 'PROBE_ERROR' : 'PROBE_ERROR';
+  if (row.stop_http) return outcome(row.stop_http, false, false);
+  if (!errors.length) return row.challenge_observed ? 'CHALLENGE' : row.result ?? 'PROBE_ERROR';
+  const [error] = errors;
+  if (error?.name === 'TimeoutError') return 'TIMEOUT';
+  return typeof error?.message === 'string' ? browserDiagnostic(error.message) ?? 'PROBE_ERROR' : 'PROBE_ERROR';
+}
+
+// A response event only means headers arrived. A pending or failed body
+// cannot establish that the page received JSON. Do not retain payloads.
+async function receivedJson(responses, deadline) {
+  const remaining = deadline - performance.now();
+  if (!responses.length || remaining <= 0) return false;
+  const timer = new AbortController();
+  try {
+    const parsed = Promise.any(responses.map(async response => {
+      const bytes = await response.body();
+      const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+      if (data === null || typeof data !== 'object' || !Object.keys(data).length)
+        throw new Error('INVALID_JSON_SHAPE');
+      return true;
+    })).catch(() => false);
+    return await Promise.race([parsed, sleep(Math.ceil(remaining), false, { signal: timer.signal })])
+      && performance.now() < deadline;
+  } finally { timer.abort(); }
+}
+
+function challenged(value) {
+  return value?.trim().toLowerCase() === 'challenge';
 }
 
 async function trustRoot(dir, pem) {
@@ -89,37 +124,44 @@ async function visit(files, target, server, pem, rules, pace, row) {
     if (context.browser()?.version() !== files.version) throw new Error('WRONG_BUILD');
     row.version = files.version;
     const page = context.pages()[0] ?? await context.newPage();
-    let count = 0, json = false, stopped = false;
-    const deadline = Date.now() + 45000;
+    let count = 0;
+    const products = new WeakSet(), responses = [];
+    const deadline = performance.now() + 45000;
     await context.routeWebSocket('**/*', socket => socket.close());
     await context.route('**/*', async route => {
       const request = route.request();
       try {
-        if (request.frame() !== page.mainFrame() || !permitted(target, request, rules) || ++count > 5)
+        if (row.stop_http || request.frame() !== page.mainFrame() || !permitted(target, request, rules) || ++count > 5)
           return await route.abort();
         await pace();
-        if (stopped || Date.now() >= deadline) return await route.abort();
+        if (row.stop_http || performance.now() >= deadline) return await route.abort();
+        if (new URL(request.url()).pathname === '/ajax/products/json') products.add(request);
         await route.continue();
       } catch { await route.abort().catch(() => {}); }
     });
     page.on('response', response => {
-      if (response.status() === 429) { stopped = true; row.rate_limited = true; }
-      if (response.status() === 200 && new URL(response.url()).pathname === '/ajax/products/json') json = true;
+      const headers = response.headers();
+      const flagged = challenged(headers['cf-mitigated']);
+      observe(row, response.status(), flagged);
+      if (!flagged && response.status() === 200 && products.has(response.request())
+          && /^application\/(?:[\w.+-]+\+)?json\s*(?:;|$)/i.test(headers['content-type'] ?? ''))
+        responses.push(response);
     });
     const response = await page.goto(target, { timeout: 35000, waitUntil: 'domcontentloaded' });
     row.http = response?.status() ?? 0;
-    const flagged = response?.headers()['cf-mitigated'] === 'challenge';
-    if (row.http === 200 && !flagged && page.url() === target) {
+    const flagged = challenged(response?.headers()['cf-mitigated']);
+    if (row.http === 200 && !flagged && !row.stop_http && page.url() === target) {
       if (target === dynamic) {
         const names = page.locator('.product-name');
-        await names.first().waitFor({ timeout: Math.max(1, deadline - Date.now()) });
+        await names.first().waitFor({ timeout: Math.max(1, deadline - performance.now()) });
         row.records = (await names.allTextContents()).filter(name => name.trim()).length;
-        row.json_received = json;
+        row.json_received = await receivedJson(responses, deadline);
       } else {
         row.records = (await page.locator('h2').allTextContents()).filter(t => /bypassed.*antibot challenge/i.test(t)).length;
       }
     }
-    row.result = outcome(row.rate_limited ? 429 : row.http, flagged, row.records > 0 && (target !== dynamic || json));
+    row.result = outcome(row.http, flagged, page.url() === target && row.records > 0 &&
+      (target !== dynamic || row.json_received));
   } finally {
     try { await context?.close(); }
     finally { await rm(home, { recursive: true, force: true }); }
@@ -145,34 +187,42 @@ async function main() {
     ignoreTlsErrors: false, vanillaFallback: false });
   const started = new Date().toISOString();
   const robots = await client.fetch(robotsUrl);
-  if (robots.status !== 200 || !/^text\/plain\b/i.test(robots.headers.get('content-type') ?? '')) throw new Error('ROBOTS');
+  if (robots.status !== 200 || challenged(robots.headers.get('cf-mitigated')) ||
+      !/^text\/plain\s*(?:;|$)/i.test(robots.headers.get('content-type') ?? '')) throw new Error('ROBOTS');
   const policy = robotsParser(robotsUrl, await robots.text());
   const rules = url => policy.isAllowed(url, agent) === true;
   const interval = Math.max(1500, (policy.getCrawlDelay(agent) ?? 0) * 1000);
   if (!Number.isFinite(interval) || interval > 10000 || ![origin + '/', dynamic, challenge].every(rules)) throw new Error('POLICY');
-  let due = Date.now() + interval;
+  let due = performance.now() + interval;
   const pace = async () => {
-    const at = Math.max(Date.now(), due);
-    due = at + interval;
-    await sleep(at - Date.now());
+    // Several timers may wake together after an event loop stall. Claim
+    // the next slot only on wakeup and recheck it after every wait.
+    for (;;) {
+      const now = performance.now();
+      if (now >= due) {
+        due = now + interval;
+        return;
+      }
+      await sleep(Math.ceil(due - now));
+    }
   };
   await pace();
   const home = await client.fetch(origin + '/');
   const $ = load(await home.text());
   const staticOk = /scraping/i.test($('h1').text()) && $('a[href*="javascript-rendering"]').length > 0;
   const rows = [{ kind: 'static', backend: 'impit', http: home.status,
-    result: outcome(home.status, home.headers.get('cf-mitigated') === 'challenge', staticOk) }];
+    result: outcome(home.status, challenged(home.headers.get('cf-mitigated')), staticOk) }];
   if (rows[0].result === 'CONTENT') {
     trials: for (const [index, url] of [dynamic, challenge, challenge, challenge].entries()) for (const build of files) {
-      const start = Date.now();
+      const start = performance.now();
       const row = { kind: index ? 'challenge' : 'dynamic', backend: build.backend, repeat: index || 1,
-        started_at: new Date(start).toISOString(), records: 0 };
+        started_at: new Date().toISOString(), records: 0 };
       rows.push(row);
       try {
         await visit(build, url, proxy, pem, rules, pace, row);
         row.result = finalOutcome(row);
       } catch (error) { row.result = finalOutcome(row, error); }
-      row.elapsed_ms = Date.now() - start;
+      row.elapsed_ms = Math.floor(performance.now() - start);
       if (['RATE_LIMITED', 'AUTH_REQUIRED', 'DENIED', 'PROBE_ERROR'].includes(row.result)) break trials;
     }
   }

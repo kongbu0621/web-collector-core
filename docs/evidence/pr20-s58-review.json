@@ -1,0 +1,302 @@
+{
+  "round": 222,
+  "date": "2026-12-21",
+  "reviewed_pr": 20,
+  "target_pr": 21,
+  "merge": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+  "parent": "891382886861ff74bcc20d018f75e508600f0672",
+  "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+  "inputs_sha256": {
+    "scripts/diagnose-practice-proxy.mjs": "ecb243bed30d3da8255000e7cb59735c2ff710de815b798ef45c7d0edd567698",
+    "tests/diagnostics/practice-proxy.mjs": "497b59d6d9c9fd85556aa47f144c275207b26e629523cd7f43fe5ba71d9d6d3f",
+    "tests/review-s58-proxy.test.mjs": "832e76695838957cb8d85ce871255463571cc4b44be567ac7be1de0530eb10ee"
+  },
+  "historical_replay": {
+    "input_files": 186,
+    "inputs_sha256": "809178c181dbcdedfa25eb2b599e0103c0b2505a4a50bc4e742cefeb774a9aef",
+    "unchanged_inputs": 184,
+    "verified_script_and_lock_hashes": 4,
+    "network_control_sha256": "6c974ae11319b4f1b58e09c4c672b09f3bcbccf2a55432479572dac9c8f56085",
+    "collector_dns_errors": 9,
+    "control_content": 3,
+    "challenge_403": 6,
+    "challenge_ms": {
+      "chromium": 12595,
+      "camoufox": 15189
+    },
+    "collector_exit": 1,
+    "control_exit": 1,
+    "a29_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+    "a29_negative_controls": 39,
+    "scope": "Recalculate the 186 inputs from the clean merge, compare the 184 prior inputs and rebuild both aggregates from the archived samples. The two 200 responses on the product path do not establish JSON body validity. No body or request dispatch times were archived."
+  },
+  "regression": {
+    "added": 46,
+    "pr20": {
+      "tests": 46,
+      "pass": 5,
+      "fail": 41,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "log_sha256": "0cb9e5d9f6c6b2fdf15504a284d2013aa5998cdc222c7d0315816467db82e50a"
+    },
+    "parent": {
+      "tests": 46,
+      "pass": 5,
+      "fail": 41,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "log_sha256": "3a31cecdae9e07d09679beb2231cdbb9c4245c075691bd9ea74a9059f01d719c"
+    },
+    "fixed": {
+      "tests": 46,
+      "pass": 46,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "log_sha256": "4f34ecd58f264687572c2c0c3f6257d6635f3553108bcdab8e370e2640009c7c"
+    },
+    "scope": "Use identical CLI tests with simulated transport and browsers on all three builds. Some failures reflect missing report fields. Case counts do not represent distinct defects.",
+    "serial": {
+      "tests": 52,
+      "pass": 52,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "log_sha256": "f6e5030bc6e384184f1514335994c351cef2049ab17986438704bbd3687a4a1c"
+    },
+    "temporary_reversals": {
+      "headers_only": "S5.8 dynamic evidence / malformed",
+      "lossy_utf8": "S5.8 dynamic evidence / invalid UTF-8",
+      "accept_empty": "S5.8 dynamic evidence / empty array",
+      "ignore_type": "S5.8 dynamic evidence / wrong media type",
+      "unrelated_request": "S5.8 dynamic evidence / different request",
+      "accept_partial": "S5.8 dynamic evidence / unresolved body",
+      "ignore_challenge": "S5.8 dynamic evidence / challenge marker",
+      "forget_auth": "S5.8 stop / 401 / wait",
+      "forget_denial": "S5.8 stop / 403 / close",
+      "forget_proxy": "S5.8 stop / 407 / load",
+      "late_rate": "S5.8 competing responses / 401, 429",
+      "replace_first": "S5.8 competing responses / 403, 401",
+      "abort_missing": "S5.8 stop / 401 / load",
+      "lose_stop_on_close_error": "S5.8 stop / 403 / close error",
+      "robots_marker": "S5.8 preflight / {\"robotsChallenge\":true}",
+      "robots_type": "S5.8 preflight / {\"robotsMime\":\"text/plain-extra\"}",
+      "reserve_before_wake": "S5.8 pacing / {\"stall\":12000}",
+      "wall_clock": "S5.8 pacing / {\"jump\":-60000}"
+    },
+    "method": "Each reversal in an isolated tree failed the named test. The array control passed each time."
+  },
+  "cli_exit": {
+    "method": "Simulate 9 valid rows then vary the product body, challenge marker or refusal. Compare command exit values. Check diagnostic_only, NOT_EVALUATED, 0600 permissions and omission of fixture data. A pre-existing output remains unchanged. No site or real browser used.",
+    "results": {
+      "pr20": {
+        "positive": 0,
+        "html": 0,
+        "bad_encoding": 0,
+        "timed_out": 0,
+        "marked": 0,
+        "close_auth": 0,
+        "load_denied": 0,
+        "exists": 2
+      },
+      "parent": {
+        "positive": 0,
+        "html": 0,
+        "bad_encoding": 0,
+        "timed_out": 0,
+        "marked": 0,
+        "close_auth": 0,
+        "load_denied": 0,
+        "exists": 2
+      },
+      "fixed": {
+        "positive": 0,
+        "html": 1,
+        "bad_encoding": 1,
+        "timed_out": 1,
+        "marked": 1,
+        "close_auth": 1,
+        "load_denied": 1,
+        "exists": 2
+      }
+    }
+  },
+  "response_order": {
+    "method": "Pair two HTTP statuses from 401, 403, 407 and 429 at load, while waiting for names, at close or before a close timeout. The first refusal wins unless a 429 arrives. Continued means another sample was started. Wrong outcome includes false content. Separately vary the crawl delay and timer lateness in 35 schedules.",
+    "results": {
+      "pr20": {
+        "orders": 64,
+        "continued": 36,
+        "wrong_outcome": 57,
+        "false_content": 25,
+        "schedules": 35,
+        "short_gap": 28
+      },
+      "parent": {
+        "orders": 64,
+        "continued": 36,
+        "wrong_outcome": 36,
+        "false_content": 18,
+        "schedules": 35,
+        "short_gap": 28
+      },
+      "fixed": {
+        "orders": 64,
+        "continued": 0,
+        "wrong_outcome": 0,
+        "false_content": 0,
+        "schedules": 35,
+        "short_gap": 0
+      }
+    }
+  },
+  "waiting_request": {
+    "method": "Start another route and deliver a refusal after the initial check but before the pacing wait completes. Verify the waiting route is aborted and only two samples are present.",
+    "results": {
+      "pr20": {
+        "401": {
+          "samples": 9,
+          "aborted": 0,
+          "result": "CONTENT"
+        },
+        "403": {
+          "samples": 9,
+          "aborted": 0,
+          "result": "CONTENT"
+        },
+        "407": {
+          "samples": 9,
+          "aborted": 0,
+          "result": "CONTENT"
+        },
+        "429": {
+          "samples": 2,
+          "aborted": 1,
+          "result": "RATE_LIMITED"
+        }
+      },
+      "parent": {
+        "401": {
+          "samples": 9,
+          "aborted": 0,
+          "result": "CONTENT"
+        },
+        "403": {
+          "samples": 9,
+          "aborted": 0,
+          "result": "CONTENT"
+        },
+        "407": {
+          "samples": 9,
+          "aborted": 0,
+          "result": "CONTENT"
+        },
+        "429": {
+          "samples": 2,
+          "aborted": 1,
+          "result": "RATE_LIMITED"
+        }
+      },
+      "fixed": {
+        "401": {
+          "samples": 2,
+          "aborted": 1,
+          "result": "AUTH_REQUIRED"
+        },
+        "403": {
+          "samples": 2,
+          "aborted": 1,
+          "result": "DENIED"
+        },
+        "407": {
+          "samples": 2,
+          "aborted": 1,
+          "result": "PROBE_ERROR"
+        },
+        "429": {
+          "samples": 2,
+          "aborted": 1,
+          "result": "RATE_LIMITED"
+        }
+      }
+    }
+  },
+  "timer_check": {
+    "method": "Real Node timers with simulated transports. Delay the event loop by 3250 ms after two routes schedule their waits. Measure dispatch gaps between five operations with performance.now(). Stop on a simulated 429. Repeat twice per build.",
+    "minimum_interval_ms": 1500,
+    "gaps_ms": {
+      "pr20": [
+        [
+          1501.645,
+          1500.733,
+          3250.614,
+          0.014
+        ],
+        [
+          1502.49,
+          1500.05,
+          3250.46,
+          0.01
+        ]
+      ],
+      "parent": [
+        [
+          1502.47,
+          1498.446,
+          3250.513,
+          0.011
+        ],
+        [
+          1501.562,
+          1501.013,
+          3250.477,
+          0.009
+        ]
+      ],
+      "fixed": [
+        [
+          1502.565,
+          1501.965,
+          3250.494,
+          1501.668
+        ],
+        [
+          1502.618,
+          1502.321,
+          3250.536,
+          1501.125
+        ]
+      ]
+    }
+  },
+  "limits": [
+    "Local simulated CLI and timing checks do not establish browser or network behavior on a real site. Payload shape and visible names do not establish item-level correspondence.",
+    "The collector was not run against the site. No changes to collector, dependencies, browser locks or original S5.8 reports. A07, Windows and release remain blocked."
+  ],
+  "validation": {
+    "clean_core": {
+      "tests": 6978,
+      "pass": 6978,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "log_sha256": "ce91c970d9edb6c97a7d5bb0ab91205a938acda49c5ccc1634a88add79c942ee"
+    },
+    "test_files": 197,
+    "retained_by_name": 6932,
+    "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+    "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+    "compiled_files_match_parent": 120,
+    "schemas": 11,
+    "dependencies": "INVENTORY_VERIFIED",
+    "architecture": 11,
+    "compatibility": 10,
+    "package_checks": 37
+  }
+}
