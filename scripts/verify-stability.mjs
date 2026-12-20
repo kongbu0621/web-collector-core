@@ -18,14 +18,24 @@ function checkNumber(key, token) {
 
 // Decode each original byte range. Converting the entire stream to a string
 // first would silently replace invalid UTF-8 before checking the evidence.
-export function parseObserver(bytes) {
+export function parseObserver(bytes, textOutput = false) {
+  // A failed final write can leave a complete JSON object without its LF.
+  // Do not let JSON.parse consume a stray CR as ordinary whitespace.
+  assert.equal(bytes.at(-1), 10, 'Incomplete observer line: missing final LF');
+  const crlf = bytes.at(-2) === 13;
+  if (!textOutput) {
+    assert.ok(!crlf, 'Expected LF observer output');
+    assert.ok(!(bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf), 'Unexpected observer BOM');
+  }
   const rows = [];
   let offset = 0;
   while (offset < bytes.length) {
     const newline = bytes.indexOf(10, offset);
-    const end = newline < 0 ? bytes.length : newline;
-    rows.push(decodeJson(bytes.subarray(offset, end), 'Observer row ' + (rows.length + 1), offset === 0, checkNumber));
-    offset = end + 1;
+    assert.equal(bytes[newline - 1] === 13, crlf, 'Mixed observer line endings');
+    const line = bytes.subarray(offset, crlf ? newline - 1 : newline);
+    assert.ok(!line.includes(13), 'Unexpected CR inside observer row');
+    rows.push(decodeJson(line, 'Observer row ' + (rows.length + 1), textOutput && offset === 0, checkNumber));
+    offset = newline + 1;
   }
   return rows;
 }
@@ -47,8 +57,16 @@ const previousInputs = new Map([
   ['b992c95670b99525dc9228571ade942046345628e3c497c495e7e2c6fa984321', [reader]], // 25612e4
 ]);
 
-function inputs() {
-  const observer = 'scripts/observe-stability.py', writer = readFileSync(observer);
+// Before 4a5a0e4 the text stream could add an initial UTF-8 BOM or
+// translate every newline to CRLF. Only known text writers get this allowance.
+const textWriters = new Set([
+  ...previousInputs.keys(),
+  'f0021cdb645e8fa16af776060521429f4b6d5e20786c407a52e909a9b88bbca2', // 035ce0b
+  '3639fe04da2cf7350486f2124ecebe870a7161589c173da1f6309ee8ad70d940', // 485536a
+]);
+const observer = 'scripts/observe-stability.py';
+
+function inputs(writer) {
   const writerHash = sha(writer);
   const extra = previousInputs.get(writerHash) ??
     [reader, 'package.json', 'scripts/verify-stability.mjs', 'scripts/install-browsers.mjs'];
@@ -150,7 +168,17 @@ function verifyWindows(windows, rounds, end, stats, partialCpu) {
     'Window progress is inconsistent with round times');
 }
 
+export function verifyArchive(bytes) {
+  const writer = readFileSync(observer);
+  const rows = parseObserver(bytes, textWriters.has(sha(writer)));
+  return { rows, report: verifyRows(rows, writer) };
+}
+
 export function verify(rows) {
+  return verifyRows(rows, readFileSync(observer));
+}
+
+function verifyRows(rows, writer) {
   assert.ok(Array.isArray(rows) && rows.length >= 5, 'Incomplete observer stream');
   for (const row of rows) {
     assert.ok(row && typeof row === 'object' && !Array.isArray(row), 'Invalid observer row');
@@ -174,7 +202,7 @@ export function verify(rows) {
   assert.ok(i > 1, 'Missing windows or workload');
   const windows = rows.slice(1, i), start = rows[i], rounds = rows.slice(i + 1, -2);
   assert.equal(env.type, 'environment');
-  const { digest, lock, platform, partialCpu } = inputs();
+  const { digest, lock, platform, partialCpu } = inputs(writer);
   assert.equal(env.inputs, digest, 'Build or workload input mismatch');
   assert.equal(env.sample_seconds, sampleMs / 1000);
   assert.match(env.utc, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|\+00:00)$/);
@@ -239,5 +267,5 @@ if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1]) &&
     realpathSync(process.argv[1]) === fileURLToPath(import.meta.url))) {
   assert.equal(process.argv.length, 3, 'Expected one observer NDJSON file');
   const bytes = readFileSync(process.argv[2]);
-  console.log(JSON.stringify({ sha256: sha(bytes), ...verify(parseObserver(bytes)) }, null, 2));
+  console.log(JSON.stringify({ sha256: sha(bytes), ...verifyArchive(bytes).report }, null, 2));
 }

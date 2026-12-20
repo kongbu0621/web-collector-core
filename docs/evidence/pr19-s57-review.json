@@ -2965,5 +2965,618 @@
       "compatibility": 10,
       "package_checks": 37
     }
+  },
+  "archive_lines": {
+    "round": 218,
+    "date": "2026-12-20",
+    "reviewed_pr": 19,
+    "target_pr": 21,
+    "parent": "4a5a0e4fd1ca9ea1dcab0e1b447793ea00254db5",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/verify-stability.mjs": "2507e57b463ec64d5b9e50fc12157c691758a33059df40a68c2f60e6b3966765",
+      "tests/diagnostics/stability.mjs": "7ffab65dd4d5890639b81ce985610d86ac49b52da0a30a4c0b2532a7d00de07c",
+      "tests/review-s57-stability.test.mjs": "0b86ddf97d1083a4178e7662009b72ffadd019a9fc4dca06e7288fbd91f4dbab"
+    },
+    "workload_fingerprints": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "base": "2c0df5d1159d3e9e87efe5cf6eebe39e3eb8608cb6cdf05b7ece104bceeeb350",
+      "final": "9aa2184fc9c6f41819c05d71548f84ebd2df71fd7df21fa6d30a830a665a1785"
+    },
+    "regression": {
+      "added": 29,
+      "parent": {
+        "tests": 29,
+        "pass": 12,
+        "fail": 17,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "084d98e4a066eaba069b06151c97827310db0deff516654094ea560f0b5c244a"
+      },
+      "fixed": {
+        "tests": 29,
+        "pass": 29,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "e709a5bc9eab521dbeb63a19d6dcb43c7bc7221119fca21389fe8cab5e36bc8f"
+      },
+      "a28_a29_combined": {
+        "tests": 566,
+        "pass": 566,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "0522ae2888a9c3fb6256683b1c2ec26416ea11c8f84ac90083fe1641ee80d519"
+      },
+      "python_optimized_serial": {
+        "tests": 566,
+        "pass": 566,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "1fbcd24bb395c5599be5fe228ed3375d28d75ac53e4d55a1b3740df5f6a94918"
+      },
+      "a28": 86,
+      "a29": 480,
+      "temporary_reversals": {
+        "allow_eof": "A29 legacy text / missing LF",
+        "cr_as_lf": "A29 legacy text / truncated CRLF",
+        "legacy_any_writer": "A29 archive bytes / leading BOM",
+        "allow_reencoded": "A29 archive bytes / all CRLF",
+        "extra_cr": "A29 legacy text / extra CR",
+        "mixed_endings": "A29 legacy text / mixed LF",
+        "each_row_bom": "A29 legacy text / second BOM",
+        "no_bom_legacy": "A29 legacy text / BOM LF",
+        "no_crlf_legacy": "A29 legacy text / CRLF",
+        "no_escaped_cr": "A29 archive bytes / escaped CR",
+        "trim_leading_space": "A29 archive bytes / middle CR",
+        "skip_raw_check": "A29 archive bytes / first CR"
+      },
+      "method": "Each change in an isolated copy triggered the selected regression. Each paired positive control passed. The diagnostic bypass was tested with a raw CR since its subsequent negative controls can still catch a leading BOM."
+    },
+    "file_limit": {
+      "method": "Use the observer simulation for time, processes and workload. After real Node verification set Linux RLIMIT_FSIZE for the observer to the size of the submitted file plus the indicated byte delta. Capture stdout directly to a file. Repeat with and without Python -u. Compare the file with the expected prefix and run both commands on the saved file.",
+      "exit_codes": "Each pair lists the independent verifier then the diagnostic. At minus one byte the observer failed but the resources JSON object remained intact.",
+      "results": {
+        "base": [
+          {
+            "unbuffered": false,
+            "cap_delta": -5,
+            "observer": 120,
+            "archive_checks": [
+              1,
+              1
+            ]
+          },
+          {
+            "unbuffered": false,
+            "cap_delta": -2,
+            "observer": 120,
+            "archive_checks": [
+              1,
+              1
+            ]
+          },
+          {
+            "unbuffered": false,
+            "cap_delta": -1,
+            "observer": 120,
+            "archive_checks": [
+              0,
+              0
+            ]
+          },
+          {
+            "unbuffered": false,
+            "cap_delta": 0,
+            "observer": 0,
+            "archive_checks": [
+              0,
+              0
+            ]
+          },
+          {
+            "unbuffered": false,
+            "cap_delta": 1,
+            "observer": 0,
+            "archive_checks": [
+              0,
+              0
+            ]
+          },
+          {
+            "unbuffered": true,
+            "cap_delta": -5,
+            "observer": 1,
+            "archive_checks": [
+              1,
+              1
+            ]
+          },
+          {
+            "unbuffered": true,
+            "cap_delta": -2,
+            "observer": 1,
+            "archive_checks": [
+              1,
+              1
+            ]
+          },
+          {
+            "unbuffered": true,
+            "cap_delta": -1,
+            "observer": 1,
+            "archive_checks": [
+              0,
+              0
+            ]
+          },
+          {
+            "unbuffered": true,
+            "cap_delta": 0,
+            "observer": 0,
+            "archive_checks": [
+              0,
+              0
+            ]
+          },
+          {
+            "unbuffered": true,
+            "cap_delta": 1,
+            "observer": 0,
+            "archive_checks": [
+              0,
+              0
+            ]
+          }
+        ],
+        "final": [
+          {
+            "unbuffered": false,
+            "cap_delta": -5,
+            "observer": 120,
+            "archive_checks": [
+              1,
+              1
+            ]
+          },
+          {
+            "unbuffered": false,
+            "cap_delta": -2,
+            "observer": 120,
+            "archive_checks": [
+              1,
+              1
+            ]
+          },
+          {
+            "unbuffered": false,
+            "cap_delta": -1,
+            "observer": 120,
+            "archive_checks": [
+              1,
+              1
+            ]
+          },
+          {
+            "unbuffered": false,
+            "cap_delta": 0,
+            "observer": 0,
+            "archive_checks": [
+              0,
+              0
+            ]
+          },
+          {
+            "unbuffered": false,
+            "cap_delta": 1,
+            "observer": 0,
+            "archive_checks": [
+              0,
+              0
+            ]
+          },
+          {
+            "unbuffered": true,
+            "cap_delta": -5,
+            "observer": 1,
+            "archive_checks": [
+              1,
+              1
+            ]
+          },
+          {
+            "unbuffered": true,
+            "cap_delta": -2,
+            "observer": 1,
+            "archive_checks": [
+              1,
+              1
+            ]
+          },
+          {
+            "unbuffered": true,
+            "cap_delta": -1,
+            "observer": 1,
+            "archive_checks": [
+              1,
+              1
+            ]
+          },
+          {
+            "unbuffered": true,
+            "cap_delta": 0,
+            "observer": 0,
+            "archive_checks": [
+              0,
+              0
+            ]
+          },
+          {
+            "unbuffered": true,
+            "cap_delta": 1,
+            "observer": 0,
+            "archive_checks": [
+              0,
+              0
+            ]
+          }
+        ]
+      },
+      "ordinary_file_and_pipe_redirects": {
+        "attempts": 28,
+        "child_ok": 28,
+        "identical": 28,
+        "replay": 28,
+        "bom_digest_only": 0,
+        "invalid": 0
+      }
+    },
+    "cli": {
+      "method": "Test 16 copies per build with both commands. True means both accepted the copy. Use the original #19 scripts in 19, parent and fixed scripts with local input digests in before and after, and fixed scripts on the original #19 build in replay19. The cases include valid controls.",
+      "accepted": {
+        "19": {
+          "control": true,
+          "escaped_cr": true,
+          "escaped_lf": true,
+          "bom_in_value": true,
+          "missing_lf": true,
+          "truncated_crlf": true,
+          "trailing_spaces": true,
+          "internal_cr": true,
+          "mixed": true,
+          "crlf": true,
+          "bom": true,
+          "bom_crlf": true,
+          "blank": true,
+          "double_bom": true,
+          "inner_bom": false,
+          "two_bytes_short": false
+        },
+        "before": {
+          "control": true,
+          "escaped_cr": true,
+          "escaped_lf": true,
+          "bom_in_value": true,
+          "missing_lf": true,
+          "truncated_crlf": true,
+          "trailing_spaces": false,
+          "internal_cr": true,
+          "mixed": true,
+          "crlf": true,
+          "bom": true,
+          "bom_crlf": true,
+          "blank": false,
+          "double_bom": false,
+          "inner_bom": false,
+          "two_bytes_short": false
+        },
+        "after": {
+          "control": true,
+          "escaped_cr": true,
+          "escaped_lf": true,
+          "bom_in_value": true,
+          "missing_lf": false,
+          "truncated_crlf": false,
+          "trailing_spaces": false,
+          "internal_cr": false,
+          "mixed": false,
+          "crlf": false,
+          "bom": false,
+          "bom_crlf": false,
+          "blank": false,
+          "double_bom": false,
+          "inner_bom": false,
+          "two_bytes_short": false
+        },
+        "replay19": {
+          "control": true,
+          "escaped_cr": true,
+          "escaped_lf": true,
+          "bom_in_value": true,
+          "missing_lf": false,
+          "truncated_crlf": false,
+          "trailing_spaces": false,
+          "internal_cr": false,
+          "mixed": false,
+          "crlf": true,
+          "bom": true,
+          "bom_crlf": true,
+          "blank": false,
+          "double_bom": false,
+          "inner_bom": false,
+          "two_bytes_short": false
+        }
+      }
+    },
+    "archive_bytes": {
+      "method": "For each of 14 builds combine 3 BOM choices, 4 line delimiters and 5 final endings. Use only working copies. Check all shorter prefixes of the 161-line archive at the parser level. A prefix ending at LF is parseable but has no final resources row. Replace each separator with 8 variants in LF and legacy CRLF input, then try every final byte substitution and every one-byte suffix.",
+      "results": {
+        "summary": {
+          "404557c": {
+            "legacy": true,
+            "accepted": 4,
+            "rejected": 56
+          },
+          "5e08dbb": {
+            "legacy": true,
+            "accepted": 4,
+            "rejected": 56
+          },
+          "7807c6d": {
+            "legacy": true,
+            "accepted": 4,
+            "rejected": 56
+          },
+          "097128a": {
+            "legacy": true,
+            "accepted": 4,
+            "rejected": 56
+          },
+          "8adc662": {
+            "legacy": true,
+            "accepted": 4,
+            "rejected": 56
+          },
+          "8b7eb7c": {
+            "legacy": true,
+            "accepted": 4,
+            "rejected": 56
+          },
+          "204b783": {
+            "legacy": true,
+            "accepted": 4,
+            "rejected": 56
+          },
+          "4638c42": {
+            "legacy": true,
+            "accepted": 4,
+            "rejected": 56
+          },
+          "25612e4": {
+            "legacy": true,
+            "accepted": 4,
+            "rejected": 56
+          },
+          "035ce0b": {
+            "legacy": true,
+            "accepted": 4,
+            "rejected": 56
+          },
+          "7ce7c83": {
+            "legacy": true,
+            "accepted": 4,
+            "rejected": 56
+          },
+          "485536a": {
+            "legacy": true,
+            "accepted": 4,
+            "rejected": 56
+          },
+          "4a5a0e4": {
+            "legacy": false,
+            "accepted": 1,
+            "rejected": 59
+          },
+          "final": {
+            "legacy": false,
+            "accepted": 1,
+            "rejected": 59
+          }
+        },
+        "cuts": 20892,
+        "lines": 161,
+        "separatorChecks": 2576,
+        "positive": 322,
+        "changes": 512
+      },
+      "shorter_prefixes_with_complete_lines": 160,
+      "shorter_prefixes_rejected_by_parser": 20732,
+      "valid_final_byte_substitutions": 1,
+      "valid_one_byte_suffixes": 0
+    },
+    "input_checks": {
+      "method": "Compare Python and Node digests against a separate manifest for each rebuilt tree. Mutate individual inputs and omit required files in temporary copies. Simulate disappearance between CPU and RSS reads.",
+      "builds": {
+        "404557c": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "5e08dbb": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "7807c6d": {
+          "inputs": "8dc601febcbd33d806e74edfcef9eb0dbc9a4acf8f5a8be191e47db5625fd4fc",
+          "entries": 126,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "097128a": {
+          "inputs": "dcdad00aae7945170520e528be6d2179ff240a39c17e2684326e6626ace6be34",
+          "entries": 126,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8adc662": {
+          "inputs": "dd5535306cbd0869e3b0a5d9df1d7e19bdc2e84e10f1e9d342e3e7bb8006cbe1",
+          "entries": 126,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8b7eb7c": {
+          "inputs": "18412f96b2c31ed69b0298113e9bb360079e5a582cabc88d1447d8ae3e906e35",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "204b783": {
+          "inputs": "ce254ceff7e788461f68493df14a334b990a29afacdf5f30e8400ca56322043d",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "4638c42": {
+          "inputs": "a9990193b29923e1a290c3cc650b352986666210e5b013adbbe0f3cc9e3c6cd6",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "25612e4": {
+          "inputs": "3050accd749b15c6146b64ec06c2c2ee0509a3043ddf4431d42db269dd3bf82f",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "035ce0b": {
+          "inputs": "20653393b64b566753e7a9048d9b512b65c6900e9bba66dc34c902af47ab86d8",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "7ce7c83": {
+          "inputs": "b2177966bf423e630f388aa3fc0c598f5b169c641ba0e9448634f8497fe9d120",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "485536a": {
+          "inputs": "f9dfd2e5fa79114fa7278bb91b3581b1b37fd66c2dd18545d9a82f8e0185cf82",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "4a5a0e4": {
+          "inputs": "2c0df5d1159d3e9e87efe5cf6eebe39e3eb8608cb6cdf05b7ece104bceeeb350",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "final": {
+          "inputs": "9aa2184fc9c6f41819c05d71548f84ebd2df71fd7df21fa6d30a830a665a1785",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        }
+      },
+      "rejected_single_edits": 1764,
+      "rejected_omissions": 24,
+      "window_controls": 504
+    },
+    "historical_replay": {
+      "a29_unchanged_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "matches_rebuilt_merges": [
+        19,
+        20
+      ],
+      "a29_rejected_copies_per_merge": 39,
+      "current_build_rejects_archive": true,
+      "simulated_boundaries": {
+        "control": 120,
+        "passed": 357,
+        "rejected": 3,
+        "delays": 160,
+        "totalSamples": 2313169,
+        "uniqueRemainders": 48,
+        "slowReads": 91,
+        "formats": 4,
+        "badEncoding": 3
+      },
+      "cross_window_checks": {
+        "cases": 1116,
+        "valid": 327,
+        "invalid": 789,
+        "priorFalsePass": 0
+      },
+      "median_controls": {
+        "accepted": 239,
+        "rejected": 1434,
+        "half_medians": 357,
+        "window_lengths": 119,
+        "round_lengths": 19
+      }
+    },
+    "limits": [
+      "Format checks cannot detect all semantic rewrites or replace the original digest and observer exit status. Time and workload were simulated in the output fault tests.",
+      "No new real browser, external site, cross-platform or two-hour acceptance. Original evidence, collector runtime and dependency locks remain unchanged. Release remains blocked."
+    ],
+    "validation": {
+      "clean_core": {
+        "tests": 6801,
+        "pass": 6801,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "84a9bd65c14839159c866057e4a9f2f4302d1fbf4135925f57347b6937fd93ce"
+      },
+      "files": 196,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
   }
 }

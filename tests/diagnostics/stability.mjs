@@ -2,12 +2,20 @@
 // to check that inconsistent reports fail. No fixture is published as an observation.
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { parseObserver, verify } from '../../scripts/verify-stability.mjs';
+import { verifyArchive, verify } from '../../scripts/verify-stability.mjs';
 
 assert.equal(process.argv.length, 3);
-const rows = parseObserver(readFileSync(process.argv[2]));
-assert.equal(verify(rows).structural_checks, 'PASS');
+const bytes = readFileSync(process.argv[2]);
+const { rows, report } = verifyArchive(bytes);
+assert.equal(report.structural_checks, 'PASS');
 const rejected = [];
+// These failures disappear after JSON decoding. Exercise the archive entry point.
+assert.throws(() => verifyArchive(bytes.subarray(0, -1)), /missing final LF/);
+rejected.push('missing_final_lf');
+const second = bytes.indexOf(10) + 1;
+const stray = Buffer.concat([bytes.subarray(0, second), Buffer.from('\r'), bytes.subarray(second)]);
+assert.throws(() => verifyArchive(stray), /Unexpected CR inside/);
+rejected.push('embedded_cr');
 const start = rows => rows.find(r => r.type === 'start');
 function unexplainedPeak(rows, key) {
   const stats = rows.at(-1);

@@ -2,6 +2,23 @@
 
 2026-12-12 至 20 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百一十八轮复核 · PR #19 归档末行与写入失败
+
+在 Linux 上把标准输出文件的大小上限设在最后一个 LF 之前，观测器写完了含 `checks_ok: true` 的 JSON 对象，却没能写完这一行。缓冲模式退出码为 120，无缓冲模式为 1。父提交 `4a5a0e4` 的[独立复核](../scripts/verify-stability.mjs)和[诊断命令](../tests/diagnostics/stability.mjs)都返回成功。修复后，两条命令均拒绝这份残缺归档。
+
+两个入口现在共用原始字节检查。所有记录都要写完换行符，拒绝行内裸回车和混用换行。按受测目录的观测器源码摘要识别旧文本输出，兼容文件头的单个 UTF-8 BOM 和统一的 CRLF。从 `4a5a0e4` 起只接受无 BOM、以 LF 分行的输出。文件结构正确仍须核对原命令退出码和原始摘要。
+
+| 复核 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-s57-stability.test.mjs) | 父提交通过 12/29，修复后通过 29/29。分别撤去或改变 12 处判断，目标用例均失败，正常对照均通过 |
+| 文件写入 | 模拟时钟、进程和负载，保留实际 Python 写入、Linux 文件限制和 Node 复核。分别在少 5、2、1 字节，恰好写满和多 1 字节时核对两个缓冲模式。修复后所有不足的文件被拒绝，能完整写入的全部通过。另有 28 组正常重定向逐字节一致 |
+| 归档格式 | 分别编译 14 份代码，每份检查 60 种文件头和换行组合。对原归档的 20,892 个较短前缀逐个检查，160 个止于完整行但缺少最后的资源记录，其余都在解码时被拒绝。另检查 2,576 组逐行换行变体和 512 组末字节替换、追加 |
+| 历史复算 | #19、#20 都能复现原报告，字节完全一致，各拒绝 39 组异常副本。当版构建仍拒绝把旧记录当成本版验收。另核对 1,764 次单文件改动、24 次输入缺失及 504 组窗口峰值 |
+
+GX10 ARM64 离线安装、编译后，196 个文件共 6801/6801 通过，无跳过或取消。A28 的 86 项和 A29 的 480 项关闭 Python 断言后串行重跑也全部通过。120 个编译文件与父提交相同，11 份 Schema、37 项独立包非浏览器检查、11 项架构及 10 项兼容检查通过。
+
+[验证数据](evidence/pr19-s57-review.json)见 `archive_lines`。本轮未改运行时、观测器、工作负载、锁文件或原始验收记录。真实双浏览器、外站、跨平台和两小时长测仍待完成，发布状态保持 **BLOCKED**。
+
 ## 第二百一十七轮复核 · PR #19 窗口进度和实际输出
 
 在第 240 秒读取第一轮的半行时，原[观测器](../scripts/observe-stability.py)已把它计入完成轮次。相反，合法 JSON 在冒号后多一个空格就可能漏记。现在[工作负载读取程序](../scripts/fixture_workload.py)只解析已有换行符的完整行，保留半行到下一次读取。每次都核对之前见过的字节，子进程退出后还要确认末行完整。已读内容被截断或改写时，观测器停止验收。

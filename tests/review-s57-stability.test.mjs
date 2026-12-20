@@ -5,7 +5,7 @@ import {globSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:f
 import {tmpdir} from 'node:os';
 import {join, sep} from 'node:path';
 import {test} from 'node:test';
-import {verify} from '../scripts/verify-stability.mjs';
+import {parseObserver, verify} from '../scripts/verify-stability.mjs';
 
 const raw = readFileSync('docs/evidence/s57-stability.ndjson', 'utf8');
 const archive = raw.trimEnd().split('\n').map(JSON.parse);
@@ -259,7 +259,7 @@ for (const progress of ['none', 'all']) {
     assert.equal(result.status, 0, result.stderr);
     const report = JSON.parse(result.stdout);
     assert.equal(report.status, 'PASS');
-    for (const name of ['impossible_early_rounds', 'missing_window_progress'])
+    for (const name of ['impossible_early_rounds', 'missing_window_progress', 'missing_final_lf', 'embedded_cr'])
       assert.ok(report.rejected.includes(name));
   });
 }
@@ -309,29 +309,77 @@ for (const key of ['peak_rss', 'peak_processes', 'peak_cpu_pct']) {
   }
 }
 
-function checkNumberToken(t, field, suffix, valid) {
-  const text = raw.replace(archive[0].inputs, local);
-  const pattern = new RegExp('"' + field + '":[0-9.]+');
-  const changed = text.replace(pattern, token => token + suffix);
-  // Plain JSON.parse erases the difference before verify() can see it.
-  assert.notEqual(changed, text);
-  assert.deepEqual(changed.trimEnd().split('\n').map(JSON.parse), fixture());
-  const dir = mkdtempSync(join(tmpdir(), 'a29-token-'));
+function checkArchive(t, bytes, reason) {
+  const dir = mkdtempSync(join(tmpdir(), 'a29-archive-'));
   t.after(() => rmSync(dir, {recursive: true, force: true}));
   const path = join(dir, 'control.ndjson');
-  writeFileSync(path, changed);
+  writeFileSync(path, bytes);
   for (const script of ['scripts/verify-stability.mjs', 'tests/diagnostics/stability.mjs']) {
     const result = spawnSync(process.execPath, [script, path], {encoding: 'utf8', timeout: 15000});
     assert.ifError(result.error);
-    assert.equal(result.status, valid ? 0 : 1, result.stderr);
-    if (valid) {
+    assert.equal(result.status, reason ? 1 : 0, result.stderr);
+    if (reason) {
+      assert.match(result.stderr, reason);
+      assert.equal(result.stdout, '');
+    } else {
       const report = JSON.parse(result.stdout);
       assert.equal(report.structural_checks ?? report.status, 'PASS');
-    } else {
-      assert.match(result.stderr, new RegExp('integer token for ' + field));
-      assert.equal(result.stdout, '');
+      if (script.startsWith('scripts/')) assert.equal(report.sha256, sha(bytes));
     }
   }
+}
+
+const stream = raw.replace(archive[0].inputs, local);
+const noLF = stream.slice(0, -1);
+const crlf = stream.replaceAll('\n', '\r\n');
+const bom = '\uFEFF';
+for (const [name, bytes, reason] of [
+  ['complete', stream],
+  ['escaped CR', stream.replace('AMD', 'AMD\\r')],
+  ['escaped LF', stream.replace('AMD', 'AMD\\n')],
+  ['BOM in string', stream.replace('AMD', 'AMD' + bom)],
+  ['last LF lost', noLF, /missing final LF/],
+  ['last CR only', noLF + '\r', /missing final LF/],
+  ['unfinished whitespace', stream + ' ', /missing final LF/],
+  ['first CR', stream.replace('{', '{\r'), /Unexpected CR/],
+  ['middle CR', stream.replace('\n', '\n\r'), /Unexpected CR/],
+  ['final CR in row', noLF + '\r \n', /Unexpected CR/],
+  ['first CRLF', stream.replace('\n', '\r\n'), /Mixed observer/],
+  ['last CRLF', noLF + '\r\n', /Expected LF/],
+  ['all CRLF', crlf, /Expected LF/],
+  ['leading BOM', bom + stream, /Unexpected observer BOM/],
+  ['BOM and CRLF', bom + crlf, /Expected LF/],
+  ['second BOM', stream.replace('\n', '\n' + bom), /SyntaxError/],
+  ['extra blank', stream + '\n', /SyntaxError/],
+]) {
+  test('A29 archive bytes / ' + name, t => checkArchive(t, bytes, reason));
+}
+
+for (const [name, bytes, reason] of [
+  ['LF', stream], ['BOM LF', bom + stream], ['CRLF', crlf], ['BOM CRLF', bom + crlf],
+  ['missing LF', noLF, /missing final LF/],
+  ['truncated CRLF', crlf.slice(0, -1), /missing final LF/],
+  ['mixed LF', crlf.replace('\r\n', '\n'), /Mixed observer/],
+  ['mixed CRLF', stream.replace('\n', '\r\n'), /Mixed observer/],
+  ['stray CR', crlf.replace('{', '{\r'), /Unexpected CR/],
+  ['extra CR', crlf.replace('\r\n', '\r\r\n'), /Unexpected CR/],
+  ['second BOM', crlf.replace('\n', '\n' + bom), /SyntaxError/],
+  ['double BOM', bom + bom + stream, /SyntaxError/],
+]) {
+  test('A29 legacy text / ' + name, () => {
+    const read = () => parseObserver(Buffer.from(bytes), true);
+    if (reason) assert.throws(read, reason);
+    else assert.deepEqual(read(), fixture());
+  });
+}
+
+function checkNumberToken(t, field, suffix, valid) {
+  const pattern = new RegExp('"' + field + '":[0-9.]+');
+  const changed = stream.replace(pattern, token => token + suffix);
+  // Plain JSON.parse erases the difference before verify() can see it.
+  assert.notEqual(changed, stream);
+  assert.deepEqual(changed.trimEnd().split('\n').map(JSON.parse), fixture());
+  checkArchive(t, changed, valid ? undefined : new RegExp('integer token for ' + field));
 }
 
 for (const [field, suffix] of [
