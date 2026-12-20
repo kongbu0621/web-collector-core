@@ -1,0 +1,177 @@
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {globSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join, sep} from 'node:path';
+import {test} from 'node:test';
+import {verify} from '../scripts/verify-stability.mjs';
+
+const raw = readFileSync('docs/evidence/s57-stability.ndjson', 'utf8');
+const archive = raw.trimEnd().split('\n').map(JSON.parse);
+const historical = JSON.parse(readFileSync('docs/evidence/s57-stability.json', 'utf8'));
+const sha = value => createHash('sha256').update(value).digest('hex');
+
+// These in-memory test inputs exercise the checker against the local build.
+// Never write them back as observations or use them for historical acceptance.
+const paths = ['browsers.lock.json', 'package-lock.json', 'scripts/observe-stability.py',
+  'scripts/stability.mjs', 'tests/fixture.mjs', 'tsconfig.json', ...globSync(['src/**/*.ts', 'dist/**/*.js'])];
+const local = sha(JSON.stringify(Object.fromEntries(paths.sort().map(p => [p.split(sep).join('/'), sha(readFileSync(p))]))));
+function fixture() {
+  const rows = structuredClone(archive);
+  rows[0].inputs = local;
+  return rows;
+}
+const start = rows => rows.find(row => row.type === 'start');
+const rounds = rows => rows.filter(row => row.type === 'round');
+const windows = rows => rows.filter(row => row.type === 'window');
+function reject(change) {
+  const rows = fixture();
+  change(rows);
+  assert.throws(() => verify(rows), assert.AssertionError);
+}
+
+test('A29 archive belongs only to its original workload and build', () => {
+  assert.equal(sha(raw), historical.sha256);
+  if (archive[0].inputs !== local) assert.throws(() => verify(archive), /input mismatch/);
+  else assert.deepEqual({sha256: sha(raw), ...verify(archive)}, historical);
+  assert.deepEqual(verify(fixture()).window_rss, historical.window_rss);
+  reject(rows => { rows[0].inputs = 'other'; });
+});
+
+for (const key of ['platform', 'arch']) {
+  test('A29 workload browser lock / ' + key, () => reject(rows => { start(rows)[key] = 'different'; }));
+}
+for (const name of Object.keys(start(archive).versions)) {
+  test('A29 version missing or different / ' + name, () => {
+    reject(rows => { delete start(rows).versions[name]; });
+    reject(rows => { start(rows).versions[name] = 'unavailable'; });
+  });
+}
+for (const [field, value] of [
+  ['cpu', '  '], ['cpu', null], ['utc', 0], ['utc', ['2026-12-12']],
+  ['utc', '2026-02-31T00:00:00+00:00'], ['utc', '2026-12-12T01:53:46'],
+]) {
+  test('A29 invalid observer / ' + field + ' / ' + JSON.stringify(value), () => reject(rows => { rows[0][field] = value; }));
+}
+for (const [type, field, value] of [
+  ['window', 'smoke', true], ['round', 'exit_code', 1], ['start', 'checks_ok', false],
+  ['window', 'elapsed_s', 60.333], ['resources', 'peak_cpu_pct', 305.591],
+]) {
+  test('A29 unexpected metric / ' + type + ' / ' + field, () => reject(rows => {
+    rows.find(row => row.type === type)[field] = value;
+  }));
+}
+
+test('A29 read must precede the next 120 sleeps, even when later samples are slow', () => {
+  // The first round ends at 210.426 s. The third sample window ends at
+  // 181.28 s and its progress must be read by 241.64 - 60 = 181.64 s.
+  reject(rows => { rows[3].rounds_completed = 1; });
+  const delayed = fixture();
+  delayed[3].rounds_completed = 1;
+  for (const row of [...windows(delayed).slice(3), delayed.at(-1)])
+    row.elapsed_s = Math.round((row.elapsed_s + 29) * 100) / 100;
+  assert.equal(verify(delayed).structural_checks, 'PASS');
+});
+
+test('A29 sample times cannot spend rounding slack repeatedly', () => {
+  reject(rows => { rows[1].elapsed_s = 59.99; });
+  const rows = fixture();
+  rows[1].elapsed_s = 60;
+  rows[2].elapsed_s = 120;
+  rows[3].elapsed_s = 180;
+  assert.equal(verify(rows).structural_checks, 'PASS');
+  reject(rows => {
+    rows[1].elapsed_s = 60.01;
+    rows[2].elapsed_s = 120;
+    rows[3].elapsed_s = 179.99;
+  });
+});
+
+test('A29 the last half millisecond cannot complete a round early', () => {
+  const rows = fixture();
+  rows[3].rounds_completed = 1;
+  // Window 4 ends by 241645 ms, so window 3 must be read by 181645 ms.
+  rounds(rows)[0].elapsed_ms = 181645;
+  assert.equal(verify(rows).structural_checks, 'PASS');
+  rounds(rows)[0].elapsed_ms++;
+  assert.throws(() => verify(rows), assert.AssertionError);
+});
+
+test('A29 the unsummarized tail still needs half a second per sample', () => {
+  const rows = fixture();
+  rows.at(-1).elapsed_s = 7361.86;
+  assert.equal(verify(rows).structural_checks, 'PASS');
+  rows.at(-1).elapsed_s = 7361.84;
+  assert.throws(() => verify(rows), assert.AssertionError);
+});
+
+test('A29 all windows must admit the same workload start offset', () => {
+  // The first edit requires at least 1.834 s of startup, the other at most
+  // 0.790 s. Each alone fits within the observed 1.991 s outside the workload.
+  const slow = rows => { for (const row of windows(rows).slice(0, 7)) row.rounds_completed = 0; };
+  const fast = rows => { rounds(rows)[2].elapsed_ms = 663500; };
+  for (const edit of [slow, fast]) {
+    const rows = fixture();
+    edit(rows);
+    assert.equal(verify(rows).structural_checks, 'PASS');
+  }
+  reject(rows => { slow(rows); fast(rows); });
+});
+
+test('A29 first complete round at the stop threshold is the last', () => {
+  const rows = fixture();
+  rows[119].rounds_completed = 33;
+  rounds(rows)[33].elapsed_ms = 7199999;
+  assert.equal(verify(rows).structural_checks, 'PASS');
+  rounds(rows)[33].elapsed_ms++;
+  assert.throws(() => verify(rows), assert.AssertionError);
+});
+
+test('A29 an empty process sample cannot contribute resident bytes', () => {
+  reject(rows => { rows[1].peak_processes = 0; });
+});
+
+for (const key of ['peak_rss', 'peak_processes', 'peak_cpu_pct']) {
+  test('A29 full windows explain every global peak / ' + key, () => {
+    const rows = fixture(), stats = rows.at(-1);
+    stats.samples -= stats.samples % 120;
+    assert.equal(verify(rows).structural_checks, 'PASS');
+    stats[key]++;
+    assert.throws(() => verify(rows), assert.AssertionError);
+  });
+  for (const remaining of [1, 18, 119]) {
+    test('A29 a partial window may contain the peak / ' + key + ' / ' + remaining, () => {
+      const rows = fixture(), stats = rows.at(-1);
+      stats.samples = windows(rows).length * 120 + remaining;
+      stats.elapsed_s = Math.max(stats.elapsed_s, windows(rows).at(-1).elapsed_s + remaining / 2);
+      stats[key]++;
+      assert.equal(verify(rows).structural_checks, 'PASS');
+    });
+  }
+}
+
+for (const [name, edit, reason] of [
+  ['duplicate exit', s => s.replace('"exit_code":0', '"exit_code":1,"exit_code":0'), /Duplicate/],
+  ['escaped duplicate', s => s.replace('"surviving":0', '"surviving":8,"survi\\u0076ing":0'), /Duplicate/],
+  ['nested duplicate', s => s.replace('"http":4', '"http":0,"http":4'), /Duplicate/],
+  ['underflow', s => s.replace('"exit_code":0', '"exit_code":1e-999'), /lose precision/],
+  ['rounded pages', s => s.replace('"pages":420', '"pages":420.00000000000000001'), /lose precision/],
+  ['invalid UTF-8', s => { const b = Buffer.from(s); b[b.indexOf('AMD')] = 255; return b; }, /encoded data/],
+]) {
+  for (const script of ['scripts/verify-stability.mjs', 'tests/diagnostics/stability.mjs']) {
+    test('A29 reject malformed bytes before checking the build / ' + script + ' / ' + name, t => {
+      const directory = mkdtempSync(join(tmpdir(), 'a29-'));
+      t.after(() => rmSync(directory, {recursive: true, force: true}));
+      const path = join(directory, 'bad.ndjson');
+      const data = Buffer.from(edit(raw));
+      assert.ok(!data.equals(Buffer.from(raw)));
+      writeFileSync(path, data);
+      const result = spawnSync(process.execPath, [script, path], {encoding: 'utf8', timeout: 10000});
+      assert.ifError(result.error);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, reason);
+      assert.equal(result.stdout, '');
+    });
+  }
+}

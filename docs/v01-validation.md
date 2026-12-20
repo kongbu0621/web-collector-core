@@ -104,7 +104,9 @@ S5.8 的[独立代理对照](#本机代理对照)和[增量回归](evidence/s58.
 
 首尾各 30 个完整窗口的进程树峰值 RSS 中位数分别为 1269.31 和 1218.28 MiB，峰值进程数中位数均为 13。Node 轮末 RSS 首尾各 8 轮中位数分别为 224.26 和 231.05 MiB，约增加 6.79 MiB。末段有回落，本次未观察到失控增长。汇总 RSS 可能重复计算共享页，半秒采样也可能遗漏短时尖峰。不能据此排除更久运行才出现的问题。
 
-[独立复核程序](../scripts/verify-stability.mjs)按当前编译结果核对 114 个输入文件的组合摘要、时长、页数、窗口、混合比例与进程回收。[反向测试](../tests/diagnostics/stability.mjs)仅修改内存副本，15 组错误记录全部被拒绝。原始观测 SHA-256 为 `62603471def2c2ac75c2537620eb198cb9c8e30889267397165d51f6913fda40`。
+S5.7 当时的[独立复核程序](https://github.com/kongbu0621/web-collector-core/blob/404557c9fdd8801990c4f19885b621a26d277767/scripts/verify-stability.mjs)核对了 114 个输入文件的组合摘要、时长、页数、窗口、混合比例与进程回收。首次[反向测试](https://github.com/kongbu0621/web-collector-core/blob/404557c9fdd8801990c4f19885b621a26d277767/tests/diagnostics/stability.mjs)仅修改内存副本，15 组错误记录全部被拒绝。原始观测 SHA-256 为 `62603471def2c2ac75c2537620eb198cb9c8e30889267397165d51f6913fda40`。
+
+PR #21 使用新版复核程序在重新编译的 PR #19、#20 副本上分别复算，输出与归档逐字节一致。新版反向测试拒绝了 37 组错误记录。见[历史复核命令](v01-operations.md#联网观察与长时测试)和[本轮证据](evidence/pr19-s57-review.json)。`s54.2` 的两小时长测仍待执行。
 
 ## 获准来源与联网观察
 

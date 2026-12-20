@@ -118,6 +118,8 @@ F01、F16、F17、F19、F20 的[使用与复验](v01-operations.md)。保留原 
 
 [执行记录](evidence/s57.json)。输入摘要按 src、schemas、tests、scripts、examples 下的文件，根目录 tsconfig.json、package.json、package-lock.json、browsers.lock.json 及 docs/evidence 下的 mjs、py 文件计算。使用相对路径到 SHA-256 的有序紧凑 JSON 再取 SHA-256。
 
+PR #21 增加了 [A29 归档回归](../tests/review-s57-stability.test.mjs)，覆盖输入解析、版本与平台、采样时序、停止条件和尾部样本。复核历史构建时请按[长测说明](v01-operations.md#联网观察与长时测试)选定工作目录。当前版本须另做实机长测。
+
 ### S5.8 代理与采集器的独立对照
 
 F05、F06 和 A07 仍为 BLOCKED。在同一 Linux x64 环境下，采集器 9 次均停在本机 DNS。显式启用本机代理后，独立诊断取得 1 份静态内容和 2 份动态结果。两种浏览器的 6 个挑战样本均为 HTTP 403。两组分别退出 1，详见[逐次记录](evidence/s58-network.json)和[范围说明](v01-validation.md#本机代理对照)。未改变运行时、目标地址策略、SDK、数据库、构建锁与验收条件。来自上阶段的 184 个输入文件逐字节一致，新增代理诊断与 4 项测试。核心 647 项、11 份 Schema、真实浏览器 94 项、独立安装 28 项、跨版本 40 项通过。A29 使用相同运行时重验已有观测及 15 类损坏输入。

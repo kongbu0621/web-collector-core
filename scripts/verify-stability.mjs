@@ -1,11 +1,28 @@
 // Validate the complete observer stream independently of the collector.
 // Run from a clean checkout after npm run build, with the NDJSON file as the sole argument.
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { decodeJson } from './install-browsers.mjs';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+
+// Decode each original byte range. Converting the entire stream to a string
+// first would silently replace invalid UTF-8 before checking the evidence.
+export function parseObserver(bytes) {
+  const rows = [];
+  let offset = 0;
+  while (offset < bytes.length) {
+    const newline = bytes.indexOf(10, offset);
+    const end = newline < 0 ? bytes.length : newline;
+    rows.push(decodeJson(bytes.subarray(offset, end), 'Observer row ' + (rows.length + 1), offset === 0));
+    offset = end + 1;
+  }
+  return rows;
+}
+
 function inputs() {
   const files = ['scripts/observe-stability.py', 'scripts/stability.mjs', 'tests/fixture.mjs',
     'browsers.lock.json', 'package-lock.json', 'tsconfig.json'];
@@ -14,18 +31,87 @@ function inputs() {
     assert.ok(paths.length > 0);
     files.push(...paths.map(f => dir + '/' + f.split(sep).join('/')));
   }
-  return sha(JSON.stringify(Object.fromEntries(files.sort().map(f => [f, sha(readFileSync(f))]))));
+  // Read each lock once. Compare its contents and fingerprint from the same bytes.
+  const packages = readFileSync('package-lock.json'), browsers = readFileSync('browsers.lock.json');
+  const locks = new Map([['package-lock.json', packages], ['browsers.lock.json', browsers]]);
+  const hashes = files.sort().map(f => [f, sha(locks.get(f) ?? readFileSync(f))]);
+  return { digest: sha(JSON.stringify(Object.fromEntries(hashes))),
+    lock: decodeJson(packages, 'Package lock'), platform: decodeJson(browsers, 'Browser lock').platform };
+}
+
+const peaks = ['peak_rss', 'peak_processes', 'peak_cpu_pct'];
+const fields = new Map([
+  ['environment', ['utc', 'smoke', 'inputs', 'os', 'machine', 'cpu', 'logical_cpus', 'memory_bytes', 'psutil', 'sample_seconds']],
+  ['window', ['rounds_completed', 'elapsed_s', ...peaks]],
+  ['start', ['smoke', 'limits', 'versions', 'platform', 'arch']],
+  ['round', ['rounds', 'elapsed_ms', 'pages', 'counts', 'peak', 'node_rss']],
+  ['end', ['rounds', 'pages', 'elapsed_ms', 'smoke']],
+  ['resources', ['elapsed_s', 'samples', ...peaks, 'observed_processes', 'surviving', 'zombies', 'exit_code',
+    'smoke', 'duration_and_pages_met', 'inputs_unchanged', 'checks_ok']],
+]);
+
+const windowSamples = 120, sampleMs = 500;
+const milliseconds = row => Math.round(row.elapsed_s * 1000);
+
+function verifyWindows(windows, rounds, end, stats) {
+  assert.equal(windows.length, Math.floor(stats.samples / windowSamples));
+  const tail = stats.samples % windowSamples, span = windowSamples * sampleMs;
+  const maxima = { peak_rss: 0, peak_processes: 0, peak_cpu_pct: 0 };
+
+  // Python rounds sample times to 10 ms, Node rounds round times to 1 ms.
+  // Bound each clock reading once. Consecutive windows cannot each borrow
+  // another 10 ms of rounding slack from the previous one.
+  let earliestSample = 0, earliestStart = 0;
+  for (const [index, window] of windows.entries()) {
+    assert.equal(window.type, 'window');
+    earliestSample = Math.max(earliestSample + span, milliseconds(window) - 5);
+    assert.ok(earliestSample <= milliseconds(window) + 5, 'Insufficient time for sampling');
+    const completed = window.rounds_completed;
+    assert.ok(Number.isSafeInteger(completed));
+    assert.ok(completed >= (windows[index-1]?.rounds_completed ?? 0) && completed <= end.rounds);
+    // By the second subsequent round, the first missing row must already
+    // have been emitted to the observer's regular file.
+    const next = rounds[completed + 1];
+    if (next) earliestStart = Math.max(earliestStart, earliestSample - next.elapsed_ms - 0.5);
+    assert.ok(window.peak_processes > 0 || window.peak_rss === 0, 'RSS without an observed process');
+    for (const key of peaks) {
+      assert.ok(window[key] <= stats[key], 'Window exceeds global ' + key);
+      maxima[key] = Math.max(maxima[key], window[key]);
+    }
+  }
+  // Only an incomplete final window can contribute an unreported peak.
+  if (!tail) for (const key of peaks) assert.equal(stats[key], maxima[key], 'Unexplained global ' + key);
+
+  // A progress read is after its sample timestamp but before every sleep
+  // in the next window. Propagate the latest possible read backwards from
+  // the final partial window. All reads must admit the same Node start.
+  const latestEnd = milliseconds(stats) + 5;
+  let latestRead = latestEnd - tail * sampleMs, latestStart = latestEnd - end.elapsed_ms + 0.5;
+  assert.ok(earliestSample <= latestRead, 'Insufficient time for final samples');
+  for (let i = windows.length - 1; i >= 0; i--) {
+    const window = windows[i];
+    const last = rounds[window.rounds_completed - 1];
+    if (last) latestStart = Math.min(latestStart, latestRead - last.elapsed_ms + 0.5);
+    latestRead = Math.min(latestRead, milliseconds(window) + 5) - span;
+  }
+  assert.ok(earliestStart <= latestStart, 'Window progress is inconsistent with round times');
 }
 
 export function verify(rows) {
   assert.ok(Array.isArray(rows) && rows.length >= 5, 'Incomplete observer stream');
   for (const row of rows) {
     assert.ok(row && typeof row === 'object' && !Array.isArray(row), 'Invalid observer row');
+    const expected = fields.get(row.type);
+    assert.ok(expected && Object.keys(row).length === expected.length + 1 &&
+      expected.every(key => Object.hasOwn(row, key)), 'Unexpected or missing observer fields');
     for (const [key, value] of Object.entries(row)) {
       if (['elapsed_ms', 'elapsed_s', 'rounds', 'pages', 'node_rss', 'peak_processes',
         'observed_processes', 'peak_cpu_pct', 'peak_rss', 'samples'].includes(key)) {
         assert.ok(Number.isFinite(value) && value >= 0, 'Invalid metric ' + key);
-        if (!['elapsed_s', 'peak_cpu_pct'].includes(key))
+        if (key === 'elapsed_s' || key === 'peak_cpu_pct')
+          assert.ok(Number.isSafeInteger(Math.round(value * 1000)) && Math.round(value * 100) / 100 === value,
+            'Observer reports at most two decimal places for ' + key);
+        else
           assert.ok(Number.isSafeInteger(value), 'Expected an integer count, time or byte size for ' + key);
       }
     }
@@ -35,17 +121,26 @@ export function verify(rows) {
   assert.ok(i > 1, 'Missing windows or workload');
   const windows = rows.slice(1, i), start = rows[i], rounds = rows.slice(i + 1, -2);
   assert.equal(env.type, 'environment');
-  assert.equal(env.inputs, inputs(), 'Build or workload input mismatch');
-  assert.equal(env.sample_seconds, 0.5);
-  assert.ok(Number.isFinite(Date.parse(env.utc)));
-  for (const value of [env.os, env.machine, env.psutil, start.platform, start.arch])
+  const { digest, lock, platform } = inputs();
+  assert.equal(env.inputs, digest, 'Build or workload input mismatch');
+  assert.equal(env.sample_seconds, sampleMs / 1000);
+  assert.match(env.utc, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|\+00:00)$/);
+  const instant = Date.parse(env.utc);
+  assert.ok(Number.isFinite(instant) && new Date(instant).toISOString().slice(0, 19) === env.utc.slice(0, 19),
+    'Invalid observation UTC date');
+  for (const value of [env.os, env.machine, env.cpu, env.psutil, start.platform, start.arch])
     assert.ok(typeof value === 'string' && value.trim().length > 0, 'Missing observer or workload identity');
+  // Both browser modes require this exact platform at preflight. The
+  // verifier itself may be running on a different machine.
+  assert.equal(start.platform + '-' + start.arch, platform, 'Workload platform differs from the browser lock');
   assert.ok(Number.isSafeInteger(env.memory_bytes) && env.memory_bytes > 0);
   assert.ok(env.logical_cpus === null || (Number.isSafeInteger(env.logical_cpus) && env.logical_cpus > 0));
   assert.match(start.versions?.node ?? '', /^v24\.\d+\.\d+$/);
-  const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
-  for (const name of ['@crawlee/basic', '@crawlee/fs-storage', 'impit', 'playwright', 'camoufox-js'])
-    assert.equal(start.versions[name], lock.packages['node_modules/' + name].version, 'Runtime mismatch for ' + name);
+  const versions = { node: start.versions.node };
+  for (const name of ['@crawlee/basic', '@crawlee/fs-storage', '@crawlee/fs-storage-native', 'impit', 'cheerio',
+    'zod', 'playwright', 'camoufox-js', 'better-sqlite3', 'tough-cookie', 'sax'])
+    versions[name] = lock.packages['node_modules/' + name].version;
+  assert.deepEqual(start.versions, versions, 'Runtime versions differ from the workload lock');
   assert.equal(end.type, 'end');
   assert.equal(stats.type, 'resources');
   for (const section of [env, start, end, stats]) assert.equal(section.smoke, false);
@@ -55,10 +150,7 @@ export function verify(rows) {
   assert.equal(rounds.length, end.rounds);
   assert.equal(end.pages, 12 * rounds.length);
   assert.ok(end.pages >= 200 && end.elapsed_ms >= 7_200_000 && stats.elapsed_s >= 7200);
-  assert.ok(stats.elapsed_s * 1000 + 5 >= end.elapsed_ms);
   assert.ok(Number.isSafeInteger(stats.samples) && stats.samples > 0);
-  assert.ok(stats.samples * env.sample_seconds <= stats.elapsed_s + 0.01);
-  assert.equal(windows.length, Math.floor(stats.samples / 120));
   assert.ok(stats.peak_rss > 0 && stats.peak_cpu_pct > 0);
   assert.ok(stats.observed_processes >= stats.peak_processes && stats.peak_processes > 1);
   for (const [index, round] of rounds.entries()) {
@@ -69,32 +161,11 @@ export function verify(rows) {
     assert.equal(round.peak, 1);
     assert.ok(round.node_rss > 0);
     assert.ok(round.elapsed_ms > (rounds[index-1]?.elapsed_ms ?? 0) && round.elapsed_ms <= end.elapsed_ms);
+    if (index < rounds.length - 1)
+      assert.ok(round.pages < 200 || round.elapsed_ms < 7_200_000, 'Workload continued after its stop condition');
   }
   assert.ok(rounds.at(-1).elapsed_ms >= 7_200_000, 'Cleanup cannot satisfy the workload duration');
-  for (const [index, window] of windows.entries()) {
-    assert.equal(window.type, 'window');
-    const gap = window.elapsed_s - (windows[index-1]?.elapsed_s ?? 0);
-    assert.ok(gap >= 120 * env.sample_seconds - 0.01 && window.elapsed_s <= stats.elapsed_s);
-    assert.ok(Number.isSafeInteger(window.rounds_completed));
-    assert.ok(window.rounds_completed >= (windows[index-1]?.rounds_completed ?? 0) && window.rounds_completed <= end.rounds);
-    // The observer starts before Node and reads the round count after sampling.
-    // Budget all unaccounted time to sampling/startup, including clock rounding.
-    const remaining = stats.samples - (index + 1) * 120;
-    const latestRead = (stats.elapsed_s - remaining * env.sample_seconds) * 1000 + 10;
-    assert.ok(window.elapsed_s * 1000 <= latestRead, 'Impossible sampling window');
-    const completed = window.rounds_completed;
-    if (completed > 0)
-      assert.ok(rounds[completed - 1].elapsed_ms <= latestRead, 'Round reported before it could finish');
-    // By the second subsequent round, the first missing row must already
-    // have been emitted to the observer's regular file.
-    const next = rounds[completed + 1];
-    if (next)
-      assert.ok(window.elapsed_s * 1000 <= stats.elapsed_s * 1000 - end.elapsed_ms + next.elapsed_ms + 12,
-        'Window omits completed rounds');
-    for (const key of ['peak_rss', 'peak_processes', 'peak_cpu_pct']) {
-      assert.ok(Number.isFinite(stats[key]) && Number.isFinite(window[key]) && window[key] >= 0 && window[key] <= stats[key]);
-    }
-  }
+  verifyWindows(windows, rounds, end, stats);
   const trend = values => {
     const count = Math.floor(values.length / 4);
     assert.ok(count > 0);
@@ -110,8 +181,10 @@ export function verify(rows) {
     limits: 'Review trends and provenance separately. Input and consistency checks do not attest to a host or prove no leaks.' };
 }
 
-if (import.meta.main) {
+// Node 24.0 and 24.1 predate import.meta.main.
+if (import.meta.main ?? (process.argv[1] && existsSync(process.argv[1]) &&
+    realpathSync(process.argv[1]) === fileURLToPath(import.meta.url))) {
   assert.equal(process.argv.length, 3, 'Expected one observer NDJSON file');
   const bytes = readFileSync(process.argv[2]);
-  console.log(JSON.stringify({ sha256: sha(bytes), ...verify(bytes.toString('utf8').trim().split('\n').map(JSON.parse)) }, null, 2));
+  console.log(JSON.stringify({ sha256: sha(bytes), ...verify(parseObserver(bytes)) }, null, 2));
 }

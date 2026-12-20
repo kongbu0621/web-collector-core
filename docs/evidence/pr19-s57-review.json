@@ -1,0 +1,192 @@
+{
+  "round": 207,
+  "date": "2026-12-20",
+  "reviewed_pr": 19,
+  "merge_commit": "404557c9fdd8801990c4f19885b621a26d277767",
+  "s58_merge": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+  "target_pr": 21,
+  "parent": "4e17ccc485d4ea88fb60f9bc203f00251f085e65",
+  "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+  "inputs_sha256": {
+    "scripts/verify-stability.mjs": "0360371422230307ed1e601e891ad4305b72e866e3109d794c865a226b65ceb4",
+    "tests/diagnostics/stability.mjs": "0c349da499a4c4a43f5ec274d67cdf4eb945bec74569fe40af93cb33c3b0a948",
+    "tests/review-s57-stability.test.mjs": "cbdc0b6ca2974527f2357212c3e5b5a0b525516ad66a7294bbb8e5401427b5d7",
+    "scripts/install-browsers.mjs": "df1b2ec7fa86791b61983b4093105f43df8a003b125188e98a5ddff6eef2d96c",
+    "scripts/observe-stability.py": "ac9a60cf85f29e1d8ef6fff5a310bf6654631e0172553493de127c135586b3b4",
+    "scripts/stability.mjs": "ab3adfcb8bccd849bbcd5016bb2ec99e48d4d4cff5c6475ac1ecd7f51a3a66e6",
+    "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9",
+    "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1"
+  },
+  "historical_cross_checks": {
+    "inputs": 184,
+    "inputs_sha256": "b986b198201cd59661b8ed8c98cbe4cd0f6ccbb1c6e9ec8d1f0ca2e57374490a",
+    "review_hashes": 7,
+    "workload_inputs": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "parent": "8dc601febcbd33d806e74edfcef9eb0dbc9a4acf8f5a8be191e47db5625fd4fc",
+      "clean": "8dc601febcbd33d806e74edfcef9eb0dbc9a4acf8f5a8be191e47db5625fd4fc"
+    },
+    "raw_sha256": "62603471def2c2ac75c2537620eb198cb9c8e30889267397165d51f6913fda40",
+    "positive_trend_checks": 3,
+    "archive_compatibility": 40,
+    "archive_dns_failures": 9,
+    "network_initial": "NOT_PASSED",
+    "network_repeats": 3,
+    "historical_platforms": {
+      "linux-x64": "PASS_LOCAL",
+      "win32-x64": "BLOCKED",
+      "linux-arm64-gx10": "BLOCKED",
+      "darwin": "NOT_RUN"
+    }
+  },
+  "replay": {
+    "workload": "s54",
+    "archive": "docs/evidence/s57-stability.ndjson",
+    "report": "docs/evidence/s57-stability.json",
+    "report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+    "compiled_merges_with_identical_reports": [
+      19,
+      20
+    ],
+    "s54_2_rejected_prior_stream_by_both_commands": true,
+    "historical_rounds": 35,
+    "historical_pages": 420,
+    "historical_samples": 14658,
+    "full_windows": 122,
+    "tail_samples": 18,
+    "diagnostic_rejections": {
+      "original": 15,
+      "parent": 23,
+      "fixed": 37
+    },
+    "fixed_rejected_cases": [
+      "smoke",
+      "conflicting_smoke",
+      "different_inputs",
+      "missing_platform",
+      "wrong_platform",
+      "wrong_arch",
+      "numeric_date",
+      "invalid_date",
+      "missing_cpu",
+      "missing_cpu_count",
+      "missing_versions",
+      "wrong_engine_version",
+      "missing_native_storage",
+      "wrong_sqlite_version",
+      "wrong_parser_version",
+      "fractional_processes",
+      "fractional_bytes",
+      "impossible_early_rounds",
+      "missing_window_progress",
+      "missing_sample_window",
+      "regressed_time",
+      "impossible_clock_precision",
+      "missing_round",
+      "backend_loss",
+      "count_drift",
+      "short_run",
+      "short_observation",
+      "missing_peak",
+      "impossible_peak",
+      "unexplained_cpu",
+      "unexplained_rss",
+      "unexplained_processes",
+      "rss_without_process",
+      "live_child",
+      "zombie",
+      "nonzero_exit",
+      "incomplete"
+    ]
+  },
+  "regression": {
+    "file": "tests/review-s57-stability.test.mjs",
+    "pr19": {
+      "tests": 57,
+      "pass": 10,
+      "fail": 47,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "log_sha256": "cfb761d600ac3558139c1c61554c4e98ca6ce3e8415ac2735fe3217736dcdb1d"
+    },
+    "parent": {
+      "tests": 57,
+      "pass": 17,
+      "fail": 40,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "log_sha256": "3bb1ecd94d0b07fd969a68ad898fe82a42f04b5141af900490324ca50f7badc1"
+    },
+    "fixed": {
+      "tests": 57,
+      "pass": 57,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "log_sha256": "c548faaab87908ffe957f7025ec8cc8ecb79cb3bcfa0bdb47ae2ee285e344faa"
+    },
+    "method": "Run the same new tests in each built checkout. In-memory controls use a local test fingerprint. Historical replay always uses the unmodified NDJSON.",
+    "negative_control_failures": {
+      "no_browser_lock": 2,
+      "no_version_check": 11,
+      "no_stop_check": 1,
+      "no_peak_check": 3,
+      "reject_tail_peak": 9,
+      "no_progress_upper_bound": 3,
+      "no_shared_start": 1,
+      "extra_rounding": 1,
+      "no_sample_spacing": 1,
+      "no_tail_time": 1,
+      "plain_json": 12,
+      "unchecked_date": 1
+    }
+  },
+  "boundary_checks": {
+    "method": "Vary the tail from 0 through 119 samples. Raise each global peak in isolation. Simulate delayed reads and independently timed starts using the archived round times. These are in-memory checks of the verifier.",
+    "unchanged_peak_controls": 120,
+    "valid_partial_window_peaks": 357,
+    "impossible_full_window_peaks_rejected": 3,
+    "simulated_timelines": 160,
+    "progress_changes_during_simulated_reads": 91,
+    "encoding_and_newline_controls": 8,
+    "invalid_separators_rejected": 3,
+    "entrypoint_fallback": "Replayed in a temporary script with import.meta.main unavailable on Node 24.24.0. Output matched the historical report."
+  },
+  "validation": {
+    "prior_cases": {
+      "tests": 6235,
+      "pass": 6235,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "log_sha256": "5a5752cd852ceca911b02eaef3a20559e886ef5591a2bd34b8785cb34065ed00"
+    },
+    "clean_core": {
+      "tests": 6292,
+      "pass": 6292,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "log_sha256": "f1328bf4dc5c7c1f2de8debcf209227af3d7df235d95a79e1f05f74cd4a926f3"
+    },
+    "test_files": 194,
+    "clean_install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+    "compiled_files_identical_to_parent": 120,
+    "schemas": 11,
+    "architecture": 11,
+    "compatibility": 10,
+    "package_checks": 37,
+    "dependencies": "INVENTORY_VERIFIED"
+  },
+  "limits": [
+    "Historical counts, network and release results were cross-checked from the archived files. No new browser run, external-site test or two-hour observation was performed.",
+    "The host, process identity history and absence of leaks cannot be proved by summary metrics. A partial final window can contain the global maximum.",
+    "No changes to the workload, runtime, locks or historical evidence. Release remains blocked."
+  ]
+}
