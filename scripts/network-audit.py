@@ -18,6 +18,7 @@ with tempfile.TemporaryDirectory() as tmp:
            'COLLECTOR_TEST_BROWSER_MANIFEST', 'LD_LIBRARY_PATH') if k in os.environ}
     env.update(HOME=tmp, TMPDIR=tmp, TEMP=tmp, TMP=tmp, USERPROFILE=tmp)
     stdout = Path(tmp) / 'events.ndjson'
+    started = time.monotonic_ns()
     with workload(stdout, smoke=True, env=env) as child:
         parent = psutil.Process(child.pid)
         seen, samples, blocked = set(), 0, 0
@@ -63,11 +64,12 @@ with tempfile.TemporaryDirectory() as tmp:
                         blocked += 1
             samples += 1
             time.sleep(0.025)
+    observed_ns = time.monotonic_ns() - started
     try:
         rows = read_workload(stdout)
     except ValueError:
         rows = []
-    complete = complete_workload(rows, smoke=True)
+    complete = complete_workload(rows, smoke=True, observed_ns=observed_ns)
     pages = rows[1]['counts'] if complete else {}
     ok = (child.returncode == 0 and complete and
           local > 0 and external == blocked == 0 and len(seen) > 3)

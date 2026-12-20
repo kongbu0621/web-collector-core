@@ -17,12 +17,14 @@ from unittest.mock import patch
 
 case = sys.argv[1]
 smoke = case.startswith('smoke')
+control = json.loads(sys.argv[2]) if case in ('smoke-runtime', 'long-runtime') else {}
 archive = [json.loads(line) for line in Path('docs/evidence/s57-stability.ndjson').read_bytes().splitlines()]
 start = next(r for r in archive if r['type'] == 'start')
 rounds = [r for r in archive if r['type'] == 'round']
 if smoke:
     rounds = rounds[:1]
 start['smoke'] = smoke
+start.update(control.get('start', {}))
 if case == 'version':
     start['versions']['sax'] = 'unavailable'
 if case == 'platform':
@@ -65,6 +67,9 @@ class Child:
         self.write(start)
 
     def write(self, row):
+        # Changing the report must not change when poll() sees the exit.
+        if row['type'] == 'end' and 'end_ms' in control:
+            row = dict(row, elapsed_ms=control['end_ms'])
         text = json.dumps(row, separators=(',', ':'))
         if row['type'] == 'round' and row['rounds'] == 1:
             if case in ('duplicate', 'smoke-duplicate'):
@@ -96,6 +101,10 @@ class Child:
         actions.append('wait')
         if case == 'timeout' and timeout:
             raise subprocess.TimeoutExpired('workload', timeout)
+
+
+def monotonic_ns():
+    return 123_456_789_000 + now * 1_000_000 + (control.get('extra_ns', 0) if now else 0)
 
 
 def sleep(seconds):
@@ -181,7 +190,8 @@ with (patch.dict(sys.modules, psutil=psutil, subprocess=processes),
       patch.object(sys, 'argv', ['scripts/observe-stability.py'] + (['--smoke'] if smoke else [])),
       patch.object(platform, 'processor', lambda: 'simulated'),
       patch.object(platform, 'platform', lambda: 'simulated'),
-      patch('time.monotonic', lambda: now / 1000), patch('time.sleep', sleep),
+      patch('time.monotonic', lambda: monotonic_ns() / 1e9), patch('time.monotonic_ns', monotonic_ns),
+      patch('time.sleep', sleep),
       contextlib.redirect_stdout(output)):
     try:
         runpy.run_path('scripts/observe-stability.py', run_name='__main__')

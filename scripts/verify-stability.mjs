@@ -156,7 +156,7 @@ export function verify(rows) {
   assert.equal(start.platform + '-' + start.arch, platform, 'Workload platform differs from the browser lock');
   assert.ok(Number.isSafeInteger(env.memory_bytes) && env.memory_bytes > 0);
   assert.ok(env.logical_cpus === null || (Number.isSafeInteger(env.logical_cpus) && env.logical_cpus > 0));
-  assert.match(start.versions?.node ?? '', /^v24\.\d+\.\d+$/);
+  assert.match(start.versions?.node ?? '', /^v24\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/);
   const versions = { node: start.versions.node };
   for (const name of ['@crawlee/basic', '@crawlee/fs-storage', '@crawlee/fs-storage-native', 'impit', 'cheerio',
     'zod', 'playwright', 'camoufox-js', 'better-sqlite3', 'tough-cookie', 'sax'])

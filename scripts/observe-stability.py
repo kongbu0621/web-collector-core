@@ -98,14 +98,15 @@ emit(dict(type='environment', utc=datetime.now(timezone.utc).isoformat(), smoke=
           psutil=psutil.__version__, sample_seconds=0.5))
 with tempfile.TemporaryDirectory() as folder:
     output = Path(folder) / 'workload.ndjson'
-    start = last = time.monotonic()
+    start = time.monotonic_ns()
+    last = 0.0
     seen, cpu_history = {}, {}
     peaks, window, samples = [0, 0, 0], [0, 0, 0], 0
     with workload(output, smoke=smoke) as child:
         root = psutil.Process(child.pid)
         while child.poll() is None:
             time.sleep(0.5)
-            now = time.monotonic()
+            now = (time.monotonic_ns() - start) / 1e9
             values = sample(root, seen, cpu_history, last, now)
             last = now
             samples += 1
@@ -113,10 +114,11 @@ with tempfile.TemporaryDirectory() as folder:
             window = list(map(max, window, values))
             if samples % 120 == 0:
                 rounds_done = output.read_bytes().count(b'"type":"round"')
-                emit(dict(type='window', rounds_completed=rounds_done, elapsed_s=round(now-start, 2), peak_rss=window[0],
+                emit(dict(type='window', rounds_completed=rounds_done, elapsed_s=round(now, 2), peak_rss=window[0],
                           peak_processes=window[1], peak_cpu_pct=window[2]))
                 window = [0, 0, 0]
-    elapsed = time.monotonic() - start
+    observed_ns = time.monotonic_ns() - start
+    elapsed = observed_ns / 1e9
     # Reject ambiguous data before re-encoding it for the independent checker.
     rows = read_workload(output)
     for row in rows:
@@ -132,7 +134,7 @@ with tempfile.TemporaryDirectory() as folder:
                     alive += 1
         except psutil.NoSuchProcess:
             pass
-    complete = complete_workload(rows, smoke=smoke)
+    complete = complete_workload(rows, smoke=smoke, observed_ns=observed_ns)
     eligible = (complete and not smoke and elapsed >= 7200
                 and rows[-2]['elapsed_ms'] >= 7200000 and rows[-2]['pages'] >= 200)
     unchanged = initial == digest()

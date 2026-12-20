@@ -12,12 +12,14 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 case = sys.argv[1]
+control = json.loads(sys.argv[2]) if case == 'smoke-runtime' else {}
 archive = [json.loads(line) for line in Path('docs/evidence/s57-stability.ndjson').read_bytes().splitlines()]
 start = next(row for row in archive if row['type'] == 'start')
 start['smoke'] = True
+start.update(control.get('start', {}))
 one = next(row for row in archive if row['type'] == 'round')
 one['elapsed_ms'] = 100
-end = dict(type='end', rounds=1, pages=12, elapsed_ms=110, smoke=True)
+end = dict(type='end', rounds=1, pages=12, elapsed_ms=control.get('end_ms', 110), smoke=True)
 rows = [start, one, end]
 if case == 'counts-only':
     rows = [dict(type='round', counts=one['counts'])]
@@ -66,6 +68,17 @@ if case == 'crlf':
     text = text.replace('\n', '\r\n')
 
 actions = []
+now = 0
+
+
+def sleep(seconds):
+    global now
+    # Two delayed samples, independent of the child's reported duration.
+    now += 250_000_000
+
+
+def monotonic_ns():
+    return 123_456_789_000 + now + (control.get('extra_ns', 0) if now else 0)
 
 
 class Child:
@@ -155,7 +168,8 @@ status = 0
 with (patch.dict(sys.modules, psutil=psutil), patch.dict(os.environ, env, clear=True),
       patch.object(sys, 'path', [str(Path('scripts').resolve()), *sys.path]),
       patch.object(sys, 'argv', ['scripts/network-audit.py']),
-      patch.object(subprocess, 'Popen', Child), patch('time.sleep', lambda seconds: None),
+      patch.object(subprocess, 'Popen', Child), patch('time.sleep', sleep),
+      patch('time.monotonic_ns', monotonic_ns),
       patch.object(platform, 'platform', lambda: 'simulated'), contextlib.redirect_stdout(output)):
     try:
         runpy.run_path('scripts/network-audit.py', run_name='__main__')

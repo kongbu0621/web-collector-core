@@ -1,6 +1,8 @@
 """Shared supervision and output contract for the local A28/A29 workload."""
 from contextlib import contextmanager
 import json
+from pathlib import Path
+import re
 import subprocess
 
 
@@ -54,7 +56,31 @@ def positive_int(value):
     return type(value) is int and 0 < value < 2**53
 
 
-def complete_workload(rows, *, smoke):
+def read_lock(name):
+    return json.loads(Path(name).read_text(encoding='utf-8-sig'), object_pairs_hook=unique_fields,
+                      parse_constant=invalid_number)
+
+
+def smoke_runtime(first):
+    # Short probes do not run the long-run verifier. Check the same set
+    # reported by versions(), including the two transitive dependencies.
+    versions = first['versions']
+    if not re.fullmatch(r'v24\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)', versions['node']):
+        return False
+    try:
+        if first['platform'] + '-' + first['arch'] != read_lock('browsers.lock.json')['platform']:
+            return False
+        packages = read_lock('package-lock.json')['packages']
+        expected = {'node': versions['node']}
+        for name in ('@crawlee/basic', '@crawlee/fs-storage', '@crawlee/fs-storage-native', 'impit', 'cheerio',
+                     'zod', 'playwright', 'camoufox-js', 'better-sqlite3', 'tough-cookie', 'sax'):
+            expected[name] = packages['node_modules/' + name]['version']
+        return versions == expected
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def complete_workload(rows, *, smoke, observed_ns):
     if len(rows) < 3 or not all(isinstance(row, dict) for row in rows):
         return False
     first, end = rows[0], rows[-1]
@@ -71,7 +97,7 @@ def complete_workload(rows, *, smoke):
             or not all(isinstance(v, str) and v.strip() for v in [first['platform'], first['arch'], *versions.values()])):
         return False
     rounds = rows[1:-1]
-    if smoke and len(rounds) != 1:
+    if smoke and (len(rounds) != 1 or not smoke_runtime(first)):
         return False
     elapsed_ms = 0
     for index, row in enumerate(rounds, 1):
@@ -84,4 +110,7 @@ def complete_workload(rows, *, smoke):
         elapsed_ms = row['elapsed_ms']
     return (all(positive_int(end[k]) for k in ('rounds', 'pages', 'elapsed_ms'))
             and end['rounds'] == len(rounds) and end['pages'] == rounds[-1]['pages']
-            and end['elapsed_ms'] >= elapsed_ms)
+            and end['elapsed_ms'] >= elapsed_ms
+            # Node uses Math.round. Bound it before rounding the observer
+            # report to centiseconds or waiting for residual processes.
+            and end['elapsed_ms'] <= (observed_ns + 500_000) // 1_000_000)

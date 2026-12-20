@@ -49,6 +49,68 @@ for (const name of Object.keys(start(archive).versions)) {
     reject(rows => { start(rows).versions[name] = 'unavailable'; });
   });
 }
+
+// Give both observers the same workload. A simulated long run additionally
+// invokes the real independent verifier before its success row is emitted.
+function checkRuntime(command, control, pass, long = false) {
+  const python = process.platform === 'win32' ? 'python' : 'python3';
+  const script = command === 'A28' ? 'network-audit' : 'stability-observer';
+  const result = spawnSync(python, ['-B', 'tests/diagnostics/' + script + '.py',
+    long ? 'long-runtime' : 'smoke-runtime', JSON.stringify(control)], {encoding: 'utf8', timeout: 30000});
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  const data = JSON.parse(result.stdout);
+  assert.equal(data.status, pass ? 0 : 1);
+  if (command === 'A28') {
+    assert.equal(data.report.code, 0);
+    assert.equal(data.report.status, pass ? 'PASS_SAMPLE' : 'NOT_PASSED');
+    assert.deepEqual(data.report.pages, pass ? {http: 4, browser: 4, stealth: 4} : {});
+  } else {
+    assert.equal(data.ok, pass);
+    assert.equal(data.eligible, long && pass);
+    assert.deepEqual(data.actions, long && pass ? ['verify'] : []);
+  }
+}
+
+const installed = start(archive).versions;
+const identities = [
+  ['platform', {platform: 'other'}], ['architecture', {arch: 'other'}],
+  ['extra dependency', {versions: {...installed, other: '1.0.0'}}],
+  ['different dependency', {versions: {...installed, sax: '1.2.3'}}],
+  ['Node only', {versions: {node: installed.node}}],
+];
+for (const [node, pass] of [
+  ['v24.0.0', true], ['v18.0.0', false], ['v24.01.2', false], ['v24.1.02', false],
+  ['v24.1.0-rc.1', false], ['v24.１.0', false],
+]) {
+  identities.push([node, {versions: {...installed, node}}, pass]);
+  test('A29 Node identity / ' + node, () => {
+    const rows = fixture();
+    start(rows).versions.node = node;
+    if (pass) assert.equal(verify(rows).structural_checks, 'PASS');
+    else assert.throws(() => verify(rows), assert.AssertionError);
+  });
+}
+for (const key of Object.keys(installed)) {
+  const versions = {...installed};
+  delete versions[key];
+  identities.push(['missing ' + key, {versions}], ['unavailable ' + key, {versions: {...installed, [key]: 'unavailable'}}]);
+}
+for (const [name, identity, pass = false] of identities) {
+  for (const command of ['A28', 'A29']) {
+    test(command + ' smoke consistency / ' + name, () => checkRuntime(command, {start: identity}, pass));
+  }
+}
+for (const [command, long, elapsed] of [['A28', false, 500], ['A29', false, 500], ['A29', true, 7200500]]) {
+  for (const [name, extra_ns, delta, pass] of [
+    ['exact', 0, 0, true], ['one ms over', 0, 1, false], ['before half', 499999, 1, false],
+    ['half', 500000, 1, true], ['after half', 500001, 1, true], ['overstated', 0, long ? 5 : 7200000, false],
+  ]) {
+    test(command + ' observer time / ' + (long ? 'long' : 'smoke') + ' / ' + name, () =>
+      checkRuntime(command, {end_ms: elapsed + delta, extra_ns}, pass, long));
+  }
+}
+
 for (const [field, value] of [
   ['cpu', '  '], ['cpu', null], ['utc', 0], ['utc', ['2026-12-12']],
   ['utc', '2026-02-31T00:00:00+00:00'], ['utc', '2026-12-12T01:53:46'],

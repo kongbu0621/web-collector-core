@@ -1026,5 +1026,243 @@
       "compatibility": 10,
       "package_checks": 37
     }
+  },
+  "smoke_runtime": {
+    "round": 212,
+    "date": "2026-12-20",
+    "reviewed_pr": 19,
+    "target_pr": 21,
+    "parent": "204b783a36fad10533b4dfbdc884938ef042e9b5",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/fixture_workload.py": "a1ced82866d2347cbd46aebea64d888c85a1b64c589490dd35405dbdac013441",
+      "scripts/network-audit.py": "1c0017f128dbf48fe92ab6245052b2f9621371295d81db2d44c13796a0ccc452",
+      "scripts/observe-stability.py": "24529016e4823e9757374a375ddffb22dcfbe1bcf3dce35acf749772bdaf329f",
+      "scripts/verify-stability.mjs": "7296fc08a051e79c5f932667e2dbd324c53fd73d2506b4229cfdb002b0398cd4",
+      "tests/diagnostics/network-audit.py": "95df8e6d3e63f5246cc7920e8b4551a5163d3d7bce1db912e225b46636135057",
+      "tests/diagnostics/stability-observer.py": "281e7e0f4e8ad844e2c7038506d5961eb1aeb578d657a8ceb7b7ccfcaf1b4fc8",
+      "tests/review-s57-stability.test.mjs": "dbb67441b3927f4b791d52f0f738c6b0ebafb561931d7786876a22530ed08e36"
+    },
+    "workload_fingerprints": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "base": "ce254ceff7e788461f68493df14a334b990a29afacdf5f30e8400ca56322043d",
+      "final": "a9990193b29923e1a290c3cc650b352986666210e5b013adbbe0f3cc9e3c6cd6"
+    },
+    "regression": {
+      "added": 94,
+      "pr19": {
+        "tests": 94,
+        "pass": 9,
+        "fail": 85,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "53612b859b18b2cf1d4929e4da7d7296d478bb35610e739786abb8aed01dd4db"
+      },
+      "parent": {
+        "tests": 94,
+        "pass": 17,
+        "fail": 77,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "05dfe9a240b925ae3e4fb0acba7555a5e5858055ae2948666fb93ff453c9acce"
+      },
+      "fixed": {
+        "tests": 94,
+        "pass": 94,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "eb8eaaf1d4992d756371c6158242e2f420bd7e785e0d1fad77b4209813745bc6"
+      },
+      "scope": "The original observer does not call the independent verifier. Three long positive controls on PR 19 fail that invocation assertion. Test counts are not defect counts.",
+      "a28_a29_combined": {
+        "tests": 308,
+        "pass": 308,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "c855bef01ef5ad958efce3a418ecd99cdd776ce30b2f9a0604fe0c473bade3f2"
+      },
+      "python_optimized_serial": {
+        "tests": 308,
+        "pass": 308,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "4495a29fc3ccd6690e9b8c7c1c48eb02485496e6b082292c12bee809c522fea2"
+      },
+      "a28": 83,
+      "a29": 225,
+      "temporary_reversals": {
+        "no_smoke_check": "A28 smoke consistency / Node only",
+        "ignore_arch": "A29 smoke consistency / architecture",
+        "ignore_os": "A28 smoke consistency / platform",
+        "any_node": "A29 smoke consistency / v18.0.0",
+        "padded_node": "A28 smoke consistency / v24.01.2",
+        "unicode_node": "A28 smoke consistency / v24.１.0",
+        "extra_keys": "A28 smoke consistency / extra dependency",
+        "missing_key": "A29 smoke consistency / missing @crawlee/fs-storage-native",
+        "version_names_only": "A28 smoke consistency / different dependency",
+        "skip_parser": "A29 smoke consistency / unavailable sax",
+        "verifier_padded_minor": "A29 Node identity / v24.01.2",
+        "verifier_padded_patch": "A29 Node identity / v24.1.02",
+        "absolute_audit": "A28 observer time / smoke / one ms over",
+        "allow_cleanup": "A29 observer time / smoke / one ms over",
+        "lost_precision": "A29 observer time / long / overstated",
+        "floor_bound": "A28 observer time / smoke / half",
+        "late_half": "A29 observer time / smoke / half",
+        "early_half": "A29 observer time / long / before half"
+      },
+      "method": "One change in a temporary copy at a time. The named test failed and the paired control passed in every case."
+    },
+    "local_checks": {
+      "a28_method": "Real psutil 5.9.8, Python -BO, four Node processes and three loopback connections. Synthetic workload with declared linux-x64, 12 pages and installed versions. Change only the architecture to the actual arm64, the sax version or the end by +7200000 ms. All child exit codes, denied and external counts were zero.",
+      "a28_columns": [
+        "status",
+        "sample_count",
+        "loopback_observations"
+      ],
+      "a28": {
+        "base": {
+          "control": [
+            "PASS_SAMPLE",
+            21,
+            90
+          ],
+          "host": [
+            "PASS_SAMPLE",
+            21,
+            95
+          ],
+          "version": [
+            "PASS_SAMPLE",
+            21,
+            93
+          ],
+          "clock": [
+            "PASS_SAMPLE",
+            21,
+            94
+          ]
+        },
+        "final": {
+          "control": [
+            "PASS_SAMPLE",
+            21,
+            93
+          ],
+          "host": [
+            "NOT_PASSED",
+            21,
+            90
+          ],
+          "version": [
+            "NOT_PASSED",
+            21,
+            93
+          ],
+          "clock": [
+            "NOT_PASSED",
+            21,
+            94
+          ]
+        }
+      },
+      "a29_method": "Same host and locks, real local HTTP, scheduler, SQLite and psutil. Simulated browser responses and version strings, actual Node linux-arm64 against pinned linux-x64. Both workloads returned 0 after 12 pages. No surviving or zombie processes observed.",
+      "a29_checks_ok": {
+        "base": true,
+        "final": false
+      },
+      "clock_method": "Compare the shared predicate with Node Math.round at 25790 monotonic durations, using the rounded reading and both adjacent milliseconds. Check a subset through the smoke path. These are duration checks only. Also change each lock in an isolated copy.",
+      "clock_and_locks": {
+        "ticks": 25790,
+        "long_cases": 77370,
+        "accepted": 51580,
+        "rejected": 25790,
+        "smoke_cases": 180,
+        "offsets": [
+          -1,
+          0,
+          1
+        ],
+        "mismatches": 0,
+        "lock_cases": {
+          "browsers.lock.json": {
+            "absent": false,
+            "duplicate": false,
+            "invalid_bytes": false,
+            "null": false,
+            "missing": false,
+            "wrong_type": false,
+            "constant": false,
+            "truncated": false,
+            "BOM": true,
+            "changed_lock": false
+          },
+          "package-lock.json": {
+            "absent": false,
+            "duplicate": false,
+            "invalid_bytes": false,
+            "null": false,
+            "missing": false,
+            "wrong_type": false,
+            "constant": false,
+            "truncated": false,
+            "BOM": true,
+            "changed_lock": false
+          }
+        }
+      }
+    },
+    "historical_replay": {
+      "a29_unchanged_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "matches_rebuilt_merges": [
+        19,
+        20
+      ],
+      "a29_rejected_copies_per_merge": 37,
+      "current_build_rejects_archive": true,
+      "simulated_boundaries": {
+        "control": 120,
+        "passed": 357,
+        "rejected": 3,
+        "delays": 160,
+        "totalSamples": 2313169,
+        "uniqueRemainders": 48,
+        "slowReads": 91,
+        "formats": 8,
+        "badEncoding": 3
+      }
+    },
+    "limits": [
+      "A consistent start row does not attest to a machine. Archived centisecond measurements cannot reproduce the new nanosecond comparison.",
+      "No new real browser, external site, cross-platform or two-hour acceptance. Original evidence, runtime and dependency locks remain unchanged. Release remains blocked."
+    ],
+    "validation": {
+      "clean_core": {
+        "tests": 6543,
+        "pass": 6543,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "aa92cbe168ed9a84751e27e0269a19640392dc0a435649ad7e2818c555fd568b"
+      },
+      "files": 196,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
   }
 }
