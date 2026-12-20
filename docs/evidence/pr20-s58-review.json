@@ -3044,5 +3044,1019 @@
       "compatibility": 10,
       "package_checks": 37
     }
+  },
+  "browser_setup": {
+    "round": 227,
+    "date": "2026-12-21",
+    "reviewed_pr": 20,
+    "target_pr": 21,
+    "merge": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "parent": "54f435e42d98317c93b1e1608afce124a38ce1e0",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/diagnose-practice-proxy.mjs": "50251c5b8339135c120a508e44cab156d2e1c3753f72637a89dd8919f812ea4c",
+      "tests/diagnostics/practice-proxy.mjs": "87413133a85d4b6a6f8d8a4a3ddbffd929583796bd212ab52001fc6aaa04b778",
+      "tests/review-s58-proxy.test.mjs": "3dd9440377dfb395c27251d5b0b72487612414c796cf48a935ff79aafcd3d9d4"
+    },
+    "regression": {
+      "added": 29,
+      "pr20": {
+        "tests": 29,
+        "pass": 7,
+        "fail": 22,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "010467ea9ddaeb70976dd80c574c76d9ea1d814ad1457ab0f835b0460f4dc15f"
+      },
+      "parent": {
+        "tests": 29,
+        "pass": 7,
+        "fail": 22,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "cb5411925a5ff143139ae6831b4bc3451e3fae49d13f0a3e313774fac9be1a90"
+      },
+      "fixed": {
+        "tests": 29,
+        "pass": 29,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "81c02751231ceb72e466ab880bd18ae34cb0cfb315e7fd7d879603d88870db7c"
+      },
+      "serial": {
+        "tests": 240,
+        "pass": 240,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "9bbe84ef9ffeaa982e95ad42c547738fcf5949dfbace138d7b680282027658ce"
+      },
+      "retained_by_name": 211,
+      "temporary_reversals": {
+        "unbounded_page": "S5.8 setup / page / pending",
+        "unbounded_socket": "S5.8 setup / socket / pending",
+        "unbounded_http": "S5.8 setup / http / pending",
+        "create_despite_page": "S5.8 setup / navigation / existing page",
+        "expired_step": "S5.8 setup / page / at deadline",
+        "early_step": "S5.8 setup / navigation end / 44999",
+        "wrong_error": "S5.8 setup / http / late",
+        "missing_cap": "S5.8 setup / navigation / before cap",
+        "no_nav_limit": "S5.8 setup / navigation / shared",
+        "reset_after_page": "S5.8 setup / accumulated / socket",
+        "premature_request": "S5.8 setup / request before navigation",
+        "remaining_selector": "S5.8 setup / navigation end / 44999",
+        "close_override": "S5.8 setup / page / pending and close failed",
+        "late_budget": "S5.8 setup / accumulated / http",
+        "early_budget": "S5.8 setup / navigation / one millisecond"
+      },
+      "method": "Run the same added tests on three trees. Reverse one behavior per temporary copy. Each named regression fails while the valid array control passes."
+    },
+    "playwright_client": {
+      "sha256": "3258d1cf334c6afc95f22aa9c292436cb976b391e0437f1359c83b84f0cb9d66",
+      "observed_calls": [
+        ".newPage({}, kNoTimeout)",
+        ".setNetworkInterceptionPatterns({ patterns }, kNoTimeout)",
+        ".setWebSocketInterceptionPatterns({ patterns }, kNoTimeout)",
+        "_navigationTimeout(options)"
+      ]
+    },
+    "examples": {
+      "method": "CLI with simulated transport and monotonic clock. Only the first browser sample varies. Hold one setup step pending, return at or after expiry, or let navigation consume its supplied timeout after 25 s setup. Times in ms.",
+      "results": {
+        "pr20": {
+          "normal": {
+            "exit": 0,
+            "rows": 9,
+            "temp": 0,
+            "closed": 8,
+            "result": "CONTENT",
+            "elapsed": 4500,
+            "calls": [
+              "page",
+              "socket",
+              "http"
+            ],
+            "navigation": 35000,
+            "wait": 40500,
+            "sent": 14
+          },
+          "existing": {
+            "exit": 0,
+            "rows": 9,
+            "temp": 0,
+            "closed": 8,
+            "result": "CONTENT",
+            "elapsed": 4500,
+            "calls": [
+              "socket",
+              "http"
+            ],
+            "navigation": 35000,
+            "wait": 40500,
+            "sent": 14
+          },
+          "no_page": {
+            "exit": 0,
+            "rows": 0,
+            "temp": 1,
+            "closed": 0,
+            "result": null,
+            "elapsed": null,
+            "calls": [
+              "page"
+            ],
+            "navigation": null,
+            "wait": null,
+            "sent": 2
+          },
+          "no_socket": {
+            "exit": 0,
+            "rows": 0,
+            "temp": 1,
+            "closed": 0,
+            "result": null,
+            "elapsed": null,
+            "calls": [
+              "page",
+              "socket"
+            ],
+            "navigation": null,
+            "wait": null,
+            "sent": 2
+          },
+          "no_http": {
+            "exit": 0,
+            "rows": 0,
+            "temp": 1,
+            "closed": 0,
+            "result": null,
+            "elapsed": null,
+            "calls": [
+              "page",
+              "socket",
+              "http"
+            ],
+            "navigation": null,
+            "wait": null,
+            "sent": 2
+          },
+          "late_page": {
+            "exit": 0,
+            "rows": 9,
+            "temp": 0,
+            "closed": 8,
+            "result": "CONTENT",
+            "elapsed": 48001,
+            "calls": [
+              "page",
+              "socket",
+              "http"
+            ],
+            "navigation": 35000,
+            "wait": 42000,
+            "sent": 14
+          },
+          "late_socket": {
+            "exit": 1,
+            "rows": 2,
+            "temp": 0,
+            "closed": 1,
+            "result": "PROBE_ERROR",
+            "elapsed": 45000,
+            "calls": [
+              "page",
+              "socket",
+              "http"
+            ],
+            "navigation": 35000,
+            "wait": null,
+            "sent": 2
+          },
+          "late_http": {
+            "exit": 0,
+            "rows": 9,
+            "temp": 0,
+            "closed": 8,
+            "result": "CONTENT",
+            "elapsed": 48000,
+            "calls": [
+              "page",
+              "socket",
+              "http"
+            ],
+            "navigation": 35000,
+            "wait": 9000,
+            "sent": 14
+          },
+          "slow_setup": {
+            "exit": 1,
+            "rows": 9,
+            "temp": 0,
+            "closed": 8,
+            "result": "TIMEOUT",
+            "elapsed": 60000,
+            "calls": [
+              "page",
+              "socket",
+              "http"
+            ],
+            "navigation": 35000,
+            "wait": null,
+            "sent": 11
+          },
+          "expired_goto": {
+            "exit": 0,
+            "rows": 9,
+            "temp": 0,
+            "closed": 8,
+            "result": "CONTENT",
+            "elapsed": 45000,
+            "calls": [
+              "page",
+              "socket",
+              "http"
+            ],
+            "navigation": 35000,
+            "wait": 1,
+            "sent": 14
+          },
+          "inside": {
+            "exit": 0,
+            "rows": 9,
+            "temp": 0,
+            "closed": 8,
+            "result": "CONTENT",
+            "elapsed": 44999,
+            "calls": [
+              "page",
+              "socket",
+              "http"
+            ],
+            "navigation": 35000,
+            "wait": 1,
+            "sent": 14
+          }
+        },
+        "parent": {
+          "normal": {
+            "exit": 0,
+            "rows": 9,
+            "temp": 0,
+            "closed": 8,
+            "result": "CONTENT",
+            "elapsed": 4500,
+            "calls": [
+              "page",
+              "socket",
+              "http"
+            ],
+            "navigation": 35000,
+            "wait": 40500,
+            "sent": 14
+          },
+          "existing": {
+            "exit": 0,
+            "rows": 9,
+            "temp": 0,
+            "closed": 8,
+            "result": "CONTENT",
+            "elapsed": 4500,
+            "calls": [
+              "socket",
+              "http"
+            ],
+            "navigation": 35000,
+            "wait": 40500,
+            "sent": 14
+          },
+          "no_page": {
+            "exit": 2,
+            "rows": 0,
+            "temp": 2,
+            "closed": 0,
+            "result": null,
+            "elapsed": null,
+            "calls": [
+              "page"
+            ],
+            "navigation": null,
+            "wait": null,
+            "sent": 2
+          },
+          "no_socket": {
+            "exit": 2,
+            "rows": 0,
+            "temp": 2,
+            "closed": 0,
+            "result": null,
+            "elapsed": null,
+            "calls": [
+              "page",
+              "socket"
+            ],
+            "navigation": null,
+            "wait": null,
+            "sent": 2
+          },
+          "no_http": {
+            "exit": 2,
+            "rows": 0,
+            "temp": 2,
+            "closed": 0,
+            "result": null,
+            "elapsed": null,
+            "calls": [
+              "page",
+              "socket",
+              "http"
+            ],
+            "navigation": null,
+            "wait": null,
+            "sent": 2
+          },
+          "late_page": {
+            "exit": 0,
+            "rows": 9,
+            "temp": 0,
+            "closed": 8,
+            "result": "CONTENT",
+            "elapsed": 48001,
+            "calls": [
+              "page",
+              "socket",
+              "http"
+            ],
+            "navigation": 35000,
+            "wait": 42000,
+            "sent": 14
+          },
+          "late_socket": {
+            "exit": 1,
+            "rows": 2,
+            "temp": 0,
+            "closed": 1,
+            "result": "PROBE_ERROR",
+            "elapsed": 45000,
+            "calls": [
+              "page",
+              "socket",
+              "http"
+            ],
+            "navigation": 35000,
+            "wait": null,
+            "sent": 2
+          },
+          "late_http": {
+            "exit": 0,
+            "rows": 9,
+            "temp": 0,
+            "closed": 8,
+            "result": "CONTENT",
+            "elapsed": 48000,
+            "calls": [
+              "page",
+              "socket",
+              "http"
+            ],
+            "navigation": 35000,
+            "wait": 9000,
+            "sent": 14
+          },
+          "slow_setup": {
+            "exit": 1,
+            "rows": 9,
+            "temp": 0,
+            "closed": 8,
+            "result": "TIMEOUT",
+            "elapsed": 60000,
+            "calls": [
+              "page",
+              "socket",
+              "http"
+            ],
+            "navigation": 35000,
+            "wait": null,
+            "sent": 11
+          },
+          "expired_goto": {
+            "exit": 1,
+            "rows": 9,
+            "temp": 0,
+            "closed": 8,
+            "result": "TIMEOUT",
+            "elapsed": 45000,
+            "calls": [
+              "page",
+              "socket",
+              "http"
+            ],
+            "navigation": 35000,
+            "wait": 1,
+            "sent": 14
+          },
+          "inside": {
+            "exit": 0,
+            "rows": 9,
+            "temp": 0,
+            "closed": 8,
+            "result": "CONTENT",
+            "elapsed": 44999,
+            "calls": [
+              "page",
+              "socket",
+              "http"
+            ],
+            "navigation": 35000,
+            "wait": 1,
+            "sent": 14
+          }
+        },
+        "fixed": {
+          "normal": {
+            "exit": 0,
+            "rows": 9,
+            "temp": 0,
+            "closed": 8,
+            "result": "CONTENT",
+            "elapsed": 4500,
+            "calls": [
+              "page",
+              "socket",
+              "http"
+            ],
+            "navigation": 35000,
+            "wait": 40500,
+            "sent": 14
+          },
+          "existing": {
+            "exit": 0,
+            "rows": 9,
+            "temp": 0,
+            "closed": 8,
+            "result": "CONTENT",
+            "elapsed": 4500,
+            "calls": [
+              "socket",
+              "http"
+            ],
+            "navigation": 35000,
+            "wait": 40500,
+            "sent": 14
+          },
+          "no_page": {
+            "exit": 1,
+            "rows": 9,
+            "temp": 0,
+            "closed": 8,
+            "result": "TIMEOUT",
+            "elapsed": 45000,
+            "calls": [
+              "page"
+            ],
+            "navigation": null,
+            "wait": null,
+            "sent": 11
+          },
+          "no_socket": {
+            "exit": 1,
+            "rows": 9,
+            "temp": 0,
+            "closed": 8,
+            "result": "TIMEOUT",
+            "elapsed": 45000,
+            "calls": [
+              "page",
+              "socket"
+            ],
+            "navigation": null,
+            "wait": null,
+            "sent": 11
+          },
+          "no_http": {
+            "exit": 1,
+            "rows": 9,
+            "temp": 0,
+            "closed": 8,
+            "result": "TIMEOUT",
+            "elapsed": 45000,
+            "calls": [
+              "page",
+              "socket",
+              "http"
+            ],
+            "navigation": null,
+            "wait": null,
+            "sent": 11
+          },
+          "late_page": {
+            "exit": 1,
+            "rows": 9,
+            "temp": 0,
+            "closed": 8,
+            "result": "TIMEOUT",
+            "elapsed": 45001,
+            "calls": [
+              "page"
+            ],
+            "navigation": null,
+            "wait": null,
+            "sent": 11
+          },
+          "late_socket": {
+            "exit": 1,
+            "rows": 9,
+            "temp": 0,
+            "closed": 8,
+            "result": "TIMEOUT",
+            "elapsed": 45000,
+            "calls": [
+              "page",
+              "socket"
+            ],
+            "navigation": null,
+            "wait": null,
+            "sent": 11
+          },
+          "late_http": {
+            "exit": 1,
+            "rows": 9,
+            "temp": 0,
+            "closed": 8,
+            "result": "TIMEOUT",
+            "elapsed": 45000,
+            "calls": [
+              "page",
+              "socket",
+              "http"
+            ],
+            "navigation": null,
+            "wait": null,
+            "sent": 11
+          },
+          "slow_setup": {
+            "exit": 1,
+            "rows": 9,
+            "temp": 0,
+            "closed": 8,
+            "result": "TIMEOUT",
+            "elapsed": 45000,
+            "calls": [
+              "page",
+              "socket",
+              "http"
+            ],
+            "navigation": 20000,
+            "wait": null,
+            "sent": 11
+          },
+          "expired_goto": {
+            "exit": 1,
+            "rows": 9,
+            "temp": 0,
+            "closed": 8,
+            "result": "TIMEOUT",
+            "elapsed": 45000,
+            "calls": [
+              "page",
+              "socket",
+              "http"
+            ],
+            "navigation": 35000,
+            "wait": null,
+            "sent": 14
+          },
+          "inside": {
+            "exit": 0,
+            "rows": 9,
+            "temp": 0,
+            "closed": 8,
+            "result": "CONTENT",
+            "elapsed": 44999,
+            "calls": [
+              "page",
+              "socket",
+              "http"
+            ],
+            "navigation": 35000,
+            "wait": 1,
+            "sent": 14
+          }
+        }
+      }
+    },
+    "combinations": {
+      "method": "Page [existing,0,10000,25000,44999,45000,45001] x WebSocket [0,5000,20000,45000,45001] x HTTP [0,1,9999,20000,45000] ms. Stop at first cumulative time >=45000. Otherwise expect goto timeout min(35000, remaining). Count calls, not wire requests. Also return from navigation at 44999,45000,45001 ms after setup of 10000,10001,25000,41999 ms.",
+      "results": {
+        "pr20": {
+          "cases": 175,
+          "new_page": 150,
+          "expected_navigation": 42,
+          "after_cutoff": 133,
+          "extra_setup": 115,
+          "wrong_navigation_budget": 31,
+          "wrong_elapsed": 164,
+          "navigation_return": 12,
+          "late_wait": 8,
+          "late_success": 8,
+          "within_lost": 0
+        },
+        "parent": {
+          "cases": 175,
+          "new_page": 150,
+          "expected_navigation": 42,
+          "after_cutoff": 133,
+          "extra_setup": 115,
+          "wrong_navigation_budget": 31,
+          "wrong_elapsed": 164,
+          "navigation_return": 12,
+          "late_wait": 8,
+          "late_success": 8,
+          "within_lost": 0
+        },
+        "fixed": {
+          "cases": 175,
+          "new_page": 150,
+          "expected_navigation": 42,
+          "after_cutoff": 0,
+          "extra_setup": 0,
+          "wrong_navigation_budget": 0,
+          "wrong_elapsed": 0,
+          "navigation_return": 12,
+          "late_wait": 0,
+          "late_success": 0,
+          "within_lost": 0
+        }
+      }
+    },
+    "during_setup": {
+      "method": "Offer a document request during route registration, before the script initiates navigation.",
+      "results": {
+        "pr20": {
+          "exit": 0,
+          "rows": 9,
+          "temp": 0,
+          "closed": 8,
+          "result": "CONTENT",
+          "elapsed": 6000,
+          "calls": [
+            "page",
+            "socket",
+            "http"
+          ],
+          "navigation": 35000,
+          "wait": 39000,
+          "premature": true,
+          "sent": 15
+        },
+        "parent": {
+          "exit": 1,
+          "rows": 2,
+          "temp": 0,
+          "closed": 1,
+          "result": "PROBE_ERROR",
+          "elapsed": 1500,
+          "calls": [
+            "page",
+            "socket",
+            "http"
+          ],
+          "navigation": 35000,
+          "wait": null,
+          "premature": true,
+          "sent": 3
+        },
+        "fixed": {
+          "exit": 0,
+          "rows": 9,
+          "temp": 0,
+          "closed": 8,
+          "result": "CONTENT",
+          "elapsed": 4500,
+          "calls": [
+            "page",
+            "socket",
+            "http"
+          ],
+          "navigation": 35000,
+          "wait": 40500,
+          "premature": false,
+          "sent": 14
+        }
+      }
+    },
+    "navigation_status": {
+      "method": "After 18000 ms setup return 401/403/407/429/503 or marked 403/200 at 44999/45000/45001 ms with and without a close error. Check status, marker, stop, exit, cleanup and report length.",
+      "parent": {
+        "cases": 42,
+        "stop_observed": 24,
+        "cleanup_failures": 21,
+        "end_reached": 28,
+        "navigation_timeout_ms": 35000
+      },
+      "fixed": {
+        "cases": 42,
+        "stop_observed": 24,
+        "cleanup_failures": 21,
+        "end_reached": 28,
+        "navigation_timeout_ms": 27000
+      }
+    },
+    "native_timers": {
+      "method": "Node timers and strict unhandled rejections, simulated page and routes. Hold one step pending or settle at 45500 ms. Force close to reject so sampling stops. when records the first close attempt in ms. sent includes the two simulated HTTP prechecks.",
+      "parent": {
+        "page_pending": {
+          "exit": 2,
+          "rows": 0,
+          "closed": 0,
+          "when": null,
+          "outcome": null,
+          "cleanup_failed": false,
+          "sent": 2,
+          "temp": 2,
+          "late": null
+        },
+        "socket_pending": {
+          "exit": 2,
+          "rows": 0,
+          "closed": 0,
+          "when": null,
+          "outcome": null,
+          "cleanup_failed": false,
+          "sent": 2,
+          "temp": 2,
+          "late": null
+        },
+        "http_pending": {
+          "exit": 2,
+          "rows": 0,
+          "closed": 0,
+          "when": null,
+          "outcome": null,
+          "cleanup_failed": false,
+          "sent": 2,
+          "temp": 2,
+          "late": null
+        }
+      },
+      "fixed": {
+        "page_pending": {
+          "exit": 1,
+          "rows": 2,
+          "closed": 1,
+          "when": 45025,
+          "outcome": "TIMEOUT",
+          "cleanup_failed": true,
+          "sent": 2,
+          "temp": 0,
+          "late": null
+        },
+        "page_late_success": {
+          "exit": 1,
+          "rows": 2,
+          "closed": 1,
+          "when": 45025,
+          "outcome": "TIMEOUT",
+          "cleanup_failed": true,
+          "sent": 2,
+          "temp": 0,
+          "late": true
+        },
+        "page_late_error": {
+          "exit": 1,
+          "rows": 2,
+          "closed": 1,
+          "when": 45025,
+          "outcome": "TIMEOUT",
+          "cleanup_failed": true,
+          "sent": 2,
+          "temp": 0,
+          "late": true
+        },
+        "socket_pending": {
+          "exit": 1,
+          "rows": 2,
+          "closed": 1,
+          "when": 45022,
+          "outcome": "TIMEOUT",
+          "cleanup_failed": true,
+          "sent": 2,
+          "temp": 0,
+          "late": null
+        },
+        "socket_late_success": {
+          "exit": 1,
+          "rows": 2,
+          "closed": 1,
+          "when": 45025,
+          "outcome": "TIMEOUT",
+          "cleanup_failed": true,
+          "sent": 2,
+          "temp": 0,
+          "late": true
+        },
+        "socket_late_error": {
+          "exit": 1,
+          "rows": 2,
+          "closed": 1,
+          "when": 45025,
+          "outcome": "TIMEOUT",
+          "cleanup_failed": true,
+          "sent": 2,
+          "temp": 0,
+          "late": true
+        },
+        "http_pending": {
+          "exit": 1,
+          "rows": 2,
+          "closed": 1,
+          "when": 45025,
+          "outcome": "TIMEOUT",
+          "cleanup_failed": true,
+          "sent": 2,
+          "temp": 0,
+          "late": null
+        },
+        "http_late_success": {
+          "exit": 1,
+          "rows": 2,
+          "closed": 1,
+          "when": 45025,
+          "outcome": "TIMEOUT",
+          "cleanup_failed": true,
+          "sent": 2,
+          "temp": 0,
+          "late": true
+        },
+        "http_late_error": {
+          "exit": 1,
+          "rows": 2,
+          "closed": 1,
+          "when": 45025,
+          "outcome": "TIMEOUT",
+          "cleanup_failed": true,
+          "sent": 2,
+          "temp": 0,
+          "late": true
+        }
+      }
+    },
+    "prior_controls": {
+      "unchanged_inputs": {
+        "input_files": 186,
+        "inputs_sha256": "809178c181dbcdedfa25eb2b599e0103c0b2505a4a50bc4e742cefeb774a9aef",
+        "unchanged_inputs": 184,
+        "verified_script_and_lock_hashes": 4,
+        "network_control_sha256": "6c974ae11319b4f1b58e09c4c672b09f3bcbccf2a55432479572dac9c8f56085",
+        "collector_dns_errors": 9,
+        "control_content": 3,
+        "challenge_403": 6,
+        "challenge_ms": {
+          "chromium": 12595,
+          "camoufox": 15189
+        },
+        "collector_exit": 1,
+        "control_exit": 1
+      },
+      "a29_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "a29_negative_controls": 39,
+      "concurrent_writers_single_winner": 12,
+      "dispatch_gaps_ms": [
+        [
+          1501.965,
+          1502.057,
+          3250.57,
+          1501.431
+        ],
+        [
+          1501.708,
+          1501.708,
+          3250.635,
+          1501.299
+        ]
+      ],
+      "round_224_timers": {
+        "body": {
+          "outcome": "RATE_LIMITED",
+          "elapsed_ms": 4527,
+          "sent": 5,
+          "aborted": 0,
+          "next_ms": null
+        },
+        "headers": {
+          "outcome": "AUTH_REQUIRED",
+          "elapsed_ms": 4528,
+          "sent": 5,
+          "aborted": 0,
+          "next_ms": null
+        },
+        "delayed": {
+          "outcome": "CONTENT",
+          "elapsed_ms": 4527,
+          "sent": 6,
+          "aborted": 0,
+          "next_ms": 1502.0
+        },
+        "queue": {
+          "outcome": "CONTENT",
+          "elapsed_ms": 4501,
+          "sent": 6,
+          "aborted": 2,
+          "next_ms": 1502.0
+        }
+      },
+      "round_225_timers": {
+        "body": {
+          "outcome": "RATE_LIMITED",
+          "elapsed_ms": 4526,
+          "sent": 5,
+          "aborted": 0,
+          "next_ms": null
+        },
+        "headers": {
+          "outcome": "AUTH_REQUIRED",
+          "elapsed_ms": 4528,
+          "sent": 5,
+          "aborted": 0,
+          "next_ms": null
+        },
+        "delayed": {
+          "outcome": "CONTENT",
+          "elapsed_ms": 4528,
+          "sent": 6,
+          "aborted": 0,
+          "next_ms": 1502.4
+        },
+        "queue": {
+          "outcome": "CONTENT",
+          "elapsed_ms": 4503,
+          "sent": 6,
+          "aborted": 2,
+          "next_ms": 1501.9
+        }
+      },
+      "dom_timers": {
+        "pending_names": {
+          "exit": 1,
+          "report": true,
+          "closed": 8,
+          "temporary_directories": 0,
+          "outcome": "TIMEOUT",
+          "elapsed_ms": 45000,
+          "records": 0
+        },
+        "delayed_names_real_timer": {
+          "exit": 1,
+          "report": true,
+          "closed": 2,
+          "temporary_directories": 0,
+          "outcome": "TIMEOUT",
+          "elapsed_ms": 45038,
+          "records": 0
+        },
+        "pending_heading": {
+          "exit": 1,
+          "report": true,
+          "closed": 8,
+          "temporary_directories": 0,
+          "outcome": "TIMEOUT",
+          "elapsed_ms": 45000,
+          "records": 0
+        }
+      },
+      "unchanged": [
+        "response_pairs",
+        "late_errors",
+        "response_classification",
+        "http_and_shutdown.combinations",
+        "impit_wrapper"
+      ]
+    },
+    "limits": "Offline diagnostic only. No live browser, proxy or external site. A07, Windows and release remain blocked.",
+    "validation": {
+      "clean_core": {
+        "tests": 7166,
+        "pass": 7166,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "fd057d7d16d1902a72e0b9d4674d98308a5c95593eb5cc600b439161321fe2b6"
+      },
+      "test_files": 197,
+      "retained_by_name": 7137,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
   }
 }

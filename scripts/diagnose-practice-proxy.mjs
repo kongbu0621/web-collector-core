@@ -108,16 +108,26 @@ async function receivedJson(products, deadline, refused) {
   } finally { timer.abort(); }
 }
 
-// Playwright's allTextContents() has no timeout of its own.
-async function readTexts(locator, deadline, refused) {
-  const remaining = deadline - performance.now();
-  if (remaining <= 0) return null;
+function remainingTime(deadline) {
+  const ms = Math.ceil(deadline - performance.now());
+  // Passing zero to Playwright would disable its timeout.
+  if (ms <= 0) throw new DOMException('Browser sample expired', 'TimeoutError');
+  return ms;
+}
+
+// newPage, route registration and allTextContents have no native timeout.
+// Wait for each call separately so a late completion cannot start the next.
+async function boundedStep(deadline, start, refused) {
+  remainingTime(deadline);
   const timer = new AbortController();
+  const expired = Symbol('expired');
   try {
-    const texts = await Promise.race([
-      locator.allTextContents(), refused, sleep(Math.ceil(remaining), null, { signal: timer.signal })
-    ]);
-    return performance.now() < deadline ? texts : null;
+    const work = start();
+    const alarm = sleep(Math.max(1, Math.ceil(deadline - performance.now())), expired, { signal: timer.signal });
+    const value = await Promise.race(refused ? [work, alarm, refused] : [work, alarm]);
+    if (value === expired) throw new DOMException('Browser sample expired', 'TimeoutError');
+    remainingTime(deadline);
+    return value;
   } finally { timer.abort(); }
 }
 
@@ -232,16 +242,16 @@ async function visit(files, target, server, pem, rules, pace, row) {
     });
     if (context.browser()?.version() !== files.version) throw new Error('WRONG_BUILD');
     row.version = files.version;
-    const page = context.pages()[0] ?? await context.newPage();
-    let count = 0, navigation;
+    const deadline = performance.now() + 45000;
+    const page = context.pages()[0] ?? await boundedStep(deadline, () => context.newPage());
+    let count = 0, navigation, ready = false;
     const products = new Map();
     const refused = Promise.withResolvers();
-    const deadline = performance.now() + 45000;
-    await context.routeWebSocket('**/*', socket => socket.close());
-    await context.route('**/*', async route => {
+    await boundedStep(deadline, () => context.routeWebSocket('**/*', socket => socket.close()));
+    const handleRoute = async route => {
       const request = route.request();
       try {
-        if (routes.signal.aborted || request.frame() !== page.mainFrame() || !permitted(target, request, rules) || ++count > 5)
+        if (!ready || routes.signal.aborted || request.frame() !== page.mainFrame() || !permitted(target, request, rules) || ++count > 5)
           return await route.abort();
         if (request.resourceType() === 'document') {
           // Do not combine evidence from a reload with the initial navigation.
@@ -256,7 +266,8 @@ async function visit(files, target, server, pem, rules, pace, row) {
         products.get(request)?.resolve(null);
         await route.abort().catch(() => {});
       }
-    });
+    };
+    await boundedStep(deadline, () => context.route('**/*', handleRoute));
     page.on('requestfailed', request => products.get(request)?.resolve(null));
     page.on('response', response => {
       const headers = response.headers();
@@ -271,25 +282,24 @@ async function visit(files, target, server, pem, rules, pace, row) {
       if (product) product.resolve(!marker.flagged && status === 200 &&
         /^application\/(?:[\w.+-]+\+)?json$/.test(mediaType(headers['content-type'])) ? response : null);
     });
-    const response = await page.goto(target, { timeout: 35000, waitUntil: 'domcontentloaded' });
+    const navigationTimeout = Math.min(35000, remainingTime(deadline));
+    ready = true;
+    const response = await page.goto(target, { timeout: navigationTimeout, waitUntil: 'domcontentloaded' });
     row.http = response?.status() ?? 0;
     const { flagged } = mitigation(response?.headers()['cf-mitigated'], row.http);
     if (row.http === 200 && !flagged && !row.stop_http && navigation && response.request() === navigation &&
         response.url() === target && page.url() === target) {
+      remainingTime(deadline);
       const locator = page.locator(target === dynamic ? '.product-name' : 'h2');
       if (target === dynamic) {
-        await Promise.race([locator.first().waitFor({ timeout: Math.max(1, deadline - performance.now()) }), refused.promise]);
+        await Promise.race([locator.first().waitFor({ timeout: remainingTime(deadline) }), refused.promise]);
         if (row.stop_http) return;
       }
-      const texts = await readTexts(locator, deadline, refused.promise);
+      const texts = await boundedStep(deadline, () => locator.allTextContents(), refused.promise);
       // Freeze the eligible requests at the DOM snapshot. Cancel queued
       // routes before they consume pacing slots in the following sample.
       routes.abort();
       if (row.stop_http) return;
-      if (!texts) {
-        row.result = 'TIMEOUT';
-        return;
-      }
       if (target === dynamic) {
         row.records = texts.filter(name => name.trim()).length;
         row.json_received = await receivedJson(products, deadline, refused.promise);

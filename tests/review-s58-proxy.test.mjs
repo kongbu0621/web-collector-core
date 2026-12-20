@@ -50,6 +50,84 @@ function probe(options, preflight = false, home = 'CONTENT', exit = preflight ? 
 const heading = '<h1>Scraping</h1>';
 const exercise = '<a href="/javascript-rendering">Exercise</a>';
 
+const stages = ['page', 'socket', 'http'];
+for (const [i, stage] of stages.entries()) {
+  for (const [name, setup, result] of [
+    ['pending', { hold: stage }, 'TIMEOUT'],
+    ['at deadline', { [stage]: 45000 }, 'TIMEOUT'],
+    ['late', { [stage]: 45001 }, 'TIMEOUT'],
+    ['rejected', { fail: stage }, 'PROBE_ERROR']
+  ]) {
+    test('S5.8 setup / ' + stage + ' / ' + name, () => {
+      const { row, trace } = probe({ setup, validHeadings: true });
+      assert.equal(row.result, result);
+      assert.equal(row.records, 0);
+      assert.equal(trace.navigationTimeout, undefined);
+      assert.deepEqual(trace.steps, stages.slice(0, i + 1));
+      assert.equal(trace.closed, result === 'TIMEOUT' ? 8 : 1);
+      if (result === 'TIMEOUT') assert.equal(row.elapsed_ms, name === 'late' ? 45001 : 45000);
+    });
+  }
+  test('S5.8 setup / ' + stage + ' / pending and close failed', () => {
+    const { row, trace } = probe({ setup: { hold: stage }, closeError: true });
+    assert.equal(row.result, 'TIMEOUT');
+    assert.equal(row.cleanup_failed, true);
+    assert.equal(trace.closed, 1);
+    assert.equal(trace.sent.length, 2);
+  });
+}
+
+for (const [name, setup, timeout] of [
+  ['existing page', { existing: true, page: 50000 }, 35000],
+  ['new page', {}, 35000],
+  ['before cap', { page: 9999 }, 35000],
+  ['at cap', { socket: 10000 }, 35000],
+  ['after cap', { http: 10001 }, 34999],
+  ['shared', { page: 12000, socket: 6000, http: 7000 }, 20000],
+  ['one millisecond', { page: 14999, socket: 15000, http: 15000 }, 1]
+]) {
+  test('S5.8 setup / navigation / ' + name, () => {
+    const { row, trace } = probe({ setup: { ...setup, navigationTimeout: true }, validHeadings: true });
+    assert.deepEqual(trace.steps, setup.existing ? stages.slice(1) : stages);
+    assert.equal(trace.navigationTimeout, timeout);
+    assert.equal(row.result, 'TIMEOUT');
+    assert.equal(row.elapsed_ms, Math.min(45000, 35000 + (setup.existing ? 0 : setup.page ?? 0) +
+      (setup.socket ?? 0) + (setup.http ?? 0)));
+  });
+}
+
+for (const [name, setup, last] of [
+  ['socket', { page: 23000, socket: 22000 }, 'socket'],
+  ['http', { page: 17000, socket: 12000, http: 16000 }, 'http'],
+  ['existing', { existing: true, socket: 26000, http: 19000 }, 'http']
+]) {
+  test('S5.8 setup / accumulated / ' + name, () => {
+    const { row, trace } = probe({ setup, validHeadings: true });
+    assert.equal(row.result, 'TIMEOUT');
+    assert.equal(trace.steps.at(-1), last);
+    assert.equal(trace.navigationTimeout, undefined);
+  });
+}
+
+for (const navigationEnd of [44999, 45000, 45001]) {
+  test('S5.8 setup / navigation end / ' + navigationEnd, () => {
+    const ok = navigationEnd < 45000;
+    const { trace, row } = probe({ setup: { page: 14000, navigationEnd }, validHeadings: true },
+      false, 'CONTENT', ok ? 0 : 1);
+    assert.equal(trace.nameTimeout, ok ? 1 : undefined);
+    assert.equal(row.result, ok ? 'CONTENT' : 'TIMEOUT');
+    assert.equal(row.records, ok ? 1 : 0);
+  });
+}
+
+test('S5.8 setup / request before navigation', () => {
+  const { trace, row } = probe({ setup: { premature: true }, validHeadings: true }, false, 'CONTENT', 0);
+  assert.equal(trace.premature, false);
+  assert.equal(trace.aborted, 1);
+  assert.equal(trace.sent.length, 14);
+  assert.equal(row.result, 'CONTENT');
+});
+
 for (const stage of ['robotsTiming', 'homeTiming']) {
   for (const [name, timing, ok] of [
     ['headers pending', { pending: 'headers' }],

@@ -97,6 +97,14 @@ async function launchPersistentContext() {
   const frame = {};
   const first = !trace.closed;
   const started = now;
+  const setup = first && options.setup;
+  const prepare = async stage => {
+    if (!setup) return;
+    (trace.steps ??= []).push(stage);
+    now += setup[stage] ?? 0;
+    if (setup.fail === stage) throw new Error('private-fixture-detail');
+    if (setup.hold === stage) return new Promise(() => {});
+  };
   let route, target, afterSnapshot;
   const send = async (url, type) => {
     const request = { method: () => 'GET', url: () => url, redirectedFrom: () => null,
@@ -133,7 +141,14 @@ async function launchPersistentContext() {
   };
   page.mainFrame = () => frame;
   page.url = () => target;
-  page.goto = async url => {
+  page.goto = async (url, config) => {
+    if (setup) {
+      trace.navigationTimeout = config.timeout;
+      if (setup.navigationTimeout) {
+        now += config.timeout;
+        throw Object.assign(new Error(), { name: 'TimeoutError' });
+      }
+    }
     target = url;
     const doc = await send(url, 'document');
     if (options.repeatDocument && (first || url.endsWith('/antibot-challenge'))) await send(url, 'document');
@@ -174,10 +189,12 @@ async function launchPersistentContext() {
     }
     if (first && options.otherNavigation) return { ...nav, request: () => ({ ...doc }) };
     if (first && options.otherUrl) return { ...nav, url: () => url + '/other' };
+    if (setup && setup.navigationEnd !== undefined) now = started + setup.navigationEnd;
     return nav;
   };
   page.locator = () => ({
-    first: () => ({ waitFor: async () => {
+    first: () => ({ waitFor: async config => {
+      if (setup) trace.nameTimeout = config.timeout;
       signal('wait');
       signal('dom');
       if (first && options.phase === 'wait') throw Object.assign(new Error(), { name: 'TimeoutError' });
@@ -196,8 +213,15 @@ async function launchPersistentContext() {
       return ['item', '  '];
     }
   });
-  return { browser: () => ({ version: () => 'fixture' }), pages: () => [page],
-    routeWebSocket() {}, route(_, handler) { route = handler; },
+  return { browser: () => ({ version: () => 'fixture' }), pages: () => setup && !setup.existing ? [] : [page],
+    async newPage() { await prepare('page'); return page; },
+    routeWebSocket() { return prepare('socket'); },
+    async route(_, handler) {
+      route = handler;
+      if (setup?.premature)
+        trace.premature = !!await send('https://www.scrapingcourse.com/javascript-rendering', 'document');
+      await prepare('http');
+    },
     async close() {
       trace.closed++;
       signal('close');
