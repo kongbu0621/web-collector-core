@@ -75,7 +75,12 @@ class Child:
                 return
             if case == 'failure':
                 self.write({'type': 'failure', 'code': 'STORAGE_ERROR'})
-        self.out.write(text + '\n')
+        separator = '\r\n' if case.endswith('-crlf') else '\n'
+        if case.endswith('-truncated') and row['type'] == 'end':
+            separator = ''
+        if case.endswith('-unicode-lines'):
+            separator = '\u2028'
+        self.out.write(text + separator)
         self.out.flush()
 
     def poll(self):
@@ -171,6 +176,7 @@ processes = SimpleNamespace(Popen=Child, run=check, PIPE=subprocess.PIPE, Timeou
 output = io.StringIO()
 status = 0
 with (patch.dict(sys.modules, psutil=psutil, subprocess=processes),
+      patch.object(sys, 'path', [str(Path('scripts').resolve()), *sys.path]),
       patch.dict(os.environ, COLLECTOR_TEST_BROWSER_MANIFEST='test-only'),
       patch.object(sys, 'argv', ['scripts/observe-stability.py'] + (['--smoke'] if smoke else [])),
       patch.object(platform, 'processor', lambda: 'simulated'),

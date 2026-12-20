@@ -26,6 +26,8 @@ export function parseObserver(bytes) {
 function inputs() {
   const files = ['scripts/observe-stability.py', 'scripts/stability.mjs', 'tests/fixture.mjs',
     'browsers.lock.json', 'package-lock.json', 'tsconfig.json'];
+  // Historical checkouts embedded the workload reader in the observer.
+  if (existsSync('scripts/fixture_workload.py')) files.push('scripts/fixture_workload.py');
   for (const [dir, ext] of [['src', '.ts'], ['dist', '.js']]) {
     const paths = readdirSync(dir, { recursive: true }).filter(f => f.endsWith(ext));
     assert.ok(paths.length > 0);

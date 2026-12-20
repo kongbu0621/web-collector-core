@@ -14,7 +14,7 @@ function temp(t) {
   return dir;
 }
 function observer(name) {
-  const result = spawnSync(python, ['tests/diagnostics/stability-observer.py', name],
+  const result = spawnSync(python, ['-B', 'tests/diagnostics/stability-observer.py', name],
     {encoding: 'utf8', timeout: 30000});
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
@@ -32,11 +32,20 @@ for (const name of ['exact', 'late', 'early', 'smoke', 'failure', 'missing', 'sm
     assert.deepEqual(result.actions, eligible ? ['verify'] : []);
   });
 }
-for (const name of ['duplicate', 'smoke-duplicate', 'rounded']) {
+for (const name of ['duplicate', 'smoke-duplicate', 'rounded', 'smoke-truncated', 'long-truncated',
+  'smoke-unicode-lines', 'long-unicode-lines']) {
   test('A29 observer rejects ambiguous child output / ' + name, () => {
     const result = observer(name);
     assert.equal(result.status, 'ValueError');
     assert.equal(result.ok, null);
+  });
+}
+for (const name of ['smoke-crlf', 'long-crlf']) {
+  test('A29 complete child lines / ' + name, () => {
+    const result = observer(name);
+    assert.equal(result.status, 0);
+    assert.equal(result.ok, true);
+    assert.equal(result.eligible, name === 'long-crlf');
   });
 }
 for (const name of ['round-bool', 'end-bool', 'peak', 'peak-bool', 'rss', 'rss-missing', 'limits', 'start', 'extra']) {
@@ -180,7 +189,7 @@ for (const paths of [['plain.ts'], ['核对.ts'], ['café.ts'], ['𐀀.ts', 'Ａ
     const cwd = temp(t);
     for (const dir of ['src', 'scripts', 'tests', 'dist']) mkdirSync(join(cwd, dir));
     for (const file of ['package-lock.json', 'browsers.lock.json', 'tsconfig.json', 'scripts/observe-stability.py',
-      'scripts/stability.mjs', 'tests/fixture.mjs']) copyFileSync(file, join(cwd, file));
+      'scripts/fixture_workload.py', 'scripts/stability.mjs', 'tests/fixture.mjs']) copyFileSync(file, join(cwd, file));
     for (const name of paths) writeFileSync(join(cwd, 'src', name), 'export {};');
     writeFileSync(join(cwd, 'dist/entry.js'), 'export {};');
     const rows = archive.trimEnd().split('\n').map(JSON.parse);
@@ -188,6 +197,13 @@ for (const paths of [['plain.ts'], ['核对.ts'], ['café.ts'], ['𐀀.ts', 'Ａ
     const saved = process.cwd();
     try {
       process.chdir(cwd);
+      assert.equal(verify(rows).structural_checks, 'PASS');
+      const helper = 'scripts/fixture_workload.py', original = readFileSync(helper);
+      writeFileSync(helper, '# changed reader\n');
+      assert.throws(() => verify(rows), /input mismatch/);
+      rmSync(helper);
+      assert.throws(() => verify(rows), /input mismatch/);
+      writeFileSync(helper, original);
       assert.equal(verify(rows).structural_checks, 'PASS');
       writeFileSync(join(cwd, 'src', paths[0]), 'export const changed = true;');
       assert.throws(() => verify(rows), /input mismatch/);

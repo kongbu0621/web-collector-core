@@ -157,6 +157,7 @@ vite.config.ts.timestamp-*
 .nx/migrate-runs
 
 # Project runtime data: keep outside the repository
+/scripts/__pycache__/
 /data/
 /runtime/
 /storage/

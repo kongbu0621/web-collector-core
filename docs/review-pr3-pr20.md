@@ -2,6 +2,24 @@
 
 2026-12-12 至 20 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百一十轮复核 · PR #19 本机联网观察与工作负载完整性
+
+[A28 联网观察](../scripts/network-audit.py)原先只取第一条轮次记录中的三个页数。模拟子进程正常退出、只有一行页数、其余采样条件均满足时，#19 合并版 `404557c` 和 #21 父提交 `8adc662` 都给出了 `PASS_SAMPLE`。两个版本使用同一份旧观察脚本。新版与 A29 共用[子进程管理和工作负载检查](../scripts/fixture_workload.py)，要求短测输出完整的开始、单轮、结束三条记录。格式错误或数据不一致时，A28 保留采样结果，清空页数并返回失败。
+
+| 验证 | 结果 |
+| --- | --- |
+| [A28 新增回归](../tests/review-s57-network.test.mjs) | 两个旧版本各通过 13/42，修复后通过 42/42。旧版失败包括错误通过、未输出失败报告和回收缺失。另在临时副本中逐项撤销 20 处检查，异常用例均失败，正常对照均通过 |
+| [A29 新增回归](../tests/review-s57-observer.test.mjs) | 两个旧版本各通过 2/6，新版通过 6/6。长短测都接受 CRLF，拒绝缺少末行换行和 Unicode 分隔符替代换行。改动或删除共用模块后，原摘要不再匹配 |
+| 输出边界 | 对 639 字节的短测样本检查所有更短前缀和 256 种单字节追加，全部拒绝。枚举至多五条记录的 364 种排列，只有正确的三条记录通过。8 种 LF 与 CRLF 组合均通过 |
+| 子进程 | 在 Linux 启动实际 Node 子进程，分别打断采样和注入读取错误。父提交两次都未回收，由测试程序收尾。修复版两次均在异常返回前完成回收。拒绝访问且无法确认进程退出时仍判失败 |
+| 本机对照 | 使用系统 psutil 5.9.8、真实 HTTP 和 SQLite，在临时构建中模拟两种浏览器的页面返回。A29 完成一轮 12 页短测。A28 三次均取得 12 页，实际观察到的 PID 数分别为 1、2、1，低于 4，均按预期返回 `NOT_PASSED` |
+
+在 #19 和 #20 的历史目录核对 A28 的 10 份汇总，7 次通过、3 次未通过，状态与当时判据一致。首轮复验和五轮诊断的摘要、三轮复测的整体摘要均复算一致。原始子进程逐行输出未归档，不能据此补验完整性。A29 原报告在两个重编译的历史目录中均逐字节复现，各拒绝 37 份错误副本。
+
+GX10 ARM64 干净安装和编译后，196 个文件共 6412/6412 通过，无跳过或取消，含 A28、A29 专项 177/177。120 个编译文件与父提交一致，11 份 Schema、37 项非浏览器独立包检查、11 项架构和 10 项兼容性检查通过。详见[机器可读记录](evidence/pr19-s57-review.json)。
+
+采集运行时、锁文件及历史验收记录未改动。本轮没有重新执行真实双浏览器联网观察、两小时长测、外站或其他平台验收。整版仍为 BLOCKED。
+
 ## 第二百零九轮复核 · PR #19 漏采、逐页核对与窗口反向检查
 
 本轮复查 [A29 观测器](../scripts/observe-stability.py)、[混合工作负载](../scripts/stability.mjs)和[反向检查](../tests/diagnostics/stability.mjs)。修复前，进程暂时未出现在采样结果中，再次出现时会把此前累计的 CPU 时间全部算进一个采样间隔。两个各占单核 10% 的进程在第 60 秒漏采其中一个，下一窗口旧版报告 1220%，修复后为 20%。本机另用真实子进程和 psutil 读数，主动略过中间一次采样，恢复时旧版算得 32%，按两次有效读数的间隔计算为 10%。

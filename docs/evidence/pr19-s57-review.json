@@ -584,5 +584,278 @@
       "compatibility": 10,
       "package_checks": 37
     }
+  },
+  "network_observation": {
+    "round": 210,
+    "date": "2026-12-20",
+    "reviewed_pr": 19,
+    "target_pr": 21,
+    "parent": "8adc6620ba64eec1f8f128dc3ea2e4a5125c8761",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/network-audit.py": "456b9b732f0e444da0c5d38fee2ec3f8d41a1a897ee8dc2f387458453fc82165",
+      "scripts/observe-stability.py": "08927f22af8573007652a4dfebeae0e6ab85cfd5b59f3d9446d8770f066bc9e8",
+      "scripts/verify-stability.mjs": "f7a988b77cdc843781c755ce365aacbbfe1c9de16fec9999ed8bf576171ca8f1",
+      "scripts/fixture_workload.py": "2b6155a187e88ceb50c007fadd87052aec41fd712c99fc982c45d4fbff0d3621",
+      "tests/diagnostics/stability-observer.py": "d23ccb32b978701e978c6841df590b1e80c14437fdff7c6da508afd7ad4ef6ef",
+      "tests/review-s57-observer.test.mjs": "3edbe19adfdb684709fd75e56abdc78c467e4335e141e57d1310f1620f7fe06b",
+      "tests/review-s57-stability.test.mjs": "62dbab017b6d4b678f5eb95a5d83928c04cbc3522299953b042d8be0a0ad43a2",
+      "tests/diagnostics/network-audit.py": "e8e1951d6093844aa304fd30d00d3c365a0058e8f958997c391b8a665df57df2",
+      "tests/review-s57-network.test.mjs": "8fb0088b19495180dda6593722b3a8d546cf7016b08fa3a9e3a8384b82e5e355"
+    },
+    "workload_fingerprints": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "base": "dd5535306cbd0869e3b0a5d9df1d7e19bdc2e84e10f1e9d342e3e7bb8006cbe1",
+      "final": "18412f96b2c31ed69b0298113e9bb360079e5a582cabc88d1447d8ae3e906e35"
+    },
+    "regression": {
+      "local_audit": {
+        "file": "tests/review-s57-network.test.mjs",
+        "pr19": {
+          "tests": 42,
+          "pass": 13,
+          "fail": 29,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "db3c02583ed4f62658e3bac368d78f433a0a0021079d8f28387b0d4fbeded452"
+        },
+        "parent": {
+          "tests": 42,
+          "pass": 13,
+          "fail": 29,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "d254f962c4ea9b28c6525c4cef521163fd869d727992147281e74123fcef7b83"
+        },
+        "fixed": {
+          "tests": 42,
+          "pass": 42,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "853c440604794455b2122cfbcba2e6557c1a1ead53e1af7b12c75b0563428220"
+        }
+      },
+      "child_lines": {
+        "file": "tests/review-s57-observer.test.mjs",
+        "pr19": {
+          "tests": 6,
+          "pass": 2,
+          "fail": 4,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "8c39cd166b699de100e4de191e439b937345e33613370dca9845c713005c161f"
+        },
+        "parent": {
+          "tests": 6,
+          "pass": 2,
+          "fail": 4,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "b167b2d4ae700bfa1200dba1fc81fa2e5fb43adb42e1e888d7881da470d6710b"
+        },
+        "fixed": {
+          "tests": 6,
+          "pass": 6,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "38240250093b0100e61362f9bf08e71d2b34d241f5f0da519ebdcfdab3e8b069"
+        }
+      },
+      "a28_a29_combined": {
+        "tests": 177,
+        "pass": 177,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "4f1c064ad4849c8dd2724ec3acf70e918fac36677948b461e14d406755adfe58"
+      },
+      "reverted_checks": {
+        "first_counts": "incomplete workload / no-end",
+        "ignore_manifest": "requires manifest even under Python optimization / empty-manifest",
+        "ignore_denial": "inconclusive or failed observation / denied",
+        "ignore_external": "inconclusive or failed observation / external",
+        "ignore_exit_code": "inconclusive or failed observation / nonzero",
+        "ignore_minimum": "inconclusive or failed observation / too-few",
+        "ignore_loopback": "inconclusive or failed observation / no-loopback",
+        "ignore_legacy": "complete local smoke / legacy",
+        "miscount_zombie": "complete local smoke / zombie",
+        "drop_tree_error": "inconclusive or failed observation / tree-denied",
+        "allow_duplicate": "incomplete workload / duplicate",
+        "allow_non_integer": "incomplete workload / rounded",
+        "allow_boolean": "incomplete workload / wrong-round",
+        "ignore_end_boundary": "incomplete workload / truncated",
+        "allow_extra_round": "incomplete workload / extra-round",
+        "ignore_peak": "incomplete workload / peak",
+        "ignore_order": "incomplete workload / regressed-clock",
+        "ignore_schedule": "incomplete workload / limits",
+        "drop_termination": "observer joins child / interrupt",
+        "drop_force_wait": "observer joins child / timeout"
+      },
+      "scope": "Run the same new tests against both historical scripts and the fix. Old failures include missing failure reports and cleanup. Each of 20 temporary reversals failed its targeted test and passed the normal control.",
+      "framing_method": "One 639-byte short workload. Test all shorter prefixes, byte suffixes of length one and sequences of up to five rows drawn from its three rows.",
+      "additional_framing_cases": {
+        "strict_prefixes_rejected": 639,
+        "trailing_bytes_rejected": 256,
+        "orders_tested": 364,
+        "valid_orders": 1,
+        "lf_crlf_accepted": 8,
+        "invalid_separator_forms_rejected": 9
+      }
+    },
+    "process_cleanup": {
+      "psutil": "5.9.8",
+      "cases": [
+        {
+          "version": "base",
+          "fault": "interruption",
+          "joined_by_observer": false
+        },
+        {
+          "version": "base",
+          "fault": "read_error",
+          "joined_by_observer": false
+        },
+        {
+          "version": "final",
+          "fault": "interruption",
+          "joined_by_observer": true
+        },
+        {
+          "version": "final",
+          "fault": "read_error",
+          "joined_by_observer": true
+        }
+      ],
+      "all_reaped": true
+    },
+    "local_controls": {
+      "scope": "Real fixture, HTTP, scheduler, storage and psutil on ARM64 with simulated browser responses in a temporary build. No real browser acceptance.",
+      "a28": [
+        {
+          "status": "NOT_PASSED",
+          "code": 0,
+          "process_count": 1,
+          "sample_count": 153,
+          "loopback_observations": 217,
+          "external_observations": 0,
+          "denied_live": 0,
+          "pages": {
+            "http": 4,
+            "browser": 4,
+            "stealth": 4
+          }
+        },
+        {
+          "status": "NOT_PASSED",
+          "code": 0,
+          "process_count": 2,
+          "sample_count": 152,
+          "loopback_observations": 220,
+          "external_observations": 0,
+          "denied_live": 0,
+          "pages": {
+            "http": 4,
+            "browser": 4,
+            "stealth": 4
+          }
+        },
+        {
+          "status": "NOT_PASSED",
+          "code": 0,
+          "process_count": 1,
+          "sample_count": 146,
+          "loopback_observations": 193,
+          "external_observations": 0,
+          "denied_live": 0,
+          "pages": {
+            "http": 4,
+            "browser": 4,
+            "stealth": 4
+          }
+        }
+      ],
+      "a28_result": "All three controls failed the minimum PID count despite 12 pages and normal child exit.",
+      "a29": {
+        "smoke": true,
+        "pages": 12,
+        "checks_ok": true,
+        "duration_and_pages_met": false
+      }
+    },
+    "historical_replay": {
+      "a28": {
+        "script_sha256": "06d0d950219a6b783cfdcbbf258e51159b34d9c125ff2598a4dab523c1f1889c",
+        "record_sha256": "3a120172be486fabe6e1be862b0675c404d99a3a24e11f9e315aa3e5fe918ab1",
+        "recomputed_observation_hashes": 6,
+        "recomputed_repeat_sets": 1,
+        "statuses": [
+          "PASS_SAMPLE",
+          "NOT_PASSED",
+          "PASS_SAMPLE",
+          "PASS_SAMPLE",
+          "NOT_PASSED",
+          "PASS_SAMPLE",
+          "NOT_PASSED",
+          "PASS_SAMPLE",
+          "PASS_SAMPLE",
+          "PASS_SAMPLE"
+        ],
+        "interface_samples": 1332
+      },
+      "a28_order": "Original observation, first repeat attempt, five diagnostic runs and three fixed repeats.",
+      "a29_unchanged_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "matches_rebuilt_merges": [
+        19,
+        20
+      ],
+      "a29_rejected_copies_per_merge": 37,
+      "current_build_rejects_archive": true,
+      "simulated_boundaries": {
+        "control": 120,
+        "passed": 357,
+        "rejected": 3,
+        "delays": 160,
+        "totalSamples": 2313169,
+        "uniqueRemainders": 48,
+        "slowReads": 91,
+        "formats": 8,
+        "badEncoding": 3
+      }
+    },
+    "limits": [
+      "Stored A28 summaries and digests do not recover missing child logs. Sampling cannot rule out activity between observations.",
+      "The supervisor terminates and waits for the Node child that it started. This does not guarantee cleanup of all descendants after a forced exit.",
+      "No new physical browser run, external site, cross-platform or two-hour acceptance. Original evidence, runtime and dependency locks unchanged. Release remains blocked."
+    ],
+    "validation": {
+      "clean_core": {
+        "tests": 6412,
+        "pass": 6412,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "2d6bedb3133168171034c513124704d410e0e34e28235a66993f43f0e7e1f82d"
+      },
+      "files": 196,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
   }
 }

@@ -15,7 +15,8 @@ const sha = value => createHash('sha256').update(value).digest('hex');
 // These in-memory test inputs exercise the checker against the local build.
 // Never write them back as observations or use them for historical acceptance.
 const paths = ['browsers.lock.json', 'package-lock.json', 'scripts/observe-stability.py',
-  'scripts/stability.mjs', 'tests/fixture.mjs', 'tsconfig.json', ...globSync(['src/**/*.ts', 'dist/**/*.js'])];
+  'scripts/fixture_workload.py', 'scripts/stability.mjs', 'tests/fixture.mjs', 'tsconfig.json',
+  ...globSync(['src/**/*.ts', 'dist/**/*.js'])];
 const local = sha(JSON.stringify(Object.fromEntries(paths.sort().map(p => [p.split(sep).join('/'), sha(readFileSync(p))]))));
 function fixture() {
   const rows = structuredClone(archive);
