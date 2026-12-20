@@ -66,6 +66,28 @@ if case == 'separators':
     text = text.replace('\n', '\u2028')
 if case == 'crlf':
     text = text.replace('\n', '\r\n')
+# Some Python builds can decode several thousand nested arrays.
+deep = '[' * 20_000 + '0' + ']' * 20_000
+if case == 'deep':
+    text += deep + '\n'
+
+read_bytes, read_text = Path.read_bytes, Path.read_text
+
+
+def workload_bytes(path):
+    if path.name == 'events.ndjson':
+        if case == 'missing':
+            raise FileNotFoundError()
+        if case == 'unreadable':
+            raise PermissionError()
+    return read_bytes(path)
+
+
+def lock_text(path, *args, **kwargs):
+    if path.name == control.get('deep_lock'):
+        return deep
+    return read_text(path, *args, **kwargs)
+
 
 actions = []
 now = 0
@@ -186,11 +208,38 @@ if case == 'empty-manifest':
     env['COLLECTOR_TEST_BROWSER_MANIFEST'] = ''
 if case == 'no-manifest':
     del env['COLLECTOR_TEST_BROWSER_MANIFEST']
-output = io.StringIO()
+
+
+class Capture(io.BytesIO):
+    flushed = False
+
+    def write(self, data):
+        self.flushed = False
+        if 'size' in control:
+            size = control['size']
+            if size == 'oversize':
+                return len(data) + 1
+            if type(size) is not int or size <= 0:
+                return size
+            data = data[:size]
+        return super().write(data)
+
+    def flush(self):
+        if control.get('flush_error') and not self.flushed:
+            self.flushed = True
+            raise OSError('simulated flush failure')
+        self.flushed = True
+        super().flush()
+
+
+sink = Capture()
+output = io.TextIOWrapper(sink, encoding=control.get('encoding', 'utf-8'),
+                          newline=control.get('newline', '\n'), write_through=True)
 status = 0
 with (patch.dict(sys.modules, psutil=psutil), patch.dict(os.environ, env, clear=True),
       patch.object(sys, 'path', [str(Path('scripts').resolve()), *sys.path]),
-      patch.object(sys, 'argv', ['scripts/network-audit.py']),
+      patch.object(sys, 'argv', ['scripts/network-audit.py', *control.get('args', [])]),
+      patch.object(Path, 'read_bytes', workload_bytes), patch.object(Path, 'read_text', lock_text),
       patch.object(subprocess, 'Popen', Child), patch('time.sleep', sleep),
       patch('time.monotonic_ns', monotonic_ns),
       patch.object(platform, 'platform', lambda: 'simulated'), contextlib.redirect_stdout(output)):
@@ -198,7 +247,12 @@ with (patch.dict(sys.modules, psutil=psutil), patch.dict(os.environ, env, clear=
         runpy.run_path('scripts/network-audit.py', run_name='__main__')
     except SystemExit as exc:
         status = exc.code if isinstance(exc.code, int) else 'usage'
-    except (OSError, KeyboardInterrupt, ValueError, AttributeError, AssertionError) as exc:
+    except (OSError, KeyboardInterrupt, ValueError, AttributeError, AssertionError, RecursionError) as exc:
         status = type(exc).__name__
-report = json.loads(output.getvalue()) if output.getvalue() else None
-print(json.dumps(dict(status=status, actions=actions, report=report)))
+raw = sink.getvalue()
+try:
+    report = json.loads(raw.decode('utf-8')) if raw else None
+except ValueError:
+    report = None
+canonical = bool(report) and raw == (json.dumps(report) + '\n').encode('utf-8')
+print(json.dumps(dict(status=status, actions=actions, report=report, canonical=canonical, flushed=sink.flushed)))

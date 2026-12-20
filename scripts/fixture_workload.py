@@ -4,6 +4,19 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
+
+
+def write_stdout(line):
+    """Write a complete encoded record without text or newline conversion."""
+    output = sys.stdout.buffer
+    pending = memoryview(line)
+    while pending:
+        written = output.write(pending)
+        if type(written) is not int or not 0 < written <= len(pending):
+            raise OSError('Incomplete observer output')
+        pending = pending[written:]
+    output.flush()
 
 
 @contextmanager
@@ -93,7 +106,7 @@ def smoke_runtime(first):
                      'zod', 'playwright', 'camoufox-js', 'better-sqlite3', 'tough-cookie', 'sax'):
             expected[name] = packages['node_modules/' + name]['version']
         return versions == expected
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
         return False
 
 

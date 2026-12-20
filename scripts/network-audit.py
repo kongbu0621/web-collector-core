@@ -3,12 +3,16 @@ import ipaddress
 import json
 import os
 import platform
+import sys
 import tempfile
 import time
 from pathlib import Path
 import psutil
 
-from fixture_workload import complete_workload, read_workload, workload
+from fixture_workload import complete_workload, read_workload, workload, write_stdout
+
+if sys.argv[1:]:
+    raise SystemExit('Usage: python scripts/network-audit.py')
 
 if not os.environ.get('COLLECTOR_TEST_BROWSER_MANIFEST'):
     raise SystemExit('Set COLLECTOR_TEST_BROWSER_MANIFEST first.')
@@ -74,16 +78,18 @@ with tempfile.TemporaryDirectory() as tmp:
     observed_ns = time.monotonic_ns() - started
     try:
         rows = read_workload(stdout)
-    except ValueError:
+    except (OSError, ValueError, RecursionError):
         rows = []
     complete = complete_workload(rows, smoke=True, observed_ns=observed_ns)
     pages = rows[1]['counts'] if complete else {}
     ok = (child.returncode == 0 and complete and
           local > 0 and external == blocked == 0 and len(seen) > 3)
-    print(json.dumps(dict(status='PASS_SAMPLE' if ok else 'NOT_PASSED', platform=platform.platform(),
-                          process_count=len(seen), sample_count=samples, denied_live=blocked, exited_observations=exited, loopback_observations=local,
-                          external_observations=external, code=child.returncode, pages=pages,
-                          vendor_credentials_injected=False,
-                          limitations='Connected sockets sampled per process. Short-lived connections and unconnected UDP may be missed.')))
+    report = dict(status='PASS_SAMPLE' if ok else 'NOT_PASSED', platform=platform.platform(),
+                  process_count=len(seen), sample_count=samples, denied_live=blocked,
+                  exited_observations=exited, loopback_observations=local,
+                  external_observations=external, code=child.returncode, pages=pages,
+                  vendor_credentials_injected=False,
+                  limitations='Connected sockets sampled per process. Short-lived connections and unconnected UDP may be missed.')
+    write_stdout((json.dumps(report) + '\n').encode('utf-8'))
     if not ok:
         raise SystemExit(1)

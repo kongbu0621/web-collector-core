@@ -13,7 +13,7 @@ from decimal import Decimal, InvalidOperation
 from statistics import median
 import psutil
 
-from fixture_workload import WorkloadLog, complete_workload, invalid_number, unique_fields, workload
+from fixture_workload import WorkloadLog, complete_workload, invalid_number, unique_fields, workload, write_stdout
 
 smoke = sys.argv[1:] == ['--smoke']
 if not smoke and sys.argv[1:]:
@@ -40,16 +40,7 @@ def encode(record):
 
 def emit(record):
     line = encode(record)
-    # Write the exact candidate bytes, independent of stdout encoding and
-    # newline conversion. An unbuffered output can accept only part of a line.
-    output = sys.stdout.buffer
-    pending = memoryview(line)
-    while pending:
-        written = output.write(pending)
-        if type(written) is not int or not 0 < written <= len(pending):
-            raise OSError('Incomplete observer output')
-        pending = pending[written:]
-    output.flush()
+    write_stdout(line)
     stream.append(line)
 
 

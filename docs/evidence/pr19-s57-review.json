@@ -4575,5 +4575,707 @@
       "compatibility": 10,
       "package_checks": 37
     }
+  },
+  "network_report": {
+    "round": 221,
+    "date": "2026-12-21",
+    "reviewed_pr": 19,
+    "target_pr": 21,
+    "parent": "d60317df92fd97abf3e9c08b910d84972e5e2d42",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/network-audit.py": "f1f2fc5164690e4316049d1fe28345d4cc311e2e61a2d9ae2ee0958d659329be",
+      "scripts/observe-stability.py": "54f788af610e62c21dd7c0b00c36fec61247ac000bebe468459034815e7ef63f",
+      "scripts/fixture_workload.py": "fc371258c5f4374c71da878524ae77f92abed79864d3d471845a0e310b3620e6",
+      "tests/diagnostics/network-audit.py": "8f581e53a73db00a294938d938ed2920f15d9f9cd7f4a07fda2571779720d7b7",
+      "tests/review-s57-network.test.mjs": "45cf7a6a20f39c6b335e2538fda901c50f0f18510fdb12bd6e0690ca3d71e9f1"
+    },
+    "workload_fingerprints": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "base": "bccd265786e3e3809a77385db3cf94c772f5880f7ceaec124d12d49eca475d44",
+      "final": "03bf5703b40f5837eec702529f0a75c5429593dee819c6f317acaaaf50ea7000"
+    },
+    "regression": {
+      "added": 30,
+      "pr19": {
+        "tests": 30,
+        "pass": 0,
+        "fail": 30,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "b83fa5c2efa0b1bbc58ea6e4afb106c605e1d193d63466268ee03388db2783c7"
+      },
+      "parent": {
+        "tests": 30,
+        "pass": 0,
+        "fail": 30,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "46087cdd718a0f815c4edc9d6b740555ee45180cb8c280a8bb5c4ec4b6ba788a"
+      },
+      "fixed": {
+        "tests": 30,
+        "pass": 30,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "7e9981cd7958e1b26dfc5706a20ee825ff4ced1ed4084afee6da74f3277ea684"
+      },
+      "scope": "Use identical process and clock controls in three trees. Several checks inspect the same output path. Counts measure cases, not independent defects.",
+      "a28_a29_combined": {
+        "tests": 697,
+        "pass": 697,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "befc47f7834706ef5590ce9d4e4c7431237c4d3cfb0583ff2eee5482c6fc6fe5"
+      },
+      "python_optimized_serial": {
+        "tests": 697,
+        "pass": 697,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "7b7fff4c5ac37bce4fa1a1e141dbf0b03e3b3c04693598d0508c81de679d9271"
+      },
+      "a28": 140,
+      "a29": 557,
+      "temporary_reversals": {
+        "accept_args": "A28 arguments / --long",
+        "text_conversion": "A28 report bytes / normal / {\"encoding\":\"utf-16\"}",
+        "no_terminator": "A28 report bytes / normal / {\"size\":31}",
+        "ignore_short": "A28 report bytes / normal / {\"size\":1}",
+        "no_flush": "A28 report bytes / write failure / {\"flush_error\":true}",
+        "no_boolean_guard": "A28 report bytes / write failure / {\"size\":true}",
+        "no_upper_bound": "A28 report bytes / write failure / {\"size\":\"oversize\"}",
+        "stop_on_none": "A28 report bytes / write failure / {\"size\":null}",
+        "stop_on_zero": "A28 report bytes / write failure / {\"size\":0}",
+        "stop_on_negative": "A28 report bytes / write failure / {\"size\":-1}",
+        "missing_file": "A28 unreadable workload or lock / missing",
+        "file_not_found_only": "A28 unreadable workload or lock / unreadable",
+        "deep_workload": "A28 unreadable workload or lock / deep",
+        "deep_lock": "A28 unreadable workload or lock / browsers.lock.json"
+      },
+      "method": "Change one check at a time in a disposable tree. Each named case failed while normal smoke passed. The first 3000-level input parsed on this Python build. With 20000 levels the parent raised RecursionError and the affected checks fail independently when reverted."
+    },
+    "a28_stdout": {
+      "method": "Run the command with controlled processes, workload and time, leaving stdout attached to a real Linux descriptor. Fill a nonblocking pipe before starting Python and count additional bytes. Also test a closed reader and /dev/full. Use buffered and unbuffered stdout.",
+      "redirect_method": "For each outcome compare file and pipe bytes against the default UTF-8 record with PYTHONIOENCODING set to utf-8, utf-8-sig, utf-16, utf-16-le, utf-32, cp1252 and ascii in both buffering modes. Reference bytes match across all three revisions.",
+      "pr19": {
+        "full": [
+          {
+            "unbuffered": true,
+            "exit": 0,
+            "report_bytes": 0
+          },
+          {
+            "unbuffered": false,
+            "exit": 120,
+            "report_bytes": 0
+          }
+        ],
+        "redirect": {
+          "normal": {
+            "tested": 28,
+            "identical": 12
+          },
+          "external": {
+            "tested": 28,
+            "identical": 12
+          },
+          "nonzero": {
+            "tested": 28,
+            "identical": 12
+          }
+        }
+      },
+      "parent": {
+        "full": [
+          {
+            "unbuffered": true,
+            "exit": 0,
+            "report_bytes": 0
+          },
+          {
+            "unbuffered": false,
+            "exit": 120,
+            "report_bytes": 0
+          }
+        ],
+        "redirect": {
+          "normal": {
+            "tested": 28,
+            "identical": 12
+          },
+          "external": {
+            "tested": 28,
+            "identical": 12
+          },
+          "nonzero": {
+            "tested": 28,
+            "identical": 12
+          }
+        }
+      },
+      "fixed": {
+        "full": [
+          {
+            "unbuffered": true,
+            "exit": 1,
+            "report_bytes": 0
+          },
+          {
+            "unbuffered": false,
+            "exit": 120,
+            "report_bytes": 0
+          }
+        ],
+        "redirect": {
+          "normal": {
+            "tested": 28,
+            "identical": 28
+          },
+          "external": {
+            "tested": 28,
+            "identical": 28
+          },
+          "nonzero": {
+            "tested": 28,
+            "identical": 28
+          }
+        }
+      },
+      "closed_and_full_exit_codes": {
+        "pr19": {
+          "closed-u": 1,
+          "no_space-u": 1,
+          "closed": 120,
+          "no_space": 120
+        },
+        "parent": {
+          "closed-u": 1,
+          "no_space-u": 1,
+          "closed": 120,
+          "no_space": 120
+        },
+        "fixed": {
+          "closed-u": 1,
+          "no_space-u": 1,
+          "closed": 120,
+          "no_space": 120
+        }
+      },
+      "cut_positions": {
+        "normal": {
+          "bytes": 406,
+          "resumed": 406,
+          "stopped": 2842,
+          "flush_failure": 1
+        },
+        "external": {
+          "bytes": 404,
+          "resumed": 404,
+          "stopped": 2828,
+          "flush_failure": 1
+        },
+        "nonzero": {
+          "bytes": 405,
+          "resumed": 405,
+          "stopped": 2835,
+          "flush_failure": 1
+        }
+      },
+      "cut_method": "At each byte position in each report, resume in chunks of at most 13 bytes or signal None, False, True, -1, 0, excess length or BrokenPipeError. Check exact bytes and flush count. Separately fail flush after accepting the complete record."
+    },
+    "tcp_control": {
+      "method": "Run the unmodified Python commands with system psutil and a temporary Node fixture. Start a local TCP server with three Node loopback clients. Supply synthetic page records and a matching temporary platform lock. Exercise six command cases with unbuffered stdout. This checks reporting only and provides no browser or page acceptance.",
+      "parent": {
+        "full": {
+          "exit": 0,
+          "spawn": true,
+          "written": 0
+        },
+        "utf16": {
+          "exit": 0,
+          "spawn": true,
+          "result": "PASS_SAMPLE",
+          "code": 0,
+          "utf8_lf": false,
+          "pids": 4,
+          "local": 78,
+          "external": 0,
+          "denied": 0,
+          "pages": {
+            "http": 4,
+            "browser": 4,
+            "stealth": 4
+          }
+        },
+        "normal": {
+          "exit": 0,
+          "spawn": true,
+          "result": "PASS_SAMPLE",
+          "code": 0,
+          "utf8_lf": true,
+          "pids": 4,
+          "local": 84,
+          "external": 0,
+          "denied": 0,
+          "pages": {
+            "http": 4,
+            "browser": 4,
+            "stealth": 4
+          }
+        },
+        "deep": {
+          "exit": 1,
+          "spawn": true,
+          "error": "RecursionError"
+        },
+        "nonzero": {
+          "exit": 1,
+          "spawn": true,
+          "result": "NOT_PASSED",
+          "code": 7,
+          "utf8_lf": true,
+          "pids": 4,
+          "local": 77,
+          "external": 0,
+          "denied": 0,
+          "pages": {
+            "http": 4,
+            "browser": 4,
+            "stealth": 4
+          }
+        },
+        "args": {
+          "exit": 0,
+          "spawn": true,
+          "result": "PASS_SAMPLE",
+          "code": 0,
+          "utf8_lf": true,
+          "pids": 4,
+          "local": 78,
+          "external": 0,
+          "denied": 0,
+          "pages": {
+            "http": 4,
+            "browser": 4,
+            "stealth": 4
+          }
+        }
+      },
+      "fixed": {
+        "full": {
+          "exit": 1,
+          "spawn": true,
+          "written": 0
+        },
+        "utf16": {
+          "exit": 0,
+          "spawn": true,
+          "result": "PASS_SAMPLE",
+          "code": 0,
+          "utf8_lf": true,
+          "pids": 4,
+          "local": 76,
+          "external": 0,
+          "denied": 0,
+          "pages": {
+            "http": 4,
+            "browser": 4,
+            "stealth": 4
+          }
+        },
+        "normal": {
+          "exit": 0,
+          "spawn": true,
+          "result": "PASS_SAMPLE",
+          "code": 0,
+          "utf8_lf": true,
+          "pids": 4,
+          "local": 78,
+          "external": 0,
+          "denied": 0,
+          "pages": {
+            "http": 4,
+            "browser": 4,
+            "stealth": 4
+          }
+        },
+        "deep": {
+          "exit": 1,
+          "spawn": true,
+          "result": "NOT_PASSED",
+          "code": 0,
+          "utf8_lf": true,
+          "pids": 4,
+          "local": 80,
+          "external": 0,
+          "denied": 0,
+          "pages": {}
+        },
+        "nonzero": {
+          "exit": 1,
+          "spawn": true,
+          "result": "NOT_PASSED",
+          "code": 7,
+          "utf8_lf": true,
+          "pids": 4,
+          "local": 79,
+          "external": 0,
+          "denied": 0,
+          "pages": {
+            "http": 4,
+            "browser": 4,
+            "stealth": 4
+          }
+        },
+        "args": {
+          "exit": 1,
+          "spawn": false
+        }
+      }
+    },
+    "a29_stdout": {
+      "method": "Use the same encoding, buffering and destination matrix with simulated long runs. Compare emitted bytes to the file sent for verification and recheck each saved file independently.",
+      "results": {
+        "base": {
+          "attempts": 28,
+          "child_ok": 28,
+          "identical": 28,
+          "replay": 28,
+          "bom_digest_only": 0,
+          "invalid": 0
+        },
+        "final": {
+          "attempts": 28,
+          "child_ok": 28,
+          "identical": 28,
+          "replay": 28,
+          "bom_digest_only": 0,
+          "invalid": 0
+        }
+      }
+    },
+    "observer_checks": {
+      "method": "Use system psutil, local HTTP and simulated browsers. Compare the original platform lock and a matching temporary lock. Inject a wrong adapter version or duration on separate runs. The simulated A28 run observed fewer than four PIDs.",
+      "results": {
+        "version": "5.9.8",
+        "reports": {
+          "original-observe-stability": {
+            "status": 1,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 13,
+            "process_count": 1,
+            "result": false,
+            "rows": [
+              "environment",
+              "start",
+              "round",
+              "end",
+              "resources"
+            ]
+          },
+          "original-network-audit": {
+            "status": 1,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 146,
+            "process_count": 1,
+            "result": "NOT_PASSED",
+            "pages": {},
+            "external": 0,
+            "denied": 0
+          },
+          "simulation-observe-stability": {
+            "status": 0,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 13,
+            "process_count": 2,
+            "result": true,
+            "rows": [
+              "environment",
+              "start",
+              "round",
+              "end",
+              "resources"
+            ]
+          },
+          "simulation-network-audit": {
+            "status": 1,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 143,
+            "process_count": 2,
+            "result": "NOT_PASSED",
+            "pages": {
+              "http": 4,
+              "browser": 4,
+              "stealth": 4
+            },
+            "external": 0,
+            "denied": 0
+          },
+          "runtime-observe-stability": {
+            "status": 1,
+            "child_exit": 1,
+            "temporary_entries": 0,
+            "sample_count": 11,
+            "process_count": 2,
+            "result": false,
+            "rows": [
+              "environment",
+              "start",
+              "resources"
+            ]
+          },
+          "runtime-network-audit": {
+            "status": 1,
+            "child_exit": 1,
+            "temporary_entries": 0,
+            "sample_count": 127,
+            "process_count": 2,
+            "result": "NOT_PASSED",
+            "pages": {},
+            "external": 0,
+            "denied": 0
+          },
+          "duration-observe-stability": {
+            "status": 1,
+            "child_exit": 1,
+            "temporary_entries": 0,
+            "sample_count": 11,
+            "process_count": 2,
+            "result": false,
+            "rows": [
+              "environment",
+              "start",
+              "resources"
+            ]
+          },
+          "duration-network-audit": {
+            "status": 1,
+            "child_exit": 1,
+            "temporary_entries": 0,
+            "sample_count": 133,
+            "process_count": 1,
+            "result": "NOT_PASSED",
+            "pages": {},
+            "external": 0,
+            "denied": 0
+          }
+        }
+      }
+    },
+    "input_checks": {
+      "method": "Rebuild 17 trees, compare Python and Node input manifests, then mutate files and omit required inputs on temporary copies. Simulate a missing process and check window peaks.",
+      "builds": {
+        "404557c": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "5e08dbb": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "7807c6d": {
+          "inputs": "8dc601febcbd33d806e74edfcef9eb0dbc9a4acf8f5a8be191e47db5625fd4fc",
+          "entries": 126,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "097128a": {
+          "inputs": "dcdad00aae7945170520e528be6d2179ff240a39c17e2684326e6626ace6be34",
+          "entries": 126,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8adc662": {
+          "inputs": "dd5535306cbd0869e3b0a5d9df1d7e19bdc2e84e10f1e9d342e3e7bb8006cbe1",
+          "entries": 126,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8b7eb7c": {
+          "inputs": "18412f96b2c31ed69b0298113e9bb360079e5a582cabc88d1447d8ae3e906e35",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "204b783": {
+          "inputs": "ce254ceff7e788461f68493df14a334b990a29afacdf5f30e8400ca56322043d",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "4638c42": {
+          "inputs": "a9990193b29923e1a290c3cc650b352986666210e5b013adbbe0f3cc9e3c6cd6",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "25612e4": {
+          "inputs": "3050accd749b15c6146b64ec06c2c2ee0509a3043ddf4431d42db269dd3bf82f",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "035ce0b": {
+          "inputs": "20653393b64b566753e7a9048d9b512b65c6900e9bba66dc34c902af47ab86d8",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "7ce7c83": {
+          "inputs": "b2177966bf423e630f388aa3fc0c598f5b169c641ba0e9448634f8497fe9d120",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "485536a": {
+          "inputs": "f9dfd2e5fa79114fa7278bb91b3581b1b37fd66c2dd18545d9a82f8e0185cf82",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "4a5a0e4": {
+          "inputs": "2c0df5d1159d3e9e87efe5cf6eebe39e3eb8608cb6cdf05b7ece104bceeeb350",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "639b303": {
+          "inputs": "9aa2184fc9c6f41819c05d71548f84ebd2df71fd7df21fa6d30a830a665a1785",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "901d746": {
+          "inputs": "f1b08f3d67b3d7b58f3891286c83ea2df0b1ef349be3016f81066dbe3b999e16",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "d60317d": {
+          "inputs": "bccd265786e3e3809a77385db3cf94c772f5880f7ceaec124d12d49eca475d44",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "final": {
+          "inputs": "03bf5703b40f5837eec702529f0a75c5429593dee819c6f317acaaaf50ea7000",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        }
+      },
+      "rejected_single_edits": 2154,
+      "rejected_omissions": 36,
+      "window_controls": 612
+    },
+    "historical_replay": {
+      "a29_unchanged_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "matches_rebuilt_merges": [
+        19,
+        20
+      ],
+      "a29_rejected_copies_per_merge": 39,
+      "current_build_rejects_archive": true,
+      "simulated_boundaries": {
+        "control": 120,
+        "passed": 357,
+        "rejected": 3,
+        "delays": 160,
+        "totalSamples": 2313169,
+        "uniqueRemainders": 48,
+        "slowReads": 91,
+        "formats": 4,
+        "badEncoding": 3
+      },
+      "cross_window_checks": {
+        "cases": 1116,
+        "valid": 327,
+        "invalid": 789,
+        "priorFalsePass": 0
+      },
+      "median_controls": {
+        "accepted": 239,
+        "rejected": 1434,
+        "half_medians": 357,
+        "window_lengths": 119,
+        "round_lengths": 19
+      }
+    },
+    "limits": [
+      "Successful writes and flushes do not establish that a downstream reader saved a complete report. Check command status and saved bytes together.",
+      "No new real browser, external site, cross-platform or two-hour acceptance. Original evidence, collector runtime and locks remain unchanged. Release remains blocked."
+    ],
+    "validation": {
+      "clean_core": {
+        "tests": 6932,
+        "pass": 6932,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "ba38c4d5fd7eb0f7e44ee0a610a06ed34e7d8a21d159b4e0807392effe56efec"
+      },
+      "files": 196,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
   }
 }

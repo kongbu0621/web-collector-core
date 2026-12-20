@@ -2,6 +2,25 @@
 
 2026-12-12 至 21 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百二十一轮复核 · PR #19 联网观察的报告与退出码
+
+在 #19 和 #21 父提交 `d60317d` 上，用相同的模拟进程表完成一次通过采样，再让 Python 以无缓冲模式向已满的非阻塞管道写报告。两个版本都退出 0，读端却没有收到任何报告字节。修复后同一场景退出 1。缓冲模式下三个版本都返回非零状态。
+
+[A28](../scripts/network-audit.py) 和 [A29](../scripts/observe-stability.py) 现在共用[写入函数](../scripts/fixture_workload.py)，按 UTF-8 和 LF 输出。写入一部分后继续写剩余字节，无法推进或刷新失败时退出非零。A28 对无法读取的工作负载和解析过深的 JSON 保留观察计数，返回 `NOT_PASSED` 和空的 `pages`。附加参数会在启动子进程前被拒绝。
+
+| 复核 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-s57-network.test.mjs) | 30 项在 #19 和父提交均未通过，修复后全部通过。首次用 3,000 层 JSON 未触发本机递归上限，改用 20,000 层后确认旧版抛出异常。单独撤回 14 处检查，分别触发对应失败，正常对照通过 |
+| 输出对照 | 通过、外连、子进程失败三类报告，分别跨 7 种编码设置、文件与管道、两种缓冲模式。与默认 UTF-8 字节相同的结果从 36/84 增至 84/84。A29 模拟长测的 28 份输出全部与送检文件相同，独立复核通过 |
+| 分次写入 | 在三份报告共 1,215 个字节位置分别继续或中止。所有续写结果均完整，8,505 次异常写入和 3 次末尾刷新失败均被识别。真实管道读端关闭和设备空间不足的对照均返回非零 |
+| 独立四进程对照 | 以一个 Node 本机服务和三个回环客户端提供真实进程树及连接，页面记录为合成数据。父提交再次出现未写出报告却返回 0 的情况，修复后返回 1。附加 `--long` 不再启动工作负载，子进程退出 7 时报告保留原值 |
+| 本机回环短测 | 系统 psutil、真实 HTTP、模拟浏览器。原平台锁下两个入口都未通过。改用临时匹配锁后 A29 短测通过，A28 完成 12 页，仅确认 2 个有效 PID，仍未通过。注入错误版本或异常耗时，两个入口都失败 |
+| 历史复算 | 重建 17 份代码，识别 2,154 次单文件变更和 36 次输入缺失。#19 和 #20 重算的 A29 报告与原件逐字节相同，各拒绝 39 份异常副本。当前构建拒绝沿用旧归档 |
+
+GX10 ARM64 离线安装并编译后，196 个文件共 6932/6932 通过，无跳过或取消。A28 的 140 项和 A29 的 557 项在普通模式与关闭 Python 断言后的串行模式下均通过。120 个编译文件与父提交一致，11 份 Schema、37 项独立包非浏览器检查、11 项架构与 10 项兼容检查通过。
+
+[验证数据](evidence/pr19-s57-review.json)见 `network_report`。报告写出后仍需核对命令退出码及保存的内容。采集运行时、锁文件和历史验收原件未改。真实双浏览器、外站、跨平台及修复版两小时长测仍待完成，发布状态保持 **BLOCKED**。
+
 ## 第二百二十轮复核 · PR #19 读取期间退出的进程
 
 Linux 子进程在首次状态检查后退出，读 CPU 仍能取得累计时间，读内存也可能只得到零 RSS。系统 psutil 对未回收的僵尸进程仍可返回 `is_running() == True`。#19 和 #21 父提交 `901d746` 都会把它计为存活进程。现在[资源观测器](../scripts/observe-stability.py)读完后再次核对身份和状态。失效的样本不计入 CPU、RSS 和进程峰值，仍保留身份供退出后检查。

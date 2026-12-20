@@ -11,6 +11,51 @@ function audit(name, optimized = false, control = {}) {
   return JSON.parse(result.stdout);
 }
 
+for (const name of ['normal', 'external', 'nonzero']) {
+  for (const control of [{encoding: 'utf-8-sig'}, {encoding: 'utf-16'}, {newline: '\r\n'}, {size: 1}, {size: 31}]) {
+    test('A28 report bytes / ' + name + ' / ' + JSON.stringify(control), () => {
+      const {status, report, canonical, flushed} = audit(name, false, control);
+      assert.equal(status, name === 'normal' ? 0 : 1);
+      assert.ok(canonical && flushed);
+      assert.equal(report.status, name === 'normal' ? 'PASS_SAMPLE' : 'NOT_PASSED');
+      assert.equal(report.external_observations, name === 'external' ? 2 : 0);
+      assert.equal(report.code, name === 'nonzero' ? 7 : 0);
+    });
+  }
+}
+
+for (const control of [{size: null}, {size: 0}, {size: -1}, {size: true}, {size: 'oversize'}, {flush_error: true}]) {
+  test('A28 report bytes / write failure / ' + JSON.stringify(control), () => {
+    const {status, actions, report} = audit('normal', false, control);
+    assert.equal(status, 'OSError');
+    assert.deepEqual(actions, ['spawn']);
+    // A flush can fail even after the entire record has reached the buffer.
+    if (control.flush_error) assert.equal(report.status, 'PASS_SAMPLE');
+    else assert.equal(report, null);
+  });
+}
+
+for (const arg of ['--smoke', '--long', '--help', 'report.json']) {
+  test('A28 arguments / ' + arg, () => {
+    const {status, actions, report} = audit('normal', false, {args: [arg]});
+    assert.equal(status, 'usage');
+    assert.deepEqual(actions, []);
+    assert.equal(report, null);
+  });
+}
+
+for (const name of ['missing', 'unreadable', 'deep', 'package-lock.json', 'browsers.lock.json']) {
+  test('A28 unreadable workload or lock / ' + name, () => {
+    const {status, report, canonical, flushed} = audit(name, false, {deep_lock: name});
+    assert.equal(status, 1);
+    assert.ok(canonical && flushed);
+    assert.equal(report.status, 'NOT_PASSED');
+    assert.equal(report.code, 0);
+    assert.deepEqual(report.pages, {});
+    assert.equal(report.loopback_observations, 10);
+  });
+}
+
 // Three stable PIDs, one changing during the socket read and optionally a
 // fourth stable PID. Test the process and loopback requirements separately.
 for (const transition of ['stable', 'zombie', 'gone', 'reused', 'denied', 'stale']) {
