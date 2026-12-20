@@ -23,6 +23,8 @@ const challenge = origin + '/antibot-challenge';
 const robotsUrl = origin + '/robots.txt';
 const agent = 'web-collector-core';
 const timeout = 20000;
+// robots-parser 3.1.2 examines only this many UTF-16 code units.
+const maxPolicyLength = 2_097_152;
 
 export function endpoint(value) {
   // Keep credentials, URL tricks, remote proxies and arbitrary paths out.
@@ -220,7 +222,7 @@ async function closeContext(context) {
   finally { timer.abort(); }
 }
 
-async function visit(files, target, server, pem, rules, pace, row) {
+async function visit(files, target, server, pem, rules, dispatch, row) {
   const home = await mkdtemp(join(tmpdir(), 'practice-check-'));
   const profile = join(home, 'profile');
   const chrome = files.backend === 'chromium';
@@ -258,10 +260,14 @@ async function visit(files, target, server, pem, rules, pace, row) {
           if (navigation) return await route.abort();
           navigation = request;
         }
-        if (!navigation || !await pace(routes.signal, deadline) || routes.signal.aborted || performance.now() >= deadline)
-          return await route.abort();
-        if (new URL(request.url()).pathname === '/ajax/products/json') products.set(request, Promise.withResolvers());
-        await route.continue();
+        if (!navigation) return await route.abort();
+        const product = new URL(request.url()).pathname === '/ajax/products/json';
+        const sent = await dispatch(async () => {
+          if (product) products.set(request, Promise.withResolvers());
+          await route.continue();
+          return true;
+        }, routes.signal, deadline);
+        if (!sent) await route.abort();
       } catch {
         products.get(request)?.resolve(null);
         await route.abort().catch(() => {});
@@ -360,30 +366,30 @@ async function diagnose(files, proxy, pem) {
     ignoreTlsErrors: false, vanillaFallback: false });
   const started = new Date().toISOString();
   const robots = await readPage(client, robotsUrl, 'text/plain');
-  // An HTML error document parsed as empty rules would allow every target.
-  if (robots.result || robots.text.split(/[\r\n]/).some(line => line.trimStart().startsWith('<')))
+  // A truncated policy could omit a disallow rule or a longer crawl delay.
+  if (robots.result || robots.text.length > maxPolicyLength ||
+      robots.text.split(/[\r\n]/).some(line => line.trimStart().startsWith('<')))
     throw new Error('ROBOTS');
   const policy = robotsParser(robotsUrl, robots.text);
   const rules = url => policy.isAllowed(url, agent) === true;
-  const interval = Math.max(1500, (policy.getCrawlDelay(agent) ?? 0) * 1000);
+  const interval = Math.max(1500, Math.ceil((policy.getCrawlDelay(agent) ?? 0) * 1000));
   if (!Number.isFinite(interval) || interval > 10000 || ![origin + '/', dynamic, challenge].every(rules)) throw new Error('POLICY');
   let due = performance.now() + interval;
-  const pace = async (signal, deadline = Infinity) => {
-    // Several timers may wake together after an event loop stall. Claim
-    // the next slot only on wakeup and recheck it after every wait.
+  const dispatch = async (start, signal, deadline = Infinity) => {
     while (!signal?.aborted) {
       const now = performance.now();
       if (now >= deadline || due >= deadline) return false;
       if (now >= due) {
-        due = now + interval;
-        return true;
+        // Start in this turn. Charge any synchronous dispatch delay before
+        // another waiter can run, without waiting for the response.
+        try { return start(); }
+        finally { due = performance.now() + interval; }
       }
       await sleep(Math.ceil(due - now), undefined, { signal });
     }
     return false;
   };
-  await pace();
-  const home = await readPage(client, origin + '/', 'text/html');
+  const home = await dispatch(() => readPage(client, origin + '/', 'text/html'));
   let result = home.result;
   try { result ??= homeOutcome(home.text); }
   catch { result = 'PROBE_ERROR'; }
@@ -395,7 +401,7 @@ async function diagnose(files, proxy, pem) {
         started_at: new Date().toISOString(), records: 0 };
       rows.push(row);
       try {
-        await visit(build, url, proxy, pem, rules, pace, row);
+        await visit(build, url, proxy, pem, rules, dispatch, row);
         row.result = finalOutcome(row);
       } catch (error) { row.result = finalOutcome(row, error); }
       row.elapsed_ms = Math.floor(performance.now() - start);

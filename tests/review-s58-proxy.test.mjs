@@ -50,6 +50,58 @@ function probe(options, preflight = false, home = 'CONTENT', exit = preflight ? 
 const heading = '<h1>Scraping</h1>';
 const exercise = '<a href="/javascript-rendering">Exercise</a>';
 
+for (const [index, name] of ['robots', 'home', 'document', 'fetch', 'script'].entries()) {
+  for (const cost of [1, 1500, 1750]) {
+    test('S5.8 dispatch / ' + name + ' / ' + cost, () => {
+      const { trace, report } = probe({ dispatch: { index, cost }, validHeadings: true }, false, 'CONTENT', 0);
+      assert.equal(trace.sent.length, 14);
+      assert.equal(trace.sent[index], index * 1500 + cost);
+      assert.equal(trace.sent[index + 1] - trace.sent[index], report.min_interval_ms);
+    });
+  }
+  if (index) test('S5.8 dispatch / wake / ' + name, () => {
+    const { trace } = probe({ afterWake: index, validHeadings: true }, false, 'CONTENT', 0);
+    assert.equal(trace.paused, true);
+    assert.equal(trace.sent.length, 14);
+    for (const [i, time] of trace.sent.slice(1).entries()) assert.ok(time - trace.sent[i] >= 1500);
+  });
+}
+
+test('S5.8 dispatch / body time counts toward the next interval', () => {
+  const { trace } = probe({ homeTiming: { body: 1200 } });
+  assert.deepEqual(trace.sent.slice(0, 3), [0, 1500, 3000]);
+});
+
+for (const [delay, interval] of [
+  [1.4999, 1500], [1.5, 1500], [1.5001, 1501], [2.00025, 2001],
+  [3.25, 3250], [9.9999, 10000], [10, 10000], [10.0001, null]
+]) {
+  test('S5.8 dispatch / delay / ' + delay, () => {
+    const result = probe({ delay, dispatch: { index: 3, cost: 125 }, validHeadings: true },
+      interval === null, 'CONTENT', interval === null ? 2 : 0);
+    if (!result) return;
+    const { report, trace } = result;
+    assert.equal(report.min_interval_ms, interval);
+    assert.equal(trace.sent.length, 14);
+    for (const [i, time] of trace.sent.slice(1).entries()) assert.ok(time - trace.sent[i] >= interval);
+  });
+}
+
+for (const [offset, rule, unicode, ok] of [
+  [-1, 'Allow: /', false, true],
+  [0, 'Allow: /', true, true],
+  [0, 'Disallow: /', false, false],
+  [1, 'Allow: /', false, false],
+  [1, 'Disallow: /javascript-rendering', true, false],
+  [64, 'Disallow: /', false, false],
+  [64, 'Crawl-delay: 11', true, false]
+]) {
+  test('S5.8 dispatch / policy / ' + offset + ' / ' + rule, () => {
+    const largePolicy = { length: 2_097_152 + offset, rule, unicode };
+    probe({ largePolicy, validHeadings: true }, !ok, 'CONTENT', ok ? 0 : 2);
+  });
+}
+
 const stages = ['page', 'socket', 'http'];
 for (const [i, stage] of stages.entries()) {
   for (const [name, setup, result] of [

@@ -49,7 +49,17 @@ export async function setTimeout(ms, value, { signal } = {}) {
   if (signal?.aborted) return value;
   if (trace.sent.length >= 3) jump = options.jump ?? 0;
   now = Math.max(now, wake, trace.sent.length >= 3 ? options.stall ?? 0 : 0);
+  // Let the timer's direct waiter run, then simulate a busy microtask.
+  if (options.afterWake === trace.sent.length && !trace.paused) {
+    trace.paused = true;
+    queueMicrotask(() => queueMicrotask(() => { now += 1200; }));
+  }
   return value;
+}
+
+function recordSend() {
+  if (options.dispatch?.index === trace.sent.length) now += options.dispatch.cost;
+  trace.sent.push(now);
 }
 
 function addMarkers(headers, markers) {
@@ -61,7 +71,7 @@ function addMarkers(headers, markers) {
 
 export class Impit {
   async fetch(url, { signal } = {}) {
-    trace.sent.push(now);
+    recordSend();
     const robots = url.endsWith('/robots.txt');
     const timing = (robots ? options.robotsTiming : options.homeTiming) ?? {};
     if (timing.track) signal?.addEventListener('abort', () => { trace.cancelled = true; });
@@ -78,7 +88,12 @@ export class Impit {
     const headers = new Headers({ 'content-type': robots ? 'text/plain' : 'text/html' });
     addMarkers(headers, robots ? options.robotsChallenge : options.homeChallenge);
     if (robots && options.robotsMime) headers.set('content-type', options.robotsMime);
-    const rules = 'User-agent: *\nAllow: /\nCrawl-delay: ' + (options.delay ?? 0);
+    let rules = 'User-agent: *\nAllow: /\nCrawl-delay: ' + (options.delay ?? 0);
+    if (robots && options.largePolicy) {
+      const { length, rule, unicode } = options.largePolicy;
+      const tail = '\nUser-agent: *\n' + rule;
+      rules = '#'.padEnd(length - tail.length, unicode ? '字' : 'x') + tail;
+    }
     if (robots) return { status: 200, headers, text: () => read(options.policy ?? rules) };
     if (options.fault === 'race') writeFileSync(process.argv.at(-1), 'keep', { flag: 'wx' });
     if (options.homeMime) headers.set('content-type', options.homeMime);
@@ -111,7 +126,7 @@ async function launchPersistentContext() {
       resourceType: () => type, frame: () => frame };
     let allowed = false;
     await route({ request: () => request, abort: () => { trace.aborted++; },
-      continue: () => { trace.sent.push(now); allowed = true; } });
+      continue: () => { recordSend(); allowed = true; } });
     return allowed ? request : null;
   };
   const respond = (request, status, flagged, mime = 'text/html', body = options.body) => {

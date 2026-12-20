@@ -4058,5 +4058,1156 @@
       "compatibility": 10,
       "package_checks": 37
     }
+  },
+  "dispatch_and_policy": {
+    "round": 228,
+    "date": "2026-12-21",
+    "reviewed_pr": 20,
+    "target_pr": 21,
+    "merge": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "parent": "976dd2cc9ed9829fab4fa2a3b8292984d95ad75b",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/diagnose-practice-proxy.mjs": "875cb9522a12021fd223370d503a79e4eef72140fe90ba1358978ada1757ef26",
+      "tests/diagnostics/practice-proxy.mjs": "6091de18307358857a8d4417d622a381962d53207edae34533f9c6ce5a1f5d86",
+      "tests/review-s58-proxy.test.mjs": "9688562189f6f1f99e7a4c2bced5594a689059f08505e7b3af69dd99bb88db5c"
+    },
+    "regression": {
+      "added": 35,
+      "pr20": {
+        "tests": 35,
+        "pass": 9,
+        "fail": 26,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "107bd93811dc9a2d340b9a9b4b9e45f2fe341b0aa26b3530605d6093384aec52"
+      },
+      "parent": {
+        "tests": 35,
+        "pass": 10,
+        "fail": 25,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "38ac026fc3292072931fb06398e351bf54d7035bc533bab42a17c6483e1ff977"
+      },
+      "fixed": {
+        "tests": 35,
+        "pass": 35,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "0b23aa6bbc38e64ae3e6f433f76cab6b9fafb80df7b6b7dcd2bb4968544f1654"
+      },
+      "serial": {
+        "tests": 275,
+        "pass": 275,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "dac0e5762518be9b1a88cf043a807a349d45e1076b89e4633067b47ddca013c4"
+      },
+      "retained_by_name": 240,
+      "temporary_reversals": {
+        "omit_bound": "S5.8 dispatch / policy / 64 / Disallow: /",
+        "omit_tail": "S5.8 dispatch / policy / 1 / Allow: /",
+        "tight_bound": "S5.8 dispatch / policy / 0 / Allow: /",
+        "wrong_units": "S5.8 dispatch / policy / 0 / Allow: /",
+        "round_down": "S5.8 dispatch / delay / 1.5001",
+        "round_nearest": "S5.8 dispatch / delay / 2.00025",
+        "omit_round": "S5.8 dispatch / delay / 9.9999",
+        "lower_floor": "S5.8 dispatch / wake / home",
+        "raise_floor": "S5.8 dispatch / delay / 1.5",
+        "wrong_upper": "S5.8 dispatch / delay / 10",
+        "omit_upper": "S5.8 dispatch / delay / 10.0001",
+        "start_before": "S5.8 dispatch / fetch / 1750",
+        "sync_home": "S5.8 dispatch / home / 1",
+        "task_gap": "S5.8 dispatch / wake / document",
+        "after_response": "S5.8 dispatch / body time counts toward the next interval",
+        "early_interval": "S5.8 dispatch / document / 1500",
+        "late_interval": "S5.8 dispatch / script / 1"
+      },
+      "method": "Same new CLI cases on three trees. Revert one behavior at a time in an isolated copy. Each selected test fails and the valid array case passes."
+    },
+    "parser": {
+      "version": "robots-parser 3.1.2",
+      "file": "Robots.js",
+      "sha256": "5d058d8d2931b725b6568138316928da1e8a45114bf27f5a9465931ecbda68ce",
+      "max_utf16_units": 2097152,
+      "limit_applies_after_decoding": true
+    },
+    "examples": {
+      "method": "Simulated CLI with the prior fixture extended independently. first contains the first six dispatch times in ms. 900 ms home, 1200 ms document/script or 1750 ms fetch startup. task cases insert a 1200 ms microtask after timer wakeup. fraction uses 2.00025 seconds. past exceeds the parser limit by one. deny and long_delay place Disallow: / or Crawl-delay: 11 beyond it.",
+      "results": {
+        "pr20": {
+          "normal": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 1500,
+            "first": [
+              0,
+              1500,
+              3000,
+              4500,
+              6000,
+              7500
+            ]
+          },
+          "exact": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 1500,
+            "first": [
+              0,
+              1500,
+              3000,
+              4500,
+              6000,
+              7500
+            ]
+          },
+          "past": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 1500,
+            "first": [
+              0,
+              1500,
+              3000,
+              4500,
+              6000,
+              7500
+            ]
+          },
+          "deny": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 1500,
+            "first": [
+              0,
+              1500,
+              3000,
+              4500,
+              6000,
+              7500
+            ]
+          },
+          "long_delay": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 1500,
+            "first": [
+              0,
+              1500,
+              3000,
+              4500,
+              6000,
+              7500
+            ]
+          },
+          "fraction": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 2000.2499999999998,
+            "sent": 14,
+            "min_gap": 2000.25,
+            "first": [
+              0,
+              2000.25,
+              4000.5,
+              6000.75,
+              8001,
+              10001.25
+            ]
+          },
+          "home_start": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 600,
+            "first": [
+              0,
+              2400,
+              3000,
+              4500,
+              6000,
+              7500
+            ]
+          },
+          "doc_start": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 300,
+            "first": [
+              0,
+              1500,
+              4200,
+              4500,
+              6000,
+              7500
+            ]
+          },
+          "fetch_start": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 0,
+            "first": [
+              0,
+              1500,
+              3000,
+              6250,
+              6250,
+              7500
+            ]
+          },
+          "script_start": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 300,
+            "first": [
+              0,
+              1500,
+              3000,
+              4500,
+              7200,
+              7500
+            ]
+          },
+          "task_home": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 300,
+            "first": [
+              0,
+              2700,
+              3000,
+              4500,
+              6000,
+              7500
+            ]
+          },
+          "task_doc": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 300,
+            "first": [
+              0,
+              1500,
+              4200,
+              4500,
+              6000,
+              7500
+            ]
+          },
+          "task_fetch": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 300,
+            "first": [
+              0,
+              1500,
+              3000,
+              5700,
+              6000,
+              7500
+            ]
+          }
+        },
+        "parent": {
+          "normal": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 1500,
+            "first": [
+              0,
+              1500,
+              3000,
+              4500,
+              6000,
+              7500
+            ]
+          },
+          "exact": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 1500,
+            "first": [
+              0,
+              1500,
+              3000,
+              4500,
+              6000,
+              7500
+            ]
+          },
+          "past": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 1500,
+            "first": [
+              0,
+              1500,
+              3000,
+              4500,
+              6000,
+              7500
+            ]
+          },
+          "deny": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 1500,
+            "first": [
+              0,
+              1500,
+              3000,
+              4500,
+              6000,
+              7500
+            ]
+          },
+          "long_delay": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 1500,
+            "first": [
+              0,
+              1500,
+              3000,
+              4500,
+              6000,
+              7500
+            ]
+          },
+          "fraction": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 2000.2499999999998,
+            "sent": 14,
+            "min_gap": 2001,
+            "first": [
+              0,
+              2001,
+              4002,
+              6003,
+              8004,
+              10005
+            ]
+          },
+          "home_start": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 600,
+            "first": [
+              0,
+              2400,
+              3000,
+              4500,
+              6000,
+              7500
+            ]
+          },
+          "doc_start": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 300,
+            "first": [
+              0,
+              1500,
+              4200,
+              4500,
+              6000,
+              7500
+            ]
+          },
+          "fetch_start": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 0,
+            "first": [
+              0,
+              1500,
+              3000,
+              6250,
+              6250,
+              7750
+            ]
+          },
+          "script_start": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 300,
+            "first": [
+              0,
+              1500,
+              3000,
+              4500,
+              7200,
+              7500
+            ]
+          },
+          "task_home": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 300,
+            "first": [
+              0,
+              2700,
+              3000,
+              4500,
+              6000,
+              7500
+            ]
+          },
+          "task_doc": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 300,
+            "first": [
+              0,
+              1500,
+              4200,
+              4500,
+              6000,
+              7500
+            ]
+          },
+          "task_fetch": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 300,
+            "first": [
+              0,
+              1500,
+              3000,
+              5700,
+              6000,
+              7500
+            ]
+          }
+        },
+        "fixed": {
+          "normal": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 1500,
+            "first": [
+              0,
+              1500,
+              3000,
+              4500,
+              6000,
+              7500
+            ]
+          },
+          "exact": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 1500,
+            "first": [
+              0,
+              1500,
+              3000,
+              4500,
+              6000,
+              7500
+            ]
+          },
+          "past": {
+            "exit": 2,
+            "rows": 0,
+            "interval": null,
+            "sent": 1,
+            "min_gap": null,
+            "first": [
+              0
+            ]
+          },
+          "deny": {
+            "exit": 2,
+            "rows": 0,
+            "interval": null,
+            "sent": 1,
+            "min_gap": null,
+            "first": [
+              0
+            ]
+          },
+          "long_delay": {
+            "exit": 2,
+            "rows": 0,
+            "interval": null,
+            "sent": 1,
+            "min_gap": null,
+            "first": [
+              0
+            ]
+          },
+          "fraction": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 2001,
+            "sent": 14,
+            "min_gap": 2001,
+            "first": [
+              0,
+              2001,
+              4002,
+              6003,
+              8004,
+              10005
+            ]
+          },
+          "home_start": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 1500,
+            "first": [
+              0,
+              2400,
+              3900,
+              5400,
+              6900,
+              8400
+            ]
+          },
+          "doc_start": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 1500,
+            "first": [
+              0,
+              1500,
+              4200,
+              5700,
+              7200,
+              8700
+            ]
+          },
+          "fetch_start": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 1500,
+            "first": [
+              0,
+              1500,
+              3000,
+              6250,
+              7750,
+              9250
+            ]
+          },
+          "script_start": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 1500,
+            "first": [
+              0,
+              1500,
+              3000,
+              4500,
+              7200,
+              8700
+            ]
+          },
+          "task_home": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 1500,
+            "first": [
+              0,
+              1500,
+              3000,
+              4500,
+              6000,
+              7500
+            ]
+          },
+          "task_doc": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 1500,
+            "first": [
+              0,
+              1500,
+              3000,
+              4500,
+              6000,
+              7500
+            ]
+          },
+          "task_fetch": {
+            "exit": 0,
+            "rows": 9,
+            "interval": 1500,
+            "sent": 14,
+            "min_gap": 1500,
+            "first": [
+              0,
+              1500,
+              3000,
+              4500,
+              6000,
+              7500
+            ]
+          }
+        }
+      }
+    },
+    "combinations": {
+      "method": "For 12 request positions following robots.txt, use 1500/3250/10000 ms intervals. Startup takes 0,1,interval-1,interval,interval+1 ms or queue a separate 1200 ms task after timer wakeup. Compare all 13 consecutive gaps per run to the interval plus any startup cost of the next request. Count cases with at least one short gap.",
+      "results": {
+        "pr20": {
+          "startup": 180,
+          "startup_short": 144,
+          "startup_zero": 72,
+          "startup_extra": 0,
+          "wake": 36,
+          "wake_short": 36,
+          "wake_zero": 0,
+          "wake_extra": 0
+        },
+        "parent": {
+          "startup": 180,
+          "startup_short": 144,
+          "startup_zero": 72,
+          "startup_extra": 0,
+          "wake": 36,
+          "wake_short": 30,
+          "wake_zero": 0,
+          "wake_extra": 0
+        },
+        "fixed": {
+          "startup": 180,
+          "startup_short": 0,
+          "startup_zero": 0,
+          "startup_extra": 0,
+          "wake": 36,
+          "wake_short": 0,
+          "wake_zero": 0,
+          "wake_extra": 0
+        }
+      }
+    },
+    "policy": {
+      "method": "LF/CR/CRLF x ASCII or supplementary characters x lengths at offsets -1,0,1,64 from parser limit x Allow /, Disallow /, Disallow /javascript-rendering, Crawl-delay 11 or 3.25. Reject incomplete policies. Delay tests add 0,1,500,999 microseconds to 0,1,1000,1499,1500,1501,2000,2550,3500,4999,7998,9999,10000,10001 ms. Compare with integer ceiling, 1500 ms minimum and 10000 ms cap.",
+      "results": {
+        "pr20": {
+          "cases": 120,
+          "expected_pass": 24,
+          "incorrect_rejection": 0,
+          "incorrect_delay": 0,
+          "incorrect_continuation": 54,
+          "missed_disallow": 18,
+          "missed_long_delay": 12,
+          "delay_cases": 56,
+          "delay_expected_pass": 49,
+          "wrong_limit": 0,
+          "wrong_delay": 24,
+          "short_interval": 24
+        },
+        "parent": {
+          "cases": 120,
+          "expected_pass": 24,
+          "incorrect_rejection": 0,
+          "incorrect_delay": 0,
+          "incorrect_continuation": 54,
+          "missed_disallow": 18,
+          "missed_long_delay": 12,
+          "delay_cases": 56,
+          "delay_expected_pass": 49,
+          "wrong_limit": 0,
+          "wrong_delay": 24,
+          "short_interval": 0
+        },
+        "fixed": {
+          "cases": 120,
+          "expected_pass": 24,
+          "incorrect_rejection": 0,
+          "incorrect_delay": 0,
+          "incorrect_continuation": 0,
+          "missed_disallow": 0,
+          "missed_long_delay": 0,
+          "delay_cases": 56,
+          "delay_expected_pass": 49,
+          "wrong_limit": 0,
+          "wrong_delay": 0,
+          "short_interval": 0
+        }
+      }
+    },
+    "timers": {
+      "method": "Node timers, simulated transport, strict promise handling. Stall in a microtask for 1200 ms or during synchronous startup for 1750 ms. Positions 1,2,3 represent home, first document and product. Each array gives gaps in ms. End on simulated 429 and check cleanup.",
+      "results": {
+        "pr20": {
+          "task_1": [
+            2702.829,
+            297.413,
+            1500.466,
+            1500.927
+          ],
+          "sync_1": [
+            3251.805,
+            4.951,
+            1499.865,
+            1499.046
+          ],
+          "task_2": [
+            1501.282,
+            2701.125,
+            298.73,
+            1500.584
+          ],
+          "sync_2": [
+            1501.933,
+            3250.043,
+            1.448,
+            1500.42
+          ],
+          "task_3": [
+            1501.953,
+            1499.395,
+            2700.072,
+            299.415
+          ],
+          "sync_3": [
+            1500.995,
+            1501.592,
+            3248.513,
+            0.055
+          ]
+        },
+        "parent": {
+          "task_1": [
+            2702.101,
+            300.602,
+            1501.255,
+            1501.03
+          ],
+          "sync_1": [
+            3252.925,
+            5.054,
+            1501.826,
+            1501.742
+          ],
+          "task_2": [
+            1502.234,
+            2701.201,
+            300.825,
+            1501.033
+          ],
+          "sync_2": [
+            1502.224,
+            3252.359,
+            0.923,
+            1500.765
+          ],
+          "task_3": [
+            1502.184,
+            1502.027,
+            2702.162,
+            300.575
+          ],
+          "sync_3": [
+            1502.712,
+            1502.011,
+            3252.117,
+            0.085
+          ]
+        },
+        "fixed": {
+          "task_1": [
+            1502.302,
+            1500.65,
+            1501.35,
+            1501.03
+          ],
+          "sync_1": [
+            3253.113,
+            1502.73,
+            1502.36,
+            1501.018
+          ],
+          "task_2": [
+            1502.051,
+            1502.046,
+            1501.44,
+            1501.524
+          ],
+          "sync_2": [
+            1504.184,
+            3251.901,
+            1502.264,
+            1501.588
+          ],
+          "task_3": [
+            1502.55,
+            1502.005,
+            1502.08,
+            1500.682
+          ],
+          "sync_3": [
+            1502.692,
+            1501.987,
+            3252.142,
+            1500.859
+          ]
+        }
+      }
+    },
+    "handoff": {
+      "method": "For fetch/script at 1500 or 3250 ms intervals, simulate 0,1,1500,1750 ms startup. Throw synchronously, reject asynchronously or confirm 1100 ms later. Check dispatch spacing from the attempt and require successful product evidence before accepting content.",
+      "parent": {
+        "cases": 48,
+        "failure": 32,
+        "misclassified": 0,
+        "short": 36
+      },
+      "fixed": {
+        "cases": 48,
+        "failure": 32,
+        "misclassified": 0,
+        "short": 0
+      }
+    },
+    "cutoff": {
+      "method": "First browser sample, with intervals 1500/3250/10000 ms and document startup costs 1/100/1500 ms. Set setup time to 45000 minus cost minus one or two intervals minus -1/0/1/2 ms. Only slots strictly before expiry may dispatch. Compare count, whether product evidence could arrive, and the next sample gap from the last dispatch.",
+      "parent": {
+        "cases": 72,
+        "wrong_count": 32,
+        "wrong_content": 15,
+        "wrong_release": 18
+      },
+      "fixed": {
+        "cases": 72,
+        "wrong_count": 0,
+        "wrong_content": 0,
+        "wrong_release": 0
+      }
+    },
+    "prior_controls": {
+      "unchanged_inputs": {
+        "input_files": 186,
+        "inputs_sha256": "809178c181dbcdedfa25eb2b599e0103c0b2505a4a50bc4e742cefeb774a9aef",
+        "unchanged_inputs": 184,
+        "verified_script_and_lock_hashes": 4,
+        "network_control_sha256": "6c974ae11319b4f1b58e09c4c672b09f3bcbccf2a55432479572dac9c8f56085",
+        "collector_dns_errors": 9,
+        "control_content": 3,
+        "challenge_403": 6,
+        "challenge_ms": {
+          "chromium": 12595,
+          "camoufox": 15189
+        },
+        "collector_exit": 1,
+        "control_exit": 1
+      },
+      "a29_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "a29_negative_controls": 39,
+      "concurrent_writers_single_winner": 12,
+      "dispatch_gaps_ms": [
+        [
+          1502.43,
+          1502.027,
+          3250.521,
+          1501.779
+        ],
+        [
+          1502.397,
+          1502.443,
+          3250.65,
+          1501.827
+        ]
+      ],
+      "round_224_timers": {
+        "body": {
+          "outcome": "RATE_LIMITED",
+          "elapsed_ms": 4528,
+          "sent": 5,
+          "aborted": 0,
+          "next_ms": null
+        },
+        "headers": {
+          "outcome": "AUTH_REQUIRED",
+          "elapsed_ms": 4527,
+          "sent": 5,
+          "aborted": 0,
+          "next_ms": null
+        },
+        "delayed": {
+          "outcome": "CONTENT",
+          "elapsed_ms": 4526,
+          "sent": 6,
+          "aborted": 0,
+          "next_ms": 1502.0
+        },
+        "queue": {
+          "outcome": "CONTENT",
+          "elapsed_ms": 4501,
+          "sent": 6,
+          "aborted": 2,
+          "next_ms": 1502.1
+        }
+      },
+      "round_225_timers": {
+        "body": {
+          "outcome": "RATE_LIMITED",
+          "elapsed_ms": 4528,
+          "sent": 5,
+          "aborted": 0,
+          "next_ms": null
+        },
+        "headers": {
+          "outcome": "AUTH_REQUIRED",
+          "elapsed_ms": 4527,
+          "sent": 5,
+          "aborted": 0,
+          "next_ms": null
+        },
+        "delayed": {
+          "outcome": "CONTENT",
+          "elapsed_ms": 4527,
+          "sent": 6,
+          "aborted": 0,
+          "next_ms": 1502.4
+        },
+        "queue": {
+          "outcome": "CONTENT",
+          "elapsed_ms": 4502,
+          "sent": 6,
+          "aborted": 2,
+          "next_ms": 1502.0
+        }
+      },
+      "round_227_timers": {
+        "page_pending": {
+          "exit": 1,
+          "rows": 2,
+          "closed": 1,
+          "when": 45026,
+          "outcome": "TIMEOUT",
+          "cleanup_failed": true,
+          "sent": 2,
+          "temp": 0,
+          "late": null
+        },
+        "page_late_success": {
+          "exit": 1,
+          "rows": 2,
+          "closed": 1,
+          "when": 45025,
+          "outcome": "TIMEOUT",
+          "cleanup_failed": true,
+          "sent": 2,
+          "temp": 0,
+          "late": true
+        },
+        "page_late_error": {
+          "exit": 1,
+          "rows": 2,
+          "closed": 1,
+          "when": 45025,
+          "outcome": "TIMEOUT",
+          "cleanup_failed": true,
+          "sent": 2,
+          "temp": 0,
+          "late": true
+        },
+        "socket_pending": {
+          "exit": 1,
+          "rows": 2,
+          "closed": 1,
+          "when": 45007,
+          "outcome": "TIMEOUT",
+          "cleanup_failed": true,
+          "sent": 2,
+          "temp": 0,
+          "late": null
+        },
+        "socket_late_success": {
+          "exit": 1,
+          "rows": 2,
+          "closed": 1,
+          "when": 45026,
+          "outcome": "TIMEOUT",
+          "cleanup_failed": true,
+          "sent": 2,
+          "temp": 0,
+          "late": true
+        },
+        "socket_late_error": {
+          "exit": 1,
+          "rows": 2,
+          "closed": 1,
+          "when": 45025,
+          "outcome": "TIMEOUT",
+          "cleanup_failed": true,
+          "sent": 2,
+          "temp": 0,
+          "late": true
+        },
+        "http_pending": {
+          "exit": 1,
+          "rows": 2,
+          "closed": 1,
+          "when": 45025,
+          "outcome": "TIMEOUT",
+          "cleanup_failed": true,
+          "sent": 2,
+          "temp": 0,
+          "late": null
+        },
+        "http_late_success": {
+          "exit": 1,
+          "rows": 2,
+          "closed": 1,
+          "when": 45025,
+          "outcome": "TIMEOUT",
+          "cleanup_failed": true,
+          "sent": 2,
+          "temp": 0,
+          "late": true
+        },
+        "http_late_error": {
+          "exit": 1,
+          "rows": 2,
+          "closed": 1,
+          "when": 45026,
+          "outcome": "TIMEOUT",
+          "cleanup_failed": true,
+          "sent": 2,
+          "temp": 0,
+          "late": true
+        }
+      },
+      "dom_timers": {
+        "pending_names": {
+          "exit": 1,
+          "report": true,
+          "closed": 8,
+          "temporary_directories": 0,
+          "outcome": "TIMEOUT",
+          "elapsed_ms": 45000,
+          "records": 0
+        },
+        "delayed_names_real_timer": {
+          "exit": 1,
+          "report": true,
+          "closed": 2,
+          "temporary_directories": 0,
+          "outcome": "TIMEOUT",
+          "elapsed_ms": 45038,
+          "records": 0
+        },
+        "pending_heading": {
+          "exit": 1,
+          "report": true,
+          "closed": 8,
+          "temporary_directories": 0,
+          "outcome": "TIMEOUT",
+          "elapsed_ms": 45000,
+          "records": 0
+        }
+      },
+      "unchanged": [
+        "response_pairs",
+        "late_errors",
+        "response_classification",
+        "http_and_shutdown.combinations",
+        "impit_wrapper",
+        "browser_setup.examples",
+        "browser_setup.combinations",
+        "browser_setup.during_setup",
+        "browser_setup.navigation_status"
+      ]
+    },
+    "limits": "Offline diagnostic only. No live browser, proxy or external site. A07, Windows and release remain blocked.",
+    "validation": {
+      "clean_core": {
+        "tests": 7201,
+        "pass": 7201,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "b9038eee3190170300dbf6c0bff799cf4a47b501ecbb700483c9e59af9a62417"
+      },
+      "test_files": 197,
+      "retained_by_name": 7166,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
   }
 }
