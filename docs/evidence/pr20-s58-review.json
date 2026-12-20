@@ -1440,5 +1440,696 @@
       "compatibility": 10,
       "package_checks": 37
     }
+  },
+  "response_classification": {
+    "round": 225,
+    "date": "2026-12-21",
+    "reviewed_pr": 20,
+    "target_pr": 21,
+    "merge": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "parent": "4c21445125a5b4b64d8fd6545031290765a1490e",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/diagnose-practice-proxy.mjs": "3e62e8bbf971f4c9ddc1fea85edb66187c1360d03c943c0a9d4493c73a9b24a0",
+      "tests/diagnostics/practice-proxy.mjs": "f3d5364d75827340d242a125e6bfb2981cebff8a9c0918777ebedcded8bb5e95",
+      "tests/review-s58-proxy.test.mjs": "46b5d66b478c8a6290959aee90991ce39d02e91f79d6539ba578af646687bdc7"
+    },
+    "regression": {
+      "added": 39,
+      "pr20": {
+        "tests": 39,
+        "pass": 6,
+        "fail": 33,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "9b7ee21f3d56867b3f80b3af19454430d55e818a9b8ef289173a7e99b88bd485"
+      },
+      "parent": {
+        "tests": 39,
+        "pass": 6,
+        "fail": 33,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "888d2601a30f4b66384041cd21fad1547dcc7442aabb7107989273faaa0f4f90"
+      },
+      "fixed": {
+        "tests": 39,
+        "pass": 39,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "130d53dce968ab4f143acd0b57835714be3de5695036eb03ab0d2b4c2d073508"
+      },
+      "serial": {
+        "tests": 171,
+        "pass": 171,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "d2820fa1df4ea6cebc583f1440aec0ade767559245f09b5aa70be09ab715e561"
+      },
+      "retained_by_name": 132,
+      "scope": "Run the same offline CLI tests in three builds. Check combined markers, media types, quoted commas and escapes, simultaneous cleanup failures, unreadable error properties and single-read diagnostics.",
+      "temporary_reversals": {
+        "marker_first_only": "S5.8 classification / home / marker last",
+        "marker_last_only": "S5.8 classification / robots / marker first",
+        "marker_contains": "S5.8 classification / product / different tokens",
+        "marker_ignore_case": "S5.8 classification / home / marker last",
+        "marker_requires_single": "S5.8 classification / product / two markers",
+        "mixed_403": "S5.8 classification / marked / mixed refusal",
+        "duplicate_403": "S5.8 classification / marked / duplicate challenge",
+        "lost_marker": "S5.8 classification / marked / auth",
+        "split_types": "S5.8 classification / robots / two types",
+        "no_quoted_commas": "S5.8 classification / home / quoted comma",
+        "no_escapes": "S5.8 classification / product / quoted comma",
+        "unclosed_quote": "S5.8 classification / product / unclosed quote",
+        "accept_home": "S5.8 classification / home / two types",
+        "accept_product": "S5.8 classification / product / two types",
+        "cleanup_first": "S5.8 classification / text timeout / removeError",
+        "cleanup_unverified": "S5.8 classification / empty body / closeError",
+        "hide_challenge": "S5.8 classification / marked product / closeError",
+        "drop_http": "S5.8 classification / unsuccessful status / removeError",
+        "bad_getter": "S5.8 classification / rejection / message",
+        "double_read": "S5.8 classification / rejection / once"
+      },
+      "method": "In separate copies undo one behavior at a time. The targeted test fails and the valid JSON array control passes in each pair."
+    },
+    "examples": {
+      "method": "Use the parent simulation with successful synthetic headings. Keep all other samples valid. Change the response headers, combine sampling and cleanup failures, or throw an object with unreadable properties. Rows include the homepage. The outcome is taken from the first browser visit or the homepage when no browser ran. The original unresolved text case exited without a report in the absence of other active handles.",
+      "results": {
+        "pr20": {
+          "control": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "outcome": "CONTENT",
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          },
+          "robots_marker": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "outcome": "CONTENT",
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          },
+          "home_marker": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "outcome": "CONTENT",
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          },
+          "api_marker": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "outcome": "CONTENT",
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          },
+          "robots_types": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "outcome": "CONTENT",
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          },
+          "home_types": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "outcome": "CONTENT",
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          },
+          "api_types": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "outcome": "CONTENT",
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          },
+          "timeout_cleanup": {
+            "exit": 0,
+            "sent": 5,
+            "rows": 0,
+            "outcome": null,
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          },
+          "wait_cleanup": {
+            "exit": 1,
+            "sent": 14,
+            "rows": 9,
+            "outcome": "TIMEOUT",
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          },
+          "http_cleanup": {
+            "exit": 1,
+            "sent": 3,
+            "rows": 2,
+            "outcome": "PROBE_ERROR",
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          },
+          "invalid_cleanup": {
+            "exit": 1,
+            "sent": 14,
+            "rows": 9,
+            "outcome": "TIMEOUT",
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          },
+          "marked_429": {
+            "exit": 1,
+            "sent": 5,
+            "rows": 2,
+            "outcome": "TIMEOUT",
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          },
+          "marked_403_cleanup": {
+            "exit": 1,
+            "sent": 12,
+            "rows": 9,
+            "outcome": "TIMEOUT",
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          },
+          "unreadable_error": {
+            "exit": 2,
+            "sent": 3,
+            "rows": 0,
+            "outcome": null,
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          }
+        },
+        "parent": {
+          "control": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "outcome": "CONTENT",
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          },
+          "robots_marker": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "outcome": "CONTENT",
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          },
+          "home_marker": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "outcome": "CONTENT",
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          },
+          "api_marker": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "outcome": "CONTENT",
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          },
+          "robots_types": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "outcome": "CONTENT",
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          },
+          "home_types": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "outcome": "CONTENT",
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          },
+          "api_types": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "outcome": "CONTENT",
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          },
+          "timeout_cleanup": {
+            "exit": 1,
+            "sent": 5,
+            "rows": 2,
+            "outcome": "PROBE_ERROR",
+            "marker": false,
+            "cleanup": true,
+            "stop": null
+          },
+          "wait_cleanup": {
+            "exit": 1,
+            "sent": 5,
+            "rows": 2,
+            "outcome": "TIMEOUT",
+            "marker": false,
+            "cleanup": true,
+            "stop": null
+          },
+          "http_cleanup": {
+            "exit": 1,
+            "sent": 3,
+            "rows": 2,
+            "outcome": "PROBE_ERROR",
+            "marker": false,
+            "cleanup": true,
+            "stop": null
+          },
+          "invalid_cleanup": {
+            "exit": 1,
+            "sent": 5,
+            "rows": 2,
+            "outcome": "PROBE_ERROR",
+            "marker": false,
+            "cleanup": true,
+            "stop": null
+          },
+          "marked_429": {
+            "exit": 1,
+            "sent": 5,
+            "rows": 2,
+            "outcome": "RATE_LIMITED",
+            "marker": false,
+            "cleanup": true,
+            "stop": 429
+          },
+          "marked_403_cleanup": {
+            "exit": 1,
+            "sent": 3,
+            "rows": 2,
+            "outcome": "PROBE_ERROR",
+            "marker": true,
+            "cleanup": true,
+            "stop": null
+          },
+          "unreadable_error": {
+            "exit": 2,
+            "sent": 3,
+            "rows": 0,
+            "outcome": null,
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          }
+        },
+        "fixed": {
+          "control": {
+            "exit": 0,
+            "sent": 14,
+            "rows": 9,
+            "outcome": "CONTENT",
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          },
+          "robots_marker": {
+            "exit": 2,
+            "sent": 1,
+            "rows": 0,
+            "outcome": null,
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          },
+          "home_marker": {
+            "exit": 1,
+            "sent": 2,
+            "rows": 1,
+            "outcome": "CHALLENGE",
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          },
+          "api_marker": {
+            "exit": 1,
+            "sent": 14,
+            "rows": 9,
+            "outcome": "CHALLENGE",
+            "marker": true,
+            "cleanup": false,
+            "stop": null
+          },
+          "robots_types": {
+            "exit": 2,
+            "sent": 1,
+            "rows": 0,
+            "outcome": null,
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          },
+          "home_types": {
+            "exit": 1,
+            "sent": 2,
+            "rows": 1,
+            "outcome": "UNVERIFIED",
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          },
+          "api_types": {
+            "exit": 1,
+            "sent": 14,
+            "rows": 9,
+            "outcome": "UNVERIFIED",
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          },
+          "timeout_cleanup": {
+            "exit": 1,
+            "sent": 5,
+            "rows": 2,
+            "outcome": "TIMEOUT",
+            "marker": false,
+            "cleanup": true,
+            "stop": null
+          },
+          "wait_cleanup": {
+            "exit": 1,
+            "sent": 5,
+            "rows": 2,
+            "outcome": "TIMEOUT",
+            "marker": false,
+            "cleanup": true,
+            "stop": null
+          },
+          "http_cleanup": {
+            "exit": 1,
+            "sent": 3,
+            "rows": 2,
+            "outcome": "HTTP_ERROR",
+            "marker": false,
+            "cleanup": true,
+            "stop": null
+          },
+          "invalid_cleanup": {
+            "exit": 1,
+            "sent": 5,
+            "rows": 2,
+            "outcome": "UNVERIFIED",
+            "marker": false,
+            "cleanup": true,
+            "stop": null
+          },
+          "marked_429": {
+            "exit": 1,
+            "sent": 5,
+            "rows": 2,
+            "outcome": "RATE_LIMITED",
+            "marker": true,
+            "cleanup": true,
+            "stop": 429
+          },
+          "marked_403_cleanup": {
+            "exit": 1,
+            "sent": 3,
+            "rows": 2,
+            "outcome": "CHALLENGE",
+            "marker": true,
+            "cleanup": true,
+            "stop": null
+          },
+          "unreadable_error": {
+            "exit": 1,
+            "sent": 3,
+            "rows": 2,
+            "outcome": "PROBE_ERROR",
+            "marker": false,
+            "cleanup": false,
+            "stop": null
+          }
+        }
+      }
+    },
+    "combinations": {
+      "method": "At each of robots, homepage and product, supply 10 media type values (5 valid) and 8 marker lists (3 clear). Check exit and sample count. Separately combine navigation statuses 401, 403, 407, 429, 404 and 503 with 6 marker variants and both binary cleanup fault switches. Validate result, observed marker, stop code, cleanup flag and sample count separately. Differences are overlapping counts against the current contract. Some fields were absent in the original report.",
+      "results": {
+        "pr20": {
+          "media": 30,
+          "media_valid": 15,
+          "media_false_success": 15,
+          "media_false_reject": 0,
+          "marker": 24,
+          "marker_clear": 9,
+          "marker_false_success": 14,
+          "marker_false_reject": 0,
+          "status": 144,
+          "wrong_result": 109,
+          "wrong_marker": 96,
+          "wrong_stop": 88,
+          "wrong_cleanup": 108,
+          "wrong_length": 37
+        },
+        "parent": {
+          "media": 30,
+          "media_valid": 15,
+          "media_false_success": 12,
+          "media_false_reject": 0,
+          "marker": 24,
+          "marker_clear": 9,
+          "marker_false_success": 12,
+          "marker_false_reject": 0,
+          "status": 144,
+          "wrong_result": 49,
+          "wrong_marker": 84,
+          "wrong_stop": 4,
+          "wrong_cleanup": 0,
+          "wrong_length": 1
+        },
+        "fixed": {
+          "media": 30,
+          "media_valid": 15,
+          "media_false_success": 0,
+          "media_false_reject": 0,
+          "marker": 24,
+          "marker_clear": 9,
+          "marker_false_success": 0,
+          "marker_false_reject": 0,
+          "status": 144,
+          "wrong_result": 0,
+          "wrong_marker": 0,
+          "wrong_stop": 0,
+          "wrong_cleanup": 0,
+          "wrong_length": 0
+        }
+      }
+    },
+    "precedence": {
+      "method": "Directly call finalOutcome on frozen rows. Combine five stop states, both cleanup states and both observed marker states with five provisional outcomes or seven thrown values. Include null, undefined, a throwing getter, a revoked proxy, an empty object, a timeout and a TLS error. Only the parent and fixed builds export this function.",
+      "parent": {
+        "combinations": 240,
+        "unhandled": 8,
+        "misclassified": 11
+      },
+      "fixed": {
+        "combinations": 240,
+        "unhandled": 0,
+        "misclassified": 0
+      }
+    },
+    "prior_controls": {
+      "unchanged_inputs": {
+        "input_files": 186,
+        "inputs_sha256": "809178c181dbcdedfa25eb2b599e0103c0b2505a4a50bc4e742cefeb774a9aef",
+        "unchanged_inputs": 184,
+        "verified_script_and_lock_hashes": 4,
+        "network_control_sha256": "6c974ae11319b4f1b58e09c4c672b09f3bcbccf2a55432479572dac9c8f56085",
+        "collector_dns_errors": 9,
+        "control_content": 3,
+        "challenge_403": 6,
+        "challenge_ms": {
+          "chromium": 12595,
+          "camoufox": 15189
+        },
+        "collector_exit": 1,
+        "control_exit": 1
+      },
+      "a29_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "a29_negative_controls": 39,
+      "rechecked_unchanged": [
+        "cli_exit",
+        "response_order",
+        "waiting_request",
+        "homepage_and_report.combinations",
+        "homepage_and_report.file_limits",
+        "observation_timing.response_pairs",
+        "observation_timing.late_errors"
+      ],
+      "concurrent_writers_single_winner": 12,
+      "dispatch_gaps_ms": [
+        [
+          1503.014,
+          1501.787,
+          3250.552,
+          1501.418
+        ],
+        [
+          1502.744,
+          1502.046,
+          3250.553,
+          1501.432
+        ]
+      ],
+      "text_reads": {
+        "pending_names": {
+          "exit": 1,
+          "report": true,
+          "closed": 8,
+          "temporary_directories": 0,
+          "outcome": "TIMEOUT",
+          "elapsed_ms": 45000,
+          "records": 0
+        },
+        "delayed_names_real_timer": {
+          "exit": 1,
+          "report": true,
+          "closed": 2,
+          "temporary_directories": 0,
+          "outcome": "TIMEOUT",
+          "elapsed_ms": 45040,
+          "records": 0
+        },
+        "pending_heading": {
+          "exit": 1,
+          "report": true,
+          "closed": 8,
+          "temporary_directories": 0,
+          "outcome": "TIMEOUT",
+          "elapsed_ms": 45000,
+          "records": 0
+        }
+      },
+      "parent_fixture_timers": {
+        "body": {
+          "outcome": "RATE_LIMITED",
+          "elapsed_ms": 4528,
+          "sent": 5,
+          "aborted": 0,
+          "next_ms": null
+        },
+        "headers": {
+          "outcome": "AUTH_REQUIRED",
+          "elapsed_ms": 4528,
+          "sent": 5,
+          "aborted": 0,
+          "next_ms": null
+        },
+        "delayed": {
+          "outcome": "CONTENT",
+          "elapsed_ms": 4527,
+          "sent": 6,
+          "aborted": 0,
+          "next_ms": 1501.9
+        },
+        "queue": {
+          "outcome": "CONTENT",
+          "elapsed_ms": 4503,
+          "sent": 6,
+          "aborted": 2,
+          "next_ms": 1501.3
+        }
+      },
+      "current_fixture_timers": {
+        "body": {
+          "outcome": "RATE_LIMITED",
+          "elapsed_ms": 4528,
+          "sent": 5,
+          "aborted": 0,
+          "next_ms": null
+        },
+        "headers": {
+          "outcome": "AUTH_REQUIRED",
+          "elapsed_ms": 4529,
+          "sent": 5,
+          "aborted": 0,
+          "next_ms": null
+        },
+        "delayed": {
+          "outcome": "CONTENT",
+          "elapsed_ms": 4527,
+          "sent": 6,
+          "aborted": 0,
+          "next_ms": 1501.8
+        },
+        "queue": {
+          "outcome": "CONTENT",
+          "elapsed_ms": 4504,
+          "sent": 6,
+          "aborted": 2,
+          "next_ms": 1501.7
+        }
+      }
+    },
+    "limits": [
+      "Transport and page events were simulated. The checks apply to header values exposed by the client. Raw response headers from the historical run are unavailable.",
+      "The original evidence, collector, dependencies and browser locks are unchanged. A07, Windows and release remain blocked."
+    ],
+    "validation": {
+      "clean_core": {
+        "tests": 7097,
+        "pass": 7097,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "261d197c46c22061e6cb8195b0e965b9b8feea4d036b6034be465ebbf1380a6b"
+      },
+      "test_files": 197,
+      "retained_by_name": 7058,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
   }
 }

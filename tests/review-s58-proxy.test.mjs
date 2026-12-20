@@ -18,13 +18,12 @@ function command(dir, path, options) {
   return p;
 }
 
-function probe(options, preflight = false, home = 'CONTENT') {
+function probe(options, preflight = false, home = 'CONTENT', exit = preflight ? 2 : 1) {
   const dir = mkdtempSync(join(tmpdir(), 's58-cli-'));
   try {
     const path = join(dir, 'report.json');
     const p = command(dir, path, options);
-    // The six historical challenge responses are deliberately unsuccessful.
-    assert.equal(p.status, preflight ? 2 : 1, p.stderr);
+    assert.equal(p.status, exit, p.stderr);
     const trace = JSON.parse(p.stdout);
     assert.deepEqual(readdirSync(dir), preflight ? [] : ['report.json']);
     if (preflight) {
@@ -50,6 +49,83 @@ function probe(options, preflight = false, home = 'CONTENT') {
 
 const heading = '<h1>Scraping</h1>';
 const exercise = '<a href="/javascript-rendering">Exercise</a>';
+
+// All other samples succeed, so accepting ambiguous headers also flips the exit code.
+for (const [name, header, type, marker] of [
+  ['robots', 'robotsMime', 'text/plain', 'robotsChallenge'],
+  ['home', 'homeMime', 'text/html', 'homeChallenge'],
+  ['product', 'mime', 'application/json', 'apiChallenge']
+]) {
+  for (const [label, options, expected] of [
+    ['two types', { [header]: type + '; charset=utf-8, text/html' }, 'UNVERIFIED'],
+    ['unclosed quote', { [header]: type + '; profile="one, text/html' }, 'UNVERIFIED'],
+    ['quoted comma', { [header]: type + '; profile="one\\",two"' }, 'CONTENT'],
+    ['two markers', { [marker]: ['challenge', 'CHALLENGE'] }, 'CHALLENGE'],
+    ['marker last', { [marker]: ['other', ' Challenge '] }, 'CHALLENGE'],
+    ['marker first', { [marker]: ['Challenge', 'other'] }, 'CHALLENGE'],
+    ['different tokens', { [marker]: ['prechallenge', 'challenge-extra'] }, 'CONTENT']
+  ]) {
+    test('S5.8 classification / ' + name + ' / ' + label, () => {
+      const success = expected === 'CONTENT';
+      const preflight = name === 'robots' && !success;
+      const result = probe({ validHeadings: true, ...options }, preflight,
+        name === 'home' ? expected : 'CONTENT', preflight ? 2 : success ? 0 : 1);
+      if (preflight) return;
+      const { report, row } = result;
+      assert.equal(report.samples.length, name === 'home' && !success ? 1 : 9);
+      if (success) assert.ok(report.samples.every(sample => sample.result === 'CONTENT'));
+      if (name === 'product') {
+        assert.equal(row.result, expected);
+        assert.equal(row.json_received, success);
+        assert.equal(!!row.challenge_observed, expected === 'CHALLENGE');
+      }
+    });
+  }
+}
+
+for (const [name, options, expected] of [
+  ['text timeout', { stalledText: 'names' }, 'TIMEOUT'],
+  ['unsuccessful status', { documentStatus: 503 }, 'HTTP_ERROR'],
+  ['empty body', { body: '[]' }, 'UNVERIFIED'],
+  ['marked document', { documentStatus: 403, documentMarkers: true }, 'CHALLENGE'],
+  ['marked product', { apiChallenge: true }, 'CHALLENGE']
+]) {
+  for (const failure of ['closeError', 'removeError']) {
+    test('S5.8 classification / ' + name + ' / ' + failure, () => {
+      const { report, row } = probe({ ...options, [failure]: true });
+      assert.equal(report.samples.length, 2);
+      assert.equal(row.cleanup_failed, true);
+      assert.equal(row.result, expected);
+    });
+  }
+}
+
+for (const [name, status, flag, expected] of [
+  ['auth', 401, true, 'AUTH_REQUIRED'],
+  ['proxy', 407, true, 'PROBE_ERROR'],
+  ['limit', 429, true, 'RATE_LIMITED'],
+  ['mixed refusal', 403, ['challenge', 'other'], 'DENIED'],
+  ['duplicate challenge', 403, ['challenge', 'CHALLENGE'], 'CHALLENGE']
+]) {
+  test('S5.8 classification / marked / ' + name, () => {
+    const { report, row } = probe({ phase: 'close', statuses: [status], flagged: flag });
+    const stop = expected !== 'CHALLENGE';
+    assert.equal(row.challenge_observed, true);
+    assert.equal(row.stop_http, stop ? status : undefined);
+    assert.equal(row.result, expected);
+    assert.equal(report.samples.length, stop ? 2 : 9);
+  });
+}
+
+for (const rejection of ['name', 'message', 'once']) {
+  test('S5.8 classification / rejection / ' + rejection, () => {
+    const { report, row } = probe({ rejection, closeError: true });
+    assert.equal(report.samples.length, 2);
+    assert.equal(row.cleanup_failed, true);
+    assert.equal(row.result, rejection === 'once' ? 'TLS_ERROR' : 'PROBE_ERROR');
+  });
+}
+
 for (const [name, html, valid] of [
   ['relative', heading + '<a href="./javascript-rendering#part">Open</a>', true],
   ['absolute', heading + '<a href="https://www.scrapingcourse.com:443/javascript-rendering">Open</a>', true],

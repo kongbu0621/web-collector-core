@@ -50,17 +50,23 @@ export async function setTimeout(ms, value, { signal } = {}) {
   return value;
 }
 
+function addMarkers(headers, markers) {
+  if (markers === true) headers.set('cf-mitigated', 'challenge');
+  else if (Array.isArray(markers)) {
+    for (const value of markers) headers.append('cf-mitigated', value);
+  }
+}
+
 export class Impit {
   async fetch(url) {
     trace.sent.push(now);
     const robots = url.endsWith('/robots.txt');
     const headers = new Headers({ 'content-type': robots ? 'text/plain' : 'text/html' });
-    if (robots && options.robotsChallenge) headers.set('cf-mitigated', 'challenge');
+    addMarkers(headers, robots ? options.robotsChallenge : options.homeChallenge);
     if (robots && options.robotsMime) headers.set('content-type', options.robotsMime);
     const rules = 'User-agent: *\nAllow: /\nCrawl-delay: ' + (options.delay ?? 0);
     if (robots) return { status: 200, headers, text: async () => rules };
     if (options.fault === 'race') await fs.writeFile(process.argv.at(-1), 'keep', { flag: 'wx' });
-    if (options.homeChallenge) headers.set('cf-mitigated', 'challenge');
     if (options.homeMime) headers.set('content-type', options.homeMime);
     return { status: options.homeStatus ?? 200, headers, text: async () => {
       if (options.homeReadError) throw new Error('private-fixture-detail');
@@ -87,8 +93,10 @@ async function launchPersistentContext() {
     return allowed ? request : null;
   };
   const respond = (request, status, flagged, mime = 'text/html', body = options.body) => {
+    const headers = new Headers({ 'content-type': mime });
+    addMarkers(headers, flagged);
     const response = { request: () => request, url: request.url, status: () => status,
-      headers: () => ({ 'content-type': mime, 'cf-mitigated': flagged ? 'challenge' : undefined }),
+      headers: () => Object.fromEntries(headers),
       body: async () => {
         if (first && options.phase === 'body') {
           queueMicrotask(() => signal('body'));
@@ -116,7 +124,16 @@ async function launchPersistentContext() {
     const doc = await send(url, 'document');
     if (options.repeatDocument && (first || url.endsWith('/antibot-challenge'))) await send(url, 'document');
     if (trace.closed === 2 && options.stalledText === 'heading') return respond(doc, 200, false);
+    if (options.validHeadings && url.endsWith('/antibot-challenge')) return respond(doc, 200, false);
     if (url.endsWith('/antibot-challenge')) return respond(doc, 403, true);
+    if (first && options.documentStatus) return respond(doc, options.documentStatus, options.documentMarkers);
+    if (first && options.rejection) {
+      const fail = () => { throw new Error('private-fixture-detail'); };
+      let reads = 0;
+      if (options.rejection === 'once')
+        throw { get message() { return reads++ ? fail() : 'net::ERR_CERT_DATE_INVALID'; } };
+      throw Object.defineProperty({}, options.rejection, { get: fail });
+    }
     const nav = respond(doc, first ? options.navigation ?? 200 : 200, false);
     if (first && options.navigation) throw Object.assign(new Error(), { name: 'TimeoutError' });
     const product = new URL('/ajax/products/json?page=1', url).href;
@@ -160,6 +177,8 @@ async function launchPersistentContext() {
       if ((first && options.stalledText === 'names') || (trace.closed === 2 && options.stalledText === 'heading'))
         return new Promise(() => {});
       if (afterSnapshot) setImmediate(() => { if (!trace.closed) afterSnapshot(); });
+      if (options.validHeadings && target.endsWith('/antibot-challenge'))
+        return ['Synthetic fixture bypassed antibot challenge'];
       return ['item', '  '];
     }
   });

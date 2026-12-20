@@ -53,23 +53,34 @@ export function outcome(status, flagged, valid) {
 
 // Keep the navigation status separate from a refusal on a subrequest.
 // A late rate limit takes precedence over any earlier refusal.
-function observe(row, status, flagged) {
+function observe(row, status, { observed, flagged }) {
+  if (observed) row.challenge_observed = true;
   if (status === 429) {
     row.rate_limited = true;
     row.stop_http = status;
   } else if (status === 401 || status === 407 || (status === 403 && !flagged)) {
     row.stop_http ??= status;
-  } else if (flagged) row.challenge_observed = true;
+  }
 }
 
 export function finalOutcome(row, ...errors) {
   if (row.rate_limited || row.http === 429) return 'RATE_LIMITED';
   if (row.stop_http) return outcome(row.stop_http, false, false);
-  if (row.cleanup_failed && !errors.length) return 'PROBE_ERROR';
-  if (!errors.length) return row.challenge_observed ? 'CHALLENGE' : row.result ?? 'PROBE_ERROR';
-  const [error] = errors;
-  if (error?.name === 'TimeoutError') return 'TIMEOUT';
-  return typeof error?.message === 'string' ? browserDiagnostic(error.message) ?? 'PROBE_ERROR' : 'PROBE_ERROR';
+  if (errors.length) {
+    // A rejected operation may supply a non-Error or unreadable properties.
+    try {
+      const [error] = errors;
+      if (error?.name === 'TimeoutError') return 'TIMEOUT';
+      const message = error?.message;
+      if (typeof message === 'string') return browserDiagnostic(message) ?? 'PROBE_ERROR';
+    } catch { /* Keep the report even when the diagnostic cannot be read. */ }
+    return 'PROBE_ERROR';
+  }
+  // Cleanup can invalidate success but must not erase a sampling failure.
+  if (row.result === 'TIMEOUT' || row.result === 'HTTP_ERROR') return row.result;
+  if (row.challenge_observed) return 'CHALLENGE';
+  if (row.cleanup_failed && row.result === 'CONTENT') return 'PROBE_ERROR';
+  return row.result ?? 'PROBE_ERROR';
 }
 
 // A response event only means headers arrived. A pending or failed body
@@ -109,8 +120,24 @@ async function readTexts(locator, deadline, refused) {
   } finally { timer.abort(); }
 }
 
-function challenged(value) {
-  return value?.trim().toLowerCase() === 'challenge';
+function mitigation(value, status) {
+  // Header APIs can combine repeated fields. A conflicting marker must
+  // neither certify content nor turn a refusal into permission to continue.
+  const flags = value?.split(',').map(token => token.trim().toLowerCase() === 'challenge') ?? [];
+  const observed = flags.includes(true);
+  return { observed, flagged: observed && (status !== 403 || flags.every(Boolean)) };
+}
+
+function mediaType(value) {
+  if (!value) return '';
+  // Content-Type must be unambiguous. A comma in a quoted parameter is data.
+  let quoted = false;
+  for (let i = 0; i < value.length; i++) {
+    if (quoted && value[i] === '\\') i++;
+    else if (value[i] === '"') quoted = !quoted;
+    else if (!quoted && value[i] === ',') return '';
+  }
+  return quoted ? '' : value.split(';', 1)[0].trim().toLowerCase();
 }
 
 function homeContent(html) {
@@ -129,10 +156,10 @@ function homeContent(html) {
 }
 
 async function homeOutcome(response) {
-  const flagged = challenged(response.headers.get('cf-mitigated'));
+  const { flagged } = mitigation(response.headers.get('cf-mitigated'), response.status);
   // An unavailable error page must not erase an observed refusal.
   if (response.status !== 200 || flagged) return outcome(response.status, flagged, false);
-  if (!/^text\/html\s*(?:;|$)/i.test(response.headers.get('content-type') ?? '')) return 'UNVERIFIED';
+  if (mediaType(response.headers.get('content-type')) !== 'text/html') return 'UNVERIFIED';
   try { return outcome(200, false, homeContent(await response.text())); }
   catch { return 'PROBE_ERROR'; }
 }
@@ -195,19 +222,20 @@ async function visit(files, target, server, pem, rules, pace, row) {
     page.on('requestfailed', request => products.get(request)?.resolve(null));
     page.on('response', response => {
       const headers = response.headers();
-      const flagged = challenged(headers['cf-mitigated']);
-      observe(row, response.status(), flagged);
+      const status = response.status();
+      const marker = mitigation(headers['cf-mitigated'], status);
+      observe(row, status, marker);
       if (row.stop_http) {
         routes.abort();
         refused.resolve(null);
       }
       const product = products.get(response.request());
-      if (product) product.resolve(!flagged && response.status() === 200 &&
-        /^application\/(?:[\w.+-]+\+)?json\s*(?:;|$)/i.test(headers['content-type'] ?? '') ? response : null);
+      if (product) product.resolve(!marker.flagged && status === 200 &&
+        /^application\/(?:[\w.+-]+\+)?json$/.test(mediaType(headers['content-type'])) ? response : null);
     });
     const response = await page.goto(target, { timeout: 35000, waitUntil: 'domcontentloaded' });
     row.http = response?.status() ?? 0;
-    const flagged = challenged(response?.headers()['cf-mitigated']);
+    const { flagged } = mitigation(response?.headers()['cf-mitigated'], row.http);
     if (row.http === 200 && !flagged && !row.stop_http && navigation && response.request() === navigation &&
         response.url() === target && page.url() === target) {
       const locator = page.locator(target === dynamic ? '.product-name' : 'h2');
@@ -285,8 +313,8 @@ async function diagnose(files, proxy, pem) {
     ignoreTlsErrors: false, vanillaFallback: false });
   const started = new Date().toISOString();
   const robots = await client.fetch(robotsUrl);
-  if (robots.status !== 200 || challenged(robots.headers.get('cf-mitigated')) ||
-      !/^text\/plain\s*(?:;|$)/i.test(robots.headers.get('content-type') ?? '')) throw new Error('ROBOTS');
+  if (robots.status !== 200 || mitigation(robots.headers.get('cf-mitigated'), robots.status).observed ||
+      mediaType(robots.headers.get('content-type')) !== 'text/plain') throw new Error('ROBOTS');
   const policy = robotsParser(robotsUrl, await robots.text());
   const rules = url => policy.isAllowed(url, agent) === true;
   const interval = Math.max(1500, (policy.getCrawlDelay(agent) ?? 0) * 1000);
