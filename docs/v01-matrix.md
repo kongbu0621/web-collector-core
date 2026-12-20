@@ -120,6 +120,8 @@ F01、F16、F17、F19、F20 的[使用与复验](v01-operations.md)。保留原 
 
 PR #21 增加了 [A28 本机观察回归](../tests/review-s57-network.test.mjs)，覆盖完整短测输出、采样中断、拒绝访问和子进程回收。模拟浏览器的对照不能替代真实进程树抽样。
 
+进程在读取期间退出时，[A28](../tests/review-s57-network.test.mjs)检查有效 PID、回环及外连的计数，[A29](../tests/review-s57-observer.test.mjs)检查 CPU、RSS、存活进程峰值和退出后的残留。覆盖僵尸、PID 复用、进程消失、读取被拒和零 RSS 的正常进程。
+
 [A28、A29 共同回归](../tests/review-s57-stability.test.mjs)向两个短测命令输入相同的平台、版本和子进程时长记录，核对两者判定。模拟长测同样检查完整毫秒的边界，确保结束记录不超过观测时间。[工作负载回归](../tests/review-s57-observer.test.mjs)检查两小时门槛前后各一纳秒、页数不足、无效参数和采集与清理同时失败的情形。
 
 两项共用的[本机工作负载](../scripts/stability.mjs)还会核对测试站实际收到的请求方法、各来源配置摘要、逐页字段和结束状态。[采样对照](../tests/review-s57-observer.test.mjs)覆盖短测未读到存活进程内存、仅看到僵尸进程，以及只有主进程或 CPU 增量为零的情形。

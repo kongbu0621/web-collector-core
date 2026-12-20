@@ -2,13 +2,36 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {test} from 'node:test';
 
-function audit(name, optimized = false) {
+function audit(name, optimized = false, control = {}) {
   const python = process.platform === 'win32' ? 'python' : 'python3';
-  const args = ['-B', ...(optimized ? ['-O'] : []), 'tests/diagnostics/network-audit.py', name];
+  const args = ['-B', ...(optimized ? ['-O'] : []), 'tests/diagnostics/network-audit.py', name, JSON.stringify(control)];
   const result = spawnSync(python, args, {encoding: 'utf8', timeout: 15000});
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
   return JSON.parse(result.stdout);
+}
+
+// Three stable PIDs, one changing during the socket read and optionally a
+// fourth stable PID. Test the process and loopback requirements separately.
+for (const transition of ['stable', 'zombie', 'gone', 'reused', 'denied', 'stale']) {
+  for (const scenario of ['fourth', 'spare', 'only loopback', 'external']) {
+    test('A28 socket snapshot / ' + transition + ' / ' + scenario, () => {
+      const stable = transition === 'stable', denied = transition === 'denied';
+      const extra = scenario !== 'fourth', only = scenario === 'only loopback';
+      const external = scenario === 'external' && transition !== 'stale';
+      const addresses = ['127.0.0.1', '::ffff:127.0.0.1'];
+      if (external) addresses.push('192.0.2.1');
+      const {status, report} = audit('snapshot', false, {transition, extra, only, addresses});
+      const pass = (stable || (extra && !only)) && !denied && !external;
+      assert.equal(status, pass ? 0 : 1);
+      assert.equal(report.status, pass ? 'PASS_SAMPLE' : 'NOT_PASSED');
+      assert.equal(report.process_count, 3 + Number(extra) + Number(stable));
+      assert.equal(report.loopback_observations, (only ? 0 : extra ? 8 : 6) + (stable ? 4 : 0));
+      assert.equal(report.external_observations, external ? 2 : 0);
+      assert.equal(report.denied_live, denied ? 2 : 0);
+      assert.equal(report.exited_observations, stable || denied ? 0 : 2);
+    });
+  }
 }
 
 for (const name of ['normal', 'ipv6', 'mapped', 'crlf', 'legacy', 'gone', 'zombie', 'became-zombie']) {

@@ -53,6 +53,7 @@ if case == 'smoke-start':
 if case == 'smoke-extra':
     end['failure'] = True
 now = 0
+settled = False
 actions = []
 candidate_bytes = None
 
@@ -124,7 +125,9 @@ def monotonic_ns():
 
 
 def sleep(seconds):
-    global now
+    global now, settled
+    if seconds == 2:
+        settled = True
     delay = 1000 if case == 'smoke-cpu-delay' and now == 1000 else 0
     now += int(seconds * 1000) + delay
     # Round one is ready by 210.5 s, between the third and fourth windows.
@@ -141,8 +144,16 @@ def sleep(seconds):
 class Process:
     def __init__(self, pid):
         self.pid = pid
+        self.after_read = False
+        self.transition = None
+        if case == 'smoke-snapshot' and pid in control.get('pids', [11]):
+            self.transition = control['transition']
+        if case == 'snapshot' and pid == 13:
+            self.transition = control['transition']
 
     def children(self, recursive):
+        if case == 'snapshot' and now == control['at']:
+            return [Process(11), Process(13)]
         if case == 'smoke-gone':
             raise ProcessLookupError()
         if case == 'smoke-root-only':
@@ -165,6 +176,13 @@ class Process:
         return self.pid
 
     def status(self):
+        if self.after_read:
+            if self.transition == 'zombie':
+                return 'zombie'
+            if self.transition == 'gone':
+                raise ProcessLookupError()
+            if self.transition == 'denied':
+                raise PermissionError()
         if case == 'smoke-all-zombies':
             return 'zombie'
         if self.pid == 12 and (case != 'became-zombie' or now > 1000):
@@ -172,6 +190,8 @@ class Process:
         return 'running'
 
     def cpu_times(self):
+        if self.transition:
+            return SimpleNamespace(user=2, system=1)
         if case == 'smoke-idle':
             return SimpleNamespace(user=0, system=0)
         if self.pid == 11:
@@ -186,6 +206,9 @@ class Process:
         return SimpleNamespace(user=now / 10000, system=0)
 
     def memory_info(self):
+        if self.transition:
+            self.after_read = True
+            return SimpleNamespace(rss=control.get('rss', 8192))
         if case == 'smoke-no-readings':
             raise ProcessLookupError()
         if case == 'smoke-zero-rss':
@@ -195,6 +218,10 @@ class Process:
         return SimpleNamespace(rss=1024)
 
     def is_running(self):
+        if not settled:
+            return not (self.after_read and self.transition == 'reused')
+        if self.transition:
+            return control.get('survives', False)
         return self.pid == 12 and case != 'reaped'
 
 
@@ -310,5 +337,6 @@ print(json.dumps(dict(status=status, actions=actions, ok=summary.get('checks_ok'
                       unchanged=summary.get('inputs_unchanged'),
                       rss=summary.get('peak_rss'),
                       eligible=summary.get('duration_and_pages_met'), zombies=summary.get('zombies'),
+                      surviving=summary.get('surviving'),
                       cpu=summary.get('peak_cpu_pct'), windows=[r['peak_cpu_pct'] for r in rows if r['type'] == 'window'],
                       peak=summary.get('peak_processes'), seen=summary.get('observed_processes'))))

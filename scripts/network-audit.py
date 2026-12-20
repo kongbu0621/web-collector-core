@@ -34,23 +34,30 @@ with tempfile.TemporaryDirectory() as tmp:
                 processes = []
             for proc in processes:
                 try:
-                    if proc.status() == psutil.STATUS_ZOMBIE:
+                    if not proc.is_running() or proc.status() == psutil.STATUS_ZOMBIE:
                         exited += 1
                         continue
                     # psutil 5 exposes the same per-process call as connections.
                     connections = getattr(proc, 'net_connections', None) or proc.connections
+                    loopbacks = 0
                     for conn in connections(kind='inet'):
                         if not conn.raddr:
                             continue
                         address = ipaddress.ip_address(conn.raddr.ip)
                         address = getattr(address, 'ipv4_mapped', None) or address
                         if address.is_loopback:
-                            local += 1
+                            loopbacks += 1
                         else:
                             external += 1
+                    # Keep any observed external destination. Only credit a
+                    # PID and its loopbacks if the same process is still live.
+                    if proc.status() == psutil.STATUS_ZOMBIE or not proc.is_running():
+                        exited += 1
+                        continue
+                    local += loopbacks
                     seen.add(proc.pid)
                 except psutil.NoSuchProcess:
-                    pass
+                    exited += 1
                 except psutil.AccessDenied:
                     # Do not waive a denial unless exit is confirmed.
                     try:

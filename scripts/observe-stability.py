@@ -136,6 +136,10 @@ def sample(root, seen, cpu_history, last, now):
             previous, since = cpu_history.setdefault(key, (0, last))
             times = proc.cpu_times()
             memory = proc.memory_info().rss
+            # Linux can still return CPU times and zero RSS after exit.
+            # is_running() checks PID reuse but is also true for zombies.
+            if proc.status() == psutil.STATUS_ZOMBIE or not proc.is_running():
+                continue
         except psutil.NoSuchProcess:
             continue
         # Commit only a complete reading. A process may be absent from a

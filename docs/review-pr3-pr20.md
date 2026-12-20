@@ -1,6 +1,24 @@
 # PR #3 至 #20 合并后复核
 
-2026-12-12 至 20 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
+2026-12-12 至 21 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
+
+## 第二百二十轮复核 · PR #19 读取期间退出的进程
+
+Linux 子进程在首次状态检查后退出，读 CPU 仍能取得累计时间，读内存也可能只得到零 RSS。系统 psutil 对未回收的僵尸进程仍可返回 `is_running() == True`。#19 和 #21 父提交 `901d746` 都会把它计为存活进程。现在[资源观测器](../scripts/observe-stability.py)读完后再次核对身份和状态。失效的样本不计入 CPU、RSS 和进程峰值，仍保留身份供退出后检查。
+
+[联网观察](../scripts/network-audit.py)也在读取套接字前后核对进程。用三个模拟进程和一个真实回环子进程复测。第四个进程在读取返回前变成僵尸时，父提交仍以 4 个 PID 和 7 次回环观察通过。修复后只计 3 个有效 PID 和 6 次回环观察，结果为 `NOT_PASSED`。进程保持存活时两版均通过。每组重复三次，结果一致。先前已确认的观察和已见到的外连均保留。
+
+| 复核 | 结果 |
+| --- | --- |
+| [联网](../tests/review-s57-network.test.mjs)和[资源](../tests/review-s57-observer.test.mjs)回归 | 新增 55 项，#19 合并版通过 8 项，父提交通过 9 项，修复后全部通过。18 组反向改动均触发预期失败，配对的正常样本通过 |
+| Linux 子进程 | 在三份代码中分别控制五种退出时序，每种重复四次。进程在读 CPU 前、读内存前或内存结果返回前退出时，两份旧代码各有 12 次误计，新版为零。正常进程仍计入，零 RSS 本身不会被当作退出 |
+| 连续采样模拟 | 6,561 组序列共 26,244 次资源采样，修复后全部与独立计算一致。另有 2,500 组联网对照，父提交误通过 555 组，修复后无误判。先正常、后无法确认的 400 组均保留首次有效记录 |
+| 本机回环短测 | 使用系统 psutil、真实 HTTP 和模拟浏览器。原平台锁下两个入口均未通过，A28 记录一次访问被拒。匹配平台的模拟锁下 A29 短测通过，A28 仅确认 1 个有效 PID，未通过。错误运行版本和异常耗时均使两个入口失败 |
+| 历史复算 | 分别编译 16 份代码，识别 2,024 次单文件改动和 32 次输入缺失。#19 和 #20 各拒绝 39 组异常副本，报告与原件逐字节相同。历史归档缺少读取前后的进程状态，无法追溯重算峰值 |
+
+GX10 ARM64 离线安装和编译后，196 个文件共 6902/6902 通过，无跳过或取消。关闭 Python 断言后串行重跑，A28 的 110 项与 A29 的 557 项全部通过。120 个编译文件与父提交一致，11 份 Schema、37 项独立包非浏览器检查、11 项架构与 10 项兼容检查通过。
+
+[验证数据](evidence/pr19-s57-review.json)见 `sampling_identity`。状态和身份由不同调用读取，抽样仍可能遗漏短暂出现的进程或连接。本轮未改采集运行时、锁文件或原始验收记录。真实双浏览器、外站、跨平台及修复版两小时长测仍待完成，发布状态保持 **BLOCKED**。
 
 ## 第二百一十九轮复核 · PR #19 新任务的运行版本与耗时
 

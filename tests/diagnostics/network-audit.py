@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 case = sys.argv[1]
-control = json.loads(sys.argv[2]) if case == 'smoke-runtime' else {}
+control = json.loads(sys.argv[2]) if len(sys.argv) > 2 else {}
 archive = [json.loads(line) for line in Path('docs/evidence/s57-stability.ndjson').read_bytes().splitlines()]
 start = next(row for row in archive if row['type'] == 'start')
 start['smoke'] = True
@@ -118,6 +118,8 @@ class Process:
     def __init__(self, pid):
         self.pid = pid
         self.denied = False
+        self.after_read = False
+        self.transition = control['transition'] if case == 'snapshot' and pid == 13 else None
         if case == 'init-error':
             raise OSError('simulated process initialization error')
         if case == 'legacy':
@@ -127,6 +129,8 @@ class Process:
 
     def children(self, recursive):
         assert recursive
+        if case == 'snapshot':
+            return [Process(i) for i in range(11, 15 if control.get('extra') else 14)]
         if case in ('interrupt', 'timeout'):
             raise KeyboardInterrupt
         if case == 'tree-denied':
@@ -134,6 +138,13 @@ class Process:
         return [Process(i) for i in range(11, 13 if case == 'too-few' else 15)]
 
     def status(self):
+        if self.after_read:
+            if self.transition == 'zombie':
+                return 'zombie'
+            if self.transition == 'gone':
+                raise ProcessLookupError()
+            if self.transition == 'denied':
+                raise PermissionError()
         if self.pid == 14:
             if self.denied and case == 'gone':
                 raise ProcessLookupError()
@@ -143,8 +154,20 @@ class Process:
                 return 'zombie'
         return 'running'
 
+    def is_running(self):
+        return self.transition != 'stale' and not (self.after_read and self.transition == 'reused')
+
     def read(self, kind):
         assert kind == 'inet'
+        if self.transition == 'stale':
+            raise AssertionError('Read after PID reuse')
+        if case == 'snapshot':
+            self.after_read = True
+            if self.transition:
+                addresses = control.get('addresses', ['127.0.0.1'])
+            else:
+                addresses = [] if control.get('only') else ['::1']
+            return [SimpleNamespace(raddr=SimpleNamespace(ip=a)) for a in addresses]
         if self.pid == 14 and case in ('denied', 'gone', 'status-denied', 'became-zombie'):
             self.denied = True
             raise PermissionError()

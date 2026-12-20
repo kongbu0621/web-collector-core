@@ -136,6 +136,55 @@ for (const [name, seen, peak, rss] of [
     if (name === 'idle') assert.equal(result.cpu, 0);
   });
 }
+// The process can exit after the first status check without either resource
+// read throwing. A zero RSS alone does not imply that a process exited.
+for (const transition of ['stable', 'zombie', 'gone', 'reused']) {
+  for (const rss of [0, 8192]) {
+    for (const pids of [[11], [10, 11]]) {
+      test('A29 resource snapshot / ' + transition + ' / ' + rss + ' / ' + pids.length, () => {
+        const result = observer('smoke-snapshot', {transition, rss, pids});
+        const stable = transition === 'stable' ? pids.length : 0;
+        const other = 2 - pids.length;
+        const bytes = stable * rss + other * 1024;
+        assert.equal(result.status, bytes ? 0 : 1);
+        assert.equal(result.ok, bytes > 0);
+        assert.equal(result.seen, 2);
+        assert.equal(result.peak, stable + other);
+        assert.equal(result.cpu, stable * 600 + other * 10);
+        assert.equal(result.rss, bytes);
+        assert.equal(result.zombies, 0);
+      });
+    }
+  }
+}
+for (const transition of ['zombie', 'gone', 'reused']) {
+  for (const at of [500, 60000, 60500, 7200500]) {
+    test('A29 resource snapshot / ' + transition + ' / window ' + at, () => {
+      const result = observer('snapshot', {transition, at});
+      completeObservation(result);
+      assert.deepEqual([result.seen, result.peak, result.cpu, result.rss], [3, 2, 20, 2048]);
+      assert.deepEqual(result.windows, Array(120).fill(20));
+    });
+  }
+}
+for (const transition of ['zombie', 'stable']) {
+  test('A29 resource snapshot / survives / ' + transition, () => {
+    const result = observer('snapshot', {transition, at: 60000, survives: true});
+    assert.equal(result.status, 1);
+    assert.equal(result.seen, 3);
+    assert.equal(result.peak, transition === 'zombie' ? 2 : 3);
+    assert.equal(result.zombies, Number(transition === 'zombie'));
+    assert.equal(result.surviving, Number(transition === 'stable'));
+    assert.deepEqual(result.actions, []);
+  });
+}
+test('A29 resource snapshot / status denied after read', () => {
+  const result = observer('snapshot', {transition: 'denied', at: 60000});
+  assert.equal(result.status, 'PermissionError');
+  assert.deepEqual(result.actions, ['terminate', 'wait']);
+  assert.equal(result.ok, null);
+});
+
 // The root consumes 10% of a core. Change only the child and the sampling interval.
 for (const [name, peak] of Object.entries({
   gap: 20, delay: 20, partial: 20, duplicate: 20, reuse: 90, regress: 30, parallel: 160,
