@@ -29,20 +29,6 @@ async function verifyDigest(file: FileHandle, bytes: number, sha256: string, sig
   if (digest.digest('hex') !== sha256) throw storageFailure();
 }
 
-// A rename can change ctime. The first stat under the new name cannot tell
-// whether the bytes changed between the rename and that stat.
-export async function verifyPublishedFile(path: string, published: BigIntStats, bytes: number, sha256: string): Promise<void> {
-  const owner = new StorageOwner();
-  try {
-    const reader = await owner.resources.acquire('published-reader', () => open(path, readFlags), closeFile);
-    const current = await reader.stat({ bigint: true });
-    if (current.nlink !== 1n || current.size !== BigInt(bytes) || !unchanged(published, current)) throw storageFailure();
-    await verifyDigest(reader, bytes, sha256);
-  } catch (error) { return owner.fail(error); }
-  await owner.close();
-  assertFileRevision(path, published);
-}
-
 // A successful hard link creates a second name. Neither name is transferred
 // until its own release or the end of the publication protocol.
 export async function exportFile(owner: StorageOwner, temporary: string, target: string) {

@@ -954,5 +954,267 @@
       "Readback adds one full pass over each new artifact. It cannot detect every later change. Failed publications may still consume quota.",
       "Local GX10 Linux ARM64 loopback, no real browsers, external sites, disk saturation, power loss, Windows, macOS or two-hour soak."
     ]
+  },
+  "recovery_review": {
+    "round": 198,
+    "date": "2026-12-20",
+    "parent": "6e06b896e23af79f8e4eb86e8065e7538ea9382d",
+    "inputs_sha256": {
+      "src/storage/evidence.ts": "d852dcd82cc9030ba212b6143537d3b9b461162526d64435881ceb74bd130a86",
+      "src/storage/file-resources.ts": "cb3079e46205a75e671a8839324b6088936ef951e4a781d847a0d0e6727e5a18",
+      "src/storage/temporary-file.ts": "247e91e297675345cde757b0cfcd6f347b0342e0fd61c865fc32e695e0b43775",
+      "tests/review-s56-recovery.test.mjs": "04f28ab0dea319d09a3cf21ba35daa139f362507dd03a9547693bc99bf1cd939",
+      "tests/release-policy.test.mjs": "2b3a1931b4b75b1a8c6cf49b416da949bffd530bc1c8a9f189ca28962fa43b07",
+      "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9",
+      "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1"
+    },
+    "regression": {
+      "command": "node --test tests/review-s56-recovery.test.mjs",
+      "pr18_merge": {
+        "tests": 27,
+        "pass": 1,
+        "fail": 26,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "189c0cfaeb9e143db89d47b2f1f71ee9019a33b98e1304b52b09300adbcfe8a1"
+      },
+      "pr21_parent": {
+        "tests": 27,
+        "pass": 2,
+        "fail": 25,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "f3fd284c2ac7449fe3de7d2522f73d346a6313e05dbeb9691918230162ab55c4"
+      },
+      "intermediate": {
+        "tests": 27,
+        "pass": 23,
+        "fail": 4,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "d12d336ea9250feb5d76ab6d57ea3dd7434a787800b530baedc07f807c90980c"
+      },
+      "fixed": {
+        "tests": 27,
+        "pass": 27,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "c84f3242b48a71da62e305dde2b65156fb42564d515df97e973fcd4d5fb2bd78"
+      },
+      "intermediate_source_sha256": {
+        "src/storage/evidence.ts": "087934139262b5230c0eca62c366d5a2e5419fcebaf91108ce9edb7104851a5c",
+        "src/storage/file-resources.ts": "cb3079e46205a75e671a8839324b6088936ef951e4a781d847a0d0e6727e5a18",
+        "src/storage/temporary-file.ts": "247e91e297675345cde757b0cfcd6f347b0342e0fd61c865fc32e695e0b43775"
+      },
+      "groups": {
+        "partial_write_then_rebuild": 9,
+        "revision_after_rename": 10,
+        "screenshot_buffer": 8
+      },
+      "scope": "Same 27 cases on four builds. Counts include assertions that the new verification actually executed. Failures do not count distinct defects.",
+      "intermediate_failures": [
+        "buffer overwritten before inventory finished",
+        "buffer overwritten during raw publication",
+        "temporary open left a wrong PNG on disk",
+        "parent sync left a wrong PNG on disk"
+      ]
+    },
+    "real_file_limits": {
+      "environment": "Linux, offline installed CLI on a private loopback fixture; prlimit --fsize on child only, SIGXFSZ ignored. strace confirmed EFBIG on each matching temporary file.",
+      "sequence": "Two seeds. On page two the raw file exceeded 2 MiB. Reopen the same run twice, limiting file size to one byte below each JSONL length in turn. Each denied CLI exited 4; no new requests on the two failed resumes. Inspect, export, SQLite and first artifact checked before lifting the limit.",
+      "artifact_limit": 2097152,
+      "first_page_bytes": 131081,
+      "second_page_bytes": 3145750,
+      "cuts": [
+        [
+          "records.jsonl",
+          131470
+        ],
+        [
+          "events.jsonl",
+          134141
+        ]
+      ],
+      "requests": [
+        "/one",
+        "/two",
+        "/two"
+      ],
+      "end": "success",
+      "records": 2,
+      "events": 12
+    },
+    "other_installed_probes": {
+      "atomic_io": {
+        "lengths": [
+          0,
+          1,
+          2,
+          65535,
+          65536,
+          65537,
+          131071,
+          131072,
+          131073,
+          524293
+        ],
+        "limits": [
+          333,
+          4096,
+          65536
+        ],
+        "positive": 30,
+        "negative": 16,
+        "high_water": 65536,
+        "invalid_counts": [
+          "0",
+          "-1",
+          "0.25",
+          "NaN",
+          "Infinity",
+          "65537",
+          "string 1",
+          "undefined"
+        ],
+        "surfaces": [
+          "temporary",
+          "published"
+        ]
+      },
+      "shared_publication": {
+        "cases": 18,
+        "faults": [
+          "read error",
+          "error after close",
+          "final LF replaced by space with mtime restored"
+        ],
+        "targets": [
+          "config",
+          "initial state",
+          "synthetic session state",
+          "staging receipt",
+          "deleting receipt",
+          "completed receipt"
+        ],
+        "outcome": "STORAGE_ERROR for the first four targets. Deleting/completed returned partial with zero deletions claimed. Repeating cleanup did not double count."
+      },
+      "tls_and_recovery": {
+        "profiles": [
+          "chrome",
+          "firefox"
+        ],
+        "methods": [
+          "GET",
+          "HEAD",
+          "POST",
+          "auto"
+        ],
+        "robots": [
+          false,
+          true
+        ],
+        "cases": 16,
+        "tcp": 16,
+        "http": 0,
+        "recovered": 16,
+        "retention": 12,
+        "fault": "Fail the first read after final state rename following an untrusted TLS connection. Retry enabled. Resume preserves TLS_ERROR without reconnecting, no retained artifacts, exported records empty."
+      }
+    },
+    "build": {
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "typescript": "npm run build",
+      "python": "py_compile examples/python-consumer.py",
+      "compiled_files": 120,
+      "changed_sha256": {
+        "storage/evidence.js": "4430ba3ac333dd6eb92370f69f63a5b4825c08bc4f337a02205d139e388fe68f",
+        "storage/file-resources.d.ts": "0036c5d9a6fd962e66d44664adcb1e1bfc10ec92d412fc18cb3b3cfbb46f28b8",
+        "storage/file-resources.js": "04f4337151ea145dc8cf0d6400a715aa7eacf5740abd4116d1db3b63fe72ee09",
+        "storage/temporary-file.d.ts": "9da300b237d565e452fb0b991f5bbf1f07fa4bea38f5a11eb860f78b9ff7ad82",
+        "storage/temporary-file.js": "582142770d395600d91adc9c1a182418c0eed700552feb6e66ff5c1dc1e47afa"
+      },
+      "public_entry_unchanged": true,
+      "clean_and_installed_dist_byte_identical": true,
+      "schemas": 11,
+      "architecture_checks": 11,
+      "rf4_compatibility_checks": 10,
+      "rf4_reference": "972bdee2e6651ae9901317528ec282e23beeb612"
+    },
+    "validation": {
+      "core_command": "node --test --test-concurrency=7 tests/*.test.mjs",
+      "core": {
+        "tests": 5958,
+        "pass": 5958,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "ba44b830db81e86f49284957c30351281aca4e422b605b8f3966aa92115de96a"
+      },
+      "installed_concurrency": 3,
+      "installed_files": [
+        "tests/review-s56-artifacts.test.mjs",
+        "tests/review-s56-recovery.test.mjs",
+        "tests/review-s56-release.test.mjs",
+        "tests/review-s56-transactions.test.mjs",
+        "tests/review-rf2d-ownership.test.mjs",
+        "tests/release-policy.test.mjs",
+        "tests/review-s53-publication.test.mjs",
+        "tests/storage-ownership.test.mjs",
+        "tests/review-rf2f-ownership.test.mjs",
+        "tests/rf2f-ownership.test.mjs",
+        "tests/review-s53-session-expiry.test.mjs",
+        "tests/export.test.mjs"
+      ],
+      "installed": {
+        "tests": 933,
+        "pass": 933,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "2cfab7902f87e96df13520d799bbef9d6506b262dac200ec119c1fa50ce71421"
+      },
+      "overlap": "The new 27 are in both suites; the installed tests are a subset of the core suite.",
+      "readonly_source_and_installed": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true,
+        "initialized": {
+          "writable": false,
+          "denied": [
+            "collect",
+            "resume",
+            "export"
+          ]
+        },
+        "journal_unchanged": true,
+        "restored": {
+          "status": "success",
+          "network": 1
+        }
+      },
+      "independent_package": {
+        "command": "node scripts/verify-package.mjs",
+        "pre_report_tarball_sha256": "04a43b1d959c15d7799cc596b1177971bb95eda14920441cfef265e227c7afef",
+        "files": 425,
+        "assets": 14,
+        "non_browser_checks": 37
+      }
+    },
+    "limits": [
+      "Rebuilding reads each published log again; checks do not prevent changes after the final verification. A failed rename confirmation does not undo the rename.",
+      "Injected ENOSPC and real per-process EFBIG, no full disk or power cut. PNG tests used synthetic buffers. Linux ARM64 only, no live browsers, external sites, Windows, macOS or two-hour soak."
+    ]
   }
 }

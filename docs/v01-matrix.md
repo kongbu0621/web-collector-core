@@ -110,7 +110,7 @@ F01、F16、F17、F19、F20 的[使用与复验](v01-operations.md)。保留原 
 
 [执行记录](evidence/s56a.json)。输入摘要按 src、schemas、tests、scripts、examples 下的文件，根目录 tsconfig.json、package.json、package-lock.json、browsers.lock.json 及 docs/evidence 下的 mjs、py 文件计算。使用相对路径到 SHA-256 的有序紧凑 JSON 再取 SHA-256。
 
-合并后在 ARM64 上[复核 PR #18](evidence/pr18-s56-review.json)，补测已有运行的数据根目录转为只读、第二页材料写入中断和开启重试时的无效证书。[事务回归](../tests/review-s56-transactions.test.mjs)覆盖请求计数提交前后、页面提交、交付确认和运行状态转换期间失去写权限的情形。[材料回归](../tests/review-s56-artifacts.test.mjs)核对上级目录同步、改名后的正式文件内容和失败后的恢复配额。
+合并后在 ARM64 上[复核 PR #18](evidence/pr18-s56-review.json)，补测已有运行的数据根目录转为只读、第二页材料写入中断和开启重试时的无效证书。[事务回归](../tests/review-s56-transactions.test.mjs)覆盖请求计数提交前后、页面提交、交付确认和运行状态转换期间失去写权限的情形。[材料回归](../tests/review-s56-artifacts.test.mjs)核对上级目录同步、改名后的正式文件内容和失败后的恢复配额。[恢复回归](../tests/review-s56-recovery.test.mjs)核对磁盘写满后重建的记录、事件和结束快照，并检查重复恢复时的请求、交付和导出。
 
 ### S5.7 发布条件复核
 

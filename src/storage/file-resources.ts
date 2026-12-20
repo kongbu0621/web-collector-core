@@ -64,6 +64,22 @@ export function assertFileRevision(path: string, expected: BigIntStats | undefin
 // (or its continued absence) across multiple publications under one lock.
 export interface FileRevision { current: BigIntStats | undefined }
 
+async function readDigest(file: FileHandle, bytes: number, start = 0): Promise<string> {
+  const actual = createHash('sha256');
+  const chunk = Buffer.allocUnsafe(Math.min(65536, bytes));
+  let offset = 0;
+  while (offset < bytes) {
+    const length = Math.min(chunk.length, bytes - offset);
+    let count: number;
+    try { count = (await file.read(chunk, 0, length, start + offset)).bytesRead; }
+    catch { throw new CollectorError('STORAGE_ERROR', 'storage', 'Cannot verify a local file write.'); }
+    if (!Number.isSafeInteger(count) || count <= 0 || count > length) throw changedFile();
+    actual.update(chunk.subarray(0, count));
+    offset += count;
+  }
+  return actual.digest('hex');
+}
+
 // File metadata alone cannot detect a change made before the first stat
 // after a write. Hash the intended bytes as they arrive, including each
 // line of a streamed rebuild, then reread just this write's range.
@@ -78,21 +94,32 @@ export class CheckedWriter {
     await this.file.writeFile(data);
   }
 
-  async verify(written: BigIntStats, start = 0n): Promise<void> {
+  async verify(written: BigIntStats, start = 0n): Promise<string> {
     if (written.size > Number.MAX_SAFE_INTEGER || written.size !== start + BigInt(this.bytes)) throw changedFile();
-    const actual = createHash('sha256');
-    const chunk = Buffer.allocUnsafe(Math.min(65536, this.bytes));
-    let offset = 0;
-    while (offset < this.bytes) {
-      const length = Math.min(chunk.length, this.bytes - offset);
-      let count: number;
-      try { count = (await this.file.read(chunk, 0, length, Number(start) + offset)).bytesRead; }
-      catch { throw new CollectorError('STORAGE_ERROR', 'storage', 'Cannot verify a local file write.'); }
-      if (!count) throw changedFile();
-      actual.update(chunk.subarray(0, count));
-      offset += count;
-    }
-    if (!actual.digest().equals(this.expected.digest())) throw changedFile();
+    const sha256 = this.expected.digest('hex');
+    if (await readDigest(this.file, this.bytes, Number(start)) !== sha256) throw changedFile();
+    return sha256;
+  }
+}
+
+// Rename can change ctime. Before accepting the first revision observed
+// under the final name, compare its bytes with the verified write as well.
+async function verifyPublishedFile(path: string, published: BigIntStats, sha256: string): Promise<void> {
+  const scope = new ResourceScope();
+  let primary: unknown;
+  try {
+    const flags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+    const reader = await scope.acquire('published-reader', () => open(path, flags), closeFile);
+    const current = await reader.stat({ bigint: true });
+    if (current.nlink !== 1n || !unchanged(published, current) ||
+        await readDigest(reader, Number(current.size)) !== sha256) throw changedFile();
+  } catch (error) {
+    primary = error instanceof CollectorError && error.code === 'STORAGE_ERROR' ? error :
+      new CollectorError('STORAGE_ERROR', 'storage', 'Cannot verify a published local file.');
+    throw primary;
+  } finally {
+    const failures = await scope.close();
+    if (failures.length) throw decideCleanup(primary, failures)!;
   }
 }
 
@@ -102,7 +129,7 @@ type WriteContents = (writer: Pick<CheckedWriter, 'writeFile'>) => Promise<void>
  * success; a failed close still reaches unlink. No persistent target rollback.
  * Hard-link exports have a different publication contract and do not use this. */
 async function writeOwnedFile(path: string, destination: string | undefined, write: WriteContents,
-  revision?: FileRevision, beforePublish?: () => Promise<void>, beforeRename?: () => undefined): Promise<void> {
+  revision?: FileRevision, beforePublish?: () => Promise<void>, beforeRename?: () => undefined): Promise<string> {
   const previous = destination === undefined ? undefined : await singleFileState(destination);
   if (revision && !unchanged(revision.current, previous)) throw changedFile();
   const owner = new ResourceScope(); let file: FileHandle | undefined, owned: BigIntStats | undefined, primary: unknown;
@@ -145,7 +172,7 @@ async function writeOwnedFile(path: string, destination: string | undefined, wri
     }
     const written = owned;
     await file.sync();
-    await writer.verify(written);
+    const sha256 = await writer.verify(written);
     await close();
     if (destination !== undefined) {
       if (!unchanged(previous, await singleFileState(destination)) ||
@@ -175,6 +202,7 @@ async function writeOwnedFile(path: string, destination: string | undefined, wri
       }
       const confirm = async () => {
         if (!unchanged(published, await singleFileState(destination))) throw changedFile();
+        await verifyPublishedFile(destination, published, sha256);
         assertFileRevision(destination, published);
         if (revision) revision.current = published;
       };
@@ -187,13 +215,14 @@ async function writeOwnedFile(path: string, destination: string | undefined, wri
       }
       await confirm();
     }
+    return sha256;
   } catch (error) { primary = error; throw error; }
   finally { const failures = await owner.close(); if (failures.length) throw decideCleanup(primary, failures)!; }
 }
 export function writeAtomicFile(temporary: string, destination: string, write: WriteContents,
-  revision?: FileRevision, beforePublish?: () => Promise<void>, beforeRename?: () => undefined): Promise<void> {
+  revision?: FileRevision, beforePublish?: () => Promise<void>, beforeRename?: () => undefined): Promise<string> {
   return writeOwnedFile(temporary, destination, write, revision, beforePublish, beforeRename);
 }
-export function probeWritableFile(path: string): Promise<void> {
-  return writeOwnedFile(path, undefined, file => file.writeFile('probe'));
+export async function probeWritableFile(path: string): Promise<void> {
+  await writeOwnedFile(path, undefined, file => file.writeFile('probe'));
 }

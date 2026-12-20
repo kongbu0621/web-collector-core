@@ -10,7 +10,6 @@ import { runIdSchema, type PageResult, type SourceConfig } from '../contracts/sc
 import { CollectorError } from '../contracts/errors.js';
 import { artifactName, directory, info, visitDirectory } from './cleanup-files.js';
 import { assertFileRevision, singleFileState, syncDirectory, unchanged, writeAtomicFile, type FileRevision } from './file-resources.js';
-import { verifyPublishedFile } from './temporary-file.js';
 import { readBoundedUtf8 } from './bounded-file.js';
 import { LocalLock } from './local-lock.js';
 import { assertRunAvailable, withMaintenanceLock } from './maintenance.js';
@@ -19,6 +18,7 @@ import { assertDirectory, classifyStorage, holdDirectoryForSync, StorageOwner, s
 
 type Evidence = NonNullable<PageResult['evidence']>;
 type Item = { name: string; expires: number; stat: BigIntStats };
+const digest = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 
 function checkInventory(dir: string, identity: BigIntStats, files: Item[]): void {
   assertDirectory(dir, identity);
@@ -69,6 +69,11 @@ export async function retainEvidence(store: RunStore, source: SourceConfig, page
   const evidence: Evidence = { files: [], omitted: [] };
   try {
     store.checkWriter();
+    // Inventory and an earlier raw capture can both yield before the PNG
+    // writer opens. Bind the image to this page before either operation.
+    const text = page.text, screenshot = policy.screenshot ? page.screenshot : undefined;
+    const pngSize = screenshot?.length ?? 0;
+    const pngDigest = screenshot && pngSize <= policy.max_bytes ? digest(screenshot) : undefined;
     await mkdir(dir, { recursive: true, mode: 0o700 });
     const prefix = 'runs/' + store.run_id + '/artifacts/';
     const sizes = store.committedEvidenceSizes();
@@ -92,9 +97,10 @@ export async function retainEvidence(store: RunStore, source: SourceConfig, page
       if (kind === 'raw' ? !policy.raw : !policy.screenshot) continue;
       const now = Date.now();
       if (now >= deadline) { evidence.omitted.push({ kind, reason: 'not_applicable' }); continue; }
-      const bytes = kind === 'raw' ? Buffer.from(page.text, 'utf8') : page.screenshot;
+      const bytes = kind === 'raw' ? Buffer.from(text, 'utf8') : screenshot;
       if (!bytes) { evidence.omitted.push({ kind, reason: 'not_applicable' }); continue; }
-      if (sizes.size + evidence.files.length >= policy.max_files || used + bytes.length > policy.max_bytes) {
+      const size = kind === 'png' ? pngSize : bytes.length;
+      if (sizes.size + evidence.files.length >= policy.max_files || used + size > policy.max_bytes) {
         evidence.omitted.push({ kind, reason: 'capacity' }); continue;
       }
       const expires = Math.min(deadline, now + lifetime * 1000);
@@ -108,17 +114,18 @@ export async function retainEvidence(store: RunStore, source: SourceConfig, page
       // This is a new capture. An intervening file must never become the
       // accepted previous revision of a replaceable destination.
       check();
-      const sha256 = createHash('sha256').update(bytes).digest('hex');
       const revision: FileRevision = { current: undefined };
-      await writeAtomicFile(file + '.tmp', file, handle => handle.writeFile(bytes),
-        revision, undefined, () => { confirm(name + '.tmp'); });
+      const sha256 = await writeAtomicFile(file + '.tmp', file, handle => {
+        // Reject reuse before writing anything that would consume quota.
+        if (kind === 'png' && (bytes.length !== size || digest(bytes) !== pngDigest)) throw storageFailure();
+        return handle.writeFile(bytes);
+      }, revision, undefined, () => { confirm(name + '.tmp'); });
       check();
-      if (!revision.current) throw storageFailure();
-      await verifyPublishedFile(file, revision.current, bytes.length, sha256);
-      check();
+      if (!revision.current || revision.current.size !== BigInt(size) ||
+          (kind === 'png' && sha256 !== pngDigest)) throw storageFailure();
       files.push({ name, expires, stat: revision.current });
-      used += bytes.length;
-      evidence.files.push({ kind, path: prefix + name, bytes: bytes.length, sha256,
+      used += size;
+      evidence.files.push({ kind, path: prefix + name, bytes: size, sha256,
         expires_at: new Date(expires).toISOString() });
     }
     // attempt_result delivery can separate the last write from page COMMIT.
