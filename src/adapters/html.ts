@@ -31,6 +31,7 @@ const cheerioModules = createRequire(import.meta.resolve('cheerio'));
 const { Parser, html } = cheerioModules('parse5') as typeof import('parse5');
 const { select } = cheerioModules('cheerio-select') as typeof import('cheerio-select');
 const selectorModules = createRequire(cheerioModules.resolve('cheerio-select'));
+const { compile } = selectorModules('css-select') as typeof import('css-select');
 const { parse, stringify, isTraversal, SelectorType, AttributeAction } = selectorModules('css-what') as typeof import('css-what');
 
 type FormOwners = Map<Element, Element | null>;
@@ -154,20 +155,27 @@ function cssHex(code: number, terminate: boolean): string {
 
 // Normalize CSS input before css-what decodes escapes as UTF-16. Two
 // independently escaped surrogate code points must never form one character.
-export function selectorText(selector: string): string {
-  if (!/[\\\0\n\v\f\r\u0080-\uFFFF]/.test(selector)) return selector;
+function normalizedSelector(selector: string): string {
+  if (!/[\\\0\n\v\f\r\u0080-\uFFFF]/.test(selector) && !selector.includes('/*')) return selector;
   const text = selector.replace(/[\0\uD800-\uDFFF]/gu, '\uFFFD').replace(/\r\n?|\f/g, '\n');
   const hex = /[\da-fA-F]{1,6}/y;
-  let quote = '', out = '';
+  let quote = '', out = '', textDepth = 0, afterTraversal = false;
   for (let at = 0; at < text.length;) {
     let ch = text[at++]!;
-    if (!quote && ch === '/' && text[at] === '*') {
+    if (!quote && !textDepth && ch === '/' && text[at] === '*') {
       const end = text.indexOf('*/', at + 1);
       if (end < 0) throw new Error('Unterminated CSS comment');
       out += text.slice(at - 1, end + 2);
       at = end + 2;
+      // css-what otherwise reads the space after a comment as a second
+      // combinator in e.g. "a > /* label */ span" and "a /* label */ span".
+      if (afterTraversal) while (cssSpace.test(text.charAt(at))) at++;
       continue;
     }
+    // Cheerio also accepts unquoted literal text as a contains argument.
+    if (!quote && ch === '(' && (textDepth || /:i?contains$/i.test(out))) textDepth++;
+    if (!quote && ch === ')' && textDepth) textDepth--;
+    afterTraversal = cssSpace.test(ch) || '>+~<'.includes(ch);
     if (ch === '"' || ch === "'") {
       if (!quote) quote = ch;
       else if (quote === ch) quote = '';
@@ -198,6 +206,22 @@ export function selectorText(selector: string): string {
     else out += /[\u0080-\u00af]|[^\S\t\n\f\r ]/.test(ch) ? '\\' + ch : ch;
   }
   return out;
+}
+
+// css-select accepts a dangling combinator as an implicit wildcard. A
+// truncated pagination or empty-page rule must not silently match links.
+function checkCombinators(groups: ReturnType<typeof parse>): void {
+  for (const group of groups) {
+    if (isTraversal(group[group.length - 1]!)) throw new Error('Missing selector after combinator');
+    for (const token of group)
+      if (token.type === 'pseudo' && Array.isArray(token.data)) checkCombinators(token.data);
+  }
+}
+
+export function selectorText(selector: string): string {
+  const text = normalizedSelector(selector);
+  if (/[>+~<]/.test(text)) checkCombinators(parse(text));
+  return text;
 }
 
 // HTML's default ASCII-insensitive attribute values. An explicit i or s
@@ -369,11 +393,55 @@ function checkedRadios(parsed: FormOwners): Set<Element> {
   return radios;
 }
 
-// Keep the user's :scope separate from the implicit anchors css-select
-// introduces for relative selectors inside :has().
 const queryScope = { type: SelectorType.Pseudo, name: 'collectorscope', data: null } as const;
 
-function anchorHas(groups: ReturnType<typeof parse>): void {
+type Match = (node: Element) => boolean;
+type Pseudos = NonNullable<CheerioOptions['pseudos']>;
+type Relative = import('css-what').TraversalType;
+
+// Bind only the outer combinators of :has() to the candidate. A compound
+// such as :is(body a) must still be able to inspect the entire ancestry.
+function related(relation: Relative, match: Match): Match {
+  if (relation === SelectorType.Child)
+    return node => node.children.some(child => 'attribs' in child && match(child));
+
+  const memo = new WeakMap<Element, boolean>();
+  if (relation === SelectorType.Sibling || relation === SelectorType.Adjacent) {
+    return node => {
+      const visited: Element[] = [];
+      let found = false;
+      for (let next = node.next; next; next = next.next) {
+        if (!('attribs' in next)) continue;
+        found = match(next);
+        if (found || relation === SelectorType.Adjacent) break;
+        const known = memo.get(next);
+        if (known !== undefined) { found = known; break; }
+        visited.push(next);
+      }
+      for (const sibling of visited) memo.set(sibling, found);
+      return found;
+    };
+  }
+  if (relation !== SelectorType.Descendant) throw new Error('Unsupported CSS combinator');
+  return root => {
+    const known = memo.get(root);
+    if (known !== undefined) return known;
+    // Visit children before parents without recursive DOM calls. Every
+    // answer is for strict descendants, never the element itself.
+    const nodes = [root];
+    for (const node of nodes) for (const child of node.children)
+      if ('attribs' in child && !memo.has(child)) nodes.push(child);
+    for (let i = nodes.length - 1; i >= 0; i--) {
+      const node = nodes[i]!;
+      memo.set(node, node.children.some(child => 'attribs' in child && (memo.get(child) || match(child))));
+    }
+    return memo.get(root)!;
+  };
+}
+
+// Preserve Cheerio's nonstandard reverse combinator (<). Its search is
+// confined to the candidates chosen by Cheerio, including in mixed lists.
+function anchorParentExtension(groups: ReturnType<typeof parse>): void {
   // css-select's implicit descendant combinator includes the subject itself.
   // In :has(A B), A must be a strict descendant. Leave explicit >, +, ~ alone.
   const scope = { type: SelectorType.Pseudo, name: 'scope', data: null } as const;
@@ -384,7 +452,26 @@ function anchorHas(groups: ReturnType<typeof parse>): void {
   }
 }
 
-function documentSelectors($: CheerioAPI, pseudos: NonNullable<CheerioOptions['pseudos']>, parsed: FormOwners) {
+function hasRelative(groups: ReturnType<typeof parse>, pseudos: Pseudos): Match {
+  const alternatives = groups.map(group => {
+    let rest: Match | undefined;
+    for (let end = group.length; end > 0;) {
+      let start = end;
+      while (start && !isTraversal(group[start - 1]!)) start--;
+      const previous = group[start - 1];
+      const relation = previous && isTraversal(previous) ? previous.type : SelectorType.Descendant;
+      const test = compile<Element, Element>([group.slice(start, end)], { pseudos });
+      const tail: Match | undefined = rest;
+      rest = related(relation, node => test(node) && (!tail || tail(node)));
+      end = start - 1;
+    }
+    return rest!;
+  });
+  return node => alternatives.some(match => match(node));
+}
+
+function documentSelectors($: CheerioAPI, pseudos: Pseudos, parsed: FormOwners) {
+  const scoped = new Map<string, Map<string, string>>();
   const cache = new Map<string, string>();
   const legends = new Map<Element, Element>();
   let selected: Set<Element> | undefined, radios: Set<Element> | undefined;
@@ -396,11 +483,13 @@ function documentSelectors($: CheerioAPI, pseudos: NonNullable<CheerioOptions['p
     return type === 'checkbox' || (type === 'radio' && (!node.attribs.name || (radios ??= checkedRadios(parsed)).has(node)));
   }
   let next = 0;
-  function transform(groups: ReturnType<typeof parse>): void {
+  function transform(groups: ReturnType<typeof parse>, bindings: Map<string, string>): boolean {
+    let usesScope = false;
     for (const group of groups) for (const [index, token] of group.entries()) {
-      const name = 'collector' + next;
+      const name = 'collector' + next++;
       if (token.type === 'pseudo' && token.name === 'scope') {
         group[index] = queryScope;
+        usesScope = true;
         continue;
       }
       if (token.type === 'tag') {
@@ -430,28 +519,45 @@ function documentSelectors($: CheerioAPI, pseudos: NonNullable<CheerioOptions['p
         // Keep literal text (including escaped punctuation) out of stringify.
         if (typeof token.data !== 'string') throw new Error('Expected a CSS text argument');
         pseudos[name] = containsText(token.data, token.name === 'icontains');
-      } else {
-        if (token.type === 'pseudo' && Array.isArray(token.data)) {
-          transform(token.data);
-          if (token.name === 'has') anchorHas(token.data);
+      } else if (token.type === 'pseudo' && Array.isArray(token.data)) {
+        const scopedArgument = transform(token.data, bindings);
+        usesScope ||= scopedArgument;
+        if (token.name !== 'has') continue;
+        if (token.data.some(g => g.some(t => t.type === SelectorType.Parent))) {
+          anchorParentExtension(token.data);
+          continue;
         }
-        continue;
-      }
+        if (scopedArgument) bindings.set(name, stringify(token.data));
+        pseudos[name] = hasRelative(token.data, pseudos);
+      } else continue;
       group[index] = { type: SelectorType.Pseudo, name, data: null };
-      next++;
     }
+    return usesScope;
   }
-  return (selector: string): string => {
+  function css(selector: string): string {
     if (/^(?:[a-z][a-z0-9-]*|#[\w-]+)$/.test(selector)) return selector;
     const cached = cache.get(selector);
     if (cached !== undefined) return cached;
-    const groups = parse(selectorText(selector));
-    transform(groups);
+    const groups = parse(normalizedSelector(selector));
+    checkCombinators(groups);
+    const bindings = new Map<string, string>();
+    transform(groups, bindings);
+    if (bindings.size) scoped.set(selector, bindings);
     for (const group of groups) if (isTraversal(group[0]!)) group.unshift(queryScope);
     const query = stringify(groups);
     cache.set(selector, query);
     return query;
-  };
+  }
+  function fieldPseudos(item: Item, selector: string): Pseudos {
+    const local: Pseudos = Object.create(pseudos);
+    local[queryScope.name] = node => node === item;
+    // Rebind only :has expressions that read the item's :scope. Their
+    // results cannot be shared with the document or the preceding item.
+    for (const [name, expression] of scoped.get(selector) ?? [])
+      local[name] = hasRelative(parse(expression), local);
+    return local;
+  }
+  return { css, fieldPseudos };
 }
 
 export function loadDocument(text: string) {
@@ -466,7 +572,7 @@ export function loadDocument(text: string) {
   const document = root[0]!;
   const html = root.children()[0];
   pseudos[queryScope.name] = node => node === html;
-  const css = documentSelectors($, pseudos, parser?.owners ?? new Map());
+  const { css, fieldPseudos } = documentSelectors($, pseudos, parser?.owners ?? new Map());
   function findField(item: Item, selector: string): Cheerio<Item> {
     const query = css(selector);
     // A standalone :scope is the collector's shorthand for the item itself.
@@ -474,8 +580,7 @@ export function loadDocument(text: string) {
     if (item === document) return root.find(query).first();
     // Match ancestors against the full tree, but search only descendants of
     // this item. Cheerio's find(':scope + ...') also visits following siblings.
-    const local: typeof pseudos = Object.create(pseudos);
-    local[queryScope.name] = node => node === item;
+    const local = fieldPseudos(item, selector);
     const found = select(query, $(item).children().toArray(), { context: document, root: document, pseudos: local });
     return $(found).first();
   }
