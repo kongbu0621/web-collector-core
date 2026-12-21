@@ -287,24 +287,45 @@ function normalizedSelector(selector: string): string {
   return out;
 }
 
-// css-select accepts a dangling combinator as an implicit wildcard. A
-// truncated pagination or empty-page rule must not silently match links.
-function checkSelector(groups: ReturnType<typeof parse>): void {
+type Group = ReturnType<typeof parse>[number];
+const indexed = new Set(['eq', 'nth', 'lt', 'gt']);
+const positions = new Set([...indexed, 'first', 'last', 'even', 'odd']);
+const integer = /^[\t\n\f\r ]*[+-]?\d+[\t\n\f\r ]*$/;
+
+// Cheerio stops compiling a positional query when its prefix finds no
+// elements. Validate even the parts that an empty preflight DOM skips.
+function checkSelector(groups: Group[], preflight = false, allowPosition = true): void {
   for (const group of groups) {
     if (isTraversal(group[group.length - 1]!)) throw new Error('Missing selector after combinator');
     for (const token of group) {
-      if (token.type !== 'pseudo') continue;
-      if (Array.isArray(token.data)) checkSelector(token.data);
-      // nth-check treats a missing sign in "2n 1" as a plus.
-      else if (nthName.test(token.name) && (token.data === null || !nthRule.test(token.data)))
-        throw new Error('Invalid CSS position');
+      if (token.type !== 'pseudo') {
+        if (preflight && (token.type === 'pseudo-element' || token.type === 'column-combinator' ||
+            ('namespace' in token && token.namespace !== null))) compile([[token]]);
+        continue;
+      }
+      const { name, data } = token;
+      if (Array.isArray(data)) {
+        if (!['not', 'is', 'where', 'matches', 'has'].includes(name)) throw new Error('Unsupported CSS pseudo-class');
+        checkSelector(data, preflight, allowPosition && name === 'not');
+      } else if (positions.has(name)) {
+        if (!allowPosition || (indexed.has(name) ? data === null || !integer.test(data) : data !== null))
+          throw new Error('Invalid positional filter');
+      } else if (nthName.test(name)) {
+        // nth-check treats a missing sign in "2n 1" as a plus.
+        if (data === null || !nthRule.test(data)) throw new Error('Invalid CSS position');
+      } else if (name === 'contains' || name === 'icontains') {
+        if (data === null) throw new Error('Expected a CSS text argument');
+      } else {
+        if (data !== null) throw new Error('Unexpected CSS pseudo-class argument');
+        if (preflight) compile([[token]]);
+      }
     }
   }
 }
 
 export function selectorText(selector: string): string {
   const text = normalizedSelector(selector);
-  if (/[>+~<]|:nth-|\\/i.test(text)) checkSelector(parse(text));
+  if (/[:>+~<]/.test(text)) checkSelector(parse(text), true);
   return text;
 }
 
@@ -554,8 +575,99 @@ function hasRelative(groups: ReturnType<typeof parse>, pseudos: Pseudos): Match 
   return node => alternatives.some(match => match(node));
 }
 
+function isPosition(token: Group[number]): boolean {
+  return token.type === 'pseudo' && (positions.has(token.name) ||
+    (token.name === 'not' && Array.isArray(token.data) && token.data.some(group => group.some(isPosition))));
+}
+
+// These Cheerio extensions count the current ordered matches, independently
+// in each selector branch and each item. Negative indices start at the end.
+function byIndex(nodes: Element[], name: string, argument: string | null): Element[] {
+  const n = Number(argument);
+  const index = n < 0 ? nodes.length + n : n;
+  switch (name) {
+    case 'first': return nodes.slice(0, 1);
+    case 'last': return nodes.slice(-1);
+    case 'even': return nodes.filter((_, i) => i % 2 === 0);
+    case 'odd': return nodes.filter((_, i) => i % 2 === 1);
+    case 'lt': return nodes.slice(0, Math.max(0, index));
+    case 'gt': return nodes.slice(Math.max(0, index + 1));
+    default: return index >= 0 && index < nodes.length ? [nodes[index]!] : [];
+  }
+}
+
+// Enumerate once in document order. A scoped find('*') also walks the
+// ancestry of every candidate, even though the subtree is already known.
+function descendants(root: Item): Element[] {
+  const nodes: Element[] = [];
+  const pending = root.children.slice().reverse();
+  while (pending.length) {
+    const node = pending.pop()!;
+    if (!('attribs' in node)) continue;
+    nodes.push(node);
+    for (let i = node.children.length - 1; i >= 0; i--) pending.push(node.children[i]!);
+  }
+  return nodes;
+}
+
+// Expand each distinct sibling range or subtree once. The membership test
+// replaces that combinator, so the following compound still applies in full.
+function positionAnchors(nodes: Element[], part: Group): Set<Element> {
+  const relation = part[0]!.type;
+  if (relation !== SelectorType.Sibling && relation !== SelectorType.Descendant) return new Set(nodes);
+  part.shift();
+  const covered = new Set<Element>();
+  for (const node of nodes) {
+    if (covered.has(node)) continue;
+    if (relation === SelectorType.Sibling) {
+      for (let next = node.next; next; next = next.next)
+        if ('attribs' in next) covered.add(next);
+    } else {
+      for (const child of descendants(node)) covered.add(child);
+    }
+  }
+  return covered;
+}
+
+function positionalGroup(group: Group, candidates: Element[], pseudos: Pseudos): Element[] {
+  let nodes = candidates;
+  let start = 0;
+  for (let i = 0; i <= group.length; i++) {
+    const token = group[i];
+    if (token && !isPosition(token)) continue;
+    const part = group.slice(start, i);
+    if (part.length) {
+      let local = pseudos;
+      const traversal = part.findIndex(isTraversal);
+      if (start && traversal >= 0) {
+        // A combinator searches the original domain, but only the filtered
+        // elements can be its anchors. In particular + cannot skip a sibling.
+        if (traversal) nodes = nodes.filter(compile<Element, Element>([part.splice(0, traversal)], { pseudos }));
+        const anchors = positionAnchors(nodes, part);
+        local = Object.create(pseudos);
+        local.collectoranchor = node => anchors.has(node);
+        part.unshift({ type: SelectorType.Pseudo, name: 'collectoranchor', data: null });
+        nodes = candidates;
+      }
+      if (isTraversal(part.at(-1)!)) part.push({ type: SelectorType.Universal, namespace: null });
+      nodes = nodes.filter(compile<Element, Element>([part], { pseudos: local }));
+    }
+    if (!nodes.length || token?.type !== 'pseudo') break;
+    if (Array.isArray(token.data)) {
+      const excluded = new Set<Element>();
+      for (const branch of token.data)
+        for (const node of positionalGroup(branch, nodes, pseudos)) excluded.add(node);
+      nodes = nodes.filter(node => !excluded.has(node));
+    } else nodes = byIndex(nodes, token.name, token.data);
+    start = i + 1;
+  }
+  return nodes;
+}
+
+type Bindings = Map<string, (item: Item, pseudos: Pseudos) => Match>;
+
 function documentSelectors($: CheerioAPI, pseudos: Pseudos, parsed: FormOwners) {
-  const scoped = new Map<string, Map<string, string>>();
+  const scoped = new Map<string, Bindings>();
   const cache = new Map<string, string>();
   const legends = new Map<Element, Element>();
   let selected: Set<Element> | undefined, radios: Set<Element> | undefined;
@@ -567,7 +679,7 @@ function documentSelectors($: CheerioAPI, pseudos: Pseudos, parsed: FormOwners) 
     return type === 'checkbox' || (type === 'radio' && (!node.attribs.name || (radios ??= checkedRadios(parsed)).has(node)));
   }
   let next = 0;
-  function transform(groups: ReturnType<typeof parse>, bindings: Map<string, string>): boolean {
+  function transform(groups: ReturnType<typeof parse>, bindings: Bindings): boolean {
     let usesScope = false;
     for (const group of groups) for (const [index, token] of group.entries()) {
       const name = 'collector' + next++;
@@ -611,7 +723,10 @@ function documentSelectors($: CheerioAPI, pseudos: Pseudos, parsed: FormOwners) 
           anchorParentExtension(token.data);
           continue;
         }
-        if (scopedArgument) bindings.set(name, stringify(token.data));
+        if (scopedArgument) {
+          const expression = stringify(token.data);
+          bindings.set(name, (_, local) => hasRelative(parse(expression), local));
+        }
         pseudos[name] = hasRelative(token.data, pseudos);
       } else continue;
       group[index] = { type: SelectorType.Pseudo, name, data: null };
@@ -624,10 +739,25 @@ function documentSelectors($: CheerioAPI, pseudos: Pseudos, parsed: FormOwners) 
     if (cached !== undefined) return cached;
     const groups = parse(normalizedSelector(selector));
     checkSelector(groups);
-    const bindings = new Map<string, string>();
+    const bindings: Bindings = new Map();
     transform(groups, bindings);
+    for (const group of groups) {
+      if (isTraversal(group[0]!)) group.unshift(queryScope);
+      if (!group.some(isPosition)) continue;
+      const name = 'collector' + next++;
+      const expression = stringify([group]);
+      const bind = (item: Item, local: Pseudos): Match => {
+        let selected: Set<Element> | undefined;
+        return node => {
+          selected ??= new Set(positionalGroup(parse(expression)[0]!, descendants(item), local));
+          return selected.has(node);
+        };
+      };
+      bindings.set(name, bind);
+      pseudos[name] = bind($.root()[0]!, pseudos);
+      group.splice(0, group.length, { type: SelectorType.Pseudo, name, data: null });
+    }
     if (bindings.size) scoped.set(selector, bindings);
-    for (const group of groups) if (isTraversal(group[0]!)) group.unshift(queryScope);
     const query = stringify(groups);
     cache.set(selector, query);
     return query;
@@ -635,10 +765,8 @@ function documentSelectors($: CheerioAPI, pseudos: Pseudos, parsed: FormOwners) 
   function fieldPseudos(item: Item, selector: string): Pseudos {
     const local: Pseudos = Object.create(pseudos);
     local[queryScope.name] = node => node === item;
-    // Rebind only :has expressions that read the item's :scope. Their
-    // results cannot be shared with the document or the preceding item.
-    for (const [name, expression] of scoped.get(selector) ?? [])
-      local[name] = hasRelative(parse(expression), local);
+    // Bind scope-sensitive :has predicates before positional queries that use them.
+    for (const [name, bind] of scoped.get(selector) ?? []) local[name] = bind(item, local);
     return local;
   }
   return { css, fieldPseudos };

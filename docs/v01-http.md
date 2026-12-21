@@ -58,7 +58,7 @@ HTTP 日期按 [RFC 9110 第 5.6.7 节](https://www.rfc-editor.org/rfc/rfc9110.h
 
 条目、空结果标记、字段、下一页和详情链接都使用 CSS 选择器。要选择下一页按钮 `<a title="&lt;Next&gt;" href="/two">`，可在 JSON 配置中写 `"next_selector": "a[title=\"<Next>\"]"`。引号中的 `<Next>` 用来匹配页面上的属性值。没有匹配的链接时，不会产生候选地址。只有 `empty_selector` 在文档中匹配到元素，缺少条目的页面才算空结果。
 
-请勿把 HTML 片段直接填进选择器。空白、以标签开头的片段和 CSS 解析器拒绝的选择器会在采集前返回 `CONFIG_INVALID`。`:scope`、`:visited`、`:link`、`:any-link`、`:enabled` 和 `:disabled` 都不带括号或参数。插件运行时传给 `context.extract` 的无效规则按插件解析错误处理。
+请勿把 HTML 片段直接填进选择器。空白、以标签开头的片段和 CSS 解析器拒绝的选择器会在采集前返回 `CONFIG_INVALID`。`:scope`、`:root`、`:hover`、`:active`、`:visited`、`:link`、`:any-link`、`:enabled` 和 `:disabled` 都不带括号或参数。插件运行时传给 `context.extract` 的无效规则按插件解析错误处理。
 
 采集器从页面内容判断链接，无法读取访问历史。`:visited` 不匹配任何元素。`:link` 和 `:any-link` 都能匹配有 `href` 的 HTML `a`、`area`、SVG `a` 及 MathML 元素。SVG `a` 缺少 `href` 时也能通过 `xlink:href` 匹配。空的 `href` 仍算有链接属性，但发现地址时会拒绝空目标。要从页面元数据获取下一页，请显式写 `link[rel~="next"][href]`。
 
@@ -98,10 +98,15 @@ HTTP 日期按 [RFC 9110 第 5.6.7 节](https://www.rfc-editor.org/rfc/rfc9110.h
 
 属性和位置条件中，引号外的注释可以分隔标记。例如 `a[data-id=go/**/]` 匹配值 `go`，要匹配值 `go/**/` 则写 `a[data-id="go/**/"]`。匹配空字符串需写 `[data-id=""]`。位置公式的偏移量必须有符号，例如 `:nth-child(2n + 1)`。旧任务若保存了未闭合的引号、`[data-id=]` 或 `:nth-child(2n 1)`，恢复时会收到 `CONFIG_INVALID`。可以用原版本完成旧任务，或修正配置后新建任务。
 
+静态 HTML 支持 Cheerio 的位置筛选扩展。逗号分隔的每个分支按文档顺序从 0 开始计数，字段在每个条目内重新计数。`:eq(n)` 和 `:nth(n)` 选取索引为 n 的元素，负数从末尾倒数。`:lt(n)` 和 `:gt(n)` 分别选取该索引之前和之后的元素。例如只有一个链接时，`a:eq(-1)` 命中该链接，`a:lt(-1)` 和 `a:gt(-1)` 都不命中。参数须为十进制整数，可带正负号和两侧空白。`:first`、`:last`、`:even` 和 `:odd` 不带括号，分别取首项、末项、偶数索引和奇数索引。
+
+先筛选，再从结果继续查询。例如 `a:first + a` 只取第一个链接紧邻的下一个元素，且它必须也是链接。多条路径命中同一元素时只计一次，两个元素即使指向同一网址也分别匹配。位置筛选可用于 `:not()`，不能放入 `:has()`、`:is()`、`:where()` 或 `:matches()`。预检会拒绝 `a:eq(1foo)`、`a:first(1)` 等无效写法，即使前面的条件没有命中。旧任务若保存了这些规则，可用原版本完成，或修正后新建任务。浏览器等待和点击请使用浏览器支持的选择器。
+
 | 字段配置 | 结果 |
 | --- | --- |
 | `{"selector":":scope","attribute":"data-id"}` | 当前条目的 ID |
 | `{"selector":"main article > h2"}` | 当前条目内符合页面结构的第一个标题 |
+| `{"selector":"a:eq(-1)","attribute":"href"}` | 当前条目内最后一个链接的地址 |
 | `{"selector":":scope:has(+ article) > h2"}` | 后面紧接另一条 `article` 时，读取当前条目的直接子标题 |
 | `{"selector":":scope + article h2"}` | 邻居的标题不属于当前条目，选填字段返回 `null`，必填字段或记录 ID 缺失时整页校验失败 |
 

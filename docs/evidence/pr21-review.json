@@ -6048,5 +6048,574 @@
       "package": 37
     },
     "scope": "Local static HTML. Firefox 158.0 for standard CSS only. Cheerio text extensions checked against literal strings. A07 remains blocked."
+  },
+  "positional_filters": {
+    "round": 252,
+    "date": "2026-12-21",
+    "orig": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "base": "83462c9ca82c1e3526c338c53ec9205c39aa5451",
+    "final_stability_inputs_sha256": "2ad829f09d12a9f3a94ae8eb57c1534d6463bf0cd8350dd0a347912c3754edee",
+    "regression_file": "tests/review-pr21-positional-filters.test.mjs",
+    "regression": {
+      "excluding_wide_siblings": {
+        "orig": {
+          "tests": 145,
+          "pass": 60,
+          "fail": 85
+        },
+        "base": {
+          "tests": 145,
+          "pass": 61,
+          "fail": 84
+        }
+      },
+      "final": {
+        "tests": 146,
+        "pass": 146,
+        "fail": 0
+      }
+    },
+    "wide_siblings": {
+      "elements": 10000,
+      "selector": "a:even ~ a:last",
+      "timeout_seconds": 5,
+      "orig": "timed out",
+      "base": "timed out",
+      "final": [
+        "end"
+      ],
+      "nested": [
+        "end"
+      ]
+    },
+    "nested_dependencies": {
+      "node_modules/cheerio/node_modules": [
+        "parse5",
+        "cheerio-select"
+      ],
+      "node_modules/cheerio/node_modules/cheerio-select/node_modules": [
+        "css-what",
+        "css-select"
+      ],
+      "tests": 146,
+      "pass": 146,
+      "fail": 0
+    },
+    "mutation_tests": {
+      "cases_excluding_wide_siblings": 145,
+      "missed_with_initial_142": [
+        "gt-floor",
+        "before-traversal"
+      ],
+      "recheck": "Added a:gt(-6) and two qualified anchors. Replaced a transformation that kept the qualifier in the CSS expression with removal of the qualifier.",
+      "failed_cases_per_isolated_change": {
+        "negative-index": 48,
+        "negative-zero": 4,
+        "negative-boundary": 27,
+        "lt-floor": 1,
+        "lt-equal": 17,
+        "gt-floor": 1,
+        "gt-equal": 11,
+        "odd": 4,
+        "even": 5,
+        "first": 20,
+        "last": 13,
+        "reverse": 3,
+        "no-nesting": 81,
+        "siblings": 6,
+        "descendants": 6,
+        "anchor": 26,
+        "omit-qualifier": 4,
+        "domain": 25,
+        "nested-not": 6,
+        "negation": 8,
+        "ordinal": 79,
+        "bindings": 3,
+        "scope": 1,
+        "integer": 14,
+        "no-args": 5,
+        "state-argument": 3,
+        "hidden-invalid": 2,
+        "invalid-element": 4,
+        "item-selector": 36,
+        "empty-marker": 1,
+        "next": 6,
+        "detail": 39
+      }
+    },
+    "jquery_reference": {
+      "selectors_per_document": 910,
+      "comparisons_per_build": 95550,
+      "normalization": "One result per DOM element in document order. Fixtures use unique IDs and unique hrefs. Distinct nodes with identical targets have a separate regression.",
+      "raw_differences_before_normalization": {
+        "items": 394,
+        "empty": 0,
+        "links": 394,
+        "pagination": 0,
+        "fields": 0
+      },
+      "jquery": "3.5.1",
+      "firefox": "158.0",
+      "documents": 21,
+      "counts": {
+        "items": 19110,
+        "empty": 19110,
+        "links": 19110,
+        "pagination": 19110,
+        "fields": 19110
+      },
+      "duplicate_cases": 394,
+      "differences_by_version": {
+        "orig": {
+          "items": 3810,
+          "empty": 2181,
+          "links": 3810,
+          "pagination": 3056,
+          "fields": 3256
+        },
+        "base": {
+          "items": 3810,
+          "empty": 2181,
+          "links": 3810,
+          "pagination": 3056,
+          "fields": 3256
+        },
+        "nested": {
+          "items": 0,
+          "empty": 0,
+          "links": 0,
+          "pagination": 0,
+          "fields": 0
+        },
+        "final": {
+          "items": 0,
+          "empty": 0,
+          "links": 0,
+          "pagination": 0,
+          "fields": 0
+        }
+      }
+    },
+    "index_reference": {
+      "sizes": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        12,
+        16,
+        18,
+        21,
+        25
+      ],
+      "method": "Compare BigInt position or position minus length with each signed index, independently per field.",
+      "results": {
+        "base": {
+          "cases": 22368,
+          "miss": 7133,
+          "errors": 0,
+          "fields": 44736,
+          "field_miss": 8978
+        },
+        "final": {
+          "cases": 22368,
+          "miss": 0,
+          "errors": 0,
+          "fields": 44736,
+          "field_miss": 0
+        },
+        "nested": {
+          "cases": 22368,
+          "miss": 0,
+          "errors": 0,
+          "fields": 44736,
+          "field_miss": 0
+        }
+      }
+    },
+    "traversal_reference": {
+      "combinators": [
+        "+",
+        "~",
+        ">",
+        "descendant"
+      ],
+      "method": "Filter anchors, then check each candidate by row and offset, with intervening tags and text. Apply the final index once per result set.",
+      "documents": 7,
+      "queries": 5376,
+      "fields": 10752
+    },
+    "argument_validation": {
+      "roles": [
+        "item",
+        "marker",
+        "field",
+        "detail",
+        "next",
+        "wait",
+        "auth",
+        "challenge",
+        "click"
+      ],
+      "configurations": {
+        "base": {
+          "valid": 765,
+          "rejected": 585,
+          "accepted_invalid": 2367,
+          "valid_failed": 0
+        },
+        "final": {
+          "valid": 765,
+          "rejected": 2952,
+          "accepted_invalid": 0,
+          "valid_failed": 0
+        },
+        "nested": {
+          "valid": 765,
+          "rejected": 2952,
+          "accepted_invalid": 0,
+          "valid_failed": 0
+        }
+      }
+    },
+    "controls": {
+      "selectors": 1680,
+      "expected_singleton_changes": [
+        "a#k12:eq(-1)",
+        "main a#k12:eq(-1)",
+        "main > section > a#k12:eq(-1)",
+        "section:has(.num-2) a#k12:eq(-1)",
+        "section:nth-child(2) > a#k12:eq(-1)",
+        "section:not([data-no=\"2\"]) > a#k12:eq(-1)"
+      ],
+      "mismatches": 0
+    },
+    "boundaries": {
+      "link_limited": [
+        0,
+        0,
+        1
+      ],
+      "records": [
+        9999,
+        10000
+      ],
+      "over_limit": 10001,
+      "fields": 40000,
+      "siblings": 24
+    },
+    "loopback": {
+      "control_records": {
+        "base": {
+          "html": {
+            "eq_ids": [
+              "draft-1",
+              "draft-2"
+            ],
+            "not_gt_ids": [
+              "draft-1",
+              "draft-2"
+            ],
+            "unfiltered_ids": [
+              "draft-1",
+              "draft-2"
+            ],
+            "lt_marker": "success",
+            "gt_marker": "success"
+          },
+          "plugin": {
+            "eq_ids": [
+              "draft-1",
+              "draft-2"
+            ],
+            "not_gt_ids": [
+              "draft-1",
+              "draft-2"
+            ],
+            "unfiltered_ids": [
+              "draft-1",
+              "draft-2"
+            ],
+            "lt_marker": "success",
+            "gt_marker": "success"
+          }
+        },
+        "final": {
+          "html": {
+            "eq_ids": [
+              "active-1",
+              "active-2"
+            ],
+            "not_gt_ids": [
+              "active-1",
+              "active-2"
+            ],
+            "unfiltered_ids": [
+              "draft-1",
+              "draft-2"
+            ],
+            "lt_marker": "failed",
+            "gt_marker": "failed"
+          },
+          "plugin": {
+            "eq_ids": [
+              "active-1",
+              "active-2"
+            ],
+            "not_gt_ids": [
+              "active-1",
+              "active-2"
+            ],
+            "unfiltered_ids": [
+              "draft-1",
+              "draft-2"
+            ],
+            "lt_marker": "failed",
+            "gt_marker": "failed"
+          }
+        }
+      },
+      "frozen_invalid_rules": {
+        "roles": [
+          [
+            ":eq(0bad)",
+            "item"
+          ],
+          [
+            ":eq(0bad)",
+            "field"
+          ],
+          [
+            ":eq(0bad)",
+            "marker"
+          ],
+          [
+            ":eq(0bad)",
+            "next"
+          ],
+          [
+            ":eq(0bad)",
+            "detail"
+          ],
+          [
+            ":eq(0bad)",
+            "wait"
+          ],
+          [
+            ":eq(0bad)",
+            "click"
+          ],
+          [
+            ":first(1)",
+            "item"
+          ],
+          [
+            ":first(1)",
+            "field"
+          ],
+          [
+            ":first(1)",
+            "marker"
+          ],
+          [
+            ":first(1)",
+            "next"
+          ],
+          [
+            ":first(1)",
+            "detail"
+          ],
+          [
+            ":first(1)",
+            "wait"
+          ],
+          [
+            ":first(1)",
+            "click"
+          ],
+          [
+            ":not(:hover(x))",
+            "item"
+          ],
+          [
+            ":not(:hover(x))",
+            "field"
+          ],
+          [
+            ":not(:hover(x))",
+            "marker"
+          ],
+          [
+            ":not(:hover(x))",
+            "next"
+          ],
+          [
+            ":not(:hover(x))",
+            "detail"
+          ],
+          [
+            ":not(:hover(x))",
+            "wait"
+          ],
+          [
+            ":not(:hover(x))",
+            "click"
+          ]
+        ],
+        "rejected": 42,
+        "unchanged": 21,
+        "extra_requests": 0,
+        "old_resume": 21
+      },
+      "cli_preflight": {
+        "rejected": 27,
+        "valid": 8,
+        "requests": 0
+      },
+      "writers": [
+        {
+          "version": "orig",
+          "values": [
+            "Lower 1",
+            "Lower 2",
+            "Lower 3"
+          ],
+          "resume": "original after incompatible",
+          "hits": [
+            "/orig/first",
+            "/orig/lower",
+            "/orig/legacy"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        },
+        {
+          "version": "base",
+          "values": [
+            "Lower 1",
+            "Upper 2",
+            "Upper 3"
+          ],
+          "resume": "final",
+          "hits": [
+            "/base/first",
+            "/base/lower",
+            "/base/end"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        },
+        {
+          "version": "final",
+          "values": [
+            "Upper 1",
+            "Upper 2",
+            "Upper 3"
+          ],
+          "resume": "final",
+          "hits": [
+            "/final/first",
+            "/final/upper",
+            "/final/end"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        }
+      ],
+      "forced_stops": [
+        {
+          "type": "record_committed",
+          "committed_before": 2,
+          "pending": 2,
+          "attempts": 3,
+          "records": 6,
+          "hits": [
+            "/first",
+            "/book/next",
+            "/book/item"
+          ]
+        },
+        {
+          "type": "page_result",
+          "committed_before": 2,
+          "pending": 2,
+          "attempts": 3,
+          "records": 6,
+          "hits": [
+            "/first",
+            "/book/next",
+            "/book/item"
+          ]
+        }
+      ]
+    },
+    "replayed_fixtures": {
+      "literal_queries": 70800,
+      "relative_queries": 183680,
+      "rich_select": 125500,
+      "form_parsing": 73080,
+      "form_options": 26545,
+      "states": 18420,
+      "deep_states": 16000,
+      "scope": 19100,
+      "template_documents": 400,
+      "json_paths": 4914,
+      "prior_dom_comparison": {
+        "total": 25949,
+        "form": 8673,
+        "changed": 0
+      },
+      "class_words": 1679610,
+      "mismatches": 0
+    },
+    "core": {
+      "files": 213,
+      "concurrency": 8,
+      "preserved_by_name_and_multiplicity": 8790,
+      "tests": 8936,
+      "pass": 8936,
+      "fail": 0
+    },
+    "focused": {
+      "files": 25,
+      "concurrency": 1,
+      "tests": 1590,
+      "pass": 1590,
+      "fail": 0
+    },
+    "verification": {
+      "compiled_changes": [
+        "adapters/html.js"
+      ],
+      "public_declaration_unchanged": true,
+      "schemas": 11,
+      "architecture": 11,
+      "compatibility": 10,
+      "package": 37
+    },
+    "scope": "Local static HTML. Offline jQuery 3.5.1 in Firefox 158.0 plus independent index and traversal models. Browser actions were preflighted only. A07 remains blocked."
   }
 }
