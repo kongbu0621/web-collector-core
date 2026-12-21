@@ -2,6 +2,25 @@
 
 2026-12-12 至 21 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百四十七轮复核 · PR #21 表单选中值与必填状态
+
+父提交 `0280458` 用 `input:checked` 提取单选组 ID 时，会把早已取消选中的草稿值写进正式记录。下拉框也可能选中禁用的首项，隐藏输入框还会被 `:optional` 误判为空结果标记。[HTML 提取器](../src/adapters/html.ts)现在按表单归属、名称和文档顺序确定单选项，按显示行数、禁用状态和显式选择确定下拉框选项。直接检查 `[checked]` 或 `[selected]` 仍读取原始标记。
+
+| 验证 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-pr21-selector-choices.test.mjs) | #20 合并版通过 34/100，父提交通过 39/100，修复后通过 100/100。首批用例漏检了跳过 `checked` 属性检查的错误，补齐后 32 处独立改错各触发 1 至 55 项失败 |
+| 离线 Firefox 158.0 | 281 份页面分别核对条目、空结果、详情链接、分页和字段各 5309 次。父提交依次有 2723、419、2723、1030、2459 次差异。修复版和嵌套依赖安装版各 26545 次比对均一致 |
+| 分组与选项 | 4000 种单选归属和 2048 种下拉框组合，父提交分别有 1222、836 份页面的选中项不一致。修复版、嵌套安装版均与浏览器一致。另测的两个不规范样本仍有解析差异，见下文 |
+| 实际写入 | 内置提取及插件从单选组和下拉框读取 ID，旧版均写入 `draft-1`、`draft-2`，修复后均为 `active-1`、`active-2`。明确读取 `[checked]` 时仍得到草稿值。缺少有效空结果标记的页面返回 `CONTENT_INVALID` |
+| 额度与顺序 | 每组两项均有 `checked`，9999 和 10000 组逐项核对，10001 组触发整页超额。999、1000、1001 个目标分别超限 0、0、1 个。100 个条目和 100 个字段分别正反序排列，40000 次字段核对一致 |
+| 预检与恢复 | 9 个配置入口接受 756 个有效样本，拒绝 1512 个无效样本。CLI 预检拒绝 78 次、接受 17 次，未发起页面请求。父提交的首条记录和已排队的 `/lower` 保留，后续选择 `/end`。新任务从 `/upper` 继续。JSON、JSONL、CSV 与事件一致。两次强制中断恢复后各请求 3 页、导出 6 条不同记录 |
+
+**解析边界**　`select` 内嵌 `datalist` 时，当前解析器丢弃包装，默认选中项与 Firefox 不同。把 `form` 起始标签写在 `table` 和 `tr` 之间时，表单归属与 Firefox 初始解析不同，Firefox 自己序列化后重读也出现相同的归属变化。将列表分开、把表单放在表格外、显式指定表单 ID 三个规范样本均一致。详见[选择器说明](v01-http.md#html-选择器)。
+
+GX10 ARM64 离线编译，208 个文件共 8326/8326 通过，按名称和次数保留原有 8226 项。20 个文件串行 980/980 通过。122 份编译产物仅 `adapters/html.js` 变化，声明和依赖锁未改。11 份 Schema 一致，架构 11/11、兼容性 10/10、独立包 37/37 通过。
+
+[验证数据](evidence/pr21-review.json)见 `selector_form_choices`。本轮使用本机回环服务和合成页面，未运行锁定双浏览器、外站、实际代理、Windows、macOS 或新版两小时长测。A07 仍阻塞发布。
+
 ## 第二百四十六轮复核 · PR #21 链接和表单控件的 CSS 状态
 
 父提交 `7a89dd8` 会把页面元数据 `<link>` 当成 `:any-link`，漏掉只写 `xlink:href` 的 SVG 链接。用 `input:enabled` 读取商品 ID 时，禁用字段组中的草稿值可能排在正式值之前并被写入。[选择器实现](../src/adapters/html.ts)现在按元素所属命名空间、属性和祖先判断状态。[配置预检](../src/config/index.ts)也会拒绝带参数的 `:scope` 和 `:visited`。

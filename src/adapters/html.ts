@@ -167,6 +167,99 @@ function controlState(node: Element, legends: Map<Element, Element>): 'enabled' 
   return 'enabled';
 }
 
+const noRequiredState = new Set(['hidden', 'button', 'submit', 'reset', 'image', 'range', 'color']);
+
+function requirement(node: Element): 'required' | 'optional' | undefined {
+  if (node.namespace !== htmlNamespace) return undefined;
+  if (node.name === 'input') {
+    if (noRequiredState.has(asciiLower(node.attribs.type ?? ''))) return undefined;
+  } else if (node.name !== 'textarea' && node.name !== 'select') return undefined;
+  return Object.hasOwn(node.attribs, 'required') ? 'required' : 'optional';
+}
+
+// Cache both hits and misses while resolving a single document's groups.
+function ancestorLookup(name: string) {
+  const cache = new Map<Element, Element | undefined>();
+  return (node: Element): Element | undefined => {
+    const path: Element[] = [];
+    let owner: Element | undefined;
+    for (let p = node.parent; p && 'name' in p; p = p.parent) {
+      if (p.namespace === htmlNamespace && p.name === name) { owner = p; break; }
+      if (cache.has(p)) { owner = cache.get(p); break; }
+      path.push(p);
+    }
+    for (const parent of path) cache.set(parent, owner);
+    return owner;
+  };
+}
+
+// HTML parses an initial nonnegative integer, including a leading plus.
+// Missing, invalid and overflowing sizes use a single select's default of 1.
+function singleRow(select: Element): boolean {
+  const size = Number(/^[\t\n\f\r ]*\+?(\d+)/.exec(select.attribs.size ?? '')?.[1] ?? 0);
+  return size <= 1 || size > 0x7fffffff;
+}
+
+function selectedOptions($: CheerioAPI, legends: Map<Element, Element>): Set<Element> {
+  const selectOf = ancestorLookup('select');
+  const selected = new Set<Element>();
+  const single = new Map<Element, Element | null>();
+  for (const option of $('option')) {
+    if (option.namespace !== htmlNamespace) continue;
+    const explicit = Object.hasOwn(option.attribs, 'selected');
+    const select = selectOf(option);
+    if (!select || Object.hasOwn(select.attribs, 'multiple')) {
+      if (explicit) selected.add(option);
+    } else if (explicit) {
+      // The last explicit option wins, even when disabled.
+      single.set(select, option);
+    } else if (!single.has(select) && controlState(option, legends) === 'enabled') {
+      single.set(select, singleRow(select) ? option : null);
+    }
+  }
+  for (const option of single.values()) if (option) selected.add(option);
+  return selected;
+}
+
+function checkedRadios($: CheerioAPI): Set<Element> {
+  const formOf = ancestorLookup('form');
+  const owners = new Map<string, Element | undefined>();
+  const pending = new Map<string, Element[]>();
+  const unowned = new Map<string, Element>();
+  const groups = new Map<Element | undefined, Map<string, Element>>([[undefined, unowned]]);
+  function check(node: Element, owner: Element | undefined) {
+    let group = groups.get(owner);
+    if (!group) groups.set(owner, group = new Map());
+    group.set(node.attribs.name!, node);
+  }
+  for (const node of $('input[checked], [id]')) {
+    const { id, form, name } = node.attribs;
+    if (id && !owners.has(id)) {
+      const owner = node.namespace === htmlNamespace && node.name === 'form' ? node : undefined;
+      owners.set(id, owner);
+      // Forward references start in the unowned group. Reassociation
+      // cannot restore a radio already unchecked by another group member.
+      if (owner) for (const radio of pending.get(id) ?? []) {
+        if (unowned.get(radio.attribs.name!) !== radio) continue;
+        unowned.delete(radio.attribs.name!);
+        check(radio, owner);
+      }
+      pending.delete(id);
+    }
+    if (node.namespace !== htmlNamespace || node.name !== 'input' || !name ||
+        !Object.hasOwn(node.attribs, 'checked') || asciiLower(node.attribs.type ?? '') !== 'radio') continue;
+    if (form && !owners.has(form)) {
+      let waiting = pending.get(form);
+      if (!waiting) pending.set(form, waiting = []);
+      waiting.push(node);
+    }
+    check(node, form === undefined ? formOf(node) : owners.get(form));
+  }
+  const radios = new Set<Element>();
+  for (const group of groups.values()) for (const radio of group.values()) radios.add(radio);
+  return radios;
+}
+
 // Keep the user's :scope separate from the implicit anchors css-select
 // introduces for relative selectors inside :has().
 const queryScope = { type: SelectorType.Pseudo, name: 'collectorscope', data: null } as const;
@@ -182,9 +275,17 @@ function anchorHas(groups: ReturnType<typeof parse>): void {
   }
 }
 
-function documentSelectors(pseudos: NonNullable<CheerioOptions['pseudos']>) {
+function documentSelectors($: CheerioAPI, pseudos: NonNullable<CheerioOptions['pseudos']>) {
   const cache = new Map<string, string>();
   const legends = new Map<Element, Element>();
+  let selected: Set<Element> | undefined, radios: Set<Element> | undefined;
+  function checked(node: Element, optionsOnly: boolean): boolean {
+    if (node.namespace !== htmlNamespace) return false;
+    if (node.name === 'option') return (selected ??= selectedOptions($, legends)).has(node);
+    if (optionsOnly || node.name !== 'input' || !Object.hasOwn(node.attribs, 'checked')) return false;
+    const type = asciiLower(node.attribs.type ?? '');
+    return type === 'checkbox' || (type === 'radio' && (!node.attribs.name || (radios ??= checkedRadios($)).has(node)));
+  }
   let next = 0;
   function transform(groups: ReturnType<typeof parse>): void {
     for (const group of groups) for (const [index, token] of group.entries()) {
@@ -212,6 +313,10 @@ function documentSelectors(pseudos: NonNullable<CheerioOptions['pseudos']>) {
         pseudos[name] = isLink;
       } else if (token.type === 'pseudo' && (token.name === 'enabled' || token.name === 'disabled')) {
         pseudos[name] = node => controlState(node, legends) === token.name;
+      } else if (token.type === 'pseudo' && (token.name === 'required' || token.name === 'optional')) {
+        pseudos[name] = node => requirement(node) === token.name;
+      } else if (token.type === 'pseudo' && (token.name === 'checked' || token.name === 'selected')) {
+        pseudos[name] = node => checked(node, token.name === 'selected');
       } else if (token.type === 'pseudo' && (token.name === 'contains' || token.name === 'icontains')) {
         // Keep literal text (including escaped punctuation) out of stringify.
         pseudos[name] = compile([[token]]);
@@ -247,7 +352,7 @@ export function loadDocument(text: string) {
   const document = root[0]!;
   const html = root.children()[0];
   pseudos[queryScope.name] = node => node === html;
-  const css = documentSelectors(pseudos);
+  const css = documentSelectors($, pseudos);
   function findField(item: Item, selector: string): Cheerio<Item> {
     const query = css(selector);
     // A standalone :scope is the collector's shorthand for the item itself.

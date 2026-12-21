@@ -64,6 +64,17 @@ HTTP 日期按 [RFC 9110 第 5.6.7 节](https://www.rfc-editor.org/rfc/rfc9110.h
 
 `:enabled` 和 `:disabled` 只匹配 HTML 的 `input`、`button`、`textarea`、`select`、`fieldset`、`optgroup` 和 `option`。例如 `input:enabled` 会跳过禁用字段组中的输入框。在禁用的 `fieldset` 下，找到它的直接子元素中第一个 `legend`。该 `legend` 内的控件豁免这一层禁用，仍受自身属性和外层字段组约束。`option` 可继承所属 `optgroup` 的禁用状态，不继承 `select` 或 `fieldset` 的禁用状态。只检查元素自身是否有禁用属性时，用 `[disabled]`。即使值写成 `"false"`，这个布尔属性仍生效。
 
+表单选择状态按采集到的 HTML 计算。脚本或用户操作只修改了页面中的控件状态，未写回 HTML 属性时，重新解析快照无法还原这次操作。
+
+| 要读取的内容 | HTML 提取和链接发现的选择器 |
+| --- | --- |
+| 单选按钮或复选框的选中值 | `input:checked`。同一表单中非空名称相同的单选按钮只保留最后选中项。字段分属不同条目时仍按整份文档分组。显式的 `form` 属性参与确定归属 |
+| 下拉框选中项 | `option:checked`。单选框有多个 `selected` 时取最后一个。没有显式选择且只显示一行时默认选中首个未禁用选项。多选框保留所有显式选择。HTML 提取器也支持 Cheerio 的 `:selected` 扩展 |
+| 标有属性的全部元素 | `[checked]`、`[selected]`，可用于核对原始标记 |
+| 支持必填约束的控件 | `:required` 和 `:optional`。隐藏输入、按钮、图像按钮、重置、提交、颜色和范围输入均不匹配这两个选择器 |
+
+两种不规范的嵌套会影响选中值。将 `datalist` 写在 `select` 内时，当前解析器可能丢弃 `datalist` 包装，使其中的选项参与下拉框默认选择。把 `form` 起始标签放在 `table` 与 `tr` 之间时，序列化可能丢失单选组的表单归属。可把 `datalist` 与 `select` 分开，将表单放在表格外部，或用 `form="表单ID"` 指定输入框的所属表单。
+
 条目、空结果标记和链接在文档中查询。`:scope` 指向文档的 `html` 元素，例如 `:scope > body > main article`。在 `:has(article h2)` 中，`article` 必须是被检查元素的后代。要筛选自己带有标题的条目，写 `article:has(h2)`。要限定标题是直接子元素，写 `article:has(> h2)`。
 
 字段单独写 `:scope` 时读取当前条目本身。没有配置 `item_selector` 时，单独的 `:scope` 保留整份文档的读取方式。其他字段选择器取当前条目内按文档顺序匹配的第一个后代元素。祖先和相邻元素可以参与条件判断，但不会作为其他条目的字段返回。
