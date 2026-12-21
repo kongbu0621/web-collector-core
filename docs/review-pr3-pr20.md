@@ -1,6 +1,25 @@
 # PR #3 至 #20 合并后复核
 
-2026-12-12 至 21 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
+2026-12-12 至 22 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
+
+## 第二百五十三轮复核 · PR #21 根元素和兄弟元素的位置
+
+在父提交 `225a044` 上，`html:nth-child(n) > body > a` 漏掉全部 5 个链接，改写为等价的 `html:nth-child(n+1) > body > a` 又能命中。底层匹配器对 `n` 的优化要求父节点是元素，漏掉了父节点为文档的 `html`。使用否定条件时也会把缺失的内容判成正常空页。
+
+[HTML 选择器](../src/adapters/html.ts)现在按元素在同一父节点下的位置匹配四种 `:nth-*` 条件，分别缓存正序、倒序、同类和全部元素的序号。位置从 1 开始，同类元素的判断包含命名空间和标签名。解析公式时先区分整数与标识符，再解码转义。旧任务若使用转义数字代替整数，见[升级说明](v01-http.md#html-选择器)。
+
+| 验证 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-pr21-structural-selectors.test.mjs) | #20 合并版通过 65/131，父提交通过 74/131，修复版和嵌套依赖版均通过 131/131。首批 127 项未检出移除右括号检查的改动。补齐四种公式的截断用例后，逐一注入 30 处错误，每处触发 4 至 74 项失败 |
+| 离线 Firefox 158.0 | 12 份页面各测 1276 个选择器，覆盖条目、空页标记、详情链接、分页和字段。父提交前四个入口各有 2728 次偏差，字段有 2288 次。修复后两种依赖布局各 76560 次比对均一致。既有 1680 条查询结果不变 |
+| 公式与配置 | 浏览器核对 2162 种写法，父提交误收 375 种、误拒 17 种。四种位置条件分别在 9 个入口预检，修复版接受 12420 个有效配置，拒绝 65412 个无效配置。CLI 对 8 个有效配置和 27 个无效配置的预检没有发出请求 |
+| 整数计算与浏览器差异 | 以枚举和已知序号核对 8448 次查询、16896 次字段。父提交分别偏差 576、1044 次，修复后均为零。另测 168 个边界样例，有 20 个结果与 Firefox 不同，均涉及大幅度偏移。静态提取保留精确整数结果。跨环境使用时可将 `2n-2147483648` 写成 `even` |
+| 数量与顺序 | 核对 9999 和 10000 条 ID，10001 条整页超额。999、1000、1001 个目标分别超限 0、0、1 个。条目和字段正反序共核对 40000 次。在 19999 个兄弟元素中两次提取最后一个链接，本机单次测试父提交约 6447 毫秒，修复版约 65 毫秒。另在 8192 个元素上排除解析时间，四种查询合计耗时取三次中位数，分别约 650 和 7 毫秒 |
+| 实际写入与恢复 | 内置提取和插件均从误写草稿 ID 恢复为正式 ID，伪空页均报 `CONTENT_INVALID`。21 个旧任务各两次拒绝无效公式，未发请求或改写历史数据，原版本均可继续。兼容任务保留已提交的 `Lower 1` 和已排队的 `/base/lower`，后续写入 `Upper 2`、`Upper 3`。JSON、JSONL、CSV 与事件一致。分别在记录提交和页面完成后中断，恢复后均请求 3 页，导出 6 条不同记录 |
+
+GX10 ARM64 离线编译。214 个文件共 9067/9067 通过，按名称和次数保留原有 8936 项。26 个文件串行 1721/1721 通过。122 份编译产物中仅 `adapters/html.js` 变化。公开声明、依赖锁和 11 份 Schema 未变。架构 11/11、兼容性 10/10、独立包 37/37 通过。
+
+[验证数据](evidence/pr21-review.json)见 `structural_selectors`。Firefox 仅用于离线文档查询，浏览器动作只验证配置。未运行锁定双浏览器、外站、实际代理、Windows、macOS 或新版两小时长测。A07 仍阻塞发布。
 
 ## 第二百五十二轮复核 · PR #21 位置筛选与相邻链接
 

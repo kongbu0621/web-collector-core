@@ -200,7 +200,47 @@ function textArgument(text: string, start: number): [string, number] {
 }
 
 const nthName = /^nth-(?:last-)?(?:child|of-type)$/;
-const nthRule = /^[\t\n\f\r ]*(?:odd|even|[+-]?(?:\d+|\d*n(?:[\t\n\f\r ]*[+-][\t\n\f\r ]*\d+)?))[\t\n\f\r ]*$/i;
+const nthRule = /^(?:odd|even|[+-]?(?:\d+|\d*n(?:[+-]\d+)?))$/;
+
+// Read the integer and identifier separately before css-what unescapes
+// them. An escaped digit can belong to the identifier n-1, but cannot
+// start a number. Comments separate tokens, even without whitespace.
+function nthArgument(text: string, start: number, identifier: RegExp): [string, number] {
+  let at = start;
+  function read(pattern: RegExp): string {
+    pattern.lastIndex = at;
+    const value = pattern.exec(text)?.[0] ?? '';
+    at += value.length;
+    return value;
+  }
+  const gap = /(?:[\t\n ]|\/\*[\s\S]*?\*\/)*/y;
+  read(gap);
+  const number = read(/[+-]?\d+/y);
+  const plus = !number && text[at] === '+';
+  if (plus) {
+    at++;
+    // The leading + in +n is a separate delimiter, with no space allowed.
+    read(/(?:\/\*[\s\S]*?\*\/)*/y);
+  }
+  const raw = read(identifier);
+  const word = raw.replace(/\\(?:([\da-f]{1,6})[\t\n ]?|([^\n]))/gi, (_, hex, simple) =>
+    hex ? String.fromCodePoint(cssScalar(parseInt(hex, 16))) : simple).toLowerCase();
+  const validWord = number || plus ? /^n(?:-\d*)?$/ : /^(?:odd|even|-?n(?:-\d*)?)$/;
+  if (raw && !validWord.test(word))
+    throw new Error('Invalid CSS position identifier');
+  let formula = number + word;
+  read(gap);
+  if (word.endsWith('n') && (text[at] === '+' || text[at] === '-')) {
+    formula += text[at++];
+    read(gap);
+  }
+  if (formula.endsWith('-') || formula.endsWith('+')) {
+    formula += read(/\d+/y);
+    read(gap);
+  }
+  if (text[at] !== ')' || !nthRule.test(formula)) throw new Error('Invalid CSS position');
+  return [formula + ')', at + 1];
+}
 
 // Normalize CSS input before css-what decodes escapes as UTF-16. Two
 // independently escaped surrogate code points must never form one character.
@@ -209,17 +249,15 @@ function normalizedSelector(selector: string): string {
   const text = selector.replace(/[\0\uD800-\uDFFF]/gu, '\uFFFD').replace(/\r\n?|\f/g, '\n');
   const hex = /[\da-fA-F]{1,6}/y;
   const identifier = /(?:[\w-]|\\(?:[\da-f]{1,6}[\t\n ]?|[^\n]))+/iy;
-  let quote = '', out = '', afterTraversal = false, inNth = false;
+  let quote = '', out = '', afterTraversal = false;
   let attribute: 'name' | 'value' | 'seen' | undefined;
   for (let at = 0; at < text.length;) {
     let ch = text[at++]!;
     if (!quote && ch === '/' && text[at] === '*') {
       const end = text.indexOf('*/', at + 1);
       if (end < 0) throw new Error('Unterminated CSS comment');
-      if (attribute || inNth) {
-        // Comments separate tokens. Never join halves of an attribute value
-        // or coefficient. The leading '+' in +n is itself a delimiter.
-        if (!(inNth && out.endsWith('+') && /[nN/]/.test(text.charAt(end + 2)))) out += ' ';
+      if (attribute) {
+        out += ' ';
         at = end + 2;
         continue;
       }
@@ -243,16 +281,17 @@ function normalizedSelector(selector: string): string {
         if (raw && text[identifier.lastIndex] === '(') {
           const token = raw.includes('\\') ? parse(':' + raw)[0]?.[0] : undefined;
           const name = token?.type === 'pseudo' ? token.name : raw.toLowerCase();
-          if (name === 'contains' || name === 'icontains') {
-            const [argument, end] = textArgument(text, identifier.lastIndex + 1);
+          const nth = nthName.test(name);
+          if (nth || name === 'contains' || name === 'icontains') {
+            const start = identifier.lastIndex + 1;
+            const [argument, end] = nth ? nthArgument(text, start, identifier) : textArgument(text, start);
             out += ':' + name + '(' + argument;
             at = end;
             afterTraversal = false;
             continue;
           }
-          inNth = nthName.test(name);
         }
-      } else if (ch === ')') inNth = false;
+      }
     }
     afterTraversal = cssSpace.test(ch) || '>+~<'.includes(ch);
     if (ch === '"' || ch === "'") {
@@ -580,6 +619,54 @@ function isPosition(token: Group[number]): boolean {
     (token.name === 'not' && Array.isArray(token.data) && token.data.some(group => group.some(isPosition))));
 }
 
+// Structural positions count element siblings, including the document's
+// single html element. Index each sibling list once per direction and kind.
+function siblingRank(name: string) {
+  const reverse = name.startsWith('nth-last-');
+  const byType = name.endsWith('-of-type');
+  const ranks = new WeakMap<Element, number>();
+  return (node: Element): number => {
+    const known = ranks.get(node);
+    if (known !== undefined) return known;
+    const siblings = node.parent!.children;
+    const counts = byType ? new Map<string, number>() : undefined;
+    let index = 0;
+    for (let i = 0; i < siblings.length; i++) {
+      const sibling = siblings[reverse ? siblings.length - 1 - i : i]!;
+      if (!('attribs' in sibling)) continue;
+      if (counts) {
+        const type = sibling.namespace + ':' + sibling.name;
+        index = (counts.get(type) ?? 0) + 1;
+        counts.set(type, index);
+      } else index++;
+      ranks.set(sibling, index);
+    }
+    return ranks.get(node)!;
+  };
+}
+
+function structuralMatch(rank: (node: Element) => number, formula: string): Match {
+  if (formula === 'odd') return node => rank(node) % 2 === 1;
+  if (formula === 'even') return node => rank(node) % 2 === 0;
+  const n = formula.indexOf('n');
+  if (n < 0) {
+    const position = Number(formula);
+    return node => rank(node) === position;
+  }
+  // The input can exceed Number's precision. Rounding the offset by one
+  // changes the entire sequence, even on a page with only two elements.
+  const coefficient = formula.slice(0, n);
+  const step = BigInt(coefficient === '-' ? '-1' : coefficient || '1');
+  const offset = BigInt(formula.slice(n + 1) || '0');
+  if (step === 1n && offset <= 1n) return () => true;
+  if (step <= 0n && offset < 1n) return () => false;
+  return node => {
+    const delta = BigInt(rank(node)) - offset;
+    if (delta === 0n) return true;
+    return (delta > 0n ? step > 0n : step < 0n) && delta % step === 0n;
+  };
+}
+
 // These Cheerio extensions count the current ordered matches, independently
 // in each selector branch and each item. Negative indices start at the end.
 function byIndex(nodes: Element[], name: string, argument: string | null): Element[] {
@@ -669,6 +756,7 @@ type Bindings = Map<string, (item: Item, pseudos: Pseudos) => Match>;
 function documentSelectors($: CheerioAPI, pseudos: Pseudos, parsed: FormOwners) {
   const scoped = new Map<string, Bindings>();
   const cache = new Map<string, string>();
+  const ranks = new Map<string, ReturnType<typeof siblingRank>>();
   const legends = new Map<Element, Element>();
   let selected: Set<Element> | undefined, radios: Set<Element> | undefined;
   function checked(node: Element, optionsOnly: boolean): boolean {
@@ -703,6 +791,10 @@ function documentSelectors($: CheerioAPI, pseudos: Pseudos, parsed: FormOwners) 
             return matchesValue(token.action, asciiLower(raw), lower);
           return matchesValue(token.action, raw, token.value);
         };
+      } else if (token.type === 'pseudo' && nthName.test(token.name) && typeof token.data === 'string') {
+        const rank = ranks.get(token.name) ?? siblingRank(token.name);
+        ranks.set(token.name, rank);
+        pseudos[name] = structuralMatch(rank, token.data);
       } else if (token.type === 'pseudo' && (token.name === 'link' || token.name === 'any-link')) {
         pseudos[name] = isLink;
       } else if (token.type === 'pseudo' && (token.name === 'enabled' || token.name === 'disabled')) {
