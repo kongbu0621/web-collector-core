@@ -8845,5 +8845,373 @@
       "package": 37
     },
     "scope": "Offline Atom fixtures and loopback SDK and CLI. No live feed or full RFC conformance suite. A07 remains blocked."
+  },
+  "atom_content": {
+    "round": 258,
+    "date": "2026-12-22",
+    "orig": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "base": "74840f9075d500c7c832284468a53f7ecb707ac3",
+    "final_stability_inputs_sha256": "f7bb774af4a2f4d0a0cece9799737f19ab475594f1bcfef768cc1585da84943d",
+    "regression_file": "tests/review-pr21-atom-content.test.mjs",
+    "regression": {
+      "orig": {
+        "tests": 49,
+        "pass": 20,
+        "fail": 29
+      },
+      "base": {
+        "tests": 49,
+        "pass": 20,
+        "fail": 29
+      },
+      "final": {
+        "tests": 49,
+        "pass": 49,
+        "fail": 0
+      },
+      "nested": {
+        "tests": 49,
+        "pass": 49,
+        "fail": 0
+      }
+    },
+    "offline_npm_nested_install": {
+      "files": 5,
+      "tests": 232,
+      "pass": 232,
+      "fail": 0
+    },
+    "mutation_tests": {
+      "cases": 49,
+      "failed_cases_per_isolated_change": {
+        "flatten": 26,
+        "all-markup": 18,
+        "ignore-text-construct": 2,
+        "ignore-scope": 1,
+        "ordinary-xml": 7,
+        "only-standard": 1,
+        "suffix": 8,
+        "prefix": 3,
+        "suffix-anywhere": 1,
+        "loose-xml": 1,
+        "ignore-params": 3,
+        "case": 4,
+        "entity-application": 12,
+        "entity-text": 1,
+        "literal-text": 3,
+        "attributes": 2,
+        "attr-namespace": 12,
+        "element-namespace": 14,
+        "flatten-type": 4,
+        "default-type": 4,
+        "no-default": 2,
+        "empty-src": 1,
+        "discard-src": 3,
+        "inline-src": 1,
+        "shared-budget": 1,
+        "omit-summary": 1,
+        "byte-count": 1,
+        "equal-budget": 1
+      }
+    },
+    "content_reference": {
+      "method": "Cross 3 default namespaces, 16 MIME choices, 8 shapes and 8 text tokens. Classify with email.message. Reparse XML output with ElementTree and compare expanded names, attributes, text and tails. Plain controls reuse text tokens across shapes.",
+      "builds": {
+        "orig": {
+          "documents": 3072,
+          "markup": 1920,
+          "plain": 1152,
+          "lost_structure": 1920,
+          "changed_tree": 0,
+          "changed_text": 144,
+          "changed_type": 0
+        },
+        "base": {
+          "documents": 3072,
+          "markup": 1920,
+          "plain": 1152,
+          "lost_structure": 1920,
+          "changed_tree": 0,
+          "changed_text": 0,
+          "changed_type": 0
+        },
+        "final": {
+          "documents": 3072,
+          "markup": 1920,
+          "plain": 1152,
+          "lost_structure": 0,
+          "changed_tree": 0,
+          "changed_text": 0,
+          "changed_type": 0
+        },
+        "nested": {
+          "documents": 3072,
+          "markup": 1920,
+          "plain": 1152,
+          "lost_structure": 0,
+          "changed_tree": 0,
+          "changed_text": 0,
+          "changed_type": 0
+        },
+        "npm-tree": {
+          "documents": 3072,
+          "markup": 1920,
+          "plain": 1152,
+          "lost_structure": 0,
+          "changed_tree": 0,
+          "changed_text": 0,
+          "changed_type": 0
+        }
+      }
+    },
+    "link_reference": {
+      "method": "256 ASCII case variants of text/html, each with 64 whitespace and parameter variants and 8 negative examples. Parent, build and nested npm install produced the same selections.",
+      "cases": 18432,
+      "correct": 18432,
+      "html": 16384
+    },
+    "boundaries": {
+      "records": [
+        0,
+        1,
+        9999,
+        10000,
+        10001
+      ],
+      "serialized": [
+        {
+          "source": 2720,
+          "bytes": 3544
+        },
+        {
+          "source": 17504,
+          "bytes": 28184
+        },
+        {
+          "source": 135776,
+          "bytes": 225304
+        }
+      ],
+      "attributes": [
+        127,
+        128,
+        129
+      ],
+      "depth": [
+        63,
+        64,
+        65
+      ]
+    },
+    "loopback": {
+      "resume_and_exports": [
+        {
+          "version": "orig",
+          "values": [
+            [
+              null,
+              "IMAGE/SVG+XML; charset=utf-8"
+            ],
+            [
+              null,
+              "text"
+            ],
+            [
+              null,
+              "IMAGE/SVG+XML; charset=utf-8"
+            ]
+          ],
+          "resume": "original after incompatible",
+          "hits": [
+            "/orig/first",
+            "/orig/upper",
+            "/orig/end"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        },
+        {
+          "version": "base",
+          "values": [
+            [
+              null,
+              "IMAGE/SVG+XML; charset=utf-8"
+            ],
+            [
+              null,
+              null
+            ],
+            [
+              "<svg xmlns=\"urn:graphic\"><path id=\"end\" xmlns=\"urn:graphic\"></path></svg>",
+              "IMAGE/SVG+XML; charset=utf-8"
+            ]
+          ],
+          "resume": "final",
+          "hits": [
+            "/base/first",
+            "/base/upper",
+            "/base/end"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        },
+        {
+          "version": "final",
+          "values": [
+            [
+              "<svg xmlns=\"urn:graphic\"><path id=\"first\" xmlns=\"urn:graphic\"></path></svg>",
+              "IMAGE/SVG+XML; charset=utf-8"
+            ],
+            [
+              null,
+              null
+            ],
+            [
+              "<svg xmlns=\"urn:graphic\"><path id=\"end\" xmlns=\"urn:graphic\"></path></svg>",
+              "IMAGE/SVG+XML; charset=utf-8"
+            ]
+          ],
+          "resume": "final",
+          "hits": [
+            "/final/first",
+            "/final/upper",
+            "/final/end"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        }
+      ],
+      "forced_stops": [
+        {
+          "type": "record_committed",
+          "committed_before": 2,
+          "pending": 2,
+          "attempts": 3,
+          "records": 6,
+          "hits": [
+            "/first",
+            "/book/next",
+            "/book/item"
+          ]
+        },
+        {
+          "type": "page_result",
+          "committed_before": 2,
+          "pending": 2,
+          "attempts": 3,
+          "records": 6,
+          "hits": [
+            "/first",
+            "/book/next",
+            "/book/item"
+          ]
+        }
+      ],
+      "projections": [
+        {
+          "mode": "default",
+          "pages_committed": [
+            1,
+            2,
+            3
+          ],
+          "keys": 1,
+          "collision_page_records": 2
+        },
+        {
+          "mode": "id_only",
+          "pages_committed": [
+            1
+          ],
+          "keys": 1,
+          "collision_page_records": 2
+        },
+        {
+          "mode": "content_only",
+          "pages_committed": [
+            1,
+            2
+          ],
+          "keys": 1,
+          "collision_page_records": 2
+        },
+        {
+          "mode": "type_only",
+          "pages_committed": [
+            1,
+            3
+          ],
+          "keys": 1,
+          "collision_page_records": 2
+        },
+        {
+          "mode": "content_id",
+          "pages_committed": [
+            1,
+            2
+          ],
+          "keys": 2,
+          "collision_page_records": 0
+        },
+        {
+          "mode": "content_id_and_type",
+          "pages_committed": [
+            1,
+            2,
+            3
+          ],
+          "keys": 2,
+          "collision_page_records": 0
+        }
+      ]
+    },
+    "previous_checks": {
+      "scripts": 107,
+      "identical_json_results": 118
+    },
+    "core": {
+      "files": 219,
+      "concurrency": 8,
+      "preserved_by_name_and_multiplicity": 9408,
+      "tests": 9457,
+      "pass": 9457,
+      "fail": 0
+    },
+    "focused": {
+      "files": 37,
+      "concurrency": 1,
+      "tests": 2259,
+      "pass": 2259,
+      "fail": 0
+    },
+    "verification": {
+      "compiled_changes": [
+        "adapters/feed.js"
+      ],
+      "public_declaration_unchanged": true,
+      "schemas": 11,
+      "architecture": 11,
+      "compatibility": 10,
+      "package": 37
+    },
+    "scope": "Offline Atom fixtures and loopback SDK and CLI. No live feed or full RFC conformance suite. A07 remains blocked."
   }
 }

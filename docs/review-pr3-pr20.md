@@ -2,6 +2,24 @@
 
 2026-12-12 至 22 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百五十八轮复核 · PR #21 Atom 内嵌 XML 与外链正文类型
+
+父提交 `74840f9` 将内嵌 XML 展平为文本。SVG 圆的半径从 1 改成 2，两次采集的正文都为 `null`，新版本被去重。另一条路径在外链正文未声明媒体类型时填入 `text`，导致要求类型必填的任务误判成功。
+
+[订阅源解析器](../src/adapters/feed.ts)按 [Atom 正文处理规则](https://www.rfc-editor.org/rfc/rfc4287.html#section-4.1.3.3)保留内嵌 XML 元素、属性、命名空间和文本。链接和正文统一解析 MIME 类型，输出保留原有类型声明。只有内联正文未声明类型时才默认使用 `text`，详见[类型与外链规则](https://www.rfc-editor.org/rfc/rfc4287.html#section-4.1.3.1)。[操作文档](v01-operations.md)说明了身份、必填字段和续跑的影响。
+
+| 验证 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-pr21-atom-content.test.mjs) | #20 合并版和父提交均通过 20/49，修复版与嵌套依赖版均通过 49/49。28 次隔离错误注入，每次触发 1 至 26 项失败 |
+| 结构与类型 | 3 种默认命名空间、16 种类型、8 种结构、8 种文本片段共 3072 个组合。用 Python email.message 判断类型，再用 ElementTree 回读正文。父提交的 1920 个 XML 组合都丢失结构，修复后结构和 1152 个普通文本对照均无差异。另测 18432 个链接候选，修复前后均选对 |
+| 限额 | 每页 0、1、9999、10000 条通过，10001 条整页拒绝。再测深度 64、属性 128 的前后边界。XML 与 XHTML 合计 3544、28184、225304 字节时，预算恰好等于输出字节数和多 1 字节都通过，少 1 字节则拒绝整页 |
+| 去重与导出 | 依次更改属性、声明类型、空元素写法。默认字段保留前三页的三个版本，仅正文保留两个，仅 ID 保留一个。用正文作 ID 时，同页相同正文零提交。六种映射的导出与提交记录一致 |
+| 续跑 | 升级保留父提交已写入的空正文，新页面保留 XML，不请求外链。JSON、JSONL、CSV 均与提交事件一致。分别在记录提交和页面完成时中断，恢复后均只补两页，导出 6 条记录 |
+
+GX10 ARM64 离线编译。219 个文件共 9457/9457 通过，按名称和次数保留原有 9408 项。37 个文件串行 2259/2259 通过。122 份编译产物中仅 `adapters/feed.js` 变化，公开声明、依赖锁和 11 份 Schema 未变。架构 11/11、兼容性 10/10、独立包 37/37 通过。npm 嵌套安装后 5 个文件共 232/232 通过，包含上述 49 项。回放上一轮 107 个脚本，118 份结果文件与父提交逐字节一致。
+
+[验证数据](evidence/pr21-review.json)见 `atom_content`。本轮使用离线样例和本机回环，未覆盖完整 Atom 合规测试集、锁定双浏览器、外站、实际代理、Windows、macOS 或新版两小时长测。A07 仍阻塞发布。
+
 ## 第二百五十七轮复核 · PR #21 聚合文章的作者与链接
 
 父提交 `cfc3f35` 采集聚合订阅源时会把文章原作者写成聚合方。如果 PDF 链接排在网页前面，且网页类型写成 `Text/HTML; charset=utf-8`，采集器还会误选 PDF。前者会让作者更正被去重，后者会影响用文章链接作 ID 的任务。

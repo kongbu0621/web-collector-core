@@ -130,6 +130,12 @@ RSS 条目中的 `guid` 和 `link` 各最多一个。Atom 订阅源及条目各�
 
 升级续跑不会重写已提交的记录。默认身份仍取条目的 Atom ID。作者或链接发生变化且包含在输出字段中时，同一 ID 可能产生新的内容版本。如果用文章链接作 `id_field`，改选网页链接也会改变记录身份。
 
+按 [Atom 正文处理规则](https://www.rfc-editor.org/rfc/rfc4287.html#section-4.1.3.3)，内嵌的 `application/xml`、`text/xml`、其他以 `/xml` 或 `+xml` 结尾的媒体类型，以及 `application/xml-external-parsed-entity` 和 `text/xml-external-parsed-entity` 保留 XML 结构。类型判断忽略大小写和参数，`content_type` 保留声明值。例如 `image/svg+xml` 正文里的 `<circle r="2"/>` 会保留半径。仅修改这个属性，也会改变包含正文的记录哈希。把正文映射为 ID 时，属性变化还会改变身份。
+
+XML 正文与 XHTML 标题、摘要和正文共用整页的 `max_response_bytes` 序列化预算。补入命名空间和转义后的 UTF-8 字节数超限时，整页返回 `BUDGET_EXCEEDED`。保留元素、属性和文本，不保证原始字节、注释或处理指令不变。文件中的 XML 标记未经展示净化。
+
+只有存在 `content` 且未提供 `src` 和 `type` 时，类型才默认为 `text`。对于[外链正文](https://www.rfc-editor.org/rfc/rfc4287.html#section-4.1.3.2)，只记录解析后的地址和已声明的类型，采集器不请求外链。若未声明类型，`content_type` 为 `null`，要求该字段必填的任务会拒绝该页。升级后要重新获取旧任务中已经丢失的正文，需重新采集对应页面。
+
 RSS 和 Atom 在解析字符引用之前按 [XML 1.0 换行规则](https://www.w3.org/TR/xml/#sec-line-ends)把 CRLF 和单独的 CR 统一为 LF。按[属性值规则](https://www.w3.org/TR/xml/#AVNormalize)，属性中直接写出的制表符和换行各变为一个空格。比如 Atom 的 `href` 值在 `part` 和 `two` 之间换行，解析后的相对地址是 `part%20two`。字符引用 `&#9;`、`&#10;`、`&#13;` 仍分别表示制表符、换行和回车。导出 Atom XHTML 时，会用字符引用保留再次解析时可能变化的空白。
 
 属性内的字面量 `<` 应写成 `&lt;`。普通文本里的 `]]>` 可以写成 `]]&gt;`。CDATA 的起始标记必须写成 `<![CDATA[`。这三类标记写错时，采集器会拒绝整页并报告 `PARSE_ERROR`。

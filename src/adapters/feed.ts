@@ -1,3 +1,4 @@
+import { MIMEType } from 'node:util';
 import sax, { type QualifiedTag, type QualifiedAttribute } from 'sax';
 import type { SourceConfig, CollectedRecord } from '../contracts/schemas.js';
 import type { HttpPage } from '../backends/impit.js';
@@ -30,7 +31,7 @@ const escapeAttribute = (s: string) => escapeXml(s).replaceAll('\t', '&#9;').rep
 interface TextBudget { remaining: number }
 function bounded(value: string, budget: TextBudget): string {
   const bytes = Buffer.byteLength(value);
-  if (bytes > budget.remaining) throw new CollectorError('BUDGET_EXCEEDED', 'feed', 'Serialized XHTML exceeds the response-size budget.');
+  if (bytes > budget.remaining) throw new CollectorError('BUDGET_EXCEEDED', 'feed', 'Serialized Atom markup exceeds the response-size budget.');
   budget.remaining -= bytes; return value;
 }
 function serialize(node: Element, budget: TextBudget): string {
@@ -43,9 +44,20 @@ function serialize(node: Element, budget: TextBudget): string {
   for (const part of node.parts) parts.push(typeof part === 'string' ? bounded(escapeXml(part), budget) : serialize(part, budget));
   parts.push(bounded('</' + node.name + '>', budget)); return parts.join('');
 }
+function mediaType(value: string | undefined): MIMEType | undefined {
+  if (!value?.includes('/')) return undefined;
+  try { return new MIMEType(value); } catch { return undefined; }
+}
 function body(node: Element | undefined, budget: TextBudget): string | null {
   if (!node) return null;
-  return (attr(node, 'type') === 'xhtml' ? node.parts.map(p => typeof p === 'string' ? bounded(escapeXml(p), budget) : serialize(p, budget)).join('').trim() : text(node)) || null;
+  const type = attr(node, 'type');
+  // Only atom:content accepts XML media types in addition to the XHTML
+  // text construct. Flattening these to text loses attributes and structure.
+  const mime = node.local === 'content' ? mediaType(type) : undefined;
+  const xml = mime && (mime.subtype === 'xml' || mime.subtype.endsWith('+xml') ||
+    mime.essence === 'application/xml-external-parsed-entity' || mime.essence === 'text/xml-external-parsed-entity');
+  if (type !== 'xhtml' && !xml) return text(node);
+  return node.parts.map(p => typeof p === 'string' ? bounded(escapeXml(p), budget) : serialize(p, budget)).join('').trim() || null;
 }
 function link(value: string | undefined | null, base: string): string | null {
   if (!value?.trim()) return null;
@@ -64,7 +76,7 @@ function atomLink(item: Element): string | null {
     if (!attr(candidate, 'href')?.trim()) continue;
     selected ??= candidate;
     // Compare the media type without parameters. Keep document order on ties.
-    if (/^[\t\n\r ]*text\/html[\t\n\r ]*(?:;|$)/i.test(attr(candidate, 'type') ?? '')) {
+    if (mediaType(attr(candidate, 'type'))?.essence === 'text/html') {
       selected = candidate;
       break;
     }
@@ -201,7 +213,7 @@ export function extractFeed(page: HttpPage, source: SourceConfig): { payloads: P
   } else return invalid('Only RSS 2.0 and Atom 1.0 feeds are supported.');
   if (items.length > source.limits.max_records_per_page) throw new CollectorError('BUDGET_EXCEEDED', 'feed', 'Feed exceeds the record limit.');
   const ids: Array<string | null> = [];
-  const xhtmlBudget: TextBudget = {remaining: source.limits.max_response_bytes};
+  const markupBudget: TextBudget = {remaining: source.limits.max_response_bytes};
   const feedAuthors = atom ? children(root, 'author', ATOM) : [];
   const payloads = items.map(item => {
     let normalized: Payload;
@@ -210,7 +222,8 @@ export function extractFeed(page: HttpPage, source: SourceConfig): { payloads: P
       const id = text(single(item, 'id', ATOM)), title = first(item, 'title', ATOM), updated = text(first(item, 'updated', ATOM));
       if (!id || !title || !updated) return invalid('Atom entry metadata is incomplete.');
       const content = single(item, 'content', ATOM), summary = first(item, 'summary', ATOM);
-      if (content && attr(content, 'src') !== undefined && content.parts.some(p => typeof p !== 'string' || p.trim()))
+      const src = content && attr(content, 'src');
+      if (content && src !== undefined && content.parts.some(p => typeof p !== 'string' || p.trim()))
         return invalid('External Atom content cannot also carry an inline body.');
       // RFC 4287 §4.2.1 uses the first level with author elements, even
       // when a malformed author has no usable name.
@@ -218,8 +231,10 @@ export function extractFeed(page: HttpPage, source: SourceConfig): { payloads: P
       let authors = children(item, 'author', ATOM);
       if (!authors.length && origin) authors = children(origin, 'author', ATOM);
       if (!authors.length) authors = feedAuthors;
-      normalized = { id, link: url, title: body(title, xhtmlBudget), summary: body(summary, xhtmlBudget), content: content && !attr(content, 'src') ? body(content, xhtmlBudget) : null,
-        content_type: content ? attr(content, 'type') ?? 'text' : null, content_url: content ? link(attr(content, 'src'), content.base) : null,
+      normalized = { id, link: url, title: body(title, markupBudget), summary: body(summary, markupBudget),
+        content: src === undefined ? body(content, markupBudget) : null,
+        content_type: content ? attr(content, 'type') ?? (src === undefined ? 'text' : null) : null,
+        content_url: content && src !== undefined ? link(src, content.base) : null,
         published: text(first(item, 'published', ATOM)), updated,
         authors: authors.map(a => text(first(a, 'name', ATOM))).filter((v): v is string => v !== null),
         categories: children(item, 'category', ATOM).map(c => attr(c, 'term')).filter((v): v is string => v !== undefined) };
