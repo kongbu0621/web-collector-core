@@ -2,6 +2,24 @@
 
 2026-12-12 至 21 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百四十三轮复核 · PR #21 CSS 属性值与类名
+
+父提交 `4052e7c` 把 `class="skip&nbsp;next"` 当成两个类名。页面另有真正的 `.next` 时，采集器会报分页冲突。相同的误判也会选错条目，或把缺少条目的页面当成合法空页。[文档查询](../src/adapters/html.ts)现在只按 CSS 的五种空白分词。属性值忽略大小写时只折叠 ASCII 字母，`[data-code="AÄ" i]` 不再选中 `aä`。[配置校验](../src/config/index.ts)和实际查询对非 ASCII 标识符及其转义采用相同处理。
+
+| 验证 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-pr21-selector-values.test.mjs) | #20 合并版和 #21 父提交各通过 37/90，修复后通过 90/90。分别改错 19 处判断和调用，每次检出 1 至 33 项失败 |
+| 离线 Firefox 158.0 | 4056 份属性值样本分别用原始 HTML 和浏览器序列化结果检查条目、详情链接和分页。父提交分别有 1632、1632、1240 次差异。另有 1640 份标识符样本和 3126 份转义与空白组合，父提交共拒绝 540 份、选错 1671 份。14 种元素和 61 个属性的 3416 次大小写对照中，父提交有 854 次差异。修复后共 32518 次比对均一致 |
+| 依赖布局和兼容性 | `cheerio-select`、`css-what` 和 `css-select` 改为逐层嵌套安装后，90 项回归和 32518 次比对均通过。另有 1680 组普通 HTML 查询与父提交一致 |
+| 分词 | 用 `a`、`b`、空格、制表符、不换行空格和全角空格穷举长度 0 至 6 的 55987 个字符串。15 个查找词分别用类选择器和 `~=` 匹配，1679610 次判断与独立分词结果一致 |
+| 边界 | 8 组选择器在长度 499、500 时匹配，在 501 时拒绝。6 份超过 1 MB 的类名样本中，条目和链接均符合预期。100 个中文与拉丁字母混排字段正反序各验证一次 |
+| 跨版本恢复 | 续跑父提交的任务保留首条记录和排队的 `/lower`，后续页选择 `/end`。新任务直接选择 `/upper`。JSON、JSONL、CSV 与提交事件一致，查看、导出和清理预览未改写任务日志 |
+| 进程中断 | 分别在首个 `record_committed` 和 `page_result` 事件处强制终止 CLI。两次恢复后各有 3 个页面请求和 6 条不同记录 |
+
+GX10 ARM64 离线编译，204 个文件共 7951/7951 通过，按名称和次数保留原有 7861 项。16 个文件串行 605/605 通过。122 份编译产物中 3 份 JavaScript 和 1 份内部类型声明变化，公开入口声明和依赖锁未改。11 份 Schema 一致，架构 11/11、兼容性 10/10、独立包 37/37 通过。
+
+[验证数据](evidence/pr21-review.json)见 `selector_attribute_values`。[选择器说明](v01-http.md#html-选择器)列出分词、大小写及升级影响。本轮使用本机回环服务和合成页面，未运行锁定双浏览器、外站、实际代理、Windows、macOS 或新版两小时长测。A07 仍阻塞发布。
+
 ## 第二百四十二轮复核 · PR #21 CSS 标签名和属性名的大小写
 
 父提交 `7fc6232` 能读取 SVG 的 `viewBox` 属性，但 `svg[viewBox]` 选不中同一个元素。选择器 `[data-Ä]` 还会误选只有 `data-ä` 的条目或链接。[文档查询](../src/adapters/html.ts)现在使用 Cheerio 已安装的选择器解析器和匹配器，按实际节点区分 HTML、SVG 和 MathML。HTML 只折叠 ASCII 字母，其他命名空间保留解析出的名称。[字段提取](../src/adapters/extract.ts)和[链接发现](../src/adapters/discover.ts)使用同一规则。

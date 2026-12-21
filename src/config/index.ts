@@ -1,4 +1,5 @@
 import { checkPlainJson } from '../adapters/plain-json.js';
+import { selectorText } from '../adapters/html.js';
 import { dataField as field, explicitFields } from '../contracts/data-fields.js';
 import { isIP } from 'node:net';
 import { load } from 'cheerio';
@@ -85,7 +86,7 @@ function validateSelectors(selectors: (string | undefined)[], message: string): 
       // find() only queries CSS, but accepts a leading '<' as a parent combinator.
       const start = selector.replace(/^(?:[\t\n\f\r ]|\/\*[\s\S]*?\*\/)*/, '');
       if (!start || start.startsWith('<')) throw new Error();
-      root.find(selector);
+      root.find(selectorText(selector));
     }
   } catch { throw new CollectorError('CONFIG_INVALID', 'config', message); }
 }

@@ -1,5 +1,5 @@
 import { parseResponseJson } from './response-json.js';
-import { htmlName, htmlNamespace, loadDocument } from './html.js';
+import { asciiLower, htmlNamespace, loadDocument } from './html.js';
 import type { SourceConfig, CollectedRecord } from '../contracts/schemas.js';
 import { CollectorError } from '../contracts/errors.js';
 import type { HttpPage } from '../backends/impit.js';
@@ -41,7 +41,7 @@ export function extract(page: HttpPage, source: SourceConfig, run_id: string): C
           else if ('attribs' in node) {
             // Cheerio's attr(name) supplies form defaults and replaces boolean
             // values with their names. Read the parsed content attribute itself.
-            const name = node.namespace === htmlNamespace ? htmlName(field.attribute) : field.attribute;
+            const name = node.namespace === htmlNamespace ? asciiLower(field.attribute) : field.attribute;
             payload[key] = Object.hasOwn(node.attribs, name) ? node.attribs[name]! : null;
           } else payload[key] = null;
         }
