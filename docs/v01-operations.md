@@ -122,7 +122,13 @@ JSON 路径只读取响应中的对象成员和数组元素。若 `meta` 为数�
 
 分页关系随页面结果在同一个 SQLite 事务中提交。恢复时会用已入队页面的请求键和重定向后的地址重建分页链。旧版 v4 日志仍可读取，但过去只计入重复次数、未保存目标的关系无法还原。若要重新判断这类历史任务的分页覆盖情况，请保留原日志并重新采集。
 
-RSS 条目中的 `guid` 和 `link` 各最多一个。Atom 订阅源及条目各自只接受一个 Atom `id`，条目只能有一个 `content`。指定 `src` 的正文不能同时带有内联内容。上述歧义会导致整页返回 `CONTENT_INVALID`。Atom 的多个候选链接仍按原规则选择，多个作者和分类仍可保留。重复 XML 属性、大小写错误的实体引用或根元素外的 CDATA 会导致 `PARSE_ERROR`。同页在错误之前出现的条目也不会提交。
+RSS 条目中的 `guid` 和 `link` 各最多一个。Atom 订阅源及条目各自只接受一个 Atom `id`，每个条目中的 `content` 和 `source` 各最多一个。指定 `src` 的正文不能同时带有内联内容。上述歧义会导致整页返回 `CONTENT_INVALID`。重复 XML 属性、大小写错误的实体引用或根元素外的 CDATA 会导致 `PARSE_ERROR`。同页在错误之前出现的条目也不会提交。
+
+聚合订阅源按 [Atom 作者继承规则](https://www.rfc-editor.org/rfc/rfc4287.html#section-4.2.1)依次查找 `entry`、该条目的 `source` 和外层 `feed`。找到直接子元素 `author` 后，只保留该层非空的作者名，沿用原顺序。如果这一层的名字全为空，输出空数组，避免把文章误署给聚合方。原始订阅源的 ID 和链接不会覆盖条目字段。
+
+文章链接只看条目直属的 Atom `link`。省略 `rel` 时按 `alternate` 处理，也识别[区分大小写的完整关系名](https://www.rfc-editor.org/rfc/rfc8288.html#appendix-A.2) `http://www.iana.org/assignments/relation/alternate`。空的 `rel` 不算省略。跳过缺少或仅含空白的 `href`，优先选第一个 HTML 链接，否则取第一个候选。按 [MIME 规则](https://www.rfc-editor.org/rfc/rfc2045.html#section-5.1)比较类型时忽略大小写，参数不参与排序。例如 PDF 在前、`Text/HTML; charset=utf-8` 在后时，选后者。选中的地址仍要通过 URL 校验。采集器不会访问这些链接。
+
+升级续跑不会重写已提交的记录。默认身份仍取条目的 Atom ID。作者或链接发生变化且包含在输出字段中时，同一 ID 可能产生新的内容版本。如果用文章链接作 `id_field`，改选网页链接也会改变记录身份。
 
 RSS 和 Atom 在解析字符引用之前按 [XML 1.0 换行规则](https://www.w3.org/TR/xml/#sec-line-ends)把 CRLF 和单独的 CR 统一为 LF。按[属性值规则](https://www.w3.org/TR/xml/#AVNormalize)，属性中直接写出的制表符和换行各变为一个空格。比如 Atom 的 `href` 值在 `part` 和 `two` 之间换行，解析后的相对地址是 `part%20two`。字符引用 `&#9;`、`&#10;`、`&#13;` 仍分别表示制表符、换行和回车。导出 Atom XHTML 时，会用字符引用保留再次解析时可能变化的空白。
 

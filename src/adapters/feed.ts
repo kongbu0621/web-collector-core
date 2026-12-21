@@ -14,7 +14,7 @@ const children = (node: Element, local: string, uri = '') => node.parts.filter((
 const first = (node: Element, local: string, uri = '') => children(node, local, uri)[0];
 function single(node: Element, local: string, uri = ''): Element | undefined {
   const matches = children(node, local, uri);
-  if (matches.length > 1) invalid('Feed contains an ambiguous identity, link or content element.');
+  if (matches.length > 1) invalid('Feed contains an ambiguous identity, link, source or content element.');
   return matches[0];
 }
 // Only trim the complete field. Whitespace at nested element boundaries may
@@ -54,6 +54,22 @@ function link(value: string | undefined | null, base: string): string | null {
       [...url.searchParams.keys()].some(k => /(token|password|passwd|secret|signature|api[-_]?key|authorization|credential)/i.test(k)))
     return invalid('Feed link uses an unsupported protocol or contains credentials.');
   return url.href;
+}
+function atomLink(item: Element): string | null {
+  let selected: Element | undefined;
+  for (const candidate of children(item, 'link', ATOM)) {
+    // Atom relation names are case-sensitive, including the IANA long form.
+    const rel = attr(candidate, 'rel') ?? 'alternate';
+    if (rel !== 'alternate' && rel !== 'http://www.iana.org/assignments/relation/alternate') continue;
+    if (!attr(candidate, 'href')?.trim()) continue;
+    selected ??= candidate;
+    // Compare the media type without parameters. Keep document order on ties.
+    if (/^[\t\n\r ]*text\/html[\t\n\r ]*(?:;|$)/i.test(attr(candidate, 'type') ?? '')) {
+      selected = candidate;
+      break;
+    }
+  }
+  return selected ? link(attr(selected, 'href'), selected.base) : null;
 }
 function malformed(): never {
   throw new CollectorError('PARSE_ERROR', 'feed', 'Feed XML is not well formed.');
@@ -186,22 +202,26 @@ export function extractFeed(page: HttpPage, source: SourceConfig): { payloads: P
   if (items.length > source.limits.max_records_per_page) throw new CollectorError('BUDGET_EXCEEDED', 'feed', 'Feed exceeds the record limit.');
   const ids: Array<string | null> = [];
   const xhtmlBudget: TextBudget = {remaining: source.limits.max_response_bytes};
+  const feedAuthors = atom ? children(root, 'author', ATOM) : [];
   const payloads = items.map(item => {
     let normalized: Payload;
     if (atom) {
-      const links = children(item, 'link', ATOM).filter(e => !attr(e, 'rel') || attr(e, 'rel') === 'alternate');
-      const selected = links.find(e => attr(e, 'type') === 'text/html') ?? links[0];
-      const url = selected ? link(attr(selected, 'href'), selected.base) : null;
+      const url = atomLink(item);
       const id = text(single(item, 'id', ATOM)), title = first(item, 'title', ATOM), updated = text(first(item, 'updated', ATOM));
       if (!id || !title || !updated) return invalid('Atom entry metadata is incomplete.');
       const content = single(item, 'content', ATOM), summary = first(item, 'summary', ATOM);
       if (content && attr(content, 'src') !== undefined && content.parts.some(p => typeof p !== 'string' || p.trim()))
         return invalid('External Atom content cannot also carry an inline body.');
-      const authors = children(item, 'author', ATOM); const inherited = authors.length ? authors : children(root, 'author', ATOM);
+      // RFC 4287 §4.2.1 uses the first level with author elements, even
+      // when a malformed author has no usable name.
+      const origin = single(item, 'source', ATOM);
+      let authors = children(item, 'author', ATOM);
+      if (!authors.length && origin) authors = children(origin, 'author', ATOM);
+      if (!authors.length) authors = feedAuthors;
       normalized = { id, link: url, title: body(title, xhtmlBudget), summary: body(summary, xhtmlBudget), content: content && !attr(content, 'src') ? body(content, xhtmlBudget) : null,
         content_type: content ? attr(content, 'type') ?? 'text' : null, content_url: content ? link(attr(content, 'src'), content.base) : null,
         published: text(first(item, 'published', ATOM)), updated,
-        authors: inherited.map(a => text(first(a, 'name', ATOM))).filter((v): v is string => v !== null),
+        authors: authors.map(a => text(first(a, 'name', ATOM))).filter((v): v is string => v !== null),
         categories: children(item, 'category', ATOM).map(c => attr(c, 'term')).filter((v): v is string => v !== undefined) };
     } else {
       const title = text(first(item, 'title')), summary = text(first(item, 'description'));

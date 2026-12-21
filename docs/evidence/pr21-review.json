@@ -8507,5 +8507,343 @@
       "package": 37
     },
     "scope": "Offline XML fixtures and loopback SDK and CLI. Firefox used for XML DOM parsing only. A07 remains blocked."
+  },
+  "atom_metadata": {
+    "round": 257,
+    "date": "2026-12-22",
+    "orig": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "base": "cfc3f356b768d76a8a45c9dad2b4387a67aa4ec1",
+    "final_stability_inputs_sha256": "4c6f60d5f4c0f052aa96137ed9684c83b6b2c4cfb8950d643f8756bdcb02fd54",
+    "regression_file": "tests/review-pr21-atom-metadata.test.mjs",
+    "regression": {
+      "orig": {
+        "tests": 62,
+        "pass": 27,
+        "fail": 35
+      },
+      "base": {
+        "tests": 62,
+        "pass": 27,
+        "fail": 35
+      },
+      "final": {
+        "tests": 62,
+        "pass": 62,
+        "fail": 0
+      },
+      "nested": {
+        "tests": 62,
+        "pass": 62,
+        "fail": 0
+      }
+    },
+    "offline_npm_nested_install": {
+      "files": 4,
+      "tests": 183,
+      "pass": 183,
+      "fail": 0
+    },
+    "mutation_tests": {
+      "cases": 62,
+      "failed_cases_per_isolated_change": {
+        "skip-source": 11,
+        "overwrite-entry": 11,
+        "overwrite-source": 19,
+        "empty-source": 11,
+        "skip-feed": 3,
+        "drop-second": 16,
+        "reverse": 12,
+        "blank-fallback": 3,
+        "source-namespace": 13,
+        "name-namespace": 21,
+        "ambiguous-source": 3,
+        "no-rel-default": 25,
+        "blank-rel": 1,
+        "rel-case": 1,
+        "iri": 8,
+        "all-alternates": 7,
+        "href": 1,
+        "last-fallback": 9,
+        "last-html": 21,
+        "type-case": 13,
+        "type-params": 13,
+        "prefix": 4,
+        "suffix": 1,
+        "space": 1,
+        "base": 24,
+        "first-always": 25
+      }
+    },
+    "atom_reference": {
+      "method": "ElementTree namespaces and direct child lookup, email.message MIME types and urllib.parse relative URLs. Cross 2 namespace forms, 2 feed author states, 4 source states, 3 entry states, 2 link orders, 10 relations and 9 types. Check default and mapped records. Counts overlap.",
+      "builds": {
+        "orig": {
+          "docs": 8640,
+          "authors": 1080,
+          "link": 1392,
+          "mapped_id": 1392,
+          "wrong": 2298
+        },
+        "base": {
+          "docs": 8640,
+          "authors": 1080,
+          "link": 1392,
+          "mapped_id": 1392,
+          "wrong": 2298
+        },
+        "final": {
+          "docs": 8640,
+          "authors": 0,
+          "link": 0,
+          "mapped_id": 0,
+          "wrong": 0,
+          "sizes": [
+            0,
+            1,
+            9999,
+            10000,
+            10001
+          ]
+        },
+        "nested": {
+          "docs": 8640,
+          "authors": 0,
+          "link": 0,
+          "mapped_id": 0,
+          "wrong": 0,
+          "sizes": [
+            0,
+            1,
+            9999,
+            10000,
+            10001
+          ]
+        },
+        "npm-tree": {
+          "docs": 8640,
+          "authors": 0,
+          "link": 0,
+          "mapped_id": 0,
+          "wrong": 0,
+          "sizes": [
+            0,
+            1,
+            9999,
+            10000,
+            10001
+          ]
+        }
+      }
+    },
+    "loopback": {
+      "resume_and_exports": [
+        {
+          "version": "orig",
+          "values": [
+            [
+              "Feed Author",
+              "/articles/paper.pdf"
+            ],
+            [
+              "Feed Author",
+              "/articles/paper.pdf"
+            ],
+            [
+              "Feed Author",
+              "/articles/paper.pdf"
+            ]
+          ],
+          "resume": "original after incompatible",
+          "hits": [
+            "/orig/first",
+            "/orig/upper",
+            "/orig/end"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        },
+        {
+          "version": "base",
+          "values": [
+            [
+              "Feed Author",
+              "/articles/paper.pdf"
+            ],
+            [
+              "Reporter upper",
+              "/articles/story-upper"
+            ],
+            [
+              "Reporter end",
+              "/articles/story-end"
+            ]
+          ],
+          "resume": "final",
+          "hits": [
+            "/base/first",
+            "/base/upper",
+            "/base/end"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        },
+        {
+          "version": "final",
+          "values": [
+            [
+              "Reporter first",
+              "/articles/story-first"
+            ],
+            [
+              "Reporter upper",
+              "/articles/story-upper"
+            ],
+            [
+              "Reporter end",
+              "/articles/story-end"
+            ]
+          ],
+          "resume": "final",
+          "hits": [
+            "/final/first",
+            "/final/upper",
+            "/final/end"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        }
+      ],
+      "forced_stops": [
+        {
+          "type": "record_committed",
+          "committed_before": 2,
+          "pending": 2,
+          "attempts": 3,
+          "records": 6,
+          "hits": [
+            "/first",
+            "/book/next",
+            "/book/item"
+          ]
+        },
+        {
+          "type": "page_result",
+          "committed_before": 2,
+          "pending": 2,
+          "attempts": 3,
+          "records": 6,
+          "hits": [
+            "/first",
+            "/book/next",
+            "/book/item"
+          ]
+        }
+      ],
+      "projections": [
+        {
+          "mode": "default",
+          "pages_committed": [
+            1,
+            2,
+            3
+          ],
+          "keys": 1,
+          "collision_page_records": 2
+        },
+        {
+          "mode": "id_only",
+          "pages_committed": [
+            1
+          ],
+          "keys": 1,
+          "collision_page_records": 2
+        },
+        {
+          "mode": "authors_only",
+          "pages_committed": [
+            1,
+            2
+          ],
+          "keys": 1,
+          "collision_page_records": 2
+        },
+        {
+          "mode": "links_only",
+          "pages_committed": [
+            1,
+            3
+          ],
+          "keys": 1,
+          "collision_page_records": 2
+        },
+        {
+          "mode": "link_id",
+          "pages_committed": [
+            1,
+            3
+          ],
+          "keys": 2,
+          "collision_page_records": 0
+        },
+        {
+          "mode": "link_id_author",
+          "pages_committed": [
+            1,
+            2,
+            3
+          ],
+          "keys": 2,
+          "collision_page_records": 0
+        }
+      ]
+    },
+    "previous_checks": {
+      "scripts": 103,
+      "identical_json_results": 114
+    },
+    "core": {
+      "files": 218,
+      "concurrency": 8,
+      "preserved_by_name_and_multiplicity": 9346,
+      "tests": 9408,
+      "pass": 9408,
+      "fail": 0
+    },
+    "focused": {
+      "files": 36,
+      "concurrency": 1,
+      "tests": 2210,
+      "pass": 2210,
+      "fail": 0
+    },
+    "verification": {
+      "compiled_changes": [
+        "adapters/feed.js"
+      ],
+      "public_declaration_unchanged": true,
+      "schemas": 11,
+      "architecture": 11,
+      "compatibility": 10,
+      "package": 37
+    },
+    "scope": "Offline Atom fixtures and loopback SDK and CLI. No live feed or full RFC conformance suite. A07 remains blocked."
   }
 }
