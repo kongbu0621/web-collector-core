@@ -146,6 +146,8 @@ SDK 用 `planCleanup({ data_dir, run_ids: [runId] })` 预览，用 `executeClean
 
 读取、恢复、导出、清理和按运行 ID 删除过期材料时，请原样传入程序返回的小写 UUID。格式不合法的选择参数会返回 `CONFIG_INVALID`。扫描目录时遇到不合法的运行 ID，会保护对应目录，继续检查其他任务。
 
+`readRun(runId, { data_dir })` 可复用采集选项对象，只检查 `data_dir`。`exportRun` 需要单独传入下列导出选项。两个接口使用的选项都应是对象自身的可枚举数据属性。继承、不可枚举或通过 getter、setter 定义的选项会在打开运行目录前返回 `CONFIG_INVALID`，不会调用这些访问器。
+
 `exportRun(runId, { data_dir, format, max_bytes, signal })` 必须指定数据目录和格式。格式为 `json`、`jsonl` 或 `csv`。`max_bytes` 可省略，默认 512 MiB。显式传入时必须是 1 至 1,099,511,627,776 的整数字节数。可选的 `signal` 必须是 `AbortSignal`。传入 `maxBytes`、`output_dir` 等未知字段或将上限设为 `null` 会在写文件前返回 `CONFIG_INVALID`。实际输出超出有效上限时返回 `BUDGET_EXCEEDED`。
 
 导出器在每段数据交给文件系统前累计预期长度和 SHA-256。导出会顺序回读两次，每次按不超过 128 KiB 的块核对内容，文件越大，校验耗时越长。第一次在同步临时文件后通过原句柄回读，创建正式硬链接前再次核对写锁、运行库和取消信号。第二次在移除临时路径并同步目录后回读正式文件，核对文件身份、权限、长度和 SHA-256。每次读取可以少于请求长度，尚有数据待核对时，返回的字节数必须是正整数且不能超过本次请求长度。即使文件长度和修改时间未变，内容不一致也会报告 `STORAGE_ERROR`。

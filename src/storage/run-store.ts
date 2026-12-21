@@ -11,6 +11,7 @@ import { artifactName } from './cleanup-files.js';
 import {withMaintenanceLock,assertRunAvailable} from './maintenance.js';
 import { emptyDiscovery, type DiscoveryBatch } from '../adapters/discover.js';
 import { requestKey } from '../contracts/request-key.js';
+import { dataField } from '../contracts/data-fields.js';
 import { checkedUrl, validHeadExtraction } from '../config/index.js';
 import { hash } from '../contracts/hash.js';
 import { randomUUID } from 'node:crypto';
@@ -1928,4 +1929,11 @@ async function runDirectory(dataDir: string, runId: string): Promise<string> {
   for (const path of [join(root, 'runs'), join(root, 'runs', runId)]) await noSymlink(path);
   return join(root, 'runs', runId);
 }
-export async function readRun(run_id: string, options: { data_dir: string }): Promise<RunSummary> { return RunStore.read(run_id, options.data_dir); }
+export async function readRun(run_id: string, options: { data_dir: string }): Promise<RunSummary> {
+  // Callers can reuse their collection options. Only inspect data_dir.
+  let directory: unknown;
+  try { directory = dataField(options, 'data_dir'); }
+  catch { directory = undefined; }
+  if (typeof directory !== 'string') throw new CollectorError('CONFIG_INVALID', 'storage', 'Expected an explicit data_dir string.');
+  return RunStore.read(run_id, directory);
+}

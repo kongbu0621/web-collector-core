@@ -1,5 +1,6 @@
 import { parseResponseJson } from './response-json.js';
 import { load } from 'cheerio';
+import { clearTemplateContents } from './html.js';
 import type { SourceConfig, CollectedRecord } from '../contracts/schemas.js';
 import { CollectorError } from '../contracts/errors.js';
 import type { HttpPage } from '../backends/impit.js';
@@ -24,6 +25,7 @@ export function extract(page: HttpPage, source: SourceConfig, run_id: string): C
       if (!['text/html', 'application/xhtml+xml'].includes(page.media_type))
         throw new CollectorError('CONTENT_INVALID', 'parse', 'HTML adapter received an unexpected media type.');
       const $ = load(page.text);
+      clearTemplateContents($);
       const items = rule.item_selector ? $(rule.item_selector).toArray() : [$.root()[0]!];
       if (items.length === 0 && !(rule.empty_selector && $(rule.empty_selector).length > 0))
         throw new CollectorError('CONTENT_INVALID', 'validation', 'No items or explicit empty-result marker were found.');

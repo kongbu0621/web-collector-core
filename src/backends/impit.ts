@@ -5,6 +5,7 @@ import { MIMEType } from 'node:util';
 import { CookieJar } from 'tough-cookie';
 import robotsParser from 'robots-parser';
 import { load } from 'cheerio';
+import { clearTemplateContents } from '../adapters/html.js';
 import { Impit, type ImpitResponse } from 'impit';
 import type { SourceConfig } from '../contracts/schemas.js';
 import { CollectorError, abortError, checkAbort, httpRejection, isHttpRedirect, safeError } from '../contracts/errors.js';
@@ -61,6 +62,7 @@ export function isChallenge(text: string, media: string): boolean {
   if (!media.includes('html')) return false;
   // Inspect rendered elements, not strings inside scripts/articles describing a challenge.
   const $ = load(text);
+  clearTemplateContents($);
   return /^(just a moment|verify you are human|attention required)/i.test($('title').text().trim()) ||
     $('#challenge-form, #cf-challenge-running, #cf-challenge-stage, .cf-browser-verification').length > 0;
 }

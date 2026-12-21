@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { RunStore } from './run-store.js';
+import { explicitFields } from '../contracts/data-fields.js';
 import { CollectorError, checkAbort } from '../contracts/errors.js';
 import { exportSchema, type ExportReport, type CollectedRecord } from '../contracts/schemas.js';
 import { exportFile } from './temporary-file.js';
@@ -15,6 +16,7 @@ const exportOptions = z.strictObject({
   max_bytes: z.number().int().min(1).max(1099511627776).default(536870912),
   signal: z.instanceof(AbortSignal).optional(),
 });
+const explicitExport = explicitFields(...Object.keys(exportOptions.shape));
 const columns = ['schema_version', 'run_id', 'record_key', 'source_id', 'source_record_id', 'url', 'collected_at', 'published_at', 'content_hash', 'record_json'] as const;
 function csvCell(value: unknown): string {
   let text = value === null || value === undefined ? '' : String(value);
@@ -23,9 +25,10 @@ function csvCell(value: unknown): string {
   return '"' + text.replace(/"/g, '""') + '"';
 }
 export async function exportRun(runId: string, options: ExportOptions): Promise<ExportReport> {
-  const parsed = exportOptions.safeParse(options);
-  if (!parsed.success) throw new CollectorError('CONFIG_INVALID', 'export', 'Invalid export options. Use data_dir, format, max_bytes and signal.');
-  const { format, data_dir, max_bytes: maxBytes, signal = new AbortController().signal } = parsed.data;
+  let parsed: z.output<typeof exportOptions>;
+  try { parsed = exportOptions.parse(explicitExport(options)); }
+  catch { throw new CollectorError('CONFIG_INVALID', 'export', 'Invalid export options. Use data_dir, format, max_bytes and signal.'); }
+  const { format, data_dir, max_bytes: maxBytes, signal = new AbortController().signal } = parsed;
   const owner = new StorageOwner(), id = randomUUID();
   const store = owner.resources.own('export-store', new RunStore(runId), store => store.close(), 40);
   let report: ExportReport, checkPublished: () => void;

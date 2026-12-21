@@ -1,0 +1,256 @@
+{
+  "pr": 21,
+  "round": 237,
+  "date": "2026-12-21",
+  "environment": {
+    "platform": "Linux ARM64",
+    "node": "v24.24.0",
+    "installation": "npm ci --offline --ignore-scripts --no-audit --no-fund"
+  },
+  "revisions": {
+    "orig": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "base": "079e357fb3b3c2f88c099a6ef2f8fdb2b3b31e16",
+    "final_stability_inputs_sha256": "8edb278cb8cef86621f6c59b0c18dc0d0e4c4e5051268672215f7525b299a2e9"
+  },
+  "regression_file": "tests/review-pr21.test.mjs",
+  "regression": {
+    "orig": {
+      "tests": 46,
+      "pass": 8,
+      "fail": 38
+    },
+    "base": {
+      "tests": 46,
+      "pass": 10,
+      "fail": 36
+    },
+    "final": {
+      "tests": 46,
+      "pass": 46,
+      "fail": 0
+    }
+  },
+  "failed_cases_per_isolated_reversion": {
+    "discover": 11,
+    "extract": 6,
+    "impit": 3,
+    "export": 14,
+    "run-store": 6,
+    "html": 14
+  },
+  "offline_firefox_dom": {
+    "fixture_dimensions": {
+      "prefixes": 4,
+      "template_locations": 5,
+      "template_contents": 5,
+      "document_base_variants": 4
+    },
+    "mismatches": {
+      "firefox": "158.0",
+      "count": 400,
+      "orig": {
+        "urls": 360,
+        "titles": 240,
+        "challenge": 240,
+        "any": 360
+      },
+      "base": {
+        "urls": 360,
+        "titles": 240,
+        "challenge": 240,
+        "any": 360
+      },
+      "final": {
+        "urls": 0,
+        "titles": 0,
+        "challenge": 0,
+        "any": 0
+      }
+    }
+  },
+  "serialized_dom_snapshots": {
+    "states": [
+      "before",
+      "cloned",
+      "changed",
+      "removed"
+    ],
+    "result": {
+      "base": {
+        "states": 64,
+        "url_mismatches": 64,
+        "title_mismatches": 64
+      },
+      "final": {
+        "states": 64,
+        "url_mismatches": 0,
+        "title_mismatches": 0
+      }
+    }
+  },
+  "http_preflight": {
+    "initial_full_failures": 3,
+    "corrected": {
+      "tests": 19,
+      "pass": 19,
+      "fail": 0
+    }
+  },
+  "sdk_options": {
+    "fields": [
+      "readRun.data_dir",
+      "exportRun.data_dir",
+      "exportRun.format",
+      "exportRun.max_bytes",
+      "exportRun.signal",
+      "exportRun.maxBytes"
+    ],
+    "variations": [
+      "own or inherited",
+      "enumerable or hidden",
+      "data, getter, throwing getter or setter"
+    ],
+    "invalid_cases_and_valid_controls": {
+      "base": {
+        "tests": 87,
+        "rejected": 20,
+        "read": 7,
+        "published": 40,
+        "other": 20,
+        "getters": 40,
+        "clean": 6
+      },
+      "final": {
+        "tests": 87,
+        "rejected": 87,
+        "read": 0,
+        "published": 0,
+        "other": 0,
+        "getters": 0,
+        "clean": 6
+      }
+    }
+  },
+  "forced_stop_recovery": [
+    {
+      "type": "record_committed",
+      "committed_before": 2,
+      "pending": 2,
+      "attempts": 3,
+      "records": 6,
+      "hits": [
+        "/first",
+        "/book/next",
+        "/book/item"
+      ]
+    },
+    {
+      "type": "page_result",
+      "committed_before": 2,
+      "pending": 2,
+      "attempts": 3,
+      "records": 6,
+      "hits": [
+        "/first",
+        "/book/next",
+        "/book/item"
+      ]
+    }
+  ],
+  "loopback": {
+    "writers": [
+      {
+        "version": "orig",
+        "resume": "original after incompatible",
+        "hits": [
+          "/orig/first",
+          "/orig/prior/second",
+          "/orig/end"
+        ],
+        "committed_records": 3,
+        "partial": 1,
+        "formats": [
+          "json",
+          "jsonl",
+          "csv"
+        ],
+        "unchanged": true
+      },
+      {
+        "version": "base",
+        "resume": "final",
+        "hits": [
+          "/base/first",
+          "/base/prior/second",
+          "/base/end"
+        ],
+        "committed_records": 3,
+        "partial": 1,
+        "formats": [
+          "json",
+          "jsonl",
+          "csv"
+        ],
+        "unchanged": true
+      },
+      {
+        "version": "final",
+        "resume": "final",
+        "hits": [
+          "/final/first",
+          "/final/current/second",
+          "/final/end"
+        ],
+        "committed_records": 3,
+        "partial": 1,
+        "formats": [
+          "json",
+          "jsonl",
+          "csv"
+        ],
+        "unchanged": true
+      }
+    ],
+    "checked_files": [
+      "run.sqlite",
+      "records.jsonl",
+      "events.jsonl"
+    ],
+    "steps": [
+      "pause",
+      "inspect",
+      "export JSON",
+      "resume",
+      "inspect",
+      "export JSON, JSONL and CSV",
+      "cleanup --dry-run"
+    ]
+  },
+  "core": {
+    "files": 198,
+    "concurrency": 10,
+    "preserved_by_name_and_multiplicity": 7513,
+    "tests": 7559,
+    "pass": 7559,
+    "fail": 0
+  },
+  "focused": {
+    "files": 13,
+    "concurrency": 1,
+    "tests": 282,
+    "pass": 282,
+    "fail": 0
+  },
+  "verification": {
+    "modules": 61,
+    "schemas": 11,
+    "architecture": 11,
+    "compatibility": 10,
+    "package": 37
+  },
+  "limits": [
+    "Synthetic DOM and loopback HTTP only",
+    "No locked browser suite, external sites, live proxies, Windows, macOS or new two-hour stability run",
+    "A07 remains blocked"
+  ]
+}
