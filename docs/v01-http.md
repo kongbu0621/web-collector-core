@@ -58,7 +58,11 @@ HTTP 日期按 [RFC 9110 第 5.6.7 节](https://www.rfc-editor.org/rfc/rfc9110.h
 
 条目、空结果标记、字段、下一页和详情链接都使用 CSS 选择器。要选择下一页按钮 `<a title="&lt;Next&gt;" href="/two">`，可在 JSON 配置中写 `"next_selector": "a[title=\"<Next>\"]"`。引号中的 `<Next>` 用来匹配页面上的属性值。没有匹配的链接时，不会产生候选地址。只有 `empty_selector` 在文档中匹配到元素，缺少条目的页面才算空结果。
 
-请勿把 HTML 片段直接填进选择器。空白、以标签开头的片段和 CSS 解析器拒绝的选择器会在采集前返回 `CONFIG_INVALID`。插件运行时传给 `context.extract` 的无效规则按插件解析错误处理。
+请勿把 HTML 片段直接填进选择器。空白、以标签开头的片段和 CSS 解析器拒绝的选择器会在采集前返回 `CONFIG_INVALID`。`:scope`、`:visited`、`:link`、`:any-link`、`:enabled` 和 `:disabled` 都不带括号或参数。插件运行时传给 `context.extract` 的无效规则按插件解析错误处理。
+
+采集器从页面内容判断链接，无法读取访问历史。`:visited` 不匹配任何元素。`:link` 和 `:any-link` 都能匹配有 `href` 的 HTML `a`、`area`、SVG `a` 及 MathML 元素。SVG `a` 缺少 `href` 时也能通过 `xlink:href` 匹配。空的 `href` 仍算有链接属性，但发现地址时会拒绝空目标。要从页面元数据获取下一页，请显式写 `link[rel~="next"][href]`。
+
+`:enabled` 和 `:disabled` 只匹配 HTML 的 `input`、`button`、`textarea`、`select`、`fieldset`、`optgroup` 和 `option`。例如 `input:enabled` 会跳过禁用字段组中的输入框。在禁用的 `fieldset` 下，找到它的直接子元素中第一个 `legend`。该 `legend` 内的控件豁免这一层禁用，仍受自身属性和外层字段组约束。`option` 可继承所属 `optgroup` 的禁用状态，不继承 `select` 或 `fieldset` 的禁用状态。只检查元素自身是否有禁用属性时，用 `[disabled]`。即使值写成 `"false"`，这个布尔属性仍生效。
 
 条目、空结果标记和链接在文档中查询。`:scope` 指向文档的 `html` 元素，例如 `:scope > body > main article`。在 `:has(article h2)` 中，`article` 必须是被检查元素的后代。要筛选自己带有标题的条目，写 `article:has(h2)`。要限定标题是直接子元素，写 `article:has(> h2)`。
 

@@ -3,6 +3,10 @@ import { createRequire } from 'node:module';
 
 export const htmlNamespace = 'http://www.w3.org/1999/xhtml';
 const svgNamespace = 'http://www.w3.org/2000/svg';
+const mathNamespace = 'http://www.w3.org/1998/Math/MathML';
+type Root = ReturnType<CheerioAPI['root']>;
+type Element = ReturnType<Root['children']>[number];
+type Item = Root[number] | Element;
 
 // parse5 separates the prefix from the local name. Cheerio's default tree
 // adapter indexes attributes by local name alone, so e.g. href and xlink:href
@@ -124,6 +128,45 @@ function matchesValue(action: import('css-what').AttributeAction, actual: string
   }
 }
 
+// Querying a parsed document exposes no visited history. An empty href
+// still denotes a link; discovery checks the target separately.
+function isLink(node: Element): boolean {
+  if (linkHref(node) === undefined) return false;
+  if (node.namespace === htmlNamespace) return node.name === 'a' || node.name === 'area';
+  if (node.namespace === svgNamespace) return node.name === 'a';
+  return node.namespace === mathNamespace;
+}
+
+const controls = new Set(['input', 'button', 'select', 'textarea', 'fieldset', 'optgroup', 'option']);
+
+function controlState(node: Element, legends: Map<Element, Element>): 'enabled' | 'disabled' | undefined {
+  if (node.namespace !== htmlNamespace || !controls.has(node.name)) return undefined;
+  if (Object.hasOwn(node.attribs, 'disabled')) return 'disabled';
+  // Options inherit from their group, not from a disabled select or fieldset.
+  if (node.name === 'optgroup') return 'enabled';
+  if (node.name === 'option') {
+    for (let p = node.parent; p && 'name' in p; p = p.parent) {
+      if (p.namespace !== htmlNamespace) continue;
+      if (p.name === 'optgroup') return Object.hasOwn(p.attribs, 'disabled') ? 'disabled' : 'enabled';
+      if (p.name === 'select' || p.name === 'datalist' || p.name === 'option') break;
+    }
+    return 'enabled';
+  }
+  let child = node;
+  for (let p = node.parent; p && 'name' in p; child = p, p = p.parent) {
+    if (p.namespace !== htmlNamespace || p.name !== 'fieldset' || !Object.hasOwn(p.attribs, 'disabled')) continue;
+    // The first direct legend exempts its subtree from this fieldset only.
+    if (child.namespace !== htmlNamespace || child.name !== 'legend') return 'disabled';
+    if (!legends.has(p)) {
+      const first = p.children.find((n): n is Element =>
+        'attribs' in n && n.namespace === htmlNamespace && n.name === 'legend');
+      if (first) legends.set(p, first);
+    }
+    if (legends.get(p) !== child) return 'disabled';
+  }
+  return 'enabled';
+}
+
 // Keep the user's :scope separate from the implicit anchors css-select
 // introduces for relative selectors inside :has().
 const queryScope = { type: SelectorType.Pseudo, name: 'collectorscope', data: null } as const;
@@ -141,6 +184,7 @@ function anchorHas(groups: ReturnType<typeof parse>): void {
 
 function documentSelectors(pseudos: NonNullable<CheerioOptions['pseudos']>) {
   const cache = new Map<string, string>();
+  const legends = new Map<Element, Element>();
   let next = 0;
   function transform(groups: ReturnType<typeof parse>): void {
     for (const group of groups) for (const [index, token] of group.entries()) {
@@ -164,6 +208,10 @@ function documentSelectors(pseudos: NonNullable<CheerioOptions['pseudos']>) {
             return matchesValue(token.action, asciiLower(raw), lower);
           return matchesValue(token.action, raw, token.value);
         };
+      } else if (token.type === 'pseudo' && (token.name === 'link' || token.name === 'any-link')) {
+        pseudos[name] = isLink;
+      } else if (token.type === 'pseudo' && (token.name === 'enabled' || token.name === 'disabled')) {
+        pseudos[name] = node => controlState(node, legends) === token.name;
       } else if (token.type === 'pseudo' && (token.name === 'contains' || token.name === 'icontains')) {
         // Keep literal text (including escaped punctuation) out of stringify.
         pseudos[name] = compile([[token]]);
@@ -190,9 +238,6 @@ function documentSelectors(pseudos: NonNullable<CheerioOptions['pseudos']>) {
     return query;
   };
 }
-
-type Root = ReturnType<CheerioAPI['root']>;
-type Item = Root[number] | ReturnType<Root['children']>[number];
 
 export function loadDocument(text: string) {
   const pseudos: NonNullable<CheerioOptions['pseudos']> = Object.create(null);

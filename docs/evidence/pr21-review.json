@@ -2242,5 +2242,459 @@
       "package": 37
     },
     "scope": "Local HTML fixtures, offline Firefox DOM reference and offline builds. A07 remains blocked."
+  },
+  "selector_link_and_control_states": {
+    "round": 246,
+    "date": "2026-12-21",
+    "base": "7a89dd8debb20d57c8f5f6b91aef6f8706dcb6b0",
+    "final_stability_inputs_sha256": "449413ccd82804ba75b2709a9de47939132991dea2709216ed887962bdd7e198",
+    "regression_file": "tests/review-pr21-selector-states.test.mjs",
+    "regression": {
+      "orig": {
+        "tests": 90,
+        "pass": 49,
+        "fail": 41
+      },
+      "base": {
+        "tests": 90,
+        "pass": 45,
+        "fail": 45
+      },
+      "final": {
+        "tests": 90,
+        "pass": 90,
+        "fail": 0
+      }
+    },
+    "nested_dependencies": {
+      "node_modules/cheerio/node_modules/cheerio-select/node_modules": [
+        "css-what",
+        "css-select"
+      ],
+      "tests": 90,
+      "pass": 90,
+      "fail": 0
+    },
+    "mutation_tests": {
+      "cases": 90,
+      "failed_cases_per_isolated_change": {
+        "html-link": 9,
+        "html-area": 4,
+        "html-anchor": 8,
+        "math": 4,
+        "svg": 6,
+        "svg-legacy": 11,
+        "empty-link": 4,
+        "empty-precedence": 4,
+        "control-namespace": 2,
+        "non-controls": 6,
+        "attribute": 24,
+        "group-state": 2,
+        "group-walk": 4,
+        "group-stop": 2,
+        "fieldset-namespace": 2,
+        "fieldset-state": 14,
+        "first-legend": 2,
+        "outer-legend": 2,
+        "nested": 3,
+        "scope-arg": 3,
+        "visited-arg": 2,
+        "empty-marker": 4,
+        "item-selector": 30,
+        "next": 4,
+        "detail": 2
+      }
+    },
+    "firefox_reference": {
+      "comparisons_per_build": 18420,
+      "firefox": "158.0",
+      "documents": 102,
+      "counts": {
+        "items": 3684,
+        "empty": 3684,
+        "links": 3684,
+        "pagination": 3684,
+        "fields": 3684
+      },
+      "differences_by_version": {
+        "orig": {
+          "items": 2017,
+          "empty": 753,
+          "links": 2036,
+          "pagination": 1029,
+          "fields": 1226
+        },
+        "base": {
+          "items": 2006,
+          "empty": 699,
+          "links": 1992,
+          "pagination": 909,
+          "fields": 1218
+        },
+        "nested": {
+          "items": 0,
+          "empty": 0,
+          "links": 0,
+          "pagination": 0,
+          "fields": 0
+        },
+        "final": {
+          "items": 0,
+          "empty": 0,
+          "links": 0,
+          "pagination": 0,
+          "fields": 0
+        }
+      }
+    },
+    "nested_fieldsets": {
+      "combinations": 1000,
+      "representations": [
+        "HTML",
+        "DOM serialization"
+      ],
+      "base": {
+        "documents": 2000,
+        "queries": 16000,
+        "differences": 10190
+      },
+      "final": {
+        "documents": 2000,
+        "queries": 16000,
+        "differences": 0
+      },
+      "nested": {
+        "documents": 2000,
+        "queries": 16000,
+        "differences": 0
+      }
+    },
+    "state_boundaries": {
+      "link_limited": [
+        0,
+        0,
+        1
+      ],
+      "records": [
+        9999,
+        10000
+      ],
+      "over_limit": 10001
+    },
+    "pseudo_argument_validation": {
+      "valid": 504,
+      "invalid": 1008,
+      "plugin_errors": 8
+    },
+    "class_word_enumeration": {
+      "alphabet": [
+        97,
+        98,
+        32,
+        9,
+        160,
+        12288
+      ],
+      "max_length": 6,
+      "attributes": 55987,
+      "words": 15,
+      "comparisons": 1679610,
+      "mismatches": 0
+    },
+    "html_controls": {
+      "selectors": 1680,
+      "mismatches": 0
+    },
+    "limits": {
+      "accepted": 10000,
+      "over_budget": 10001,
+      "link_counts": [
+        999,
+        1000,
+        1001
+      ],
+      "link_limited": [
+        0,
+        0,
+        1
+      ]
+    },
+    "selector_boundaries": {
+      "length_accepted": 16,
+      "length_rejected": 8,
+      "large_documents": 6,
+      "combined_fields": 200
+    },
+    "replayed_fixtures": {
+      "prior_scope_comparisons": 19100,
+      "prior_escape_comparisons": 32712,
+      "prior_attribute_comparisons": 32518,
+      "name_extraction": 1560,
+      "name_discovery": 768,
+      "json_paths": 4914,
+      "css_documents": 1024,
+      "attribute_documents": 612,
+      "pagination_pairs": 1152,
+      "template_documents": 400,
+      "snapshots": 64,
+      "mismatches": 0
+    },
+    "loopback": {
+      "control_records": {
+        "base": {
+          "html": {
+            "enabled_ids": [
+              "draft-1",
+              "draft-2"
+            ],
+            "disabled_ids": [],
+            "empty_marker_enabled": "success",
+            "empty_marker_any_link": "success"
+          },
+          "plugin": {
+            "enabled_ids": [
+              "draft-1",
+              "draft-2"
+            ],
+            "disabled_ids": [],
+            "empty_marker_enabled": "success",
+            "empty_marker_any_link": "success"
+          }
+        },
+        "final": {
+          "html": {
+            "enabled_ids": [
+              "active-1",
+              "active-2"
+            ],
+            "disabled_ids": [
+              "draft-1",
+              "draft-2"
+            ],
+            "empty_marker_enabled": "failed",
+            "empty_marker_any_link": "failed"
+          },
+          "plugin": {
+            "enabled_ids": [
+              "active-1",
+              "active-2"
+            ],
+            "disabled_ids": [
+              "draft-1",
+              "draft-2"
+            ],
+            "empty_marker_enabled": "failed",
+            "empty_marker_any_link": "failed"
+          }
+        }
+      },
+      "invalid_pseudo_arguments": {
+        "roles": [
+          [
+            ":not(:scope(bad))",
+            "item"
+          ],
+          [
+            ":not(:scope(bad))",
+            "field"
+          ],
+          [
+            ":not(:scope(bad))",
+            "marker"
+          ],
+          [
+            ":not(:scope(bad))",
+            "next"
+          ],
+          [
+            ":not(:scope(bad))",
+            "detail"
+          ],
+          [
+            ":not(:scope(bad))",
+            "wait"
+          ],
+          [
+            ":not(:scope(bad))",
+            "click"
+          ],
+          [
+            ":not(:visited(bad))",
+            "item"
+          ],
+          [
+            ":not(:visited(bad))",
+            "field"
+          ],
+          [
+            ":not(:visited(bad))",
+            "marker"
+          ],
+          [
+            ":not(:visited(bad))",
+            "next"
+          ],
+          [
+            ":not(:visited(bad))",
+            "detail"
+          ],
+          [
+            ":not(:visited(bad))",
+            "wait"
+          ],
+          [
+            ":not(:visited(bad))",
+            "click"
+          ]
+        ],
+        "rejected": 28,
+        "unchanged": 14,
+        "extra_requests": 0,
+        "old_resume": 14
+      },
+      "invalid_frozen_writer": "e986400",
+      "invalid_frozen": {
+        "roles": [
+          "item",
+          "field",
+          "marker",
+          "next",
+          "detail",
+          "wait",
+          "click"
+        ],
+        "rejected": 14,
+        "unchanged": 7,
+        "extra_requests": 0,
+        "old_resume": 7
+      },
+      "cli_preflight": {
+        "rejected": 66,
+        "valid": 13,
+        "requests": 0
+      },
+      "writers": [
+        {
+          "version": "orig",
+          "values": [
+            "Lower 1",
+            "Lower 2",
+            "Lower 3"
+          ],
+          "resume": "original after incompatible",
+          "hits": [
+            "/orig/first",
+            "/orig/lower",
+            "/orig/legacy"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        },
+        {
+          "version": "base",
+          "values": [
+            "Lower 1",
+            "Upper 2",
+            "Upper 3"
+          ],
+          "resume": "final",
+          "hits": [
+            "/base/first",
+            "/base/lower",
+            "/base/end"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        },
+        {
+          "version": "final",
+          "values": [
+            "Upper 1",
+            "Upper 2",
+            "Upper 3"
+          ],
+          "resume": "final",
+          "hits": [
+            "/final/first",
+            "/final/upper",
+            "/final/end"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        }
+      ],
+      "forced_stops": [
+        {
+          "type": "record_committed",
+          "committed_before": 2,
+          "pending": 2,
+          "attempts": 3,
+          "records": 6,
+          "hits": [
+            "/first",
+            "/book/next",
+            "/book/item"
+          ]
+        },
+        {
+          "type": "page_result",
+          "committed_before": 2,
+          "pending": 2,
+          "attempts": 3,
+          "records": 6,
+          "hits": [
+            "/first",
+            "/book/next",
+            "/book/item"
+          ]
+        }
+      ]
+    },
+    "core": {
+      "files": 207,
+      "concurrency": 8,
+      "preserved_by_name_and_multiplicity": 8136,
+      "tests": 8226,
+      "pass": 8226,
+      "fail": 0
+    },
+    "focused": {
+      "files": 19,
+      "concurrency": 1,
+      "tests": 880,
+      "pass": 880,
+      "fail": 0
+    },
+    "verification": {
+      "compiled_changes": [
+        "adapters/html.js",
+        "adapters/html.d.ts",
+        "config/index.js"
+      ],
+      "public_declaration_unchanged": true,
+      "schemas": 11,
+      "architecture": 11,
+      "compatibility": 10,
+      "package": 37
+    },
+    "scope": "Local HTML fixtures, offline Firefox DOM reference and offline builds. A07 remains blocked."
   }
 }

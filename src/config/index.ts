@@ -79,7 +79,9 @@ export function validateConfig(input: unknown): SourceConfig {
 
 function validateSelectors(selectors: (string | undefined)[], message: string): void {
   try {
-    const root = load('').root();
+    // css-select's built-in filters ignore arguments to :scope and :visited.
+    // Unary predicates enforce the same no-argument syntax as :link and :enabled.
+    const root = load('', { pseudos: { scope: node => node.name === 'html', visited: _node => false } }).root();
     for (const selector of selectors) {
       if (selector === undefined) continue;
       // Cheerio's factory can build nodes from a selector containing "<tag>".
