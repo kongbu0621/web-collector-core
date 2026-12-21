@@ -142,7 +142,11 @@ RSS 和 Atom 按 [XML 命名空间 1.0](https://www.w3.org/TR/xml-names/#ns-decl
 
 聚合订阅源按 [Atom 作者继承规则](https://www.rfc-editor.org/rfc/rfc4287.html#section-4.2.1)依次查找 `entry`、该条目的 `source` 和外层 `feed`。找到直接子元素 `author` 后，只保留该层非空的作者名，沿用原顺序。如果这一层的名字全为空，输出空数组，避免把文章误署给聚合方。原始订阅源的 ID 和链接不会覆盖条目字段。
 
-文章链接只看条目直属的 Atom `link`。省略 `rel` 时按 `alternate` 处理，也识别[区分大小写的完整关系名](https://www.rfc-editor.org/rfc/rfc8288.html#appendix-A.2) `http://www.iana.org/assignments/relation/alternate`。空的 `rel` 不算省略。跳过缺少或仅含空白的 `href`，优先选第一个 HTML 链接，否则取第一个候选。按 [MIME 规则](https://www.rfc-editor.org/rfc/rfc2045.html#section-5.1)比较类型时忽略大小写，参数不参与排序。例如 PDF 在前、`Text/HTML; charset=utf-8` 在后时，选后者。选中的地址仍要通过 URL 校验。采集器不会访问这些链接。
+文章链接只看条目直属的 Atom `link`。省略 `rel` 时按 `alternate` 处理，也识别[区分大小写的完整关系名](https://www.rfc-editor.org/rfc/rfc8288.html#appendix-A.2) `http://www.iana.org/assignments/relation/alternate`。空的 `rel` 不算省略。跳过缺少、为空或只含 XML 空白的 `href`，优先选第一个 HTML 链接，否则取第一个候选。按 [MIME 规则](https://www.rfc-editor.org/rfc/rfc2045.html#section-5.1)比较类型时忽略大小写，参数不参与排序。例如 PDF 在前、`Text/HTML; charset=utf-8` 在后时，选后者。选中的地址仍要通过 URL 校验。采集器不会访问这些链接。
+
+订阅源中的 RSS 文章链接和永久链接、Atom `href` 和外部正文 `src` 都按 [URL 规则](https://url.spec.whatwg.org/#concept-basic-url-parser)解析。路径和查询中的非 ASCII 空白属于地址数据。例如在 RSS `link` 中，`/story&#160;` 和 `/story%C2%A0` 解析为同一地址，与 `/story` 不同。解析后的地址最多 8192 个字符。
+
+非空的 [RSS `guid`](https://www.rssboard.org/rss-specification#ltguidgtSubelementOfLtitemgt) 和 [Atom `id`](https://www.rfc-editor.org/rfc/rfc4287.html#section-4.2.6.1) 只去掉首尾的 XML 空白（普通空格、制表符、换行和回车）。标识符保留原字符，不进行 URL 编解码。例如 `urn:x&#160;` 和 `urn:x%C2%A0` 是两个不同的 ID。全空白 ID 仍视为缺失。RSS 可以回退到文章链接，Atom 条目会被拒绝。旧记录如果已被错误合并，需重新采集受影响的页面。
 
 升级续跑不会重写已提交的记录。默认身份仍取条目的 Atom ID。作者或链接发生变化且包含在输出字段中时，同一 ID 可能产生新的内容版本。如果用文章链接作 `id_field`，改选网页链接也会改变记录身份。
 

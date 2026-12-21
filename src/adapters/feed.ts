@@ -22,6 +22,17 @@ function single(node: Element, local: string, uri = ''): Element | undefined {
 // be the only separator between two words.
 const innerText = (node: Element): string => node.parts.map(p => typeof p === 'string' ? p : innerText(p)).join('');
 const text = (node?: Element): string | null => node ? innerText(node).trim() || null : null;
+// Keep the existing blank-ID policy, but strip only XML whitespace around
+// an identifier. Non-ASCII spaces can distinguish two otherwise equal IDs.
+function identifier(node?: Element): string | null {
+  if (!node) return null;
+  const value = innerText(node);
+  if (!/\S/.test(value)) return null;
+  let start = 0, end = value.length;
+  while (start < end && /[ \t\r\n]/.test(value[start]!)) start++;
+  while (end > start && /[ \t\r\n]/.test(value[end - 1]!)) end--;
+  return value.slice(start, end);
+}
 function atomAuthors(node: Element): string[] | undefined {
   const authors = children(node, 'author', ATOM);
   // Only an absent author list inherits names. An empty name still blocks fallback.
@@ -65,9 +76,12 @@ function body(node: Element | undefined, budget: TextBudget): string | null {
   if (type !== 'xhtml' && !xml) return text(node);
   return node.parts.map(p => typeof p === 'string' ? bounded(escapeXml(p), budget) : serialize(p, budget)).join('').trim() || null;
 }
+// Match discovery's URL handling. Only ASCII padding is discarded by URL.
+// In particular, a non-breaking space by itself is a relative path.
+const hasLink = (value?: string | null): value is string => !!value && /[^\x00-\x20]/.test(value);
 function link(value: string | undefined | null, base: string): string | null {
-  if (!value?.trim()) return null;
-  let url: URL; try { url = new URL(value.trim(), base); } catch { return invalid('Feed link is not a valid URL.'); }
+  if (!hasLink(value)) return null;
+  let url: URL; try { url = new URL(value, base); } catch { return invalid('Feed link is not a valid URL.'); }
   if (url.href.length > 8192 || !['http:', 'https:'].includes(url.protocol) || url.username || url.password ||
       [...url.searchParams.keys()].some(k => /(token|password|passwd|secret|signature|api[-_]?key|authorization|credential)/i.test(k)))
     return invalid('Feed link uses an unsupported protocol or contains credentials.');
@@ -79,7 +93,7 @@ function atomLink(item: Element): string | null {
     // Atom relation names are case-sensitive, including the IANA long form.
     const rel = attr(candidate, 'rel') ?? 'alternate';
     if (rel !== 'alternate' && rel !== 'http://www.iana.org/assignments/relation/alternate') continue;
-    if (!attr(candidate, 'href')?.trim()) continue;
+    if (!hasLink(attr(candidate, 'href'))) continue;
     selected ??= candidate;
     // Compare the media type without parameters. Keep document order on ties.
     if (mediaType(attr(candidate, 'type'))?.essence === 'text/html') {
@@ -268,7 +282,7 @@ export function extractFeed(page: HttpPage, source: SourceConfig): { payloads: P
     let normalized: Payload;
     if (atom) {
       const url = atomLink(item);
-      const id = text(single(item, 'id', ATOM)), title = single(item, 'title', ATOM), updated = text(single(item, 'updated', ATOM));
+      const id = identifier(single(item, 'id', ATOM)), title = single(item, 'title', ATOM), updated = text(single(item, 'updated', ATOM));
       if (!id || !title || !updated) return invalid('Atom entry metadata is incomplete.');
       const content = single(item, 'content', ATOM), summary = single(item, 'summary', ATOM);
       const src = content && attr(content, 'src');
@@ -288,9 +302,10 @@ export function extractFeed(page: HttpPage, source: SourceConfig): { payloads: P
       const title = text(single(item, 'title')), summary = text(single(item, 'description'));
       if (!title && !summary) return invalid('RSS item requires a title or description.');
       const itemLink = single(item, 'link'), guid = single(item, 'guid');
-      const url = itemLink ? link(text(itemLink), itemLink.base) : guid && attr(guid, 'isPermaLink') !== 'false' ? link(text(guid), guid.base) : null;
+      const id = identifier(guid);
+      const url = itemLink ? link(innerText(itemLink), itemLink.base) : guid && attr(guid, 'isPermaLink') !== 'false' ? link(id, guid.base) : null;
       // Keep the existing first-value policy for RSS extension modules.
-      normalized = { id: text(guid) ?? url, link: url, title, summary, content: text(children(item, 'encoded', CONTENT)[0]) ?? summary,
+      normalized = { id: id ?? url, link: url, title, summary, content: text(children(item, 'encoded', CONTENT)[0]) ?? summary,
         content_type: 'html', content_url: null, published: text(single(item, 'pubDate')) ?? text(children(item, 'date', DC)[0]), updated: null,
         authors: [...children(item, 'author'), ...children(item, 'creator', DC)].map(a => text(a)).filter((v): v is string => v !== null),
         categories: children(item, 'category').map(c => text(c)).filter((v): v is string => v !== null) };

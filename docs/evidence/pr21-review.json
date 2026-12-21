@@ -10467,5 +10467,564 @@
       "package": 37
     },
     "scope": "Offline Atom and RSS fixtures and loopback SDK and CLI. No live feed or full XML conformance suite. A07 remains blocked."
+  },
+  "feed_url_identity": {
+    "round": 262,
+    "date": "2026-12-22",
+    "orig": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "base": "f252142beccd6accf73b086cc17f29cd0f8aafc4",
+    "final_stability_inputs_sha256": "6615e262c2c675b3bedfec04603958c160c59a572ec5892c7f98bb81cfdaa9be",
+    "regression_file": "tests/review-pr21-feed-url-identity.test.mjs",
+    "regression": {
+      "orig": {
+        "tests": 64,
+        "pass": 0,
+        "fail": 64
+      },
+      "base": {
+        "tests": 64,
+        "pass": 1,
+        "fail": 63
+      },
+      "final": {
+        "tests": 64,
+        "pass": 64,
+        "fail": 0
+      },
+      "nested": {
+        "tests": 64,
+        "pass": 64,
+        "fail": 0
+      }
+    },
+    "offline_npm_nested_install": {
+      "files": 9,
+      "tests": 463,
+      "pass": 463,
+      "fail": 0
+    },
+    "mutation_tests": {
+      "cases": 64,
+      "failed_cases_per_isolated_change": {
+        "trim-url": 63,
+        "trim-start": 20,
+        "trim-end": 63,
+        "trim-id": 20,
+        "trim-rss": 22,
+        "trim-rss-guid": 20,
+        "trim-atom": 19,
+        "trim-html-choice": 19,
+        "skip-blank-check": 1,
+        "unicode-blank": 19,
+        "trim-content": 20,
+        "trim-permalink": 20,
+        "use-url-id": 19,
+        "link-opaque": 19,
+        "allow-blank": 1,
+        "skip-id-left": 20,
+        "skip-id-right": 20,
+        "strict-length": 4,
+        "raw-length": 4,
+        "ignore-base": 19,
+        "decode-id": 19,
+        "trim-ascii-only-text": 1,
+        "one-chunk": 1,
+        "wrong-stage": 5
+      }
+    },
+    "url_reference": {
+      "method": "Generate 8640 RSS and Atom documents using 24 characters, 4 representations, 5 positions, 3 kinds of padding and 6 fields. Decode XML with Python ElementTree. Resolve links with urllib.parse and compare identifiers without URL conversion. Error categories may overlap. Count each mismatched document once in different.",
+      "builds": {
+        "orig": {
+          "rss-link": {
+            "total": 1440,
+            "different": 684,
+            "wrong_id": 684,
+            "wrong_url": 684,
+            "wrong_mapping": 684,
+            "error": 0
+          },
+          "rss-permalink": {
+            "total": 1440,
+            "different": 684,
+            "wrong_id": 684,
+            "wrong_url": 684,
+            "wrong_mapping": 684,
+            "error": 0
+          },
+          "rss-opaque": {
+            "total": 1440,
+            "different": 684,
+            "wrong_id": 684,
+            "wrong_url": 0,
+            "wrong_mapping": 684,
+            "error": 0
+          },
+          "atom-id": {
+            "total": 1440,
+            "different": 684,
+            "wrong_id": 684,
+            "wrong_url": 0,
+            "wrong_mapping": 684,
+            "error": 0
+          },
+          "atom-link": {
+            "total": 1440,
+            "different": 684,
+            "wrong_id": 0,
+            "wrong_url": 684,
+            "wrong_mapping": 684,
+            "error": 0
+          },
+          "atom-src": {
+            "total": 1440,
+            "different": 684,
+            "wrong_id": 0,
+            "wrong_url": 684,
+            "wrong_mapping": 684,
+            "error": 0
+          }
+        },
+        "base": {
+          "rss-link": {
+            "total": 1440,
+            "different": 684,
+            "wrong_id": 684,
+            "wrong_url": 684,
+            "wrong_mapping": 684,
+            "error": 0
+          },
+          "rss-permalink": {
+            "total": 1440,
+            "different": 684,
+            "wrong_id": 684,
+            "wrong_url": 684,
+            "wrong_mapping": 684,
+            "error": 0
+          },
+          "rss-opaque": {
+            "total": 1440,
+            "different": 684,
+            "wrong_id": 684,
+            "wrong_url": 0,
+            "wrong_mapping": 684,
+            "error": 0
+          },
+          "atom-id": {
+            "total": 1440,
+            "different": 684,
+            "wrong_id": 684,
+            "wrong_url": 0,
+            "wrong_mapping": 684,
+            "error": 0
+          },
+          "atom-link": {
+            "total": 1440,
+            "different": 684,
+            "wrong_id": 0,
+            "wrong_url": 684,
+            "wrong_mapping": 684,
+            "error": 0
+          },
+          "atom-src": {
+            "total": 1440,
+            "different": 684,
+            "wrong_id": 0,
+            "wrong_url": 684,
+            "wrong_mapping": 684,
+            "error": 0
+          }
+        },
+        "final": {
+          "rss-link": {
+            "total": 1440,
+            "different": 0,
+            "wrong_id": 0,
+            "wrong_url": 0,
+            "wrong_mapping": 0,
+            "error": 0
+          },
+          "rss-permalink": {
+            "total": 1440,
+            "different": 0,
+            "wrong_id": 0,
+            "wrong_url": 0,
+            "wrong_mapping": 0,
+            "error": 0
+          },
+          "rss-opaque": {
+            "total": 1440,
+            "different": 0,
+            "wrong_id": 0,
+            "wrong_url": 0,
+            "wrong_mapping": 0,
+            "error": 0
+          },
+          "atom-id": {
+            "total": 1440,
+            "different": 0,
+            "wrong_id": 0,
+            "wrong_url": 0,
+            "wrong_mapping": 0,
+            "error": 0
+          },
+          "atom-link": {
+            "total": 1440,
+            "different": 0,
+            "wrong_id": 0,
+            "wrong_url": 0,
+            "wrong_mapping": 0,
+            "error": 0
+          },
+          "atom-src": {
+            "total": 1440,
+            "different": 0,
+            "wrong_id": 0,
+            "wrong_url": 0,
+            "wrong_mapping": 0,
+            "error": 0
+          }
+        },
+        "npm-tree": {
+          "rss-link": {
+            "total": 1440,
+            "different": 0,
+            "wrong_id": 0,
+            "wrong_url": 0,
+            "wrong_mapping": 0,
+            "error": 0
+          },
+          "rss-permalink": {
+            "total": 1440,
+            "different": 0,
+            "wrong_id": 0,
+            "wrong_url": 0,
+            "wrong_mapping": 0,
+            "error": 0
+          },
+          "rss-opaque": {
+            "total": 1440,
+            "different": 0,
+            "wrong_id": 0,
+            "wrong_url": 0,
+            "wrong_mapping": 0,
+            "error": 0
+          },
+          "atom-id": {
+            "total": 1440,
+            "different": 0,
+            "wrong_id": 0,
+            "wrong_url": 0,
+            "wrong_mapping": 0,
+            "error": 0
+          },
+          "atom-link": {
+            "total": 1440,
+            "different": 0,
+            "wrong_id": 0,
+            "wrong_url": 0,
+            "wrong_mapping": 0,
+            "error": 0
+          },
+          "atom-src": {
+            "total": 1440,
+            "different": 0,
+            "wrong_id": 0,
+            "wrong_url": 0,
+            "wrong_mapping": 0,
+            "error": 0
+          }
+        }
+      }
+    },
+    "address_comparison": {
+      "method": "Compare 288 literal or percent-encoded absolute addresses across seed, HTML, JSON, plugin, RSS and Atom paths. Counts other than cases are mismatches.",
+      "builds": {
+        "base": {
+          "cases": 288,
+          "seed": 0,
+          "html": 0,
+          "json": 0,
+          "plugin": 0,
+          "rss": 76,
+          "permalink": 76,
+          "atom": 76,
+          "src": 76
+        },
+        "final": {
+          "cases": 288,
+          "seed": 0,
+          "html": 0,
+          "json": 0,
+          "plugin": 0,
+          "rss": 0,
+          "permalink": 0,
+          "atom": 0,
+          "src": 0
+        },
+        "npm-tree": {
+          "cases": 288,
+          "seed": 0,
+          "html": 0,
+          "json": 0,
+          "plugin": 0,
+          "rss": 0,
+          "permalink": 0,
+          "atom": 0,
+          "src": 0
+        }
+      }
+    },
+    "boundaries": {
+      "sizes": [
+        0,
+        1,
+        9999,
+        10000,
+        10001
+      ],
+      "aliases": [
+        [
+          "rss",
+          0
+        ],
+        [
+          "rss",
+          4999
+        ],
+        [
+          "rss",
+          9999
+        ],
+        [
+          "atom",
+          0
+        ],
+        [
+          "atom",
+          4999
+        ],
+        [
+          "atom",
+          9999
+        ]
+      ],
+      "limits": 96
+    },
+    "loopback": {
+      "resume_and_exports": [
+        {
+          "version": "orig",
+          "status": "success",
+          "values": [
+            "https://example.org/old",
+            "https://example.org/new",
+            "https://example.org/last"
+          ],
+          "resume": "original after incompatible",
+          "hits": [
+            "/orig/first",
+            "/orig/upper",
+            "/orig/end"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        },
+        {
+          "version": "base",
+          "status": "success",
+          "values": [
+            "https://example.org/old",
+            "https://example.org/new%E3%80%80",
+            "https://example.org/last"
+          ],
+          "resume": "final",
+          "hits": [
+            "/base/first",
+            "/base/upper",
+            "/base/end"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        },
+        {
+          "version": "final",
+          "status": "success",
+          "values": [
+            "https://example.org/old%C2%A0",
+            "https://example.org/new%E3%80%80",
+            "https://example.org/last"
+          ],
+          "resume": "final",
+          "hits": [
+            "/final/first",
+            "/final/upper",
+            "/final/end"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        }
+      ],
+      "forced_stops": [
+        {
+          "type": "record_committed",
+          "committed_before": 2,
+          "pending": 2,
+          "attempts": 3,
+          "records": 6,
+          "hits": [
+            "/first",
+            "/book/next",
+            "/book/item"
+          ]
+        },
+        {
+          "type": "page_result",
+          "committed_before": 2,
+          "pending": 2,
+          "attempts": 3,
+          "records": 6,
+          "hits": [
+            "/first",
+            "/book/next",
+            "/book/item"
+          ]
+        }
+      ],
+      "mixed_pages": [
+        {
+          "mode": "builtin",
+          "variant": "default",
+          "status": "partial",
+          "attempts": 7,
+          "errors": 2,
+          "records": 4,
+          "ids": [
+            "urn:x ",
+            "Z　",
+            "https://example.org/same",
+            "https://example.org/same%C2%A0"
+          ]
+        },
+        {
+          "mode": "builtin",
+          "variant": "mapped",
+          "status": "partial",
+          "attempts": 7,
+          "errors": 2,
+          "records": 4,
+          "ids": [
+            "https://example.org/item%C2%A0",
+            "https://example.org/file%E3%80%80",
+            "https://example.org/same",
+            "https://example.org/same%C2%A0"
+          ]
+        },
+        {
+          "mode": "builtin",
+          "variant": "hidden",
+          "status": "partial",
+          "attempts": 7,
+          "errors": 2,
+          "records": 4,
+          "ids": [
+            "urn:x ",
+            "Z　",
+            "https://example.org/same",
+            "https://example.org/same%C2%A0"
+          ]
+        },
+        {
+          "mode": "plugin",
+          "variant": "default",
+          "status": "partial",
+          "attempts": 7,
+          "errors": 2,
+          "records": 4,
+          "ids": [
+            "urn:x ",
+            "Z　",
+            "https://example.org/same",
+            "https://example.org/same%C2%A0"
+          ]
+        },
+        {
+          "mode": "plugin",
+          "variant": "mapped",
+          "status": "partial",
+          "attempts": 7,
+          "errors": 2,
+          "records": 4,
+          "ids": [
+            "https://example.org/item%C2%A0",
+            "https://example.org/file%E3%80%80",
+            "https://example.org/same",
+            "https://example.org/same%C2%A0"
+          ]
+        },
+        {
+          "mode": "plugin",
+          "variant": "hidden",
+          "status": "partial",
+          "attempts": 7,
+          "errors": 2,
+          "records": 4,
+          "ids": [
+            "urn:x ",
+            "Z　",
+            "https://example.org/same",
+            "https://example.org/same%C2%A0"
+          ]
+        }
+      ]
+    },
+    "previous_checks": {
+      "scripts": 129,
+      "identical_json_results": 144
+    },
+    "core": {
+      "files": 223,
+      "concurrency": 8,
+      "preserved_by_name_and_multiplicity": 9624,
+      "tests": 9688,
+      "pass": 9688,
+      "fail": 0
+    },
+    "focused": {
+      "files": 42,
+      "concurrency": 1,
+      "tests": 2558,
+      "pass": 2558,
+      "fail": 0
+    },
+    "verification": {
+      "compiled_changes": [
+        "adapters/feed.js"
+      ],
+      "public_declaration_unchanged": true,
+      "schemas": 11,
+      "architecture": 11,
+      "compatibility": 10,
+      "package": 37
+    },
+    "scope": "Offline Atom and RSS fixtures and loopback SDK and CLI. No live feed or full XML conformance suite. A07 remains blocked."
   }
 }

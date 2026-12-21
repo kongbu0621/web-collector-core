@@ -2,6 +2,25 @@
 
 2026-12-12 至 22 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百六十二轮复核 · PR #21 订阅源链接和原始标识符
+
+在父提交 `f252142` 上，RSS 文章链接 `/story` 和 `/story&#160;` 被解析为同一地址。两条记录在同一页会被误判为重复，分散在不同页面时可能漏采。后续页面若再用 `/story%C2%A0`，旧版虽然也能导出两条，却把第二条归到错误的页面。
+
+[订阅源解析器](../src/adapters/feed.ts)现在把链接交给 URL 解析器，保留路径和查询中的非 ASCII 空白。非空 RSS `guid` 和 Atom `id` 只去掉首尾 XML 空白，不做 URL 编解码。普通文本和全空白标识符的处理保持不变。规则和升级影响见[操作说明](v01-operations.md)。
+
+| 验证 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-pr21-feed-url-identity.test.mjs) | #20 合并版通过 0/64，父提交通过 1/64，修复版及嵌套依赖版均通过 64/64。单独注入 24 种错误，每次触发 1 至 63 项失败 |
+| 独立对照 | 24 个字符、4 种写法、5 种位置、3 种首尾填充、6 个字段，共 8640 组。用 Python ElementTree 和 urllib.parse 核对 ID 和链接。父提交每个字段有 684 组不符，合计 4104 组。修复后原始值、映射结果、记录键和内容哈希均通过检查 |
+| 地址一致性 | 288 个地址分别经过种子、HTML、JSON、插件、RSS 文章链接和永久链接、Atom 文章链接和外部正文。父提交的四条订阅源路径各有 76 组差异，修复后八条路径全部一致 |
+| 边界 | 两种格式各测 0、1、9999、10000、10001 条。相邻 ID 只差一个不换行空格时，万条页有一万个独立记录键。将真实重复项置于第 1、5000、10000 条，均拒绝整页。编码后长度为 8191、8192、8193 的地址共测 96 组 |
+| 内置与插件 | 分别用默认 ID、以链接作 ID、只输出原始 ID。每组 7 页，共写入 4 条记录。1 个空页、1 个重复页面无新增记录。重复 ID 和超长链接所在页整页拒绝。实际请求、提交事件和导出逐一核对 |
+| 续跑与导出 | 父提交已写入的短地址保持原样，后续页面保留完整地址。#20 暂停任务不兼容时原日志未变，仍可用原运行时完成。核对 JSON、JSONL、CSV。分别在记录提交和页面完成时中断，恢复后各补两页，每次导出 6 条记录 |
+
+GX10 ARM64 离线编译。223 个文件共 9688/9688 通过，按名称和次数保留原有 9624 项。42 个文件串行 2558/2558 通过。npm 嵌套安装后 9 个文件共 463/463 通过。122 份编译产物中仅 `adapters/feed.js` 变化，公开声明、依赖锁和 11 份 Schema 未变。架构 11/11、兼容性 10/10、独立包 37/37 通过。回放上一轮 129 个脚本，144 份结果与父提交逐字节一致。
+
+[验证数据](evidence/pr21-review.json)见 `feed_url_identity`。本轮使用离线样例和本机回环，未覆盖完整 IRI 和 URL 合规测试集、锁定双浏览器、外站、实际代理、Windows、macOS 或新版两小时长测。A07 仍阻塞发布。
+
 ## 第二百六十一轮复核 · PR #21 处理指令后的订阅源记录
 
 父提交 `836931a` 解析 `A<?note why??>B<?end?>C` 得到 `AC`，有时还会跳过整条记录。原因是底层 SAX 在处理连续问号时可能越过第一个 `?>`，把后续文本和元素一并当成指令。若没有下一条指令，合法页面可能被拒绝。
