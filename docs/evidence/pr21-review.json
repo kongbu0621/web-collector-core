@@ -11026,5 +11026,156 @@
       "package": 37
     },
     "scope": "Offline Atom and RSS fixtures and loopback SDK and CLI. No live feed or full XML conformance suite. A07 remains blocked."
+  },
+  "csv_identity": {
+    "round": 263,
+    "date": "2026-12-22",
+    "orig": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "base": "0dc4f125723e8bafa043b48978cbebbc5569b4d0",
+    "final_stability_inputs_sha256": "30471ddf85ff4099a33f6158ff73a35c4b82c19cfa2f2fd1125812950751ec33",
+    "regression_file": "tests/review-pr21-csv-identity.test.mjs",
+    "regression": {
+      "orig": {
+        "tests": 32,
+        "pass": 3,
+        "fail": 29
+      },
+      "base": {
+        "tests": 32,
+        "pass": 3,
+        "fail": 29
+      },
+      "final": {
+        "tests": 32,
+        "pass": 32,
+        "fail": 0
+      },
+      "nested": {
+        "tests": 32,
+        "pass": 32,
+        "fail": 0
+      }
+    },
+    "offline_npm_nested_install": {
+      "files": 10,
+      "tests": 495,
+      "pass": 495,
+      "fail": 0
+    },
+    "mutation_tests": {
+      "cases": 32,
+      "failed_cases_per_isolated_change": {
+        "drop-surrogates": 8,
+        "drop-controls": 10,
+        "drop-null": 2,
+        "encode-cr": 2,
+        "encode-tab": 2,
+        "split-pairs": 7,
+        "lose-dfff": 3,
+        "skip-escapes": 17,
+        "unreserve-escape": 2,
+        "lowercase": 1,
+        "reserve-all": 1,
+        "first-only": 1,
+        "lose-apostrophe": 13,
+        "one-quote": 13,
+        "exclude-fullwidth": 4,
+        "remove-newline": 3,
+        "drop-padding": 10,
+        "alter-json": 17,
+        "ignore-bytes": 1
+      }
+    },
+    "csv_roundtrip": {
+      "method": "Collect one JSON page in the parent build. Include all 2048 isolated surrogate code units, all 32 C0 controls, their literal spellings, supplementary characters, U+FFFD, quotes and formula prefixes. Export that same run via SDK and CLI for each build. Read strict UTF-8 CSV with Python and invert the new display rules once. Distinct counts visible ID strings. Mismatch counts rows where the new decoder does not recover the source ID, including on unmodified legacy output.",
+      "builds": {
+        "base": {
+          "rows": 4323,
+          "distinct": 2233,
+          "mismatch": 4244
+        },
+        "final": {
+          "rows": 4323,
+          "distinct": 4323,
+          "mismatch": 0
+        },
+        "npm-tree": {
+          "rows": 4323,
+          "distinct": 4323,
+          "mismatch": 0
+        }
+      },
+      "unchanged_csv_columns": 9,
+      "json_and_jsonl_byte_identical": true,
+      "previous_files_preserved": true
+    },
+    "encoder": {
+      "method": "Exercise the compiled metadata helper separately. Encode and decode all single UTF-16 units and lowercase escape spellings, all ordered triples of 24 tokens and 18 long strings. Count distinct short inputs after joining tokens.",
+      "units": 131072,
+      "triples": 13824,
+      "distinctShort": 144887,
+      "large": 18
+    },
+    "surrogate_pairs": {
+      "method": "Encode every valid surrogate pair in blocks of 1024. Compare strict UTF-8 decoding with strings constructed directly from Unicode code points. Repeat with isolated code units on both sides of each block. Adjacent counts blocks with added edge cases.",
+      "valid": 1048576,
+      "adjacent": 2048
+    },
+    "pause_and_resume": {
+      "method": "Pause after the first page in each version. Compare the original CSV to SDK and CLI exports from the new build before and after resume. Check prior file hashes, event and record logs, SQLite, request order, duplicate page and recorded values. Only #20 requires the original runtime for resume. Repeat with nested dependencies.",
+      "runs": {
+        "orig": {
+          "original_visible": 5,
+          "paused": 8,
+          "finished": 15,
+          "requests": 3,
+          "legacy_resume": true
+        },
+        "base": {
+          "original_visible": 5,
+          "paused": 8,
+          "finished": 15,
+          "requests": 3,
+          "legacy_resume": false
+        },
+        "final": {
+          "original_visible": 8,
+          "paused": 8,
+          "finished": 15,
+          "requests": 3,
+          "legacy_resume": false
+        }
+      }
+    },
+    "previous_checks": {
+      "scripts": 135,
+      "identical_json_results": 150
+    },
+    "core": {
+      "files": 224,
+      "concurrency": 8,
+      "preserved_by_name_and_multiplicity": 9688,
+      "tests": 9720,
+      "pass": 9720,
+      "fail": 0
+    },
+    "focused": {
+      "files": 48,
+      "concurrency": 1,
+      "tests": 2724,
+      "pass": 2724,
+      "fail": 0
+    },
+    "verification": {
+      "compiled_changes": [
+        "storage/export.js"
+      ],
+      "public_declaration_unchanged": true,
+      "schemas": 11,
+      "architecture": 11,
+      "compatibility": 10,
+      "package": 37
+    },
+    "scope": "Offline JSON fixtures, loopback SDK, CLI and strict Python CSV reader. Spreadsheet application import was not tested. A07 remains blocked."
   }
 }

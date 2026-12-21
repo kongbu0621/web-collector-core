@@ -2,6 +2,23 @@
 
 2026-12-12 至 22 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百六十三轮复核 · PR #21 CSV 导出的记录标识符
+
+在父提交 `0dc4f12` 上，两个不同的孤立 UTF-16 代理码元写入 UTF-8 时都会变成替换字符，和原本的 U+FFFD 混在一起。控制字符与字面转义、公式保护前缀与原有单引号也会使不同的 ID 在 CSV 列里显示相同。运行日志、记录键和完整记录仍能区分这些值。
+
+[导出器](../src/storage/export.ts)现在保留正常字符对，分别处理孤立码元、控制字符、保留写法前的反斜杠和前导单引号。程序可从 `record_json` 读取原值。旧文件可从原运行数据重新导出，示例见[操作说明](v01-operations.md)。
+
+| 验证 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-pr21-csv-identity.test.mjs) | #20 合并版和父提交分别通过 3/32，修复版与嵌套依赖版均通过 32/32。115 条记录的 ID 列从 82 个不同值恢复到 115 个 |
+| 旧数据重导出 | 父提交一次采集 4323 条，包含全部 2048 个孤立代理码元、32 个 C0 控制字符及相应字面写法。Python 严格读取 CSV，原有 2233 个不同显示值，修复后 4323 个，全部可还原。其余 9 列相同，JSON 和 JSONL 字节不变。SDK 和 CLI 的结果逐字节相同 |
+| 边界 | 单独验证编译后的列编码函数。覆盖 65536 个 UTF-16 码元及其 65536 种小写字面写法、24 种片段的 13824 组三段组合和 18 个长输入。全部 1048576 种合法代理对保持原样，另测两端混入孤立码元的 2048 组。单独注入 19 种错误，每次触发 1 至 17 项失败。将多字节记录放在末行后，能检出按字符数计算字节上限的错误 |
+| 暂停与恢复 | 分别在 #20、父提交和修复版暂停。新版导出均能区分 8 个 ID。#20 的续跑请求返回 `RESUME_INCOMPATIBLE`，原日志保持不变，改用原运行时续跑。每组请求 3 页，重复页未重复提交，最终导出 15 条。暂停时的文件保持原样 |
+
+GX10 ARM64 离线编译。224 个文件共 9720/9720 通过，按名称和次数保留原有 9688 项。48 个文件串行 2724/2724 通过。npm 嵌套安装后 10 个文件共 495/495 通过。122 份编译产物中仅 `storage/export.js` 变化，公开声明、依赖锁和 11 份 Schema 未变。架构 11/11、兼容性 10/10、独立包 37/37 通过。回放上一轮 135 个脚本，150 份结果与父提交逐字节一致。
+
+[验证数据](evidence/pr21-review.json)见 `csv_identity`。本轮使用离线样例和本机回环，未实测电子表格软件导入、锁定双浏览器、外站、实际代理、Windows、macOS 或新版两小时长测。A07 仍阻塞发布。
+
 ## 第二百六十二轮复核 · PR #21 订阅源链接和原始标识符
 
 在父提交 `f252142` 上，RSS 文章链接 `/story` 和 `/story&#160;` 被解析为同一地址。两条记录在同一页会被误判为重复，分散在不同页面时可能漏采。后续页面若再用 `/story%C2%A0`，旧版虽然也能导出两条，却把第二条归到错误的页面。

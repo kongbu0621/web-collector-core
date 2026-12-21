@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { RunStore } from './run-store.js';
 import { explicitFields } from '../contracts/data-fields.js';
 import { CollectorError, checkAbort } from '../contracts/errors.js';
-import { exportSchema, type ExportReport, type CollectedRecord } from '../contracts/schemas.js';
+import { exportSchema, type ExportReport } from '../contracts/schemas.js';
 import { exportFile } from './temporary-file.js';
 import { StorageOwner } from './storage-owner.js';
 
@@ -18,11 +18,25 @@ const exportOptions = z.strictObject({
 });
 const explicitExport = explicitFields(...Object.keys(exportOptions.shape));
 const columns = ['schema_version', 'run_id', 'record_key', 'source_id', 'source_record_id', 'url', 'collected_at', 'published_at', 'content_hash', 'record_json'] as const;
-function csvCell(value: unknown): string {
-  let text = value === null || value === undefined ? '' : String(value);
-  text = text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ch => '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0'));
-  if (/^[\s\u0000-\u001f]*[=+\-@＝＋－＠]/u.test(text) || /^[\t\r\n]/.test(text)) text = "'" + text;
+function csvCell(text: string): string {
   return '"' + text.replace(/"/g, '""') + '"';
+}
+// Unicode mode leaves valid surrogate pairs intact. A lone surrogate would
+// otherwise be replaced by U+FFFD when the row is encoded as UTF-8.
+const escapedUnits = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff]/gu;
+function csvMetadata(value: string | null, id: boolean): string {
+  let text = value ?? '';
+  if (id) {
+    // Reserve \u005c for a literal backslash before a display escape, including
+    // \u005c itself. Leave ordinary paths and unrelated escape spellings alone.
+    text = text.replace(/\\u([0-9a-f]{4})/g, (raw, code: string) =>
+      code === '005c' || String.fromCharCode(parseInt(code, 16)).search(escapedUnits) !== -1
+        ? '\\u005c' + raw.slice(1) : raw);
+  }
+  text = text.replace(escapedUnits, ch => '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0'));
+  // Keep a literal leading apostrophe distinct from one added for display.
+  if (/^'*(?:[\s\u0000-\u001f]*[=+\-@＝＋－＠]|[\t\r\n])/u.test(text)) text = "'" + text;
+  return csvCell(text);
 }
 export async function exportRun(runId: string, options: ExportOptions): Promise<ExportReport> {
   let parsed: z.output<typeof exportOptions>;
@@ -49,7 +63,8 @@ export async function exportRun(runId: string, options: ExportOptions): Promise<
       const json = JSON.stringify(record);
       if (format === 'jsonl') await write(json + '\n');
       else if (format === 'json') await write((records ? ',' : '') + '\n' + json);
-      else await write(columns.map(name => csvCell(name === 'record_json' ? json : record[name as keyof CollectedRecord])).join(',') + '\r\n');
+      else await write(columns.map(name => name === 'record_json' ? csvCell(json) :
+        csvMetadata(record[name], name === 'source_record_id')).join(',') + '\r\n');
       records++;
     }
     if (format === 'json') await write((records ? '\n' : '') + ']\n');
