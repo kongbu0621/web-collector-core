@@ -2,6 +2,21 @@
 
 2026-12-12 至 21 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百三十九轮复核 · PR #21 JSON 数组与对象字段
+
+响应为 `{"meta":[]}` 时，父提交 `168baf6` 将 `["meta","length"]` 读成数值 0，可能生成错误记录 ID、额外请求 `?cursor=0` 或把缺失的下一页地址判成类型错误。按[解析输出约定](requirements-v0.1.md#72-解析输出)，[路径读取](../src/adapters/extract.ts)现在只认响应中的对象成员和数组元素。对象 `{"length":0}` 的字段值仍有效。内置 JSON 提取、插件的 `context.extract` 和分页发现共用该规则。
+
+| 验证 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-pr21-json-paths.test.mjs) | #20 合并版和 #21 父提交各通过 16/39，修复后通过 39/39。临时改错 7 处判断，每次都有用例失败 |
+| Python 路径对照 | 39 种值、6 种嵌套深度、21 种键名组成 4914 组输入。核对路径、可选字段、必填字段、ID、游标和下一页地址。两版旧代码每项各有 24 组不符，修复后均无差异 |
+| 跨版本恢复 | 用 #20、#21 父提交和修复版生成四份暂停日志。旧版已提交的值和排队的 `cursor=2` 都保留，恢复后新解析的数组不再提供长度。#20 的暂停任务仍由原版完成。每组均核对 JSON、JSONL 和 CSV 导出 |
+| 强制中断 | 分别在首条记录和首个页面结果交付时中断 CLI。恢复后均只请求首页、显式的零值游标和详情页，导出 6 条不同记录。缺失的游标没有占用详情链接名额 |
+
+GX10 ARM64 离线编译，200 个文件共 7673/7673 通过，按名称和次数保留原有 7634 项。12 个文件串行 358/358 通过。122 份编译产物只有 `adapters/extract.js` 变化。11 份 Schema 一致，架构 11/11、兼容性 10/10、独立包 37/37 通过。
+
+[验证数据](evidence/pr21-review.json)见 `json_member_paths`。依赖旧行为的调用方可按[调用与升级](v01-operations.md#调用与升级)在插件中计算数组长度。本轮使用本机回环服务，未运行锁定双浏览器、外站、实际代理、Windows、macOS 或新版两小时长测。A07 仍阻塞发布。
+
 ## 第二百三十八轮复核 · PR #21 下一页地址的判定
 
 在 `/books/start` 页面上，页首的 `two` 和页尾的 `./two` 都指向 `/books/two`。父提交 `3586030` 先比较原始字符串，HTML 和插件都报分页冲突，整页记录无法提交。[发现逻辑](../src/adapters/discover.ts)现在先检查原文和解析后的长度，再按入队使用的完整地址比较。重复的下一页只占一个名额。不同查询串、协议或端口仍按不同目标处理。[使用说明](v01-http.md#发现链接和下一页地址)列出越界和无效地址的处理方式。

@@ -379,5 +379,158 @@
       "package": 37
     },
     "scope": "Isolated synthetic DOM, loopback HTTP, and offline builds. A07 remains blocked."
+  },
+  "json_member_paths": {
+    "round": 239,
+    "date": "2026-12-21",
+    "base": "168baf63b0efc109837ec9042937d4373a4b60d1",
+    "final_stability_inputs_sha256": "2e7c756e7cd282c4c636797f0073a5c850f7030a0954f829f52e70d3ec3ba2e8",
+    "regression_file": "tests/review-pr21-json-paths.test.mjs",
+    "regression": {
+      "orig": {
+        "tests": 39,
+        "pass": 16,
+        "fail": 23
+      },
+      "base": {
+        "tests": 39,
+        "pass": 16,
+        "fail": 23
+      },
+      "final": {
+        "tests": 39,
+        "pass": 39,
+        "fail": 0
+      }
+    },
+    "failed_cases_per_isolated_change": {
+      "own-only": 17,
+      "inherited": 18,
+      "reject-key": 7,
+      "reject-array": 4,
+      "shadowed-method": 1,
+      "falsy": 7,
+      "empty-name": 1
+    },
+    "python_reference": {
+      "leaf_values": 39,
+      "depths": [
+        0,
+        1,
+        2,
+        4,
+        9,
+        18
+      ],
+      "path_keys": 21,
+      "cases": 4914,
+      "mismatches": {
+        "orig": {
+          "path": 24,
+          "optional": 24,
+          "required": 24,
+          "id": 24,
+          "cursor": 24,
+          "next": 24
+        },
+        "base": {
+          "path": 24,
+          "optional": 24,
+          "required": 24,
+          "id": 24,
+          "cursor": 24,
+          "next": 24
+        },
+        "final": {
+          "path": 0,
+          "optional": 0,
+          "required": 0,
+          "id": 0,
+          "cursor": 0,
+          "next": 0
+        }
+      }
+    },
+    "loopback": {
+      "exported_values": {
+        "orig": [
+          1,
+          2,
+          0
+        ],
+        "base": [
+          1,
+          null,
+          0
+        ],
+        "queued": [
+          1,
+          null,
+          0
+        ],
+        "final": [
+          null,
+          null,
+          0
+        ]
+      },
+      "queued": "s54.2 pre-fix writer, existing cursor=2 preserved",
+      "formats": [
+        "json",
+        "jsonl",
+        "csv"
+      ],
+      "requests_per_run": 3,
+      "read_only_checks_preserved_journals": true,
+      "forced_stops": [
+        {
+          "type": "record_committed",
+          "committed_before": 2,
+          "pending": 1,
+          "attempts": 3,
+          "records": 6,
+          "hits": [
+            "/first",
+            "/first?cursor=0",
+            "/detail"
+          ]
+        },
+        {
+          "type": "page_result",
+          "committed_before": 2,
+          "pending": 1,
+          "attempts": 3,
+          "records": 6,
+          "hits": [
+            "/first",
+            "/first?cursor=0",
+            "/detail"
+          ]
+        }
+      ]
+    },
+    "core": {
+      "files": 200,
+      "concurrency": 10,
+      "preserved_by_name_and_multiplicity": 7634,
+      "tests": 7673,
+      "pass": 7673,
+      "fail": 0
+    },
+    "focused": {
+      "files": 12,
+      "concurrency": 1,
+      "tests": 358,
+      "pass": 358,
+      "fail": 0
+    },
+    "verification": {
+      "unchanged_declarations": 61,
+      "schemas": 11,
+      "architecture": 11,
+      "compatibility": 10,
+      "package": 37
+    },
+    "scope": "Local JSON fixtures and offline builds. A07 remains blocked."
   }
 }

@@ -10,7 +10,9 @@ import { makeRecords } from './records.js';
 type Payload = CollectedRecord['payload'];
 export function atPath(value: unknown, path: string[]): unknown {
   for (const key of path) {
-    if (value === null || typeof value !== 'object' || !Object.hasOwn(value, key)) return null;
+    // Only serialized members and array indices are data. An array's own,
+    // non-enumerable length must not become a field, record ID or cursor.
+    if (value === null || typeof value !== 'object' || !Object.prototype.propertyIsEnumerable.call(value, key)) return null;
     value = (value as Record<string, unknown>)[key];
   }
   return value;
