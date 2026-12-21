@@ -232,7 +232,9 @@ def matches_id(value, identity):
 # ECMAScript trim includes BOM and excludes several Python whitespace controls.
 JS_OTHER_SPACES = r"\t\n\r\v\f\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
 NONBLANK_ID = re.compile(r"[^ " + JS_OTHER_SPACES + "]")
+JS_SPACE = re.compile(r"[ " + JS_OTHER_SPACES + "]")
 INVALID_HTML_SPACE = re.compile(r"\A | \Z|  |[" + JS_OTHER_SPACES + "]")
+FEED_LINK = re.compile(r"https?://[^/?#@\\]+/")
 
 
 HEAD_MEMBERS = frozenset(("status", "content_type", "content_length", "last_modified"))
@@ -265,12 +267,16 @@ def check_html_fields(columns, payload, document):
             raise RuntimeError("Invalid record HTML attribute")
 
 
+def trimmed_text(value):
+    return bool(value) and not JS_SPACE.match(value[0]) and not JS_SPACE.match(value[-1])
+
+
 def check_feed_fields(fields, payload, automatic_id):
     """A projected null is stronger evidence than an unselected feed field."""
     if payload.keys() != fields.keys():
         raise RuntimeError("Invalid record feed fields")
     row = {}
-    has_blank_category = False
+    atom_category = False
     for name, field in fields.items():
         value = payload[name]
         if field in ("authors", "categories"):
@@ -279,25 +285,34 @@ def check_feed_fields(fields, payload, automatic_id):
             for item in value:
                 if not isinstance(item, str):
                     raise RuntimeError("Invalid record feed list")
-                if not NONBLANK_ID.search(item):
+                if not trimmed_text(item):
                     if field == "authors":
                         raise RuntimeError("Invalid record feed author")
-                    has_blank_category = True  # Only Atom preserves empty category terms.
+                    atom_category = True  # Only Atom preserves empty or padded terms.
         else:
-            if value is not None and (not isinstance(value, str) or
-                                      (field != "content_type" and not NONBLANK_ID.search(value))):
-                raise RuntimeError("Invalid record feed text")
+            if value is not None:
+                if not isinstance(value, str):
+                    raise RuntimeError("Invalid record feed text")
+                if field in ("link", "content_url"):
+                    if len(value) > 8192 or re.search(r"[^\x21-\x7e]", value) or not FEED_LINK.match(value):
+                        raise RuntimeError("Invalid record feed link")
+                elif field not in ("id", "content_type") and not trimmed_text(value):
+                    raise RuntimeError("Invalid record feed text")
             row[field] = value
     if automatic_id is not UNMAPPED:
         if "id" in row and row["id"] != automatic_id:
             raise RuntimeError("Invalid record feed identity")
         row["id"] = automatic_id
+    # A native ID strips XML whitespace only, even if it was not projected.
+    native = row.get("id")
+    if native is not None and (not NONBLANK_ID.search(native) or native.strip(" \t\r\n") != native):
+        raise RuntimeError("Invalid record feed identity")
     if row.get("content") is not None and (row.get("content_url") is not None
                                             or row.get("content_type", UNMAPPED) is None):
         raise RuntimeError("Invalid record feed content")
     # The adapter accepts both formats. Do not assume one based on a URL.
     atom = row.get("id", UNMAPPED) is not None and row.get("updated", UNMAPPED) is not None
-    rss = (not has_blank_category and row.get("updated") is None and row.get("content_url") is None
+    rss = (not atom_category and row.get("updated") is None and row.get("content_url") is None
            and row.get("content_type", "html") == "html"
            and (row.get("id", UNMAPPED) is not None or row.get("link") is None)
            # RSS without a title must have a description and hence content.

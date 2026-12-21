@@ -12519,5 +12519,454 @@
       "package": 37
     },
     "scope": "Offline RSS and Atom fixtures and loopback SDK, CLI and Python consumer. No live endpoints or locked browsers. A07 remains blocked."
+  },
+  "feed_text_normalization": {
+    "round": 268,
+    "date": "2026-12-22",
+    "orig": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "base": "c21491be084aa270b708b7da0e9837bdd3e1a986",
+    "final_stability_inputs_sha256": "a79c0e19ecbda18623821bc60d41537c5108d58e2cf6425e8c98f347d3869cd2",
+    "regression_file": "tests/review-pr21-feed-pages.test.mjs",
+    "regression": {
+      "orig": {
+        "tests": 40,
+        "pass": 4,
+        "fail": 36
+      },
+      "base": {
+        "tests": 40,
+        "pass": 5,
+        "fail": 35
+      },
+      "final": {
+        "tests": 40,
+        "pass": 40,
+        "fail": 0
+      },
+      "nested": {
+        "tests": 40,
+        "pass": 40,
+        "fail": 0
+      }
+    },
+    "offline_npm_nested_install": {
+      "files": 12,
+      "tests": 745,
+      "pass": 745,
+      "fail": 0
+    },
+    "offline_npm_ci": {
+      "files": 3,
+      "identical_build": true,
+      "tests": 264,
+      "pass": 264,
+      "fail": 0
+    },
+    "regression_name_pattern": "feed stored text|anonymous row and padded term",
+    "original_id": "The #20 adapter also stripped the non-ASCII spaces around the sample native ID. This accounts for the extra failure compared to the parent commit.",
+    "mutation_tests": {
+      "control_cases_per_language": 12,
+      "targeted_changes": {
+        "js-terms": {
+          "case": "RSS category / journal",
+          "fail": 1
+        },
+        "js-authors": {
+          "case": "Atom author / journal",
+          "fail": 1
+        },
+        "js-texts": {
+          "case": "RSS title / journal",
+          "fail": 1
+        },
+        "js-native": {
+          "case": "hidden native ID / journal",
+          "fail": 1
+        },
+        "js-mapped": {
+          "case": "custom native ID / journal",
+          "fail": 1
+        },
+        "js-url": {
+          "case": "relative link / journal",
+          "fail": 1
+        },
+        "js-ascii": {
+          "case": "raw space in link / journal",
+          "fail": 1
+        },
+        "js-max": {
+          "case": "overlong external content / journal",
+          "fail": 1
+        },
+        "js-bound": {
+          "case": "preserved / link limit",
+          "fail": 1
+        },
+        "js-plain": {
+          "case": "preserved / custom ID from type",
+          "fail": 1
+        },
+        "js-id-trim": {
+          "case": "preserved / unmapped ID",
+          "fail": 1
+        },
+        "js-whitespace": {
+          "case": "preserved / attributes",
+          "fail": 1
+        },
+        "py-terms": {
+          "case": "RSS category / Python",
+          "fail": 1
+        },
+        "py-authors": {
+          "case": "Atom author / Python",
+          "fail": 1
+        },
+        "py-texts": {
+          "case": "RSS title / Python",
+          "fail": 1
+        },
+        "py-native": {
+          "case": "hidden native ID / Python",
+          "fail": 1
+        },
+        "py-mapped": {
+          "case": "custom native ID / Python",
+          "fail": 1
+        },
+        "py-url": {
+          "case": "relative link / Python",
+          "fail": 1
+        },
+        "py-ascii": {
+          "case": "raw space in link / Python",
+          "fail": 1
+        },
+        "py-max": {
+          "case": "overlong external content / Python",
+          "fail": 1
+        },
+        "py-bound": {
+          "case": "preserved / link limit",
+          "fail": 1
+        },
+        "py-plain": {
+          "case": "preserved / custom ID from type",
+          "fail": 1
+        },
+        "py-id-trim": {
+          "case": "preserved / unmapped ID",
+          "fail": 1
+        },
+        "py-whitespace": {
+          "case": "preserved / internal whitespace",
+          "fail": 1
+        }
+      },
+      "calibration": "The first Node internal-space change targeted scalar fields but the test had consecutive spaces only in the author list. Reran with a title containing two spaces."
+    },
+    "fields": {
+      "method": "Use XML character references for 29 characters in four positions in RSS and Atom, with full and partial projections. Restore the original untrimmed value wherever it differs from extraction. Check 15 URL references in both formats and 12 inconsistent stored strings in three fields per reference. Recompute digests and keys where applicable.",
+      "builds": {
+        "base": {
+          "extractions": 494,
+          "points": 29,
+          "positions": 4,
+          "textCases": 1340,
+          "links": 570,
+          "cases": 1910,
+          "js": {
+            "valid": 494,
+            "rejected_bad": 0,
+            "accepted_bad": 1416
+          },
+          "py": {
+            "valid": 494,
+            "accepted_bad": 1416,
+            "rejected_bad": 0
+          }
+        },
+        "final": {
+          "extractions": 494,
+          "points": 29,
+          "positions": 4,
+          "textCases": 1340,
+          "links": 570,
+          "cases": 1910,
+          "js": {
+            "valid": 494,
+            "rejected_bad": 1416,
+            "accepted_bad": 0
+          },
+          "py": {
+            "valid": 494,
+            "accepted_bad": 0,
+            "rejected_bad": 1416
+          }
+        },
+        "npm-tree": {
+          "extractions": 494,
+          "points": 29,
+          "positions": 4,
+          "textCases": 1340,
+          "links": 570,
+          "cases": 1910,
+          "js": {
+            "valid": 494,
+            "rejected_bad": 1416,
+            "accepted_bad": 0
+          },
+          "py": {
+            "valid": 494,
+            "accepted_bad": 0,
+            "rejected_bad": 1416
+          }
+        }
+      }
+    },
+    "space_rules": {
+      "method": "Compare Python trimmed_text with JavaScript trim at the start, end and interior of a string for every Unicode code point. This checks the expressions independently of the XML character repertoire.",
+      "code_points": 1114112,
+      "trimmed": [
+        9,
+        10,
+        11,
+        12,
+        13,
+        32,
+        160,
+        5760,
+        8192,
+        8193,
+        8194,
+        8195,
+        8196,
+        8197,
+        8198,
+        8199,
+        8200,
+        8201,
+        8202,
+        8232,
+        8233,
+        8239,
+        8287,
+        12288,
+        65279
+      ]
+    },
+    "padded_pages": {
+      "method": "Repeat the 48 histories per projection and zero to three slots from the previous page enumeration with a padded nonempty Atom term instead of an empty one. Compare Node and Python against possible single-format pages.",
+      "builds": {
+        "base": {
+          "default": {
+            "histories": 48,
+            "accepted": 4655,
+            "missed": 0,
+            "rejected": 7448,
+            "raw": 30458,
+            "observations": 12103,
+            "python_agrees": true
+          },
+          "partial": {
+            "histories": 48,
+            "accepted": 7378,
+            "missed": 4356,
+            "rejected": 369,
+            "raw": 30458,
+            "observations": 12103,
+            "python_agrees": true
+          }
+        },
+        "final": {
+          "default": {
+            "histories": 48,
+            "accepted": 4655,
+            "missed": 0,
+            "rejected": 7448,
+            "raw": 30458,
+            "observations": 12103,
+            "python_agrees": true
+          },
+          "partial": {
+            "histories": 48,
+            "accepted": 7378,
+            "missed": 0,
+            "rejected": 4725,
+            "raw": 30458,
+            "observations": 12103,
+            "python_agrees": true
+          }
+        },
+        "npm-tree": {
+          "default": {
+            "histories": 48,
+            "accepted": 4655,
+            "missed": 0,
+            "rejected": 7448,
+            "raw": 30458,
+            "observations": 12103,
+            "python_agrees": true
+          },
+          "partial": {
+            "histories": 48,
+            "accepted": 7378,
+            "missed": 0,
+            "rejected": 4725,
+            "raw": 30458,
+            "observations": 12103,
+            "python_agrees": true
+          }
+        }
+      }
+    },
+    "loopback": {
+      "method": "Pause at #20, the parent or this build. Resume #20 in its original runtime. At both snapshots compare SDK and CLI JSON, JSONL and CSV with the recorded rows and replay each invocation in Python. Inject six different inconsistent second rows before database commit.",
+      "runs": [
+        {
+          "from": "orig",
+          "paused": 2,
+          "finished": 4,
+          "requests": 3,
+          "id": "one"
+        },
+        {
+          "from": "base",
+          "paused": 2,
+          "finished": 4,
+          "requests": 3,
+          "id": " one﻿"
+        },
+        {
+          "from": "final",
+          "paused": 2,
+          "finished": 4,
+          "requests": 3,
+          "id": " one﻿"
+        }
+      ],
+      "parent_commit": [
+        {
+          "kind": "author",
+          "rows": 2,
+          "saved": 2
+        },
+        {
+          "kind": "title",
+          "rows": 2,
+          "saved": 2
+        },
+        {
+          "kind": "updated",
+          "rows": 2,
+          "saved": 2
+        },
+        {
+          "kind": "link",
+          "rows": 2,
+          "saved": 2
+        },
+        {
+          "kind": "published",
+          "rows": 2,
+          "saved": 2
+        },
+        {
+          "kind": "id",
+          "rows": 2,
+          "saved": 2
+        }
+      ],
+      "fixed_commit": [
+        {
+          "kind": "author",
+          "rows": 0,
+          "saved": 0,
+          "err": "STORAGE_ERROR"
+        },
+        {
+          "kind": "title",
+          "rows": 0,
+          "saved": 0,
+          "err": "STORAGE_ERROR"
+        },
+        {
+          "kind": "updated",
+          "rows": 0,
+          "saved": 0,
+          "err": "STORAGE_ERROR"
+        },
+        {
+          "kind": "link",
+          "rows": 0,
+          "saved": 0,
+          "err": "STORAGE_ERROR"
+        },
+        {
+          "kind": "published",
+          "rows": 0,
+          "saved": 0,
+          "err": "STORAGE_ERROR"
+        },
+        {
+          "kind": "id",
+          "rows": 0,
+          "saved": 0,
+          "err": "STORAGE_ERROR"
+        }
+      ]
+    },
+    "recovery": {
+      "method": "Inject padded author, title or category, or a relative link, in the second row after zero, one or two deliveries. Check that resuming raises STORAGE_ERROR without a new fetch or changes to SQLite or either log.",
+      "builds": {
+        "base": {
+          "tests": 12,
+          "pass": 0,
+          "fail": 12
+        },
+        "final": {
+          "tests": 12,
+          "pass": 12,
+          "fail": 0
+        },
+        "npm-tree": {
+          "tests": 12,
+          "pass": 12,
+          "fail": 0
+        }
+      }
+    },
+    "previous_checks": {
+      "scripts": 154,
+      "identical_json_results": 171,
+      "identical_reexports": 3
+    },
+    "core": {
+      "files": 226,
+      "concurrency": 8,
+      "preserved_by_name_and_multiplicity": 9930,
+      "tests": 9970,
+      "pass": 9970,
+      "fail": 0
+    },
+    "focused": {
+      "files": 57,
+      "concurrency": 1,
+      "tests": 3111,
+      "pass": 3111,
+      "fail": 0
+    },
+    "verification": {
+      "compiled_changes": [
+        "storage/record-ledger.js"
+      ],
+      "public_declaration_unchanged": true,
+      "schemas": 11,
+      "architecture": 11,
+      "compatibility": 10,
+      "package": 37
+    },
+    "scope": "Offline RSS and Atom fixtures and loopback SDK, CLI and Python consumer. No live endpoints or locked browsers. A07 remains blocked."
   }
 }

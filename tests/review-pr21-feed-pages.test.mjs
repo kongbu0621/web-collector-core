@@ -89,7 +89,8 @@ function edit({ events, dir }, mutate) {
     mutate(rows, page);
     for (const [i, row] of rows.entries()) {
       row.content_hash = hash(row.payload);
-      db.prepare('UPDATE records SET json=?, content_hash=? WHERE id=?').run(JSON.stringify(row), row.content_hash, i + 1);
+      db.prepare('UPDATE records SET json=?, record_key=?, content_hash=? WHERE id=?')
+        .run(JSON.stringify(row), row.record_key, row.content_hash, i + 1);
     }
     db.prepare('UPDATE jobs SET result=? WHERE id=?').run(JSON.stringify(page), page.request_id);
     let i = 0;
@@ -110,7 +111,8 @@ for (const [label, xml, rule, change] of [
   ['RSS then Atom', R('a', 'b'), normal, asAtom],
   ['Atom then RSS', A('a', 'b'), normal, asRss],
   ['renamed with explicit ID', R('a', 'b'), renamed, p => { p.change = 'now'; }],
-  ['anonymous row and blank term', R(null, 'b'), partial, p => { p.tags = ['']; }]
+  ['anonymous row and blank term', R(null, 'b'), partial, p => { p.tags = ['']; }],
+  ['anonymous row and padded term', R(null, 'b'), partial, p => { p.tags = [' Q']; }]
 ]) {
   test('feed format mismatch rolls back the page / ' + label, async t => {
     const env = await sample(t, [xml], rule, { inject: change });
@@ -186,5 +188,66 @@ for (const [label, pages, rule, redirect, count] of [
   assert.equal(p.rows.length, count);
   assert.deepEqual(p.rows, delivered(env));
   assert.equal((await exportRun(env.id, { data_dir: env.data_dir, format: 'json' })).records, count);
+  env.noFetch();
+});
+
+// The adapter trims text, strips only XML whitespace from native IDs,
+// and preserves attribute values on Atom categories and content types.
+const explicit = { adapter: 'feed', fields: { key: 'title', guid: 'id' }, id_field: 'key' };
+function setIdentity(row, id) {
+  row.source_record_id = id;
+  row.record_key = hash([row.source_id, 'id', id]);
+}
+for (const [label, xml, rule, change] of [
+  ['RSS title', R('a'), normal, p => { p.title = '\u00a0A'; }],
+  ['RSS category', R('a'), normal, p => { p.categories = ['ok', 'B ']; }],
+  ['RSS summary', R('a'), normal, p => { p.summary = 'D\n'; p.content = 'body'; }],
+  ['RSS author', R('a'), normal, p => { p.authors = ['A', '\uFEFFB']; }],
+  ['Atom author', A('a'), normal, p => { p.authors = ['A\t']; }],
+  ['Atom content', A('a'), normal, p => { p.content = 'C\r'; p.content_type = 'text'; }],
+  ['Atom published', A('a'), normal, p => { p.published = 'date\u3000'; }],
+  ['renamed updated', A('a'), renamed, p => { p.change = '\u2028now'; }],
+  ['custom native ID', A('a'), explicit, p => { p.guid = ' x'; }],
+  ['projected native ID', R('a'), normal, (p, row) => { setIdentity(row, p.id = 'x\n'); }],
+  ['hidden native ID', A('a'), partial, (_, row) => { setIdentity(row, '\tx'); }],
+  ['relative link', R('a'), normal, p => { p.link = '/story'; }],
+  ['raw space in link', A('a'), normal, p => { p.link = 'https://example.org/a b'; }],
+  ['missing host', A('a'), normal, p => { p.content_url = 'http:///story'; }],
+  ['non-HTTP external content', A('a'), normal, p => { p.content_url = 'urn:story'; }],
+  ['overlong external content', A('a'), normal, p => { p.content_url = 'http://a/' + 'x'.repeat(8184); }]
+]) for (const reader of ['journal', 'Python']) test('feed stored text / ' + label + ' / ' + reader, async t => {
+  const env = await sample(t, [xml], rule);
+  edit(env, ([row]) => change(row.payload, row));
+  if (reader === 'journal') {
+    await assert.rejects(exportRun(env.id, { data_dir: env.data_dir, format: 'jsonl' }), storage);
+  } else {
+    const p = await replay(env);
+    assert.equal(p.status, 1);
+    assert.match(p.error, /Invalid record feed/);
+    assert.deepEqual(p.rows, []);
+  }
+  env.noFetch();
+});
+
+const paddedAtom = atom('<a:entry><a:id> &#160;id&#xFEFF; </a:id><a:title> A  B </a:title>' +
+  '<a:updated> now </a:updated><a:category term=" Q "/><a:content type=" text "> C </a:content>' +
+  '<a:link href="https://[::1]:8123/a b?q=@x#frag"/></a:entry>');
+for (const [label, xml, rule, expected] of [
+  ['attributes', paddedAtom, normal, { id: '\u00a0id\uFEFF', categories: [' Q '], content_type: ' text ',
+    title: 'A  B', content: 'C', updated: 'now', link: 'https://[::1]:8123/a%20b?q=@x#frag' }],
+  ['custom ID from type', paddedAtom, { adapter: 'feed', fields: { key: 'content_type' }, id_field: 'key' }, { key: ' text ' }],
+  ['unmapped ID', paddedAtom, partial, { label: 'A  B', tags: [' Q '] }],
+  ['internal whitespace', rss('<item><title>&#133;A&#9; B&#133;</title><author>A  B</author>' +
+    '<category> Q&#10;R </category></item>'), normal, { title: '\u0085A\t B\u0085', authors: ['A  B'], categories: ['Q\nR'] }],
+  ['link limit', A('a').replace('</a:entry>', '<a:content src="http://a/' + 'x'.repeat(8183) + '"/></a:entry>'),
+    normal, { content_url: 'http://a/' + 'x'.repeat(8183) }]
+]) test('feed stored text preserved / ' + label, async t => {
+  const env = await sample(t, [xml], rule);
+  const [row] = delivered(env);
+  for (const [k, value] of Object.entries(expected)) assert.deepEqual(row.payload[k], value);
+  const p = await replay(env);
+  assert.equal(p.status, 0, p.error);
+  assert.deepEqual(p.rows, [row]);
+  assert.equal((await exportRun(env.id, { data_dir: env.data_dir, format: 'json' })).records, 1);
   env.noFetch();
 });

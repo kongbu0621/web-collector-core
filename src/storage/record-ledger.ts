@@ -54,12 +54,18 @@ function htmlColumns(rule: SourceConfig['extraction']) {
   }));
 }
 
+// Both feed adapters store the serialized HTTP(S) URL, even for relative
+// references. Check its shape without resolving it against a new base.
+function feedLink(value: string): boolean {
+  return value.length <= 8192 && !/[^\x21-\x7e]/.test(value) && /^https?:\/\/[^/?#@\\]+\//.test(value);
+}
+
 // Use normalized names, not the caller's column labels. An unselected field
 // is unknown (undefined), whereas a projected null records an absent value.
 function checkFeedFields(fields: [string, string][], payload: CollectedRecord['payload'], automaticId?: string | null) {
   if (Object.keys(payload).length !== fields.length) throw storageFailure();
   const row: Record<string, string | null | undefined> = {};
-  let hasBlankCategory = false;
+  let atomCategory = false;
   for (const [key, field] of fields) {
     if (!Object.hasOwn(payload, key)) throw storageFailure();
     const value = payload[key];
@@ -67,14 +73,20 @@ function checkFeedFields(fields: [string, string][], payload: CollectedRecord['p
       if (!Array.isArray(value)) throw storageFailure();
       for (const item of value) {
         if (typeof item !== 'string') throw storageFailure();
-        if (!item.trim()) {
+        if (!item || item.trim() !== item) {
           if (field === 'authors') throw storageFailure();
-          hasBlankCategory = true; // Only Atom preserves empty category terms.
+          atomCategory = true; // Only Atom preserves empty or padded terms.
         }
       }
     } else {
-      if (value !== null && (typeof value !== 'string' || (field !== 'content_type' && !value.trim())))
-        throw storageFailure();
+      if (value !== null) {
+        if (typeof value !== 'string') throw storageFailure();
+        if (field === 'link' || field === 'content_url') {
+          if (!feedLink(value)) throw storageFailure();
+        } else if (field !== 'id' && field !== 'content_type' && (!value || value.trim() !== value)) {
+          throw storageFailure();
+        }
+      }
       row[field] = value;
     }
   }
@@ -82,11 +94,14 @@ function checkFeedFields(fields: [string, string][], payload: CollectedRecord['p
     if (row.id !== undefined && row.id !== automaticId) throw storageFailure();
     row.id = automaticId;
   }
+  // Native IDs strip only XML whitespace. A custom identity may instead
+  // come from an untrimmed attribute such as atom:content/@type.
+  if (row.id != null && (!row.id.trim() || /^[ \t\r\n]|[ \t\r\n]$/.test(row.id))) throw storageFailure();
   if (row.content != null && (row.content_url != null || row.content_type === null)) throw storageFailure();
   // A single source can serve both formats. Reject a partial projection
   // only if neither RSS nor Atom could have produced it.
   const atom = row.id !== null && row.updated !== null;
-  const rss = !hasBlankCategory && row.updated == null && row.content_url == null &&
+  const rss = !atomCategory && row.updated == null && row.content_url == null &&
     (row.content_type === undefined || row.content_type === 'html') &&
     (row.id !== null || row.link == null) &&
     // Without a title, RSS requires a description, which also supplies

@@ -2,6 +2,28 @@
 
 2026-12-12 至 22 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百六十八轮复核 · PR #21 订阅源文本、原生 ID 和链接
+
+在父提交 `c21491b` 上，RSS 的 `<category> Q </category>` 采集后是 `"Q"`。把保存的分类改回 `" Q "`，再同步内容摘要和事件，Node 和 Python 都会接受。Atom 的分类属性可以保留这两个空格。如果只选标题和分类，旧校验会把这条 Atom 记录当作 RSS 记录补足另一页的数量。把已解析的外部正文地址换成相对路径，也能通过旧校验。
+
+[记录校验](../src/storage/record-ledger.ts)和 [Python 消费示例](../examples/python-consumer.py)按字段区分去除首尾空白的文本、保留原值的 Atom 属性和只去除 XML 空白的原生 ID。自动 ID 即使没有投影到输出列，也会检查。自定义 ID 沿用所选字段的规则。链接检查已保存的地址形式和长度，不会重新解析原始 XML 或请求链接。详见[操作说明](v01-operations.md)。
+
+| 验证 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-pr21-feed-pages.test.mjs) | 父提交通过 5/40，修复版和嵌套安装版各通过 40/40。#20 合并版通过 4/40，多失败的一项源于旧版还会去除原生 ID 两端的不换行空格和 BOM |
+| 字段与地址 | 29 个字符各置于 4 个位置，按 RSS、Atom 及默认、部分映射提取。另核对 15 个链接样本和 12 种异常地址。Node 和 Python 各接受 494 组实际结果，拒绝 1416 组异常。父提交漏过全部异常 |
+| 空白 | 在 XML 解析之外逐一比较 1114112 个码点位于首、尾和内部时的判断。Python 和 JavaScript 都识别出 25 个会在两端去除的字符，保留内部字符 |
+| 页面与去重 | 把上一轮枚举中的空分类改成 `" Q "`。两套映射各覆盖 48 组历史和 12103 组可观察结果。父提交在只选标题和分类时漏过 4356 组异常。修复后Node 和 Python 各接受 12033 组，拒绝 12173 组，均与枚举结果一致 |
+| 跨版本 | #20、父提交和修复版各自暂停，分别读回两条记录，续跑后各有四条。#20 使用原运行时续跑。SDK 和 CLI 的 JSON、JSONL、CSV 与事件记录一致，Python 按调用分别回放。新旧 ID 均按写入值读回 |
+| 提交与交付 | 在第二条记录分别改动作者、标题、更新时间、正文地址、发布时间或 ID，同步相关摘要和键。父提交每次保存并交付两条，修复后六次全部回滚。匿名 RSS 记录与带首尾空白的分类在同页时，导出失败，清理保留运行库 |
+| 中断恢复 | 在已交付 0、1、2 条记录时中断，分别在第二条记录中注入作者名、标题、分类或链接异常。父提交在 12 组中均继续恢复。修复版在再次请求前拒绝全部 12 组，SQLite 和两份日志的字节均未改变 |
+
+对 Node 和 Python 各注入 12 种错误，分别用对应测试验证。初次实验中，改动 Node 文本检查后选取的样例只在作者名中含两个连续空格。改用标题中含两个连续空格的样例后，重新执行的 24 组实验都触发了预期失败。
+
+GX10 ARM64 离线编译。226 个文件共 9970/9970 通过，按名称和次数保留原有 9930 项。57 个文件串行 3111/3111 通过。空目录离线 `npm ci` 后 3 个文件共 264/264 通过，嵌套安装后 12 个文件共 745/745 通过。122 份编译产物中仅内部 `storage/record-ledger.js` 变化。公开声明、依赖锁及 11 份 Schema 未变。架构 11/11、兼容性 10/10、独立包 37/37 通过。回放此前 154 个脚本，171 份固定结果及三个重新导出的文件与父提交逐字节一致。
+
+[验证数据](evidence/pr21-review.json)见 `feed_text_normalization`。本轮使用离线样例和本机回环，未覆盖锁定双浏览器、外站、实际代理、Windows、macOS 或新版两小时长测。A07 仍阻塞发布。
+
 ## 第二百六十七轮复核 · PR #21 订阅源页面与跨页去重
 
 在父提交 `b044dd4` 上，把同一页的第二条 RSS 记录改成单独合法的 Atom 记录，同步修改内容摘要和事件后，导出和 Python 消费都能成功，清理也可能删除异常运行库。另一个复现只有一条 RSS 旧记录和一条 Atom 新记录，把后一页的计数从 1 改成 2，旧记录就会被误算为可复用的 Atom 条目。
