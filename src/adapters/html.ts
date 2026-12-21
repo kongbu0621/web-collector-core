@@ -1,5 +1,7 @@
 import { load, type Cheerio, type CheerioAPI, type CheerioOptions } from 'cheerio';
 import { createRequire } from 'node:module';
+import type { Token } from 'parse5';
+import type { Htmlparser2TreeAdapterMap } from 'parse5-htmlparser2-tree-adapter';
 
 export const htmlNamespace = 'http://www.w3.org/1999/xhtml';
 const svgNamespace = 'http://www.w3.org/2000/svg';
@@ -26,10 +28,75 @@ const options: CheerioOptions = {
 // Resolve the parser and matcher from their consumer, including installations
 // where npm nests them under cheerio-select instead of hoisting them.
 const cheerioModules = createRequire(import.meta.resolve('cheerio'));
+const { Parser, html, TokenizerMode } = cheerioModules('parse5') as typeof import('parse5');
 const { select } = cheerioModules('cheerio-select') as typeof import('cheerio-select');
 const selectorModules = createRequire(cheerioModules.resolve('cheerio-select'));
 const { parse, stringify, isTraversal, SelectorType, AttributeAction } = selectorModules('css-what') as typeof import('css-what');
 const { compile } = selectorModules('css-select') as typeof import('css-select');
+
+type FormOwners = Map<Element, Element | null>;
+
+// parse5 7 pops a form opened directly in a table but keeps its form
+// pointer. Foster parenting can also move later inputs before the table.
+// Preserve the parser's order and ownership without changing attributes.
+class FormParser extends Parser<Htmlparser2TreeAdapterMap> {
+  readonly owners: FormOwners = new Map();
+  private readonly lists = new WeakSet<Element>();
+
+  override _attachElementToTree(node: Element, location: Token.LocationWithAttributes | null) {
+    super._attachElementToTree(node, location);
+    if (!this.openElements.tmplCount && (node.attribs.id ||
+        (node.name === 'input' && Object.hasOwn(node.attribs, 'checked'))))
+      this.owners.set(node, this.formElement);
+  }
+
+  // The legacy "in select" insertion mode drops datalist tags. Keep
+  // the wrapper so its suggestions cannot become the select's options.
+  private listParent(): Element | undefined {
+    const stack = this.openElements;
+    for (let i = stack.stackTop; i >= 0; i--) {
+      const node = stack.items[i]!;
+      if (!('name' in node) || node.namespace !== htmlNamespace) break;
+      if (node.name === 'select' || this.lists.has(node)) return node;
+      if (node.name !== 'option' && node.name !== 'optgroup') break;
+    }
+    return undefined;
+  }
+
+  private closeLists(all: boolean) {
+    for (let list = this.listParent(); list && this.lists.has(list); list = this.listParent()) {
+      this.openElements.popUntilElementPopped(list);
+      if (!all) break;
+    }
+  }
+
+  override onStartTag(token: Token.TagToken) {
+    if (token.tagName === 'datalist' && this.listParent()) {
+      this._insertElement(token, html.NS.HTML);
+      this.lists.add(this._getAdjustedCurrentElement());
+      return;
+    }
+    if (token.tagName === 'textarea' && this.listParent()) {
+      this.skipNextNewLine = true;
+      this._switchToTextParsing(token, TokenizerMode.RCDATA);
+      return;
+    }
+    // The legacy parser also treats keygen like an input that ends the
+    // enclosing select. It is a void element without that side effect.
+    if (token.tagName === 'keygen' && this.listParent()) {
+      this._appendElement(token, html.NS.HTML);
+      return;
+    }
+    if (token.tagName === 'select' || token.tagName === 'input') this.closeLists(true);
+    super.onStartTag(token);
+  }
+
+  override onEndTag(token: Token.TagToken) {
+    if (token.tagName === 'datalist' || token.tagName === 'select')
+      this.closeLists(token.tagName === 'select');
+    super.onEndTag(token);
+  }
+}
 
 export function asciiLower(value: string): string {
   if (!/[^\x00-\x7F]/.test(value)) return value.toLowerCase();
@@ -178,13 +245,16 @@ function requirement(node: Element): 'required' | 'optional' | undefined {
 }
 
 // Cache both hits and misses while resolving a single document's groups.
-function ancestorLookup(name: string) {
+function selectLookup() {
   const cache = new Map<Element, Element | undefined>();
   return (node: Element): Element | undefined => {
     const path: Element[] = [];
     let owner: Element | undefined;
     for (let p = node.parent; p && 'name' in p; p = p.parent) {
-      if (p.namespace === htmlNamespace && p.name === name) { owner = p; break; }
+      if (p.namespace === htmlNamespace) {
+        if (p.name === 'select') { owner = p; break; }
+        if (p.name === 'datalist' || p.name === 'option') break;
+      }
       if (cache.has(p)) { owner = cache.get(p); break; }
       path.push(p);
     }
@@ -201,7 +271,7 @@ function singleRow(select: Element): boolean {
 }
 
 function selectedOptions($: CheerioAPI, legends: Map<Element, Element>): Set<Element> {
-  const selectOf = ancestorLookup('select');
+  const selectOf = selectLookup();
   const selected = new Set<Element>();
   const single = new Map<Element, Element | null>();
   for (const option of $('option')) {
@@ -221,8 +291,7 @@ function selectedOptions($: CheerioAPI, legends: Map<Element, Element>): Set<Ele
   return selected;
 }
 
-function checkedRadios($: CheerioAPI): Set<Element> {
-  const formOf = ancestorLookup('form');
+function checkedRadios(parsed: FormOwners): Set<Element> {
   const owners = new Map<string, Element | undefined>();
   const pending = new Map<string, Element[]>();
   const unowned = new Map<string, Element>();
@@ -232,7 +301,7 @@ function checkedRadios($: CheerioAPI): Set<Element> {
     if (!group) groups.set(owner, group = new Map());
     group.set(node.attribs.name!, node);
   }
-  for (const node of $('input[checked], [id]')) {
+  for (const [node, formOwner] of parsed) {
     const { id, form, name } = node.attribs;
     if (id && !owners.has(id)) {
       const owner = node.namespace === htmlNamespace && node.name === 'form' ? node : undefined;
@@ -253,7 +322,7 @@ function checkedRadios($: CheerioAPI): Set<Element> {
       if (!waiting) pending.set(form, waiting = []);
       waiting.push(node);
     }
-    check(node, form === undefined ? formOf(node) : owners.get(form));
+    check(node, form === undefined ? formOwner ?? undefined : owners.get(form));
   }
   const radios = new Set<Element>();
   for (const group of groups.values()) for (const radio of group.values()) radios.add(radio);
@@ -275,7 +344,7 @@ function anchorHas(groups: ReturnType<typeof parse>): void {
   }
 }
 
-function documentSelectors($: CheerioAPI, pseudos: NonNullable<CheerioOptions['pseudos']>) {
+function documentSelectors($: CheerioAPI, pseudos: NonNullable<CheerioOptions['pseudos']>, parsed: FormOwners) {
   const cache = new Map<string, string>();
   const legends = new Map<Element, Element>();
   let selected: Set<Element> | undefined, radios: Set<Element> | undefined;
@@ -284,7 +353,7 @@ function documentSelectors($: CheerioAPI, pseudos: NonNullable<CheerioOptions['p
     if (node.name === 'option') return (selected ??= selectedOptions($, legends)).has(node);
     if (optionsOnly || node.name !== 'input' || !Object.hasOwn(node.attribs, 'checked')) return false;
     const type = asciiLower(node.attribs.type ?? '');
-    return type === 'checkbox' || (type === 'radio' && (!node.attribs.name || (radios ??= checkedRadios($)).has(node)));
+    return type === 'checkbox' || (type === 'radio' && (!node.attribs.name || (radios ??= checkedRadios(parsed)).has(node)));
   }
   let next = 0;
   function transform(groups: ReturnType<typeof parse>): void {
@@ -346,13 +415,17 @@ function documentSelectors($: CheerioAPI, pseudos: NonNullable<CheerioOptions['p
 
 export function loadDocument(text: string) {
   const pseudos: NonNullable<CheerioOptions['pseudos']> = Object.create(null);
-  const $ = load(text, { ...options, pseudos });
+  // Keep ordinary documents on Cheerio's direct path, without indexing
+  // unrelated IDs. Only parsed tokens can change form or list membership.
+  const parser = /<(?:input|datalist|textarea|keygen)\b/i.test(text) ? new FormParser(options) : undefined;
+  parser?.tokenizer.write(text, true);
+  const $ = load(parser?.document ?? text, { ...options, pseudos });
   clearTemplateContents($);
   const root = $.root();
   const document = root[0]!;
   const html = root.children()[0];
   pseudos[queryScope.name] = node => node === html;
-  const css = documentSelectors($, pseudos);
+  const css = documentSelectors($, pseudos, parser?.owners ?? new Map());
   function findField(item: Item, selector: string): Cheerio<Item> {
     const query = css(selector);
     // A standalone :scope is the collector's shorthand for the item itself.

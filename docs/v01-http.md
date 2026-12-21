@@ -73,7 +73,9 @@ HTTP 日期按 [RFC 9110 第 5.6.7 节](https://www.rfc-editor.org/rfc/rfc9110.h
 | 标有属性的全部元素 | `[checked]`、`[selected]`，可用于核对原始标记 |
 | 支持必填约束的控件 | `:required` 和 `:optional`。隐藏输入、按钮、图像按钮、重置、提交、颜色和范围输入均不匹配这两个选择器 |
 
-两种不规范的嵌套会影响选中值。将 `datalist` 写在 `select` 内时，当前解析器可能丢弃 `datalist` 包装，使其中的选项参与下拉框默认选择。把 `form` 起始标签放在 `table` 与 `tr` 之间时，序列化可能丢失单选组的表单归属。可把 `datalist` 与 `select` 分开，将表单放在表格外部，或用 `form="表单ID"` 指定输入框的所属表单。
+遇到 `<select><datalist><option>建议</option></datalist><option>正式</option></select>` 时，`option:checked` 取到“正式”，`datalist > option` 取到“建议”。建议列表不参与外层下拉框的默认选择。建议项自身若有 `selected` 属性，仍能独立匹配 `:checked`。只取下拉框直接子项时可用 `select > option:checked`。
+
+表格中的单选按钮按解析时的表单归属和出现顺序确定选中状态，选择器仍按最终文档顺序返回元素。把 `form` 起始标签放在 `table` 与 `tr` 之间时，浏览器序列化可能把 `</form>` 提前到单元格之前。采集器按收到的 HTML 判断归属，无法从快照恢复已丢失的联系。可将表单放在表格外部，或用 `form="表单ID"` 显式指定输入框的所属表单。
 
 条目、空结果标记和链接在文档中查询。`:scope` 指向文档的 `html` 元素，例如 `:scope > body > main article`。在 `:has(article h2)` 中，`article` 必须是被检查元素的后代。要筛选自己带有标题的条目，写 `article:has(h2)`。要限定标题是直接子元素，写 `article:has(> h2)`。
 
