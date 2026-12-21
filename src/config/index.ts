@@ -76,6 +76,20 @@ export function validateConfig(input: unknown): SourceConfig {
   return validateSnapshot(snapshotSource(input));
 }
 
+function validateSelectors(selectors: (string | undefined)[], message: string): void {
+  try {
+    const root = load('').root();
+    for (const selector of selectors) {
+      if (selector === undefined) continue;
+      // Cheerio's factory can build nodes from a selector containing "<tag>".
+      // find() only queries CSS, but accepts a leading '<' as a parent combinator.
+      const start = selector.replace(/^(?:[\t\n\f\r ]|\/\*[\s\S]*?\*\/)*/, '');
+      if (!start || start.startsWith('<')) throw new Error();
+      root.find(selector);
+    }
+  } catch { throw new CollectorError('CONFIG_INVALID', 'config', message); }
+}
+
 export function validateSnapshot(snapshot: Record<string, unknown>): SourceConfig {
   validateJsonInputs(snapshot);
   const parsed = sourceSchema.safeParse(snapshot);
@@ -114,9 +128,12 @@ export function validateSnapshot(snapshot: Record<string, unknown>): SourceConfi
       (extraction.id_field && !Object.hasOwn(extraction.fields, extraction.id_field))))
     throw new CollectorError('CONFIG_INVALID', 'config', 'Required and identity fields must be defined in the extraction mapping.');
   if (extraction.adapter === 'html' || extraction.adapter === 'plugin') {
-    try { const $ = load('<html><body></body></html>');
-      for (const selector of [...(extraction.adapter === 'html' ? [extraction.item_selector, extraction.empty_selector, ...Object.values(extraction.fields).map(f=>f.selector)] : []), source.browser.wait_selector, source.browser.auth_selector, source.browser.challenge_selector, ...source.browser.actions.filter(a => a.type === 'click').map(a => a.selector)]) if (selector) $(selector);
-    } catch { throw new CollectorError('CONFIG_INVALID', 'config', 'An extraction selector is invalid.'); }
+    const { wait_selector, auth_selector, challenge_selector, actions } = source.browser;
+    validateSelectors([
+      ...(extraction.adapter === 'html'
+        ? [extraction.item_selector, extraction.empty_selector, ...Object.values(extraction.fields).map(f => f.selector)] : []),
+      wait_selector, auth_selector, challenge_selector, ...actions.filter(a => a.type === 'click').map(a => a.selector),
+    ], 'An extraction selector is invalid.');
   }
   if (source.discovery) {
     const rule = source.discovery;
@@ -130,8 +147,7 @@ export function validateSnapshot(snapshot: Record<string, unknown>): SourceConfi
       throw new CollectorError('CONFIG_INVALID', 'config', 'Discovery path prefixes must be normalized absolute URL paths.');
     if (rule.json_cursor && /(token|password|passwd|secret|signature|api[-_]?key|authorization|credential)/i.test(rule.json_cursor.parameter))
       throw new CollectorError('CONFIG_INVALID', 'config', 'Cursor parameter cannot be a credential-bearing query name.');
-    try { const $ = load('<html></html>'); for (const selector of [...rule.link_selectors, rule.next_selector]) if (selector) $(selector); }
-    catch { throw new CollectorError('CONFIG_INVALID', 'config', 'A discovery selector is invalid.'); }
+    validateSelectors([...rule.link_selectors, rule.next_selector], 'A discovery selector is invalid.');
   }
   if (source.read_only_post_endpoints.some(e => ![...source.allowed_hosts, ...source.resource_hosts].includes(e.host) || !normalizedPath(e.path_prefix)))
     throw new CollectorError('CONFIG_INVALID', 'config', 'POST endpoint rules must use allowed hosts and normalized path prefixes.');

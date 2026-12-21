@@ -2,6 +2,23 @@
 
 2026-12-12 至 21 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百四十一轮复核 · PR #21 HTML 选择器
+
+父提交 `7974fdb` 会把 CSS 选择器 `a[title="<Next>"]` 当作 HTML 片段，导致页面中的真实链接被漏掉。直接把 `<article>Fake</article>` 填进条目选择器甚至能生成页面上没有的记录。[配置校验](../src/config/index.ts)、[条目和空结果提取](../src/adapters/extract.ts)及[链接发现](../src/adapters/discover.ts)现在通过 `find` 查询文档，保留 CSS 中引号内的标签字面值，并在校验时拒绝空白和以标签开头的输入。
+
+| 验证 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-pr21-selectors.test.mjs) | #20 合并版通过 9/64，#21 父提交通过 10/64，修复后通过 64/64。临时逐一改错 10 处判断，每次检出 1 至 23 项失败 |
+| Firefox 158.0 离线对照 | 16 种属性值、8 种选择器和 8 种页面结构共 1024 份样本。对原始 HTML 和浏览器序列化结果各检查条目、空结果、详情链接及分页。父提交分别出现 1408、528、1408、1394 次差异，修复后 8192 次比对全部一致 |
+| 旧样本回放 | 612 份属性样本、1152 对分页地址、400 份模板文档和 64 份快照均无差异 |
+| CLI 与插件 | `validate`、`collect` 和 `batch` 拒绝 18 组无效输入，没有请求或创建数据目录。另有 3 组合法配置通过。插件辅助提取接受含标签字面值的选择器，错误规则没有写入记录 |
+| 暂停与恢复 | 父提交的兼容任务续跑后识别出新的详情页，JSON、JSONL、CSV 与提交事件一致。旧任务若把 HTML 片段当选择器，读取和导出仍可用，续跑返回 `CONFIG_INVALID`，日志未变且没有发出新请求 |
+| 强制中断 | 分别在首个 `record_committed` 和 `page_result` 处终止 CLI。两次恢复均保留 2 条记录和 2 个待处理页面，每次共请求 3 页、得到 6 条不同记录 |
+
+GX10 ARM64 离线编译，202 个文件共 7794/7794 通过，按名称和次数保留原有 7730 项。14 个文件串行 448/448 通过。122 份编译产物中 3 份 JavaScript 变化，61 份类型声明不变。11 份 Schema 一致，架构 11/11、兼容性 10/10、独立包 37/37 通过。
+
+[验证数据](evidence/pr21-review.json)见 `html_css_queries`。[使用说明](v01-http.md#html-选择器)列出升级注意事项和 Cheerio 对属性名大小写的限制。本轮使用回环服务和合成页面，未运行锁定双浏览器、外站、实际代理、Windows、macOS 或新版两小时长测。A07 仍阻塞发布。
+
 ## 第二百四十轮复核 · PR #21 HTML 属性与 SVG 链接
 
 父提交 `d6b6fc8` 会给没有 `value` 的复选框填入 `on`，把选项文本用作属性值，还会将 `hidden="until-found"` 改写为 `hidden`。这些值可能被误用作记录 ID。[字段提取](../src/adapters/extract.ts)现在区分属性缺失、空字符串和实际值。内置 HTML 和插件使用同一规则。

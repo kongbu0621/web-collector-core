@@ -54,6 +54,16 @@ HTTP 日期按 [RFC 9110 第 5.6.7 节](https://www.rfc-editor.org/rfc/rfc9110.h
 
 请求和适配器清单在清理空白前检查种子地址。原始字符串含未配对的 UTF-16 代理项时返回 `CONFIG_INVALID`。例如，JSON 中的 `"\uD83D\n\uDE00"` 含两个被换行隔开的代理项，不能删掉换行后当作 `"😀"` 发送。合法的补充平面字符和原文中的 U+FFFD 均可使用。发现链接中的未配对代理项计入 `invalid_urls`，下一页地址还计入 `pagination_rejected`。
 
+### HTML 选择器
+
+条目、空结果标记、字段、下一页和详情链接都使用 CSS 选择器。要选择下一页按钮 `<a title="&lt;Next&gt;" href="/two">`，可在 JSON 配置中写 `"next_selector": "a[title=\"<Next>\"]"`。引号中的 `<Next>` 用来匹配页面上的属性值。没有匹配的链接时，不会产生候选地址。只有 `empty_selector` 在文档中匹配到元素，缺少条目的页面才算空结果。
+
+请勿把 HTML 片段直接填进选择器。空白、以标签开头的片段和 CSS 解析器拒绝的选择器会在采集前返回 `CONFIG_INVALID`。插件运行时传给 `context.extract` 的无效规则按插件解析错误处理。
+
+选择器采用 Cheerio 的 HTML 查询规则。它会将选择器中的属性名转成小写，`svg[viewBox]` 或 `div[data-Ä]` 可能漏选。遇到这类名称时，可先按元素、类名或 ID 定位，再用字段的 `attribute` 读取原名，例如 `{"selector":"svg.picture","attribute":"viewBox"}`。
+
+升级后仍可查看和导出旧任务。暂停任务若冻结了上述无效配置，续跑会在再次请求前失败，请修正来源配置后新建任务。兼容任务续跑时不会重算已提交的页面或已排队的链接。旧版如果因选择器含有标签字面值而漏采或生成了多余记录，需要重新采集受影响的页面。
+
 ### HTML 字段和链接属性
 
 内置 HTML 适配器和插件的 `context.extract` 使用相同的字段规则。`attribute: "text"` 读取合并空白后的文本。其他名称读取解析后的属性值，解码字符引用，保留属性值里的空白。HTML 元素的属性名忽略 ASCII 字母大小写，SVG 和 MathML 元素按解析后的名称精确匹配，例如 `viewBox`。

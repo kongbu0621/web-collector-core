@@ -26,8 +26,9 @@ export function extract(page: HttpPage, source: SourceConfig, run_id: string): C
       if (!['text/html', 'application/xhtml+xml'].includes(page.media_type))
         throw new CollectorError('CONTENT_INVALID', 'parse', 'HTML adapter received an unexpected media type.');
       const $ = loadDocument(page.text);
-      const items = rule.item_selector ? $(rule.item_selector).toArray() : [$.root()[0]!];
-      if (items.length === 0 && !(rule.empty_selector && $(rule.empty_selector).length > 0))
+      const root = $.root();
+      const items = rule.item_selector ? root.find(rule.item_selector).toArray() : [root[0]!];
+      if (items.length === 0 && !(rule.empty_selector && root.find(rule.empty_selector).length > 0))
         throw new CollectorError('CONTENT_INVALID', 'validation', 'No items or explicit empty-result marker were found.');
       if (items.length > source.limits.max_records_per_page) throw new CollectorError('BUDGET_EXCEEDED', 'parse', 'Page exceeds the record limit.');
       for (const item of items) {
