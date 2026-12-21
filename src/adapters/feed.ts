@@ -199,8 +199,13 @@ function checkName(name: string): void {
   if (!split || split !== name.lastIndexOf(':') || split === name.length - 1 ||
       !nameStart.test(name[split + 1]!)) malformed();
 }
+// XML 1.0 Char applies to both input and decoded feed values. Match code
+// points so a valid supplementary character is never split into surrogates.
+export function isXmlText(value: unknown): value is string {
+  return typeof value === 'string' && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff\ufffe\uffff]/u.test(value);
+}
 function parse(page: HttpPage): Element {
-  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff\ufffe\uffff]/u.test(page.text))
+  if (!isXmlText(page.text))
     throw new CollectorError('PARSE_ERROR', 'feed', 'Feed contains characters forbidden in XML 1.0.');
   let root: Element | undefined, count = 0, parts = 0; const stack: Element[] = [];
   const options = { xmlns: true, strictEntities: true, position: false };

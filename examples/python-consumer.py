@@ -236,6 +236,7 @@ JS_OTHER_SPACES = r"\t\n\r\v\f\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\
 NONBLANK_ID = re.compile(r"[^ " + JS_OTHER_SPACES + "]")
 JS_SPACE = re.compile(r"[ " + JS_OTHER_SPACES + "]")
 INVALID_HTML_SPACE = re.compile(r"\A | \Z|  |[" + JS_OTHER_SPACES + "]")
+INVALID_XML_CHAR = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 FEED_QUERY_NAME = re.compile(
     r"token|password|passwd|secret|signature|api[-_]?key|authorization|credential", re.I | re.ASCII)
 
@@ -316,7 +317,7 @@ def check_feed_fields(fields, payload, automatic_id):
             if not isinstance(value, list):
                 raise RuntimeError("Invalid record feed list")
             for item in value:
-                if not isinstance(item, str):
+                if not isinstance(item, str) or INVALID_XML_CHAR.search(item):
                     raise RuntimeError("Invalid record feed list")
                 if not trimmed_text(item):
                     if field == "authors":
@@ -324,7 +325,7 @@ def check_feed_fields(fields, payload, automatic_id):
                     atom_category = True  # Only Atom preserves empty or padded terms.
         else:
             if value is not None:
-                if not isinstance(value, str):
+                if not isinstance(value, str) or INVALID_XML_CHAR.search(value):
                     raise RuntimeError("Invalid record feed text")
                 if field in ("link", "content_url"):
                     if not stored_feed_link(value):
@@ -334,6 +335,8 @@ def check_feed_fields(fields, payload, automatic_id):
             row[field] = value
     if automatic_id is not UNMAPPED:
         if "id" in row and row["id"] != automatic_id:
+            raise RuntimeError("Invalid record feed identity")
+        if "id" not in row and automatic_id is not None and INVALID_XML_CHAR.search(automatic_id):
             raise RuntimeError("Invalid record feed identity")
         row["id"] = automatic_id
     # A native ID strips XML whitespace only, even if it was not projected.

@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { atPath } from '../adapters/extract.js';
-import { isStoredFeedLink } from '../adapters/feed.js';
+import { isStoredFeedLink, isXmlText } from '../adapters/feed.js';
 import { pageRecordKey, recordIdentity } from '../adapters/records.js';
 import { headMembers } from '../config/index.js';
 import type { CollectedRecord, PageResult, SourceConfig } from '../contracts/schemas.js';
@@ -67,7 +67,7 @@ function checkFeedFields(fields: [string, string][], payload: CollectedRecord['p
     if (field === 'authors' || field === 'categories') {
       if (!Array.isArray(value)) throw storageFailure();
       for (const item of value) {
-        if (typeof item !== 'string') throw storageFailure();
+        if (!isXmlText(item)) throw storageFailure();
         if (!item || item.trim() !== item) {
           if (field === 'authors') throw storageFailure();
           atomCategory = true; // Only Atom preserves empty or padded terms.
@@ -75,7 +75,7 @@ function checkFeedFields(fields: [string, string][], payload: CollectedRecord['p
       }
     } else {
       if (value !== null) {
-        if (typeof value !== 'string') throw storageFailure();
+        if (!isXmlText(value)) throw storageFailure();
         if (field === 'link' || field === 'content_url') {
           if (!isStoredFeedLink(value)) throw storageFailure();
         } else if (field !== 'id' && field !== 'content_type' && (!value || value.trim() !== value)) {
@@ -87,6 +87,7 @@ function checkFeedFields(fields: [string, string][], payload: CollectedRecord['p
   }
   if (automaticId !== undefined) {
     if (row.id !== undefined && row.id !== automaticId) throw storageFailure();
+    if (row.id === undefined && automaticId !== null && !isXmlText(automaticId)) throw storageFailure();
     row.id = automaticId;
   }
   // Native IDs strip only XML whitespace. A custom identity may instead

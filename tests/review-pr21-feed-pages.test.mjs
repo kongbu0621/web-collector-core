@@ -210,6 +210,20 @@ for (const [label, xml, rule, change] of [
   ['custom native ID', A('a'), explicit, p => { p.guid = ' x'; }],
   ['projected native ID', R('a'), normal, (p, row) => { setIdentity(row, p.id = 'x\n'); }],
   ['hidden native ID', A('a'), partial, (_, row) => { setIdentity(row, '\tx'); }],
+  ['XML chars RSS title', R('a'), normal, p => { p.title = 'A\0B'; }],
+  ['XML chars summary', R('a'), normal, p => { p.summary = 'A\bB'; p.content = 'Body'; }],
+  ['XML chars RSS category', R('a'), normal, p => { p.categories = ['ok', 'A\vB']; }],
+  ['XML chars author', A('a'), normal, p => { p.authors = ['ok', 'A\fB']; }],
+  ['XML chars Atom category', A('a'), partial, p => { p.tags = ['', 'A\u000eB']; }],
+  ['XML chars content type', A('a'), normal, p => { p.content_type = 'A\u001fB'; }],
+  ['XML chars Atom body', A('a'), normal, p => { p.content_type = 'text'; p.content = 'A\ud800B'; }],
+  ['XML chars renamed update', A('a'), renamed, p => { p.change = 'A\udfffB'; }],
+  ['XML chars published', R('a'), normal, p => { p.published = 'A\ufffeB'; }],
+  ['XML chars projected ID', A('a'), explicit, p => { p.guid = 'A\uffffB'; }],
+  ['XML chars hidden ID', R('a'), partial, (_, row) => { setIdentity(row, 'A\u0001B'); }],
+  ['XML chars hidden surrogate', A('a'), partial, (_, row) => { setIdentity(row, 'A\udbffB'); }],
+  ['XML chars custom ID', A('a'), renamed, (p, row) => { setIdentity(row, p.key = 'A\udc00B'); }],
+  ['XML chars reversed surrogates', A('a'), normal, p => { p.title = '\udc00\ud800'; }],
   ['relative link', R('a'), normal, p => { p.link = '/story'; }],
   ['raw space in link', A('a'), normal, p => { p.link = 'https://example.org/a b'; }],
   ['missing host', A('a'), normal, p => { p.content_url = 'http:///story'; }],
@@ -273,7 +287,16 @@ for (const [label, input, expected] of [
 const paddedAtom = atom('<a:entry><a:id> &#160;id&#xFEFF; </a:id><a:title> A  B </a:title>' +
   '<a:updated> now </a:updated><a:category term=" Q "/><a:content type=" text "> C </a:content>' +
   '<a:link href="https://[::1]:8123/a b?q=@x#frag"/></a:entry>');
+const legal = 'A\t\n\r \u0085\ud7ff\ue000\ufffd\u{10000}\u{1fffe}\u{10ffff}中文😀B';
+const references = Array.from(legal, c => '&#' + c.codePointAt(0) + ';').join('');
+const legalAtom = atom('<a:entry><a:id>' + references + '</a:id><a:title>Title</a:title><a:updated>now</a:updated>' +
+  '<a:category term="' + references + '"/><a:content type="' + references + '">Body</a:content></a:entry>');
 for (const [label, xml, rule, expected] of [
+  ['XML chars RSS references', rss('<item><title>' + references + '</title><author>' + references +
+    '</author></item>'), normal, { title: legal, authors: [legal] }],
+  ['XML chars Atom attributes', legalAtom, normal, { id: legal, content_type: legal, categories: [legal] }],
+  ['XML chars hidden boundaries', legalAtom, partial, { label: 'Title', tags: [legal] }],
+  ['XML chars literal escapes', rss('<item><title>&amp;#0; \\ud800</title></item>'), normal, { title: '&#0; \\ud800' }],
   ['attributes', paddedAtom, normal, { id: '\u00a0id\uFEFF', categories: [' Q '], content_type: ' text ',
     title: 'A  B', content: 'C', updated: 'now', link: 'https://[::1]:8123/a%20b?q=@x#frag' }],
   ['custom ID from type', paddedAtom, { adapter: 'feed', fields: { key: 'content_type' }, id_field: 'key' }, { key: ' text ' }],

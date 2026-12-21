@@ -13256,5 +13256,291 @@
       "package": 37
     },
     "scope": "Offline RSS and Atom fixtures and loopback SDK, CLI and Python consumer. No live endpoints or locked browsers. A07 remains blocked."
+  },
+  "feed_xml_characters": {
+    "round": 270,
+    "date": "2026-12-22",
+    "orig": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "base": "fb7cc74e177fa49eb02da231a927ef4200fbd3a2",
+    "final_stability_inputs_sha256": "8799fa27366d52f836cc97acd4f06ec082327263671b9b256e5060afd32a471a",
+    "regression_file": "tests/review-pr21-feed-pages.test.mjs",
+    "regression": {
+      "orig": {
+        "tests": 32,
+        "pass": 4,
+        "fail": 28
+      },
+      "base": {
+        "tests": 32,
+        "pass": 4,
+        "fail": 28
+      },
+      "final": {
+        "tests": 32,
+        "pass": 32,
+        "fail": 0
+      },
+      "nested": {
+        "tests": 32,
+        "pass": 32,
+        "fail": 0
+      }
+    },
+    "offline_npm_nested_install": {
+      "files": 12,
+      "tests": 816,
+      "pass": 816,
+      "fail": 0
+    },
+    "offline_npm_ci": {
+      "files": 3,
+      "identical_build": true,
+      "tests": 335,
+      "pass": 335,
+      "fail": 0
+    },
+    "regression_name_pattern": "XML chars",
+    "mutation_tests": {
+      "control_cases": {
+        "js": 9,
+        "py": 9
+      },
+      "targeted_changes": {
+        "js-0": {
+          "case": "XML chars RSS title / journal",
+          "fail": 1
+        },
+        "js-1": {
+          "case": "XML chars RSS category / journal",
+          "fail": 1
+        },
+        "js-2": {
+          "case": "XML chars author / journal",
+          "fail": 1
+        },
+        "js-3": {
+          "case": "XML chars content type / journal",
+          "fail": 1
+        },
+        "js-4": {
+          "case": "XML chars Atom body / journal",
+          "fail": 1
+        },
+        "js-5": {
+          "case": "XML chars published / journal",
+          "fail": 1
+        },
+        "js-6": {
+          "case": "XML chars projected ID / journal",
+          "fail": 1
+        },
+        "js-tooStrict": {
+          "case": "XML chars RSS references",
+          "fail": 1
+        },
+        "js-pair": {
+          "case": "XML chars Atom attributes",
+          "fail": 1
+        },
+        "py-0": {
+          "case": "XML chars RSS title / Python",
+          "fail": 1
+        },
+        "py-1": {
+          "case": "XML chars RSS category / Python",
+          "fail": 1
+        },
+        "py-2": {
+          "case": "XML chars author / Python",
+          "fail": 1
+        },
+        "py-3": {
+          "case": "XML chars content type / Python",
+          "fail": 1
+        },
+        "py-4": {
+          "case": "XML chars Atom body / Python",
+          "fail": 1
+        },
+        "py-5": {
+          "case": "XML chars published / Python",
+          "fail": 1
+        },
+        "py-6": {
+          "case": "XML chars projected ID / Python",
+          "fail": 1
+        },
+        "py-tooStrict": {
+          "case": "XML chars RSS references",
+          "fail": 1
+        },
+        "py-hidden": {
+          "case": "XML chars hidden ID / Python",
+          "fail": 1
+        }
+      }
+    },
+    "characters": {
+      "method": "Compare the actual Node and Python predicates with the XML 1.0 Char production for each code point alone, first, last, and between two emoji. In Node also check every UTF-16 surrogate pair in order, reversed, with a leading high surrogate and with a trailing low surrogate. Repeat on the nested installation.",
+      "results": {
+        "valid": 1112033,
+        "invalid": 2079,
+        "pairs": 1048576
+      }
+    },
+    "xml_input": {
+      "method": "For each of the 2079 excluded code points and 44 valid controls use a literal, a decimal reference and two forms of hexadecimal reference in an RSS title and Atom category attribute. Require PARSE_ERROR for every excluded code point. Results per build for #20, parent, current source and nested installation.",
+      "results": {
+        "accepted": 352,
+        "rejected": 16632
+      }
+    },
+    "extraction": {
+      "method": "Use 53 code points as literals, decimal references and hexadecimal references in RSS and Atom with default, renamed and custom ID projections. Compare with the parent and #20. The ten #20 payload differences are confined to literal tab or line endings. Check both sets of 324 historical rows, 53 JSON controls, and 980 feed records with individual invalid fields or hidden IDs and recomputed digests and keys. Compare Node RecordLedger with Python Observed.",
+      "builds": {
+        "base": {
+          "legacyDifferences": 10,
+          "codepoints": 53,
+          "parsed": 324,
+          "refused": 630,
+          "json": 53,
+          "total": 1681,
+          "js": {
+            "valid": 701,
+            "rejected_bad": 0,
+            "accepted_bad": 980
+          },
+          "py": {
+            "valid": 701,
+            "accepted_bad": 980,
+            "rejected_bad": 0
+          }
+        },
+        "final": {
+          "legacyDifferences": 10,
+          "codepoints": 53,
+          "parsed": 324,
+          "refused": 630,
+          "json": 53,
+          "total": 1681,
+          "js": {
+            "valid": 701,
+            "rejected_bad": 980,
+            "accepted_bad": 0
+          },
+          "py": {
+            "valid": 701,
+            "accepted_bad": 0,
+            "rejected_bad": 980
+          }
+        },
+        "npm-tree": {
+          "legacyDifferences": 10,
+          "codepoints": 53,
+          "parsed": 324,
+          "refused": 630,
+          "json": 53,
+          "total": 1681,
+          "js": {
+            "valid": 701,
+            "rejected_bad": 980,
+            "accepted_bad": 0
+          },
+          "py": {
+            "valid": 701,
+            "accepted_bad": 0,
+            "rejected_bad": 980
+          }
+        }
+      }
+    },
+    "recovery": {
+      "method": "In the second row inject U+0000 in a title, U+001F in a category, U+000B in the content type or U+FFFE in a renamed update field. Check page rollback, exports and cleanup, Python delivery, and resuming after zero, one and two deliveries. Require rejection before a new fetch and unchanged SQLite and JSONL files.",
+      "builds": {
+        "base": {
+          "tests": 24,
+          "pass": 0,
+          "fail": 24
+        },
+        "final": {
+          "tests": 24,
+          "pass": 24,
+          "fail": 0
+        },
+        "npm-tree": {
+          "tests": 24,
+          "pass": 24,
+          "fail": 0
+        }
+      }
+    },
+    "capacity": {
+      "method": "Extract 10000 RSS and Atom rows with supplementary characters including U+10FFFF in the ID. Verify rejection of a 10001st row. On row 10000 append a lone high surrogate to the hidden RSS ID or a NUL to the Atom title used as the ID. Recompute keys and digests. Each pair gives valid rows accepted and the accepted prefix after the change.",
+      "builds": {
+        "base": {
+          "rss": [
+            10000,
+            10000
+          ],
+          "atom": [
+            10000,
+            10000
+          ]
+        },
+        "final": {
+          "rss": [
+            10000,
+            9999
+          ],
+          "atom": [
+            10000,
+            9999
+          ]
+        },
+        "npm-tree": {
+          "rss": [
+            10000,
+            9999
+          ],
+          "atom": [
+            10000,
+            9999
+          ]
+        }
+      }
+    },
+    "previous_checks": {
+      "scripts": 157,
+      "identical_json_results": 178,
+      "identical_reexports": 3
+    },
+    "core": {
+      "files": 226,
+      "concurrency": 8,
+      "preserved_by_name_and_multiplicity": 10009,
+      "tests": 10041,
+      "pass": 10041,
+      "fail": 0
+    },
+    "focused": {
+      "files": 57,
+      "concurrency": 1,
+      "tests": 3182,
+      "pass": 3182,
+      "fail": 0
+    },
+    "verification": {
+      "compiled_changes": [
+        "adapters/feed.js",
+        "adapters/feed.d.ts",
+        "storage/record-ledger.js"
+      ],
+      "public_declaration_unchanged": true,
+      "schemas": 11,
+      "architecture": 11,
+      "compatibility": 10,
+      "package": 37
+    },
+    "scope": "Offline RSS and Atom fixtures and loopback SDK, CLI and Python consumer. No live endpoints or locked browsers. A07 remains blocked."
   }
 }

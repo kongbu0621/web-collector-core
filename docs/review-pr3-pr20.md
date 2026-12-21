@@ -2,6 +2,25 @@
 
 2026-12-12 至 22 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百七十轮复核 · PR #21 订阅源 XML 字符
+
+父提交 `fb7cc74` 会拒绝含空字符的 RSS 标题，但将同一字符写入已有记录并同步内容摘要、事件后，导出和 Python 消费仍能成功。作者、分类以及未映射到输出字段的原生 ID 也存在这个问题。
+
+[解析器](../src/adapters/feed.ts)和[记录校验](../src/storage/record-ledger.ts)共用 XML 1.0 字符检查。[Python 示例](../examples/python-consumer.py)在交付前独立检查相同的范围。规则只作用于订阅源，保留有效的代理对，且不会把解码后的普通文本再次当作字符引用。详见[操作说明](v01-operations.md)。
+
+| 验证 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-pr21-feed-pages.test.mjs) | #20 合并版和父提交各通过 4/32。修复版和嵌套安装版各通过 32/32。对 Node 和 Python 各注入 9 种错误，全部触发预期的测试失败 |
+| 字符范围 | 逐个检查 1114112 个码点，单独出现及位于字符串开头、结尾和中间时两端均接受 1112033 个、拒绝 2079 个。Node 另检查全部 1048576 种代理对及倒序、多出半个代理对的情形 |
+| XML 输入 | 全部禁用码点和 44 个合法对照，分别用原字符、十进制引用和两种十六进制引用写入 RSS 标题或 Atom 分类属性。四个版本均接受 352 组、拒绝 16632 组 |
+| 记录回放 | 以 53 个码点检查默认、重命名和自定义 ID 三种配置。#20 和父提交各产生 324 条合法记录，其中 10 组因早期制表符和换行处理方式不同而有差异。修复后两端都能回放这 648 条记录及 53 条 JSON 对照。重算摘要和记录键的 980 条异常记录，父提交全部放行，修复后两端全部拒绝 |
+| 事务和恢复 | 在第二条的标题、分类、正文类型或重命名的更新时间里注入非法字符。检查写入回滚、三种导出格式和清理保护、Python 交付、交付 0 至 2 条后中断。父提交通过 0/24，修复版和嵌套安装版各通过 24/24。恢复在再次请求前停止，SQLite 和两份日志逐字节未变 |
+| 每页上限 | RSS 隐藏 ID 和 Atom 自定义 ID 包含表情及 U+10FFFF，分别通过 10000 条。只在最后一个 ID 追加孤立代理码元或空字符并更新记录键和摘要，修复后在该条停止。10001 条触发数量限制 |
+
+GX10 ARM64 离线编译。226 个文件共 10041/10041 通过，按名称和次数保留原有 10009 项。57 个文件串行 3182/3182 通过。空目录离线 `npm ci` 后 3 个文件共 335/335 通过，嵌套安装后 12 个文件共 816/816 通过。122 份编译产物中只有内部 `adapters/feed.js` 及其声明、`storage/record-ledger.js` 变化。公开入口声明、依赖锁及 11 份 Schema 未变。架构 11/11、兼容性 10/10、独立包 37/37 通过。回放此前 157 个脚本，178 份固定结果及三个重新导出的文件与父提交逐字节一致。临时 ID 边界检查同步改为拒绝 U+000B 和 U+000C，原有空白字符集合未变。
+
+[验证数据](evidence/pr21-review.json)见 `feed_xml_characters`。本轮使用离线样例和本机回环，未覆盖锁定双浏览器、外站、实际代理、Windows、macOS 或新版两小时长测。A07 仍阻塞发布。
+
 ## 第二百六十九轮复核 · PR #21 订阅源链接的写入和回放
 
 父提交 `f4d855a` 只检查存储地址的基本形式。例如，采集器把 `https://EXAMPLE.org:443/a/../b` 写成 `https://example.org/b`。如果把原文地址放回记录并同步摘要、事件，导出和 Python 消费仍然成功。主机为空或端口越界的地址也能通过。
