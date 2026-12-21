@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { atPath } from '../adapters/extract.js';
+import { isStoredFeedLink } from '../adapters/feed.js';
 import { pageRecordKey, recordIdentity } from '../adapters/records.js';
 import { headMembers } from '../config/index.js';
 import type { CollectedRecord, PageResult, SourceConfig } from '../contracts/schemas.js';
@@ -54,12 +55,6 @@ function htmlColumns(rule: SourceConfig['extraction']) {
   }));
 }
 
-// Both feed adapters store the serialized HTTP(S) URL, even for relative
-// references. Check its shape without resolving it against a new base.
-function feedLink(value: string): boolean {
-  return value.length <= 8192 && !/[^\x21-\x7e]/.test(value) && /^https?:\/\/[^/?#@\\]+\//.test(value);
-}
-
 // Use normalized names, not the caller's column labels. An unselected field
 // is unknown (undefined), whereas a projected null records an absent value.
 function checkFeedFields(fields: [string, string][], payload: CollectedRecord['payload'], automaticId?: string | null) {
@@ -82,7 +77,7 @@ function checkFeedFields(fields: [string, string][], payload: CollectedRecord['p
       if (value !== null) {
         if (typeof value !== 'string') throw storageFailure();
         if (field === 'link' || field === 'content_url') {
-          if (!feedLink(value)) throw storageFailure();
+          if (!isStoredFeedLink(value)) throw storageFailure();
         } else if (field !== 'id' && field !== 'content_type' && (!value || value.trim() !== value)) {
           throw storageFailure();
         }

@@ -214,7 +214,26 @@ for (const [label, xml, rule, change] of [
   ['raw space in link', A('a'), normal, p => { p.link = 'https://example.org/a b'; }],
   ['missing host', A('a'), normal, p => { p.content_url = 'http:///story'; }],
   ['non-HTTP external content', A('a'), normal, p => { p.content_url = 'urn:story'; }],
-  ['overlong external content', A('a'), normal, p => { p.content_url = 'http://a/' + 'x'.repeat(8184); }]
+  ['overlong external content', A('a'), normal, p => { p.content_url = 'http://a/' + 'x'.repeat(8184); }],
+  ...[
+    ['empty hostname', 'link', 'http://:123/path'],
+    ['uppercase hostname', 'content_url', 'https://EXAMPLE.org/path'],
+    ['short IPv4', 'link', 'http://127.1/path'],
+    ['uncompressed IPv6', 'content_url', 'https://[0:0:0:0:0:0:0:1]/'],
+    ['malformed IPv6', 'link', 'http://[a:b]/path'],
+    ['empty port', 'content_url', 'https://example.org:/path'],
+    ['default port', 'link', 'https://example.org:443/path'],
+    ['leading zero in port', 'content_url', 'http://example.org:081/'],
+    ['port overflow', 'link', 'http://example.org:65536/'],
+    ['path backslash', 'content_url', 'https://example.org/a\\b'],
+    ['encoded parent', 'link', 'https://example.org/a/.%2e/b'],
+    ['current segment', 'content_url', 'http://example.org/a/./b'],
+    ['raw path delimiter', 'link', 'http://example.org/a{b}'],
+    ['raw query quote', 'content_url', "https://example.org/?q='X'"],
+    ['raw fragment delimiter', 'link', 'https://example.org/#<x>'],
+    ['filtered query name', 'content_url', 'https://example.org/?x=1&api%5Fkey']
+  ].map(([label, field, value]) => ['canonical URL ' + label, field === 'link' ? R('a') : A('a'), normal,
+    p => { p[field] = value; }])
 ]) for (const reader of ['journal', 'Python']) test('feed stored text / ' + label + ' / ' + reader, async t => {
   const env = await sample(t, [xml], rule);
   edit(env, ([row]) => change(row.payload, row));
@@ -226,6 +245,28 @@ for (const [label, xml, rule, change] of [
     assert.match(p.error, /Invalid record feed/);
     assert.deepEqual(p.rows, []);
   }
+  env.noFetch();
+});
+
+for (const [label, input, expected] of [
+  ['default port and path', 'https://EXAMPLE.org:443/a/../b', 'https://example.org/b'],
+  ['short IPv4', 'http://127.1:000/path', 'http://127.0.0.1:0/path'],
+  ['IPv6 and max port', 'https://[0:0::1]:65535/', 'https://[::1]:65535/'],
+  ['international host', 'https://例子.测试/a b', 'https://xn--fsqu00a.xn--0zwm56d/a%20b'],
+  ['empty delimiters', 'https://example.org//?#', 'https://example.org//?#'],
+  ['opaque escapes', 'https://example.org/%2F/%2ea/%25?name=token#?api_key', 'https://example.org/%2F/%2ea/%25?name=token#?api_key'],
+  ['escaped dot segment', 'https://example.org/a/%2E%2e/b?x=1&amp;x=2', 'https://example.org/b?x=1&x=2']
+]) test('feed canonical URL round trip / ' + label, async t => {
+  const rule = { adapter: 'feed', fields: { story: 'link', external: 'content_url' }, id_field: 'story' };
+  const xml = A('a').replace('</a:entry>', '<a:link href="' + input + '"/><a:content src="' + input + '"/></a:entry>');
+  const env = await sample(t, [xml], rule);
+  const [row] = delivered(env);
+  assert.equal(row.source_record_id, expected);
+  assert.deepEqual(row.payload, { story: expected, external: expected });
+  const p = await replay(env);
+  assert.equal(p.status, 0, p.error);
+  assert.deepEqual(p.rows, [row]);
+  assert.equal((await exportRun(env.id, { data_dir: env.data_dir, format: 'json' })).records, 1);
   env.noFetch();
 });
 

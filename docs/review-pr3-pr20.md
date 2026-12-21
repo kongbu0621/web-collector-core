@@ -2,6 +2,24 @@
 
 2026-12-12 至 22 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百六十九轮复核 · PR #21 订阅源链接的写入和回放
+
+父提交 `f4d855a` 只检查存储地址的基本形式。例如，采集器把 `https://EXAMPLE.org:443/a/../b` 写成 `https://example.org/b`。如果把原文地址放回记录并同步摘要、事件，导出和 Python 消费仍然成功。主机为空或端口越界的地址也能通过。
+
+[订阅源提取器](../src/adapters/feed.ts)与[记录校验](../src/storage/record-ledger.ts)共用链接规则。读取时要求绝对地址经过解析后逐字不变。[Python 示例](../examples/python-consumer.py)用标准库独立核对主机、IP 地址、端口和各部分的编码。两端只检查映射到 `link` 或 `content_url` 的值，不会改写原生 ID，也不会请求链接。详见[操作说明](v01-operations.md)。
+
+| 验证 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-pr21-feed-pages.test.mjs) | #20 合并版和父提交各通过 7/39，修复版和嵌套安装版各通过 39/39。保留国际化域名、IPv6、显式零端口、空查询和片段标记、编码斜杠及重复参数。对 Node 和 Python 分别注入 9 种和 11 种错误，全部触发对应的测试失败 |
+| 地址组合 | 用 15 个模板、字符对、固定种子的抽样和长度边界生成 57980 个不同字符串。Node 和 Python 均接受 25995 个、拒绝 31985 个。此项比较两端行为，实际提取结果另行核对 |
+| 从 XML 提取 | 2520 个地址分别用于 RSS 链接、Atom 链接及外部正文。父提交和修复版均有 3459 组保留原值、828 组改写、3273 组拒绝。两端均接受 #20 和父提交输出的 8574 组记录。把需改写或拒绝的原值直接存入记录，父提交漏过 2493/4101，修复后全部拒绝 |
+| 入库、交付和恢复 | 在第二条记录注入超限端口、简写 IPv4、路径点段或大写主机，覆盖默认及重命名字段。四组各检查写入回滚、导出及清理、Python 输出、交付 0 至 2 条后中断。父提交通过 0/24，修复后通过 24/24。恢复在再次请求前停止，SQLite 和两份日志内容未变 |
+| 每页上限 | RSS 和 Atom 各提取 10000 条，用链接作 ID。最后一条改回解析前的写法，同步 ID、记录键和内容摘要，修复版在该条拒绝。10001 条触发数量限制。8192 字符地址通过，8193 字符被拒绝 |
+
+GX10 ARM64 离线编译。226 个文件共 10009/10009 通过，按名称和次数保留原有 9970 项。57 个文件串行 3150/3150 通过。空目录离线 `npm ci` 后 3 个文件共 303/303 通过，嵌套安装后 12 个文件共 784/784 通过。122 份编译产物中只有内部 `adapters/feed.js` 及其声明、`storage/record-ledger.js` 变化。公开入口声明、依赖锁及 11 份 Schema 未变。架构 11/11、兼容性 10/10、独立包 37/37 通过。回放此前 157 个脚本，175 份固定结果及三个重新导出的文件与父提交逐字节一致。
+
+[验证数据](evidence/pr21-review.json)见 `feed_url_serialization`。本轮使用离线样例和本机回环，未覆盖锁定双浏览器、外站、实际代理、Windows、macOS 或新版两小时长测。A07 仍阻塞发布。
+
 ## 第二百六十八轮复核 · PR #21 订阅源文本、原生 ID 和链接
 
 在父提交 `c21491b` 上，RSS 的 `<category> Q </category>` 采集后是 `"Q"`。把保存的分类改回 `" Q "`，再同步内容摘要和事件，Node 和 Python 都会接受。Atom 的分类属性可以保留这两个空格。如果只选标题和分类，旧校验会把这条 Atom 记录当作 RSS 记录补足另一页的数量。把已解析的外部正文地址换成相对路径，也能通过旧校验。

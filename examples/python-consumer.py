@@ -5,6 +5,7 @@ from contextlib import ExitStack
 from datetime import datetime
 from decimal import Decimal
 from hashlib import sha256
+from ipaddress import IPv4Address, IPv6Address
 from itertools import permutations
 import json
 import math
@@ -19,6 +20,7 @@ import subprocess
 import sys
 from threading import Timer
 import time
+from urllib.parse import parse_qsl, urlsplit
 
 
 CLEANUP_SECONDS = 5
@@ -234,7 +236,8 @@ JS_OTHER_SPACES = r"\t\n\r\v\f\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\
 NONBLANK_ID = re.compile(r"[^ " + JS_OTHER_SPACES + "]")
 JS_SPACE = re.compile(r"[ " + JS_OTHER_SPACES + "]")
 INVALID_HTML_SPACE = re.compile(r"\A | \Z|  |[" + JS_OTHER_SPACES + "]")
-FEED_LINK = re.compile(r"https?://[^/?#@\\]+/")
+FEED_QUERY_NAME = re.compile(
+    r"token|password|passwd|secret|signature|api[-_]?key|authorization|credential", re.I | re.ASCII)
 
 
 HEAD_MEMBERS = frozenset(("status", "content_type", "content_length", "last_modified"))
@@ -271,6 +274,36 @@ def trimmed_text(value):
     return bool(value) and not JS_SPACE.match(value[0]) and not JS_SPACE.match(value[-1])
 
 
+def stored_feed_link(value):
+    """Check the serialized HTTP(S) form without resolving or rewriting the URL."""
+    if len(value) > 8192 or re.search(r"[^\x21-\x7e]", value) or not value.startswith(("http://", "https://")):
+        return False
+    try:
+        url = urlsplit(value)
+        host = url.hostname
+        if not host or re.search(r"[%<>\\^|]", host) or not url.path.startswith("/"):
+            return False
+        # Numeric final labels go through the writer's IPv4 parser. A stored
+        # address already has four decimal octets or compressed IPv6 groups.
+        if ":" in host:
+            host = "[" + str(IPv6Address(host)) + "]"
+        elif re.fullmatch(r"[0-9]+|0x[0-9a-f]*", host.removesuffix(".").split(".")[-1]):
+            host = str(IPv4Address(host))
+        port = url.port
+    except ValueError:
+        return False
+    default = 443 if url.scheme == "https" else 80
+    if url.netloc != host + ("" if port in (None, default) else ":" + str(port)):
+        return False
+    # URL serialization removes dot segments (including escaped dots).
+    # Keep empty segments, encoded slashes and empty query/fragment markers.
+    if re.search(r'["<>\\^`{}]', url.path) or re.search(r"""["'<>]""", url.query) or re.search(r'["<>`]', url.fragment):
+        return False
+    if any(re.fullmatch(r"(?:\.|%2[eE]){1,2}", part) for part in url.path.split("/")):
+        return False
+    return not any(FEED_QUERY_NAME.search(name) for name, _ in parse_qsl(url.query, keep_blank_values=True))
+
+
 def check_feed_fields(fields, payload, automatic_id):
     """A projected null is stronger evidence than an unselected feed field."""
     if payload.keys() != fields.keys():
@@ -294,7 +327,7 @@ def check_feed_fields(fields, payload, automatic_id):
                 if not isinstance(value, str):
                     raise RuntimeError("Invalid record feed text")
                 if field in ("link", "content_url"):
-                    if len(value) > 8192 or re.search(r"[^\x21-\x7e]", value) or not FEED_LINK.match(value):
+                    if not stored_feed_link(value):
                         raise RuntimeError("Invalid record feed link")
                 elif field not in ("id", "content_type") and not trimmed_text(value):
                     raise RuntimeError("Invalid record feed text")

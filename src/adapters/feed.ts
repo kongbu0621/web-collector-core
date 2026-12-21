@@ -79,11 +79,23 @@ function body(node: Element | undefined, budget: TextBudget): string | null {
 // Match discovery's URL handling. Only ASCII padding is discarded by URL.
 // In particular, a non-breaking space by itself is a relative path.
 const hasLink = (value?: string | null): value is string => !!value && /[^\x00-\x20]/.test(value);
+const maxLinkLength = 8192;
+function validLink(url: URL): boolean {
+  return url.href.length <= maxLinkLength && (url.protocol === 'http:' || url.protocol === 'https:') &&
+    !url.username && !url.password &&
+    ![...url.searchParams.keys()].some(k => /(token|password|passwd|secret|signature|api[-_]?key|authorization|credential)/i.test(k));
+}
+// Only extraction can resolve a reference against xml:base. Replaying a
+// stored URL must preserve its exact spelling, including empty ? and #.
+export function isStoredFeedLink(value: string): boolean {
+  if (value.length > maxLinkLength) return false;
+  const url = URL.parse(value);
+  return url !== null && url.href === value && validLink(url);
+}
 function link(value: string | undefined | null, base: string): string | null {
   if (!hasLink(value)) return null;
   let url: URL; try { url = new URL(value, base); } catch { return invalid('Feed link is not a valid URL.'); }
-  if (url.href.length > 8192 || !['http:', 'https:'].includes(url.protocol) || url.username || url.password ||
-      [...url.searchParams.keys()].some(k => /(token|password|passwd|secret|signature|api[-_]?key|authorization|credential)/i.test(k)))
+  if (!validLink(url))
     return invalid('Feed link uses an unsupported protocol or contains credentials.');
   return url.href;
 }

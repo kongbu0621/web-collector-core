@@ -12968,5 +12968,293 @@
       "package": 37
     },
     "scope": "Offline RSS and Atom fixtures and loopback SDK, CLI and Python consumer. No live endpoints or locked browsers. A07 remains blocked."
+  },
+  "feed_url_serialization": {
+    "round": 269,
+    "date": "2026-12-22",
+    "orig": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "base": "f4d855a8afd05cef737ad83253c1a51e1e2aadbd",
+    "final_stability_inputs_sha256": "b5cfca4893b054d09231bb955a79b9c7d6dc8612ac48adc884cd6c70783f2956",
+    "regression_file": "tests/review-pr21-feed-pages.test.mjs",
+    "regression": {
+      "orig": {
+        "tests": 39,
+        "pass": 7,
+        "fail": 32
+      },
+      "base": {
+        "tests": 39,
+        "pass": 7,
+        "fail": 32
+      },
+      "final": {
+        "tests": 39,
+        "pass": 39,
+        "fail": 0
+      },
+      "nested": {
+        "tests": 39,
+        "pass": 39,
+        "fail": 0
+      }
+    },
+    "offline_npm_nested_install": {
+      "files": 12,
+      "tests": 784,
+      "pass": 784,
+      "fail": 0
+    },
+    "offline_npm_ci": {
+      "files": 3,
+      "identical_build": true,
+      "tests": 303,
+      "pass": 303,
+      "fail": 0
+    },
+    "regression_name_pattern": "canonical URL",
+    "mutation_tests": {
+      "control_cases": {
+        "js": 9,
+        "py": 11
+      },
+      "targeted_changes": {
+        "js-null": {
+          "case": "URL port overflow / journal",
+          "fail": 1
+        },
+        "js-serialization": {
+          "case": "URL encoded parent / journal",
+          "fail": 1
+        },
+        "js-case": {
+          "case": "URL uppercase hostname / journal",
+          "fail": 1
+        },
+        "js-rules": {
+          "case": "URL filtered query name / journal",
+          "fail": 1
+        },
+        "js-port": {
+          "case": "URL default port / journal",
+          "fail": 1
+        },
+        "js-empty": {
+          "case": "URL round trip / empty delimiters",
+          "fail": 1
+        },
+        "js-query": {
+          "case": "URL round trip / opaque escapes",
+          "fail": 1
+        },
+        "js-zero": {
+          "case": "URL round trip / short IPv4",
+          "fail": 1
+        },
+        "js-ipv6": {
+          "case": "URL round trip / IPv6 and max port",
+          "fail": 1
+        },
+        "py-ipv6": {
+          "case": "URL uncompressed IPv6 / Python",
+          "fail": 1
+        },
+        "py-ipv4": {
+          "case": "URL short IPv4 / Python",
+          "fail": 1
+        },
+        "py-case": {
+          "case": "URL uppercase hostname / Python",
+          "fail": 1
+        },
+        "py-invalid": {
+          "case": "URL port overflow / Python",
+          "fail": 1
+        },
+        "py-port": {
+          "case": "URL default port / Python",
+          "fail": 1
+        },
+        "py-path": {
+          "case": "URL path backslash / Python",
+          "fail": 1
+        },
+        "py-dot": {
+          "case": "URL encoded parent / Python",
+          "fail": 1
+        },
+        "py-rules": {
+          "case": "URL filtered query name / Python",
+          "fail": 1
+        },
+        "py-zero": {
+          "case": "URL round trip / short IPv4",
+          "fail": 1
+        },
+        "py-opaque": {
+          "case": "URL round trip / opaque escapes",
+          "fail": 1
+        },
+        "py-empty": {
+          "case": "URL round trip / empty delimiters",
+          "fail": 1
+        }
+      }
+    },
+    "address_forms": {
+      "method": "Use ASCII, Unicode, special characters, IP addresses and port numbers in 15 URL templates, with pairwise combinations, 50000 seeded samples (seed 269), serialized results and lengths from 8188 to 8196. Compare the Python predicate in the source and nested installations with the Node predicate on each distinct string.",
+      "results": {
+        "cases": 57980,
+        "valid": 25995,
+        "rejected": 31985,
+        "disagree": 0
+      }
+    },
+    "extraction": {
+      "method": "Use 2520 references in three XML positions: RSS link, Atom link and Atom external content. Compare the current extraction against the parent. Check records extracted by the parent and #20. For changed or rejected inputs, substitute the original string in a remapped field, recompute the digest, and check the Node record ledger and Python consumer.",
+      "builds": {
+        "base": {
+          "refs": 2520,
+          "original": 4287,
+          "rewritten": 828,
+          "unchanged": 3459,
+          "refused": 3273,
+          "total": 12675,
+          "js": {
+            "valid": 8574,
+            "rejected_bad": 1608,
+            "accepted_bad": 2493
+          },
+          "py": {
+            "valid": 8574,
+            "accepted_bad": 2493,
+            "rejected_bad": 1608
+          }
+        },
+        "final": {
+          "refs": 2520,
+          "original": 4287,
+          "rewritten": 828,
+          "unchanged": 3459,
+          "refused": 3273,
+          "total": 12675,
+          "js": {
+            "valid": 8574,
+            "rejected_bad": 4101,
+            "accepted_bad": 0
+          },
+          "py": {
+            "valid": 8574,
+            "accepted_bad": 0,
+            "rejected_bad": 4101
+          }
+        },
+        "npm-tree": {
+          "refs": 2520,
+          "original": 4287,
+          "rewritten": 828,
+          "unchanged": 3459,
+          "refused": 3273,
+          "total": 12675,
+          "js": {
+            "valid": 8574,
+            "rejected_bad": 4101,
+            "accepted_bad": 0
+          },
+          "py": {
+            "valid": 8574,
+            "accepted_bad": 0,
+            "rejected_bad": 4101
+          }
+        }
+      }
+    },
+    "recovery": {
+      "method": "In the second row inject a port overflow, a short IPv4 representation, a dot segment or an uppercase host. Each case covers rollback, journal export and cleanup, Python delivery, and resuming after zero, one and two deliveries. Require rejection before a new fetch and unchanged SQLite and JSONL files.",
+      "builds": {
+        "base": {
+          "tests": 24,
+          "pass": 0,
+          "fail": 24
+        },
+        "final": {
+          "tests": 24,
+          "pass": 24,
+          "fail": 0
+        },
+        "npm-tree": {
+          "tests": 24,
+          "pass": 24,
+          "fail": 0
+        }
+      }
+    },
+    "capacity": {
+      "method": "Use RSS links and external Atom content URLs as explicit identities on a 10000-row page. Check every fresh key, then change only the final stored URL back to its XML input spelling and update the identity, key and digest. Each pair shows accepted valid rows and the accepted prefix after the change. Check extraction at 10001 rows and URL lengths 8192 and 8193.",
+      "builds": {
+        "base": {
+          "rss": [
+            10000,
+            10000
+          ],
+          "atom": [
+            10000,
+            10000
+          ]
+        },
+        "final": {
+          "rss": [
+            10000,
+            9999
+          ],
+          "atom": [
+            10000,
+            9999
+          ]
+        },
+        "npm-tree": {
+          "rss": [
+            10000,
+            9999
+          ],
+          "atom": [
+            10000,
+            9999
+          ]
+        }
+      }
+    },
+    "previous_checks": {
+      "scripts": 157,
+      "identical_json_results": 175,
+      "identical_reexports": 3
+    },
+    "core": {
+      "files": 226,
+      "concurrency": 8,
+      "preserved_by_name_and_multiplicity": 9970,
+      "tests": 10009,
+      "pass": 10009,
+      "fail": 0
+    },
+    "focused": {
+      "files": 57,
+      "concurrency": 1,
+      "tests": 3150,
+      "pass": 3150,
+      "fail": 0
+    },
+    "verification": {
+      "compiled_changes": [
+        "adapters/feed.js",
+        "adapters/feed.d.ts",
+        "storage/record-ledger.js"
+      ],
+      "public_declaration_unchanged": true,
+      "schemas": 11,
+      "architecture": 11,
+      "compatibility": 10,
+      "package": 37
+    },
+    "scope": "Offline RSS and Atom fixtures and loopback SDK, CLI and Python consumer. No live endpoints or locked browsers. A07 remains blocked."
   }
 }
