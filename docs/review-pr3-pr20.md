@@ -2,6 +2,25 @@
 
 2026-12-12 至 21 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百五十一轮复核 · PR #21 文本、属性和位置条件的参数解析
+
+在父提交 `37de8d0` 上，CSS `a:contains("\\41")` 会把反斜杠解码两次，误选文本为 `A` 的链接。引号内单独的右括号会提前结束条件，缺少配对引号的 `a:contains(")` 却会匹配全部链接。属性查询 `a[data-id=go/**/]` 还会误选属性值为 `go/**/` 的元素。
+
+[HTML 选择器](../src/adapters/html.ts)现在单独读取 `:contains` 和 `:icontains` 的文本参数，保留引号内的标点和未加引号参数的首尾空白。属性和位置条件中的注释按标记边界处理。预检和运行时均拒绝引号未闭合、未填写属性值或缺少位置偏移符号的写法。升级前请核对依赖旧匹配结果的规则，见[选择器说明和 JSON 示例](v01-http.md#html-选择器)。
+
+| 验证 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-pr21-selector-arguments.test.mjs) | #20 合并版通过 29/136，父提交通过 37/136，修复版和嵌套依赖安装版各通过 136/136。首批 133 项漏检了未加引号的前导空格被丢弃。补测首部、尾部和纯空格后，逐一反转 31 处行为，每处触发 1 至 84 项失败 |
+| 文本字面量 | 18 种字符组成 5832 个三字符文本。两种文本条件、单双引号和两种转义写法合计 46656 次解析，并逐次核对命中的元素。父提交有 6752 次解析报错、4512 次解码错误，实际匹配有 9364 次偏差。修复版解析和匹配均无偏差 |
+| 离线 Firefox 158.0 | 16 份页面各测 885 个带注释的属性和位置选择器。条目、空结果、详情链接、分页和字段共 70800 次比对，修复版与嵌套安装版均一致。另回放上一轮相对选择器的 183680 次比对 |
+| 配置与旧任务 | 9 个入口接受 7875 个有效配置，拒绝 3438 个无效配置。父提交误拒 1881 个、误收 1836 个。CLI 另测 8 个有效配置和 27 个无效配置。21 个旧暂停任务各尝试两次恢复，均在发出请求前拒绝残缺规则，数据不变，旧版仍可继续 |
+| 实际写入与数量边界 | 内置提取和插件按文本及属性提取 ID，原来均为 `draft-1`、`draft-2`，现在均为 `active-1`、`active-2`。两类伪空页标记均返回 `CONTENT_INVALID`。9999、10000 条逐条核对 ID，10001 条整页超额。999、1000、1001 个目标分别超限 0、0、1 个。字段和条目正反序共核对 40000 次 |
+| 跨版本与中断恢复 | 升级后保留已提交的 `Lower 1` 和已排队的 `/base/lower`，后续写入 `Upper 2`、`Upper 3`。新任务从 `/final/upper` 继续。JSON、JSONL、CSV 与事件一致。在记录提交、页面完成后分别中断，恢复后均请求 3 页，导出 6 条不同记录 |
+
+GX10 ARM64 离线编译。212 个文件共 8790/8790 通过，按名称和次数保留原有 8654 项。24 个文件串行 1444/1444 通过。122 份编译产物中仅 `adapters/html.js` 变化。公开声明、依赖锁和 11 份 Schema 未变。架构 11/11、兼容性 10/10、独立包 37/37 通过。
+
+[验证数据](evidence/pr21-review.json)见 `selector_arguments`。文本扩展按 Cheerio 的静态文本语义核对，Firefox 对照覆盖标准 CSS。本轮未运行锁定双浏览器、外站、实际代理、Windows、macOS 或新版两小时长测。A07 仍阻塞发布。
+
 ## 第二百五十轮复核 · PR #21 相对选择器的查询范围和深层遍历
 
 在父提交 `61e9731` 上，`article:has(> :is(body a))` 会漏掉位于 `body` 内且直接包含链接的条目。在 `:has(:is(body span))` 末尾加一个没有命中的 `, + .miss`，本已匹配的条目也会消失。取反后，这类错误还会把缺失的空页标记当成已找到。

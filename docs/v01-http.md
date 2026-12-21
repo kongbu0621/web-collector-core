@@ -89,6 +89,15 @@ HTTP 日期按 [RFC 9110 第 5.6.7 节](https://www.rfc-editor.org/rfc/rfc9110.h
 
 读取文本字段时，采集器按文档顺序拼接文本，合并连续空白并去掉首尾空白。Cheerio 扩展选择器 `:contains` 和 `:icontains` 在合并空白前匹配，还会把 `<br>` 当作换行。例如 `<span>A<br>B</span>` 的文本字段是 `AB`，匹配它的 CSS 可以写成 `span:contains("A\a B")`。在 JSON 字符串中要将反斜杠写成 `\\`。
 
+文本里有单个括号时，把整个参数放在成对的引号内，例如 `a:contains("购买 (")`。引号外侧的空白会忽略，未加引号的参数保留首尾空白。CSS 转义只解码一次。下面两条规则会命中不同的文本。
+
+| 页面文本 | CSS 选择器 | JSON 中的字段配置 |
+| --- | --- | --- |
+| `A` | `a:contains("\41")` | `{"selector":"a:contains(\"\\41\")"}` |
+| 字面量 `\41` | `a:contains("\\41")` | `{"selector":"a:contains(\"\\\\41\")"}` |
+
+属性和位置条件中，引号外的注释可以分隔标记。例如 `a[data-id=go/**/]` 匹配值 `go`，要匹配值 `go/**/` 则写 `a[data-id="go/**/"]`。匹配空字符串需写 `[data-id=""]`。位置公式的偏移量必须有符号，例如 `:nth-child(2n + 1)`。旧任务若保存了未闭合的引号、`[data-id=]` 或 `:nth-child(2n 1)`，恢复时会收到 `CONFIG_INVALID`。可以用原版本完成旧任务，或修正配置后新建任务。
+
 | 字段配置 | 结果 |
 | --- | --- |
 | `{"selector":":scope","attribute":"data-id"}` | 当前条目的 ID |

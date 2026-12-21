@@ -146,25 +146,83 @@ function containsText(value: string, insensitive: boolean) {
 
 const cssSpace = /[\t\n\f\r ]/;
 
+function cssScalar(code: number): number {
+  return !code || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF) ? 0xFFFD : code;
+}
+
 function cssHex(code: number, terminate: boolean): string {
-  if (!code || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF)) code = 0xFFFD;
   // Pad to keep a following hex digit separate. A terminator protects
   // whitespace, including spaces revealed by removing a string continuation.
-  return '\\' + code.toString(16).padStart(6, '0') + (terminate ? ' ' : '');
+  return '\\' + cssScalar(code).toString(16).padStart(6, '0') + (terminate ? ' ' : '');
 }
+
+// css-what counts parentheses even in quoted :contains text, then unescapes
+// the argument twice. Read it once, keeping unquoted Cheerio text literal
+// (including apostrophes, comments and balanced nested parentheses).
+function textArgument(text: string, start: number): [string, number] {
+  let at = start;
+  while (cssSpace.test(text.charAt(at))) at++;
+  const quote = text[at] === '"' || text[at] === "'" ? text[at++] : undefined;
+  if (!quote) at = start;
+  let value = '', depth = 0;
+  const hex = /[\da-f]{1,6}/iy;
+  while (at < text.length) {
+    const ch = text[at++]!;
+    if (ch === '\\') {
+      if (at === text.length) break;
+      hex.lastIndex = at;
+      const digits = hex.exec(text)?.[0];
+      if (digits) {
+        value += String.fromCodePoint(cssScalar(parseInt(digits, 16)));
+        at = hex.lastIndex;
+        if (cssSpace.test(text.charAt(at))) at++;
+      } else if (text[at] === '\n') {
+        if (!quote) throw new Error('Invalid CSS escape');
+        at++;
+      } else value += text[at++];
+      continue;
+    }
+    if (quote && ch === '\n') throw new Error('Unescaped newline in CSS string');
+    if (quote ? ch === quote : ch === ')' && depth === 0) {
+      if (quote) {
+        while (cssSpace.test(text.charAt(at))) at++;
+        if (text[at++] !== ')') throw new Error('Expected end of CSS text argument');
+      }
+      // Quote both forms so literal quotes in the value cannot be stripped.
+      const escaped = value.replace(/[\\()"]/g, c => c === '\\' ? '\\\\\\\\' : '\\' + c);
+      return ['"' + escaped + '")', at];
+    }
+    if (!quote && ch === '(') depth++;
+    if (!quote && ch === ')') depth--;
+    value += ch;
+  }
+  throw new Error('Unterminated CSS text argument');
+}
+
+const nthName = /^nth-(?:last-)?(?:child|of-type)$/;
+const nthRule = /^[\t\n\f\r ]*(?:odd|even|[+-]?(?:\d+|\d*n(?:[\t\n\f\r ]*[+-][\t\n\f\r ]*\d+)?))[\t\n\f\r ]*$/i;
 
 // Normalize CSS input before css-what decodes escapes as UTF-16. Two
 // independently escaped surrogate code points must never form one character.
 function normalizedSelector(selector: string): string {
-  if (!/[\\\0\n\v\f\r\u0080-\uFFFF]/.test(selector) && !selector.includes('/*')) return selector;
+  if (!/[\\\0\n\v\f\r\u0080-\uFFFF:=]/.test(selector) && !selector.includes('/*')) return selector;
   const text = selector.replace(/[\0\uD800-\uDFFF]/gu, '\uFFFD').replace(/\r\n?|\f/g, '\n');
   const hex = /[\da-fA-F]{1,6}/y;
-  let quote = '', out = '', textDepth = 0, afterTraversal = false;
+  const identifier = /(?:[\w-]|\\(?:[\da-f]{1,6}[\t\n ]?|[^\n]))+/iy;
+  let quote = '', out = '', afterTraversal = false, inNth = false;
+  let attribute: 'name' | 'value' | 'seen' | undefined;
   for (let at = 0; at < text.length;) {
     let ch = text[at++]!;
-    if (!quote && !textDepth && ch === '/' && text[at] === '*') {
+    if (!quote && ch === '/' && text[at] === '*') {
       const end = text.indexOf('*/', at + 1);
       if (end < 0) throw new Error('Unterminated CSS comment');
+      if (attribute || inNth) {
+        // Comments separate tokens. Never join halves of an attribute value
+        // or coefficient. The leading '+' in +n is itself a delimiter.
+        if (!(inNth && out.endsWith('+') && /[nN/]/.test(text.charAt(end + 2)))) out += ' ';
+        at = end + 2;
+        continue;
+      }
       out += text.slice(at - 1, end + 2);
       at = end + 2;
       // css-what otherwise reads the space after a comment as a second
@@ -172,9 +230,30 @@ function normalizedSelector(selector: string): string {
       if (afterTraversal) while (cssSpace.test(text.charAt(at))) at++;
       continue;
     }
-    // Cheerio also accepts unquoted literal text as a contains argument.
-    if (!quote && ch === '(' && (textDepth || /:i?contains$/i.test(out))) textDepth++;
-    if (!quote && ch === ')' && textDepth) textDepth--;
+    if (!quote) {
+      if (ch === '[') attribute = 'name';
+      else if (ch === ']') {
+        if (attribute === 'value') throw new Error('Missing CSS attribute value');
+        attribute = undefined;
+      } else if (attribute === 'name' && ch === '=') attribute = 'value';
+      else if (attribute === 'value' && !cssSpace.test(ch)) attribute = 'seen';
+      else if (!attribute && ch === ':') {
+        identifier.lastIndex = at;
+        const raw = identifier.exec(text)?.[0];
+        if (raw && text[identifier.lastIndex] === '(') {
+          const token = raw.includes('\\') ? parse(':' + raw)[0]?.[0] : undefined;
+          const name = token?.type === 'pseudo' ? token.name : raw.toLowerCase();
+          if (name === 'contains' || name === 'icontains') {
+            const [argument, end] = textArgument(text, identifier.lastIndex + 1);
+            out += ':' + name + '(' + argument;
+            at = end;
+            afterTraversal = false;
+            continue;
+          }
+          inNth = nthName.test(name);
+        }
+      } else if (ch === ')') inNth = false;
+    }
     afterTraversal = cssSpace.test(ch) || '>+~<'.includes(ch);
     if (ch === '"' || ch === "'") {
       if (!quote) quote = ch;
@@ -210,17 +289,22 @@ function normalizedSelector(selector: string): string {
 
 // css-select accepts a dangling combinator as an implicit wildcard. A
 // truncated pagination or empty-page rule must not silently match links.
-function checkCombinators(groups: ReturnType<typeof parse>): void {
+function checkSelector(groups: ReturnType<typeof parse>): void {
   for (const group of groups) {
     if (isTraversal(group[group.length - 1]!)) throw new Error('Missing selector after combinator');
-    for (const token of group)
-      if (token.type === 'pseudo' && Array.isArray(token.data)) checkCombinators(token.data);
+    for (const token of group) {
+      if (token.type !== 'pseudo') continue;
+      if (Array.isArray(token.data)) checkSelector(token.data);
+      // nth-check treats a missing sign in "2n 1" as a plus.
+      else if (nthName.test(token.name) && (token.data === null || !nthRule.test(token.data)))
+        throw new Error('Invalid CSS position');
+    }
   }
 }
 
 export function selectorText(selector: string): string {
   const text = normalizedSelector(selector);
-  if (/[>+~<]/.test(text)) checkCombinators(parse(text));
+  if (/[>+~<]|:nth-|\\/i.test(text)) checkSelector(parse(text));
   return text;
 }
 
@@ -539,7 +623,7 @@ function documentSelectors($: CheerioAPI, pseudos: Pseudos, parsed: FormOwners) 
     const cached = cache.get(selector);
     if (cached !== undefined) return cached;
     const groups = parse(normalizedSelector(selector));
-    checkCombinators(groups);
+    checkSelector(groups);
     const bindings = new Map<string, string>();
     transform(groups, bindings);
     if (bindings.size) scoped.set(selector, bindings);
