@@ -372,6 +372,64 @@ test('S5.8 deadlines / timely navigation leaves time for later requests', () => 
   assert.equal(row.result, 'CONTENT');
 });
 
+for (const [status, marker, failure, stop] of [
+  [401, false, 'AUTH_REQUIRED', 401],
+  [403, false, 'DENIED', 403],
+  [403, ['challenge', 'other'], 'DENIED', 403],
+  [407, true, 'PROBE_ERROR', 407],
+  [429, false, 'RATE_LIMITED', 429],
+  [503, false, 'HTTP_ERROR'],
+  [403, true, 'CHALLENGE'],
+  [200, true, 'CHALLENGE'],
+  [200, false, 'TIMEOUT']
+]) {
+  for (const [mode, event, end, at] of [
+    ['reply', 'omit', 'return', 35000],
+    ['late reply', 'omit', 'return', 35001],
+    ['event on close', 'close', 'timeout'],
+    ['reply on close', 'omit', 'close']
+  ]) {
+    test('S5.8 evidence / ' + mode + ' / ' + status + ' / ' + failure + ' / ' + !!marker, () => {
+      const during = { status, marker, event, end, at };
+      const setup = end === 'close' ? { socket: 44950 } : undefined;
+      const { row, report, trace } = probe({ during, setup, validHeadings: true });
+      assert.equal(row.result, failure);
+      assert.equal(row.http, end === 'return' ? status : undefined);
+      assert.equal(row.observed_http, end === 'return' ? undefined : status);
+      assert.equal(row.stop_http, stop);
+      assert.equal(!!row.challenge_observed, !!marker);
+      assert.equal(!!row.rate_limited, status === 429);
+      assert.equal(row.records, 0);
+      assert.equal(report.samples.length, stop ? 2 : 9);
+      assert.equal(trace.closed, stop ? 1 : 8);
+      if (stop) assert.equal(trace.sent.length, 3);
+    });
+  }
+}
+
+for (const [name, during, result, stop, seen] of [
+  ['single read', { status: 200, singleRead: true, end: 'return' }, 'UNVERIFIED'],
+  ['reply only', { status: 401, event: 'omit', end: 'return' }, 'AUTH_REQUIRED', 401],
+  ['first refusal', { status: 403, substatus: 401, event: 'omit', end: 'return' }, 'AUTH_REQUIRED', 401],
+  ['reply rate limit', { status: 429, substatus: 401, event: 'omit', end: 'return' }, 'RATE_LIMITED', 429],
+  ['late limit', { status: 401, event: 'omit', end: 'return', lateLimit: true }, 'RATE_LIMITED', 429],
+  ['close limit', { status: 403, event: 'close', end: 'timeout', lateLimit: true }, 'RATE_LIMITED', 429, 403],
+  ['transport error', { status: 503, event: 'close', end: 'once' }, 'TLS_ERROR', undefined, 503],
+  ['unrelated error', { status: 503, event: 'close', end: 'timeout', unrelated: true }, 'TIMEOUT'],
+  ['unrelated limit', { status: 429, event: 'close', end: 'timeout', unrelated: true }, 'RATE_LIMITED', 429]
+]) {
+  test('S5.8 evidence / ' + name, () => {
+    const { row, report, trace } = probe({ during, validHeadings: true });
+    assert.equal(row.result, result);
+    assert.equal(row.stop_http, stop);
+    assert.equal(row.http, during.end === 'return' ? during.status : undefined);
+    assert.equal(row.observed_http, seen);
+    assert.equal(report.samples.length, stop ? 2 : 9);
+    if (during.singleRead) assert.equal(trace.headerReads, 1);
+    if (during.end === 'once') assert.equal(trace.diagnosticReads, 1);
+  });
+}
+
 for (const [status, marker, result] of [
   [401, false, 'AUTH_REQUIRED'], [429, false, 'RATE_LIMITED'],
   [503, false, 'HTTP_ERROR'], [403, true, 'CHALLENGE'], [200, true, 'CHALLENGE']

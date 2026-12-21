@@ -2,6 +2,23 @@
 
 2026-12-12 至 21 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百三十五轮复核 · PR #20 导航状态与关闭期间的回复
+
+#20 合并提交 `5e08dbb` 在没有独立响应事件、仅导航返回 429 时仍继续采样。#21 父提交 `a8bc8d2` 已能处理这一情况，但在第 35 秒恰好返回 401、未标为挑战的 403 或 407 时，父提交会同时记录拒绝状态和 `TIMEOUT`，继续采满 9 行。若主文档响应头到关闭阶段才出现，父提交还会漏记 `observed_http`。
+
+[诊断脚本](../scripts/diagnose-practice-proxy.mjs)现在从响应事件和导航返回值提取状态，同一个对象只读一次。两个渠道都能触发停止，429 始终优先。关闭等待期间仍核对主文档，已有传输错误保留，超时不会因迟到的普通 200 变成成功。关闭等待结束后，旧回调不能再改写样本。详见[报告字段和停止条件](v01-operations.md#本机代理对照诊断)。
+
+| 核对项 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-s58-proxy.test.mjs) | 45 项中 #20 通过 4 项，父提交通过 6 项，修复后全部通过。失败包括报告缺失或字段不同。临时撤回 16 处行为，每项均检出，9 行全成功对照均通过 |
+| 三版命令行 | 各测 324 组，组合交付顺序、状态和标记、准备耗时、截止前后与关闭错误。按本轮判据，#20 有 192 组应停却继续，父提交有 16 组。父提交还漏记 108 组主文档状态。修复后均为 0 |
+| Playwright 客户端 | 用锁定版本的页面、框架导航和响应通知代码连接模拟驱动，另测回复迟到、请求或地址不匹配、子请求拒绝与关闭错误。270 组中父提交有 126 组存在差异，其中 9 组不应继续采样。修复后全部符合预期 |
+| 关闭等待结束后 | 在第 2 或第 8 个浏览器样本开始时才交付首个样本的回复或响应事件。共 36 组，父提交有 14 组旧行的停止或挑战字段被改写，修复后为 0 |
+
+GX10 ARM64 离线安装并编译。197 个文件共 7471/7471 通过，按名称和次数保留 7426 项旧测试。专项串行 545/545，120 份编译产物与父提交一致，11 份 Schema、11 项架构、10 项兼容和 37 项独立包非浏览器检查通过。已复跑首页链接、等待间隔、安装文件、启动、导航、商品响应和报告发布对照。
+
+[验证数据](evidence/pr20-s58-review.json)见 `navigation_evidence`。传输和驱动均为模拟，未运行真实浏览器、连接代理或访问外站。历史报告没有记录两个渠道的交付顺序，无法据此推断当时是否缺少响应事件。采集器、依赖、浏览器锁和原始证据未改。A07、Windows 和整版发布仍为 **BLOCKED**。
+
 ## 第二百三十四轮复核 · PR #20 首页练习链接与基址
 
 给首页提供合格的标题和唯一的 `href="/javascript-rendering&nbsp;"`。#20 合并提交 `5e08dbb` 和 #21 父提交 `0396e2d` 都放行了后续采样，在模拟的其余样本全部成功时退出 0。HTML 解码后，末尾的不换行空格会在 URL 路径中变成 `%C2%A0`。#20 只检查地址片段是否出现，父提交则先用 `trim()` 删掉了这个字符。

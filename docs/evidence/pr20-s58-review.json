@@ -9062,5 +9062,335 @@
       "compatibility": 10,
       "package_checks": 37
     }
+  },
+  "navigation_evidence": {
+    "round": 235,
+    "date": "2026-12-21",
+    "reviewed_pr": 20,
+    "target_pr": 21,
+    "merge": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "parent": "a8bc8d27f39ed0bf2cbe58961992bd19b35581c0",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/diagnose-practice-proxy.mjs": "3d3a2cbc180a0c09345be1e66a63a8e739c8f684251994f8f66346a56719b5a6",
+      "tests/diagnostics/practice-proxy.mjs": "98b13448a88ae8451fe8e589f4394c5b4040f70ff1524c46b6ce905a8a62b031",
+      "tests/review-s58-proxy.test.mjs": "4c0a91497c870a0ce6e91df121dd98547c813d72d98ca1145e6a3352ea6d4747"
+    },
+    "regression": {
+      "added": 45,
+      "pr20": {"tests": 45, "pass": 4, "fail": 41, "cancelled": 0, "skipped": 0, "todo": 0, "log_sha256": "7f26ec15522c7ebd1c0a7d981217ed79732f5caa1e9f609df327ecb69baaec8a"},
+      "parent": {"tests": 45, "pass": 6, "fail": 39, "cancelled": 0, "skipped": 0, "todo": 0, "log_sha256": "abc93c0b61d0af3f55554234100873f03b59554eed2916c1814ea7d24542797c"},
+      "fixed": {"tests": 45, "pass": 45, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "log_sha256": "706399fc7dd7164ab6468a8b085ac6bb6ecf1c27b20fbab097bb85c5d9a4353b"},
+      "serial": {"tests": 545, "pass": 545, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "log_sha256": "154b16964bf895053dd169df3adcfd2385733642c6d793b6ccca24eb3d06da24"},
+      "retained_by_name": 500,
+      "temporary_reversals": {
+        "second_read": "S5.8 evidence / single read",
+        "no_return": "S5.8 evidence / reply only",
+        "no_event": "S5.8 evidence / event on close / 401 / AUTH_REQUIRED / false",
+        "no_close": "S5.8 evidence / reply on close / 401 / AUTH_REQUIRED / false",
+        "missing_http": "S5.8 evidence / reply only",
+        "missing_observed": "S5.8 evidence / event on close / 401 / AUTH_REQUIRED / false",
+        "duplicate_status": "S5.8 evidence / reply only",
+        "lose_timeout": "S5.8 evidence / event on close / 503 / HTTP_ERROR / false",
+        "overwrite_tls": "S5.8 evidence / transport error",
+        "unmatched": "S5.8 evidence / unrelated error",
+        "drop_marker": "S5.8 evidence / reply / 403 / DENIED / true",
+        "last_stop": "S5.8 evidence / first refusal",
+        "lose_limit": "S5.8 evidence / reply rate limit",
+        "late_success": "S5.8 evidence / late reply / 200 / TIMEOUT / false",
+        "wrong_403": "S5.8 evidence / reply / 403 / CHALLENGE / true",
+        "no_stop": "S5.8 evidence / reply / 401 / AUTH_REQUIRED / false"
+      },
+      "method": "45 offline CLI cases covering independent deliveries, shared responses, deadlines and refusal precedence. Old failures include missing report fields. Each temporary reversal failed its target while a complete nine-row success at 2007 ms still passed."
+    },
+    "policy": "Inspect both Playwright response events and navigation returns until the context close wait ends. Only the navigation wait winner supplies http, while a matched document seen without a returned status supplies observed_http. Handle refusals and rate limits from either delivery. Product bodies still require completion events. Do not accept expired content or mutate the row after the close wait.",
+    "examples": {
+      "method": "Run the actual script with synthetic transport, driver and clock. Omit the separate response event and return at 35000 ms, or reject navigation with TimeoutError and deliver the event at close. Null denotes an absent field. Marked 403 has an explicit challenge header.",
+      "results": {
+        "pr20": {
+          "close_200": {"challenge": false, "cleanup": false, "closed": 8, "exit": 1, "http": null, "limited": false, "observed": null, "records": 0, "result": "TIMEOUT", "rows": 9, "sent": 12, "stop": null},
+          "close_401": {"challenge": false, "cleanup": false, "closed": 8, "exit": 1, "http": null, "limited": false, "observed": null, "records": 0, "result": "TIMEOUT", "rows": 9, "sent": 12, "stop": null},
+          "close_403": {"challenge": false, "cleanup": false, "closed": 8, "exit": 1, "http": null, "limited": false, "observed": null, "records": 0, "result": "TIMEOUT", "rows": 9, "sent": 12, "stop": null},
+          "close_403_marked": {"challenge": false, "cleanup": false, "closed": 8, "exit": 1, "http": null, "limited": false, "observed": null, "records": 0, "result": "TIMEOUT", "rows": 9, "sent": 12, "stop": null},
+          "close_407": {"challenge": false, "cleanup": false, "closed": 8, "exit": 1, "http": null, "limited": false, "observed": null, "records": 0, "result": "TIMEOUT", "rows": 9, "sent": 12, "stop": null},
+          "close_429": {"challenge": false, "cleanup": false, "closed": 1, "exit": 1, "http": null, "limited": true, "observed": null, "records": 0, "result": "TIMEOUT", "rows": 2, "sent": 3, "stop": null},
+          "close_503": {"challenge": false, "cleanup": false, "closed": 8, "exit": 1, "http": null, "limited": false, "observed": null, "records": 0, "result": "TIMEOUT", "rows": 9, "sent": 12, "stop": null},
+          "omit_200": {"challenge": false, "cleanup": false, "closed": 8, "exit": 1, "http": 200, "limited": false, "observed": null, "records": 1, "result": "UNVERIFIED", "rows": 9, "sent": 12, "stop": null},
+          "omit_401": {"challenge": false, "cleanup": false, "closed": 1, "exit": 1, "http": 401, "limited": false, "observed": null, "records": 0, "result": "AUTH_REQUIRED", "rows": 2, "sent": 3, "stop": null},
+          "omit_403": {"challenge": false, "cleanup": false, "closed": 1, "exit": 1, "http": 403, "limited": false, "observed": null, "records": 0, "result": "DENIED", "rows": 2, "sent": 3, "stop": null},
+          "omit_403_marked": {"challenge": false, "cleanup": false, "closed": 8, "exit": 1, "http": 403, "limited": false, "observed": null, "records": 0, "result": "CHALLENGE", "rows": 9, "sent": 12, "stop": null},
+          "omit_407": {"challenge": false, "cleanup": false, "closed": 8, "exit": 1, "http": 407, "limited": false, "observed": null, "records": 0, "result": "HTTP_ERROR", "rows": 9, "sent": 12, "stop": null},
+          "omit_429": {"challenge": false, "cleanup": false, "closed": 8, "exit": 1, "http": 429, "limited": false, "observed": null, "records": 0, "result": "RATE_LIMITED", "rows": 9, "sent": 12, "stop": null},
+          "omit_503": {"challenge": false, "cleanup": false, "closed": 8, "exit": 1, "http": 503, "limited": false, "observed": null, "records": 0, "result": "HTTP_ERROR", "rows": 9, "sent": 12, "stop": null}
+        },
+        "parent": {
+          "close_200": {"challenge": false, "cleanup": false, "closed": 8, "exit": 1, "http": null, "limited": false, "observed": null, "records": 0, "result": "TIMEOUT", "rows": 9, "sent": 12, "stop": null},
+          "close_401": {"challenge": false, "cleanup": false, "closed": 1, "exit": 1, "http": null, "limited": false, "observed": null, "records": 0, "result": "AUTH_REQUIRED", "rows": 2, "sent": 3, "stop": 401},
+          "close_403": {"challenge": false, "cleanup": false, "closed": 1, "exit": 1, "http": null, "limited": false, "observed": null, "records": 0, "result": "DENIED", "rows": 2, "sent": 3, "stop": 403},
+          "close_403_marked": {"challenge": true, "cleanup": false, "closed": 8, "exit": 1, "http": null, "limited": false, "observed": null, "records": 0, "result": "TIMEOUT", "rows": 9, "sent": 12, "stop": null},
+          "close_407": {"challenge": false, "cleanup": false, "closed": 1, "exit": 1, "http": null, "limited": false, "observed": null, "records": 0, "result": "PROBE_ERROR", "rows": 2, "sent": 3, "stop": 407},
+          "close_429": {"challenge": false, "cleanup": false, "closed": 1, "exit": 1, "http": null, "limited": true, "observed": null, "records": 0, "result": "RATE_LIMITED", "rows": 2, "sent": 3, "stop": 429},
+          "close_503": {"challenge": false, "cleanup": false, "closed": 8, "exit": 1, "http": null, "limited": false, "observed": null, "records": 0, "result": "TIMEOUT", "rows": 9, "sent": 12, "stop": null},
+          "omit_200": {"challenge": false, "cleanup": false, "closed": 8, "exit": 1, "http": 200, "limited": false, "observed": null, "records": 0, "result": "TIMEOUT", "rows": 9, "sent": 12, "stop": null},
+          "omit_401": {"challenge": false, "cleanup": false, "closed": 8, "exit": 1, "http": 401, "limited": false, "observed": null, "records": 0, "result": "TIMEOUT", "rows": 9, "sent": 12, "stop": null},
+          "omit_403": {"challenge": false, "cleanup": false, "closed": 8, "exit": 1, "http": 403, "limited": false, "observed": null, "records": 0, "result": "TIMEOUT", "rows": 9, "sent": 12, "stop": null},
+          "omit_403_marked": {"challenge": false, "cleanup": false, "closed": 8, "exit": 1, "http": 403, "limited": false, "observed": null, "records": 0, "result": "TIMEOUT", "rows": 9, "sent": 12, "stop": null},
+          "omit_407": {"challenge": false, "cleanup": false, "closed": 8, "exit": 1, "http": 407, "limited": false, "observed": null, "records": 0, "result": "TIMEOUT", "rows": 9, "sent": 12, "stop": null},
+          "omit_429": {"challenge": false, "cleanup": false, "closed": 1, "exit": 1, "http": 429, "limited": false, "observed": null, "records": 0, "result": "RATE_LIMITED", "rows": 2, "sent": 3, "stop": null},
+          "omit_503": {"challenge": false, "cleanup": false, "closed": 8, "exit": 1, "http": 503, "limited": false, "observed": null, "records": 0, "result": "TIMEOUT", "rows": 9, "sent": 12, "stop": null}
+        },
+        "fixed": {
+          "close_200": {"challenge": false, "cleanup": false, "closed": 8, "exit": 1, "http": null, "limited": false, "observed": 200, "records": 0, "result": "TIMEOUT", "rows": 9, "sent": 12, "stop": null},
+          "close_401": {"challenge": false, "cleanup": false, "closed": 1, "exit": 1, "http": null, "limited": false, "observed": 401, "records": 0, "result": "AUTH_REQUIRED", "rows": 2, "sent": 3, "stop": 401},
+          "close_403": {"challenge": false, "cleanup": false, "closed": 1, "exit": 1, "http": null, "limited": false, "observed": 403, "records": 0, "result": "DENIED", "rows": 2, "sent": 3, "stop": 403},
+          "close_403_marked": {"challenge": true, "cleanup": false, "closed": 8, "exit": 1, "http": null, "limited": false, "observed": 403, "records": 0, "result": "CHALLENGE", "rows": 9, "sent": 12, "stop": null},
+          "close_407": {"challenge": false, "cleanup": false, "closed": 1, "exit": 1, "http": null, "limited": false, "observed": 407, "records": 0, "result": "PROBE_ERROR", "rows": 2, "sent": 3, "stop": 407},
+          "close_429": {"challenge": false, "cleanup": false, "closed": 1, "exit": 1, "http": null, "limited": true, "observed": 429, "records": 0, "result": "RATE_LIMITED", "rows": 2, "sent": 3, "stop": 429},
+          "close_503": {"challenge": false, "cleanup": false, "closed": 8, "exit": 1, "http": null, "limited": false, "observed": 503, "records": 0, "result": "HTTP_ERROR", "rows": 9, "sent": 12, "stop": null},
+          "omit_200": {"challenge": false, "cleanup": false, "closed": 8, "exit": 1, "http": 200, "limited": false, "observed": null, "records": 0, "result": "TIMEOUT", "rows": 9, "sent": 12, "stop": null},
+          "omit_401": {"challenge": false, "cleanup": false, "closed": 1, "exit": 1, "http": 401, "limited": false, "observed": null, "records": 0, "result": "AUTH_REQUIRED", "rows": 2, "sent": 3, "stop": 401},
+          "omit_403": {"challenge": false, "cleanup": false, "closed": 1, "exit": 1, "http": 403, "limited": false, "observed": null, "records": 0, "result": "DENIED", "rows": 2, "sent": 3, "stop": 403},
+          "omit_403_marked": {"challenge": true, "cleanup": false, "closed": 8, "exit": 1, "http": 403, "limited": false, "observed": null, "records": 0, "result": "CHALLENGE", "rows": 9, "sent": 12, "stop": null},
+          "omit_407": {"challenge": false, "cleanup": false, "closed": 1, "exit": 1, "http": 407, "limited": false, "observed": null, "records": 0, "result": "PROBE_ERROR", "rows": 2, "sent": 3, "stop": 407},
+          "omit_429": {"challenge": false, "cleanup": false, "closed": 1, "exit": 1, "http": 429, "limited": true, "observed": null, "records": 0, "result": "RATE_LIMITED", "rows": 2, "sent": 3, "stop": 429},
+          "omit_503": {"challenge": false, "cleanup": false, "closed": 8, "exit": 1, "http": 503, "limited": false, "observed": null, "records": 0, "result": "HTTP_ERROR", "rows": 9, "sent": 12, "stop": null}
+        }
+      }
+    },
+    "combinations": {
+      "method": "Three deliveries (reply without event, event only during close, event and reply), nine status and marker combinations, preparation 0 or 14000 ms, navigation at the deadline and one millisecond either side, with and without close failure. Count continued separately from field differences. Counts may overlap. accepted_late counts records read despite a timeout or expired deadline.",
+      "results": {
+        "pr20": {
+          "accepted_late": 16,
+          "any_mismatch": 308,
+          "by_mode": {"both": 100, "close": 108, "omit": 100},
+          "cases": 324,
+          "continued": 192,
+          "observations_sha256": "8e691b2f8b7c997c3f136b53457eceeb089e6f88f39b17dd8d4eb289950ada1a",
+          "stopped_early": 0,
+          "wrong_cleanup": 162,
+          "wrong_evidence": 108,
+          "wrong_limit": 12,
+          "wrong_marker": 108,
+          "wrong_result": 216,
+          "wrong_stop": 180
+        },
+        "parent": {
+          "accepted_late": 0,
+          "any_mismatch": 200,
+          "by_mode": {"both": 0, "close": 108, "omit": 92},
+          "cases": 324,
+          "continued": 16,
+          "observations_sha256": "4bda394f6b5c5e908483ee903306f0fa2e0c3d8e080342d831b587a0bca1fa99",
+          "stopped_early": 0,
+          "wrong_cleanup": 0,
+          "wrong_evidence": 108,
+          "wrong_limit": 12,
+          "wrong_marker": 36,
+          "wrong_result": 92,
+          "wrong_stop": 60
+        },
+        "fixed": {
+          "accepted_late": 0,
+          "any_mismatch": 0,
+          "by_mode": {"both": 0, "close": 0, "omit": 0},
+          "cases": 324,
+          "continued": 0,
+          "observations_sha256": "1adbc158dc2925808d08e43e4a9f9f1b6ce0b2af108babd734ad731ee23329cd",
+          "stopped_early": 0,
+          "wrong_cleanup": 0,
+          "wrong_evidence": 0,
+          "wrong_limit": 0,
+          "wrong_marker": 0,
+          "wrong_result": 0,
+          "wrong_stop": 0
+        }
+      }
+    },
+    "playwright_client": {
+      "sha256": "3258d1cf334c6afc95f22aa9c292436cb976b391e0437f1359c83b84f0cb9d66",
+      "method": "Use pinned Page.goto, Frame.goto and BrowserContext response notification with a simulated driver channel. Cross nine document cases with reply only, reply settling during close, event during close, wrong request or wrong URL, plus no substatus, 401 or 429, and two cleanup outcomes. The delayed reply uses a short local timer or a refusal to end navigation first. Check report status, evidence, stop code, cleanup, rows and exit.",
+      "parent": {
+        "any_mismatch": 126,
+        "by_mode": {"delayed": 54, "event": 54, "other": 0, "reply": 18, "url": 0},
+        "cases": 270,
+        "content": 0,
+        "continued": 9,
+        "early_stop": 0,
+        "observations_sha256": "21ebf04ec9480e9c968fe5096ea053fe10bfc0cddc4bb46622ede72f11cb91d2",
+        "wrong_cleanup": 0,
+        "wrong_evidence": 108,
+        "wrong_status": 38,
+        "wrong_stop": 24
+      },
+      "fixed": {
+        "any_mismatch": 0,
+        "by_mode": {"delayed": 0, "event": 0, "other": 0, "reply": 0, "url": 0},
+        "cases": 270,
+        "content": 0,
+        "continued": 0,
+        "early_stop": 0,
+        "observations_sha256": "051e87ab1d1ce90563c9c556c5427269db79fb7433d1e009428ca3eb2e21078a",
+        "wrong_cleanup": 0,
+        "wrong_evidence": 0,
+        "wrong_status": 0,
+        "wrong_stop": 0
+      }
+    },
+    "after_close": {
+      "method": "Resolve the original navigation or deliver its response event at the start of browser sample 2 or 8, for nine status and marker cases. Verify the timeout row retains its original evidence and stop fields.",
+      "parent": {"cases": 36, "observations_sha256": "0414f9702ca12a9928b67ef46c90f01ceeee08dc7c20b42b6aae9c3ec083fe19", "post_close_field_changes": 14},
+      "fixed": {"cases": 36, "observations_sha256": "b10602e53db9ed0041cbcd58dc74959d2574a0916fa3fded1d64b248a1565e57", "post_close_field_changes": 0}
+    },
+    "prior_controls": {
+      "unchanged_inputs": {
+        "input_files": 186,
+        "inputs_sha256": "809178c181dbcdedfa25eb2b599e0103c0b2505a4a50bc4e742cefeb774a9aef",
+        "unchanged_inputs": 184,
+        "verified_script_and_lock_hashes": 4,
+        "network_control_sha256": "6c974ae11319b4f1b58e09c4c672b09f3bcbccf2a55432479572dac9c8f56085",
+        "collector_dns_errors": 9,
+        "control_content": 3,
+        "challenge_403": 6,
+        "challenge_ms": {"chromium": 12595, "camoufox": 15189},
+        "collector_exit": 1,
+        "control_exit": 1
+      },
+      "a29_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "a29_negative_controls": 39,
+      "concurrent_writers_single_winner": 12,
+      "dispatch_gaps_ms": [[1503.25, 1502.296, 3251.835, 1500.868], [1502.821, 1502.079, 3251.03, 1500.879]],
+      "round_224_timers": {
+        "body": {"outcome": "RATE_LIMITED", "elapsed_ms": 4527, "sent": 5, "aborted": 0, "next_ms": null},
+        "headers": {"outcome": "AUTH_REQUIRED", "elapsed_ms": 4526, "sent": 5, "aborted": 0, "next_ms": null},
+        "delayed": {"outcome": "CONTENT", "elapsed_ms": 4528, "sent": 6, "aborted": 0, "next_ms": 1503.0},
+        "queue": {"outcome": "CONTENT", "elapsed_ms": 4500, "sent": 6, "aborted": 2, "next_ms": 1500.9}
+      },
+      "round_225_timers": {
+        "body": {"outcome": "RATE_LIMITED", "elapsed_ms": 4526, "sent": 5, "aborted": 0, "next_ms": null},
+        "headers": {"outcome": "AUTH_REQUIRED", "elapsed_ms": 4522, "sent": 5, "aborted": 0, "next_ms": null},
+        "delayed": {"outcome": "CONTENT", "elapsed_ms": 4530, "sent": 6, "aborted": 0, "next_ms": 1501.7},
+        "queue": {"outcome": "CONTENT", "elapsed_ms": 4505, "sent": 6, "aborted": 2, "next_ms": 1501.0}
+      },
+      "round_227_timers": {
+        "page_pending": {"exit": 1, "rows": 2, "closed": 1, "when": 45025, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": null},
+        "page_late_success": {"exit": 1, "rows": 2, "closed": 1, "when": 45026, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true},
+        "page_late_error": {"exit": 1, "rows": 2, "closed": 1, "when": 45025, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true},
+        "socket_pending": {"exit": 1, "rows": 2, "closed": 1, "when": 45028, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": null},
+        "socket_late_success": {"exit": 1, "rows": 2, "closed": 1, "when": 45025, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true},
+        "socket_late_error": {"exit": 1, "rows": 2, "closed": 1, "when": 45026, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true},
+        "http_pending": {"exit": 1, "rows": 2, "closed": 1, "when": 45025, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": null},
+        "http_late_success": {"exit": 1, "rows": 2, "closed": 1, "when": 45025, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true},
+        "http_late_error": {"exit": 1, "rows": 2, "closed": 1, "when": 45021, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true}
+      },
+      "round_228_timers": {
+        "task_1": [1502.809, 1500.936, 1501.043, 1501.017],
+        "sync_1": [3251.975, 1501.889, 1502.018, 1501.01],
+        "task_2": [1502.726, 1501.029, 1500.336, 1501.686],
+        "sync_2": [1502.749, 3251.14, 1501.836, 1501.032],
+        "task_3": [1502.277, 1502.076, 1501.937, 1500.988],
+        "sync_3": [1503.27, 1502.001, 3252.128, 1500.871]
+      },
+      "round_229_timers": {
+        "finish": {
+          "valid": true,
+          "result": "CONTENT",
+          "elapsed_ms": 4582,
+          "reads": ["first"],
+          "observed": true
+        },
+        "fail": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 4582,
+          "reads": [],
+          "observed": true
+        },
+        "pending_failure": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 4583,
+          "reads": [],
+          "observed": true
+        },
+        "wrong_request": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 45023,
+          "reads": [],
+          "observed": true
+        },
+        "no_event": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 45039,
+          "reads": [],
+          "observed": true
+        },
+        "sibling": {
+          "valid": true,
+          "result": "CONTENT",
+          "elapsed_ms": 6085,
+          "reads": ["second"],
+          "observed": true
+        },
+        "both_failed": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 6085,
+          "reads": [],
+          "observed": true
+        },
+        "failed_read": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 4582,
+          "reads": ["first"],
+          "observed": true
+        }
+      },
+      "round_230_timers": {
+        "no_response": {"late": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 35016, "cleanup": false, "more": null, "sent": 3},
+        "no_load": {"late": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "TIMEOUT", "http": null, "seen": 200, "stop": null, "elapsed": 35031, "cleanup": false, "more": null, "sent": 4},
+        "selector": {"late": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "TIMEOUT", "http": 200, "seen": null, "stop": null, "elapsed": 45013, "cleanup": false, "more": null, "sent": 6},
+        "rate_limit": {"late": null, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "RATE_LIMITED", "http": null, "seen": 429, "stop": 429, "elapsed": 1499, "cleanup": false, "more": null, "sent": 3},
+        "sub_auth": {"late": null, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "AUTH_REQUIRED", "http": null, "seen": 200, "stop": 401, "elapsed": 3001, "cleanup": false, "more": null, "sent": 4},
+        "sub_late_return": {"late": true, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "DENIED", "http": null, "seen": 200, "stop": 403, "elapsed": 3001, "cleanup": false, "more": null, "sent": 4},
+        "sub_late_error": {"late": true, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "PROBE_ERROR", "http": null, "seen": 200, "stop": 407, "elapsed": 3002, "cleanup": false, "more": null, "sent": 4},
+        "document_error": {"late": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "HTTP_ERROR", "http": null, "seen": 503, "stop": null, "elapsed": 1499, "cleanup": false, "more": false, "sent": 4},
+        "marked": {"late": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "CHALLENGE", "http": null, "seen": 200, "stop": null, "elapsed": 1499, "cleanup": false, "more": null, "sent": 4},
+        "override": {"late": null, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "RATE_LIMITED", "http": null, "seen": 401, "stop": 429, "elapsed": 1499, "cleanup": true, "more": null, "sent": 3}
+      },
+      "round_231_timers": {
+        "no_reply": {"after": null, "phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 0, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 0, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20009, "cleanup": true, "more": null, "sent": 2},
+        "launch_delayed_timer": {"after": null, "phase": "launch", "attempts": 2, "budget": 20000, "navBudget": null, "closeCalls": 1, "extra": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20412, "cleanup": false, "more": null, "sent": 3},
+        "late_reply": {"after": true, "phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 1, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20009, "cleanup": true, "more": null, "sent": 2},
+        "late_reject": {"after": true, "phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 0, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 0, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20009, "cleanup": true, "more": null, "sent": 2},
+        "late_close_error": {"after": true, "phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 1, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20010, "cleanup": true, "more": null, "sent": 2},
+        "nav_delayed_timer": {"after": null, "phase": "goto", "attempts": 2, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": false, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "TIMEOUT", "http": 200, "seen": null, "stop": null, "elapsed": 35827, "cleanup": false, "more": null, "sent": 6},
+        "nav_inside": {"after": null, "phase": "selector", "attempts": 2, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": true, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 32027, "cleanup": false, "more": null, "sent": 7},
+        "normal": {"after": null, "phase": "selector", "attempts": 2, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 4501, "cleanup": false, "more": null, "sent": 6}
+      },
+      "dom_timers": {
+        "pending_names": {"exit": 1, "report": true, "closed": 8, "temporary_directories": 0, "outcome": "TIMEOUT", "elapsed_ms": 45000, "records": 0},
+        "delayed_names_real_timer": {"exit": 1, "report": true, "closed": 2, "temporary_directories": 0, "outcome": "TIMEOUT", "elapsed_ms": 45018, "records": 0},
+        "pending_heading": {"exit": 1, "report": true, "closed": 8, "temporary_directories": 0, "outcome": "TIMEOUT", "elapsed_ms": 45000, "records": 0}
+      },
+      "unchanged": ["response_pairs", "late_errors", "response_classification", "http_and_shutdown.combinations", "impit_wrapper", "browser_setup.combinations", "browser_setup.during_setup", "browser_setup.navigation_status", "dispatch_and_policy.examples", "dispatch_and_policy.combinations", "dispatch_and_policy.policy", "dispatch_and_policy.cutoff", "dispatch_and_policy.handoff", "product_completion.examples", "product_completion.pairs", "product_completion.status", "product_completion.playwright_client", "navigation_wait.examples", "navigation_wait.combinations", "navigation_wait.playwright_client", "deadline_enforcement.examples", "deadline_enforcement.combinations", "deadline_enforcement.playwright_client", "deadline_enforcement.publication", "browser_inventory.examples", "browser_inventory.combinations", "browser_inventory.inputs", "browser_inventory.mixed_manifests", "browser_inventory.concurrent_failures", "crawl_delay.examples", "crawl_delay.combinations", "crawl_delay.length_boundary", "crawl_delay.decimal_and_grouping", "homepage_links.examples", "homepage_links.combinations", "homepage_links.characters", "homepage_links.other_outcomes"]
+    },
+    "limits": "Offline synthetic scheduling and transport. The channel tests exercise pinned client code, not a live browser. The scenarios do not establish whether the historical driver omitted or delayed events. No proxy or external site. A07, Windows and release remain blocked.",
+    "validation": {
+      "clean_core": {"tests": 7471, "pass": 7471, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "log_sha256": "56194217bbfebdbe01d417bfd1b80addcf258823fd42b82da0ba74867c0f9d8f"},
+      "test_files": 197,
+      "retained_by_name": 7426,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
   }
 }

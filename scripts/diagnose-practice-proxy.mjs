@@ -132,7 +132,7 @@ async function boundedStep(deadline, start, refused) {
   } finally { timer.abort(); }
 }
 
-async function navigate(page, target, timeout, refused) {
+async function navigate(page, target, timeout, refused, inspect) {
   // Playwright sends the timeout to its driver. Keep a local deadline in
   // case the driver never replies, even when there are no other handles.
   const expired = Promise.withResolvers();
@@ -141,9 +141,10 @@ async function navigate(page, target, timeout, refused) {
   // DOMContentLoaded on a refused request or an error document.
   const stopped = refused.then(() => new Promise(resolve => setImmediate(resolve, null)));
   try {
-    return await Promise.race([
-      page.goto(target, { timeout, waitUntil: 'domcontentloaded' }), stopped, expired.promise
-    ]);
+    // A reply can be the only source of a refusal. Inspect it even when
+    // the local wait ends first and the context is still closing.
+    const reply = page.goto(target, { timeout, waitUntil: 'domcontentloaded' }).then(inspect);
+    return await Promise.race([reply, stopped, expired.promise]);
   } finally { clearTimeout(timer); }
 }
 
@@ -277,7 +278,8 @@ async function visit(files, target, { server, pem, rules, dispatch, builds }, ro
   const profile = join(home, 'profile');
   const chrome = files.backend === 'chromium';
   const routes = new AbortController();
-  let context;
+  let context, observedHttp, documentFailure;
+  let observing = true;
   try {
     if (pem) {
       const dirs = chrome ? [join(home, '.pki/nssdb'), join(home, 'data/pki/nssdb')] : [profile];
@@ -303,7 +305,6 @@ async function visit(files, target, { server, pem, rules, dispatch, builds }, ro
     const deadline = performance.now() + 45000;
     const page = context.pages()[0] ?? await boundedStep(deadline, () => context.newPage());
     let count = 0, navigation, requestDeadline = 0;
-    let observedHttp, documentFailure;
     const products = new Map();
     const refused = Promise.withResolvers();
     await boundedStep(deadline, () => context.routeWebSocket('**/*', socket => socket.close()));
@@ -336,13 +337,19 @@ async function visit(files, target, { server, pem, rules, dispatch, builds }, ro
       const product = products.get(request);
       if (product) product.resolve(product.response);
     });
-    page.on('response', response => {
+    // The response event and goto can deliver the same Playwright object
+    // in either order. Only events may supply product response bodies.
+    const seen = new WeakMap();
+    const inspect = response => {
+      if (!response || !observing) return null;
+      if (seen.has(response)) return seen.get(response);
       const headers = response.headers();
       const status = response.status();
       const marker = mitigation(headers['cf-mitigated'], status);
       observe(row, status, marker);
       const request = response.request();
-      if (navigation && request === navigation && response.url() === target) {
+      const main = !!navigation && request === navigation && response.url() === target;
+      if (main) {
         observedHttp = status;
         if (status !== 200 || marker.flagged) documentFailure = outcome(status, marker.flagged, false);
       }
@@ -350,6 +357,14 @@ async function visit(files, target, { server, pem, rules, dispatch, builds }, ro
         routes.abort();
         refused.resolve(null);
       }
+      const info = { headers, status, marker, request, main };
+      seen.set(response, info);
+      return info;
+    };
+    page.on('response', response => {
+      const info = inspect(response);
+      if (!info) return;
+      const { headers, status, marker, request } = info;
       const product = products.get(request);
       if (!product) return;
       // A request can still fail after headers. Only requestfinished can
@@ -362,20 +377,15 @@ async function visit(files, target, { server, pem, rules, dispatch, builds }, ro
     if (!checkInstallations(builds, row)) return;
     requestDeadline = Math.min(deadline, performance.now() + 35000);
     const navigationTimeout = remainingTime(requestDeadline);
-    let response;
+    let reply;
     try {
-      response = await navigate(page, target, navigationTimeout, refused.promise);
+      reply = await navigate(page, target, navigationTimeout, refused.promise, inspect);
     } catch (error) {
-      if (!documentFailure) throw error;
-      // Diagnostic getters may only be readable once. Keep the classification
-      // through cleanup, where a late refusal can still take precedence.
-      const failure = finalOutcome(row, error);
-      row.result = failure === 'TIMEOUT' ? documentFailure : failure;
+      // Read diagnostic getters once. A late refusal may still take precedence.
+      row.result = finalOutcome(row, error);
       return;
-    } finally {
-      if (!response && observedHttp !== undefined) row.observed_http = observedHttp;
     }
-    if (response) row.http = response.status();
+    if (reply) row.http = reply.status;
     if (row.stop_http) return;
     if (documentFailure) {
       row.result = documentFailure;
@@ -386,9 +396,8 @@ async function visit(files, target, { server, pem, rules, dispatch, builds }, ro
     remainingTime(requestDeadline);
     requestDeadline = deadline;
     row.http ??= 0;
-    const { flagged } = mitigation(response?.headers()['cf-mitigated'], row.http);
-    if (row.http === 200 && !flagged && !row.stop_http && navigation && response.request() === navigation &&
-        response.url() === target && page.url() === target) {
+    const flagged = reply?.marker.flagged;
+    if (reply?.main && row.http === 200 && !flagged && page.url() === target) {
       remainingTime(deadline);
       const locator = page.locator(target === dynamic ? '.product-name' : 'h2');
       if (target === dynamic) {
@@ -412,6 +421,9 @@ async function visit(files, target, { server, pem, rules, dispatch, builds }, ro
   } finally {
     routes.abort();
     if (context && !await closeContext(context)) row.cleanup_failed = true;
+    observing = false;
+    if (!row.http && observedHttp !== undefined) row.observed_http = observedHttp;
+    if (row.result === 'TIMEOUT' && documentFailure) row.result = documentFailure;
     try { await rm(home, { recursive: true, force: true }); }
     catch { row.cleanup_failed = true; }
     checkInstallations(builds, row);

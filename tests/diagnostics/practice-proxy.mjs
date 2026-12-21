@@ -155,7 +155,7 @@ async function launchPersistentContext(_, config) {
     if (setup.fail === stage) throw new Error('private-fixture-detail');
     if (setup.hold === stage) return new Promise(() => {});
   };
-  let route, target, afterSnapshot;
+  let route, target, afterSnapshot, duringClose;
   const completions = [];
   const send = async (url, type) => {
     const request = { method: () => 'GET', url: () => url, redirectedFrom: () => null,
@@ -183,7 +183,17 @@ async function launchPersistentContext(_, config) {
         if (body === 'encoding') return Buffer.from([91, 34, 255, 34, 93]);
         return Buffer.from(body ?? '[{"name":"private-fixture-detail"}]');
       } };
-    page.emit('response', response);
+    if (during?.singleRead && request.resourceType() === 'document') {
+      const read = response.headers;
+      response.headers = () => {
+        trace.headerReads = (trace.headerReads ?? 0) + 1;
+        if (trace.headerReads > 1) throw new Error('private-fixture-detail');
+        return read();
+      };
+    }
+    if (during?.event && request.resourceType() === 'document') {
+      if (during.event === 'close') duringClose = () => page.emit('response', response);
+    } else page.emit('response', response);
     const finish = () => {
       if (transfer?.at !== undefined) now = started + transfer.at;
       if (transfer?.pending) return;
@@ -223,6 +233,9 @@ async function launchPersistentContext(_, config) {
       }
       if (during.more) trace.more = !!await send(new URL('/ajax/products/json', url).href, 'xhr');
       if (during.at !== undefined) now = started + during.at;
+      if (during.end === 'close') return new Promise(resolve => {
+        duringClose = () => resolve(response);
+      });
       if (during.end === 'return') return response;
       if (during.end === 'once') throw { get message() {
         trace.diagnosticReads = (trace.diagnosticReads ?? 0) + 1;
@@ -328,6 +341,7 @@ async function launchPersistentContext(_, config) {
     },
     async close() {
       trace.closed++;
+      duringClose?.();
       update('close', trial);
       if (selected) trace.launchClosed = (trace.launchClosed ?? 0) + 1;
       if (during?.lateLimit) respond({ url: () => target, resourceType: () => 'script' }, 429, false);
