@@ -2,6 +2,26 @@
 
 2026-12-12 至 22 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百五十四轮复核 · PR #21 表单控件和同名属性
+
+父提交 `c7d2970` 会把 `<a type="checkbox">` 当作复选框，又会漏掉没写 `type` 的默认提交按钮。两条规则都可能让草稿 ID 覆盖正式 ID。在缺少条目的页面上，`<span type="submit">` 还会被当成空页标记，导致采集成功但没有记录。
+
+[HTML 选择器](../src/adapters/html.ts)现在分别判断控件类型和原始属性。默认提交按钮受 `command`、`commandfor` 和直接父元素 `select` 影响，显式的提交类型仍然生效。需要匹配非控件上的同名属性时可用 `[type=checkbox]`，详见[升级说明](v01-http.md#html-选择器)。
+
+| 验证 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-pr21-control-types.test.mjs) | #20 合并版通过 6/107，父提交通过 54/107，修复版和嵌套依赖版均通过 107/107。逐一注入 30 处错误，每处触发 1 至 86 项失败 |
+| Firefox 158.0 和 jQuery 3.5.1 | 离线核对 86 份页面，每份 356 个选择器。父提交在条目、空页标记、详情链接、分页和字段上分别偏差 7233、5272、7142、6219、5398 次。按下述字段范围核对后，两种依赖布局各 153080 次比对均一致 |
+| 字段范围 | 直接用 jQuery 的 `.find()` 有 1795 处差异，全部涉及条目本身作为 `article` 参与条件。按本仓库的字段规则，条目可以满足祖先条件，返回值只取其后代。核对控件属性与 jQuery 的判定后，在离线文档中标记控件，用条目的 `querySelectorAll` 查询并在条目内处理位置条件。逐项比对确认仅这 1795 处预期变化，未删除样例 |
+| 历史对照 | 816 组相邻和包含关系中，原对照遗漏默认提交按钮。用浏览器属性、相邻查询和 jQuery 复核 17 种排列，确认 26 处变化都来自 `+ :submit` 和 `~ :submit` 中新增的默认按钮。另有 1680 条普通查询结果不变 |
+| 独立枚举与配置 | 7920 个元素、1120 次查询、61600 次字段核对，父提交有 752 次查询和 1952 次字段偏差，修复后均为零。9 个入口预检接受 1620 个有效配置，拒绝 4050 个无效配置。CLI 预检通过 8 个、拒绝 27 个，未发出请求 |
+| 容量与顺序 | 9999 和 10000 个 ID 逐项一致，10001 条整页超限。混入同名属性的链接后，999、1000、1001 个有效目标分别超限 0、0、1 个。正反序核对 40000 个字段 |
+| 实际写入与恢复 | 内置提取和插件都写入正式 ID，属性选择器仍读到草稿 ID。两种伪空页均报 `CONTENT_INVALID`。兼容任务保留已提交的 `Lower 1` 和已排队的 `/base/lower`，之后写入 `Upper 2`、`Upper 3`。新任务三条均为新版结果。JSON、JSONL、CSV 一致。在记录提交和页面完成后分别中断，恢复后各请求 3 页，导出 6 条不同记录 |
+
+GX10 ARM64 离线编译。215 个文件共 9174/9174 通过，按名称和次数保留原有 9067 项。27 个文件串行 1828/1828 通过。122 份编译产物中仅 `adapters/html.js` 变化。公开声明、依赖锁和 11 份 Schema 未变。架构 11/11、兼容性 10/10、独立包 37/37 通过。
+
+[验证数据](evidence/pr21-review.json)见 `control_types`。Firefox 只用于离线文档查询，浏览器动作只验证配置。未运行锁定双浏览器、外站、实际代理、Windows、macOS 或新版两小时长测。A07 仍阻塞发布。
+
 ## 第二百五十三轮复核 · PR #21 根元素和兄弟元素的位置
 
 在父提交 `225a044` 上，`html:nth-child(n) > body > a` 漏掉全部 5 个链接，改写为等价的 `html:nth-child(n+1) > body > a` 又能命中。底层匹配器对 `n` 的优化要求父节点是元素，漏掉了父节点为文档的 `html`。使用否定条件时也会把缺失的内容判成正常空页。

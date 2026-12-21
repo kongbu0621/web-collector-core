@@ -414,6 +414,30 @@ function isLink(node: Element): boolean {
 
 const controls = new Set(['input', 'button', 'select', 'textarea', 'fieldset', 'optgroup', 'option']);
 
+const typeFilters = new Set(['checkbox', 'radio', 'password', 'file', 'image', 'text', 'submit', 'reset', 'button']);
+
+// Cheerio aliases several jQuery filters to [type=...], which also matches
+// unrelated elements such as links. Keep raw attribute selectors independent.
+function matchesControlType(node: Element, filter: string): boolean {
+  // :button includes every button by tag name, regardless of its type.
+  if (filter === 'button' && node.name === 'button') return true;
+  if (node.namespace !== htmlNamespace) return false;
+  if (node.name === 'input') {
+    // :text accepts a missing type and explicit text, not an empty or
+    // unrecognized attribute that happens to render as a text field.
+    return asciiLower(node.attribs.type ?? 'text') === filter;
+  }
+  if (node.name !== 'button' || (filter !== 'submit' && filter !== 'reset')) return false;
+  const type = asciiLower(node.attribs.type ?? '');
+  if (type === 'reset' || type === 'submit' || type === 'button') return type === filter;
+
+  // A button in the auto state defaults to submit except for command
+  // buttons and direct children of a select.
+  const parent = node.parent;
+  return filter === 'submit' && !Object.hasOwn(node.attribs, 'command') && !Object.hasOwn(node.attribs, 'commandfor') &&
+    !(parent && 'name' in parent && parent.namespace === htmlNamespace && parent.name === 'select');
+}
+
 function controlState(node: Element, legends: Map<Element, Element>): 'enabled' | 'disabled' | undefined {
   if (node.namespace !== htmlNamespace || !controls.has(node.name)) return undefined;
   if (Object.hasOwn(node.attribs, 'disabled')) return 'disabled';
@@ -797,6 +821,8 @@ function documentSelectors($: CheerioAPI, pseudos: Pseudos, parsed: FormOwners) 
         pseudos[name] = structuralMatch(rank, token.data);
       } else if (token.type === 'pseudo' && (token.name === 'link' || token.name === 'any-link')) {
         pseudos[name] = isLink;
+      } else if (token.type === 'pseudo' && typeFilters.has(token.name)) {
+        pseudos[name] = node => matchesControlType(node, token.name);
       } else if (token.type === 'pseudo' && (token.name === 'enabled' || token.name === 'disabled')) {
         pseudos[name] = node => controlState(node, legends) === token.name;
       } else if (token.type === 'pseudo' && (token.name === 'required' || token.name === 'optional')) {

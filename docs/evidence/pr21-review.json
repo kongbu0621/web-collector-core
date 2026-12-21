@@ -7237,5 +7237,440 @@
       "package": 37
     },
     "scope": "Local static HTML, offline Firefox 158.0, loopback SDK and CLI. Browser actions were preflighted only. A07 remains blocked."
+  },
+  "control_types": {
+    "round": 254,
+    "date": "2026-12-22",
+    "orig": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "base": "c7d2970014f64594517a98a59377d6908cf87b92",
+    "final_stability_inputs_sha256": "a46809ad18c54d57e53da84a9da67e449dd555c4a9a3f42d99bf5be3b534e313",
+    "regression_file": "tests/review-pr21-control-types.test.mjs",
+    "regression": {
+      "orig": {
+        "tests": 107,
+        "pass": 6,
+        "fail": 101
+      },
+      "base": {
+        "tests": 107,
+        "pass": 54,
+        "fail": 53
+      },
+      "final": {
+        "tests": 107,
+        "pass": 107,
+        "fail": 0
+      }
+    },
+    "nested_dependencies": {
+      "node_modules/cheerio/node_modules": [
+        "parse5",
+        "cheerio-select"
+      ],
+      "node_modules/cheerio/node_modules/cheerio-select/node_modules": [
+        "css-what",
+        "css-select"
+      ],
+      "tests": 107,
+      "pass": 107,
+      "fail": 0
+    },
+    "mutation_tests": {
+      "cases": 107,
+      "failed_cases_per_isolated_change": {
+        "alias-checkbox": 8,
+        "alias-radio": 5,
+        "alias-password": 4,
+        "alias-file": 4,
+        "alias-image": 5,
+        "alias-text": 2,
+        "alias-submit": 24,
+        "alias-reset": 5,
+        "alias-button": 1,
+        "button-by-name": 55,
+        "foreign": 10,
+        "input-only": 6,
+        "empty-type": 1,
+        "missing-type": 1,
+        "ascii-type": 1,
+        "trim-type": 2,
+        "case": 40,
+        "raw-button": 67,
+        "auto-reset": 15,
+        "command": 6,
+        "commandfor": 5,
+        "select": 15,
+        "disabled": 5,
+        "explicit": 12,
+        "all-buttons": 6,
+        "item-selector": 36,
+        "empty-marker": 7,
+        "next": 8,
+        "detail": 8,
+        "field": 86
+      }
+    },
+    "firefox_reference": {
+      "selectors_per_document": 356,
+      "comparisons_per_build": 153080,
+      "field_scope": {
+        "differences_with_jquery_find": 1795,
+        "method": "All differences involved article as a condition. Check control properties against jQuery, mark matches in the offline DOM and query descendants with Element.querySelectorAll so the item may satisfy an ancestor condition. Apply positional filters in item scope. No cases removed."
+      },
+      "jquery": "3.5.1",
+      "firefox": "158.0",
+      "documents": 86,
+      "counts": {
+        "items": 30616,
+        "empty": 30616,
+        "links": 30616,
+        "pagination": 30616,
+        "fields": 30616
+      },
+      "differences_by_version": {
+        "orig": {
+          "items": 7316,
+          "empty": 5210,
+          "links": 7220,
+          "pagination": 6167,
+          "fields": 5435
+        },
+        "base": {
+          "items": 7233,
+          "empty": 5272,
+          "links": 7142,
+          "pagination": 6219,
+          "fields": 5398
+        },
+        "nested": {
+          "items": 0,
+          "empty": 0,
+          "links": 0,
+          "pagination": 0,
+          "fields": 0
+        },
+        "final": {
+          "items": 0,
+          "empty": 0,
+          "links": 0,
+          "pagination": 0,
+          "fields": 0
+        }
+      }
+    },
+    "independent_cases": {
+      "base": {
+        "documents": 16,
+        "elements": 7920,
+        "queries": 1120,
+        "fields": 61600,
+        "different": 752,
+        "wrong_field": 1952,
+        "wrong_raw": 0
+      },
+      "final": {
+        "documents": 16,
+        "elements": 7920,
+        "queries": 1120,
+        "fields": 61600,
+        "different": 0,
+        "wrong_field": 0,
+        "wrong_raw": 0
+      },
+      "nested": {
+        "documents": 16,
+        "elements": 7920,
+        "queries": 1120,
+        "fields": 61600,
+        "different": 0,
+        "wrong_field": 0,
+        "wrong_raw": 0
+      }
+    },
+    "argument_validation": {
+      "roles": [
+        "item",
+        "marker",
+        "field",
+        "detail",
+        "next",
+        "wait",
+        "auth",
+        "challenge",
+        "click"
+      ],
+      "configurations": {
+        "base": {
+          "valid": 1620,
+          "rejected": 4050,
+          "accepted_invalid": 0,
+          "valid_failed": 0
+        },
+        "final": {
+          "valid": 1620,
+          "rejected": 4050,
+          "accepted_invalid": 0,
+          "valid_failed": 0
+        },
+        "nested": {
+          "valid": 1620,
+          "rejected": 4050,
+          "accepted_invalid": 0,
+          "valid_failed": 0
+        }
+      }
+    },
+    "sibling_reference": {
+      "reason": "The historical explicit-type predicate omitted default buttons. Check both sibling combinators against the offline DOM and jQuery in 17 orders. All additional matches have an implicit submit button.",
+      "base": {
+        "tests": 816,
+        "diffs": 26,
+        "affected": [
+          "+:submit",
+          "~:submit"
+        ]
+      },
+      "final": {
+        "tests": 816,
+        "diffs": 0,
+        "affected": []
+      }
+    },
+    "controls": {
+      "selectors": 1680,
+      "mismatches": 0
+    },
+    "boundaries": {
+      "link_limited": [
+        0,
+        0,
+        1
+      ],
+      "records": [
+        9999,
+        10000
+      ],
+      "over_limit": 10001,
+      "fields": 40000,
+      "siblings": 24
+    },
+    "loopback": {
+      "control_records": {
+        "base": {
+          "html": {
+            "checkbox_ids": [
+              "draft-1",
+              "draft-2"
+            ],
+            "submit_or_draft_ids": [
+              "draft-1",
+              "draft-2"
+            ],
+            "raw_type_checkbox_ids": [
+              "draft-1",
+              "draft-2"
+            ],
+            "submit_marker": "success",
+            "radio_marker": "success"
+          },
+          "plugin": {
+            "checkbox_ids": [
+              "draft-1",
+              "draft-2"
+            ],
+            "submit_or_draft_ids": [
+              "draft-1",
+              "draft-2"
+            ],
+            "raw_type_checkbox_ids": [
+              "draft-1",
+              "draft-2"
+            ],
+            "submit_marker": "success",
+            "radio_marker": "success"
+          }
+        },
+        "final": {
+          "html": {
+            "checkbox_ids": [
+              "active-1",
+              "active-2"
+            ],
+            "submit_or_draft_ids": [
+              "active-1",
+              "active-2"
+            ],
+            "raw_type_checkbox_ids": [
+              "draft-1",
+              "draft-2"
+            ],
+            "submit_marker": "failed",
+            "radio_marker": "failed"
+          },
+          "plugin": {
+            "checkbox_ids": [
+              "active-1",
+              "active-2"
+            ],
+            "submit_or_draft_ids": [
+              "active-1",
+              "active-2"
+            ],
+            "raw_type_checkbox_ids": [
+              "draft-1",
+              "draft-2"
+            ],
+            "submit_marker": "failed",
+            "radio_marker": "failed"
+          }
+        }
+      },
+      "cli_preflight": {
+        "rejected": 27,
+        "valid": 8,
+        "requests": 0
+      },
+      "writers": [
+        {
+          "version": "orig",
+          "values": [
+            "Lower 1",
+            "Lower 2",
+            "Lower 3"
+          ],
+          "resume": "original after incompatible",
+          "hits": [
+            "/orig/first",
+            "/orig/lower",
+            "/orig/legacy"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        },
+        {
+          "version": "base",
+          "values": [
+            "Lower 1",
+            "Upper 2",
+            "Upper 3"
+          ],
+          "resume": "final",
+          "hits": [
+            "/base/first",
+            "/base/lower",
+            "/base/end"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        },
+        {
+          "version": "final",
+          "values": [
+            "Upper 1",
+            "Upper 2",
+            "Upper 3"
+          ],
+          "resume": "final",
+          "hits": [
+            "/final/first",
+            "/final/upper",
+            "/final/end"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        }
+      ],
+      "forced_stops": [
+        {
+          "type": "record_committed",
+          "committed_before": 2,
+          "pending": 2,
+          "attempts": 3,
+          "records": 6,
+          "hits": [
+            "/first",
+            "/book/next",
+            "/book/item"
+          ]
+        },
+        {
+          "type": "page_result",
+          "committed_before": 2,
+          "pending": 2,
+          "attempts": 3,
+          "records": 6,
+          "hits": [
+            "/first",
+            "/book/next",
+            "/book/item"
+          ]
+        }
+      ]
+    },
+    "replayed_fixtures": {
+      "structural_queries": 76560,
+      "positional_queries": 95550,
+      "literal_queries": 70800,
+      "relative_queries": 183680,
+      "rich_select": 125500,
+      "form_parsing": 73080,
+      "form_options": 26545,
+      "states": 18420,
+      "deep_states": 16000,
+      "scope": 19100,
+      "template_documents": 400,
+      "json_paths": 4914,
+      "prior_dom_comparison": {
+        "total": 25949,
+        "form": 8673,
+        "changed": 0
+      },
+      "class_words": 1679610,
+      "mismatches": 0
+    },
+    "core": {
+      "files": 215,
+      "concurrency": 8,
+      "preserved_by_name_and_multiplicity": 9067,
+      "tests": 9174,
+      "pass": 9174,
+      "fail": 0
+    },
+    "focused": {
+      "files": 27,
+      "concurrency": 1,
+      "tests": 1828,
+      "pass": 1828,
+      "fail": 0
+    },
+    "verification": {
+      "compiled_changes": [
+        "adapters/html.js"
+      ],
+      "public_declaration_unchanged": true,
+      "schemas": 11,
+      "architecture": 11,
+      "compatibility": 10,
+      "package": 37
+    },
+    "scope": "Local static HTML, offline Firefox 158.0, loopback SDK and CLI. Browser actions were preflighted only. A07 remains blocked."
   }
 }

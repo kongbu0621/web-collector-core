@@ -77,6 +77,14 @@ HTTP 日期按 [RFC 9110 第 5.6.7 节](https://www.rfc-editor.org/rfc/rfc9110.h
 
 遇到 `<select><datalist><option>建议</option></datalist><option>正式</option></select>` 时，`option:checked` 取到“正式”，`datalist > option` 取到“建议”。建议列表不参与外层下拉框的默认选择。建议项自身若有 `selected` 属性，仍能独立匹配 `:checked`。
 
+静态 HTML 提取和链接发现支持以下不带参数的 jQuery 扩展。以 `<a type="checkbox">草稿</a><input type="CHECKBOX" value="正式"><button>提交</button>` 为例，`:checkbox` 只选中输入框，`[type=checkbox]` 同时选中链接和输入框，`:submit` 选中默认提交按钮。浏览器动作使用的选择器另有规则。
+
+- `:checkbox`、`:radio`、`:password`、`:file` 和 `:image` 只匹配对应类型的 HTML 输入框。`:text` 匹配未写 `type` 或显式写为 `text` 的输入框，空值和未知值均不匹配。类型关键字忽略 ASCII 大小写，保留首尾空白。
+- `:button` 匹配所有名为 `button` 的元素和 `type="button"` 的 HTML 输入框。`:reset` 和 `:submit` 匹配对应类型的 HTML 输入框及按钮。禁用状态不改变类型。
+- HTML 按钮的 `type` 缺失、为空或无效时通常按提交按钮处理。如果按钮带有 `command` 或 `commandfor`，或者直接位于 HTML `select` 下，则不自动归为提交按钮。显式的 `type="submit"` 仍生效。
+
+升级时请检查依赖同名属性的字段、空页标记和链接规则。要读取任意元素上显式写出的类型，使用属性选择器，例如 `[type=submit]`。续跑会保留已提交的记录和已排队的地址，后续页面按新规则提取。要让所有页面采用相同规则，请新建任务重新采集。
+
 表格中的单选按钮按解析时的表单归属和出现顺序确定选中状态，选择器仍按最终文档顺序返回元素。把 `form` 起始标签放在 `table` 与 `tr` 之间时，浏览器序列化可能把 `</form>` 提前到单元格之前。采集器按收到的 HTML 判断归属，无法从快照恢复已丢失的联系。可将表单放在表格外部，或用 `form="表单ID"` 显式指定输入框的所属表单。
 
 条目、空结果标记和链接在文档中查询。`:scope` 指向文档的 `html` 元素，例如 `:scope > body > main article`。在 `:has(article h2)` 中，`article` 必须是被检查元素的后代。要筛选自己带有标题的条目，写 `article:has(h2)`。要限定标题是直接子元素，写 `article:has(> h2)`。
