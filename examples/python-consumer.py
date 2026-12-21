@@ -562,34 +562,46 @@ class Observed:
             scope = digest(scope, "HEAD", url)
         elif request != digest(scope, "GET", page["url"]):
             scope = request
-        keys = self.identified.setdefault(scope, set())
-        atom_keys = self.atom_ids.setdefault(scope, set()) if self.feed_fields is not None else None
-        slots = self.positional.setdefault(url, bytearray())
-        slots.extend(bytes(max(0, count - len(slots))))
+        if self.full:
+            keys = self.identified.setdefault(scope, set())
+            atom_keys = self.atom_ids.setdefault(scope, set()) if self.feed_fields is not None else None
+            slots = self.positional.setdefault(url, bytearray())
+            slots.extend(bytes(max(0, count - len(slots))))
         start = ids = required = 0
-        for key, (positional, feed) in self.fresh.items():
+        for key, (positional, feed, pending_id) in self.fresh.items():
             if not positional:
+                if pending_id is not None and key != digest(scope, "id", pending_id):
+                    raise RuntimeError("Invalid record identity")
+                ids += 1
+                if not self.full:
+                    continue
                 # Reuse depends on the projected values of this row alone.
                 if (feed is None or feed.rss) and len(keys) < self.max_rows:
                     keys.add(key)
                 if feed is not None and feed.atom and len(atom_keys) < self.max_rows:
                     atom_keys.add(key)
-                ids += 1
                 continue
-            # Only slots without a previous positional row require an ID.
+            # Visible rows must fit in order even when earlier deliveries
+            # are unknown. Each intervening ID occupies one position.
             for index in range(start + ids, count):
                 if key == digest(scope, "url-position", url, index):
-                    required += max(ids, slots.count(0, start, index))
-                    slots[index] = 1
+                    if self.full:
+                        required += max(ids, slots.count(0, start, index))
+                        slots[index] = 1
                     start, ids = index + 1, 0
                     break
             else:
                 raise RuntimeError("Invalid successful page")
+        if start + ids > count:
+            raise RuntimeError("Invalid successful page")
+        # A resumed suffix cannot prove which gaps were deduplicated.
+        if not self.full:
+            return
         possible = required + max(ids, slots.count(0, start, count)) <= len(keys)
         if atom_keys is not None:
             # Atom cannot use earlier positional entries to fill a gap.
             possible = (self.can_be_rss and possible) or (self.can_be_atom and count <= len(atom_keys))
-        if start + ids > count or not possible:
+        if not possible:
             raise RuntimeError("Invalid successful page")
 
     def observe(self, kind, data):
@@ -667,7 +679,10 @@ class Observed:
                 raise RuntimeError("Invalid record content hash")
             if self.post_key and data["url"] != self.endpoint:
                 raise RuntimeError("Invalid record POST endpoint")
-            # On ID-only resume the method is unknown.
+            # With only a run ID, the first row can precede any attempt.
+            # Resolve its key scope when the page request ID arrives.
+            if self.source_id is None:
+                self.source_id = data["source_id"]
             if identity is not None and self.method:
                 scope = data["source_id"]
                 if self.method == "HEAD":
@@ -677,7 +692,7 @@ class Observed:
                 if key != digest(scope, "id", identity):
                     raise RuntimeError("Invalid record identity")
             self.response_url = data["url"]
-            self.fresh[key] = (identity is None, feed)
+            self.fresh[key] = (identity is None, feed, identity if self.method is None else None)
             self.counts["records"] += 1
         if kind not in ("attempt_started", "attempt_result", "page_result"):
             return
@@ -779,7 +794,7 @@ class Observed:
                             raise RuntimeError("Invalid page HEAD status")
                         seen.add(status)
                         self.fresh_status = None
-                if self.full:
+                if self.full or self.fresh:
                     self.check_keys(data)
             elif (count or (prior and prior.outcome != "failed")
                   or not matches_error(error, data["backend"], n)):

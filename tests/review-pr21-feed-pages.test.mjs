@@ -69,12 +69,14 @@ async function sample(t, pages, extraction = normal, { redirect = false, cut, in
   return { data_dir, source, events, id, dir, noFetch: () => assert.equal(hits, before) };
 }
 
-async function replay({ data_dir, source, events }) {
+async function replay({ data_dir, source, events }, mode = 'collect') {
   const input = join(data_dir, 'source.json'), cli = join(data_dir, 'replay.mjs');
   await writeFile(input, JSON.stringify(source));
   await writeFile(cli, 'for(const e of ' + JSON.stringify(events) + ')console.log(JSON.stringify(e))');
+  const args = mode === 'collect' ? [] : ['--run-id', events[0].run_id];
+  if (mode !== 'id only') args.push('--source', input);
   const p = spawnSync(process.platform === 'win32' ? 'python' : 'python3',
-    ['-B', 'examples/python-consumer.py', '--cli', cli, '--source', input, '--data-dir', data_dir],
+    ['-B', 'examples/python-consumer.py', '--cli', cli, '--data-dir', data_dir, ...args],
     { encoding: 'utf8', timeout: 20000, cwd: new URL('../', import.meta.url) });
   assert.ifError(p.error);
   return { status: p.status, error: p.stderr, rows: p.stdout.split('\n').filter(Boolean).map(JSON.parse) };
@@ -315,3 +317,58 @@ for (const [label, xml, rule, expected] of [
   assert.equal((await exportRun(env.id, { data_dir: env.data_dir, format: 'json' })).records, 1);
   env.noFetch();
 });
+
+for (const mode of ['with source', 'id only']) {
+  test('resume keys / later redirected page / ' + mode, async t => {
+    const env = await sample(t, [R('a', null, 'b'), R('a', null, 'c', null)], normal, { cut: 3, redirect: true });
+    env.events = await Array.fromAsync(resume(env.id, { data_dir: env.data_dir }));
+    // The first page only needs its result. The next page reuses two rows
+    // from before the interruption, then delivers an ID and position 3.
+    assert.equal(env.events[1].type, 'page_result');
+    const rows = delivered(env);
+    assert.deepEqual(rows.map(row => row.source_record_id), ['c', null]);
+    const last = rows[1], key = i => hash([last.source_id, 'url-position', last.url, i]);
+    assert.equal(last.record_key, key(3));
+    const good = await replay(env, mode);
+    assert.equal(good.status, 0, good.error);
+    assert.deepEqual(good.rows, rows);
+    last.record_key = key(0);
+    const bad = await replay(env, mode);
+    assert.equal(bad.status, 1, bad.error);
+    assert.match(bad.error, /Invalid successful page/);
+  });
+
+  for (const cut of [0, 1, 2, 3]) test('resume keys / valid suffix ' + cut + ' / ' + mode, async t => {
+    const env = await sample(t, [R(null, 'a', null)], normal, { cut, redirect: true });
+    env.events = await Array.fromAsync(resume(env.id, { data_dir: env.data_dir }));
+    assert.equal(env.events[0].type, 'run_resumed');
+    const result = await replay(env, mode);
+    assert.equal(result.status, 0, result.error);
+    assert.equal(result.rows.length, 3 - cut);
+    assert.deepEqual(result.rows, delivered(env));
+    env.noFetch();
+  });
+
+  for (const [label, ids, change] of [
+    ['past end', ['old', null], (rows, key) => { rows[0].record_key = key(2); }],
+    ['initial URL', ['old', null], (rows, key, page) => { rows[0].record_key = key(1, page.url); }],
+    ['another source', ['old', null], (rows, key) => { rows[0].record_key = key(1, undefined, 'other'); }],
+    ['reversed', ['old', null, null], ([a, b]) => { [a.record_key, b.record_key] = [b.record_key, a.record_key]; }],
+    ['no room before', ['old', 'a', null], (rows, key) => { rows[1].record_key = key(0); }],
+    ['no room after', ['old', null, 'a'], (rows, key) => { rows[0].record_key = key(2); }],
+    ['wrong ID key', ['old', 'a'], ([row]) => { row.record_key = hash([row.source_id, 'id', 'b']); }]
+  ]) test('resume keys / ' + label + ' / ' + mode, async t => {
+    const env = await sample(t, [R(...ids)], normal, { cut: 1, redirect: true });
+    env.events = await Array.fromAsync(resume(env.id, { data_dir: env.data_dir }));
+    const rows = delivered(env), page = env.events.find(e => e.type === 'page_result').data;
+    assert.notEqual(page.url, page.final_url);
+    const key = (i, url = page.final_url, scope = env.source.source_id) => hash([scope, 'url-position', url, i]);
+    change(rows, key, page);
+    const result = await replay(env, mode);
+    assert.equal(result.status, 1, result.error);
+    assert.match(result.error, /Invalid (successful page|record identity)/);
+    // A configured ID is checked immediately. Positions need the page count.
+    assert.deepEqual(result.rows, label === 'wrong ID key' && mode === 'with source' ? [] : rows);
+    env.noFetch();
+  });
+}

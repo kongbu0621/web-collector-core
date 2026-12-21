@@ -13542,5 +13542,378 @@
       "package": 37
     },
     "scope": "Offline RSS and Atom fixtures and loopback SDK, CLI and Python consumer. No live endpoints or locked browsers. A07 remains blocked."
+  },
+  "resume_record_keys": {
+    "round": 271,
+    "date": "2026-12-22",
+    "orig": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "base": "0393204fc6dc51aa3413f868e658c6507cb8529b",
+    "final_stability_inputs_sha256": "8799fa27366d52f836cc97acd4f06ec082327263671b9b256e5060afd32a471a",
+    "regression_file": "tests/review-pr21-feed-pages.test.mjs",
+    "regression": {
+      "orig": {
+        "tests": 24,
+        "pass": 8,
+        "fail": 16
+      },
+      "base": {
+        "tests": 24,
+        "pass": 9,
+        "fail": 15
+      },
+      "final": {
+        "tests": 24,
+        "pass": 24,
+        "fail": 0
+      },
+      "nested": {
+        "tests": 24,
+        "pass": 24,
+        "fail": 0
+      }
+    },
+    "offline_npm_nested_install": {
+      "files": 12,
+      "tests": 840,
+      "pass": 840,
+      "fail": 0
+    },
+    "offline_npm_ci": {
+      "files": 3,
+      "identical_build": true,
+      "tests": 359,
+      "pass": 359,
+      "fail": 0
+    },
+    "regression_name_pattern": "resume keys",
+    "mutation_tests": {
+      "control_cases": 12,
+      "targeted_changes": {
+        "py-skip": {
+          "case": "resume keys / past end / with source",
+          "fail": 1
+        },
+        "py-no-pending": {
+          "case": "resume keys / wrong ID key / id only",
+          "fail": 1
+        },
+        "py-unknown-source": {
+          "case": "resume keys / valid suffix 1 / id only",
+          "fail": 1
+        },
+        "py-url": {
+          "case": "resume keys / initial URL / with source",
+          "fail": 1
+        },
+        "py-start": {
+          "case": "resume keys / reversed / id only",
+          "fail": 1
+        },
+        "py-capacity": {
+          "case": "resume keys / past end / id only",
+          "fail": 1
+        },
+        "py-before": {
+          "case": "resume keys / no room before / with source",
+          "fail": 1
+        },
+        "py-after": {
+          "case": "resume keys / no room after / id only",
+          "fail": 1
+        },
+        "py-no-gaps": {
+          "case": "resume keys / valid suffix 2 / with source",
+          "fail": 1
+        },
+        "py-later": {
+          "case": "resume keys / later redirected page / id only",
+          "fail": 1
+        },
+        "py-retain": {
+          "case": "resume keys / valid suffix 0 / with source",
+          "fail": 1
+        },
+        "py-delay": {
+          "case": "resume keys / wrong ID key / with source",
+          "fail": 1
+        }
+      },
+      "boundary_control": "Allowing one extra search index alone is caught by the final count check. The capacity mutation relaxes both checks."
+    },
+    "delivery": {
+      "method": "Use original two-page GET events interrupted after 0 to 2 rows. Replay first with valid keys, then change the last key on the first page. Capture the exact stdout prefix for early ID checks and deferred checks. Require that no second-page rows are forwarded.",
+      "builds": {
+        "base": {
+          "tests": 12,
+          "pass": 3,
+          "fail": 9
+        },
+        "final": {
+          "tests": 12,
+          "pass": 12,
+          "fail": 0
+        },
+        "npm-tree": {
+          "tests": 12,
+          "pass": 12,
+          "fail": 0
+        }
+      }
+    },
+    "visible_order": {
+      "method": "For counts 0 to 5 enumerate every visible sequence up to that count with distinct zero-based positions including the first out-of-range index, and distinct IDs. Independently enumerate subsets of page slots and check if any ordered assignment matches all positions. Compare Observed on incremental GET and POST pages with or without configuration.",
+      "builds": {
+        "base": {
+          "GET-id": {
+            "ok": 232,
+            "miss": 5942,
+            "rejected": 0
+          },
+          "GET-config": {
+            "ok": 232,
+            "miss": 5942,
+            "rejected": 0
+          },
+          "POST-id": {
+            "ok": 232,
+            "miss": 5942,
+            "rejected": 0
+          },
+          "POST-config": {
+            "ok": 232,
+            "miss": 5942,
+            "rejected": 0
+          }
+        },
+        "final": {
+          "GET-id": {
+            "ok": 232,
+            "miss": 0,
+            "rejected": 5942
+          },
+          "GET-config": {
+            "ok": 232,
+            "miss": 0,
+            "rejected": 5942
+          },
+          "POST-id": {
+            "ok": 232,
+            "miss": 0,
+            "rejected": 5942
+          },
+          "POST-config": {
+            "ok": 232,
+            "miss": 0,
+            "rejected": 5942
+          }
+        },
+        "npm-tree": {
+          "GET-id": {
+            "ok": 232,
+            "miss": 0,
+            "rejected": 5942
+          },
+          "GET-config": {
+            "ok": 232,
+            "miss": 0,
+            "rejected": 5942
+          },
+          "POST-id": {
+            "ok": 232,
+            "miss": 0,
+            "rejected": 5942
+          },
+          "POST-config": {
+            "ok": 232,
+            "miss": 0,
+            "rejected": 5942
+          }
+        }
+      }
+    },
+    "request_scope": {
+      "method": "Collect real loopback GET, HEAD and read-only POST with positional and identified JSON rows. Use GET from #20 with expected rejection of runtime mismatch and resumption on #20, HEAD from the parent and POST from the target build. Replay full and interrupted streams in both consumer modes. Verify original rows and change only the key scope. Check stdout and the time of rejection. No extra requests during recovery.",
+      "per_build": {
+        "GET": {
+          "good": 8,
+          "early": 2,
+          "atPage": 6
+        },
+        "HEAD": {
+          "good": 8,
+          "early": 2,
+          "atPage": 6
+        },
+        "POST": {
+          "good": 8,
+          "early": 2,
+          "atPage": 6
+        }
+      },
+      "builds": [
+        "final",
+        "npm-tree"
+      ]
+    },
+    "capacity": {
+      "method": "On 10000-row GET pages test all rows, only the last row, every 17th row, changing the last key to index 10000 and delivering a 10001st row, with and without a source. Each pair gives acceptance and the count of computed positional digests. Check that incremental replay builds no complete-history index.",
+      "builds": {
+        "base": {
+          "False-all": [
+            true,
+            0
+          ],
+          "False-last": [
+            true,
+            0
+          ],
+          "False-gap": [
+            true,
+            0
+          ],
+          "False-late": [
+            true,
+            0
+          ],
+          "False-tooMany": [
+            false,
+            0
+          ],
+          "True-all": [
+            true,
+            0
+          ],
+          "True-last": [
+            true,
+            0
+          ],
+          "True-gap": [
+            true,
+            0
+          ],
+          "True-late": [
+            true,
+            0
+          ],
+          "True-tooMany": [
+            false,
+            0
+          ]
+        },
+        "final": {
+          "False-all": [
+            true,
+            6667
+          ],
+          "False-last": [
+            true,
+            10000
+          ],
+          "False-gap": [
+            true,
+            9801
+          ],
+          "False-late": [
+            false,
+            6667
+          ],
+          "False-tooMany": [
+            false,
+            0
+          ],
+          "True-all": [
+            true,
+            6667
+          ],
+          "True-last": [
+            true,
+            10000
+          ],
+          "True-gap": [
+            true,
+            9801
+          ],
+          "True-late": [
+            false,
+            6667
+          ],
+          "True-tooMany": [
+            false,
+            0
+          ]
+        },
+        "npm-tree": {
+          "False-all": [
+            true,
+            6667
+          ],
+          "False-last": [
+            true,
+            10000
+          ],
+          "False-gap": [
+            true,
+            9801
+          ],
+          "False-late": [
+            false,
+            6667
+          ],
+          "False-tooMany": [
+            false,
+            0
+          ],
+          "True-all": [
+            true,
+            6667
+          ],
+          "True-last": [
+            true,
+            10000
+          ],
+          "True-gap": [
+            true,
+            9801
+          ],
+          "True-late": [
+            false,
+            6667
+          ],
+          "True-tooMany": [
+            false,
+            0
+          ]
+        }
+      }
+    },
+    "previous_checks": {
+      "scripts": 157,
+      "identical_json_results": 182,
+      "identical_reexports": 3
+    },
+    "core": {
+      "files": 226,
+      "concurrency": 8,
+      "preserved_by_name_and_multiplicity": 10041,
+      "tests": 10065,
+      "pass": 10065,
+      "fail": 0
+    },
+    "focused": {
+      "files": 57,
+      "concurrency": 1,
+      "tests": 3206,
+      "pass": 3206,
+      "fail": 0
+    },
+    "verification": {
+      "compiled_changes": [],
+      "public_declaration_unchanged": true,
+      "schemas": 11,
+      "architecture": 11,
+      "compatibility": 10,
+      "package": 37
+    },
+    "scope": "Offline RSS, Atom and JSON fixtures and loopback SDK, CLI and Python consumer. No live endpoints or locked browsers. A07 remains blocked."
   }
 }
