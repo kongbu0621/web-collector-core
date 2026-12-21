@@ -234,6 +234,53 @@ NONBLANK_ID = re.compile(r"[^ \t\n\r\v\f\u00a0\u1680\u2000-\u200a\u2028\u2029\u2
 
 
 HEAD_MEMBERS = frozenset(("status", "content_type", "content_length", "last_modified"))
+FEED_FIELDS = {name: name for name in (
+    "id", "link", "title", "summary", "content", "content_type", "content_url",
+    "published", "updated", "authors", "categories")}
+UNMAPPED = object()
+
+
+def check_feed_fields(fields, payload, automatic_id):
+    """A projected null is stronger evidence than an unselected feed field."""
+    if payload.keys() != fields.keys():
+        raise RuntimeError("Invalid record feed fields")
+    row = {}
+    has_blank_category = False
+    for name, field in fields.items():
+        value = payload[name]
+        if field in ("authors", "categories"):
+            if not isinstance(value, list):
+                raise RuntimeError("Invalid record feed list")
+            for item in value:
+                if not isinstance(item, str):
+                    raise RuntimeError("Invalid record feed list")
+                if not NONBLANK_ID.search(item):
+                    if field == "authors":
+                        raise RuntimeError("Invalid record feed author")
+                    has_blank_category = True  # Only Atom preserves empty category terms.
+        else:
+            if value is not None and (not isinstance(value, str) or
+                                      (field != "content_type" and not NONBLANK_ID.search(value))):
+                raise RuntimeError("Invalid record feed text")
+            row[field] = value
+    if automatic_id is not UNMAPPED:
+        if "id" in row and row["id"] != automatic_id:
+            raise RuntimeError("Invalid record feed identity")
+        row["id"] = automatic_id
+    if row.get("content") is not None and (row.get("content_url") is not None
+                                            or row.get("content_type", UNMAPPED) is None):
+        raise RuntimeError("Invalid record feed content")
+    # The adapter accepts both formats. Do not assume one based on a URL.
+    atom = row.get("id", UNMAPPED) is not None and row.get("updated", UNMAPPED) is not None
+    rss = (not has_blank_category and row.get("updated") is None and row.get("content_url") is None
+           and row.get("content_type", "html") == "html"
+           and (row.get("id", UNMAPPED) is not None or row.get("link") is None)
+           # RSS without a title must have a description and hence content.
+           and (row.get("title", UNMAPPED) is not None or (
+               row.get("summary", UNMAPPED) is not None and row.get("content", UNMAPPED) is not None))
+           and (row.get("summary") is None or row.get("content", UNMAPPED) is not None))
+    if not atom and not rss:
+        raise RuntimeError("Invalid record feed metadata")
 
 
 def projection_checks(rule):
@@ -336,9 +383,7 @@ class Observed:
         self.projections = projection_checks(rule) if self.method != "HEAD" else []
         self.json_fields = rule.get("fields") if rule.get("adapter") == "json" and self.method != "HEAD" else None
         self.positional_only = not self.id_field and rule.get("adapter") in ("html", "json")
-        self.feed_ids = []
-        if rule.get("adapter") == "feed" and not self.id_field:
-            self.feed_ids = [name for name, field in rule.get("fields", {"id": "id"}).items() if field == "id"]
+        self.feed_fields = rule.get("fields", FEED_FIELDS) if rule.get("adapter") == "feed" else None
         if self.method == "HEAD":
             self.head_fields = rule["fields"]
             self.projects_status = any(path in ([], ["status"]) for path in self.head_fields.values())
@@ -510,8 +555,8 @@ class Observed:
                 value = payload.get(field)
                 if value is None or (isinstance(value, str) and not NONBLANK_ID.search(value)):
                     raise RuntimeError("Invalid record required field")
-            if any(field not in payload or payload[field] != identity for field in self.feed_ids):
-                raise RuntimeError("Invalid record feed identity")
+            if self.feed_fields is not None:
+                check_feed_fields(self.feed_fields, payload, UNMAPPED if self.id_field else identity)
             if self.json_fields is not None:
                 if payload.keys() != self.json_fields.keys() or any(
                         not path and not isinstance(payload[name], (dict, list)) for name, path in self.json_fields.items()):

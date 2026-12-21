@@ -2,6 +2,25 @@
 
 2026-12-12 至 22 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百六十五轮复核 · PR #21 订阅源字段类型与正文
+
+在父提交 `ea99d0d` 上，将 RSS 作者数组改成字符串，或在同一条 Atom 记录中同时写入内联正文和外部正文地址，再同步更新内容摘要和提交事件，导出器和 Python 示例仍会交付这些记录。清理预览也会将异常运行库列入过期清单。
+
+[记录校验](../src/storage/record-ledger.ts)和 [Python 消费示例](../examples/python-consumer.py)现在根据来源字段核对默认列、重命名和部分映射。未选择的字段视为未知。只有 RSS 和 Atom 都无法产生的组合才会被拒绝。分类、正文和自定义 ID 的兼容边界见[操作说明](v01-operations.md)。
+
+| 验证 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-pr21-projections.test.mjs) | #20 合并版和父提交均通过 9/69，修复版与嵌套安装版均通过 69/69。分别移除 24 处校验，每次触发 1 至 31 项失败 |
+| 字段选择 | 8 个 RSS 与 Atom 样例各覆盖 11 个字段的 2047 种非空组合，含 1705 组显式 ID。Node 和 Python 各接受 16376 组正常记录，拒绝 16368 组改错类型并重新计算摘要的记录 |
+| 元数据 | 从 120 份 XML 提取 100 种不同的元数据组合，与 10935 组部分映射对照。初版漏掉 40 组只能来自 RSS、未选择摘要且标题与正文均为 `null` 的记录。修复后两端各接受 4904 组有对应样例的记录，拒绝其余 6031 组 |
+| 分类 | 24 种空白输入、4 种非空对照，覆盖 Atom 以及有无 GUID 的 RSS。两端各接受 600 组合法或仍可来自 Atom 的记录，拒绝 192 组矛盾记录 |
+| 提交与回放 | 在第二条记录注入六种错误，父提交每次保存并交付两条，修复版每次回滚整页。异常暂停记录在日志修复和发出请求前被拒绝。三种导出均失败，原 CSV 与运行库得到保留 |
+| 跨版本与批处理 | 混合 Atom 和 RSS 的任务在 #20、父提交和修复版分别暂停和续跑，#20 使用原运行时续跑。每组暂停时两条，完成时四条，SDK 与 CLI 导出一致。旧版外部正文类型 `text` 和新版 `null` 均可读。Python 混合批处理回放四种错误，每次只交付出错行之前的记录 |
+
+GX10 ARM64 离线编译。225 个文件共 9849/9849 通过，按名称和次数保留原有 9780 项。56 个文件串行 2990/2990 通过。npm 嵌套安装后 11 个文件共 624/624 通过。122 份编译产物中仅内部 `storage/record-ledger.js` 和对应声明变化，公开入口声明、依赖锁及 11 份 Schema 未变。架构 11/11、兼容性 10/10、独立包 37/37 通过。回放此前 141 个脚本，156 份固定结果及三个重新导出的文件与父提交逐字节一致。
+
+[验证数据](evidence/pr21-review.json)见 `feed_record_fields`。本轮使用离线样例和本机回环，未覆盖锁定双浏览器、外站、实际代理、Windows、macOS 或新版两小时长测。A07 仍阻塞发布。
+
 ## 第二百六十四轮复核 · PR #21 同一条记录的字段一致性
 
 在父提交 `fcae3ea` 上，同一个 JSON 路径被映射为两个字段，记录里还保存着父对象。若将其中一个 ID 改为 `xyz`，同步更新记录键、内容摘要和对应事件，另一个字段和父对象仍为 `abc`，导出器和 Python 示例都会交付这条记录。

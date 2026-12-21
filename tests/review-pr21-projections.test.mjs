@@ -27,6 +27,18 @@ const html = { adapter: 'html', id_field: 'id', required_fields: ['id'], fields:
   different: { selector: 'p', attribute: 'title' }, second: { selector: 'div' }
 } };
 const feed = { adapter: 'feed', id_field: 'id', fields: { id: 'title', copy: 'title', tags: 'categories', tags2: 'categories' } };
+const feedRules = {
+  rss: { adapter: 'feed' },
+  rssAnonymous: { adapter: 'feed' },
+  rssHidden: { adapter: 'feed', fields: { target: 'link', heading: 'title' } },
+  rssNoSummary: { adapter: 'feed', fields: { heading: 'title', body: 'content', changed: 'updated' } },
+  rssRenamed: { adapter: 'feed', id_field: 'heading',
+    fields: { heading: 'title', title: 'authors', authors: 'summary', labels: 'categories', guid: 'id' } },
+  atom: { adapter: 'feed' },
+  atomInline: { adapter: 'feed' },
+  atomTags: { adapter: 'feed', fields: { terms: 'categories' } },
+  atomSparse: { adapter: 'feed', id_field: 'key', fields: { key: 'title', external: 'content_url', body: 'content' } },
+};
 const hits = [];
 let root, base;
 const server = createServer((req, res) => {
@@ -35,6 +47,20 @@ const server = createServer((req, res) => {
   if (req.url === '/feed') return res.writeHead(200, { 'content-type': 'application/rss+xml' })
     .end('<rss version="2.0"><channel><title>T</title><description>D</description><link>https://example.org</link>' +
       '<item><title>A</title><category>one</category><category>two</category></item></channel></rss>');
+  if (req.url.startsWith('/rss')) {
+    const extra = req.url === '/rss' || req.url === '/rssRenamed'
+      ? '<guid isPermaLink="false">id</guid><description>Text</description><author>A</author><category>X</category>' : '';
+    return res.writeHead(200, { 'content-type': 'application/rss+xml' })
+      .end('<rss version="2.0"><channel><title>T</title><link>https://example.org/</link><description>D</description>' +
+        '<item><title>Heading</title>' + extra + '</item></channel></rss>');
+  }
+  if (req.url.startsWith('/atom')) {
+    const content = req.url === '/atomInline' ? '<content type="">Inline</content>' : '<content src="body"/>';
+    const title = req.url === '/atomSparse' ? 'Heading' : '';
+    return res.writeHead(200, { 'content-type': 'application/atom+xml' })
+      .end('<feed xmlns="http://www.w3.org/2005/Atom"><id>F</id><title>T</title><updated>today</updated>' +
+        '<entry><id>A</id><title>' + title + '</title><updated>now</updated><category term=""/>' + content + '</entry></feed>');
+  }
   res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(item));
 });
 
@@ -89,7 +115,7 @@ before(async () => {
   root = await mkdtemp(join(tmpdir(), 'collector-projections-'));
   await new Promise((ok, fail) => server.once('error', fail).listen(0, '127.0.0.1', ok));
   base = 'http://127.0.0.1:' + server.address().port;
-  for (const [key, rule] of Object.entries({ json, alias, html, feed, post: json,
+  for (const [key, rule] of Object.entries({ json, alias, html, feed, post: json, ...feedRules,
     root: { adapter: 'json', required_fields: ['row'], fields: { row: [] } } })) {
     fixtures[key] = await run('/' + key, rule);
   }
@@ -126,6 +152,35 @@ const cases = [
   ['html', 'missing repeated field', p => { delete p.copy; }],
   ['feed', 'explicit title identity', p => { p.copy = 'other'; }],
   ['feed', 'category order', p => { p.tags2.reverse(); }],
+  ['rss', 'feed missing scalar', p => { delete p.published; }],
+  ['rss', 'feed missing list', p => { delete p.categories; }],
+  ['rss', 'feed extra member', p => { p.extra = 'x'; }],
+  ['rss', 'feed replaced optional field', p => { delete p.updated; p.unknown = null; }],
+  ['rss', 'feed author string', p => { p.authors = 'A'; }],
+  ['rss', 'feed blank author', p => { p.authors.push(' \uFEFF'); }],
+  ['rss', 'feed nested author', p => { p.authors = [['A']]; }],
+  ['rss', 'feed null categories', p => { p.categories = null; }],
+  ['rss', 'feed numeric category', p => { p.categories.push(1); }],
+  ['rss', 'feed blank category with RSS metadata', p => { p.categories.push('\u00a0 '); }],
+  ['rss', 'feed non-text title', p => { p.title = false; }],
+  ['rss', 'feed blank link', p => { p.link = '\t'; }],
+  ['rss', 'feed both title and summary absent', p => { p.title = p.summary = null; }],
+  ['rss', 'feed absent RSS fallback content', p => { p.content = null; }],
+  ['rss', 'feed wrong RSS content type', p => { p.content_type = 'text'; }],
+  ['rss', 'feed external RSS body', p => { p.content_url = 'https://example.org/body'; }],
+  ['rssAnonymous', 'feed missing link fallback ID', p => { p.link = 'https://example.org/'; }],
+  ['rssAnonymous', 'feed anonymous row with update time', p => { p.updated = 'now'; }],
+  ['rssHidden', 'feed link with hidden but absent ID', p => { p.target = 'https://example.org/'; }],
+  ['rssNoSummary', 'feed missing title and content with unselected summary', p => { p.heading = null; }],
+  ['rssRenamed', 'feed remapped authors', p => { p.title = 'A'; }],
+  ['rssRenamed', 'feed remapped text', p => { p.authors = []; }],
+  ['rssRenamed', 'feed missing remapped field', p => { delete p.labels; }],
+  ['rssRenamed', 'feed invalid unselected identity type', p => { p.guid = 1; }],
+  ['atom', 'feed inline and external body', p => { p.content = 'text'; p.content_type = 'text'; }],
+  ['atom', 'feed external body without update', p => { p.updated = null; }],
+  ['atom', 'feed blank update', p => { p.updated = '  '; }],
+  ['atomInline', 'feed inline without type', p => { p.content_type = null; }],
+  ['atomSparse', 'feed ambiguous remapped body', p => { p.body = 'text'; }],
 ];
 for (const [key, label, mutate] of cases) {
   test('journal rejects inconsistent projection / ' + label, async () => {
@@ -142,7 +197,7 @@ for (const [key, label, mutate] of cases) {
   });
 }
 
-for (const key of ['json', 'alias', 'html', 'feed', 'root', 'post', 'legacy', 'reordered']) {
+for (const key of ['json', 'alias', 'html', 'feed', 'root', 'post', 'legacy', 'reordered', ...Object.keys(feedRules)]) {
   test('valid projections round trip / ' + key, async () => {
     const fixture = fixtures[key] ?? fixtures.json;
     const replay = fixture.change(p => {
@@ -150,6 +205,7 @@ for (const key of ['json', 'alias', 'html', 'feed', 'root', 'post', 'legacy', 'r
       if (key === 'reordered') p.profile = Object.fromEntries(Object.entries(p.profile).reverse());
     });
     const row = replay.find(e => e.type === 'record_committed').data;
+    if (key === 'atomTags') assert.deepEqual(row.payload, { terms: [''] });
     const report = await fixture.export('json');
     assert.deepEqual(JSON.parse(await readFile(join(fixture.data_dir, report.path))), [row]);
     const result = await fixture.python(replay);
@@ -158,13 +214,16 @@ for (const key of ['json', 'alias', 'html', 'feed', 'root', 'post', 'legacy', 'r
   });
 }
 
-test('all formats reject before publication and cleanup preserves the inconsistent journal', async () => {
-  const f = fixtures.json;
+for (const [prefix, key, corrupt] of [
+  ['', 'json', p => { p.raw.profile.id = 'different'; }],
+  ['feed ', 'rss', p => { p.authors = 'invalid'; }],
+]) test(prefix + 'all formats reject before publication and cleanup preserves the inconsistent journal', async () => {
+  const f = fixtures[key];
   f.change(() => {});
   const previous = await f.export('csv');
   const out = join(f.data_dir, 'exports', f.id), files = await readdir(out);
   const bytes = await readFile(join(f.data_dir, previous.path));
-  f.change(p => { p.raw.profile.id = 'different'; });
+  f.change(corrupt);
   for (const format of ['csv', 'json', 'jsonl']) await assert.rejects(f.export(format), { code: 'STORAGE_ERROR' });
   assert.deepEqual(await readdir(out), files);
   assert.deepEqual(await readFile(join(f.data_dir, previous.path)), bytes);
@@ -173,10 +232,13 @@ test('all formats reject before publication and cleanup preserves the inconsiste
   assert.equal((await executeCleanup(opts)).totals.deleted_runs, 0);
 });
 
-test('pause recovery checks projections before log repair or a network request', async () => {
-  const f = await run('/paused', json, true);
+for (const [prefix, path, extraction, corrupt] of [
+  ['', '/paused', json, p => { p.profile.id = 'changed'; }],
+  ['feed ', '/rss', feedRules.rss, p => { p.categories = 'invalid'; }],
+]) test(prefix + 'pause recovery checks projections before log repair or a network request', async () => {
+  const f = await run(path, extraction, true);
   const logs = () => Promise.all(['records.jsonl', 'events.jsonl', 'run.sqlite'].map(n => readFile(join(f.dir, n))));
-  f.change(p => { p.profile.id = 'changed'; });
+  f.change(corrupt);
   const prior = await logs(), count = hits.length;
   await assert.rejects(Array.fromAsync(resume(f.id, { data_dir: f.data_dir })), { code: 'STORAGE_ERROR' });
   assert.deepEqual(await logs(), prior);

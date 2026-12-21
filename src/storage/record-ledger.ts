@@ -40,6 +40,48 @@ function matchesProjection(parent: unknown, suffix: string[], value: unknown): b
   return Array.isArray(container) && value === container.length;
 }
 
+// Use normalized names, not the caller's column labels. An unselected field
+// is unknown (undefined), whereas a projected null records an absent value.
+function checkFeedFields(fields: [string, string][], payload: CollectedRecord['payload'], automaticId?: string | null): void {
+  if (Object.keys(payload).length !== fields.length) throw storageFailure();
+  const row: Record<string, string | null | undefined> = {};
+  let hasBlankCategory = false;
+  for (const [key, field] of fields) {
+    if (!Object.hasOwn(payload, key)) throw storageFailure();
+    const value = payload[key];
+    if (field === 'authors' || field === 'categories') {
+      if (!Array.isArray(value)) throw storageFailure();
+      for (const item of value) {
+        if (typeof item !== 'string') throw storageFailure();
+        if (!item.trim()) {
+          if (field === 'authors') throw storageFailure();
+          hasBlankCategory = true; // Only Atom preserves empty category terms.
+        }
+      }
+    } else {
+      if (value !== null && (typeof value !== 'string' || (field !== 'content_type' && !value.trim())))
+        throw storageFailure();
+      row[field] = value;
+    }
+  }
+  if (automaticId !== undefined) {
+    if (row.id !== undefined && row.id !== automaticId) throw storageFailure();
+    row.id = automaticId;
+  }
+  if (row.content != null && (row.content_url != null || row.content_type === null)) throw storageFailure();
+  // A single source can serve both formats. Reject a partial projection
+  // only if neither RSS nor Atom could have produced it.
+  const atom = row.id !== null && row.updated !== null;
+  const rss = !hasBlankCategory && row.updated == null && row.content_url == null &&
+    (row.content_type === undefined || row.content_type === 'html') &&
+    (row.id !== null || row.link == null) &&
+    // Without a title, RSS requires a description, which also supplies
+    // fallback content even when the summary column was not selected.
+    (row.title !== null || (row.summary !== null && row.content !== null)) &&
+    (row.summary == null || row.content !== null);
+  if (!atom && !rss) throw storageFailure();
+}
+
 // Pages count all extracted rows. Only fresh (key, content hash) pairs enter
 // records, so the sum of page counts is an upper bound, not an equality.
 export class RecordLedger {
@@ -49,7 +91,7 @@ export class RecordLedger {
   private readonly fresh = new Map<string, number | null>();
   private readonly sourceIds = new Set<string>();
   private ordinal = 0;
-  private readonly feedIds: string[];
+  private readonly feedFields: [string, string][];
   private readonly projections: ReturnType<typeof projectionChecks>;
   private readonly jsonFields: string[];
   private readonly headFields: [string, string[]][];
@@ -58,10 +100,7 @@ export class RecordLedger {
 
   constructor(private readonly source: SourceConfig, private readonly count: number) {
     const rule = source.extraction;
-    // Each projection of the normalized feed ID independently witnesses the
-    // automatic identity. An explicit id_field may select a different value.
-    this.feedIds = rule.adapter === 'feed' && !rule.id_field
-      ? Object.keys(rule.fields).filter(key => rule.fields[key] === 'id') : [];
+    this.feedFields = rule.adapter === 'feed' ? Object.entries(rule.fields) : [];
     // A JSON path of [] selects the whole HEAD metadata object. A field
     // named "status" may instead select an unrelated header.
     this.headFields = source.http_request?.method === 'HEAD' && rule.adapter === 'json' ? Object.entries(rule.fields) : [];
@@ -137,8 +176,7 @@ export class RecordLedger {
     const field = rule.adapter === 'plugin' ? undefined : rule.id_field;
     const mixed = rule.adapter === 'feed' || rule.adapter === 'plugin';
     const id = record.source_record_id;
-    for (const key of this.feedIds)
-      if (!Object.hasOwn(record.payload, key) || record.payload[key] !== id) throw storageFailure();
+    if (rule.adapter === 'feed') checkFeedFields(this.feedFields, record.payload, field ? undefined : id);
     if (this.headFields.length) this.checkHeadFields(record.payload);
     const payload = record.payload;
     if (this.jsonFields.length && rule.adapter === 'json') {

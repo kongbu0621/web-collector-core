@@ -11386,5 +11386,390 @@
       "package": 37
     },
     "scope": "Offline JSON, HTML and RSS fixtures and loopback SDK, CLI and Python consumer. No live endpoints or locked browsers. A07 remains blocked."
+  },
+  "feed_record_fields": {
+    "round": 265,
+    "date": "2026-12-22",
+    "orig": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "base": "ea99d0de27ee7af2d91af79c951ecb9df9102d07",
+    "final_stability_inputs_sha256": "73f5d5150894fd4cb42bd5116dbe203aaa4ff9735e79b04ed8173e7b4acc4ae0",
+    "regression_file": "tests/review-pr21-projections.test.mjs",
+    "regression": {
+      "orig": {
+        "tests": 69,
+        "pass": 9,
+        "fail": 60
+      },
+      "base": {
+        "tests": 69,
+        "pass": 9,
+        "fail": 60
+      },
+      "final": {
+        "tests": 69,
+        "pass": 69,
+        "fail": 0
+      },
+      "nested": {
+        "tests": 69,
+        "pass": 69,
+        "fail": 0
+      }
+    },
+    "offline_npm_nested_install": {
+      "files": 11,
+      "tests": 624,
+      "pass": 624,
+      "fail": 0
+    },
+    "regression_name_pattern": " / feed | / (rss|atom)|^feed ",
+    "mutation_tests": {
+      "cases": 69,
+      "failed_cases_per_isolated_change": {
+        "js-bypass": 31,
+        "js-missing-count": 1,
+        "js-blank-author": 1,
+        "js-blank-category": 1,
+        "js-blank-text": 2,
+        "js-inline-body": 3,
+        "js-both-empty": 2,
+        "js-unselected": 1,
+        "js-fallback": 1,
+        "js-link": 2,
+        "js-rss-type": 1,
+        "js-atom-id": 2,
+        "py-bypass": 29,
+        "py-blank-author": 1,
+        "py-blank-category": 1,
+        "py-blank-text": 2,
+        "py-inline-body": 3,
+        "py-both-empty": 2,
+        "py-unselected": 1,
+        "py-fallback": 1,
+        "py-link": 2,
+        "py-rss-type": 1,
+        "py-atom-id": 2,
+        "py-missing-update": 5
+      }
+    },
+    "model": {
+      "method": "Extract four RSS and four Atom examples with every nonempty subset of the 11 renamed fields. Use the title for 1705 explicit identity configurations. Where possible replace a non-identity value with [42] and recompute the payload hash. RecordLedger and the Python consumer check the same inputs.",
+      "builds": {
+        "base": {
+          "variants": 8,
+          "subsets": 2047,
+          "explicit": 1705,
+          "js": {
+            "valid": 16376,
+            "accepted_bad": 16368,
+            "rejected_bad": 0
+          },
+          "py": {
+            "valid": 16376,
+            "accepted_bad": 16368,
+            "rejected_bad": 0
+          }
+        },
+        "final": {
+          "variants": 8,
+          "subsets": 2047,
+          "explicit": 1705,
+          "js": {
+            "valid": 16376,
+            "accepted_bad": 0,
+            "rejected_bad": 16368
+          },
+          "py": {
+            "valid": 16376,
+            "accepted_bad": 0,
+            "rejected_bad": 16368
+          }
+        },
+        "npm-tree": {
+          "variants": 8,
+          "subsets": 2047,
+          "explicit": 1705,
+          "js": {
+            "valid": 16376,
+            "accepted_bad": 0,
+            "rejected_bad": 16368
+          },
+          "py": {
+            "valid": 16376,
+            "accepted_bad": 0,
+            "rejected_bad": 16368
+          }
+        }
+      }
+    },
+    "metadata": {
+      "method": "Project the 100 distinct metadata tuples produced by 120 RSS and Atom examples onto every subset of id, link, title, summary, content, content_type, content_url and updated. Check a finite grid with omitted fields, nulls and concrete values against those projections, using published as the explicit ID. In the first local draft, all 40 mismatches had null title and content with summary omitted and either id or updated null.",
+      "initial_draft": {
+        "docs": 120,
+        "distinct": 100,
+        "combined": 10935,
+        "js": {
+          "valid": 4904,
+          "accepted_bad": 40,
+          "rejected_bad": 5991
+        },
+        "py": {
+          "valid": 4904,
+          "accepted_bad": 40,
+          "rejected_bad": 5991
+        }
+      },
+      "builds": {
+        "base": {
+          "docs": 120,
+          "distinct": 100,
+          "combined": 10935,
+          "js": {
+            "valid": 4904,
+            "accepted_bad": 6031,
+            "rejected_bad": 0
+          },
+          "py": {
+            "valid": 4904,
+            "accepted_bad": 6031,
+            "rejected_bad": 0
+          }
+        },
+        "final": {
+          "docs": 120,
+          "distinct": 100,
+          "combined": 10935,
+          "js": {
+            "valid": 4904,
+            "accepted_bad": 0,
+            "rejected_bad": 6031
+          },
+          "py": {
+            "valid": 4904,
+            "accepted_bad": 0,
+            "rejected_bad": 6031
+          }
+        },
+        "npm-tree": {
+          "docs": 120,
+          "distinct": 100,
+          "combined": 10935,
+          "js": {
+            "valid": 4904,
+            "accepted_bad": 0,
+            "rejected_bad": 6031
+          },
+          "py": {
+            "valid": 4904,
+            "accepted_bad": 0,
+            "rejected_bad": 6031
+          }
+        }
+      }
+    },
+    "categories": {
+      "method": "Empty string, 23 XML whitespace or Unicode space characters and four nonblank controls. Compare an Atom entry and RSS with and without a GUID under six field mappings. Reinsert the dropped RSS term and recompute the payload hash. Keep projections that also match Atom.",
+      "builds": {
+        "base": {
+          "blank_inputs": 24,
+          "controls": 4,
+          "combined": 792,
+          "js": {
+            "valid": 600,
+            "accepted_bad": 192,
+            "rejected_bad": 0
+          },
+          "py": {
+            "valid": 600,
+            "accepted_bad": 192,
+            "rejected_bad": 0
+          }
+        },
+        "final": {
+          "blank_inputs": 24,
+          "controls": 4,
+          "combined": 792,
+          "js": {
+            "valid": 600,
+            "accepted_bad": 0,
+            "rejected_bad": 192
+          },
+          "py": {
+            "valid": 600,
+            "accepted_bad": 0,
+            "rejected_bad": 192
+          }
+        },
+        "npm-tree": {
+          "blank_inputs": 24,
+          "controls": 4,
+          "combined": 792,
+          "js": {
+            "valid": 600,
+            "accepted_bad": 0,
+            "rejected_bad": 192
+          },
+          "py": {
+            "valid": 600,
+            "accepted_bad": 0,
+            "rejected_bad": 192
+          }
+        }
+      }
+    },
+    "batch": {
+      "method": "Compare a real Python --jobs CLI batch with collectMany for default RSS, renamed Atom and unrelated JSON fields. Replay four malformed events and compare stdout to the exact preceding records.",
+      "builds": {
+        "base": {
+          "jobs": 3,
+          "records": 3,
+          "cli": 3,
+          "mutations": 4,
+          "blocked": 0
+        },
+        "final": {
+          "jobs": 3,
+          "records": 3,
+          "cli": 3,
+          "mutations": 4,
+          "blocked": 4
+        },
+        "npm-tree": {
+          "jobs": 3,
+          "records": 3,
+          "cli": 3,
+          "mutations": 4,
+          "blocked": 4
+        }
+      }
+    },
+    "loopback": {
+      "method": "Pause and resume mixed Atom and RSS sources at #20, the parent and the new build. Resume #20 in its original runtime. Compare SDK and CLI JSON, JSONL and CSV exports at both snapshots and replay each invocation with the Python consumer. Inject a malformed second row at page commit and count delivered and persisted rows.",
+      "parent_commit": [
+        {
+          "kind": "author",
+          "rows": 2,
+          "saved": 2
+        },
+        {
+          "kind": "body",
+          "rows": 2,
+          "saved": 2
+        },
+        {
+          "kind": "absent",
+          "rows": 2,
+          "saved": 2
+        },
+        {
+          "kind": "blank",
+          "rows": 2,
+          "saved": 2
+        },
+        {
+          "kind": "category",
+          "rows": 2,
+          "saved": 2
+        },
+        {
+          "kind": "updated",
+          "rows": 2,
+          "saved": 2
+        }
+      ],
+      "fixed_commit": [
+        {
+          "kind": "author",
+          "rows": 0,
+          "saved": 0,
+          "err": "STORAGE_ERROR"
+        },
+        {
+          "kind": "body",
+          "rows": 0,
+          "saved": 0,
+          "err": "STORAGE_ERROR"
+        },
+        {
+          "kind": "absent",
+          "rows": 0,
+          "saved": 0,
+          "err": "STORAGE_ERROR"
+        },
+        {
+          "kind": "blank",
+          "rows": 0,
+          "saved": 0,
+          "err": "STORAGE_ERROR"
+        },
+        {
+          "kind": "category",
+          "rows": 0,
+          "saved": 0,
+          "err": "STORAGE_ERROR"
+        },
+        {
+          "kind": "updated",
+          "rows": 0,
+          "saved": 0,
+          "err": "STORAGE_ERROR"
+        }
+      ],
+      "runs": [
+        {
+          "from": "orig",
+          "paused": 2,
+          "finished": 4,
+          "requests": 3,
+          "external_type": "text"
+        },
+        {
+          "from": "base",
+          "paused": 2,
+          "finished": 4,
+          "requests": 3,
+          "external_type": null
+        },
+        {
+          "from": "final",
+          "paused": 2,
+          "finished": 4,
+          "requests": 3,
+          "external_type": null
+        }
+      ]
+    },
+    "previous_checks": {
+      "scripts": 141,
+      "identical_json_results": 156,
+      "identical_reexports": 3
+    },
+    "core": {
+      "files": 225,
+      "concurrency": 8,
+      "preserved_by_name_and_multiplicity": 9780,
+      "tests": 9849,
+      "pass": 9849,
+      "fail": 0
+    },
+    "focused": {
+      "files": 56,
+      "concurrency": 1,
+      "tests": 2990,
+      "pass": 2990,
+      "fail": 0
+    },
+    "verification": {
+      "compiled_changes": [
+        "storage/record-ledger.js",
+        "storage/record-ledger.d.ts"
+      ],
+      "public_declaration_unchanged": true,
+      "schemas": 11,
+      "architecture": 11,
+      "compatibility": 10,
+      "package": 37
+    },
+    "scope": "Offline RSS, Atom and JSON fixtures and loopback SDK, CLI and Python consumer. No live endpoints or locked browsers. A07 remains blocked."
   }
 }
