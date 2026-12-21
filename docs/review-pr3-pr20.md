@@ -2,6 +2,26 @@
 
 2026-12-12 至 22 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百六十七轮复核 · PR #21 订阅源页面与跨页去重
+
+在父提交 `b044dd4` 上，把同一页的第二条 RSS 记录改成单独合法的 Atom 记录，同步修改内容摘要和事件后，导出和 Python 消费都能成功，清理也可能删除异常运行库。另一个复现只有一条 RSS 旧记录和一条 Atom 新记录，把后一页的计数从 1 改成 2，旧记录就会被误算为可复用的 Atom 条目。
+
+[记录校验](../src/storage/record-ledger.ts)和 [Python 消费示例](../examples/python-consumer.py)现在要求同一页的所有记录至少能由一种共同格式解释。跨页时按各条记录实际保存的字段判断可复用的格式，分别统计不同 ID，最多保留每页上限所需的数量。只有 RSS 可以复用相同最终地址上的匿名位置。即使重定向到同一地址，下一页也可以切换格式。部分映射可能同时符合两种格式，未选取的字段保持未知。详见[操作说明](v01-operations.md)。
+
+| 验证 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-pr21-feed-pages.test.mjs) | #20 合并版和父提交各通过 8/33，修复版和嵌套安装版各通过 33/33。分别向 Node 和 Python 注入 10 种错误，每种都触发对应的测试失败 |
+| 提交与交付 | 在第二条记录制造格式冲突，整页回滚。对异常运行库，JSON、JSONL 和 CSV 导出均失败，清理保留运行库。Python 在冲突行前停止。如果仅计数有误，到达 `page_result` 才能发现，此前输出的行不会撤回 |
+| 中断与恢复 | 在已交付 0、1、2 条记录且尚未交付页面结果时中断。三种情况下恢复都在再次请求前拒绝混合格式，SQLite 和两份日志内容保持不变。Python 单独接收续跑片段时无法核对完整历史 |
+| 组合枚举 | 默认字段和只选标题、分类两种配置各覆盖 48 组历史，枚举 0 至 3 个位置的 30458 个候选序列，各得到 12103 组可观察结果。两种配置合计应接受 12033 组、拒绝 12173 组。父提交漏过 11435 组，修复后 Node 和 Python 都与枚举结果一致 |
+| 每页上限 | 按 1、2、100、10000 四档上限核对 40414 条新记录。四组合法复用通过，三组把同一 ID 的新版本多计一次的页面全部被拒绝。父提交漏过三组 |
+
+测试初稿把一个整页去重的场景误判为异常。前两页依次提供两条 RSS 记录和一条 Atom 记录，第三页仍可复用第一批 RSS 记录。保留这个合法对照，另用同一 Atom ID 的两个版本验证它们不能填满一页的两个位置。
+
+GX10 ARM64 离线编译。226 个文件共 9930/9930 通过，按名称和次数保留原有 9897 项。57 个文件串行 3071/3071 通过。空目录离线 `npm ci` 后 3 个文件共 224/224 通过，嵌套安装后 12 个文件共 705/705 通过。122 份编译产物中只有内部 `storage/record-ledger.js` 及其声明变化。公开入口声明、依赖锁及 11 份 Schema 未变。架构 11/11、兼容性 10/10、独立包 37/37 通过。回放此前 152 个脚本，169 份固定结果及三个重新导出的文件与父提交逐字节一致。
+
+[验证数据](evidence/pr21-review.json)见 `feed_page_formats`。本轮使用离线样例和本机回环，未覆盖锁定双浏览器、外站、实际代理、Windows、macOS 或新版两小时长测。A07 仍阻塞发布。
+
 ## 第二百六十六轮复核 · PR #21 HTML 记录与页面计数
 
 在父提交 `63cdff4` 上，删除一列可选数据，或把 HTML 属性中的字符串 ID `"42"` 改成数值 `42`，同步更新记录摘要和事件后，导出器和 Python 示例仍会交付该记录。另一个复现保留了同一页的两条记录，移除配置中的条目选择器，并同步更新配置摘要和开始事件。此时配置只允许整页提取一条记录，读取摘要却仍然成功。

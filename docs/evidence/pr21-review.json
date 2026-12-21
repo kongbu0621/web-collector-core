@@ -12253,5 +12253,271 @@
       "package": 37
     },
     "scope": "Offline HTML and JSON fixtures and loopback SDK, CLI and Python consumer. No live endpoints or locked browsers. A07 remains blocked."
+  },
+  "feed_page_formats": {
+    "round": 267,
+    "date": "2026-12-22",
+    "orig": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "base": "b044dd46388193282934b029e86495655544d03d",
+    "final_stability_inputs_sha256": "6120d308d50eec0d456daf8e79e17dea30d34ef22073fdb259153089184c70c4",
+    "regression_file": "tests/review-pr21-feed-pages.test.mjs",
+    "regression": {
+      "orig": {
+        "tests": 33,
+        "pass": 8,
+        "fail": 25
+      },
+      "base": {
+        "tests": 33,
+        "pass": 8,
+        "fail": 25
+      },
+      "final": {
+        "tests": 33,
+        "pass": 33,
+        "fail": 0
+      },
+      "nested": {
+        "tests": 33,
+        "pass": 33,
+        "fail": 0
+      }
+    },
+    "offline_npm_nested_install": {
+      "files": 12,
+      "tests": 705,
+      "pass": 705,
+      "fail": 0
+    },
+    "offline_npm_ci": {
+      "files": 3,
+      "identical_build": true,
+      "tests": 224,
+      "pass": 224,
+      "fail": 0
+    },
+    "mutation_tests": {
+      "control_cases_per_language": 9,
+      "targeted_changes": {
+        "js-cross": {
+          "case": "RSS then Atom / journal",
+          "fail": 1
+        },
+        "js-atom-pool": {
+          "case": "RSS cannot fill Atom gap / journal",
+          "fail": 1
+        },
+        "js-rss-pool": {
+          "case": "Atom cannot fill RSS gap / journal",
+          "fail": 1
+        },
+        "js-atom-slots": {
+          "case": "anonymous position cannot fill Atom gap / journal",
+          "fail": 1
+        },
+        "js-reused-page": {
+          "case": "empty and fully deduplicated pages",
+          "fail": 1
+        },
+        "js-reset": {
+          "case": "redirected format change",
+          "fail": 1
+        },
+        "js-scope": {
+          "case": "same ID changes format",
+          "fail": 1
+        },
+        "js-only-atom": {
+          "case": "hidden metadata in Atom",
+          "fail": 1
+        },
+        "js-only-rss": {
+          "case": "hidden metadata in RSS",
+          "fail": 1
+        },
+        "js-last-format": {
+          "case": "redirected format change",
+          "fail": 1
+        },
+        "py-cross": {
+          "case": "RSS then Atom / Python",
+          "fail": 1
+        },
+        "py-atom-pool": {
+          "case": "RSS cannot fill Atom gap / Python",
+          "fail": 1
+        },
+        "py-rss-pool": {
+          "case": "Atom cannot fill RSS gap / Python",
+          "fail": 1
+        },
+        "py-atom-slots": {
+          "case": "anonymous position cannot fill Atom gap / Python",
+          "fail": 1
+        },
+        "py-reused-page": {
+          "case": "empty and fully deduplicated pages",
+          "fail": 1
+        },
+        "py-reset": {
+          "case": "redirected format change",
+          "fail": 1
+        },
+        "py-scope": {
+          "case": "same ID changes format",
+          "fail": 1
+        },
+        "py-only-atom": {
+          "case": "hidden metadata in Atom",
+          "fail": 1
+        },
+        "py-only-rss": {
+          "case": "hidden metadata in RSS",
+          "fail": 1
+        },
+        "py-last-format": {
+          "case": "redirected format change",
+          "fail": 1
+        }
+      }
+    },
+    "page_oracle": {
+      "method": "Generate each entry from RSS or Atom XML. Enumerate pages of zero to three entries over 48 histories per mapping, with two stable IDs and up to two prior anonymous positions at a shared redirect destination. Compare visible rows and total count against possible single-format extractions after deduplication. Compare the Node ledger and Python consumer on the same observations.",
+      "builds": {
+        "base": {
+          "default": {
+            "histories": 48,
+            "accepted": 4655,
+            "missed": 7079,
+            "rejected": 369,
+            "raw": 30458,
+            "observations": 12103,
+            "python_agrees": true
+          },
+          "partial": {
+            "histories": 48,
+            "accepted": 7378,
+            "missed": 4356,
+            "rejected": 369,
+            "raw": 30458,
+            "observations": 12103,
+            "python_agrees": true
+          }
+        },
+        "final": {
+          "default": {
+            "histories": 48,
+            "accepted": 4655,
+            "missed": 0,
+            "rejected": 7448,
+            "raw": 30458,
+            "observations": 12103,
+            "python_agrees": true
+          },
+          "partial": {
+            "histories": 48,
+            "accepted": 7378,
+            "missed": 0,
+            "rejected": 4725,
+            "raw": 30458,
+            "observations": 12103,
+            "python_agrees": true
+          }
+        },
+        "npm-tree": {
+          "default": {
+            "histories": 48,
+            "accepted": 4655,
+            "missed": 0,
+            "rejected": 7448,
+            "raw": 30458,
+            "observations": 12103,
+            "python_agrees": true
+          },
+          "partial": {
+            "histories": 48,
+            "accepted": 7378,
+            "missed": 0,
+            "rejected": 4725,
+            "raw": 30458,
+            "observations": 12103,
+            "python_agrees": true
+          }
+        }
+      }
+    },
+    "capacity": {
+      "method": "Check four legal histories and three inflated page counts with per-page limits up to 10000. Reusing an ID with a new payload cannot supply an additional key. Compare Node and Python results.",
+      "builds": {
+        "base": {
+          "limits": [
+            1,
+            2,
+            100,
+            10000
+          ],
+          "valid": 4,
+          "missed": 3,
+          "rejected": 0,
+          "records": 40414
+        },
+        "final": {
+          "limits": [
+            1,
+            2,
+            100,
+            10000
+          ],
+          "valid": 4,
+          "missed": 0,
+          "rejected": 3,
+          "records": 40414
+        },
+        "npm-tree": {
+          "limits": [
+            1,
+            2,
+            100,
+            10000
+          ],
+          "valid": 4,
+          "missed": 0,
+          "rejected": 3,
+          "records": 40414
+        }
+      }
+    },
+    "previous_checks": {
+      "scripts": 152,
+      "identical_json_results": 169,
+      "identical_reexports": 3
+    },
+    "core": {
+      "files": 226,
+      "concurrency": 8,
+      "preserved_by_name_and_multiplicity": 9897,
+      "tests": 9930,
+      "pass": 9930,
+      "fail": 0
+    },
+    "focused": {
+      "files": 57,
+      "concurrency": 1,
+      "tests": 3071,
+      "pass": 3071,
+      "fail": 0
+    },
+    "verification": {
+      "compiled_changes": [
+        "storage/record-ledger.js",
+        "storage/record-ledger.d.ts"
+      ],
+      "public_declaration_unchanged": true,
+      "schemas": 11,
+      "architecture": 11,
+      "compatibility": 10,
+      "package": 37
+    },
+    "scope": "Offline RSS and Atom fixtures and loopback SDK, CLI and Python consumer. No live endpoints or locked browsers. A07 remains blocked."
   }
 }

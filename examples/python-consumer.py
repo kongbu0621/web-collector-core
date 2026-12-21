@@ -236,6 +236,7 @@ INVALID_HTML_SPACE = re.compile(r"\A | \Z|  |[" + JS_OTHER_SPACES + "]")
 
 
 HEAD_MEMBERS = frozenset(("status", "content_type", "content_length", "last_modified"))
+FeedFormats = namedtuple("FeedFormats", "rss atom")
 FEED_FIELDS = {name: name for name in (
     "id", "link", "title", "summary", "content", "content_type", "content_url",
     "published", "updated", "authors", "categories")}
@@ -303,8 +304,7 @@ def check_feed_fields(fields, payload, automatic_id):
            and (row.get("title", UNMAPPED) is not None or (
                row.get("summary", UNMAPPED) is not None and row.get("content", UNMAPPED) is not None))
            and (row.get("summary") is None or row.get("content", UNMAPPED) is not None))
-    if not atom and not rss:
-        raise RuntimeError("Invalid record feed metadata")
+    return FeedFormats(rss, atom)
 
 
 def projection_checks(rule):
@@ -451,6 +451,8 @@ class Observed:
         self.max_page_rows = 0
         self.reported_rows = 0
         self.identified = {}
+        self.atom_ids = {}
+        self.can_be_rss = self.can_be_atom = True
         self.positional = {}
         self.response_url = None
 
@@ -510,13 +512,17 @@ class Observed:
         elif request != digest(scope, "GET", page["url"]):
             scope = request
         keys = self.identified.setdefault(scope, set())
+        atom_keys = self.atom_ids.setdefault(scope, set()) if self.feed_fields is not None else None
         slots = self.positional.setdefault(url, bytearray())
         slots.extend(bytes(max(0, count - len(slots))))
         start = ids = required = 0
-        for key, positional in self.fresh.items():
+        for key, (positional, feed) in self.fresh.items():
             if not positional:
-                if len(keys) < self.max_rows:
+                # Reuse depends on the projected values of this row alone.
+                if (feed is None or feed.rss) and len(keys) < self.max_rows:
                     keys.add(key)
+                if feed is not None and feed.atom and len(atom_keys) < self.max_rows:
+                    atom_keys.add(key)
                 ids += 1
                 continue
             # Only slots without a previous positional row require an ID.
@@ -528,7 +534,11 @@ class Observed:
                     break
             else:
                 raise RuntimeError("Invalid successful page")
-        if start + ids > count or required + max(ids, slots.count(0, start, count)) > len(keys):
+        possible = required + max(ids, slots.count(0, start, count)) <= len(keys)
+        if atom_keys is not None:
+            # Atom cannot use earlier positional entries to fill a gap.
+            possible = (self.can_be_rss and possible) or (self.can_be_atom and count <= len(atom_keys))
+        if start + ids > count or not possible:
             raise RuntimeError("Invalid successful page")
 
     def observe(self, kind, data):
@@ -584,8 +594,13 @@ class Observed:
                     raise RuntimeError("Invalid record required field")
             if self.html_fields is not None:
                 check_html_fields(self.html_fields, payload, self.html_document)
+            feed = None
             if self.feed_fields is not None:
-                check_feed_fields(self.feed_fields, payload, UNMAPPED if self.id_field else identity)
+                feed = check_feed_fields(self.feed_fields, payload, UNMAPPED if self.id_field else identity)
+                self.can_be_rss &= feed.rss
+                self.can_be_atom &= feed.atom
+                if not self.can_be_rss and not self.can_be_atom:
+                    raise RuntimeError("Invalid record feed page format")
             if self.json_fields is not None:
                 if payload.keys() != self.json_fields.keys() or any(
                         not path and not isinstance(payload[name], (dict, list)) for name, path in self.json_fields.items()):
@@ -611,7 +626,7 @@ class Observed:
                 if key != digest(scope, "id", identity):
                     raise RuntimeError("Invalid record identity")
             self.response_url = data["url"]
-            self.fresh[key] = identity is None
+            self.fresh[key] = (identity is None, feed)
             self.counts["records"] += 1
         if kind not in ("attempt_started", "attempt_result", "page_result"):
             return
@@ -733,6 +748,7 @@ class Observed:
             self.recovering = False
             self.attempt = self.response_url = None
             self.fresh.clear()
+            self.can_be_rss = self.can_be_atom = True
             self.pages.add(request)
             self.counts["succeeded_pages" if success else "failed_pages"] += 1
         # A live timeout can suppress the same-code run warning. A page

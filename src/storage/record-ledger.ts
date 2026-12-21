@@ -7,7 +7,9 @@ import { storageFailure } from './storage-owner.js';
 
 type PageRows = {
   max: number; total: number; seen: number;
-  identified: Set<string>; slots?: Uint8Array;
+  // For feeds, identified holds RSS-compatible keys. A partial projection
+  // can qualify for both sets, but a single response cannot mix formats.
+  identified: Set<string>; atomIds?: Set<string>; slots?: Uint8Array;
   headStatuses?: Set<number>;
   key: ReturnType<typeof pageRecordKey>;
 };
@@ -54,7 +56,7 @@ function htmlColumns(rule: SourceConfig['extraction']) {
 
 // Use normalized names, not the caller's column labels. An unselected field
 // is unknown (undefined), whereas a projected null records an absent value.
-function checkFeedFields(fields: [string, string][], payload: CollectedRecord['payload'], automaticId?: string | null): void {
+function checkFeedFields(fields: [string, string][], payload: CollectedRecord['payload'], automaticId?: string | null) {
   if (Object.keys(payload).length !== fields.length) throw storageFailure();
   const row: Record<string, string | null | undefined> = {};
   let hasBlankCategory = false;
@@ -91,7 +93,7 @@ function checkFeedFields(fields: [string, string][], payload: CollectedRecord['p
     // fallback content even when the summary column was not selected.
     (row.title !== null || (row.summary !== null && row.content !== null)) &&
     (row.summary == null || row.content !== null);
-  if (!atom && !rss) throw storageFailure();
+  return { rss, atom };
 }
 
 // Pages count all extracted rows. Only fresh (key, content hash) pairs enter
@@ -102,6 +104,9 @@ export class RecordLedger {
   // Preserve insertion order across a recovery boundary within the same P1.
   private readonly fresh = new Map<string, number | null>();
   private readonly sourceIds = new Set<string>();
+  private readonly sourceAtomIds = new Set<string>();
+  private canBeRss = true;
+  private canBeAtom = true;
   private ordinal = 0;
   private readonly htmlFields: ReturnType<typeof htmlColumns>;
   private readonly feedFields: [string, string][];
@@ -196,8 +201,9 @@ export class RecordLedger {
     const n = result.record_count;
     // Match pageRecordKey: only GET identities can be reused at another URL.
     const shared = (this.source.http_request?.method ?? 'GET') === 'GET';
-    const page = this.pages.get(url) ?? { max: 0, total: 0, seen: 0,
+    const page: PageRows = this.pages.get(url) ?? { max: 0, total: 0, seen: 0,
       identified: shared ? this.sourceIds : new Set<string>(), key: pageRecordKey(this.source, url) };
+    if (this.feedFields.length) page.atomIds ??= shared ? this.sourceAtomIds : new Set<string>();
     page.max = Math.max(page.max, n);
     page.total += n;
     this.pages.set(url, page);
@@ -212,7 +218,14 @@ export class RecordLedger {
     const mixed = rule.adapter === 'feed' || rule.adapter === 'plugin';
     const id = record.source_record_id;
     if (this.htmlFields.length) this.checkHtmlFields(record.payload);
-    if (rule.adapter === 'feed') checkFeedFields(this.feedFields, record.payload, field ? undefined : id);
+    const feed = rule.adapter === 'feed' ? checkFeedFields(this.feedFields, record.payload, field ? undefined : id) : undefined;
+    if (feed) {
+      // All entries in one response share one XML root, including entries
+      // delivered on opposite sides of an interruption.
+      this.canBeRss &&= feed.rss;
+      this.canBeAtom &&= feed.atom;
+      if (!this.canBeRss && !this.canBeAtom) throw storageFailure();
+    }
     if (this.headFields.length) this.checkHeadFields(record.payload);
     const payload = record.payload;
     if (this.jsonFields.length && rule.adapter === 'json') {
@@ -239,8 +252,11 @@ export class RecordLedger {
     let index: number | null = null;
     if (id !== null) {
       if (record.record_key !== page.key(id, page.seen)) throw storageFailure();
-      // No page can require more distinct identities than this limit.
-      if (page.identified.size < this.source.limits.max_records_per_page) page.identified.add(record.record_key);
+      // Deduplication compares the projected row. Its own values determine
+      // reuse, even when other entries disambiguate the original page.
+      const limit = this.source.limits.max_records_per_page;
+      if (feed?.rss !== false && page.identified.size < limit) page.identified.add(record.record_key);
+      if (feed?.atom && page.atomIds && page.atomIds.size < limit) page.atomIds.add(record.record_key);
     } else if (!mixed && page.total === page.max) {
       index = page.seen;
       if (record.record_key !== page.key(null, index)) throw storageFailure();
@@ -292,7 +308,13 @@ export class RecordLedger {
       start = index + 1;
     }
     gap(count);
-    if (required > page.identified.size) throw storageFailure();
+    let possible = required <= page.identified.size;
+    if (page.atomIds) {
+      // Atom entries always have IDs. Only RSS can reuse positional slots.
+      possible = (this.canBeRss && possible) || (this.canBeAtom && count <= page.atomIds.size);
+      this.canBeRss = this.canBeAtom = true;
+    }
+    if (!possible) throw storageFailure();
     this.fresh.clear();
   }
 
