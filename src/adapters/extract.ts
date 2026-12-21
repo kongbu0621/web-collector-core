@@ -1,5 +1,5 @@
 import { parseResponseJson } from './response-json.js';
-import { htmlNamespace, loadDocument } from './html.js';
+import { htmlName, htmlNamespace, loadDocument } from './html.js';
 import type { SourceConfig, CollectedRecord } from '../contracts/schemas.js';
 import { CollectorError } from '../contracts/errors.js';
 import type { HttpPage } from '../backends/impit.js';
@@ -25,24 +25,23 @@ export function extract(page: HttpPage, source: SourceConfig, run_id: string): C
     if (rule.adapter === 'html') {
       if (!['text/html', 'application/xhtml+xml'].includes(page.media_type))
         throw new CollectorError('CONTENT_INVALID', 'parse', 'HTML adapter received an unexpected media type.');
-      const $ = loadDocument(page.text);
+      const { $, css } = loadDocument(page.text);
       const root = $.root();
-      const items = rule.item_selector ? root.find(rule.item_selector).toArray() : [root[0]!];
-      if (items.length === 0 && !(rule.empty_selector && root.find(rule.empty_selector).length > 0))
+      const items = rule.item_selector ? root.find(css(rule.item_selector)).toArray() : [root[0]!];
+      if (items.length === 0 && !(rule.empty_selector && root.find(css(rule.empty_selector)).length > 0))
         throw new CollectorError('CONTENT_INVALID', 'validation', 'No items or explicit empty-result marker were found.');
       if (items.length > source.limits.max_records_per_page) throw new CollectorError('BUDGET_EXCEEDED', 'parse', 'Page exceeds the record limit.');
       for (const item of items) {
         const payload: Payload = {};
         for (const [key, field] of Object.entries(rule.fields)) {
-          const element = field.selector === ':scope' ? $(item) : $(item).find(field.selector).first();
+          const element = field.selector === ':scope' ? $(item) : $(item).find(css(field.selector)).first();
           const node = element[0];
           if (!node) payload[key] = null;
           else if (field.attribute === 'text') payload[key] = element.text().replace(/\s+/g, ' ').trim();
           else if ('attribs' in node) {
             // Cheerio's attr(name) supplies form defaults and replaces boolean
             // values with their names. Read the parsed content attribute itself.
-            const name = node.namespace === htmlNamespace
-              ? field.attribute.replace(/[A-Z]/g, letter => letter.toLowerCase()) : field.attribute;
+            const name = node.namespace === htmlNamespace ? htmlName(field.attribute) : field.attribute;
             payload[key] = Object.hasOwn(node.attribs, name) ? node.attribs[name]! : null;
           } else payload[key] = null;
         }

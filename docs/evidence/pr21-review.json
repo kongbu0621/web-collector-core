@@ -963,5 +963,266 @@
       "package": 37
     },
     "scope": "Local HTML fixtures, offline Firefox DOM reference and offline builds. A07 remains blocked."
+  },
+  "selector_name_case": {
+    "round": 242,
+    "date": "2026-12-21",
+    "base": "7fc62327bf085811e778ccd9e213e02ecb742108",
+    "final_stability_inputs_sha256": "eb0da706dcaf063fc5cd6c3d48b9a3e1a663c6505e5771b115e2a0f1b8978f71",
+    "regression_file": "tests/review-pr21-selector-case.test.mjs",
+    "regression": {
+      "orig": {
+        "tests": 67,
+        "pass": 20,
+        "fail": 47
+      },
+      "base": {
+        "tests": 67,
+        "pass": 21,
+        "fail": 46
+      },
+      "final": {
+        "tests": 67,
+        "pass": 67,
+        "fail": 0
+      }
+    },
+    "nested_dependencies": {
+      "node_modules/cheerio/node_modules/cheerio-select/node_modules": [
+        "css-what",
+        "css-select"
+      ],
+      "tests": 67,
+      "pass": 67,
+      "fail": 0
+    },
+    "failed_cases_per_isolated_change": {
+      "ascii": 14,
+      "sensitive": 40,
+      "html-value": 1,
+      "unicode": 14,
+      "namespace": 13,
+      "nested": 4,
+      "tag": 14,
+      "item": 31,
+      "field": 1,
+      "empty": 4,
+      "next": 4,
+      "links": 4
+    },
+    "firefox_reference": {
+      "forms": [
+        "markup",
+        "serialized"
+      ],
+      "comparisons_per_build": 12432,
+      "extraction": {
+        "firefox": "158.0",
+        "fixtures": 1560,
+        "documents": 3120,
+        "versions": {
+          "orig": {
+            "items": 1268,
+            "field": 1262,
+            "empty": 920
+          },
+          "base": {
+            "items": 1268,
+            "field": 1262,
+            "empty": 920
+          },
+          "final": {
+            "items": 0,
+            "field": 0,
+            "empty": 0
+          },
+          "nested": {
+            "items": 0,
+            "field": 0,
+            "empty": 0
+          }
+        }
+      },
+      "discovery": {
+        "firefox": "158.0",
+        "fixtures": 768,
+        "documents": 1536,
+        "versions": {
+          "orig": {
+            "links": 1038,
+            "pagination": 758
+          },
+          "base": {
+            "links": 1002,
+            "pagination": 758
+          },
+          "final": {
+            "links": 0,
+            "pagination": 0
+          },
+          "nested": {
+            "links": 0,
+            "pagination": 0
+          }
+        }
+      }
+    },
+    "html_controls": {
+      "selectors": 1680,
+      "mismatches": 0
+    },
+    "limits": {
+      "accepted": 10000,
+      "over_budget": 10001,
+      "link_counts": [
+        999,
+        1000,
+        1001
+      ],
+      "link_limited": [
+        0,
+        0,
+        1
+      ]
+    },
+    "replayed_fixtures": {
+      "json_paths": 4914,
+      "css_documents": 1024,
+      "attribute_documents": 612,
+      "pagination_pairs": 1152,
+      "template_documents": 400,
+      "snapshots": 64,
+      "mismatches": 0
+    },
+    "loopback": {
+      "cli_preflight": {
+        "rejected": 18,
+        "valid": 3,
+        "requests": 0
+      },
+      "writers": [
+        {
+          "version": "orig",
+          "values": [
+            "Lower 1",
+            "Lower 2",
+            "Lower 3"
+          ],
+          "resume": "original after incompatible",
+          "hits": [
+            "/orig/first",
+            "/orig/lower",
+            "/orig/legacy"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        },
+        {
+          "version": "base",
+          "values": [
+            "Lower 1",
+            "Upper 2",
+            "Upper 3"
+          ],
+          "resume": "final",
+          "hits": [
+            "/base/first",
+            "/base/lower",
+            "/base/end"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        },
+        {
+          "version": "final",
+          "values": [
+            "Upper 1",
+            "Upper 2",
+            "Upper 3"
+          ],
+          "resume": "final",
+          "hits": [
+            "/final/first",
+            "/final/upper",
+            "/final/end"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        }
+      ],
+      "forced_stops": [
+        {
+          "type": "record_committed",
+          "committed_before": 2,
+          "pending": 2,
+          "attempts": 3,
+          "records": 6,
+          "hits": [
+            "/first",
+            "/book/next",
+            "/book/item"
+          ]
+        },
+        {
+          "type": "page_result",
+          "committed_before": 2,
+          "pending": 2,
+          "attempts": 3,
+          "records": 6,
+          "hits": [
+            "/first",
+            "/book/next",
+            "/book/item"
+          ]
+        }
+      ]
+    },
+    "core": {
+      "files": 203,
+      "concurrency": 10,
+      "preserved_by_name_and_multiplicity": 7794,
+      "tests": 7861,
+      "pass": 7861,
+      "fail": 0
+    },
+    "focused": {
+      "files": 15,
+      "concurrency": 1,
+      "tests": 515,
+      "pass": 515,
+      "fail": 0
+    },
+    "verification": {
+      "compiled_changes": [
+        "adapters/discover.js",
+        "adapters/extract.js",
+        "adapters/html.js",
+        "adapters/html.d.ts"
+      ],
+      "public_declaration_unchanged": true,
+      "schemas": 11,
+      "architecture": 11,
+      "compatibility": 10,
+      "package": 37
+    },
+    "scope": "Local HTML fixtures, offline Firefox DOM reference and offline builds. A07 remains blocked."
   }
 }

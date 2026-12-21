@@ -60,9 +60,11 @@ HTTP 日期按 [RFC 9110 第 5.6.7 节](https://www.rfc-editor.org/rfc/rfc9110.h
 
 请勿把 HTML 片段直接填进选择器。空白、以标签开头的片段和 CSS 解析器拒绝的选择器会在采集前返回 `CONFIG_INVALID`。插件运行时传给 `context.extract` 的无效规则按插件解析错误处理。
 
-选择器采用 Cheerio 的 HTML 查询规则。它会将选择器中的属性名转成小写，`svg[viewBox]` 或 `div[data-Ä]` 可能漏选。遇到这类名称时，可先按元素、类名或 ID 定位，再用字段的 `attribute` 读取原名，例如 `{"selector":"svg.picture","attribute":"viewBox"}`。
+选择器按每个元素所属的命名空间匹配标签名和属性名。HTML 元素只忽略 ASCII 字母大小写。比如 `DIV[DATA-Ä]` 能匹配 `<div data-Ä>`，不能匹配 `<div data-ä>`。SVG 和 MathML 元素按解析后的名称精确匹配，例如 `svg[viewBox] > linearGradient` 和 `math[definitionURL]`。在 SVG 的 `foreignObject` 内嵌入 HTML 元素时，该元素仍用 HTML 规则。
 
-升级后仍可查看和导出旧任务。暂停任务若冻结了上述无效配置，续跑会在再次请求前失败，请修正来源配置后新建任务。兼容任务续跑时不会重算已提交的页面或已排队的链接。旧版如果因选择器含有标签字面值而漏采或生成了多余记录，需要重新采集受影响的页面。
+提取 SVG 的视图范围可以写 `{"selector":"svg[viewBox]","attribute":"viewBox"}`。属性值比较的 `i` 和 `s` 标志不改变属性名的匹配规则。旧配置若用 `a[HREF]` 同时选择 HTML 和 SVG 的链接，请改用 `a[href]` 才能同时匹配两者。
+
+升级后仍可查看和导出旧任务。暂停任务若冻结了无效选择器，续跑会在再次请求前失败，请修正来源配置后新建任务。兼容任务续跑时不会重算已提交的页面或已排队的链接。旧版如果因标签字面值或大小写误匹配而漏采、误采，需要重新采集受影响的页面。
 
 ### HTML 字段和链接属性
 

@@ -2,6 +2,23 @@
 
 2026-12-12 至 21 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百四十二轮复核 · PR #21 CSS 标签名和属性名的大小写
+
+父提交 `7fc6232` 能读取 SVG 的 `viewBox` 属性，但 `svg[viewBox]` 选不中同一个元素。选择器 `[data-Ä]` 还会误选只有 `data-ä` 的条目或链接。[文档查询](../src/adapters/html.ts)现在使用 Cheerio 已安装的选择器解析器和匹配器，按实际节点区分 HTML、SVG 和 MathML。HTML 只折叠 ASCII 字母，其他命名空间保留解析出的名称。[字段提取](../src/adapters/extract.ts)和[链接发现](../src/adapters/discover.ts)使用同一规则。
+
+| 验证 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-pr21-selector-case.test.mjs) | #20 合并版通过 20/67，#21 父提交通过 21/67，修复后通过 67/67。临时逐一改错 12 处判断和调用，每次检出 1 至 40 项失败 |
+| 离线 Firefox 158.0 | 1560 份提取样本和 768 份链接样本各使用原始 HTML 及浏览器序列化结果。父提交的条目、字段、空结果、详情链接、分页分别有 1268、1262、920、1002、758 次差异，修复后 12432 次比对均一致 |
+| 依赖布局和兼容性 | 将 `cheerio-select` 放在 Cheerio 的子目录，`css-what` 和 `css-select` 放在前者的子目录，三者在项目根目录均不可用。67 项回归和 12432 次比对仍全部通过。另有 1680 组普通 HTML 查询与父提交一致 |
+| 上限 | 10000 条记录的 ID 和标题逐条一致，第 10001 条触发整页超额。混入大小写不同的干扰链接，999、1000、1001 个匹配地址分别计入 0、0、1 个超限链接 |
+| 跨版本恢复 | 续跑父提交的任务保留原来的首条记录和已排队的 `/lower`，后续页选择 `/end`。新任务从首个链接开始就选择 `/upper`。JSON、JSONL、CSV 均与提交事件一致 |
+| 进程中断 | 分别在首个 `record_committed` 和 `page_result` 事件处强制终止 CLI，恢复后各请求 3 个页面，得到 6 条不同记录 |
+
+GX10 ARM64 离线编译，203 个文件共 7861/7861 通过，按名称和次数保留原有 7794 项。15 个文件串行 515/515 通过。122 份编译产物中 3 份 JavaScript 和 1 份内部类型声明变化，公开入口声明和依赖锁未改。11 份 Schema 一致，架构 11/11、兼容性 10/10、独立包 37/37 通过。
+
+[验证数据](evidence/pr21-review.json)见 `selector_name_case`。[选择器说明](v01-http.md#html-选择器)列出大小写规则及升级影响。本轮使用本机回环服务和合成页面，未运行锁定双浏览器、外站、实际代理、Windows、macOS 或新版两小时长测。A07 仍阻塞发布。
+
 ## 第二百四十一轮复核 · PR #21 HTML 选择器
 
 父提交 `7974fdb` 会把 CSS 选择器 `a[title="<Next>"]` 当作 HTML 片段，导致页面中的真实链接被漏掉。直接把 `<article>Fake</article>` 填进条目选择器甚至能生成页面上没有的记录。[配置校验](../src/config/index.ts)、[条目和空结果提取](../src/adapters/extract.ts)及[链接发现](../src/adapters/discover.ts)现在通过 `find` 查询文档，保留 CSS 中引号内的标签字面值，并在校验时拒绝空白和以标签开头的输入。
@@ -17,7 +34,7 @@
 
 GX10 ARM64 离线编译，202 个文件共 7794/7794 通过，按名称和次数保留原有 7730 项。14 个文件串行 448/448 通过。122 份编译产物中 3 份 JavaScript 变化，61 份类型声明不变。11 份 Schema 一致，架构 11/11、兼容性 10/10、独立包 37/37 通过。
 
-[验证数据](evidence/pr21-review.json)见 `html_css_queries`。[使用说明](v01-http.md#html-选择器)列出升级注意事项和 Cheerio 对属性名大小写的限制。本轮使用回环服务和合成页面，未运行锁定双浏览器、外站、实际代理、Windows、macOS 或新版两小时长测。A07 仍阻塞发布。
+[验证数据](evidence/pr21-review.json)见 `html_css_queries`。本轮发现的属性名大小写问题已在第二百四十二轮修复，详见[使用说明](v01-http.md#html-选择器)。本轮使用回环服务和合成页面，未运行锁定双浏览器、外站、实际代理、Windows、macOS 或新版两小时长测。A07 仍阻塞发布。
 
 ## 第二百四十轮复核 · PR #21 HTML 属性与 SVG 链接
 
