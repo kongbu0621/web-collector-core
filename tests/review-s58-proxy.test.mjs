@@ -746,6 +746,55 @@ for (const [name, html, valid] of [
   });
 }
 
+const remoteBase = '<base href="https://else.invalid/">';
+const localBase = '<base href="/">';
+const exerciseBase = '<base href="/javascript-rendering">';
+const linkTo = href => '<a href="' + href + '">Exercise</a>';
+for (const [name, fragment, valid = false] of [
+  ['leading NBSP', linkTo('&nbsp;/javascript-rendering')],
+  ['trailing NBSP', linkTo('/javascript-rendering&nbsp;')],
+  ['literal NBSP', linkTo('/javascript-rendering\u00a0')],
+  ['em space', linkTo('&emsp;/javascript-rendering')],
+  ['line separator', linkTo('/javascript-rendering&#x2028;')],
+  ['byte order mark', linkTo('&#xfeff;/javascript-rendering')],
+  ['ideographic space', linkTo('/javascript-rendering\u3000')],
+  ['absolute path suffix', linkTo('https://www.scrapingcourse.com/javascript-rendering&#8239;')],
+  ['encoded suffix', linkTo('/javascript-rendering%C2%A0')],
+  ['before fragment', linkTo('/javascript-rendering&nbsp;#part')],
+  ['after fragment', linkTo('/javascript-rendering#part&nbsp;'), true],
+  ['ASCII padding', linkTo(' \t/javascript-rendering\n '), true],
+  ['control padding', linkTo('&#1;/javascript-rendering&#31;'), true],
+  ['interior tab', linkTo('/javascript-&#9;rendering'), true],
+  ['empty with base', exerciseBase + linkTo('')],
+  ['spaces with base', exerciseBase + linkTo('  ')],
+  ['controls with base', exerciseBase + linkTo('&#1;&#31;')],
+  ['bad then good', linkTo('/javascript-rendering&nbsp;') + exercise, true],
+  ['SVG anchor', '<svg>' + exercise + '</svg>'],
+  ['SVG xlink', '<svg><a xlink:href="/javascript-rendering">Exercise</a></svg>'],
+  ['SVG conflicting href', '<svg><a href="/other" xlink:href="/javascript-rendering">Exercise</a></svg>'],
+  ['MathML anchor', '<math>' + exercise + '</math>'],
+  ['SVG then HTML', '<svg>' + exercise + '</svg>' + exercise, true],
+  ['HTML inside SVG', '<svg><foreignObject>' + exercise + '</foreignObject></svg>', true],
+  ['HTML inside MathML', '<math><mtext>' + exercise + '</mtext></math>', true],
+  ['SVG base only', '<svg>' + remoteBase + '</svg>' + exercise, true],
+  ['MathML base only', '<math>' + remoteBase + '</math>' + exercise, true],
+  ['SVG before HTML base', '<svg>' + localBase + '</svg>' + remoteBase + exercise],
+  ['MathML before HTML base', '<math>' + localBase + '</math>' + remoteBase + exercise],
+  ['HTML base inside SVG', '<svg><foreignObject>' + remoteBase + '</foreignObject></svg>' + exercise],
+  ['first HTML base', remoteBase + localBase + exercise],
+  ['base without href', '<base target="_self">' + remoteBase + exercise],
+  ['invalid HTML base', '<base href="http://[">' + exercise],
+  ['template base', '<template>' + remoteBase + '</template>' + exercise, true]
+]) {
+  test('S5.8 link / ' + name, () => {
+    const { report, trace } = probe({ html: heading + fragment, validHeadings: true },
+      false, valid ? 'CONTENT' : 'UNVERIFIED', valid ? 0 : 1);
+    assert.equal(report.samples.length, valid ? 9 : 1);
+    assert.equal(trace.sent.length, valid ? 14 : 2);
+    assert.equal(trace.closed, valid ? 8 : 0);
+  });
+}
+
 for (const [status, flagged, expected] of [
   [200, false, 'PROBE_ERROR'], [200, true, 'CHALLENGE'], [401, true, 'AUTH_REQUIRED'],
   [403, false, 'DENIED'], [403, true, 'CHALLENGE'], [407, false, 'PROBE_ERROR'],

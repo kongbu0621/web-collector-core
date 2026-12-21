@@ -171,12 +171,18 @@ function homeOutcome(html) {
   const $ = load(html);
   $('script, style, template, noscript').remove();
   if (isChallenge($.html(), 'text/html')) return 'CHALLENGE';
-  if (!$('h1').toArray().some(heading => /scraping/i.test($(heading).text()))) return 'UNVERIFIED';
-  const base = URL.parse($('base[href]').first().attr('href') ?? '', origin + '/');
+  // Cheerio selectors also match SVG and MathML elements by local name.
+  // Only HTML elements count as evidence for the practice page.
+  const elements = selector => $(selector).toArray().filter(node => node.namespace === 'http://www.w3.org/1999/xhtml');
+  if (!elements('h1').some(heading => /scraping/i.test($(heading).text()))) return 'UNVERIFIED';
+  const base = URL.parse(elements('base[href]')[0]?.attribs.href ?? '', origin + '/');
   if (!base) return 'UNVERIFIED';
-  const linked = $('a[href]').toArray().some(anchor => {
-    const href = $(anchor).attr('href').trim();
-    const url = href && URL.parse(href, base);
+  const linked = elements('a[href]').some(anchor => {
+    // URL parsing handles ASCII padding. JS trim() would also discard
+    // non-breaking spaces and other characters that change the actual path.
+    const href = anchor.attribs.href;
+    if (!/[^\u0000-\u0020]/.test(href)) return false;
+    const url = URL.parse(href, base);
     if (!url) return false;
     url.hash = '';
     return url.href === dynamic;

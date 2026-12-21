@@ -8743,5 +8743,324 @@
       "compatibility": 10,
       "package_checks": 37
     }
+  },
+  "homepage_links": {
+    "round": 234,
+    "date": "2026-12-21",
+    "reviewed_pr": 20,
+    "target_pr": 21,
+    "merge": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "parent": "0396e2d7b10fa14723f4f39e09e2d38337cc640c",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/diagnose-practice-proxy.mjs": "df34bc50fc14aea429e88930f255bd8ed4b466d6dd83a73f84b2714d98376c7a",
+      "tests/diagnostics/practice-proxy.mjs": "1fbfdbde7321a2004cb6d220cede24dd4f1852e115bb6a8700fb91eca31d8835",
+      "tests/review-s58-proxy.test.mjs": "74bc0e88a483a6a51a57fb1c8d43c3b1e4b7dae044b86a5e0d8e9dc2bf375d39"
+    },
+    "regression": {
+      "added": 34,
+      "pr20": {"tests": 34, "pass": 13, "fail": 21, "cancelled": 0, "skipped": 0, "todo": 0, "log_sha256": "1d28b979c1859e972114d872cc72fa91e4cd6a2e16eb3f9bb97490bf82d478a7"},
+      "parent": {"tests": 34, "pass": 17, "fail": 17, "cancelled": 0, "skipped": 0, "todo": 0, "log_sha256": "a498956a8bdce3f749c78410eba1ff172114b4b9190dce5d72cb5178c16f7c22"},
+      "fixed": {"tests": 34, "pass": 34, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "log_sha256": "b16f8753cf329be467c030652fe4c6cc3b37c7c257eb2590cfb4fa2151b65e77"},
+      "serial": {"tests": 500, "pass": 500, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "log_sha256": "282063b5efb77804a517cafbd92cb11579f58583b1d373d1d4f598a743e09113"},
+      "retained_by_name": 466,
+      "temporary_reversals": {
+        "trim_edges": "S5.8 link / trailing NBSP",
+        "trim_leading": "S5.8 link / em space",
+        "trim_trailing": "S5.8 link / line separator",
+        "remove_controls": "S5.8 link / controls with base",
+        "literal_empty": "S5.8 link / spaces with base",
+        "no_namespace": "S5.8 link / MathML anchor",
+        "any_anchor": "S5.8 link / SVG conflicting href",
+        "any_base": "S5.8 link / SVG before HTML base",
+        "last_base": "S5.8 link / first HTML base",
+        "no_base": "S5.8 link / HTML base inside SVG",
+        "drop_foreign": "S5.8 link / HTML inside MathML",
+        "first_anchor_only": "S5.8 link / bad then good",
+        "keep_hash": "S5.8 link / after fragment",
+        "decode_percent": "S5.8 link / encoded suffix",
+        "base_fallback": "S5.8 link / invalid HTML base",
+        "keep_template": "S5.8 link / template base"
+      },
+      "method": "Run the same 34 offline CLI scenarios on all three trees. Each temporary reversal failed its target while the normal array control still passed."
+    },
+    "policy": "Use only HTML h1, base and a elements for homepage evidence. Ignore empty or ASCII control and space only link values. Feed every other decoded href directly into URL parsing. Remove only the fragment before exact comparison.",
+    "examples": {
+      "method": "Run the CLI with a matching heading and one or more synthetic anchors. Include valid links, non-ASCII spaces, blank controls with a base pointing to the exercise, foreign elements, conflicting SVG attributes, mixed base order and embedded HTML. All subsequent samples would succeed if allowed.",
+      "results": {
+        "pr20": {
+          "ASCII_then_non_ASCII": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14},
+          "MathML": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14},
+          "MathML_remote_only": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14},
+          "SVG": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14},
+          "SVG_collision": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14},
+          "SVG_local_first": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14},
+          "SVG_remote_only": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14},
+          "bad_then_good": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14},
+          "bom": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14},
+          "control_blank": {"closed": 0, "exit": 1, "home": "UNVERIFIED", "rows": 1, "sent": 2},
+          "em_space": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14},
+          "embedded_HTML": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14},
+          "nbsp": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14},
+          "ordinary": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14}
+        },
+        "parent": {
+          "ASCII_then_non_ASCII": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14},
+          "MathML": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14},
+          "MathML_remote_only": {"closed": 0, "exit": 1, "home": "UNVERIFIED", "rows": 1, "sent": 2},
+          "SVG": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14},
+          "SVG_collision": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14},
+          "SVG_local_first": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14},
+          "SVG_remote_only": {"closed": 0, "exit": 1, "home": "UNVERIFIED", "rows": 1, "sent": 2},
+          "bad_then_good": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14},
+          "bom": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14},
+          "control_blank": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14},
+          "em_space": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14},
+          "embedded_HTML": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14},
+          "nbsp": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14},
+          "ordinary": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14}
+        },
+        "fixed": {
+          "ASCII_then_non_ASCII": {"closed": 0, "exit": 1, "home": "UNVERIFIED", "rows": 1, "sent": 2},
+          "MathML": {"closed": 0, "exit": 1, "home": "UNVERIFIED", "rows": 1, "sent": 2},
+          "MathML_remote_only": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14},
+          "SVG": {"closed": 0, "exit": 1, "home": "UNVERIFIED", "rows": 1, "sent": 2},
+          "SVG_collision": {"closed": 0, "exit": 1, "home": "UNVERIFIED", "rows": 1, "sent": 2},
+          "SVG_local_first": {"closed": 0, "exit": 1, "home": "UNVERIFIED", "rows": 1, "sent": 2},
+          "SVG_remote_only": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14},
+          "bad_then_good": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14},
+          "bom": {"closed": 0, "exit": 1, "home": "UNVERIFIED", "rows": 1, "sent": 2},
+          "control_blank": {"closed": 0, "exit": 1, "home": "UNVERIFIED", "rows": 1, "sent": 2},
+          "em_space": {"closed": 0, "exit": 1, "home": "UNVERIFIED", "rows": 1, "sent": 2},
+          "embedded_HTML": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14},
+          "nbsp": {"closed": 0, "exit": 1, "home": "UNVERIFIED", "rows": 1, "sent": 2},
+          "ordinary": {"closed": 8, "exit": 0, "home": "CONTENT", "rows": 9, "sent": 14}
+        }
+      }
+    },
+    "combinations": {
+      "method": "14 examples, 29 padding characters at both ends as literals and numeric references, 144 permutations of base and anchor context and relative vs absolute targets, 24 combinations of foreign attributes and an optional HTML link. For each case check the static result, send count, closes, row count, exit and diagnostic flags. Counts describe these inputs under the HTML-only criterion.",
+      "results": {
+        "pr20": {
+          "cases": 298,
+          "groups": {
+            "collisions": {"accepted": 8, "false_accept": 14, "rejected": 2},
+            "examples": {"accepted": 5, "false_accept": 8, "rejected": 1},
+            "groups": {"accepted": 54, "false_accept": 90},
+            "padding": {"accepted": 28, "false_accept": 88}
+          },
+          "observations_sha256": "b97ae70048d5ef5f97c906b779935fe0d1177ee406e38b6505a2b38066f6be0a",
+          "total": {"accepted": 95, "false_accept": 200, "rejected": 3}
+        },
+        "parent": {
+          "cases": 298,
+          "groups": {
+            "collisions": {"accepted": 8, "false_accept": 12, "rejected": 4},
+            "examples": {"accepted": 3, "false_accept": 9, "false_reject": 2},
+            "groups": {"accepted": 48, "false_accept": 42, "false_reject": 6, "rejected": 48},
+            "padding": {"accepted": 28, "false_accept": 76, "rejected": 12}
+          },
+          "observations_sha256": "1b8e66128e1f48005a9ada5ca4f0fef71d3c5bee08c68e7048204fed7a4ec5d7",
+          "total": {"accepted": 87, "false_accept": 139, "false_reject": 8, "rejected": 64}
+        },
+        "fixed": {
+          "cases": 298,
+          "groups": {
+            "collisions": {"accepted": 8, "rejected": 16},
+            "examples": {"accepted": 5, "rejected": 9},
+            "groups": {"accepted": 54, "rejected": 90},
+            "padding": {"accepted": 28, "rejected": 88}
+          },
+          "observations_sha256": "d8cde1788c5521cf8aa819d3411f82872e9d53404643be9af88936d3fae01bd7",
+          "total": {"accepted": 95, "rejected": 203}
+        }
+      }
+    },
+    "characters": {
+      "method": "Append only a temporary export of homeOutcome in isolated copies. Prefix and suffix the target path with each BMP code point except surrogates, encoded as a numeric HTML reference. Compare to parse5 default tree attribute plus new URL against the homepage, excluding fragments. The two parsers share parse5 and Node URL behavior. Leading and trailing arrays give differing code points in hex.",
+      "parent": {
+        "cases": 126976,
+        "expected_accept": 66,
+        "false_accept": 38,
+        "false_reject": 0,
+        "leading": ["00a0", "1680", "2000", "2001", "2002", "2003", "2004", "2005", "2006", "2007", "2008", "2009", "200a", "2028", "2029", "202f", "205f", "3000", "feff"],
+        "trailing": ["00a0", "1680", "2000", "2001", "2002", "2003", "2004", "2005", "2006", "2007", "2008", "2009", "200a", "2028", "2029", "202f", "205f", "3000", "feff"],
+        "sha256": "89212d50751474bb6d096c579c53511250b9cfe27e6ac0696353d61275317f9f"
+      },
+      "fixed": {
+        "cases": 126976,
+        "expected_accept": 66,
+        "false_accept": 0,
+        "false_reject": 0,
+        "leading": [],
+        "trailing": [],
+        "sha256": "41b24439c5f0bfdbfead1ed73b9051a747ecedb19a277e5dbaef4b6e42c91acd"
+      }
+    },
+    "other_outcomes": {
+      "method": "Six link and base examples crossed with 15 conditions including robots rejection, delay limit, status errors, challenge, media type, read failure, timeout, missing heading, later 429 and normal completion. Verify order, report and exit independently from the link decision.",
+      "parent": {
+        "cases": 90,
+        "exit_counts": {"0": 5, "1": 73, "2": 12},
+        "observations_sha256": "a01b2c55aa390fb2b25a7366e13472402efaed65aa0733768b0ed570455b3975",
+        "wrong_gating": 8
+      },
+      "fixed": {
+        "cases": 90,
+        "exit_counts": {"0": 3, "1": 75, "2": 12},
+        "observations_sha256": "a3e1ef2f4eb4d07db1b996cfcbd8748ce893419a6638ea542493c96075324066",
+        "wrong_gating": 0
+      }
+    },
+    "prior_controls": {
+      "unchanged_inputs": {
+        "input_files": 186,
+        "inputs_sha256": "809178c181dbcdedfa25eb2b599e0103c0b2505a4a50bc4e742cefeb774a9aef",
+        "unchanged_inputs": 184,
+        "verified_script_and_lock_hashes": 4,
+        "network_control_sha256": "6c974ae11319b4f1b58e09c4c672b09f3bcbccf2a55432479572dac9c8f56085",
+        "collector_dns_errors": 9,
+        "control_content": 3,
+        "challenge_403": 6,
+        "challenge_ms": {"chromium": 12595, "camoufox": 15189},
+        "collector_exit": 1,
+        "control_exit": 1
+      },
+      "a29_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "a29_negative_controls": 39,
+      "concurrent_writers_single_winner": 12,
+      "dispatch_gaps_ms": [[1501.449, 1501.851, 3250.571, 1501.414], [1507.254, 1501.959, 3250.562, 1501.419]],
+      "round_224_timers": {
+        "body": {"outcome": "RATE_LIMITED", "elapsed_ms": 4528, "sent": 5, "aborted": 0, "next_ms": null},
+        "headers": {"outcome": "AUTH_REQUIRED", "elapsed_ms": 4527, "sent": 5, "aborted": 0, "next_ms": null},
+        "delayed": {"outcome": "CONTENT", "elapsed_ms": 4530, "sent": 6, "aborted": 0, "next_ms": 1501.5},
+        "queue": {"outcome": "CONTENT", "elapsed_ms": 4502, "sent": 6, "aborted": 2, "next_ms": 1502.0}
+      },
+      "round_225_timers": {
+        "body": {"outcome": "RATE_LIMITED", "elapsed_ms": 4526, "sent": 5, "aborted": 0, "next_ms": null},
+        "headers": {"outcome": "AUTH_REQUIRED", "elapsed_ms": 4523, "sent": 5, "aborted": 0, "next_ms": null},
+        "delayed": {"outcome": "CONTENT", "elapsed_ms": 4527, "sent": 6, "aborted": 0, "next_ms": 1501.8},
+        "queue": {"outcome": "CONTENT", "elapsed_ms": 4503, "sent": 6, "aborted": 2, "next_ms": 1501.0}
+      },
+      "round_227_timers": {
+        "page_pending": {"exit": 1, "rows": 2, "closed": 1, "when": 45026, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": null},
+        "page_late_success": {"exit": 1, "rows": 2, "closed": 1, "when": 45025, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true},
+        "page_late_error": {"exit": 1, "rows": 2, "closed": 1, "when": 45026, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true},
+        "socket_pending": {"exit": 1, "rows": 2, "closed": 1, "when": 45025, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": null},
+        "socket_late_success": {"exit": 1, "rows": 2, "closed": 1, "when": 45026, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true},
+        "socket_late_error": {"exit": 1, "rows": 2, "closed": 1, "when": 45026, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true},
+        "http_pending": {"exit": 1, "rows": 2, "closed": 1, "when": 45026, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": null},
+        "http_late_success": {"exit": 1, "rows": 2, "closed": 1, "when": 45025, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true},
+        "http_late_error": {"exit": 1, "rows": 2, "closed": 1, "when": 45025, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true}
+      },
+      "round_228_timers": {
+        "task_1": [1503.827, 1501.561, 1501.427, 1501.011],
+        "sync_1": [3251.706, 1502.022, 1501.83, 1501.034],
+        "task_2": [1502.901, 1502.066, 1500.95, 1501.01],
+        "sync_2": [1502.842, 3252.158, 1501.853, 1501.106],
+        "task_3": [1502.372, 1501.145, 1501.863, 1500.859],
+        "sync_3": [1503.969, 1502.065, 3251.096, 1501.935]
+      },
+      "round_229_timers": {
+        "finish": {
+          "valid": true,
+          "result": "CONTENT",
+          "elapsed_ms": 4583,
+          "reads": ["first"],
+          "observed": true
+        },
+        "fail": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 4583,
+          "reads": [],
+          "observed": true
+        },
+        "pending_failure": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 4582,
+          "reads": [],
+          "observed": true
+        },
+        "wrong_request": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 45031,
+          "reads": [],
+          "observed": true
+        },
+        "no_event": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 45024,
+          "reads": [],
+          "observed": true
+        },
+        "sibling": {
+          "valid": true,
+          "result": "CONTENT",
+          "elapsed_ms": 6085,
+          "reads": ["second"],
+          "observed": true
+        },
+        "both_failed": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 6084,
+          "reads": [],
+          "observed": true
+        },
+        "failed_read": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 4583,
+          "reads": ["first"],
+          "observed": true
+        }
+      },
+      "round_230_timers": {
+        "no_response": {"late": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 35016, "cleanup": false, "more": null, "sent": 3},
+        "no_load": {"late": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "TIMEOUT", "http": null, "seen": 200, "stop": null, "elapsed": 35029, "cleanup": false, "more": null, "sent": 4},
+        "selector": {"late": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "TIMEOUT", "http": 200, "seen": null, "stop": null, "elapsed": 45012, "cleanup": false, "more": null, "sent": 6},
+        "rate_limit": {"late": null, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "RATE_LIMITED", "http": null, "seen": 429, "stop": 429, "elapsed": 1498, "cleanup": false, "more": null, "sent": 3},
+        "sub_auth": {"late": null, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "AUTH_REQUIRED", "http": null, "seen": 200, "stop": 401, "elapsed": 3001, "cleanup": false, "more": null, "sent": 4},
+        "sub_late_return": {"late": true, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "DENIED", "http": null, "seen": 200, "stop": 403, "elapsed": 3000, "cleanup": false, "more": null, "sent": 4},
+        "sub_late_error": {"late": true, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "PROBE_ERROR", "http": null, "seen": 200, "stop": 407, "elapsed": 3000, "cleanup": false, "more": null, "sent": 4},
+        "document_error": {"late": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "HTTP_ERROR", "http": null, "seen": 503, "stop": null, "elapsed": 1499, "cleanup": false, "more": false, "sent": 4},
+        "marked": {"late": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "CHALLENGE", "http": null, "seen": 200, "stop": null, "elapsed": 1500, "cleanup": false, "more": null, "sent": 4},
+        "override": {"late": null, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "RATE_LIMITED", "http": null, "seen": 401, "stop": 429, "elapsed": 1499, "cleanup": true, "more": null, "sent": 3}
+      },
+      "round_231_timers": {
+        "no_reply": {"after": null, "phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 0, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 0, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20009, "cleanup": true, "more": null, "sent": 2},
+        "launch_delayed_timer": {"after": null, "phase": "launch", "attempts": 2, "budget": 20000, "navBudget": null, "closeCalls": 1, "extra": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20412, "cleanup": false, "more": null, "sent": 3},
+        "late_reply": {"after": true, "phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 1, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20010, "cleanup": true, "more": null, "sent": 2},
+        "late_reject": {"after": true, "phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 0, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 0, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20009, "cleanup": true, "more": null, "sent": 2},
+        "late_close_error": {"after": true, "phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 1, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20009, "cleanup": true, "more": null, "sent": 2},
+        "nav_delayed_timer": {"after": null, "phase": "goto", "attempts": 2, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": false, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "TIMEOUT", "http": 200, "seen": null, "stop": null, "elapsed": 35825, "cleanup": false, "more": null, "sent": 6},
+        "nav_inside": {"after": null, "phase": "selector", "attempts": 2, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": true, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 32027, "cleanup": false, "more": null, "sent": 7},
+        "normal": {"after": null, "phase": "selector", "attempts": 2, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 4503, "cleanup": false, "more": null, "sent": 6}
+      },
+      "dom_timers": {
+        "pending_names": {"exit": 1, "report": true, "closed": 8, "temporary_directories": 0, "outcome": "TIMEOUT", "elapsed_ms": 45000, "records": 0},
+        "delayed_names_real_timer": {"exit": 1, "report": true, "closed": 2, "temporary_directories": 0, "outcome": "TIMEOUT", "elapsed_ms": 45011, "records": 0},
+        "pending_heading": {"exit": 1, "report": true, "closed": 8, "temporary_directories": 0, "outcome": "TIMEOUT", "elapsed_ms": 45000, "records": 0}
+      },
+      "unchanged": ["response_pairs", "late_errors", "response_classification", "http_and_shutdown.combinations", "impit_wrapper", "browser_setup.combinations", "browser_setup.during_setup", "browser_setup.navigation_status", "dispatch_and_policy.examples", "dispatch_and_policy.combinations", "dispatch_and_policy.policy", "dispatch_and_policy.cutoff", "dispatch_and_policy.handoff", "product_completion.examples", "product_completion.pairs", "product_completion.status", "product_completion.playwright_client", "navigation_wait.examples", "navigation_wait.combinations", "navigation_wait.playwright_client", "deadline_enforcement.examples", "deadline_enforcement.combinations", "deadline_enforcement.playwright_client", "deadline_enforcement.publication", "browser_inventory.examples", "browser_inventory.combinations", "browser_inventory.inputs", "browser_inventory.mixed_manifests", "browser_inventory.concurrent_failures", "crawl_delay.examples", "crawl_delay.combinations", "crawl_delay.length_boundary", "crawl_delay.decimal_and_grouping"]
+    },
+    "limits": "Synthetic HTML and simulated transport, clock and driver. This check deliberately requires HTML links and does not test the navigability of SVG. No live browser, proxy or external site. Historical markup is unavailable. A07, Windows and release remain blocked.",
+    "validation": {
+      "clean_core": {"tests": 7426, "pass": 7426, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "log_sha256": "b65f3021c68583c6c3ffe11593b4caba4f7957e5ed6bf974c929a6a98809d8a1"},
+      "test_files": 197,
+      "retained_by_name": 7392,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
   }
 }

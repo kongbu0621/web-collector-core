@@ -2,6 +2,23 @@
 
 2026-12-12 至 21 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百三十四轮复核 · PR #20 首页练习链接与基址
+
+给首页提供合格的标题和唯一的 `href="/javascript-rendering&nbsp;"`。#20 合并提交 `5e08dbb` 和 #21 父提交 `0396e2d` 都放行了后续采样，在模拟的其余样本全部成功时退出 0。HTML 解码后，末尾的不换行空格会在 URL 路径中变成 `%C2%A0`。#20 只检查地址片段是否出现，父提交则先用 `trim()` 删掉了这个字符。
+
+[诊断脚本](../scripts/diagnose-practice-proxy.mjs)现在把解码后的属性值直接交给 URL 解析器，跳过空值和仅含 ASCII 空格或控制字符的链接。上述输入只产生一行 `UNVERIFIED`，退出 1。另一个问题是 Cheerio 按标签名选中了 SVG 和 MathML 中的同名元素，既可能误认链接，也可能选错基址。按[首页核对条件](v01-operations.md#本机代理对照诊断)，本轮只接受 HTML 命名空间中的标题、基址和锚点。嵌在 SVG 或 MathML 内的 HTML 元素仍可计入。
+
+| 核对项 | 结果 |
+| --- | --- |
+| [新增命令行回归](../tests/review-s58-proxy.test.mjs) | #20 通过 13/34，父提交通过 17/34，修复后通过 34/34。临时撤回 16 处行为，对应用例逐一失败，正常对照均通过 |
+| 字符引用 | 在路径前后分别加入 Unicode 基本多文种平面内的单个字符引用，跳过代理码位。用 parse5 默认树取得属性值，再用 Node URL 判断。126,976 组中，父提交对 19 种字符的首尾位置共误放行 38 次，修复后无差异 |
+| 三版命令行 | 各测 298 组，含 14 个示例、116 组字符边界、144 组基址与锚点组合、24 组属性与候选链接组合。按本轮判据，#20 误放行 200 组，父提交误放行 139 组、误拒绝 8 组。修复后 95 组通过、203 组止于首页，均符合预期 |
+| 其他状态 | 6 种链接场景各测 15 种条件，覆盖预检、状态码、挑战标记、读取失败和超时、缺少标题、浏览器关闭时的限流等。父提交有 8 组后续采样决定不符。修复后 90 组均符合预期 |
+
+GX10 ARM64 离线安装并编译，197 个文件共 7426/7426 通过，按名称和次数保留 7392 项旧测试。专项串行 500/500，120 份编译产物与父提交一致，11 份 Schema、11 项架构、10 项兼容和 37 项独立包非浏览器检查通过。已复跑等待间隔、安装文件、启动、导航、商品响应和报告发布对照。
+
+[验证数据](evidence/pr20-s58-review.json)见 `homepage_links`。测试使用合成 HTML、模拟传输和浏览器驱动。字符对照与脚本共享底层 parse5 和 Node URL 实现。未启动真实浏览器、连接代理或访问外站。历史记录没有首页正文，不能据此重判。采集器、锁文件和原始证据未改。A07、Windows 和整版发布仍为 **BLOCKED**。
+
 ## 第二百三十三轮复核 · PR #20 等待指令的精度与分组
 
 在 #20 合并提交 `5e08dbb` 和 #21 父提交 `99d8e02` 上，`Crawl-delay: 10.000000000000000001` 被当成 10 秒。同组先给 12 秒、再给 2 秒时，两版都按 2 秒继续。两种输入都产生 9 行成功报告。还有相反方向的取整偏差，父提交把正好 2.007 秒的等待记成了 2,008 毫秒。
