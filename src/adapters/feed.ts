@@ -22,7 +22,11 @@ function single(node: Element, local: string, uri = ''): Element | undefined {
 const innerText = (node: Element): string => node.parts.map(p => typeof p === 'string' ? p : innerText(p)).join('');
 const text = (node?: Element): string | null => node ? innerText(node).trim() || null : null;
 const attr = (node: Element, local: string, uri = '') => node.attrs.find(a => a.local === local && a.uri === uri)?.value;
-const escapeXml = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+// A literal CR would become LF on reparse. In attributes, literal tabs and
+// line breaks would also become spaces. Preserve references in XHTML output.
+const escapeXml = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+  .replaceAll('"', '&quot;').replaceAll('\r', '&#13;');
+const escapeAttribute = (s: string) => escapeXml(s).replaceAll('\t', '&#9;').replaceAll('\n', '&#10;');
 interface TextBudget { remaining: number }
 function bounded(value: string, budget: TextBudget): string {
   const bytes = Buffer.byteLength(value);
@@ -34,7 +38,7 @@ function serialize(node: Element, budget: TextBudget): string {
   if (node.uri) attrs.set(node.prefix ? 'xmlns:' + node.prefix : 'xmlns', node.uri);
   for (const a of node.attrs) if (a.prefix && a.prefix !== 'xmlns' && a.prefix !== 'xml') attrs.set('xmlns:' + a.prefix, a.uri);
   const parts = [bounded('<' + node.name, budget)];
-  for (const [name,value] of attrs) parts.push(bounded(` ${name}="${escapeXml(value)}"`, budget));
+  for (const [name,value] of attrs) parts.push(bounded(` ${name}="${escapeAttribute(value)}"`, budget));
   parts.push(bounded('>', budget));
   for (const part of node.parts) parts.push(typeof part === 'string' ? bounded(escapeXml(part), budget) : serialize(part, budget));
   parts.push(bounded('</' + node.name + '>', budget)); return parts.join('');
@@ -53,6 +57,48 @@ function link(value: string | undefined | null, base: string): string | null {
 }
 function malformed(): never {
   throw new CollectorError('PARSE_ERROR', 'feed', 'Feed XML is not well formed.');
+}
+// SAX passes through literal line breaks and attribute whitespace. XML 1.0
+// sections 2.11 and 3.3.3 require normalization before references expand.
+// Send unchanged spans directly to SAX, skipping markup inside literal blocks.
+function writeXml(parser: sax.SAXParser, input: string): void {
+  const xml = input.replace(/\r\n?/g, '\n');
+  function blockEnd(content: number, delimiter: string): number {
+    const close = xml.indexOf(delimiter, content);
+    if (close < 0) malformed();
+    return close + delimiter.length - 1;
+  }
+  let start = 0, tag = false;
+  for (let i = 0; i < xml.length; i++) {
+    const ch = xml[i]!;
+    if (!tag) {
+      if (ch === ']' && xml.startsWith(']]>', i)) malformed();
+      if (ch !== '<') continue;
+      if (xml.startsWith('<!--', i)) { i = blockEnd(i + 4, '-->'); continue; }
+      if (xml.startsWith('<![CDATA[', i)) { i = blockEnd(i + 9, ']]>'); continue; }
+      if (xml.startsWith('<?', i)) { i = blockEnd(i + 2, '?>'); continue; }
+      // The only other declaration we recognize is a DTD, rejected by SAX.
+      if (xml.startsWith('<!', i)) {
+        if (!xml.startsWith('<!DOCTYPE', i)) malformed();
+        break;
+      }
+      tag = true;
+    } else if (ch === '>') tag = false;
+    else if (ch === '<') malformed();
+    else if (ch === '"' || ch === "'") {
+      const close = xml.indexOf(ch, i + 1);
+      if (close < 0) malformed();
+      const value = xml.slice(i + 1, close);
+      if (value.includes('<')) malformed();
+      if (/[\t\n]/.test(value)) {
+        parser.write(xml.slice(start, i + 1));
+        parser.write(value.replace(/[\t\n]/g, ' '));
+        start = close;
+      }
+      i = close;
+    }
+  }
+  parser.write(xml.slice(start)).close();
 }
 function checkName(name: string): void {
   // SAX checks XML Name characters but splits qualified names at colons.
@@ -116,7 +162,7 @@ function parse(page: HttpPage): Element {
   };
   parser.ontext = append; parser.oncdata = append;
   parser.onclosetag = () => { stack.pop(); };
-  try { parser.write(page.text).close(); }
+  try { writeXml(parser, page.text); }
   catch (error) { if (error instanceof CollectorError) throw error; throw new CollectorError('PARSE_ERROR', 'feed', 'Feed XML could not be parsed.'); }
   if (!root || stack.length) return invalid('Feed XML has no complete root.');
   return root;

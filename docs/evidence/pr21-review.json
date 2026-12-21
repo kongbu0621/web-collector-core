@@ -8153,5 +8153,359 @@
       "package": 37
     },
     "scope": "Local static HTML, offline Firefox 158.0, loopback SDK and CLI. Browser actions were preflighted only. A07 remains blocked."
+  },
+  "feed_xml": {
+    "round": 256,
+    "date": "2026-12-22",
+    "orig": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "base": "e5e2ddca72b8c6c5d5b1c4800f042328e633c6f9",
+    "final_stability_inputs_sha256": "3516896cb4679b43509159fd3041a9250cf0dd24bb2c8b9c1d48c678581ec9c6",
+    "regression_file": "tests/review-pr21-feed-xml.test.mjs",
+    "regression": {
+      "orig": {
+        "tests": 75,
+        "pass": 16,
+        "fail": 59
+      },
+      "base": {
+        "tests": 75,
+        "pass": 19,
+        "fail": 56
+      },
+      "final": {
+        "tests": 75,
+        "pass": 75,
+        "fail": 0
+      },
+      "nested": {
+        "tests": 75,
+        "pass": 75,
+        "fail": 0
+      }
+    },
+    "offline_npm_nested_install": {
+      "files": 3,
+      "tests": 121,
+      "pass": 121,
+      "fail": 0
+    },
+    "mutation_tests": {
+      "cases": 75,
+      "failed_cases_per_isolated_change": {
+        "line-breaks": 32,
+        "cr-only": 24,
+        "crlf-only": 17,
+        "not-global": 21,
+        "tabs-only": 26,
+        "lf-only": 15,
+        "collapse-spaces": 9,
+        "drop-spaces": 30,
+        "first-space": 17,
+        "after-decode": 16,
+        "no-references": 6,
+        "carriage-reference": 4,
+        "line-reference": 4,
+        "tab-reference": 2,
+        "force-attr": 13,
+        "double-only": 8,
+        "single-only": 23,
+        "attr-left": 4,
+        "cdata-end": 4,
+        "declaration": 2,
+        "comment": 2,
+        "instruction": 1,
+        "cdata": 18,
+        "cdata-close": 2,
+        "attr-start": 30,
+        "attr-close": 30,
+        "trim-segments": 9,
+        "raw-cdata": 18,
+        "byte-count": 1,
+        "budget-bound": 1
+      }
+    },
+    "atom_reference": {
+      "method": "Enumerate strings of up to three tokens from 17 whitespace, reference and text tokens. Compare six fields to Expat and reparse the serialized XHTML to check the full tree.",
+      "builds": {
+        "orig": {
+          "expat": "expat_2.6.1",
+          "documents": 5220,
+          "differences": {
+            "id": 1604,
+            "title": 1604,
+            "link": 2840,
+            "categories": 2840,
+            "summary": 1604,
+            "authors": 4814,
+            "xhtml": 3335,
+            "errors": 0
+          },
+          "affected": 4989
+        },
+        "base": {
+          "expat": "expat_2.6.1",
+          "documents": 5220,
+          "differences": {
+            "id": 1604,
+            "title": 1604,
+            "link": 2840,
+            "categories": 2840,
+            "summary": 1604,
+            "authors": 1604,
+            "xhtml": 3335,
+            "errors": 0
+          },
+          "affected": 4635
+        },
+        "final": {
+          "expat": "expat_2.6.1",
+          "documents": 5220,
+          "differences": {
+            "id": 0,
+            "title": 0,
+            "link": 0,
+            "categories": 0,
+            "summary": 0,
+            "authors": 0,
+            "xhtml": 0,
+            "errors": 0
+          },
+          "affected": 0
+        },
+        "nested": {
+          "expat": "expat_2.6.1",
+          "documents": 5220,
+          "differences": {
+            "id": 0,
+            "title": 0,
+            "link": 0,
+            "categories": 0,
+            "summary": 0,
+            "authors": 0,
+            "xhtml": 0,
+            "errors": 0
+          },
+          "affected": 0
+        },
+        "npm-tree": {
+          "expat": "expat_2.6.1",
+          "documents": 5220,
+          "differences": {
+            "id": 0,
+            "title": 0,
+            "link": 0,
+            "categories": 0,
+            "summary": 0,
+            "authors": 0,
+            "xhtml": 0,
+            "errors": 0
+          },
+          "affected": 0
+        }
+      }
+    },
+    "rss_reference": {
+      "method": "Mix valid and malformed markup, character references, CDATA casing, comments and processing instructions after one valid item. Compare acceptance and title with Expat.",
+      "builds": {
+        "orig": {
+          "valid": 686,
+          "invalid": 386,
+          "wrong": 260,
+          "missed": 386,
+          "rejected": 0
+        },
+        "base": {
+          "valid": 686,
+          "invalid": 386,
+          "wrong": 260,
+          "missed": 386,
+          "rejected": 0
+        },
+        "final": {
+          "valid": 686,
+          "invalid": 386,
+          "wrong": 0,
+          "missed": 0,
+          "rejected": 0
+        },
+        "nested": {
+          "valid": 686,
+          "invalid": 386,
+          "wrong": 0,
+          "missed": 0,
+          "rejected": 0
+        },
+        "npm-tree": {
+          "valid": 686,
+          "invalid": 386,
+          "wrong": 0,
+          "missed": 0,
+          "rejected": 0
+        }
+      }
+    },
+    "offline_dom_reference": {
+      "firefox": "158.0",
+      "atom": 5220,
+      "xml_trees": 5220,
+      "rss": 1072,
+      "accepted": 686,
+      "invalid": 386,
+      "differences": 0
+    },
+    "boundaries": {
+      "attributes": [
+        127,
+        128,
+        129
+      ],
+      "depth": [
+        63,
+        64,
+        65
+      ],
+      "elements": [
+        99999,
+        100000,
+        100001
+      ],
+      "records": [
+        9999,
+        10000,
+        10001
+      ],
+      "xhtml_bytes": [
+        2704,
+        21296,
+        340016
+      ],
+      "large_document_bytes": 2111261
+    },
+    "loopback": {
+      "resume_and_exports": [
+        {
+          "version": "orig",
+          "values": [
+            "Title\r\nfirst",
+            "Title\r\nupper",
+            "Title\r\nend"
+          ],
+          "resume": "original after incompatible",
+          "hits": [
+            "/orig/first",
+            "/orig/upper",
+            "/orig/end"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        },
+        {
+          "version": "base",
+          "values": [
+            "Title\r\nfirst",
+            "Title\nupper",
+            "Title\nend"
+          ],
+          "resume": "final",
+          "hits": [
+            "/base/first",
+            "/base/upper",
+            "/base/end"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        },
+        {
+          "version": "final",
+          "values": [
+            "Title\nfirst",
+            "Title\nupper",
+            "Title\nend"
+          ],
+          "resume": "final",
+          "hits": [
+            "/final/first",
+            "/final/upper",
+            "/final/end"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        }
+      ],
+      "forced_stops": [
+        {
+          "type": "record_committed",
+          "committed_before": 2,
+          "pending": 2,
+          "attempts": 3,
+          "records": 6,
+          "hits": [
+            "/first",
+            "/book/next",
+            "/book/item"
+          ]
+        },
+        {
+          "type": "page_result",
+          "committed_before": 2,
+          "pending": 2,
+          "attempts": 3,
+          "records": 6,
+          "hits": [
+            "/first",
+            "/book/next",
+            "/book/item"
+          ]
+        }
+      ]
+    },
+    "previous_checks": {
+      "scripts": 98,
+      "identical_json_results": 108
+    },
+    "core": {
+      "files": 217,
+      "concurrency": 8,
+      "preserved_by_name_and_multiplicity": 9271,
+      "tests": 9346,
+      "pass": 9346,
+      "fail": 0
+    },
+    "focused": {
+      "files": 35,
+      "concurrency": 1,
+      "tests": 2148,
+      "pass": 2148,
+      "fail": 0
+    },
+    "verification": {
+      "compiled_changes": [
+        "adapters/feed.js"
+      ],
+      "public_declaration_unchanged": true,
+      "schemas": 11,
+      "architecture": 11,
+      "compatibility": 10,
+      "package": 37
+    },
+    "scope": "Offline XML fixtures and loopback SDK and CLI. Firefox used for XML DOM parsing only. A07 remains blocked."
   }
 }

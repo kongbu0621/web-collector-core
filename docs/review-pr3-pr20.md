@@ -2,6 +2,24 @@
 
 2026-12-12 至 22 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百五十六轮复核 · PR #21 订阅源换行与属性空白
+
+在父提交 `e5e2ddc` 上，同一个 RSS 条目仅把正文换行从 LF 换成 CRLF，采集器就会写入第二个版本。Atom 的链接属性在 `part` 和 `two` 之间换行时，URL 解析会直接把两段拼成 `parttwo`。按 XML 的属性值规则，这里应为 `part%20two`。此外，XHTML 中通过字符引用写出的回车、制表符和换行在导出后再次解析时可能变化。
+
+[订阅源解析器](../src/adapters/feed.ts)在 SAX 展开引用前按 [XML 1.0 第 2.11 节](https://www.w3.org/TR/xml/#sec-line-ends)统一行尾，再按[第 3.3.3 节](https://www.w3.org/TR/xml/#AVNormalize)处理属性中的字面空白。序列化 XHTML 时保留再次解析所需的字符引用，按输出字节计入预算。普通文本中直接写出的 `]]>`、属性中未转义的 `<` 和大小写错误的 CDATA 起始标记均会导致整页报 `PARSE_ERROR`。续跑和去重影响见[操作说明](v01-operations.md)。
+
+| 验证 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-pr21-feed-xml.test.mjs) | #20 合并版通过 16/75，父提交通过 19/75，修复版和嵌套依赖版均通过 75/75。先验证未改动副本，再逐一注入 30 处错误，每处触发 1 至 32 项失败 |
+| Atom 对照 | 从 17 种空白、字符引用及文本片段中枚举最多 3 个片段的组合，共 5220 份文档。与 Expat 2.6.1 比较六个字段和重新解析后的 XHTML，父提交有 4635 份至少一项不一致，含 2840 个链接和 3335 份 XHTML。修复后全部一致 |
+| RSS 对照 | 在正确条目后组合普通文本、字符引用、注释、处理指令、CDATA 和错误标记。父提交在 686 份有效文档中取错 260 个标题，另误收 386 份无效文档。修复后全部与 Expat 一致。离线 Firefox 158.0 复核上述两组共 6292 份文档，结果一致 |
+| 预算 | 分别测试 128 个属性、64 层嵌套、100000 个元素、10000 条记录的上限及其前后一项。按 2704、21296、340016 字节的 XHTML 输出核对预算，少 1 字节均拒绝，等于或多 1 字节均通过。另测 2111261 字节的文档 |
+| 写入与续跑 | 同一 RSS 条目分别用 CRLF 和 LF，修复后暂停续跑只保留一个版本。父提交已写入的 Atom 标题保留 CRLF，升级后续跑的两条标题使用 LF。新任务三条均为 LF。JSON、JSONL、CSV 与事件记录一致。分别在记录提交和页面完成时中断，恢复后均请求 3 页，导出 6 条不同记录 |
+
+GX10 ARM64 离线编译。217 个文件共 9346/9346 通过，按名称和次数保留原有 9271 项。35 个文件串行 2148/2148 通过。122 份编译产物中仅 `adapters/feed.js` 变化，公开声明、依赖锁和 11 份 Schema 未变。架构 11/11、兼容性 10/10、独立包 37/37 通过。npm 嵌套安装后 3 个文件共 121/121 通过，包含上述 75 项。回放上一轮 98 个脚本，108 份结果文件与父提交逐字节一致。
+
+[验证数据](evidence/pr21-review.json)见 `feed_xml`。这些样例集中检验 XML 字段和标记边界，未覆盖完整 XML 一致性测试集。未运行锁定双浏览器、外站、实际代理、Windows、macOS 或新版两小时长测。A07 仍阻塞发布。
+
 ## 第二百五十五轮复核 · PR #21 属性选择器中的大小写标志
 
 在父提交 `21b7cc0` 上，`a[data-step=next i]` 可以选中 `data-step="NEXT"`，把标志写成等价的 `\69` 却会在预检时收到 `CONFIG_INVALID`。底层解析器只接受直接写出的字母。这个问题会阻止任务启动。对父提交和修复版都能接受的写法，本轮对照没有发现匹配结果变化。
