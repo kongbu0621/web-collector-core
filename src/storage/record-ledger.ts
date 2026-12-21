@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+import { atPath } from '../adapters/extract.js';
 import { pageRecordKey, recordIdentity } from '../adapters/records.js';
 import { headMembers } from '../config/index.js';
 import type { CollectedRecord, PageResult, SourceConfig } from '../contracts/schemas.js';
@@ -10,6 +12,34 @@ type PageRows = {
   key: ReturnType<typeof pageRecordKey>;
 };
 
+// A content hash binds the stored payload, but two fields copied from the
+// same input must also agree. Compile at most one comparison per field.
+function projectionChecks(rule: SourceConfig['extraction']) {
+  const checks: { field: string; parent: string; suffix: string[] }[] = [];
+  if (rule.adapter === 'plugin') return checks;
+  const paths: [string, string[]][] = rule.adapter === 'json' ? Object.entries(rule.fields)
+    : rule.adapter === 'feed' ? Object.entries(rule.fields).map(([key, field]) => [key, [field]])
+    : Object.entries(rule.fields).map(([key, field]) => [key, [field.selector, field.attribute]]);
+  const mapped: [string, string[]][] = [];
+  // Shorter paths first, independent of configuration order. Exact aliases
+  // take priority over ancestors. Only JSON paths can have strict prefixes.
+  for (const [field, path] of paths.sort((a, b) => a[1].length - b[1].length)) {
+    const parent = mapped.findLast(([, prefix]) => prefix.every((part, i) => part === path[i]));
+    if (parent) checks.push({ field, parent: parent[0], suffix: path.slice(parent[1].length) });
+    mapped.push([field, path]);
+  }
+  return checks;
+}
+
+function matchesProjection(parent: unknown, suffix: string[], value: unknown): boolean {
+  if (isDeepStrictEqual(atPath(parent, suffix), value)) return true;
+  // Older runs could select the actual length of an array. The current
+  // adapter returns null. Neither exception applies to an object's own key.
+  if (suffix.at(-1) !== 'length') return false;
+  const container = atPath(parent, suffix.slice(0, -1));
+  return Array.isArray(container) && value === container.length;
+}
+
 // Pages count all extracted rows. Only fresh (key, content hash) pairs enter
 // records, so the sum of page counts is an upper bound, not an equality.
 export class RecordLedger {
@@ -20,6 +50,8 @@ export class RecordLedger {
   private readonly sourceIds = new Set<string>();
   private ordinal = 0;
   private readonly feedIds: string[];
+  private readonly projections: ReturnType<typeof projectionChecks>;
+  private readonly jsonFields: string[];
   private readonly headFields: [string, string[]][];
   private readonly projectsHeadStatus: boolean;
   private freshHeadStatus?: number;
@@ -33,6 +65,8 @@ export class RecordLedger {
     // A JSON path of [] selects the whole HEAD metadata object. A field
     // named "status" may instead select an unrelated header.
     this.headFields = source.http_request?.method === 'HEAD' && rule.adapter === 'json' ? Object.entries(rule.fields) : [];
+    this.projections = this.headFields.length ? [] : projectionChecks(rule);
+    this.jsonFields = rule.adapter === 'json' && !this.headFields.length ? Object.keys(rule.fields) : [];
     this.projectsHeadStatus = this.headFields.some(([, path]) => !path.length || (path.length === 1 && path[0] === 'status'));
   }
 
@@ -106,6 +140,19 @@ export class RecordLedger {
     for (const key of this.feedIds)
       if (!Object.hasOwn(record.payload, key) || record.payload[key] !== id) throw storageFailure();
     if (this.headFields.length) this.checkHeadFields(record.payload);
+    const payload = record.payload;
+    if (this.jsonFields.length && rule.adapter === 'json') {
+      if (Object.keys(payload).length !== this.jsonFields.length) throw storageFailure();
+      for (const key of this.jsonFields) {
+        if (!Object.hasOwn(payload, key) ||
+            (!rule.fields[key]!.length && (payload[key] === null || typeof payload[key] !== 'object')))
+          throw storageFailure();
+      }
+    }
+    for (const { field, parent, suffix } of this.projections) {
+      if (!Object.hasOwn(payload, field) || !Object.hasOwn(payload, parent) ||
+          !matchesProjection(payload[parent], suffix, payload[field])) throw storageFailure();
+    }
     // Historical payloads can contain already-rounded numeric IDs. Validate
     // their stored spelling without pretending that the lost digits exist.
     const raw = field ? record.payload[field] : mixed ? id : null;

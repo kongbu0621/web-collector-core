@@ -236,6 +236,46 @@ NONBLANK_ID = re.compile(r"[^ \t\n\r\v\f\u00a0\u1680\u2000-\u200a\u2028\u2029\u2
 HEAD_MEMBERS = frozenset(("status", "content_type", "content_length", "last_modified"))
 
 
+def projection_checks(rule):
+    """Bind each mapped field to its closest projected ancestor or alias."""
+    fields = rule.get("fields", {})
+    adapter = rule.get("adapter")
+    if adapter == "json":
+        paths = {name: tuple(path) for name, path in fields.items()}
+    elif adapter == "feed":
+        paths = {name: (key,) for name, key in fields.items()}
+    elif adapter == "html":
+        paths = {name: (spec["selector"], spec.get("attribute", "text")) for name, spec in fields.items()}
+    else:
+        return []
+    mapped, checks = {}, []
+    for name, path in sorted(paths.items(), key=lambda entry: len(entry[1])):
+        for n in range(len(path), -1, -1):
+            if path[:n] in mapped:
+                checks.append((name, mapped[path[:n]], path[n:]))
+                break
+        mapped[path] = name
+    return checks
+
+
+def matches_projection(parent, suffix, value):
+    for index, key in enumerate(suffix):
+        if isinstance(parent, dict):
+            parent = parent.get(key)
+        elif isinstance(parent, list):
+            if key == "length" and index == len(suffix) - 1:
+                # Historical array lengths and the current missing-member value.
+                return value is None or (type(value) in (int, float) and value == len(parent))
+            if not re.fullmatch(r"0|[1-9][0-9]*", key):
+                return value is None
+            position = int(key)
+            parent = parent[position] if position < len(parent) else None
+        else:
+            parent = None
+    # Python's ordinary equality considers True and 1 equal, even in arrays.
+    return canonical_json(parent) == canonical_json(value)
+
+
 def head_status(fields, payload):
     """Reconcile aliases and whole-object projections of one HEAD response."""
     if payload.keys() != fields.keys():
@@ -293,6 +333,8 @@ class Observed:
         rule = (source or {}).get("extraction", {})
         self.required = rule.get("required_fields", [])
         self.id_field = rule.get("id_field")
+        self.projections = projection_checks(rule) if self.method != "HEAD" else []
+        self.json_fields = rule.get("fields") if rule.get("adapter") == "json" and self.method != "HEAD" else None
         self.positional_only = not self.id_field and rule.get("adapter") in ("html", "json")
         self.feed_ids = []
         if rule.get("adapter") == "feed" and not self.id_field:
@@ -470,6 +512,13 @@ class Observed:
                     raise RuntimeError("Invalid record required field")
             if any(field not in payload or payload[field] != identity for field in self.feed_ids):
                 raise RuntimeError("Invalid record feed identity")
+            if self.json_fields is not None:
+                if payload.keys() != self.json_fields.keys() or any(
+                        not path and not isinstance(payload[name], (dict, list)) for name, path in self.json_fields.items()):
+                    raise RuntimeError("Invalid record JSON fields")
+            for name, parent, suffix in self.projections:
+                if name not in payload or parent not in payload or not matches_projection(payload[parent], suffix, payload[name]):
+                    raise RuntimeError("Invalid record field projection")
             if self.method == "HEAD":
                 if self.fresh:
                     raise RuntimeError("Invalid record count for HEAD")

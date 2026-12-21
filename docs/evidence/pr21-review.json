@@ -11177,5 +11177,214 @@
       "package": 37
     },
     "scope": "Offline JSON fixtures, loopback SDK, CLI and strict Python CSV reader. Spreadsheet application import was not tested. A07 remains blocked."
+  },
+  "record_projections": {
+    "round": 264,
+    "date": "2026-12-22",
+    "orig": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "base": "fcae3ea1103721d9a04fa2d87bb8b7dec1c6c791",
+    "final_stability_inputs_sha256": "30bbd6796bd3a0ab4da7ee046680cf1e881ef9896aed5126f2b639f62a542190",
+    "regression_file": "tests/review-pr21-projections.test.mjs",
+    "regression": {
+      "orig": {
+        "tests": 60,
+        "pass": 8,
+        "fail": 52
+      },
+      "base": {
+        "tests": 60,
+        "pass": 8,
+        "fail": 52
+      },
+      "final": {
+        "tests": 60,
+        "pass": 60,
+        "fail": 0
+      },
+      "nested": {
+        "tests": 60,
+        "pass": 60,
+        "fail": 0
+      }
+    },
+    "offline_npm_nested_install": {
+      "files": 11,
+      "tests": 555,
+      "pass": 555,
+      "fail": 0
+    },
+    "mutation_tests": {
+      "cases": 60,
+      "export_only": [
+        "js-treat-prefix-as-alias",
+        "js-ignore-attribute"
+      ],
+      "failed_cases_per_isolated_change": {
+        "skip-js-checks": 23,
+        "omit-js-shape": 2,
+        "js-exact-only": 16,
+        "js-treat-prefix-as-alias": 5,
+        "js-unsorted": 13,
+        "js-no-legacy": 1,
+        "js-boolean-length": 1,
+        "js-ignore-attribute": 1,
+        "js-skip-feed": 2,
+        "skip-python-checks": 21,
+        "omit-python-shape": 2,
+        "python-exact-only": 14,
+        "python-truth": 3,
+        "python-accept-leading-zero": 5,
+        "python-no-legacy": 1,
+        "python-html-default": 2,
+        "python-feed-ignore": 2
+      }
+    },
+    "model": {
+      "method": "Use JSON extraction on 13 member names and 12 values, paths of depth 1, 2, 3, 9, 19 and 20, three mapping patterns and both declaration orders. Modify one mapped value and recompute the payload hash. Add 1, 2, 3, 49, 99 and 100 field configurations. Check each record with RecordLedger and the Python consumer. Counts refer to the same input cases.",
+      "builds": {
+        "base": {
+          "js": {
+            "valid": 5622,
+            "rejected": 0,
+            "accepted_invalid": 5621
+          },
+          "py": {
+            "valid": 5622,
+            "rejected": 0,
+            "accepted_invalid": 5621
+          }
+        },
+        "final": {
+          "js": {
+            "valid": 5622,
+            "rejected": 5621,
+            "accepted_invalid": 0
+          },
+          "py": {
+            "valid": 5622,
+            "rejected": 5621,
+            "accepted_invalid": 0
+          }
+        },
+        "npm-tree": {
+          "js": {
+            "valid": 5622,
+            "rejected": 5621,
+            "accepted_invalid": 0
+          },
+          "py": {
+            "valid": 5622,
+            "rejected": 5621,
+            "accepted_invalid": 0
+          }
+        }
+      }
+    },
+    "loopback": {
+      "method": "Pause and resume #20, parent and new journals. Use original runtime when #20 cannot resume in the newer runtime. Re-export JSON, JSONL and CSV from each snapshot via SDK and CLI, compare logs and replay Python output separately for each invocation. Inject one error in row two at page commit and count delivered and persisted rows.",
+      "parent_commit": [
+        {
+          "kind": "copy",
+          "rows": 2,
+          "saved": 2
+        },
+        {
+          "kind": "whole",
+          "rows": 2,
+          "saved": 2
+        },
+        {
+          "kind": "absent",
+          "rows": 2,
+          "saved": 2
+        },
+        {
+          "kind": "field",
+          "rows": 2,
+          "saved": 2
+        }
+      ],
+      "fixed_commit": [
+        {
+          "kind": "copy",
+          "rows": 0,
+          "saved": 0,
+          "err": "STORAGE_ERROR"
+        },
+        {
+          "kind": "whole",
+          "rows": 0,
+          "saved": 0,
+          "err": "STORAGE_ERROR"
+        },
+        {
+          "kind": "absent",
+          "rows": 0,
+          "saved": 0,
+          "err": "STORAGE_ERROR"
+        },
+        {
+          "kind": "field",
+          "rows": 0,
+          "saved": 0,
+          "err": "STORAGE_ERROR"
+        }
+      ],
+      "runs": [
+        {
+          "from": "orig",
+          "paused": 2,
+          "finished": 4,
+          "requests": 3,
+          "length": 2
+        },
+        {
+          "from": "base",
+          "paused": 2,
+          "finished": 4,
+          "requests": 3,
+          "length": null
+        },
+        {
+          "from": "final",
+          "paused": 2,
+          "finished": 4,
+          "requests": 3,
+          "length": null
+        }
+      ]
+    },
+    "previous_checks": {
+      "scripts": 139,
+      "identical_json_results": 154,
+      "identical_reexports": 3
+    },
+    "core": {
+      "files": 225,
+      "concurrency": 8,
+      "preserved_by_name_and_multiplicity": 9720,
+      "tests": 9780,
+      "pass": 9780,
+      "fail": 0
+    },
+    "focused": {
+      "files": 56,
+      "concurrency": 1,
+      "tests": 2921,
+      "pass": 2921,
+      "fail": 0
+    },
+    "verification": {
+      "compiled_changes": [
+        "storage/record-ledger.js",
+        "storage/record-ledger.d.ts"
+      ],
+      "public_declaration_unchanged": true,
+      "schemas": 11,
+      "architecture": 11,
+      "compatibility": 10,
+      "package": 37
+    },
+    "scope": "Offline JSON, HTML and RSS fixtures and loopback SDK, CLI and Python consumer. No live endpoints or locked browsers. A07 remains blocked."
   }
 }
