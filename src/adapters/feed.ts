@@ -92,6 +92,25 @@ function atomLink(item: Element): string | null {
 function malformed(): never {
   throw new CollectorError('PARSE_ERROR', 'feed', 'Feed XML is not well formed.');
 }
+// XML 1.0 NameStartChar without colon. Processing instruction targets in a
+// namespace-aware document are NCNames, including supplementary characters.
+const nameStart = /[A-Z_a-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u02ff\u0370-\u037d\u037f-\u1fff\u200c-\u200d\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd\u{10000}-\u{effff}]/u;
+function checkInstruction(body: string, atStart: boolean): void {
+  const space = body.search(/[ \t\n]/);
+  const target = space < 0 ? body : body.slice(0, space);
+  if (!target) malformed();
+  if (/^xml$/i.test(target)) {
+    // The XML declaration is allowed only at the start, after an optional BOM.
+    const declaration = body.replace(/[ \t\n]+/g, ' ');
+    if (!atStart || !/^xml version ?= ?(['"])1\.\d+\1(?: encoding ?= ?(['"])[A-Za-z][A-Za-z0-9._-]*\2)?(?: standalone ?= ?(['"])(?:yes|no)\3)? ?$/.test(declaration)) malformed();
+    return;
+  }
+  let first = true;
+  for (const ch of target) {
+    if (!nameStart.test(ch) && (first || !/[.0-9\-\u00b7\u0300-\u036f\u203f-\u2040]/.test(ch))) malformed();
+    first = false;
+  }
+}
 // SAX passes through literal line breaks and attribute whitespace. XML 1.0
 // sections 2.11 and 3.3.3 require normalization before references expand.
 // Send unchanged spans directly to SAX, skipping markup inside literal blocks.
@@ -110,12 +129,24 @@ function writeXml(parser: sax.SAXParser, input: string): void {
       if (ch !== '<') continue;
       if (xml.startsWith('<!--', i)) { i = blockEnd(i + 4, '-->'); continue; }
       if (xml.startsWith('<![CDATA[', i)) { i = blockEnd(i + 9, ']]>'); continue; }
-      if (xml.startsWith('<?', i)) { i = blockEnd(i + 2, '?>'); continue; }
+      if (xml.startsWith('<?', i)) {
+        const end = blockEnd(i + 2, '?>');
+        checkInstruction(xml.slice(i + 2, end - 1), i === 0 || (i === 1 && xml[0] === '\ufeff'));
+        // SAX can read past the first ?> when the data ends in '?'.
+        // Keep the text boundary but never pass instruction data as markup.
+        parser.write(xml.slice(start, i));
+        parser.write('<?pi?>');
+        start = end + 1;
+        i = end;
+        continue;
+      }
       // The only other declaration we recognize is a DTD, rejected by SAX.
       if (xml.startsWith('<!', i)) {
         if (!xml.startsWith('<!DOCTYPE', i)) malformed();
         break;
       }
+      // SAX tolerates whitespace before both opening and closing tag names.
+      if (/[ \t\n]/.test(xml[i + (xml[i + 1] === '/' ? 2 : 1)]!)) malformed();
       tag = true;
     } else if (ch === '>') tag = false;
     else if (ch === '<') malformed();
@@ -140,7 +171,7 @@ function checkName(name: string): void {
   const split = name.indexOf(':');
   if (split < 0) return;
   if (!split || split !== name.lastIndexOf(':') || split === name.length - 1 ||
-      /[.0-9\-\u00b7\u0300-\u036f\u203f-\u2040]/.test(name[split + 1]!)) malformed();
+      !nameStart.test(name[split + 1]!)) malformed();
 }
 function parse(page: HttpPage): Element {
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff\ufffe\uffff]/u.test(page.text))

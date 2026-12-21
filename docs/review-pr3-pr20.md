@@ -2,6 +2,25 @@
 
 2026-12-12 至 22 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百六十一轮复核 · PR #21 处理指令后的订阅源记录
+
+父提交 `836931a` 解析 `A<?note why??>B<?end?>C` 得到 `AC`，有时还会跳过整条记录。原因是底层 SAX 在处理连续问号时可能越过第一个 `?>`，把后续文本和元素一并当成指令。若没有下一条指令，合法页面可能被拒绝。
+
+[订阅源解析器](../src/adapters/feed.ts)按 [XML 1.0 处理指令规则](https://www.w3.org/TR/xml/#sec-pi)定位结束符，校验指令名和声明位置，再传给 SAX 一个不含原始数据的指令以保留文本边界。现在示例得到 `ABC`。另修复了标签名前非法空白仍被接受的问题。详见[使用说明](v01-operations.md)。
+
+| 验证 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-pr21-feed-instructions.test.mjs) | #20 合并版和父提交均通过 14/68，修复版及嵌套依赖版通过 68/68。单独注入 26 种错误，每次触发 1 至 47 项失败 |
+| 独立对照 | RSS、Atom 各 2784 组。用 Python ElementTree 核对结构和 ID，并单独检查重复标题或 ID。父提交两种格式合计 436 组 ID 错误、436 组误拒、2820 组误收、16 组错误分类不符。修复后 2096 组有效，3400 组报 `PARSE_ERROR`，72 组报 `CONTENT_INVALID`，均符合预期 |
+| 双条目 | 分别用指令包围两个 ID 的不同部分或整个第二条记录，核对按 ID 和标题映射的结果。352 组中父提交误报重复 80 组、漏掉第二条 80 组。修复后全部保留两条，记录键和内容哈希均与无指令时一致 |
+| 边界 | 检查 138 个指令名称字符边界、两种格式各 0、1、9999、10000、10001 条记录，文本片段数在 100000 前后，连续问号数在 65536 和 131072 前后。万条页内首条、第 5000 条、末条的重复标题和错误实体均拒绝整页 |
+| 内置与插件 | 分别使用默认 ID、以标题作 ID、仅输出原始 ID。每组 7 页，2 页各提交 1 条、1 个合法空页、3 页语法错误、1 页内容错误。导出与提交事件一致 |
+| 续跑与导出 | 父提交已写入的 `Draft` 不会自动恢复为 `DraftOne`，后续页面保留完整 ID。#20 暂停日志与新版不兼容，拒绝恢复后原日志未变，原运行时仍可完成。核对 JSON、JSONL、CSV 导出。分别在记录提交和页面完成时中断，恢复后各补两页，每次导出 6 条记录 |
+
+GX10 ARM64 离线编译。222 个测试文件共 9624/9624 通过，按名称和次数保留原有 9556 项。40 个文件串行 2426/2426 通过，npm 嵌套安装后 8 个文件共 399/399 通过。122 份编译产物中仅 `adapters/feed.js` 变化，公开声明、依赖锁和 11 份 Schema 未变。架构 11/11、兼容性 10/10、独立包 37/37 通过。回放上一轮 124 个脚本，138 份结果与父提交逐字节一致。
+
+[验证数据](evidence/pr21-review.json)见 `feed_instructions`。本轮使用离线样例和本机回环，未覆盖完整 XML 合规测试集、锁定双浏览器、外站、实际代理、Windows、macOS 或新版两小时长测。A07 仍阻塞发布。
+
 ## 第二百六十轮复核 · PR #21 订阅源重复字段与记录身份
 
 在父提交 `e0f4024` 上，RSS 或 Atom 同一条目含有两个标题时，交换 `Draft` 与 `Published` 的顺序就会改变输出。配置标题作 `id_field` 后，同一条目的记录键也随之改变。类似情况还会影响摘要、日期和 Atom 作者署名。
