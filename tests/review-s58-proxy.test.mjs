@@ -88,6 +88,68 @@ for (const [delay, interval] of [
   });
 }
 
+test('S5.8 interval / every millisecond and its decimal neighbors', async () => {
+  const { crawlInterval } = await import('../scripts/diagnose-practice-proxy.mjs');
+  for (let ms = 1500; ms <= 10000; ms++) {
+    const seconds = n => Math.floor(n / 1000) + '.' + String(n % 1000).padStart(3, '0');
+    for (const [value, expected] of [
+      [seconds(ms - 1) + '999999999999999', ms],
+      [seconds(ms), ms],
+      [seconds(ms) + '000000000000001', ms + 1]
+    ]) {
+      assert.equal(crawlInterval('User-agent: *\nCrawl-delay: ' + value), expected, value);
+    }
+  }
+});
+
+const wildcard = 'User-agent: *\n';
+const specific = 'User-agent: web-collector-core\n';
+const other = 'User-agent: web-collector-core-extra\n';
+for (const [name, policy, interval] of [
+  ['exact milliseconds', wildcard + 'Crawl-delay: 2.007', 2007],
+  ['above minimum', wildcard + 'Crawl-delay: 1.500000000000000001', 1501],
+  ['above second', wildcard + 'Crawl-delay: 2.0000000000000001', 2001],
+  ['below cap', wildcard + 'Crawl-delay: 9.999999999999999999', 10000],
+  ['at cap', wildcard + 'Crawl-delay: 00010.000000000000000000', 10000],
+  ['above cap', wildcard + 'Crawl-delay: 10.000000000000000001', null],
+  ['leading point', wildcard + 'Crawl-delay: .500', 1500],
+  ['trailing point', wildcard + 'Crawl-delay: 2.', 2000],
+  ['duplicate decreasing', wildcard + 'Crawl-delay: 9\nCrawl-delay: 1', 9000],
+  ['duplicate increasing', wildcard + 'Crawl-delay: 1\nCrawl-delay: 9', 9000],
+  ['duplicate over cap', wildcard + 'Crawl-delay: 12\nCrawl-delay: 2', null],
+  ['repeated groups', specific + 'Crawl-delay: 4.0001\n' + specific + 'Crawl-delay: 3', 4001],
+  ['consecutive agents', specific + '# comment\n\n' + other + 'Crawl-delay: 8', 8000],
+  ['case version CR', ' USER-AGENT : WEB-COLLECTOR-CORE/1.2\r CrAwL-Delay : 2.007 # 14', 2007],
+  ['CRLF', wildcard + 'Crawl-delay: 7\r\nCrawl-delay: 3', 7000],
+  ['comment only', wildcard + '# Crawl-delay: 11', 1500],
+  ['unmatched group', other + 'Crawl-delay: 11\n' + wildcard + 'Crawl-delay: 3', 3000],
+  ['no group', 'Crawl-delay: 11\n' + wildcard + 'Allow: /', 1500],
+  ['explicit overrides wildcard', wildcard + 'Crawl-delay: 11\n' + specific + 'Crawl-delay: 3', 3000],
+  ['explicit without delay', specific + 'Allow: /\n' + wildcard + 'Crawl-delay: 11', 1500],
+  ['explicit zero', specific + 'Crawl-delay: 0\n' + wildcard + 'Crawl-delay: 7', 1500],
+  ['shared group', wildcard + specific + 'Crawl-delay: 4\n' + wildcard + 'Crawl-delay: 11', 4000],
+  ['unrelated invalid', other + 'Crawl-delay: bad\n' + wildcard + 'Crawl-delay: 5', 5000],
+  ['unknown directive', wildcard + 'Other: yes\n' + other + 'Crawl-delay: 12', 1500],
+  ['invalid overwritten', specific + 'Crawl-delay: bad\nCrawl-delay: 2', null],
+  ['empty', wildcard + 'Crawl-delay: # missing', null],
+  ['negative', wildcard + 'Crawl-delay: -2', null],
+  ['exponent', wildcard + 'Crawl-delay: 1e1', null],
+  ['hex', wildcard + 'Crawl-delay: 0x9', null],
+  ['extra colon', wildcard + 'Crawl-delay: 1:30', null],
+  ['disallowed path', wildcard + 'Crawl-delay: 2.007\nDisallow: /javascript-rendering', null],
+  ['disallowed home', specific + 'Crawl-delay: 2\nDisallow: /', null]
+]) {
+  test('S5.8 interval / ' + name, () => {
+    const result = probe({ policy, validHeadings: true }, interval === null, 'CONTENT', interval === null ? 2 : 0);
+    if (!result) return;
+    const { trace, report } = result;
+    assert.equal(report.min_interval_ms, interval);
+    assert.equal(report.samples.length, 9);
+    assert.equal(trace.sent.length, 14);
+    for (const [i, time] of trace.sent.slice(1).entries()) assert.equal(time - trace.sent[i], interval);
+  });
+}
+
 for (const [offset, rule, unicode, ok] of [
   [-1, 'Allow: /', false, true],
   [0, 'Allow: /', true, true],

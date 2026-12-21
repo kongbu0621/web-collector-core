@@ -453,19 +453,59 @@ async function main() {
   }
 }
 
+function delayMilliseconds(value) {
+  // Round the original decimal up once. Converting seconds to a double first
+  // can lose a nonzero tail above 10 s, or add a millisecond to e.g. 2.007.
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value)) return Infinity;
+  const [seconds, fraction = ''] = value.split('.');
+  return Number(seconds) * 1000 + Number(fraction.slice(0, 3).padEnd(3, '0')) +
+    Number(/[1-9]/.test(fraction.slice(3)));
+}
+
+export function crawlInterval(text) {
+  // robots-parser 3.1.2 retains only the last numeric delay. Mirror its
+  // nonstandard directive groups, keeping the strictest delay for each match.
+  const delays = new Map();
+  const group = new Set();
+  let readingAgents = false;
+  for (const line of text.split(/[\r\n]/)) {
+    if (line.trimStart().startsWith('<')) throw new Error('ROBOTS');
+    const directive = line.split('#', 1)[0];
+    const colon = directive.indexOf(':');
+    if (colon < 0) continue;
+    const name = directive.slice(0, colon).trim().toLowerCase();
+    if (!name) continue;
+    const value = directive.slice(colon + 1).trim();
+    if (name === 'user-agent') {
+      if (!readingAgents) group.clear();
+      const token = value.toLowerCase().match(/^(?:\*|[a-z_-]+)/)?.[0];
+      if (token === agent || token === '*') {
+        group.add(token);
+        if (!delays.has(token)) delays.set(token, 0);
+      }
+    } else if (name === 'crawl-delay' && group.size) {
+      const ms = delayMilliseconds(value);
+      for (const token of group) delays.set(token, Math.max(delays.get(token), ms));
+    }
+    readingAgents = name === 'user-agent';
+  }
+  // An explicit agent group takes precedence even when it has no delay.
+  return Math.max(1500, delays.get(agent) ?? delays.get('*') ?? 0);
+}
+
 async function diagnose(files, proxy, pem) {
   const client = new Impit({ proxyUrl: proxy, timeout, http3: false, followRedirects: false,
     ignoreTlsErrors: false, vanillaFallback: false });
   const started = new Date().toISOString();
   const robots = await readPage(client, robotsUrl, 'text/plain');
   // A truncated policy could omit a disallow rule or a longer crawl delay.
-  if (robots.result || robots.text.length > maxPolicyLength ||
-      robots.text.split(/[\r\n]/).some(line => line.trimStart().startsWith('<')))
-    throw new Error('ROBOTS');
+  if (robots.result || robots.text.length > maxPolicyLength) throw new Error('ROBOTS');
+  const interval = crawlInterval(robots.text);
+  if (interval > 10000) throw new Error('POLICY');
   const policy = robotsParser(robotsUrl, robots.text);
   const rules = url => policy.isAllowed(url, agent) === true;
-  const interval = Math.max(1500, Math.ceil((policy.getCrawlDelay(agent) ?? 0) * 1000));
-  if (!Number.isFinite(interval) || interval > 10000 || ![origin + '/', dynamic, challenge].every(rules)) throw new Error('POLICY');
+  if ((policy.getCrawlDelay(agent) ?? 0) > interval / 1000 ||
+      ![origin + '/', dynamic, challenge].every(rules)) throw new Error('POLICY');
   let due = performance.now() + interval;
   const dispatch = async (start, signal, deadline = Infinity, canSend = () => true) => {
     while (!signal?.aborted) {
