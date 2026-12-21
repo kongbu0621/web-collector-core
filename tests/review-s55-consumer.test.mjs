@@ -16,8 +16,8 @@ test('S5.5 Python checks the identity of a batch row before forwarding it', asyn
   t.after(() => rm(data_dir, { recursive: true, force: true }));
   const site = await fixture();
   t.after(() => site.close());
-  const jobs = ['positional', 'identified', 'HEAD', 'POST'].map(source_id => {
-    const endpoint = site.base + (source_id === 'HEAD' ? '/redirect' : '/ok');
+  const jobs = ['positional', 'identified', 'HEAD', 'POST', 'json'].map(source_id => {
+    const endpoint = site.base + (source_id === 'HEAD' ? '/redirect' : source_id === 'json' ? '/json' : '/ok');
     const config = source({ schema_version: '4', source_id, respect_robots_txt: false });
     if (source_id !== 'positional') config.extraction.id_field = 'title';
     if (source_id === 'HEAD') {
@@ -25,6 +25,9 @@ test('S5.5 Python checks the identity of a batch row before forwarding it', asyn
       config.extraction = { adapter: 'json', fields: { status: ['status'] }, required_fields: ['status'], id_field: 'status' };
     } else if (source_id === 'POST') {
       config.http_request = { method: 'POST', endpoint, json: { q: 'test' }, read_only: true, idempotent: true };
+    } else if (source_id === 'json') {
+      config.extraction = { adapter: 'json', records_path: ['items'], fields: { title: ['title'], nested: ['nested'] },
+        required_fields: ['title'], id_field: 'title' };
     }
     return { source: config, request: { schema_version: '4', source_id, seed_urls: [endpoint] } };
   });
@@ -35,7 +38,7 @@ test('S5.5 Python checks the identity of a batch row before forwarding it', asyn
   }
   const records = items.filter(item => item.event.type === 'record_committed').map(item => item.event.data);
   assert.equal(records.length, jobs.length);
-  assert.ok(records.every(r => r.url === site.base + '/ok'));
+  assert.ok(records.every(r => r.url === site.base + (r.source_id === 'json' ? '/json' : '/ok')));
   assert.deepEqual(records.filter(r => r.source_record_id === null).map(r => r.source_id), ['positional']);
   const cli = join(data_dir, 'replay.mjs'), input = join(data_dir, 'jobs.json');
   await writeFile(input, JSON.stringify({ jobs }));
@@ -69,7 +72,7 @@ test('S5.5 Python checks the identity of a batch row before forwarding it', asyn
     ['noncanonical numeric identity', r => {
       r.payload.title = 1.25e-7;
       setId(r, '1.25e-07');
-    }],
+    }, 'json'],
     ['missing configured ID', r => r.source_record_id = null],
     ['different ID in payload', r => {
       r.payload.title = 'another project';
@@ -86,16 +89,22 @@ test('S5.5 Python checks the identity of a batch row before forwarding it', asyn
     assert.match(bad.error, /Invalid record/);
     assert.deepEqual(bad.rows, records.slice(0, records.findIndex(r => r.source_id === target)));
   });
-  // Keep the original stream boundaries while exercising the SDK's
-  // canonical payload order and the decimal/exponent transition.
-  const varied = structuredClone(items);
-  const variedRow = varied.find(x => x.source_id === 'identified' && x.event.type === 'record_committed').event.data;
-  variedRow.payload = { title: 1.25e-7, nested: { '\uE000': 1e-6, '🪐': [5e-324, -0.0000123, null, true, 'abc\ud800'] } };
-  variedRow.source_record_id = String(variedRow.payload.title);
-  variedRow.record_key = hash([variedRow.source_id, 'id', variedRow.source_record_id]);
-  variedRow.content_hash = hash(variedRow.payload);
-  const decimal = await replay(varied);
-  assert.equal(decimal.code, 0, decimal.error);
-  assert.deepEqual(decimal.rows.find(row => row.source_id === 'identified'), variedRow);
-  assert.equal(site.hits.length, 5);
+  // The same canonical payload and decimal identity are possible for
+  // the JSON mapping, but cannot come from a text-only HTML extraction.
+  for (const target of ['identified', 'json']) {
+    const varied = structuredClone(items);
+    const variedRow = varied.find(x => x.source_id === target && x.event.type === 'record_committed').event.data;
+    variedRow.payload = { title: 1.25e-7, nested: { '\uE000': 1e-6, '🪐': [5e-324, -0.0000123, null, true, 'abc\ud800'] } };
+    setId(variedRow, String(variedRow.payload.title));
+    const decimal = await replay(varied);
+    if (target === 'json') {
+      assert.equal(decimal.code, 0, decimal.error);
+      assert.deepEqual(decimal.rows.find(row => row.source_id === target), variedRow);
+    } else {
+      assert.equal(decimal.code, 1);
+      assert.match(decimal.error, /Invalid record HTML/);
+      assert.deepEqual(decimal.rows, records.slice(0, records.findIndex(r => r.source_id === target)));
+    }
+  }
+  assert.equal(site.hits.length, 6);
 });

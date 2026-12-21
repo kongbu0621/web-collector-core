@@ -1266,7 +1266,7 @@ export class RunStore {
         }
       }
       totalLimitClaimed ||= needsTotalLimit(result, limits);
-      RecordLedger.checkPage(result, limits.max_records_per_page, total);
+      RecordLedger.checkPage(result, source, total);
       extracted += result.record_count;
       if (row.reported !== 1) {
         // P1 commits a page before P2 delivers it. One page can still be due.

@@ -11771,5 +11771,487 @@
       "package": 37
     },
     "scope": "Offline RSS, Atom and JSON fixtures and loopback SDK, CLI and Python consumer. No live endpoints or locked browsers. A07 remains blocked."
+  },
+  "html_record_fields": {
+    "round": 266,
+    "date": "2026-12-22",
+    "orig": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "base": "63cdff46d0924ef84ee6e446adbb79e6c5044766",
+    "final_stability_inputs_sha256": "0b4e314500c7f0134ff9f392649d4b8f01a754da7c1a5024a40ec8c699f3f4cf",
+    "regression_file": "tests/review-pr21-projections.test.mjs",
+    "regression": {
+      "orig": {
+        "tests": 48,
+        "pass": 3,
+        "fail": 45
+      },
+      "base": {
+        "tests": 48,
+        "pass": 3,
+        "fail": 45
+      },
+      "final": {
+        "tests": 48,
+        "pass": 48,
+        "fail": 0
+      },
+      "nested": {
+        "tests": 48,
+        "pass": 48,
+        "fail": 0
+      }
+    },
+    "offline_npm_nested_install": {
+      "files": 11,
+      "tests": 672,
+      "pass": 672,
+      "fail": 0
+    },
+    "regression_name_pattern": " / HTML | / html(Document|Row|Sparse)|^HTML ",
+    "offline_npm_ci": {
+      "files": 2,
+      "identical_build": true,
+      "tests": 191,
+      "pass": 191,
+      "fail": 0
+    },
+    "consumer_test": {
+      "file": "tests/review-s55-consumer.test.mjs",
+      "change": "The original batch replay expected an HTML text field to accept a numeric title and an undeclared nested object. That was the only failure in the first full and serial runs. Preserve it as an HTML negative case. Use a JSON job with both fields for decimal identity and nested object round trips. The full and serial results below include this correction.",
+      "orig": {
+        "tests": 14,
+        "pass": 0,
+        "fail": 14
+      },
+      "base": {
+        "tests": 14,
+        "pass": 13,
+        "fail": 1
+      },
+      "final": {
+        "tests": 14,
+        "pass": 14,
+        "fail": 0
+      },
+      "nested": {
+        "tests": 14,
+        "pass": 14,
+        "fail": 0
+      }
+    },
+    "page_counts": {
+      "method": "Use a successful page and a failed page from loopback HTML runs. Exercise document and item modes with and without an empty marker at four configured limits. Test recovered page metadata in the Python consumer and include each page in RecordLedger.",
+      "builds": {
+        "base": {
+          "limits": [
+            1,
+            2,
+            1000,
+            10000
+          ],
+          "cases": 108,
+          "js": {
+            "accepted": 50,
+            "missed": 26,
+            "rejected": 32
+          },
+          "py": {
+            "accepted": 50,
+            "missed": 26,
+            "rejected": 32
+          }
+        },
+        "final": {
+          "limits": [
+            1,
+            2,
+            1000,
+            10000
+          ],
+          "cases": 108,
+          "js": {
+            "accepted": 50,
+            "missed": 0,
+            "rejected": 58
+          },
+          "py": {
+            "accepted": 50,
+            "missed": 0,
+            "rejected": 58
+          }
+        },
+        "npm-tree": {
+          "limits": [
+            1,
+            2,
+            1000,
+            10000
+          ],
+          "cases": 108,
+          "js": {
+            "accepted": 50,
+            "missed": 0,
+            "rejected": 58
+          },
+          "py": {
+            "accepted": 50,
+            "missed": 0,
+            "rejected": 58
+          }
+        }
+      }
+    },
+    "mutation_tests": {
+      "cases": 48,
+      "export_only": [
+        "js-overstrict",
+        "js-raw-normalization"
+      ],
+      "failed_cases_per_isolated_change": {
+        "js-bypass": 22,
+        "js-column-count": 1,
+        "js-value-type": 6,
+        "js-scope": 2,
+        "js-document": 2,
+        "js-match": 2,
+        "js-empty-attr": 2,
+        "js-spaces": 7,
+        "js-document-count": 2,
+        "js-marker": 1,
+        "js-overstrict": 1,
+        "js-raw-normalization": 3,
+        "py-bypass": 20,
+        "py-columns": 3,
+        "py-type": 4,
+        "py-scope": 2,
+        "py-document": 2,
+        "py-match": 2,
+        "py-empty-attr": 2,
+        "py-spaces": 7,
+        "py-document-count": 1,
+        "py-marker": 2,
+        "py-overstrict": 1,
+        "py-raw-normalization": 2
+      }
+    },
+    "fields": {
+      "method": "For each of eight HTML extractions, retain a required field and project every nonempty subset of ten other fields. Test the original values and then replace one value with a boolean, number, object or array and recompute the content hash. Node and Python check the same records.",
+      "builds": {
+        "base": {
+          "variants": 8,
+          "subsets": 1023,
+          "explicit": 4092,
+          "combined": 16368,
+          "js": {
+            "valid": 8184,
+            "accepted_bad": 8184,
+            "rejected_bad": 0
+          },
+          "py": {
+            "valid": 8184,
+            "accepted_bad": 8184,
+            "rejected_bad": 0
+          }
+        },
+        "final": {
+          "variants": 8,
+          "subsets": 1023,
+          "explicit": 4092,
+          "combined": 16368,
+          "js": {
+            "valid": 8184,
+            "accepted_bad": 0,
+            "rejected_bad": 8184
+          },
+          "py": {
+            "valid": 8184,
+            "accepted_bad": 0,
+            "rejected_bad": 8184
+          }
+        },
+        "npm-tree": {
+          "variants": 8,
+          "subsets": 1023,
+          "explicit": 4092,
+          "combined": 16368,
+          "js": {
+            "valid": 8184,
+            "accepted_bad": 0,
+            "rejected_bad": 8184
+          },
+          "py": {
+            "valid": 8184,
+            "accepted_bad": 0,
+            "rejected_bad": 8184
+          }
+        }
+      }
+    },
+    "presence": {
+      "method": "Project actual results from 97 HTML documents and compare the possible combinations for a descendant, an item and the root document with 300 partial rows. Values include missing columns, nulls, empty strings and present text or attributes.",
+      "builds": {
+        "base": {
+          "documents": 97,
+          "combined": 300,
+          "js": {
+            "valid": 166,
+            "accepted_bad": 134,
+            "rejected_bad": 0
+          },
+          "py": {
+            "valid": 166,
+            "accepted_bad": 134,
+            "rejected_bad": 0
+          }
+        },
+        "final": {
+          "documents": 97,
+          "combined": 300,
+          "js": {
+            "valid": 166,
+            "accepted_bad": 0,
+            "rejected_bad": 134
+          },
+          "py": {
+            "valid": 166,
+            "accepted_bad": 0,
+            "rejected_bad": 134
+          }
+        },
+        "npm-tree": {
+          "documents": 97,
+          "combined": 300,
+          "js": {
+            "valid": 166,
+            "accepted_bad": 0,
+            "rejected_bad": 134
+          },
+          "py": {
+            "valid": 166,
+            "accepted_bad": 0,
+            "rejected_bad": 134
+          }
+        }
+      }
+    },
+    "whitespace": {
+      "method": "Compare actual HTML text and raw attributes using 35 characters in five positions. Independently compare the compiled text checks and Python expressions to the writer for every Unicode code point in four positions and all 1225 pairs from the 35-character subset.",
+      "extractions": {
+        "base": {
+          "characters": 35,
+          "positions": 5,
+          "combined": 474,
+          "js": {
+            "valid": 350,
+            "accepted_bad": 124,
+            "rejected_bad": 0
+          },
+          "py": {
+            "valid": 350,
+            "accepted_bad": 124,
+            "rejected_bad": 0
+          }
+        },
+        "final": {
+          "characters": 35,
+          "positions": 5,
+          "combined": 474,
+          "js": {
+            "valid": 350,
+            "accepted_bad": 0,
+            "rejected_bad": 124
+          },
+          "py": {
+            "valid": 350,
+            "accepted_bad": 0,
+            "rejected_bad": 124
+          }
+        },
+        "npm-tree": {
+          "characters": 35,
+          "positions": 5,
+          "combined": 474,
+          "js": {
+            "valid": 350,
+            "accepted_bad": 0,
+            "rejected_bad": 124
+          },
+          "py": {
+            "valid": 350,
+            "accepted_bad": 0,
+            "rejected_bad": 124
+          }
+        }
+      },
+      "expressions": {
+        "final": {
+          "code_points": 1114112,
+          "positions": 4,
+          "whitespace": 25,
+          "pairs": 1225
+        },
+        "npm-tree": {
+          "code_points": 1114112,
+          "positions": 4,
+          "whitespace": 25,
+          "pairs": 1225
+        }
+      }
+    },
+    "batch": {
+      "method": "Compare a Python --jobs CLI batch with collectMany for HTML document, item and independent JSON sources. Replay six malformed events and compare stdout to the exact preceding records.",
+      "builds": {
+        "base": {
+          "jobs": 3,
+          "records": 3,
+          "cli": 3,
+          "mutations": 6,
+          "blocked": 0
+        },
+        "final": {
+          "jobs": 3,
+          "records": 3,
+          "cli": 3,
+          "mutations": 6,
+          "blocked": 6
+        },
+        "npm-tree": {
+          "jobs": 3,
+          "records": 3,
+          "cli": 3,
+          "mutations": 6,
+          "blocked": 6
+        }
+      }
+    },
+    "loopback": {
+      "method": "Pause and resume HTML sources at #20, the parent and the new build. Resume #20 in its original runtime. Compare SDK and CLI JSON, JSONL and CSV exports at both snapshots and replay each invocation with the Python consumer. Inject a malformed second row at page commit and count delivered and persisted rows.",
+      "parent_commit": [
+        {
+          "kind": "numeric",
+          "rows": 2,
+          "saved": 2
+        },
+        {
+          "kind": "space",
+          "rows": 2,
+          "saved": 2
+        },
+        {
+          "kind": "absent",
+          "rows": 2,
+          "saved": 2
+        },
+        {
+          "kind": "contradiction",
+          "rows": 2,
+          "saved": 2
+        },
+        {
+          "kind": "scope",
+          "rows": 2,
+          "saved": 2
+        },
+        {
+          "kind": "key",
+          "rows": 2,
+          "saved": 2
+        }
+      ],
+      "fixed_commit": [
+        {
+          "kind": "numeric",
+          "rows": 0,
+          "saved": 0,
+          "err": "STORAGE_ERROR"
+        },
+        {
+          "kind": "space",
+          "rows": 0,
+          "saved": 0,
+          "err": "STORAGE_ERROR"
+        },
+        {
+          "kind": "absent",
+          "rows": 0,
+          "saved": 0,
+          "err": "STORAGE_ERROR"
+        },
+        {
+          "kind": "contradiction",
+          "rows": 0,
+          "saved": 0,
+          "err": "STORAGE_ERROR"
+        },
+        {
+          "kind": "scope",
+          "rows": 0,
+          "saved": 0,
+          "err": "STORAGE_ERROR"
+        },
+        {
+          "kind": "key",
+          "rows": 0,
+          "saved": 0,
+          "err": "STORAGE_ERROR"
+        }
+      ],
+      "runs": [
+        {
+          "from": "orig",
+          "paused": 2,
+          "finished": 4,
+          "requests": 3,
+          "checkbox": "checked"
+        },
+        {
+          "from": "base",
+          "paused": 2,
+          "finished": 4,
+          "requests": 3,
+          "checkbox": ""
+        },
+        {
+          "from": "final",
+          "paused": 2,
+          "finished": 4,
+          "requests": 3,
+          "checkbox": ""
+        }
+      ]
+    },
+    "previous_checks": {
+      "scripts": 147,
+      "identical_json_results": 162,
+      "identical_reexports": 3
+    },
+    "core": {
+      "files": 225,
+      "concurrency": 8,
+      "preserved_by_name_and_multiplicity": 9849,
+      "tests": 9897,
+      "pass": 9897,
+      "fail": 0
+    },
+    "focused": {
+      "files": 56,
+      "concurrency": 1,
+      "tests": 3038,
+      "pass": 3038,
+      "fail": 0
+    },
+    "verification": {
+      "compiled_changes": [
+        "storage/record-ledger.js",
+        "storage/record-ledger.d.ts",
+        "storage/run-store.js"
+      ],
+      "public_declaration_unchanged": true,
+      "schemas": 11,
+      "architecture": 11,
+      "compatibility": 10,
+      "package": 37
+    },
+    "scope": "Offline HTML and JSON fixtures and loopback SDK, CLI and Python consumer. No live endpoints or locked browsers. A07 remains blocked."
   }
 }

@@ -230,7 +230,9 @@ def matches_id(value, identity):
 
 
 # ECMAScript trim includes BOM and excludes several Python whitespace controls.
-NONBLANK_ID = re.compile(r"[^ \t\n\r\v\f\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]")
+JS_OTHER_SPACES = r"\t\n\r\v\f\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+NONBLANK_ID = re.compile(r"[^ " + JS_OTHER_SPACES + "]")
+INVALID_HTML_SPACE = re.compile(r"\A | \Z|  |[" + JS_OTHER_SPACES + "]")
 
 
 HEAD_MEMBERS = frozenset(("status", "content_type", "content_length", "last_modified"))
@@ -238,6 +240,28 @@ FEED_FIELDS = {name: name for name in (
     "id", "link", "title", "summary", "content", "content_type", "content_url",
     "published", "updated", "authors", "categories")}
 UNMAPPED = object()
+
+
+def html_columns(rule):
+    fields = rule["fields"]
+    texts = {spec["selector"]: name for name, spec in fields.items() if spec.get("attribute", "text") == "text"}
+    return {name: (spec.get("attribute", "text") == "text", texts.get(spec["selector"]), spec["selector"] == ":scope")
+            for name, spec in fields.items()}
+
+
+def check_html_fields(columns, payload, document):
+    if payload.keys() != columns.keys():
+        raise RuntimeError("Invalid record HTML fields")
+    for name, (text, text_column, scope) in columns.items():
+        value = payload[name]
+        if value is not None and not isinstance(value, str):
+            raise RuntimeError("Invalid record HTML value")
+        if text:
+            # Missing text denotes a missing node. An empty node yields "".
+            if (value is None and scope) or (value is not None and INVALID_HTML_SPACE.search(value)):
+                raise RuntimeError("Invalid record HTML text")
+        elif value is not None and ((scope and document) or (text_column is not None and payload[text_column] is None)):
+            raise RuntimeError("Invalid record HTML attribute")
 
 
 def check_feed_fields(fields, payload, automatic_id):
@@ -381,6 +405,9 @@ class Observed:
         self.required = rule.get("required_fields", [])
         self.id_field = rule.get("id_field")
         self.projections = projection_checks(rule) if self.method != "HEAD" else []
+        self.html_fields = html_columns(rule) if rule.get("adapter") == "html" else None
+        self.html_document = self.html_fields is not None and not rule.get("item_selector")
+        self.html_requires_row = self.html_fields is not None and (self.html_document or not rule.get("empty_selector"))
         self.json_fields = rule.get("fields") if rule.get("adapter") == "json" and self.method != "HEAD" else None
         self.positional_only = not self.id_field and rule.get("adapter") in ("html", "json")
         self.feed_fields = rule.get("fields", FEED_FIELDS) if rule.get("adapter") == "feed" else None
@@ -398,7 +425,7 @@ class Observed:
         rows = self.bounds["max_records_per_page"]
         if type(rows) not in (int, float) or not 1 <= rows <= self.maximum_limits["max_records_per_page"] or rows != int(rows):
             raise RuntimeError("Invalid max_records_per_page")
-        self.max_rows = int(rows)
+        self.max_rows = 1 if self.html_document else int(rows)
         self.retry_enabled = self.limits.get("retry_transient_errors", False) if source is not None else None
         # The order is frozen for the whole run. On ID-only resume keep
         # the possible non-repeating orders (15 at most) across pages.
@@ -555,6 +582,8 @@ class Observed:
                 value = payload.get(field)
                 if value is None or (isinstance(value, str) and not NONBLANK_ID.search(value)):
                     raise RuntimeError("Invalid record required field")
+            if self.html_fields is not None:
+                check_html_fields(self.html_fields, payload, self.html_document)
             if self.feed_fields is not None:
                 check_feed_fields(self.feed_fields, payload, UNMAPPED if self.id_field else identity)
             if self.json_fields is not None:
@@ -665,6 +694,8 @@ class Observed:
                 self.check_backend(data["backend"], n)
             if success:
                 status, url = data["http_status"], data["final_url"]
+                if self.html_requires_row and not count:
+                    raise RuntimeError("Invalid HTML page record count")
                 if (not n or error is not None or type(status) is not int or not 200 <= status < 300
                         or data["validation"] != ("valid" if count else "valid_empty")
                         or not isinstance(url, str) or not url or (self.fresh and self.response_url != url)

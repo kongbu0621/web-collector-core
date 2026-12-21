@@ -6,7 +6,7 @@ import { createServer } from 'node:http';
 import { mkdtemp, readFile, writeFile, rm, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { collect, executeCleanup, exportRun, hash, planCleanup, resume } from '../dist/index.js';
+import { collect, executeCleanup, exportRun, hash, planCleanup, readRun, resume } from '../dist/index.js';
 import { discoverySource } from './discovery-fixture.mjs';
 
 const item = {
@@ -26,6 +26,23 @@ const html = { adapter: 'html', id_field: 'id', required_fields: ['id'], fields:
   id: { selector: 'p' }, copy: { selector: 'p', attribute: 'text' },
   different: { selector: 'p', attribute: 'title' }, second: { selector: 'div' }
 } };
+const pageRule = { adapter: 'html', required_fields: ['label'], fields: { label: { selector: 'b' } } };
+const htmlRules = {
+  htmlDocument: { ...pageRule, id_field: 'key', fields: {
+    key: { selector: 'article', attribute: 'data-id' }, label: { selector: 'b' },
+    whole: { selector: ':scope' }, attr: { selector: ':scope', attribute: 'lang' },
+    optional: { selector: 'em' }, missing: { selector: 'aside' }, raw: { selector: 'b', attribute: 'title' }
+  } },
+  htmlRow: { ...pageRule, item_selector: 'article', fields: {
+    label: { selector: 'b' }, self: { selector: ':scope' }, key: { selector: ':scope', attribute: 'data-id' },
+    empty: { selector: 'em', attribute: 'title' }, text: { selector: 'em', attribute: 'text' },
+    absent: { selector: 'del' }, child: { selector: 'del', attribute: 'id' }
+  } },
+  htmlSparse: { ...pageRule, fields: {
+    label: { selector: 'b' }, only: { selector: 'i', attribute: 'title' },
+    absent: { selector: 'em', attribute: 'lang' }, spaced: { selector: 'b', attribute: 'TEXT' }
+  } }
+};
 const feed = { adapter: 'feed', id_field: 'id', fields: { id: 'title', copy: 'title', tags: 'categories', tags2: 'categories' } };
 const feedRules = {
   rss: { adapter: 'feed' },
@@ -44,6 +61,10 @@ let root, base;
 const server = createServer((req, res) => {
   hits.push(req.url);
   if (req.url === '/html') return res.writeHead(200, { 'content-type': 'text/html' }).end('<p title="other">A</p><div>B</div>');
+  if (req.url.startsWith('/html')) return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+    .end('<html lang="en"><main><article data-id="42"><b title="  a&#9; b " text=" a  b "> A&nbsp; B </b>' +
+      '<em title=""></em><i title="only"></i></article>' +
+      (req.url === '/htmlMany' ? '<article><b>next</b></article>' : '') + '</main></html>');
   if (req.url === '/feed') return res.writeHead(200, { 'content-type': 'application/rss+xml' })
     .end('<rss version="2.0"><channel><title>T</title><description>D</description><link>https://example.org</link>' +
       '<item><title>A</title><category>one</category><category>two</category></item></channel></rss>');
@@ -107,7 +128,7 @@ async function run(path, extraction, pause = false) {
     assert.ifError(result.error);
     return result;
   }
-  return { change, python, dir, id, data_dir, export: format => exportRun(id, { data_dir, format }) };
+  return { change, python, dir, id, data_dir, input, events, export: format => exportRun(id, { data_dir, format }) };
 }
 
 const fixtures = {};
@@ -115,7 +136,7 @@ before(async () => {
   root = await mkdtemp(join(tmpdir(), 'collector-projections-'));
   await new Promise((ok, fail) => server.once('error', fail).listen(0, '127.0.0.1', ok));
   base = 'http://127.0.0.1:' + server.address().port;
-  for (const [key, rule] of Object.entries({ json, alias, html, feed, post: json, ...feedRules,
+  for (const [key, rule] of Object.entries({ json, alias, html, feed, post: json, ...feedRules, ...htmlRules,
     root: { adapter: 'json', required_fields: ['row'], fields: { row: [] } } })) {
     fixtures[key] = await run('/' + key, rule);
   }
@@ -124,6 +145,35 @@ after(async () => {
   server.closeAllConnections();
   await new Promise(ok => server.close(ok));
   if (root) await rm(root, { recursive: true, force: true });
+});
+
+for (const [label, count, remove] of [
+  ['two document rows', 2, 'item_selector'],
+  ['empty document despite empty marker', 0, 'item_selector'],
+  ['empty item list without marker', 0, 'empty_selector']
+]) test('HTML page count / ' + label, async () => {
+  const f = await run('/htmlMany', { ...pageRule, item_selector: count ? 'article' : 'aside', empty_selector: 'main' });
+  assert.equal((await readRun(f.id, { data_dir: f.data_dir })).counts.records, count);
+  assert.equal((await f.python(f.events)).status, 0);
+  // Keep the frozen source, start event and consumer input in sync.
+  const db = new DatabaseSync(join(f.dir, 'run.sqlite'));
+  try {
+    const config = JSON.parse(db.prepare("SELECT value FROM meta WHERE key='config'").get().value);
+    const { source, request, source_adapter } = config;
+    delete source.extraction[remove];
+    config.config_hash = hash({ source, request, source_adapter });
+    db.prepare("UPDATE meta SET value=? WHERE key='config'").run(JSON.stringify(config));
+    const start = f.events[0];
+    start.data.config_hash = config.config_hash;
+    db.prepare('UPDATE events SET json=? WHERE seq=?').run(JSON.stringify(start), start.seq);
+    await writeFile(f.input, JSON.stringify(source));
+  } finally { db.close(); }
+  await assert.rejects(readRun(f.id, { data_dir: f.data_dir }), { code: 'STORAGE_ERROR' });
+  await assert.rejects(f.export('json'), { code: 'STORAGE_ERROR' });
+  const result = await f.python(f.events);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /Invalid (record|.*page)/);
+  assert.equal(result.stdout.trim().split('\n').filter(Boolean).length, Math.min(count, 1));
 });
 
 const cases = [
@@ -150,6 +200,26 @@ const cases = [
   ['post', 'POST nested field', p => { p.profile.name = 'other'; }],
   ['html', 'default text and explicit text', p => { p.copy = p.different; }],
   ['html', 'missing repeated field', p => { delete p.copy; }],
+  ['htmlDocument', 'HTML missing optional field', p => { delete p.missing; }],
+  ['htmlDocument', 'HTML extra field', p => { p.unmapped = null; }],
+  ['htmlDocument', 'HTML renamed optional field', p => { delete p.optional; p.other = ''; }],
+  ['htmlDocument', 'HTML numeric identity with matching key', p => { p.key = 42; }],
+  ['htmlDocument', 'HTML boolean text', p => { p.label = false; }],
+  ['htmlDocument', 'HTML object as attribute', p => { p.raw = { key: 'value' }; }],
+  ['htmlDocument', 'HTML array as text', p => { p.optional = []; }],
+  ['htmlDocument', 'HTML leading space', p => { p.label = ' A B'; }],
+  ['htmlDocument', 'HTML trailing space', p => { p.label = 'A B '; }],
+  ['htmlDocument', 'HTML repeated space', p => { p.label = 'A  B'; }],
+  ['htmlDocument', 'HTML internal tab', p => { p.label = 'A\tB'; }],
+  ['htmlDocument', 'HTML nonbreaking space', p => { p.label = 'A\u00a0B'; }],
+  ['htmlDocument', 'HTML byte order mark', p => { p.label = 'A\uFEFFB'; }],
+  ['htmlDocument', 'HTML null document text', p => { p.whole = null; }],
+  ['htmlDocument', 'HTML attribute on document', p => { p.attr = 'en'; }],
+  ['htmlDocument', 'HTML empty attribute on document', p => { p.attr = ''; }],
+  ['htmlRow', 'HTML missing item text', p => { p.self = p.key = null; }],
+  ['htmlRow', 'HTML empty attribute without matching node', p => { p.text = null; }],
+  ['htmlRow', 'HTML present attribute with absent text', p => { p.child = 'unexpected'; }],
+  ['htmlRow', 'HTML noncanonical explicit text', p => { p.text = ' '; }],
   ['feed', 'explicit title identity', p => { p.copy = 'other'; }],
   ['feed', 'category order', p => { p.tags2.reverse(); }],
   ['rss', 'feed missing scalar', p => { delete p.published; }],
@@ -197,7 +267,8 @@ for (const [key, label, mutate] of cases) {
   });
 }
 
-for (const key of ['json', 'alias', 'html', 'feed', 'root', 'post', 'legacy', 'reordered', ...Object.keys(feedRules)]) {
+for (const key of ['json', 'alias', 'html', 'feed', 'root', 'post', 'legacy', 'reordered',
+  ...Object.keys(feedRules), ...Object.keys(htmlRules)]) {
   test('valid projections round trip / ' + key, async () => {
     const fixture = fixtures[key] ?? fixtures.json;
     const replay = fixture.change(p => {
@@ -206,6 +277,10 @@ for (const key of ['json', 'alias', 'html', 'feed', 'root', 'post', 'legacy', 'r
     });
     const row = replay.find(e => e.type === 'record_committed').data;
     if (key === 'atomTags') assert.deepEqual(row.payload, { terms: [''] });
+    if (key === 'htmlDocument') assert.deepEqual(row.payload, { key: '42', label: 'A B', whole: 'A B',
+      attr: null, optional: '', missing: null, raw: '  a\t b ' });
+    if (key === 'htmlRow') assert.deepEqual(row.payload, { label: 'A B', self: 'A B', key: '42',
+      empty: '', text: '', absent: null, child: null });
     const report = await fixture.export('json');
     assert.deepEqual(JSON.parse(await readFile(join(fixture.data_dir, report.path))), [row]);
     const result = await fixture.python(replay);
@@ -217,6 +292,7 @@ for (const key of ['json', 'alias', 'html', 'feed', 'root', 'post', 'legacy', 'r
 for (const [prefix, key, corrupt] of [
   ['', 'json', p => { p.raw.profile.id = 'different'; }],
   ['feed ', 'rss', p => { p.authors = 'invalid'; }],
+  ['HTML ', 'htmlDocument', p => { p.raw = 0; }],
 ]) test(prefix + 'all formats reject before publication and cleanup preserves the inconsistent journal', async () => {
   const f = fixtures[key];
   f.change(() => {});
@@ -235,6 +311,7 @@ for (const [prefix, key, corrupt] of [
 for (const [prefix, path, extraction, corrupt] of [
   ['', '/paused', json, p => { p.profile.id = 'changed'; }],
   ['feed ', '/rss', feedRules.rss, p => { p.categories = 'invalid'; }],
+  ['HTML ', '/htmlDocument', htmlRules.htmlDocument, p => { p.optional = []; }],
 ]) test(prefix + 'pause recovery checks projections before log repair or a network request', async () => {
   const f = await run(path, extraction, true);
   const logs = () => Promise.all(['records.jsonl', 'events.jsonl', 'run.sqlite'].map(n => readFile(join(f.dir, n))));

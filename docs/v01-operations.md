@@ -122,6 +122,16 @@ JSON 路径只读取响应中的对象成员和数组元素。若 `meta` 为数�
 
 相同 HTML 选择器和属性的重复映射、同一订阅源字段的重复映射也应一致。插件自定义输出不推断字段关系。提交页面、导出、恢复时完整回放以及清理终态任务时都会核对这些关系。发现矛盾时页面事务回滚，导出或恢复返回 `STORAGE_ERROR`，清理预览将异常终态日志标为 `invalid_journal`。读取摘要不会逐条检查记录。
 
+内置 HTML 提取器为每个配置字段保留一列，值只能是字符串或 `null`。例如下面的映射读取 `<article><b title=""> A&nbsp; B </b></article>` 时，得到 `{"label":"A B","note":"","detail":null}`。
+
+```json
+{"adapter":"html","item_selector":"article","required_fields":["label"],"fields":{"label":{"selector":"b"},"note":{"selector":"b","attribute":"title"},"detail":{"selector":"em"}}}
+```
+
+* 文本会去除首尾空白，并将连续空白合并为一个空格。未匹配到节点时文本为 `null`，匹配到空节点时为 `""`。属性保留解析后的值，包括空字符串和连续空白。同一个选择器读到了属性，文本列就不能是 `null`。
+* 单独使用 `:scope` 指向当前条目。省略 `item_selector` 时指向文档本身，文档没有元素属性。
+* 成功的整页提取恰有一条记录。按条目提取时，只有配置了 `empty_selector` 且实际匹配到空结果标记，才能成功返回零条。摘要读取也会检查页计数与配置是否相容。计数按去重前的提取结果计算。
+
 订阅源按[配置的字段映射](usage-s3.2.md#订阅源配置)检查每一条记录。省略 `fields` 时使用全部 11 个默认字段。重命名后，类型仍取决于原字段。例如，以下配置要求 `writers` 为字符串数组，`authors` 为标题文本或 `null`。
 
 ```json

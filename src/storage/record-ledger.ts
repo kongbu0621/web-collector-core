@@ -40,6 +40,18 @@ function matchesProjection(parent: unknown, suffix: string[], value: unknown): b
   return Array.isArray(container) && value === container.length;
 }
 
+function htmlColumns(rule: SourceConfig['extraction']) {
+  if (rule.adapter !== 'html') return [];
+  const fields = Object.entries(rule.fields);
+  const texts = new Map<string, string>();
+  for (const [name, field] of fields)
+    if (field.attribute === 'text') texts.set(field.selector, name);
+  return fields.map(([name, { selector, attribute }]) => ({
+    name, text: attribute === 'text', textColumn: texts.get(selector),
+    scope: selector === ':scope', document: selector === ':scope' && !rule.item_selector
+  }));
+}
+
 // Use normalized names, not the caller's column labels. An unselected field
 // is unknown (undefined), whereas a projected null records an absent value.
 function checkFeedFields(fields: [string, string][], payload: CollectedRecord['payload'], automaticId?: string | null): void {
@@ -91,6 +103,7 @@ export class RecordLedger {
   private readonly fresh = new Map<string, number | null>();
   private readonly sourceIds = new Set<string>();
   private ordinal = 0;
+  private readonly htmlFields: ReturnType<typeof htmlColumns>;
   private readonly feedFields: [string, string][];
   private readonly projections: ReturnType<typeof projectionChecks>;
   private readonly jsonFields: string[];
@@ -100,6 +113,7 @@ export class RecordLedger {
 
   constructor(private readonly source: SourceConfig, private readonly count: number) {
     const rule = source.extraction;
+    this.htmlFields = htmlColumns(rule);
     this.feedFields = rule.adapter === 'feed' ? Object.entries(rule.fields) : [];
     // A JSON path of [] selects the whole HEAD metadata object. A field
     // named "status" may instead select an unrelated header.
@@ -107,6 +121,24 @@ export class RecordLedger {
     this.projections = this.headFields.length ? [] : projectionChecks(rule);
     this.jsonFields = rule.adapter === 'json' && !this.headFields.length ? Object.keys(rule.fields) : [];
     this.projectsHeadStatus = this.headFields.some(([, path]) => !path.length || (path.length === 1 && path[0] === 'status'));
+  }
+
+  private checkHtmlFields(payload: CollectedRecord['payload']): void {
+    if (Object.keys(payload).length !== this.htmlFields.length) throw storageFailure();
+    for (const { name, text, textColumn, scope, document } of this.htmlFields) {
+      if (!Object.hasOwn(payload, name)) throw storageFailure();
+      const value = payload[name];
+      if (value !== null && typeof value !== 'string') throw storageFailure();
+      if (text) {
+        // A matched node with no text yields '', never null. Only literal
+        // :scope is guaranteed to match the item across older releases.
+        if (value === null ? scope : /^ | $|  |[^\S ]/.test(value)) throw storageFailure();
+      } else if (value !== null && (document || (textColumn !== undefined && payload[textColumn] === null))) {
+        // The document has no attributes. A present attribute (even '')
+        // also proves the same selector matched for a projected text field.
+        throw storageFailure();
+      }
+    }
   }
 
   private checkHeadFields(payload: CollectedRecord['payload']): void {
@@ -143,7 +175,7 @@ export class RecordLedger {
 
   // Short reads need the same checks without building a record ledger.
   // Only successful pages contribute a response URL to the ledger.
-  static checkPage(result: PageResult, limit: number, total: number): string | undefined {
+  static checkPage(result: PageResult, source: SourceConfig, total: number): string | undefined {
     const { final_url: url, record_count: n, http_status: status, error } = result;
     if (result.page_status !== 'success') {
       if (n !== 0 || !error || error.attempt_count !== result.attempt_count || error.backend !== result.backend ||
@@ -151,12 +183,15 @@ export class RecordLedger {
       return;
     }
     if (!url || status === null || status < 200 || status >= 300 || error || result.validation !== (n ? 'valid' : 'valid_empty') ||
-        !Number.isSafeInteger(n) || n < 0 || n > limit || n > total) throw storageFailure();
+        !Number.isSafeInteger(n) || n < 0 || n > source.limits.max_records_per_page || n > total) throw storageFailure();
+    const rule = source.extraction;
+    if (rule.adapter === 'html' && (rule.item_selector ? !n && !rule.empty_selector : n !== 1))
+      throw storageFailure();
     return url;
   }
 
   include(result: PageResult): void {
-    const url = RecordLedger.checkPage(result, this.source.limits.max_records_per_page, this.count);
+    const url = RecordLedger.checkPage(result, this.source, this.count);
     if (!url) return;
     const n = result.record_count;
     // Match pageRecordKey: only GET identities can be reused at another URL.
@@ -176,6 +211,7 @@ export class RecordLedger {
     const field = rule.adapter === 'plugin' ? undefined : rule.id_field;
     const mixed = rule.adapter === 'feed' || rule.adapter === 'plugin';
     const id = record.source_record_id;
+    if (this.htmlFields.length) this.checkHtmlFields(record.payload);
     if (rule.adapter === 'feed') checkFeedFields(this.feedFields, record.payload, field ? undefined : id);
     if (this.headFields.length) this.checkHeadFields(record.payload);
     const payload = record.payload;
