@@ -13,16 +13,21 @@ interface Element { name: string; local: string; prefix: string; uri: string; at
 type Payload = CollectedRecord['payload'];
 const invalid = (message: string): never => { throw new CollectorError('CONTENT_INVALID', 'feed', message); };
 const children = (node: Element, local: string, uri = '') => node.parts.filter((part): part is Element => typeof part !== 'string' && part.local === local && part.uri === uri);
-const first = (node: Element, local: string, uri = '') => children(node, local, uri)[0];
 function single(node: Element, local: string, uri = ''): Element | undefined {
   const matches = children(node, local, uri);
-  if (matches.length > 1) invalid('Feed contains an ambiguous identity, link, source or content element.');
+  if (matches.length > 1) invalid(`Feed contains more than one ${local} element where only one is allowed.`);
   return matches[0];
 }
 // Only trim the complete field. Whitespace at nested element boundaries may
 // be the only separator between two words.
 const innerText = (node: Element): string => node.parts.map(p => typeof p === 'string' ? p : innerText(p)).join('');
 const text = (node?: Element): string | null => node ? innerText(node).trim() || null : null;
+function atomAuthors(node: Element): string[] | undefined {
+  const authors = children(node, 'author', ATOM);
+  // Only an absent author list inherits names. An empty name still blocks fallback.
+  if (!authors.length) return undefined;
+  return authors.map(a => text(single(a, 'name', ATOM))).filter((v): v is string => v !== null);
+}
 const attr = (node: Element, local: string, uri = '') => node.attrs.find(a => a.local === local && a.uri === uri)?.value;
 // A literal CR would become LF on reparse. In attributes, literal tabs and
 // line breaks would also become spaces. Preserve references in XHTML output.
@@ -218,46 +223,44 @@ export function extractFeed(page: HttpPage, source: SourceConfig): { payloads: P
     const channels = children(root, 'channel');
     if (channels.length !== 1) return invalid('RSS 2.0 must contain one channel.');
     const channel = channels[0]!;
-    if (!first(channel, 'title') || !first(channel, 'link') || !first(channel, 'description')) return invalid('RSS channel metadata is incomplete.');
+    if (!single(channel, 'title') || !single(channel, 'link') || !single(channel, 'description')) return invalid('RSS channel metadata is incomplete.');
     items = children(channel, 'item');
   } else if (root.local === 'feed' && root.uri === ATOM) {
     atom = true; items = children(root, 'entry', ATOM);
-    if (!text(single(root, 'id', ATOM)) || !first(root, 'title', ATOM) || !text(first(root, 'updated', ATOM))) return invalid('Atom feed metadata is incomplete.');
+    if (!text(single(root, 'id', ATOM)) || !single(root, 'title', ATOM) || !text(single(root, 'updated', ATOM))) return invalid('Atom feed metadata is incomplete.');
   } else return invalid('Only RSS 2.0 and Atom 1.0 feeds are supported.');
   if (items.length > source.limits.max_records_per_page) throw new CollectorError('BUDGET_EXCEEDED', 'feed', 'Feed exceeds the record limit.');
   const ids: Array<string | null> = [];
   const markupBudget: TextBudget = {remaining: source.limits.max_response_bytes};
-  const feedAuthors = atom ? children(root, 'author', ATOM) : [];
+  const feedAuthors = atom ? atomAuthors(root) : undefined;
   const payloads = items.map(item => {
     let normalized: Payload;
     if (atom) {
       const url = atomLink(item);
-      const id = text(single(item, 'id', ATOM)), title = first(item, 'title', ATOM), updated = text(first(item, 'updated', ATOM));
+      const id = text(single(item, 'id', ATOM)), title = single(item, 'title', ATOM), updated = text(single(item, 'updated', ATOM));
       if (!id || !title || !updated) return invalid('Atom entry metadata is incomplete.');
-      const content = single(item, 'content', ATOM), summary = first(item, 'summary', ATOM);
+      const content = single(item, 'content', ATOM), summary = single(item, 'summary', ATOM);
       const src = content && attr(content, 'src');
       if (content && src !== undefined && content.parts.some(p => typeof p !== 'string' || p.trim()))
         return invalid('External Atom content cannot also carry an inline body.');
-      // RFC 4287 §4.2.1 uses the first level with author elements, even
-      // when a malformed author has no usable name.
+      // Validate each author list even when another level takes precedence.
       const origin = single(item, 'source', ATOM);
-      let authors = children(item, 'author', ATOM);
-      if (!authors.length && origin) authors = children(origin, 'author', ATOM);
-      if (!authors.length) authors = feedAuthors;
+      const sourceAuthors = origin && atomAuthors(origin);
+      const authors = atomAuthors(item) ?? sourceAuthors ?? feedAuthors?.slice() ?? [];
       normalized = { id, link: url, title: body(title, markupBudget), summary: body(summary, markupBudget),
         content: src === undefined ? body(content, markupBudget) : null,
         content_type: content ? attr(content, 'type') ?? (src === undefined ? 'text' : null) : null,
         content_url: content && src !== undefined ? link(src, content.base) : null,
-        published: text(first(item, 'published', ATOM)), updated,
-        authors: authors.map(a => text(first(a, 'name', ATOM))).filter((v): v is string => v !== null),
+        published: text(single(item, 'published', ATOM)), updated, authors,
         categories: children(item, 'category', ATOM).map(c => attr(c, 'term')).filter((v): v is string => v !== undefined) };
     } else {
-      const title = text(first(item, 'title')), summary = text(first(item, 'description'));
+      const title = text(single(item, 'title')), summary = text(single(item, 'description'));
       if (!title && !summary) return invalid('RSS item requires a title or description.');
       const itemLink = single(item, 'link'), guid = single(item, 'guid');
       const url = itemLink ? link(text(itemLink), itemLink.base) : guid && attr(guid, 'isPermaLink') !== 'false' ? link(text(guid), guid.base) : null;
-      normalized = { id: text(guid) ?? url, link: url, title, summary, content: text(first(item, 'encoded', CONTENT)) ?? summary,
-        content_type: 'html', content_url: null, published: text(first(item, 'pubDate')) ?? text(first(item, 'date', DC)), updated: null,
+      // Keep the existing first-value policy for RSS extension modules.
+      normalized = { id: text(guid) ?? url, link: url, title, summary, content: text(children(item, 'encoded', CONTENT)[0]) ?? summary,
+        content_type: 'html', content_url: null, published: text(single(item, 'pubDate')) ?? text(children(item, 'date', DC)[0]), updated: null,
         authors: [...children(item, 'author'), ...children(item, 'creator', DC)].map(a => text(a)).filter((v): v is string => v !== null),
         categories: children(item, 'category').map(c => text(c)).filter((v): v is string => v !== null) };
     }

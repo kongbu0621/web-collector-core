@@ -2,6 +2,24 @@
 
 2026-12-12 至 22 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百六十轮复核 · PR #21 订阅源重复字段与记录身份
+
+在父提交 `e0f4024` 上，RSS 或 Atom 同一条目含有两个标题时，交换 `Draft` 与 `Published` 的顺序就会改变输出。配置标题作 `id_field` 后，同一条目的记录键也随之改变。类似情况还会影响摘要、日期和 Atom 作者署名。
+
+[订阅源解析器](../src/adapters/feed.ts)按照 [RSS Best Practices Profile](https://www.rssboard.org/rss-profile)、[Atom 订阅源和条目规则](https://www.rfc-editor.org/rfc/rfc4287.html#section-4.1)及[作者姓名规则](https://www.rfc-editor.org/rfc/rfc4287.html#section-3.2.1)，对[单值字段表](v01-operations.md)中的直接子元素按命名空间计数。即使值相同或字段未导出，重复也会导致整页返回 `CONTENT_INVALID`。每个 Atom 作者分别检查，订阅源作者名只提取一次，各条目得到独立的姓名数组。重复分类、多个作者、候选链接和 RSS 扩展的取值方式不变。
+
+| 验证 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-pr21-feed-singletons.test.mjs) | #20 合并版通过 2/52，父提交通过 3/52，修复版和嵌套依赖版均通过 52/52。逐项注入 24 次错误，每次触发 1 至 49 项失败 |
+| 字段对照 | 15 个字段位置，每次出现各选 8 种写法，配合 6 种取值组合，共 5760 组。用 Python ElementTree 核对直接子元素和字段值。父提交误收 Atom 468 组、RSS 324 组。修复后 3840 组有效输入的字段正确，另 1920 组均在订阅源提取阶段拒绝 |
+| 条目数与顺序 | 两种格式各测 0、1、9999、10000、10001 条，超过 10000 条返回 `BUDGET_EXCEEDED`。在 10000 条中的第 1、5000、10000 条放入重复标题，默认和仅输出 ID 两种配置都拒绝整页。另测日期字段出现 0、1、2、3、127、128、129 次 |
+| 内置与插件 | 分别使用默认身份、标题作 ID、仅输出原始 ID 三种配置，每组 7 页。两页提交 2 条、1 个合法空页、4 页报错。六组任务均为部分成功，导出与事件中的记录逐条一致 |
+| 续跑与导出 | 父提交已写入的 `Draft` 仍保留，续跑遇到的歧义页被拒绝，最后的正常页照常提交。JSON、JSONL、CSV 与事件记录一致。分别在记录提交和页面完成时中断，恢复后各补两页，每次均导出 6 条记录 |
+
+GX10 ARM64 离线编译。221 个文件共 9556/9556 通过，按名称和次数保留原有 9504 项。39 个文件串行 2358/2358 通过。122 份编译产物中仅 `adapters/feed.js` 变化，公开声明、依赖锁和 11 份 Schema 未变。架构 11/11、兼容性 10/10、独立包 37/37 通过。npm 嵌套安装后 7 个文件共 331/331 通过，包含上述 52 项。回放上一轮 119 个脚本，132 份结果文件与父提交逐字节一致。
+
+[验证数据](evidence/pr21-review.json)见 `feed_singletons`。本轮使用离线样例和本机回环，未覆盖完整 RSS 或 Atom 合规测试集、锁定双浏览器、外站、实际代理、Windows、macOS 或新版两小时长测。A07 仍阻塞发布。
+
 ## 第二百五十九轮复核 · PR #21 订阅源命名空间与文章地址
 
 父提交 `2b47506` 会把非法绑定到 XML 保留命名空间的 `p:base` 当成 `xml:base`，使文章链接从 `/articles/story` 变成 `/other/story`。用链接作 ID 时，记录身份也会变化。未声明的前缀如果恰好与 JavaScript 对象的继承属性同名，解析器还可能接受错误页面。反过来，用合法声明的 `__proto__` 前缀表示正文或作者时，字段可能丢失。

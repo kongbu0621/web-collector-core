@@ -122,7 +122,19 @@ JSON 路径只读取响应中的对象成员和数组元素。若 `meta` 为数�
 
 分页关系随页面结果在同一个 SQLite 事务中提交。恢复时会用已入队页面的请求键和重定向后的地址重建分页链。旧版 v4 日志仍可读取，但过去只计入重复次数、未保存目标的关系无法还原。若要重新判断这类历史任务的分页覆盖情况，请保留原日志并重新采集。
 
-RSS 条目中的 `guid` 和 `link` 各最多一个。Atom 订阅源及条目各自只接受一个 Atom `id`，每个条目中的 `content` 和 `source` 各最多一个。指定 `src` 的正文不能同时带有内联内容。上述歧义会导致整页返回 `CONTENT_INVALID`。重复 XML 属性、大小写错误的实体引用或根元素外的 CDATA 会导致 `PARSE_ERROR`。同页在错误之前出现的条目也不会提交。
+采集器按直接父元素和命名空间检查下表中的单值字段。即使两个值相同、其中一个为空，或该字段未映射到输出，重复出现也会使整页返回 `CONTENT_INVALID`。例如用标题作 `id_field` 时，重复标题会导致整页拒绝，交换顺序也不会产生另一个 ID。
+
+| 范围 | 每个父元素下最多出现一次的字段 |
+| --- | --- |
+| RSS `channel` | `title`、`link`、`description` |
+| RSS `item` | `guid`、`link`、`title`、`description`、`pubDate` |
+| Atom `feed` | `id`、`title`、`updated` |
+| Atom `entry` | `id`、`title`、`updated`、`published`、`summary`、`content`、`source` |
+| Atom `feed`、`entry` 或条目 `source` 的每个 `author` | `name` |
+
+同一命名空间的不同前缀指向同一字段。不同作者可分别有自己的名字，分类和 Atom 链接也可重复。RSS 扩展 `content:encoded`、`dc:date` 仍各取第一个，多个 `dc:creator` 仍按顺序保留。指定 `src` 的 Atom 正文不能同时带有内联内容。重复 XML 属性、大小写错误的实体引用或根元素外的 CDATA 会导致 `PARSE_ERROR`。同页在错误之前出现的条目也不会提交。
+
+升级后续跑只检查新处理的页面，已提交的记录保持原样。如果旧任务曾从重复标题中取第一个值作为 ID，请在订阅源修正后重新采集，并按原始条目标识核对新旧记录。
 
 RSS 和 Atom 按 [XML 命名空间 1.0](https://www.w3.org/TR/xml-names/#ns-decl)检查前缀。只有 `xml` 能绑定 `http://www.w3.org/XML/1998/namespace`。例如要修改文章链接的基准地址，可写 `xml:base="../news/"`。不能用另一个前缀绑定这个命名空间代替 `xml`，否则整页报 `PARSE_ERROR`。普通扩展命名空间里的同名 `base` 属性不影响链接。
 
