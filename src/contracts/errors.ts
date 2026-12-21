@@ -1,5 +1,20 @@
 import type { ErrorCode, ErrorInfo, BackendName } from './schemas.js';
 
+export function isHttpRedirect(status: number): boolean {
+  return [301, 302, 303, 307, 308].includes(status);
+}
+
+// The transport and the journal must agree on the status alone. Only the
+// transport can also inspect a response body for a challenge.
+export function httpRejection(status: number): { code: ErrorCode; message: string; retryable: boolean } | null {
+  if (status === 429) return { code: 'RATE_LIMITED', message: 'Source rate limit reached.', retryable: true };
+  if (status === 401) return { code: 'AUTH_REQUIRED', message: 'Source requires a valid authenticated session.', retryable: false };
+  if (status === 403) return { code: 'POLICY_DENIED', message: 'Source denied access; the reason is not established.', retryable: false };
+  if (status < 200 || status >= 300)
+    return { code: 'HTTP_ERROR', message: 'Source returned an unsuccessful HTTP status.', retryable: status >= 500 };
+  return null;
+}
+
 export class CollectorError extends Error {
   constructor(public readonly code: ErrorCode, public readonly stage: string, message: string,
     public readonly retryable = false, public readonly retry_after_ms: number | null = null) { super(message); this.name = 'CollectorError'; }

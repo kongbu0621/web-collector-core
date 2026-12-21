@@ -1,0 +1,258 @@
+"""Drive the A28 command with an in-memory workload and process table only."""
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import platform
+import runpy
+import subprocess
+import sys
+from types import SimpleNamespace
+from unittest.mock import patch
+
+case = sys.argv[1]
+control = json.loads(sys.argv[2]) if len(sys.argv) > 2 else {}
+archive = [json.loads(line) for line in Path('docs/evidence/s57-stability.ndjson').read_bytes().splitlines()]
+start = next(row for row in archive if row['type'] == 'start')
+start['smoke'] = True
+start.update(control.get('start', {}))
+one = next(row for row in archive if row['type'] == 'round')
+one['elapsed_ms'] = 100
+end = dict(type='end', rounds=1, pages=12, elapsed_ms=control.get('end_ms', 110), smoke=True)
+rows = [start, one, end]
+if case == 'counts-only':
+    rows = [dict(type='round', counts=one['counts'])]
+if case == 'no-start':
+    rows.pop(0)
+if case == 'no-end':
+    rows.pop()
+if case == 'extra-round':
+    rows.insert(2, dict(one, rounds=2, pages=24, elapsed_ms=105))
+    end.update(rounds=2, pages=24)
+if case in ('failure', 'incomplete'):
+    rows.insert(1, dict(type=case))
+if case == 'limits':
+    start['limits']['per_origin_concurrency'] = True
+if case == 'not-smoke':
+    start['smoke'] = end['smoke'] = False
+if case == 'wrong-pages':
+    end['pages'] = 11
+if case == 'wrong-round':
+    one['rounds'] = True
+if case == 'wrong-counts':
+    one['counts']['browser'] = 3
+if case == 'regressed-clock':
+    end['elapsed_ms'] = 99
+if case == 'peak':
+    one['peak'] = 2
+if case == 'unexpected-field':
+    end['extra'] = True
+if case == 'empty':
+    rows.clear()
+lines = [json.dumps(row, separators=(',', ':')) for row in rows]
+text = ''.join(line + '\n' for line in lines)
+if case == 'duplicate':
+    text = text.replace('"http":4', '"http":3,"http":4')
+if case == 'rounded':
+    text = text.replace('"http":4', '"http":4.00000000000000001')
+if case == 'nonfinite':
+    text = text.replace('"peak":1', '"peak":NaN')
+if case == 'truncated':
+    text = text.rstrip()
+if case == 'blank':
+    text += '\n'
+if case == 'separators':
+    text = text.replace('\n', '\u2028')
+if case == 'crlf':
+    text = text.replace('\n', '\r\n')
+# Some Python builds can decode several thousand nested arrays.
+deep = '[' * 20_000 + '0' + ']' * 20_000
+if case == 'deep':
+    text += deep + '\n'
+
+read_bytes, read_text = Path.read_bytes, Path.read_text
+
+
+def workload_bytes(path):
+    if path.name == 'events.ndjson':
+        if case == 'missing':
+            raise FileNotFoundError()
+        if case == 'unreadable':
+            raise PermissionError()
+    return read_bytes(path)
+
+
+def lock_text(path, *args, **kwargs):
+    if path.name == control.get('deep_lock'):
+        return deep
+    return read_text(path, *args, **kwargs)
+
+
+actions = []
+now = 0
+
+
+def sleep(seconds):
+    global now
+    # Two delayed samples, independent of the child's reported duration.
+    now += 250_000_000
+
+
+def monotonic_ns():
+    return 123_456_789_000 + now + (control.get('extra_ns', 0) if now else 0)
+
+
+class Child:
+    pid = 10
+    returncode = None
+
+    def __init__(self, args, stdout, env):
+        assert args == ['node', 'scripts/stability.mjs', '--smoke']
+        assert set(env) <= {'PATH', 'LANG', 'TZ', 'SystemRoot', 'WINDIR', 'COLLECTOR_TEST_BROWSER_MANIFEST',
+                            'LD_LIBRARY_PATH', 'HOME', 'TMPDIR', 'TEMP', 'TMP', 'USERPROFILE'}
+        assert env['HOME'] == env['TMPDIR'] == env['TEMP'] == env['TMP'] == env['USERPROFILE']
+        actions.append('spawn')
+        stdout.buffer.write(text.encode('utf-8') + (b'\xff' if case == 'encoding' else b''))
+        stdout.flush()
+        self.ticks = 0
+
+    def poll(self):
+        self.ticks += 1
+        if self.ticks > 2:
+            self.returncode = 7 if case == 'nonzero' else 0
+        return self.returncode
+
+    def terminate(self):
+        actions.append('terminate')
+
+    def kill(self):
+        actions.append('kill')
+
+    def wait(self, timeout=None):
+        actions.append('wait')
+        if timeout and case == 'timeout':
+            raise subprocess.TimeoutExpired('node', timeout)
+        self.returncode = -1
+
+
+class Process:
+    def __init__(self, pid):
+        self.pid = pid
+        self.denied = False
+        self.after_read = False
+        self.transition = control['transition'] if case == 'snapshot' and pid == 13 else None
+        if case == 'init-error':
+            raise OSError('simulated process initialization error')
+        if case == 'legacy':
+            self.connections = self.read
+        else:
+            self.net_connections = self.read
+
+    def children(self, recursive):
+        assert recursive
+        if case == 'snapshot':
+            return [Process(i) for i in range(11, 15 if control.get('extra') else 14)]
+        if case in ('interrupt', 'timeout'):
+            raise KeyboardInterrupt
+        if case == 'tree-denied':
+            raise PermissionError()
+        return [Process(i) for i in range(11, 13 if case == 'too-few' else 15)]
+
+    def status(self):
+        if self.after_read:
+            if self.transition == 'zombie':
+                return 'zombie'
+            if self.transition == 'gone':
+                raise ProcessLookupError()
+            if self.transition == 'denied':
+                raise PermissionError()
+        if self.pid == 14:
+            if self.denied and case == 'gone':
+                raise ProcessLookupError()
+            if self.denied and case == 'status-denied':
+                raise PermissionError()
+            if case == 'zombie' or (self.denied and case == 'became-zombie'):
+                return 'zombie'
+        return 'running'
+
+    def is_running(self):
+        return self.transition != 'stale' and not (self.after_read and self.transition == 'reused')
+
+    def read(self, kind):
+        assert kind == 'inet'
+        if self.transition == 'stale':
+            raise AssertionError('Read after PID reuse')
+        if case == 'snapshot':
+            self.after_read = True
+            if self.transition:
+                addresses = control.get('addresses', ['127.0.0.1'])
+            else:
+                addresses = [] if control.get('only') else ['::1']
+            return [SimpleNamespace(raddr=SimpleNamespace(ip=a)) for a in addresses]
+        if self.pid == 14 and case in ('denied', 'gone', 'status-denied', 'became-zombie'):
+            self.denied = True
+            raise PermissionError()
+        if case == 'no-loopback':
+            return [SimpleNamespace(raddr=())]
+        address = {'mapped': '::ffff:127.0.0.1', 'ipv6': '::1'}.get(case, '127.0.0.1')
+        if self.pid == 14 and case == 'external':
+            address = '192.0.2.1'
+        return [SimpleNamespace(raddr=SimpleNamespace(ip=address))]
+
+
+psutil = SimpleNamespace(Process=Process, STATUS_ZOMBIE='zombie', NoSuchProcess=ProcessLookupError,
+                         AccessDenied=PermissionError)
+env = dict(COLLECTOR_TEST_BROWSER_MANIFEST='test-only', HTTPS_PROXY='unused', TEST_UNUSED='unused')
+if case == 'empty-manifest':
+    env['COLLECTOR_TEST_BROWSER_MANIFEST'] = ''
+if case == 'no-manifest':
+    del env['COLLECTOR_TEST_BROWSER_MANIFEST']
+
+
+class Capture(io.BytesIO):
+    flushed = False
+
+    def write(self, data):
+        self.flushed = False
+        if 'size' in control:
+            size = control['size']
+            if size == 'oversize':
+                return len(data) + 1
+            if type(size) is not int or size <= 0:
+                return size
+            data = data[:size]
+        return super().write(data)
+
+    def flush(self):
+        if control.get('flush_error') and not self.flushed:
+            self.flushed = True
+            raise OSError('simulated flush failure')
+        self.flushed = True
+        super().flush()
+
+
+sink = Capture()
+output = io.TextIOWrapper(sink, encoding=control.get('encoding', 'utf-8'),
+                          newline=control.get('newline', '\n'), write_through=True)
+status = 0
+with (patch.dict(sys.modules, psutil=psutil), patch.dict(os.environ, env, clear=True),
+      patch.object(sys, 'path', [str(Path('scripts').resolve()), *sys.path]),
+      patch.object(sys, 'argv', ['scripts/network-audit.py', *control.get('args', [])]),
+      patch.object(Path, 'read_bytes', workload_bytes), patch.object(Path, 'read_text', lock_text),
+      patch.object(subprocess, 'Popen', Child), patch('time.sleep', sleep),
+      patch('time.monotonic_ns', monotonic_ns),
+      patch.object(platform, 'platform', lambda: 'simulated'), contextlib.redirect_stdout(output)):
+    try:
+        runpy.run_path('scripts/network-audit.py', run_name='__main__')
+    except SystemExit as exc:
+        status = exc.code if isinstance(exc.code, int) else 'usage'
+    except (OSError, KeyboardInterrupt, ValueError, AttributeError, AssertionError, RecursionError) as exc:
+        status = type(exc).__name__
+raw = sink.getvalue()
+try:
+    report = json.loads(raw.decode('utf-8')) if raw else None
+except ValueError:
+    report = None
+canonical = bool(report) and raw == (json.dumps(report) + '\n').encode('utf-8')
+print(json.dumps(dict(status=status, actions=actions, report=report, canonical=canonical, flushed=sink.flushed)))

@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { access, copyFile, mkdtemp, mkdir, writeFile, readFile, readdir, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -11,6 +11,8 @@ import { feedFixture, feedSource } from '../tests/feed-fixture.mjs';
 import { discoveryFixture, discoverySource } from '../tests/discovery-fixture.mjs';
 import { fixture, source } from '../tests/fixture.mjs';
 import { trustedFixture } from '../tests/tls/trusted-fixture.mjs';
+import { browserInventory, consumerReport, json, verifyTree } from './dependency-inventory.mjs';
+import { verifyPackagedBuild, verifySdkConsumer } from './architecture.mjs';
 
 const exec = promisify(execFile);
 const temporary = await mkdtemp(join(tmpdir(), 'collector-package-'));
@@ -19,6 +21,9 @@ const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'np
   { maxBuffer: 4 * 1024 * 1024, timeout: 120000, encoding: 'utf8' });
 let site, paginationSite, feedSite, tlsSite;
 try {
+  // Check the SDK's contract list, even if a schema disappeared from both
+  // the source directory and the archive.
+  await exec(process.execPath, ['scripts/generate-schemas.mjs', '--check']);
   const { stdout } = await npm(['pack', '--json', '--pack-destination', temporary]);
   const [pack] = JSON.parse(stdout);
   assert.ok(pack.files.some(file => file.path === 'dist/cli/index.js'));
@@ -26,15 +31,40 @@ try {
   assert.ok(pack.files.every(file => /^(dist\/|schemas\/|examples\/|docs\/|README.md$|LICENSE$|package.json$|browsers.lock.json$|scripts\/install-browsers.mjs$)/.test(file.path)), 'Package contains unexpected runtime/test files');
   const consumer = join(temporary, 'consumer'); await mkdir(consumer);
   await writeFile(join(consumer, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
-  await npm(['install', '--prefix', consumer, '--ignore-scripts', '--no-audit', '--no-fund', join(temporary, pack.filename)]);
+  const tarball = await readFile(join(temporary, pack.filename));
+  await npm(['install', '--prefix', consumer, '--package-lock=true', '--lockfile-version=3', '--ignore-scripts', '--no-audit', '--no-fund', join(temporary, pack.filename)]);
+  const installed = join(consumer, 'node_modules', 'web-collector-core');
+  const inventory = verifyTree(consumer, json(join(consumer, 'package-lock.json')), json('package.json'), tarball);
+  const consumerDependencies = consumerReport(inventory, json('package-lock.json'));
+  await browserInventory(join(installed, 'browsers.lock.json'));
+  const cli = join(installed, 'dist', 'cli', 'index.js');
+  const bin = JSON.parse(await readFile(join(installed, 'package.json'), 'utf8')).bin;
+  assert.equal(bin?.['web-collector'], 'dist/cli/index.js', 'Missing or incorrect web-collector command');
+  const command = join(consumer, 'node_modules', '.bin', 'web-collector');
+  // On Windows npm writes a batch shim. Avoid a shell for the invocation.
+  if (process.platform === 'win32') await access(command + '.cmd');
+  else assert.equal(await realpath(command), await realpath(cli));
+  // A path allowlist alone also accepts an archive missing the installer
+  // or a public contract. Check the bytes the new consumer actually got.
+  const assets = ['scripts/install-browsers.mjs', 'browsers.lock.json', 'examples/python-consumer.py',
+    ...(await readdir('schemas')).filter(name => name.endsWith('.schema.json')).map(name => 'schemas/' + name)];
+  for (const path of assets) {
+    assert.ok(pack.files.some(file => file.path === path), 'Missing packaged file: ' + path);
+    assert.ok((await readFile(join(installed, path))).equals(await readFile(path)), 'Installed file differs: ' + path);
+  }
+  const buildFiles = verifyPackagedBuild(process.cwd(), pack.files, installed);
+  const rf4 = join(consumer, 'rf4-sdk-consumer.mts');
+  await copyFile(new URL('../tests/rf4-sdk-consumer.mts', import.meta.url), rf4);
+  verifySdkConsumer(rf4, join(installed, 'dist', 'index.d.ts'));
   const imported = await exec(process.execPath, ['--input-type=module', '-e', 'import {capabilities} from "web-collector-core"; console.log(JSON.stringify(await capabilities()));'], { cwd: consumer, encoding: 'utf8' });
   assert.equal(JSON.parse(imported.stdout).backends.impit.available, true);
   site = await fixture();
   const config = join(temporary, 'source.json'), request = join(temporary, 'request.json'), data_dir = join(temporary, 'data');
   await writeFile(config, JSON.stringify(source()));
   await writeFile(request, JSON.stringify({ schema_version: '1', source_id: 'fixture', seed_urls: [site.base + '/ok'] }));
-  const cli = join(consumer, 'node_modules', 'web-collector-core', 'dist', 'cli', 'index.js');
-  const result = await exec(process.execPath, [cli, 'collect', '--source', config, '--request', request, '--data-dir', data_dir], { cwd: consumer, encoding: 'utf8', timeout: 10000 });
+  const collectArgs = ['collect', '--source', config, '--request', request, '--data-dir', data_dir];
+  const invocation = process.platform === 'win32' ? [process.execPath, [cli, ...collectArgs]] : [command, collectArgs];
+  const result = await exec(...invocation, { cwd: consumer, encoding: 'utf8', timeout: 10000 });
   const events = result.stdout.trim().split('\n').map(JSON.parse);
   assert.equal(events.at(-1).data.status, 'success');
   const record = events.find(event => event.type === 'record_committed').data;
@@ -120,10 +150,13 @@ try {
   await exec(process.execPath,[fileURLToPath(new URL('../node_modules/typescript/bin/tsc',import.meta.url)),types,'--noEmit','--module','nodenext','--moduleResolution','nodenext','--target','es2023','--strict','--skipLibCheck'],{cwd:consumer,encoding:'utf8',timeout:20000});
   // Compile and execute the installed declarations from a fresh consumer.
   const batchFile = join(consumer, 'jobs.json');
+  const finalUrl = site.base + '/ok';
+  const headUrl = site.base + '/redirect';
   const jobs = ['GET', 'HEAD'].map(method => ({
     source: source({ source_id: method, http_request: { method },
-      ...(method === 'HEAD' ? { extraction: { adapter: 'json', fields: { status: ['status'] }, required_fields: ['status'] } } : {}) }),
-    request: { schema_version: '4', source_id: method, seed_urls: [site.base + '/ok'] },
+      ...(method === 'HEAD' ? { extraction: { adapter: 'json', fields: { code: ['status'], mime: ['content_type'] },
+        required_fields: ['code'], id_field: 'code' } } : {}) }),
+    request: { schema_version: '4', source_id: method, seed_urls: [method === 'HEAD' ? headUrl : finalUrl] },
   }));
   await writeFile(batchFile, JSON.stringify({ jobs }));
   const typedBatch = join(consumer, 'batch.ts');
@@ -137,17 +170,65 @@ try {
   const batchOptions = { cwd: consumer, encoding: 'utf8', timeout: 30000 };
   const normalize = records => records.map(r => [r.source_id, r.payload, r.content_hash, r.record_key])
     .sort((a,b) => a[0].localeCompare(b[0]));
+  // Key tuples are arrays. Derive expectations independently of the SDK.
+  const tupleHash = (...parts) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+  function checkBatch(records, summaries) {
+    assert.deepEqual(Object.keys(summaries).sort(), ['GET', 'HEAD']);
+    assert.equal(records.length, 2);
+    assert.notEqual(summaries.GET.run_id, summaries.HEAD.run_id);
+    for (const [id, summary] of Object.entries(summaries)) {
+      assert.equal(summary.status, 'success');
+      assert.equal(summary.coverage, 'complete');
+      assert.equal(summary.counts.records, 1);
+      const record = records.find(r => r.source_id === id);
+      assert.equal(record.run_id, summary.run_id);
+      assert.equal(record.url, finalUrl);
+      assert.equal(record.source_record_id, id === 'HEAD' ? '200' : null);
+      assert.equal(record.record_key, id === 'HEAD'
+        ? tupleHash(tupleHash(id, 'HEAD', finalUrl), 'id', '200')
+        : tupleHash(id, 'url-position', finalUrl, 0));
+    }
+    return normalize(records);
+  }
   function accepted(stdout) {
     const items = stdout.trim().split('\n').map(JSON.parse);
-    assert.equal(items.filter(x => x.event.type === 'run_finished' && x.event.data.status === 'success').length, 2);
-    return normalize(items.filter(x => x.event.type === 'record_committed').map(x => x.event.data));
+    const summaries = {}, records = [];
+    for (const id of ['GET', 'HEAD']) {
+      const stream = items.filter(item => item.source_id === id).map(item => item.event);
+      assert.equal(stream[0].type, 'run_started');
+      assert.equal(stream[0].data.source_id, id);
+      assert.equal(stream.at(-1).type, 'run_finished');
+      assert.equal(stream.filter(event => ['run_finished', 'run_paused'].includes(event.type)).length, 1);
+      const pages = stream.filter(event => event.type === 'page_result');
+      assert.equal(pages.length, 1);
+      const page = pages[0].data;
+      assert.equal(page.url, id === 'HEAD' ? headUrl : finalUrl);
+      assert.equal(page.request_id, tupleHash(id, id, page.url));
+      assert.equal(page.final_url, finalUrl);
+      assert.equal(page.http_status, 200);
+      assert.equal(page.record_count, 1);
+      summaries[id] = stream.at(-1).data;
+      assert.equal(summaries[id].seq, stream.length);
+      for (const [index, event] of stream.entries()) {
+        assert.equal(event.seq, index + 1);
+        assert.equal(event.run_id, summaries[id].run_id);
+        if (event.type === 'record_committed') {
+          assert.equal(event.data.source_id, id);
+          records.push(event.data);
+        }
+      }
+    }
+    assert.equal(items.length, summaries.GET.seq + summaries.HEAD.seq);
+    return checkBatch(records, summaries);
   }
   const jsBatch = accepted((await exec(process.execPath, ['--input-type=module','-e',program], batchOptions)).stdout);
-  assert.deepEqual(jsBatch.map(row => row.slice(0,2)), [['GET',{title:'测试项目 Café'}],['HEAD',{status:200}]]);
+  assert.deepEqual(jsBatch.map(row => row.slice(0,2)),
+    [['GET',{title:'测试项目 Café'}],['HEAD',{code:200, mime:'text/html; charset=utf-8'}]]);
   assert.deepEqual(accepted((await exec(process.execPath, [join(consumer,'batch.js')], batchOptions)).stdout), jsBatch);
   assert.deepEqual(accepted((await exec(process.execPath, [cli,'batch','--jobs',batchFile,'--data-dir',data_dir], batchOptions)).stdout), jsBatch);
-  const pyBatch = await exec(pythonBin,[python,'--cli',cli,'--jobs',batchFile,'--data-dir',data_dir],batchOptions);
-  assert.deepEqual(normalize(pyBatch.stdout.trim().split('\n').map(JSON.parse)), jsBatch);
+  const pyBatch = await exec(pythonBin,[python,'--jobs',batchFile,'--data-dir',data_dir],batchOptions);
+  assert.deepEqual(checkBatch(pyBatch.stdout.trim().split('\n').map(JSON.parse),
+    JSON.parse(pyBatch.stderr.trim().split('\n').at(-1))), jsBatch);
   jobs[1].request.seed_urls = [site.base + '/status/403'];
   await writeFile(batchFile, JSON.stringify({ jobs }));
   await assert.rejects(exec(pythonBin,[python,'--cli',cli,'--jobs',batchFile,'--data-dir',data_dir],batchOptions), error => {
@@ -157,6 +238,75 @@ try {
     assert.equal(summaries.GET.status, 'success');
     return JSON.parse(error.stdout.trim()).source_id === 'GET';
   });
+
+  // Identical JSON on two URLs is one version for an ID and two separate
+  // positional records. Replay only the local CLI output for the fault cases.
+  const copies = ['identified', 'positional'].map(source_id => ({
+    source: source({ schema_version: '4', source_id, respect_robots_txt: false,
+      extraction: { adapter: 'json', records_path: ['items'], fields: { id: ['id'], amount: ['amount'] },
+        required_fields: ['id'], ...(source_id === 'identified' ? { id_field: 'id' } : {}) } }),
+    request: { schema_version: '4', source_id, seed_urls: [1, 2].map(n => site.base + '/json?copy=' + n) },
+  }));
+  await writeFile(batchFile, JSON.stringify({ jobs: copies }));
+  const observed = (await exec(process.execPath, [cli, 'batch', '--jobs', batchFile, '--data-dir', data_dir], batchOptions))
+    .stdout.trim().split('\n').map(JSON.parse);
+  const replayFile = join(consumer, 'replay.mjs');
+  async function replay(text) {
+    await writeFile(replayFile, 'process.stdout.write(' + JSON.stringify(text) + ');');
+    return exec(pythonBin, [python, '--cli', replayFile, '--jobs', batchFile, '--data-dir', data_dir], batchOptions);
+  }
+  const ndjson = items => items.map(item => JSON.stringify(item)).join('\n') + '\n';
+  const delivered = (await replay(ndjson(observed))).stdout.trim().split('\n').map(JSON.parse);
+  assert.equal(delivered.filter(row => row.source_id === 'identified').length, 1);
+  assert.equal(delivered.filter(row => row.source_id === 'positional').length, 2);
+  assert.equal(new Set(delivered.map(row => row.content_hash)).size, 1);
+  const altered = structuredClone(observed);
+  const identified = item => item.source_id === 'identified';
+  const duplicate = structuredClone(altered.find(item => identified(item) && item.event.type === 'record_committed'));
+  const lastPage = altered.findLastIndex(item => identified(item) && item.event.type === 'page_result');
+  assert.equal(altered[lastPage].event.data.record_count, 1);
+  duplicate.event.data.url = altered[lastPage].event.data.final_url;
+  altered.splice(lastPage, 0, duplicate);
+  const stream = altered.filter(identified);
+  stream.forEach(({ event }, i) => event.seq = i + 1);
+  stream.at(-1).event.data.seq = stream.length;
+  stream.at(-1).event.data.counts.records++;
+  await assert.rejects(replay(ndjson(altered)), e => e.code === 1 && /version already delivered/.test(e.stderr)
+    && e.stdout.trim().split('\n').map(JSON.parse).filter(identified).length === 1);
+  await assert.rejects(replay(ndjson(observed).replace('"amount":0', '"amount":1e-400')),
+    e => e.code === 1 && /precision/.test(e.stderr) && !e.stdout);
+  const damaged = structuredClone(observed);
+  delete damaged.find(item => item.event.type === 'record_committed').event.data.collected_at;
+  await assert.rejects(replay(ndjson(damaged)), e => e.code === 1 && /Invalid record/.test(e.stderr) && !e.stdout);
+  const failure = { schema_version: '4', type: 'error', run_id: null, seq: null,
+    error: { code: 'STORAGE_ERROR', stage: 'storage', message: 'failure', retryable: false,
+      attempt_count: 0, backend: null, retry_after_ms: null } };
+  await assert.rejects(replay(ndjson([failure, ...observed])),
+    e => e.code === 1 && /Unexpected output after CLI error/.test(e.stderr) && !e.stdout);
+
+  const switched = structuredClone(observed);
+  for (const { event } of switched) {
+    if (['attempt_started', 'attempt_result', 'page_result'].includes(event.type)) event.data.backend = 'chromium';
+  }
+  await assert.rejects(replay(ndjson(switched)), e => e.code === 1 && /Invalid attempt backend/.test(e.stderr) && !e.stdout);
+
+  // A genuine transient HTTP failure permits a second attempt. Make the
+  // first failure permanent without changing the later successful record.
+  const retryJob = {
+    source: source({ schema_version: '4', respect_robots_txt: false,
+      limits: { min_interval_ms: 0, retry_transient_errors: true, retry_base_ms: 1, http_timeout_ms: 10000 } }),
+    request: { schema_version: '4', source_id: 'fixture', seed_urls: [site.base + '/retry-once?package'] },
+  };
+  await writeFile(batchFile, JSON.stringify({ jobs: [retryJob] }));
+  const retried = (await exec(process.execPath, [cli, 'batch', '--jobs', batchFile, '--data-dir', data_dir], batchOptions))
+    .stdout.trim().split('\n').map(JSON.parse);
+  assert.equal(JSON.parse((await replay(ndjson(retried))).stdout).payload.title, 'Retried');
+  const firstFailure = retried.find(item => item.event.type === 'attempt_result').event.data;
+  assert.equal(firstFailure.error.code, 'HTTP_ERROR');
+  assert.equal(firstFailure.error.retryable, true);
+  firstFailure.error.retryable = false;
+  firstFailure.not_before = null;
+  await assert.rejects(replay(ndjson(retried)), e => e.code === 1 && /Invalid attempt backend/.test(e.stderr) && !e.stdout);
 
   const browserChecks = [];
   if (process.env.COLLECTOR_TEST_BROWSER_MANIFEST) {
@@ -193,9 +343,10 @@ try {
       assert.ok(!tlsSite.hits.some(h=>h.url==='/denied'));browserChecks.push('relocated-'+mode+'-https-policy');
     }
   }
-  const tarball = await readFile(join(temporary, pack.filename));
   console.log(JSON.stringify({ status: 'PASS', package: pack.filename, sha256: createHash('sha256').update(tarball).digest('hex'),
-    files: pack.files.length, checks: ['package-allowlist', 'fresh-consumer-install', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-rss-atom', 'relocated-cleanup-preview','relocated-cleanup-apply','relocated-cleanup-sdk', 'relocated-plugin-cli', 'relocated-plugin-sdk-equivalence', 'relocated-plugin-python-equivalence', 'relocated-plugin-python-error', 'relocated-plugin-types',
-      'relocated-batch-js','relocated-batch-typescript-runtime','relocated-batch-cli',
-      'relocated-batch-python','relocated-batch-python-error', ...browserChecks] }));
+    consumerDependencies, files: pack.files.length, buildFiles, assets: assets.length, checks: ['package-allowlist', 'fresh-consumer-install', 'installed-dependency-inventory', 'installed-browser-lock', 'installed-assets-match-source', 'installed-dist-matches-build', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-rss-atom', 'relocated-cleanup-preview','relocated-cleanup-apply','relocated-cleanup-sdk', 'relocated-plugin-cli', 'relocated-plugin-sdk-equivalence', 'relocated-plugin-python-equivalence', 'relocated-plugin-python-error', 'relocated-plugin-types',
+      'generated-schema-contracts','installed-cli-entry','redirected-head-identity','relocated-batch-js','relocated-batch-typescript-runtime','relocated-batch-cli',
+      'relocated-batch-python','relocated-batch-python-error','relocated-python-version-dedup','relocated-python-number-precision',
+      'relocated-python-record-envelope','relocated-python-terminal-error','relocated-python-backend-order',
+      'relocated-python-retry-eligibility','relocated-rf4-sdk-types', ...browserChecks] }));
 } finally { await tlsSite?.close();await feedSite?.close(); await paginationSite?.close(); await site?.close(); await rm(temporary, { recursive: true, force: true }); }

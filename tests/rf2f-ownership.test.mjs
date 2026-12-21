@@ -33,12 +33,14 @@ function storage(e){assert.equal(e.code,'STORAGE_ERROR');assert.ok(!e.message.in
 for(const stage of ['close','collision','first-sync','unlink','last-sync','rollback','replaced','cancel-after-link']){
   test('RF2f export publication '+stage,async t=>{
     const {publish,folder,id,data_dir}=await run(t);
-    let linked=false,closes=0,unlinks=0,syncs=0,target;
+    let linked=false,closes=0,pinCloses=0,unlinks=0,syncs=0,target;
     const stop=new AbortController();
     patch(t,fs.promises,'open',open=>async(...args)=>{
       const f=await open(...args),path=String(args[0]);
       if(path.endsWith('.tmp')&&path.startsWith(folder)){
-        const close=f.close.bind(f);f.close=async()=>{closes++;await close();if(stage==='close')throw fault();};
+        const close=f.close.bind(f);
+        if (args[1] === 'wx+') f.close=async()=>{closes++;await close();if(stage==='close')throw fault();};
+        else f.close=async()=>{pinCloses++;await close();};
       }
       if(path===folder){
         const sync=f.sync.bind(f);f.sync=async()=>{
@@ -62,7 +64,7 @@ for(const stage of ['close','collision','first-sync','unlink','last-sync','rollb
     else await assert.rejects(publish(stop.signal),e=>{
       storage(e);if(stage==='rollback')assert.equal(e.cause.errors.length,2);return true;
     });
-    assert.equal(linked,!['close','collision'].includes(stage));assert.equal(closes,1);
+    assert.equal(linked,!['close','collision'].includes(stage));assert.equal(closes,1);assert.equal(pinCloses,1);
     assert.equal(unlinks,stage==='unlink'?2:1);
     const files=await readdir(folder);assert.ok(!files.some(n=>n.endsWith('.tmp')));
     if(['collision','replaced'].includes(stage))assert.equal(await readFile(target,'utf8'),'foreign');

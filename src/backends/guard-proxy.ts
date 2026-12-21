@@ -7,7 +7,7 @@ import type { SourceConfig } from '../contracts/schemas.js';
 import { CollectorError } from '../contracts/errors.js';
 import type { LocalProxyHandler } from './request-gate.js';
 import { checkedUrl, allowedMethod } from '../config/index.js';
-import { ResourceScope } from '../core/resource-scope.js';
+import { ResourceScope, type CleanupFailure } from '../core/resource-scope.js';
 import { decideCleanup } from '../core/cleanup-decision.js';
 import { OperationGroup, onceAsync } from '../core/lifecycle.js';
 
@@ -29,11 +29,36 @@ export async function resolveTarget(url: URL, source: SourceConfig,
   return addresses[0]!.address;
 }
 
+// The proxy outlives individual pages and HTTP exchanges. Retire their
+// pending requests before allowing delayed DNS, timeout or body callbacks
+// to affect another owner. Established tunnels belong to the proxy.
+class Transfers {
+  error: CollectorError | null = null;
+  readonly pending = new Set<() => void>();
+  private readonly failures: CleanupFailure[] = [];
+  closed = false;
+  // Abort listeners must not throw. Interrupt every pending request now
+  // and report any failures when the owner joins this transfer.
+  interrupt(): void {
+    if (this.closed) return;
+    this.closed = true;
+    for (const cancel of this.pending) {
+      try { cancel(); }
+      catch (error) { this.failures.push({ resource: 'request', error }); }
+    }
+    this.pending.clear();
+  }
+  close(): void {
+    this.interrupt();
+    if (this.failures.length) throw decideCleanup(undefined, this.failures.splice(0));
+  }
+}
+
 // Impit's public API has no DNS pinning hook. This authenticated loopback-only
 // proxy connects to the validated numeric address, closing the DNS rebinding gap.
 // CONNECT forwards encrypted TLS unchanged: target certificate validation stays in Impit.
 export class GuardProxy {
-  private readonly sockets = new Set<Socket>();
+  private readonly sockets = new Map<Socket, () => void>();
   private readonly password = randomBytes(32).toString('hex');
   private readonly authorization = 'Basic ' + Buffer.from('collector:' + this.password).toString('base64');
   private stopped = false;
@@ -41,26 +66,62 @@ export class GuardProxy {
   private readonly callbacks = new ResourceScope();
   private readonly socketWork = new ResourceScope();
   private readonly initialization = new OperationGroup();
-  private wakeSockets!: () => void;
-  private readonly stopping = new Promise<void>(resolve => { this.wakeSockets = resolve; });
   private readonly startOnce = onceAsync(() => this.initialization.run(() => this.initialize()));
   private readonly finish = onceAsync(async () => {
     const failure = decideCleanup(undefined, await this.owner.close()); if (failure) throw failure;
   });
   private readonly server = http.createServer();
-  last_error: CollectorError | null = null;
+  private page = new Transfers();
+  private readonly exchanges = new Map<string, Transfers>();
+  get last_error(): CollectorError | null { return this.page.error; }
+  set last_error(error: CollectorError | null) { this.page.error = error; }
   url = '';
   private remainingBytes = Infinity;
-  beginByteBudget(bytes: number): void { this.remainingBytes = bytes; }
-  private countBytes(socket: Socket): void { socket.on('data', chunk => {
+  beginByteBudget(bytes: number): void {
+    this.page.close();
+    this.page = new Transfers();
+    this.remainingBytes = bytes;
+  }
+  endByteBudget(): void {
+    this.page.close();
+    this.remainingBytes = Infinity;
+  }
+  // CONNECT only identifies the origin. Let the backend choose another
+  // transport if this one already has an exchange for that origin.
+  openExchange(url: URL, signal: AbortSignal): { readonly error: CollectorError | null; close(): void } | undefined {
+    const origin = url.origin;
+    if (this.exchanges.has(origin)) return;
+    this.page.close();
+    const transfers = new Transfers();
+    this.exchanges.set(origin, transfers);
+    // Stop pending forwarding immediately, even if native cancellation is
+    // slow. Keep the origin reserved until the response owner finishes.
+    const interrupt = () => transfers.interrupt();
+    if (signal.aborted) interrupt();
+    else signal.addEventListener('abort', interrupt, { once: true });
+    return {
+      get error() { return transfers.error; },
+      close: () => {
+        signal.removeEventListener('abort', interrupt);
+        if (this.exchanges.get(origin) !== transfers) return;
+        this.exchanges.delete(origin);
+        transfers.close();
+      },
+    };
+  }
+  private countBytes(socket: Socket, owner?: Transfers): void { socket.on('data', chunk => {
+    if (owner?.closed) return;
     this.remainingBytes -= chunk.length;
     if (this.remainingBytes < 0) {
       this.last_error = new CollectorError('CONTENT_TOO_LARGE', 'transport', 'Browser transfer byte budget reached.');
-      for (const active of this.sockets) active.destroy();
+      for (const active of this.sockets.keys()) active.destroy();
     }
   }); }
   constructor(private readonly source: SourceConfig, private readonly authorize?: (url: URL, headers: http.IncomingHttpHeaders) => Promise<void>, private readonly localHandler?: LocalProxyHandler) {
-    this.owner.defer('stop', () => { this.stopped = true; this.initialization.stop(); this.wakeSockets(); }, 0);
+    this.owner.defer('stop', () => {
+      this.stopped = true; this.initialization.stop();
+      for (const wake of this.sockets.values()) wake();
+    }, 0);
     this.owner.defer('initialization', () => this.initialization.drain(), 10);
     this.owner.defer('server', async () => {
       if (this.server.listening) await new Promise<void>((resolve, reject) => this.server.close(error => error ? reject(error) : resolve()));
@@ -92,59 +153,113 @@ export class GuardProxy {
         return;
       }
       if (req.headers['proxy-authorization'] !== this.authorization) { res.writeHead(407, { 'Proxy-Authenticate': 'Basic realm="collector"' }).end(); return; }
+      let owner = this.page;
       const requestOwner = new ResourceScope();
+      // Interrupt both ends now. The callback's finally still joins the
+      // same release and reports any cleanup failure to the proxy owner.
+      const cancel = () => {
+        try { res.destroy(); }
+        finally { void requestOwner.close(); }
+      };
       try {
         const url = checkedUrl(req.url ?? '', this.source);
+        owner = this.exchanges.get(url.origin) ?? this.page;
+        if (owner.closed) { res.destroy(); return; }
+        owner.pending.add(cancel);
         if (!allowedMethod(req.method ?? '', url, this.source)) throw new CollectorError('POLICY_DENIED', 'scope', 'Request method is outside the configured read-only scope.');
         if (url.protocol !== 'http:') throw new CollectorError('POLICY_DENIED', 'scope', 'HTTPS requires a CONNECT tunnel.');
         await this.authorize?.(url, req.headers);
-        if (this.stopped || req.destroyed) return;
+        if (this.stopped || owner.closed || req.destroyed || res.destroyed) return;
         const address = await resolveTarget(url, this.source);
-        if (this.stopped || req.destroyed) return;
+        if (this.stopped || owner.closed || req.destroyed || res.destroyed) return;
         const headers: http.OutgoingHttpHeaders = { ...req.headers, host: url.host };
         delete headers['proxy-authorization']; delete headers['proxy-connection'];
+        // URL.search loses an explicit empty query. Keep the exact path and
+        // query of the checked HTTP URL, including a trailing "?".
         const upstream = http.request({ hostname: address, port: Number(url.port || 80), method: req.method,
-          path: url.pathname + url.search, headers, agent: false }, response => {
-          res.writeHead(response.statusCode ?? 502, response.headers); response.pipe(res);
+          path: url.href.slice(url.origin.length), headers, agent: false }, response => {
+          if (owner.closed || res.destroyed) { response.destroy(); return; }
+          const status = response.statusCode ?? 502;
+          res.writeHead(status, response.headers);
+          // Node 24 flushHeaders() encodes the parsed header bytes as UTF-8.
+          // An empty Latin-1 write sends the original bytes immediately, even
+          // when a redirect or rate limit never sends its first body byte.
+          // HEAD, 204 and 304 end at the headers and need no body write.
+          if (req.method !== 'HEAD' && status !== 204 && status !== 304) res.write('', 'latin1');
+          response.pipe(res);
           response.on('error', () => res.destroy());
         });
         const closed = new Promise<void>(resolve => upstream.once('close', () => resolve()));
         requestOwner.defer('upstream', async () => { upstream.destroy(); await closed; });
-        upstream.on('socket', socket => { this.track(socket); this.countBytes(socket); });
-        upstream.on('error', () => { if (!res.headersSent) res.writeHead(502).end(); else res.destroy(); });
+        upstream.on('socket', socket => { this.track(socket); this.countBytes(socket, owner); });
+        upstream.on('error', () => {
+          if (res.destroyed) return;
+          if (res.headersSent) { res.destroy(); return; }
+          // A local 502 completes the proxy protocol, but the origin sent no
+          // status. Report this only to the owning HTTP exchange, never to a
+          // browser page shared by many requests. Keep any earlier timeout.
+          if (!owner.closed && this.exchanges.get(url.origin) === owner)
+            owner.error ??= new CollectorError('NETWORK_ERROR', 'proxy', 'Upstream request failed before response headers.', true);
+          res.writeHead(502).end();
+        });
         res.on('close', () => upstream.destroy());
-        upstream.setTimeout(this.source.limits.http_timeout_ms, () => { this.last_error = new CollectorError('TIMEOUT', 'transport', 'Transport deadline reached.', true); upstream.destroy(); });
+        upstream.setTimeout(this.source.limits.http_timeout_ms, () => {
+          if (!owner.closed) owner.error = new CollectorError('TIMEOUT', 'transport', 'Transport deadline reached.', true);
+          upstream.destroy();
+        });
         let sent = 0;
-        req.on('data', chunk => { sent += chunk.length; if (sent > 65536) { this.last_error = new CollectorError('BUDGET_EXCEEDED', 'transport', 'Request body exceeds 64 KiB.'); req.destroy(); upstream.destroy(); } });
+        req.on('data', chunk => {
+          sent += chunk.length;
+          if (sent > 65536) {
+            if (!owner.closed) owner.error = new CollectorError('BUDGET_EXCEEDED', 'transport', 'Request body exceeds 64 KiB.');
+            req.destroy(); upstream.destroy();
+          }
+        });
         req.pipe(upstream); await closed;
       } catch (error) {
-        this.last_error = error instanceof CollectorError ? error : new CollectorError('NETWORK_ERROR', 'proxy', 'Local transport failed.', true);
+        if (owner.closed) { res.destroy(); return; }
+        owner.error = error instanceof CollectorError ? error : new CollectorError('NETWORK_ERROR', 'proxy', 'Local transport failed.', true);
         if (!res.destroyed) { if (!res.headersSent) res.writeHead(502).end(); else res.destroy(); }
-      } finally { const failure = decideCleanup(undefined, await requestOwner.close()); if (failure) throw failure; }
+      } finally {
+        owner.pending.delete(cancel);
+        const failure = decideCleanup(undefined, await requestOwner.close()); if (failure) throw failure;
+      }
     }); });
     this.server.on('connect', (req, client, head) => {
       if (this.stopped) { client.destroy(); return; }
       this.callbacks.task('connect', async () => {
       if (req.headers['proxy-authorization'] !== this.authorization) { client.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="collector"\r\n\r\n'); return; }
+      let owner = this.page;
+      const cancel = () => client.destroy();
       try {
         const url = checkedUrl('https://' + req.url + '/', this.source);
+        owner = this.exchanges.get(url.origin) ?? this.page;
+        if (owner.closed) { client.destroy(); return; }
+        owner.pending.add(cancel);
         const address = await resolveTarget(url, this.source);
-        if (this.stopped || client.destroyed) return;
+        if (this.stopped || owner.closed || client.destroyed) { owner.pending.delete(cancel); return; }
         const upstream = net.connect({ host: address, port: Number(url.port || 443) });
-        this.track(upstream); this.countBytes(upstream);
+        this.track(upstream);
         // A CONNECT tunnel may be idle across pages. Its socket lifetime cannot
         // be used as the request clock for another navigation.
         upstream.setTimeout(this.source.limits.http_timeout_ms, () => upstream.destroy());
         upstream.once('connect', () => {
+          owner.pending.delete(cancel);
+          if (this.stopped || owner.closed || client.destroyed) { upstream.destroy(); return; }
+          // Established tunnels can be reused. Only the handshake belongs to
+          // the opening page. Forwarded bytes count against the active page.
+          this.countBytes(upstream);
           client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
           if (head.length) upstream.write(head);
           client.pipe(upstream); upstream.pipe(client);
         });
         upstream.on('error', () => client.destroy());
-        upstream.on('close', () => client.destroy());
+        upstream.on('close', () => { owner.pending.delete(cancel); client.destroy(); });
         client.on('error', () => upstream.destroy()); client.on('close', () => upstream.destroy());
       } catch (error) {
-        this.last_error = error instanceof CollectorError ? error : new CollectorError('NETWORK_ERROR', 'proxy', 'Local transport failed.', true);
+        owner.pending.delete(cancel);
+        if (owner.closed) { client.destroy(); return; }
+        owner.error = error instanceof CollectorError ? error : new CollectorError('NETWORK_ERROR', 'proxy', 'Local transport failed.', true);
         client.end('HTTP/1.1 502 Bad Gateway\r\n\r\n');
       }
     }); });
@@ -156,11 +271,16 @@ export class GuardProxy {
   }
   private track(socket: Socket): void {
     if (socket.closed || this.sockets.has(socket)) return;
-    this.sockets.add(socket);
-    const closed = socket.closed ? Promise.resolve() : new Promise<void>(resolve => socket.once('close', () => resolve()));
-    socket.once('close', () => this.sockets.delete(socket));
     this.socketWork.task('socket', async () => {
-      if (!this.stopped) await Promise.race([closed, this.stopping]);
+      // A race against one shared shutdown promise retains a reaction for
+      // every past socket. Keep a wake-up only while this socket is live.
+      const wake = new Promise<void>(resolve => this.sockets.set(socket, resolve));
+      const closed = new Promise<void>(resolve => socket.once('close', () => {
+        this.sockets.get(socket)?.();
+        this.sockets.delete(socket);
+        resolve();
+      }));
+      if (!this.stopped) await wake;
       if (!socket.closed) socket.destroy();
       await closed;
     });

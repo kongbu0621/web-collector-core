@@ -26,6 +26,11 @@ async function setup(t){
  return {root,site,config,request};
 }
 async function completed(t){const f=await setup(t),events=[];for await(const e of collect(f.request,{source:f.config,data_dir:f.root}))events.push(e);assert.equal(events.at(-1).data.status,'success');return {...f,id:events[0].run_id};}
+async function paused(t){
+ const f=await setup(t),events=await Array.fromAsync(collect(f.request,{source:f.config,data_dir:f.root,pause_signal:AbortSignal.abort()}));
+ assert.equal(events.at(-1).type,'run_paused');
+ return {...f,id:events[0].run_id};
+}
 const fault=()=>Object.assign(new Error('private fixture close failure'),{code:'EIO'});
 
 test('backend teardown failure still finalizes time and releases the run for recovery',async t=>{
@@ -69,12 +74,16 @@ test('a short read transaction cannot abort an active journal writer',async t=>{
  const {root,config,request}=await setup(t),iterator=collect(request,{source:config,data_dir:root});
  const first=await iterator.next(),id=first.value.run_id;
  const child=spawn(process.execPath,['--input-type=module','-e',`import {DatabaseSync} from 'node:sqlite';
-const db=new DatabaseSync(process.argv[1],{readOnly:true});db.exec('BEGIN');db.prepare('SELECT count(*) AS n FROM meta').get();
+const db=new DatabaseSync(process.argv[1],{readOnly:true});
+// Match readRun's bounded wait when a commit is already in progress.
+db.exec('PRAGMA busy_timeout=250; BEGIN');db.prepare('SELECT count(*) AS n FROM meta').get();
 console.log('ready');setTimeout(()=>db.close(),150);`,join(root,'runs',id,'run.sqlite')],{stdio:['ignore','pipe','pipe']});
+ let readerError='';
+ child.stderr.setEncoding('utf8').on('data',chunk=>{readerError+=chunk;});
  const exited=new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',(code,signal)=>resolve({code,signal}));});
  const guard=setTimeout(()=>child.kill('SIGKILL'),5000);
  try{
-  await new Promise((resolve,reject)=>{child.stdout.once('data',data=>String(data).includes('ready')?resolve():reject(new Error('Reader failed to acquire its snapshot')));child.once('error',reject);child.once('exit',code=>reject(new Error('Reader exited before ready: '+code)));});
+  await new Promise((resolve,reject)=>{child.stdout.once('data',data=>String(data).includes('ready')?resolve():reject(new Error('Reader failed to acquire its snapshot')));child.once('error',reject);child.once('close',code=>reject(new Error('Reader exited before ready: '+code+' '+readerError.trim())));});
   const events=[];for await(const event of iterator)events.push(event);
   assert.equal(events.at(-1).data.status,'success');assert.equal(events.at(-1).data.counts.attempts,1);
   assert.equal(events.at(-1).data.counts.records,1);assert.equal((await exited).code,0);
@@ -142,23 +151,24 @@ test('export file close failure is sanitized and still removes its temporary fil
 });
 
 for(const operation of ['snapshot','rebuild','session','probe'])test(operation+' close failure still removes its own temporary file and reports a storage error',async t=>{
- const {root,id,config}=await completed(t),store=new RunStore(id),session=new SessionStore();let directory,invoke;
+ const {root,id,config}=await (operation==='snapshot'||operation==='rebuild'?paused(t):completed(t)),store=new RunStore(id),session=new SessionStore();let directory,invoke,injected=false;
  if(operation==='session'){await session.open(root,validateConfig({...config,session_ref:'save'}),'impit','fixture');await session.save();directory=join(root,'sessions','fixture','impit','save');invoke=()=>session.save();}
  else if(operation==='probe'){directory=root;invoke=()=>probeDataDirectory(root);}
- else{await store.openForExport(root);directory=join(root,'runs',id);invoke=operation==='snapshot'?()=>store.snapshot('state.json',{probe:true}):()=>store.repairOutputs();}
+ else{await store.reopen(root);if(operation==='snapshot')await store.repairOutputs();directory=join(root,'runs',id);invoke=operation==='snapshot'?()=>store.snapshot('state.json',{probe:true}):()=>store.repairOutputs();}
  const before=await readdir(directory),original=fs.promises.open;
- fs.promises.open=async(...args)=>{const file=await original(...args);if(String(args[0]).startsWith(directory+'/')&&(String(args[0]).endsWith('.tmp')||String(args[0]).includes('/.write-probe-'))){const close=file.close.bind(file);file.close=async()=>{await close();throw fault();};}return file;};syncBuiltinESMExports();
- try{await assert.rejects(invoke,{code:'STORAGE_ERROR'});assert.deepEqual(await readdir(directory),before);}
+ fs.promises.open=async(...args)=>{const file=await original(...args);if(String(args[0]).startsWith(directory+'/')&&(String(args[0]).endsWith('.tmp')||String(args[0]).includes('/.write-probe-'))){const close=file.close.bind(file);file.close=async()=>{await close();injected=true;throw fault();};}return file;};syncBuiltinESMExports();
+ try{await assert.rejects(invoke,{code:'STORAGE_ERROR'});assert.ok(injected);assert.deepEqual(await readdir(directory),before);}
  finally{fs.promises.open=original;syncBuiltinESMExports();await session.close();await store.close();}
 });
 
 for(const operation of ['export','snapshot','session','probe'])test(operation+' exclusive-open collision never deletes a file it did not create',async t=>{
- const {root,id,config}=await completed(t),store=new RunStore(id),session=new SessionStore(),original=fs.promises.open;let invoke,collision;
+ const {root,id,config}=await (operation==='snapshot'?paused(t):completed(t)),store=new RunStore(id),session=new SessionStore(),original=fs.promises.open;let invoke,collision;
  if(operation==='session'){await session.open(root,validateConfig({...config,session_ref:'collision'}),'impit','fixture');invoke=()=>session.save();}
  else if(operation==='probe')invoke=()=>probeDataDirectory(root);
  else if(operation==='export')invoke=()=>exportRun(id,{data_dir:root,format:'json'});
- else{await store.openForExport(root);invoke=()=>store.snapshot('state.json',{probe:true});}
- fs.promises.open=async(...args)=>{const path=String(args[0]);if(args[1]==='wx'&&path.startsWith(root+'/')&&(path.endsWith('.tmp')||path.includes('/.write-probe-'))){collision=path;const other=await original(...args);await other.writeFile('pre-existing fixture');await other.close();throw Object.assign(new Error('Fixture collision'),{code:'EEXIST'});}return original(...args);};syncBuiltinESMExports();
+ else{await store.reopen(root);await store.repairOutputs();invoke=()=>store.snapshot('state.json',{probe:true});}
+ // Create the colliding file, then let the real exclusive open report EEXIST.
+ fs.promises.open=async(...args)=>{const path=String(args[0]);if((args[1]==='wx'||args[1]==='wx+')&&path.startsWith(root+'/')&&(path.endsWith('.tmp')||path.includes('/.write-probe-'))){collision=path;const other=await original(...args);await other.writeFile('pre-existing fixture');await other.close();}return original(...args);};syncBuiltinESMExports();
  try{await assert.rejects(invoke,{code:'STORAGE_ERROR'});assert.equal(await readFile(collision,'utf8'),'pre-existing fixture');}
  finally{fs.promises.open=original;syncBuiltinESMExports();await session.close();await store.close();}
 });

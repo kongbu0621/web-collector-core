@@ -1,0 +1,135 @@
+// The checkout and the one-package consumer both use npm lockfileVersion 3.
+// Each installation must agree with its own resolution, including nested copies.
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { decodeJson, readMetadata, validateBuild } from './install-browsers.mjs';
+
+export const json = path => decodeJson(readFileSync(path), path);
+const digest = (algorithm, bytes) => createHash(algorithm).update(bytes).digest();
+const nonempty = value => typeof value === 'string' && value.trim().length > 0;
+
+function packageName(path) {
+  const names = ('/' + path).split('/node_modules/');
+  assert.equal(names.shift(), '', path);
+  for (const name of names) assert.match(name, /^(?:@[\w-][\w.-]*\/)?[\w-][\w.-]*$/, path);
+  return names.at(-1);
+}
+
+function installedPaths(directory, packages) {
+  const paths = new Set();
+  const entries = path => readdirSync(join(directory, path)).filter(name => !name.startsWith('.'));
+  function visit(prefix) {
+    const modules = prefix + 'node_modules/';
+    if (!lstatSync(join(directory, modules), { throwIfNoEntry: false })) return;
+    for (const name of entries(modules)) {
+      const names = name.startsWith('@') ? entries(modules + name).map(n => name + '/' + n) : [name];
+      for (const child of names) {
+        const path = modules + child;
+        assert.ok(Object.hasOwn(packages, path), 'Unlisted installation: ' + path);
+        assert.ok(lstatSync(join(directory, path)).isDirectory(), path);
+        paths.add(path);
+        visit(path + '/');
+      }
+    }
+  }
+  visit('');
+  return paths;
+}
+
+// Resolve the nearest copy before checking the project's exact direct pins.
+// Transitive ranges are resolved by npm, not reinterpreted here.
+function dependencyPath(installed, parent, name) {
+  let base = parent;
+  while (true) {
+    const path = (base ? base + '/' : '') + 'node_modules/' + name;
+    if (installed.has(path)) return path;
+    assert.ok(base, 'Missing dependency ' + name + ' of ' + parent);
+    base = base.slice(0, Math.max(0, base.lastIndexOf('/node_modules/')));
+  }
+}
+
+export function verifyTree(directory, lock, project, tarball) {
+  assert.equal(lock.lockfileVersion, 3);
+  assert.ok([project.name, project.version, project.license].every(nonempty), 'Incomplete project identity');
+  const { packages } = lock;
+  const installed = installedPaths(directory, packages);
+  const root = tarball ? 'node_modules/' + project.name : '';
+  const entry = packages[root];
+  assert.ok(entry, 'Missing lock entry for ' + project.name);
+  if (Object.hasOwn(entry, 'name')) assert.equal(entry.name, project.name, root);
+  if (tarball) {
+    assert.ok(installed.has(root), root);
+    assert.equal(entry.integrity, 'sha512-' + digest('sha512', tarball).toString('base64'), root);
+    const local = json(join(directory, root, 'package.json'));
+    for (const key of ['name', 'version', 'license', 'dependencies']) assert.deepEqual(local[key], project[key], key);
+  } else {
+    assert.equal(lock.name, project.name);
+    assert.equal(lock.version, project.version);
+    assert.equal(entry.name, project.name);
+  }
+  assert.equal(entry.version, project.version);
+  assert.equal(entry.license, project.license);
+  for (const section of tarball ? ['dependencies'] : ['dependencies', 'devDependencies']) {
+    assert.deepEqual(entry[section], project[section], section);
+    for (const [name, version] of Object.entries(project[section])) {
+      const path = dependencyPath(installed, root, name);
+      assert.equal(packages[path].version, version, path);
+    }
+  }
+  const inventory = [];
+  for (const [path, pin] of Object.entries(packages)) {
+    if (!path || path === root) continue;
+    const name = packageName(path);
+    const { version, license, integrity } = pin;
+    if (Object.hasOwn(pin, 'name')) assert.equal(pin.name, name, path);
+    if (Object.hasOwn(pin, 'optional')) assert.equal(typeof pin.optional, 'boolean', path);
+    assert.ok(nonempty(version) && nonempty(license), path);
+    assert.equal(new URL(pin.resolved).protocol, 'https:', path);
+    assert.match(integrity, /^sha512-[A-Za-z0-9+/]{86}==$/, path);
+    assert.equal('sha512-' + Buffer.from(integrity.slice(7), 'base64').toString('base64'), integrity, path);
+    if (installed.has(path)) {
+      const local = json(join(directory, path, 'package.json'));
+      assert.equal(local.name, name, path);
+      assert.equal(local.version, version, path);
+      assert.equal(local.license, license, path);
+      for (const key of ['dependencies', 'optionalDependencies']) {
+        assert.deepEqual(local[key] ?? {}, pin[key] ?? {}, path + ' ' + key);
+      }
+      for (const child of Object.keys(pin.dependencies ?? {})) {
+        if (!Object.hasOwn(pin.optionalDependencies ?? {}, child)) dependencyPath(installed, path, child);
+      }
+    } else assert.equal(pin.optional, true, 'Missing non-optional ' + path);
+    inventory.push({ path, version, license, integrity, installed: installed.has(path) });
+  }
+  return inventory;
+}
+
+export function consumerReport(inventory, source) {
+  const sorted = [...inventory].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  const paths = new Set(sorted.map(row => row.path));
+  const differences = [];
+  for (const { path, version, license, integrity } of sorted) {
+    const pin = source.packages[path];
+    if (!pin || pin.version !== version || pin.license !== license || pin.integrity !== integrity)
+      differences.push({ path, sourceVersion: pin?.version ?? null, version, license, integrity });
+  }
+  const sourceOnly = Object.keys(source.packages).filter(path => path && !paths.has(path)).sort();
+  const omitted = sorted.filter(row => !row.installed).map(row => row.path);
+  return { locked: sorted.length, installed: sorted.length - omitted.length, omitted,
+    sha256: digest('sha256', JSON.stringify(sorted)).toString('hex'), differences, sourceOnly };
+}
+
+export async function browserInventory(path) {
+  const { value: lock, bytes } = await readMetadata(path);
+  assert.equal(lock.platform, 'linux-x64');
+  assert.deepEqual(Object.keys(lock.builds).sort(), ['camoufox', 'chromium-full', 'chromium-headless']);
+  const artifacts = Object.entries(lock.builds).map(([name, build]) => {
+    validateBuild(lock, name);
+    assert.equal(new URL(build.url).protocol, 'https:', name);
+    assert.match(build.archive_sha256, /^[a-f0-9]{64}$/, name);
+    return { name, version: build.version, sha256: build.archive_sha256 };
+  });
+  return { browser_lock_sha256: digest('sha256', bytes).toString('hex'), external_browser_artifacts: artifacts };
+}

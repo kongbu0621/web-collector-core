@@ -1,15 +1,71 @@
 import { z } from 'zod';
 import { adapterBindingSchema } from '../adapters/plugin-contract.js';
+import { seedUrlSchema } from './seed-url.js';
+import { snapshotFields } from './data-fields.js';
 
 const identifier = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/);
+// Directory names are canonical lowercase UUIDs. A hex-shaped but invalid
+// UUID must not turn an unknown directory into an invalid cleanup report.
+export const runIdSchema = z.string().uuid().lowercase();
 const fieldName = z.string().regex(/^(?!__proto__$|constructor$|prototype$)[a-zA-Z][a-zA-Z0-9_]{0,79}$/);
 const fields = <T extends z.ZodType>(value: T) => z.record(fieldName, value);
 const htmlField = z.strictObject({ selector: z.string().min(1).max(500), attribute: z.string().min(1).max(80).default('text') });
 const path = z.array(z.string().max(200)).max(20);
 export const backendSchema = z.enum(['impit', 'chromium', 'camoufox']);
 export type BackendName = z.infer<typeof backendSchema>;
-export const retentionSchema=z.strictObject({retain_days:z.number().int().min(0).max(36500).default(7),source_max_days:z.number().int().min(0).max(36500).optional()});
-export const sourceSchema = z.strictObject({
+// Zod's object parser reads properties before refinements run. Intercept
+// input in a Zod Core object constructor so shape, pick, extend, encode and
+// nested/async parsing still use the same object contract.
+function declaredObject<T extends z.core.$ZodShape>(shape: T, prepare?: (fields: Record<string, unknown>, shape: T) => void) {
+  const Declared = z.core.$constructor<z.ZodObject<T, z.core.$strict>>('DeclaredObject', (schema, def) => {
+    z.ZodObject.init(schema, def);
+    const parse = schema._zod.parse;
+    // A derived schema can refer to itself through a lazy shape getter.
+    let keys: (string | symbol)[] | undefined;
+    schema._zod.parse = (payload, ctx) => {
+      if (!payload.value || typeof payload.value !== 'object' || Array.isArray(payload.value))
+        return parse(payload, ctx);
+      const fields = snapshotFields(payload.value, keys ??= Reflect.ownKeys(def.shape));
+      if (!fields) {
+        payload.issues.push({ code: 'custom', message: 'Expected own enumerable data fields.', input: payload.value });
+        return payload;
+      }
+      prepare?.(fields, def.shape);
+      payload.value = fields;
+      return parse(payload, ctx);
+    };
+  });
+  return new Declared({ type: 'object', shape, catchall: z.never() });
+}
+
+export const retentionSchema=declaredObject({retain_days:z.number().int().min(0).max(36500).default(7),source_max_days:z.number().int().min(0).max(36500).optional()});
+const evidenceSchema = declaredObject({
+  raw: z.boolean().default(false), screenshot: z.boolean().default(false),
+  max_files: z.number().int().min(1).max(2000), max_bytes: z.number().int().min(1).max(1073741824),
+  retain_seconds: z.number().int().min(1).max(31536000),
+});
+const evidenceKeys = Object.keys(evidenceSchema.shape);
+const retentionKeys = Object.keys(retentionSchema.shape);
+
+// partial() and required() wrap existing fields. An extension may replace
+// the field entirely, in which case the new schema owns its parsing.
+function policySchema(field: unknown) {
+  while (field instanceof z.ZodOptional || field instanceof z.ZodExactOptional || field instanceof z.ZodNonOptional)
+    field = field.unwrap();
+  return field;
+}
+
+// Pin budgets and retention before any sibling (e.g. allowed_hosts) can be read.
+export function snapshotPolicies(fields: Record<string, unknown>, shape: z.core.$ZodShape = sourceSchema.shape) {
+  if (fields.limits !== undefined && policySchema(shape.limits) === sourceSchema.shape.limits)
+    fields.limits = snapshotFields(fields.limits, limitKeys);
+  if (fields.evidence !== undefined && policySchema(shape.evidence) === evidenceSchema)
+    fields.evidence = snapshotFields(fields.evidence, evidenceKeys);
+  if (fields.retention !== undefined && policySchema(shape.retention) === retentionSchema)
+    fields.retention = snapshotFields(fields.retention, retentionKeys);
+}
+
+export const sourceSchema = declaredObject({
   schema_version: z.enum(['1', '2', '3', '4']),
   source_id: identifier,
   source_version: identifier.default('1'),
@@ -22,11 +78,7 @@ export const sourceSchema = z.strictObject({
   session_ref: identifier.optional(),
   session_clear_on_auth_failure: z.boolean().optional(),
   session_idle_seconds: z.number().int().min(1).max(31536000).optional(),
-  evidence: z.strictObject({
-    raw: z.boolean().default(false), screenshot: z.boolean().default(false),
-    max_files: z.number().int().min(1).max(2000), max_bytes: z.number().int().min(1).max(1073741824),
-    retain_seconds: z.number().int().min(1).max(31536000),
-  }).optional(),
+  evidence: evidenceSchema.optional(),
   credential_ref: z.strictObject({ id: identifier, version: identifier }).optional(),
   http_request: z.discriminatedUnion('method', [
     z.strictObject({ method: z.literal('GET') }),
@@ -66,7 +118,7 @@ export const sourceSchema = z.strictObject({
     json_cursor: z.strictObject({ path: path.min(1), parameter: fieldName }).optional(),
     include_path_prefixes: z.array(z.string().min(1).max(500)).min(1).max(20).default(['/']),
   }).optional(),
-  limits: z.strictObject({
+  limits: declaredObject({
     adapter_timeout_ms: z.number().int().min(10).max(60000).default(5000),
     max_adapter_output_bytes: z.number().int().min(1).max(16777216).default(4194304),
     max_pages: z.number().int().min(1).max(1000).default(100),
@@ -92,10 +144,11 @@ export const sourceSchema = z.strictObject({
     run_timeout_ms: 900000, min_interval_ms: 1000, max_response_bytes: 20971520, max_redirects: 5, max_records_per_page: 1000 }),
   output: z.strictObject({ format: z.literal('jsonl').default('jsonl'), retain_raw: z.literal(false).default(false) })
     .default({ format: 'jsonl', retain_raw: false }),
-});
+}, snapshotPolicies);
+const limitKeys = Object.keys(sourceSchema.shape.limits.unwrap().shape);
 export const requestSchema = z.strictObject({
   schema_version: z.enum(['1', '2', '3', '4']), source_id: identifier,
-  seed_urls: z.array(z.string().url().max(8192)).min(1).max(1000),
+  seed_urls: z.array(seedUrlSchema).min(1).max(1000),
 });
 export const errorCodeSchema = z.enum(['CONFIG_INVALID', 'CAPABILITY_UNAVAILABLE', 'POLICY_DENIED',
   'AUTH_REQUIRED', 'RATE_LIMITED', 'BLOCKED', 'HUMAN_REQUIRED', 'NETWORK_ERROR', 'TLS_ERROR', 'TIMEOUT',
@@ -139,15 +192,16 @@ export const summarySchema = z.strictObject({ schema_version: z.literal('4'), ru
 export const terminalSchema = summarySchema.extend({ lifecycle_state: z.enum(['completed', 'failed', 'cancelled']), status: z.enum(['success', 'partial', 'failed', 'cancelled']), resumable: z.literal(false), finished_at: z.string().datetime() });
 export const pausedSchema = summarySchema.extend({ lifecycle_state: z.literal('paused'), status: z.null(), resumable: z.literal(true), finished_at: z.null() });
 const envelope = { schema_version: z.literal('4'), run_id: z.string().uuid(), seq: z.number().int().positive(), timestamp: z.string().datetime() };
+export const recordEnvelopeSchema = z.strictObject({ ...envelope, type: z.literal('record_committed') });
 export const eventSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...envelope, type: z.literal('run_started'), data: z.strictObject({ config_hash: z.string(), source_id: identifier,
-    source_version: identifier, source_adapter: adapterBindingSchema.nullable().optional(), adapter_version: z.enum(['s3.1', 's3.2', 's4.0', 's4.1', 's4.2', 's4.3', 's4.3.1', 's4.3.2', 's4.3.3', 's4.3.4', 's4.3.5', 's4.3.6', 'rf1', 'rf2a', 'rf2b', 'rf2c', 'rf2d', 'rf2e', 'rf2f', 'rf3', 's52', 's53', 's54']), hash_algorithm: z.literal('sha256'),
+    source_version: identifier, source_adapter: adapterBindingSchema.nullable().optional(), adapter_version: z.enum(['s3.1', 's3.2', 's4.0', 's4.1', 's4.2', 's4.3', 's4.3.1', 's4.3.2', 's4.3.3', 's4.3.4', 's4.3.5', 's4.3.6', 'rf1', 'rf2a', 'rf2b', 'rf2c', 'rf2d', 'rf2e', 'rf2f', 'rf3', 's52', 's53', 's54', 's54.1', 's54.2']), hash_algorithm: z.literal('sha256'),
     normalization_version: z.literal('sorted-json-v1'), versions: z.record(z.string(), z.string()),
     lifecycle_state: z.literal('running'), status: z.null() }) }),
   z.strictObject({ ...envelope, type: z.literal('run_resumed'), data: z.strictObject({ config_hash: z.string(), epoch: z.string().uuid(), previous_state: z.enum(['running', 'paused']), elapsed_ms: z.number().int().nonnegative() }) }),
   z.strictObject({ ...envelope, type: z.literal('attempt_started'), data: z.strictObject({ request_id: z.string(), backend: backendSchema, attempt_count: z.number().int().positive() }) }),
   z.strictObject({ ...envelope, type: z.literal('attempt_result'), data: z.strictObject({ request_id: z.string(), backend: backendSchema, attempt_count: z.number().int().positive(), duration_ms: z.number().int().nonnegative(), browser_version: z.string().nullable(), outcome: z.enum(['valid', 'failed']), error: errorSchema.nullable(), not_before: z.string().datetime().nullable() }) }),
-  z.strictObject({ ...envelope, type: z.literal('record_committed'), data: recordSchema }),
+  recordEnvelopeSchema.extend({ data: recordSchema }),
   z.strictObject({ ...envelope, type: z.literal('page_result'), data: pageSchema }),
   z.strictObject({ ...envelope, type: z.literal('warning'), data: errorSchema }),
   z.strictObject({ ...envelope, type: z.literal('run_paused'), data: pausedSchema }),

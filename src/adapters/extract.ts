@@ -1,5 +1,5 @@
 import { parseResponseJson } from './response-json.js';
-import { load } from 'cheerio';
+import { asciiLower, htmlNamespace, htmlText, loadDocument } from './html.js';
 import type { SourceConfig, CollectedRecord } from '../contracts/schemas.js';
 import { CollectorError } from '../contracts/errors.js';
 import type { HttpPage } from '../backends/impit.js';
@@ -9,7 +9,9 @@ import { makeRecords } from './records.js';
 type Payload = CollectedRecord['payload'];
 export function atPath(value: unknown, path: string[]): unknown {
   for (const key of path) {
-    if (value === null || typeof value !== 'object' || !Object.hasOwn(value, key)) return null;
+    // Only serialized members and array indices are data. An array's own,
+    // non-enumerable length must not become a field, record ID or cursor.
+    if (value === null || typeof value !== 'object' || !Object.prototype.propertyIsEnumerable.call(value, key)) return null;
     value = (value as Record<string, unknown>)[key];
   }
   return value;
@@ -23,16 +25,25 @@ export function extract(page: HttpPage, source: SourceConfig, run_id: string): C
     if (rule.adapter === 'html') {
       if (!['text/html', 'application/xhtml+xml'].includes(page.media_type))
         throw new CollectorError('CONTENT_INVALID', 'parse', 'HTML adapter received an unexpected media type.');
-      const $ = load(page.text);
-      const items = rule.item_selector ? $(rule.item_selector).toArray() : [$.root()[0]!];
-      if (items.length === 0 && !(rule.empty_selector && $(rule.empty_selector).length > 0))
+      const { $, css, findField } = loadDocument(page.text);
+      const root = $.root();
+      const items = rule.item_selector ? root.find(css(rule.item_selector)).toArray() : [root[0]!];
+      if (items.length === 0 && !(rule.empty_selector && root.find(css(rule.empty_selector)).length > 0))
         throw new CollectorError('CONTENT_INVALID', 'validation', 'No items or explicit empty-result marker were found.');
       if (items.length > source.limits.max_records_per_page) throw new CollectorError('BUDGET_EXCEEDED', 'parse', 'Page exceeds the record limit.');
       for (const item of items) {
         const payload: Payload = {};
         for (const [key, field] of Object.entries(rule.fields)) {
-          const element = field.selector === ':scope' ? $(item) : $(item).find(field.selector).first();
-          payload[key] = element.length === 0 ? null : (field.attribute === 'text' ? element.text().replace(/\s+/g, ' ').trim() : element.attr(field.attribute) ?? null);
+          const element = findField(item, field.selector);
+          const node = element[0];
+          if (!node) payload[key] = null;
+          else if (field.attribute === 'text') payload[key] = htmlText(node).replace(/\s+/g, ' ').trim();
+          else if ('attribs' in node) {
+            // Cheerio's attr(name) supplies form defaults and replaces boolean
+            // values with their names. Read the parsed content attribute itself.
+            const name = node.namespace === htmlNamespace ? asciiLower(field.attribute) : field.attribute;
+            payload[key] = Object.hasOwn(node.attribs, name) ? node.attribs[name]! : null;
+          } else payload[key] = null;
         }
         payloads.push(payload);
       }

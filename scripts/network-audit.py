@@ -3,20 +3,27 @@ import ipaddress
 import json
 import os
 import platform
-import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
 import psutil
 
+from fixture_workload import complete_workload, read_workload, workload, write_stdout
+
+if sys.argv[1:]:
+    raise SystemExit('Usage: python scripts/network-audit.py')
+
+if not os.environ.get('COLLECTOR_TEST_BROWSER_MANIFEST'):
+    raise SystemExit('Set COLLECTOR_TEST_BROWSER_MANIFEST first.')
+
 with tempfile.TemporaryDirectory() as tmp:
     env = {k: os.environ[k] for k in ('PATH', 'LANG', 'TZ', 'SystemRoot', 'WINDIR',
            'COLLECTOR_TEST_BROWSER_MANIFEST', 'LD_LIBRARY_PATH') if k in os.environ}
     env.update(HOME=tmp, TMPDIR=tmp, TEMP=tmp, TMP=tmp, USERPROFILE=tmp)
-    assert 'COLLECTOR_TEST_BROWSER_MANIFEST' in env
     stdout = Path(tmp) / 'events.ndjson'
-    with stdout.open('w') as handle:
-        child = subprocess.Popen(['node', 'scripts/stability.mjs', '--smoke'], stdout=handle, env=env)
+    started = time.monotonic_ns()
+    with workload(stdout, smoke=True, env=env) as child:
         parent = psutil.Process(child.pid)
         seen, samples, blocked = set(), 0, 0
         external = local = exited = 0
@@ -24,27 +31,39 @@ with tempfile.TemporaryDirectory() as tmp:
             try:
                 processes = [parent] + parent.children(recursive=True)
             except psutil.NoSuchProcess:
-                continue
+                processes = []
+            except psutil.AccessDenied:
+                # A missing subtree cannot count as a clean observation.
+                blocked += 1
+                processes = []
             for proc in processes:
                 try:
-                    if proc.status() == psutil.STATUS_ZOMBIE:
+                    if not proc.is_running() or proc.status() == psutil.STATUS_ZOMBIE:
                         exited += 1
                         continue
-                    for conn in proc.net_connections(kind='inet'):
+                    # psutil 5 exposes the same per-process call as connections.
+                    connections = getattr(proc, 'net_connections', None) or proc.connections
+                    loopbacks = 0
+                    for conn in connections(kind='inet'):
                         if not conn.raddr:
                             continue
                         address = ipaddress.ip_address(conn.raddr.ip)
                         address = getattr(address, 'ipv4_mapped', None) or address
                         if address.is_loopback:
-                            local += 1
+                            loopbacks += 1
                         else:
                             external += 1
+                    # Keep any observed external destination. Only credit a
+                    # PID and its loopbacks if the same process is still live.
+                    if proc.status() == psutil.STATUS_ZOMBIE or not proc.is_running():
+                        exited += 1
+                        continue
+                    local += loopbacks
                     seen.add(proc.pid)
                 except psutil.NoSuchProcess:
-                    pass
+                    exited += 1
                 except psutil.AccessDenied:
-                    # Linux may revoke /proc entries during process exit. Only
-                    # processes still running with denied access fail the sample.
+                    # Do not waive a denial unless exit is confirmed.
                     try:
                         if proc.status() == psutil.STATUS_ZOMBIE:
                             exited += 1
@@ -52,16 +71,25 @@ with tempfile.TemporaryDirectory() as tmp:
                             blocked += 1
                     except psutil.NoSuchProcess:
                         exited += 1
+                    except psutil.AccessDenied:
+                        blocked += 1
             samples += 1
             time.sleep(0.025)
-    rows = [json.loads(line) for line in stdout.read_text().splitlines()]
-    pages = next((r['counts'] for r in rows if r['type'] == 'round'), {})
-    ok = (not child.returncode and pages == dict(http=4, browser=4, stealth=4) and
+    observed_ns = time.monotonic_ns() - started
+    try:
+        rows = read_workload(stdout)
+    except (OSError, ValueError, RecursionError):
+        rows = []
+    complete = complete_workload(rows, smoke=True, observed_ns=observed_ns)
+    pages = rows[1]['counts'] if complete else {}
+    ok = (child.returncode == 0 and complete and
           local > 0 and external == blocked == 0 and len(seen) > 3)
-    print(json.dumps(dict(status='PASS_SAMPLE' if ok else 'NOT_PASSED', platform=platform.platform(),
-                          process_count=len(seen), sample_count=samples, denied_live=blocked, exited_observations=exited, loopback_observations=local,
-                          external_observations=external, code=child.returncode, pages=pages,
-                          vendor_credentials_injected=False,
-                          limitations='Connected sockets sampled per process. Short-lived connections and unconnected UDP may be missed.')))
+    report = dict(status='PASS_SAMPLE' if ok else 'NOT_PASSED', platform=platform.platform(),
+                  process_count=len(seen), sample_count=samples, denied_live=blocked,
+                  exited_observations=exited, loopback_observations=local,
+                  external_observations=external, code=child.returncode, pages=pages,
+                  vendor_credentials_injected=False,
+                  limitations='Connected sockets sampled per process. Short-lived connections and unconnected UDP may be missed.')
+    write_stdout((json.dumps(report) + '\n').encode('utf-8'))
     if not ok:
         raise SystemExit(1)

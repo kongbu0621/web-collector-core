@@ -40,7 +40,7 @@ const cases=[
   ['mixed pages',{counts:{unique_pages:2,failed_pages:1}}, {}, ['completed','partial','unknown','page_failures']],
   ['page cap',{counts:{unique_pages:11,pending_pages:10}}, {}, ['completed','partial','capped','max_pages']],
   ['attempt cap',{counts:{attempts:10,pending_pages:1}}, {}, ['completed','partial','capped','max_total_attempts']],
-  ['deadline',{elapsed_ms:1000,errors:{BUDGET_EXCEEDED:1}}, {effectiveFailure:error('BUDGET_EXCEEDED')}, ['completed','partial','capped','run_timeout']],
+  ['deadline',{elapsed_ms:1000,errors:{BUDGET_EXCEEDED:1}}, {effectiveFailure:new CollectorError('BUDGET_EXCEEDED','runtime','Expired.')}, ['completed','partial','capped','run_timeout']],
   ['pause keeps exhausted attempts pending',{counts:{attempts:10,pending_pages:1}}, {effectiveFailure:error('PAUSED')}, ['paused',null,'unknown','caller_paused']],
   ['cancel keeps existing coverage cap',{errors:{BUDGET_EXCEEDED:1}}, {effectiveFailure:error('CANCELLED')}, ['cancelled','cancelled','capped','caller_cancelled']],
   ['cooldown and budget',{elapsed_ms:1000,errors:{BUDGET_EXCEEDED:1},counts:{pending_pages:1}}, {cooldownReason:'rate_limited',effectiveFailure:error('BUDGET_EXCEEDED')}, ['paused',null,'capped','rate_limited']],

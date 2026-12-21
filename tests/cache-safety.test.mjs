@@ -19,10 +19,10 @@ async function setup(t) {
   for (const name of ['chromium-headless','camoufox']) {
     const dir = join(cache, name + '-fixture');
     await mkdir(dir, { recursive: true });
-    await writeFile(join(dir, 'item'), 'local');
-    builds[name] = { version:'fixture', files:{ item:createHash('sha256').update('local').digest('hex') } };
+    await writeFile(join(dir, 'item'), 'local', { mode: 0o700 });
+    builds[name] = { version:'fixture', executable:'item', files:{ item:createHash('sha256').update('local').digest('hex') } };
   }
-  await writeFile(join(pkg,'browsers.lock.json'), JSON.stringify({platform:process.platform+'-'+process.arch,builds}));
+  await writeFile(join(pkg,'browsers.lock.json'), JSON.stringify({schema_version:'1',platform:process.platform+'-'+process.arch,builds}));
   const install = path => promisify(execFile)(process.execPath,[script,'--cache-dir',path,'--archive-dir',root]);
   return { root,pkg,cache,install };
 }

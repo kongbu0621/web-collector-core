@@ -1,0 +1,3873 @@
+{
+  "scope": "PR #5 RF2a ownership, producer shutdown, page callbacks and cleanup errors",
+  "date": "2026-12-14",
+  "parent": "c325b4df02fede673ac528a9d6b26bb737853ac4",
+  "pr5_merge": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+  "platform": "Ubuntu 24.04 ARM64 GX10",
+  "node": "24.24.0",
+  "npm": "11.21.3",
+  "python": "3.12.3",
+  "baseline": {
+    "rebuilt": [
+      "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+      "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+      "c325b4df02fede673ac528a9d6b26bb737853ac4"
+    ],
+    "pr5_source_hashes": 56,
+    "pr5_validation_input_hashes": 101,
+    "pr5_tests": [
+      "resource-scope",
+      "rf2-ownership",
+      "rf0-baseline"
+    ],
+    "pr5_focused": {
+      "tests": 53,
+      "passed": 53,
+      "failed": 0,
+      "log_sha256": "ccd62b38efd7a2b836d329747a601970541462a3d7d8a8f1332cb6594e3b8896"
+    },
+    "pr5_compatibility_with_pr4": 10,
+    "comparison": "Replay the RF2a harness on PR #4 and #5. In each of the two cases, #5, the parent and the revision give identical results.",
+    "scenarios": [
+      "commit failure with backend close failure",
+      "startup storage failure during cancellation"
+    ],
+    "pr4_results": [
+      "INTERNAL_ERROR",
+      "cancelled without error, not resumable"
+    ],
+    "pr5_and_later": [
+      "STORAGE_ERROR, resumable, restored",
+      "STORAGE_ERROR, resumable, restored"
+    ]
+  },
+  "input_count": 226,
+  "inputs_sha256": "0704f715b9e20eee23b34624371ecece343704d16ecdcf367932f85096e4b139",
+  "compiled_files": 114,
+  "dist_sha256": "a2326902ab05e182fd30f26549953bc0680e309a578c2b5584b6c647fd4521f5",
+  "changed_input_sha256": {
+    "src/backends/browser-resources.ts": "05a45920a522251ffc509d7a8b66902ff8258aa842dc3dee646e3de2adbbd816",
+    "src/backends/browser.ts": "ca13e295bbc3d9aa0ce979b95f98d8ca6dc866236cb1472af2a9eb68540cd379",
+    "src/backends/request-gate.ts": "4ddc48041ab141967dcb18bc31a7bee5d2c3d28e8618cc6ab41c8af27c169f6e",
+    "src/core/collect.ts": "0ee870d63c4a1047cf7cc16f91f051bbe22ce3f4897df4caf272d0e5ee41741b",
+    "src/core/resource-scope.ts": "6c1766d4ab0399953ba69de164797fcb3079678f83bc4931cc35bf22a571ed5c",
+    "tests/review-rf2-ownership.test.mjs": "6ee9d70b47b78ca4ce12ccba880158ee209287c94a4738cf316f105a6f86fb64"
+  },
+  "changed_dist": [
+    "backends/browser-resources.js",
+    "backends/browser.js",
+    "backends/request-gate.js",
+    "core/collect.js",
+    "core/resource-scope.js"
+  ],
+  "regression": {
+    "command": "node --test tests/review-rf2-ownership.test.mjs",
+    "parent_build": {
+      "tests": 48,
+      "passed": 7,
+      "failed": 41,
+      "log_sha256": "5790015bd19ce8cb60508e3eaff07201d272b6e964ac7952c31d0c8b469ad736"
+    },
+    "current_build": {
+      "tests": 48,
+      "passed": 48,
+      "failed": 0,
+      "log_sha256": "604055c7b2afade50dba6c6a73ed992114e248d86857295932c1f25ece181f55"
+    },
+    "independent_install_including_prior_cases": {
+      "tests": 209,
+      "passed": 209,
+      "failed": 0,
+      "log_sha256": "653b431a8fb291d3e59da2df7fbb15a24ffa70bc23d7b7b39c633619e09498b0"
+    },
+    "intermediate_install": {
+      "tests": 200,
+      "passed": 199,
+      "failed": 1,
+      "log_sha256": "5bc5900b7b6c04df4005f95b55af3d789cab7f6f9293d6b9bce6ad88a452d5d8"
+    },
+    "second_intermediate_install": {
+      "tests": 203,
+      "passed": 203,
+      "failed": 0,
+      "log_sha256": "75ebf25d8e41055e2d66300899b0a26202ee8ce1c26b6d3cc42b19eee3040f52"
+    },
+    "additional_promise_cases_on_second_intermediate_build": {
+      "tests": 6,
+      "passed": 0,
+      "failed": 6,
+      "log_sha256": "715b29b7dae8fa03dbc58af61c52b1afff0062e4ecfd361067753bdc34836824"
+    },
+    "timing": "An intermediate promise wrapper deferred removal of a completed task. The unchanged RF2b test found three entries instead of two. Direct observation of ordinary promises restores first-microtask removal. The final package reran all 200 installed tests and nine additional cases covering concurrent batches and abnormal promise objects.",
+    "individual_reversals_detected_and_restored": [
+      "acquisition",
+      "task",
+      "thenable",
+      "receiver",
+      "constructor",
+      "timing",
+      "join",
+      "cancel",
+      "channel",
+      "pending",
+      "cleanup-order",
+      "overwrite",
+      "direct",
+      "report-end",
+      "gate-catch",
+      "proxy-catch",
+      "proxy-close",
+      "late-ordinary",
+      "download",
+      "dialog",
+      "browser-session",
+      "frame",
+      "context"
+    ]
+  },
+  "early_return": {
+    "method": "Exit at the start or resume event, record delivery or page result on a one-page loopback job. Cross the three APIs with four stop sequences and three session release outcomes. Check session then run release, the stop listeners, the event journal, readRun, resumption and export. Both builds retain the same durable states.",
+    "apis": [
+      "collect",
+      "resume",
+      "collectMany"
+    ],
+    "stop_before_return": [
+      "none",
+      "pause",
+      "cancel",
+      "pause then cancel"
+    ],
+    "per_build": 108,
+    "per_release_outcome": 36,
+    "outcomes": [
+      "success",
+      "ordinary failure",
+      "storage failure"
+    ],
+    "parent": [
+      "returned",
+      "returned",
+      "STORAGE_ERROR"
+    ],
+    "current": [
+      "returned",
+      "INTERNAL_ERROR",
+      "STORAGE_ERROR"
+    ],
+    "states": {
+      "cancelled": 30,
+      "running": 72,
+      "paused": 6
+    },
+    "resumed": 78,
+    "requests": 98,
+    "exported": 98,
+    "additional_probe": "In a separate loopback probe, break at run_started, attempt_started, attempt_result, record_committed or page_result. The SDK and batch iterator now report all ten ordinary session close failures. Twelve controls with no fault, including two after the ending, still return normally."
+  },
+  "concurrent_return": {
+    "method": "Hold all sources in session startup. Exit collectMany with earlier sources awaiting next() and the last source still yielding. Fail the first, last or both session releases, combine a normal error with a storage failure, or allow all releases. An intermediate implementation only handled the closed channel and could report cancellation in place of the failed release. The final build checks the origin of the stop.",
+    "widths": [
+      2,
+      4,
+      16
+    ],
+    "batches": 15,
+    "sources": 110,
+    "normal_returns": 3,
+    "ordinary_errors": 9,
+    "storage_errors": 3,
+    "sources_restored": 18,
+    "requests_before_recovery": 0
+  },
+  "page_callbacks": {
+    "method": "Simulated pages only. Use both configured backend modes. For each write failure location combine no previous failure, network error, rate limit or authentication error with no stop, cancellation or pause, with and without an ordinary page close failure. Verify listener removal, page closure, authentication invalidation and pending callback completion.",
+    "locations": [
+      "report",
+      "goto",
+      "page",
+      "drain",
+      "proxy",
+      "dialog",
+      "request",
+      "pace"
+    ],
+    "per_build": 384,
+    "parent": {
+      "STORAGE_ERROR": 108,
+      "NETWORK_ERROR": 24,
+      "CANCELLED": 92,
+      "PAUSED": 92,
+      "RATE_LIMITED": 24,
+      "AUTH_REQUIRED": 24,
+      "success": 6,
+      "INTERNAL_ERROR": 6,
+      "BROWSER_CRASH": 8
+    },
+    "current": {
+      "STORAGE_ERROR": 384
+    }
+  },
+  "processes": {
+    "method": "Use separate CLI and Python processes with a temporary preload to inject faults against a loopback fixture. Simulate a pipe failure on the page result. Check stderr, exit codes, unchanged journal prefix and export after recovery. The page commit case fails before persistence and needs a new request.",
+    "readers": [
+      "cli",
+      "python"
+    ],
+    "cases": 12,
+    "identical_results_per_reader": [
+      {
+        "test": "page",
+        "code": 4,
+        "error": "STORAGE_ERROR",
+        "before": "running",
+        "hits": 1,
+        "total": 2,
+        "records": 1
+      },
+      {
+        "test": "startup",
+        "code": 4,
+        "error": "STORAGE_ERROR",
+        "before": "running",
+        "hits": 0,
+        "total": 1,
+        "records": 1
+      },
+      {
+        "test": "session",
+        "code": 4,
+        "error": "INTERNAL_ERROR",
+        "before": "running",
+        "hits": 1,
+        "total": 1,
+        "records": 1
+      },
+      {
+        "test": "storage",
+        "code": 4,
+        "error": "STORAGE_ERROR",
+        "before": "running",
+        "hits": 1,
+        "total": 1,
+        "records": 1
+      },
+      {
+        "test": "ending",
+        "code": 4,
+        "error": "STORAGE_ERROR",
+        "before": "completed",
+        "hits": 1,
+        "total": 1,
+        "records": 1
+      },
+      {
+        "test": "pipe",
+        "code": 130,
+        "error": "INTERNAL_ERROR",
+        "before": "running",
+        "hits": 1,
+        "total": 1,
+        "records": 1
+      }
+    ]
+  },
+  "ownership_model": {
+    "method": "Choose the first storage error before other errors. Compare six primary and stop options with five caught errors and two independent six-way reports. Exercise three ordered releases with five outcomes each and six possible primary conditions. Cross acquisition and callback settlement with four close timings, four dependency outcomes, early release and failing release.",
+    "decisions": 750,
+    "operations": 6480,
+    "storageWins": 615,
+    "joins": 128,
+    "reads": 128
+  },
+  "verification": {
+    "architecture_checks": 7,
+    "compiled_modules": 57,
+    "files_parsed_by_node_and_python": {
+      ".mjs": 139,
+      ".py": 10
+    },
+    "tsc_no_emit": true,
+    "locked_packages": 145,
+    "historical_merge_snapshots": 18,
+    "compatibility_passed": 180,
+    "pr1_extra_passed": 10,
+    "independent_package_checks": 23,
+    "local_demos": 5
+  },
+  "not_run": [
+    "real browsers",
+    "external collection targets or proxies",
+    "Windows",
+    "macOS",
+    "two-hour soak"
+  ],
+  "focused_including_new_cases": {
+    "tests": 999,
+    "passed": 999,
+    "failed": 0,
+    "log_sha256": "086c8fbc75919336de8adb7a649453b7cf0eca6ba0ff8cc3d16a48d6642717c1",
+    "files": 48
+  },
+  "core": {
+    "command": "npm run check",
+    "tests": 1493,
+    "passed": 1493,
+    "failed": 0,
+    "log_sha256": "d42df6fceedbe52aec5ff0885b299ddfeb8518c66190fb5e79e0b0c378aa667a",
+    "skipped": 0,
+    "cancelled": 0,
+    "todo": 0,
+    "schemas": 11,
+    "prior_test_names_retained": 1445,
+    "added_here": 48,
+    "added_since_pr20": 846
+  },
+  "shutdown_review": {
+    "date": "2026-12-14",
+    "parent": "3b4c99f29f1a5e60763d706f0d98ad0ce5bc4c8f",
+    "pr5_merge": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+    "scope": "PR #5 follow-up on caller stop delivery and release settlement",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "input_count": 227,
+    "inputs_sha256": "45bb6828775c15bf32b924680de4587af1a0a3e9debf015db612373062aa346a",
+    "compiled_files": 114,
+    "dist_sha256": "f0a09c2b8e317b06f83795f6bf4d380a43c4e80e624595f3e5a028d364685c29",
+    "changed_input_sha256": {
+      "src/core/collect.ts": "eb39bf6093f1cf7813a29887bf58ba6409cd3713dbc5718b8d26703de9913a6c",
+      "src/core/resource-scope.ts": "4189898d2d0d41c67a6c5f20bf4c09ee8daaf439ce720c66e88ec7cd91601c42",
+      "tests/review-rf2-shutdown.test.mjs": "d94e0e9178ade8b0e16f93407eb4b95301a884342a9eb2291dee4a68c408fa3e"
+    },
+    "changed_dist": [
+      "core/collect.js",
+      "core/resource-scope.js"
+    ],
+    "baseline": {
+      "rebuilt": [
+        "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+        "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+        "3b4c99f29f1a5e60763d706f0d98ad0ce5bc4c8f"
+      ],
+      "pr5_focused": {
+        "tests": 53,
+        "passed": 53,
+        "failed": 0,
+        "log_sha256": "d81bfb74dee010fbdbd069e859b34e585b717dc5199e00f919142c648a91a5d6"
+      },
+      "pr5_compatibility_with_pr4": 10,
+      "faults": [
+        "commit failure with backend close failure",
+        "startup storage failure during cancellation"
+      ],
+      "pr4_results": [
+        "INTERNAL_ERROR",
+        "cancelled without error, not resumable"
+      ],
+      "pr5_parent_and_current": [
+        "STORAGE_ERROR, resumable, restored",
+        "STORAGE_ERROR, resumable, restored"
+      ]
+    },
+    "regression": {
+      "command": "node --test tests/review-rf2-shutdown.test.mjs",
+      "parent_build": {
+        "tests": 36,
+        "passed": 14,
+        "failed": 22,
+        "log_sha256": "69668bda6ebb11a42f4468898d5f52049b7413f39939e79bb0ed3a9dc676e29a"
+      },
+      "current_build": {
+        "tests": 36,
+        "passed": 36,
+        "failed": 0,
+        "log_sha256": "a87598ef013eb83fd2e1d98adbb51c2563b430ac1f9f13e1534934f76984ba24"
+      },
+      "existing_resource_budget_partial_setup": {
+        "tests": 68,
+        "passed": 68,
+        "failed": 0,
+        "log_sha256": "e45afa3392eb60ad844503c382e1693a9e6c3f1d591980c2b2b06587804c913b"
+      },
+      "independent_install_including_prior_cases": {
+        "tests": 245,
+        "passed": 245,
+        "failed": 0,
+        "log_sha256": "a26ba7d34885b2c93d174fb8f1a3c122e106d52a66d9518ca08025c2ffaad251"
+      },
+      "individual_reversals_detected_and_restored": [
+        "cancel",
+        "pause",
+        "release-listener",
+        "pre-abort",
+        "nested",
+        "return",
+        "reject",
+        "resolve",
+        "acquire",
+        "receiver",
+        "getter",
+        "sync",
+        "timing",
+        "reentrant"
+      ]
+    },
+    "shared_signals": {
+      "method": "Abort at run_started or run_resumed, with or without a previously attached listener that calls stopImmediatePropagation. Drain the iterator, then compare loopback requests, journal state and remaining listeners.",
+      "apis": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "stop": [
+        "cancel",
+        "pause"
+      ],
+      "per_build": 12,
+      "requests_after_stop": {
+        "parent": 5,
+        "current": 0
+      },
+      "parent": "Two cancellations reached the terminal status after fetching a page. Three pauses were lost. Batch cancellation already used a composite signal.",
+      "current": "All six pauses led to a paused run. All six cancellations led to a cancelled run. No caller-owned listener was removed."
+    },
+    "batch_signals": {
+      "method": "Hold every source at session open. Block notification propagation on the shared signals. Abort, release all sources and drain the batch. Inspect every source and resume paused runs. Check exported counts, remaining caller listeners and exact requests.",
+      "sources_per_batch": [
+        2,
+        4,
+        16
+      ],
+      "stop": [
+        "pause",
+        "cancel",
+        "pause then cancel",
+        "one signal in both options"
+      ],
+      "per_build": {
+        "batches": 12,
+        "source_runs": 88,
+        "cancelled": 66
+      },
+      "pause_only": {
+        "parent_completed": 22,
+        "parent_requests": 22,
+        "current_paused": 22,
+        "current_requests_before_resume": 0,
+        "resumed": 22,
+        "requests_after_resume": 22,
+        "records_exported": 22
+      }
+    },
+    "release": {
+      "method": "Exercise defer, own and acquire with synchronous returns, nested promises, repeated signals and exceptions during or after settlement. Check the completion of the inner write before the store is released. For acquisition, add reentrant close. For a release handle, also allow early release. Compare raw errors and the public selection against the ordered outcomes.",
+      "individual_release_probes_per_build": 18,
+      "combinations": {
+        "total": 2268,
+        "storage": 1596,
+        "internal": 588,
+        "success": 84,
+        "reads": 5292,
+        "releases": 2268
+      },
+      "integration": "Inject a nested session write failure during normal consumption or early return. A subsequent resume finishes with one loopback request in total and one exported record in each case."
+    },
+    "replay": {
+      "operation_and_cleanup_decisions": {
+        "decisions": 750,
+        "operations": 6480,
+        "storageWins": 615,
+        "joins": 128,
+        "reads": 128
+      },
+      "loopback_exit_cases": 108,
+      "simulated_page_failures": 384,
+      "cli_and_python_process_cases": 12,
+      "concurrent_return_batches": 15,
+      "concurrent_return_sources": 110,
+      "failed_releases_restored": 18
+    },
+    "verification": {
+      "architecture_checks": 7,
+      "compiled_modules": 57,
+      "tsc_no_emit": true,
+      "files_parsed_by_node_and_python": {
+        ".mjs": 140,
+        ".py": 10
+      },
+      "locked_packages": 145,
+      "historical_merge_snapshots": 18,
+      "compatibility_passed": 180,
+      "pr1_extra_passed": 10,
+      "package_files": 406,
+      "independent_package_checks": 23,
+      "local_demos": 5
+    },
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "focused_including_new_cases": {
+      "tests": 1035,
+      "passed": 1035,
+      "failed": 0,
+      "log_sha256": "33396ccecf976fc41471c3fcd029022d72d98b073c66c94e33af8836af1e8b4f",
+      "files": 49
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1529,
+      "passed": 1529,
+      "failed": 0,
+      "log_sha256": "73076b1fb7582dc895f2d0b9dc79ff02e1b0d4358ada3597af7ced491fbc3e00",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1493,
+      "added_here": 36,
+      "added_since_pr20": 882
+    }
+  },
+  "startup_review": {
+    "date": "2026-12-14",
+    "parent": "e3abc0575fdef45c3e75ddd2a24a91891f5145fa",
+    "pr5_merge": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+    "scope": "PR #5 follow-up on stopping between acquisitions and reporting HTTP storage failures during session cleanup",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "input_count": 228,
+    "inputs_sha256": "4e338b7043378689a39be2ebf8790516e4dca4aa87f9eb5fca0975fd0c11ae6e",
+    "compiled_files": 114,
+    "dist_sha256": "bc46e6838e9be912debf99b639f6ef3e02f1e2bcf78c0c92fc4ac9723f3e8739",
+    "changed_input_sha256": {
+      "src/core/collect.ts": "7a75341aa5ec22deb729ba4970736e13337a9a1fe0413b47cd96a2d2ea0a7039",
+      "src/core/crawler-services.ts": "76fdc50db4befe4a764a006c8ff0ae364fd9223612988548fbd6fce1f78a0ee8",
+      "tests/review-rf1-epochs.test.mjs": "4967be257f7f49b543b4ad65f9db934d5d78af420ab9334136f01d188595dfff",
+      "tests/review-rf1-outcomes.test.mjs": "ef38b1d367419c414e2ed5a4fd8f71a7cb4d8ecc92a6858d22f54879e278ccd7",
+      "tests/review-rf2-startup.test.mjs": "4134b791f1ba0cdb03bdf416b4ccb85c9978f9425c477d6d50c8c21479890d99"
+    },
+    "changed_dist": [
+      "core/collect.js",
+      "core/crawler-services.d.ts",
+      "core/crawler-services.js"
+    ],
+    "baseline": {
+      "rebuilt": [
+        "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+        "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+        "e3abc0575fdef45c3e75ddd2a24a91891f5145fa"
+      ],
+      "pr5_focused": {
+        "tests": 53,
+        "passed": 53,
+        "failed": 0,
+        "log_sha256": "3bc28b17a1a7a34f10bb48105e201a840d29c047d1b0c35b2f591ef3a6242475"
+      },
+      "pr5_compatibility_with_pr4": 10,
+      "faults": [
+        "commit failure with backend close failure",
+        "startup storage failure during cancellation"
+      ],
+      "pr4_results": [
+        "INTERNAL_ERROR",
+        "cancelled without error, not resumable"
+      ],
+      "pr5_parent_and_current": [
+        "STORAGE_ERROR, resumable, restored",
+        "STORAGE_ERROR, resumable, restored"
+      ]
+    },
+    "regression": {
+      "command": "node --test tests/review-rf2-startup.test.mjs",
+      "parent_build": {
+        "tests": 39,
+        "passed": 2,
+        "failed": 37,
+        "log_sha256": "1b2cf7eb15a937e99f630dcf263faf0f141ad1ceb4780e9e0609421170420766"
+      },
+      "current_build": {
+        "tests": 39,
+        "passed": 39,
+        "failed": 0,
+        "log_sha256": "2b9eb3c2deb62dca99b49abe3425cdbc58cd5f98856d0a2510e8b0bff9f47942"
+      },
+      "independent_install_including_prior_cases": {
+        "tests": 284,
+        "passed": 284,
+        "failed": 0,
+        "log_sha256": "5fe6c2f892fc8bc2ccf1d4eaee259c8cc91e396f7252a983b68b0c19d1bb612d"
+      },
+      "individual_reversals_detected_and_restored": [
+        "startup-open",
+        "startup-restore",
+        "startup-http",
+        "startup-deadline",
+        "startup-signal",
+        "startup-queue",
+        "keep-primary",
+        "storage-order",
+        "only-page",
+        "session-status",
+        "save",
+        "invalidate",
+        "clear",
+        "release-order"
+      ]
+    },
+    "startup": {
+      "regression_cases": 15,
+      "stages": [
+        "open",
+        "restore",
+        "http",
+        "policy",
+        "queue"
+      ],
+      "stop": [
+        "pause",
+        "cancel",
+        "deadline advanced before timer dispatch"
+      ],
+      "parent_failing": 13,
+      "parent_passing": [
+        "pause after queue",
+        "cancel after queue"
+      ],
+      "additional_probes_per_build": 72,
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "method": "Pause or cancel at each stage before queue open. Compare no failure, a storage error at that stage plus a session close failure, and a storage error set to occur only at the next stage. Check release order, listener removal, pending jobs, events, requests and exported records after resumption.",
+      "parent": {
+        "entered_next_stage": 48,
+        "reached_next_fault": 24,
+        "preserved_current_fault": 24,
+        "paused": 12,
+        "cancelled": 12,
+        "resumed": 60
+      },
+      "current": {
+        "entered_next_stage": 0,
+        "reached_next_fault": 0,
+        "preserved_current_fault": 24,
+        "paused": 24,
+        "cancelled": 24,
+        "resumed": 48
+      },
+      "requests_before_resume_per_build": 0,
+      "requests_and_records_per_resumed_run": [
+        1,
+        1
+      ]
+    },
+    "http_session": {
+      "regression_cases": 24,
+      "parent_failing": 24,
+      "method": "Inject a storage failure on closing a local 401 response, then an ordinary or storage failure on save, invalidate, in-memory clear or both clear steps. Repeat without a stop, with pause or with cancellation. Check error ordering, journal, resume and export.",
+      "current": {
+        "first_storage_error_retained": 24,
+        "resumed": 24,
+        "requests_per_run_including_recovery": 2,
+        "records_per_run": 1
+      },
+      "isolated_probes_per_build": {
+        "startup_with_stop": 8,
+        "startup_controls": 4,
+        "combined_fetch_and_save_failures": 6
+      },
+      "first_storage_error_retained_on_combined_failures": {
+        "parent": 0,
+        "current": 6
+      }
+    },
+    "request_counter": {
+      "method": "In CLI and Python processes fail the second request reservation on a local redirect. Combine with successful session save, ordinary error or storage error. Verify the journal and request counts, resume recoverable runs and export. Check the error stage in CLI output.",
+      "per_build": 6,
+      "exit_code_all_cases": 4,
+      "parent": {
+        "failed_terminal": 2,
+        "resumed": 4,
+        "cli_first_error_stage_retained": 1
+      },
+      "current": {
+        "failed_terminal": 0,
+        "resumed": 6,
+        "cli_first_error_stage_retained": 3,
+        "requests_per_run_including_recovery": 3,
+        "records_per_run": 1
+      }
+    },
+    "replay": {
+      "operation_and_cleanup_decisions": {
+        "decisions": 750,
+        "operations": 6480,
+        "storageWins": 615,
+        "joins": 128,
+        "reads": 128
+      },
+      "loopback_exit_cases": 108,
+      "simulated_page_failures": 384,
+      "cli_and_python_process_cases": 12,
+      "concurrent_return_batches": 15,
+      "concurrent_return_sources": 110,
+      "failed_releases_restored": 18,
+      "shared_signal_cases": 12,
+      "shared_signal_batches": 12,
+      "shared_signal_sources": 88,
+      "individual_release_probes": 18,
+      "release_combinations": 2268
+    },
+    "verification": {
+      "architecture_checks": 7,
+      "compiled_modules": 57,
+      "tsc_no_emit": true,
+      "files_parsed_by_node_and_python": {
+        ".mjs": 141,
+        ".py": 10
+      },
+      "locked_packages": 145,
+      "historical_merge_snapshots": 18,
+      "compatibility_passed": 180,
+      "pr1_extra_passed": 10,
+      "package_files": 406,
+      "independent_package_checks": 23,
+      "local_demos": 5
+    },
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "recovery_fixtures": {
+      "initial_core_failures": 21,
+      "initial_focused_failures": 21,
+      "same_failed_cases": true,
+      "method": "Expire only after a journaled attempt in two pre-existing RF1 fixtures. Their earlier unconditional clock override triggered at startup and missed the intended interruption in 21 cases. All existing assertions were retained.",
+      "parent_build": {
+        "tests": 31,
+        "passed": 31,
+        "failed": 0,
+        "log_sha256": "bf41eeb519f9cca54787322117f440bc42dee0b718203040649d45c3b44501d2"
+      },
+      "current_build": {
+        "tests": 31,
+        "passed": 31,
+        "failed": 0,
+        "log_sha256": "f1b0931eedf2109ffa16e755bdd32e546ae277a5ace1b39549278726a1aa9bd7"
+      }
+    },
+    "sqlite_and_filesystem": {
+      "method": "Use an anonymous local redirect with or without a language preference. In a temporary directory, abort the second network counter write using a SQLite trigger, place a directory at the session file path, try both or neither. Remove the faults before resuming. No runtime methods replaced.",
+      "per_build": 8,
+      "controls_completed": 2,
+      "resumed": 6,
+      "exported_records_per_run": 1,
+      "counter_failed_after_unchanged_headers": "No unnecessary session save was attempted after the redirect.",
+      "counter_failed_after_changed_headers": {
+        "parent": "Only the later session failure was reported.",
+        "current": "The counter failure was reported and the diagnostic cause retained both errors in order."
+      }
+    },
+    "focused_including_new_cases": {
+      "tests": 1074,
+      "passed": 1074,
+      "failed": 0,
+      "log_sha256": "fbffd8f2e22ec841021d77d8dac903c676da6c1ef07eaea6c0898f750741610f",
+      "files": 50
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1568,
+      "passed": 1568,
+      "failed": 0,
+      "log_sha256": "02d0af1322430eccbf87743eac38789f49f85a39e7a67786450df04d1ce1fb7c",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1529,
+      "added_here": 39,
+      "added_since_pr20": 921
+    }
+  },
+  "page_stop_review": {
+    "date": "2026-12-14",
+    "parent": "c7f25e4799ef044886610d9a781f188583b76435",
+    "pr5_merge": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+    "scope": "PR #5 follow-up on late browser page operations, partial listener registration and storage errors during cancellation",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "input_count": 229,
+    "inputs_sha256": "93b45ce0bcbff65b5c4e8c85f466de42cfcfcf56b5465a399fa3ce5ab42a4faf",
+    "compiled_files": 114,
+    "dist_sha256": "0c116242da1268e4b79235e208aba96ed6903609fed36fbf19b40e2ae9c6a639",
+    "changed_input_sha256": {
+      "src/backends/browser.ts": "f571aec2b8f54ee2e6066b21a4d025c40f0cef6bd0b231f3c8a63f6e5569bd8e",
+      "tests/review-rf2-page-stop.test.mjs": "0bbad8e08d9d5cd0ec36e417965fcbcaa6176cdfc89cb249d966bcb7517332b9"
+    },
+    "changed_dist": [
+      "backends/browser.js"
+    ],
+    "baseline": {
+      "rebuilt": [
+        "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+        "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+        "c7f25e4799ef044886610d9a781f188583b76435"
+      ],
+      "pr5_focused": {
+        "tests": 53,
+        "passed": 53,
+        "failed": 0,
+        "log_sha256": "97ec5ed6e6a43f20cd349e6d9decd043405ca75d6b86bd3136fa931608baee18"
+      },
+      "pr5_compatibility_with_pr4": 10,
+      "faults": [
+        "commit failure with backend close failure",
+        "startup storage failure during cancellation"
+      ],
+      "pr4_results": [
+        "INTERNAL_ERROR",
+        "cancelled without error, not resumable"
+      ],
+      "pr5_parent_and_current": [
+        "STORAGE_ERROR, resumable, restored",
+        "STORAGE_ERROR, resumable, restored"
+      ]
+    },
+    "regression": {
+      "command": "node --test tests/review-rf2-page-stop.test.mjs",
+      "parent_build": {
+        "tests": 45,
+        "passed": 13,
+        "failed": 32,
+        "log_sha256": "995988d9e8ca38e1bc9b82f68b8be9d8e4480c9926d6f6e018a0997d0b5535da"
+      },
+      "current_build": {
+        "tests": 45,
+        "passed": 45,
+        "failed": 0,
+        "log_sha256": "4168c3021d67ade4c8c9cae648c1c47b4cb402f6b91a7366b5fd9a8753fcee7f"
+      },
+      "independent_install_including_prior_cases": {
+        "tests": 329,
+        "passed": 329,
+        "failed": 0,
+        "log_sha256": "f12ee5991ec3839266cb8b6d0d69b3125ba99f14614ceb5cc557a3defff5dfb8"
+      },
+      "individual_reversals_detected_and_restored": [
+        "RF2a pre-cancelled page issues no policy work",
+        "RF2a page stops after page on PAUSED",
+        "RF2a stop while installing the last page listener prevents navigation",
+        "RF2a page stops after goto on PAUSED",
+        "RF2a page stops after marker on PAUSED",
+        "RF2a page stops after click on PAUSED",
+        "RF2a page keeps current storage failure at wait",
+        "RF2a page stops after wait on PAUSED",
+        "RF2a page stops after idle on PAUSED",
+        "RF2a page stops after final-marker on PAUSED",
+        "RF2a page stops after frame on PAUSED",
+        "RF2a page keeps current storage failure at frame",
+        "RF2a page stops after last-frame on PAUSED",
+        "RF2a page stops after context on PAUSED",
+        "RF2a page stops after save on PAUSED"
+      ]
+    },
+    "page_stop": {
+      "method": "Hold one operation, issue pause, cancellation or the page timer, then allow a successful late return. Check the exact trace, one page close, released listeners, cleared callbacks, route cleanup and no new state publication. Inject simultaneous storage failures in the active step and release.",
+      "pause_cancel_steps_each": 16,
+      "deadline_cases": 3,
+      "storage_priority_cases": 7,
+      "pre_cancelled": 1,
+      "stop_during_listener_registration": 1,
+      "normal_control": 1
+    },
+    "sdk": {
+      "method": "Use the real SDK, scheduler, event log, SQLite and export with simulated browser startup, navigation, actions, and session save. Stop at page creation, binding, content read or context read. Cross each combination with an independent storage failure on page close or a clean release.",
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "simulated_modes": [
+        "browser",
+        "stealth"
+      ],
+      "stop": [
+        "pause",
+        "cancel"
+      ],
+      "per_build": {
+        "cases": 96,
+        "paused": 24,
+        "cancelled": 24,
+        "resumable_storage_failure": 48,
+        "resumed": 72,
+        "records_per_resumed_run": 1
+      },
+      "calls_after_stop": {
+        "parent": {
+          "cases": 96,
+          "click": 72,
+          "save": 24
+        },
+        "current": {
+          "cases": 0,
+          "click": 0,
+          "save": 0
+        }
+      },
+      "recovery": "The event log retained its prefix, the second attempt completed, the sole ending matched readRun, and export returned one record."
+    },
+    "page_abort_listener": {
+      "method": "Throw before or after registering the page abort listener. Cross ordinary and storage errors and normal registration with a clean drain or a drain storage failure in both simulated modes.",
+      "cases_per_build": 24,
+      "parent": {
+        "remaining_listeners": 8,
+        "drained": 8
+      },
+      "current": {
+        "remaining_listeners": 0,
+        "drained": 24
+      }
+    },
+    "replay": {
+      "operation_and_cleanup_decisions": {
+        "decisions": 750,
+        "operations": 6480,
+        "storageWins": 615,
+        "joins": 128,
+        "reads": 128
+      },
+      "loopback_exit_cases": 108,
+      "simulated_page_failures": 384,
+      "cli_and_python_process_cases": 12,
+      "concurrent_return_batches": 15,
+      "concurrent_return_sources": 110,
+      "failed_releases_restored": 18,
+      "shared_signal_cases": 12,
+      "shared_signal_batches": 12,
+      "shared_signal_sources": 88,
+      "individual_release_probes": 18,
+      "release_combinations": 2268,
+      "startup_cases": 72,
+      "redirect_process_cases": 6,
+      "sqlite_and_filesystem_cases": 8,
+      "isolated_startup_and_fetch_cases": 18
+    },
+    "verification": {
+      "architecture_checks": 7,
+      "compiled_modules": 57,
+      "tsc_no_emit": true,
+      "files_parsed_by_node_and_python": {
+        ".mjs": 142,
+        ".py": 10
+      },
+      "locked_packages": 145,
+      "historical_merge_snapshots": 18,
+      "compatibility_passed": 180,
+      "pr1_extra_passed": 10,
+      "package_files": 406,
+      "independent_package_checks": 23,
+      "local_demos": 5
+    },
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "focused_including_new_cases": {
+      "tests": 1119,
+      "passed": 1119,
+      "failed": 0,
+      "log_sha256": "568b1481e071cef52bfac445c30897f37a4ad97e1c44b25cb2d0743333bd0ed8",
+      "files": 51
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1613,
+      "passed": 1613,
+      "failed": 0,
+      "log_sha256": "840ad2155740c3005009e09b40b520b48d83357753d469b973fd55450cba4a09",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1568,
+      "added_here": 45,
+      "added_since_pr20": 966
+    }
+  },
+  "page_status_review": {
+    "date": "2026-12-14",
+    "parent": "da47974ca52add5da2f3adb2b9ccc526c3e89d2d",
+    "pr5_merge": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+    "scope": "PR #5 follow-up on competing page errors, late 401/429 responses, durable cooldown and session invalidation",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "input_count": 230,
+    "inputs_sha256": "2474f5cb612a047b2126d1a8d17c482bfc4f606b34d492507af89709cd312516",
+    "compiled_files": 114,
+    "dist_sha256": "fbaf432cfd0dfc4d81720d481e062d77cb0e56bc72b71f799990d66a24695c0a",
+    "changed_input_sha256": {
+      "src/backends/browser.ts": "5a8a2f4c854b3323addf2bdb632ab1221ba3d59c0905698f24735127f874d454",
+      "tests/review-rf2-page-status.test.mjs": "aa6eff50fe67bc9862a63ce21f24198325fbe7894d70ae88d6c723480d9e071b"
+    },
+    "changed_dist": [
+      "backends/browser.js"
+    ],
+    "baseline": {
+      "rebuilt": [
+        "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+        "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+        "da47974ca52add5da2f3adb2b9ccc526c3e89d2d"
+      ],
+      "pr5_focused": {
+        "tests": 53,
+        "passed": 53,
+        "failed": 0,
+        "log_sha256": "2c01da865abf0bc659a13d22268fc876a7a7f7649af4c79e918c0d1623228d79"
+      },
+      "pr5_compatibility_with_pr4": 10,
+      "faults": [
+        "commit failure with backend close failure",
+        "startup storage failure during cancellation"
+      ],
+      "pr4_results": [
+        "INTERNAL_ERROR",
+        "cancelled without error, not resumable"
+      ],
+      "pr5_parent_and_current": [
+        "STORAGE_ERROR, resumable, restored",
+        "STORAGE_ERROR, resumable, restored"
+      ]
+    },
+    "regression": {
+      "command": "node --test --test-isolation=none tests/review-rf2-page-status.test.mjs",
+      "parent_build": {
+        "tests": 46,
+        "passed": 17,
+        "failed": 29,
+        "log_sha256": "547b5d845a6836904831b21677493211848de45c97aeb25664d6658a8f1eb977"
+      },
+      "current_build": {
+        "tests": 46,
+        "passed": 46,
+        "failed": 0,
+        "log_sha256": "fadb732d1ab045669b084192079f40e7676a050230bd0d0f1bfeb41a8e8a6745"
+      },
+      "independent_install_including_prior_cases": {
+        "tests": 375,
+        "passed": 375,
+        "failed": 0,
+        "log_sha256": "0c7e7a6a0b3e6cef339f7a3531967200470bc03ca4f0a83889f91e561bcd46ae"
+      },
+      "individual_reversals_detected_and_restored": [
+        "RF2a close BROWSER_CRASH then 429",
+        "RF2a close TIMEOUT then 401",
+        "RF2a auth then limit",
+        "RF2a goto BROWSER_CRASH then 401",
+        "RF2a first retry zero",
+        "RF2a CANCELLED before limit",
+        "RF2a PAUSED before limit",
+        "RF2a BUDGET_EXCEEDED before limit",
+        "RF2a internal failure stays primary",
+        "RF2a invalidation write failure",
+        "RF2a late limit write failure",
+        "RF2a limit then auth",
+        "RF2a auth clear disabled",
+        "RF2a first storage failure survives limit and release"
+      ]
+    },
+    "page_status": {
+      "method": "Deliver a crash, transport or validation failure and HTTP 401 or 429 during navigation or close. Check the selected error, cooldown writes, opt-in session invalidation, release count, cleared callbacks and detached listeners. Combine caller stops, runtime budget, storage failures and failed cleanup.",
+      "lineage": {
+        "versions": [
+          "a566a8993b9adaec4693357da203fce56f594fa4",
+          "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+          "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+          "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+          "bc96d63932a99b1aed6fec3353d95502637323c9",
+          "f58195c7f97d687108902e132eb126fc2f6bb175",
+          "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+          "5b4883c666666d86c9436e2ff5722a6987ebde1a",
+          "621e578fca1db72adb086ac68af8088866d689fa",
+          "972bdee2e6651ae9901317528ec282e23beeb612",
+          "a20233d7a292d66d996fd7a77d9d427c271d2860",
+          "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+          "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+          "5ed9d0fca1c097e63e30714486e4501c67b47796",
+          "270328283af190cce72ea8f652e8cb6b2ceeed7b",
+          "c4d3118df566bd10fed994ed49f6a3a08b309819",
+          "404557c9fdd8801990c4f19885b621a26d277767",
+          "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+          "da47974ca52add5da2f3adb2b9ccc526c3e89d2d",
+          "current"
+        ],
+        "cases_per_version": 8,
+        "method": "Simulated page emits crash then 429, crash then 401, 401 then 429 or 429 then 401. Emit both during goto or hold the second until close. At #3 and #4 the interrupted path skips explicit page.close, so only goto delivered both. From #5 each close ran once.",
+        "first_error_retained_during_goto": "#3 through #20 and parent",
+        "first_error_retained_during_close": "#5 through #20 and parent",
+        "current_each_phase": [
+          "RATE_LIMITED",
+          "AUTH_REQUIRED",
+          "RATE_LIMITED",
+          "RATE_LIMITED"
+        ]
+      },
+      "ordering": {
+        "method": "Enumerate sequences of one to four crash, 401, 429 with zero seconds and 429 with 120 seconds. Split at every boundary between goto and close and repeat for main-frame and subresource responses. Check first 429 details and every deadline callback, or 401 then crash in priority order when no 429 arrives.",
+        "cases": 3184,
+        "outcomes": {
+          "BROWSER_CRASH": 28,
+          "AUTH_REQUIRED": 228,
+          "RATE_LIMITED": 2928
+        }
+      }
+    },
+    "sdk": {
+      "method": "Real SDK, scheduler, SQLite, journal, readRun, resume and export with simulated browser startup, page, and session operations. Check log prefixes and compare delivered events with the journal.",
+      "direct_comparison": {
+        "single_seed_per_build": 10,
+        "two_seeds_per_build": 10,
+        "changed_per_set": 4,
+        "cases_with_120s_cooldown_and_an_extra_navigation_before_fix": [
+          "crash then 429",
+          "401 then 429",
+          "crash and 429 during close"
+        ],
+        "extra_navigations_after_fix": 0,
+        "crash_then_401": {
+          "parent": "BROWSER_CRASH",
+          "current": "AUTH_REQUIRED"
+        }
+      },
+      "two_seed_recovery": {
+        "entries": [
+          "collect",
+          "resume",
+          "collectMany"
+        ],
+        "simulated_modes": [
+          "browser",
+          "stealth"
+        ],
+        "cases": 42,
+        "paused_after_one_attempt_with_both_seeds_pending": 36,
+        "early_resumes_still_paused": 30,
+        "navigations_during_early_resume": 0,
+        "zero_second_resumes_completed": 6,
+        "records_exported_per_completed_run": 2,
+        "auth_only_runs_with_two_failed_seeds": 6
+      },
+      "concurrent_stops_and_faults": {
+        "method": "Combine page crash, 401 and 429 with a pause, cancellation or no external stop. Inject cooldown write failure, session invalidation failure, both or neither, in both simulated modes. Repeat each control for stops at goto and close.",
+        "cases": 48,
+        "storage_error_no_terminal_event": 36,
+        "cancelled": 4,
+        "paused": 8,
+        "resume_with_durable_deadline_still_paused": 20,
+        "resume_without_durable_deadline_completed_in_fixture": 24,
+        "limitation": "If persisting the deadline itself fails, the journal cannot enforce it after restart. Wait for the source cooldown before resuming."
+      }
+    },
+    "replay": {
+      "operation_and_cleanup_decisions": {
+        "decisions": 750,
+        "operations": 6480,
+        "storageWins": 615,
+        "joins": 128,
+        "reads": 128
+      },
+      "loopback_exit_cases": 108,
+      "simulated_page_failures": 384,
+      "cli_and_python_process_cases": 12,
+      "concurrent_return_batches": 15,
+      "concurrent_return_sources": 110,
+      "failed_releases_restored": 18,
+      "shared_signal_cases": 12,
+      "shared_signal_batches": 12,
+      "shared_signal_sources": 88,
+      "individual_release_probes": 18,
+      "release_combinations": 2268,
+      "startup_cases": 72,
+      "redirect_process_cases": 6,
+      "sqlite_and_filesystem_cases": 8,
+      "isolated_startup_and_fetch_cases": 18,
+      "page_stop_sdk_cases": 96,
+      "abort_listener_cases": 24
+    },
+    "verification": {
+      "architecture_checks": 7,
+      "compiled_modules": 57,
+      "tsc_no_emit": true,
+      "files_parsed_by_node_and_python": {
+        ".mjs": 143,
+        ".py": 10
+      },
+      "locked_packages": 145,
+      "historical_merge_snapshots": 18,
+      "compatibility_passed": 180,
+      "pr1_extra_passed": 10,
+      "package_files": 406,
+      "independent_package_checks": 23,
+      "local_demos": 5
+    },
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "focused_including_new_cases": {
+      "tests": 1165,
+      "passed": 1165,
+      "failed": 0,
+      "log_sha256": "112e06f87e737ddd90dd8150bf15dfa51588d020ed6c6b87951aef7d8c219b82",
+      "files": 52
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1659,
+      "passed": 1659,
+      "failed": 0,
+      "log_sha256": "5bf2899dc6e2f97780ae75dafa4454a941bc01bd8b3745535603bf0ca1f4b7d4",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1613,
+      "added_here": 46,
+      "added_since_pr20": 1012
+    }
+  },
+  "dispatch_close_review": {
+    "date": "2026-12-14",
+    "parent": "b41be12094c7f1bc48386ce37a132b25430e5ae8",
+    "pr5_merge": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+    "scope": "PR #5 follow-up on page teardown and rate limits from in-flight robots and pacing checks",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "input_count": 231,
+    "inputs_sha256": "657dc58013064e0eccee4a99e910bb263cf1006e9e3196798f615ef662def59f",
+    "compiled_files": 114,
+    "dist_sha256": "2a0780d45f0847d717f7b316cea1fbd6c390a8ff1f93d729f5ac932801df8107",
+    "changed_input_sha256": {
+      "src/backends/browser.ts": "b7a3528b5e1472f4b028c27145c8f13c1b226877d10053a037a243413a14cc5a",
+      "tests/review-rf2-dispatch-close.test.mjs": "ab59c07c8986ad578e02bd0bb38de9ed5b0a0d0f4fcb94b61bcb4083a5db5133"
+    },
+    "changed_dist": [
+      "backends/browser.js"
+    ],
+    "baseline": {
+      "rebuilt": [
+        "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+        "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+        "b41be12094c7f1bc48386ce37a132b25430e5ae8"
+      ],
+      "pr5_focused": {
+        "tests": 53,
+        "passed": 53,
+        "failed": 0,
+        "log_sha256": "8e442eed02f4cd17d38030f329b606617176d5ccc83cd40f5d86afff04cdda86"
+      },
+      "pr5_compatibility_with_pr4": 10,
+      "faults": [
+        "commit failure with backend close failure",
+        "startup storage failure during cancellation"
+      ],
+      "pr4_results": [
+        "INTERNAL_ERROR",
+        "cancelled without error, not resumable"
+      ],
+      "pr5_parent_and_current": [
+        "STORAGE_ERROR, resumable, restored",
+        "STORAGE_ERROR, resumable, restored"
+      ]
+    },
+    "regression": {
+      "command": "node --test --test-isolation=none tests/review-rf2-dispatch-close.test.mjs",
+      "parent_build": {
+        "tests": 40,
+        "passed": 20,
+        "failed": 20,
+        "log_sha256": "0628418f131d0917538ebd86df831b832b7890f67e76b0f284ad76ed93d61b73"
+      },
+      "current_build": {
+        "tests": 40,
+        "passed": 40,
+        "failed": 0,
+        "log_sha256": "8a0dffca6e8a441803520cce18774fddaaacb4b52e382fe50551ec8ba789c181"
+      },
+      "independent_install_including_prior_cases": {
+        "tests": 415,
+        "passed": 415,
+        "failed": 0,
+        "log_sha256": "347d6d182c36a634c7d4cf4bbc3da86a480fca99bb9a86a71613c7d9a8594f6c"
+      },
+      "individual_reversals_detected_and_restored": [
+        "RF2a dispatch gate http unbound",
+        "RF2a dispatch proxy http write",
+        "RF2a dispatch gate batch network",
+        "RF2a dispatch gate batch unbound",
+        "RF2a dispatch proxy batch unbound",
+        "RF2a closing limit via unbind",
+        "RF2a closing limit via proxy",
+        "RF2a dispatch proxy http pause",
+        "RF2a dispatch gate batch cancel",
+        "RF2a dispatch gate http crash",
+        "RF2a dispatch proxy http active",
+        "RF2a dispatch gate http relayed",
+        "RF2a dispatch gate http cleanup"
+      ]
+    },
+    "dispatch_close": {
+      "method": "Start a subresource policy check during session save, after the normal page idle wait. Complete it during save or close, with or without a separate notification. Verify one page release, detached listeners, no further dispatch, stable error priority and no duplicate cooldown.",
+      "history": {
+        "versions": [
+          "a566a8993b9adaec4693357da203fce56f594fa4",
+          "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+          "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+          "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+          "bc96d63932a99b1aed6fec3353d95502637323c9",
+          "f58195c7f97d687108902e132eb126fc2f6bb175",
+          "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+          "5b4883c666666d86c9436e2ff5722a6987ebde1a",
+          "621e578fca1db72adb086ac68af8088866d689fa",
+          "972bdee2e6651ae9901317528ec282e23beeb612",
+          "a20233d7a292d66d996fd7a77d9d427c271d2860",
+          "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+          "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+          "5ed9d0fca1c097e63e30714486e4501c67b47796",
+          "270328283af190cce72ea8f652e8cb6b2ceeed7b",
+          "c4d3118df566bd10fed994ed49f6a3a08b309819",
+          "404557c9fdd8801990c4f19885b621a26d277767",
+          "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+          "b41be12094c7f1bc48386ce37a132b25430e5ae8",
+          "current"
+        ],
+        "cases_per_version": 12,
+        "method": "At close reject an in-flight robots or pacing check on the page gate or HTTP proxy path. Simulate a transport that no longer relays this failure after unbinding. Exercise rate limits, storage and ordinary shutdown errors.",
+        "rate_limits_returning_a_successful_page_per_version": {
+          "pr3_through_pr20": 4,
+          "parent": 4,
+          "current": 0
+        },
+        "storage_failures_retained_per_version": {
+          "pr3_through_pr20": 0,
+          "parent": 4,
+          "current": 4
+        },
+        "ordinary_shutdown_errors_ignored_per_version": 4
+      },
+      "concurrent": {
+        "method": "Run both dispatch paths on one simulated page. Cross both browser modes, robots and pacing, active and closing page, both completion orders, storage, rate and ordinary errors on each path, pause, cancellation or no stop, and crash, 401, 429 or no page event. Verify the first storage error, caller stop, rate limit then authentication or crash in priority order. Check invalidation and one close.",
+        "parent": {
+          "total": 1728,
+          "wrong": 144,
+          "counts": {
+            "STORAGE_ERROR": 960,
+            "PAUSED": 256,
+            "CANCELLED": 256,
+            "ok": 64,
+            "BROWSER_CRASH": 64,
+            "AUTH_REQUIRED": 64,
+            "RATE_LIMITED": 64
+          }
+        },
+        "current": {
+          "total": 1728,
+          "wrong": 0,
+          "counts": {
+            "STORAGE_ERROR": 960,
+            "PAUSED": 256,
+            "CANCELLED": 256,
+            "RATE_LIMITED": 208,
+            "ok": 16,
+            "BROWSER_CRASH": 16,
+            "AUTH_REQUIRED": 16
+          }
+        }
+      }
+    },
+    "sdk": {
+      "method": "Two local HTTP servers, real anonymous robots fetches, SDK, scheduling, SQLite, events, recovery and export. Simulate the browser, its page and session. Start policy work before closing and return HTTP 429 with Retry-After 120, zero or missing. For the page gate map the fixture URL to a local HTTP policy request and test both active relays and unbound completion.",
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "simulated_modes": [
+        "browser",
+        "stealth"
+      ],
+      "proxy_parent": {
+        "cases": 18,
+        "wrongly_committed_first_page": 18,
+        "continued_to_second_page": 14,
+        "batch_paused_after_first_commit": 4
+      },
+      "fixed": {
+        "proxy": 18,
+        "gate": 36,
+        "one_cooldown_write": 54,
+        "paused_with_two_pending_and_no_records": 54,
+        "early_resumes_with_no_navigation": 36,
+        "zero_second_resumes_completed": 18,
+        "records_exported_per_completed_run": 2,
+        "assertions": "The attempt deadline and SQLite summary equal the one observed write. Resume preserves the journal prefix. Delivered events match the on-disk event log."
+      }
+    },
+    "replay": {
+      "operation_and_cleanup_decisions": {
+        "decisions": 750,
+        "operations": 6480,
+        "storageWins": 615,
+        "joins": 128,
+        "reads": 128
+      },
+      "loopback_exit_cases": 108,
+      "simulated_page_failures": 384,
+      "cli_and_python_process_cases": 12,
+      "concurrent_return_batches": 15,
+      "concurrent_return_sources": 110,
+      "failed_releases_restored": 18,
+      "shared_signal_cases": 12,
+      "shared_signal_batches": 12,
+      "shared_signal_sources": 88,
+      "individual_release_probes": 18,
+      "release_combinations": 2268,
+      "startup_cases": 72,
+      "redirect_process_cases": 6,
+      "sqlite_and_filesystem_cases": 8,
+      "isolated_startup_and_fetch_cases": 18,
+      "page_stop_sdk_cases": 96,
+      "abort_listener_cases": 24,
+      "page_response_sequences": 3184,
+      "single_and_double_seed_page_probes": 20,
+      "two_seed_recovery": 42,
+      "concurrent_stops_and_writes": 48
+    },
+    "verification": {
+      "architecture_checks": 7,
+      "compiled_modules": 57,
+      "tsc_no_emit": true,
+      "files_parsed_by_node_and_python": {
+        ".mjs": 144,
+        ".py": 10
+      },
+      "locked_packages": 145,
+      "historical_merge_snapshots": 18,
+      "compatibility_passed": 180,
+      "pr1_extra_passed": 10,
+      "package_files": 406,
+      "independent_package_checks": 23,
+      "local_demos": 5
+    },
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "focused_including_new_cases": {
+      "tests": 1205,
+      "passed": 1205,
+      "failed": 0,
+      "log_sha256": "2f9df1dcdfd055d9edde0073dd90cd3d6633732a3c82144a435f11d735cabf4f",
+      "files": 53
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1699,
+      "passed": 1699,
+      "failed": 0,
+      "log_sha256": "5c0f86eb09e0314d0e2aae3872bc5bc0ea86696ab72264d9c71f3aefc4cf74bc",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1659,
+      "added_here": 40,
+      "added_since_pr20": 1052
+    }
+  },
+  "dispatch_stop_review": {
+    "date": "2026-12-14",
+    "parent": "ee7e49c2f1e26415b0b861743565da8cf3545312",
+    "pr5_merge": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+    "scope": "PR #5 follow-up on closing browser dispatch queues, pacing and request accounting",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "input_count": 232,
+    "inputs_sha256": "874410ec7fdd303a67d6e682c409885aaa4ae5760859fe4f5e57ba97ea73989b",
+    "compiled_files": 114,
+    "dist_sha256": "8bd3e464ad6803aae5d9aca93178db656ff348571b6192e70d3e4cbd057ba916",
+    "changed_input_sha256": {
+      "src/backends/browser.ts": "50b1b1790abab2790afc8a1d0bbd84deb85f93d6898d88fd241a50c168d1916c",
+      "tests/review-rf2-dispatch-stop.test.mjs": "45b3e49928cd3a4076834cc4ac03b660d01aaa3b3f7207de3594cf4eec6b6889"
+    },
+    "changed_dist": [
+      "backends/browser.d.ts",
+      "backends/browser.js"
+    ],
+    "baseline": {
+      "rebuilt": [
+        "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+        "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+        "ee7e49c2f1e26415b0b861743565da8cf3545312"
+      ],
+      "pr5_focused": {
+        "tests": 53,
+        "passed": 53,
+        "failed": 0,
+        "log_sha256": "377749796a258ae539220ed0addf353bb2be7904f5942328a7e49364334bc3c9"
+      },
+      "pr5_compatibility_with_pr4": 10,
+      "faults": [
+        "commit failure with backend close failure",
+        "startup storage failure during cancellation"
+      ],
+      "pr4_results": [
+        "INTERNAL_ERROR",
+        "cancelled without error, not resumable"
+      ],
+      "pr5_parent_and_current": [
+        "STORAGE_ERROR, resumable, restored",
+        "STORAGE_ERROR, resumable, restored"
+      ]
+    },
+    "regression": {
+      "command": "node --test --test-isolation=none tests/review-rf2-dispatch-stop.test.mjs",
+      "parent_build": {
+        "tests": 41,
+        "passed": 16,
+        "failed": 25,
+        "log_sha256": "15f383610b2448e6aae15d4ca17ce4724ebb6abd0c938943055e5d089305e632"
+      },
+      "current_build": {
+        "tests": 41,
+        "passed": 41,
+        "failed": 0,
+        "log_sha256": "3fc28e3f1f5563685a57002d4c0f118786dab46dc4b6854893e645ee80672f83"
+      },
+      "independent_install_including_prior_cases": {
+        "tests": 456,
+        "passed": 456,
+        "failed": 0,
+        "log_sha256": "9ae33d6a770a8b95e6d6346f87f87d5256e7e8442f7f9fac8352603f79646ad8"
+      },
+      "individual_reversals_detected_and_restored": [
+        "RF2a unowned dispatch proxy at start",
+        "RF2a dispatch stop proxy robots queue",
+        "RF2a dispatch stop proxy robots RATE_LIMITED",
+        "RF2a dispatch stop proxy robots close",
+        "RF2a dispatch stop proxy pace close",
+        "RF2a dispatch stop proxy pace queue",
+        "RF2a unowned dispatch gate at drain",
+        "RF2a a saved dispatch callback cannot use the next page",
+        "RF2a dispatch stop gate robots CANCELLED",
+        "RF2a dispatch stop gate robots queue",
+        "RF2a dispatch stop gate robots STORAGE_ERROR",
+        "RF2a dispatch stop gate robots close",
+        "RF2a dispatch stop gate pace close",
+        "RF2a dispatch stop gate pace queue"
+      ]
+    },
+    "dispatch_stop": {
+      "method": "Finish a policy or pacing operation while the page is active or after it closes. Check both queues, queued requests and callbacks outside the page lifetime. Verify that failed writes and late rate limits still propagate and the previous page cannot spend the next page request budget.",
+      "history": {
+        "versions": [
+          "a566a8993b9adaec4693357da203fce56f594fa4",
+          "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+          "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+          "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+          "bc96d63932a99b1aed6fec3353d95502637323c9",
+          "f58195c7f97d687108902e132eb126fc2f6bb175",
+          "8439e9b1953adc8bf25b7cbc664fdb3ef94d6088",
+          "5b4883c666666d86c9436e2ff5722a6987ebde1a",
+          "621e578fca1db72adb086ac68af8088866d689fa",
+          "972bdee2e6651ae9901317528ec282e23beeb612",
+          "a20233d7a292d66d996fd7a77d9d427c271d2860",
+          "a2f0cad0c8bdfe469bfc8ede1b1eabb95ed1ff63",
+          "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+          "5ed9d0fca1c097e63e30714486e4501c67b47796",
+          "270328283af190cce72ea8f652e8cb6b2ceeed7b",
+          "c4d3118df566bd10fed994ed49f6a3a08b309819",
+          "404557c9fdd8801990c4f19885b621a26d277767",
+          "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+          "ee7e49c2f1e26415b0b861743565da8cf3545312",
+          "current"
+        ],
+        "cases_per_version": 12,
+        "method": "On each path, hold robots or pacing for a single request or a pair queued together. Release before or during close. The simulator records each accepted continuation separately from the page result.",
+        "accepted_after_close_per_version": {
+          "pr3_through_pr20": 12,
+          "parent": 12,
+          "current": 0
+        }
+      },
+      "concurrent": {
+        "method": "Enqueue two requests per path. Release the first on each path in both orders at close. Cross both browser modes, robots and pacing, success, storage, rate and ordinary errors, caller stops and page events. Check page decision, first storage error, invalidation, detached callbacks, policy calls and request accounting.",
+        "metrics": "continued counts cases with an accepted request after close. lateChecks counts cases with extra policy calls. extraCounts is the total number of request counter increments.",
+        "parent": {
+          "total": 1536,
+          "wrong": 0,
+          "continued": 400,
+          "lateChecks": 380,
+          "extraCounts": 48,
+          "counts": {
+            "STORAGE_ERROR": 672,
+            "PAUSED": 288,
+            "CANCELLED": 288,
+            "RATE_LIMITED": 192,
+            "ok": 32,
+            "BROWSER_CRASH": 32,
+            "AUTH_REQUIRED": 32
+          }
+        },
+        "current": {
+          "total": 1536,
+          "wrong": 0,
+          "continued": 0,
+          "lateChecks": 0,
+          "extraCounts": 0,
+          "counts": {
+            "STORAGE_ERROR": 672,
+            "PAUSED": 288,
+            "CANCELLED": 288,
+            "RATE_LIMITED": 192,
+            "ok": 32,
+            "BROWSER_CRASH": 32,
+            "AUTH_REQUIRED": 32
+          }
+        }
+      }
+    },
+    "sdk": {
+      "method": "Use actual SDK, scheduling, HTTP requests to loopback robots fixtures, journal, SQLite, readRun and JSON export. Simulate the page, subresource dispatch and session operations. Map the secure fixture URL to the local robots server. Count accepted checks, not actual browser network transfers.",
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "simulated_modes": [
+        "browser",
+        "stealth"
+      ],
+      "paths": [
+        "gate",
+        "proxy"
+      ],
+      "two_seeds": {
+        "cases_per_build": 48,
+        "parent": {
+          "cases_continuing_after_close": 30,
+          "accepted_after_close": 42,
+          "logical_requests": 114
+        },
+        "current": {
+          "cases_continuing_after_close": 0,
+          "accepted_after_close": 0,
+          "logical_requests": 90
+        },
+        "removed": {
+          "late_robots_requests": 6,
+          "subresource_request_increments": 18
+        },
+        "records_exported_per_run": 2,
+        "assertions": "The final snapshot matched the delivered summary. The journal suffix matched the delivered events. Each run finished after two attempts and exported both records."
+      },
+      "timers": {
+        "method": "Supply a recent request time to force a real 350 ms pacing wait. Compare an active request with closure while waiting. Track wait completion, pacing writes and logical requests.",
+        "cases_per_build": 24,
+        "active_controls_completed": 12,
+        "writes_after_close": {
+          "parent": 12,
+          "current": 0
+        },
+        "interrupted_waits_on_close": 12
+      }
+    },
+    "replay": {
+      "operation_and_cleanup_decisions": {
+        "decisions": 750,
+        "operations": 6480,
+        "storageWins": 615,
+        "joins": 128,
+        "reads": 128
+      },
+      "loopback_exit_cases": 108,
+      "simulated_page_failures": 384,
+      "cli_and_python_process_cases": 12,
+      "concurrent_return_batches": 15,
+      "concurrent_return_sources": 110,
+      "failed_releases_restored": 18,
+      "shared_signal_cases": 12,
+      "shared_signal_batches": 12,
+      "shared_signal_sources": 88,
+      "individual_release_probes": 18,
+      "release_combinations": 2268,
+      "startup_cases": 72,
+      "redirect_process_cases": 6,
+      "sqlite_and_filesystem_cases": 8,
+      "isolated_startup_and_fetch_cases": 18,
+      "page_stop_sdk_cases": 96,
+      "abort_listener_cases": 24,
+      "page_response_sequences": 3184,
+      "single_and_double_seed_page_probes": 20,
+      "two_seed_recovery": 42,
+      "concurrent_stops_and_writes": 48,
+      "late_policy_sdk": 54,
+      "concurrent_dispatch_cases": 1728
+    },
+    "verification": {
+      "architecture_checks": 7,
+      "compiled_modules": 57,
+      "tsc_no_emit": true,
+      "files_parsed_by_node_and_python": {
+        ".mjs": 145,
+        ".py": 10
+      },
+      "locked_packages": 145,
+      "historical_merge_snapshots": 18,
+      "compatibility_passed": 180,
+      "pr1_extra_passed": 10,
+      "package_files": 406,
+      "independent_package_checks": 23,
+      "local_demos": 5
+    },
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "focused_including_new_cases": {
+      "tests": 1246,
+      "passed": 1246,
+      "failed": 0,
+      "log_sha256": "c4c07520f143086fbaec46a80103d17ae375769b321ad9c8e63d8bce4cceee9e",
+      "files": 54
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1740,
+      "passed": 1740,
+      "failed": 0,
+      "log_sha256": "a7c3776402b517980fe28a2c2edd8d3aa6bdf6ae38cc8fda170ce3a2235c51a8",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1699,
+      "added_here": 41,
+      "added_since_pr20": 1093
+    }
+  },
+  "robots_dispatch_review": {
+    "date": "2026-12-14",
+    "parent": "ed5a218026ea46a91bdd87d9f4f3770862772e99",
+    "pr5_merge": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+    "scope": "Stop unsent robots requests and redirects when their page closes. Continue handling the response of the current hop.",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "input_count": 232,
+    "inputs_sha256": "3c3c71045e90cd814e45ef7d12f08075bfd4699d1ef9dc3f31d762c5384d5cff",
+    "compiled_files": 114,
+    "dist_sha256": "04f16919c76c87c3ab6d329f5d7d95b9df13a1520625eb242567c38fa9e71542",
+    "changed_input_sha256": {
+      "src/backends/browser.ts": "51706a019028cf5b55fecbe9dda5210d443bff58b5c995e4d6ff2bf3eb0c48e8",
+      "src/backends/impit.ts": "564d2ac3d55ddaeddb31494e40dea5855b37d1b4ec6b522a1c70ebc379074b67",
+      "tests/review-rf2-dispatch-close.test.mjs": "2e9da3c81ed9415f4ec9dfb32e2ac936f62e4306c28783629db58346e41d19ef"
+    },
+    "changed_dist": [
+      "backends/browser.js",
+      "backends/impit.d.ts",
+      "backends/impit.js"
+    ],
+    "baseline": {
+      "rebuilt": [
+        "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+        "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+        "ed5a218026ea46a91bdd87d9f4f3770862772e99"
+      ],
+      "pr5_focused": {
+        "tests": 53,
+        "passed": 53,
+        "failed": 0,
+        "log_sha256": "6706f02f7d2d5d48b978589b5db624d36e8e91ec867b2af688704d970847ba6b"
+      },
+      "pr5_compatibility_with_pr4": 10,
+      "pr3_to_pr20_compatibility": 180,
+      "pr1_compatibility": 10,
+      "D01_and_startup_storage_cancel": "PR #5, parent and fixed version returned STORAGE_ERROR and allowed recovery."
+    },
+    "regression": {
+      "file": "tests/review-rf2-dispatch-close.test.mjs",
+      "before": {
+        "tests": 55,
+        "passed": 44,
+        "failed": 11,
+        "log_sha256": "2b9c6656b76a39b20a3748947ff3c0584409c7fc3d59fc56045e106228d61bf0"
+      },
+      "after": {
+        "tests": 55,
+        "passed": 55,
+        "failed": 0,
+        "log_sha256": "0c13ee4b33e0fd27657dc04b50679f80bb1c95d26949fe21560e47410dcd0fc7"
+      },
+      "added": 15,
+      "added_failing_on_parent": 11,
+      "reverse_checks": {
+        "single_changes": 13,
+        "detected": 13,
+        "restored": 13,
+        "cases_per_check": 16,
+        "scope": "Two browser dispatch paths, propagation into the HTTP loop, each pacing and commit boundary, joining responses and preserving 429."
+      }
+    },
+    "redirects": {
+      "cases": 400,
+      "per_version": 20,
+      "versions": "PR #3 to #20 merge snapshots, parent, fixed",
+      "statuses": [
+        301,
+        302,
+        303,
+        307,
+        308
+      ],
+      "setup": "Simulated browser pages and HTTP client, two request paths, redirects arriving before or during page close.",
+      "active_followed_per_version": 10,
+      "after_close_followed_per_historical_version": 10,
+      "after_close_followed_on_parent": 10,
+      "after_close_followed_on_fixed": 0
+    },
+    "two_pages": {
+      "setup": "Simulated browser and page events, real loopback HTTP policy service, Impit, SQLite, events and JSON exports. HTTPS gate fixture maps its policy URL to loopback HTTP. Late counts are requests arriving at the server after page close, not authorization counts.",
+      "per_version": 120,
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "modes": [
+        "browser",
+        "stealth"
+      ],
+      "paths": [
+        "gate",
+        "proxy"
+      ],
+      "cases_per_combination": [
+        "first hop waiting",
+        "first hop waiting, would receive 429",
+        "redirect waiting",
+        "redirect waiting, would receive 429",
+        "redirect received during close",
+        "redirect received during close, would receive 429",
+        "first hop already sent, 429",
+        "next hop already sent, 429",
+        "first hop already sent, 200",
+        "active redirect"
+      ],
+      "parent": {
+        "late": 72,
+        "network": 318,
+        "records": 120,
+        "exported": 120,
+        "attempts": 180,
+        "end": {
+          "rate_limited": 60,
+          "queue_exhausted": 60
+        },
+        "early_resume_paused": 60
+      },
+      "fixed": {
+        "late": 0,
+        "network": 246,
+        "records": 192,
+        "exported": 192,
+        "attempts": 216,
+        "end": {
+          "queue_exhausted": 96,
+          "rate_limited": 24
+        },
+        "early_resume_paused": 24
+      },
+      "avoided_pauses": 36,
+      "valid_rate_limits_retained": 24,
+      "records_per_completed_run": 2,
+      "journal_and_export_checked": true
+    },
+    "two_sources": {
+      "per_version": 40,
+      "same_host": true,
+      "browser_slots_and_concurrency": [
+        1,
+        2
+      ],
+      "per_origin_concurrency": 1,
+      "both_sources_paused_before": 40,
+      "both_sources_paused_after": 16,
+      "both_completed_after": 24,
+      "early_resume_during_cooldown_no_new_attempts": true
+    },
+    "sqlite_write_failure": {
+      "cases": 36,
+      "injection": "A trigger in a temporary run database rejects a nonzero not_before write. The local service sends Retry-After 0.",
+      "unsent_redirects_no_write": 12,
+      "storage_errors": 24,
+      "resumable_without_terminal": 24,
+      "recovered_after_trigger_removal": 24,
+      "distinct_records_per_recovery": 2,
+      "terminal_events_per_recovery": 1
+    },
+    "replay": {
+      "release_combinations": 2268,
+      "page_storage_faults": 384,
+      "concurrent_faults": 1728,
+      "queue_interleavings": 1536,
+      "extra_counts": 0,
+      "active_and_closing_requests": 48,
+      "real_pacing_timers": 24,
+      "robots_429": 54,
+      "late_status": 42,
+      "stop_and_write_failure": 48,
+      "iterator_exit": 108,
+      "consumers": 12,
+      "http_disk_fault_controls": 4
+    },
+    "verification": {
+      "offline_install_with_project_node_headers": true,
+      "native_install_tests": {
+        "tests": 381,
+        "passed": 381,
+        "failed": 0,
+        "log_sha256": "0ccf499d21fb794c2a15d072ae64298f69ce9fb78c9a19d85fae3a1651c00d8a"
+      },
+      "typescript_build_and_no_emit": true,
+      "public_sdk_types_unchanged": true,
+      "syntax": {
+        ".json": 92,
+        ".mjs": 145,
+        ".py": 10
+      },
+      "compiled_modules_without_cycles": 57,
+      "dependency_lock_entries": 145,
+      "read_only": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "installed_tests": {
+        "tests": 471,
+        "passed": 471,
+        "failed": 0,
+        "log_sha256": "f464810572293369a7bc4cb432486a55b812369584f4c4d91a23c12c4915928f"
+      },
+      "package_files": 406,
+      "package_checks": 23,
+      "examples": 5
+    },
+    "focused_including_new_cases": {
+      "tests": 1261,
+      "passed": 1261,
+      "failed": 0,
+      "log_sha256": "679dccc8180c65efed44e71f905914b2438e36c37daf702cce0f52297ffa16f4",
+      "files": 54
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1755,
+      "passed": 1755,
+      "failed": 0,
+      "log_sha256": "ba702374b9ff34a3426ff3d09783ad37410fa8d185155b0c6946b45dcb86be2b",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1740,
+      "added_here": 15,
+      "added_since_pr20": 1108
+    }
+  },
+  "response_close_review": {
+    "date": "2026-12-14",
+    "parent": "34c17e9cf3501abe83354b93227c9a724205a818",
+    "pr5_merge": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+    "scope": "Apply PR #5 cleanup precedence when releasing an unread HTTP 401 or 429. Preserve status, final URL and the delay measured at receipt. Keep storage failures first.",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "input_count": 232,
+    "inputs_sha256": "80e89b42098b8570b594ead12e093e0e9f9d4bb05b06111fbefec3cde71fc33b",
+    "compiled_files": 114,
+    "dist_sha256": "a91b1ff662c3ae48ebef657435b4fe690281253f75b0c8b046765b84ca583e14",
+    "changed_input_sha256": {
+      "src/backends/impit.ts": "634ed5dd6b0e398c1fe32186ccf5ad52c64e0bc67e305e9b044c92c77722ee27",
+      "tests/review-rf2-dispatch-close.test.mjs": "2aeb0eef91eaf91cf5a68618c7849109e5108606635e4ad252d4f4a672a6a5d8"
+    },
+    "changed_dist": [
+      "backends/impit.js"
+    ],
+    "baseline": {
+      "rebuilt": [
+        "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+        "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+        "6d320e12f540a22b6c74d785697e7e8268ccc41d",
+        "34c17e9cf3501abe83354b93227c9a724205a818"
+      ],
+      "pr5_focused": {
+        "tests": 53,
+        "passed": 53,
+        "failed": 0,
+        "log_sha256": "96e3d364d559fe0b9a9a1441236edb47e4a699f843fb2507aab3cfd58bf02986"
+      },
+      "pr5_compatibility_with_pr4": 10,
+      "pr3_to_pr20_compatibility": 180,
+      "pr1_compatibility": 10,
+      "D01_and_startup_storage_cancel": "PR #5, parent and fixed version returned STORAGE_ERROR and allowed recovery."
+    },
+    "regression": {
+      "file": "tests/review-rf2-dispatch-close.test.mjs",
+      "before": {
+        "tests": 71,
+        "passed": 62,
+        "failed": 9,
+        "log_sha256": "def2d1f12f6a8e0b89d055f0fa75ca2d32310de7ae082d0658f76efa53247d7b"
+      },
+      "after": {
+        "tests": 71,
+        "passed": 71,
+        "failed": 0,
+        "log_sha256": "11db42f26e885be0f9f447944a0a38c5c823e95864c1917b001a3cf9baf8f927"
+      },
+      "added": 16,
+      "added_failing_on_parent": 9,
+      "reverse_checks": {
+        "single_changes": 12,
+        "detected": 12,
+        "restored": 12,
+        "cases_per_check": 16,
+        "failures_per_change": {
+          "drop401": 4,
+          "drop429": 10,
+          "limit": 10,
+          "session": 10,
+          "unread": 10,
+          "first": 2,
+          "primary": 9,
+          "storage": 2,
+          "late": 4,
+          "discard": 7,
+          "enumerable": 8,
+          "skip_cancel": 16
+        },
+        "scope": "Status selection, cooldown and session updates, closing an unread body, error precedence, computing the delay after cleanup, preserving the internal error and keeping it out of enumerable properties."
+      }
+    },
+    "lineage": {
+      "setup": "Simulated 401 and 429, with and without a body cancellation error. All PR #3 through #20 merge snapshots read the body. The first PR #21 commit and parent cancel it but replace the status on failure. This revision still cancels once and keeps the status.",
+      "cases": 84,
+      "first_unread_path": "6d320e12f540a22b6c74d785697e7e8268ccc41d",
+      "cases_per_version": 4,
+      "additional_paired_boundary_cases": 24
+    },
+    "direct_http": {
+      "setup": "Real loopback HTTP and Impit. After actual body cancellation, inject an ordinary error, a storage error or no error. Compare SDK events, stored runs, journal prefixes, session updates and recovery.",
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "cases_per_version": 45,
+      "retry_after_seconds": [
+        0,
+        120,
+        null
+      ],
+      "session_clear_on_auth_failure": [
+        true,
+        false
+      ],
+      "ordinary_failure": {
+        "parent_terminal_internal_error": 15,
+        "fixed_auth_required_with_final_url_and_401": 6,
+        "fixed_rate_limited_paused": 9
+      },
+      "unchanged_controls": {
+        "storage_error_resumable": 15,
+        "successful_release": 15
+      }
+    },
+    "browser_policy": {
+      "setup": "Simulated browser pages and events with a late robots.txt 429, real Impit, loopback HTTP, SQLite, journals and JSON export. Gate fixture maps HTTPS policy lookup to local HTTP. Inject failure after cancellation.",
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "modes": [
+        "browser",
+        "stealth"
+      ],
+      "paths": [
+        "gate",
+        "proxy"
+      ],
+      "retry_after_seconds": [
+        120,
+        0,
+        null
+      ],
+      "cases_per_version": 108,
+      "ordinary_failure": {
+        "parent_runs_with_premature_records": 36,
+        "parent_premature_records": 64,
+        "parent_completed_both_pages": 28,
+        "parent_paused_after_one": 8,
+        "fixed_paused_before_first_commit": 36,
+        "fixed_premature_records": 0
+      },
+      "unchanged_controls": {
+        "storage_error_resumable": 36,
+        "successful_release_paused": 36
+      },
+      "fixed_early_resume_no_new_navigation": 72,
+      "fixed_zero_delay_resume_completed": 36,
+      "exported_per_completed_run": 2
+    },
+    "real_clock": {
+      "setup": "Loopback service with HTTP-date Retry-After and a 650 ms cleanup delay, with and without a release error. Eight 401 responses retained their final URL and status. All eight 429 responses reported delay measured at receipt.",
+      "methods": [
+        "GET",
+        "GET via 302",
+        "HEAD",
+        "read-only POST"
+      ],
+      "cases": 16,
+      "early_resume_additional_requests": 0,
+      "resumed_after_deadline": 8,
+      "records_per_recovery": 1,
+      "persisted_deadline_minus_http_date_ms": [
+        0,
+        1
+      ]
+    },
+    "sqlite_faults": {
+      "setup": "Temporary SQLite trigger rejects the pacing write after 401 or 429, or the cooldown write after 429. During cleanup combine caller stops and a second failure. Remove trigger before resume.",
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "stops": [
+        "none",
+        "cancel",
+        "pause"
+      ],
+      "release": [
+        "none",
+        "ordinary",
+        "storage"
+      ],
+      "cases": 81,
+      "primary_storage_error_preserved": 81,
+      "terminal_events_before_resume": 0,
+      "recovered_with_one_record": 81
+    },
+    "replay": {
+      "release_combinations": 2268,
+      "page_storage_faults": 384,
+      "concurrent_faults": 1728,
+      "queue_interleavings": 1536,
+      "extra_counts": 0,
+      "active_and_closing_requests": 48,
+      "real_pacing_timers": 24,
+      "robots_429": 54,
+      "late_status": 42,
+      "stop_and_write_failure": 48,
+      "iterator_exit": 108,
+      "consumers": 12,
+      "http_disk_fault_controls": 4,
+      "two_pages": 120,
+      "two_sources": 40,
+      "sqlite_faults": 36
+    },
+    "verification": {
+      "offline_install_with_project_node_headers": true,
+      "sqlite_loaded": "linux-arm64 prebuild 3.54.1",
+      "native_install_tests": {
+        "tests": 397,
+        "passed": 397,
+        "failed": 0,
+        "log_sha256": "18fa28f792d60e31fabad9c647ff1f594bbd47272ebd3e9063c4df2d297d2bc6"
+      },
+      "typescript_build_and_no_emit": true,
+      "unchanged_type_declarations": 57,
+      "syntax": {
+        ".json": 92,
+        ".mjs": 145,
+        ".py": 10
+      },
+      "compiled_modules_without_cycles": 57,
+      "dependency_lock_entries": 145,
+      "read_only": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "installed_tests": {
+        "tests": 487,
+        "passed": 487,
+        "failed": 0,
+        "log_sha256": "1264c45b31e381a9e4d6f3491d08116fdadf76be288524c3d3b70bb940adc9d3"
+      },
+      "package_files": 406,
+      "package_checks": 23,
+      "examples": 5
+    },
+    "consumer_checks": {
+      "clients": [
+        "CLI",
+        "Python"
+      ],
+      "cases": 12,
+      "auth_required_exit_4": 4,
+      "rate_limited_exit_5": 4,
+      "storage_error_exit_4": 4,
+      "successful_resume_and_export": 8
+    },
+    "reentrant_close": {
+      "setup": "Simulated target and robots responses with caller abort, backend close, both or neither during release. Test successful release, ordinary or storage rejection, a throwing then getter and repeated thenable settlement. Repeat with a failed pacing write.",
+      "cases": 160,
+      "releases_per_response": 1,
+      "active_operations_after_close": 0,
+      "unhandled_rejections": 0
+    },
+    "focused_including_new_cases": {
+      "tests": 1277,
+      "passed": 1277,
+      "failed": 0,
+      "log_sha256": "f422bbf6fc1b465cd6c961faac25da6a3450b2a5b376267fe10885f2ef2f12d7",
+      "files": 54
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1771,
+      "passed": 1771,
+      "failed": 0,
+      "log_sha256": "0aee9c08c7726889f57e97cc26b0ffc0be9a5ce550700eaee5f2b2228e7a7e22",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1755,
+      "added_here": 16,
+      "added_since_pr20": 1124
+    }
+  },
+  "session_invalidation_review": {
+    "date": "2026-12-14",
+    "pr5_merge": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "parent": "42f16f5d8457ebd7221e3a054c096add5d6f8459",
+    "scope": "Apply PR #5 cleanup ordering to session invalidation and prelaunch cancellation. Separate anonymous policy responses from target responses. Preserve the first storage error.",
+    "input_count": 232,
+    "inputs_sha256": "ca5c4d41fba7079ab2d2fe1166d0f9c6fd980405d84c8f6f5bd5ccdffacbcf2c",
+    "compiled_files": 114,
+    "dist_sha256": "cb446382f3f7926f5b1b8d3988ae632408b68d837df6524feb46e9ac75b07fe7",
+    "changed_input_sha256": {
+      "src/backends/browser.ts": "cedc9d880e73692d8fe2ed0b847b11d7b9dc4da16cb807260d3c3b4bf5bc4746",
+      "src/backends/impit.ts": "e87339f8c2771efb03ee199c8ed663575dfa08141cb9844e33339fa63d59ceb7",
+      "tests/review-rf2-page-status.test.mjs": "b3ac8d1d0878922eeac1305548946d95a64a59e50d0591505ef09c92c28bc838",
+      "tests/review-rf2-startup.test.mjs": "4b34b2ac4b8864642e5a8fce933c7a8984d20580c1cf011c086c7034c630ddbd"
+    },
+    "changed_dist": [
+      "backends/browser.js",
+      "backends/impit.js"
+    ],
+    "unchanged_type_declarations": 57,
+    "historical_pr5": {
+      "structure_checks": 6,
+      "budget_cases_matching_current": [
+        {
+          "event": "run_started",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        },
+        {
+          "event": "record_committed",
+          "status": "partial",
+          "coverage": "capped",
+          "stop_reason": "run_timeout",
+          "records": 1
+        },
+        {
+          "event": "run_finished",
+          "status": "success",
+          "coverage": "complete",
+          "stop_reason": "queue_exhausted",
+          "records": 1
+        }
+      ],
+      "focused": {
+        "tests": 53,
+        "passed": 53,
+        "failed": 0,
+        "log_sha256": "7eef8e773c0801baa0547f3549999bb16166be56258faede8d653ade770d561e"
+      },
+      "full_before_schema_check": {
+        "tests": 310,
+        "passed": 309,
+        "failed": 1,
+        "log_sha256": "8376509e7876f2bc927243775e6dcd4e391a335d277d78177923a6a9ff5a5dd7"
+      },
+      "failure": "abort during request returns cancelled and preserves prior committed records",
+      "reason": "The fixed 200 ms cancellation timer fired before the first record was committed on GX10. The original test expected one record and observed zero.",
+      "existing_fix": "6d320e12f540a22b6c74d785697e7e8268ccc41d",
+      "trigger": "Cancel when the server receives the second request.",
+      "isolated_repeats_per_version": 3,
+      "historical_failures": 3,
+      "current_failures": 0,
+      "historical_collector": {
+        "tests": 24,
+        "passed": 23,
+        "failed": 1,
+        "log_sha256": "1c2f33ec897d8837c292ca58fa63acfa09d96022deee48f9ca0d2c09948397f8"
+      },
+      "current_collector": {
+        "tests": 24,
+        "passed": 24,
+        "failed": 0,
+        "log_sha256": "862fc5a02ccfd40ad2654c4956f2e449ca801f20acb215e5494182d021c4dcfd"
+      },
+      "rf1_comparison": {
+        "status": "PASS",
+        "previous_commit": "8618b63675ad41b64fd2eb95f64ce6421e9716a4",
+        "observations": [
+          {
+            "runtime": "rf1",
+            "scenario": "D01",
+            "injected": true,
+            "error": "INTERNAL_ERROR",
+            "lifecycle": "running",
+            "resumable": true,
+            "terminal_emitted": false
+          },
+          {
+            "runtime": "rf1",
+            "scenario": "startup-storage-cancel",
+            "injected": true,
+            "error": null,
+            "lifecycle": "cancelled",
+            "resumable": false,
+            "terminal_emitted": true
+          },
+          {
+            "runtime": "rf2a",
+            "scenario": "D01",
+            "injected": true,
+            "error": "STORAGE_ERROR",
+            "lifecycle": "running",
+            "resumable": true,
+            "terminal_emitted": false,
+            "resume_status": "success"
+          },
+          {
+            "runtime": "rf2a",
+            "scenario": "startup-storage-cancel",
+            "injected": true,
+            "error": "STORAGE_ERROR",
+            "lifecycle": "running",
+            "resumable": true,
+            "terminal_emitted": false,
+            "resume_status": "success"
+          }
+        ]
+      },
+      "decision_parity": {
+        "codes": 22,
+        "decisions": 267674,
+        "releases": 14904,
+        "sha256": "231eab9e87524e28093c44f72a21da1844cbd91b4615a8d2ac8700abb747edf0",
+        "operation_inputs": "All 22 caught codes. Primary, reported and observed errors may each be absent or have any of the 22 codes. Check the chosen object by identity.",
+        "cleanup_inputs": "Three releases, six registration orders, common or distinct phases, sync or async, success or ordinary or storage failure, with each primary error or none. Verify order, single close promise, selected stage, public schema, hidden causes and preserved retry delay.",
+        "count_note": "In-process combinations per version, separate from the Node test count."
+      }
+    },
+    "regression": {
+      "http": {
+        "file": "tests/review-rf2-startup.test.mjs",
+        "new": 10,
+        "parent": {
+          "tests": 49,
+          "passed": 45,
+          "failed": 4,
+          "log_sha256": "fe60aa3edb867afe7981f9064877df4efffffccbf57bc819c312ece1b18e8553"
+        },
+        "current": {
+          "tests": 49,
+          "passed": 49,
+          "failed": 0,
+          "log_sha256": "be67022c17f316fab3c3d3a097f6680c73bf7321ba8819477dc655818634c77a"
+        },
+        "failures_per_mutation": {
+          "omit": 5,
+          "anonymous": 1,
+          "disabled": 1,
+          "forbidden": 1,
+          "limit": 1,
+          "duplicate": 1,
+          "wrong_status": 5,
+          "after_headers": 1,
+          "drop_status": 1,
+          "drop_fallback": 1,
+          "keep_file": 1
+        },
+        "cases_per_mutation": 10
+      },
+      "browser": {
+        "file": "tests/review-rf2-page-status.test.mjs",
+        "new": 6,
+        "parent": {
+          "tests": 52,
+          "passed": 47,
+          "failed": 5,
+          "log_sha256": "54027d4c3868ee54829329d82b56c4c7701cd50241b1b9c768beb44b0b9c1f51"
+        },
+        "current": {
+          "tests": 52,
+          "passed": 52,
+          "failed": 0,
+          "log_sha256": "807b0278d910562ba19d2eeaa04b175e8e2269c9cd59aa14c38aff99f720a639"
+        },
+        "failures_per_mutation": {
+          "policy": 1,
+          "stage": 3,
+          "page": 28,
+          "marker": 2,
+          "interrupt": 2,
+          "invalidate": 30
+        },
+        "cases_per_mutation": 93
+      },
+      "restored_failures": 0
+    },
+    "lineage": {
+      "browser_cases": 240,
+      "snapshots": [
+        "a566a89",
+        "8618b63",
+        "a8b3e4c",
+        "72a55a9",
+        "bc96d63",
+        "f58195c",
+        "8439e9b",
+        "5b4883c",
+        "621e578",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "d6a58a1",
+        "5ed9d0f",
+        "2703282",
+        "c4d3118",
+        "404557c",
+        "5e08dbb",
+        "6d320e1",
+        "42f16f5",
+        "current"
+      ],
+      "prelaunch_abort_first_cancelled_next_page": "72a55a9a48b5bd10465346fe306b8242eda6f8bb",
+      "clear_option_first_present": "d6a58a1d133e5fa9e2a5ef8887f5fa3a1c32a69e",
+      "http_cases": 18,
+      "http_versions": [
+        "d6a58a1",
+        "5ed9d0f",
+        "2703282",
+        "c4d3118",
+        "404557c",
+        "5e08dbb",
+        "6d320e1",
+        "42f16f5",
+        "current"
+      ],
+      "http_omitted_invalidation_before_fix_with_option_enabled": 8,
+      "browser_policy_401_wrong_invalidation_before_fix_with_option_enabled": 8
+    },
+    "direct_http": {
+      "method": "Real loopback HTTP, Impit and SQLite. Reject response-side pacing writes or inject a failed header read. Compare synthetic session markers, lifecycle, recovery and export.",
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "pairs": 189,
+      "target_401_clear_enabled": 81,
+      "direct_pace": 27,
+      "redirect_pace": 27,
+      "header_read": 27,
+      "old_marker_on_resume": {
+        "parent": 81,
+        "current": 0
+      },
+      "unchanged_controls": {
+        "disabled": 27,
+        "robots_401": 27,
+        "target_403": 27,
+        "target_429": 27
+      },
+      "preserved_storage_error_and_recovered": 189,
+      "combined_failures": {
+        "cases": 72,
+        "order": [
+          "response",
+          "disk",
+          "memory"
+        ],
+        "injection": "Additional failures after disk and memory removal.",
+        "preserved_storage_error_and_recovered": 72
+      },
+      "cli_and_python": {
+        "pairs": 12,
+        "failed_exit": 4,
+        "resume_exit": 0,
+        "old_marker_removed": 4,
+        "controls": 8
+      }
+    },
+    "browser_policy": {
+      "method": "Mocked browser launches and page events with real loopback robots services, SQLite, session files and exports.",
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "modes": [
+        "browser",
+        "stealth"
+      ],
+      "pairs": 48,
+      "first_policy_401_cancelled_runs": {
+        "parent": 6,
+        "current": 0
+      },
+      "last_policy_401_deleted_saved_sessions": {
+        "parent": 6,
+        "current": 0
+      },
+      "unchanged_pairs": 36,
+      "target_401_with_clear_still_invalidated": 6,
+      "page_timeout": {
+        "pairs": 24,
+        "deadline_ms": 350,
+        "subsequent_pages_cancelled": {
+          "parent": 12,
+          "current": 0
+        },
+        "retryable": false
+      },
+      "transport_timeout": {
+        "pairs": 24,
+        "deadline_ms": 300,
+        "retryable": true,
+        "unchanged_pairs": 24
+      },
+      "prelaunch_interleavings": {
+        "cases": 192,
+        "modes": [
+          "browser",
+          "stealth"
+        ],
+        "already_started": [
+          false,
+          true
+        ],
+        "clear": [
+          false,
+          true
+        ],
+        "stops": [
+          "close",
+          "CANCELLED",
+          "PAUSED",
+          "TIMEOUT"
+        ],
+        "policy_results": [
+          "allowed",
+          "AUTH_REQUIRED",
+          "STORAGE_ERROR"
+        ],
+        "ordering": [
+          "stop before policy resolves",
+          "stop after policy resolves but before continuation"
+        ],
+        "storage_errors_preserved": 64,
+        "closed_with_shared_promise": 48,
+        "next_page_succeeded_without_relaunch_or_stale_stop": 144,
+        "session_invalidations": 0,
+        "method": "Deferred policy operation with a simulated page. Check that close joins late work, repeated close shares its promise, stopped signals release their listeners and closed backends refuse further work.",
+        "results_sha256": "fec6ebef76d41e770070d2feea3d21c66b817a9d0c14664c21576acf8fcd7c9a"
+      }
+    },
+    "replay": {
+      "joined43": {
+        "rows": 160,
+        "sha256": "7ce4b9443e4af473593048c5ad230b033df1666ae69cabfbbcd7e181ae4abf19"
+      },
+      "probe-fixed": {
+        "rows": 24,
+        "sha256": "47895a27f7ce08ae862692c1b6e786229a93e26a491c62592b037bd263419d66"
+      },
+      "fixed-http": {
+        "rows": 45,
+        "sha256": "a9c68cd686618a9cf12a892fad4aed13f9f90293f6dc487c358d572286ca394c"
+      },
+      "fixed-sdk": {
+        "rows": 108,
+        "sha256": "85bd21078919bb79025e920e5c676a7fde325bf8948b678fed92ebae2427121a"
+      },
+      "fault43": {
+        "rows": 81,
+        "sha256": "a6de3e2b864c4ff99ae7ff493ce628de7f2ac39883ed468fe79d0ff99f246693"
+      }
+    },
+    "verification": {
+      "syntax": {
+        ".json": 92,
+        ".mjs": 145,
+        ".py": 10
+      },
+      "architecture": "PASS",
+      "locked_dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "compatibility_pr3_to_pr20": 180,
+      "compatibility_pr1": 10,
+      "fresh_native_build": {
+        "tests": 413,
+        "passed": 413,
+        "failed": 0,
+        "log_sha256": "519cda26bdd3df45e2558728619a56e2b502f7372711ecb315abbec926cd1115"
+      },
+      "installed": {
+        "tests": 503,
+        "passed": 503,
+        "failed": 0,
+        "log_sha256": "b3cbce129ffbdf88fa9a9750eda25d02f850f433679c8b752d17b3e2760de508"
+      },
+      "package_checks": 23,
+      "demos": 5,
+      "count_note": "Focused, package and full test runs overlap. Counts are reported separately."
+    },
+    "focused_including_new_cases": {
+      "tests": 1293,
+      "passed": 1293,
+      "failed": 0,
+      "log_sha256": "de5ef059674e37b7542e29bfeebd9fb3740ea198aaa79dd7bc59229f2988ce08",
+      "files": 54
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1787,
+      "passed": 1787,
+      "failed": 0,
+      "log_sha256": "ce4446b71549d8918ff55d51bebbcdced0f76d23b0323256dc5735f8d625d55c",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1771,
+      "added_here": 16,
+      "added_since_pr20": 1140
+    }
+  },
+  "concurrent_policy_review": {
+    "date": "2026-12-14",
+    "pr5_merge": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "parent": "dad27ac29adc9b659af7205bfc1eaa04f4c0a08c",
+    "scope": "Apply PR #5 resource ownership and error precedence to concurrent browser policy checks. Once page cleanup has stopped admission, record late authentication and rate-limit results without cancelling the remaining policy responses.",
+    "input_count": 232,
+    "inputs_sha256": "0621efdf515f7ff9365d1c50f883d8df92f02e8732433ad8e84882e689235edd",
+    "compiled_files": 114,
+    "dist_sha256": "9545096440b68d499761ef5157a7c13aa57ef23ef18c6c548b17a3a998514762",
+    "changed_input_sha256": {
+      "src/backends/browser.ts": "a8468092cd8e6c49e2c3006cf49f77a1d75b1e3bc02c32202934697234dd768d",
+      "tests/review-rf2-dispatch-close.test.mjs": "728b96c3a4f3edc42d8a4ccadc3862ab939c51215d6ed2fafbfa2aa5c954f521"
+    },
+    "changed_dist": [
+      "backends/browser.js"
+    ],
+    "unchanged_type_declarations": 57,
+    "historical_pr5": {
+      "structure_checks": 6,
+      "compatibility_checks_against_pr4": 10,
+      "focused": {
+        "tests": 53,
+        "passed": 53,
+        "failed": 0,
+        "log_sha256": "0ee33edab874c5670b4ef062abf258af961448ad0dca5c15482ae9c798378f25"
+      },
+      "full_before_schema_check": {
+        "tests": 310,
+        "passed": 309,
+        "failed": 1,
+        "log_sha256": "48e47a0e0e0b98a6f29e45d8330189d8f008ecd5282f2c2fb9e810b83c03e98e"
+      },
+      "failure": "abort during request returns cancelled and preserves prior committed records",
+      "observed": "On GX10 the original 200 ms timer fired before the first durable record. The second-request trigger already present in #21 passed all three isolated reruns.",
+      "existing_fix": "6d320e12f540a22b6c74d785697e7e8268ccc41d",
+      "isolated_repeats_per_version": 3,
+      "historical_failures": 3,
+      "current_failures": 0,
+      "current_collector": {
+        "tests": 24,
+        "passed": 24,
+        "failed": 0,
+        "log_sha256": "fc76c962579af00406e9cb8179c8e35f37bce4e63e4f98466f9c344d029423b1"
+      },
+      "matched_prior_D01_and_startup_storage_cancel_results": true
+    },
+    "regression": {
+      "file": "tests/review-rf2-dispatch-close.test.mjs",
+      "new": 12,
+      "parent": {
+        "tests": 83,
+        "passed": 77,
+        "failed": 6,
+        "log_sha256": "81bae2786d6bb58ff62f810504037c004ca71d3c97b260d7e3850c0cd5b1374a"
+      },
+      "current": {
+        "tests": 83,
+        "passed": 83,
+        "failed": 0,
+        "log_sha256": "59cdf55b6968a5faa3d8ddb9ac0f50fde7ab870a32e61a27d7ee6a16a1be704d"
+      },
+      "failures_per_mutation": {
+        "omit_auth": 2,
+        "abort_on_close": 8,
+        "gate": 18,
+        "proxy": 19,
+        "storage": 4,
+        "invalidate": 8,
+        "priority": 21,
+        "latest_error": 4,
+        "cooldown": 31,
+        "teardown": 2
+      },
+      "tests_per_mutation": 135,
+      "restored_failures": 0
+    },
+    "lineage": {
+      "method": "Simulated pages, retained BrowserBackend and ImpitBackend policy logic, controlled responses after unbind. Compare gate and proxy first for single 401, single 429, two 429s, 401 then 429, and success.",
+      "snapshots": [
+        "a566a89",
+        "8618b63",
+        "a8b3e4c",
+        "72a55a9",
+        "bc96d63",
+        "f58195c",
+        "8439e9b",
+        "5b4883c",
+        "621e578",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "d6a58a1",
+        "5ed9d0f",
+        "2703282",
+        "c4d3118",
+        "404557c",
+        "5e08dbb",
+        "5176513",
+        "6d320e1",
+        "3b4c99f",
+        "da47974",
+        "b41be12",
+        "ee7e49c",
+        "ed5a218",
+        "34c17e9",
+        "parent",
+        "final"
+      ],
+      "cases_per_snapshot": 10,
+      "total": 280,
+      "first_sample_missing_late_401": "5176513b5a813606da77c14eca0d930b35dc6dd2",
+      "first_sample_interrupted_second_429": "ee7e49c2f1e26415b0b861743565da8cf3545312",
+      "deadline_delays_ms": {
+        "two_429s_before_interruption": [
+          2000,
+          9000
+        ],
+        "two_429s_parent": [
+          2000
+        ],
+        "two_429s_current": [
+          2000,
+          9000
+        ]
+      },
+      "note": "The two-deadline comparison uses #21 builds after independent cooldown writes were introduced. Older snapshots also omitted late 401 outcomes."
+    },
+    "sdk": {
+      "method": "Simulated browser launches and page events, real loopback HTTP policy services, Impit, SQLite, event logs, inspection, resume and JSON export. The HTTPS gate maps its policy lookup to a separate local HTTP fixture.",
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "modes": [
+        "browser",
+        "stealth"
+      ],
+      "paths": [
+        "gate",
+        "proxy"
+      ],
+      "anonymous_401": {
+        "two_page_pairs": 144,
+        "incorrect_first_page_exports": {
+          "parent": 48,
+          "current": 0
+        },
+        "active_controls_unchanged": 48,
+        "storage_failures_unchanged_and_recovered": 48,
+        "session_file_pairs": 72,
+        "single_page_false_successes": {
+          "parent": 24,
+          "current": 0
+        },
+        "cases_including_target_401": 24,
+        "target_401_invalidated_when_enabled": 12,
+        "target_429_pauses": 24,
+        "anonymous_only_invalidations": 0
+      },
+      "parallel_requests": {
+        "pairs": 84,
+        "delays_seconds": [
+          [
+            0,
+            120
+          ],
+          [
+            60,
+            120
+          ],
+          [
+            60,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            null,
+            120
+          ]
+        ],
+        "longer_second_deadlines_written": 24,
+        "zero_then_120_seconds": {
+          "pairs": 12,
+          "immediate_resume_pages": {
+            "parent": 24,
+            "current": 0
+          },
+          "immediate_resume_requests": {
+            "parent": 12,
+            "current": 0
+          }
+        },
+        "both_zero_resume_exports_two": 12,
+        "injected_storage_failure_cases": 24,
+        "storage_errors_hidden_on_parent": 12,
+        "storage_errors_hidden_on_current": 0,
+        "failure_model": "Fail one attempt to persist the longer deadline before its SQLite write. All 24 preserve STORAGE_ERROR and a resumable journal. The batch owner can persist its shared deadline during cleanup. A standalone resume can only enforce a deadline that was saved.",
+        "clock": {
+          "cases": 24,
+          "delay_seconds": 4,
+          "early_new_pages": 0,
+          "early_new_requests": 0,
+          "exported_after_expiry": 48
+        }
+      },
+      "result_sha256": {
+        "final-dualsdk45": "6c9147ef9cf5aa0c0e1926b69da6b4477b7536ec115e17435fe7b308d21a750f",
+        "final-expiry45": "995670c4c97d569b5ffd6200db62610571ba16cf88c11a8196fdba3728e27b21",
+        "final-sdk45": "5e03e4eac6f26444975d10231c3a46f4730c2301b942770391af0e5a0ce3ca2d",
+        "final-sessions45": "48dcbdf707ddc5c0e171412a3060599170464be8727b040e44b9eb15960a1489",
+        "parent-dualsdk45": "7492bbdc45d8222bc3b88e25b97e93c63237dae131864c9181e3f34e25e0c36d",
+        "parent-sdk45": "dab0d3df5ab5671ec8aa3ca3fa6fc8b7fe90aad7460710eef656653574f850f8",
+        "parent-sessions45": "fcebbefbc463f668fa0214b260319dd9d02e3a393ab9cef6de2ac9e7974303fc"
+      }
+    },
+    "previous_scenarios": {
+      "round_43": {
+        "joined43": 160,
+        "probe-fixed": 24,
+        "fixed-http": 45,
+        "fixed-sdk": 108,
+        "fault43": 81
+      },
+      "round_43_changed": "Four late anonymous 401 results previously reported page success. They now match the policy AUTH_REQUIRED error. Remaining 414 outcomes unchanged.",
+      "round_44_unchanged": {
+        "combined-sdk44": 48,
+        "combined-time44": 24,
+        "combined-transport44": 24,
+        "final-fixed-full": 189,
+        "final-dual44": 72
+      }
+    },
+    "verification": {
+      "syntax": {
+        ".json": 92,
+        ".mjs": 145,
+        ".py": 10
+      },
+      "architecture": "PASS",
+      "locked_dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "compatibility_pr3_to_pr20": 180,
+      "compatibility_pr1": 10,
+      "fresh_native_build": {
+        "tests": 425,
+        "passed": 425,
+        "failed": 0,
+        "log_sha256": "7b04180ecf24463a0f6679d4ecdfa9e88c455ccf196a2504452baed15ca9ec80"
+      },
+      "installed": {
+        "tests": 515,
+        "passed": 515,
+        "failed": 0,
+        "log_sha256": "ef8fea9dc8ffb14d82ee986a844578bc5e577d4856344e42a3e747c62a50deae"
+      },
+      "package_checks": 23,
+      "demos": 5,
+      "count_note": "Focused, package and full test runs overlap. Counts are reported separately."
+    },
+    "focused_including_new_cases": {
+      "tests": 1305,
+      "passed": 1305,
+      "failed": 0,
+      "log_sha256": "4bd3183cd9dc3a2999eba8a38bf529d037b46d3259b66d1cea491e34a3ed752e",
+      "files": 54
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1799,
+      "passed": 1799,
+      "failed": 0,
+      "log_sha256": "8d26af15fa51da2b29c7f18b6adb3152d6b687ba6975a83731d6aa8641e27d36",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1787,
+      "added_here": 12,
+      "added_since_pr20": 1152
+    }
+  },
+  "attempt_commit_stop_review": {
+    "date": "2026-12-14",
+    "pr5_merge": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "parent": "229c3df169bd477d9215cac194fe3d639909c827",
+    "scope": "Recheck the run stop after browser page cleanup. Recheck the winning caller signal at SQLite admission for successful and failed attempt results. An interrupted attempt stays charged. A previously committed result is never replaced.",
+    "input_count": 232,
+    "inputs_sha256": "c1b705a935f5b379ba389638677f05a8841dadd646f594fe4c9c4299fb0eea35",
+    "compiled_files": 114,
+    "dist_sha256": "c144529fb93d27e2e00ab5002b0247530ec54bf94cc96534acaf909c575e18a0",
+    "changed_input_sha256": {
+      "src/backends/browser.ts": "6da1cbb2b0480a29c03c9648b119c07018e7212b2c112dfcf8310d41363f0129",
+      "src/core/collect.ts": "a2b6cbb6c23ccb6a9cdee9289422d9cb7f6108343bf8c07ae41aed9ef1fbcfeb",
+      "tests/review-rf2-page-status.test.mjs": "5aba26ab5e3569757ca208a4370bd9af18376e5a3bf25322098900e1e7ac3771",
+      "tests/review-rf2-startup.test.mjs": "c6979ab829f7aefbcad3620786c670340353e358b6ebb3a67653d6b72c4236c0"
+    },
+    "changed_dist": [
+      "backends/browser.js",
+      "core/collect.js"
+    ],
+    "unchanged_type_declarations": 57,
+    "historical_pr5": {
+      "structure_checks": 6,
+      "compatibility_checks_against_pr4": 10,
+      "focused": {
+        "tests": 53,
+        "passed": 53,
+        "failed": 0,
+        "log_sha256": "6b65930e9a356bc520f5f0b8b2225a541fcb3fea8a467391ad29130a2f576600"
+      },
+      "full_before_schema_check": {
+        "tests": 310,
+        "passed": 309,
+        "failed": 1,
+        "log_sha256": "c8d53ea5d10d3fe09c37ec34586c4eed84e30a37d5c18d1a11f00866bde54f44"
+      },
+      "failure": "abort during request returns cancelled and preserves prior committed records",
+      "observed": "On GX10 the original 200 ms timer fired before the first durable record. The second-request trigger already present in #21 passed all three isolated reruns.",
+      "existing_fix": "6d320e12f540a22b6c74d785697e7e8268ccc41d",
+      "isolated_repeats_per_version": 3,
+      "historical_failures": 3,
+      "current_failures": 0,
+      "current_collector": {
+        "tests": 24,
+        "passed": 24,
+        "failed": 0,
+        "log_sha256": "165e645d1ac5e46f6f3b44a9d77e18bd052ecd65ebeb06e58ca86fd610194577"
+      },
+      "matched_prior_D01_and_startup_storage_cancel_results": true
+    },
+    "regression": {
+      "files": [
+        "tests/review-rf2-page-status.test.mjs",
+        "tests/review-rf2-startup.test.mjs"
+      ],
+      "new": 28,
+      "parent": {
+        "tests": 129,
+        "passed": 106,
+        "failed": 23,
+        "log_sha256": "e13fc8c9c3ca5c7c1d0c94b0ba914565a4f68578ff339a466d3287a433eea384"
+      },
+      "current": {
+        "tests": 129,
+        "passed": 129,
+        "failed": 0,
+        "log_sha256": "a14b0743f4b87ed851874bd12f994b98fedc61a59385b5a7bec4efde85a34046"
+      },
+      "failures_per_mutation": {
+        "stop_on_close": 12,
+        "storage_precedence": 1,
+        "release_failure": 1,
+        "http_stop": 11,
+        "valid_before_commit": 1,
+        "rejected_before_commit": 2,
+        "double_append": 11,
+        "drop_cooldown": 1,
+        "lost_budget": 6
+      },
+      "tests_per_mutation": 28,
+      "restored_failures": 0
+    },
+    "lineage": {
+      "versions": [
+        "final",
+        "parent",
+        "a566a89",
+        "8618b63",
+        "a8b3e4c",
+        "72a55a9",
+        "bc96d63",
+        "f58195c",
+        "8439e9b",
+        "5b4883c",
+        "621e578",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "d6a58a1",
+        "5ed9d0f",
+        "2703282",
+        "c4d3118",
+        "404557c",
+        "5e08dbb",
+        "5176513"
+      ],
+      "cases_each": 6,
+      "method": "Local HTTP 200 and 401. Request pause while saving the session or immediately before or after committing the attempt result. Explicitly resume the same run with a 200 response available.",
+      "older_versions_with_failed_resume_after_401_during_session_save": 20,
+      "older_versions_with_failed_resume_after_401_before_commit": 20,
+      "current_failed_resumes_in_these_two_cases": 0,
+      "all_versions_retain_committed_401_without_another_request": true,
+      "all_versions_retain_committed_success_without_another_request": true
+    },
+    "sdk": {
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "http": {
+        "pairs": 48,
+        "pause": 24,
+        "cancel": 24,
+        "prior_stop_code_mismatches": 42,
+        "current_stop_code_mismatches": 0,
+        "prior_failed_explicit_resumes": 18,
+        "current_failed_explicit_resumes": 0,
+        "records_exported_after_resume": 24
+      },
+      "browser": {
+        "pairs": 96,
+        "pause": 48,
+        "cancel": 48,
+        "prior_stop_code_mismatches": 36,
+        "current_stop_code_mismatches": 0,
+        "prior_failed_explicit_resumes": 12,
+        "current_failed_explicit_resumes": 0,
+        "records_exported_after_resume": 48
+      },
+      "method": "Local Impit HTTP and simulated browser events with the real run store. Stop during HTTP exchange close, session updates, page navigation or page close. Compare the attempt code and stored stop, then explicitly resume each pause and export.",
+      "http_cases": "401 at close, invalidate, clear or save. Also 403, 429, 503 or 200 at save.",
+      "browser_cases": "Stop before or after a 401, a zero-delay 429, a crash or normal completion during goto or close. Each page 401 invalidated the session once.",
+      "bounds": {
+        "attempt_budget_exhausted_no_extra_request": 20,
+        "pause_then_cancel_terminal_cancel": 10,
+        "storage_fault_recovered": 10,
+        "four_second_cooldown_early_resume_blocked_then_success": 2
+      },
+      "cli_python": {
+        "cases": 24,
+        "signals": [
+          "SIGINT",
+          "SIGTERM"
+        ],
+        "exit_codes": [
+          5,
+          130
+        ],
+        "opposite_consumer_resumed_pauses": 12,
+        "statuses": [
+          200,
+          401,
+          429
+        ],
+        "cut": [
+          "before",
+          "after"
+        ]
+      },
+      "session_files": {
+        "cases": 52,
+        "two_fixture_cookies": true,
+        "both_cleared_after_401": 16,
+        "single_expired": 18,
+        "both_preserved": 18
+      },
+      "page_event_orders": {
+        "tests": 2880,
+        "passed": 2880,
+        "failed": 0,
+        "log_sha256": "e970564d595a242eeecc349b260be83e1380b6e4a1727afc42ca7483ee93f2c6",
+        "method": "Four initial outcomes, two session policies, three run stop reasons, all 24 orders of stop/401/429/crash during close and five cleanup fault combinations."
+      },
+      "result_sha256": {
+        "parent-h46": "2de6888a8e0d41eb28dee8b5e96b7f18a35c5fb80f60cd3dbfdfb1f8a4ce6a42",
+        "final-h46": "60436f42dfbe513c54af225d1d65bc0fb620183781804ba239b8c92c716a6039",
+        "parent-browser46": "e2e07eb7527bf892ef1b7b7c56551215db1277d542bce1bfa0745737c96dba21",
+        "final-browser46": "e0609520f1be2ff8bdcd0a117f5704356fda34c42514de47feab920fd6c900e5",
+        "final-bounds46": "52ebda1362d61b415d9ff61d1a2d5110380765ab4a23e35ea1f374ad1bc2e06f",
+        "cli46": "8cc4fb0a0a5934676fb87bf46df6be1a634369ac6aa3b18cc6975b0c86f175b4",
+        "confirmed-session46": "19398dabea3e260859e610ca6a329f5270d45c9b35d33c1e94d2cf8ba608c8be"
+      }
+    },
+    "previous_scenarios": {
+      "round_44_unchanged": {
+        "combined-sdk44": 48,
+        "combined-time44": 24,
+        "combined-transport44": 24,
+        "final-fixed-full": 189,
+        "final-dual44": 72
+      },
+      "round_45_unchanged": {
+        "sdk45": 144,
+        "dualsdk45": 84,
+        "sessions45": 72,
+        "expiry45": 24
+      }
+    },
+    "verification": {
+      "syntax": {
+        ".json": 92,
+        ".mjs": 145,
+        ".py": 10
+      },
+      "architecture": "PASS",
+      "locked_dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "compatibility_pr3_to_pr20": 180,
+      "compatibility_pr1": 10,
+      "fresh_native_build": {
+        "tests": 453,
+        "passed": 453,
+        "failed": 0,
+        "log_sha256": "054d7f4c3d319aa654bce57b0ccd46ce9dac266e6ffd6ccc9b91c1fc2b66d563"
+      },
+      "installed": {
+        "tests": 543,
+        "passed": 543,
+        "failed": 0,
+        "log_sha256": "c0c371316737b33f3af18e445b60d4d2a5bbba3eb26ade2a8f825170eafc07e1"
+      },
+      "package_checks": 23,
+      "demos": 5,
+      "count_note": "Focused, package and full test runs overlap. Counts are reported separately.",
+      "second_full_run_concurrency_4": {
+        "tests": 1827,
+        "passed": 1827,
+        "failed": 0,
+        "log_sha256": "46b9dcb306d545acbb6e48e93e984dc960da151813a704720aa4fb0931b40a2b"
+      },
+      "comparison": "The serial run and second fresh build differ only in one source comment identifying the abort listener in browser.ts, retained in browser.js. Compared the other 231 inputs and 113 outputs byte for byte. Final hashes correspond to the second build."
+    },
+    "focused_including_new_cases": {
+      "tests": 1333,
+      "passed": 1333,
+      "failed": 0,
+      "log_sha256": "0feab38e58a6b97af8736916e109546fe9753cd29957bb83fc9381ce349336a1",
+      "files": 54
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1827,
+      "passed": 1827,
+      "failed": 0,
+      "log_sha256": "278c3607a4174611e5f176f364d0b93eb87797a4951f87f347a53c36aa64bcc8",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1799,
+      "added_here": 28,
+      "added_since_pr20": 1180
+    }
+  },
+  "http_header_stop_review": {
+    "date": "2026-12-15",
+    "pr5_merge": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "parent": "a33fd1640debcb127afe2a13dfec8442629738d4",
+    "scope": "Preserve 401 session policy, target cookie updates and the 429 deadline if the request stops during HTTP response acquisition. Stop body reads and redirects. Join header processing and release the response even if either fails.",
+    "input_count": 232,
+    "inputs_sha256": "035a8f7330d13607ea46c77a9dff64e70d8c36588016683d44a7ccb312a22e30",
+    "compiled_files": 114,
+    "dist_sha256": "0c35d50e0ff3c094073771e99232c74f9f9915981cc10cdb11300d755e992f56",
+    "changed_input_sha256": {
+      "src/backends/impit.ts": "af1ca33eb9cc898d8dd81c9865d737d014bf80b710ba31ff001d689053d47847",
+      "tests/review-rf2-startup.test.mjs": "67f6d97bf2d4baa8b900b676fa5ffcd0e19a9c9e0d790cd81e6c8b44f64960a3"
+    },
+    "changed_dist": [
+      "backends/impit.js"
+    ],
+    "unchanged_type_declarations": 57,
+    "historical_pr5": {
+      "structure_checks": 6,
+      "compatibility_checks_against_pr4": 10,
+      "focused": {
+        "tests": 53,
+        "passed": 53,
+        "failed": 0,
+        "log_sha256": "4d6574fc34ebc66230b9d1ed6591a2775099e672ac117fd0186b346f9af3768f"
+      },
+      "full_before_schema_check": {
+        "tests": 310,
+        "passed": 309,
+        "failed": 1,
+        "log_sha256": "cd3ebe673f948404be173683d00fb09b692e3fac7644cac405d0706f4672a3e9"
+      },
+      "failure": "abort during request returns cancelled and preserves prior committed records",
+      "observed": "On GX10 the original 200 ms timer fired before the first durable record. The second-request trigger already present in #21 passed all three isolated reruns.",
+      "existing_fix": "6d320e12f540a22b6c74d785697e7e8268ccc41d",
+      "isolated_repeats_per_version": 3,
+      "historical_failures": 3,
+      "current_failures": 0,
+      "current_collector": {
+        "tests": 24,
+        "passed": 24,
+        "failed": 0,
+        "log_sha256": "e08da415600cedc5eb897a27feaa9476afb1fdb15c5f0c2b6a0feca97e1843d0"
+      },
+      "matched_prior_D01_and_startup_storage_cancel_results": true
+    },
+    "regression": {
+      "file": "tests/review-rf2-startup.test.mjs",
+      "new": 22,
+      "parent": {
+        "tests": 85,
+        "passed": 64,
+        "failed": 21,
+        "log_sha256": "b9813f4bb30760650a4dbece97c67297789414b9d109c1522e1d3d9150a368a4"
+      },
+      "current": true,
+      "failures_per_mutation": {
+        "skip_late_headers": 14,
+        "unjoined_headers": 12,
+        "skip_cooldown": 8,
+        "skip_auth": 4,
+        "adopt_anonymous_cookies": 2,
+        "skip_cookies": 12,
+        "ignore_stop": 2,
+        "deadline_wins": 2,
+        "reject_late_arrival": 2,
+        "bad_retry_delay": 6
+      },
+      "tests_per_mutation": 22,
+      "restored_failures": 0
+    },
+    "lineage": {
+      "versions": [
+        "final",
+        "parent",
+        "a566a89",
+        "8618b63",
+        "a8b3e4c",
+        "72a55a9",
+        "bc96d63",
+        "f58195c",
+        "8439e9b",
+        "5b4883c",
+        "621e578",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "d6a58a1",
+        "5ed9d0f",
+        "2703282",
+        "c4d3118",
+        "404557c",
+        "5e08dbb",
+        "5176513"
+      ],
+      "cases_each": 6,
+      "method": "Local HTTP 200, 401 and 429 with one of two fixture cookies expiring. Pause or cancel at response arrival. Resume each paused run immediately.",
+      "older_versions_missing_429_deadline_and_cookie_expiration": 20,
+      "current_preserved_429_deadlines": 2,
+      "current_honored_expirations": 6,
+      "current_early_resume_extra_requests_on_429": 0
+    },
+    "sdk": {
+      "entries": [
+        "collect",
+        "resume",
+        "collectMany"
+      ],
+      "method": "Local HTTP, real Impit and SQLite. Stop at native response delivery or after exchange acquisition. Pause or cancel on 200, 403, 429 and 401 with both session policies. Check both fixture cookies and try to resume paused runs.",
+      "parent": {
+        "cases": 60,
+        "held_429_deadlines": 0,
+        "early_resume_extra_requests": 6,
+        "cleared_401_sessions": 0,
+        "only_expired_cookie_removed": 0
+      },
+      "final": {
+        "cases": 60,
+        "held_429_deadlines": 12,
+        "early_resume_extra_requests": 0,
+        "cleared_401_sessions": 12,
+        "only_expired_cookie_removed": 48
+      }
+    },
+    "same_origin_batches": {
+      "method": "16 batches per version with two or three jobs, one origin slot, first response 429 and Retry-After 120. Interrupt at arrival or handoff by pause or transport deadline, with and without retries.",
+      "fields": "n counts jobs, cool counts jobs with a saved deadline, extra counts requests on immediate resume of caller pauses.",
+      "parent": {
+        "n": 40,
+        "requests": 32,
+        "attempts": 32,
+        "records": 16,
+        "cool": 0,
+        "extra": 20,
+        "paused": 20
+      },
+      "final": {
+        "n": 40,
+        "requests": 16,
+        "attempts": 16,
+        "records": 0,
+        "cool": 40,
+        "extra": 0,
+        "paused": 40
+      }
+    },
+    "real_time": {
+      "method": "Local HTTP target or anonymous robots request. Interrupt 401 and 429 responses by pause or transport deadline before or after exchange acquisition with retries enabled. For each saved deadline resume immediately and again after expiry, then export.",
+      "parent": {
+        "cases": 16,
+        "unexpected_automatic_retries": 8,
+        "early_resumes_held": 0,
+        "successful_exports_after_4_seconds": 0
+      },
+      "final": {
+        "cases": 16,
+        "unexpected_automatic_retries": 0,
+        "early_resumes_held": 8,
+        "successful_exports_after_4_seconds": 8
+      }
+    },
+    "simulated_faults": {
+      "cases": 768,
+      "statuses": [
+        200,
+        302,
+        401,
+        403,
+        429,
+        503
+      ],
+      "method": "Target or robots request with a simulated native client. Stop during fetch, in a microtask or at handoff by pause, cancel, budget or backend close. Delay stream cancellation and inject individual or combined errors in pacing, cookie updates, cooldown or release.",
+      "one_request_and_one_release_each": true,
+      "reads": 0,
+      "redirects_followed": 0,
+      "storage_errors": 624,
+      "wrong_primary_error": 0,
+      "pending_operations": 0
+    },
+    "result_sha256": {
+      "parent-sdk47": "ab0d5a0cc6e209fcc777e95a5fd39fdf777313590af5b83c0092b94ab50b0f40",
+      "final-sdk47": "0e9dd538f26a5f6a6d63b5126e30ad0b46f4341c0bdc4a77ede81488a2c12e05",
+      "parent-batch47": "f5ceae249fdc91b9bb85c8e003fa3fe2ebaefac0e6cdf6943cd9bc42b824d801",
+      "final-batch47": "3fff427d60bd02a9a511fddde6b86e2ae6c3f8c12671b02766af72e3e759086c",
+      "parent-expiry47": "621dfe0b0605c4071eeff3703d86afaa28eee684ab32828321b2e5695ba0848d",
+      "final-expiry47": "a96c918eb0ee14febde3196be2b4cf6bc5b196a668adad86871916d2c5b0eba7",
+      "final-fault47": "236a71438981a6fc7b8802b46b4f5bfab12c08a02ed88448fae25767da0eb712"
+    },
+    "previous_scenarios": {
+      "round_45_unchanged": {
+        "sdk45": 144,
+        "dualsdk45": 84,
+        "sessions45": 72,
+        "expiry45": 24
+      },
+      "round_46_unchanged": {
+        "h46": 48,
+        "session46": 52,
+        "bounds46": 42,
+        "cli46": 24,
+        "browser46": 96
+      }
+    },
+    "verification": {
+      "syntax": {
+        ".json": 92,
+        ".mjs": 145,
+        ".py": 10
+      },
+      "architecture": "PASS",
+      "locked_dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "compatibility_pr3_to_pr20": 180,
+      "compatibility_pr1": 10,
+      "fresh_native_build": {
+        "tests": 475,
+        "passed": 475,
+        "failed": 0,
+        "log_sha256": "7a0f8e8c6432a2b2b9ce5593b0d0655a20a7529e825f0890eb18eebe9b04b3b5"
+      },
+      "installed": {
+        "tests": 565,
+        "passed": 565,
+        "failed": 0,
+        "log_sha256": "b121e30c171477559e128322c6989b846093713b07d3bdd8805c39a630228c45"
+      },
+      "package_checks": 23,
+      "demos": 5,
+      "count_note": "Focused, package and full test runs overlap. Counts are reported separately.",
+      "second_full_run_concurrency_4": {
+        "tests": 1849,
+        "passed": 1849,
+        "failed": 0,
+        "log_sha256": "3c060bae97ced2be46396a34bdebd49c2ece3c389af0941bc69dd7cee18672bb"
+      },
+      "comparison": "Identical test names and multiplicities, 232 matching inputs and 114 matching compiler outputs across both builds."
+    },
+    "redirect": {
+      "cases": 56,
+      "method": "Local HTTP 302 followed by a 429 from the target or anonymous robots path. Interrupt by pause or timeout at delivery or handoff and immediately resume.",
+      "retry_after": [
+        "seconds",
+        "HTTP date",
+        "missing",
+        "invalid",
+        "out-of-range integer",
+        "zero",
+        "past HTTP date"
+      ],
+      "early_resumes_held": 40,
+      "zero_or_past_resumes_succeeded": 16,
+      "result_sha256": "8f40d40ab11747c2b8eee968431d84218bf70d81b90810f69dcf1492524194f7"
+    },
+    "focused_including_new_cases": {
+      "tests": 1355,
+      "passed": 1355,
+      "failed": 0,
+      "log_sha256": "637e5594d9884257c2c7f4df24545f627208e892139b50dd427e1d331b0f5c69",
+      "files": 54,
+      "concurrency": 3
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1849,
+      "passed": 1849,
+      "failed": 0,
+      "log_sha256": "8de9f14f76aa9136deb71b6ebe4fb13b247ab278371333c1fdbc703499282edd",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1827,
+      "added_here": 22,
+      "added_since_pr20": 1202
+    }
+  },
+  "cooldown_rollback_review": {
+    "pr5_merge": "a8b3e4c02e5d20fec3ef836ae041feb8ef739a0e",
+    "platform": "Ubuntu 24.04 ARM64 GX10",
+    "node": "24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.3",
+    "not_run": [
+      "real browsers",
+      "external collection targets or proxies",
+      "Windows",
+      "macOS",
+      "two-hour soak"
+    ],
+    "date": "2026-12-15",
+    "parent": "4556822959ec452193a35a33b1ae3ec96d466cd0",
+    "scope": "After cleanup and before releasing the run store, compare the observed attempt deadline and the shared deadline to the SQLite journal. On failure before a committed ending, make at most one additional write of a missing later deadline and propagate the original error.",
+    "input_count": 232,
+    "inputs_sha256": "e6645e8e1a106892ef0251d25d74d01bb476e64432e8561e271801de8503610d",
+    "compiled_files": 114,
+    "dist_sha256": "50987255de9cd2bfd24cf8293fb097d039870315ed42ed83f58f7e528fadbeb8",
+    "changed_input_sha256": {
+      "src/core/collect.ts": "06dd80c4cdabc6d8554e2dcc885aee1c6aa715647fb37ee65b729a5fb270bbf3",
+      "tests/review-cooldown.test.mjs": "041336d11ee2149b67c54dc1be092fc098c1cf9791ac06d832bf192c32100511"
+    },
+    "changed_dist": [
+      "core/collect.js"
+    ],
+    "unchanged_type_declarations": 57,
+    "historical_pr5": {
+      "focused": {
+        "tests": 53,
+        "passed": 53,
+        "failed": 0,
+        "log_sha256": "0d8236eca6c67b59890b8a69b55136dce5b5fd150649787e0da704ccb762657b"
+      },
+      "full_before_schema_check": {
+        "tests": 310,
+        "passed": 309,
+        "failed": 1,
+        "log_sha256": "02a190cba1b4000e498b38441ba9107412562fac4e06b543e89a70d25012ea3b"
+      },
+      "failure": "abort during request returns cancelled and preserves prior committed records",
+      "existing_fix": "6d320e12f540a22b6c74d785697e7e8268ccc41d",
+      "isolated_repeats_per_version": 3,
+      "historical_failures": 3,
+      "current_failures": 0,
+      "current_collector": {
+        "tests": 24,
+        "passed": 24,
+        "failed": 0,
+        "log_sha256": "1d1f0985d587111d79b83b323db919766b6bc1f6391988218509743143fc38e8"
+      },
+      "matched_prior_D01_and_startup_storage_cancel_results": true
+    },
+    "regression": {
+      "file": "tests/review-cooldown.test.mjs",
+      "new": 8,
+      "parent": {
+        "tests": 16,
+        "passed": 11,
+        "failed": 5,
+        "log_sha256": "cebb8986e9efee46eec55a102bfe5da673e7d60f94ac150e5f48b94ea3def106"
+      },
+      "current": true,
+      "failures_per_mutation": {
+        "batch_only": 5,
+        "skip_resume": 2,
+        "ignore_local": 5,
+        "drop_after_pause": 1,
+        "rewrite_saved": 1,
+        "shift_deadline": 7,
+        "replace_error": 1,
+        "repeat_failure": 1
+      },
+      "tests_per_mutation": 8,
+      "restored_failures": 0
+    },
+    "lineage": {
+      "versions": [
+        "final",
+        "parent",
+        "a8b3e4c",
+        "a566a89",
+        "8618b63",
+        "72a55a9",
+        "bc96d63",
+        "f58195c",
+        "8439e9b",
+        "5b4883c",
+        "621e578",
+        "972bdee",
+        "a20233d",
+        "a2f0cad",
+        "d6a58a1",
+        "5ed9d0f",
+        "2703282",
+        "c4d3118",
+        "404557c",
+        "5e08dbb",
+        "5176513"
+      ],
+      "cases_each": 4,
+      "method": "Local HTTP 429. Force rollback of the first positive not_before write. Stop and inspect the run, then immediately resume. Test initial collect and resume with the 429 on the target or on robots.txt.",
+      "prior_versions_with_premature_requests": 20,
+      "current_extra_requests": 0
+    },
+    "storage": {
+      "method": "Use temporary SQLite triggers to abort the first or every deadline insert. Also inject an error after COMMIT. Test collect, resume, collectMany, target and anonymous robots responses with pause, cancel and no caller interruption.",
+      "cases_per_fault_per_build": 18,
+      "parent": {
+        "cases": 54,
+        "once_deadline_saved": 6,
+        "early_resume_requests": 18,
+        "persistent_failure": 18,
+        "post_commit_no_repeat": 18,
+        "results_sha256": "cfa3d2e0c9e46ebcc761e868a17ab4b490c7620a806abd624624daf583b15b39"
+      },
+      "final": {
+        "cases": 54,
+        "once_deadline_saved": 18,
+        "early_resume_requests": 0,
+        "persistent_failure": 18,
+        "post_commit_no_repeat": 18,
+        "results_sha256": "55ebaf9d34a2ed5c2c41bbf39eaaa5115398c7623719423d21a771aad512904c"
+      },
+      "persistent_failure": "No deadline can be guaranteed if storage remains unavailable. The first storage error is returned and the cleanup write is bounded to one attempt."
+    },
+    "same_host": {
+      "batches": 24,
+      "affected_jobs": 32,
+      "premature_requests": 0,
+      "method": "Two local requests on the same host. Change the order of the 429 replies and roll back the first write for either job or both. Resume affected jobs against the later observed deadline."
+    },
+    "concurrent_robots": {
+      "cases": 84,
+      "unchanged": 68,
+      "early_resumes_now_held": 16,
+      "method": "Repeat the earlier simulated browser close scenario with two concurrent robots responses on local HTTP. Compare the previous results, including the single failed write of the longer deadline and both response orders."
+    },
+    "timing": {
+      "cases": 36,
+      "early_resumes_held_twice": 24,
+      "zero_or_past_immediate_success": 12,
+      "successful_exports_after_four_seconds": 6,
+      "retry_after": [
+        "4",
+        "0",
+        "past HTTP date",
+        "oversized integer",
+        "invalid",
+        "absent"
+      ]
+    },
+    "cli_python": {
+      "cases": 8,
+      "exit_codes": [
+        4,
+        5,
+        0
+      ],
+      "exports_with_one_record": 8,
+      "method": "Fail one SQLite write in collect or resume. Switch between CLI and Python for the early resume and switch back after the nine-second wait."
+    },
+    "focused_including_new_cases": {
+      "tests": 1371,
+      "passed": 1371,
+      "failed": 0,
+      "log_sha256": "83faf8f8e7fcdd89b5db70f1e61ad2a9c6a31ce10b2e487d69eb05b243cbcd77",
+      "files": 55,
+      "concurrency": 3
+    },
+    "result_sha256": {
+      "final-pair48.jsonl": "163031a9cb1c2dd724375b394fd7e3521e3ea52694cdfa3c9d3dfd8156acf964",
+      "final-dual48.jsonl": "9bccc5c82db9429e9ba6dc898ac83ee6b97f714366c4f6bad6c85380b93702b9",
+      "final-clock48.jsonl": "f9156e6fbf5ef20597596c35f4724c763222565e07716d9a1f4ca2546d5eb208",
+      "cli48.jsonl": "25f6ea5080f8b792b0304b683f1e348816b8db136db7ed436ca6dbb97959cc93"
+    },
+    "verification": {
+      "architecture": "PASS",
+      "locked_dependencies": 145,
+      "readonly": {
+        "test": "A21",
+        "access": "EACCES",
+        "mode": "0500",
+        "writable": false,
+        "status": "STORAGE_ERROR",
+        "events": 0,
+        "network": 0,
+        "existing_file_unchanged": true
+      },
+      "compatibility_pr3_to_pr20": 180,
+      "compatibility_pr1": 10,
+      "fresh_native_build": {
+        "tests": 491,
+        "passed": 491,
+        "failed": 0,
+        "log_sha256": "40fe4a8443026267de94cc06acc74b4ca028ed8a84fa6ff3e043ab626355549a"
+      },
+      "installed": {
+        "tests": 581,
+        "passed": 581,
+        "failed": 0,
+        "log_sha256": "8a23d48a16a389469fed5329635bac18312297d2f1c8cedc92abcc5857b2dfc9"
+      },
+      "package_checks": 23,
+      "demos": 5,
+      "parallel_full_run_concurrency_4": {
+        "tests": 1857,
+        "passed": 1857,
+        "failed": 0,
+        "log_sha256": "4e3c0fe8610cf1632cdffd2eec54a66f7d3d62931bac6231a4ae48a750f24cf7"
+      },
+      "count_note": "The focused, installed and full test runs overlap. Temporary scenarios are reported separately."
+    },
+    "core": {
+      "command": "npm run check",
+      "tests": 1857,
+      "passed": 1857,
+      "failed": 0,
+      "log_sha256": "512d83332ea692c287d86cd467f0ae93ff7f62018128733af9edad3d16df2829",
+      "skipped": 0,
+      "cancelled": 0,
+      "todo": 0,
+      "schemas": 11,
+      "prior_test_names_retained": 1849,
+      "added_here": 8,
+      "added_since_pr20": 1210
+    }
+  }
+}

@@ -1,34 +1,111 @@
+import { parseUniqueJson } from '../adapters/plain-json.js';
 import { realpath, lstat, access } from 'node:fs/promises';
-import { readBoundedUtf8 } from '../storage/bounded-file.js';
-import { constants, createReadStream } from 'node:fs';
+import { readBoundedFile, readBoundedUtf8 } from '../storage/bounded-file.js';
+import { unchanged } from '../storage/file-resources.js';
+import { constants, createReadStream, lstatSync, type BigIntStats } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { dirname, isAbsolute, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import { CollectorError } from '../contracts/errors.js';
 
 const location = z.strictObject({ build: z.string(), directory: z.string() });
 const manifestSchema = z.strictObject({ schema_version: z.literal('1'), chromium: location.optional(), camoufox: location.optional() });
-type Build = { version: string; executable: string; files: Record<string, string> };
-export interface BrowserFiles { backend: 'chromium' | 'camoufox'; build: string; version: string; executable: string; directory: string }
-export async function browserFiles(manifestPath: string | undefined, backend: 'chromium' | 'camoufox'): Promise<BrowserFiles> {
+// Validate one build at a time so a missing digest in one entry does not
+// suppress a valid diagnostic for the other browser.
+const lockSchema = z.object({
+  schema_version: z.literal('1'), platform: z.string(), builds: z.record(z.string(), z.unknown()),
+});
+const inventoryPath = z.string().refine(name => !isAbsolute(name) && !name.includes('\\') &&
+  name.split('/').every(part => part !== '' && part !== '.' && part !== '..'));
+const buildSchema = z.object({
+  version: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9.+-]*$/),
+  executable: inventoryPath,
+  files: z.record(inventoryPath, z.string().regex(/^[a-f0-9]{64}$/)),
+});
+export interface BrowserFiles {
+  backend: 'chromium' | 'camoufox'; build: string; version: string; executable: string; directory: string;
+  recheck?: () => void;
+}
+
+// The v4 binding includes the lock text even for HTTP-only runs. A matching
+// browser build is required only when selecting that browser.
+export async function readBrowserLock(): Promise<string> {
+  try { return await readBoundedUtf8(new URL('../../browsers.lock.json', import.meta.url), 1048576); }
+  catch (error) {
+    if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error;
+    throw new CollectorError('CAPABILITY_UNAVAILABLE', 'preflight', 'Browser build lock must be a regular UTF-8 file no larger than 1 MiB.');
+  }
+}
+
+async function readBrowserInputs(manifestPath: string | undefined, lockText?: string) {
+  if (!manifestPath || !isAbsolute(manifestPath)) throw new Error();
+  const manifest = manifestSchema.parse(parseUniqueJson(await readBoundedUtf8(manifestPath, 1048576)));
+  if (!manifest.chromium && !manifest.camoufox) throw new Error();
+  const lock = lockSchema.parse(parseUniqueJson(lockText ?? await readBrowserLock()));
+  return { manifest, lock };
+}
+
+// Both probes in a single diagnostic must use the same inputs, even if
+// the first launch takes a long time. File checks remain per backend.
+export function browserFileResolver(manifestPath: string | undefined, lockText?: string) {
+  let inputs: ReturnType<typeof readBrowserInputs> | undefined;
+  return (backend: BrowserFiles['backend']) => checkBrowserFiles(inputs ??= readBrowserInputs(manifestPath, lockText), backend);
+}
+
+export function browserFiles(manifestPath: string | undefined, backend: BrowserFiles['backend'], lockText?: string): Promise<BrowserFiles> {
+  return browserFileResolver(manifestPath, lockText)(backend);
+}
+
+async function checkBrowserFiles(inputs: ReturnType<typeof readBrowserInputs>, backend: BrowserFiles['backend']): Promise<BrowserFiles> {
   try {
-    if (!manifestPath || !isAbsolute(manifestPath)) throw new Error();
-    const manifest = manifestSchema.parse(JSON.parse(await readBoundedUtf8(manifestPath, 1048576)));
+    const { manifest, lock } = await inputs;
     const selected = manifest[backend];
     if (!selected || !isAbsolute(selected.directory)) throw new Error();
-    const lock = JSON.parse(await readBoundedUtf8(new URL('../../browsers.lock.json', import.meta.url), 1048576)) as { platform: string; builds: Record<string, Build> };
     if (lock.platform !== `${process.platform}-${process.arch}` || !selected.build.startsWith(backend)) throw new Error();
-    const build = lock.builds[selected.build]; if (!build) throw new Error();
+    const build = buildSchema.parse(lock.builds[selected.build]);
+    if (!Object.hasOwn(build.files, build.executable)) throw new Error();
     const directory = await realpath(selected.directory);
+    const revisions = new Map<string, BigIntStats>();
     for (const [name, expected] of Object.entries(build.files)) {
       const path = join(directory, name);
-      if (!(await lstat(path)).isFile()) throw new Error();
+      const info = await lstat(path, { bigint: true });
+      if (!info.isFile()) throw new Error();
+      revisions.set(path, info);
       const digest = createHash('sha256');
       for await (const chunk of createReadStream(path)) digest.update(chunk);
       if (digest.digest('hex') !== expected) throw new Error();
     }
+    // The installer generates this file for version-release builds. On Linux
+    // camoufox-js reads it to locate resources even with an explicit binary.
+    const split = build.version.indexOf('-');
+    if (backend === 'camoufox' && split >= 0) {
+      const path = join(directory, 'version.json');
+      const info = await lstat(path, { bigint: true });
+      if (!info.isFile()) throw new Error();
+      if (!revisions.has(path)) revisions.set(path, info);
+      // Match JSON.parse in camoufox-js: retain a leading BOM so it fails
+      // parsing. Newer layouts use build in preference to the flat release.
+      const bytes = await readBoundedFile(path, 1048576);
+      const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+      const metadata = z.object({ version: z.string(), build: z.unknown().optional(), release: z.unknown().optional() })
+        .parse(parseUniqueJson(text));
+      if (metadata.version !== build.version.slice(0, split) ||
+          (metadata.build ?? metadata.release) !== build.version.slice(split + 1)) throw new Error();
+    }
     const executable = join(directory, build.executable); await access(executable, constants.X_OK);
-    return { backend, build: selected.build, version: build.version, executable, directory };
-  } catch { throw new CollectorError('CAPABILITY_UNAVAILABLE', 'browser_preflight', `Pinned ${backend} files are missing, altered, or unsupported on this platform. Install explicitly and provide a browser manifest.`); }
+    // An earlier file may have changed while a later one was being hashed.
+    // Recheck the same inventory without yielding or rereading large binaries.
+    const recheck = () => {
+      for (const [path, info] of revisions) {
+        if (!unchanged(info, lstatSync(path, { bigint: true }))) throw new Error('Browser installation changed.');
+      }
+    };
+    recheck();
+    // Keep the per-resolution callback out of the comparable metadata.
+    const files: BrowserFiles = { backend, build: selected.build, version: build.version, executable, directory };
+    return Object.defineProperty(files, 'recheck', { value: recheck });
+  } catch (error) {
+    if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error;
+    throw new CollectorError('CAPABILITY_UNAVAILABLE', 'browser_preflight', `Pinned ${backend} files are missing, altered, or unsupported on this platform. Install explicitly and provide a browser manifest.`);
+  }
 }

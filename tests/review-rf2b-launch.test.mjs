@@ -1,0 +1,185 @@
+import assert from 'node:assert/strict';
+import childProcess from 'node:child_process';
+import { EventEmitter, getEventListeners } from 'node:events';
+import { syncBuiltinESMExports } from 'node:module';
+import { PassThrough } from 'node:stream';
+import { test } from 'node:test';
+import { chromium, firefox } from 'playwright';
+import { launchBrowser } from '../dist/backends/browser-launch.js';
+import { CollectorError } from '../dist/contracts/errors.js';
+
+const files = { backend: 'camoufox', version: 'fixture', executable: '/fixture', directory: '/fixture' };
+const limit = 1_048_576;
+const options = { executablePath: files.executable, headless: true, env: {}, firefoxUserPrefs: {} };
+const reply = (label = '测试🌍') => Buffer.from(JSON.stringify({ options, config: { label } }));
+const tick = () => new Promise(resolve => setImmediate(resolve));
+
+function helper(t) {
+  const controller = new AbortController();
+  const child = Object.assign(new EventEmitter(), {
+    stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(),
+    kill: t.mock.fn(() => true),
+  });
+  const original = childProcess.spawn;
+  const spawn = childProcess.spawn = t.mock.fn(() => child);
+  syncBuiltinESMExports();
+  t.after(() => { childProcess.spawn = original; syncBuiltinESMExports(); });
+  const launch = t.mock.method(firefox, 'launch', async () => ({ version: () => files.version, close: async () => {} }));
+  const start = saved => launchBrowser(files, true, controller.signal, undefined, saved);
+  const released = () => {
+    assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
+    for (const stream of [child, child.stdin, child.stdout, child.stderr]) assert.equal(stream.listenerCount('error'), 0);
+    assert.equal(child.stdout.listenerCount('data'), 0);
+    assert.equal(child.listenerCount('close'), 0);
+  };
+  return { controller, child, launch, spawn, start, released };
+}
+
+test('RF2b preserves UTF-8 across every byte boundary and waits for close before launching', async t => {
+  const { child, launch, start, released } = helper(t);
+  const result = start();
+  for (const byte of reply()) child.stdout.write(Buffer.of(byte));
+  await tick();
+  assert.equal(launch.mock.callCount(), 0);
+  child.emit('close', 0);
+  assert.deepEqual((await result).config, { label: '测试🌍' });
+  assert.equal(launch.mock.callCount(), 1);
+  released();
+});
+
+for (const extra of [0, 1]) test('RF2b output byte boundary + ' + extra, async t => {
+  const { child, launch, start, released } = helper(t);
+  const result = start();
+  const data = reply('界' + 'a'.repeat(limit + extra - reply('界').length));
+  child.stdout.write(data.subarray(0, limit));
+  if (extra) child.stdout.write(data.subarray(limit));
+  child.emit('close', 0);
+  if (extra) await assert.rejects(result, { code: 'CAPABILITY_UNAVAILABLE', stage: 'browser_launch' });
+  else assert.equal((await result).config.label[0], '界');
+  assert.equal(launch.mock.callCount(), 1 - extra);
+  assert.equal(child.kill.mock.callCount(), extra);
+  released();
+});
+
+for (const scenario of ['signal', 'nonzero', 'deadline', 'stdin', 'stdout', 'stderr', 'abort after output']) {
+  test('RF2b a complete reply cannot mask ' + scenario, async t => {
+    const { child, controller, launch, start, released } = helper(t);
+    if (scenario === 'deadline') t.mock.timers.enable({ apis: ['setTimeout'] });
+    let settled = false;
+    const result = start().finally(() => { settled = true; });
+    child.stdout.write(reply());
+    if (scenario === 'deadline') t.mock.timers.tick(15_000);
+    if (scenario === 'abort after output') controller.abort(new CollectorError('PAUSED', 'runtime', 'pause'));
+    if (['stdin', 'stdout', 'stderr'].includes(scenario)) child[scenario].emit('error', new Error('fixture'));
+    await tick();
+    assert.equal(settled, false);
+    if (scenario === 'signal') child.emit('close', null, 'SIGTERM');
+    else child.emit('close', scenario === 'nonzero' ? 1 : 0);
+    await assert.rejects(result, scenario === 'abort after output' ? { code: 'PAUSED' }
+      : { code: 'CAPABILITY_UNAVAILABLE', stage: 'browser_launch' });
+    assert.equal(launch.mock.callCount(), 0);
+    if (scenario === 'deadline') assert.equal(child.kill.mock.callCount(), 1);
+    released();
+  });
+}
+
+const invalid = reply('X');
+invalid[invalid.indexOf('X')] = 0xff;
+for (const [name, value] of Object.entries({
+  truncated: '{"fixture-private":', utf8: invalid, null: 'null', missing: { options },
+  config: { options, config: [] }, options: { options: [], config: {} },
+  env: { options: { ...options, env: null }, config: {} },
+  prefs: { options: { ...options, firefoxUserPrefs: [] }, config: {} },
+  executable: { options: { ...options, executablePath: '/other' }, config: {} },
+  headless: { options: { ...options, headless: false }, config: {} },
+})) test('RF2b rejects invalid configuration before launch: ' + name, async t => {
+  const { child, launch, start, released } = helper(t);
+  const result = start();
+  child.stdout.write(typeof value === 'string' || Buffer.isBuffer(value) ? value : JSON.stringify(value));
+  child.emit('close', 0);
+  await assert.rejects(result, error => {
+    assert.equal(error.code, 'CAPABILITY_UNAVAILABLE');
+    assert.equal(error.stage, 'browser_launch');
+    assert.doesNotMatch(error.message, /fixture-private/);
+    return true;
+  });
+  assert.equal(launch.mock.callCount(), 0);
+  released();
+});
+
+test('RF2b bounds serialized input before opening pipes', async t => {
+  const { child, spawn, start } = helper(t);
+  const result = start({ config: { label: '界'.repeat(350_000) } });
+  child.emit('close', 1);
+  await assert.rejects(result, { code: 'CAPABILITY_UNAVAILABLE' });
+  assert.equal(spawn.mock.callCount(), 0);
+});
+
+test('RF2b cancellation inside spawn skips the write and joins the helper', async t => {
+  const { controller, child, spawn, start, released } = helper(t);
+  spawn.mock.mockImplementation(() => { controller.abort(); return child; });
+  const result = start();
+  await tick();
+  child.emit('close', 0);
+  await assert.rejects(result, { code: 'CANCELLED' });
+  assert.equal(child.stdin.writableEnded, false);
+  assert.equal(child.kill.mock.callCount(), 1);
+  released();
+});
+
+for (const scenario of ['partial setup', 'kill throws']) test('RF2b launch rollback: ' + scenario, async t => {
+  const { child, start, released } = helper(t);
+  if (scenario === 'partial setup') child.stderr.resume = () => { throw new Error('setup'); };
+  else {
+    child.stdin.end = () => { throw new Error('write'); };
+    child.kill.mock.mockImplementation(() => { throw new Error('kill'); });
+  }
+  let settled = false;
+  const outcome = start().catch(error => { settled = true; return error; });
+  await tick();
+  const early = settled;
+  child.emit('close', 1);
+  assert.equal((await outcome).code, 'CAPABILITY_UNAVAILABLE');
+  assert.equal(early, false);
+  assert.equal(child.kill.mock.callCount(), 1);
+  released();
+});
+
+for (const storage of [false, true]) test('RF2b cancellation inside version, storage failure ' + storage, async t => {
+  const controller = new AbortController();
+  const close = t.mock.fn(async () => {});
+  t.mock.method(chromium, 'launch', async () => ({
+    close, version() {
+      controller.abort();
+      if (storage) throw new CollectorError('STORAGE_ERROR', 'session', 'fixture');
+      return files.version;
+    },
+  }));
+  await assert.rejects(launchBrowser({ ...files, backend: 'chromium' }, true, controller.signal),
+    { code: storage ? 'STORAGE_ERROR' : 'CANCELLED' });
+  assert.equal(close.mock.callCount(), 1);
+});
+
+// Run the compiled worker in isolation. Only replace the third-party generator
+// and the input chunks so the test does not require a browser installation.
+for (const extra of [0, 1]) test('RF2b worker input byte boundary + ' + extra, () => {
+  const worker = new URL('../dist/backends/camoufox-options-worker.js', import.meta.url);
+  const script = `
+    import { registerHooks } from 'node:module';
+    registerHooks({ resolve(name, context, next) {
+      if (name !== 'camoufox-js') return next(name, context);
+      return { shortCircuit: true, url: 'data:text/javascript,export const launchOptions = async () => ({env:{}})' };
+    } });
+    const input = n => Buffer.from(JSON.stringify({ config: { label: '界', pad: 'x'.repeat(n) } }));
+    const bytes = input(${limit + extra} - input(0).length);
+    const split = bytes.indexOf('界') + ${extra ? 0 : 1};
+    Object.defineProperty(process, 'stdin', { value: [bytes.subarray(0, split), bytes.subarray(split)] });
+    await import(${JSON.stringify(worker.href)});
+  `;
+  const result = childProcess.spawnSync(process.execPath, ['--input-type=module', '-e', script],
+    { encoding: 'utf8', maxBuffer: 4 * limit, timeout: 15_000 });
+  assert.ifError(result.error);
+  assert.equal(result.status, extra, result.stderr);
+  if (extra) assert.equal(result.stdout.length, 0);
+  else assert.equal(JSON.parse(result.stdout).config.label, '界');
+});

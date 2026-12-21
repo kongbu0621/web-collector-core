@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,readdir,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {chromium} from 'playwright';
@@ -16,9 +16,9 @@ const files={backend:'chromium',build:'chromium-headless',version:'fixture',exec
 async function setup(t,stage,action){
  const root=await mkdtemp(join(tmpdir(),'rf2b-owner-'));t.after(()=>rm(root,{recursive:true,force:true}));
  const counts={browser:0,context:0,proxy:0,session:0,unbind:0,gate:0};let connected=true;
- const context=Object.assign(new EventEmitter(),{close:async()=>{counts.context++;context.emit('close');},pages:()=>[],routeWebSocket:async()=>{},unrouteAll:async()=>{}});
+ const context=Object.assign(new EventEmitter(),{close:async()=>{counts.context++;context.emit('close');},isClosed:()=>counts.context>0,pages:()=>[],routeWebSocket:async()=>{},unrouteAll:async()=>{}});
  const browser={version:()=>files.version,isConnected:()=>connected,newContext:async()=>context,close:async()=>{counts.browser++;connected=false;}};
- const backend=new BrowserBackend(validateConfig(source({mode:'browser',respect_robots_txt:false,limits:{browser_timeout_ms:30000}})),files,{ensureRobots:async()=>{},pace:async()=>{}},root);
+ const backend=new BrowserBackend(validateConfig(source({mode:'browser',session_ref:'fixture',respect_robots_txt:false,limits:{browser_timeout_ms:30000}})),files,{ensureRobots:async()=>{},pace:async()=>{}},root);
  const generation=backend.generation;
  Object.assign(generation.gate,{prepare:async()=>{},attach:async()=>{},unbind:async()=>{counts.unbind++;},close:async()=>{counts.gate++;},idle:async()=>{}});
  Object.assign(generation.proxy,{url:'http://collector:fixture@127.0.0.1:1',start:async()=>{},close:async()=>{counts.proxy++;}});
@@ -99,3 +99,100 @@ test('RF2b disconnected browser owns released page CDP even before page close no
  await gate.bind({context:()=>({newCDPSession:async()=>session,browser:()=>({isConnected:()=>connected})}),isClosed:()=>false},new AbortController().signal);
  connected=false;await gate.unbind();await gate.close();assert.equal(detached,0);assert.equal(session.eventNames().length,0);
 });
+
+// Keep the real generation and session store. Replace only the browser and
+// its protocol bindings so restart coverage also runs without browser builds.
+async function restartFixture(t, options = {}) {
+  const root = await mkdtemp(join(tmpdir(), 'rf2b-restart-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const config = validateConfig(source({ mode: 'browser', respect_robots_txt: false,
+    ...(options.persistent ? { session_ref: 'fixture' } : {}) }));
+  const contexts = [], origin = 'http://127.0.0.1';
+  const state = {
+    cookies: [{ name: 'fixture', value: 'saved', domain: '127.0.0.1', path: '/' }],
+    origins: [{ origin, localStorage: [{ name: 'color', value: 'blue' }] }],
+  };
+  t.mock.method(BrowserRequestGate.prototype, 'attach', async () => {});
+  t.mock.method(BrowserRequestGate.prototype, 'bind', async () => {});
+  t.mock.method(chromium, 'launch', async () => {
+    let connected = true;
+    return {
+      version: () => files.version, isConnected: () => connected, close: async () => { connected = false; },
+      newContext: async ({ storageState }) => {
+        const context = Object.assign(new EventEmitter(), {
+          initial: storageState, pagesOpened: 0, routes: 0, closed: false,
+          isClosed: () => context.closed,
+          close: async () => { context.closed = true; context.emit('close'); },
+          routeWebSocket: async () => {
+            context.routes++;
+            if (contexts.length === 1 && options.cut === 'route') await context.close();
+            if (contexts.length === 1 && options.cut === 'reject') {
+              await context.close();
+              throw new Error('Route registration interrupted');
+            }
+            if (contexts.length === 1 && options.cut === 'disconnect') connected = false;
+          },
+          unrouteAll: async () => {}, cookies: async () => state.cookies,
+          newPage: async () => {
+            context.pagesOpened++;
+            if (context.closed || !connected) throw new Error('Unavailable context');
+            return Object.assign(new EventEmitter(), {
+              url: () => origin + '/page', goto: async () => {}, close: async () => {},
+              content: async () => '<h1>Fixture</h1>',
+              frames: () => [{ url: () => origin, evaluate: async () => state.origins[0] }],
+            });
+          },
+        });
+        contexts.push(context);
+        if (contexts.length === 1 && options.cut === 'acquire') await context.close();
+        return context;
+      },
+    };
+  });
+  const create = () => {
+    const backend = new BrowserBackend(config, files, { ensureRobots: async () => {} }, root);
+    t.after(() => backend.close());
+    return backend;
+  };
+  const fetch = backend => backend.fetch(origin + '/page', t.signal);
+  return { create, fetch, contexts, state, root };
+}
+
+for (const persistent of [false, true]) for (const cut of ['browser', 'context', 'closing']) {
+  test('RF2b restart after ' + cut + ' with ' + (persistent ? 'disk' : 'memory') + ' state', async t => {
+    const { create, fetch, contexts, state, root } = await restartFixture(t, { persistent });
+    const backend = create();
+    await fetch(backend);
+    assert.equal(contexts[0].initial, undefined);
+    const first = backend.generation;
+    if (cut === 'browser') await first.browser.close();
+    else if (cut === 'context') await first.context.close();
+    else first.context.closed = true; // close event has not arrived yet
+    await fetch(backend);
+    assert.notEqual(backend.generation, first);
+    assert.equal(contexts[0].pagesOpened, 1);
+    assert.deepEqual(contexts[0].eventNames(), []);
+    assert.deepEqual(contexts[1].initial, state);
+    await backend.close();
+    if (!persistent) assert.deepEqual(await readdir(root), []);
+    const other = create();
+    await fetch(other);
+    assert.deepEqual(contexts[2].initial, persistent ? state : undefined);
+  });
+}
+
+for (const cut of ['acquire', 'route', 'reject', 'disconnect']) {
+  test('RF2b refuses a context lost during ' + cut + ' and restarts next page', async t => {
+    const { create, fetch, contexts } = await restartFixture(t, { cut });
+    const backend = create();
+    const first = backend.generation;
+    await assert.rejects(fetch(backend), { code: 'BROWSER_CRASH' });
+    assert.equal(first.usable, false);
+    assert.equal(contexts[0].routes, cut === 'acquire' ? 0 : 1);
+    assert.equal(contexts[0].pagesOpened, 0);
+    assert.deepEqual(contexts[0].eventNames(), []);
+    assert.equal((await fetch(backend)).status, 200);
+    assert.notEqual(backend.generation, first);
+    assert.equal(contexts[1].pagesOpened, 1);
+  });
+}

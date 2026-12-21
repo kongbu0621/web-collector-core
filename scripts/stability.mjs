@@ -2,24 +2,141 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { collectMany, readRun, hash, eventSchema, versions } from '../dist/index.js';
+import { collectMany, readRun, hash, eventSchema, validateConfig, validateRequest, versions } from '../dist/index.js';
+import { parseUniqueJson } from '../dist/adapters/plain-json.js';
 import { fixture, source } from '../tests/fixture.mjs';
 
-const smoke = process.argv.includes('--smoke');
+async function journal(path) {
+  const text = new TextDecoder('utf-8', { fatal: true }).decode(await readFile(path));
+  assert.ok(text.endsWith('\n'), 'Incomplete workload journal');
+  return text.slice(0, -1).split('\n').map(line => parseUniqueJson(line));
+}
+
+const smoke = process.argv[2] === '--smoke';
+if (process.argv.length !== (smoke ? 3 : 2)) throw new Error('Usage: node scripts/stability.mjs [--smoke]');
 const browser_manifest = process.env.COLLECTOR_TEST_BROWSER_MANIFEST;
 assert.ok(browser_manifest, 'Explicit real browser manifest required');
-const site = await fixture(), data_dir = await mkdtemp(join(tmpdir(), 'collector-stability-'));
+async function metadata(name) {
+  const bytes = await readFile(new URL('../' + name, import.meta.url));
+  return parseUniqueJson(new TextDecoder('utf-8', {fatal: true}).decode(bytes));
+}
+const {builds} = await metadata('browsers.lock.json');
+// The event schema also accepts older runtimes for historical journals.
+// New runs must match this package, as in the compatibility check.
+const adapterVersion = (await metadata('package.json')).version.split('-').at(-1);
+const browserVersions = {
+  http: [null],
+  browser: [builds['chromium-full'].version, builds['chromium-headless'].version],
+  stealth: [builds.camoufox.version],
+};
+const installed = versions();
+const runs = new Set();
 const limits = { concurrency: 3, per_origin_concurrency: 1, max_browsers: 2, max_total_attempts: 12 };
-const started = performance.now();
-const elapsed = () => Math.round(performance.now() - started);
-let rounds = 0, pages = 0;
-const engines = ['http', 'browser', 'stealth'];
+let started;
+// Count only complete milliseconds. A partially elapsed millisecond must
+// never advance the last round across the two-hour threshold.
+const elapsed = () => Number((process.hrtime.bigint() - started) / 1_000_000n);
+let rounds = 0, pages = 0, completedMs = 0;
+const engines = { http: 'impit', browser: 'chromium', stealth: 'camoufox' };
 const emit = item => console.log(JSON.stringify(item));
-try {
-  emit({ type: 'start', smoke, limits, versions: versions(), platform: process.platform, arch: process.arch });
+
+// Snapshot the expected configuration before handing the jobs to collectMany.
+// The fixture creates canonical absolute URLs and uses no source adapter.
+function plan(job) {
+  const source = validateConfig(job.source);
+  const request = validateRequest(job.request, source);
+  return { source, request, configHash: hash({ source, request, source_adapter: null }) };
+}
+
+function checkDiscovery(stats) {
+  assert.ok(Object.values(stats).every(count => count === 0), 'Unexpected fixture discovery');
+}
+
+// Each fixture GET has one attempt, one record and no redirect. Sources can
+// interleave and seeds can finish in any order, so match by URL and request.
+function verifyPages(events, {source: config, request, configHash}) {
+  const { source_id, mode } = config;
+  const last = events.at(-1);
+  assert.equal(events[0]?.type, 'run_started');
+  assert.equal(events[0].data.source_id, source_id);
+  assert.equal(events[0].data.source_version, config.source_version);
+  assert.equal(events[0].data.adapter_version, adapterVersion, 'Unexpected workload adapter version');
+  assert.equal(events[0].data.source_adapter, null);
+  assert.equal(events[0].data.config_hash, configHash, 'Workload configuration differs from plan');
+  assert.deepEqual(events[0].data.versions, installed);
+  assert.equal(last.type, 'run_finished');
+  assert.ok(!runs.has(last.run_id), 'Reused workload run ID');
+  runs.add(last.run_id);
+  assert.ok(events.every(e => e.run_id === last.run_id));
+  assert.equal(last.data.run_id, last.run_id);
+  assert.equal(last.data.seq, last.seq);
+  assert.equal(last.data.status, 'success');
+  assert.equal(last.data.lifecycle_state, 'completed');
+  assert.equal(last.data.coverage, 'complete');
+  assert.equal(last.data.stop_reason, 'queue_exhausted');
+  assert.equal(last.data.paused_ms, 0);
+  assert.ok(last.data.elapsed_ms <= config.limits.run_timeout_ms, 'Workload run exceeds its time budget');
+  assert.equal(last.data.not_before, null);
+  assert.deepEqual(last.data.errors, {});
+  checkDiscovery(last.data.discovery);
+  const expected = new Set(request.seed_urls);
+  assert.equal(expected.size, 4);
+  // Browsers can also fetch subresources, which are not fixture pages.
+  if (mode === 'http') assert.equal(last.data.counts.network_requests, expected.size);
+  else assert.ok(last.data.counts.network_requests >= expected.size, 'Missing network requests');
+  for (const key of ['requested_pages', 'unique_pages', 'succeeded_pages', 'attempts', 'records'])
+    assert.equal(last.data.counts[key], expected.size, key);
+  for (const key of ['failed_pages', 'pending_pages']) assert.equal(last.data.counts[key], 0, key);
+
+  const steps = events.slice(1, -1);
+  assert.equal(steps.length, 4 * expected.size);
+  let attemptMs = 0;
+  for (let i = 0; i < steps.length; i += 4) {
+    const group = steps.slice(i, i + 4);
+    assert.deepEqual(group.map(e => e.type), ['attempt_started', 'attempt_result', 'record_committed', 'page_result']);
+    const [started, result, record, page] = group.map(e => e.data);
+    assert.ok(expected.delete(page.url), 'Unexpected or repeated fixture URL');
+    const requestId = hash([source_id, 'GET', page.url]);
+    for (const entry of [started, result, page]) {
+      assert.equal(entry.request_id, requestId);
+      assert.equal(entry.backend, engines[mode]);
+      assert.equal(entry.attempt_count, 1);
+    }
+    assert.equal(result.outcome, 'valid');
+    attemptMs += result.duration_ms;
+    assert.equal(result.error, null);
+    assert.equal(result.not_before, null);
+    assert.ok(browserVersions[mode].includes(result.browser_version), 'Unexpected workload browser version');
+    assert.equal(page.page_status, 'success');
+    assert.equal(page.validation, 'valid');
+    assert.equal(page.error, null);
+    assert.equal(page.http_status, 200);
+    assert.equal(page.final_url, page.url);
+    assert.equal(page.depth, 0);
+    assert.equal(page.evidence, undefined);
+    checkDiscovery(page.discovery);
+    assert.equal(page.record_count, 1);
+    assert.equal(record.run_id, last.run_id);
+    assert.equal(record.source_id, source_id);
+    assert.equal(record.url, page.url);
+    assert.equal(record.source_record_id, null);
+    assert.equal(record.record_key, hash([source_id, 'url-position', page.url, 0]));
+  }
+  assert.ok(attemptMs <= last.data.elapsed_ms, 'Workload attempts exceed run time');
+  return attemptMs;
+}
+
+{
+  await using cleanup = new AsyncDisposableStack();
+  const data_dir = await mkdtemp(join(tmpdir(), 'collector-stability-'));
+  cleanup.defer(() => rm(data_dir, {recursive: true, force: true}));
+  const site = await fixture();
+  cleanup.defer(() => site.close());
+  started = process.hrtime.bigint();
+  emit({ type: 'start', smoke, limits, versions: installed, platform: process.platform, arch: process.arch });
   do {
     site.hits.length = 0;
-    const jobs = engines.map(mode => {
+    const jobs = Object.keys(engines).map(mode => {
       const source_id = 'probe-' + mode;
       return {
         source: source({ source_id, mode, respect_robots_txt: false, browser: { wait_selector: 'h1' },
@@ -29,49 +146,73 @@ try {
           site.base + (mode === 'http' ? '/ok' : '/dynamic') + '?mode=' + mode + '&round=' + rounds + '&i=' + i) },
       };
     });
-    const streams = new Map();
-    let active = 0, peak = 0;
+    const plans = jobs.map(plan);
+    const planned = plans.flatMap(({request}) => request.seed_urls);
+    const streams = new Map(plans.map(({source}) => [source.source_id, []]));
+    const active = new Map();
+    let peak = 0;
     for await (const {source_id, event} of collectMany(jobs, { data_dir, browser_manifest, limits })) {
       eventSchema.parse(event);
       if (event.type === 'attempt_result' && event.data.error)
         emit({ type: 'failure', source_id, elapsed_ms: elapsed(), code: event.data.error.code, stage: event.data.error.stage });
       if (event.type === 'run_finished' && event.data.status !== 'success')
         emit({ type: 'incomplete', source_id, elapsed_ms: elapsed(), reason: event.data.stop_reason, counts: event.data.counts, errors: event.data.errors });
-      if (!streams.has(source_id)) streams.set(source_id, []);
       const events = streams.get(source_id);
+      assert.ok(events, 'Unexpected workload source');
       assert.equal(event.seq, events.length + 1);
-      if (event.type === 'attempt_started') peak = Math.max(peak, ++active);
-      if (event.type === 'attempt_result') active--;
+      if (event.type === 'attempt_started') {
+        assert.ok(!active.has(source_id));
+        active.set(source_id, event.data.request_id);
+        peak = Math.max(peak, active.size);
+      }
+      if (event.type === 'attempt_result') {
+        assert.equal(active.get(source_id), event.data.request_id);
+        active.delete(source_id);
+      }
       events.push(event);
     }
-    assert.equal(active, 0);
+    assert.equal(active.size, 0);
     assert.equal(peak, 1);
     const counts = {};
-    for (const {source: config, request} of jobs) {
+    let attemptMs = 0, longestRunMs = 0;
+    for (const expected of plans) {
+      const config = expected.source;
       const events = streams.get(config.source_id);
+      attemptMs += verifyPages(events, expected);
       const last = events.at(-1);
-      assert.equal(last.type, 'run_finished');
-      assert.equal(last.data.status, 'success');
-      assert.equal(last.data.counts.succeeded_pages, 4);
-      assert.equal(last.data.counts.attempts, 4);
-      assert.equal(last.data.counts.records, 4);
+      longestRunMs = Math.max(longestRunMs, last.data.elapsed_ms);
       const state = await readRun(last.run_id, {data_dir});
-      assert.deepEqual(state.counts, last.data.counts);
-      const journal = join(data_dir, state.output.records);
-      const rows = (await readFile(journal, 'utf8')).trim().split('\n').map(JSON.parse);
+      assert.deepEqual(state, last.data);
+      assert.deepEqual(await journal(join(data_dir, state.output.events)), events);
+      const rows = await journal(join(data_dir, state.output.records));
       assert.deepEqual(rows, events.filter(e => e.type === 'record_committed').map(e => e.data));
-      assert.deepEqual(rows.map(r => r.url).sort(), request.seed_urls.slice().sort());
       for (const row of rows) {
         assert.equal(row.content_hash, hash(row.payload));
-        assert.equal(row.payload.title, config.mode === 'http' ? '测试项目 Café' : 'Rendered by JavaScript');
+        assert.deepEqual(row.payload, {title: config.mode === 'http' ? '测试项目 Café' : 'Rendered by JavaScript'});
       }
       counts[config.mode] = rows.length;
       pages += rows.length;
     }
+    // Check the server's observations independently of the collector and
+    // its journals. Preserve multiplicity and the full query, not ordering.
+    const received = [];
+    for (const hit of site.hits) {
+      const url = new URL(hit.url, site.base);
+      if (url.pathname !== '/ok' && url.pathname !== '/dynamic') continue;
+      assert.equal(hit.method, 'GET', 'Unexpected fixture request method');
+      received.push(url.href);
+    }
+    assert.deepEqual(received.sort(), planned.sort(), 'Fixture requests differ from the planned pages');
     rounds++;
-    emit({ type: 'round', rounds, elapsed_ms: elapsed(), pages, counts, peak, node_rss: process.memoryUsage().rss });
-  } while (!smoke && (elapsed() < 7200000 || pages < 200));
-} finally {
-  await site.close(); await rm(data_dir, {recursive:true, force:true});
+    // A clock tick during output must not turn a short round into a pass.
+    const previousMs = completedMs;
+    completedMs = elapsed();
+    const roundMs = completedMs - previousMs;
+    // The single origin serializes attempts, whose times are rounded down.
+    // Runs overlap and their budgets round up, so only bound the longest.
+    assert.ok(attemptMs <= roundMs, 'Serial attempts exceed round time');
+    assert.ok(longestRunMs <= roundMs + 1, 'Workload run exceeds round time');
+    emit({ type: 'round', rounds, elapsed_ms: completedMs, pages, counts, peak, node_rss: process.memoryUsage().rss });
+  } while (!smoke && (completedMs < 7200000 || pages < 200));
 }
 emit({ type: 'end', rounds, pages, elapsed_ms: elapsed(), smoke });

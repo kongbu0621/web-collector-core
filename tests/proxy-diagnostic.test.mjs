@@ -4,7 +4,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { endpoint, permitted, outcome } from '../scripts/diagnose-practice-proxy.mjs';
+import { endpoint, permitted, outcome, finalOutcome } from '../scripts/diagnose-practice-proxy.mjs';
 
 const site = 'https://www.scrapingcourse.com';
 const dynamic = site + '/javascript-rendering';
@@ -60,6 +60,29 @@ test('practice probe never promotes a challenge, denial, rate limit or empty res
   }
   assert.equal(outcome(200, false, false), 'UNVERIFIED');
   assert.equal(outcome(200, false, true), 'CONTENT');
+});
+
+test('a late 429 outlives a DOM timeout or a provisional content result', () => {
+  const timeout = { name: 'TimeoutError', message: 'wait expired' };
+  assert.equal(finalOutcome({http:200,rate_limited:true}, timeout), 'RATE_LIMITED');
+  assert.equal(finalOutcome({http:200,rate_limited:true,result:'CONTENT'}), 'RATE_LIMITED');
+  assert.equal(finalOutcome({http:429}, timeout), 'RATE_LIMITED');
+  assert.equal(finalOutcome({http:200}, timeout), 'TIMEOUT');
+  assert.equal(finalOutcome({http:200,result:'CONTENT'}, new Error('close failed')), 'PROBE_ERROR');
+  assert.equal(finalOutcome({}, new Error('ERR_CERT_AUTHORITY_INVALID')), 'TLS_ERROR');
+});
+
+test('A25 practice probe distinguishes navigation failures from URLs and call logs', () => {
+  for (const [message, expected] of [
+    ['net::ERR_CONNECTION_RESET at https://fixture.invalid/ERR_CERT_DATE_INVALID', 'PROBE_ERROR'],
+    ['page.goto: failed\nCall log:\n  - navigating to https://fixture.invalid/SEC_ERROR_UNKNOWN_ISSUER', 'PROBE_ERROR'],
+    ['MOZILLA_PKIX_ERROR_SELF_SIGNED_CERT at https://fixture.invalid/timeout', 'TLS_ERROR'],
+    ['NS_ERROR_NET_TIMEOUT at https://fixture.invalid/ssl', 'TIMEOUT'],
+  ]) {
+    const error = new Error(message);
+    assert.equal(finalOutcome({}, error), expected);
+    assert.equal(finalOutcome({http: 429}, error), 'RATE_LIMITED');
+  }
 });
 
 test('practice probe requires opt-in and redacts configuration errors before dialing', async () => {

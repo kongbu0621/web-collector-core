@@ -1,0 +1,5281 @@
+{
+  "round": 207,
+  "date": "2026-12-20",
+  "reviewed_pr": 19,
+  "merge_commit": "404557c9fdd8801990c4f19885b621a26d277767",
+  "s58_merge": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+  "target_pr": 21,
+  "parent": "4e17ccc485d4ea88fb60f9bc203f00251f085e65",
+  "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+  "inputs_sha256": {
+    "scripts/verify-stability.mjs": "0360371422230307ed1e601e891ad4305b72e866e3109d794c865a226b65ceb4",
+    "tests/diagnostics/stability.mjs": "0c349da499a4c4a43f5ec274d67cdf4eb945bec74569fe40af93cb33c3b0a948",
+    "tests/review-s57-stability.test.mjs": "cbdc0b6ca2974527f2357212c3e5b5a0b525516ad66a7294bbb8e5401427b5d7",
+    "scripts/install-browsers.mjs": "df1b2ec7fa86791b61983b4093105f43df8a003b125188e98a5ddff6eef2d96c",
+    "scripts/observe-stability.py": "ac9a60cf85f29e1d8ef6fff5a310bf6654631e0172553493de127c135586b3b4",
+    "scripts/stability.mjs": "ab3adfcb8bccd849bbcd5016bb2ec99e48d4d4cff5c6475ac1ecd7f51a3a66e6",
+    "package-lock.json": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9",
+    "browsers.lock.json": "0ed4c9a1d63d14c8336decc3f1d340d88690cbfa6eaafd2297a806234971fdf1"
+  },
+  "historical_cross_checks": {
+    "inputs": 184,
+    "inputs_sha256": "b986b198201cd59661b8ed8c98cbe4cd0f6ccbb1c6e9ec8d1f0ca2e57374490a",
+    "review_hashes": 7,
+    "workload_inputs": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "parent": "8dc601febcbd33d806e74edfcef9eb0dbc9a4acf8f5a8be191e47db5625fd4fc",
+      "clean": "8dc601febcbd33d806e74edfcef9eb0dbc9a4acf8f5a8be191e47db5625fd4fc"
+    },
+    "raw_sha256": "62603471def2c2ac75c2537620eb198cb9c8e30889267397165d51f6913fda40",
+    "positive_trend_checks": 3,
+    "archive_compatibility": 40,
+    "archive_dns_failures": 9,
+    "network_initial": "NOT_PASSED",
+    "network_repeats": 3,
+    "historical_platforms": {
+      "linux-x64": "PASS_LOCAL",
+      "win32-x64": "BLOCKED",
+      "linux-arm64-gx10": "BLOCKED",
+      "darwin": "NOT_RUN"
+    }
+  },
+  "replay": {
+    "workload": "s54",
+    "archive": "docs/evidence/s57-stability.ndjson",
+    "report": "docs/evidence/s57-stability.json",
+    "report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+    "compiled_merges_with_identical_reports": [
+      19,
+      20
+    ],
+    "s54_2_rejected_prior_stream_by_both_commands": true,
+    "historical_rounds": 35,
+    "historical_pages": 420,
+    "historical_samples": 14658,
+    "full_windows": 122,
+    "tail_samples": 18,
+    "diagnostic_rejections": {
+      "original": 15,
+      "parent": 23,
+      "fixed": 37
+    },
+    "fixed_rejected_cases": [
+      "smoke",
+      "conflicting_smoke",
+      "different_inputs",
+      "missing_platform",
+      "wrong_platform",
+      "wrong_arch",
+      "numeric_date",
+      "invalid_date",
+      "missing_cpu",
+      "missing_cpu_count",
+      "missing_versions",
+      "wrong_engine_version",
+      "missing_native_storage",
+      "wrong_sqlite_version",
+      "wrong_parser_version",
+      "fractional_processes",
+      "fractional_bytes",
+      "impossible_early_rounds",
+      "missing_window_progress",
+      "missing_sample_window",
+      "regressed_time",
+      "impossible_clock_precision",
+      "missing_round",
+      "backend_loss",
+      "count_drift",
+      "short_run",
+      "short_observation",
+      "missing_peak",
+      "impossible_peak",
+      "unexplained_cpu",
+      "unexplained_rss",
+      "unexplained_processes",
+      "rss_without_process",
+      "live_child",
+      "zombie",
+      "nonzero_exit",
+      "incomplete"
+    ]
+  },
+  "regression": {
+    "file": "tests/review-s57-stability.test.mjs",
+    "pr19": {
+      "tests": 57,
+      "pass": 10,
+      "fail": 47,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "log_sha256": "cfb761d600ac3558139c1c61554c4e98ca6ce3e8415ac2735fe3217736dcdb1d"
+    },
+    "parent": {
+      "tests": 57,
+      "pass": 17,
+      "fail": 40,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "log_sha256": "3bb1ecd94d0b07fd969a68ad898fe82a42f04b5141af900490324ca50f7badc1"
+    },
+    "fixed": {
+      "tests": 57,
+      "pass": 57,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "log_sha256": "c548faaab87908ffe957f7025ec8cc8ecb79cb3bcfa0bdb47ae2ee285e344faa"
+    },
+    "method": "Run the same new tests in each built checkout. In-memory controls use a local test fingerprint. Historical replay always uses the unmodified NDJSON.",
+    "negative_control_failures": {
+      "no_browser_lock": 2,
+      "no_version_check": 11,
+      "no_stop_check": 1,
+      "no_peak_check": 3,
+      "reject_tail_peak": 9,
+      "no_progress_upper_bound": 3,
+      "no_shared_start": 1,
+      "extra_rounding": 1,
+      "no_sample_spacing": 1,
+      "no_tail_time": 1,
+      "plain_json": 12,
+      "unchecked_date": 1
+    }
+  },
+  "boundary_checks": {
+    "method": "Vary the tail from 0 through 119 samples. Raise each global peak in isolation. Simulate delayed reads and independently timed starts using the archived round times. These are in-memory checks of the verifier.",
+    "unchanged_peak_controls": 120,
+    "valid_partial_window_peaks": 357,
+    "impossible_full_window_peaks_rejected": 3,
+    "simulated_timelines": 160,
+    "progress_changes_during_simulated_reads": 91,
+    "encoding_and_newline_controls": 8,
+    "invalid_separators_rejected": 3,
+    "entrypoint_fallback": "Replayed in a temporary script with import.meta.main unavailable on Node 24.24.0. Output matched the historical report."
+  },
+  "validation": {
+    "prior_cases": {
+      "tests": 6235,
+      "pass": 6235,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "log_sha256": "5a5752cd852ceca911b02eaef3a20559e886ef5591a2bd34b8785cb34065ed00"
+    },
+    "clean_core": {
+      "tests": 6292,
+      "pass": 6292,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "log_sha256": "f1328bf4dc5c7c1f2de8debcf209227af3d7df235d95a79e1f05f74cd4a926f3"
+    },
+    "test_files": 194,
+    "clean_install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+    "compiled_files_identical_to_parent": 120,
+    "schemas": 11,
+    "architecture": 11,
+    "compatibility": 10,
+    "package_checks": 37,
+    "dependencies": "INVENTORY_VERIFIED"
+  },
+  "limits": [
+    "Historical counts, network and release results were cross-checked from the archived files. No new browser run, external-site test or two-hour observation was performed.",
+    "The host, process identity history and absence of leaks cannot be proved by summary metrics. A partial final window can contain the global maximum.",
+    "No changes to the workload, runtime, locks or historical evidence. Release remains blocked."
+  ],
+  "observer_review": {
+    "round": 208,
+    "date": "2026-12-20",
+    "reviewed_pr": 19,
+    "target_pr": 21,
+    "parent": "7807c6df5b768221bce3adb1842e73422d2712c2",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "system_psutil": "5.9.8",
+    "inputs_sha256": {
+      "scripts/observe-stability.py": "cb837a9441ae3fe21bb0abfcc7a8c54462dc9c0872df1146d13a1e0ac0135add",
+      "scripts/stability.mjs": "e14bd4c245f99a04000f2ba7933e4ef1614d4f152fa6729a665b63cdec5df746",
+      "scripts/verify-stability.mjs": "5fd093575af0b02a66343cc8c35c02787055d5100e331d7b0ace85b18a7254f6",
+      "tests/diagnostics/stability-observer.py": "a922b93e4f6a87b140936d0eb8364da66db3768f8cecf7f99b33c59c596106c5",
+      "tests/diagnostics/stability-workload.mjs": "75a49e02fae90feb34fe24bb096f0059af9182cb0b172440e2f8a97a548cc587",
+      "tests/review-s57-observer.test.mjs": "153165edc117e8f213c1e29303873fc074884fb94ad017745e79e6610ee88b65",
+      "tests/review-s57-stability.test.mjs": "ae2f799050e5405ed0362c8637b912bb73980c45f6770f6c6ee174311a38c9c3"
+    },
+    "workload_fingerprints": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "base": "8dc601febcbd33d806e74edfcef9eb0dbc9a4acf8f5a8be191e47db5625fd4fc",
+      "ready": "dcdad00aae7945170520e528be6d2179ff240a39c17e2684326e6626ace6be34"
+    },
+    "regression": {
+      "file": "tests/review-s57-observer.test.mjs",
+      "pr19": {
+        "tests": 36,
+        "pass": 4,
+        "fail": 32,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "9338a7f7645a1019a5777bc1909f09b3c088bc00037e094af2053d0dc3fe6ded"
+      },
+      "parent": {
+        "tests": 36,
+        "pass": 4,
+        "fail": 32,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "1d3736135e4f37006283f47d3bb93fcf1b4ac8b5e6572d7adee616489b64d532"
+      },
+      "fixed": {
+        "tests": 36,
+        "pass": 36,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "2e001e2e635efb286ffa596d4ff1a47b8ae4dcc9d2c308a93e209fbbde661574"
+      },
+      "scope": "Old-version failures include absent verification steps. The tests drive clocks, workloads and process tables in isolation. They do not attest to a real long run.",
+      "s57_combined": {
+        "tests": 93,
+        "pass": 93,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "65698ad9024831c43d30f12ff1aa04c32fd954eef9f3d6acdee25c491410c7ed"
+      },
+      "before_delayed_fixture_correction": {
+        "tests": 6328,
+        "pass": 6327,
+        "fail": 1,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "6477e83ff43f0c46fd73d48d2cce18588266fd63c8a8b514fea39f745295dd04"
+      },
+      "prior_control_corrected": "Delaying every window from the fourth by 29 s while keeping the last progress count at 34 now fails. Delaying the subsequent rounds and end by the same offset passes.",
+      "negative_control_failures": {
+        "zombie": 2,
+        "unchecked_exit": 1,
+        "join": 2,
+        "end_time": 1,
+        "allow_duplicate": 2,
+        "allow_rounding": 1,
+        "trust_status": 1,
+        "ignore_hash": 1,
+        "wrong_clock": 1,
+        "ignore_events": 1,
+        "ignore_summary": 1,
+        "ignore_mode": 1,
+        "allow_duplicate_record": 1,
+        "replace_decoding_errors": 1,
+        "lost_pair": 1,
+        "allow_missing_final": 1,
+        "unicode_sort": 1
+      }
+    },
+    "linux_checks": {
+      "method": "Use a local child that exited before the first psutil sample. Check whether its identity was retained before reaping it. In separate smoke-only tests launch a temporary Node child under the observer.",
+      "first_sample_zombie": {
+        "parent_count": 0,
+        "fixed_count": 1,
+        "reaped_after_check": true
+      },
+      "child_joined": [
+        "normal exit",
+        "sampling interruption",
+        "nonzero exit"
+      ],
+      "http_branch": "Four real local HTTP pages in a temporary HTTP-only copy. Events, records and readRun summary agreed. No browser result inferred."
+    },
+    "historical_replay": {
+      "unchanged_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "matches_rebuilt_merges": [
+        19,
+        20
+      ],
+      "rejected_copies_per_merge": 37,
+      "current_build_rejects_archive": true,
+      "simulated_boundaries": {
+        "control": 120,
+        "passed": 357,
+        "rejected": 3,
+        "delays": 160,
+        "totalSamples": 2313169,
+        "uniqueRemainders": 48,
+        "slowReads": 91,
+        "formats": 8,
+        "badEncoding": 3
+      },
+      "filename_cases": {
+        "valid": 24,
+        "changed_rejected": 24
+      }
+    },
+    "validation": {
+      "clean_core": {
+        "tests": 6328,
+        "pass": 6328,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "f61c1475e0270e4a3dcad2b15d936b7c5c4c16ef975dc5d0626087f50b9a90e2"
+      },
+      "files": 195,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    },
+    "limits": [
+      "Changed the workload and observer. Historical zero survivors and zombies only cover identities recorded by the old observer. Missed processes cannot be reconstructed.",
+      "No new two-hour observation, physical browser run, external site or other platform. No runtime, dependency lock or historical archive changes. Release remains blocked."
+    ]
+  },
+  "sampling_and_pages": {
+    "round": 209,
+    "date": "2026-12-20",
+    "reviewed_pr": 19,
+    "target_pr": 21,
+    "parent": "097128a57deec191a9efe2c3fe3c7f9f80acec94",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/observe-stability.py": "6f664e6f05c7dd2e4ecdf44eb70c98a66acc2fd4ed346a65e6c3edede4c70277",
+      "scripts/stability.mjs": "a8382cf257fa5b037e3ee0bc01ff576212b254ff2b68304d367972a5469845db",
+      "tests/diagnostics/stability-observer.py": "3fbbdd485ab39d832fa63e8e45d17ee65047ceccc14b0598a337943905813b8a",
+      "tests/diagnostics/stability-workload.mjs": "4a99a20e25ee911e0b6641aecc8deaa71292fb5a0e6e77cbac82e73a170c857d",
+      "tests/review-s57-observer.test.mjs": "5e09054d9cc9965e2f107f70aa344ff055ad69657e4b87d474569e5b7500369f",
+      "tests/diagnostics/stability.mjs": "51832e3e41a21ad332672e779504c15926cf5a7274959fafed77e6e274ec94bd",
+      "tests/review-s57-stability.test.mjs": "34b2a314a84e4785fdd77bdb01e4f618af400f128348acd9ad7418c356d643b0",
+      "scripts/verify-stability.mjs": "5fd093575af0b02a66343cc8c35c02787055d5100e331d7b0ace85b18a7254f6"
+    },
+    "workload_fingerprints": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "base": "dcdad00aae7945170520e528be6d2179ff240a39c17e2684326e6626ace6be34",
+      "final": "dd5535306cbd0869e3b0a5d9df1d7e19bdc2e84e10f1e9d342e3e7bb8006cbe1"
+    },
+    "regression": {
+      "sampling_smoke_pages": {
+        "file": "tests/review-s57-observer.test.mjs",
+        "pr19": {
+          "tests": 34,
+          "pass": 4,
+          "fail": 30,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "7dea420a9a0fcc7e2d18d0366be4d1d56c8f17146adfc97e9b4995d0588f26b7"
+        },
+        "parent": {
+          "tests": 34,
+          "pass": 4,
+          "fail": 30,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "dd883d66b1b1e6857b46f615db3665424a7998df3782d208516988a59995e451"
+        },
+        "fixed": {
+          "tests": 34,
+          "pass": 34,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "069e232a55f9c9640b55a074264b550d0d537bc80ae6dca654d05eaf443afbfa"
+        }
+      },
+      "progress_diagnostics": {
+        "file": "tests/review-s57-stability.test.mjs",
+        "pr19": {
+          "tests": 2,
+          "pass": 0,
+          "fail": 2,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "64f90fca5344912a5f8b85c859731299f2c0a2a46b57909503df15cae130ee4f"
+        },
+        "parent": {
+          "tests": 2,
+          "pass": 0,
+          "fail": 2,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "c6d01d7ed576d8c0ab07e417b0082f7f33b5d84c98c572351ff2176c545202c8"
+        },
+        "fixed": {
+          "tests": 2,
+          "pass": 2,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "2efb57fb52a690c4dec3743054c74f1768293ec9f06ef7800d96e46c1d5b5fea"
+        },
+        "scope": "PR 19 did not implement either progress control. The parent rejected two structurally possible streams because the mutations left their progress unchanged. These are synthetic timing controls only."
+      },
+      "s57_combined": {
+        "tests": 129,
+        "pass": 129,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "d2b0f758753744beec1e4f7523de123902f75b8bfedcb84f4d5f52d03a6399bc"
+      },
+      "reverted_checks": {
+        "lost_history": "CPU accounting / gap",
+        "last_tick": "CPU accounting / delay",
+        "mix_pid": "CPU accounting / reuse",
+        "regressing_counter": "CPU accounting / regress",
+        "include_partial": "CPU accounting / partial",
+        "count_twice": "CPU accounting / duplicate",
+        "one_core_cap": "CPU accounting / parallel",
+        "allow_boolean": "invalid smoke report / round-bool",
+        "ignore_peak": "invalid smoke report / peak$",
+        "ignore_source": "page linkage / start-source",
+        "trust_summary": "page linkage / summary-run",
+        "ignore_seq": "page linkage / summary-seq",
+        "unbound_attempt": "page linkage / foreign-request",
+        "unbound_record": "page linkage / record-run",
+        "ignore_key": "page linkage / record-key",
+        "wrong_page": "page linkage / page-final",
+        "wrong_count": "page linkage / page-count",
+        "trust_success": "page linkage / page-failed",
+        "late_read": "diagnostic progress controls / all",
+        "unseen_progress": "diagnostic progress controls / none"
+      },
+      "reversal_result": "Each reversal in a temporary copy failed the named regression and passed one positive control.",
+      "simulated_window": {
+        "scenario": "Two processes at 10% each. Omit the child at second 60 and observe it again at second 60.5.",
+        "parent_peak_pct": 1220,
+        "fixed_peak_pct": 20
+      }
+    },
+    "local_checks": {
+      "linux_cpu": {
+        "psutil": "5.9.8",
+        "readings": [
+          {
+            "elapsed": 0.5000753710046411,
+            "cumulative": 0.06,
+            "before": 12.0,
+            "fixed": 12.0
+          },
+          {
+            "elapsed": 1.0001501180231571,
+            "cumulative": 0.1,
+            "before": 0.0,
+            "fixed": 0.0
+          },
+          {
+            "elapsed": 1.5002236180007458,
+            "cumulative": 0.16,
+            "before": 32.0,
+            "fixed": 10.0
+          }
+        ],
+        "reaped": true
+      },
+      "method": "Real process and psutil CPU readings with the middle process snapshot deliberately omitted. Compare the recovery sample to the delta divided by the actual interval.",
+      "first_sample_zombie_detected": true,
+      "child_joined": [
+        "normal exit",
+        "sampling interruption",
+        "nonzero exit"
+      ],
+      "http_only": "Four real local HTTP pages in a temporary HTTP-only copy. Events, records and readRun summary agreed.",
+      "mixed_smoke": {
+        "scope": "Local fixture, real HTTP, scheduler, extraction, storage, events and observer. Browser responses simulated in a temporary build. No real browser or long run.",
+        "pages": 12,
+        "counts": {
+          "http": 4,
+          "browser": 4,
+          "stealth": 4
+        },
+        "samples": 13,
+        "surviving": 0,
+        "zombies": 0,
+        "smoke": true,
+        "duration_and_pages_met": false
+      },
+      "additional_simulations": {
+        "seed": 209,
+        "ticks": 10000,
+        "identities": 2463,
+        "mix": {
+          "normal": 43999,
+          "reused": 2455,
+          "gap": 18074,
+          "partial": 4498,
+          "duplicate": 4538,
+          "zombie": 4463,
+          "backwards": 4428
+        },
+        "invalid_smoke_rejected": 197
+      },
+      "simulation_method": "Fixed per-process CPU rates, variable intervals (0.5 to 3 seconds), eight slots, seed 209. Check the CPU sum, RSS and process count each time. Independently omit or invalidate one field at a time in a short workload."
+    },
+    "historical_replay": {
+      "unchanged_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "matches_rebuilt_merges": [
+        19,
+        20
+      ],
+      "rejected_copies_per_merge": 37,
+      "current_build_rejects_archive": true,
+      "simulated_boundaries": {
+        "control": 120,
+        "passed": 357,
+        "rejected": 3,
+        "delays": 160,
+        "totalSamples": 2313169,
+        "uniqueRemainders": 48,
+        "slowReads": 91,
+        "formats": 8,
+        "badEncoding": 3
+      }
+    },
+    "limits": [
+      "The first reading uses one sampling interval. A returning process uses the elapsed interval since its last complete reading. Averages across gaps cannot recover transient peaks or unseen processes.",
+      "No inference about missed samples or page identity in the original observation. The archive only contains aggregates.",
+      "No runtime, dependency lock or historical archive changes. A new two-hour run on the target browser builds, external sites and other platforms remain unverified. Release remains blocked."
+    ],
+    "validation_before_progress_cases": {
+      "tests": 6362,
+      "pass": 6362,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "log_sha256": "f4ecae2d6ff4fade30dfe98dbb62952dfa96db88551009714bf4e6be1c41813a"
+    },
+    "validation": {
+      "clean_core": {
+        "tests": 6364,
+        "pass": 6364,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "044eff90c808d53985fb738aad36decb776d1a66c1a0781fce649f83ac8063d4"
+      },
+      "files": 195,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
+  },
+  "network_observation": {
+    "round": 210,
+    "date": "2026-12-20",
+    "reviewed_pr": 19,
+    "target_pr": 21,
+    "parent": "8adc6620ba64eec1f8f128dc3ea2e4a5125c8761",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/network-audit.py": "456b9b732f0e444da0c5d38fee2ec3f8d41a1a897ee8dc2f387458453fc82165",
+      "scripts/observe-stability.py": "08927f22af8573007652a4dfebeae0e6ab85cfd5b59f3d9446d8770f066bc9e8",
+      "scripts/verify-stability.mjs": "f7a988b77cdc843781c755ce365aacbbfe1c9de16fec9999ed8bf576171ca8f1",
+      "scripts/fixture_workload.py": "2b6155a187e88ceb50c007fadd87052aec41fd712c99fc982c45d4fbff0d3621",
+      "tests/diagnostics/stability-observer.py": "d23ccb32b978701e978c6841df590b1e80c14437fdff7c6da508afd7ad4ef6ef",
+      "tests/review-s57-observer.test.mjs": "3edbe19adfdb684709fd75e56abdc78c467e4335e141e57d1310f1620f7fe06b",
+      "tests/review-s57-stability.test.mjs": "62dbab017b6d4b678f5eb95a5d83928c04cbc3522299953b042d8be0a0ad43a2",
+      "tests/diagnostics/network-audit.py": "e8e1951d6093844aa304fd30d00d3c365a0058e8f958997c391b8a665df57df2",
+      "tests/review-s57-network.test.mjs": "8fb0088b19495180dda6593722b3a8d546cf7016b08fa3a9e3a8384b82e5e355"
+    },
+    "workload_fingerprints": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "base": "dd5535306cbd0869e3b0a5d9df1d7e19bdc2e84e10f1e9d342e3e7bb8006cbe1",
+      "final": "18412f96b2c31ed69b0298113e9bb360079e5a582cabc88d1447d8ae3e906e35"
+    },
+    "regression": {
+      "local_audit": {
+        "file": "tests/review-s57-network.test.mjs",
+        "pr19": {
+          "tests": 42,
+          "pass": 13,
+          "fail": 29,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "db3c02583ed4f62658e3bac368d78f433a0a0021079d8f28387b0d4fbeded452"
+        },
+        "parent": {
+          "tests": 42,
+          "pass": 13,
+          "fail": 29,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "d254f962c4ea9b28c6525c4cef521163fd869d727992147281e74123fcef7b83"
+        },
+        "fixed": {
+          "tests": 42,
+          "pass": 42,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "853c440604794455b2122cfbcba2e6557c1a1ead53e1af7b12c75b0563428220"
+        }
+      },
+      "child_lines": {
+        "file": "tests/review-s57-observer.test.mjs",
+        "pr19": {
+          "tests": 6,
+          "pass": 2,
+          "fail": 4,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "8c39cd166b699de100e4de191e439b937345e33613370dca9845c713005c161f"
+        },
+        "parent": {
+          "tests": 6,
+          "pass": 2,
+          "fail": 4,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "b167b2d4ae700bfa1200dba1fc81fa2e5fb43adb42e1e888d7881da470d6710b"
+        },
+        "fixed": {
+          "tests": 6,
+          "pass": 6,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "log_sha256": "38240250093b0100e61362f9bf08e71d2b34d241f5f0da519ebdcfdab3e8b069"
+        }
+      },
+      "a28_a29_combined": {
+        "tests": 177,
+        "pass": 177,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "4f1c064ad4849c8dd2724ec3acf70e918fac36677948b461e14d406755adfe58"
+      },
+      "reverted_checks": {
+        "first_counts": "incomplete workload / no-end",
+        "ignore_manifest": "requires manifest even under Python optimization / empty-manifest",
+        "ignore_denial": "inconclusive or failed observation / denied",
+        "ignore_external": "inconclusive or failed observation / external",
+        "ignore_exit_code": "inconclusive or failed observation / nonzero",
+        "ignore_minimum": "inconclusive or failed observation / too-few",
+        "ignore_loopback": "inconclusive or failed observation / no-loopback",
+        "ignore_legacy": "complete local smoke / legacy",
+        "miscount_zombie": "complete local smoke / zombie",
+        "drop_tree_error": "inconclusive or failed observation / tree-denied",
+        "allow_duplicate": "incomplete workload / duplicate",
+        "allow_non_integer": "incomplete workload / rounded",
+        "allow_boolean": "incomplete workload / wrong-round",
+        "ignore_end_boundary": "incomplete workload / truncated",
+        "allow_extra_round": "incomplete workload / extra-round",
+        "ignore_peak": "incomplete workload / peak",
+        "ignore_order": "incomplete workload / regressed-clock",
+        "ignore_schedule": "incomplete workload / limits",
+        "drop_termination": "observer joins child / interrupt",
+        "drop_force_wait": "observer joins child / timeout"
+      },
+      "scope": "Run the same new tests against both historical scripts and the fix. Old failures include missing failure reports and cleanup. Each of 20 temporary reversals failed its targeted test and passed the normal control.",
+      "framing_method": "One 639-byte short workload. Test all shorter prefixes, byte suffixes of length one and sequences of up to five rows drawn from its three rows.",
+      "additional_framing_cases": {
+        "strict_prefixes_rejected": 639,
+        "trailing_bytes_rejected": 256,
+        "orders_tested": 364,
+        "valid_orders": 1,
+        "lf_crlf_accepted": 8,
+        "invalid_separator_forms_rejected": 9
+      }
+    },
+    "process_cleanup": {
+      "psutil": "5.9.8",
+      "cases": [
+        {
+          "version": "base",
+          "fault": "interruption",
+          "joined_by_observer": false
+        },
+        {
+          "version": "base",
+          "fault": "read_error",
+          "joined_by_observer": false
+        },
+        {
+          "version": "final",
+          "fault": "interruption",
+          "joined_by_observer": true
+        },
+        {
+          "version": "final",
+          "fault": "read_error",
+          "joined_by_observer": true
+        }
+      ],
+      "all_reaped": true
+    },
+    "local_controls": {
+      "scope": "Real fixture, HTTP, scheduler, storage and psutil on ARM64 with simulated browser responses in a temporary build. No real browser acceptance.",
+      "a28": [
+        {
+          "status": "NOT_PASSED",
+          "code": 0,
+          "process_count": 1,
+          "sample_count": 153,
+          "loopback_observations": 217,
+          "external_observations": 0,
+          "denied_live": 0,
+          "pages": {
+            "http": 4,
+            "browser": 4,
+            "stealth": 4
+          }
+        },
+        {
+          "status": "NOT_PASSED",
+          "code": 0,
+          "process_count": 2,
+          "sample_count": 152,
+          "loopback_observations": 220,
+          "external_observations": 0,
+          "denied_live": 0,
+          "pages": {
+            "http": 4,
+            "browser": 4,
+            "stealth": 4
+          }
+        },
+        {
+          "status": "NOT_PASSED",
+          "code": 0,
+          "process_count": 1,
+          "sample_count": 146,
+          "loopback_observations": 193,
+          "external_observations": 0,
+          "denied_live": 0,
+          "pages": {
+            "http": 4,
+            "browser": 4,
+            "stealth": 4
+          }
+        }
+      ],
+      "a28_result": "All three controls failed the minimum PID count despite 12 pages and normal child exit.",
+      "a29": {
+        "smoke": true,
+        "pages": 12,
+        "checks_ok": true,
+        "duration_and_pages_met": false
+      }
+    },
+    "historical_replay": {
+      "a28": {
+        "script_sha256": "06d0d950219a6b783cfdcbbf258e51159b34d9c125ff2598a4dab523c1f1889c",
+        "record_sha256": "3a120172be486fabe6e1be862b0675c404d99a3a24e11f9e315aa3e5fe918ab1",
+        "recomputed_observation_hashes": 6,
+        "recomputed_repeat_sets": 1,
+        "statuses": [
+          "PASS_SAMPLE",
+          "NOT_PASSED",
+          "PASS_SAMPLE",
+          "PASS_SAMPLE",
+          "NOT_PASSED",
+          "PASS_SAMPLE",
+          "NOT_PASSED",
+          "PASS_SAMPLE",
+          "PASS_SAMPLE",
+          "PASS_SAMPLE"
+        ],
+        "interface_samples": 1332
+      },
+      "a28_order": "Original observation, first repeat attempt, five diagnostic runs and three fixed repeats.",
+      "a29_unchanged_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "matches_rebuilt_merges": [
+        19,
+        20
+      ],
+      "a29_rejected_copies_per_merge": 37,
+      "current_build_rejects_archive": true,
+      "simulated_boundaries": {
+        "control": 120,
+        "passed": 357,
+        "rejected": 3,
+        "delays": 160,
+        "totalSamples": 2313169,
+        "uniqueRemainders": 48,
+        "slowReads": 91,
+        "formats": 8,
+        "badEncoding": 3
+      }
+    },
+    "limits": [
+      "Stored A28 summaries and digests do not recover missing child logs. Sampling cannot rule out activity between observations.",
+      "The supervisor terminates and waits for the Node child that it started. This does not guarantee cleanup of all descendants after a forced exit.",
+      "No new physical browser run, external site, cross-platform or two-hour acceptance. Original evidence, runtime and dependency locks unchanged. Release remains blocked."
+    ],
+    "validation": {
+      "clean_core": {
+        "tests": 6412,
+        "pass": 6412,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "2d6bedb3133168171034c513124704d410e0e34e28235a66993f43f0e7e1f82d"
+      },
+      "files": 196,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
+  },
+  "fixture_and_window_progress": {
+    "round": 211,
+    "date": "2026-12-20",
+    "reviewed_pr": 19,
+    "target_pr": 21,
+    "parent": "8b7eb7cfc52339b4c6b6e498f15b464efd72e166",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/stability.mjs": "be5465617e2472c4aee7327bbc67fe4720c666d9d5d58d42290f7ef2f069189a",
+      "scripts/verify-stability.mjs": "f78d93a0a02d651540bee751bf0c84f81436c7c4f541be3e42b5d37bbd68be4b",
+      "tests/diagnostics/stability-workload.mjs": "78c5dbeeebe467272ee122d6e08ac079a4199985fbc56cf529304f914e63d132",
+      "tests/review-s57-observer.test.mjs": "21216c9ea93cb6b54db1616fdc2c98640cc1677937a26246b05991afc0f7a124",
+      "tests/review-s57-stability.test.mjs": "cd34b5ca235cc328632592651b424834723559f1400b91d4cffcc9f8a1f9278e"
+    },
+    "workload_fingerprints": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "base": "18412f96b2c31ed69b0298113e9bb360079e5a582cabc88d1447d8ae3e906e35",
+      "final": "ce254ceff7e788461f68493df14a334b990a29afacdf5f30e8400ca56322043d"
+    },
+    "regression": {
+      "added": 37,
+      "pr19": {
+        "tests": 37,
+        "pass": 11,
+        "fail": 26,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "7eb70993a5cece030701567e6a9a399e16284655b458f537ba460c5a38024c73"
+      },
+      "parent": {
+        "tests": 37,
+        "pass": 12,
+        "fail": 25,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "7524535de9e2cc9ed301fa74dfd539ac47fcab3c5e615e33336e707e898b23ac"
+      },
+      "fixed": {
+        "tests": 37,
+        "pass": 37,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "07af845346eae70ea108c68df5421b759f644493aa57cbaccbbed91b7501c980"
+      },
+      "a28_a29_combined": {
+        "tests": 214,
+        "pass": 214,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "83ab3aa6d9e4da8d56072c8e16ad69dcbbb1360ac56f9f2b61dab5bfc2732b16"
+      },
+      "temporary_reversals": {
+        "no_site_match": "no-hits",
+        "deduplicate": "extra-hit",
+        "counts_only": "replacement",
+        "wrong_round": "old-hit",
+        "ignore_versions": "versions",
+        "ignore_browser": "version-browser",
+        "ignore_stealth": "version-stealth",
+        "ignore_http": "version-http",
+        "allow_null": "null-version",
+        "allow_replay": "reused-run",
+        "ignore_network": "underreported-browser",
+        "ignore_sleep": "8 windows / -10 ms",
+        "ignore_prior_read": "11 windows / -2 ms",
+        "closed_rounding": "8 windows / -1 ms",
+        "closed_origin": "exclusive rounding endpoint / 0 ms"
+      },
+      "scope": "For each reversal the named regression failed and the normal case passed. Tests use simulated events and read times."
+    },
+    "local_checks": {
+      "http_method": "Use real Impit against four local fixture pages in an HTTP-only temporary copy. Keep the HTTP responses unchanged. Remove, replace, duplicate one server entry or add an unrelated favicon entry.",
+      "http_results": {
+        "base": {
+          "valid": "completed",
+          "miss": "completed",
+          "replace": "completed",
+          "duplicate": "completed",
+          "favicon": "completed"
+        },
+        "final": {
+          "valid": "completed",
+          "miss": "rejected",
+          "replace": "rejected",
+          "duplicate": "rejected",
+          "favicon": "completed"
+        }
+      },
+      "mixed_smoke": {
+        "initial_result": "The temporary browser double omitted the runtime parameter and treated the lock string as an object. The observer failed closed. Corrected the double and reran.",
+        "scope": "Real local fixture, HTTP, scheduler, SQLite, extraction, event journals and observer. The two browser responses and version strings were simulated in a temporary build.",
+        "pages": 12,
+        "counts": {
+          "http": 4,
+          "browser": 4,
+          "stealth": 4
+        },
+        "smoke": true,
+        "duration_and_pages_met": false,
+        "surviving": 0,
+        "zombies": 0,
+        "wrong_browser_versions_rejected": [
+          "chromium",
+          "camoufox"
+        ]
+      }
+    },
+    "cross_window_checks": {
+      "method": "Independent difference constraints for Node startup, round completion, emission, sample, progress read and end. Check feasibility by relaxation on a microsecond grid. Vary 8 and 11 window spans, delays and the startup boundary over several tail sizes.",
+      "comparison": {
+        "cases": 1116,
+        "valid": 327,
+        "invalid": 789,
+        "priorFalsePass": 81
+      },
+      "fixed_disagreements": 0
+    },
+    "historical_replay": {
+      "a29_unchanged_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "matches_rebuilt_merges": [
+        19,
+        20
+      ],
+      "a29_rejected_copies_per_merge": 37,
+      "current_build_rejects_archive": true,
+      "simulated_boundaries": {
+        "control": 120,
+        "passed": 357,
+        "rejected": 3,
+        "delays": 160,
+        "totalSamples": 2313169,
+        "uniqueRemainders": 48,
+        "slowReads": 91,
+        "formats": 8,
+        "badEncoding": 3
+      }
+    },
+    "limits": [
+      "The fixture checks page URLs and multiplicity only. Subresources can increase network counts. Historical aggregate rows contain no per-attempt versions or server hits.",
+      "No new real browser, external site, cross-platform or two-hour acceptance. Original evidence, runtime and dependency locks remain unchanged. Release remains blocked."
+    ],
+    "validation": {
+      "clean_core": {
+        "tests": 6449,
+        "pass": 6449,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "3995be2d9b392fe661aa60171cf6b5e2163b5eac33de3eb8595c5cfc4817a08a"
+      },
+      "files": 196,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
+  },
+  "smoke_runtime": {
+    "round": 212,
+    "date": "2026-12-20",
+    "reviewed_pr": 19,
+    "target_pr": 21,
+    "parent": "204b783a36fad10533b4dfbdc884938ef042e9b5",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/fixture_workload.py": "a1ced82866d2347cbd46aebea64d888c85a1b64c589490dd35405dbdac013441",
+      "scripts/network-audit.py": "1c0017f128dbf48fe92ab6245052b2f9621371295d81db2d44c13796a0ccc452",
+      "scripts/observe-stability.py": "24529016e4823e9757374a375ddffb22dcfbe1bcf3dce35acf749772bdaf329f",
+      "scripts/verify-stability.mjs": "7296fc08a051e79c5f932667e2dbd324c53fd73d2506b4229cfdb002b0398cd4",
+      "tests/diagnostics/network-audit.py": "95df8e6d3e63f5246cc7920e8b4551a5163d3d7bce1db912e225b46636135057",
+      "tests/diagnostics/stability-observer.py": "281e7e0f4e8ad844e2c7038506d5961eb1aeb578d657a8ceb7b7ccfcaf1b4fc8",
+      "tests/review-s57-stability.test.mjs": "dbb67441b3927f4b791d52f0f738c6b0ebafb561931d7786876a22530ed08e36"
+    },
+    "workload_fingerprints": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "base": "ce254ceff7e788461f68493df14a334b990a29afacdf5f30e8400ca56322043d",
+      "final": "a9990193b29923e1a290c3cc650b352986666210e5b013adbbe0f3cc9e3c6cd6"
+    },
+    "regression": {
+      "added": 94,
+      "pr19": {
+        "tests": 94,
+        "pass": 9,
+        "fail": 85,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "53612b859b18b2cf1d4929e4da7d7296d478bb35610e739786abb8aed01dd4db"
+      },
+      "parent": {
+        "tests": 94,
+        "pass": 17,
+        "fail": 77,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "05dfe9a240b925ae3e4fb0acba7555a5e5858055ae2948666fb93ff453c9acce"
+      },
+      "fixed": {
+        "tests": 94,
+        "pass": 94,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "eb8eaaf1d4992d756371c6158242e2f420bd7e785e0d1fad77b4209813745bc6"
+      },
+      "scope": "The original observer does not call the independent verifier. Three long positive controls on PR 19 fail that invocation assertion. Test counts are not defect counts.",
+      "a28_a29_combined": {
+        "tests": 308,
+        "pass": 308,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "c855bef01ef5ad958efce3a418ecd99cdd776ce30b2f9a0604fe0c473bade3f2"
+      },
+      "python_optimized_serial": {
+        "tests": 308,
+        "pass": 308,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "4495a29fc3ccd6690e9b8c7c1c48eb02485496e6b082292c12bee809c522fea2"
+      },
+      "a28": 83,
+      "a29": 225,
+      "temporary_reversals": {
+        "no_smoke_check": "A28 smoke consistency / Node only",
+        "ignore_arch": "A29 smoke consistency / architecture",
+        "ignore_os": "A28 smoke consistency / platform",
+        "any_node": "A29 smoke consistency / v18.0.0",
+        "padded_node": "A28 smoke consistency / v24.01.2",
+        "unicode_node": "A28 smoke consistency / v24.１.0",
+        "extra_keys": "A28 smoke consistency / extra dependency",
+        "missing_key": "A29 smoke consistency / missing @crawlee/fs-storage-native",
+        "version_names_only": "A28 smoke consistency / different dependency",
+        "skip_parser": "A29 smoke consistency / unavailable sax",
+        "verifier_padded_minor": "A29 Node identity / v24.01.2",
+        "verifier_padded_patch": "A29 Node identity / v24.1.02",
+        "absolute_audit": "A28 observer time / smoke / one ms over",
+        "allow_cleanup": "A29 observer time / smoke / one ms over",
+        "lost_precision": "A29 observer time / long / overstated",
+        "floor_bound": "A28 observer time / smoke / half",
+        "late_half": "A29 observer time / smoke / half",
+        "early_half": "A29 observer time / long / before half"
+      },
+      "method": "One change in a temporary copy at a time. The named test failed and the paired control passed in every case."
+    },
+    "local_checks": {
+      "a28_method": "Real psutil 5.9.8, Python -BO, four Node processes and three loopback connections. Synthetic workload with declared linux-x64, 12 pages and installed versions. Change only the architecture to the actual arm64, the sax version or the end by +7200000 ms. All child exit codes, denied and external counts were zero.",
+      "a28_columns": [
+        "status",
+        "sample_count",
+        "loopback_observations"
+      ],
+      "a28": {
+        "base": {
+          "control": [
+            "PASS_SAMPLE",
+            21,
+            90
+          ],
+          "host": [
+            "PASS_SAMPLE",
+            21,
+            95
+          ],
+          "version": [
+            "PASS_SAMPLE",
+            21,
+            93
+          ],
+          "clock": [
+            "PASS_SAMPLE",
+            21,
+            94
+          ]
+        },
+        "final": {
+          "control": [
+            "PASS_SAMPLE",
+            21,
+            93
+          ],
+          "host": [
+            "NOT_PASSED",
+            21,
+            90
+          ],
+          "version": [
+            "NOT_PASSED",
+            21,
+            93
+          ],
+          "clock": [
+            "NOT_PASSED",
+            21,
+            94
+          ]
+        }
+      },
+      "a29_method": "Same host and locks, real local HTTP, scheduler, SQLite and psutil. Simulated browser responses and version strings, actual Node linux-arm64 against pinned linux-x64. Both workloads returned 0 after 12 pages. No surviving or zombie processes observed.",
+      "a29_checks_ok": {
+        "base": true,
+        "final": false
+      },
+      "clock_method": "Compare the shared predicate with Node Math.round at 25790 monotonic durations, using the rounded reading and both adjacent milliseconds. Check a subset through the smoke path. These are duration checks only. Also change each lock in an isolated copy.",
+      "clock_and_locks": {
+        "ticks": 25790,
+        "long_cases": 77370,
+        "accepted": 51580,
+        "rejected": 25790,
+        "smoke_cases": 180,
+        "offsets": [
+          -1,
+          0,
+          1
+        ],
+        "mismatches": 0,
+        "lock_cases": {
+          "browsers.lock.json": {
+            "absent": false,
+            "duplicate": false,
+            "invalid_bytes": false,
+            "null": false,
+            "missing": false,
+            "wrong_type": false,
+            "constant": false,
+            "truncated": false,
+            "BOM": true,
+            "changed_lock": false
+          },
+          "package-lock.json": {
+            "absent": false,
+            "duplicate": false,
+            "invalid_bytes": false,
+            "null": false,
+            "missing": false,
+            "wrong_type": false,
+            "constant": false,
+            "truncated": false,
+            "BOM": true,
+            "changed_lock": false
+          }
+        }
+      }
+    },
+    "historical_replay": {
+      "a29_unchanged_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "matches_rebuilt_merges": [
+        19,
+        20
+      ],
+      "a29_rejected_copies_per_merge": 37,
+      "current_build_rejects_archive": true,
+      "simulated_boundaries": {
+        "control": 120,
+        "passed": 357,
+        "rejected": 3,
+        "delays": 160,
+        "totalSamples": 2313169,
+        "uniqueRemainders": 48,
+        "slowReads": 91,
+        "formats": 8,
+        "badEncoding": 3
+      }
+    },
+    "limits": [
+      "A consistent start row does not attest to a machine. Archived centisecond measurements cannot reproduce the new nanosecond comparison.",
+      "No new real browser, external site, cross-platform or two-hour acceptance. Original evidence, runtime and dependency locks remain unchanged. Release remains blocked."
+    ],
+    "validation": {
+      "clean_core": {
+        "tests": 6543,
+        "pass": 6543,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "aa92cbe168ed9a84751e27e0269a19640392dc0a435649ad7e2818c555fd568b"
+      },
+      "files": 196,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
+  },
+  "fixture_contract": {
+    "round": 213,
+    "date": "2026-12-20",
+    "reviewed_pr": 19,
+    "target_pr": 21,
+    "parent": "4638c42813d482f2bd76732dbc3494443ac504ec",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/verify-architecture.mjs": "e8295834838b81df4e0781f148a4f68d257616b0f4cb82dd8e7a87eca0c90521",
+      "scripts/stability.mjs": "fbaf77a4edf301071c941cd1c5c98725824b0e1bc12c48efb6b4677122f69300",
+      "scripts/observe-stability.py": "b992c95670b99525dc9228571ade942046345628e3c497c495e7e2c6fa984321",
+      "tests/fixture.mjs": "e814fad7fe8273bf9079da558c2cdb4235a50537efafee67b6cd17c4f15e7d72",
+      "tests/diagnostics/stability-workload.mjs": "a6c8512a520dd514440d984daf23cb2ddb7ee1309a8c8295cd01975844160eeb",
+      "tests/diagnostics/stability-observer.py": "35ef13510acfd4bc4524bc8cb874d9d9278654dfc1cef7d66a853f66dcef4194",
+      "tests/review-s57-observer.test.mjs": "e8a635661454efed2b9a25e8163a19b4df2993e373064d1e34b4781159d42099"
+    },
+    "workload_fingerprints": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "base": "a9990193b29923e1a290c3cc650b352986666210e5b013adbbe0f3cc9e3c6cd6",
+      "final": "3050accd749b15c6146b64ec06c2c2ee0509a3043ddf4431d42db269dd3bf82f"
+    },
+    "regression": {
+      "added": 34,
+      "pr19": {
+        "tests": 34,
+        "pass": 4,
+        "fail": 30,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "2c0aa17993682404f2dfbb2feb1d37be4c81bfc870e2aff1dbfed9cdf696ca99"
+      },
+      "parent": {
+        "tests": 34,
+        "pass": 4,
+        "fail": 30,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "79b2cfcdedaf715e4dc8e879f5e2e7c2ad1034c55e4be14fa853df0ba023a310"
+      },
+      "fixed": {
+        "tests": 34,
+        "pass": 34,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "d8a9d6c5a639339d01c1255c4b1d192d0a7b095de9f1653c357b5850af13803c"
+      },
+      "a28_a29_combined": {
+        "tests": 342,
+        "pass": 342,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "f0eb8b0e7c1a9c2f22a0bd4b8636b5ce22048364d1dcc205ff8ecc4a6ab663d4"
+      },
+      "python_optimized_serial": {
+        "tests": 342,
+        "pass": 342,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "6b23ff4f9e565f1aa3b886d96ad99282aabf9e0489cb37ec0e8241cb0641c9a9"
+      },
+      "a28": 83,
+      "a29": 259,
+      "temporary_reversals": {
+        "no_method": "post-http",
+        "only_http_method": "head-stealth",
+        "count_http_as_browser": "extra-http",
+        "skip_hash": "wrong-hash",
+        "late_plan": "limits-drift",
+        "late_request": "request-drift",
+        "ignore_version": "source-version",
+        "ignore_adapter": "source-adapter",
+        "hide_warning": "warning",
+        "ignore_notbefore": "attempt-deferred",
+        "allow_discovery": "page-discovery",
+        "allow_evidence": "page-evidence",
+        "allow_depth": "page-depth",
+        "ignore_fields": "extra-payload",
+        "ignore_errors": "summary-errors",
+        "ignore_discovery": "summary-discovery",
+        "ignore_state": "summary-state",
+        "ignore_coverage": "summary-coverage",
+        "ignore_reason": "summary-stop",
+        "ignore_paused": "summary-paused",
+        "ignore_cooldown": "summary-deferred",
+        "allow_empty": "gone",
+        "use_pid": "no-readings",
+        "no_memory": "zero-rss",
+        "require_cpu": "idle"
+      },
+      "method": "One change at a time in a temporary copy. Each named regression failed and the paired control passed."
+    },
+    "loopback_checks": {
+      "method": "Real Impit, fixture server, event validation, SQLite and scheduler with simulated browser responses in temporary builds. Compare intended GET with POST for eight simulated browser requests. Change min_interval_ms from 50 to 75 after scheduling. Keep explicit HTTP POST denial as a separate negative control.",
+      "parent": {
+        "valid": {
+          "status": 0,
+          "types": [
+            "start",
+            "round",
+            "end"
+          ],
+          "GET": 12,
+          "POST": 0
+        },
+        "policy-denied": {
+          "status": 1,
+          "types": [
+            "start",
+            "failure",
+            "failure",
+            "failure",
+            "failure",
+            "incomplete"
+          ],
+          "GET": 8,
+          "POST": 0
+        },
+        "browser-method": {
+          "status": 0,
+          "types": [
+            "start",
+            "round",
+            "end"
+          ],
+          "GET": 4,
+          "POST": 8
+        },
+        "different-limits": {
+          "status": 0,
+          "types": [
+            "start",
+            "round",
+            "end"
+          ],
+          "GET": 12,
+          "POST": 0
+        }
+      },
+      "fixed": {
+        "valid": {
+          "status": 0,
+          "types": [
+            "start",
+            "round",
+            "end"
+          ],
+          "GET": 12,
+          "POST": 0
+        },
+        "policy-denied": {
+          "status": 1,
+          "types": [
+            "start",
+            "failure",
+            "failure",
+            "failure",
+            "failure",
+            "incomplete"
+          ],
+          "GET": 8,
+          "POST": 0
+        },
+        "browser-method": {
+          "status": 1,
+          "types": [
+            "start"
+          ],
+          "GET": 4,
+          "POST": 8
+        },
+        "different-limits": {
+          "status": 1,
+          "types": [
+            "start"
+          ],
+          "GET": 12,
+          "POST": 0
+        }
+      },
+      "event_replay": {
+        "method": "Replay 54 events captured from the normal local run. Validate each modified stream with the compiled eventSchema, write matching output journals and return the corresponding summary. Vary one request method at each of 12 positions (HEAD and POST), all nine discovery fields on both page and summary, source, status, cooldown, warning, payload and counts.",
+        "cases": 61,
+        "parent_completed": 61,
+        "fixed_rejected": 57,
+        "fixed_completed": [
+          "valid",
+          "icon",
+          "reversed",
+          "subresource"
+        ]
+      }
+    },
+    "rf4_fixture": {
+      "first_check": "Rejected the method field added to tests/fixture.mjs. Registered both versions under the existing RF4 revision check. No files excluded.",
+      "comparison": {
+        "rf4": "7f757f2e438b9e014ef8b515cd24ca0c4ea9f896965da45e6906227aba2c4764",
+        "current": "e814fad7fe8273bf9079da558c2cdb4235a50537efafee67b6cd17c4f15e7d72",
+        "pinned_files": 11,
+        "unchanged_files": 43,
+        "rejected_edits": 16,
+        "passed_controls": 2
+      },
+      "method": "Check changed baseline, wrong baseline digest, old fixture, old rule, each of 11 revised files and one unchanged file. Verify clean and restored copies."
+    },
+    "historical_replay": {
+      "a29_unchanged_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "matches_rebuilt_merges": [
+        19,
+        20
+      ],
+      "a29_rejected_copies_per_merge": 37,
+      "current_build_rejects_archive": true,
+      "simulated_boundaries": {
+        "control": 120,
+        "passed": 357,
+        "rejected": 3,
+        "delays": 160,
+        "totalSamples": 2313169,
+        "uniqueRemainders": 48,
+        "slowReads": 91,
+        "formats": 8,
+        "badEncoding": 3
+      }
+    },
+    "limits": [
+      "The archived observer stream does not contain individual HTTP methods, configuration hashes or per-page events. These are live checks.",
+      "No new real browser, external site, cross-platform or two-hour acceptance. Original evidence, runtime and dependency locks remain unchanged. Release remains blocked."
+    ],
+    "validation": {
+      "clean_core": {
+        "tests": 6577,
+        "pass": 6577,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "d28ce9760fcf00324b887a2c23e8335df75b664bb1fe6bc011ba420208d7e808"
+      },
+      "files": 196,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
+  },
+  "verification_report": {
+    "round": 214,
+    "date": "2026-12-20",
+    "reviewed_pr": 19,
+    "target_pr": 21,
+    "parent": "25612e4f4955e1c4b03c322c9156b62acf3d8a73",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/observe-stability.py": "f0021cdb645e8fa16af776060521429f4b6d5e20786c407a52e909a9b88bbca2",
+      "scripts/verify-stability.mjs": "71dafcfe46fe196ea0508c6341fc86341e83732ac65d029cf6d7bc9413e6c4f6",
+      "tests/diagnostics/stability-observer.py": "2ace612b2b85ea4efe9b36514a67e84ea3094b32284dba73ab0dc5c890bcfc7e",
+      "tests/review-s57-observer.test.mjs": "49e23a9d39cc8b0a0387baf6e3f282fc112392a11c026b95ba161e8eefc05c21",
+      "tests/review-s57-stability.test.mjs": "e541c73b604affc878a695baf594ce82dbef1546c0979ed936555d169a95f408"
+    },
+    "workload_fingerprints": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "base": "3050accd749b15c6146b64ec06c2c2ee0509a3043ddf4431d42db269dd3bf82f",
+      "final": "20653393b64b566753e7a9048d9b512b65c6900e9bba66dc34c902af47ab86d8"
+    },
+    "regression": {
+      "added": 51,
+      "pr19": {
+        "tests": 51,
+        "pass": 0,
+        "fail": 51,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "7d8dcf8e145c76ccbf03f84feace34d34d1ee9e7d1c774107b222fcc48051fa1"
+      },
+      "parent": {
+        "tests": 51,
+        "pass": 2,
+        "fail": 49,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "c1ce747f5f5a8c869212792ec2ff4b4eb3c1989a29a54dccb9c6ac7c8a76abfb"
+      },
+      "fixed": {
+        "tests": 51,
+        "pass": 51,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "e2e8d3534e8def3703a75addca10b31a14260adf1ab77f309b433d5178bbe9c3"
+      },
+      "scope": "PR 19 does not invoke a verifier before printing success. Its 48 verifier interaction tests fail the invocation check. The other three cover new inputs. These are coverage comparisons, not counts of independent defects.",
+      "a28_a29_combined": {
+        "tests": 393,
+        "pass": 393,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "416df53ca9ce1e4acfcf09087c1c4ad0258f2c77da43664cd3fa54ae8a5e4cbb"
+      },
+      "python_optimized_serial": {
+        "tests": 393,
+        "pass": 393,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "e213b39dbd4d36c6831be28e1c1db54cb943abc6153aa7fb596283a9ab659a5e"
+      },
+      "a28": 83,
+      "a29": 310,
+      "temporary_reversals": {
+        "trust_status": "minimal",
+        "skip_candidate": "changed",
+        "round_float": "rounded",
+        "infer_encoding": "utf16",
+        "ignore_duplicate": "duplicate",
+        "allow_blank": "malformed limits",
+        "loose_bool": "malformed resources.inputs_unchanged",
+        "bool_as_code": "malformed resources.exit_code",
+        "skip_count": "rounds",
+        "skip_pages": "pages",
+        "skip_duration": "elapsed_ms",
+        "skip_backend": "per_backend",
+        "skip_resources": "resources.samples",
+        "skip_node": "node_rss.first_median",
+        "skip_rss": "window_rss.last_median",
+        "skip_processes": "window_processes.quarter_samples",
+        "skip_late": "src/index.ts",
+        "skip_gate": "dist/index.js"
+      },
+      "method": "An initial mutation skipped only numeric comparison. The missing limits field still caused rejection. Reinstated the original two-field criterion for that control. All 18 paired runs then failed their targeted test while accepting the sorted control."
+    },
+    "report_checks": {
+      "real_verifier_method": "Execute the Node checker in two isolated copies with a simulated clock, workload and process table. After Node verifies the candidate, change either the response, candidate file or one input in the temporary tree before exit.",
+      "columns": [
+        "checks_ok",
+        "inputs_unchanged"
+      ],
+      "outcomes": {
+        "base": {
+          "unchanged": [
+            true,
+            true
+          ],
+          "sorted": [
+            true,
+            true
+          ],
+          "minimal": [
+            true,
+            true
+          ],
+          "wrong-pages": [
+            true,
+            true
+          ],
+          "zero-samples": [
+            true,
+            true
+          ],
+          "rss": [
+            true,
+            true
+          ],
+          "cpu": [
+            true,
+            true
+          ],
+          "missing-section": [
+            true,
+            true
+          ],
+          "candidate": [
+            true,
+            true
+          ],
+          "late-source": [
+            true,
+            true
+          ],
+          "late-package": [
+            true,
+            true
+          ],
+          "late-verifier": [
+            true,
+            true
+          ],
+          "late-decoder": [
+            true,
+            true
+          ],
+          "late-reader": [
+            true,
+            true
+          ]
+        },
+        "final": {
+          "unchanged": [
+            true,
+            true
+          ],
+          "sorted": [
+            true,
+            true
+          ],
+          "minimal": [
+            false,
+            true
+          ],
+          "wrong-pages": [
+            false,
+            true
+          ],
+          "zero-samples": [
+            false,
+            true
+          ],
+          "rss": [
+            false,
+            true
+          ],
+          "cpu": [
+            false,
+            true
+          ],
+          "missing-section": [
+            false,
+            true
+          ],
+          "candidate": [
+            false,
+            true
+          ],
+          "late-source": [
+            false,
+            false
+          ],
+          "late-package": [
+            false,
+            false
+          ],
+          "late-verifier": [
+            false,
+            false
+          ],
+          "late-decoder": [
+            false,
+            false
+          ],
+          "late-reader": [
+            false,
+            false
+          ]
+        }
+      },
+      "medians_method": "Compare the original archive and 238 in-memory controls against independent Fraction calculations across 4 to 122 windows and 17 to 35 rounds. Include values near the maximum safe integer. Increment one of the six medians per negative control.",
+      "medians": {
+        "accepted": 239,
+        "rejected": 1434,
+        "half_medians": 357,
+        "window_lengths": 119,
+        "round_lengths": 19
+      }
+    },
+    "input_checks": {
+      "method": "Compile ten trees. Compare the Python writer digest, separate file enumeration and current Node verifier. Only the two original merges use the unmodified archive for acceptance. For every input in each copy append a newline then restore. Also remove a required extra input and recalculate the reduced fingerprint.",
+      "builds": {
+        "404557c": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "5e08dbb": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "7807c6d": {
+          "inputs": "8dc601febcbd33d806e74edfcef9eb0dbc9a4acf8f5a8be191e47db5625fd4fc",
+          "entries": 126,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "097128a": {
+          "inputs": "dcdad00aae7945170520e528be6d2179ff240a39c17e2684326e6626ace6be34",
+          "entries": 126,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8adc662": {
+          "inputs": "dd5535306cbd0869e3b0a5d9df1d7e19bdc2e84e10f1e9d342e3e7bb8006cbe1",
+          "entries": 126,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8b7eb7c": {
+          "inputs": "18412f96b2c31ed69b0298113e9bb360079e5a582cabc88d1447d8ae3e906e35",
+          "entries": 127,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "204b783": {
+          "inputs": "ce254ceff7e788461f68493df14a334b990a29afacdf5f30e8400ca56322043d",
+          "entries": 127,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "4638c42": {
+          "inputs": "a9990193b29923e1a290c3cc650b352986666210e5b013adbbe0f3cc9e3c6cd6",
+          "entries": 127,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "25612e4": {
+          "inputs": "3050accd749b15c6146b64ec06c2c2ee0509a3043ddf4431d42db269dd3bf82f",
+          "entries": 127,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "final": {
+          "inputs": "20653393b64b566753e7a9048d9b512b65c6900e9bba66dc34c902af47ab86d8",
+          "entries": 130,
+          "changesRejected": 130,
+          "missingRejected": 4
+        }
+      },
+      "rejected_single_edits": 1244,
+      "rejected_omissions": 8
+    },
+    "historical_replay": {
+      "a29_unchanged_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "matches_rebuilt_merges": [
+        19,
+        20
+      ],
+      "a29_rejected_copies_per_merge": 37,
+      "current_build_rejects_archive": true,
+      "simulated_boundaries": {
+        "control": 120,
+        "passed": 357,
+        "rejected": 3,
+        "delays": 160,
+        "totalSamples": 2313169,
+        "uniqueRemainders": 48,
+        "slowReads": 91,
+        "formats": 8,
+        "badEncoding": 3
+      }
+    },
+    "limits": [
+      "Digest snapshots cannot rule out a change restored between reads. The checks verify report consistency, not host provenance. The observer does not validate the wording of the nonempty limitations notice.",
+      "No new real browser, external site, cross-platform or two-hour acceptance. Original evidence, runtime and dependency locks remain unchanged. Release remains blocked."
+    ],
+    "validation": {
+      "clean_core": {
+        "tests": 6628,
+        "pass": 6628,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "ab76ae8421963e0e33fcaeca69071f95d5ef50715173a1a2f9310e48a2ad3d7d"
+      },
+      "files": 196,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
+  },
+  "workload_clock": {
+    "architecture_pin": {
+      "rf4": "7f757f2e438b9e014ef8b515cd24ca0c4ea9f896965da45e6906227aba2c4764",
+      "current": "5660c93bcbd22c2031047be3cb434f36f24a9e5f2657dd578a8ddf663cdbdc92",
+      "rejected": [
+        "prior fixture",
+        "trailing newline"
+      ]
+    },
+    "round": 215,
+    "date": "2026-12-20",
+    "reviewed_pr": 19,
+    "target_pr": 21,
+    "parent": "035ce0b0aa34a4919e79528eb9931f2faf8a7edd",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/verify-architecture.mjs": "07fa57b53bdd1d46c31ef6b0a79436d4057a916038a63db0da59abb0613eb2be",
+      "tests/fixture.mjs": "5660c93bcbd22c2031047be3cb434f36f24a9e5f2657dd578a8ddf663cdbdc92",
+      "scripts/stability.mjs": "58d173bb9a769207c0d1948602d6ec2e07dd83934ce2137ada8c9ea0d9239986",
+      "scripts/fixture_workload.py": "c5a81e52a41d69b2b196753976e7a9e50366d1236e37bd023388393e73679b38",
+      "scripts/verify-stability.mjs": "9eeba985953b7b23e863a306646e2560768e0917953a7416e7103fc718e697b1",
+      "tests/diagnostics/stability-workload.mjs": "e9d52be6258bbd44f2277ff80b1a87c915d0c2ece3ed3c353b37b84534c770ef",
+      "tests/review-s57-observer.test.mjs": "226341dd461a7a9163d6578b03a592c6436fad028a5f01289936b12654e3a3fb",
+      "tests/review-s57-stability.test.mjs": "37e9d909b0a8537a50674509f1d7de0f137f89a28945829f029faa282950168f"
+    },
+    "workload_fingerprints": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "base": "20653393b64b566753e7a9048d9b512b65c6900e9bba66dc34c902af47ab86d8",
+      "final": "b2177966bf423e630f388aa3fc0c598f5b169c641ba0e9448634f8497fe9d120"
+    },
+    "regression": {
+      "added": 46,
+      "updated": 6,
+      "pr19": {
+        "tests": 52,
+        "pass": 17,
+        "fail": 35,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "f21bc0ff653b7ef9951398c633d02850ba99e6e1d5196d7ffa0a0e9de17473d3"
+      },
+      "parent": {
+        "tests": 52,
+        "pass": 21,
+        "fail": 31,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "e24da3c5a90e5f129a038fc0b6ae24d18340a624e3bc092ec387596db9e33188"
+      },
+      "fixed": {
+        "tests": 52,
+        "pass": 52,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "0cef9e94a2d1db46bb6f9c7ba2125687afad961a8acd88fafeb0fa1d37db2f5f"
+      },
+      "scope": "Replayed the same 52 tests in isolated trees with the current test doubles. The six existing half-millisecond expectations now require a complete millisecond. Baseline failures count test outcomes, including newly specified controls.",
+      "a28_a29_combined": {
+        "tests": 439,
+        "pass": 439,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "8c2a8fd8dc18039858ffea49fde2a0479a3e76a351aec9d840991647a8ce9e4c"
+      },
+      "python_optimized_serial": {
+        "tests": 439,
+        "pass": 439,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "5eb47b5211f984cb3249213c8076950613a289b4224951cf92887f1ffc3c79c3"
+      },
+      "a28": 86,
+      "a29": 353,
+      "temporary_reversals": {
+        "nearest": "A29 stop clock / round 17 / -1 ns",
+        "precision": "A29 stop clock / round 17 / -1 ns",
+        "wait_more": "A29 stop clock / round 17 / 0 ns",
+        "skip_pages": "A29 stop clock / round 16 / 0 ns",
+        "second_read": "A29 stop clock / round 17 / -1 ns",
+        "count_cleanup": "A29 stop clock / cleanup fraction",
+        "flags": "A29 workload lifecycle / invalid --smok",
+        "skip_close": "A29 workload lifecycle / close-error",
+        "hide_close": "A29 workload lifecycle / collect-error-close-error",
+        "skip_temp_cleanup": "A29 workload lifecycle / open-error",
+        "allow_half": "A29 observer time / long / half",
+        "exclusive_limit": "A29 observer time / long / next"
+      },
+      "method": "Each temporary regression fails its targeted test and passes a paired control. The initial offset failed to expose a premature Number conversion. Repeated the suite at 2^53 + 1 ns so rounding absolute timestamps can erase the last nanosecond."
+    },
+    "timer": {
+      "cases": "Set round 16, 17 or 19 within -500001 to +999999 ns of two hours, including -1, 0 and +1. Advance the next clock read by 1 ms. Check emitted elapsed time, stop round and page count independently.",
+      "observer": "Compare the Python bound with floor(ns / 1000000) for 25790 durations, varying the report by -1, 0 or +1 ms. Include 180 short-run controls and 20 lock controls.",
+      "checks": {
+        "ticks": 25790,
+        "long_cases": 77370,
+        "accepted": 51580,
+        "rejected": 25790,
+        "smoke_cases": 180,
+        "offsets": [
+          -1,
+          0,
+          1
+        ],
+        "mismatches": 0,
+        "lock_cases": {
+          "browsers.lock.json": {
+            "absent": false,
+            "duplicate": false,
+            "invalid_bytes": false,
+            "null": false,
+            "missing": false,
+            "wrong_type": false,
+            "constant": false,
+            "truncated": false,
+            "BOM": true,
+            "changed_lock": false
+          },
+          "package-lock.json": {
+            "absent": false,
+            "duplicate": false,
+            "invalid_bytes": false,
+            "null": false,
+            "missing": false,
+            "wrong_type": false,
+            "constant": false,
+            "truncated": false,
+            "BOM": true,
+            "changed_lock": false
+          }
+        }
+      },
+      "windows": "Compare the previous and current verifiers with independent microsecond constraints for both timestamp conventions. Include 0, 1 and 119 trailing samples, progress changes, long reads and strict upper endpoints.",
+      "window_results": {
+        "cases": 1116,
+        "valid": 327,
+        "invalid": 789,
+        "priorFalsePass": 0
+      }
+    },
+    "loopback": {
+      "method": "Real local HTTP fixture and Impit, simulated browser backends. Inject a close failure after server shutdown and combine it with a browser version mismatch. Count leftover directories in a private temporary root.",
+      "results": {
+        "base-normal": {
+          "status": 0,
+          "types": [
+            "start",
+            "round",
+            "end"
+          ],
+          "leftovers": 0,
+          "closeError": false,
+          "assertion": false
+        },
+        "base-close": {
+          "status": 1,
+          "types": [
+            "start",
+            "round"
+          ],
+          "leftovers": 1,
+          "closeError": true,
+          "assertion": false
+        },
+        "base-collect-close": {
+          "status": 1,
+          "types": [
+            "start"
+          ],
+          "leftovers": 1,
+          "closeError": true,
+          "assertion": false
+        },
+        "final-normal": {
+          "status": 0,
+          "types": [
+            "start",
+            "round",
+            "end"
+          ],
+          "leftovers": 0,
+          "closeError": false,
+          "assertion": false
+        },
+        "final-close": {
+          "status": 1,
+          "types": [
+            "start",
+            "round"
+          ],
+          "leftovers": 0,
+          "closeError": true,
+          "assertion": false
+        },
+        "final-collect-close": {
+          "status": 1,
+          "types": [
+            "start"
+          ],
+          "leftovers": 0,
+          "closeError": true,
+          "assertion": true
+        }
+      },
+      "server_method": "Inject an asynchronous listen error or pass an error to the close callback of the fixture server alone. Intermediate uses the revised workload with the previous server helper. Each case runs the actual workload with simulated browser backends.",
+      "http_server": {
+        "base-listen": {
+          "status": 1,
+          "types": [],
+          "leftovers": 0,
+          "site_error": true,
+          "assertion": false
+        },
+        "base-close": {
+          "status": 0,
+          "types": [
+            "start",
+            "round",
+            "end"
+          ],
+          "leftovers": 0,
+          "site_error": false,
+          "assertion": false
+        },
+        "base-collect-close": {
+          "status": 1,
+          "types": [
+            "start"
+          ],
+          "leftovers": 0,
+          "site_error": false,
+          "assertion": true
+        },
+        "intermediate-listen": {
+          "status": 13,
+          "types": [],
+          "leftovers": 1,
+          "site_error": false,
+          "assertion": false
+        },
+        "intermediate-close": {
+          "status": 0,
+          "types": [
+            "start",
+            "round",
+            "end"
+          ],
+          "leftovers": 0,
+          "site_error": false,
+          "assertion": false
+        },
+        "intermediate-collect-close": {
+          "status": 1,
+          "types": [
+            "start"
+          ],
+          "leftovers": 0,
+          "site_error": false,
+          "assertion": true
+        },
+        "final-listen": {
+          "status": 1,
+          "types": [],
+          "leftovers": 0,
+          "site_error": true,
+          "assertion": false
+        },
+        "final-close": {
+          "status": 1,
+          "types": [
+            "start",
+            "round"
+          ],
+          "leftovers": 0,
+          "site_error": true,
+          "assertion": false
+        },
+        "final-collect-close": {
+          "status": 1,
+          "types": [
+            "start"
+          ],
+          "leftovers": 0,
+          "site_error": true,
+          "assertion": true
+        }
+      },
+      "supervision": "Use system psutil with the same simulated browsers, original Linux x64 lock and a temporary ARM64 test lock. Both commands reject the original platform mismatch. A29 smoke succeeds only in the simulation. A28 rejects the insufficient process count in both cases.",
+      "samples": {
+        "version": "5.9.8",
+        "reports": {
+          "original-observe-stability": {
+            "status": 1,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 13,
+            "process_count": 1
+          },
+          "original-network-audit": {
+            "status": 1,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 156,
+            "process_count": 2
+          },
+          "simulation-observe-stability": {
+            "status": 0,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 13,
+            "process_count": 2
+          },
+          "simulation-network-audit": {
+            "status": 1,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 150,
+            "process_count": 1
+          }
+        }
+      }
+    },
+    "input_checks": {
+      "method": "Independently compile eleven revisions. Compare Python writer, enumerated files and Node verifier. Restore each edited file before testing another. Historical controls for other revisions use a synthetic matching digest.",
+      "builds": {
+        "404557c": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "5e08dbb": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "7807c6d": {
+          "inputs": "8dc601febcbd33d806e74edfcef9eb0dbc9a4acf8f5a8be191e47db5625fd4fc",
+          "entries": 126,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "097128a": {
+          "inputs": "dcdad00aae7945170520e528be6d2179ff240a39c17e2684326e6626ace6be34",
+          "entries": 126,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8adc662": {
+          "inputs": "dd5535306cbd0869e3b0a5d9df1d7e19bdc2e84e10f1e9d342e3e7bb8006cbe1",
+          "entries": 126,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8b7eb7c": {
+          "inputs": "18412f96b2c31ed69b0298113e9bb360079e5a582cabc88d1447d8ae3e906e35",
+          "entries": 127,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "204b783": {
+          "inputs": "ce254ceff7e788461f68493df14a334b990a29afacdf5f30e8400ca56322043d",
+          "entries": 127,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "4638c42": {
+          "inputs": "a9990193b29923e1a290c3cc650b352986666210e5b013adbbe0f3cc9e3c6cd6",
+          "entries": 127,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "25612e4": {
+          "inputs": "3050accd749b15c6146b64ec06c2c2ee0509a3043ddf4431d42db269dd3bf82f",
+          "entries": 127,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "035ce0b": {
+          "inputs": "20653393b64b566753e7a9048d9b512b65c6900e9bba66dc34c902af47ab86d8",
+          "entries": 130,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "final": {
+          "inputs": "b2177966bf423e630f388aa3fc0c598f5b169c641ba0e9448634f8497fe9d120",
+          "entries": 130,
+          "changesRejected": 130,
+          "missingRejected": 4
+        }
+      },
+      "rejected_single_edits": 1374,
+      "rejected_omissions": 12
+    },
+    "historical_replay": {
+      "a29_unchanged_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "matches_rebuilt_merges": [
+        19,
+        20
+      ],
+      "a29_rejected_copies_per_merge": 37,
+      "current_build_rejects_archive": true,
+      "simulated_boundaries": {
+        "control": 120,
+        "passed": 357,
+        "rejected": 3,
+        "delays": 160,
+        "totalSamples": 2313169,
+        "uniqueRemainders": 48,
+        "slowReads": 91,
+        "formats": 8,
+        "badEncoding": 3
+      }
+    },
+    "limits": [
+      "An interrupted process can leave temporary files. Historical rounded timestamps cannot recover the original nanosecond readings.",
+      "No new real browser, external site, cross-platform or two-hour acceptance. Original evidence, runtime and dependency locks remain unchanged. Release remains blocked."
+    ],
+    "validation": {
+      "clean_core": {
+        "tests": 6674,
+        "pass": 6674,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "a57b79172ab439e6e701f86c4f5d0fefced6bf43cf47a6e727106d9fd3a440ca"
+      },
+      "files": 196,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
+  },
+  "observation_numbers": {
+    "round": 216,
+    "date": "2026-12-20",
+    "reviewed_pr": 19,
+    "target_pr": 21,
+    "parent": "7ce7c83dad02ca8a67fc02ef94e2d40821593a4c",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/observe-stability.py": "3639fe04da2cf7350486f2124ecebe870a7161589c173da1f6309ee8ad70d940",
+      "scripts/verify-stability.mjs": "cc761d4f6735894bddc0791250231ec7113e00a61808d60475bcd91549fe1d44",
+      "scripts/install-browsers.mjs": "f43a030ba737a6f229e1c39328972e95a03b8a4bd09710d88994527aec018b43",
+      "tests/diagnostics/stability-observer.py": "803f87b15d310954ca9480f7525ee8eb3f2a923af85b12135465664027937055",
+      "tests/review-s57-observer.test.mjs": "6cd59415ab897c0e6e55e714dcfb44b97aa8882e5bd8a10bf5ecdd2eb0ba1103",
+      "tests/review-s57-stability.test.mjs": "77c0a5fb7378ddb91ed9898b395f54baf3dd46ad2a988b74fd94548abcb9523b"
+    },
+    "workload_fingerprints": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "base": "b2177966bf423e630f388aa3fc0c598f5b169c641ba0e9448634f8497fe9d120",
+      "final": "f9dfd2e5fa79114fa7278bb91b3581b1b37fd66c2dd18545d9a82f8e0185cf82"
+    },
+    "regression": {
+      "added": 50,
+      "pr19": {
+        "tests": 50,
+        "pass": 9,
+        "fail": 41,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "700c841b5db59a7f53a421786f115ad64e700815356bf4d5f41cd161804f90f8"
+      },
+      "parent": {
+        "tests": 50,
+        "pass": 13,
+        "fail": 37,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "56324f9d95a6a5dd3b6ed4fddfcdeb7c54297a249b5d16d2859734f40a7320cf"
+      },
+      "fixed": {
+        "tests": 50,
+        "pass": 50,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "af95975e67cfb62da6ee6956e90282dc6d5b97f5d448a4c2659f39e9b0823482"
+      },
+      "scope": "Use the same tests in isolated copies. For PR 19 only, set the local test digest to the original archive digest. PR 19 did not invoke the verifier (18 cases) and could count CPU before reading RSS (6 cases). These are coverage comparisons. The parent accepted 17 non-integer spellings in the archive, 14 in the report and 6 inconsistent CPU windows.",
+      "a28_a29_combined": {
+        "tests": 489,
+        "pass": 489,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "f4624acabf5ba654064c2d111cf2a61267ef75f8f41944758f8af6f36764cc47"
+      },
+      "python_optimized_serial": {
+        "tests": 489,
+        "pass": 489,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "675abf756e8ad7b599cb9a0a0076bf3ceee5083ce4108b8998baf6a2a521efbe"
+      },
+      "a28": 86,
+      "a29": 403,
+      "shared_decoder": {
+        "tests": 134,
+        "pass": 134,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "d1990e502a2578c9d2fb3a7152eff87dc95a96993f22de03f7edbeb40a6352ea"
+      },
+      "shared_scope": [
+        "cache-safety",
+        "review-s55-dependencies",
+        "review-s55-install",
+        "review-s55-lock-inputs",
+        "review-s56-input"
+      ],
+      "temporary_reversals": {
+        "skip_cpu": "A29 CPU window / first / 0 processes / 0.01",
+        "require_rss": "A29 CPU window / middle / 1 processes / 100",
+        "allow_small_cpu": "A29 CPU window / last / 0 processes / 0.01",
+        "reviver": "A29 integer token / peak_rss",
+        "stop_callback": "A29 integer token / logical_cpus",
+        "reserialize": "A29 integer token / pages",
+        "allow_exponent": "A29 integer token / http",
+        "allow_decimal": "A29 integer token / pages",
+        "allow_nested": "A29 integer token / concurrency",
+        "ban_seconds": "A29 decimal token / elapsed_s",
+        "ban_cpu_decimal": "A29 decimal token / peak_cpu_pct",
+        "allow_report_float": "A29 report number / pages",
+        "allow_report_exit": "A29 report number / resources.exit_code",
+        "allow_report_quarter": "A29 report number / node_rss.quarter_samples",
+        "require_int_cpu": "A29 report number / resources.peak_cpu_pct"
+      },
+      "method": "Each changed implementation fails its targeted test and passes a control. The initial decimal-only reversal was paired with an exponent case. Repeated with pages written as 12.0 to target the actual change."
+    },
+    "archive_numbers": {
+      "method": "For every numeric occurrence in the archived rows preserve the value in four different spellings. Include escaped keys, BOM and CRLF. The prior parser and both versions of the shared decoder accept all 3636 controls. Only the archive-specific reviver distinguishes integer tokens.",
+      "checks": {
+        "rows": 161,
+        "fields": 32,
+        "tokens": 909,
+        "integers": 662,
+        "decimals": 247,
+        "changed": 3636,
+        "accepted": 988,
+        "rejected": 2648,
+        "by_name": {
+          "environment.logical_cpus": 1,
+          "environment.memory_bytes": 1,
+          "environment.sample_seconds": 1,
+          "window.rounds_completed": 122,
+          "window.elapsed_s": 122,
+          "window.peak_rss": 122,
+          "window.peak_processes": 122,
+          "window.peak_cpu_pct": 122,
+          "start.concurrency": 1,
+          "start.per_origin_concurrency": 1,
+          "start.max_browsers": 1,
+          "start.max_total_attempts": 1,
+          "round.rounds": 35,
+          "round.elapsed_ms": 35,
+          "round.pages": 35,
+          "round.http": 35,
+          "round.browser": 35,
+          "round.stealth": 35,
+          "round.peak": 35,
+          "round.node_rss": 35,
+          "end.rounds": 1,
+          "end.pages": 1,
+          "end.elapsed_ms": 1,
+          "resources.elapsed_s": 1,
+          "resources.samples": 1,
+          "resources.peak_rss": 1,
+          "resources.peak_processes": 1,
+          "resources.peak_cpu_pct": 1,
+          "resources.observed_processes": 1,
+          "resources.surviving": 1,
+          "resources.zombies": 1,
+          "resources.exit_code": 1
+        }
+      }
+    },
+    "report_numbers": {
+      "method": "Re-encode every numeric value in the historical report four ways, then separately replace it with a different value, a string, null and both booleans. Compare with the observer using the unchanged historical stream.",
+      "checks": {
+        "base": {
+          "accepted": 88,
+          "rejected": 0,
+          "wrong_value_or_type": 110
+        },
+        "final": {
+          "accepted": 32,
+          "rejected": 56,
+          "wrong_value_or_type": 110
+        }
+      },
+      "independent_median_controls": {
+        "accepted": 239,
+        "rejected": 1434,
+        "half_medians": 357,
+        "window_lengths": 119,
+        "round_lengths": 19
+      }
+    },
+    "input_checks": {
+      "method": "Rebuild twelve trees and compare Python digest, independent enumeration and Node verifier. In each tree, run the actual sample function with one process that returns CPU and then either returns RSS or disappears. Test 36 combinations of CPU, RSS and process peaks per tree at the first, middle and last window. Other than the original merges, use a synthetic matching digest only for controls.",
+      "builds": {
+        "404557c": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "5e08dbb": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "7807c6d": {
+          "inputs": "8dc601febcbd33d806e74edfcef9eb0dbc9a4acf8f5a8be191e47db5625fd4fc",
+          "entries": 126,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "097128a": {
+          "inputs": "dcdad00aae7945170520e528be6d2179ff240a39c17e2684326e6626ace6be34",
+          "entries": 126,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8adc662": {
+          "inputs": "dd5535306cbd0869e3b0a5d9df1d7e19bdc2e84e10f1e9d342e3e7bb8006cbe1",
+          "entries": 126,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8b7eb7c": {
+          "inputs": "18412f96b2c31ed69b0298113e9bb360079e5a582cabc88d1447d8ae3e906e35",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "204b783": {
+          "inputs": "ce254ceff7e788461f68493df14a334b990a29afacdf5f30e8400ca56322043d",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "4638c42": {
+          "inputs": "a9990193b29923e1a290c3cc650b352986666210e5b013adbbe0f3cc9e3c6cd6",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "25612e4": {
+          "inputs": "3050accd749b15c6146b64ec06c2c2ee0509a3043ddf4431d42db269dd3bf82f",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "035ce0b": {
+          "inputs": "20653393b64b566753e7a9048d9b512b65c6900e9bba66dc34c902af47ab86d8",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "7ce7c83": {
+          "inputs": "b2177966bf423e630f388aa3fc0c598f5b169c641ba0e9448634f8497fe9d120",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "final": {
+          "inputs": "f9dfd2e5fa79114fa7278bb91b3581b1b37fd66c2dd18545d9a82f8e0185cf82",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        }
+      },
+      "rejected_single_edits": 1504,
+      "rejected_omissions": 16,
+      "window_controls": 432,
+      "partial_read": "Four builds with two older observers report 100 percent CPU and zero processes after the simulated RSS failure. Eight builds discard the incomplete reading. All twelve return 4096 bytes, one process and 100 percent CPU for the complete reading."
+    },
+    "historical_replay": {
+      "a29_unchanged_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "matches_rebuilt_merges": [
+        19,
+        20
+      ],
+      "a29_rejected_copies_per_merge": 37,
+      "current_build_rejects_archive": true,
+      "simulated_boundaries": {
+        "control": 120,
+        "passed": 357,
+        "rejected": 3,
+        "delays": 160,
+        "totalSamples": 2313169,
+        "uniqueRemainders": 48,
+        "slowReads": 91,
+        "formats": 8,
+        "badEncoding": 3
+      },
+      "cross_window_checks": {
+        "cases": 1116,
+        "valid": 327,
+        "invalid": 789,
+        "priorFalsePass": 0
+      }
+    },
+    "limits": [
+      "Original numeric spelling is available only at byte decoding. Parsed objects cannot recover it. The input digest identifies the writer implementation for these checks but does not attest to the host.",
+      "No new real browser, external site, cross-platform or two-hour acceptance. Original evidence, collector runtime and dependency locks remain unchanged. Release remains blocked."
+    ],
+    "validation": {
+      "clean_core": {
+        "tests": 6724,
+        "pass": 6724,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "c71798f72fcd5f14135ed00225961e12a6070e57ca6ebbf4743dafbee1a1e6e4"
+      },
+      "files": 196,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
+  },
+  "observer_stream": {
+    "round": 217,
+    "date": "2026-12-20",
+    "reviewed_pr": 19,
+    "target_pr": 21,
+    "parent": "485536a41887cf4bbbcc838e4055effeacd1cc92",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/fixture_workload.py": "3eb84c9c12d6c6e41755953164508a5d3ad633e72edc5a405eb43c7b32a6374d",
+      "scripts/observe-stability.py": "a0d4c2af7bb4528534083e7c7e99918d7c4e672dded7099e35ed3a3ab96c485e",
+      "tests/diagnostics/stability-observer.py": "6e031ef253c0dcf1c55206726d308cf7c83a5b4593d45cf5626f05f3c7e3ebeb",
+      "tests/review-s57-observer.test.mjs": "84277ac210eb795758d4fa258b2cbdb78fe8fdc20850ff16fd75408fe4406ddc"
+    },
+    "workload_fingerprints": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "base": "f9dfd2e5fa79114fa7278bb91b3581b1b37fd66c2dd18545d9a82f8e0185cf82",
+      "final": "2c0df5d1159d3e9e87efe5cf6eebe39e3eb8608cb6cdf05b7ece104bceeeb350"
+    },
+    "regression": {
+      "added": 48,
+      "pr19": {
+        "tests": 48,
+        "pass": 1,
+        "fail": 47,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "cf9a3dfe8587ce5e2cb9ce67d585538eb0aae8065a5dec39268f2933a2c30270"
+      },
+      "parent": {
+        "tests": 48,
+        "pass": 10,
+        "fail": 38,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "5f22cf7f43e057dbaeb5322e61b408608685f285d5c7679acd872b49e7e6ded5"
+      },
+      "fixed": {
+        "tests": 48,
+        "pass": 48,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "088fe63fd4567c1e998fdc9657c4fe5a5ba09731396f7bc957efb8d07a491d2e"
+      },
+      "scope": "Replay the same tests with simulated clock, processes and workload. The original merge did not automatically run the verifier and therefore cannot demonstrate byte equality with a submitted file. These are test outcomes, not counts of independent defects.",
+      "a28_a29_combined": {
+        "tests": 537,
+        "pass": 537,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "5b0eb202ea02541162687b6cd57aba55a852965486bcff15ac465c77a97555e2"
+      },
+      "python_optimized_serial": {
+        "tests": 537,
+        "pass": 537,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "dd2b2f7c92de97722bec7ade44833dd70a204fe74fcd6a1ea08f440e41b29a3e"
+      },
+      "a28": 86,
+      "a29": 451,
+      "temporary_reversals": {
+        "no_prefix": "A29 changed prefix / 300000 / rss",
+        "only_full_prefix": "A29 changed prefix / 300000 / partial",
+        "no_final_check": "A29 changed prefix / 7200500 / start",
+        "only_final": "A29 changed prefix / 120000 / start",
+        "length_only": "A29 changed prefix / 300000 / rss",
+        "drop_partial": "A29 progress line / lf / split 15",
+        "reject_partial": "A29 progress line / lf / split -1",
+        "count_text": "A29 progress line / lf / spaces",
+        "partial_count": "A29 progress line / lf / split -2",
+        "ignore_short": "A29 output bytes / write 7",
+        "allow_zero": "A29 output bytes / write 0",
+        "allow_oversize": "A29 output bytes / write oversize",
+        "text_encoding": "A29 output bytes / output / utf-16 / \"\\n\"",
+        "text_newline": "A29 output bytes / output / utf-8 / \"\\r\\n\""
+      },
+      "method": "Remove or weaken one prefix, framing, progress or write check per run. Each targeted failure is paired with a positive control."
+    },
+    "framing": {
+      "method": "Use eight byte streams combining LF and CRLF, compact and spaced JSON, escaped and literal multibyte text. At every byte offset test repeat reads, append and finalization. Test a changed byte and a shorter file on the next window and at exit. Empty input and line boundaries are accepted by the decoder alone. Workload validation remains separate.",
+      "checks": {
+        "streams": 8,
+        "positions": 5996,
+        "final_rejected": 5956,
+        "final_accepted": 40,
+        "completed_after_append": 5996,
+        "rewrites": 11976,
+        "shortened": 11976,
+        "malformed": 9
+      }
+    },
+    "stdout": {
+      "method": "Run Python with its actual stdout to a regular file and a pipe, each with buffered and unbuffered IO. Set PYTHONIOENCODING to UTF-8, UTF-8-SIG, UTF-16, UTF-16-LE, UTF-32, cp1252 and ASCII. Use the real Node verifier, a simulated two-hour clock and synthetic child output. Compare the submitted bytes with the saved file and verify that file again.",
+      "checks": {
+        "base": {
+          "attempts": 28,
+          "child_ok": 28,
+          "identical": 12,
+          "replay": 16,
+          "bom_digest_only": 4,
+          "invalid": 12
+        },
+        "final": {
+          "attempts": 28,
+          "child_ok": 28,
+          "identical": 28,
+          "replay": 28,
+          "bom_digest_only": 0,
+          "invalid": 0
+        }
+      }
+    },
+    "loopback": {
+      "method": "Real HTTP fixture, Impit and system psutil with simulated browser backends. Use UTF-16 as the Python text output setting for A29. Both commands reject the original Linux x64 platform lock on ARM64. In a private copy with a matching simulation lock, A29 smoke succeeds and A28 still rejects too few distinct processes.",
+      "checks": {
+        "version": "5.9.8",
+        "reports": {
+          "original-observe-stability": {
+            "status": 1,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 13,
+            "process_count": 1
+          },
+          "original-network-audit": {
+            "status": 1,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 153,
+            "process_count": 2
+          },
+          "simulation-observe-stability": {
+            "status": 0,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 13,
+            "process_count": 1
+          },
+          "simulation-network-audit": {
+            "status": 1,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 154,
+            "process_count": 3
+          }
+        }
+      }
+    },
+    "input_checks": {
+      "method": "Rebuild thirteen trees and compare the Python digest, independent enumeration and Node verification. Only the historical merges use the original observation for replay. Other trees use in-memory controls. Check 36 combinations of process, CPU and RSS peaks per tree.",
+      "builds": {
+        "404557c": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "5e08dbb": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "7807c6d": {
+          "inputs": "8dc601febcbd33d806e74edfcef9eb0dbc9a4acf8f5a8be191e47db5625fd4fc",
+          "entries": 126,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "097128a": {
+          "inputs": "dcdad00aae7945170520e528be6d2179ff240a39c17e2684326e6626ace6be34",
+          "entries": 126,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8adc662": {
+          "inputs": "dd5535306cbd0869e3b0a5d9df1d7e19bdc2e84e10f1e9d342e3e7bb8006cbe1",
+          "entries": 126,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8b7eb7c": {
+          "inputs": "18412f96b2c31ed69b0298113e9bb360079e5a582cabc88d1447d8ae3e906e35",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "204b783": {
+          "inputs": "ce254ceff7e788461f68493df14a334b990a29afacdf5f30e8400ca56322043d",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "4638c42": {
+          "inputs": "a9990193b29923e1a290c3cc650b352986666210e5b013adbbe0f3cc9e3c6cd6",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "25612e4": {
+          "inputs": "3050accd749b15c6146b64ec06c2c2ee0509a3043ddf4431d42db269dd3bf82f",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "035ce0b": {
+          "inputs": "20653393b64b566753e7a9048d9b512b65c6900e9bba66dc34c902af47ab86d8",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "7ce7c83": {
+          "inputs": "b2177966bf423e630f388aa3fc0c598f5b169c641ba0e9448634f8497fe9d120",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "485536a": {
+          "inputs": "f9dfd2e5fa79114fa7278bb91b3581b1b37fd66c2dd18545d9a82f8e0185cf82",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "final": {
+          "inputs": "2c0df5d1159d3e9e87efe5cf6eebe39e3eb8608cb6cdf05b7ece104bceeeb350",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        }
+      },
+      "rejected_single_edits": 1634,
+      "rejected_omissions": 20,
+      "window_controls": 468
+    },
+    "historical_replay": {
+      "a29_unchanged_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "matches_rebuilt_merges": [
+        19,
+        20
+      ],
+      "a29_rejected_copies_per_merge": 37,
+      "current_build_rejects_archive": true,
+      "simulated_boundaries": {
+        "control": 120,
+        "passed": 357,
+        "rejected": 3,
+        "delays": 160,
+        "totalSamples": 2313169,
+        "uniqueRemainders": 48,
+        "slowReads": 91,
+        "formats": 8,
+        "badEncoding": 3
+      },
+      "cross_window_checks": {
+        "cases": 1116,
+        "valid": 327,
+        "invalid": 789,
+        "priorFalsePass": 0
+      },
+      "median_controls": {
+        "accepted": 239,
+        "rejected": 1434,
+        "half_medians": 357,
+        "window_lengths": 119,
+        "round_lengths": 19
+      }
+    },
+    "limits": [
+      "A snapshot cannot detect a change restored between reads. A downstream redirection tool could still alter the bytes. Historical archives do not include the intermediate child output snapshots.",
+      "No new real browser, external site, cross-platform or two-hour acceptance. Original evidence, collector runtime and dependency locks remain unchanged. Release remains blocked."
+    ],
+    "validation": {
+      "clean_core": {
+        "tests": 6772,
+        "pass": 6772,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "94a9342b1747c35d06f56e3391a5d7c7adf2b58f9044aa167821eaf645634444"
+      },
+      "files": 196,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
+  },
+  "archive_lines": {
+    "round": 218,
+    "date": "2026-12-20",
+    "reviewed_pr": 19,
+    "target_pr": 21,
+    "parent": "4a5a0e4fd1ca9ea1dcab0e1b447793ea00254db5",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/verify-stability.mjs": "2507e57b463ec64d5b9e50fc12157c691758a33059df40a68c2f60e6b3966765",
+      "tests/diagnostics/stability.mjs": "7ffab65dd4d5890639b81ce985610d86ac49b52da0a30a4c0b2532a7d00de07c",
+      "tests/review-s57-stability.test.mjs": "0b86ddf97d1083a4178e7662009b72ffadd019a9fc4dca06e7288fbd91f4dbab"
+    },
+    "workload_fingerprints": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "base": "2c0df5d1159d3e9e87efe5cf6eebe39e3eb8608cb6cdf05b7ece104bceeeb350",
+      "final": "9aa2184fc9c6f41819c05d71548f84ebd2df71fd7df21fa6d30a830a665a1785"
+    },
+    "regression": {
+      "added": 29,
+      "parent": {
+        "tests": 29,
+        "pass": 12,
+        "fail": 17,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "084d98e4a066eaba069b06151c97827310db0deff516654094ea560f0b5c244a"
+      },
+      "fixed": {
+        "tests": 29,
+        "pass": 29,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "e709a5bc9eab521dbeb63a19d6dcb43c7bc7221119fca21389fe8cab5e36bc8f"
+      },
+      "a28_a29_combined": {
+        "tests": 566,
+        "pass": 566,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "0522ae2888a9c3fb6256683b1c2ec26416ea11c8f84ac90083fe1641ee80d519"
+      },
+      "python_optimized_serial": {
+        "tests": 566,
+        "pass": 566,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "1fbcd24bb395c5599be5fe228ed3375d28d75ac53e4d55a1b3740df5f6a94918"
+      },
+      "a28": 86,
+      "a29": 480,
+      "temporary_reversals": {
+        "allow_eof": "A29 legacy text / missing LF",
+        "cr_as_lf": "A29 legacy text / truncated CRLF",
+        "legacy_any_writer": "A29 archive bytes / leading BOM",
+        "allow_reencoded": "A29 archive bytes / all CRLF",
+        "extra_cr": "A29 legacy text / extra CR",
+        "mixed_endings": "A29 legacy text / mixed LF",
+        "each_row_bom": "A29 legacy text / second BOM",
+        "no_bom_legacy": "A29 legacy text / BOM LF",
+        "no_crlf_legacy": "A29 legacy text / CRLF",
+        "no_escaped_cr": "A29 archive bytes / escaped CR",
+        "trim_leading_space": "A29 archive bytes / middle CR",
+        "skip_raw_check": "A29 archive bytes / first CR"
+      },
+      "method": "Each change in an isolated copy triggered the selected regression. Each paired positive control passed. The diagnostic bypass was tested with a raw CR since its subsequent negative controls can still catch a leading BOM."
+    },
+    "file_limit": {
+      "method": "Use the observer simulation for time, processes and workload. After real Node verification set Linux RLIMIT_FSIZE for the observer to the size of the submitted file plus the indicated byte delta. Capture stdout directly to a file. Repeat with and without Python -u. Compare the file with the expected prefix and run both commands on the saved file.",
+      "exit_codes": "Each pair lists the independent verifier then the diagnostic. At minus one byte the observer failed but the resources JSON object remained intact.",
+      "results": {
+        "base": [
+          {
+            "unbuffered": false,
+            "cap_delta": -5,
+            "observer": 120,
+            "archive_checks": [
+              1,
+              1
+            ]
+          },
+          {
+            "unbuffered": false,
+            "cap_delta": -2,
+            "observer": 120,
+            "archive_checks": [
+              1,
+              1
+            ]
+          },
+          {
+            "unbuffered": false,
+            "cap_delta": -1,
+            "observer": 120,
+            "archive_checks": [
+              0,
+              0
+            ]
+          },
+          {
+            "unbuffered": false,
+            "cap_delta": 0,
+            "observer": 0,
+            "archive_checks": [
+              0,
+              0
+            ]
+          },
+          {
+            "unbuffered": false,
+            "cap_delta": 1,
+            "observer": 0,
+            "archive_checks": [
+              0,
+              0
+            ]
+          },
+          {
+            "unbuffered": true,
+            "cap_delta": -5,
+            "observer": 1,
+            "archive_checks": [
+              1,
+              1
+            ]
+          },
+          {
+            "unbuffered": true,
+            "cap_delta": -2,
+            "observer": 1,
+            "archive_checks": [
+              1,
+              1
+            ]
+          },
+          {
+            "unbuffered": true,
+            "cap_delta": -1,
+            "observer": 1,
+            "archive_checks": [
+              0,
+              0
+            ]
+          },
+          {
+            "unbuffered": true,
+            "cap_delta": 0,
+            "observer": 0,
+            "archive_checks": [
+              0,
+              0
+            ]
+          },
+          {
+            "unbuffered": true,
+            "cap_delta": 1,
+            "observer": 0,
+            "archive_checks": [
+              0,
+              0
+            ]
+          }
+        ],
+        "final": [
+          {
+            "unbuffered": false,
+            "cap_delta": -5,
+            "observer": 120,
+            "archive_checks": [
+              1,
+              1
+            ]
+          },
+          {
+            "unbuffered": false,
+            "cap_delta": -2,
+            "observer": 120,
+            "archive_checks": [
+              1,
+              1
+            ]
+          },
+          {
+            "unbuffered": false,
+            "cap_delta": -1,
+            "observer": 120,
+            "archive_checks": [
+              1,
+              1
+            ]
+          },
+          {
+            "unbuffered": false,
+            "cap_delta": 0,
+            "observer": 0,
+            "archive_checks": [
+              0,
+              0
+            ]
+          },
+          {
+            "unbuffered": false,
+            "cap_delta": 1,
+            "observer": 0,
+            "archive_checks": [
+              0,
+              0
+            ]
+          },
+          {
+            "unbuffered": true,
+            "cap_delta": -5,
+            "observer": 1,
+            "archive_checks": [
+              1,
+              1
+            ]
+          },
+          {
+            "unbuffered": true,
+            "cap_delta": -2,
+            "observer": 1,
+            "archive_checks": [
+              1,
+              1
+            ]
+          },
+          {
+            "unbuffered": true,
+            "cap_delta": -1,
+            "observer": 1,
+            "archive_checks": [
+              1,
+              1
+            ]
+          },
+          {
+            "unbuffered": true,
+            "cap_delta": 0,
+            "observer": 0,
+            "archive_checks": [
+              0,
+              0
+            ]
+          },
+          {
+            "unbuffered": true,
+            "cap_delta": 1,
+            "observer": 0,
+            "archive_checks": [
+              0,
+              0
+            ]
+          }
+        ]
+      },
+      "ordinary_file_and_pipe_redirects": {
+        "attempts": 28,
+        "child_ok": 28,
+        "identical": 28,
+        "replay": 28,
+        "bom_digest_only": 0,
+        "invalid": 0
+      }
+    },
+    "cli": {
+      "method": "Test 16 copies per build with both commands. True means both accepted the copy. Use the original #19 scripts in 19, parent and fixed scripts with local input digests in before and after, and fixed scripts on the original #19 build in replay19. The cases include valid controls.",
+      "accepted": {
+        "19": {
+          "control": true,
+          "escaped_cr": true,
+          "escaped_lf": true,
+          "bom_in_value": true,
+          "missing_lf": true,
+          "truncated_crlf": true,
+          "trailing_spaces": true,
+          "internal_cr": true,
+          "mixed": true,
+          "crlf": true,
+          "bom": true,
+          "bom_crlf": true,
+          "blank": true,
+          "double_bom": true,
+          "inner_bom": false,
+          "two_bytes_short": false
+        },
+        "before": {
+          "control": true,
+          "escaped_cr": true,
+          "escaped_lf": true,
+          "bom_in_value": true,
+          "missing_lf": true,
+          "truncated_crlf": true,
+          "trailing_spaces": false,
+          "internal_cr": true,
+          "mixed": true,
+          "crlf": true,
+          "bom": true,
+          "bom_crlf": true,
+          "blank": false,
+          "double_bom": false,
+          "inner_bom": false,
+          "two_bytes_short": false
+        },
+        "after": {
+          "control": true,
+          "escaped_cr": true,
+          "escaped_lf": true,
+          "bom_in_value": true,
+          "missing_lf": false,
+          "truncated_crlf": false,
+          "trailing_spaces": false,
+          "internal_cr": false,
+          "mixed": false,
+          "crlf": false,
+          "bom": false,
+          "bom_crlf": false,
+          "blank": false,
+          "double_bom": false,
+          "inner_bom": false,
+          "two_bytes_short": false
+        },
+        "replay19": {
+          "control": true,
+          "escaped_cr": true,
+          "escaped_lf": true,
+          "bom_in_value": true,
+          "missing_lf": false,
+          "truncated_crlf": false,
+          "trailing_spaces": false,
+          "internal_cr": false,
+          "mixed": false,
+          "crlf": true,
+          "bom": true,
+          "bom_crlf": true,
+          "blank": false,
+          "double_bom": false,
+          "inner_bom": false,
+          "two_bytes_short": false
+        }
+      }
+    },
+    "archive_bytes": {
+      "method": "For each of 14 builds combine 3 BOM choices, 4 line delimiters and 5 final endings. Use only working copies. Check all shorter prefixes of the 161-line archive at the parser level. A prefix ending at LF is parseable but has no final resources row. Replace each separator with 8 variants in LF and legacy CRLF input, then try every final byte substitution and every one-byte suffix.",
+      "results": {
+        "summary": {
+          "404557c": {
+            "legacy": true,
+            "accepted": 4,
+            "rejected": 56
+          },
+          "5e08dbb": {
+            "legacy": true,
+            "accepted": 4,
+            "rejected": 56
+          },
+          "7807c6d": {
+            "legacy": true,
+            "accepted": 4,
+            "rejected": 56
+          },
+          "097128a": {
+            "legacy": true,
+            "accepted": 4,
+            "rejected": 56
+          },
+          "8adc662": {
+            "legacy": true,
+            "accepted": 4,
+            "rejected": 56
+          },
+          "8b7eb7c": {
+            "legacy": true,
+            "accepted": 4,
+            "rejected": 56
+          },
+          "204b783": {
+            "legacy": true,
+            "accepted": 4,
+            "rejected": 56
+          },
+          "4638c42": {
+            "legacy": true,
+            "accepted": 4,
+            "rejected": 56
+          },
+          "25612e4": {
+            "legacy": true,
+            "accepted": 4,
+            "rejected": 56
+          },
+          "035ce0b": {
+            "legacy": true,
+            "accepted": 4,
+            "rejected": 56
+          },
+          "7ce7c83": {
+            "legacy": true,
+            "accepted": 4,
+            "rejected": 56
+          },
+          "485536a": {
+            "legacy": true,
+            "accepted": 4,
+            "rejected": 56
+          },
+          "4a5a0e4": {
+            "legacy": false,
+            "accepted": 1,
+            "rejected": 59
+          },
+          "final": {
+            "legacy": false,
+            "accepted": 1,
+            "rejected": 59
+          }
+        },
+        "cuts": 20892,
+        "lines": 161,
+        "separatorChecks": 2576,
+        "positive": 322,
+        "changes": 512
+      },
+      "shorter_prefixes_with_complete_lines": 160,
+      "shorter_prefixes_rejected_by_parser": 20732,
+      "valid_final_byte_substitutions": 1,
+      "valid_one_byte_suffixes": 0
+    },
+    "input_checks": {
+      "method": "Compare Python and Node digests against a separate manifest for each rebuilt tree. Mutate individual inputs and omit required files in temporary copies. Simulate disappearance between CPU and RSS reads.",
+      "builds": {
+        "404557c": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "5e08dbb": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "7807c6d": {
+          "inputs": "8dc601febcbd33d806e74edfcef9eb0dbc9a4acf8f5a8be191e47db5625fd4fc",
+          "entries": 126,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "097128a": {
+          "inputs": "dcdad00aae7945170520e528be6d2179ff240a39c17e2684326e6626ace6be34",
+          "entries": 126,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8adc662": {
+          "inputs": "dd5535306cbd0869e3b0a5d9df1d7e19bdc2e84e10f1e9d342e3e7bb8006cbe1",
+          "entries": 126,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8b7eb7c": {
+          "inputs": "18412f96b2c31ed69b0298113e9bb360079e5a582cabc88d1447d8ae3e906e35",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "204b783": {
+          "inputs": "ce254ceff7e788461f68493df14a334b990a29afacdf5f30e8400ca56322043d",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "4638c42": {
+          "inputs": "a9990193b29923e1a290c3cc650b352986666210e5b013adbbe0f3cc9e3c6cd6",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "25612e4": {
+          "inputs": "3050accd749b15c6146b64ec06c2c2ee0509a3043ddf4431d42db269dd3bf82f",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "035ce0b": {
+          "inputs": "20653393b64b566753e7a9048d9b512b65c6900e9bba66dc34c902af47ab86d8",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "7ce7c83": {
+          "inputs": "b2177966bf423e630f388aa3fc0c598f5b169c641ba0e9448634f8497fe9d120",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "485536a": {
+          "inputs": "f9dfd2e5fa79114fa7278bb91b3581b1b37fd66c2dd18545d9a82f8e0185cf82",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "4a5a0e4": {
+          "inputs": "2c0df5d1159d3e9e87efe5cf6eebe39e3eb8608cb6cdf05b7ece104bceeeb350",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "final": {
+          "inputs": "9aa2184fc9c6f41819c05d71548f84ebd2df71fd7df21fa6d30a830a665a1785",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        }
+      },
+      "rejected_single_edits": 1764,
+      "rejected_omissions": 24,
+      "window_controls": 504
+    },
+    "historical_replay": {
+      "a29_unchanged_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "matches_rebuilt_merges": [
+        19,
+        20
+      ],
+      "a29_rejected_copies_per_merge": 39,
+      "current_build_rejects_archive": true,
+      "simulated_boundaries": {
+        "control": 120,
+        "passed": 357,
+        "rejected": 3,
+        "delays": 160,
+        "totalSamples": 2313169,
+        "uniqueRemainders": 48,
+        "slowReads": 91,
+        "formats": 4,
+        "badEncoding": 3
+      },
+      "cross_window_checks": {
+        "cases": 1116,
+        "valid": 327,
+        "invalid": 789,
+        "priorFalsePass": 0
+      },
+      "median_controls": {
+        "accepted": 239,
+        "rejected": 1434,
+        "half_medians": 357,
+        "window_lengths": 119,
+        "round_lengths": 19
+      }
+    },
+    "limits": [
+      "Format checks cannot detect all semantic rewrites or replace the original digest and observer exit status. Time and workload were simulated in the output fault tests.",
+      "No new real browser, external site, cross-platform or two-hour acceptance. Original evidence, collector runtime and dependency locks remain unchanged. Release remains blocked."
+    ],
+    "validation": {
+      "clean_core": {
+        "tests": 6801,
+        "pass": 6801,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "84a9bd65c14839159c866057e4a9f2f4302d1fbf4135925f57347b6937fd93ce"
+      },
+      "files": 196,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
+  },
+  "run_accounting": {
+    "round": 219,
+    "date": "2026-12-20",
+    "reviewed_pr": 19,
+    "target_pr": 21,
+    "parent": "639b303219c5c306f6c3a3f3b08b2c390a1a2b39",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/stability.mjs": "83790c8ff9a3b736ba6d60ca3accd33ce088202234dce2413ffa19b6c03882dc",
+      "tests/diagnostics/stability-workload.mjs": "d8e18332bb72745f582a69010134f1663c2294725231cf0dcdd405991644434c",
+      "tests/review-s57-observer.test.mjs": "89a135b17a076b8ba51ac1efb598b45d9a6ff967b54e12106c4890a9ea36d019"
+    },
+    "workload_fingerprints": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "base": "9aa2184fc9c6f41819c05d71548f84ebd2df71fd7df21fa6d30a830a665a1785",
+      "final": "f1b08f3d67b3d7b58f3891286c83ea2df0b1ef349be3016f81066dbe3b999e16"
+    },
+    "regression": {
+      "added": 46,
+      "pr19": {
+        "tests": 46,
+        "pass": 23,
+        "fail": 23,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "de209b325f40a079e8dea31c2bf2121dbfaea9bf3a4411f5feb99718f991cd64"
+      },
+      "parent": {
+        "tests": 46,
+        "pass": 27,
+        "fail": 19,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "84f8e4deb1e0cdd89d56fb20909598c5f6919bfd80addd8eecd86fcd7a791050"
+      },
+      "fixed": {
+        "tests": 46,
+        "pass": 46,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "a63da5b2555390d8f8b1920dbf88651b4bf2cad7b0c731c4be5a12fe2c11bec0"
+      },
+      "scope": "Exercise the workload script against a temporary event producer and clock. On #19 four additional controls stopped at round 17 instead of 18 because the old loop consulted the clock twice.",
+      "a28_a29_combined": {
+        "tests": 612,
+        "pass": 612,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "d2e93fe08638e0cf2e6ac283f2f4cabf096deb7dcf33fe36fe60c5463f39f4c5"
+      },
+      "python_optimized_serial": {
+        "tests": 612,
+        "pass": 612,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "2ce503ac43a0c63fbbe29f7bcad4eb5d7ae3250d5cd7946e6f19f930a711421e"
+      },
+      "a28": 86,
+      "a29": 526,
+      "temporary_reversals": {
+        "old_version": "A29 run accounting / all adapters stale",
+        "fixed_version": "A29 run accounting / matching prior package",
+        "first_source_only": "A29 run accounting / stealth stale",
+        "first_round_only": "A29 run accounting / stale after first round",
+        "omit_budget": "A29 run accounting / browser budget 480001",
+        "reject_equal_budget": "A29 run accounting / stealth budget 480000",
+        "last_duration": "A29 run accounting / http elapsed 999",
+        "max_duration": "A29 run accounting / browser elapsed 999",
+        "reject_equal_run": "A29 run accounting / http elapsed 1000",
+        "zero_duration": "A29 run accounting / zero length attempts",
+        "last_source_only": "A29 run accounting / serial 1 delta 1",
+        "cumulative_time": "A29 run accounting / serial 16 delta 1",
+        "tolerate_extra_ms": "A29 run accounting / serial 2 delta 1",
+        "strict_aggregate": "A29 run accounting / serial 2 delta 0",
+        "sum_overlap": "A29 run accounting / serial 1 delta -1",
+        "drop_ceiling": "A29 run accounting / stealth ceiling 350001",
+        "two_ms": "A29 run accounting / browser ceiling 350002",
+        "first_summary": "A29 run accounting / stealth ceiling 350002",
+        "last_summary": "A29 run accounting / http ceiling 350002"
+      },
+      "method": "In isolated copies modify one check per run. The selected negative or boundary control failed and its paired control passed."
+    },
+    "boundaries": {
+      "method": "Use the actual page and round checks with temporary events. Pair the 25 schema adapter labels for each mode. Compare integer attempt totals against an independent BigInt sum and check previous/current round times. Generate 50000 schedules with overlapping runs and twelve serial attempts in integer nanoseconds. Seed 219.",
+      "results": {
+        "labels": 25,
+        "adapter": {
+          "pass": 75,
+          "fail": 1800
+        },
+        "run": {
+          "pass": 525,
+          "fail": 885
+        },
+        "round": {
+          "pass": 856,
+          "fail": 2280
+        },
+        "ns": {
+          "pass": 50000,
+          "ceil_required": 25165,
+          "overlap": 50000
+        }
+      }
+    },
+    "loopback": {
+      "method": "Observe the same fixture and workload in isolated copies with real HTTP, Impit, scheduler, storage and event schemas. Simulated browser backends use the local fixture only. Change reported adapter or duration before journal commit. All temporary run directories were cleaned.",
+      "cases": {
+        "normal": "No injected fault",
+        "runtime": "All runs use s54",
+        "runtime-one": "Stealth uses s54.1",
+        "duration": "Each attempt reports 480001 ms",
+        "source": "Four 400 ms attempts in 1500 ms per run",
+        "aggregate": "Three overlapping 1800 ms runs each report four 450 ms serial attempts",
+        "summary": "Each run reports 30000 ms"
+      },
+      "results": {
+        "base": {
+          "normal": {
+            "exit": 0,
+            "round_ms": 4263
+          },
+          "runtime": {
+            "exit": 0,
+            "round_ms": 4186
+          },
+          "runtime-one": {
+            "exit": 0,
+            "round_ms": 3537
+          },
+          "duration": {
+            "exit": 0,
+            "round_ms": 3648
+          },
+          "source": {
+            "exit": 0,
+            "round_ms": 3249
+          },
+          "aggregate": {
+            "exit": 0,
+            "round_ms": 2767
+          },
+          "summary": {
+            "exit": 0,
+            "round_ms": 2711
+          }
+        },
+        "final": {
+          "normal": {
+            "exit": 0,
+            "round_ms": 2643
+          },
+          "runtime": {
+            "exit": 1,
+            "round_ms": null
+          },
+          "runtime-one": {
+            "exit": 1,
+            "round_ms": null
+          },
+          "duration": {
+            "exit": 1,
+            "round_ms": null
+          },
+          "source": {
+            "exit": 1,
+            "round_ms": null
+          },
+          "aggregate": {
+            "exit": 1,
+            "round_ms": null
+          },
+          "summary": {
+            "exit": 1,
+            "round_ms": null
+          }
+        }
+      },
+      "fixed_failures": {
+        "runtime": "Unexpected workload adapter version",
+        "duration": "Workload attempts exceed run time",
+        "source": "Workload attempts exceed run time",
+        "aggregate": "Serial attempts exceed round time",
+        "summary": "Workload run exceeds round time",
+        "runtime-one": "Unexpected workload adapter version"
+      }
+    },
+    "observer_checks": {
+      "method": "Repeat short runs through both Python observers on ARM64 using the original platform lock, then a matching temporary lock with simulated browsers. With the latter inject a stale adapter in one source or change individual attempt durations to 480001 ms. Network sampling saw too few PIDs for acceptance.",
+      "results": {
+        "version": "5.9.8",
+        "reports": {
+          "original-observe-stability": {
+            "status": 1,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 13,
+            "process_count": 1,
+            "result": false,
+            "rows": [
+              "environment",
+              "start",
+              "round",
+              "end",
+              "resources"
+            ]
+          },
+          "original-network-audit": {
+            "status": 1,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 162,
+            "process_count": 3,
+            "result": "NOT_PASSED",
+            "pages": {},
+            "external": 0,
+            "denied": 0
+          },
+          "simulation-observe-stability": {
+            "status": 0,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 12,
+            "process_count": 2,
+            "result": true,
+            "rows": [
+              "environment",
+              "start",
+              "round",
+              "end",
+              "resources"
+            ]
+          },
+          "simulation-network-audit": {
+            "status": 1,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 155,
+            "process_count": 2,
+            "result": "NOT_PASSED",
+            "pages": {
+              "http": 4,
+              "browser": 4,
+              "stealth": 4
+            },
+            "external": 0,
+            "denied": 0
+          },
+          "runtime-observe-stability": {
+            "status": 1,
+            "child_exit": 1,
+            "temporary_entries": 0,
+            "sample_count": 11,
+            "process_count": 1,
+            "result": false,
+            "rows": [
+              "environment",
+              "start",
+              "resources"
+            ]
+          },
+          "runtime-network-audit": {
+            "status": 1,
+            "child_exit": 1,
+            "temporary_entries": 0,
+            "sample_count": 131,
+            "process_count": 1,
+            "result": "NOT_PASSED",
+            "pages": {},
+            "external": 0,
+            "denied": 0
+          },
+          "duration-observe-stability": {
+            "status": 1,
+            "child_exit": 1,
+            "temporary_entries": 0,
+            "sample_count": 11,
+            "process_count": 2,
+            "result": false,
+            "rows": [
+              "environment",
+              "start",
+              "resources"
+            ]
+          },
+          "duration-network-audit": {
+            "status": 1,
+            "child_exit": 1,
+            "temporary_entries": 0,
+            "sample_count": 134,
+            "process_count": 1,
+            "result": "NOT_PASSED",
+            "pages": {},
+            "external": 0,
+            "denied": 0
+          }
+        }
+      }
+    },
+    "input_checks": {
+      "method": "Rebuild 15 trees, compare Python and Node input manifests, then mutate files and omit required inputs on temporary copies. Simulate a process disappearing after the CPU read.",
+      "builds": {
+        "404557c": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "5e08dbb": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "7807c6d": {
+          "inputs": "8dc601febcbd33d806e74edfcef9eb0dbc9a4acf8f5a8be191e47db5625fd4fc",
+          "entries": 126,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "097128a": {
+          "inputs": "dcdad00aae7945170520e528be6d2179ff240a39c17e2684326e6626ace6be34",
+          "entries": 126,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8adc662": {
+          "inputs": "dd5535306cbd0869e3b0a5d9df1d7e19bdc2e84e10f1e9d342e3e7bb8006cbe1",
+          "entries": 126,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8b7eb7c": {
+          "inputs": "18412f96b2c31ed69b0298113e9bb360079e5a582cabc88d1447d8ae3e906e35",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "204b783": {
+          "inputs": "ce254ceff7e788461f68493df14a334b990a29afacdf5f30e8400ca56322043d",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "4638c42": {
+          "inputs": "a9990193b29923e1a290c3cc650b352986666210e5b013adbbe0f3cc9e3c6cd6",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "25612e4": {
+          "inputs": "3050accd749b15c6146b64ec06c2c2ee0509a3043ddf4431d42db269dd3bf82f",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "035ce0b": {
+          "inputs": "20653393b64b566753e7a9048d9b512b65c6900e9bba66dc34c902af47ab86d8",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "7ce7c83": {
+          "inputs": "b2177966bf423e630f388aa3fc0c598f5b169c641ba0e9448634f8497fe9d120",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "485536a": {
+          "inputs": "f9dfd2e5fa79114fa7278bb91b3581b1b37fd66c2dd18545d9a82f8e0185cf82",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "4a5a0e4": {
+          "inputs": "2c0df5d1159d3e9e87efe5cf6eebe39e3eb8608cb6cdf05b7ece104bceeeb350",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "639b303": {
+          "inputs": "9aa2184fc9c6f41819c05d71548f84ebd2df71fd7df21fa6d30a830a665a1785",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "final": {
+          "inputs": "f1b08f3d67b3d7b58f3891286c83ea2df0b1ef349be3016f81066dbe3b999e16",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        }
+      },
+      "rejected_single_edits": 1894,
+      "rejected_omissions": 28,
+      "window_controls": 540
+    },
+    "historical_replay": {
+      "a29_unchanged_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "matches_rebuilt_merges": [
+        19,
+        20
+      ],
+      "a29_rejected_copies_per_merge": 39,
+      "current_build_rejects_archive": true,
+      "simulated_boundaries": {
+        "control": 120,
+        "passed": 357,
+        "rejected": 3,
+        "delays": 160,
+        "totalSamples": 2313169,
+        "uniqueRemainders": 48,
+        "slowReads": 91,
+        "formats": 4,
+        "badEncoding": 3
+      },
+      "cross_window_checks": {
+        "cases": 1116,
+        "valid": 327,
+        "invalid": 789,
+        "priorFalsePass": 0
+      },
+      "median_controls": {
+        "accepted": 239,
+        "rejected": 1434,
+        "half_medians": 357,
+        "window_lengths": 119,
+        "round_lengths": 19
+      }
+    },
+    "limits": [
+      "The historical stream lacks individual attempt and run timing. The new checks apply while the workload is running. Source budgets can overlap, and only the single-origin fixture guarantees serialized attempts.",
+      "No new real browser, external site, cross-platform or two-hour acceptance. Original evidence, collector runtime and locks remain unchanged. Release remains blocked."
+    ],
+    "validation": {
+      "clean_core": {
+        "tests": 6847,
+        "pass": 6847,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "0ac49622fb0ecce010ab1422e9d05996c2084a4228364458ed28330cbc445027"
+      },
+      "files": 196,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
+  },
+  "sampling_identity": {
+    "round": 220,
+    "date": "2026-12-21",
+    "reviewed_pr": 19,
+    "target_pr": 21,
+    "parent": "901d7461460bfc2905b7790fbe86d328d8fa2a9c",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/network-audit.py": "0a29faa6e6944b1218a43973e02940069d0587864d0b9e900315c173d549344c",
+      "scripts/observe-stability.py": "ffeaedb1ab57244845690029f66f9ed2e88a9572dc23b554bcde829058660ac7",
+      "tests/diagnostics/network-audit.py": "7b7d739b0e4a99e7c15baa0c9a7c267e647ed9a2aed6655f8580938606b86d4f",
+      "tests/diagnostics/stability-observer.py": "ccc0e35c6874564e94012227f35621fd16b7750be28b65c1bd84156d53579162",
+      "tests/review-s57-network.test.mjs": "ac7f812489910ba21f0e761bb1997c46857997dce43d60608110bd4bad0f3e79",
+      "tests/review-s57-observer.test.mjs": "67f413b71df5036350b82863d1821cf5d117f905cf9ba6f9655a15ec36b2f6aa"
+    },
+    "workload_fingerprints": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "base": "f1b08f3d67b3d7b58f3891286c83ea2df0b1ef349be3016f81066dbe3b999e16",
+      "final": "bccd265786e3e3809a77385db3cf94c772f5880f7ceaec124d12d49eca475d44"
+    },
+    "regression": {
+      "added": 55,
+      "pr19": {
+        "tests": 55,
+        "pass": 8,
+        "fail": 47,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "59e6e18102129812bead1ca301bca288e606bc680d5c68def609e27cab4fa173"
+      },
+      "parent": {
+        "tests": 55,
+        "pass": 9,
+        "fail": 46,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "e9b009210048ceb1fd0a734f2deb36b7e793823364938114b61ccb5e668f72ea"
+      },
+      "fixed": {
+        "tests": 55,
+        "pass": 55,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "49c9a834b5ec751f26304e5694de4e3596c2e0af8c025ba4bd044065b7244916"
+      },
+      "scope": "Use the same process and clock controls across the merges. The #19 observer did not track the same set of processes for exit checks. Test failures do not count independent defects.",
+      "a28_a29_combined": {
+        "tests": 667,
+        "pass": 667,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "9e0556d742353b3445563b05152cf8bfe89aa07e4acd928b3fab225ebe6fba09"
+      },
+      "python_optimized_serial": {
+        "tests": 667,
+        "pass": 667,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "91792d55eef6d0eae3a45ce7d65cb7cb38a2843326884bb89a178113d56c291d"
+      },
+      "a28": 110,
+      "a29": 557,
+      "temporary_reversals": {
+        "no_zombie_postcheck": "A29 resource snapshot / zombie / 0 / 1",
+        "no_identity_check": "A29 resource snapshot / reused / 8192 / 1",
+        "no_second_status": "A29 resource snapshot / gone / 8192 / 2",
+        "only_zero_rss": "A29 resource snapshot / zombie / 8192 / 1",
+        "all_zero_rss": "A29 resource snapshot / stable / 0 / 1",
+        "leak_partial_rss": "A29 resource snapshot / zombie / 8192 / 1",
+        "leak_partial_cpu": "A29 resource snapshot / zombie / window 60000",
+        "leak_partial_count": "A29 resource snapshot / reused / window 7200500",
+        "forget_zombie": "A29 resource snapshot / survives / zombie",
+        "allow_denial": "A29 resource snapshot / status denied after read",
+        "skip_socket_status": "A28 socket snapshot / zombie / fourth",
+        "skip_socket_identity": "A28 socket snapshot / reused / fourth",
+        "read_stale_pid": "A28 socket snapshot / stale / fourth",
+        "credit_loopback": "A28 socket snapshot / gone / only loopback",
+        "credit_pid": "A28 socket snapshot / reused / fourth",
+        "drop_external": "A28 socket snapshot / reused / external",
+        "ignore_denied": "A28 socket snapshot / denied / spare",
+        "abort_on_exit": "A28 socket snapshot / zombie / spare"
+      },
+      "method": "In isolated copies modify one check at a time. Each selected boundary or negative test failed while its paired positive control passed."
+    },
+    "native_processes": {
+      "method": "For each observer run the actual sample function through a controlled wrapper around a Linux child and psutil 5.9.8. Synchronize exit with a pipe and waitid(WNOWAIT). Always reap the child afterwards. Four trials per condition. Check live process counts, CPU, RSS, identity retention and zombie state.",
+      "phases": {
+        "normal": "Alive until after the call",
+        "before": "Exited before sampling",
+        "cpu": "Exit before CPU read",
+        "memory": "Exit between CPU and RSS reads",
+        "after": "Exit after obtaining RSS but before returning it"
+      },
+      "counted_live_per_four_trials": {
+        "orig": {
+          "normal": 4,
+          "before": 0,
+          "cpu": 4,
+          "memory": 4,
+          "after": 4
+        },
+        "base": {
+          "normal": 4,
+          "before": 0,
+          "cpu": 4,
+          "memory": 4,
+          "after": 4
+        },
+        "final": {
+          "normal": 4,
+          "before": 0,
+          "cpu": 0,
+          "memory": 0,
+          "after": 0
+        }
+      },
+      "raw_control_sha256": {
+        "zombies-base": "fb3f4f474777c4cbd6812e183860e05db2a1df849bdcf3279fc669344aa78609",
+        "zombies-final": "f0b1a4575f8636fe23849baf5f98cbb8071deaf7d021f032aad338de7a4c596f"
+      }
+    },
+    "socket_read": {
+      "method": "Use the Python network observer with three simulated processes and a real Linux child using a TCP loopback connection. Return actual psutil connections. The child stays live or becomes a zombie after obtaining the list and before returning it. Three repeats per condition per build yielded identical results.",
+      "parent": {
+        "normal": {
+          "exit": 0,
+          "pids": 4,
+          "loopback": 7,
+          "exited": 0,
+          "result": "PASS_SAMPLE"
+        },
+        "mid": {
+          "exit": 0,
+          "pids": 4,
+          "loopback": 7,
+          "exited": 0,
+          "result": "PASS_SAMPLE"
+        }
+      },
+      "fixed": {
+        "normal": {
+          "exit": 0,
+          "pids": 4,
+          "loopback": 7,
+          "exited": 0,
+          "result": "PASS_SAMPLE"
+        },
+        "mid": {
+          "exit": 1,
+          "pids": 3,
+          "loopback": 6,
+          "exited": 1,
+          "result": "NOT_PASSED"
+        }
+      }
+    },
+    "sequence_checks": {
+      "resources": {
+        "base": {
+          "sequences": 6561,
+          "steps": 26244,
+          "metric_differences": 8748
+        },
+        "final": {
+          "sequences": 6561,
+          "steps": 26244,
+          "metric_differences": 0
+        }
+      },
+      "resource_method": "For each of 9^4 simulated sequences check four samples with duplicate process handles, variable intervals, zero RSS, missing processes, read failures, zombies and PID reuse. Compare peaks, identities and CPU history to an independent accumulator.",
+      "sockets": {
+        "base": {
+          "total": 2500,
+          "accepted": 850,
+          "unexpected_pass": 555,
+          "unexpected_failure": 0,
+          "first_stable_second_unconfirmed_checked": 0
+        },
+        "final": {
+          "total": 2500,
+          "accepted": 295,
+          "unexpected_pass": 0,
+          "unexpected_failure": 0,
+          "first_stable_second_unconfirmed_checked": 400
+        }
+      },
+      "socket_method": "Pair five process states with five address sets at two snapshots. Vary availability of other stable PIDs and other loopback observations. Compare counters and outcome with independently computed expectations. Previously confirmed samples and all observed non-loopback destinations must be retained."
+    },
+    "observer_checks": {
+      "method": "Exercise both observers through system psutil with local HTTP and simulated browsers. Repeat with the original lock and a matching temporary platform lock, then inject an incorrect adapter version or duration. One access denial on the original A28 run is retained. No A28 acceptance.",
+      "results": {
+        "version": "5.9.8",
+        "reports": {
+          "original-observe-stability": {
+            "status": 1,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 13,
+            "process_count": 3,
+            "result": false,
+            "rows": [
+              "environment",
+              "start",
+              "round",
+              "end",
+              "resources"
+            ]
+          },
+          "original-network-audit": {
+            "status": 1,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 154,
+            "process_count": 2,
+            "result": "NOT_PASSED",
+            "pages": {},
+            "external": 0,
+            "denied": 1
+          },
+          "simulation-observe-stability": {
+            "status": 0,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 13,
+            "process_count": 2,
+            "result": true,
+            "rows": [
+              "environment",
+              "start",
+              "round",
+              "end",
+              "resources"
+            ]
+          },
+          "simulation-network-audit": {
+            "status": 1,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 150,
+            "process_count": 1,
+            "result": "NOT_PASSED",
+            "pages": {
+              "http": 4,
+              "browser": 4,
+              "stealth": 4
+            },
+            "external": 0,
+            "denied": 0
+          },
+          "runtime-observe-stability": {
+            "status": 1,
+            "child_exit": 1,
+            "temporary_entries": 0,
+            "sample_count": 11,
+            "process_count": 1,
+            "result": false,
+            "rows": [
+              "environment",
+              "start",
+              "resources"
+            ]
+          },
+          "runtime-network-audit": {
+            "status": 1,
+            "child_exit": 1,
+            "temporary_entries": 0,
+            "sample_count": 127,
+            "process_count": 1,
+            "result": "NOT_PASSED",
+            "pages": {},
+            "external": 0,
+            "denied": 0
+          },
+          "duration-observe-stability": {
+            "status": 1,
+            "child_exit": 1,
+            "temporary_entries": 0,
+            "sample_count": 11,
+            "process_count": 1,
+            "result": false,
+            "rows": [
+              "environment",
+              "start",
+              "resources"
+            ]
+          },
+          "duration-network-audit": {
+            "status": 1,
+            "child_exit": 1,
+            "temporary_entries": 0,
+            "sample_count": 116,
+            "process_count": 1,
+            "result": "NOT_PASSED",
+            "pages": {},
+            "external": 0,
+            "denied": 0
+          }
+        }
+      }
+    },
+    "input_checks": {
+      "method": "Rebuild 16 trees, compare Python and Node input manifests, then mutate files and omit required inputs on temporary copies. Simulate a missing process and check window peaks.",
+      "builds": {
+        "404557c": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "5e08dbb": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "7807c6d": {
+          "inputs": "8dc601febcbd33d806e74edfcef9eb0dbc9a4acf8f5a8be191e47db5625fd4fc",
+          "entries": 126,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "097128a": {
+          "inputs": "dcdad00aae7945170520e528be6d2179ff240a39c17e2684326e6626ace6be34",
+          "entries": 126,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8adc662": {
+          "inputs": "dd5535306cbd0869e3b0a5d9df1d7e19bdc2e84e10f1e9d342e3e7bb8006cbe1",
+          "entries": 126,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8b7eb7c": {
+          "inputs": "18412f96b2c31ed69b0298113e9bb360079e5a582cabc88d1447d8ae3e906e35",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "204b783": {
+          "inputs": "ce254ceff7e788461f68493df14a334b990a29afacdf5f30e8400ca56322043d",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "4638c42": {
+          "inputs": "a9990193b29923e1a290c3cc650b352986666210e5b013adbbe0f3cc9e3c6cd6",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "25612e4": {
+          "inputs": "3050accd749b15c6146b64ec06c2c2ee0509a3043ddf4431d42db269dd3bf82f",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "035ce0b": {
+          "inputs": "20653393b64b566753e7a9048d9b512b65c6900e9bba66dc34c902af47ab86d8",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "7ce7c83": {
+          "inputs": "b2177966bf423e630f388aa3fc0c598f5b169c641ba0e9448634f8497fe9d120",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "485536a": {
+          "inputs": "f9dfd2e5fa79114fa7278bb91b3581b1b37fd66c2dd18545d9a82f8e0185cf82",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "4a5a0e4": {
+          "inputs": "2c0df5d1159d3e9e87efe5cf6eebe39e3eb8608cb6cdf05b7ece104bceeeb350",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "639b303": {
+          "inputs": "9aa2184fc9c6f41819c05d71548f84ebd2df71fd7df21fa6d30a830a665a1785",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "901d746": {
+          "inputs": "f1b08f3d67b3d7b58f3891286c83ea2df0b1ef349be3016f81066dbe3b999e16",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "final": {
+          "inputs": "bccd265786e3e3809a77385db3cf94c772f5880f7ceaec124d12d49eca475d44",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        }
+      },
+      "rejected_single_edits": 2024,
+      "rejected_omissions": 32,
+      "window_controls": 576
+    },
+    "historical_replay": {
+      "a29_unchanged_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "matches_rebuilt_merges": [
+        19,
+        20
+      ],
+      "a29_rejected_copies_per_merge": 39,
+      "current_build_rejects_archive": true,
+      "simulated_boundaries": {
+        "control": 120,
+        "passed": 357,
+        "rejected": 3,
+        "delays": 160,
+        "totalSamples": 2313169,
+        "uniqueRemainders": 48,
+        "slowReads": 91,
+        "formats": 4,
+        "badEncoding": 3
+      },
+      "cross_window_checks": {
+        "cases": 1116,
+        "valid": 327,
+        "invalid": 789,
+        "priorFalsePass": 0
+      },
+      "median_controls": {
+        "accepted": 239,
+        "rejected": 1434,
+        "half_medians": 357,
+        "window_lengths": 119,
+        "round_lengths": 19
+      }
+    },
+    "limits": [
+      "Process status and identity are read separately. Sampling cannot establish the absence of short-lived processes or sockets. Historical reports lack per-read process states.",
+      "No new real browser, external site, cross-platform or two-hour acceptance. Original evidence, collector runtime and locks remain unchanged. Release remains blocked."
+    ],
+    "validation": {
+      "clean_core": {
+        "tests": 6902,
+        "pass": 6902,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "7eb9f600eef04059b75e55210761bfc73b55517643829b48b96c1685a5ee1316"
+      },
+      "files": 196,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
+  },
+  "network_report": {
+    "round": 221,
+    "date": "2026-12-21",
+    "reviewed_pr": 19,
+    "target_pr": 21,
+    "parent": "d60317df92fd97abf3e9c08b910d84972e5e2d42",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/network-audit.py": "f1f2fc5164690e4316049d1fe28345d4cc311e2e61a2d9ae2ee0958d659329be",
+      "scripts/observe-stability.py": "54f788af610e62c21dd7c0b00c36fec61247ac000bebe468459034815e7ef63f",
+      "scripts/fixture_workload.py": "fc371258c5f4374c71da878524ae77f92abed79864d3d471845a0e310b3620e6",
+      "tests/diagnostics/network-audit.py": "8f581e53a73db00a294938d938ed2920f15d9f9cd7f4a07fda2571779720d7b7",
+      "tests/review-s57-network.test.mjs": "45cf7a6a20f39c6b335e2538fda901c50f0f18510fdb12bd6e0690ca3d71e9f1"
+    },
+    "workload_fingerprints": {
+      "orig": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "p20": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+      "base": "bccd265786e3e3809a77385db3cf94c772f5880f7ceaec124d12d49eca475d44",
+      "final": "03bf5703b40f5837eec702529f0a75c5429593dee819c6f317acaaaf50ea7000"
+    },
+    "regression": {
+      "added": 30,
+      "pr19": {
+        "tests": 30,
+        "pass": 0,
+        "fail": 30,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "b83fa5c2efa0b1bbc58ea6e4afb106c605e1d193d63466268ee03388db2783c7"
+      },
+      "parent": {
+        "tests": 30,
+        "pass": 0,
+        "fail": 30,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "46087cdd718a0f815c4edc9d6b740555ee45180cb8c280a8bb5c4ec4b6ba788a"
+      },
+      "fixed": {
+        "tests": 30,
+        "pass": 30,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "7e9981cd7958e1b26dfc5706a20ee825ff4ced1ed4084afee6da74f3277ea684"
+      },
+      "scope": "Use identical process and clock controls in three trees. Several checks inspect the same output path. Counts measure cases, not independent defects.",
+      "a28_a29_combined": {
+        "tests": 697,
+        "pass": 697,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "befc47f7834706ef5590ce9d4e4c7431237c4d3cfb0583ff2eee5482c6fc6fe5"
+      },
+      "python_optimized_serial": {
+        "tests": 697,
+        "pass": 697,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "7b7fff4c5ac37bce4fa1a1e141dbf0b03e3b3c04693598d0508c81de679d9271"
+      },
+      "a28": 140,
+      "a29": 557,
+      "temporary_reversals": {
+        "accept_args": "A28 arguments / --long",
+        "text_conversion": "A28 report bytes / normal / {\"encoding\":\"utf-16\"}",
+        "no_terminator": "A28 report bytes / normal / {\"size\":31}",
+        "ignore_short": "A28 report bytes / normal / {\"size\":1}",
+        "no_flush": "A28 report bytes / write failure / {\"flush_error\":true}",
+        "no_boolean_guard": "A28 report bytes / write failure / {\"size\":true}",
+        "no_upper_bound": "A28 report bytes / write failure / {\"size\":\"oversize\"}",
+        "stop_on_none": "A28 report bytes / write failure / {\"size\":null}",
+        "stop_on_zero": "A28 report bytes / write failure / {\"size\":0}",
+        "stop_on_negative": "A28 report bytes / write failure / {\"size\":-1}",
+        "missing_file": "A28 unreadable workload or lock / missing",
+        "file_not_found_only": "A28 unreadable workload or lock / unreadable",
+        "deep_workload": "A28 unreadable workload or lock / deep",
+        "deep_lock": "A28 unreadable workload or lock / browsers.lock.json"
+      },
+      "method": "Change one check at a time in a disposable tree. Each named case failed while normal smoke passed. The first 3000-level input parsed on this Python build. With 20000 levels the parent raised RecursionError and the affected checks fail independently when reverted."
+    },
+    "a28_stdout": {
+      "method": "Run the command with controlled processes, workload and time, leaving stdout attached to a real Linux descriptor. Fill a nonblocking pipe before starting Python and count additional bytes. Also test a closed reader and /dev/full. Use buffered and unbuffered stdout.",
+      "redirect_method": "For each outcome compare file and pipe bytes against the default UTF-8 record with PYTHONIOENCODING set to utf-8, utf-8-sig, utf-16, utf-16-le, utf-32, cp1252 and ascii in both buffering modes. Reference bytes match across all three revisions.",
+      "pr19": {
+        "full": [
+          {
+            "unbuffered": true,
+            "exit": 0,
+            "report_bytes": 0
+          },
+          {
+            "unbuffered": false,
+            "exit": 120,
+            "report_bytes": 0
+          }
+        ],
+        "redirect": {
+          "normal": {
+            "tested": 28,
+            "identical": 12
+          },
+          "external": {
+            "tested": 28,
+            "identical": 12
+          },
+          "nonzero": {
+            "tested": 28,
+            "identical": 12
+          }
+        }
+      },
+      "parent": {
+        "full": [
+          {
+            "unbuffered": true,
+            "exit": 0,
+            "report_bytes": 0
+          },
+          {
+            "unbuffered": false,
+            "exit": 120,
+            "report_bytes": 0
+          }
+        ],
+        "redirect": {
+          "normal": {
+            "tested": 28,
+            "identical": 12
+          },
+          "external": {
+            "tested": 28,
+            "identical": 12
+          },
+          "nonzero": {
+            "tested": 28,
+            "identical": 12
+          }
+        }
+      },
+      "fixed": {
+        "full": [
+          {
+            "unbuffered": true,
+            "exit": 1,
+            "report_bytes": 0
+          },
+          {
+            "unbuffered": false,
+            "exit": 120,
+            "report_bytes": 0
+          }
+        ],
+        "redirect": {
+          "normal": {
+            "tested": 28,
+            "identical": 28
+          },
+          "external": {
+            "tested": 28,
+            "identical": 28
+          },
+          "nonzero": {
+            "tested": 28,
+            "identical": 28
+          }
+        }
+      },
+      "closed_and_full_exit_codes": {
+        "pr19": {
+          "closed-u": 1,
+          "no_space-u": 1,
+          "closed": 120,
+          "no_space": 120
+        },
+        "parent": {
+          "closed-u": 1,
+          "no_space-u": 1,
+          "closed": 120,
+          "no_space": 120
+        },
+        "fixed": {
+          "closed-u": 1,
+          "no_space-u": 1,
+          "closed": 120,
+          "no_space": 120
+        }
+      },
+      "cut_positions": {
+        "normal": {
+          "bytes": 406,
+          "resumed": 406,
+          "stopped": 2842,
+          "flush_failure": 1
+        },
+        "external": {
+          "bytes": 404,
+          "resumed": 404,
+          "stopped": 2828,
+          "flush_failure": 1
+        },
+        "nonzero": {
+          "bytes": 405,
+          "resumed": 405,
+          "stopped": 2835,
+          "flush_failure": 1
+        }
+      },
+      "cut_method": "At each byte position in each report, resume in chunks of at most 13 bytes or signal None, False, True, -1, 0, excess length or BrokenPipeError. Check exact bytes and flush count. Separately fail flush after accepting the complete record."
+    },
+    "tcp_control": {
+      "method": "Run the unmodified Python commands with system psutil and a temporary Node fixture. Start a local TCP server with three Node loopback clients. Supply synthetic page records and a matching temporary platform lock. Exercise six command cases with unbuffered stdout. This checks reporting only and provides no browser or page acceptance.",
+      "parent": {
+        "full": {
+          "exit": 0,
+          "spawn": true,
+          "written": 0
+        },
+        "utf16": {
+          "exit": 0,
+          "spawn": true,
+          "result": "PASS_SAMPLE",
+          "code": 0,
+          "utf8_lf": false,
+          "pids": 4,
+          "local": 78,
+          "external": 0,
+          "denied": 0,
+          "pages": {
+            "http": 4,
+            "browser": 4,
+            "stealth": 4
+          }
+        },
+        "normal": {
+          "exit": 0,
+          "spawn": true,
+          "result": "PASS_SAMPLE",
+          "code": 0,
+          "utf8_lf": true,
+          "pids": 4,
+          "local": 84,
+          "external": 0,
+          "denied": 0,
+          "pages": {
+            "http": 4,
+            "browser": 4,
+            "stealth": 4
+          }
+        },
+        "deep": {
+          "exit": 1,
+          "spawn": true,
+          "error": "RecursionError"
+        },
+        "nonzero": {
+          "exit": 1,
+          "spawn": true,
+          "result": "NOT_PASSED",
+          "code": 7,
+          "utf8_lf": true,
+          "pids": 4,
+          "local": 77,
+          "external": 0,
+          "denied": 0,
+          "pages": {
+            "http": 4,
+            "browser": 4,
+            "stealth": 4
+          }
+        },
+        "args": {
+          "exit": 0,
+          "spawn": true,
+          "result": "PASS_SAMPLE",
+          "code": 0,
+          "utf8_lf": true,
+          "pids": 4,
+          "local": 78,
+          "external": 0,
+          "denied": 0,
+          "pages": {
+            "http": 4,
+            "browser": 4,
+            "stealth": 4
+          }
+        }
+      },
+      "fixed": {
+        "full": {
+          "exit": 1,
+          "spawn": true,
+          "written": 0
+        },
+        "utf16": {
+          "exit": 0,
+          "spawn": true,
+          "result": "PASS_SAMPLE",
+          "code": 0,
+          "utf8_lf": true,
+          "pids": 4,
+          "local": 76,
+          "external": 0,
+          "denied": 0,
+          "pages": {
+            "http": 4,
+            "browser": 4,
+            "stealth": 4
+          }
+        },
+        "normal": {
+          "exit": 0,
+          "spawn": true,
+          "result": "PASS_SAMPLE",
+          "code": 0,
+          "utf8_lf": true,
+          "pids": 4,
+          "local": 78,
+          "external": 0,
+          "denied": 0,
+          "pages": {
+            "http": 4,
+            "browser": 4,
+            "stealth": 4
+          }
+        },
+        "deep": {
+          "exit": 1,
+          "spawn": true,
+          "result": "NOT_PASSED",
+          "code": 0,
+          "utf8_lf": true,
+          "pids": 4,
+          "local": 80,
+          "external": 0,
+          "denied": 0,
+          "pages": {}
+        },
+        "nonzero": {
+          "exit": 1,
+          "spawn": true,
+          "result": "NOT_PASSED",
+          "code": 7,
+          "utf8_lf": true,
+          "pids": 4,
+          "local": 79,
+          "external": 0,
+          "denied": 0,
+          "pages": {
+            "http": 4,
+            "browser": 4,
+            "stealth": 4
+          }
+        },
+        "args": {
+          "exit": 1,
+          "spawn": false
+        }
+      }
+    },
+    "a29_stdout": {
+      "method": "Use the same encoding, buffering and destination matrix with simulated long runs. Compare emitted bytes to the file sent for verification and recheck each saved file independently.",
+      "results": {
+        "base": {
+          "attempts": 28,
+          "child_ok": 28,
+          "identical": 28,
+          "replay": 28,
+          "bom_digest_only": 0,
+          "invalid": 0
+        },
+        "final": {
+          "attempts": 28,
+          "child_ok": 28,
+          "identical": 28,
+          "replay": 28,
+          "bom_digest_only": 0,
+          "invalid": 0
+        }
+      }
+    },
+    "observer_checks": {
+      "method": "Use system psutil, local HTTP and simulated browsers. Compare the original platform lock and a matching temporary lock. Inject a wrong adapter version or duration on separate runs. The simulated A28 run observed fewer than four PIDs.",
+      "results": {
+        "version": "5.9.8",
+        "reports": {
+          "original-observe-stability": {
+            "status": 1,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 13,
+            "process_count": 1,
+            "result": false,
+            "rows": [
+              "environment",
+              "start",
+              "round",
+              "end",
+              "resources"
+            ]
+          },
+          "original-network-audit": {
+            "status": 1,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 146,
+            "process_count": 1,
+            "result": "NOT_PASSED",
+            "pages": {},
+            "external": 0,
+            "denied": 0
+          },
+          "simulation-observe-stability": {
+            "status": 0,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 13,
+            "process_count": 2,
+            "result": true,
+            "rows": [
+              "environment",
+              "start",
+              "round",
+              "end",
+              "resources"
+            ]
+          },
+          "simulation-network-audit": {
+            "status": 1,
+            "child_exit": 0,
+            "temporary_entries": 0,
+            "sample_count": 143,
+            "process_count": 2,
+            "result": "NOT_PASSED",
+            "pages": {
+              "http": 4,
+              "browser": 4,
+              "stealth": 4
+            },
+            "external": 0,
+            "denied": 0
+          },
+          "runtime-observe-stability": {
+            "status": 1,
+            "child_exit": 1,
+            "temporary_entries": 0,
+            "sample_count": 11,
+            "process_count": 2,
+            "result": false,
+            "rows": [
+              "environment",
+              "start",
+              "resources"
+            ]
+          },
+          "runtime-network-audit": {
+            "status": 1,
+            "child_exit": 1,
+            "temporary_entries": 0,
+            "sample_count": 127,
+            "process_count": 2,
+            "result": "NOT_PASSED",
+            "pages": {},
+            "external": 0,
+            "denied": 0
+          },
+          "duration-observe-stability": {
+            "status": 1,
+            "child_exit": 1,
+            "temporary_entries": 0,
+            "sample_count": 11,
+            "process_count": 2,
+            "result": false,
+            "rows": [
+              "environment",
+              "start",
+              "resources"
+            ]
+          },
+          "duration-network-audit": {
+            "status": 1,
+            "child_exit": 1,
+            "temporary_entries": 0,
+            "sample_count": 133,
+            "process_count": 1,
+            "result": "NOT_PASSED",
+            "pages": {},
+            "external": 0,
+            "denied": 0
+          }
+        }
+      }
+    },
+    "input_checks": {
+      "method": "Rebuild 17 trees, compare Python and Node input manifests, then mutate files and omit required inputs on temporary copies. Simulate a missing process and check window peaks.",
+      "builds": {
+        "404557c": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "5e08dbb": {
+          "inputs": "f805cf54a8ac8e96988add773fbe8adfaaa6ad61f9500d167aa56bac39d6dce6",
+          "entries": 114,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 114,
+          "missingRejected": 0
+        },
+        "7807c6d": {
+          "inputs": "8dc601febcbd33d806e74edfcef9eb0dbc9a4acf8f5a8be191e47db5625fd4fc",
+          "entries": 126,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "097128a": {
+          "inputs": "dcdad00aae7945170520e528be6d2179ff240a39c17e2684326e6626ace6be34",
+          "entries": 126,
+          "allowCPU": true,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8adc662": {
+          "inputs": "dd5535306cbd0869e3b0a5d9df1d7e19bdc2e84e10f1e9d342e3e7bb8006cbe1",
+          "entries": 126,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 126,
+          "missingRejected": 0
+        },
+        "8b7eb7c": {
+          "inputs": "18412f96b2c31ed69b0298113e9bb360079e5a582cabc88d1447d8ae3e906e35",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "204b783": {
+          "inputs": "ce254ceff7e788461f68493df14a334b990a29afacdf5f30e8400ca56322043d",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "4638c42": {
+          "inputs": "a9990193b29923e1a290c3cc650b352986666210e5b013adbbe0f3cc9e3c6cd6",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "25612e4": {
+          "inputs": "3050accd749b15c6146b64ec06c2c2ee0509a3043ddf4431d42db269dd3bf82f",
+          "entries": 127,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 127,
+          "missingRejected": 1
+        },
+        "035ce0b": {
+          "inputs": "20653393b64b566753e7a9048d9b512b65c6900e9bba66dc34c902af47ab86d8",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "7ce7c83": {
+          "inputs": "b2177966bf423e630f388aa3fc0c598f5b169c641ba0e9448634f8497fe9d120",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "485536a": {
+          "inputs": "f9dfd2e5fa79114fa7278bb91b3581b1b37fd66c2dd18545d9a82f8e0185cf82",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "4a5a0e4": {
+          "inputs": "2c0df5d1159d3e9e87efe5cf6eebe39e3eb8608cb6cdf05b7ece104bceeeb350",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "639b303": {
+          "inputs": "9aa2184fc9c6f41819c05d71548f84ebd2df71fd7df21fa6d30a830a665a1785",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "901d746": {
+          "inputs": "f1b08f3d67b3d7b58f3891286c83ea2df0b1ef349be3016f81066dbe3b999e16",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "d60317d": {
+          "inputs": "bccd265786e3e3809a77385db3cf94c772f5880f7ceaec124d12d49eca475d44",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        },
+        "final": {
+          "inputs": "03bf5703b40f5837eec702529f0a75c5429593dee819c6f317acaaaf50ea7000",
+          "entries": 130,
+          "allowCPU": false,
+          "combinations": 36,
+          "changesRejected": 130,
+          "missingRejected": 4
+        }
+      },
+      "rejected_single_edits": 2154,
+      "rejected_omissions": 36,
+      "window_controls": 612
+    },
+    "historical_replay": {
+      "a29_unchanged_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "matches_rebuilt_merges": [
+        19,
+        20
+      ],
+      "a29_rejected_copies_per_merge": 39,
+      "current_build_rejects_archive": true,
+      "simulated_boundaries": {
+        "control": 120,
+        "passed": 357,
+        "rejected": 3,
+        "delays": 160,
+        "totalSamples": 2313169,
+        "uniqueRemainders": 48,
+        "slowReads": 91,
+        "formats": 4,
+        "badEncoding": 3
+      },
+      "cross_window_checks": {
+        "cases": 1116,
+        "valid": 327,
+        "invalid": 789,
+        "priorFalsePass": 0
+      },
+      "median_controls": {
+        "accepted": 239,
+        "rejected": 1434,
+        "half_medians": 357,
+        "window_lengths": 119,
+        "round_lengths": 19
+      }
+    },
+    "limits": [
+      "Successful writes and flushes do not establish that a downstream reader saved a complete report. Check command status and saved bytes together.",
+      "No new real browser, external site, cross-platform or two-hour acceptance. Original evidence, collector runtime and locks remain unchanged. Release remains blocked."
+    ],
+    "validation": {
+      "clean_core": {
+        "tests": 6932,
+        "pass": 6932,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "log_sha256": "ba38c4d5fd7eb0f7e44ee0a610a06ed34e7d8a21d159b4e0807392effe56efec"
+      },
+      "files": 196,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
+  }
+}

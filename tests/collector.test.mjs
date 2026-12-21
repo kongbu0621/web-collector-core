@@ -1,4 +1,5 @@
 import { test, before, after } from 'node:test';
+import { channel } from 'node:diagnostics_channel';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -107,12 +108,20 @@ test('URL dedup preserves distinct query values; max_pages produces capped parti
   const capped = summary(await run(['/ok', '/query?id=3'], source({ limits: { min_interval_ms: 0, max_pages: 1 } })));
   assert.equal(capped.status, 'partial'); assert.equal(capped.coverage, 'capped'); assert.equal(capped.stop_reason, 'max_pages'); assert.equal(capped.counts.pending_pages, 1);
 });
-test('abort during request returns cancelled and preserves prior committed records', async () => {
+test('abort during request returns cancelled and preserves prior committed records', async t => {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 200);
-  const events = await run(['/ok', '/slow'], source(), { signal: controller.signal }); clearTimeout(timer);
+  const requests = channel('http.server.request.start');
+  const host = new URL(site.base).host;
+  const cancelOnSlowRequest = ({ request }) => {
+    if (request.headers.host === host && request.url === '/slow') controller.abort();
+  };
+  requests.subscribe(cancelOnSlowRequest);
+  t.after(() => requests.unsubscribe(cancelOnSlowRequest));
+  const events = await run(['/ok', '/slow'], source(), { signal: controller.signal });
+  assert.ok(controller.signal.aborted);
   assert.equal(summary(events).status, 'cancelled'); assert.equal(summary(events).resumable, false);
   assert.equal(records(events).length, 1);
+  assert.equal(records(events)[0].url, site.base + '/ok');
 });
 test('whole-run deadline produces capped failure, not success', async () => {
   const config = source({ respect_robots_txt: false, limits: { min_interval_ms: 0, run_timeout_ms: 100, http_timeout_ms: 1000 } });
