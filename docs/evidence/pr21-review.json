@@ -252,5 +252,132 @@
     "Synthetic DOM and loopback HTTP only",
     "No locked browser suite, external sites, live proxies, Windows, macOS or new two-hour stability run",
     "A07 remains blocked"
-  ]
+  ],
+  "pagination_target_identity": {
+    "round": 238,
+    "date": "2026-12-21",
+    "base": "3586030f498345cb60ef7277d2b6db7d11a13b02",
+    "final_stability_inputs_sha256": "26555294953299e278b3fd92c01603bf6ec8739934bd50654049a5e92cda39db",
+    "regression_file": "tests/review-pr21-pagination.test.mjs",
+    "regression": {
+      "orig": {
+        "tests": 75,
+        "pass": 33,
+        "fail": 42
+      },
+      "base": {
+        "tests": 75,
+        "pass": 34,
+        "fail": 41
+      },
+      "final": {
+        "tests": 75,
+        "pass": 75,
+        "fail": 0
+      }
+    },
+    "failed_cases_per_isolated_change": {
+      "raw-only": 33,
+      "path-only": 12,
+      "allow-malformed": 12,
+      "skip-raw-validation": 8,
+      "ignore-normalized-length": 2,
+      "count-spellings": 33,
+      "count-missing": 2,
+      "url-fallback": 27
+    },
+    "firefox_dom": {
+      "firefox": "158.0",
+      "pairs": 1152,
+      "expected": {
+        "ok": 672,
+        "conflict": 384,
+        "rejected": 96
+      },
+      "versions": {
+        "orig": {
+          "html": 588,
+          "plugin": 768
+        },
+        "base": {
+          "html": 576,
+          "plugin": 576
+        },
+        "final": {
+          "html": 0,
+          "plugin": 0
+        }
+      }
+    },
+    "boundaries": {
+      "strings": 65536,
+      "raw_length_pairs": 36,
+      "normalized_length_pairs": 12,
+      "large_sets": 10
+    },
+    "loopback": {
+      "writers": [
+        "orig",
+        "base",
+        "final"
+      ],
+      "formats": [
+        "json",
+        "jsonl",
+        "csv"
+      ],
+      "requests_per_run": 3,
+      "records_per_run": 3,
+      "failed_s54_resume_preserved_journal": true,
+      "forced_stops": [
+        {
+          "type": "record_committed",
+          "committed_before": 2,
+          "pending": 2,
+          "attempts": 3,
+          "records": 6,
+          "hits": [
+            "/first",
+            "/book/next",
+            "/book/item"
+          ]
+        },
+        {
+          "type": "page_result",
+          "committed_before": 2,
+          "pending": 2,
+          "attempts": 3,
+          "records": 6,
+          "hits": [
+            "/first",
+            "/book/next",
+            "/book/item"
+          ]
+        }
+      ]
+    },
+    "core": {
+      "files": 199,
+      "concurrency": 10,
+      "preserved_by_name_and_multiplicity": 7559,
+      "tests": 7634,
+      "pass": 7634,
+      "fail": 0
+    },
+    "focused": {
+      "files": 12,
+      "concurrency": 1,
+      "tests": 356,
+      "pass": 356,
+      "fail": 0
+    },
+    "verification": {
+      "unchanged_declarations": 61,
+      "schemas": 11,
+      "architecture": 11,
+      "compatibility": 10,
+      "package": 37
+    },
+    "scope": "Isolated synthetic DOM, loopback HTTP, and offline builds. A07 remains blocked."
+  }
 }

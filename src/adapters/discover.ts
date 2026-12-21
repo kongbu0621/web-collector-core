@@ -54,39 +54,58 @@ function validTargetText(input: unknown): input is string {
   return /[^\x00-\x20]/.test(input) && !/[\uD800-\uDFFF]/u.test(input);
 }
 
-function acceptTarget(result: DiscoveryBatch, source: SourceConfig, base: string, input: unknown, kind: DiscoveredUrl['kind']): void {
+function resolveTarget(base: string, input: unknown): URL | null {
+  if (!validTargetText(input)) return null;
+  try {
+    const url = new URL(input, base);
+    return url.href.length <= 8192 ? url : null;
+  } catch { return null; }
+}
+
+function acceptTarget(result: DiscoveryBatch, source: SourceConfig, url: URL | null, kind: DiscoveredUrl['kind']): void {
   const reject = (reason: 'invalid_urls' | 'excluded_scope') => {
     result.stats[reason]++;
     if (kind === 'next') result.stats.pagination_rejected++;
   };
-  if (!validTargetText(input)) return reject('invalid_urls');
-  let url: URL;
-  try { url = new URL(input, base); } catch { return reject('invalid_urls'); }
-  if (url.href.length > 8192) return reject('invalid_urls');
+  if (!url) return reject('invalid_urls');
   try { checkedUrl(url.href, source); } catch { return reject('excluded_scope'); }
   const prefixes = source.discovery?.include_path_prefixes;
   if (prefixes && !prefixes.some(prefix => url.pathname.startsWith(prefix))) return reject('excluded_scope');
   result.urls.push({ url: url.href, kind });
 }
 
+function acceptNext(result: DiscoveryBatch, source: SourceConfig, base: string, candidates: Set<string>): number {
+  if (!candidates.size) return 0;
+  // Compare the same href used by the queue. A malformed reference cannot
+  // establish equivalence with a different spelling, even after URL cleanup.
+  let target: URL | null = null;
+  for (const input of candidates) {
+    const url = resolveTarget(base, input);
+    if (candidates.size > 1 && (!url || (target && target.href !== url.href)))
+      throw new CollectorError('CONTENT_INVALID', 'discovery', source.extraction.adapter === 'plugin'
+        ? 'The adapter returned multiple different next-page targets.'
+        : 'The next-page selector has multiple different targets.');
+    target = url;
+  }
+  // One control consumes one slot even if its target is rejected.
+  acceptTarget(result, source, target, 'next');
+  return 1;
+}
+
 export function discover(page: HttpPage, source: SourceConfig): DiscoveryBatch {
   const result: DiscoveryBatch = { urls: [], stats: emptyDiscovery(), final_key: requestKey(source, page.url) };
   const rule = source.discovery; if (!rule) return result;
   let base = page.url;
-  const accept = (input: unknown, kind: DiscoveredUrl['kind']) => acceptTarget(result, source, base, input, kind);
+  const accept = (input: unknown, kind: DiscoveredUrl['kind']) => acceptTarget(result, source, resolveTarget(base, input), kind);
   try {
     if (source.extraction.adapter === 'html') {
       const $ = load(page.text);
       clearTemplateContents($);
       const baseHref = $('base[href]').filter((_, node) => node.namespace === htmlNamespace).first().attr('href');
       if (baseHref) { try { base = new URL(baseHref, page.url).href; } catch { throw new CollectorError('CONTENT_INVALID', 'discovery', 'Page base URL is invalid.'); } }
-      const next: string[] = rule.next_selector ? $(rule.next_selector).toArray().map(e => $(e).attr('href') ?? '') : [];
-      const uniqueNext = [...new Set(next)];
-      if (uniqueNext.length > 1) throw new CollectorError('CONTENT_INVALID', 'discovery', 'The next-page selector has multiple different targets.');
-      // A matched element without a target is invalid pagination, not evidence
-      // that the listing has ended. Keep it for the rejection counters.
-      if (uniqueNext.length) accept(uniqueNext[0], 'next');
-      let examined = uniqueNext.length;
+      const next = new Set<string>();
+      if (rule.next_selector) $(rule.next_selector).each((_, element) => { next.add($(element).attr('href') ?? ''); });
+      let examined = acceptNext(result, source, base, next);
       for (const selector of rule.link_selectors) {
         const elements = $(selector).toArray();
         for (const element of elements) {
@@ -132,16 +151,13 @@ export function discover(page: HttpPage, source: SourceConfig): DiscoveryBatch {
 // Plugins only return candidates. The core retains all URL/scope/pagination decisions.
 export function discoverPlugin(page: HttpPage, source: SourceConfig, candidates: DiscoveredUrl[]): DiscoveryBatch {
   const result: DiscoveryBatch = { urls: [], stats: emptyDiscovery(), final_key: requestKey(source, page.url) };
-  const next = new Set(candidates.filter(candidate => candidate.kind === 'next').map(candidate => candidate.url));
-  if (next.size > 1)
-    throw new CollectorError('CONTENT_INVALID', 'discovery', 'The adapter returned multiple different next-page targets.');
-  // The same pagination control may occur above and below the list.
-  for (const url of next) acceptTarget(result, source, page.url, url, 'next');
-  let examined = next.size;
+  const next = new Set<string>();
+  for (const candidate of candidates) if (candidate.kind === 'next') next.add(candidate.url);
+  let examined = acceptNext(result, source, page.url, next);
   for (const candidate of candidates) {
     if (candidate.kind !== 'link') continue;
     if (examined++ >= source.limits.max_links_per_page) { result.stats.link_limited++; continue; }
-    acceptTarget(result, source, page.url, candidate.url, 'link');
+    acceptTarget(result, source, resolveTarget(page.url, candidate.url), 'link');
   }
   return result;
 }

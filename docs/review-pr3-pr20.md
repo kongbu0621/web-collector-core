@@ -2,6 +2,21 @@
 
 2026-12-12 至 21 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百三十八轮复核 · PR #21 下一页地址的判定
+
+在 `/books/start` 页面上，页首的 `two` 和页尾的 `./two` 都指向 `/books/two`。父提交 `3586030` 先比较原始字符串，HTML 和插件都报分页冲突，整页记录无法提交。[发现逻辑](../src/adapters/discover.ts)现在先检查原文和解析后的长度，再按入队使用的完整地址比较。重复的下一页只占一个名额。不同查询串、协议或端口仍按不同目标处理。[使用说明](v01-http.md#发现链接和下一页地址)列出越界和无效地址的处理方式。
+
+| 验证 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-pr21-pagination.test.mjs) | #20 合并版通过 33/75，#21 父提交通过 34/75，修复后通过 75/75。分别改错 8 处判断，每处引发 2 至 33 项失败 |
+| Firefox 158.0 离线文档 | 以浏览器解析出的完整地址为准，6 个基址、16 个引用、6 种组合各测试两个顺序。1152 对中 672 对允许、384 对冲突、96 对拒绝。父提交两种入口各有 576 对不符，修复后均无差异 |
+| 边界和计数 | 逐个核对全部 65536 个 UTF-16 码元，JSON 和插件的单目标行为与父提交一致。另测 48 组原文与完整地址长度边界，以及 10 组含 10000 个候选的列表，覆盖首尾冲突、中间无效地址与普通链接名额 |
+| 日志与中断恢复 | #21 父提交暂停的任务恢复后可合并下一页的三种写法。#20 暂停任务仍由原运行时恢复。三组任务的 JSON、JSONL 和 CSV 导出逐条一致。另在记录和页面结果交付时强制中断两次，各恢复 2 个待处理地址，访问 3 个地址，输出 6 条不同记录 |
+
+GX10 ARM64 离线编译，199 个文件共 7634/7634 通过，按名称和次数保留原有 7559 项。12 个专项文件串行 356/356 通过。122 份编译产物中只有 `adapters/discover.js` 变化。11 份 Schema 一致，架构 11/11、兼容性 10/10、独立包 37/37 通过。
+
+[验证数据](evidence/pr21-review.json)见 `pagination_target_identity`。已结束的任务和已入队地址保持原样。本轮使用合成文档和本机回环服务，未运行锁定双浏览器、外站、实际代理、Windows、macOS 或新版两小时长测。A07 仍阻塞发布。
+
 ## 第二百三十七轮复核 · PR #21 文档解析、摘要读取和导出
 
 #21 父提交 `079e357` 会把模板中的样板条目写进结果，模板里的验证表单或下一页还可能使真实页面失败。SVG 或 MathML 中的同名 `base` 也会改变相对链接的目的地。现在[处理文档](../src/adapters/html.ts)时保留 HTML 模板元素，先清空独立的内容片段再执行选择器。验证页检测、抽取与发现共用此处理。[基址选择](v01-http.md#发现链接和下一页地址)只认 HTML 命名空间，仍然检查实际目标的访问范围。
