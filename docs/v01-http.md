@@ -54,6 +54,23 @@ HTTP 日期按 [RFC 9110 第 5.6.7 节](https://www.rfc-editor.org/rfc/rfc9110.h
 
 请求和适配器清单在清理空白前检查种子地址。原始字符串含未配对的 UTF-16 代理项时返回 `CONFIG_INVALID`。例如，JSON 中的 `"\uD83D\n\uDE00"` 含两个被换行隔开的代理项，不能删掉换行后当作 `"😀"` 发送。合法的补充平面字符和原文中的 U+FFFD 均可使用。发现链接中的未配对代理项计入 `invalid_urls`，下一页地址还计入 `pagination_rejected`。
 
+### HTML 字段和链接属性
+
+内置 HTML 适配器和插件的 `context.extract` 使用相同的字段规则。`attribute: "text"` 读取合并空白后的文本。其他名称读取解析后的属性值，解码字符引用，保留属性值里的空白。HTML 元素的属性名忽略 ASCII 字母大小写，SVG 和 MathML 元素按解析后的名称精确匹配，例如 `viewBox`。
+
+| 页面片段 | 读取的属性 | 结果 |
+| --- | --- | --- |
+| `<input type="checkbox">` | `value` | `null` |
+| `<option>北京</option>` | `value` | `null`，要取“北京”请使用 `text` |
+| `<input disabled>` | `disabled` | 空字符串 `""` |
+| `<div hidden="until-found">` | `hidden` | `"until-found"` |
+
+缺少元素或属性时返回 `null`。若字段属于 `required_fields` 或用作 `id_field`，缺失、空字符串和纯空白都会导致 `CONTENT_INVALID`，整页记录不提交。
+
+发现分页或详情链接时，选中的 SVG 元素优先使用 `href`。仅当该属性缺失时才读取 `xlink:href`。空地址、无效地址和越界地址均按原规则拒绝。`a[href]` 不匹配只有 `xlink:href` 的链接。需要兼容两种写法时，可以用 `svg a` 选中 SVG 链接。提取字段时，`href` 和 `xlink:href` 始终各自取值。
+
+恢复兼容的暂停任务时，已提交的字段和排队地址保持原样。若旧任务把表单默认值当成记录 ID，或因 SVG 属性顺序排错了下一页，请新建任务重采受影响的页面。
+
 ### 发现链接和下一页地址
 
 内置 HTML 适配器从当前文档中选取首个带 `href` 的 HTML `base` 元素，按最终响应 URL 解析基址。没有该元素或其 `href` 为空时，沿用最终响应 URL。SVG 和 MathML 命名空间里的同名元素不改变基址。基址解析失败或出现多个不同的下一页目标时，页面仍会报 `CONTENT_INVALID`。

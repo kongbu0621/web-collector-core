@@ -2,6 +2,24 @@
 
 2026-12-12 至 21 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百四十轮复核 · PR #21 HTML 属性与 SVG 链接
+
+父提交 `d6b6fc8` 会给没有 `value` 的复选框填入 `on`，把选项文本用作属性值，还会将 `hidden="until-found"` 改写为 `hidden`。这些值可能被误用作记录 ID。[字段提取](../src/adapters/extract.ts)现在区分属性缺失、空字符串和实际值。内置 HTML 和插件使用同一规则。
+
+SVG 同时包含 `href="/two"` 和 `xlink:href="/wrong"` 时，父提交会选后写的地址。[解析与发现](../src/adapters/html.ts)现在保留两个属性，只有缺少 `href` 时才使用旧式链接。[升级说明](v01-http.md#html-字段和链接属性)列出了选择器和暂停任务的处理方式。
+
+| 验证 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-pr21-attributes.test.mjs) | #20 合并版和 #21 父提交各通过 17/57，修复后通过 57/57。分别改错 9 处判断，每次有 1 至 23 项失败 |
+| 离线 Firefox 158.0 对照 | 612 份样本分别测试原始标记和浏览器序列化结果。2512 次属性读取和 96 次 SVG 链接判定中，两个旧版本各有 1830 和 28 次差异，修复后均为 0 |
+| 旧样本回放 | 1152 对分页地址、400 份模板文档和 64 份页面快照均无差异 |
+| 暂停和导出 | 续跑父提交的任务保留首条记录和已排队的旧地址，后续页面选择正确的链接。#20 的不兼容任务由原版本续跑。JSON、JSONL 和 CSV 均与提交事件一致，检查、导出和清理预览未改动日志 |
+| 进程中断 | 在首个 `record_committed` 和 `page_result` 事件处分别强制终止 CLI。两次恢复均保留 2 条已提交记录和 2 个待处理页面，最终各请求 3 页，得到 6 条不同记录 |
+
+GX10 ARM64 离线编译，201 个文件共 7730/7730 通过，按名称和次数保留原有 7673 项。12 个文件串行 360/360 通过。122 份编译产物中 3 份 JavaScript 和 1 份内部类型声明变化，公开入口声明不变。11 份 Schema 一致，架构 11/11、兼容性 10/10、独立包 37/37 通过。
+
+[验证数据](evidence/pr21-review.json)见 `html_content_attributes`。本轮使用本机回环服务和离线浏览器样本，未运行锁定版 Chromium 和 Camoufox、外站、实际代理、Windows、macOS 或新版两小时长测。A07 仍阻塞发布。
+
 ## 第二百三十九轮复核 · PR #21 JSON 数组与对象字段
 
 响应为 `{"meta":[]}` 时，父提交 `168baf6` 将 `["meta","length"]` 读成数值 0，可能生成错误记录 ID、额外请求 `?cursor=0` 或把缺失的下一页地址判成类型错误。按[解析输出约定](requirements-v0.1.md#72-解析输出)，[路径读取](../src/adapters/extract.ts)现在只认响应中的对象成员和数组元素。对象 `{"length":0}` 的字段值仍有效。内置 JSON 提取、插件的 `context.extract` 和分页发现共用该规则。

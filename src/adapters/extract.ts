@@ -1,6 +1,5 @@
 import { parseResponseJson } from './response-json.js';
-import { load } from 'cheerio';
-import { clearTemplateContents } from './html.js';
+import { htmlNamespace, loadDocument } from './html.js';
 import type { SourceConfig, CollectedRecord } from '../contracts/schemas.js';
 import { CollectorError } from '../contracts/errors.js';
 import type { HttpPage } from '../backends/impit.js';
@@ -26,8 +25,7 @@ export function extract(page: HttpPage, source: SourceConfig, run_id: string): C
     if (rule.adapter === 'html') {
       if (!['text/html', 'application/xhtml+xml'].includes(page.media_type))
         throw new CollectorError('CONTENT_INVALID', 'parse', 'HTML adapter received an unexpected media type.');
-      const $ = load(page.text);
-      clearTemplateContents($);
+      const $ = loadDocument(page.text);
       const items = rule.item_selector ? $(rule.item_selector).toArray() : [$.root()[0]!];
       if (items.length === 0 && !(rule.empty_selector && $(rule.empty_selector).length > 0))
         throw new CollectorError('CONTENT_INVALID', 'validation', 'No items or explicit empty-result marker were found.');
@@ -36,7 +34,16 @@ export function extract(page: HttpPage, source: SourceConfig, run_id: string): C
         const payload: Payload = {};
         for (const [key, field] of Object.entries(rule.fields)) {
           const element = field.selector === ':scope' ? $(item) : $(item).find(field.selector).first();
-          payload[key] = element.length === 0 ? null : (field.attribute === 'text' ? element.text().replace(/\s+/g, ' ').trim() : element.attr(field.attribute) ?? null);
+          const node = element[0];
+          if (!node) payload[key] = null;
+          else if (field.attribute === 'text') payload[key] = element.text().replace(/\s+/g, ' ').trim();
+          else if ('attribs' in node) {
+            // Cheerio's attr(name) supplies form defaults and replaces boolean
+            // values with their names. Read the parsed content attribute itself.
+            const name = node.namespace === htmlNamespace
+              ? field.attribute.replace(/[A-Z]/g, letter => letter.toLowerCase()) : field.attribute;
+            payload[key] = Object.hasOwn(node.attribs, name) ? node.attribs[name]! : null;
+          } else payload[key] = null;
         }
         payloads.push(payload);
       }

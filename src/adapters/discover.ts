@@ -1,6 +1,5 @@
 import { ExactNumber, parseResponseJson } from './response-json.js';
-import { load } from 'cheerio';
-import { clearTemplateContents, htmlNamespace } from './html.js';
+import { htmlNamespace, linkHref, loadDocument } from './html.js';
 import { checkedUrl } from '../config/index.js';
 import type { SourceConfig, DiscoveryStats } from '../contracts/schemas.js';
 import { CollectorError } from '../contracts/errors.js';
@@ -99,18 +98,17 @@ export function discover(page: HttpPage, source: SourceConfig): DiscoveryBatch {
   const accept = (input: unknown, kind: DiscoveredUrl['kind']) => acceptTarget(result, source, resolveTarget(base, input), kind);
   try {
     if (source.extraction.adapter === 'html') {
-      const $ = load(page.text);
-      clearTemplateContents($);
+      const $ = loadDocument(page.text);
       const baseHref = $('base[href]').filter((_, node) => node.namespace === htmlNamespace).first().attr('href');
       if (baseHref) { try { base = new URL(baseHref, page.url).href; } catch { throw new CollectorError('CONTENT_INVALID', 'discovery', 'Page base URL is invalid.'); } }
       const next = new Set<string>();
-      if (rule.next_selector) $(rule.next_selector).each((_, element) => { next.add($(element).attr('href') ?? ''); });
+      if (rule.next_selector) $(rule.next_selector).each((_, element) => { next.add(linkHref(element) ?? ''); });
       let examined = acceptNext(result, source, base, next);
       for (const selector of rule.link_selectors) {
         const elements = $(selector).toArray();
         for (const element of elements) {
           if (examined++ >= source.limits.max_links_per_page) { result.stats.link_limited++; continue; }
-          accept($(element).attr('href'), 'link');
+          accept(linkHref(element), 'link');
         }
       }
     } else {

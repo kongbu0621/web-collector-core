@@ -532,5 +532,222 @@
       "package": 37
     },
     "scope": "Local JSON fixtures and offline builds. A07 remains blocked."
+  },
+  "html_content_attributes": {
+    "round": 240,
+    "date": "2026-12-21",
+    "base": "d6b6fc8703b5edcb8ed09cacba704983bfaf18be",
+    "final_stability_inputs_sha256": "4f23c4c5c8f6ffabddc32a171469ca3e8a92932cf7e1ec7aac27e70f10da112b",
+    "regression_file": "tests/review-pr21-attributes.test.mjs",
+    "regression": {
+      "orig": {
+        "tests": 57,
+        "pass": 17,
+        "fail": 40
+      },
+      "base": {
+        "tests": 57,
+        "pass": 17,
+        "fail": 40
+      },
+      "final": {
+        "tests": 57,
+        "pass": 57,
+        "fail": 0
+      }
+    },
+    "failed_cases_per_isolated_change": {
+      "cheerio": 23,
+      "empty": 4,
+      "case": 4,
+      "unicode": 1,
+      "foreign": 1,
+      "flatten": 12,
+      "empty-link": 1,
+      "legacy": 2,
+      "unqualified": 1
+    },
+    "firefox_reference": {
+      "firefox": "158.0",
+      "fixtures": 612,
+      "attr_readings": 2512,
+      "svg_links": 96,
+      "versions": {
+        "orig": {
+          "attribute_mismatches": 1830,
+          "link_mismatches": 28
+        },
+        "base": {
+          "attribute_mismatches": 1830,
+          "link_mismatches": 28
+        },
+        "final": {
+          "attribute_mismatches": 0,
+          "link_mismatches": 0
+        }
+      }
+    },
+    "replayed_fixtures": {
+      "pagination_pairs": 1152,
+      "template_documents": 400,
+      "snapshots": 64,
+      "mismatches": 0
+    },
+    "loopback": {
+      "columns": [
+        "hidden",
+        "value"
+      ],
+      "writers": [
+        {
+          "version": "orig",
+          "values": [
+            [
+              "hidden",
+              "on"
+            ],
+            [
+              "hidden",
+              "on"
+            ],
+            [
+              null,
+              ""
+            ]
+          ],
+          "resume": "original after incompatible",
+          "hits": [
+            "/orig/first",
+            "/orig/legacy",
+            "/orig/end"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        },
+        {
+          "version": "base",
+          "values": [
+            [
+              "hidden",
+              "on"
+            ],
+            [
+              "",
+              null
+            ],
+            [
+              null,
+              ""
+            ]
+          ],
+          "resume": "final",
+          "hits": [
+            "/base/first",
+            "/base/legacy",
+            "/base/end"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        },
+        {
+          "version": "final",
+          "values": [
+            [
+              "until-found",
+              null
+            ],
+            [
+              "",
+              null
+            ],
+            [
+              null,
+              ""
+            ]
+          ],
+          "resume": "final",
+          "hits": [
+            "/final/first",
+            "/final/second",
+            "/final/end"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        }
+      ],
+      "forced_stops": [
+        {
+          "type": "record_committed",
+          "committed_before": 2,
+          "pending": 2,
+          "attempts": 3,
+          "records": 6,
+          "hits": [
+            "/first",
+            "/book/next",
+            "/book/item"
+          ]
+        },
+        {
+          "type": "page_result",
+          "committed_before": 2,
+          "pending": 2,
+          "attempts": 3,
+          "records": 6,
+          "hits": [
+            "/first",
+            "/book/next",
+            "/book/item"
+          ]
+        }
+      ]
+    },
+    "core": {
+      "files": 201,
+      "concurrency": 10,
+      "preserved_by_name_and_multiplicity": 7673,
+      "tests": 7730,
+      "pass": 7730,
+      "fail": 0
+    },
+    "focused": {
+      "files": 12,
+      "concurrency": 1,
+      "tests": 360,
+      "pass": 360,
+      "fail": 0
+    },
+    "verification": {
+      "compiled_changes": [
+        "adapters/discover.js",
+        "adapters/extract.js",
+        "adapters/html.js",
+        "adapters/html.d.ts"
+      ],
+      "public_declaration_unchanged": true,
+      "schemas": 11,
+      "architecture": 11,
+      "compatibility": 10,
+      "package": 37
+    },
+    "scope": "Local HTML fixtures, offline Firefox DOM reference and offline builds. A07 remains blocked."
   }
 }
