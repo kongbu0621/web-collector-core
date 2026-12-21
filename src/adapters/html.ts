@@ -1,4 +1,4 @@
-import { load, type CheerioAPI, type CheerioOptions } from 'cheerio';
+import { load, type Cheerio, type CheerioAPI, type CheerioOptions } from 'cheerio';
 import { createRequire } from 'node:module';
 
 export const htmlNamespace = 'http://www.w3.org/1999/xhtml';
@@ -21,8 +21,10 @@ const options: CheerioOptions = {
 
 // Resolve the parser and matcher from their consumer, including installations
 // where npm nests them under cheerio-select instead of hoisting them.
-const selectorModules = createRequire(createRequire(import.meta.resolve('cheerio')).resolve('cheerio-select'));
-const { parse, stringify, SelectorType, AttributeAction } = selectorModules('css-what') as typeof import('css-what');
+const cheerioModules = createRequire(import.meta.resolve('cheerio'));
+const { select } = cheerioModules('cheerio-select') as typeof import('cheerio-select');
+const selectorModules = createRequire(cheerioModules.resolve('cheerio-select'));
+const { parse, stringify, isTraversal, SelectorType, AttributeAction } = selectorModules('css-what') as typeof import('css-what');
 const { compile } = selectorModules('css-select') as typeof import('css-select');
 
 export function asciiLower(value: string): string {
@@ -122,14 +124,31 @@ function matchesValue(action: import('css-what').AttributeAction, actual: string
   }
 }
 
-// Cheerio lowercases names before inspecting the element. Keep its traversal,
-// scope and positional filters, but choose the name test at each actual node.
+// Keep the user's :scope separate from the implicit anchors css-select
+// introduces for relative selectors inside :has().
+const queryScope = { type: SelectorType.Pseudo, name: 'collectorscope', data: null } as const;
+
+function anchorHas(groups: ReturnType<typeof parse>): void {
+  // css-select's implicit descendant combinator includes the subject itself.
+  // In :has(A B), A must be a strict descendant. Leave explicit >, +, ~ alone.
+  const scope = { type: SelectorType.Pseudo, name: 'scope', data: null } as const;
+  for (const group of groups) {
+    if (!group.some(isTraversal) || isTraversal(group[0]!)) continue;
+    group.unshift(scope, { type: SelectorType.Descendant },
+      { type: SelectorType.Pseudo, name: 'not', data: [[scope]] });
+  }
+}
+
 function documentSelectors(pseudos: NonNullable<CheerioOptions['pseudos']>) {
   const cache = new Map<string, string>();
   let next = 0;
   function transform(groups: ReturnType<typeof parse>): void {
     for (const group of groups) for (const [index, token] of group.entries()) {
       const name = 'collector' + next;
+      if (token.type === 'pseudo' && token.name === 'scope') {
+        group[index] = queryScope;
+        continue;
+      }
       if (token.type === 'tag') {
         const folded = asciiLower(token.name);
         pseudos[name] = node => node.name === (node.namespace === htmlNamespace ? folded : token.name);
@@ -149,7 +168,10 @@ function documentSelectors(pseudos: NonNullable<CheerioOptions['pseudos']>) {
         // Keep literal text (including escaped punctuation) out of stringify.
         pseudos[name] = compile([[token]]);
       } else {
-        if (token.type === 'pseudo' && Array.isArray(token.data)) transform(token.data);
+        if (token.type === 'pseudo' && Array.isArray(token.data)) {
+          transform(token.data);
+          if (token.name === 'has') anchorHas(token.data);
+        }
         continue;
       }
       group[index] = { type: SelectorType.Pseudo, name, data: null };
@@ -162,17 +184,38 @@ function documentSelectors(pseudos: NonNullable<CheerioOptions['pseudos']>) {
     if (cached !== undefined) return cached;
     const groups = parse(selectorText(selector));
     transform(groups);
+    for (const group of groups) if (isTraversal(group[0]!)) group.unshift(queryScope);
     const query = stringify(groups);
     cache.set(selector, query);
     return query;
   };
 }
 
+type Root = ReturnType<CheerioAPI['root']>;
+type Item = Root[number] | ReturnType<Root['children']>[number];
+
 export function loadDocument(text: string) {
-  const pseudos = Object.create(null);
+  const pseudos: NonNullable<CheerioOptions['pseudos']> = Object.create(null);
   const $ = load(text, { ...options, pseudos });
   clearTemplateContents($);
-  return { $, css: documentSelectors(pseudos) };
+  const root = $.root();
+  const document = root[0]!;
+  const html = root.children()[0];
+  pseudos[queryScope.name] = node => node === html;
+  const css = documentSelectors(pseudos);
+  function findField(item: Item, selector: string): Cheerio<Item> {
+    const query = css(selector);
+    // A standalone :scope is the collector's shorthand for the item itself.
+    if (query === ':' + queryScope.name) return $(item);
+    if (item === document) return root.find(query).first();
+    // Match ancestors against the full tree, but search only descendants of
+    // this item. Cheerio's find(':scope + ...') also visits following siblings.
+    const local: typeof pseudos = Object.create(pseudos);
+    local[queryScope.name] = node => node === item;
+    const found = select(query, $(item).children().toArray(), { context: document, root: document, pseudos: local });
+    return $(found).first();
+  }
+  return { $, css, findField };
 }
 
 export function linkHref(node: { type: string; namespace?: string; attribs?: Record<string, string> }): string | undefined {

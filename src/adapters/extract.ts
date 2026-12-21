@@ -25,7 +25,7 @@ export function extract(page: HttpPage, source: SourceConfig, run_id: string): C
     if (rule.adapter === 'html') {
       if (!['text/html', 'application/xhtml+xml'].includes(page.media_type))
         throw new CollectorError('CONTENT_INVALID', 'parse', 'HTML adapter received an unexpected media type.');
-      const { $, css } = loadDocument(page.text);
+      const { $, css, findField } = loadDocument(page.text);
       const root = $.root();
       const items = rule.item_selector ? root.find(css(rule.item_selector)).toArray() : [root[0]!];
       if (items.length === 0 && !(rule.empty_selector && root.find(css(rule.empty_selector)).length > 0))
@@ -34,7 +34,7 @@ export function extract(page: HttpPage, source: SourceConfig, run_id: string): C
       for (const item of items) {
         const payload: Payload = {};
         for (const [key, field] of Object.entries(rule.fields)) {
-          const element = field.selector === ':scope' ? $(item) : $(item).find(css(field.selector)).first();
+          const element = findField(item, field.selector);
           const node = element[0];
           if (!node) payload[key] = null;
           else if (field.attribute === 'text') payload[key] = element.text().replace(/\s+/g, ' ').trim();

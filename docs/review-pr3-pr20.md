@@ -2,6 +2,23 @@
 
 2026-12-12 至 21 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百四十五轮复核 · PR #21 文档与条目的 CSS 查询范围
+
+父提交 `c9e9df0` 用 `:scope + article` 读取 ID 时，会把商品标题与下一条记录甚至草稿的 ID 配在一起，任务仍然成功。另一方面，文档查询 `:scope > body` 会漏选。[选择器处理](../src/adapters/html.ts)现在区分文档根元素、条目和 `:has()` 检查的对象。[字段提取](../src/adapters/extract.ts)保留单独的 `:scope` 读取条目自身，其他字段只取条目内匹配的首个后代。条目外的祖先和相邻节点可以参与条件判断。
+
+| 验证 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-pr21-selector-scope.test.mjs) | #20 合并版通过 30/99，父提交通过 32/99，修复后通过 99/99。临时逐一改错 20 处，每次检出 1 至 68 项失败 |
+| 离线 Firefox 158.0 | 20 份页面分别核对条目、空结果、详情链接和分页各 4560 次，另核对字段查询 860 次。父提交依次有 2004、1706、2004、1726、390 次差异。修复版和嵌套依赖安装版各 19100 次比对均一致 |
+| 实际写入 | 两件商品的 ID 为 `1`、`2`，相邻草稿为 `3`。内置和插件旧版均能错误提交 `2`、`3`。修复后，越出条目的选填字段为 `null`，依赖该字段的 ID 规则返回 `CONTENT_INVALID`，写入零条。读取自身 ID 时均导出 `1`、`2` |
+| 边界 | 100 条记录、100 个字段分别正反序排列，40000 次字段检查均一致。10000 条记录逐项核对，第 10001 条触发整页超额。999、1000、1001 个链接依次计入 0、0、1 个超限链接 |
+| 跨版本恢复 | 父提交的任务保留首条记录和排队的 `/lower`，此后使用新规则选择 `/end`。新任务从 `/upper` 继续。JSON、JSONL、CSV 与事件一致，查看、导出及清理预览未修改日志 |
+| CLI 和中断 | 预检拒绝 48 次、接受 9 次，没有发起页面请求。分别在首个 `record_committed` 和 `page_result` 事件处强制中断，恢复后各请求 3 个页面、导出 6 条不同记录，跨条目的选填字段均为 `null` |
+
+GX10 ARM64 离线编译，206 个文件共 8136/8136 通过，按名称和次数保留原有 8037 项。18 个文件串行 790/790 通过。122 份编译产物中 2 份 JavaScript 和 1 份内部类型声明变化，公开入口声明和依赖锁未改。11 份 Schema 一致，架构 11/11、兼容性 10/10、独立包 37/37 通过。
+
+[验证数据](evidence/pr21-review.json)见 `selector_query_scope`。[选择器说明](v01-http.md#html-选择器)列出跨条目读取风险和升级示例。本轮使用本机回环服务和合成页面，未运行锁定双浏览器、外站、实际代理、Windows、macOS 或新版两小时长测。A07 仍阻塞发布。
+
 ## 第二百四十四轮复核 · PR #21 CSS 码点与字符串续行
 
 父提交 `e986400` 会把 CSS 选择器 `.x\d83d\de00` 的两个独立转义拼成一个 emoji，误选 `class="x😀"`。超出 Unicode 范围的转义也可能选中实际存在的另一个字符。[选择器处理](../src/adapters/html.ts)现在逐个解析转义，保留原文中的合法字符对。字符串内的反斜杠续行不产生字符，裸换行和标识符续行在配置校验时拒绝。内置提取、插件提取和链接发现共用这套处理。
