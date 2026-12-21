@@ -250,13 +250,14 @@ function normalizedSelector(selector: string): string {
   const hex = /[\da-fA-F]{1,6}/y;
   const identifier = /(?:[\w-]|\\(?:[\da-f]{1,6}[\t\n ]?|[^\n]))+/iy;
   let quote = '', out = '', afterTraversal = false;
-  let attribute: 'name' | 'value' | 'seen' | undefined;
+  let attribute: 'name' | 'value' | 'bare' | 'modifier' | undefined;
   for (let at = 0; at < text.length;) {
     let ch = text[at++]!;
     if (!quote && ch === '/' && text[at] === '*') {
       const end = text.indexOf('*/', at + 1);
       if (end < 0) throw new Error('Unterminated CSS comment');
       if (attribute) {
+        if (attribute === 'bare') attribute = 'modifier';
         out += ' ';
         at = end + 2;
         continue;
@@ -274,7 +275,20 @@ function normalizedSelector(selector: string): string {
         if (attribute === 'value') throw new Error('Missing CSS attribute value');
         attribute = undefined;
       } else if (attribute === 'name' && ch === '=') attribute = 'value';
-      else if (attribute === 'value' && !cssSpace.test(ch)) attribute = 'seen';
+      else if (attribute === 'value' && !cssSpace.test(ch))
+        attribute = ch === '"' || ch === "'" ? 'modifier' : 'bare';
+      else if (attribute === 'bare' && cssSpace.test(ch)) attribute = 'modifier';
+      else if (attribute === 'modifier' && ch === '\\') {
+        // css-what only recognizes literal i/s flags. Decode the identifier
+        // after a string or a separated bare value, never within the value.
+        hex.lastIndex = at;
+        const digits = hex.exec(text)?.[0];
+        const flag = digits ? String.fromCodePoint(cssScalar(parseInt(digits, 16))) : text.charAt(at);
+        if (!/^[is]$/i.test(flag)) throw new Error('Invalid CSS attribute modifier');
+        at = digits ? hex.lastIndex : at + 1;
+        out += flag;
+        continue;
+      }
       else if (!attribute && ch === ':') {
         identifier.lastIndex = at;
         const raw = identifier.exec(text)?.[0];

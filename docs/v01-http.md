@@ -130,6 +130,10 @@ HTTP 日期按 [RFC 9110 第 5.6.7 节](https://www.rfc-editor.org/rfc/rfc9110.h
 
 属性值比较时，`i` 只忽略 ASCII 字母大小写。例如 `[data-code="AÄ" i]` 匹配 `aÄ`，不匹配 `aä`。`s` 强制区分大小写。省略标志时，HTML 的部分属性默认忽略 ASCII 字母大小写，例如 `[rel="next"]` 能选中 HTML 中的 `<a rel="NEXT">`。SVG 和 MathML 中的属性值默认区分大小写。
 
+属性值后的 `i` 和 `s` 标志也支持 CSS 转义。例如，`a[data-step=next \69]` 与 `a[data-step=next i]` 都能匹配 `<a data-step="NEXT">下一页</a>`。去掉分隔空格后，`a[data-step=next\69]` 匹配的是值 `nexti`。带引号的值可以直接跟标志，`a[rel="next"\73]` 只匹配小写的 `next`。在 JSON 中可写 `{"selector":"a[data-step=next \\69]"}`。
+
+需要用旧版续跑的任务，建议继续使用字母 `i`、`s`。旧版无法预检含转义标志的规则，已用这类规则暂停的任务可用修复版恢复。
+
 CSS 的每个十六进制转义表示一个码点。例如，匹配 `class="x😀"` 时，JSON 中可写 `"item_selector": ".x😀"` 或 `"item_selector": ".x\\1f600"`。CSS 转义里的零、代理项和大于 U+10FFFF 的数值分别按 U+FFFD 匹配。`"item_selector": ".x\\d83d\\de00"` 因而匹配 `x��`。这与 JSON 自身的 `"item_selector": ".x\ud83d\ude00"` 不同，后者在传给 CSS 前已经解码成 `.x😀`。
 
 引号内的反斜杠加换行表示续行，两者都不参与属性值匹配。要匹配属性值中的换行符（LF），可在 JSON 中写 `"next_selector": "a[title='上\\a 下']"`。这里的空格结束十六进制转义。引号内直接放入未转义的换行，或在标识符中使用反斜杠续行，都会触发 `CONFIG_INVALID`。

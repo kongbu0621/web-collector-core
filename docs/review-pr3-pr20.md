@@ -2,6 +2,25 @@
 
 2026-12-12 至 22 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百五十五轮复核 · PR #21 属性选择器中的大小写标志
+
+在父提交 `21b7cc0` 上，`a[data-step=next i]` 可以选中 `data-step="NEXT"`，把标志写成等价的 `\69` 却会在预检时收到 `CONFIG_INVALID`。底层解析器只接受直接写出的字母。这个问题会阻止任务启动。对父提交和修复版都能接受的写法，本轮对照没有发现匹配结果变化。
+
+[HTML 选择器](../src/adapters/html.ts)现在区分属性名、待解析的值、未加引号的值和后续标志。只有引号闭合，或空白、注释分隔了未加引号的值，后续转义才会按标志处理。比如 `next\69` 是一个值 `nexti`，`next \69` 则是值 `next` 加上忽略大小写的标志。见[配置示例与续跑说明](v01-http.md#html-选择器)。
+
+| 验证 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-pr21-attribute-modifiers.test.mjs) | #20 合并版通过 7/97，父提交通过 25/97，修复版和嵌套依赖版均通过 97/97。首批 92 项未检出与单引号、值前空白和值前注释有关的三处人为改动。补充 5 项后，独立注入的 30 处错误各触发 1 至 82 项失败 |
+| Firefox 158.0 语法对照 | 976 个样例中，父提交误拒 409 个有效选择器，修复后为零。双方都接受的写法返回相同的结果。另有 `[0]`、`[1]`、`[-1]` 三种属性名写法，Firefox 拒绝，采集器沿用原有支持 |
+| 五个入口 | 20 份 HTML 和 SVG 混合页面各测 1062 个选择器。父提交在条目、空页标记、详情链接、分页和字段上各误拒 16820 次。修复后两种依赖布局各 106200 次比对均与浏览器一致 |
+| 独立枚举与预检 | 28 种标志写法、6 种属性运算符，6720 组查询，涉及 309120 次元素判断，并按正反序核对字段。长度 499、500 时通过 56 项，501 时拒绝 28 项。9 个入口接受 2592 个有效配置，拒绝 6426 个无效配置。CLI 预检通过 8 个、拒绝 27 个，未发请求 |
+| 容量与顺序 | 9999 和 10000 条记录的 ID 逐项一致，10001 条整页超限。999、1000、1001 个有效链接分别超限 0、0、1 个。条目和字段换序核对 40000 次 |
+| 写入、导出与续跑 | 内置提取和插件按两种转义规则均写入正式 ID，原始属性对照仍写入草稿 ID。两个伪空页均报 `CONTENT_INVALID`。父提交可以创建直接写字母的任务，修复版可接续。用父提交恢复带转义标志的新版任务会在请求前拒绝，已有数据不变，修复版可继续。JSON、JSONL、CSV 与事件一致。在记录提交和页面完成后分别中断，恢复后各请求 3 页，导出 6 条不同记录 |
+
+GX10 ARM64 离线编译。216 个文件共 9271/9271 通过，按名称和次数保留原有 9174 项。28 个文件串行 1925/1925 通过。122 份编译产物中仅 `adapters/html.js` 变化。公开声明、依赖锁和 11 份 Schema 未变。架构 11/11、兼容性 10/10、独立包 37/37 通过。另用 npm 的嵌套策略离线安装，4 个文件共 426/426 通过，包含上述 97 项。逐字节比较两种依赖布局的历史回放文件，分别有 98 份和 47 份结果与父提交一致。
+
+[验证数据](evidence/pr21-review.json)见 `attribute_modifiers`。Firefox 只用于离线文档查询，浏览器动作只验证配置。未运行锁定双浏览器、外站、实际代理、Windows、macOS 或新版两小时长测。A07 仍阻塞发布。
+
 ## 第二百五十四轮复核 · PR #21 表单控件和同名属性
 
 父提交 `c7d2970` 会把 `<a type="checkbox">` 当作复选框，又会漏掉没写 `type` 的默认提交按钮。两条规则都可能让草稿 ID 覆盖正式 ID。在缺少条目的页面上，`<span type="submit">` 还会被当成空页标记，导致采集成功但没有记录。
