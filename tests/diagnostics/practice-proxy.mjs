@@ -10,6 +10,11 @@ export * from 'node:fs/promises';
 
 const options = JSON.parse(process.env.PROBE_CASE);
 const trace = { sent: [], closed: 0, aborted: 0 };
+const inventory = options.inventory;
+let changed;
+function update(stage, trial = 1) {
+  if (inventory?.stage === stage && (inventory.trial ?? 1) === trial) changed = inventory.backend;
+}
 process.on('exit', () => console.log(JSON.stringify(trace)));
 registerHooks({ resolve(name, context, next) {
   if (context.parentURL?.endsWith('/scripts/diagnose-practice-proxy.mjs') &&
@@ -19,8 +24,15 @@ registerHooks({ resolve(name, context, next) {
   return next(name, context);
 } });
 
+export async function mkdtemp(prefix, ...args) {
+  const path = await fs.mkdtemp(prefix, ...args);
+  if (basename(prefix) === '.practice-report-') update('preflight');
+  return path;
+}
+
 export async function rm(path, ...args) {
   await fs.rm(path, ...args);
+  if (basename(path).startsWith('practice-check-')) update('cleanup', trace.closed);
   if (options.removeError && basename(path).startsWith('practice-check-'))
     throw new Error('private-fixture-detail');
 }
@@ -73,6 +85,7 @@ export class Impit {
   async fetch(url, { signal } = {}) {
     recordSend();
     const robots = url.endsWith('/robots.txt');
+    if (!robots) update('home');
     const timing = (robots ? options.robotsTiming : options.homeTiming) ?? {};
     if (timing.track) signal?.addEventListener('abort', () => { trace.cancelled = true; });
     if (timing.pending === 'headers') return new Promise(() => {});
@@ -105,12 +118,23 @@ export class Impit {
 }
 
 export const versions = () => ({ node: process.version });
-export const browserFiles = async (_, backend) => ({ backend, version: 'fixture' });
+export const browserFiles = async (_, backend) => Object.defineProperty({ backend, version: 'fixture' }, 'recheck', {
+  value() {
+    if (changed === backend) throw new Error('private-fixture-detail');
+  }
+});
+export function browserFileResolver(manifest) {
+  if (inventory) trace.resolvers = (trace.resolvers ?? 0) + 1;
+  return backend => browserFiles(manifest, backend);
+}
 
 let launches = 0;
 async function launchPersistentContext(_, config) {
   const launch = options.launch;
-  const selected = launch && ++launches === launch.target;
+  const trial = ++launches;
+  if (inventory) trace.launches = trial;
+  update('launch', trial);
+  const selected = launch && trial === launch.target;
   if (selected) {
     trace.launchTimeout = config.timeout;
     now += launch.cost ?? 0;
@@ -179,6 +203,7 @@ async function launchPersistentContext(_, config) {
   page.mainFrame = () => frame;
   page.url = () => target;
   page.goto = async (url, config) => {
+    if (inventory) trace.navigations = (trace.navigations ?? 0) + 1;
     if (selected) trace.navigated = true;
     if (setup) {
       trace.navigationTimeout = config.timeout;
@@ -273,6 +298,7 @@ async function launchPersistentContext(_, config) {
       if (first && options.phase === 'wait') throw Object.assign(new Error(), { name: 'TimeoutError' });
     } }),
     allTextContents: async () => {
+      update('content', trial);
       if (first && options.phase === 'dom') trace.readAfterStop = true;
       if (first && options.phase === 'texts') {
         queueMicrotask(() => signal('texts'));
@@ -293,6 +319,8 @@ async function launchPersistentContext(_, config) {
     async newPage() { await prepare('page'); return page; },
     routeWebSocket() { return prepare('socket'); },
     async route(_, handler) {
+      if (inventory) trace.configured = (trace.configured ?? 0) + 1;
+      update('setup', trial);
       route = handler;
       if (setup?.premature)
         trace.premature = !!await send('https://www.scrapingcourse.com/javascript-rendering', 'document');
@@ -300,6 +328,7 @@ async function launchPersistentContext(_, config) {
     },
     async close() {
       trace.closed++;
+      update('close', trial);
       if (selected) trace.launchClosed = (trace.launchClosed ?? 0) + 1;
       if (during?.lateLimit) respond({ url: () => target, resourceType: () => 'script' }, 429, false);
       signal('close');

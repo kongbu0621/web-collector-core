@@ -2,6 +2,23 @@
 
 2026-12-12 至 21 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百三十二轮复核 · PR #20 双浏览器清单与安装复核
+
+在 #20 合并提交 `5e08dbb` 和 #21 父提交 `2b51608` 上，让第一次打开的清单只列 Chromium，第二次只列 Camoufox。两版都把来自两份清单的后端合成一次成功对照。另一次测试只在最后一轮 Camoufox 关闭时替换 Chromium 的文件，运行版本号保持不变。两版都报告 9 个样本成功并退出 0。
+
+[诊断脚本](../scripts/diagnose-practice-proxy.mjs)现在复用仓库的 [browserFileResolver](../src/backends/browser-files.ts)。两个后端共用一次读取的清单与版本锁。首次请求前、每次启动前后、导航前及清理后检查两套安装。预检失败不发请求。采样中发现异常时停止后续采样，当前行的 `browser_check_failed` 标出首先未通过检查的后端。若原本有明确的失败原因，则保留该原因。
+
+| 核对项 | 结果 |
+| --- | --- |
+| [离线回归](../tests/review-s58-proxy.test.mjs) | 新增 45 项。两个旧版本均不满足新增接口或报告断言，修复后全部通过。临时撤回 16 处行为，目标用例分别失败，正常数组对照均通过 |
+| 清单与版本锁 | 两个旧版本各打开清单、版本锁两次，修复后各一次。分开的两份清单每版各试 3 次，修复后均在发请求前退出 2。另测首次请求前 15 组文件变化，父提交全部继续，修复后均停止，无报告或临时目录残留 |
+| 真实临时文件 | 两个程序文件、两个资源文件和 Camoufox 版本元数据，分别原字节替换、改写或移除。覆盖首页及第 1、2、7、8 次采样的启动、路由注册、内容读取、关闭和清理，共 315 组。两版旧脚本均在全部场景退出 0。修复后均识别出对应后端并退出 1，其中 159 组涉及另一后端。10 组未变更对照均通过 |
+| 同时发生其他故障 | 12 种响应或传输情况、两个后端、两个变更时刻和三种清理结果共 144 组。父提交有 28 组继续采样，4 组最终退出 0。修复后两项均为 0，原采样失败原因和清理状态均符合预期 |
+
+GX10 ARM64 离线安装并编译。197 个文件共 7359/7359 通过，按名称和次数保留 7314 项旧测试，专项串行 433/433。120 份编译产物与父提交一致，11 份 Schema、11 项架构、10 项兼容和 37 项独立包非浏览器检查通过。此前的启动、导航、请求间隔、商品响应及报告发布对照已复跑。
+
+[验证数据](evidence/pr20-s58-review.json)见 `browser_inventory`。命令行回归模拟复核回调，文件对照使用各版本实际编译的校验模块和临时安装目录。未运行真实浏览器、代理或访问外站。复核依赖检查时刻的元数据，不能保证两次检查之间文件从未变更。采集器、依赖、浏览器锁和原始证据未改。A07、Windows 和整版发布仍为 **BLOCKED**。
+
 ## 第二百三十一轮复核 · PR #20 浏览器启动与导航截止时间
 
 在 #20 合并提交 `5e08dbb` 和 #21 父提交 `c37501b` 上，模拟浏览器启动没有回音。没有其他活动句柄时，两版分别退出 0 和 2，均未写报告。另一次模拟中，浏览器无需准备，导航到第 44,999 毫秒才返回。两版均放行额外的商品请求，最后退出 0。

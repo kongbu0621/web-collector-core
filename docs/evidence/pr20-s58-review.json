@@ -8185,5 +8185,277 @@
       "compatibility": 10,
       "package_checks": 37
     }
+  },
+  "browser_inventory": {
+    "round": 232,
+    "date": "2026-12-21",
+    "reviewed_pr": 20,
+    "target_pr": 21,
+    "merge": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "parent": "2b516088ea96b8ea2c197e7608ab29ecfed8d8a1",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/diagnose-practice-proxy.mjs": "ec214cda76e747b3630b69f61a02ac4080a6d9a09155b68ecf44ad2a86dbbb5d",
+      "tests/diagnostics/practice-proxy.mjs": "1fbfdbde7321a2004cb6d220cede24dd4f1852e115bb6a8700fb91eca31d8835",
+      "tests/review-s58-proxy.test.mjs": "70a1033e904d5619f9ec9943b45de34fad0b4645b77afb4cffa9c2f8ab4d5450"
+    },
+    "regression": {
+      "added": 45,
+      "pr20": {"tests": 45, "pass": 0, "fail": 45, "cancelled": 0, "skipped": 0, "todo": 0, "log_sha256": "c6fff155f3e5fecc6adb0c3e04b68c77d56817b1f1781fb522b986ab47d0769a"},
+      "parent": {"tests": 45, "pass": 0, "fail": 45, "cancelled": 0, "skipped": 0, "todo": 0, "log_sha256": "b598fcbeb1994206a74d3882c0ece6f7795c8089e07d01991b686aef625ddcb4"},
+      "fixed": {"tests": 45, "pass": 45, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "log_sha256": "cf8f90f7cd497db0e928915670292b3f2aa100ad2ac3d26009bce32efae3718e"},
+      "serial": {"tests": 433, "pass": 433, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "log_sha256": "166211037bc41942c2eb722ef4520e909e322084e235a6fe0d0d5a3a6e6dde5a"},
+      "retained_by_name": 388,
+      "temporary_reversals": {
+        "two_resolvers": "S5.8 inventory / one resolver for both browsers",
+        "no_preflight": "S5.8 inventory / preflight / chromium",
+        "one_preflight": "S5.8 inventory / preflight / camoufox",
+        "no_before": "S5.8 inventory / before first launch / camoufox",
+        "no_after": "S5.8 inventory / launch / 2 / camoufox",
+        "no_setup": "S5.8 inventory / setup / 8 / chromium",
+        "no_final": "S5.8 inventory / close / 8 / camoufox",
+        "before_cleanup": "S5.8 inventory / cleanup / 2 / chromium",
+        "one_backend": "S5.8 inventory / content / 1 / camoufox",
+        "wrong_backend": "S5.8 inventory / setup / 1 / camoufox",
+        "missing_flag": "S5.8 inventory / launch / 1 / chromium",
+        "keep_content": "S5.8 inventory / close / 8 / chromium",
+        "override_timeout": "S5.8 inventory / concurrent failure / timeout",
+        "override_limit": "S5.8 inventory / concurrent failure / rate",
+        "override_challenge": "S5.8 inventory / concurrent failure / challenge",
+        "continue_sampling": "S5.8 inventory / concurrent failure / empty"
+      },
+      "method": "Run the same S5.8 inventory CLI tests on three trees using a simulated non-enumerable recheck callback and simulated network and driver. Old versions lack the new resolver or reporting contract. Failures in this group are not counts of incorrect success. Each temporary reversal failed its target test with the normal array control still passing."
+    },
+    "independent_method": "Run each CLI against its own compiled browser file module. Use isolated ARM64 fixture locks, real temporary files and manifest reads, synthetic transport and driver, matching version strings, strict unhandled rejections and no executable launches. Check terminal status, exit, no raw paths or error detail, calls and cleanup. Older timing harnesses use an extra resolver export with a no-op recheck. No prior repository evidence is changed.",
+    "fixture_lock_sha256": "659a9950c15ccbaf8e14b05c2c862b07030c875c189ff6ea27ca525f055748fd",
+    "examples": {
+      "method": "Normal run, change during home/launch/setup/DOM read/close, other backend during final close, plus rate limit, timeout and cleanup error. check is the first backend that failed its file check, cleanup indicates a separate cleanup failure.",
+      "results": {
+        "pr20": {
+          "normal": {"exit": 0, "rows": 9, "sent": 14, "launch": 8, "closed": 8, "nav": 8, "result": "CONTENT", "check": null, "cleanup": false},
+          "home": {"exit": 0, "rows": 9, "sent": 14, "launch": 8, "closed": 8, "nav": 8, "result": "CONTENT", "check": null, "cleanup": false},
+          "launch": {"exit": 0, "rows": 9, "sent": 14, "launch": 8, "closed": 8, "nav": 8, "result": "CONTENT", "check": null, "cleanup": false},
+          "setup": {"exit": 0, "rows": 9, "sent": 14, "launch": 8, "closed": 8, "nav": 8, "result": "CONTENT", "check": null, "cleanup": false},
+          "sample": {"exit": 0, "rows": 9, "sent": 14, "launch": 8, "closed": 8, "nav": 8, "result": "CONTENT", "check": null, "cleanup": false},
+          "close": {"exit": 0, "rows": 9, "sent": 14, "launch": 8, "closed": 8, "nav": 8, "result": "CONTENT", "check": null, "cleanup": false},
+          "other": {"exit": 0, "rows": 9, "sent": 14, "launch": 8, "closed": 8, "nav": 8, "result": "CONTENT", "check": null, "cleanup": false},
+          "close_limit": {"exit": 1, "rows": 2, "sent": 5, "launch": 1, "closed": 1, "nav": 1, "result": "CONTENT", "check": null, "cleanup": false},
+          "close_timeout": {"exit": 1, "rows": 9, "sent": 12, "launch": 8, "closed": 8, "nav": 8, "result": "TIMEOUT", "check": null, "cleanup": false},
+          "close_failure": {"exit": 1, "rows": 9, "sent": 14, "launch": 8, "closed": 8, "nav": 8, "result": "TIMEOUT", "check": null, "cleanup": false}
+        },
+        "parent": {
+          "normal": {"exit": 0, "rows": 9, "sent": 14, "launch": 8, "closed": 8, "nav": 8, "result": "CONTENT", "check": null, "cleanup": false},
+          "home": {"exit": 0, "rows": 9, "sent": 14, "launch": 8, "closed": 8, "nav": 8, "result": "CONTENT", "check": null, "cleanup": false},
+          "launch": {"exit": 0, "rows": 9, "sent": 14, "launch": 8, "closed": 8, "nav": 8, "result": "CONTENT", "check": null, "cleanup": false},
+          "setup": {"exit": 0, "rows": 9, "sent": 14, "launch": 8, "closed": 8, "nav": 8, "result": "CONTENT", "check": null, "cleanup": false},
+          "sample": {"exit": 0, "rows": 9, "sent": 14, "launch": 8, "closed": 8, "nav": 8, "result": "CONTENT", "check": null, "cleanup": false},
+          "close": {"exit": 0, "rows": 9, "sent": 14, "launch": 8, "closed": 8, "nav": 8, "result": "CONTENT", "check": null, "cleanup": false},
+          "other": {"exit": 0, "rows": 9, "sent": 14, "launch": 8, "closed": 8, "nav": 8, "result": "CONTENT", "check": null, "cleanup": false},
+          "close_limit": {"exit": 1, "rows": 2, "sent": 5, "launch": 1, "closed": 1, "nav": 1, "result": "RATE_LIMITED", "check": null, "cleanup": false},
+          "close_timeout": {"exit": 1, "rows": 9, "sent": 12, "launch": 8, "closed": 8, "nav": 8, "result": "TIMEOUT", "check": null, "cleanup": false},
+          "close_failure": {"exit": 1, "rows": 2, "sent": 5, "launch": 1, "closed": 1, "nav": 1, "result": "PROBE_ERROR", "check": null, "cleanup": true}
+        },
+        "fixed": {
+          "normal": {"exit": 0, "rows": 9, "sent": 14, "launch": 8, "closed": 8, "nav": 8, "result": "CONTENT", "check": null, "cleanup": false},
+          "home": {"exit": 1, "rows": 2, "sent": 2, "launch": 0, "closed": 0, "nav": 0, "result": "PROBE_ERROR", "check": "chromium", "cleanup": false},
+          "launch": {"exit": 1, "rows": 2, "sent": 2, "launch": 1, "closed": 1, "nav": 0, "result": "PROBE_ERROR", "check": "chromium", "cleanup": false},
+          "setup": {"exit": 1, "rows": 2, "sent": 2, "launch": 1, "closed": 1, "nav": 0, "result": "PROBE_ERROR", "check": "chromium", "cleanup": false},
+          "sample": {"exit": 1, "rows": 2, "sent": 5, "launch": 1, "closed": 1, "nav": 1, "result": "PROBE_ERROR", "check": "chromium", "cleanup": false},
+          "close": {"exit": 1, "rows": 9, "sent": 14, "launch": 8, "closed": 8, "nav": 8, "result": "PROBE_ERROR", "check": "camoufox", "cleanup": false},
+          "other": {"exit": 1, "rows": 9, "sent": 14, "launch": 8, "closed": 8, "nav": 8, "result": "PROBE_ERROR", "check": "chromium", "cleanup": false},
+          "close_limit": {"exit": 1, "rows": 2, "sent": 5, "launch": 1, "closed": 1, "nav": 1, "result": "RATE_LIMITED", "check": "chromium", "cleanup": false},
+          "close_timeout": {"exit": 1, "rows": 2, "sent": 3, "launch": 1, "closed": 1, "nav": 1, "result": "TIMEOUT", "check": "chromium", "cleanup": false},
+          "close_failure": {"exit": 1, "rows": 2, "sent": 5, "launch": 1, "closed": 1, "nav": 1, "result": "PROBE_ERROR", "check": "chromium", "cleanup": true}
+        }
+      }
+    },
+    "combinations": {
+      "method": "For each of two dummy programs, two resources and Camoufox version.json, replace with identical bytes, update bytes or remove. Apply at home or at launch, route setup, DOM read, close or profile cleanup in trials 1, 2, 7 and 8. Test unchanged controls at home and last close. Counts may overlap.",
+      "results": {
+        "pr20": {"cases": 315, "active": 156, "false_content": 315, "false_exit": 315, "continued": 240, "wrong_backend": 315, "missed_close": 0, "unexpected_launch": 240, "unexpected_navigation": 270, "other": 159, "no_change": 10},
+        "parent": {"cases": 315, "active": 156, "false_content": 315, "false_exit": 315, "continued": 240, "wrong_backend": 315, "missed_close": 0, "unexpected_launch": 240, "unexpected_navigation": 270, "other": 159, "no_change": 10},
+        "fixed": {"cases": 315, "active": 156, "false_content": 0, "false_exit": 0, "continued": 0, "wrong_backend": 0, "missed_close": 0, "unexpected_launch": 0, "unexpected_navigation": 0, "other": 159, "no_change": 10}
+      }
+    },
+    "inputs": {
+      "method": "Count real opens of manifest and lock. For parent and fixed, update one file after resolution during report directory creation, before the first request. The original tree has no report preparation stage.",
+      "results": {
+        "pr20": {
+          "normal": {"manifest": 2, "lock": 2, "exit": 0, "sent": 14, "report": true, "launch": 8},
+          "preflight": {}
+        },
+        "parent": {
+          "normal": {"manifest": 2, "lock": 2, "exit": 0, "sent": 14, "report": true, "launch": 8},
+          "preflight": {"checks": 15, "continued": 15, "false_exit": 15}
+        },
+        "fixed": {
+          "normal": {"manifest": 1, "lock": 1, "exit": 0, "sent": 14, "report": true, "launch": 8},
+          "preflight": {"checks": 15, "continued": 0, "false_exit": 0}
+        }
+      }
+    },
+    "mixed_manifests": {
+      "method": "On the first open supply a real manifest listing only Chromium. On the next open supply a second manifest listing only Camoufox. Three identical trials for each version.",
+      "results": {
+        "pr20": {"manifest": 2, "lock": 2, "exit": 0, "sent": 14, "report": true, "launch": 8},
+        "parent": {"manifest": 2, "lock": 2, "exit": 0, "sent": 14, "report": true, "launch": 8},
+        "fixed": {"manifest": 1, "lock": 1, "exit": 2, "sent": 0, "report": false, "launch": 0}
+      }
+    },
+    "concurrent_failures": {
+      "method": "Cross 12 response and transport cases with close and profile cleanup, both backends and normal closure, close error or removal error. Check the existing failure priority separately from the new stop and backend field.",
+      "parent": {"trials": 144, "unexpected_result": 0, "wrong_cleanup": 0, "missing_check": 144, "continued": 28, "false_success": 4},
+      "fixed": {"trials": 144, "unexpected_result": 0, "wrong_cleanup": 0, "missing_check": 0, "continued": 0, "false_success": 0}
+    },
+    "prior_controls": {
+      "unchanged_inputs": {
+        "input_files": 186,
+        "inputs_sha256": "809178c181dbcdedfa25eb2b599e0103c0b2505a4a50bc4e742cefeb774a9aef",
+        "unchanged_inputs": 184,
+        "verified_script_and_lock_hashes": 4,
+        "network_control_sha256": "6c974ae11319b4f1b58e09c4c672b09f3bcbccf2a55432479572dac9c8f56085",
+        "collector_dns_errors": 9,
+        "control_content": 3,
+        "challenge_403": 6,
+        "challenge_ms": {"chromium": 12595, "camoufox": 15189},
+        "collector_exit": 1,
+        "control_exit": 1
+      },
+      "a29_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "a29_negative_controls": 39,
+      "concurrent_writers_single_winner": 12,
+      "dispatch_gaps_ms": [[1502.981, 1502.332, 3250.903, 1500.756], [1502.081, 1502.024, 3250.6, 1501.407]],
+      "round_224_timers": {
+        "body": {"outcome": "RATE_LIMITED", "elapsed_ms": 4523, "sent": 5, "aborted": 0, "next_ms": null},
+        "headers": {"outcome": "AUTH_REQUIRED", "elapsed_ms": 4522, "sent": 5, "aborted": 0, "next_ms": null},
+        "delayed": {"outcome": "CONTENT", "elapsed_ms": 4514, "sent": 6, "aborted": 0, "next_ms": 1502.1},
+        "queue": {"outcome": "CONTENT", "elapsed_ms": 4498, "sent": 6, "aborted": 2, "next_ms": 1502.0}
+      },
+      "round_225_timers": {
+        "body": {"outcome": "RATE_LIMITED", "elapsed_ms": 4530, "sent": 5, "aborted": 0, "next_ms": null},
+        "headers": {"outcome": "AUTH_REQUIRED", "elapsed_ms": 4527, "sent": 5, "aborted": 0, "next_ms": null},
+        "delayed": {"outcome": "CONTENT", "elapsed_ms": 4521, "sent": 6, "aborted": 0, "next_ms": 1501.0},
+        "queue": {"outcome": "CONTENT", "elapsed_ms": 4501, "sent": 6, "aborted": 2, "next_ms": 1501.0}
+      },
+      "round_227_timers": {
+        "page_pending": {"exit": 1, "rows": 2, "closed": 1, "when": 45026, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": null},
+        "page_late_success": {"exit": 1, "rows": 2, "closed": 1, "when": 45025, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true},
+        "page_late_error": {"exit": 1, "rows": 2, "closed": 1, "when": 45025, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true},
+        "socket_pending": {"exit": 1, "rows": 2, "closed": 1, "when": 45025, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": null},
+        "socket_late_success": {"exit": 1, "rows": 2, "closed": 1, "when": 45025, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true},
+        "socket_late_error": {"exit": 1, "rows": 2, "closed": 1, "when": 45025, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true},
+        "http_pending": {"exit": 1, "rows": 2, "closed": 1, "when": 45025, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": null},
+        "http_late_success": {"exit": 1, "rows": 2, "closed": 1, "when": 45025, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true},
+        "http_late_error": {"exit": 1, "rows": 2, "closed": 1, "when": 45027, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true}
+      },
+      "round_228_timers": {
+        "task_1": [1502.985, 1500.792, 1502.175, 1501.002],
+        "sync_1": [3252.295, 1501.894, 1501.976, 1501.047],
+        "task_2": [1501.396, 1502.037, 1500.967, 1501.005],
+        "sync_2": [1502.147, 3252.008, 1501.766, 1500.997],
+        "task_3": [1502.067, 1502.097, 1500.949, 1500.798],
+        "sync_3": [1502.819, 1502.036, 3252.106, 1500.895]
+      },
+      "round_229_timers": {
+        "finish": {
+          "valid": true,
+          "result": "CONTENT",
+          "elapsed_ms": 4583,
+          "reads": ["first"],
+          "observed": true
+        },
+        "fail": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 4580,
+          "reads": [],
+          "observed": true
+        },
+        "pending_failure": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 4583,
+          "reads": [],
+          "observed": true
+        },
+        "wrong_request": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 45032,
+          "reads": [],
+          "observed": true
+        },
+        "no_event": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 45034,
+          "reads": [],
+          "observed": true
+        },
+        "sibling": {
+          "valid": true,
+          "result": "CONTENT",
+          "elapsed_ms": 6083,
+          "reads": ["second"],
+          "observed": true
+        },
+        "both_failed": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 6086,
+          "reads": [],
+          "observed": true
+        },
+        "failed_read": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 4579,
+          "reads": ["first"],
+          "observed": true
+        }
+      },
+      "round_230_timers": {
+        "no_response": {"late": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 35016, "cleanup": false, "more": null, "sent": 3},
+        "no_load": {"late": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "TIMEOUT", "http": null, "seen": 200, "stop": null, "elapsed": 35030, "cleanup": false, "more": null, "sent": 4},
+        "selector": {"late": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "TIMEOUT", "http": 200, "seen": null, "stop": null, "elapsed": 45011, "cleanup": false, "more": null, "sent": 6},
+        "rate_limit": {"late": null, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "RATE_LIMITED", "http": null, "seen": 429, "stop": 429, "elapsed": 1496, "cleanup": false, "more": null, "sent": 3},
+        "sub_auth": {"late": null, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "AUTH_REQUIRED", "http": null, "seen": 200, "stop": 401, "elapsed": 3001, "cleanup": false, "more": null, "sent": 4},
+        "sub_late_return": {"late": true, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "DENIED", "http": null, "seen": 200, "stop": 403, "elapsed": 3002, "cleanup": false, "more": null, "sent": 4},
+        "sub_late_error": {"late": true, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "PROBE_ERROR", "http": null, "seen": 200, "stop": 407, "elapsed": 2999, "cleanup": false, "more": null, "sent": 4},
+        "document_error": {"late": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "HTTP_ERROR", "http": null, "seen": 503, "stop": null, "elapsed": 1494, "cleanup": false, "more": false, "sent": 4},
+        "marked": {"late": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "CHALLENGE", "http": null, "seen": 200, "stop": null, "elapsed": 1493, "cleanup": false, "more": null, "sent": 4},
+        "override": {"late": null, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "RATE_LIMITED", "http": null, "seen": 401, "stop": 429, "elapsed": 1495, "cleanup": true, "more": null, "sent": 3}
+      },
+      "round_231_timers": {
+        "no_reply": {"after": null, "phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 0, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 0, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20000, "cleanup": true, "more": null, "sent": 2},
+        "launch_delayed_timer": {"after": null, "phase": "launch", "attempts": 2, "budget": 20000, "navBudget": null, "closeCalls": 1, "extra": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20413, "cleanup": false, "more": null, "sent": 3},
+        "late_reply": {"after": true, "phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 1, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20002, "cleanup": true, "more": null, "sent": 2},
+        "late_reject": {"after": true, "phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 0, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 0, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20008, "cleanup": true, "more": null, "sent": 2},
+        "late_close_error": {"after": true, "phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 1, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20009, "cleanup": true, "more": null, "sent": 2},
+        "nav_delayed_timer": {"after": null, "phase": "goto", "attempts": 2, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": false, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "TIMEOUT", "http": 200, "seen": null, "stop": null, "elapsed": 35827, "cleanup": false, "more": null, "sent": 6},
+        "nav_inside": {"after": null, "phase": "selector", "attempts": 2, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": true, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 32020, "cleanup": false, "more": null, "sent": 7},
+        "normal": {"after": null, "phase": "selector", "attempts": 2, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 4502, "cleanup": false, "more": null, "sent": 6}
+      },
+      "dom_timers": {
+        "pending_names": {"exit": 1, "report": true, "closed": 8, "temporary_directories": 0, "outcome": "TIMEOUT", "elapsed_ms": 45000, "records": 0},
+        "delayed_names_real_timer": {"exit": 1, "report": true, "closed": 2, "temporary_directories": 0, "outcome": "TIMEOUT", "elapsed_ms": 45011, "records": 0},
+        "pending_heading": {"exit": 1, "report": true, "closed": 8, "temporary_directories": 0, "outcome": "TIMEOUT", "elapsed_ms": 45000, "records": 0}
+      },
+      "unchanged": ["response_pairs", "late_errors", "response_classification", "http_and_shutdown.combinations", "impit_wrapper", "browser_setup.combinations", "browser_setup.during_setup", "browser_setup.navigation_status", "dispatch_and_policy.examples", "dispatch_and_policy.combinations", "dispatch_and_policy.policy", "dispatch_and_policy.cutoff", "dispatch_and_policy.handoff", "product_completion.examples", "product_completion.pairs", "product_completion.status", "product_completion.playwright_client", "navigation_wait.examples", "navigation_wait.combinations", "navigation_wait.playwright_client", "deadline_enforcement.examples", "deadline_enforcement.combinations", "deadline_enforcement.playwright_client", "deadline_enforcement.publication"]
+    },
+    "limits": "Temporary regular files and actual compiled inventory checks. Offline diagnostic only. Metadata checks at specific boundaries do not continuously monitor or lock the installation. No live browser, proxy or external site. A07, Windows and release remain blocked.",
+    "validation": {
+      "clean_core": {"tests": 7359, "pass": 7359, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "log_sha256": "55a61b5e36576e9db698ebf40f01d39da1996609422b2363d0e0409f9c9b8eb7"},
+      "test_files": 197,
+      "retained_by_name": 7314,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
   }
 }

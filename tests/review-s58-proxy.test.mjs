@@ -40,7 +40,7 @@ function probe(options, preflight = false, home = 'CONTENT', exit = preflight ? 
     assert.equal(report.collector_executed, false);
     assert.equal(report.diagnostic_only, true);
     assert.equal(report.samples[0].result, home);
-    const noContext = ['pending', 'reject'].includes(options.launch?.wait);
+    const noContext = ['pending', 'reject'].includes(options.launch?.wait) || options.inventory?.stage === 'home';
     assert.equal(trace.closed, report.samples.length - 1 - Number(noContext));
     return { trace, report, row: report.samples[1] };
   } finally {
@@ -165,6 +165,74 @@ for (const [name, options, expected] of [
     assert.equal(row.result, expected);
     assert.equal(row.elapsed_ms, 4500);
     assert.equal(trace.reads, undefined);
+  });
+}
+
+test('S5.8 inventory / one resolver for both browsers', () => {
+  const { trace, report } = probe({ inventory: {}, validHeadings: true }, false, 'CONTENT', 0);
+  assert.equal(trace.resolvers, 1);
+  assert.equal(trace.launches, 8);
+  assert.equal(trace.navigations, 8);
+  assert.ok(report.samples.every(row => row.browser_check_failed === undefined));
+});
+
+for (const backend of ['chromium', 'camoufox']) {
+  test('S5.8 inventory / preflight / ' + backend, () => {
+    const dir = mkdtempSync(join(tmpdir(), 's58-inventory-'));
+    try {
+      const p = command(dir, join(dir, 'report.json'), { inventory: { stage: 'preflight', backend } });
+      assert.equal(p.status, 2);
+      assert.match(p.stderr, /Practice network probe failed/);
+      assert.deepEqual(JSON.parse(p.stdout).sent, []);
+      assert.deepEqual(readdirSync(dir), []);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  test('S5.8 inventory / before first launch / ' + backend, () => {
+    const { trace, row, report } = probe({ inventory: { stage: 'home', backend } });
+    assert.equal(trace.launches, undefined);
+    assert.equal(trace.sent.length, 2);
+    assert.equal(report.samples.length, 2);
+    assert.equal(row.result, 'PROBE_ERROR');
+    assert.equal(row.browser_check_failed, backend);
+  });
+
+  for (const trial of [1, 2, 8]) {
+    for (const stage of ['launch', 'setup', 'content', 'close', 'cleanup']) {
+      test('S5.8 inventory / ' + stage + ' / ' + trial + ' / ' + backend, () => {
+        const { trace, report } = probe({ inventory: { backend, stage, trial }, validHeadings: true });
+        const row = report.samples[trial];
+        assert.equal(report.samples.length, trial + 1);
+        assert.ok(report.samples.slice(0, trial).every(sample => sample.result === 'CONTENT'));
+        assert.equal(trace.launches, trial);
+        assert.equal(trace.configured ?? 0, stage === 'launch' ? trial - 1 : trial);
+        assert.equal(trace.navigations ?? 0, ['launch', 'setup'].includes(stage) ? trial - 1 : trial);
+        assert.equal(row.result, 'PROBE_ERROR');
+        assert.equal(row.browser_check_failed, backend);
+        assert.equal(row.cleanup_failed, undefined);
+      });
+    }
+  }
+}
+
+for (const [name, options, result] of [
+  ['rate', { phase: 'close', statuses: [429] }, 'RATE_LIMITED'],
+  ['auth', { navigation: 401 }, 'AUTH_REQUIRED'],
+  ['denial', { navigation: 403 }, 'DENIED'],
+  ['transport', { rejection: 'once' }, 'TLS_ERROR'],
+  ['timeout', { navigation: 200 }, 'TIMEOUT'],
+  ['error page', { documentStatus: 503 }, 'HTTP_ERROR'],
+  ['challenge', { apiChallenge: true }, 'CHALLENGE'],
+  ['empty', { body: '[]' }, 'UNVERIFIED'],
+  ['close failure', { closeError: true }, 'PROBE_ERROR'],
+  ['remove failure', { removeError: true }, 'PROBE_ERROR']
+]) {
+  test('S5.8 inventory / concurrent failure / ' + name, () => {
+    const { row, report } = probe({ inventory: { stage: 'close', backend: 'camoufox' }, ...options });
+    assert.equal(row.result, result);
+    assert.equal(row.browser_check_failed, 'camoufox');
+    assert.equal(!!row.cleanup_failed, !!(options.closeError || options.removeError));
+    assert.equal(report.samples.length, 2);
   });
 }
 

@@ -12,7 +12,7 @@ import { load } from 'cheerio';
 import { Impit } from 'impit';
 import { chromium, firefox } from 'playwright';
 import robotsParser from 'robots-parser';
-import { browserFiles } from '../dist/backends/browser-files.js';
+import { browserFileResolver } from '../dist/backends/browser-files.js';
 import { browserDiagnostic } from '../dist/backends/browser-errors.js';
 import { isChallenge } from '../dist/backends/impit.js';
 import { versions } from '../dist/index.js';
@@ -82,7 +82,7 @@ export function finalOutcome(row, ...errors) {
   // Cleanup can invalidate success but must not erase a sampling failure.
   if (['TIMEOUT', 'HTTP_ERROR', 'TLS_ERROR', 'PROBE_ERROR'].includes(row.result)) return row.result;
   if (row.challenge_observed) return 'CHALLENGE';
-  if (row.cleanup_failed && row.result === 'CONTENT') return 'PROBE_ERROR';
+  if ((row.cleanup_failed || row.browser_check_failed) && row.result === 'CONTENT') return 'PROBE_ERROR';
   return row.result ?? 'PROBE_ERROR';
 }
 
@@ -252,7 +252,21 @@ async function waitForLaunch(pending, deadline, row) {
   } finally { timer.abort(); }
 }
 
-async function visit(files, target, server, pem, rules, dispatch, row) {
+// An update to either installation can invalidate the comparison, even
+// when the running browser still reports the expected version.
+function checkInstallations(builds, row) {
+  if (row.browser_check_failed) return false;
+  for (const build of builds) {
+    try { build.recheck(); }
+    catch {
+      row.browser_check_failed = build.backend;
+      return false;
+    }
+  }
+  return true;
+}
+
+async function visit(files, target, { server, pem, rules, dispatch, builds }, row) {
   const home = await mkdtemp(join(tmpdir(), 'practice-check-'));
   const profile = join(home, 'profile');
   const chrome = files.backend === 'chromium';
@@ -263,6 +277,7 @@ async function visit(files, target, server, pem, rules, dispatch, row) {
       const dirs = chrome ? [join(home, '.pki/nssdb'), join(home, 'data/pki/nssdb')] : [profile];
       for (const dir of dirs) await trustRoot(dir, pem);
     }
+    if (!checkInstallations(builds, row)) return;
     const launchDeadline = performance.now() + timeout;
     const launch = (chrome ? chromium : firefox).launchPersistentContext(profile, {
       executablePath: files.executable, proxy: { server }, headless: true, timeout,
@@ -278,6 +293,7 @@ async function visit(files, target, server, pem, rules, dispatch, row) {
     remainingTime(launchDeadline);
     if (context.browser()?.version() !== files.version) throw new Error('WRONG_BUILD');
     row.version = files.version;
+    if (!checkInstallations(builds, row)) return;
     const deadline = performance.now() + 45000;
     const page = context.pages()[0] ?? await boundedStep(deadline, () => context.newPage());
     let count = 0, navigation, requestDeadline = 0;
@@ -337,6 +353,7 @@ async function visit(files, target, server, pem, rules, dispatch, row) {
         product.response = response;
       } else product.resolve(null);
     });
+    if (!checkInstallations(builds, row)) return;
     requestDeadline = Math.min(deadline, performance.now() + 35000);
     const navigationTimeout = remainingTime(requestDeadline);
     let response;
@@ -391,6 +408,7 @@ async function visit(files, target, server, pem, rules, dispatch, row) {
     if (context && !await closeContext(context)) row.cleanup_failed = true;
     try { await rm(home, { recursive: true, force: true }); }
     catch { row.cleanup_failed = true; }
+    checkInstallations(builds, row);
   }
 }
 
@@ -409,7 +427,8 @@ async function main() {
     if (roots.length !== 1 || !new X509Certificate(roots[0]).ca) throw new Error('INVALID_ROOT');
     pem = roots[0];
   }
-  const files = await Promise.all(['chromium', 'camoufox'].map(b => browserFiles(values['browser-manifest'], b)));
+  const resolveBrowser = browserFileResolver(values['browser-manifest']);
+  const files = await Promise.all(['chromium', 'camoufox'].map(resolveBrowser));
   // Reject an occupied destination before sending anything. The final link
   // also refuses a file created by another writer during the run.
   try {
@@ -420,6 +439,8 @@ async function main() {
   }
   const folder = await mkdtemp(join(dirname(values.report), '.practice-report-'));
   try {
+    // The first inventory may have changed while checking the second.
+    for (const build of files) build.recheck();
     const report = await diagnose(files, proxy, pem);
     const staged = join(folder, 'report.json');
     const data = Buffer.from(JSON.stringify(report, null, 2) + '\n');
@@ -466,17 +487,19 @@ async function diagnose(files, proxy, pem) {
   catch { result = 'PROBE_ERROR'; }
   const rows = [{ kind: 'static', backend: 'impit', http: home.http, result }];
   if (rows[0].result === 'CONTENT') {
+    const settings = { server: proxy, pem, rules, dispatch, builds: files };
     trials: for (const [index, url] of [dynamic, challenge, challenge, challenge].entries()) for (const build of files) {
       const start = performance.now();
       const row = { kind: index ? 'challenge' : 'dynamic', backend: build.backend, repeat: index || 1,
         started_at: new Date().toISOString(), records: 0 };
       rows.push(row);
       try {
-        await visit(build, url, proxy, pem, rules, dispatch, row);
+        await visit(build, url, settings, row);
         row.result = finalOutcome(row);
       } catch (error) { row.result = finalOutcome(row, error); }
       row.elapsed_ms = Math.floor(performance.now() - start);
-      if (row.cleanup_failed || ['RATE_LIMITED', 'AUTH_REQUIRED', 'DENIED', 'PROBE_ERROR'].includes(row.result)) break trials;
+      if (row.browser_check_failed || row.cleanup_failed ||
+          ['RATE_LIMITED', 'AUTH_REQUIRED', 'DENIED', 'PROBE_ERROR'].includes(row.result)) break trials;
     }
   }
   return { diagnostic_only: true, collector_executed: false, acceptance: 'NOT_EVALUATED',
