@@ -298,8 +298,12 @@ async function launchPersistentContext(_, config) {
     if (setup?.extra) trace.extra = !!await send(product, 'xhr');
     return nav;
   };
-  page.locator = () => ({
+  const render = options.render?.trial === trial ? options.render : undefined;
+  const candidates = (selector, rows) => selector.endsWith(':visible') ? rows.filter(row => row[0]) : rows;
+  page.locator = selector => ({
     first: () => ({ waitFor: async config => {
+      if (render && !candidates(selector, render.elements)[0]?.[0])
+        throw Object.assign(new Error(), { name: 'TimeoutError' });
       if (first && options.pendingSelector) return new Promise(() => {});
       if (setup) trace.nameTimeout = config.timeout;
       if (setup?.after !== undefined) {
@@ -310,7 +314,9 @@ async function launchPersistentContext(_, config) {
       signal('dom');
       if (first && options.phase === 'wait') throw Object.assign(new Error(), { name: 'TimeoutError' });
     } }),
-    allTextContents: async () => {
+    allTextContents() { return this.readTexts(1); },
+    allInnerTexts() { return this.readTexts(2); },
+    async readTexts(index) {
       update('content', trial);
       if (first && options.phase === 'dom') trace.readAfterStop = true;
       if (first && options.phase === 'texts') {
@@ -323,6 +329,7 @@ async function launchPersistentContext(_, config) {
       if (completions.length) setImmediate(() => {
         if (!trace.closed) for (const finish of completions) finish();
       });
+      if (render) return candidates(selector, render.snapshot ?? render.elements).map(row => row[index]);
       if (options.validHeadings && target.endsWith('/antibot-challenge'))
         return ['Synthetic fixture bypassed antibot challenge'];
       return ['item', '  '];

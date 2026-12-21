@@ -9392,5 +9392,291 @@
       "compatibility": 10,
       "package_checks": 37
     }
+  },
+  "rendered_text": {
+    "round": 236,
+    "date": "2026-12-21",
+    "reviewed_pr": 20,
+    "target_pr": 21,
+    "merge": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "parent": "95c79bef5762c3d7f7193122a6c99959ce2cbe7a",
+    "platform": "GX10 Ubuntu 24.04 ARM64, Node 24.24.0, npm 11.21.3, Python 3.12.3",
+    "inputs_sha256": {
+      "scripts/diagnose-practice-proxy.mjs": "3b2c07f408246c393d509039f26f5981627938eb8b171d893210e2dc0511ac0d",
+      "tests/diagnostics/practice-proxy.mjs": "330a6307bcf4b176df05606baca9ce4547ae5209315b3efbe46753abe69d5a83",
+      "tests/review-s58-proxy.test.mjs": "8c2cc9b6056887fdded04328cf5e825de03e5be47396331c10782720dd457627"
+    },
+    "regression": {
+      "added": 42,
+      "pr20": {"tests": 42, "pass": 11, "fail": 31, "cancelled": 0, "skipped": 0, "todo": 0, "log_sha256": "0b1b435f57499c75457d5611c58969361ad378cd3db6be16ea625fc62611633f"},
+      "parent": {"tests": 42, "pass": 13, "fail": 29, "cancelled": 0, "skipped": 0, "todo": 0, "log_sha256": "b18e219a150aaaca7047abc31bc058e64bc142218cdca201a16357d1a2ecfdd3"},
+      "fixed": {"tests": 42, "pass": 42, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "log_sha256": "bf2a1fc0ca5f2c588955f2fc544c9a47edffcdea765e36f368339e77bbee952e"},
+      "serial": {"tests": 587, "pass": 587, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "log_sha256": "8919e9f213bca81ea55500f604b87485c57aee917a5cf3e7d6aaadffaf9268cd"},
+      "retained_by_name": 545,
+      "temporary_reversals": {
+        "unfiltered_names": "S5.8 rendered / names / 1 / hidden first",
+        "unfiltered_heading": "S5.8 rendered / heading / 3 / hidden only",
+        "old_text": "S5.8 rendered / names / 2 / hidden child",
+        "old_heading": "S5.8 rendered / heading / 8 / hidden child",
+        "snapshot_only": "S5.8 rendered / names / 2 / hidden first",
+        "wait_only": "S5.8 rendered / names / 1 / hidden after wait",
+        "blank_counts": "S5.8 rendered / names / 1 / blank and hidden",
+        "null_throws": "S5.8 rendered / names / 1 / missing innerText",
+        "first_only": "S5.8 rendered / names / 2 / multiple names",
+        "no_json": "S5.8 rendered / JSON / empty / visible",
+        "no_name": "S5.8 rendered / JSON / valid / hidden",
+        "early_skip": "S5.8 rendered / JSON / valid / hidden"
+      },
+      "method": "Same 42 CLI tests for both product samples, first and final heading samples and JSON checks. Each temporary reversal failed its target while a complete nine-row success control at 2007 ms passed."
+    },
+    "policy": "Use :visible before choosing the first product name and again at the snapshot. Count nonblank innerText strings. Apply the original heading expression to visible h2 innerText. Keep JSON validation independent.",
+    "local_dom": {
+      "method": "System Firefox with a temporary offline profile on about:blank, geckodriver 0.37.1 on loopback, and selector code from the pinned Playwright core bundle. Compare textContent, innerText and :visible on 27 synthetic fragments for each of two selectors. Includes hidden ancestors and descendants, hidden first or last, blank placeholders, details, style, inert script and opacity. Elements with opacity zero can satisfy Playwright visibility.",
+      "bundle_sha256": "3258d1cf334c6afc95f22aa9c292436cb976b391e0437f1359c83b84f0cb9d66",
+      "results": {"cases": 54, "inputs_sha256": "99045792352f6c833a950237a20e5bd37a5c79e4e9abf5d516ee2c011f181772", "observations_sha256": "502c1a2b9f4b6585102b4636f16e6c89c696573ab307653bcc8c063bc09ae495", "selectors_sha256": "7584abc1379ea2cffc301df3d2c7956a6caa4b331a06812b18d1f5b362c43cd0", "version": "158.0"}
+    },
+    "examples": {
+      "method": "Replay the first dynamic and first heading sample with the DOM observations. The driver, response body and transport for the CLI are simulated. All other samples are valid. Null JSON flag indicates a missing field.",
+      "results": {
+        "pr20": {
+          "heading blank and hidden": {"exit": 0, "json": null, "records": 1, "result": "CONTENT"},
+          "heading hidden": {"exit": 0, "json": null, "records": 1, "result": "CONTENT"},
+          "heading hidden child": {"exit": 0, "json": null, "records": 1, "result": "CONTENT"},
+          "heading hidden first": {"exit": 0, "json": null, "records": 2, "result": "CONTENT"},
+          "heading hidden last": {"exit": 0, "json": null, "records": 2, "result": "CONTENT"},
+          "heading many": {"exit": 0, "json": null, "records": 4, "result": "CONTENT"},
+          "heading shown": {"exit": 0, "json": null, "records": 1, "result": "CONTENT"},
+          "heading style text": {"exit": 0, "json": null, "records": 1, "result": "CONTENT"},
+          "name blank and hidden": {"exit": 0, "json": true, "records": 1, "result": "CONTENT"},
+          "name hidden": {"exit": 1, "json": null, "records": 0, "result": "TIMEOUT"},
+          "name hidden child": {"exit": 0, "json": true, "records": 1, "result": "CONTENT"},
+          "name hidden first": {"exit": 1, "json": null, "records": 0, "result": "TIMEOUT"},
+          "name hidden last": {"exit": 0, "json": true, "records": 2, "result": "CONTENT"},
+          "name many": {"exit": 1, "json": null, "records": 0, "result": "TIMEOUT"},
+          "name shown": {"exit": 0, "json": true, "records": 1, "result": "CONTENT"},
+          "name style text": {"exit": 0, "json": true, "records": 1, "result": "CONTENT"}
+        },
+        "parent": {
+          "heading blank and hidden": {"exit": 0, "json": null, "records": 1, "result": "CONTENT"},
+          "heading hidden": {"exit": 0, "json": null, "records": 1, "result": "CONTENT"},
+          "heading hidden child": {"exit": 0, "json": null, "records": 1, "result": "CONTENT"},
+          "heading hidden first": {"exit": 0, "json": null, "records": 2, "result": "CONTENT"},
+          "heading hidden last": {"exit": 0, "json": null, "records": 2, "result": "CONTENT"},
+          "heading many": {"exit": 0, "json": null, "records": 4, "result": "CONTENT"},
+          "heading shown": {"exit": 0, "json": null, "records": 1, "result": "CONTENT"},
+          "heading style text": {"exit": 0, "json": null, "records": 1, "result": "CONTENT"},
+          "name blank and hidden": {"exit": 0, "json": true, "records": 1, "result": "CONTENT"},
+          "name hidden": {"exit": 1, "json": null, "records": 0, "result": "TIMEOUT"},
+          "name hidden child": {"exit": 0, "json": true, "records": 1, "result": "CONTENT"},
+          "name hidden first": {"exit": 1, "json": null, "records": 0, "result": "TIMEOUT"},
+          "name hidden last": {"exit": 0, "json": true, "records": 2, "result": "CONTENT"},
+          "name many": {"exit": 1, "json": null, "records": 0, "result": "TIMEOUT"},
+          "name shown": {"exit": 0, "json": true, "records": 1, "result": "CONTENT"},
+          "name style text": {"exit": 0, "json": true, "records": 1, "result": "CONTENT"}
+        },
+        "fixed": {
+          "heading blank and hidden": {"exit": 1, "json": null, "records": 0, "result": "UNVERIFIED"},
+          "heading hidden": {"exit": 1, "json": null, "records": 0, "result": "UNVERIFIED"},
+          "heading hidden child": {"exit": 1, "json": null, "records": 0, "result": "UNVERIFIED"},
+          "heading hidden first": {"exit": 0, "json": null, "records": 1, "result": "CONTENT"},
+          "heading hidden last": {"exit": 0, "json": null, "records": 1, "result": "CONTENT"},
+          "heading many": {"exit": 0, "json": null, "records": 2, "result": "CONTENT"},
+          "heading shown": {"exit": 0, "json": null, "records": 1, "result": "CONTENT"},
+          "heading style text": {"exit": 1, "json": null, "records": 0, "result": "UNVERIFIED"},
+          "name blank and hidden": {"exit": 1, "json": true, "records": 0, "result": "UNVERIFIED"},
+          "name hidden": {"exit": 1, "json": null, "records": 0, "result": "TIMEOUT"},
+          "name hidden child": {"exit": 1, "json": true, "records": 0, "result": "UNVERIFIED"},
+          "name hidden first": {"exit": 0, "json": true, "records": 1, "result": "CONTENT"},
+          "name hidden last": {"exit": 0, "json": true, "records": 1, "result": "CONTENT"},
+          "name many": {"exit": 0, "json": true, "records": 2, "result": "CONTENT"},
+          "name shown": {"exit": 0, "json": true, "records": 1, "result": "CONTENT"},
+          "name style text": {"exit": 1, "json": true, "records": 0, "result": "UNVERIFIED"}
+        }
+      }
+    },
+    "combinations": {
+      "method": "Replay 27 name cases in samples 1 and 2, and 27 heading cases in samples 3, 4, 7 and 8. Compare counts, outcome, JSON evidence and exit. Check 14 simulated sends and eight closes. Counts overlap.",
+      "results": {
+        "pr20": {
+          "by_kind": {
+            "heading": {"any_mismatch": 72, "cases": 108, "false_accept": 48, "false_reject": 0, "wrong_count": 72, "wrong_json": 0, "wrong_result": 48},
+            "name": {"any_mismatch": 22, "cases": 54, "false_accept": 10, "false_reject": 10, "wrong_count": 22, "wrong_json": 10, "wrong_result": 20}
+          },
+          "observations_sha256": "0dfc83a190d10280f4b493e9e1fbca5b99bf26c543ba731b2d734f87c6ea7f03",
+          "total": {"any_mismatch": 94, "cases": 162, "false_accept": 58, "false_reject": 10, "wrong_count": 94, "wrong_json": 10, "wrong_result": 68}
+        },
+        "parent": {
+          "by_kind": {
+            "heading": {"any_mismatch": 72, "cases": 108, "false_accept": 48, "false_reject": 0, "wrong_count": 72, "wrong_json": 0, "wrong_result": 48},
+            "name": {"any_mismatch": 22, "cases": 54, "false_accept": 10, "false_reject": 10, "wrong_count": 22, "wrong_json": 10, "wrong_result": 20}
+          },
+          "observations_sha256": "0dfc83a190d10280f4b493e9e1fbca5b99bf26c543ba731b2d734f87c6ea7f03",
+          "total": {"any_mismatch": 94, "cases": 162, "false_accept": 58, "false_reject": 10, "wrong_count": 94, "wrong_json": 10, "wrong_result": 68}
+        },
+        "fixed": {
+          "by_kind": {
+            "heading": {"any_mismatch": 0, "cases": 108, "false_accept": 0, "false_reject": 0, "wrong_count": 0, "wrong_json": 0, "wrong_result": 0},
+            "name": {"any_mismatch": 0, "cases": 54, "false_accept": 0, "false_reject": 0, "wrong_count": 0, "wrong_json": 0, "wrong_result": 0}
+          },
+          "observations_sha256": "6f3991ceff7be8b280cab9bd8111e7f4c2904a3921c0506b6269265a4cd0ef3a",
+          "total": {"any_mismatch": 0, "cases": 162, "false_accept": 0, "false_reject": 0, "wrong_count": 0, "wrong_json": 0, "wrong_result": 0}
+        }
+      }
+    },
+    "snapshots": {
+      "method": "Cross two starting name lists and six snapshots with 12 product or cleanup conditions including pending, malformed, mismatched, failed and late responses, final 429 and close failure. Compare exit, records, result and JSON flag.",
+      "parent": {"any_mismatch": 120, "cases": 144, "false_success": 6, "observations_sha256": "af34dcb7f833b4f0b51b0e06f9d306dbff362512d7ea23cb14da0fa3d48a4279", "wrong_count": 84, "wrong_exit": 15, "wrong_json": 72, "wrong_result": 74},
+      "fixed": {"any_mismatch": 0, "cases": 144, "false_success": 0, "observations_sha256": "b2a455ca70803ad6ffb16651bf064621e730289cc7028b1335a788439b509dcd", "wrong_count": 0, "wrong_exit": 0, "wrong_json": 0, "wrong_result": 0}
+    },
+    "prior_controls": {
+      "unchanged_inputs": {
+        "input_files": 186,
+        "inputs_sha256": "809178c181dbcdedfa25eb2b599e0103c0b2505a4a50bc4e742cefeb774a9aef",
+        "unchanged_inputs": 184,
+        "verified_script_and_lock_hashes": 4,
+        "network_control_sha256": "6c974ae11319b4f1b58e09c4c672b09f3bcbccf2a55432479572dac9c8f56085",
+        "collector_dns_errors": 9,
+        "control_content": 3,
+        "challenge_403": 6,
+        "challenge_ms": {"chromium": 12595, "camoufox": 15189},
+        "collector_exit": 1,
+        "control_exit": 1
+      },
+      "a29_report_sha256": "19eef28b18bf2e33ce1f5a1a84f9eb7a9bf746e1d611a1e652d38d09ae9c262e",
+      "a29_negative_controls": 39,
+      "concurrent_writers_single_winner": 12,
+      "dispatch_gaps_ms": [[1503.872, 1502.055, 3250.58, 1501.379], [1502.294, 1502.023, 3250.573, 1501.396]],
+      "round_224_timers": {
+        "body": {"outcome": "RATE_LIMITED", "elapsed_ms": 4533, "sent": 5, "aborted": 0, "next_ms": null},
+        "headers": {"outcome": "AUTH_REQUIRED", "elapsed_ms": 4528, "sent": 5, "aborted": 0, "next_ms": null},
+        "delayed": {"outcome": "CONTENT", "elapsed_ms": 4528, "sent": 6, "aborted": 0, "next_ms": 1501.0},
+        "queue": {"outcome": "CONTENT", "elapsed_ms": 4501, "sent": 6, "aborted": 2, "next_ms": 1501.9}
+      },
+      "round_225_timers": {
+        "body": {"outcome": "RATE_LIMITED", "elapsed_ms": 4528, "sent": 5, "aborted": 0, "next_ms": null},
+        "headers": {"outcome": "AUTH_REQUIRED", "elapsed_ms": 4526, "sent": 5, "aborted": 0, "next_ms": null},
+        "delayed": {"outcome": "CONTENT", "elapsed_ms": 4522, "sent": 6, "aborted": 0, "next_ms": 1501.2},
+        "queue": {"outcome": "CONTENT", "elapsed_ms": 4502, "sent": 6, "aborted": 2, "next_ms": 1501.0}
+      },
+      "round_227_timers": {
+        "page_pending": {"exit": 1, "rows": 2, "closed": 1, "when": 45025, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": null},
+        "page_late_success": {"exit": 1, "rows": 2, "closed": 1, "when": 45026, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true},
+        "page_late_error": {"exit": 1, "rows": 2, "closed": 1, "when": 45025, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true},
+        "socket_pending": {"exit": 1, "rows": 2, "closed": 1, "when": 45022, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": null},
+        "socket_late_success": {"exit": 1, "rows": 2, "closed": 1, "when": 45025, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true},
+        "socket_late_error": {"exit": 1, "rows": 2, "closed": 1, "when": 45026, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true},
+        "http_pending": {"exit": 1, "rows": 2, "closed": 1, "when": 45026, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": null},
+        "http_late_success": {"exit": 1, "rows": 2, "closed": 1, "when": 45025, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true},
+        "http_late_error": {"exit": 1, "rows": 2, "closed": 1, "when": 45022, "outcome": "TIMEOUT", "cleanup_failed": true, "sent": 2, "temp": 0, "late": true}
+      },
+      "round_228_timers": {
+        "task_1": [1502.427, 1501.002, 1501.964, 1501.268],
+        "sync_1": [3252.586, 1502.209, 1501.75, 1500.971],
+        "task_2": [1502.831, 1501.547, 1501.233, 1501.24],
+        "sync_2": [1502.593, 3252.179, 1501.854, 1500.999],
+        "task_3": [1502.884, 1502.016, 1501.608, 1500.826],
+        "sync_3": [1502.547, 1502.037, 3252.124, 1500.885]
+      },
+      "round_229_timers": {
+        "finish": {
+          "valid": true,
+          "result": "CONTENT",
+          "elapsed_ms": 4584,
+          "reads": ["first"],
+          "observed": true
+        },
+        "fail": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 4583,
+          "reads": [],
+          "observed": true
+        },
+        "pending_failure": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 4582,
+          "reads": [],
+          "observed": true
+        },
+        "wrong_request": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 45039,
+          "reads": [],
+          "observed": true
+        },
+        "no_event": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 45032,
+          "reads": [],
+          "observed": true
+        },
+        "sibling": {
+          "valid": true,
+          "result": "CONTENT",
+          "elapsed_ms": 6085,
+          "reads": ["second"],
+          "observed": true
+        },
+        "both_failed": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 6085,
+          "reads": [],
+          "observed": true
+        },
+        "failed_read": {
+          "valid": false,
+          "result": "UNVERIFIED",
+          "elapsed_ms": 4582,
+          "reads": ["first"],
+          "observed": true
+        }
+      },
+      "round_230_timers": {
+        "no_response": {"late": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 35017, "cleanup": false, "more": null, "sent": 3},
+        "no_load": {"late": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "TIMEOUT", "http": null, "seen": 200, "stop": null, "elapsed": 35031, "cleanup": false, "more": null, "sent": 4},
+        "selector": {"late": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "TIMEOUT", "http": 200, "seen": null, "stop": null, "elapsed": 45012, "cleanup": false, "more": null, "sent": 6},
+        "rate_limit": {"late": null, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "RATE_LIMITED", "http": null, "seen": 429, "stop": 429, "elapsed": 1499, "cleanup": false, "more": null, "sent": 3},
+        "sub_auth": {"late": null, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "AUTH_REQUIRED", "http": null, "seen": 200, "stop": 401, "elapsed": 2995, "cleanup": false, "more": null, "sent": 4},
+        "sub_late_return": {"late": true, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "DENIED", "http": null, "seen": 200, "stop": 403, "elapsed": 2994, "cleanup": false, "more": null, "sent": 4},
+        "sub_late_error": {"late": true, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "PROBE_ERROR", "http": null, "seen": 200, "stop": 407, "elapsed": 3000, "cleanup": false, "more": null, "sent": 4},
+        "document_error": {"late": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "HTTP_ERROR", "http": null, "seen": 503, "stop": null, "elapsed": 1495, "cleanup": false, "more": false, "sent": 4},
+        "marked": {"late": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "CHALLENGE", "http": null, "seen": 200, "stop": null, "elapsed": 1499, "cleanup": false, "more": null, "sent": 4},
+        "override": {"late": null, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "RATE_LIMITED", "http": null, "seen": 401, "stop": 429, "elapsed": 1499, "cleanup": true, "more": null, "sent": 3}
+      },
+      "round_231_timers": {
+        "no_reply": {"after": null, "phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 0, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 0, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20010, "cleanup": true, "more": null, "sent": 2},
+        "launch_delayed_timer": {"after": null, "phase": "launch", "attempts": 2, "budget": 20000, "navBudget": null, "closeCalls": 1, "extra": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20412, "cleanup": false, "more": null, "sent": 3},
+        "late_reply": {"after": true, "phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 1, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20004, "cleanup": true, "more": null, "sent": 2},
+        "late_reject": {"after": true, "phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 0, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 0, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20011, "cleanup": true, "more": null, "sent": 2},
+        "late_close_error": {"after": true, "phase": "launch", "attempts": 1, "budget": 20000, "navBudget": null, "closeCalls": 1, "extra": null, "exit": 1, "rows": 2, "temp": 0, "closed": 1, "outcome": "TIMEOUT", "http": null, "seen": null, "stop": null, "elapsed": 20001, "cleanup": true, "more": null, "sent": 2},
+        "nav_delayed_timer": {"after": null, "phase": "goto", "attempts": 2, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": false, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "TIMEOUT", "http": 200, "seen": null, "stop": null, "elapsed": 35827, "cleanup": false, "more": null, "sent": 6},
+        "nav_inside": {"after": null, "phase": "selector", "attempts": 2, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": true, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 32028, "cleanup": false, "more": null, "sent": 7},
+        "normal": {"after": null, "phase": "selector", "attempts": 2, "budget": 20000, "navBudget": 35000, "closeCalls": 1, "extra": null, "exit": 1, "rows": 3, "temp": 0, "closed": 2, "outcome": "CONTENT", "http": 200, "seen": null, "stop": null, "elapsed": 4503, "cleanup": false, "more": null, "sent": 6}
+      },
+      "dom_timers": {
+        "pending_names": {"exit": 1, "report": true, "closed": 8, "temporary_directories": 0, "outcome": "TIMEOUT", "elapsed_ms": 45000, "records": 0},
+        "delayed_names_real_timer": {"exit": 1, "report": true, "closed": 2, "temporary_directories": 0, "outcome": "TIMEOUT", "elapsed_ms": 45012, "records": 0},
+        "pending_heading": {"exit": 1, "report": true, "closed": 8, "temporary_directories": 0, "outcome": "TIMEOUT", "elapsed_ms": 45000, "records": 0}
+      },
+      "unchanged": ["response_pairs", "late_errors", "response_classification", "http_and_shutdown.combinations", "impit_wrapper", "browser_setup.combinations", "browser_setup.during_setup", "browser_setup.navigation_status", "dispatch_and_policy.examples", "dispatch_and_policy.combinations", "dispatch_and_policy.policy", "dispatch_and_policy.cutoff", "dispatch_and_policy.handoff", "product_completion.examples", "product_completion.pairs", "product_completion.status", "product_completion.playwright_client", "navigation_wait.examples", "navigation_wait.combinations", "navigation_wait.playwright_client", "deadline_enforcement.examples", "deadline_enforcement.combinations", "deadline_enforcement.playwright_client", "deadline_enforcement.publication", "browser_inventory.examples", "browser_inventory.combinations", "browser_inventory.inputs", "browser_inventory.mixed_manifests", "browser_inventory.concurrent_failures", "crawl_delay.examples", "crawl_delay.combinations", "crawl_delay.length_boundary", "crawl_delay.decimal_and_grouping", "homepage_links.examples", "homepage_links.combinations", "homepage_links.characters", "homepage_links.other_outcomes", "navigation_evidence.examples", "navigation_evidence.combinations", "navigation_evidence.playwright_client", "navigation_evidence.after_close"]
+    },
+    "limits": "Only local DOM rendering used system Firefox. The CLI replays did not launch locked browsers, use a proxy or visit any external site. Earlier flat-text mocks have a temporary allInnerTexts alias to their existing text method. These controls do not check rendering. A07, Windows and release remain blocked.",
+    "validation": {
+      "clean_core": {"tests": 7513, "pass": 7513, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "log_sha256": "d4090a11194504f19504537b8f2802a1dfc3b612c1b0c96c29528e299fc17bc7"},
+      "test_files": 197,
+      "retained_by_name": 7471,
+      "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+      "command": "node --test --test-concurrency=10 --test-reporter=spec tests/*.test.mjs",
+      "compiled_files_match_parent": 120,
+      "schemas": 11,
+      "dependencies": "INVENTORY_VERIFIED",
+      "architecture": 11,
+      "compatibility": 10,
+      "package_checks": 37
+    }
   }
 }

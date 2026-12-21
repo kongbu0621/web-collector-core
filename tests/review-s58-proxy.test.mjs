@@ -165,6 +165,74 @@ for (const [offset, rule, unicode, ok] of [
   });
 }
 
+// Each fixture element supplies visibility, textContent and innerText.
+const shownName = [true, 'Item', 'Item'];
+const hiddenName = [false, 'private-fixture-detail', 'private-fixture-detail'];
+const hiddenChild = [true, 'private-fixture-detail', ''];
+const blankName = [true, ' ', '\u00a0\t'];
+for (const trial of [1, 2]) {
+  for (const [name, elements, records, snapshot] of [
+    ['visible', [shownName], 1],
+    ['hidden first', [hiddenName, shownName], 1],
+    ['hidden last', [shownName, hiddenName], 1],
+    ['hidden only', [hiddenName], null],
+    ['empty list', [], null],
+    ['blank and hidden', [blankName, hiddenName], 0],
+    ['hidden child', [hiddenChild], 0],
+    ['missing innerText', [[true, 'Item', null]], 0],
+    ['multiple names', [shownName, blankName, hiddenChild, hiddenName, shownName], 2],
+    ['hidden after wait', [shownName], 0, [hiddenName]],
+    ['removed after wait', [shownName], 0, []],
+    ['child hidden after wait', [shownName], 0, [hiddenChild]],
+    ['replacement', [shownName], 1, [hiddenName, shownName]]
+  ]) {
+    test('S5.8 rendered / names / ' + trial + ' / ' + name, () => {
+      const render = { trial, elements, snapshot };
+      const { report, trace } = probe({ render, validHeadings: true }, false, 'CONTENT', records ? 0 : 1);
+      const row = report.samples[trial];
+      assert.equal(row.result, records === null ? 'TIMEOUT' : records ? 'CONTENT' : 'UNVERIFIED');
+      assert.equal(row.records, records ?? 0);
+      assert.equal(row.json_received, records === null ? undefined : true);
+      assert.equal(report.samples.length, 9);
+      assert.equal(trace.sent.length, 14);
+    });
+  }
+}
+
+for (const trial of [3, 8]) {
+  const label = 'Synthetic fixture bypassed antibot challenge';
+  const shown = [true, label, label];
+  const hidden = [false, label, label];
+  for (const [name, elements, records] of [
+    ['visible', [shown], 1],
+    ['hidden only', [hidden], 0],
+    ['hidden child', [[true, label, 'Heading']], 0],
+    ['mixed', [hidden, shown], 1],
+    ['separate headings', [[true, label, 'Heading'], [true, 'Other', 'Other']], 0]
+  ]) {
+    test('S5.8 rendered / heading / ' + trial + ' / ' + name, () => {
+      const render = { trial, elements };
+      const { report } = probe({ render, validHeadings: true }, false, 'CONTENT', records ? 0 : 1);
+      assert.equal(report.samples[trial].result, records ? 'CONTENT' : 'UNVERIFIED');
+      assert.equal(report.samples[trial].records, records);
+      assert.equal(report.samples.length, 9);
+    });
+  }
+}
+
+for (const [name, body, json] of [['malformed', '[', false], ['empty', '[]', false], ['valid', '[1]', true]]) {
+  for (const [source, element, records] of [['visible', shownName, 1], ['hidden', hiddenChild, 0]]) {
+    test('S5.8 rendered / JSON / ' + name + ' / ' + source, () => {
+      const render = { trial: 1, elements: [element] };
+      const ok = json && records > 0;
+      const { row } = probe({ render, body, validHeadings: true }, false, 'CONTENT', ok ? 0 : 1);
+      assert.equal(row.result, ok ? 'CONTENT' : 'UNVERIFIED');
+      assert.equal(row.records, records);
+      assert.equal(row.json_received, json);
+    });
+  }
+}
+
 for (const afterDom of [false, true]) {
   for (const [name, state, body, valid, read, elapsed] of [
     ['finished', {}, '[1]', true, true, 4500],

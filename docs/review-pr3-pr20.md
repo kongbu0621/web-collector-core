@@ -2,6 +2,23 @@
 
 2026-12-12 至 21 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百三十六轮复核 · PR #20 商品名称和标题的可见性
+
+#20 合并提交 `5e08dbb` 和 #21 父提交 `95c79be` 都等待第一个商品名称可见，再读取所有匹配节点的 `textContent`。当第一个名称隐藏而第二个可见时，两版都超时。当第一个节点只是空白占位、第二个隐藏时，两版都报告一条名称并退出 0。隐藏的标题和子节点也会影响内容判定。
+
+[诊断脚本](../scripts/diagnose-practice-proxy.mjs)在选择首个名称和读取页面时都筛选可见节点，读取名称及标题的 `innerText`。名称为空时，即使 `json_received` 为真也无法通过。标题沿用原匹配条件。详见[取样条件](v01-operations.md#本机代理对照诊断)。
+
+| 核对项 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-s58-proxy.test.mjs) | #20 通过 11/42，父提交通过 13/42，修复后通过 42/42。临时撤回 12 处行为，对应用例均失败，正常对照均通过 |
+| 本机渲染 | 系统 Firefox 158.0 使用临时离线配置，在空白页运行锁定版本的 Playwright 选择器代码。两类元素各测 27 个片段，覆盖隐藏首尾项、父节点、子节点、折叠区域、空白占位和多个匹配项。全部 54 组符合预期 |
+| 三版命令行 | 将上述渲染结果回放到两个动态样本和四个标题样本。每版 162 组，旧版各有 94 组记录数不符，其中 58 组误报成功、10 组误拒绝。修复后记录数、判定、JSON 标记和退出码均符合预期 |
+| 等待与读取之间的变化 | 2 种初始列表、6 种读取时的名称列表与 12 种响应或清理情况组合。144 组中父提交有 6 组误报成功。修复后全部符合预期，包括迟到的 JSON、限流和清理失败 |
+
+GX10 ARM64 离线安装并编译，197 个文件共 7513/7513 通过，按名称和次数保留 7471 项旧测试。专项串行 587/587，120 份编译产物与父提交一致，11 份 Schema、11 项架构、10 项兼容和 37 项独立包非浏览器检查通过。历史模拟器只提供固定文本，在临时副本中为新读取方法复用相同文本，相关对照只验证既有时序和判定。
+
+[验证数据](evidence/pr20-s58-review.json)见 `rendered_text`。可见性遵循 Playwright 的判断，透明度为零的元素也可能计入。系统 Firefox 仅用于合成页面，命令行回放使用模拟传输和驱动。未运行锁定的 Chromium 或 Camoufox，未使用代理或访问外站。采集器、依赖、浏览器锁和原始证据未改。A07、Windows 和整版发布仍为 **BLOCKED**。
+
 ## 第二百三十五轮复核 · PR #20 导航状态与关闭期间的回复
 
 #20 合并提交 `5e08dbb` 在没有独立响应事件、仅导航返回 429 时仍继续采样。#21 父提交 `a8bc8d2` 已能处理这一情况，但在第 35 秒恰好返回 401、未标为挑战的 403 或 407 时，父提交会同时记录拒绝状态和 `TIMEOUT`，继续采满 9 行。若主文档响应头到关闭阶段才出现，父提交还会漏记 `observed_http`。

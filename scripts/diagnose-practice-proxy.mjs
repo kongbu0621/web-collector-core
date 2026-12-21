@@ -399,18 +399,20 @@ async function visit(files, target, { server, pem, rules, dispatch, builds }, ro
     const flagged = reply?.marker.flagged;
     if (reply?.main && row.http === 200 && !flagged && page.url() === target) {
       remainingTime(deadline);
-      const locator = page.locator(target === dynamic ? '.product-name' : 'h2');
+      // Filter before choosing the first candidate and again at the snapshot.
+      // innerText alone can still return text for an entirely hidden element.
+      const locator = page.locator(target === dynamic ? '.product-name:visible' : 'h2:visible');
       if (target === dynamic) {
         await boundedStep(deadline, () => locator.first().waitFor({ timeout: remainingTime(deadline) }), refused.promise);
         if (row.stop_http) return;
       }
-      const texts = await boundedStep(deadline, () => locator.allTextContents(), refused.promise);
+      const texts = await boundedStep(deadline, () => locator.allInnerTexts(), refused.promise);
       // Freeze the eligible requests at the DOM snapshot. Cancel queued
       // routes before they consume pacing slots in the following sample.
       routes.abort();
       if (row.stop_http) return;
       if (target === dynamic) {
-        row.records = texts.filter(name => name.trim()).length;
+        row.records = texts.filter(name => typeof name === 'string' && name.trim()).length;
         row.json_received = await receivedJson(products, deadline, refused.promise);
       } else {
         row.records = texts.filter(t => /bypassed.*antibot challenge/i.test(t)).length;
