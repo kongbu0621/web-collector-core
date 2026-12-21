@@ -73,13 +73,17 @@ HTTP 日期按 [RFC 9110 第 5.6.7 节](https://www.rfc-editor.org/rfc/rfc9110.h
 | 标有属性的全部元素 | `[checked]`、`[selected]`，可用于核对原始标记 |
 | 支持必填约束的控件 | `:required` 和 `:optional`。隐藏输入、按钮、图像按钮、重置、提交、颜色和范围输入均不匹配这两个选择器 |
 
-遇到 `<select><datalist><option>建议</option></datalist><option>正式</option></select>` 时，`option:checked` 取到“正式”，`datalist > option` 取到“建议”。建议列表不参与外层下拉框的默认选择。建议项自身若有 `selected` 属性，仍能独立匹配 `:checked`。只取下拉框直接子项时可用 `select > option:checked`。
+下拉框中的分组、按钮、图片和文本标签保留原有层级。例如，`<select><div><option><span>蓝色</span></option></div><option>红色</option></select>` 的默认选项是“蓝色”。用 `select option:checked span` 可读取“蓝色”，用 `select > option` 只会匹配直接子项“红色”。已有规则如果依赖旧版忽略包装标签的行为，升级时请核对字段、空结果标记和分页目标。需要匹配任意层级时，使用空格连接选择器。采集器只读取收到的 HTML，空的 `selectedcontent` 不会自动填入选中项的内容。
+
+遇到 `<select><datalist><option>建议</option></datalist><option>正式</option></select>` 时，`option:checked` 取到“正式”，`datalist > option` 取到“建议”。建议列表不参与外层下拉框的默认选择。建议项自身若有 `selected` 属性，仍能独立匹配 `:checked`。
 
 表格中的单选按钮按解析时的表单归属和出现顺序确定选中状态，选择器仍按最终文档顺序返回元素。把 `form` 起始标签放在 `table` 与 `tr` 之间时，浏览器序列化可能把 `</form>` 提前到单元格之前。采集器按收到的 HTML 判断归属，无法从快照恢复已丢失的联系。可将表单放在表格外部，或用 `form="表单ID"` 显式指定输入框的所属表单。
 
 条目、空结果标记和链接在文档中查询。`:scope` 指向文档的 `html` 元素，例如 `:scope > body > main article`。在 `:has(article h2)` 中，`article` 必须是被检查元素的后代。要筛选自己带有标题的条目，写 `article:has(h2)`。要限定标题是直接子元素，写 `article:has(> h2)`。
 
 字段单独写 `:scope` 时读取当前条目本身。没有配置 `item_selector` 时，单独的 `:scope` 保留整份文档的读取方式。其他字段选择器取当前条目内按文档顺序匹配的第一个后代元素。祖先和相邻元素可以参与条件判断，但不会作为其他条目的字段返回。
+
+读取文本字段时，采集器按文档顺序拼接文本，合并连续空白并去掉首尾空白。Cheerio 扩展选择器 `:contains` 和 `:icontains` 在合并空白前匹配，还会把 `<br>` 当作换行。例如 `<span>A<br>B</span>` 的文本字段是 `AB`，匹配它的 CSS 可以写成 `span:contains("A\a B")`。在 JSON 字符串中要将反斜杠写成 `\\`。
 
 | 字段配置 | 结果 |
 | --- | --- |

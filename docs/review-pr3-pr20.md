@@ -2,6 +2,24 @@
 
 2026-12-12 至 21 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百四十九轮复核 · PR #21 下拉框内的标签层级与深层文本
+
+父提交 `e5d3a1e` 解析 `<select><div><option>草稿</option></div><option>正式</option></select>` 时丢掉了 `div`，用 `select > option` 读取字段就可能写入草稿值。选项中的图片、文本标签和链接也会丢失。[HTML 解析器](../src/adapters/html.ts)现在保留这些层级，在表格、模板和隐式闭合处处理下拉框的作用范围。依赖原来扁平层级的规则应核对直接子项和后代的区别，见[选择器说明](v01-http.md#html-选择器)。
+
+保留标签后，5000 层嵌套的下拉框暴露出普通容器已有的递归读取问题。[字段提取](../src/adapters/extract.ts)和文本选择器改用迭代遍历。字段拼接文本后归并空白，`:contains` 和 `:icontains` 保留空白并将 `br` 视作换行。连续的单子元素可以复用同一文本判断，兄弟元素独立匹配。
+
+| 验证 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-pr21-rich-select.test.mjs) | #20 合并版和父提交各通过 24/108，最终版和嵌套依赖安装版各通过 108/108。首批 85 项漏检了内外选项同时显式选中时的归属错误。补测后逐一引入 35 处错误，每处触发 1 至 74 项失败 |
+| 离线 Firefox 158.0 | 502 份页面各测原文和序列化重读，共 1004 份文档。父提交有 974 份元素树不同，条目、空结果、详情链接、分页和字段分别有 8620、5127、8620、6178、6272 次差异。修复版和嵌套安装版的元素树以及各 125500 次查询比对均一致 |
+| 既有页面与文本 | 25949 份原有页面的 DOM 保持一致。另用 972 份页面核对字段和选择器各 7020 次文本读取、15552 次文本查询。两类容器分别验证 128、512、1024、2000、5000 和 10000 层嵌套，48 次文本读取和 72 次查询均符合预期。内置提取和插件从 10000 层嵌套中读取并导出相同的两个商品 ID 和标题 |
+| 实际写入与边界 | 内置提取及插件按直接子项或图片提取 ID，原来均为 `draft-1`、`draft-2`，现在均为 `active-1`、`active-2`。两个误报空结果的样本返回 `CONTENT_INVALID`。9999、10000 条逐条核对 ID，10001 条整页超额。999、1000、1001 个目标分别超限 0、0、1 个。字段正反序共核对 40000 次 |
+| 跨版本与中断恢复 | 旧任务保留已提交的 `Lower 1` 和已排队的 `/base/lower`，后续写入 `Upper 2` 和 `Upper 3`。新任务从 `/final/upper` 继续。JSON、JSONL、CSV 与事件一致。常规字段和下拉框必填字段各在记录提交、页面完成两处中断后恢复，每次请求 3 页，导出 6 条不同记录 |
+
+GX10 ARM64 离线编译。210 个文件共 8534/8534 通过，按名称和次数保留原有 8426 项。22 个文件串行 1188/1188 通过。122 份编译产物中只有 `adapters/html.js`、`adapters/html.d.ts` 和 `adapters/extract.js` 变化。公开入口声明、依赖锁和 11 份 Schema 未变。架构 11/11、兼容性 10/10、独立包 37/37 通过。
+
+[验证数据](evidence/pr21-review.json)见 `rich_select_markup`。实现依赖 parse5 7.3.0 的内部解析方法，升级时需复测。采集器读取静态 HTML，无法补回浏览器序列化前已丢失的状态。本轮未运行锁定双浏览器、外站、实际代理、Windows、macOS 或新版两小时长测。A07 仍阻塞发布。
+
 ## 第二百四十八轮复核 · PR #21 表格中的表单归属与下拉框建议列表
 
 父提交 `94a1b63` 在上轮记录的两个样本中都选错了值。表格里的单选按钮在最终 DOM 中可能位于表单外部，甚至与源码顺序相反。[HTML 提取器](../src/adapters/html.ts)现在记录解析时的表单归属和控件顺序，查询结果仍按最终文档顺序排列。下拉框内的 `datalist` 保留自身层级，建议项不再抢占下拉框的默认值。带 `selected` 的建议项仍能独立匹配 `:checked`。

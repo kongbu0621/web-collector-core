@@ -28,79 +28,119 @@ const options: CheerioOptions = {
 // Resolve the parser and matcher from their consumer, including installations
 // where npm nests them under cheerio-select instead of hoisting them.
 const cheerioModules = createRequire(import.meta.resolve('cheerio'));
-const { Parser, html, TokenizerMode } = cheerioModules('parse5') as typeof import('parse5');
+const { Parser, html } = cheerioModules('parse5') as typeof import('parse5');
 const { select } = cheerioModules('cheerio-select') as typeof import('cheerio-select');
 const selectorModules = createRequire(cheerioModules.resolve('cheerio-select'));
 const { parse, stringify, isTraversal, SelectorType, AttributeAction } = selectorModules('css-what') as typeof import('css-what');
-const { compile } = selectorModules('css-select') as typeof import('css-select');
 
 type FormOwners = Map<Element, Element | null>;
+type ParentNode = Htmlparser2TreeAdapterMap['parentNode'];
 
 // parse5 7 pops a form opened directly in a table but keeps its form
 // pointer. Foster parenting can also move later inputs before the table.
 // Preserve the parser's order and ownership without changing attributes.
 class FormParser extends Parser<Htmlparser2TreeAdapterMap> {
   readonly owners: FormOwners = new Map();
-  private readonly lists = new WeakSet<Element>();
+
+  // parse5 7 switches to a legacy insertion mode that drops markup in a
+  // select. Keep parsing in the enclosing body, cell or table mode instead.
+  private readonly selectModes = new Map<ParentNode, typeof this.insertionMode>();
+
+  constructor(private readonly trackInputs: boolean) {
+    super(options);
+  }
 
   override _attachElementToTree(node: Element, location: Token.LocationWithAttributes | null) {
     super._attachElementToTree(node, location);
-    if (!this.openElements.tmplCount && (node.attribs.id ||
+    if (node.name === 'select' && node.namespace === htmlNamespace)
+      this.selectModes.set(node, this.insertionMode);
+    if (this.trackInputs && !this.openElements.tmplCount && (node.attribs.id ||
         (node.name === 'input' && Object.hasOwn(node.attribs, 'checked'))))
       this.owners.set(node, this.formElement);
   }
 
-  // The legacy "in select" insertion mode drops datalist tags. Keep
-  // the wrapper so its suggestions cannot become the select's options.
-  private listParent(): Element | undefined {
+  override onItemPop(node: ParentNode, isTop: boolean) {
+    this.selectModes.delete(node);
+    super.onItemPop(node, isTop);
+  }
+
+  // Closing a template or nested table can reset the insertion mode.
+  override _resetInsertionModeForSelect(index: number) {
+    const mode = this.selectModes.get(this.openElements.items[index]!);
+    if (mode === undefined) super._resetInsertionModeForSelect(index);
+    else this.insertionMode = mode;
+  }
+
+  override _startTagOutsideForeignContent(token: Token.TagToken) {
     const stack = this.openElements;
-    for (let i = stack.stackTop; i >= 0; i--) {
-      const node = stack.items[i]!;
-      if (!('name' in node) || node.namespace !== htmlNamespace) break;
-      if (node.name === 'select' || this.lists.has(node)) return node;
-      if (node.name !== 'option' && node.name !== 'optgroup') break;
+    const { SELECT, INPUT, OPTION, OPTGROUP, HR } = html.TAG_ID;
+    const tag = token.tagID;
+    if (this.selectModes.size && (tag === SELECT || tag === INPUT || tag === OPTGROUP || tag === HR) &&
+        stack.hasInScope(SELECT)) {
+      // An input ends the select. A second select ends it and is ignored.
+      if (tag === SELECT || tag === INPUT) {
+        stack.popUntilTagNamePopped(SELECT);
+        if (tag === SELECT) return;
+      } else {
+        if (stack.currentTagId === OPTION) stack.pop();
+        if (stack.currentTagId === OPTGROUP) stack.pop();
+      }
     }
-    return undefined;
+    super._startTagOutsideForeignContent(token);
+    if (tag === SELECT && stack.current && this.selectModes.has(stack.current))
+      this._resetInsertionModeForSelect(stack.stackTop);
   }
 
-  private closeLists(all: boolean) {
-    for (let list = this.listParent(); list && this.lists.has(list); list = this.listParent()) {
-      this.openElements.popUntilElementPopped(list);
-      if (!all) break;
-    }
-  }
-
-  override onStartTag(token: Token.TagToken) {
-    if (token.tagName === 'datalist' && this.listParent()) {
-      this._insertElement(token, html.NS.HTML);
-      this.lists.add(this._getAdjustedCurrentElement());
+  override _endTagOutsideForeignContent(token: Token.TagToken) {
+    if (token.tagID === html.TAG_ID.SELECT && this.selectModes.size) {
+      if (this.openElements.hasInScope(html.TAG_ID.SELECT))
+        this.openElements.popUntilTagNamePopped(html.TAG_ID.SELECT);
       return;
     }
-    if (token.tagName === 'textarea' && this.listParent()) {
-      this.skipNextNewLine = true;
-      this._switchToTextParsing(token, TokenizerMode.RCDATA);
-      return;
-    }
-    // The legacy parser also treats keygen like an input that ends the
-    // enclosing select. It is a void element without that side effect.
-    if (token.tagName === 'keygen' && this.listParent()) {
-      this._appendElement(token, html.NS.HTML);
-      return;
-    }
-    if (token.tagName === 'select' || token.tagName === 'input') this.closeLists(true);
-    super.onStartTag(token);
-  }
-
-  override onEndTag(token: Token.TagToken) {
-    if (token.tagName === 'datalist' || token.tagName === 'select')
-      this.closeLists(token.tagName === 'select');
-    super.onEndTag(token);
+    super._endTagOutsideForeignContent(token);
   }
 }
 
 export function asciiLower(value: string): string {
   if (!/[^\x00-\x7F]/.test(value)) return value.toLowerCase();
   return value.replace(/[A-Z]+/g, letters => letters.toLowerCase());
+}
+
+// Cheerio's recursive text readers can exceed the call stack on deeply
+// nested markup. Field text follows textContent. The two Cheerio contains
+// filters also count a br as a newline, before any whitespace folding.
+export function htmlText(root: Item, lineBreaks = false): string {
+  const pending: Htmlparser2TreeAdapterMap['node'][] = [root];
+  let result = '';
+  while (pending.length) {
+    const node = pending.pop()!;
+    if (node.type === 'text') result += node.data;
+    else if (lineBreaks && 'name' in node && node.name === 'br') result += '\n';
+    else if ('children' in node) {
+      for (let i = node.children.length - 1; i >= 0; i--) pending.push(node.children[i]!);
+    }
+  }
+  return result;
+}
+
+function containsText(value: string, insensitive: boolean) {
+  const needle = insensitive ? value.toLowerCase() : value;
+  const matches = new WeakMap<Element, boolean>();
+  return (node: Element): boolean => {
+    const known = matches.get(node);
+    if (known !== undefined) return known;
+    const text = htmlText(node, true);
+    const found = (insensitive ? text.toLowerCase() : text).includes(needle);
+    // A chain of single-child wrappers has identical text. Avoid reading
+    // the entire remaining subtree again at every depth.
+    while (node.name !== 'br' && node.children.length === 1) {
+      const child = node.children[0]!;
+      if (!('attribs' in child)) break;
+      matches.set(child, found);
+      node = child;
+    }
+    return found;
+  };
 }
 
 const cssSpace = /[\t\n\f\r ]/;
@@ -388,7 +428,8 @@ function documentSelectors($: CheerioAPI, pseudos: NonNullable<CheerioOptions['p
         pseudos[name] = node => checked(node, token.name === 'selected');
       } else if (token.type === 'pseudo' && (token.name === 'contains' || token.name === 'icontains')) {
         // Keep literal text (including escaped punctuation) out of stringify.
-        pseudos[name] = compile([[token]]);
+        if (typeof token.data !== 'string') throw new Error('Expected a CSS text argument');
+        pseudos[name] = containsText(token.data, token.name === 'icontains');
       } else {
         if (token.type === 'pseudo' && Array.isArray(token.data)) {
           transform(token.data);
@@ -417,7 +458,7 @@ export function loadDocument(text: string) {
   const pseudos: NonNullable<CheerioOptions['pseudos']> = Object.create(null);
   // Keep ordinary documents on Cheerio's direct path, without indexing
   // unrelated IDs. Only parsed tokens can change form or list membership.
-  const parser = /<(?:input|datalist|textarea|keygen)\b/i.test(text) ? new FormParser(options) : undefined;
+  const parser = /<(?:input|select)\b/i.test(text) ? new FormParser(/<input\b/i.test(text)) : undefined;
   parser?.tokenizer.write(text, true);
   const $ = load(parser?.document ?? text, { ...options, pseudos });
   clearTemplateContents($);
