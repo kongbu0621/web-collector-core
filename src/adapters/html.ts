@@ -32,19 +32,59 @@ export function asciiLower(value: string): string {
 
 const cssSpace = /[\t\n\f\r ]/;
 
-// css-what omits U+0080..U+00AF from identifiers and consumes JS whitespace
-// after a hex escape. Protect non-CSS spaces, even between two escapes.
+function cssHex(code: number, terminate: boolean): string {
+  if (!code || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF)) code = 0xFFFD;
+  // Pad to keep a following hex digit separate. A terminator protects
+  // whitespace, including spaces revealed by removing a string continuation.
+  return '\\' + code.toString(16).padStart(6, '0') + (terminate ? ' ' : '');
+}
+
+// Normalize CSS input before css-what decodes escapes as UTF-16. Two
+// independently escaped surrogate code points must never form one character.
 export function selectorText(selector: string): string {
-  const escapes = /\\(?:([\da-fA-F]{1,6})(?:\r\n|[\t\n\f\r ])?|[\s\S])|[\u0080-\u00af]|[^\S\t\n\f\r ]/g;
-  return selector.replace(escapes, (part, hex: string | undefined, at: number) => {
-    const last = part.at(-1)!;
-    if (!hex && last !== '\u2028' && last !== '\u2029') return part.length === 1 ? '\\' + part : part;
-    // Six digits keep the next character separate, including a hex digit.
-    // Leave a terminator before a real space so it still acts as a combinator.
-    const digits = hex ? hex.toLowerCase() : last.charCodeAt(0).toString(16);
-    const separator = cssSpace.test(selector.charAt(at + part.length)) ? ' ' : '';
-    return '\\' + digits.padStart(6, '0') + separator;
-  });
+  if (!/[\\\0\n\v\f\r\u0080-\uFFFF]/.test(selector)) return selector;
+  const text = selector.replace(/[\0\uD800-\uDFFF]/gu, '\uFFFD').replace(/\r\n?|\f/g, '\n');
+  const hex = /[\da-fA-F]{1,6}/y;
+  let quote = '', out = '';
+  for (let at = 0; at < text.length;) {
+    let ch = text[at++]!;
+    if (!quote && ch === '/' && text[at] === '*') {
+      const end = text.indexOf('*/', at + 1);
+      if (end < 0) throw new Error('Unterminated CSS comment');
+      out += text.slice(at - 1, end + 2);
+      at = end + 2;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      if (!quote) quote = ch;
+      else if (quote === ch) quote = '';
+    }
+    if (quote && ch === '\n') throw new Error('Unescaped newline in CSS string');
+    if (ch === '\\') {
+      if (at === text.length) { out += '\uFFFD'; continue; }
+      if (text[at] === '\n') {
+        if (!quote) throw new Error('Invalid CSS escape');
+        at++;
+        continue;
+      }
+      hex.lastIndex = at;
+      const digits = hex.exec(text)?.[0];
+      if (digits) {
+        at = hex.lastIndex;
+        if (cssSpace.test(text.charAt(at))) at++;
+        out += cssHex(parseInt(digits, 16), !!quote || cssSpace.test(text.charAt(at)));
+        continue;
+      }
+      ch = text[at++]!;
+      if (ch !== '\u2028' && ch !== '\u2029') { out += '\\' + ch; continue; }
+    }
+    // css-what omits U+0080..U+00AF from names and consumes JS whitespace
+    // after hex escapes. Keep non-CSS spaces part of the identifier.
+    if (ch === '\u2028' || ch === '\u2029')
+      out += cssHex(ch.charCodeAt(0), !!quote || cssSpace.test(text.charAt(at)));
+    else out += /[\u0080-\u00af]|[^\S\t\n\f\r ]/.test(ch) ? '\\' + ch : ch;
+  }
+  return out;
 }
 
 // HTML's default ASCII-insensitive attribute values. An explicit i or s

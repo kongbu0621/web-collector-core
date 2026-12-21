@@ -2,6 +2,22 @@
 
 2026-12-12 至 21 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百四十四轮复核 · PR #21 CSS 码点与字符串续行
+
+父提交 `e986400` 会把 CSS 选择器 `.x\d83d\de00` 的两个独立转义拼成一个 emoji，误选 `class="x😀"`。超出 Unicode 范围的转义也可能选中实际存在的另一个字符。[选择器处理](../src/adapters/html.ts)现在逐个解析转义，保留原文中的合法字符对。字符串内的反斜杠续行不产生字符，裸换行和标识符续行在配置校验时拒绝。内置提取、插件提取和链接发现共用这套处理。
+
+| 验证 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-pr21-selector-escapes.test.mjs) | #20 合并版和 #21 父提交各通过 20/86，修复后通过 86/86。临时改错 21 处，单跑新增的 84 项非插件用例检出 20 处，加入上轮 10 项十六进制转义回归后全部检出，每处 1 至 56 项失败 |
+| 离线 Firefox 158.0 | 5424 份有效样本各用原始 HTML 和序列化后重新解析的 HTML 独立求值，48 份的两种预期不同。父提交在条目、详情链接和分页上各有 4986 次差异，另有 56 份语法错误样本在三个配置入口共被误接收 138 次。修复版和嵌套依赖安装版各 32712 次比对全部一致 |
+| 码点枚举 | 直接核对规范化后解析出的类名。覆盖 16777216 个六位十六进制值，其中 1112063 个保留码点，15665153 个替换为 U+FFFD。另对全部 1048576 种代理项组合分别验证原文和两次独立转义 |
+| 旧任务 | 7 种无效选择器分别在有、无显式配置时尝试续跑。14 次均在请求前拒绝，仍可查看和导出，日志和数据库未变，原版本均可完成。兼容任务保留已提交记录和队列中的 `/lower`，后续页按新规则选择 `/end`。新任务直接选择 `/upper` |
+| CLI 和恢复 | 预检拒绝 33 次、接受 6 次，无网络请求。分别在首个 `record_committed` 和 `page_result` 事件处强制中断，恢复后各请求 3 个页面、得到 6 条不同记录。跨版本任务的 JSON、JSONL、CSV 与提交事件一致 |
+
+GX10 ARM64 离线编译，205 个文件共 8037/8037 通过，按名称和次数保留原有 7951 项。17 个文件串行 691/691 通过。122 份编译产物中仅 `adapters/html.js` 变化，类型声明和依赖锁未改。11 份 Schema 一致，架构 11/11、兼容性 10/10、独立包 37/37 通过。
+
+[验证数据](evidence/pr21-review.json)见 `selector_escape_code_points`。[选择器说明](v01-http.md#html-选择器)列出 JSON 和 CSS 转义示例及升级影响。本轮使用本机回环服务和合成页面，未运行锁定双浏览器、外站、实际代理、Windows、macOS 或新版两小时长测。A07 仍阻塞发布。
+
 ## 第二百四十三轮复核 · PR #21 CSS 属性值与类名
 
 父提交 `4052e7c` 把 `class="skip&nbsp;next"` 当成两个类名。页面另有真正的 `.next` 时，采集器会报分页冲突。相同的误判也会选错条目，或把缺少条目的页面当成合法空页。[文档查询](../src/adapters/html.ts)现在只按 CSS 的五种空白分词。属性值忽略大小写时只折叠 ASCII 字母，`[data-code="AÄ" i]` 不再选中 `aä`。[配置校验](../src/config/index.ts)和实际查询对非 ASCII 标识符及其转义采用相同处理。
