@@ -8,6 +8,7 @@ const ATOM = 'http://www.w3.org/2005/Atom';
 const CONTENT = 'http://purl.org/rss/1.0/modules/content/';
 const DC = 'http://purl.org/dc/elements/1.1/';
 const XML = 'http://www.w3.org/XML/1998/namespace';
+const XMLNS = 'http://www.w3.org/2000/xmlns/';
 interface Element { name: string; local: string; prefix: string; uri: string; attrs: QualifiedAttribute[]; base: string; parts: Array<Element | string> }
 type Payload = CollectedRecord['payload'];
 const invalid = (message: string): never => { throw new CollectorError('CONTENT_INVALID', 'feed', message); };
@@ -156,6 +157,11 @@ function parse(page: HttpPage): Element {
   parser.onopencdata = () => { if (!stack.length) malformed(); };
   parser.onsgmldeclaration = malformed;
   parser.ondoctype = () => invalid('DTD and entity declarations are not supported.');
+  // SAX inherits child bindings from the parent's ns object. Start the root
+  // with only the two built-ins, so JS property names are ordinary prefixes.
+  parser.onopentagstart = raw => {
+    if (!stack.length) (raw as QualifiedTag).ns = Object.assign(Object.create(null), { xml: XML, xmlns: XMLNS });
+  };
   // The tag's attribute object has already overwritten duplicate names.
   // Attribute events still expose every value with its resolved namespace.
   let attributes: QualifiedAttribute[] = [];
@@ -163,6 +169,12 @@ function parse(page: HttpPage): Element {
   parser.onattribute = raw => {
     const attribute = raw as QualifiedAttribute;
     checkName(attribute.name);
+    if (attribute.prefix === 'xmlns') {
+      // Only the default namespace (empty local name) can be cleared in XML 1.0.
+      const { local, value } = attribute;
+      if ((local !== '' && value === '') || local === 'xmlns' || value === XMLNS ||
+          (local === 'xml') !== (value === XML)) malformed();
+    }
     const name = attribute.uri + '\0' + attribute.local;
     if (names.has(name)) malformed();
     if (attributes.length >= 128) throw new CollectorError('BUDGET_EXCEEDED', 'feed', 'Feed XML exceeds structural limits.');
@@ -172,6 +184,7 @@ function parse(page: HttpPage): Element {
   parser.onopentag = raw => {
     const tag = raw as QualifiedTag;
     checkName(tag.name);
+    if (tag.prefix === 'xmlns') malformed();
     if (++count > 100000 || stack.length >= 64)
       throw new CollectorError('BUDGET_EXCEEDED', 'feed', 'Feed XML exceeds structural limits.');
     const parent = stack.at(-1);

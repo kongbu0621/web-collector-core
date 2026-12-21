@@ -2,6 +2,24 @@
 
 2026-12-12 至 22 日在 GX10、Ubuntu 24.04 ARM64 的项目独立环境复核。基线为 PR #20 合并提交 `5e08dbb`。修复统一纳入 [PR #21](https://github.com/kongbu0621/web-collector-core/pull/21)，历史提交保持原样。可分别查阅[前十五轮记录](evidence/pr3-pr20.json)、[PR #3 专项复核](evidence/pr3-rf0-review.json)、[PR #4 专项复核](evidence/pr4-rf1-review.json)、[PR #5 专项复核](evidence/pr5-rf2a-review.json)、[PR #6 专项复核](evidence/pr6-rf2b-review.json)、[PR #7 专项复核](evidence/pr7-rf2c-review.json)、[PR #8 专项复核](evidence/pr8-rf2d-review.json)、[PR #9 专项复核](evidence/pr9-rf2e-review.json)、[PR #10 专项复核](evidence/pr10-rf2f-review.json)、[PR #11 专项复核](evidence/pr11-rf3-review.json)、[PR #12 专项复核](evidence/pr12-rf4-review.json)、[PR #13 专项复核](evidence/pr13-s51-review.json)、[PR #14 专项复核](evidence/pr14-s52-review.json)、[PR #15 专项复核](evidence/pr15-s53-review.json)、[PR #16 专项复核](evidence/pr16-s54-review.json)、[PR #17 专项复核](evidence/pr17-s55-review.json)和[PR #18 专项复核](evidence/pr18-s56-review.json)。
 
+## 第二百五十九轮复核 · PR #21 订阅源命名空间与文章地址
+
+父提交 `2b47506` 会把非法绑定到 XML 保留命名空间的 `p:base` 当成 `xml:base`，使文章链接从 `/articles/story` 变成 `/other/story`。用链接作 ID 时，记录身份也会变化。未声明的前缀如果恰好与 JavaScript 对象的继承属性同名，解析器还可能接受错误页面。反过来，用合法声明的 `__proto__` 前缀表示正文或作者时，字段可能丢失。
+
+[订阅源解析器](../src/adapters/feed.ts)在根元素上只预置 `xml` 和 `xmlns`，隔离对象的继承属性，保留子树内的声明和重绑定。按 [XML 命名空间 1.0](https://www.w3.org/TR/xml-names/#ns-decl)检查保留前缀、保留 URI 和空声明。在解析链接、选择字段或提交记录之前，错误页面即报 `PARSE_ERROR`。合法示例和升级影响见[操作文档](v01-operations.md)。
+
+| 验证 | 结果 |
+| --- | --- |
+| [新增回归](../tests/review-pr21-feed-namespaces.test.mjs) | #20 合并版通过 11/47，父提交通过 18/47，修复版和嵌套依赖版均通过 47/47。20 次独立错误注入，每次触发 1 至 38 项失败 |
+| 独立 XML 对照 | 10 种前缀、内外各 8 种声明、9 种用法，Atom 和 RSS 各 5760 个组合。Python ElementTree 各接受 670 组。父提交误收 Atom 2928 组、RSS 3494 组，另误拒 54 组合法 Atom，566 组错误阶段不符。修复后接受结果、错误阶段和合法 Atom 正文回读均无差异 |
+| 字段与限额 | 对照 240 组合法前缀和字段映射，父提交两个格式各有 12 组不符，修复后均为零。核对 0、1、9999、10000、10001 条记录，以及 128 个属性和 64 层嵌套的前后边界。展开后 1767、14087、225287 字节时，预算等于输出大小和多 1 字节均通过，少 1 字节则整页拒绝 |
+| 混合页面 | 分别从父提交和修复版暂停，使用默认 ID 或链接 ID 续跑。每组请求 6 页，提交 2 条，1 个合法空页，3 个解析错误。错误页面中排在前面的正常条目没有写入，任务均为部分成功 |
+| 续跑与导出 | 父提交已写入的旧地址保留，新页面使用合法声明解析。JSON、JSONL、CSV 与提交事件一致。分别在记录提交和页面完成时中断，恢复后各补两页，每次均导出 6 条记录 |
+
+GX10 ARM64 离线编译。220 个文件共 9504/9504 通过，按名称和次数保留原有 9457 项。38 个文件串行 2306/2306 通过。122 份编译产物中仅 `adapters/feed.js` 变化，公开声明、依赖锁和 11 份 Schema 未变。架构 11/11、兼容性 10/10、独立包 37/37 通过。npm 嵌套安装后 6 个文件共 279/279 通过，包含上述 47 项。回放上一轮 113 个脚本，125 份结果文件与父提交逐字节一致。
+
+[验证数据](evidence/pr21-review.json)见 `feed_namespaces`。本轮使用离线样例和本机回环，未覆盖完整 XML 合规测试集、锁定双浏览器、外站、实际代理、Windows、macOS 或新版两小时长测。A07 仍阻塞发布。
+
 ## 第二百五十八轮复核 · PR #21 Atom 内嵌 XML 与外链正文类型
 
 父提交 `74840f9` 将内嵌 XML 展平为文本。SVG 圆的半径从 1 改成 2，两次采集的正文都为 `null`，新版本被去重。另一条路径在外链正文未声明媒体类型时填入 `text`，导致要求类型必填的任务误判成功。

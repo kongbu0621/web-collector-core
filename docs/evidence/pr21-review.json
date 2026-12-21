@@ -9213,5 +9213,399 @@
       "package": 37
     },
     "scope": "Offline Atom fixtures and loopback SDK and CLI. No live feed or full RFC conformance suite. A07 remains blocked."
+  },
+  "feed_namespaces": {
+    "round": 259,
+    "date": "2026-12-22",
+    "orig": "5e08dbb752311439cd537a6bb76b6f15b85e36a1",
+    "base": "2b47506fa14bcaaf100336818c6a315fbe3f5d42",
+    "final_stability_inputs_sha256": "3511395165834969314b61033e847266aad4e66da65cf69626876edce2d93970",
+    "regression_file": "tests/review-pr21-feed-namespaces.test.mjs",
+    "regression": {
+      "orig": {
+        "tests": 47,
+        "pass": 11,
+        "fail": 36
+      },
+      "base": {
+        "tests": 47,
+        "pass": 18,
+        "fail": 29
+      },
+      "final": {
+        "tests": 47,
+        "pass": 47,
+        "fail": 0
+      },
+      "nested": {
+        "tests": 47,
+        "pass": 47,
+        "fail": 0
+      }
+    },
+    "offline_npm_nested_install": {
+      "files": 6,
+      "tests": 279,
+      "pass": 279,
+      "fail": 0
+    },
+    "mutation_tests": {
+      "cases": 47,
+      "failed_cases_per_isolated_change": {
+        "prototype": 6,
+        "no-xml": 10,
+        "skip-root": 6,
+        "reset-child": 11,
+        "allow-xmlns-tag": 2,
+        "reserve-local": 1,
+        "empty-default": 2,
+        "clear-prefix": 5,
+        "allow-xmlns-value": 4,
+        "allow-xml-value": 11,
+        "reject-explicit-xml": 2,
+        "ignore-default": 4,
+        "root-only": 20,
+        "children-only": 1,
+        "wrong-phase": 38,
+        "extension-base": 2,
+        "skip-xml-base": 2,
+        "drop-attribute-uri": 1,
+        "ignore-shadowing": 2,
+        "drop-prefix-attrs": 1
+      }
+    },
+    "namespace_reference": {
+      "method": "Cross 10 prefix choices, 8 outer and 8 inner bindings, 9 usage patterns per format. Compare acceptance to ElementTree. Require PARSE_ERROR at feed stage for malformed namespaces, and compare expanded names, attributes and texts on Atom content round trip. Counts are combinations, not distinct production samples.",
+      "builds": {
+        "orig": {
+          "atom": {
+            "valid": 670,
+            "invalid": 5090,
+            "accepted_invalid": 3548,
+            "rejected_valid": 0,
+            "wrong_error": 0,
+            "wrong_tree": 670
+          },
+          "rss": {
+            "valid": 670,
+            "invalid": 5090,
+            "accepted_invalid": 3548,
+            "rejected_valid": 0,
+            "wrong_error": 0,
+            "wrong_tree": 0
+          }
+        },
+        "base": {
+          "atom": {
+            "valid": 670,
+            "invalid": 5090,
+            "accepted_invalid": 2928,
+            "rejected_valid": 54,
+            "wrong_error": 566,
+            "wrong_tree": 0
+          },
+          "rss": {
+            "valid": 670,
+            "invalid": 5090,
+            "accepted_invalid": 3494,
+            "rejected_valid": 0,
+            "wrong_error": 0,
+            "wrong_tree": 0
+          }
+        },
+        "final": {
+          "atom": {
+            "valid": 670,
+            "invalid": 5090,
+            "accepted_invalid": 0,
+            "rejected_valid": 0,
+            "wrong_error": 0,
+            "wrong_tree": 0
+          },
+          "rss": {
+            "valid": 670,
+            "invalid": 5090,
+            "accepted_invalid": 0,
+            "rejected_valid": 0,
+            "wrong_error": 0,
+            "wrong_tree": 0
+          }
+        },
+        "nested": {
+          "atom": {
+            "valid": 670,
+            "invalid": 5090,
+            "accepted_invalid": 0,
+            "rejected_valid": 0,
+            "wrong_error": 0,
+            "wrong_tree": 0
+          },
+          "rss": {
+            "valid": 670,
+            "invalid": 5090,
+            "accepted_invalid": 0,
+            "rejected_valid": 0,
+            "wrong_error": 0,
+            "wrong_tree": 0
+          }
+        },
+        "npm-tree": {
+          "atom": {
+            "valid": 670,
+            "invalid": 5090,
+            "accepted_invalid": 0,
+            "rejected_valid": 0,
+            "wrong_error": 0,
+            "wrong_tree": 0
+          },
+          "rss": {
+            "valid": 670,
+            "invalid": 5090,
+            "accepted_invalid": 0,
+            "rejected_valid": 0,
+            "wrong_error": 0,
+            "wrong_tree": 0
+          }
+        }
+      }
+    },
+    "mapped_fields": {
+      "method": "10 prefixes, 3 scopes, 2 orders, with or without a default namespace reset in a sibling. Check RSS content and Dublin Core plus Atom author, category, link and default IDs.",
+      "builds": {
+        "base": {
+          "atom": 120,
+          "rss": 120,
+          "atom_mismatch": 12,
+          "rss_mismatch": 12
+        },
+        "final": {
+          "atom": 120,
+          "rss": 120,
+          "atom_mismatch": 0,
+          "rss_mismatch": 0
+        },
+        "nested": {
+          "atom": 120,
+          "rss": 120,
+          "atom_mismatch": 0,
+          "rss_mismatch": 0
+        },
+        "npm-tree": {
+          "atom": 120,
+          "rss": 120,
+          "atom_mismatch": 0,
+          "rss_mismatch": 0
+        }
+      }
+    },
+    "boundaries": {
+      "records": [
+        0,
+        1,
+        9999,
+        10000,
+        10001
+      ],
+      "serialized": [
+        {
+          "source": 823,
+          "bytes": 1767
+        },
+        {
+          "source": 3959,
+          "bytes": 14087
+        },
+        {
+          "source": 57719,
+          "bytes": 225287
+        }
+      ],
+      "attributes": [
+        127,
+        128,
+        129
+      ],
+      "depth": [
+        63,
+        64,
+        65
+      ]
+    },
+    "loopback": {
+      "resume_and_exports": [
+        {
+          "version": "orig",
+          "values": [
+            "/old/first",
+            "/old/upper",
+            "/old/end"
+          ],
+          "resume": "original after incompatible",
+          "hits": [
+            "/orig/first",
+            "/orig/upper",
+            "/orig/end"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        },
+        {
+          "version": "base",
+          "values": [
+            "/old/first",
+            "/articles/upper",
+            "/articles/end"
+          ],
+          "resume": "final",
+          "hits": [
+            "/base/first",
+            "/base/upper",
+            "/base/end"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        },
+        {
+          "version": "final",
+          "values": [
+            "/articles/first",
+            "/articles/upper",
+            "/articles/end"
+          ],
+          "resume": "final",
+          "hits": [
+            "/final/first",
+            "/final/upper",
+            "/final/end"
+          ],
+          "committed_records": 3,
+          "partial": 1,
+          "formats": [
+            "json",
+            "jsonl",
+            "csv"
+          ],
+          "unchanged": true
+        }
+      ],
+      "forced_stops": [
+        {
+          "type": "record_committed",
+          "committed_before": 2,
+          "pending": 2,
+          "attempts": 3,
+          "records": 6,
+          "hits": [
+            "/first",
+            "/book/next",
+            "/book/item"
+          ]
+        },
+        {
+          "type": "page_result",
+          "committed_before": 2,
+          "pending": 2,
+          "attempts": 3,
+          "records": 6,
+          "hits": [
+            "/first",
+            "/book/next",
+            "/book/item"
+          ]
+        }
+      ],
+      "mixed_pages": [
+        {
+          "start": "base",
+          "mapped": false,
+          "status": "partial",
+          "attempts": 6,
+          "errors": 3,
+          "records": 2,
+          "paths": [
+            "/valid/A",
+            "/articles/C"
+          ]
+        },
+        {
+          "start": "base",
+          "mapped": true,
+          "status": "partial",
+          "attempts": 6,
+          "errors": 3,
+          "records": 2,
+          "paths": [
+            "/valid/A",
+            "/articles/C"
+          ]
+        },
+        {
+          "start": "final",
+          "mapped": false,
+          "status": "partial",
+          "attempts": 6,
+          "errors": 3,
+          "records": 2,
+          "paths": [
+            "/valid/A",
+            "/articles/C"
+          ]
+        },
+        {
+          "start": "final",
+          "mapped": true,
+          "status": "partial",
+          "attempts": 6,
+          "errors": 3,
+          "records": 2,
+          "paths": [
+            "/valid/A",
+            "/articles/C"
+          ]
+        }
+      ]
+    },
+    "previous_checks": {
+      "scripts": 113,
+      "identical_json_results": 125
+    },
+    "core": {
+      "files": 220,
+      "concurrency": 8,
+      "preserved_by_name_and_multiplicity": 9457,
+      "tests": 9504,
+      "pass": 9504,
+      "fail": 0
+    },
+    "focused": {
+      "files": 38,
+      "concurrency": 1,
+      "tests": 2306,
+      "pass": 2306,
+      "fail": 0
+    },
+    "verification": {
+      "compiled_changes": [
+        "adapters/feed.js"
+      ],
+      "public_declaration_unchanged": true,
+      "schemas": 11,
+      "architecture": 11,
+      "compatibility": 10,
+      "package": 37
+    },
+    "scope": "Offline Atom and RSS fixtures and loopback SDK and CLI. No live feed or full RFC conformance suite. A07 remains blocked."
   }
 }

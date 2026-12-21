@@ -124,6 +124,10 @@ JSON 路径只读取响应中的对象成员和数组元素。若 `meta` 为数�
 
 RSS 条目中的 `guid` 和 `link` 各最多一个。Atom 订阅源及条目各自只接受一个 Atom `id`，每个条目中的 `content` 和 `source` 各最多一个。指定 `src` 的正文不能同时带有内联内容。上述歧义会导致整页返回 `CONTENT_INVALID`。重复 XML 属性、大小写错误的实体引用或根元素外的 CDATA 会导致 `PARSE_ERROR`。同页在错误之前出现的条目也不会提交。
 
+RSS 和 Atom 按 [XML 命名空间 1.0](https://www.w3.org/TR/xml-names/#ns-decl)检查前缀。只有 `xml` 能绑定 `http://www.w3.org/XML/1998/namespace`。例如要修改文章链接的基准地址，可写 `xml:base="../news/"`。不能用另一个前缀绑定这个命名空间代替 `xml`，否则整页报 `PARSE_ERROR`。普通扩展命名空间里的同名 `base` 属性不影响链接。
+
+`xmlns` 只能作为声明前缀，不能用作元素前缀或重新绑定。可以用 `xmlns=""` 清空默认命名空间，但不能用 `xmlns:p=""` 清空具名前缀。自定义前缀必须在当前元素或祖先上声明，子元素可以局部重绑定，离开子树后恢复原绑定。即使错误只在忽略的扩展或空订阅源中，采集器也会拒绝该页。升级续跑保留已提交的地址和身份，修复过源数据后需重新采集受影响的页面。
+
 聚合订阅源按 [Atom 作者继承规则](https://www.rfc-editor.org/rfc/rfc4287.html#section-4.2.1)依次查找 `entry`、该条目的 `source` 和外层 `feed`。找到直接子元素 `author` 后，只保留该层非空的作者名，沿用原顺序。如果这一层的名字全为空，输出空数组，避免把文章误署给聚合方。原始订阅源的 ID 和链接不会覆盖条目字段。
 
 文章链接只看条目直属的 Atom `link`。省略 `rel` 时按 `alternate` 处理，也识别[区分大小写的完整关系名](https://www.rfc-editor.org/rfc/rfc8288.html#appendix-A.2) `http://www.iana.org/assignments/relation/alternate`。空的 `rel` 不算省略。跳过缺少或仅含空白的 `href`，优先选第一个 HTML 链接，否则取第一个候选。按 [MIME 规则](https://www.rfc-editor.org/rfc/rfc2045.html#section-5.1)比较类型时忽略大小写，参数不参与排序。例如 PDF 在前、`Text/HTML; charset=utf-8` 在后时，选后者。选中的地址仍要通过 URL 校验。采集器不会访问这些链接。
