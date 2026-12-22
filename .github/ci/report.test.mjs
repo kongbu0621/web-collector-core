@@ -1,0 +1,448 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { consumerReport } from '../../scripts/dependency-inventory.mjs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative, sep } from 'node:path';
+import { accepts, checkArchitecture, checkConsumer, checkPack, checkResolution, evaluate, verify } from './report.mjs';
+import { checkCore, checkFiles, totals } from './evidence.mjs';
+import { coreFiles, partition, runFiles, sha, shards } from './core.mjs';
+import policy from './pr21.json' with { type: 'json' };
+
+const success = () => Object.fromEntries(
+  evaluate({}, {}).checks.map(({ id }) => [id, { outcome: 'success' }])
+);
+const validators = Object.fromEntries(Object.keys(verify('unused')).map(key => [key, () => {}]));
+
+test('missing validators and dropped evidence never turn into a green CI', () => {
+  const result = evaluate(success(), {});
+  assert.equal(result.ci, 'FAIL');
+  for (const name of Object.keys(validators)) {
+    const partial = { ...validators };
+    delete partial[name];
+    const result = evaluate(success(), partial);
+    assert.equal(result.checks.find(c => c.id === name).status, 'FAIL');
+  }
+});
+
+test('CI success never grants release without external validation', () => {
+  const result = evaluate(success(), validators);
+  assert.equal(result.ci, 'PASS');
+  assert.equal(result.release, 'BLOCKED');
+  assert.ok(accepts(result, false));
+  assert.ok(!accepts(result, true));
+  assert.equal(result.releaseChecks.find(c => c.id.startsWith('A07')).status, 'BLOCKED');
+});
+test('failure takes priority over cancellation, skipped and missing steps', () => {
+  const steps = success();
+  delete steps.node;
+  steps.schemas.outcome = 'skipped';
+  steps.core.outcome = 'cancelled';
+  const incomplete = evaluate(steps, validators);
+  const state = id => incomplete.checks.find(c => c.id === id).status;
+  assert.equal(state('node'), 'NOT_RUN');
+  assert.equal(state('schemas'), 'NOT_RUN');
+  assert.equal(state('core'), 'BLOCKED');
+  assert.equal(incomplete.ci, 'BLOCKED');
+  assert.ok(!accepts(incomplete, false));
+  const drift = success();
+  drift.inputs.outcome = 'failure';
+  assert.equal(evaluate(drift, validators).ci, 'FAIL');
+  delete drift.inputs;
+  assert.equal(evaluate(drift, validators).ci, 'BLOCKED');
+  steps.consumer.outcome = 'failure';
+  assert.equal(evaluate(steps, validators).ci, 'FAIL');
+});
+test('successful commands with invalid evidence cannot pass', () => {
+  const result = evaluate(success(), { ...validators, architecture() { throw new Error('missing RF4'); } });
+  assert.equal(result.ci, 'FAIL');
+  assert.equal(result.release, 'FAIL');
+  assert.equal(result.checks.find(c => c.id === 'architecture').reason, 'missing RF4');
+});
+function fixtureTap(n, names = []) {
+  const details = "\n  ---\n  duration_ms: 1\n  type: 'test'\n  ...";
+  return ['TAP version 13', ...Array.from({ length: n }, (_, i) => 'ok ' + (i + 1) + ' - ' + (names[i] ?? 'sample') + details),
+    '1..' + n, '# tests ' + n, '# suites 0', '# pass ' + n, '# fail 0', '# cancelled 0',
+    '# skipped 0', '# todo 0', '# duration_ms 1.5', ''].join('\n');
+}
+test('truncated, skipped, duplicated and contradictory TAP cannot pass', () => {
+  const tap = fixtureTap(2);
+  assert.equal(totals(tap.replaceAll('\n', '\r\n')).pass, 2);
+  for (const broken of ['', tap.slice(0, -12), tap + tap, tap.replace('ok 1', 'not ok 1'),
+    tap.replace("  type: 'test'\n", ''), tap.replace("type: 'test'", "type: 'other'"),
+    tap.replace("type: 'test'", "type: 'test'\n  type: 'suite'"), tap.replace('  ...', '  ---'),
+    tap.replace("type: 'test'", "type: 'suite'"), tap.replace('  ---', '    ---'),
+    tap.replace('ok 1 - sample', 'ok 1 - sample # SKIP'), tap.replace('sample', 'sample # TODO'),
+    tap.replace('# tests 2', '# tests bogus\n# tests 2'), tap.replace('# suites 0', '# suites 2'),
+    tap.replace('1..2', '1..1'), tap.replace('ok 2', 'ok 1'), tap.replace('pass 2', 'pass 1'),
+    ...['todo','cancelled','fail','skipped'].map(k => tap.replace(k + ' 0', k + ' 1'))]) {
+    assert.throws(() => totals(broken));
+  }
+});
+test('real Node TAP with nested cases is accepted', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'report-tap-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'sample.mjs');
+  writeFileSync(file, "import { test } from 'node:test';test('parent', t => t.test('child', () => {}));");
+  const hashes = runFiles([file], dir);
+  const tap = readFileSync(join(dir, 'results.tap'), 'utf8');
+  const cases = readFileSync(join(dir, 'cases.ndjson'), 'utf8');
+  const files = [relative(process.cwd(), file).split(sep).join('/')];
+  assert.deepEqual(hashes, { tap: sha(tap), cases: sha(cases) });
+  const counts = totals(tap);
+  assert.equal(counts.tests, 2);
+  checkFiles(files, cases, tap);
+  assert.throws(() => totals(tap.replace('    ok 1', '    ok 9')));
+  assert.throws(() => totals(tap.replace('    1..1', '    1..2')));
+  assert.throws(() => checkFiles(files, cases + cases, tap));
+  assert.throws(() => checkFiles(files, cases, tap.replace('ok 1 - child', 'ok 1 - other')), /TAP results/);
+});
+
+test('invalid groups fail at the producer and retain diagnostics for retry', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'report-retry-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'retry.test.mjs');
+  const source = "import {test} from 'node:test';";
+  for (const [body, marker] of [
+    ["test.skip('skip', () => {})", '# skipped 1'], ["test.todo('later')", '# todo 1'],
+    ["test('fails', () => { throw Error('intentional'); })", '# fail 1'], ['', '# tests 1'],
+  ]) {
+    writeFileSync(file, source + body);
+    assert.throws(() => runFiles([file], dir));
+    assert.ok(readFileSync(join(dir, 'results.tap'), 'utf8').includes(marker));
+    const cases = readFileSync(join(dir, 'cases.ndjson'), 'utf8');
+    if (!body) assert.equal(cases, '');
+    else assert.equal(JSON.parse(cases).counts.passed, 0);
+  }
+  writeFileSync(file, source + "test('retry', () => {})");
+  runFiles([file], dir);
+  assert.equal(JSON.parse(readFileSync(join(dir, 'cases.ndjson'))).counts.passed, 1);
+});
+
+test('file summaries agree with ordered TAP even when group totals match', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'report-files-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const files = ['a.mjs', 'b.mjs'].map(name => join(dir, name));
+  writeFileSync(files[0], "import { test } from 'node:test';test('a # TODO', () => {});test('b', () => {});");
+  writeFileSync(files[1], "import { describe, it } from 'node:test';describe('suite', () => it('child', () => {}));");
+  runFiles(files, dir);
+  const expected = files.map(file => relative(process.cwd(), file).split(sep).join('/'));
+  const tap = readFileSync(join(dir, 'results.tap'), 'utf8');
+  const cases = readFileSync(join(dir, 'cases.ndjson'), 'utf8');
+  assert.equal(checkFiles(expected, cases, tap).tests, 3);
+  const [a, b] = cases.trimEnd().split('\n').map(line => JSON.parse(line));
+  const check = rows => checkFiles(expected, rows.map(r => JSON.stringify(r)).join('\n'), tap);
+  assert.throws(() => check([b, a]), /out-of-order/);
+  assert.throws(() => check([{ ...a, resultsSha256: b.resultsSha256 }, b]), /TAP results/);
+  for (const key of ['tests', 'passed', 'topLevel']) {
+    a.counts[key]--;
+    b.counts[key]++;
+  }
+  assert.throws(() => check([a, b]), /TAP results/);
+});
+
+test('suite results cannot inflate tests or move between files even when totals match', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'report-types-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const files = ['parent.mjs', 'suite.mjs'].map(name => join(dir, name));
+  writeFileSync(files[0], "import {test} from 'node:test';test('parent', t => t.test('child', () => {}));");
+  writeFileSync(files[1], "import {describe,it} from 'node:test';describe('suite', () => it('case', () => {" +
+    "console.log('tests completed');console.log('pass 7');}));it('extra',()=>{});");
+  runFiles(files, dir);
+  const expected = files.map(file => relative(process.cwd(), file).split(sep).join('/'));
+  const tap = readFileSync(join(dir, 'results.tap'), 'utf8');
+  const cases = readFileSync(join(dir, 'cases.ndjson'), 'utf8');
+  assert.match(tap, /# tests completed/);
+  const counts = checkFiles(expected, cases, tap);
+  assert.equal(counts.tests, 4);
+  assert.equal(counts.suites, 1);
+  const inflated = tap.replace('# tests 4', '# tests 5').replace('# suites 1', '# suites 0').replace('# pass 4', '# pass 5');
+  assert.throws(() => totals(inflated), /TAP test count/);
+
+  // Exchange two types in one file without changing its counters or result lines.
+  const exchanged = tap.replace(/type: 'suite'([\s\S]*?)type: 'test'/, "type: 'test'$1type: 'suite'");
+  assert.throws(() => checkFiles(expected, cases, exchanged), /TAP results/);
+  const [a, b] = cases.trimEnd().split('\n').map(line => JSON.parse(line));
+  for (const key of ['tests', 'passed']) { a.counts[key]--; b.counts[key]++; }
+  a.counts.suites++;
+  b.counts.suites--;
+  const changed = [a, b].map(row => JSON.stringify(row)).join('\n');
+  assert.throws(() => checkFiles(expected, changed, tap), /Suite count/);
+});
+
+function sampleShard(files, index, tests) {
+  const tap = fixtureTap(tests);
+  const results = tap.split('\n').filter(line => line.startsWith('ok ')).map(line => [line, 'test']);
+  let offset = 0;
+  const cases = files.map((file, i) => {
+    const count = i === 0 ? tests - files.length + 1 : 1;
+    const resultsSha256 = sha(JSON.stringify(results.slice(offset, offset + count)));
+    offset += count;
+    return JSON.stringify({ file, resultsSha256, success: true, counts: { tests: count, passed: count, failed: 0,
+      suites: 0, topLevel: count, cancelled: 0, skipped: 0, todo: 0 } });
+  }).join('\n');
+  return { manifest: { index, files, head: 'candidate', node: process.version, run: '42',
+    attempt: '1', build: sha('build'), testsSha256: sha('inputs'), hashes: { tap: sha(tap), cases: sha(cases) } }, tap, cases };
+}
+test('every root test file runs once and all shards must match this run and commit', () => {
+  const files = coreFiles();
+  assert.ok(files.length >= policy.testFiles);
+  const per = Math.floor(policy.tests / shards);
+  const items = Array.from({ length: shards }, (_, i) =>
+    sampleShard(partition(files, i + 1), i + 1, per + (i < policy.tests % shards ? 1 : 0)));
+  assert.deepEqual(items.flatMap(item => item.manifest.files).sort(), files);
+  const verifyParts = () => checkCore(files, i => items[i - 1], {
+    head: 'candidate', run: '42', attempt: '2', build: sha('build'), testsSha256: sha('inputs'),
+  });
+  items[1].manifest.attempt = '2';
+  const retried = verifyParts();
+  assert.equal(retried.pass, 10065);
+  assert.deepEqual(retried.parts.slice(0, 2).map(p => p.attempt), ['1', '2']);
+  const first = items[0];
+  for (const wrong of [{ attempt: undefined }, { attempt: '0' }, { attempt: '3' },
+    { testsSha256: undefined }, { testsSha256: sha('different assertions') },
+    { build: sha('different build') }, { run: '41' }, { head: 'old' }, { index: 2 }, { node: 'v22' },
+    { files: first.manifest.files.slice(1) }, { files: items[1].manifest.files }]) {
+    items[0] = { ...first, manifest: { ...first.manifest, ...wrong } };
+    assert.throws(verifyParts);
+  }
+  items[0] = { ...first, tap: items.at(-1).tap };
+  assert.throws(verifyParts, /TAP digest/);
+  items[0] = { ...first, cases: items.at(-1).cases };
+  assert.throws(verifyParts, /Case digest/);
+  items[0] = sampleShard(first.manifest.files, 1, per - 1);
+  assert.throws(verifyParts, /Below PR 21/);
+  items[0] = first;
+  items.pop();
+  assert.throws(verifyParts);
+});
+test('RF4 checks cannot be replaced by unrelated checks or another revision', () => {
+  const files = ['dist/index.js', 'dist/index.d.ts'];
+  const valid = { status: 'PASS', baseline: policy.rf4, schemas: 11, modules: 1, declarations: 1, checks: policy.architecture,
+    unchanged_test_files: 43, revised_test_files: [...policy.rf4Revisions].reverse() };
+  assert.equal(checkArchitecture(valid, files).checks, 11);
+  for (const change of [{ unchanged_test_files: 54 }, { revised_test_files: undefined },
+    { revised_test_files: ['tests/other.mjs', ...policy.rf4Revisions.slice(1)] },
+    { revised_test_files: [policy.rf4Revisions[1], ...policy.rf4Revisions.slice(1)] }]) {
+    assert.throws(() => checkArchitecture({ ...valid, ...change }, files));
+  }
+  assert.throws(() => checkArchitecture({ ...valid, baseline: policy.baseline }, files));
+  assert.throws(() => checkArchitecture({ ...valid, checks: ['other', ...valid.checks.slice(1)] }, files), /Missing check/);
+  assert.throws(() => checkArchitecture({ ...valid, modules: 2, declarations: 2 }, files));
+});
+
+function writeEvidence(dir, name, content) {
+  const bytes = typeof content === 'string' ? content : JSON.stringify(content);
+  writeFileSync(join(dir, name), bytes);
+  return { sha256: sha(bytes) };
+}
+
+test('an incomplete CI test log cannot pass the reporting gate', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'report-rules-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { rules } = verify(dir);
+  const save = tap => writeEvidence(dir, 'report-tests.tap', tap);
+  const n = policy.rules.length;
+  const tap = fixtureTap(n, policy.rules);
+  const outputs = save(tap);
+  assert.equal(rules(outputs).pass, policy.rules.length);
+  assert.throws(() => rules(), /step output/);
+  assert.throws(() => rules({ sha256: sha('other') }), /step output/);
+  // A suite carrying a required name and an unrelated passing test cannot replace that test.
+  const replacement = fixtureTap(n + 1, [...policy.rules, 'unrelated'])
+    .replace("type: 'test'", "type: 'suite'").replace('# suites 0', '# suites 1')
+    .replace('# tests ' + (n + 1), '# tests ' + n).replace('# pass ' + (n + 1), '# pass ' + n);
+  assert.throws(() => rules(save(replacement)), /Missing check/);
+  for (const broken of ['', fixtureTap(100), tap.replace(policy.rules[0], 'unrelated'),
+    tap.replace(policy.rules[0], policy.rules[1]), tap.replace('ok 1 -', 'not ok 1 -')]) {
+    const changed = save(broken);
+    assert.throws(() => rules(outputs), /step output/);
+    assert.throws(() => rules(changed));
+  }
+});
+test('A21 requires evidence of unchanged files and denied operations', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'report-storage-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { readonly } = verify(dir);
+  const save = (name, data) => writeEvidence(dir, name + '.json', data);
+  const a21 = { test: 'A21', access: 'EACCES', mode: '0500', writable: false, status: 'STORAGE_ERROR',
+    events: 0, network: 0, existing_file_unchanged: true, journal_unchanged: true,
+    initialized: { writable: false, denied: ['collect', 'resume', 'export'] },
+    sync_denied: { mode: '0300', parents: ['root', 'runs'], access: 'EACCES' },
+    restored: { status: 'success', network: 1 } };
+  readonly(save('readonly', a21));
+  for (const change of [{ writable: true }, { status: 'success' }, { network: 1 },
+    { journal_unchanged: false }, { initialized: { writable: false, denied: [] } }, { restored: null }]) {
+    const outputs = save('readonly', { ...a21, ...change });
+    assert.throws(() => readonly(outputs));
+  }
+});
+
+test('RF4 inspection must preserve both original runs from the first read', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'report-rf4-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { compatibility } = verify(dir);
+  writeEvidence(dir, 'baseline.json', { version: '0.1.0-current' });
+  const files = ['config.json', 'state.json', 'events.jsonl', 'records.jsonl', 'run.sqlite'];
+  const hashes = run => Object.fromEntries(files.map(file => [file, sha(run + file)]));
+  const terminal = hashes('terminal'), paused = hashes('paused');
+  const valid = { status: 'PASS', checks: policy.compatibility, previous_commit: policy.rf4,
+    previous_runtime: 'rf3', current_runtime: 'current', journal_format: 4,
+    terminal_content_sha256: terminal, terminal_after_inspect_sha256: terminal,
+    paused_content_sha256: paused, paused_after_inspect_sha256: paused };
+  const check = change => compatibility(writeEvidence(dir, 'compatibility.json', { ...valid, ...change }));
+  assert.equal(check({}).checks, 10);
+  for (const change of [{ previous_runtime: 'unknown' }, { terminal_content_sha256: null },
+    { checks: valid.checks.slice(1) }, { paused_content_sha256: terminal, paused_after_inspect_sha256: terminal }]) {
+    assert.throws(() => check(change));
+  }
+  for (const run of ['terminal', 'paused']) {
+    const before = run + '_content_sha256', after = run + '_after_inspect_sha256';
+    assert.throws(() => check({ [after]: undefined }));
+    for (const file of files) {
+      const changed = { ...valid[before], [file]: sha('changed') };
+      assert.throws(() => check({ [after]: changed }), /changed during inspection/);
+      for (const value of [undefined, 'invalid']) {
+        const broken = { ...valid[before], [file]: value };
+        assert.throws(() => check({ [before]: broken, [after]: broken }));
+      }
+    }
+  }
+});
+test('archive must match bytes and cross-language checks from fresh consumer', () => {
+  const bytes = Buffer.from('verified build');
+  const checks = [...policy.consumer];
+  const report = { status: 'PASS', package: 'verified.tgz', checks,
+    sha256: createHash('sha256').update(bytes).digest('hex') };
+  assert.equal(checkConsumer(report, report.package, bytes).checks, 37);
+  assert.throws(() => checkConsumer(report, report.package, Buffer.from('other build')));
+  assert.throws(() => checkConsumer(report, 'other.tgz', bytes));
+  checks.splice(checks.indexOf('relocated-batch-python'), 1, 'unrelated');
+  assert.throws(() => checkConsumer(report, report.package, bytes));
+});
+
+test('step output binds successful producer bytes and never promotes failed output', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'report-record-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  mkdirSync(join(cwd, 'artifacts/ci'), { recursive: true });
+  const output = join(cwd, 'output');
+  const script = fileURLToPath(new URL('./record.mjs', import.meta.url));
+  const run = source => spawnSync(process.execPath, [script, 'sample.json', '-e', source],
+    { cwd, env: { ...process.env, GITHUB_OUTPUT: output }, encoding: 'utf8' });
+  const good = run("process.stdout.write('ok\\n')");
+  assert.equal(good.status, 0, good.stderr);
+  const expected = 'sha256=' + sha('ok\n') + '\n';
+  assert.equal(readFileSync(output, 'utf8'), expected);
+  assert.equal(readFileSync(join(cwd, 'artifacts/ci/sample.json'), 'utf8'), 'ok\n');
+  assert.equal(run("process.stdout.write('ok\\n');process.exitCode=1").status, 1);
+  assert.equal(run('').status, 1);
+  assert.equal(readFileSync(output, 'utf8'), expected);
+});
+
+function consumerFixture() {
+  const lock = JSON.parse(readFileSync('package-lock.json'));
+  const rows = Object.entries(lock.packages).filter(([path]) => path)
+    .map(([path, { version, license, integrity }]) => ({ path, version, license, integrity, installed: true }));
+  const check = items => checkResolution(consumerReport(items, lock));
+  const replace = (target, change) => {
+    assert.ok(target);
+    return rows.map(row => row === target ? { ...row, ...change } : row);
+  };
+  return { lock, rows, check, replace, other: 'sha512-' + Buffer.alloc(64, 1).toString('base64') };
+}
+
+test('a self-consistent consumer inventory must include installed direct pins', () => {
+  const { lock, rows, check, replace, other } = consumerFixture();
+  assert.equal(check(rows), Object.keys(lock.packages[''].dependencies).length);
+  assert.throws(() => check([]), /direct dependency/);
+  const first = rows.find(row => row.path === 'node_modules/@crawlee/basic');
+  const nested = { ...first, path: 'node_modules/' + lock.name + '/' + first.path };
+  for (const change of [{ installed: false }, { version: '0.0.0' }, { license: 'changed' },
+    { integrity: undefined }, { integrity: other }]) {
+    assert.throws(() => check(replace(first, change)), /direct dependency/);
+  }
+  check([...replace(first, { version: '3.0.0', integrity: other }), nested]);
+  assert.throws(() => check([...rows, { ...nested, integrity: other }]), /direct dependency/);
+  check([...rows, { ...nested, installed: false }]);
+});
+
+test('consumer evidence must resolve required children and preserve locked package identities', () => {
+  const { lock, rows, check, replace, other } = consumerFixture();
+  const child = rows.find(row => row.path === 'node_modules/@apify/consts');
+  assert.throws(() => check(rows.filter(row => row !== child)), /Missing dependency/);
+  assert.throws(() => check(replace(child, { installed: false })), /Missing dependency/);
+  assert.throws(() => check(replace(child, { version: '0.0.0' })), /Inconsistent metadata/);
+  for (const change of [{ license: '', integrity: other }, { integrity: 'sha512-invalid' },
+    { integrity: other.slice(0, -3) + 'B==' }]) {
+    assert.throws(() => check(replace(child, change)), /@apify\/consts/);
+  }
+  for (const path of ['node_modules/../bad', 'node_modules/' + lock.name, 'node_modules/absent/' + child.path]) {
+    assert.throws(() => check([...rows, { ...child, path, integrity: other }]));
+  }
+  check(replace(child, { version: '3.3.2', integrity: other }));
+  check(replace(rows.find(row => row.path === 'node_modules/fsevents'), { installed: false }));
+});
+
+test('a prior package with the same version and file sizes cannot replace this build', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'report-pack-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  writeFileSync(join(cwd, 'package.json'), JSON.stringify({ name: 'ci-fixture', version: '1.0.0' }));
+  writeFileSync(join(cwd, 'index.js'), 'export default 1');
+  const npm = process.env.npm_execpath;
+  const args = ['pack', '--ignore-scripts', '--offline', '--json'];
+  const pack = JSON.parse(execFileSync(npm ? process.execPath : 'npm', npm ? [npm, ...args] : args, { cwd }));
+  rmSync(join(cwd, pack[0].filename));
+  checkPack(pack, cwd);
+  writeFileSync(join(cwd, 'index.js'), 'export default 2');
+  assert.throws(() => checkPack(pack, cwd), /checkout and build/);
+});
+
+test('a group must execute the committed inputs and leave them unchanged', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'report-inputs-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const env = { ...process.env, GITHUB_RUN_ID: '42', GITHUB_RUN_ATTEMPT: '1' };
+  for (const key of Object.keys(env)) if (key.startsWith('GIT_')) delete env[key];
+  const git = (...args) => execFileSync('git', ['-c', 'core.hooksPath=disabled-hooks',
+    '-c', 'user.name=CI fixture', '-c', 'user.email=ci@example.invalid', '-c', 'commit.gpgSign=false', ...args],
+    { cwd, env, encoding: 'utf8' }).trim();
+  const write = (file, bytes) => writeFileSync(join(cwd, file), bytes);
+  const input = 'tests/input.test.mjs';
+  const original = "import{test}from'node:test';test('same name',()=>{});";
+  for (const dir of ['tests', 'dist', 'artifacts/core']) mkdirSync(join(cwd, dir), { recursive: true });
+  write('.gitignore', 'tests/ignored.mjs\n');
+  write('dist/index.js', 'export {};');
+  write('dist/index.d.ts', 'export {};');
+  write(input, original);
+  git('init', '--quiet');
+  const commit = () => {
+    git('add', '--', input, '.gitignore');
+    git('commit', '--quiet', '-m', 'fixture');
+    env.GITHUB_SHA = git('rev-parse', 'HEAD');
+  };
+  const script = fileURLToPath(new URL('./core.mjs', import.meta.url));
+  function run(expected) {
+    const r = spawnSync(process.execPath, [script, '1'], { cwd, env, encoding: 'utf8' });
+    assert.equal(r.status, expected, r.stderr);
+    const info = JSON.parse(readFileSync(join(cwd, 'artifacts/core/files.json')));
+    assert.equal(Boolean(info.hashes), expected === 0);
+    if (expected) assert.match(r.stderr, /Uncommitted build or test inputs|Untracked source or test input/);
+  }
+  commit();
+  run(0);
+  write(input, original + ' // uncommitted');
+  run(1);
+  git('add', '--', input);
+  run(1);
+  write(input, original);
+  git('add', '--', input);
+  write('tests/ignored.mjs', 'export {};');
+  run(1);
+  rmSync(join(cwd, 'tests/ignored.mjs'));
+  write(input, original + "import{writeFileSync}from'node:fs';writeFileSync('tests/extra.mjs','');");
+  commit();
+  run(1);
+  assert.equal(readFileSync(join(cwd, 'tests/extra.mjs'), 'utf8'), '');
+});

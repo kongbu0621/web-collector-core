@@ -1,0 +1,239 @@
+name: v0.1 acceptance
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      require_release:
+        description: Fail unless every required release check has passed
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  # Only supersede old runs of the same PR. Independent main pushes and
+  # strict manual checks must not evict one another while queued.
+  group: v01-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+  PYTHONDONTWRITEBYTECODE: '1'
+  PYTHONUTF8: '1'
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  core:
+    name: Core / Linux x64 / ${{ matrix.shard }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - &setup-node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        id: node
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - &setup-python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        id: python
+        with:
+          python-version: '3.11'
+
+      - &environment
+        name: Prepare isolated project environment
+        id: environment
+        run: |
+          mkdir -p artifacts
+          mkdir artifacts/ci artifacts/core
+          venv="$RUNNER_TEMP/venvs/web-collector-core"
+          python -m venv "$venv"
+          echo "$venv/bin" >> "$GITHUB_PATH"
+          echo "VIRTUAL_ENV=$venv" >> "$GITHUB_ENV"
+          echo "npm_config_cache=$venv/npm-cache" >> "$GITHUB_ENV"
+          test "$(node -p process.versions.node)" = "$(cat .nvmrc)"
+          test "$(uname -m)" = x86_64
+          test "$(id -u)" -ne 0
+
+      - &build
+        name: Install locked dependencies and compile
+        id: build
+        run: |
+          python3 -c 'import os, sqlite3, sys; assert sys.prefix == os.environ["VIRTUAL_ENV"]'
+          node .github/ci/checkout.mjs
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+          node .github/ci/checkout.mjs
+
+      - name: Run assigned files serially
+        timeout-minutes: 80
+        run: |
+          node .github/ci/core.mjs ${{ matrix.shard }} || {
+            grep -m 20 '^not ok' artifacts/core/results.tap || true
+            tail -20 artifacts/core/results.tap
+            exit 1
+          }
+          tail -9 artifacts/core/results.tap
+
+      - name: Preserve the file list and raw TAP even on failure
+        if: ${{ always() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: core-${{ matrix.shard }}
+          path: |
+            artifacts/core/files.json
+            artifacts/core/cases.ndjson
+            artifacts/core/results.tap
+          overwrite: true
+          retention-days: 21
+          if-no-files-found: error
+
+  acceptance:
+    name: Linux x64 / non-browser acceptance
+    needs: core
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      RF4: 972bdee2e6651ae9901317528ec282e23beeb612
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        id: checkout
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - *setup-node
+      - *setup-python
+      - *environment
+
+      - name: Check reporting rules
+        id: rules
+        run: node .github/ci/record.mjs report-tests.tap --test --test-reporter=tap .github/ci/*.test.mjs
+
+      - name: Check PR 21 baseline
+        id: baseline
+        run: node .github/ci/record.mjs baseline.json .github/ci/baseline.mjs
+
+      - *build
+
+      - name: Check the eleven generated contracts
+        id: schemas
+        run: node .github/ci/record.mjs schemas.txt scripts/generate-schemas.mjs --check
+
+      - name: Inspect installed dependency tree and licences
+        id: inventory
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node .github/ci/record.mjs dependencies.json scripts/verify-dependencies.mjs
+
+      - name: Compile an independent RF4 worktree
+        id: rf4
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/rf4" "$RF4"
+          cd "$RUNNER_TEMP/rf4"
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+
+      - name: Check architecture, declarations and public SDK against RF4
+        id: architecture
+        if: ${{ !cancelled() && steps.rf4.outcome == 'success' }}
+        run: node .github/ci/record.mjs architecture.json scripts/verify-architecture.mjs "$RUNNER_TEMP/rf4"
+
+      - name: Exercise journal, session and paused-run compatibility
+        id: compatibility
+        if: ${{ !cancelled() && steps.rf4.outcome == 'success' }}
+        run: node .github/ci/record.mjs compatibility.json docs/evidence/refactor-compatibility.mjs "$RUNNER_TEMP/rf4"
+
+      - name: Verify read-only storage behavior as a regular user
+        id: readonly
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node .github/ci/record.mjs readonly.json scripts/verify-readonly.mjs
+
+      - name: Test clean npm consumer, SDK, CLI and Python on loopback
+        id: consumer
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          env -u COLLECTOR_TEST_BROWSER_MANIFEST node .github/ci/record.mjs consumer.json scripts/verify-package.mjs
+          npm pack --ignore-scripts --json --pack-destination artifacts/ci > artifacts/ci/pack.json
+
+      - name: Collect core evidence from this workflow run
+        id: core
+        if: ${{ !cancelled() && steps.environment.outcome == 'success' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: core-*
+          path: artifacts/ci/shards
+
+      - name: Recheck candidate inputs after acceptance
+        id: inputs
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
+        run: node .github/ci/checkout.mjs
+
+      - name: Evaluate CI and release separately
+        id: report
+        if: ${{ always() && steps.checkout.outcome == 'success' }}
+        env:
+          STEP_RESULTS: ${{ toJSON(steps) }}
+          CORE_OUTCOME: ${{ needs.core.result }}
+          REQUIRE_RELEASE: ${{ inputs.require_release || false }}
+        run: node .github/ci/report.mjs
+
+      - name: Archive available results, schemas and compiled files
+        if: ${{ always() && steps.checkout.outcome == 'success' }}
+        id: archive
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: acceptance-${{ github.sha }}-${{ github.run_attempt }}
+          retention-days: 21
+          if-no-files-found: error
+          path: |
+            artifacts/ci/baseline.json
+            artifacts/ci/dependencies.json
+            artifacts/ci/architecture.json
+            artifacts/ci/compatibility.json
+            artifacts/ci/readonly.json
+            artifacts/ci/consumer.json
+            artifacts/ci/pack.json
+            ${{ steps.report.outputs.sha256 && 'artifacts/ci/result.json' || '' }}
+            artifacts/ci/*.tgz
+            artifacts/ci/schemas.txt
+            artifacts/ci/report-tests.tap
+            ${{ steps.report.outputs.sha256 && 'artifacts/ci/summary.md' || '' }}
+            artifacts/ci/shards/core-*/files.json
+            artifacts/ci/shards/core-*/cases.ndjson
+            artifacts/ci/shards/core-*/results.tap
+            dist/
+            schemas/
+
+      - name: Publish summary after evidence upload
+        if: ${{ always() && steps.checkout.outcome == 'success' }}
+        env:
+          REPORT_OUTCOME: ${{ steps.report.outcome }}
+          REPORT_SHA256: ${{ steps.report.outputs.sha256 }}
+          REQUIRE_RELEASE: ${{ inputs.require_release || false }}
+          ARCHIVE_OUTCOME: ${{ steps.archive.outcome }}
+          ARCHIVE_ID: ${{ steps.archive.outputs.artifact-id }}
+          ARCHIVE_URL: ${{ steps.archive.outputs.artifact-url }}
+        run: |
+          node .github/ci/publish.mjs || {
+            echo 'CI FAIL · Incomplete or inconsistent acceptance report or archive' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          }

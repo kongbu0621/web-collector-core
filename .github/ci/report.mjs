@@ -1,0 +1,348 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { consumerReport } from '../../scripts/dependency-inventory.mjs';
+import { buildDigest, buildFiles, coreFiles, sha, shards, testsDigest } from './core.mjs';
+import { checkCore, totals } from './evidence.mjs';
+import policy from './pr21.json' with { type: 'json' };
+
+const required = ['checkout', 'node', 'python', 'environment', 'rules', 'baseline', 'build',
+  'schemas', 'inventory', 'rf4', 'architecture', 'compatibility', 'readonly', 'consumer', 'core', 'inputs'];
+const stepOnly = new Set(['checkout', 'node', 'python', 'environment', 'build', 'rf4', 'inputs']);
+
+// This workflow has no external/browser evidence producers. Never promote
+// an earlier build's reports or user-supplied booleans into release passes.
+const external = [
+  ['Linux x64 locked browsers and relocated npm package', 'NOT_RUN'],
+  ['A28 cloud independence audit', 'NOT_RUN'],
+  ['A29 two-hour stability on candidate', 'NOT_RUN'],
+  ['A07 authorized source and applicable sample', 'BLOCKED'],
+  ['Windows x86_64 locked builds and native acceptance', 'BLOCKED'],
+  ['Release candidate, licence review and final evidence', 'NOT_RUN'],
+];
+function checkNames(checks, names) {
+  assert.ok(Array.isArray(checks) && checks.every(name => typeof name === 'string' && name.trim()));
+  const seen = new Set(checks);
+  assert.equal(seen.size, checks.length, 'Duplicate check');
+  for (const name of names) assert.ok(seen.has(name), 'Missing check ' + name);
+  return { checks: seen.size };
+}
+
+function checkList(report, names) {
+  assert.equal(report.status, 'PASS');
+  return checkNames(report.checks, names);
+}
+
+export function checkConsumer(report, filename, bytes) {
+  checkList(report, policy.consumer);
+  assert.equal(report.package, filename);
+  assert.equal(report.sha256, sha(bytes), 'Consumer tested a different tarball');
+  return { package: filename, sha256: report.sha256, checks: report.checks.length };
+}
+
+function checkInventory(r) {
+  const lock = JSON.parse(readFileSync('package-lock.json')).packages;
+  const builds = JSON.parse(readFileSync('browsers.lock.json')).builds;
+  assert.equal(r.browser_lock_sha256, sha(readFileSync('browsers.lock.json')));
+  assert.deepEqual(r.external_browser_artifacts, Object.entries(builds)
+    .map(([name, build]) => ({ name, version: build.version, sha256: build.archive_sha256 })));
+  assert.equal(r.redistribution_clearance, 'NOT_ASSESSED');
+  assert.equal(r.dependency_count, r.packages.length);
+  assert.deepEqual(r.packages.map(p => p.path).sort(), Object.keys(lock).filter(Boolean).sort());
+  const licenses = {};
+  for (const p of r.packages) {
+    assert.equal(p.version, lock[p.path].version);
+    assert.equal(p.license, lock[p.path].license);
+    assert.equal(typeof p.installed, 'boolean');
+    assert.ok(p.installed || lock[p.path].optional === true);
+    assert.ok(Array.isArray(p.notices));
+    assert.ok(p.installed || p.notices.length === 0);
+    assert.equal(new Set(p.notices.map(n => n.name)).size, p.notices.length);
+    for (const notice of p.notices) {
+      assert.match(notice.name, /^(license|licence|notice|copyright|copying)(\.|$)/i);
+      assert.doesNotMatch(notice.name, /[\\/]/);
+      assert.match(notice.sha256, /^[a-f0-9]{64}$/);
+    }
+    licenses[p.license] = (licenses[p.license] ?? 0) + 1;
+  }
+  assert.ok(r.packages.some(p => p.notices.length), 'Missing all installed licence files');
+  assert.deepEqual(r.declarations, licenses);
+  assert.deepEqual(r.explicit_review, r.packages.filter(p => /AGPL|^CC-BY|^MPL-/.test(p.license)).map(p => p.path));
+  assert.equal(r.installed, r.packages.filter(p => p.installed).length);
+}
+
+const parentPackage = path => path.slice(0, Math.max(0, path.lastIndexOf('/node_modules/')));
+
+// Resolve the installed copy, including a scoped package nested under the
+// consumer. A lock entry omitted on this platform cannot satisfy an import.
+function resolveInstalled(installed, parent, name) {
+  for (;;) {
+    const path = (parent ? parent + '/' : '') + 'node_modules/' + name;
+    if (installed.has(path)) return installed.get(path);
+    if (!parent) return;
+    parent = parentPackage(parent);
+  }
+}
+
+function checkConsumerTree(inventory, lock) {
+  const root = 'node_modules/' + lock.name;
+  const installed = new Map(inventory.filter(row => row.installed).map(row => [row.path, row]));
+  const direct = Object.entries(lock.packages[''].dependencies);
+  for (const [name, version] of direct) {
+    const actual = resolveInstalled(installed, root, name);
+    const pin = lock.packages['node_modules/' + name];
+    assert.ok(actual && actual.version === version && actual.integrity === pin.integrity &&
+      actual.license === pin.license, 'Missing or changed direct dependency: ' + name);
+  }
+
+  // For identical tarballs we know which imports must be resolvable even
+  // after npm relocates a package. Only the live installer has the complete
+  // dependency graph of newly resolved transitive versions.
+  const known = new Map();
+  for (const [path, pin] of Object.entries(lock.packages)) {
+    if (path) known.set(pin.integrity, { ...pin, name: path.split('node_modules/').at(-1) });
+  }
+  for (const { path, version, license, integrity, installed: present } of inventory) {
+    assert.notEqual(path, root, 'Consumer inventory includes the project itself');
+    assert.match(path, /^node_modules\//);
+    const names = path.slice('node_modules/'.length).split('/node_modules/');
+    for (const name of names) assert.match(name, /^(?:@[\w-][\w.-]*\/)?[\w-][\w.-]*$/, path);
+    assert.ok([version, license].every(s => typeof s === 'string' && s.trim()), path);
+    assert.match(integrity, /^sha512-[A-Za-z0-9+/]{86}==$/, path);
+    assert.equal('sha512-' + Buffer.from(integrity.slice(7), 'base64').toString('base64'), integrity, path);
+    const pin = known.get(integrity);
+    if (pin) assert.ok(pin.name === names.at(-1) && pin.version === version && pin.license === license,
+      'Inconsistent metadata for locked tarball: ' + path);
+    if (!present) continue;
+    const parent = parentPackage(path);
+    assert.ok(!parent || parent === root || installed.has(parent), 'Missing consumer parent: ' + parent);
+    for (const name of Object.keys(pin?.dependencies ?? {})) {
+      if (Object.hasOwn(pin.optionalDependencies ?? {}, name)) continue;
+      assert.ok(resolveInstalled(installed, path, name), 'Missing dependency ' + name + ' of ' + path);
+    }
+  }
+  return direct.length;
+}
+
+// Replay the consumer's delta against the checkout lock. An empty or edited
+// differences list must not hide a different installation behind the same hash.
+export function checkResolution(deps) {
+  const lock = JSON.parse(readFileSync('package-lock.json'));
+  const pins = new Map(Object.entries(lock.packages));
+  pins.delete('');
+  for (const path of deps.sourceOnly) pins.delete(path);
+  for (const pin of deps.differences) pins.set(pin.path, pin);
+  const omitted = new Set(deps.omitted);
+  const inventory = Array.from(pins, ([path, { version, license, integrity }]) =>
+    ({ path, version, license, integrity, installed: !omitted.has(path) }));
+  assert.deepEqual(deps, consumerReport(inventory, lock));
+  return checkConsumerTree(inventory, lock);
+}
+
+export function checkArchitecture(r, files) {
+  assert.equal(r.baseline, policy.rf4);
+  assert.equal(r.schemas, policy.schemas);
+  assert.equal(r.unchanged_test_files, policy.rf4TestFiles - policy.rf4Revisions.length);
+  assert.ok(Array.isArray(r.revised_test_files));
+  assert.deepEqual([...r.revised_test_files].sort(), policy.rf4Revisions);
+  assert.equal(r.modules, files.filter(file => file.endsWith('.js')).length);
+  assert.equal(r.declarations, files.filter(file => file.endsWith('.d.ts')).length);
+  assert.ok(r.modules > 0 && r.modules === r.declarations);
+  return checkList(r, policy.architecture);
+}
+
+// A previous run's tgz, pack.json and consumer.json can be consistent with
+// each other. Independently reproduce the pack manifest from this checkout.
+export function checkPack(pack, cwd = process.cwd()) {
+  const npm = process.env.npm_execpath;
+  const args = ['pack', '--ignore-scripts', '--offline', '--dry-run', '--json'];
+  const output = execFileSync(npm ? process.execPath : 'npm', npm ? [npm, ...args] : args,
+    { cwd, maxBuffer: 4 * 1024 * 1024, timeout: 120000 });
+  assert.deepEqual(pack, JSON.parse(output), 'Package does not match this checkout and build');
+}
+
+export function verify(dir, head, run, attempt) {
+  const read = name => readFileSync(join(dir, name), 'utf8');
+  const json = name => JSON.parse(read(name + '.json'));
+  const recorded = (file, validate) => outputs => {
+    const bytes = readFileSync(join(dir, file));
+    const reportSha256 = sha(bytes);
+    assert.equal(outputs?.sha256, reportSha256, 'Missing or mismatched step output: ' + file);
+    return { ...validate(file.endsWith('.json') ? JSON.parse(bytes) : bytes.toString('utf8')), reportSha256 };
+  };
+  return {
+    rules: recorded('report-tests.tap', tap => {
+      const results = [];
+      const counts = totals(tap, results);
+      const names = results.filter(([line, type]) => type === 'test' && line.startsWith('ok '))
+        .map(([line]) => line.replace(/^ok \d+ - /, ''));
+      assert.ok(counts.tests >= policy.rules.length, 'Missing CI tests');
+      checkNames(names, policy.rules);
+      return counts;
+    }),
+    baseline: recorded('baseline.json', info => {
+      assert.equal(info.baseline, policy.baseline);
+      assert.match(head, /^[a-f0-9]{40}$/);
+      assert.equal(info.head, head);
+      assert.equal(info.node, 'v' + readFileSync('.nvmrc', 'utf8').trim());
+      assert.match(info.python, /^Python 3\.11\.\d+$/);
+      assert.match(info.npm, /^\d+\.\d+\.\d+$/);
+      assert.equal(info.platform, 'linux');
+      assert.equal(info.arch, 'x64');
+      assert.equal(info.node, process.version);
+      assert.equal(info.testFiles, coreFiles().length);
+      assert.equal(info.testsSha256, testsDigest(), 'Test inputs differ from the baseline step');
+      assert.ok(Array.isArray(info.changedTests) && info.changedTests.every(row => typeof row === 'string' && row.includes('\t')));
+      assert.equal(info.version, JSON.parse(readFileSync('package.json')).version);
+      for (const file of ['package.json', 'package-lock.json', 'browsers.lock.json']) {
+        assert.equal(info.sha256[file], sha(readFileSync(file)));
+      }
+      return info;
+    }),
+    schemas: recorded('schemas.txt', text => {
+      assert.equal(text.trim(), 'Schemas verified: ' + policy.schemas);
+      const hashes = Object.entries(json('baseline').sha256).filter(([name]) => name.startsWith('schemas/'));
+      assert.equal(hashes.length, policy.schemas);
+      assert.deepEqual(hashes.map(([f]) => f).sort(), readdirSync('schemas').map(f => 'schemas/' + f).sort());
+      for (const [file, hash] of hashes) assert.equal(hash, sha(readFileSync(file)));
+      return { schemas: hashes.length };
+    }),
+    inventory: recorded('dependencies.json', r => {
+      assert.equal(r.status, 'INVENTORY_VERIFIED');
+      assert.equal(r.lock_sha256, sha(readFileSync('package-lock.json')));
+      assert.equal(r.version, json('baseline').version);
+      assert.equal(r.platform, 'linux');
+      assert.equal(r.architecture, 'x64');
+      checkInventory(r);
+      return { installed: r.installed, redistribution_clearance: r.redistribution_clearance };
+    }),
+    architecture: recorded('architecture.json', r => checkArchitecture(r, buildFiles())),
+    compatibility: recorded('compatibility.json', r => {
+      assert.equal(r.previous_commit, policy.rf4);
+      assert.equal(r.journal_format, 4);
+      assert.equal(r.current_runtime, json('baseline').version.split('-').at(-1));
+      assert.equal(r.previous_runtime, 'rf3');
+      for (const run of ['terminal', 'paused']) {
+        const hashes = r[run + '_content_sha256'];
+        assert.deepEqual(Object.keys(hashes).sort(), ['config.json', 'events.jsonl', 'records.jsonl', 'run.sqlite', 'state.json']);
+        for (const hash of Object.values(hashes)) assert.match(hash, /^[a-f0-9]{64}$/);
+        assert.deepEqual(r[run + '_after_inspect_sha256'], hashes, 'RF4 ' + run + ' changed during inspection');
+      }
+      // The two fixtures have distinct run IDs and end with different lifecycle events.
+      for (const name of ['events.jsonl', 'state.json']) {
+        assert.notEqual(r.terminal_content_sha256[name], r.paused_content_sha256[name], 'Reused RF4 ' + name);
+      }
+      return checkList(r, policy.compatibility);
+    }),
+    readonly: recorded('readonly.json', r => {
+      assert.deepEqual(r, {
+        test: 'A21', access: 'EACCES', mode: '0500', writable: false, status: 'STORAGE_ERROR',
+        events: 0, network: 0, existing_file_unchanged: true, journal_unchanged: true,
+        initialized: { writable: false, denied: ['collect', 'resume', 'export'] },
+        sync_denied: { mode: '0300', parents: ['root', 'runs'], access: 'EACCES' },
+        restored: { status: 'success', network: 1 },
+      });
+    }),
+    consumer: recorded('consumer.json', report => {
+      const pack = json('pack');
+      assert.equal(pack.length, 1);
+      const file = pack[0].filename;
+      assert.equal(basename(file), file);
+      assert.equal(file, 'web-collector-core-' + json('baseline').version + '.tgz');
+      const bytes = readFileSync(join(dir, file));
+      const evidence = checkConsumer(report, file, bytes);
+      checkPack(pack);
+      const [pkg] = pack;
+      assert.equal(pkg.size, bytes.length);
+      assert.equal(pkg.integrity, 'sha512-' + createHash('sha512').update(bytes).digest('base64'));
+      assert.equal(pkg.entryCount, report.files);
+      const paths = new Set(pkg.files.map(f => f.path));
+      const built = buildFiles();
+      assert.equal(report.buildFiles, built.length);
+      const assets = ['scripts/install-browsers.mjs', 'examples/python-consumer.py',
+        'browsers.lock.json', ...readdirSync('schemas').map(f => 'schemas/' + f)];
+      assert.equal(report.assets, assets.length);
+      for (const name of ['package.json', 'dist/cli/index.js', ...built, ...assets]) assert.ok(paths.has(name), name);
+      const deps = report.consumerDependencies;
+      const directDependencies = checkResolution(deps);
+      return { ...evidence, directDependencies, dependencyDifferences: deps.differences.length };
+    }),
+    core() {
+      const groups = Array.from({ length: shards }, (_, i) => 'core-' + (i + 1));
+      assert.deepEqual(readdirSync(join(dir, 'shards')).sort(), groups.sort());
+      return checkCore(coreFiles(), i => ({
+        manifest: json('shards/core-' + i + '/files'),
+        tap: read('shards/core-' + i + '/results.tap'),
+        cases: read('shards/core-' + i + '/cases.ndjson'),
+      }), { head, run, attempt, build: buildDigest(), testsSha256: testsDigest() });
+    },
+  };
+}
+export function evaluate(steps, validators) {
+  const checks = required.map(id => {
+    const outcome = steps[id]?.outcome;
+    if (outcome === 'failure') return { id, status: 'FAIL' };
+    if (outcome === 'cancelled') return { id, status: 'BLOCKED' };
+    if (outcome !== 'success') return { id, status: 'NOT_RUN' };
+    try {
+      if (stepOnly.has(id)) return { id, status: 'PASS' };
+      assert.equal(typeof validators[id], 'function', 'Missing validator: ' + id);
+      return { id, status: 'PASS', evidence: validators[id](steps[id].outputs) };
+    } catch (error) {
+      return { id, status: 'FAIL', reason: error.message.slice(0, 300) };
+    }
+  });
+  const aggregate = items => items.some(c => c.status === 'FAIL') ? 'FAIL'
+    : items.every(c => c.status === 'PASS') ? 'PASS' : 'BLOCKED';
+  const releaseChecks = external.map(([id, status]) => ({ id, status }));
+  return { ci: aggregate(checks), release: aggregate([...checks, ...releaseChecks]), checks, releaseChecks,
+    optional: [{ id: 'GX10 ARM64 browser qualification (P1)', status: 'NOT_RUN' }] };
+}
+export function accepts(result, requireRelease) {
+  return result.ci === 'PASS' && (!requireRelease || result.release === 'PASS');
+}
+export function renderSummary(result) {
+  const core = result.checks.find(c => c.id === 'core').evidence;
+  const consumer = result.checks.find(c => c.id === 'consumer').evidence;
+  const rows = [...result.checks, ...result.releaseChecks, ...result.optional];
+  return [
+    '## v0.1 · ' + result.head,
+    '**CI ' + result.ci + ' · Release ' + result.release + '**', '',
+    ...(result.requireRelease ? ['Strict mode requires Release PASS.', ''] : []),
+    ...(core ? [core.pass + ' core tests passed across ' + core.files + ' files.', ''] : []),
+    ...(consumer ? [consumer.checks + ' package checks passed. ' + consumer.directDependencies
+      + ' direct dependencies match the source lock. Consumer dependency differences from source lock: '
+      + consumer.dependencyDifferences + '. Review `consumer.json` before release.', ''] : []),
+    '| Check | Status |', '| --- | --- |',
+    ...rows.map(c => '| ' + c.id + ' | ' + c.status + ' |'), '',
+    'Browser, authorized-source and platform evidence must match this candidate.', ''
+  ].join('\n');
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const dir = 'artifacts/ci';
+  mkdirSync(dir, { recursive: true });
+  const { STEP_RESULTS, REQUIRE_RELEASE, GITHUB_SHA: head, GITHUB_RUN_ID: run,
+    GITHUB_RUN_ATTEMPT: attempt } = process.env;
+  assert.ok(['true', 'false'].includes(REQUIRE_RELEASE), 'Expected explicit release mode');
+  const steps = JSON.parse(STEP_RESULTS);
+  // A successful download cannot turn a failed test process into a pass.
+  if (steps.core?.outcome !== 'failure' && process.env.CORE_OUTCOME !== 'success')
+    steps.core = { outcome: process.env.CORE_OUTCOME };
+  const result = {
+    head, run, attempt, event: process.env.GITHUB_EVENT_NAME, baseline: policy.baseline,
+    rf4: policy.rf4, requireRelease: REQUIRE_RELEASE === 'true', ...evaluate(steps, verify(dir, head, run, attempt)),
+  };
+  const json = JSON.stringify(result, null, 2) + '\n';
+  const markdown = renderSummary(result);
+  writeFileSync(join(dir, 'result.json'), json);
+  writeFileSync(join(dir, 'summary.md'), markdown);
+  console.log(markdown);
+  for (const row of result.checks) if (row.reason) console.error(row.id, row.reason);
+  // A completed FAIL or BLOCKED report is useful evidence too. A crash before
+  // both writes must never authorize publication of an existing summary.
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'sha256=' + sha(json) + '\n');
+  if (!accepts(result, result.requireRelease)) process.exitCode = 1;
+}

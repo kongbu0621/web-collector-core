@@ -4,7 +4,7 @@
 
 **开发中。** 已实现 HTTP、Chromium、Camoufox、受控 auto 切换、本地会话、恢复、分页、RSS/Atom、来源适配插件、导出、清理、留存与 HTTPS 逐跳检查。完整 v0.1 仍受获准真实来源和 Windows x86_64 验收阻塞。见 [分项验收及平台矩阵](docs/v01-validation.md)。
 
-[安装、升级、跨语言调用与验收命令](docs/v01-operations.md) · [依赖与许可清单](docs/evidence/s55-dependencies.json)
+[安装、升级、跨语言调用与验收命令](docs/v01-operations.md) · [自动化 CI 与发布条件](docs/v01-ci.md) · [依赖与许可清单](docs/evidence/s55-dependencies.json)
 
 **升级提示**　[PR #3 至 #20 复核](docs/review-pr3-pr20.md)修复了清理范围意外扩大、会话或导出目录错位、首条事件缺失及批量限流恢复等问题。当前开发版为 `0.1.0-s54.2`。旧暂停任务请保留原运行时完成。执行完整清理前先用 `--dry-run` 核对范围。未知调度文件会使整个任务及其导出受到保护。SDK 的[留存与清理参数](docs/v01-retention.md#sdk-参数)请使用对象自身可枚举的数据字段，使用 `sourceSchema` 预先解析来源时也一样。SDK 导出会拒绝拼错的参数，具体见[调用与升级](docs/v01-operations.md#调用与升级)。
 
