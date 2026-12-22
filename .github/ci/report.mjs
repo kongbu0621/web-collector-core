@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { consumerReport } from '../../scripts/dependency-inventory.mjs';
-import { buildDigest, coreFiles, sha, shards } from './core.mjs';
+import { buildDigest, buildFiles, coreFiles, sha, shards } from './core.mjs';
 import { checkCore, totals } from './evidence.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
@@ -22,13 +23,17 @@ const external = [
   ['Windows x86_64 locked builds and native acceptance', 'BLOCKED'],
   ['Release candidate, licence review and final evidence', 'NOT_RUN'],
 ];
-function checkList(report, names) {
-  assert.equal(report.status, 'PASS');
-  assert.ok(Array.isArray(report.checks));
-  const seen = new Set(report.checks);
-  assert.equal(seen.size, report.checks.length, 'Duplicate check');
+function checkNames(checks, names) {
+  assert.ok(Array.isArray(checks) && checks.every(name => typeof name === 'string' && name.trim()));
+  const seen = new Set(checks);
+  assert.equal(seen.size, checks.length, 'Duplicate check');
   for (const name of names) assert.ok(seen.has(name), 'Missing check ' + name);
   return { checks: seen.size };
+}
+
+function checkList(report, names) {
+  assert.equal(report.status, 'PASS');
+  return checkNames(report.checks, names);
 }
 
 export function checkConsumer(report, filename, bytes) {
@@ -54,9 +59,16 @@ function checkInventory(r) {
     assert.equal(typeof p.installed, 'boolean');
     assert.ok(p.installed || lock[p.path].optional === true);
     assert.ok(Array.isArray(p.notices));
-    for (const notice of p.notices) assert.match(notice.sha256, /^[a-f0-9]{64}$/);
+    assert.ok(p.installed || p.notices.length === 0);
+    assert.equal(new Set(p.notices.map(n => n.name)).size, p.notices.length);
+    for (const notice of p.notices) {
+      assert.match(notice.name, /^(license|licence|notice|copyright|copying)(\.|$)/i);
+      assert.doesNotMatch(notice.name, /[\\/]/);
+      assert.match(notice.sha256, /^[a-f0-9]{64}$/);
+    }
     licenses[p.license] = (licenses[p.license] ?? 0) + 1;
   }
+  assert.ok(r.packages.some(p => p.notices.length), 'Missing all installed licence files');
   assert.deepEqual(r.declarations, licenses);
   assert.deepEqual(r.explicit_review, r.packages.filter(p => /AGPL|^CC-BY|^MPL-/.test(p.license)).map(p => p.path));
   assert.equal(r.installed, r.packages.filter(p => p.installed).length);
@@ -64,29 +76,60 @@ function checkInventory(r) {
 
 // Replay the consumer's delta against the checkout lock. An empty or edited
 // differences list must not hide a different installation behind the same hash.
-function checkResolution(deps) {
+export function checkResolution(deps) {
   const lock = JSON.parse(readFileSync('package-lock.json'));
   const pins = new Map(Object.entries(lock.packages));
   pins.delete('');
   for (const path of deps.sourceOnly) pins.delete(path);
   for (const pin of deps.differences) pins.set(pin.path, pin);
   const omitted = new Set(deps.omitted);
+  for (const [name, version] of Object.entries(lock.packages[''].dependencies)) {
+    const nested = 'node_modules/' + lock.name + '/node_modules/' + name;
+    const path = pins.has(nested) ? nested : 'node_modules/' + name;
+    assert.ok(!omitted.has(path) && pins.get(path)?.version === version, 'Missing or changed direct dependency: ' + name);
+  }
   const inventory = Array.from(pins, ([path, { version, license, integrity }]) =>
     ({ path, version, license, integrity, installed: !omitted.has(path) }));
   assert.deepEqual(deps, consumerReport(inventory, lock));
 }
 
+export function checkArchitecture(r, files) {
+  assert.equal(r.baseline, policy.rf4);
+  assert.equal(r.schemas, policy.schemas);
+  assert.equal(r.modules, files.filter(file => file.endsWith('.js')).length);
+  assert.equal(r.declarations, files.filter(file => file.endsWith('.d.ts')).length);
+  assert.ok(r.modules > 0 && r.modules === r.declarations);
+  return checkList(r, policy.architecture);
+}
+
+// A previous run's tgz, pack.json and consumer.json can be consistent with
+// each other. Independently reproduce the pack manifest from this checkout.
+export function checkPack(pack, cwd = process.cwd()) {
+  const npm = process.env.npm_execpath;
+  const args = ['pack', '--ignore-scripts', '--offline', '--dry-run', '--json'];
+  const output = execFileSync(npm ? process.execPath : 'npm', npm ? [npm, ...args] : args,
+    { cwd, maxBuffer: 4 * 1024 * 1024, timeout: 120000 });
+  assert.deepEqual(pack, JSON.parse(output), 'Package does not match this checkout and build');
+}
+
 export function verify(dir, head, run, attempt) {
   const read = name => readFileSync(join(dir, name), 'utf8');
   const json = name => JSON.parse(read(name + '.json'));
+  const recorded = (file, validate) => outputs => {
+    const bytes = readFileSync(join(dir, file));
+    const reportSha256 = sha(bytes);
+    assert.equal(outputs?.sha256, reportSha256, 'Missing or mismatched step output: ' + file);
+    return { ...validate(file.endsWith('.json') ? JSON.parse(bytes) : bytes.toString('utf8')), reportSha256 };
+  };
   return {
-    rules() {
-      const counts = totals(read('report-tests.tap'));
-      assert.ok(counts.tests >= 11, 'Missing CI tests');
+    rules: recorded('report-tests.tap', tap => {
+      const counts = totals(tap);
+      const names = [...tap.matchAll(/^ok \d+ - (.+)$/gm)].map(m => m[1]);
+      assert.ok(counts.tests >= policy.rules.length, 'Missing CI tests');
+      checkNames(names, policy.rules);
       return counts;
-    },
-    baseline() {
-      const info = json('baseline');
+    }),
+    baseline: recorded('baseline.json', info => {
       assert.equal(info.baseline, policy.baseline);
       assert.match(head, /^[a-f0-9]{40}$/);
       assert.equal(info.head, head);
@@ -97,22 +140,22 @@ export function verify(dir, head, run, attempt) {
       assert.equal(info.arch, 'x64');
       assert.equal(info.node, process.version);
       assert.equal(info.testFiles, coreFiles().length);
+      assert.ok(Array.isArray(info.changedTests) && info.changedTests.every(row => typeof row === 'string' && row.includes('\t')));
       assert.equal(info.version, JSON.parse(readFileSync('package.json')).version);
       for (const file of ['package.json', 'package-lock.json', 'browsers.lock.json']) {
         assert.equal(info.sha256[file], sha(readFileSync(file)));
       }
       return info;
-    },
-    schemas() {
-      assert.equal(read('schemas.txt').trim(), 'Schemas verified: ' + policy.schemas);
+    }),
+    schemas: recorded('schemas.txt', text => {
+      assert.equal(text.trim(), 'Schemas verified: ' + policy.schemas);
       const hashes = Object.entries(json('baseline').sha256).filter(([name]) => name.startsWith('schemas/'));
       assert.equal(hashes.length, policy.schemas);
       assert.deepEqual(hashes.map(([f]) => f).sort(), readdirSync('schemas').map(f => 'schemas/' + f).sort());
       for (const [file, hash] of hashes) assert.equal(hash, sha(readFileSync(file)));
       return { schemas: hashes.length };
-    },
-    inventory() {
-      const r = json('dependencies');
+    }),
+    inventory: recorded('dependencies.json', r => {
       assert.equal(r.status, 'INVENTORY_VERIFIED');
       assert.equal(r.lock_sha256, sha(readFileSync('package-lock.json')));
       assert.equal(r.version, json('baseline').version);
@@ -120,17 +163,9 @@ export function verify(dir, head, run, attempt) {
       assert.equal(r.architecture, 'x64');
       checkInventory(r);
       return { installed: r.installed, redistribution_clearance: r.redistribution_clearance };
-    },
-    architecture() {
-      const r = json('architecture');
-      assert.equal(r.baseline, policy.rf4);
-      assert.equal(r.schemas, policy.schemas);
-      assert.ok(Number.isSafeInteger(r.modules) && r.modules > 0);
-      assert.equal(r.modules, r.declarations);
-      return checkList(r, policy.architecture);
-    },
-    compatibility() {
-      const r = json('compatibility');
+    }),
+    architecture: recorded('architecture.json', r => checkArchitecture(r, buildFiles())),
+    compatibility: recorded('compatibility.json', r => {
       assert.equal(r.previous_commit, policy.rf4);
       assert.equal(r.journal_format, 4);
       assert.equal(r.current_runtime, json('baseline').version.split('-').at(-1));
@@ -140,45 +175,40 @@ export function verify(dir, head, run, attempt) {
         for (const hash of Object.values(hashes)) assert.match(hash, /^[a-f0-9]{64}$/);
       }
       return checkList(r, policy.compatibility);
-    },
-    readonly() {
-      assert.deepEqual(json('readonly'), {
+    }),
+    readonly: recorded('readonly.json', r => {
+      assert.deepEqual(r, {
         test: 'A21', access: 'EACCES', mode: '0500', writable: false, status: 'STORAGE_ERROR',
         events: 0, network: 0, existing_file_unchanged: true, journal_unchanged: true,
         initialized: { writable: false, denied: ['collect', 'resume', 'export'] },
         sync_denied: { mode: '0300', parents: ['root', 'runs'], access: 'EACCES' },
         restored: { status: 'success', network: 1 },
       });
-    },
-    consumer() {
+    }),
+    consumer: recorded('consumer.json', report => {
       const pack = json('pack');
       assert.equal(pack.length, 1);
       const file = pack[0].filename;
       assert.equal(basename(file), file);
       assert.equal(file, 'web-collector-core-' + json('baseline').version + '.tgz');
       const bytes = readFileSync(join(dir, file));
-      const report = json('consumer');
       const evidence = checkConsumer(report, file, bytes);
+      checkPack(pack);
       const [pkg] = pack;
-      assert.equal(pkg.name, 'web-collector-core');
-      assert.equal(pkg.version, json('baseline').version);
       assert.equal(pkg.size, bytes.length);
       assert.equal(pkg.integrity, 'sha512-' + createHash('sha512').update(bytes).digest('base64'));
       assert.equal(pkg.entryCount, report.files);
-      assert.equal(pkg.files.length, report.files);
       const paths = new Set(pkg.files.map(f => f.path));
-      assert.equal(paths.size, pkg.files.length);
-      assert.equal(pkg.unpackedSize, pkg.files.reduce((size, f) => size + f.size, 0));
-      assert.equal(report.buildFiles, pkg.files.filter(f => f.path.startsWith('dist/')).length);
+      const built = buildFiles();
+      assert.equal(report.buildFiles, built.length);
       const assets = ['scripts/install-browsers.mjs', 'examples/python-consumer.py',
         'browsers.lock.json', ...readdirSync('schemas').map(f => 'schemas/' + f)];
       assert.equal(report.assets, assets.length);
-      for (const name of ['package.json', 'dist/index.js', 'dist/index.d.ts', 'dist/cli/index.js', ...assets])
-        assert.ok(paths.has(name), name);
+      for (const name of ['package.json', 'dist/cli/index.js', ...built, ...assets]) assert.ok(paths.has(name), name);
       const deps = report.consumerDependencies;
       checkResolution(deps);
       return { ...evidence, dependencyDifferences: deps.differences.length };
-    },
+    }),
     core() {
       const groups = Array.from({ length: shards }, (_, i) => 'core-' + (i + 1));
       assert.deepEqual(readdirSync(join(dir, 'shards')).sort(), groups.sort());
@@ -199,7 +229,7 @@ export function evaluate(steps, validators) {
     try {
       if (stepOnly.has(id)) return { id, status: 'PASS' };
       assert.equal(typeof validators[id], 'function', 'Missing validator: ' + id);
-      return { id, status: 'PASS', evidence: validators[id]() };
+      return { id, status: 'PASS', evidence: validators[id](steps[id].outputs) };
     } catch (error) {
       return { id, status: 'FAIL', reason: error.message.slice(0, 300) };
     }

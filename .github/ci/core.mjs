@@ -20,11 +20,15 @@ export function partition(files, index) {
 
 export const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
-export function buildDigest() {
+export function buildFiles() {
   const files = readdirSync('dist', { recursive: true, withFileTypes: true })
     .filter(e => e.isFile()).map(e => join(e.parentPath, e.name).split(sep).join('/')).sort();
   assert.ok(files.includes('dist/index.js') && files.includes('dist/index.d.ts'));
-  return sha(JSON.stringify(files.map(file => [file, sha(readFileSync(file))])));
+  return files;
+}
+
+export function buildDigest() {
+  return sha(JSON.stringify(buildFiles().map(file => [file, sha(readFileSync(file))])));
 }
 
 export function runFiles(files, dir) {

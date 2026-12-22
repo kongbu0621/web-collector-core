@@ -61,7 +61,8 @@ jobs:
         name: Prepare isolated project environment
         id: environment
         run: |
-          mkdir -p artifacts/ci artifacts/core
+          mkdir -p artifacts
+          mkdir artifacts/ci artifacts/core
           venv="$RUNNER_TEMP/venvs/web-collector-core"
           python -m venv "$venv"
           echo "$venv/bin" >> "$GITHUB_PATH"
@@ -123,22 +124,22 @@ jobs:
 
       - name: Check reporting rules
         id: rules
-        run: node --test --test-reporter=tap .github/ci/*.test.mjs | tee artifacts/ci/report-tests.tap
+        run: node .github/ci/record.mjs report-tests.tap --test --test-reporter=tap .github/ci/*.test.mjs
 
       - name: Check PR 21 baseline
         id: baseline
-        run: node .github/ci/baseline.mjs > artifacts/ci/baseline.json
+        run: node .github/ci/record.mjs baseline.json .github/ci/baseline.mjs
 
       - *build
 
       - name: Check the eleven generated contracts
         id: schemas
-        run: node scripts/generate-schemas.mjs --check | tee artifacts/ci/schemas.txt
+        run: node .github/ci/record.mjs schemas.txt scripts/generate-schemas.mjs --check
 
       - name: Inspect installed dependency tree and licences
         id: inventory
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: node scripts/verify-dependencies.mjs > artifacts/ci/dependencies.json
+        run: node .github/ci/record.mjs dependencies.json scripts/verify-dependencies.mjs
 
       - name: Compile an independent RF4 worktree
         id: rf4
@@ -152,23 +153,23 @@ jobs:
       - name: Check architecture, declarations and public SDK against RF4
         id: architecture
         if: ${{ !cancelled() && steps.rf4.outcome == 'success' }}
-        run: node scripts/verify-architecture.mjs "$RUNNER_TEMP/rf4" > artifacts/ci/architecture.json
+        run: node .github/ci/record.mjs architecture.json scripts/verify-architecture.mjs "$RUNNER_TEMP/rf4"
 
       - name: Exercise journal, session and paused-run compatibility
         id: compatibility
         if: ${{ !cancelled() && steps.rf4.outcome == 'success' }}
-        run: node docs/evidence/refactor-compatibility.mjs "$RUNNER_TEMP/rf4" > artifacts/ci/compatibility.json
+        run: node .github/ci/record.mjs compatibility.json docs/evidence/refactor-compatibility.mjs "$RUNNER_TEMP/rf4"
 
       - name: Verify read-only storage behavior as a regular user
         id: readonly
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: node scripts/verify-readonly.mjs > artifacts/ci/readonly.json
+        run: node .github/ci/record.mjs readonly.json scripts/verify-readonly.mjs
 
       - name: Test clean npm consumer, SDK, CLI and Python on loopback
         id: consumer
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
-          env -u COLLECTOR_TEST_BROWSER_MANIFEST node scripts/verify-package.mjs > artifacts/ci/consumer.json
+          env -u COLLECTOR_TEST_BROWSER_MANIFEST node .github/ci/record.mjs consumer.json scripts/verify-package.mjs
           npm pack --ignore-scripts --json --pack-destination artifacts/ci > artifacts/ci/pack.json
 
       - name: Collect core evidence from this workflow run
@@ -196,7 +197,14 @@ jobs:
           retention-days: 21
           if-no-files-found: error
           path: |
-            artifacts/ci/*.json
+            artifacts/ci/baseline.json
+            artifacts/ci/dependencies.json
+            artifacts/ci/architecture.json
+            artifacts/ci/compatibility.json
+            artifacts/ci/readonly.json
+            artifacts/ci/consumer.json
+            artifacts/ci/pack.json
+            artifacts/ci/result.json
             artifacts/ci/*.tgz
             artifacts/ci/schemas.txt
             artifacts/ci/report-tests.tap

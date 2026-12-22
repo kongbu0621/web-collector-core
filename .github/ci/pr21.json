@@ -4,6 +4,22 @@
   "testFiles": 226,
   "tests": 10065,
   "schemas": 11,
+  "rules": [
+    "missing validators and dropped evidence never turn into a green CI",
+    "CI success never grants release without external validation",
+    "failure takes priority over cancellation, skipped and missing steps",
+    "successful commands with invalid evidence cannot pass",
+    "truncated, skipped, duplicated and contradictory TAP cannot pass",
+    "real Node TAP with nested cases is accepted",
+    "every root test file runs once and all shards must match this run and commit",
+    "RF4 checks cannot be replaced by unrelated checks or another revision",
+    "an incomplete CI test log cannot pass the reporting gate",
+    "A21 and RF4 require evidence of unchanged files and denied operations",
+    "archive must match bytes and cross-language checks from fresh consumer",
+    "step output binds successful producer bytes and never promotes failed output",
+    "a self-consistent consumer inventory must include installed direct pins",
+    "a prior package with the same version and file sizes cannot replace this build"
+  ],
   "architecture": [
     "dependency-and-browser-locks",
     "all-rf4-schema-fields-preserved",

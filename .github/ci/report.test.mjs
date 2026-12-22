@@ -1,10 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { consumerReport } from '../../scripts/dependency-inventory.mjs';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
-import { accepts, checkConsumer, evaluate, verify } from './report.mjs';
+import { accepts, checkArchitecture, checkConsumer, checkPack, checkResolution, evaluate, verify } from './report.mjs';
 import { checkCore, checkFiles, totals } from './evidence.mjs';
 import { coreFiles, partition, runFiles, sha, shards } from './core.mjs';
 import policy from './pr21.json' with { type: 'json' };
@@ -129,59 +132,65 @@ test('every root test file runs once and all shards must match this run and comm
   items.pop();
   assert.throws(verifyParts);
 });
-test('RF4 checks cannot be replaced by unrelated checks or another revision', t => {
-  const dir = mkdtempSync(join(tmpdir(), 'report-arch-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const save = data => writeFileSync(join(dir, 'architecture.json'), JSON.stringify(data));
-  const { architecture } = verify(dir);
-  const valid = { status: 'PASS', baseline: policy.rf4, schemas: 11, modules: 61, declarations: 61, checks: policy.architecture };
-  save(valid);
-  assert.equal(architecture().checks, 11);
-  save({ ...valid, baseline: policy.baseline });
-  assert.throws(architecture);
-  save({ ...valid, checks: ['other', ...valid.checks.slice(1)] });
-  assert.throws(architecture, /Missing check/);
+test('RF4 checks cannot be replaced by unrelated checks or another revision', () => {
+  const files = ['dist/index.js', 'dist/index.d.ts'];
+  const valid = { status: 'PASS', baseline: policy.rf4, schemas: 11, modules: 1, declarations: 1, checks: policy.architecture };
+  assert.equal(checkArchitecture(valid, files).checks, 11);
+  assert.throws(() => checkArchitecture({ ...valid, baseline: policy.baseline }, files));
+  assert.throws(() => checkArchitecture({ ...valid, checks: ['other', ...valid.checks.slice(1)] }, files), /Missing check/);
+  assert.throws(() => checkArchitecture({ ...valid, modules: 2, declarations: 2 }, files));
 });
+
+function writeEvidence(dir, name, content) {
+  const bytes = typeof content === 'string' ? content : JSON.stringify(content);
+  writeFileSync(join(dir, name), bytes);
+  return { sha256: sha(bytes) };
+}
+
 test('an incomplete CI test log cannot pass the reporting gate', t => {
   const dir = mkdtempSync(join(tmpdir(), 'report-rules-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const { rules } = verify(dir);
-  const save = tap => writeFileSync(join(dir, 'report-tests.tap'), tap);
-  for (const tap of ['', fixtureTap(10), fixtureTap(11).replace('ok 1 - sample', 'ok 1 - sample # TODO')]) {
-    save(tap);
-    assert.throws(rules);
+  const save = tap => writeEvidence(dir, 'report-tests.tap', tap);
+  let i = 0;
+  const tap = fixtureTap(policy.rules.length).replaceAll('sample', () => policy.rules[i++]);
+  const outputs = save(tap);
+  assert.equal(rules(outputs).pass, policy.rules.length);
+  assert.throws(() => rules(), /step output/);
+  assert.throws(() => rules({ sha256: sha('other') }), /step output/);
+  for (const broken of ['', fixtureTap(100), tap.replace(policy.rules[0], 'unrelated'),
+    tap.replace(policy.rules[0], policy.rules[1]), tap.replace('ok 1 -', 'not ok 1 -')]) {
+    const changed = save(broken);
+    assert.throws(() => rules(outputs), /step output/);
+    assert.throws(() => rules(changed));
   }
-  save(fixtureTap(11));
-  assert.equal(rules().pass, 11);
 });
 test('A21 and RF4 require evidence of unchanged files and denied operations', t => {
   const dir = mkdtempSync(join(tmpdir(), 'report-storage-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const { readonly, compatibility } = verify(dir);
-  const save = (name, data) => writeFileSync(join(dir, name + '.json'), JSON.stringify(data));
+  const save = (name, data) => writeEvidence(dir, name + '.json', data);
   const a21 = { test: 'A21', access: 'EACCES', mode: '0500', writable: false, status: 'STORAGE_ERROR',
     events: 0, network: 0, existing_file_unchanged: true, journal_unchanged: true,
     initialized: { writable: false, denied: ['collect', 'resume', 'export'] },
     sync_denied: { mode: '0300', parents: ['root', 'runs'], access: 'EACCES' },
     restored: { status: 'success', network: 1 } };
-  save('readonly', a21);
-  readonly();
+  readonly(save('readonly', a21));
   for (const change of [{ writable: true }, { status: 'success' }, { network: 1 },
     { journal_unchanged: false }, { initialized: { writable: false, denied: [] } }, { restored: null }]) {
-    save('readonly', { ...a21, ...change });
-    assert.throws(readonly);
+    const outputs = save('readonly', { ...a21, ...change });
+    assert.throws(() => readonly(outputs));
   }
   save('baseline', { version: '0.1.0-current' });
   const hashes = { 'run.sqlite': sha('db'), 'events.jsonl': sha('events'), 'records.jsonl': sha('records') };
   const valid = { status: 'PASS', checks: policy.compatibility, previous_commit: policy.rf4,
     previous_runtime: 'rf3', current_runtime: 'current', journal_format: 4,
     terminal_content_sha256: hashes, paused_content_sha256: hashes };
-  save('compatibility', valid);
-  assert.equal(compatibility().checks, 10);
+  assert.equal(compatibility(save('compatibility', valid)).checks, 10);
   for (const change of [{ previous_runtime: 'unknown' }, { terminal_content_sha256: null },
     { paused_content_sha256: { ...hashes, 'run.sqlite': '' } }, { checks: valid.checks.slice(1) }]) {
-    save('compatibility', { ...valid, ...change });
-    assert.throws(compatibility);
+    const outputs = save('compatibility', { ...valid, ...change });
+    assert.throws(() => compatibility(outputs));
   }
 });
 test('archive must match bytes and cross-language checks from fresh consumer', () => {
@@ -194,4 +203,49 @@ test('archive must match bytes and cross-language checks from fresh consumer', (
   assert.throws(() => checkConsumer(report, 'other.tgz', bytes));
   checks.splice(checks.indexOf('relocated-batch-python'), 1, 'unrelated');
   assert.throws(() => checkConsumer(report, report.package, bytes));
+});
+
+test('step output binds successful producer bytes and never promotes failed output', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'report-record-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  mkdirSync(join(cwd, 'artifacts/ci'), { recursive: true });
+  const output = join(cwd, 'output');
+  const script = fileURLToPath(new URL('./record.mjs', import.meta.url));
+  const run = source => spawnSync(process.execPath, [script, 'sample.json', '-e', source],
+    { cwd, env: { ...process.env, GITHUB_OUTPUT: output }, encoding: 'utf8' });
+  const good = run("process.stdout.write('ok\\n')");
+  assert.equal(good.status, 0, good.stderr);
+  const expected = 'sha256=' + sha('ok\n') + '\n';
+  assert.equal(readFileSync(output, 'utf8'), expected);
+  assert.equal(readFileSync(join(cwd, 'artifacts/ci/sample.json'), 'utf8'), 'ok\n');
+  assert.equal(run("process.stdout.write('ok\\n');process.exitCode=1").status, 1);
+  assert.equal(run('').status, 1);
+  assert.equal(readFileSync(output, 'utf8'), expected);
+});
+
+test('a self-consistent consumer inventory must include installed direct pins', () => {
+  const lock = JSON.parse(readFileSync('package-lock.json'));
+  const rows = Object.entries(lock.packages).filter(([path]) => path)
+    .map(([path, { version, license, integrity }]) => ({ path, version, license, integrity, installed: true }));
+  checkResolution(consumerReport(rows, lock));
+  assert.throws(() => checkResolution(consumerReport([], lock)), /direct dependency/);
+  const first = rows.find(row => row.path === 'node_modules/' + Object.keys(lock.packages[''].dependencies)[0]);
+  for (const change of [{ installed: false }, { version: '0.0.0' }]) {
+    const changed = rows.map(row => row === first ? { ...row, ...change } : row);
+    assert.throws(() => checkResolution(consumerReport(changed, lock)), /direct dependency/);
+  }
+});
+
+test('a prior package with the same version and file sizes cannot replace this build', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'report-pack-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  writeFileSync(join(cwd, 'package.json'), JSON.stringify({ name: 'ci-fixture', version: '1.0.0' }));
+  writeFileSync(join(cwd, 'index.js'), 'export default 1');
+  const npm = process.env.npm_execpath;
+  const args = ['pack', '--ignore-scripts', '--offline', '--json'];
+  const pack = JSON.parse(execFileSync(npm ? process.execPath : 'npm', npm ? [npm, ...args] : args, { cwd }));
+  rmSync(join(cwd, pack[0].filename));
+  checkPack(pack, cwd);
+  writeFileSync(join(cwd, 'index.js'), 'export default 2');
+  assert.throws(() => checkPack(pack, cwd), /checkout and build/);
 });

@@ -10,9 +10,9 @@
 | --- | --- |
 | 输入与构建 | 基线是受测提交的祖先。Ubuntu 24.04 x64 普通用户使用 `.nvmrc` 的 Node 24、独立 Python 3.11 venv 和项目 npm 缓存。按锁文件安装并编译 |
 | 核心回归 | 保留基线 226 个顶层测试文件。按路径排序轮流分配到 8 组，组内串行。逐组核对文件清单、Node 逐文件执行记录、TAP、提交和构建摘要，合计至少 10,065 项全通过，失败、跳过、取消、待办均为零 |
-| 接口与依赖 | 11 份 Schema 与生成结果逐字一致。核对安装树、依赖锁和浏览器锁，归档许可清单。再分发许可需独立审查 |
+| 接口与依赖 | 11 份 Schema 与生成结果逐字一致。核对安装树、依赖锁和浏览器锁，核对许可文件名称与摘要格式，拒绝许可文件清单整体缺失。再分发许可需独立审查 |
 | 架构与兼容 | 在独立工作树编译 RF4 `972bdee2e6651ae9901317528ec282e23beeb612`。核对 11 项架构检查及 10 项旧版日志、会话、导出、清理和恢复检查。另验证普通用户只读存储拒绝、日志不变和恢复 |
-| 独立包 | 在新目录安装打包结果，执行 37 项非浏览器检查，含 JS、TypeScript、CLI、Python、插件、批量采集与暂停恢复。核对包清单、大小、npm SHA-512 完整性及受测包与归档包的 SHA-256 |
+| 独立包 | 在新目录安装打包结果，执行 37 项非浏览器检查，含 JS、TypeScript、CLI、Python、插件、批量采集与暂停恢复。用当前工作树离线试打包，逐项核对清单、大小和 SHA-512 完整性，再核对受测包与归档包的 SHA-256 |
 
 测试文件增删改记录在 `baseline.json` 的 `changedTests`。数量和文件名无法证明每条历史断言都还有效。修改测试或调整基线时，在 PR 里说明受影响的行为、原因和替代证据。复核实际 diff，尤其关注持久化、取消、恢复和对外接口。
 
@@ -29,13 +29,16 @@
 
 汇总优先显示 FAIL，其次为 BLOCKED。只有必需项全部 PASS 才通过。矩阵中任一组失败时其余组继续执行，先从对应组的 TAP 定位原因。重试时只复用同一运行、同一提交、相同 Node 版本和构建摘要下已成功的组。每组尝试号必须为正且不超过当前尝试号。
 
+自测、基线、Schema、依赖、架构、兼容、只读存储和独立消费这 8 个步骤由 [record.mjs](../.github/ci/record.mjs) 记录原始输出。命令成功且输出非空时，才把原始字节的 SHA-256 传给汇总步骤。汇总重新读取文件并比对，结果写入 `result.json` 对应项的 `evidence.reportSha256`。这项检查用于发现同一次运行内的文件丢失或替换。复核下载的 ZIP 时，还要对照 GitHub 运行记录中的归档摘要。
+
 复核时按以下顺序检查归档。
 
 1. 对照 `shards/core-*/files.json` 中的分组、构建摘要和两个文件的 SHA-256。构建摘要覆盖排序后的 `dist/` 文件相对路径及内容。每组运行前后和汇总时都要一致。
-2. 核对 `cases.ndjson` 的 Node 逐文件汇总。每个分配的文件必须有且仅有一条记录，包含实际执行的测试。空文件产生的合成成功不能计入。逐组核对 `results.tap` 的子测试序号、计划数和总数，套件不计入用例下限。报告器自身的 11 项回归检查另存为 `report-tests.tap`。
-3. 查看 `consumer.json` 的 `consumerDependencies`。独立安装按自身的锁文件校验，传递依赖解析可能与源码锁不同。摘要列出差异条数，发布前复核版本、完整性、许可及只在源码树出现的依赖。
+2. 核对 `cases.ndjson` 的 Node 逐文件汇总。每个分配的文件必须有且仅有一条记录，包含实际执行的测试。空文件产生的合成成功不能计入。逐组核对 `results.tap` 的子测试序号、计划数和总数，套件不计入用例下限。报告器自身的 14 项回归检查另存为 `report-tests.tap`，按清单逐项核对名称。
+3. 对照受测提交的源码、文档和归档里的 `dist/`，使用同版本 npm 运行 `npm pack --ignore-scripts --offline --dry-run --json`。结果应与 `pack.json` 一致，避免混入同版本号的旧包。
+4. 查看 `consumer.json` 的 `consumerDependencies`，确认项目直接依赖均已安装且版本与锁定值一致。独立安装按自身的锁文件校验，传递依赖解析可能与源码锁不同。摘要列出差异条数，发布前复核版本、完整性、许可及只在源码树出现的依赖。
 
-本地在项目专属环境、仓库根目录运行 `node --test .github/ci/*.test.mjs` 和 `node .github/ci/baseline.mjs`。在 Windows 上调用基线脚本时，将 `npm_execpath` 指向项目环境中的 `npm-cli.js`。完整串行回归用 `npm run check`，独立包用 `npm run verify:package`。非浏览器复验需先取消 `COLLECTOR_TEST_BROWSER_MANIFEST`。详见[安装与复验](v01-operations.md)。
+本地在项目专属环境、仓库根目录运行 `node --test .github/ci/*.test.mjs` 和 `node .github/ci/baseline.mjs`。在 Windows 上运行上述命令前，将 `npm_execpath` 指向项目环境中的 `npm-cli.js`。完整串行回归用 `npm run check`，独立包用 `npm run verify:package`。非浏览器复验需先取消 `COLLECTOR_TEST_BROWSER_MANIFEST`。详见[安装与复验](v01-operations.md)。
 
 ## 发布前必须完成的验证
 
