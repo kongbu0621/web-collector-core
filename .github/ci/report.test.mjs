@@ -277,17 +277,48 @@ test('step output binds successful producer bytes and never promotes failed outp
   assert.equal(readFileSync(output, 'utf8'), expected);
 });
 
-test('a self-consistent consumer inventory must include installed direct pins', () => {
+function consumerFixture() {
   const lock = JSON.parse(readFileSync('package-lock.json'));
   const rows = Object.entries(lock.packages).filter(([path]) => path)
     .map(([path, { version, license, integrity }]) => ({ path, version, license, integrity, installed: true }));
-  checkResolution(consumerReport(rows, lock));
-  assert.throws(() => checkResolution(consumerReport([], lock)), /direct dependency/);
-  const first = rows.find(row => row.path === 'node_modules/' + Object.keys(lock.packages[''].dependencies)[0]);
-  for (const change of [{ installed: false }, { version: '0.0.0' }]) {
-    const changed = rows.map(row => row === first ? { ...row, ...change } : row);
-    assert.throws(() => checkResolution(consumerReport(changed, lock)), /direct dependency/);
+  const check = items => checkResolution(consumerReport(items, lock));
+  const replace = (target, change) => {
+    assert.ok(target);
+    return rows.map(row => row === target ? { ...row, ...change } : row);
+  };
+  return { lock, rows, check, replace, other: 'sha512-' + Buffer.alloc(64, 1).toString('base64') };
+}
+
+test('a self-consistent consumer inventory must include installed direct pins', () => {
+  const { lock, rows, check, replace, other } = consumerFixture();
+  assert.equal(check(rows), Object.keys(lock.packages[''].dependencies).length);
+  assert.throws(() => check([]), /direct dependency/);
+  const first = rows.find(row => row.path === 'node_modules/@crawlee/basic');
+  const nested = { ...first, path: 'node_modules/' + lock.name + '/' + first.path };
+  for (const change of [{ installed: false }, { version: '0.0.0' }, { license: 'changed' },
+    { integrity: undefined }, { integrity: other }]) {
+    assert.throws(() => check(replace(first, change)), /direct dependency/);
   }
+  check([...replace(first, { version: '3.0.0', integrity: other }), nested]);
+  assert.throws(() => check([...rows, { ...nested, integrity: other }]), /direct dependency/);
+  check([...rows, { ...nested, installed: false }]);
+});
+
+test('consumer evidence must resolve required children and preserve locked package identities', () => {
+  const { lock, rows, check, replace, other } = consumerFixture();
+  const child = rows.find(row => row.path === 'node_modules/@apify/consts');
+  assert.throws(() => check(rows.filter(row => row !== child)), /Missing dependency/);
+  assert.throws(() => check(replace(child, { installed: false })), /Missing dependency/);
+  assert.throws(() => check(replace(child, { version: '0.0.0' })), /Inconsistent metadata/);
+  for (const change of [{ license: '', integrity: other }, { integrity: 'sha512-invalid' },
+    { integrity: other.slice(0, -3) + 'B==' }]) {
+    assert.throws(() => check(replace(child, change)), /@apify\/consts/);
+  }
+  for (const path of ['node_modules/../bad', 'node_modules/' + lock.name, 'node_modules/absent/' + child.path]) {
+    assert.throws(() => check([...rows, { ...child, path, integrity: other }]));
+  }
+  check(replace(child, { version: '3.3.2', integrity: other }));
+  check(replace(rows.find(row => row.path === 'node_modules/fsevents'), { installed: false }));
 });
 
 test('a prior package with the same version and file sizes cannot replace this build', t => {

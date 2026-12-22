@@ -74,6 +74,59 @@ function checkInventory(r) {
   assert.equal(r.installed, r.packages.filter(p => p.installed).length);
 }
 
+const parentPackage = path => path.slice(0, Math.max(0, path.lastIndexOf('/node_modules/')));
+
+// Resolve the installed copy, including a scoped package nested under the
+// consumer. A lock entry omitted on this platform cannot satisfy an import.
+function resolveInstalled(installed, parent, name) {
+  for (;;) {
+    const path = (parent ? parent + '/' : '') + 'node_modules/' + name;
+    if (installed.has(path)) return installed.get(path);
+    if (!parent) return;
+    parent = parentPackage(parent);
+  }
+}
+
+function checkConsumerTree(inventory, lock) {
+  const root = 'node_modules/' + lock.name;
+  const installed = new Map(inventory.filter(row => row.installed).map(row => [row.path, row]));
+  const direct = Object.entries(lock.packages[''].dependencies);
+  for (const [name, version] of direct) {
+    const actual = resolveInstalled(installed, root, name);
+    const pin = lock.packages['node_modules/' + name];
+    assert.ok(actual && actual.version === version && actual.integrity === pin.integrity &&
+      actual.license === pin.license, 'Missing or changed direct dependency: ' + name);
+  }
+
+  // For identical tarballs we know which imports must be resolvable even
+  // after npm relocates a package. Only the live installer has the complete
+  // dependency graph of newly resolved transitive versions.
+  const known = new Map();
+  for (const [path, pin] of Object.entries(lock.packages)) {
+    if (path) known.set(pin.integrity, { ...pin, name: path.split('node_modules/').at(-1) });
+  }
+  for (const { path, version, license, integrity, installed: present } of inventory) {
+    assert.notEqual(path, root, 'Consumer inventory includes the project itself');
+    assert.match(path, /^node_modules\//);
+    const names = path.slice('node_modules/'.length).split('/node_modules/');
+    for (const name of names) assert.match(name, /^(?:@[\w-][\w.-]*\/)?[\w-][\w.-]*$/, path);
+    assert.ok([version, license].every(s => typeof s === 'string' && s.trim()), path);
+    assert.match(integrity, /^sha512-[A-Za-z0-9+/]{86}==$/, path);
+    assert.equal('sha512-' + Buffer.from(integrity.slice(7), 'base64').toString('base64'), integrity, path);
+    const pin = known.get(integrity);
+    if (pin) assert.ok(pin.name === names.at(-1) && pin.version === version && pin.license === license,
+      'Inconsistent metadata for locked tarball: ' + path);
+    if (!present) continue;
+    const parent = parentPackage(path);
+    assert.ok(!parent || parent === root || installed.has(parent), 'Missing consumer parent: ' + parent);
+    for (const name of Object.keys(pin?.dependencies ?? {})) {
+      if (Object.hasOwn(pin.optionalDependencies ?? {}, name)) continue;
+      assert.ok(resolveInstalled(installed, path, name), 'Missing dependency ' + name + ' of ' + path);
+    }
+  }
+  return direct.length;
+}
+
 // Replay the consumer's delta against the checkout lock. An empty or edited
 // differences list must not hide a different installation behind the same hash.
 export function checkResolution(deps) {
@@ -83,14 +136,10 @@ export function checkResolution(deps) {
   for (const path of deps.sourceOnly) pins.delete(path);
   for (const pin of deps.differences) pins.set(pin.path, pin);
   const omitted = new Set(deps.omitted);
-  for (const [name, version] of Object.entries(lock.packages[''].dependencies)) {
-    const nested = 'node_modules/' + lock.name + '/node_modules/' + name;
-    const path = pins.has(nested) ? nested : 'node_modules/' + name;
-    assert.ok(!omitted.has(path) && pins.get(path)?.version === version, 'Missing or changed direct dependency: ' + name);
-  }
   const inventory = Array.from(pins, ([path, { version, license, integrity }]) =>
     ({ path, version, license, integrity, installed: !omitted.has(path) }));
   assert.deepEqual(deps, consumerReport(inventory, lock));
+  return checkConsumerTree(inventory, lock);
 }
 
 export function checkArchitecture(r, files) {
@@ -207,8 +256,8 @@ export function verify(dir, head, run, attempt) {
       assert.equal(report.assets, assets.length);
       for (const name of ['package.json', 'dist/cli/index.js', ...built, ...assets]) assert.ok(paths.has(name), name);
       const deps = report.consumerDependencies;
-      checkResolution(deps);
-      return { ...evidence, dependencyDifferences: deps.differences.length };
+      const directDependencies = checkResolution(deps);
+      return { ...evidence, directDependencies, dependencyDifferences: deps.differences.length };
     }),
     core() {
       const groups = Array.from({ length: shards }, (_, i) => 'core-' + (i + 1));
@@ -262,7 +311,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     '## v0.1 · ' + head,
     '**CI ' + result.ci + ' · Release ' + result.release + '**', '',
     ...(core ? [core.pass + ' core tests passed across ' + core.files + ' files.', ''] : []),
-    ...(consumer ? [consumer.checks + ' package checks passed. Consumer dependency differences from source lock: '
+    ...(consumer ? [consumer.checks + ' package checks passed. ' + consumer.directDependencies
+      + ' direct dependencies match the source lock. Consumer dependency differences from source lock: '
       + consumer.dependencyDifferences + '. Review `consumer.json` before release.', ''] : []),
     '| Check | Status |', '| --- | --- |',
     ...rows.map(c => '| ' + c.id + ' | ' + c.status + ' |'), '',

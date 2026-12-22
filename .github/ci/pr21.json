@@ -20,6 +20,7 @@
     "archive must match bytes and cross-language checks from fresh consumer",
     "step output binds successful producer bytes and never promotes failed output",
     "a self-consistent consumer inventory must include installed direct pins",
+    "consumer evidence must resolve required children and preserve locked package identities",
     "a prior package with the same version and file sizes cannot replace this build",
     "a group must execute the committed inputs and leave them unchanged"
   ],

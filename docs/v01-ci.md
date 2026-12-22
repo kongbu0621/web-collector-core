@@ -36,9 +36,10 @@
 复核时按以下顺序检查归档。
 
 1. 对照 `shards/core-*/files.json` 中的分组、构建摘要和两个文件的 SHA-256。构建摘要覆盖排序后的 `dist/` 文件相对路径及内容。每组运行前后和汇总时都要一致。`testsSha256` 按相同算法覆盖 `tests/` 下的全部文件，包括测试辅助代码和样本。基线、8 组和汇总都要匹配。
-2. 核对 `cases.ndjson` 的 Node 逐文件汇总。每个分配的文件必须有且仅有一条记录，包含实际执行的测试。按分配顺序对照 `results.tap`，每个文件对应连续的 `tests + suites` 条 `ok` 行。`resultsSha256` 来自 Node 对该文件实际通过事件的 TAP 渲染，覆盖用例名称、序号和嵌套缩进。复算时把这些行去掉换行符，保留行首空格，按 `JSON.stringify` 序列化字符串数组后取 UTF-8 字节的 SHA-256。还需核对逐文件顶层数量、分组计划和总数，套件不计入用例下限。报告器自身的 17 项回归检查另存为 `report-tests.tap`，按清单逐项核对名称。
+2. 核对 `cases.ndjson` 的 Node 逐文件汇总。每个分配的文件必须有且仅有一条记录，包含实际执行的测试。按分配顺序对照 `results.tap`，每个文件对应连续的 `tests + suites` 条 `ok` 行。`resultsSha256` 来自 Node 对该文件实际通过事件的 TAP 渲染，覆盖用例名称、序号和嵌套缩进。复算时把这些行去掉换行符，保留行首空格，按 `JSON.stringify` 序列化字符串数组后取 UTF-8 字节的 SHA-256。还需核对逐文件顶层数量、分组计划和总数，套件不计入用例下限。报告器自身的 18 项回归检查另存为 `report-tests.tap`，按清单逐项核对名称。
 3. 对照受测提交的源码、文档和归档里的 `dist/`，使用同版本 npm 运行 `npm pack --ignore-scripts --offline --dry-run --json`。结果应与 `pack.json` 一致，避免混入同版本号的旧包。
-4. 查看 `consumer.json` 的 `consumerDependencies`，确认项目直接依赖均已安装且版本与锁定值一致。独立安装按自身的锁文件校验，传递依赖解析可能与源码锁不同。摘要列出差异条数，发布前复核版本、完整性、许可及只在源码树出现的依赖。
+4. 查看 `consumer.json` 的 `consumerDependencies`。汇总按实际安装路径优先核对最近的副本，未安装的可选包不参与查找。每个运行时直接依赖的版本、SHA-512 完整性值和许可声明必须与源码锁一致。通过数量见 `result.json` 的 `checks` 数组中 `id` 为 `consumer` 的 `evidence.directDependencies`。
+5. 核对差异清单的路径、版本、许可和摘要格式。对能按完整性值在源码锁中找到的安装包，复查包名、版本、许可和必需依赖是否可找到。npm 可以重新解析传递依赖，新版本的完整依赖关系由独立安装步骤根据消费端自己的锁文件和实际安装树检查。发布前复核差异项及只在源码树出现的依赖。
 
 本地在项目专属环境、仓库根目录运行 `node --test .github/ci/*.test.mjs`。基线脚本 `node .github/ci/baseline.mjs` 需在候选输入与提交一致的工作树中运行。在 Windows 上运行上述命令前，将 `npm_execpath` 指向项目环境中的 `npm-cli.js`。完整串行回归用 `npm run check`，独立包用 `npm run verify:package`。非浏览器复验需先取消 `COLLECTOR_TEST_BROWSER_MANIFEST`。详见[安装与复验](v01-operations.md)。
 
