@@ -145,6 +145,9 @@ export function checkResolution(deps) {
 export function checkArchitecture(r, files) {
   assert.equal(r.baseline, policy.rf4);
   assert.equal(r.schemas, policy.schemas);
+  assert.equal(r.unchanged_test_files, policy.rf4TestFiles - policy.rf4Revisions.length);
+  assert.ok(Array.isArray(r.revised_test_files));
+  assert.deepEqual([...r.revised_test_files].sort(), policy.rf4Revisions);
   assert.equal(r.modules, files.filter(file => file.endsWith('.js')).length);
   assert.equal(r.declarations, files.filter(file => file.endsWith('.d.ts')).length);
   assert.ok(r.modules > 0 && r.modules === r.declarations);
@@ -222,9 +225,15 @@ export function verify(dir, head, run, attempt) {
       assert.equal(r.journal_format, 4);
       assert.equal(r.current_runtime, json('baseline').version.split('-').at(-1));
       assert.equal(r.previous_runtime, 'rf3');
-      for (const hashes of [r.terminal_content_sha256, r.paused_content_sha256]) {
-        assert.deepEqual(Object.keys(hashes).sort(), ['events.jsonl', 'records.jsonl', 'run.sqlite']);
+      for (const run of ['terminal', 'paused']) {
+        const hashes = r[run + '_content_sha256'];
+        assert.deepEqual(Object.keys(hashes).sort(), ['config.json', 'events.jsonl', 'records.jsonl', 'run.sqlite', 'state.json']);
         for (const hash of Object.values(hashes)) assert.match(hash, /^[a-f0-9]{64}$/);
+        assert.deepEqual(r[run + '_after_inspect_sha256'], hashes, 'RF4 ' + run + ' changed during inspection');
+      }
+      // The two fixtures have distinct run IDs and end with different lifecycle events.
+      for (const name of ['events.jsonl', 'state.json']) {
+        assert.notEqual(r.terminal_content_sha256[name], r.paused_content_sha256[name], 'Reused RF4 ' + name);
       }
       return checkList(r, policy.compatibility);
     }),

@@ -221,8 +221,14 @@ test('every root test file runs once and all shards must match this run and comm
 });
 test('RF4 checks cannot be replaced by unrelated checks or another revision', () => {
   const files = ['dist/index.js', 'dist/index.d.ts'];
-  const valid = { status: 'PASS', baseline: policy.rf4, schemas: 11, modules: 1, declarations: 1, checks: policy.architecture };
+  const valid = { status: 'PASS', baseline: policy.rf4, schemas: 11, modules: 1, declarations: 1, checks: policy.architecture,
+    unchanged_test_files: 43, revised_test_files: [...policy.rf4Revisions].reverse() };
   assert.equal(checkArchitecture(valid, files).checks, 11);
+  for (const change of [{ unchanged_test_files: 54 }, { revised_test_files: undefined },
+    { revised_test_files: ['tests/other.mjs', ...policy.rf4Revisions.slice(1)] },
+    { revised_test_files: [policy.rf4Revisions[1], ...policy.rf4Revisions.slice(1)] }]) {
+    assert.throws(() => checkArchitecture({ ...valid, ...change }, files));
+  }
   assert.throws(() => checkArchitecture({ ...valid, baseline: policy.baseline }, files));
   assert.throws(() => checkArchitecture({ ...valid, checks: ['other', ...valid.checks.slice(1)] }, files), /Missing check/);
   assert.throws(() => checkArchitecture({ ...valid, modules: 2, declarations: 2 }, files));
@@ -257,10 +263,10 @@ test('an incomplete CI test log cannot pass the reporting gate', t => {
     assert.throws(() => rules(changed));
   }
 });
-test('A21 and RF4 require evidence of unchanged files and denied operations', t => {
+test('A21 requires evidence of unchanged files and denied operations', t => {
   const dir = mkdtempSync(join(tmpdir(), 'report-storage-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const { readonly, compatibility } = verify(dir);
+  const { readonly } = verify(dir);
   const save = (name, data) => writeEvidence(dir, name + '.json', data);
   const a21 = { test: 'A21', access: 'EACCES', mode: '0500', writable: false, status: 'STORAGE_ERROR',
     events: 0, network: 0, existing_file_unchanged: true, journal_unchanged: true,
@@ -273,16 +279,37 @@ test('A21 and RF4 require evidence of unchanged files and denied operations', t 
     const outputs = save('readonly', { ...a21, ...change });
     assert.throws(() => readonly(outputs));
   }
-  save('baseline', { version: '0.1.0-current' });
-  const hashes = { 'run.sqlite': sha('db'), 'events.jsonl': sha('events'), 'records.jsonl': sha('records') };
+});
+
+test('RF4 inspection must preserve both original runs from the first read', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'report-rf4-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { compatibility } = verify(dir);
+  writeEvidence(dir, 'baseline.json', { version: '0.1.0-current' });
+  const files = ['config.json', 'state.json', 'events.jsonl', 'records.jsonl', 'run.sqlite'];
+  const hashes = run => Object.fromEntries(files.map(file => [file, sha(run + file)]));
+  const terminal = hashes('terminal'), paused = hashes('paused');
   const valid = { status: 'PASS', checks: policy.compatibility, previous_commit: policy.rf4,
     previous_runtime: 'rf3', current_runtime: 'current', journal_format: 4,
-    terminal_content_sha256: hashes, paused_content_sha256: hashes };
-  assert.equal(compatibility(save('compatibility', valid)).checks, 10);
+    terminal_content_sha256: terminal, terminal_after_inspect_sha256: terminal,
+    paused_content_sha256: paused, paused_after_inspect_sha256: paused };
+  const check = change => compatibility(writeEvidence(dir, 'compatibility.json', { ...valid, ...change }));
+  assert.equal(check({}).checks, 10);
   for (const change of [{ previous_runtime: 'unknown' }, { terminal_content_sha256: null },
-    { paused_content_sha256: { ...hashes, 'run.sqlite': '' } }, { checks: valid.checks.slice(1) }]) {
-    const outputs = save('compatibility', { ...valid, ...change });
-    assert.throws(() => compatibility(outputs));
+    { checks: valid.checks.slice(1) }, { paused_content_sha256: terminal, paused_after_inspect_sha256: terminal }]) {
+    assert.throws(() => check(change));
+  }
+  for (const run of ['terminal', 'paused']) {
+    const before = run + '_content_sha256', after = run + '_after_inspect_sha256';
+    assert.throws(() => check({ [after]: undefined }));
+    for (const file of files) {
+      const changed = { ...valid[before], [file]: sha('changed') };
+      assert.throws(() => check({ [after]: changed }), /changed during inspection/);
+      for (const value of [undefined, 'invalid']) {
+        const broken = { ...valid[before], [file]: value };
+        assert.throws(() => check({ [before]: broken, [after]: broken }));
+      }
+    }
   }
 });
 test('archive must match bytes and cross-language checks from fresh consumer', () => {

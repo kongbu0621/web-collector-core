@@ -44,10 +44,14 @@
 
    本版本的 `resultsSha256` 由 Node 通过事件生成。复算时从 TAP 取每条 `ok` 行（保留缩进，去掉换行符）及其诊断块中的类型，组成 `[行文本, "test" 或 "suite"]`。按顺序用 `JSON.stringify` 序列化这些二元组构成的数组，再对 UTF-8 字节计算 SHA-256。耗时不参与摘要。旧版仅对行文本求摘要，复核历史运行时使用对应提交的校验器。
 
-   报告器自身的 21 项回归检查另存为 `report-tests.tap`，清单中的每项必须对应同名顶层测试，套件名称不能代替测试名称。
+   报告器自身的 22 项回归检查另存为 `report-tests.tap`，清单中的每项必须对应同名顶层测试，套件名称不能代替测试名称。
 3. 对照受测提交的源码、文档和归档里的 `dist/`，使用同版本 npm 运行 `npm pack --ignore-scripts --offline --dry-run --json`。结果应与 `pack.json` 一致，避免混入同版本号的旧包。
 4. 查看 `consumer.json` 的 `consumerDependencies`。汇总按实际安装路径优先核对最近的副本，未安装的可选包不参与查找。每个运行时直接依赖的版本、SHA-512 完整性值和许可声明必须与源码锁一致。通过数量见 `result.json` 的 `checks` 数组中 `id` 为 `consumer` 的 `evidence.directDependencies`。
 5. 核对差异清单的路径、版本、许可和摘要格式。对能按完整性值在源码锁中找到的安装包，复查包名、版本、许可和必需依赖是否可找到。npm 可以重新解析传递依赖，新版本的完整依赖关系由独立安装步骤根据消费端自己的锁文件和实际安装树检查。发布前复核差异项及只在源码树出现的依赖。
+6. 核对 `architecture.json` 中 RF4 原有的 54 个测试及辅助文件。43 个保持不变，11 个修订路径须与清单一致。架构脚本在独立工作树上核验文件内容。
+7. 在 `compatibility.json` 中分别对照已结束任务（`terminal`）和暂停任务（`paused`）的 `*_content_sha256` 与 `*_after_inspect_sha256`。两组各自记录新版首次读取前后的 `config.json`、`state.json`、`events.jsonl`、`records.jsonl` 和 `run.sqlite`，同一任务的文件摘要必须保持不变。旧归档缺少首读前的快照，只能用原提交的校验器复核。
+
+兼容脚本还将新版读取的任务摘要与 RF4 最后一个事件的数据逐项对照，在恢复被拒绝后立即复核暂停任务的文件。会话验证先复用旧版写入的测试 Cookie，再发起一次请求，确认新版保存的会话仍能加载并携带该 Cookie。归档不包含会话内容。
 
 本地在项目专属环境、仓库根目录运行 `node --test .github/ci/*.test.mjs`。基线脚本 `node .github/ci/baseline.mjs` 需在候选输入与提交一致的工作树中运行。在 Windows 上运行上述命令前，将 `npm_execpath` 指向项目环境中的 `npm-cli.js`。完整串行回归用 `npm run check`，独立包用 `npm run verify:package`。非浏览器复验需先取消 `COLLECTOR_TEST_BROWSER_MANIFEST`。详见[安装与复验](v01-operations.md)。
 
