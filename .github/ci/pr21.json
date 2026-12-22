@@ -13,6 +13,7 @@
     "real Node TAP with nested cases is accepted",
     "invalid groups fail at the producer and retain diagnostics for retry",
     "file summaries agree with ordered TAP even when group totals match",
+    "suite results cannot inflate tests or move between files even when totals match",
     "every root test file runs once and all shards must match this run and commit",
     "RF4 checks cannot be replaced by unrelated checks or another revision",
     "an incomplete CI test log cannot pass the reporting gate",

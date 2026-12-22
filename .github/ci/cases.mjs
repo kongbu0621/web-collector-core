@@ -1,14 +1,16 @@
+import assert from 'node:assert/strict';
 import { relative, sep } from 'node:path';
 import { tap } from 'node:test/reporters';
 import { sha } from './evidence.mjs';
 
-// Render pass events with Node's own escaping. Ignore variable timings and
-// diagnostics, retaining the name, nesting and ordinal of each result.
+// Use Node's escaping for the result line, but take test vs suite directly
+// from the event, independently of the TAP metadata parsed at aggregation.
 async function passDigest(passes) {
   let text = '';
   for await (const chunk of tap(passes)) text += chunk;
   const lines = text.split(/\r?\n/).filter(line => /^ *ok \d+ - /.test(line));
-  return sha(JSON.stringify(lines));
+  assert.equal(lines.length, passes.length, 'Expected one result per pass event');
+  return sha(JSON.stringify(lines.map((line, i) => [line, passes[i].data.details.type])));
 }
 
 export default async function* cases(events) {

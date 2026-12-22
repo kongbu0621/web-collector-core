@@ -10,8 +10,19 @@ export function partition(files, index) {
 
 export const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
-// Parse the pinned Node reporter's end-of-stream counters, including suite
-// nodes (which appear as "ok" but do not count towards the test floor).
+// Node's pinned TAP reporter gives every successful test and suite a
+// diagnostic block. A test with children can look just like a suite.
+function resultType(lines, index, indent) {
+  assert.equal(lines[index], indent + '---', 'Missing TAP diagnostics');
+  assert.ok(lines[index + 1]?.startsWith(indent + 'duration_ms: '), 'Missing TAP duration');
+  const type = lines[index + 2];
+  assert.ok(type === indent + "type: 'test'" || type === indent + "type: 'suite'", 'Invalid TAP result type');
+  assert.equal(lines[index + 3], indent + '...', 'Incomplete TAP diagnostics');
+  return type.endsWith("'suite'") ? 'suite' : 'test';
+}
+
+// Only the footer following the final plan contains counters. Lines such as
+// "# tests completed" in the body can be ordinary output from a passing test.
 export function totals(tap, results = []) {
   const lines = tap.trimEnd().split(/\r?\n/);
   assert.equal(lines.shift(), 'TAP version 13');
@@ -29,13 +40,12 @@ export function totals(tap, results = []) {
 
   // Nested subtests start a new numbering sequence and must close their own plan.
   const seen = [];
-  let passed = 0, pendingParent;
-  for (const line of lines) {
+  let tests = 0, suites = 0, pendingParent;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\s*(?:#.*)?$/.test(line)) continue;
     const item = /^( *)(?:ok (\d+) - .*|1\.\.(\d+))$/.exec(line);
-    if (!item) {
-      assert.doesNotMatch(line, /^\s*(?:not ok\b|ok\b|Bail out!|TAP version|1\.\.|# (?:tests|suites|pass|fail|cancelled|skipped|todo|duration_ms)\b)/);
-      continue;
-    }
+    assert.ok(item, 'Unexpected TAP line: ' + line.slice(0, 120));
     assert.doesNotMatch(line, /\s#\s*(?:skip|todo)\b/i);
     const level = item[1].length / 4;
     assert.ok(Number.isInteger(level) && level >= seen.length - 1);
@@ -47,8 +57,11 @@ export function totals(tap, results = []) {
     if (item[2]) {
       seen[level] = (seen[level] ?? 0) + 1;
       assert.equal(Number(item[2]), seen[level], 'TAP ordinal');
-      results.push(line);
-      passed++;
+      const type = resultType(lines, i + 1, item[1] + '  ');
+      i += 4;
+      results.push([line, type]);
+      if (type === 'suite') suites++;
+      else tests++;
     } else {
       assert.equal(seen.length, level + 1);
       assert.equal(Number(item[3]), seen.pop(), 'TAP plan');
@@ -57,7 +70,8 @@ export function totals(tap, results = []) {
     }
   }
   assert.ok(counts.topLevel > 0 && seen.length === 0 && lines.at(-1) === '1..' + counts.topLevel);
-  assert.equal(passed, counts.tests + counts.suites, 'TAP case count mismatch');
+  assert.equal(tests, counts.tests, 'TAP test count mismatch');
+  assert.equal(suites, counts.suites, 'TAP suite count mismatch');
   return counts;
 }
 
@@ -80,9 +94,10 @@ export function checkFiles(files, cases, tap) {
       assert.ok(Number.isSafeInteger(c[key]) && c[key] >= 0, row.file);
       sum[key] += c[key];
     }
-    const lines = results.slice(start, sum.tests + sum.suites);
-    assert.equal(lines.filter(line => line.startsWith('ok ')).length, c.topLevel, 'Top-level count: ' + row.file);
-    assert.equal(sha(JSON.stringify(lines)), row.resultsSha256, 'TAP results differ for ' + row.file);
+    const entries = results.slice(start, sum.tests + sum.suites);
+    assert.equal(entries.filter(([line]) => line.startsWith('ok ')).length, c.topLevel, 'Top-level count: ' + row.file);
+    assert.equal(entries.filter(([, type]) => type === 'suite').length, c.suites, 'Suite count: ' + row.file);
+    assert.equal(sha(JSON.stringify(entries)), row.resultsSha256, 'TAP results differ for ' + row.file);
   }
   for (const key of Object.keys(sum)) assert.equal(sum[key], counts[key], 'File/TAP mismatch: ' + key);
   return counts;

@@ -62,8 +62,9 @@ test('successful commands with invalid evidence cannot pass', () => {
   assert.equal(result.release, 'FAIL');
   assert.equal(result.checks.find(c => c.id === 'architecture').reason, 'missing RF4');
 });
-function fixtureTap(n) {
-  return ['TAP version 13', ...Array.from({ length: n }, (_, i) => 'ok ' + (i + 1) + ' - sample'),
+function fixtureTap(n, names = []) {
+  const details = "\n  ---\n  duration_ms: 1\n  type: 'test'\n  ...";
+  return ['TAP version 13', ...Array.from({ length: n }, (_, i) => 'ok ' + (i + 1) + ' - ' + (names[i] ?? 'sample') + details),
     '1..' + n, '# tests ' + n, '# suites 0', '# pass ' + n, '# fail 0', '# cancelled 0',
     '# skipped 0', '# todo 0', '# duration_ms 1.5', ''].join('\n');
 }
@@ -71,6 +72,9 @@ test('truncated, skipped, duplicated and contradictory TAP cannot pass', () => {
   const tap = fixtureTap(2);
   assert.equal(totals(tap.replaceAll('\n', '\r\n')).pass, 2);
   for (const broken of ['', tap.slice(0, -12), tap + tap, tap.replace('ok 1', 'not ok 1'),
+    tap.replace("  type: 'test'\n", ''), tap.replace("type: 'test'", "type: 'other'"),
+    tap.replace("type: 'test'", "type: 'test'\n  type: 'suite'"), tap.replace('  ...', '  ---'),
+    tap.replace("type: 'test'", "type: 'suite'"), tap.replace('  ---', '    ---'),
     tap.replace('ok 1 - sample', 'ok 1 - sample # SKIP'), tap.replace('sample', 'sample # TODO'),
     tap.replace('# tests 2', '# tests bogus\n# tests 2'), tap.replace('# suites 0', '# suites 2'),
     tap.replace('1..2', '1..1'), tap.replace('ok 2', 'ok 1'), tap.replace('pass 2', 'pass 1'),
@@ -140,9 +144,38 @@ test('file summaries agree with ordered TAP even when group totals match', t => 
   assert.throws(() => check([a, b]), /TAP results/);
 });
 
+test('suite results cannot inflate tests or move between files even when totals match', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'report-types-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const files = ['parent.mjs', 'suite.mjs'].map(name => join(dir, name));
+  writeFileSync(files[0], "import {test} from 'node:test';test('parent', t => t.test('child', () => {}));");
+  writeFileSync(files[1], "import {describe,it} from 'node:test';describe('suite', () => it('case', () => {" +
+    "console.log('tests completed');console.log('pass 7');}));it('extra',()=>{});");
+  runFiles(files, dir);
+  const expected = files.map(file => relative(process.cwd(), file).split(sep).join('/'));
+  const tap = readFileSync(join(dir, 'results.tap'), 'utf8');
+  const cases = readFileSync(join(dir, 'cases.ndjson'), 'utf8');
+  assert.match(tap, /# tests completed/);
+  const counts = checkFiles(expected, cases, tap);
+  assert.equal(counts.tests, 4);
+  assert.equal(counts.suites, 1);
+  const inflated = tap.replace('# tests 4', '# tests 5').replace('# suites 1', '# suites 0').replace('# pass 4', '# pass 5');
+  assert.throws(() => totals(inflated), /TAP test count/);
+
+  // Exchange two types in one file without changing its counters or result lines.
+  const exchanged = tap.replace(/type: 'suite'([\s\S]*?)type: 'test'/, "type: 'test'$1type: 'suite'");
+  assert.throws(() => checkFiles(expected, cases, exchanged), /TAP results/);
+  const [a, b] = cases.trimEnd().split('\n').map(line => JSON.parse(line));
+  for (const key of ['tests', 'passed']) { a.counts[key]--; b.counts[key]++; }
+  a.counts.suites++;
+  b.counts.suites--;
+  const changed = [a, b].map(row => JSON.stringify(row)).join('\n');
+  assert.throws(() => checkFiles(expected, changed, tap), /Suite count/);
+});
+
 function sampleShard(files, index, tests) {
   const tap = fixtureTap(tests);
-  const results = tap.split('\n').filter(line => line.startsWith('ok '));
+  const results = tap.split('\n').filter(line => line.startsWith('ok ')).map(line => [line, 'test']);
   let offset = 0;
   const cases = files.map((file, i) => {
     const count = i === 0 ? tests - files.length + 1 : 1;
@@ -206,12 +239,17 @@ test('an incomplete CI test log cannot pass the reporting gate', t => {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const { rules } = verify(dir);
   const save = tap => writeEvidence(dir, 'report-tests.tap', tap);
-  let i = 0;
-  const tap = fixtureTap(policy.rules.length).replaceAll('sample', () => policy.rules[i++]);
+  const n = policy.rules.length;
+  const tap = fixtureTap(n, policy.rules);
   const outputs = save(tap);
   assert.equal(rules(outputs).pass, policy.rules.length);
   assert.throws(() => rules(), /step output/);
   assert.throws(() => rules({ sha256: sha('other') }), /step output/);
+  // A suite carrying a required name and an unrelated passing test cannot replace that test.
+  const replacement = fixtureTap(n + 1, [...policy.rules, 'unrelated'])
+    .replace("type: 'test'", "type: 'suite'").replace('# suites 0', '# suites 1')
+    .replace('# tests ' + (n + 1), '# tests ' + n).replace('# pass ' + (n + 1), '# pass ' + n);
+  assert.throws(() => rules(save(replacement)), /Missing check/);
   for (const broken of ['', fixtureTap(100), tap.replace(policy.rules[0], 'unrelated'),
     tap.replace(policy.rules[0], policy.rules[1]), tap.replace('ok 1 -', 'not ok 1 -')]) {
     const changed = save(broken);

@@ -172,8 +172,10 @@ export function verify(dir, head, run, attempt) {
   };
   return {
     rules: recorded('report-tests.tap', tap => {
-      const counts = totals(tap);
-      const names = [...tap.matchAll(/^ok \d+ - (.+)$/gm)].map(m => m[1]);
+      const results = [];
+      const counts = totals(tap, results);
+      const names = results.filter(([line, type]) => type === 'test' && line.startsWith('ok '))
+        .map(([line]) => line.replace(/^ok \d+ - /, ''));
       assert.ok(counts.tests >= policy.rules.length, 'Missing CI tests');
       checkNames(names, policy.rules);
       return counts;
