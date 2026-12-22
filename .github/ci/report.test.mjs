@@ -48,6 +48,11 @@ test('failure takes priority over cancellation, skipped and missing steps', () =
   assert.equal(state('core'), 'BLOCKED');
   assert.equal(incomplete.ci, 'BLOCKED');
   assert.ok(!accepts(incomplete, false));
+  const drift = success();
+  drift.inputs.outcome = 'failure';
+  assert.equal(evaluate(drift, validators).ci, 'FAIL');
+  delete drift.inputs;
+  assert.equal(evaluate(drift, validators).ci, 'BLOCKED');
   steps.consumer.outcome = 'failure';
   assert.equal(evaluate(steps, validators).ci, 'FAIL');
 });
@@ -147,7 +152,7 @@ function sampleShard(files, index, tests) {
       suites: 0, topLevel: count, cancelled: 0, skipped: 0, todo: 0 } });
   }).join('\n');
   return { manifest: { index, files, head: 'candidate', node: process.version, run: '42',
-    attempt: '1', build: sha('build'), hashes: { tap: sha(tap), cases: sha(cases) } }, tap, cases };
+    attempt: '1', build: sha('build'), testsSha256: sha('inputs'), hashes: { tap: sha(tap), cases: sha(cases) } }, tap, cases };
 }
 test('every root test file runs once and all shards must match this run and commit', () => {
   const files = coreFiles();
@@ -156,13 +161,16 @@ test('every root test file runs once and all shards must match this run and comm
   const items = Array.from({ length: shards }, (_, i) =>
     sampleShard(partition(files, i + 1), i + 1, per + (i < policy.tests % shards ? 1 : 0)));
   assert.deepEqual(items.flatMap(item => item.manifest.files).sort(), files);
-  const verifyParts = () => checkCore(files, i => items[i - 1], 'candidate', '42', '2', sha('build'));
+  const verifyParts = () => checkCore(files, i => items[i - 1], {
+    head: 'candidate', run: '42', attempt: '2', build: sha('build'), testsSha256: sha('inputs'),
+  });
   items[1].manifest.attempt = '2';
   const retried = verifyParts();
   assert.equal(retried.pass, 10065);
   assert.deepEqual(retried.parts.slice(0, 2).map(p => p.attempt), ['1', '2']);
   const first = items[0];
   for (const wrong of [{ attempt: undefined }, { attempt: '0' }, { attempt: '3' },
+    { testsSha256: undefined }, { testsSha256: sha('different assertions') },
     { build: sha('different build') }, { run: '41' }, { head: 'old' }, { index: 2 }, { node: 'v22' },
     { files: first.manifest.files.slice(1) }, { files: items[1].manifest.files }]) {
     items[0] = { ...first, manifest: { ...first.manifest, ...wrong } };
@@ -294,4 +302,51 @@ test('a prior package with the same version and file sizes cannot replace this b
   checkPack(pack, cwd);
   writeFileSync(join(cwd, 'index.js'), 'export default 2');
   assert.throws(() => checkPack(pack, cwd), /checkout and build/);
+});
+
+test('a group must execute the committed inputs and leave them unchanged', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'report-inputs-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const env = { ...process.env, GITHUB_RUN_ID: '42', GITHUB_RUN_ATTEMPT: '1' };
+  for (const key of Object.keys(env)) if (key.startsWith('GIT_')) delete env[key];
+  const git = (...args) => execFileSync('git', ['-c', 'core.hooksPath=disabled-hooks',
+    '-c', 'user.name=CI fixture', '-c', 'user.email=ci@example.invalid', '-c', 'commit.gpgSign=false', ...args],
+    { cwd, env, encoding: 'utf8' }).trim();
+  const write = (file, bytes) => writeFileSync(join(cwd, file), bytes);
+  const input = 'tests/input.test.mjs';
+  const original = "import{test}from'node:test';test('same name',()=>{});";
+  for (const dir of ['tests', 'dist', 'artifacts/core']) mkdirSync(join(cwd, dir), { recursive: true });
+  write('.gitignore', 'tests/ignored.mjs\n');
+  write('dist/index.js', 'export {};');
+  write('dist/index.d.ts', 'export {};');
+  write(input, original);
+  git('init', '--quiet');
+  const commit = () => {
+    git('add', '--', input, '.gitignore');
+    git('commit', '--quiet', '-m', 'fixture');
+    env.GITHUB_SHA = git('rev-parse', 'HEAD');
+  };
+  const script = fileURLToPath(new URL('./core.mjs', import.meta.url));
+  function run(expected) {
+    const r = spawnSync(process.execPath, [script, '1'], { cwd, env, encoding: 'utf8' });
+    assert.equal(r.status, expected, r.stderr);
+    const info = JSON.parse(readFileSync(join(cwd, 'artifacts/core/files.json')));
+    assert.equal(Boolean(info.hashes), expected === 0);
+    if (expected) assert.match(r.stderr, /Uncommitted build or test inputs|Untracked source or test input/);
+  }
+  commit();
+  run(0);
+  write(input, original + ' // uncommitted');
+  run(1);
+  git('add', '--', input);
+  run(1);
+  write(input, original);
+  git('add', '--', input);
+  write('tests/ignored.mjs', 'export {};');
+  run(1);
+  rmSync(join(cwd, 'tests/ignored.mjs'));
+  write(input, original + "import{writeFileSync}from'node:fs';writeFileSync('tests/extra.mjs','');");
+  commit();
+  run(1);
+  assert.equal(readFileSync(join(cwd, 'tests/extra.mjs'), 'utf8'), '');
 });

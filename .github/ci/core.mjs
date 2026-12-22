@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { closeSync, openSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-
+import { verifyCheckout } from './checkout.mjs';
 import { checkFiles, partition, sha } from './evidence.mjs';
 export { partition, sha, shards } from './evidence.mjs';
 
@@ -13,16 +13,26 @@ export function coreFiles() {
     .map(entry => 'tests/' + entry.name).sort();
 }
 
+function treeFiles(root) {
+  return readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter(e => !e.isDirectory()).map(e => {
+      assert.ok(e.isFile(), 'Expected a regular file: ' + join(e.parentPath, e.name));
+      return join(e.parentPath, e.name).split(sep).join('/');
+    }).sort();
+}
+
 export function buildFiles() {
-  const files = readdirSync('dist', { recursive: true, withFileTypes: true })
-    .filter(e => e.isFile()).map(e => join(e.parentPath, e.name).split(sep).join('/')).sort();
+  const files = treeFiles('dist');
   assert.ok(files.includes('dist/index.js') && files.includes('dist/index.d.ts'));
   return files;
 }
 
-export function buildDigest() {
-  return sha(JSON.stringify(buildFiles().map(file => [file, sha(readFileSync(file))])));
+function digest(files) {
+  return sha(JSON.stringify(files.map(file => [file, sha(readFileSync(file))])));
 }
+
+export const buildDigest = () => digest(buildFiles());
+export const testsDigest = () => digest(treeFiles('tests'));
 
 export function runFiles(files, dir) {
   const tap = join(dir, 'results.tap');
@@ -59,12 +69,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const dir = 'artifacts/core';
   const manifest = {
     head, index, files, node: process.version, run: process.env.GITHUB_RUN_ID,
-    attempt: process.env.GITHUB_RUN_ATTEMPT, build: buildDigest(),
+    attempt: process.env.GITHUB_RUN_ATTEMPT, build: buildDigest(), testsSha256: testsDigest(),
   };
   // Preserve the assignment on failure. Only a completed run gets output hashes.
   const save = value => writeFileSync(join(dir, 'files.json'), JSON.stringify(value, null, 2) + '\n');
   save(manifest);
+  verifyCheckout(head);
   const hashes = runFiles(files, dir);
+  verifyCheckout(head);
+  assert.equal(testsDigest(), manifest.testsSha256, 'Test inputs changed during tests');
   assert.equal(buildDigest(), manifest.build, 'Compiled files changed during tests');
   save({ ...manifest, hashes });
 }

@@ -5,13 +5,13 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { consumerReport } from '../../scripts/dependency-inventory.mjs';
-import { buildDigest, buildFiles, coreFiles, sha, shards } from './core.mjs';
+import { buildDigest, buildFiles, coreFiles, sha, shards, testsDigest } from './core.mjs';
 import { checkCore, totals } from './evidence.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
 const required = ['checkout', 'node', 'python', 'environment', 'rules', 'baseline', 'build',
-  'schemas', 'inventory', 'rf4', 'architecture', 'compatibility', 'readonly', 'consumer', 'core'];
-const stepOnly = new Set(['checkout', 'node', 'python', 'environment', 'build', 'rf4']);
+  'schemas', 'inventory', 'rf4', 'architecture', 'compatibility', 'readonly', 'consumer', 'core', 'inputs'];
+const stepOnly = new Set(['checkout', 'node', 'python', 'environment', 'build', 'rf4', 'inputs']);
 
 // This workflow has no external/browser evidence producers. Never promote
 // an earlier build's reports or user-supplied booleans into release passes.
@@ -140,6 +140,7 @@ export function verify(dir, head, run, attempt) {
       assert.equal(info.arch, 'x64');
       assert.equal(info.node, process.version);
       assert.equal(info.testFiles, coreFiles().length);
+      assert.equal(info.testsSha256, testsDigest(), 'Test inputs differ from the baseline step');
       assert.ok(Array.isArray(info.changedTests) && info.changedTests.every(row => typeof row === 'string' && row.includes('\t')));
       assert.equal(info.version, JSON.parse(readFileSync('package.json')).version);
       for (const file of ['package.json', 'package-lock.json', 'browsers.lock.json']) {
@@ -216,7 +217,7 @@ export function verify(dir, head, run, attempt) {
         manifest: json('shards/core-' + i + '/files'),
         tap: read('shards/core-' + i + '/results.tap'),
         cases: read('shards/core-' + i + '/cases.ndjson'),
-      }), head, run, attempt, buildDigest());
+      }), { head, run, attempt, build: buildDigest(), testsSha256: testsDigest() });
     },
   };
 }

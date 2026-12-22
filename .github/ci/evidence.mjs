@@ -88,10 +88,11 @@ export function checkFiles(files, cases, tap) {
   return counts;
 }
 
-export function checkCore(files, readShard, head, run, attempt, build) {
+export function checkCore(files, readShard, { head, run, attempt, build, testsSha256 }) {
   assert.match(run, /^[1-9]\d*$/);
   assert.match(attempt, /^[1-9]\d*$/);
   assert.match(build, /^[a-f0-9]{64}$/);
+  assert.match(testsSha256, /^[a-f0-9]{64}$/);
   const parts = [];
   let tests = 0;
   for (let index = 1; index <= shards; index++) {
@@ -101,6 +102,7 @@ export function checkCore(files, readShard, head, run, attempt, build) {
     assert.match(manifest.attempt, /^[1-9]\d*$/);
     assert.ok(BigInt(manifest.attempt) <= BigInt(attempt), 'Future attempt');
     assert.equal(manifest.build, build, 'Shard tested a different build');
+    assert.equal(manifest.testsSha256, testsSha256, 'Different test inputs in shard ' + index);
     assert.equal(manifest.node, process.version);
     assert.equal(manifest.index, index);
     assert.deepEqual(manifest.files, partition(files, index), 'Incorrect files in shard ' + index);
@@ -111,5 +113,5 @@ export function checkCore(files, readShard, head, run, attempt, build) {
     parts.push({ index, attempt: manifest.attempt, files: manifest.files.length, ...counts, hashes: manifest.hashes });
   }
   assert.ok(tests >= policy.tests, 'Below PR 21 regression baseline');
-  return { files: files.length, tests, pass: tests, build, parts };
+  return { files: files.length, tests, pass: tests, build, testsSha256, parts };
 }
