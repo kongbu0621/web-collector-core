@@ -1,24 +1,17 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { closeSync, openSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join, sep } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const shards = 8;
+import { checkFiles, partition, sha } from './evidence.mjs';
+export { partition, sha, shards } from './evidence.mjs';
 
 export function coreFiles() {
   return readdirSync('tests', { withFileTypes: true })
     .filter(entry => entry.isFile() && entry.name.endsWith('.test.mjs'))
     .map(entry => 'tests/' + entry.name).sort();
 }
-
-export function partition(files, index) {
-  assert.ok(Number.isInteger(index) && index >= 1 && index <= shards);
-  return files.filter((_, i) => i % shards === index - 1);
-}
-
-export const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 export function buildFiles() {
   const files = readdirSync('dist', { recursive: true, withFileTypes: true })
@@ -48,7 +41,13 @@ export function runFiles(files, dir) {
   } finally {
     closeSync(fd);
   }
-  return { tap: sha(readFileSync(tap)), cases: sha(readFileSync(cases)) };
+  // The Node process can exit zero for skipped, TODO and empty files.
+  // Fail this matrix job too, so retrying failed jobs reruns the bad group.
+  const log = readFileSync(tap, 'utf8');
+  const summaries = readFileSync(cases, 'utf8');
+  const expected = files.map(file => relative(process.cwd(), file).split(sep).join('/'));
+  checkFiles(expected, summaries, log);
+  return { tap: sha(log), cases: sha(summaries) };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

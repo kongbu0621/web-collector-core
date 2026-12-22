@@ -85,22 +85,65 @@ test('real Node TAP with nested cases is accepted', t => {
   assert.deepEqual(hashes, { tap: sha(tap), cases: sha(cases) });
   const counts = totals(tap);
   assert.equal(counts.tests, 2);
-  checkFiles(files, cases, counts);
+  checkFiles(files, cases, tap);
   assert.throws(() => totals(tap.replace('    ok 1', '    ok 9')));
   assert.throws(() => totals(tap.replace('    1..1', '    1..2')));
-  assert.throws(() => checkFiles(files, cases + cases, counts));
-  writeFileSync(file, '');
+  assert.throws(() => checkFiles(files, cases + cases, tap));
+  assert.throws(() => checkFiles(files, cases, tap.replace('ok 1 - child', 'ok 1 - other')), /TAP results/);
+});
+
+test('invalid groups fail at the producer and retain diagnostics for retry', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'report-retry-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'retry.test.mjs');
+  const source = "import {test} from 'node:test';";
+  for (const [body, marker] of [
+    ["test.skip('skip', () => {})", '# skipped 1'], ["test.todo('later')", '# todo 1'],
+    ["test('fails', () => { throw Error('intentional'); })", '# fail 1'], ['', '# tests 1'],
+  ]) {
+    writeFileSync(file, source + body);
+    assert.throws(() => runFiles([file], dir));
+    assert.ok(readFileSync(join(dir, 'results.tap'), 'utf8').includes(marker));
+    const cases = readFileSync(join(dir, 'cases.ndjson'), 'utf8');
+    if (!body) assert.equal(cases, '');
+    else assert.equal(JSON.parse(cases).counts.passed, 0);
+  }
+  writeFileSync(file, source + "test('retry', () => {})");
   runFiles([file], dir);
-  const empty = readFileSync(join(dir, 'results.tap'), 'utf8');
-  assert.equal(totals(empty).tests, 1); // Node emits a synthetic success for an empty file.
-  assert.throws(() => checkFiles(files, readFileSync(join(dir, 'cases.ndjson'), 'utf8'), totals(empty)));
+  assert.equal(JSON.parse(readFileSync(join(dir, 'cases.ndjson'))).counts.passed, 1);
+});
+
+test('file summaries agree with ordered TAP even when group totals match', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'report-files-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const files = ['a.mjs', 'b.mjs'].map(name => join(dir, name));
+  writeFileSync(files[0], "import { test } from 'node:test';test('a # TODO', () => {});test('b', () => {});");
+  writeFileSync(files[1], "import { describe, it } from 'node:test';describe('suite', () => it('child', () => {}));");
+  runFiles(files, dir);
+  const expected = files.map(file => relative(process.cwd(), file).split(sep).join('/'));
+  const tap = readFileSync(join(dir, 'results.tap'), 'utf8');
+  const cases = readFileSync(join(dir, 'cases.ndjson'), 'utf8');
+  assert.equal(checkFiles(expected, cases, tap).tests, 3);
+  const [a, b] = cases.trimEnd().split('\n').map(line => JSON.parse(line));
+  const check = rows => checkFiles(expected, rows.map(r => JSON.stringify(r)).join('\n'), tap);
+  assert.throws(() => check([b, a]), /out-of-order/);
+  assert.throws(() => check([{ ...a, resultsSha256: b.resultsSha256 }, b]), /TAP results/);
+  for (const key of ['tests', 'passed', 'topLevel']) {
+    a.counts[key]--;
+    b.counts[key]++;
+  }
+  assert.throws(() => check([a, b]), /TAP results/);
 });
 
 function sampleShard(files, index, tests) {
   const tap = fixtureTap(tests);
+  const results = tap.split('\n').filter(line => line.startsWith('ok '));
+  let offset = 0;
   const cases = files.map((file, i) => {
     const count = i === 0 ? tests - files.length + 1 : 1;
-    return JSON.stringify({ file, success: true, counts: { tests: count, passed: count, failed: 0,
+    const resultsSha256 = sha(JSON.stringify(results.slice(offset, offset + count)));
+    offset += count;
+    return JSON.stringify({ file, resultsSha256, success: true, counts: { tests: count, passed: count, failed: 0,
       suites: 0, topLevel: count, cancelled: 0, skipped: 0, todo: 0 } });
   }).join('\n');
   return { manifest: { index, files, head: 'candidate', node: process.version, run: '42',
@@ -114,7 +157,10 @@ test('every root test file runs once and all shards must match this run and comm
     sampleShard(partition(files, i + 1), i + 1, per + (i < policy.tests % shards ? 1 : 0)));
   assert.deepEqual(items.flatMap(item => item.manifest.files).sort(), files);
   const verifyParts = () => checkCore(files, i => items[i - 1], 'candidate', '42', '2', sha('build'));
-  assert.equal(verifyParts().pass, 10065);
+  items[1].manifest.attempt = '2';
+  const retried = verifyParts();
+  assert.equal(retried.pass, 10065);
+  assert.deepEqual(retried.parts.slice(0, 2).map(p => p.attempt), ['1', '2']);
   const first = items[0];
   for (const wrong of [{ attempt: undefined }, { attempt: '0' }, { attempt: '3' },
     { build: sha('different build') }, { run: '41' }, { head: 'old' }, { index: 2 }, { node: 'v22' },
