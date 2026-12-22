@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { coreFiles, partition, shards } from './core.mjs';
+import { consumerReport } from '../../scripts/dependency-inventory.mjs';
+import { buildDigest, coreFiles, sha, shards } from './core.mjs';
+import { checkCore, totals } from './evidence.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
-const required = ['checkout', 'node', 'python', 'environment', 'baseline', 'build',
+const required = ['checkout', 'node', 'python', 'environment', 'rules', 'baseline', 'build',
   'schemas', 'inventory', 'rf4', 'architecture', 'compatibility', 'readonly', 'consumer', 'core'];
-const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const stepOnly = new Set(['checkout', 'node', 'python', 'environment', 'build', 'rf4']);
 
 // This workflow has no external/browser evidence producers. Never promote
 // an earlier build's reports or user-supplied booleans into release passes.
@@ -20,44 +22,6 @@ const external = [
   ['Windows x86_64 locked builds and native acceptance', 'BLOCKED'],
   ['Release candidate, licence review and final evidence', 'NOT_RUN'],
 ];
-export function totals(tap) {
-  assert.match(tap, /^TAP version 13\r?\n/);
-  assert.match(tap.trimEnd(), /\n# duration_ms \d+(?:\.\d+)?$/);
-  const plans = [...tap.matchAll(/^1\.\.(\d+)\r?$/gm)];
-  assert.equal(plans.length, 1, 'Missing or duplicated TAP plan');
-  const topLevel = [...tap.matchAll(/^ok (\d+)(?: |$)/gm)];
-  assert.equal(topLevel.length, Number(plans[0][1]));
-  assert.ok(topLevel.length > 0 && topLevel.every((m, i) => Number(m[1]) === i + 1));
-  assert.doesNotMatch(tap, /^\s*(?:not ok |Bail out!)/m);
-  const rows = [...tap.matchAll(/^# (tests|pass|fail|cancelled|skipped|todo) (\d+)\r?$/gm)];
-  const counts = Object.fromEntries(rows.map(([, key, value]) => [key, Number(value)]));
-  assert.equal(rows.length, 6, 'Missing or duplicated TAP summary');
-  assert.equal(Object.keys(counts).length, 6);
-  assert.ok(Number.isSafeInteger(counts.tests) && counts.tests > 0);
-  assert.equal([...tap.matchAll(/^[ \t]*ok \d+(?: |$)/gm)].length, counts.tests, 'TAP case count mismatch');
-  assert.equal(counts.pass, counts.tests);
-  for (const key of ['fail', 'cancelled', 'skipped', 'todo']) assert.equal(counts[key], 0, key);
-  return counts;
-}
-
-export function checkCore(files, readShard, head, run) {
-  const parts = [];
-  let tests = 0;
-  for (let index = 1; index <= shards; index++) {
-    const { manifest, tap } = readShard(index);
-    assert.equal(manifest.head, head);
-    assert.equal(manifest.run, run);
-    assert.equal(manifest.node, process.version);
-    assert.equal(manifest.index, index);
-    assert.deepEqual(manifest.files, partition(files, index), 'Incorrect files in shard ' + index);
-    const counts = totals(tap);
-    tests += counts.tests;
-    parts.push({ index, attempt: manifest.attempt, files: manifest.files.length, ...counts, sha256: sha(tap) });
-  }
-  assert.ok(tests >= policy.tests, 'Below PR 21 regression baseline');
-  return { files: files.length, tests, pass: tests, parts };
-}
-
 function checkList(report, names) {
   assert.equal(report.status, 'PASS');
   assert.ok(Array.isArray(report.checks));
@@ -74,14 +38,61 @@ export function checkConsumer(report, filename, bytes) {
   return { package: filename, sha256: report.sha256, checks: report.checks.length };
 }
 
-export function verify(dir, head, run) {
+function checkInventory(r) {
+  const lock = JSON.parse(readFileSync('package-lock.json')).packages;
+  const builds = JSON.parse(readFileSync('browsers.lock.json')).builds;
+  assert.equal(r.browser_lock_sha256, sha(readFileSync('browsers.lock.json')));
+  assert.deepEqual(r.external_browser_artifacts, Object.entries(builds)
+    .map(([name, build]) => ({ name, version: build.version, sha256: build.archive_sha256 })));
+  assert.equal(r.redistribution_clearance, 'NOT_ASSESSED');
+  assert.equal(r.dependency_count, r.packages.length);
+  assert.deepEqual(r.packages.map(p => p.path).sort(), Object.keys(lock).filter(Boolean).sort());
+  const licenses = {};
+  for (const p of r.packages) {
+    assert.equal(p.version, lock[p.path].version);
+    assert.equal(p.license, lock[p.path].license);
+    assert.equal(typeof p.installed, 'boolean');
+    assert.ok(p.installed || lock[p.path].optional === true);
+    assert.ok(Array.isArray(p.notices));
+    for (const notice of p.notices) assert.match(notice.sha256, /^[a-f0-9]{64}$/);
+    licenses[p.license] = (licenses[p.license] ?? 0) + 1;
+  }
+  assert.deepEqual(r.declarations, licenses);
+  assert.deepEqual(r.explicit_review, r.packages.filter(p => /AGPL|^CC-BY|^MPL-/.test(p.license)).map(p => p.path));
+  assert.equal(r.installed, r.packages.filter(p => p.installed).length);
+}
+
+// Replay the consumer's delta against the checkout lock. An empty or edited
+// differences list must not hide a different installation behind the same hash.
+function checkResolution(deps) {
+  const lock = JSON.parse(readFileSync('package-lock.json'));
+  const pins = new Map(Object.entries(lock.packages));
+  pins.delete('');
+  for (const path of deps.sourceOnly) pins.delete(path);
+  for (const pin of deps.differences) pins.set(pin.path, pin);
+  const omitted = new Set(deps.omitted);
+  const inventory = Array.from(pins, ([path, { version, license, integrity }]) =>
+    ({ path, version, license, integrity, installed: !omitted.has(path) }));
+  assert.deepEqual(deps, consumerReport(inventory, lock));
+}
+
+export function verify(dir, head, run, attempt) {
   const read = name => readFileSync(join(dir, name), 'utf8');
   const json = name => JSON.parse(read(name + '.json'));
   return {
+    rules() {
+      const counts = totals(read('report-tests.tap'));
+      assert.ok(counts.tests >= 11, 'Missing CI tests');
+      return counts;
+    },
     baseline() {
       const info = json('baseline');
       assert.equal(info.baseline, policy.baseline);
+      assert.match(head, /^[a-f0-9]{40}$/);
       assert.equal(info.head, head);
+      assert.equal(info.node, 'v' + readFileSync('.nvmrc', 'utf8').trim());
+      assert.match(info.python, /^Python 3\.11\.\d+$/);
+      assert.match(info.npm, /^\d+\.\d+\.\d+$/);
       assert.equal(info.platform, 'linux');
       assert.equal(info.arch, 'x64');
       assert.equal(info.node, process.version);
@@ -96,6 +107,7 @@ export function verify(dir, head, run) {
       assert.equal(read('schemas.txt').trim(), 'Schemas verified: ' + policy.schemas);
       const hashes = Object.entries(json('baseline').sha256).filter(([name]) => name.startsWith('schemas/'));
       assert.equal(hashes.length, policy.schemas);
+      assert.deepEqual(hashes.map(([f]) => f).sort(), readdirSync('schemas').map(f => 'schemas/' + f).sort());
       for (const [file, hash] of hashes) assert.equal(hash, sha(readFileSync(file)));
       return { schemas: hashes.length };
     },
@@ -106,12 +118,15 @@ export function verify(dir, head, run) {
       assert.equal(r.version, json('baseline').version);
       assert.equal(r.platform, 'linux');
       assert.equal(r.architecture, 'x64');
+      checkInventory(r);
       return { installed: r.installed, redistribution_clearance: r.redistribution_clearance };
     },
     architecture() {
       const r = json('architecture');
       assert.equal(r.baseline, policy.rf4);
       assert.equal(r.schemas, policy.schemas);
+      assert.ok(Number.isSafeInteger(r.modules) && r.modules > 0);
+      assert.equal(r.modules, r.declarations);
       return checkList(r, policy.architecture);
     },
     compatibility() {
@@ -119,13 +134,21 @@ export function verify(dir, head, run) {
       assert.equal(r.previous_commit, policy.rf4);
       assert.equal(r.journal_format, 4);
       assert.equal(r.current_runtime, json('baseline').version.split('-').at(-1));
+      assert.equal(r.previous_runtime, 'rf3');
+      for (const hashes of [r.terminal_content_sha256, r.paused_content_sha256]) {
+        assert.deepEqual(Object.keys(hashes).sort(), ['events.jsonl', 'records.jsonl', 'run.sqlite']);
+        for (const hash of Object.values(hashes)) assert.match(hash, /^[a-f0-9]{64}$/);
+      }
       return checkList(r, policy.compatibility);
     },
     readonly() {
-      const r = json('readonly');
-      assert.equal(r.access, 'EACCES');
-      assert.equal(r.journal_unchanged, true);
-      assert.equal(r.restored.status, 'success');
+      assert.deepEqual(json('readonly'), {
+        test: 'A21', access: 'EACCES', mode: '0500', writable: false, status: 'STORAGE_ERROR',
+        events: 0, network: 0, existing_file_unchanged: true, journal_unchanged: true,
+        initialized: { writable: false, denied: ['collect', 'resume', 'export'] },
+        sync_denied: { mode: '0300', parents: ['root', 'runs'], access: 'EACCES' },
+        restored: { status: 'success', network: 1 },
+      });
     },
     consumer() {
       const pack = json('pack');
@@ -133,13 +156,37 @@ export function verify(dir, head, run) {
       const file = pack[0].filename;
       assert.equal(basename(file), file);
       assert.equal(file, 'web-collector-core-' + json('baseline').version + '.tgz');
-      return checkConsumer(json('consumer'), file, readFileSync(join(dir, file)));
+      const bytes = readFileSync(join(dir, file));
+      const report = json('consumer');
+      const evidence = checkConsumer(report, file, bytes);
+      const [pkg] = pack;
+      assert.equal(pkg.name, 'web-collector-core');
+      assert.equal(pkg.version, json('baseline').version);
+      assert.equal(pkg.size, bytes.length);
+      assert.equal(pkg.integrity, 'sha512-' + createHash('sha512').update(bytes).digest('base64'));
+      assert.equal(pkg.entryCount, report.files);
+      assert.equal(pkg.files.length, report.files);
+      const paths = new Set(pkg.files.map(f => f.path));
+      assert.equal(paths.size, pkg.files.length);
+      assert.equal(pkg.unpackedSize, pkg.files.reduce((size, f) => size + f.size, 0));
+      assert.equal(report.buildFiles, pkg.files.filter(f => f.path.startsWith('dist/')).length);
+      const assets = ['scripts/install-browsers.mjs', 'examples/python-consumer.py',
+        'browsers.lock.json', ...readdirSync('schemas').map(f => 'schemas/' + f)];
+      assert.equal(report.assets, assets.length);
+      for (const name of ['package.json', 'dist/index.js', 'dist/index.d.ts', 'dist/cli/index.js', ...assets])
+        assert.ok(paths.has(name), name);
+      const deps = report.consumerDependencies;
+      checkResolution(deps);
+      return { ...evidence, dependencyDifferences: deps.differences.length };
     },
     core() {
+      const groups = Array.from({ length: shards }, (_, i) => 'core-' + (i + 1));
+      assert.deepEqual(readdirSync(join(dir, 'shards')).sort(), groups.sort());
       return checkCore(coreFiles(), i => ({
         manifest: json('shards/core-' + i + '/files'),
         tap: read('shards/core-' + i + '/results.tap'),
-      }), head, run);
+        cases: read('shards/core-' + i + '/cases.ndjson'),
+      }), head, run, attempt, buildDigest());
     },
   };
 }
@@ -150,7 +197,9 @@ export function evaluate(steps, validators) {
     if (outcome === 'cancelled') return { id, status: 'BLOCKED' };
     if (outcome !== 'success') return { id, status: 'NOT_RUN' };
     try {
-      return { id, status: 'PASS', evidence: validators[id]?.() };
+      if (stepOnly.has(id)) return { id, status: 'PASS' };
+      assert.equal(typeof validators[id], 'function', 'Missing validator: ' + id);
+      return { id, status: 'PASS', evidence: validators[id]() };
     } catch (error) {
       return { id, status: 'FAIL', reason: error.message.slice(0, 300) };
     }
@@ -164,22 +213,26 @@ export function evaluate(steps, validators) {
 export function accepts(result, requireRelease) {
   return result.ci === 'PASS' && (!requireRelease || result.release === 'PASS');
 }
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const dir = 'artifacts/ci';
   mkdirSync(dir, { recursive: true });
   const { STEP_RESULTS, REQUIRE_RELEASE, GITHUB_SHA: head, GITHUB_RUN_ID: run,
-    GITHUB_RUN_ATTEMPT: attempt, GITHUB_STEP_SUMMARY: summary } = process.env;
+    GITHUB_RUN_ATTEMPT: attempt } = process.env;
+  assert.ok(['true', 'false'].includes(REQUIRE_RELEASE), 'Expected explicit release mode');
   const steps = JSON.parse(STEP_RESULTS);
   // A successful download cannot turn a failed test process into a pass.
   if (steps.core?.outcome !== 'failure' && process.env.CORE_OUTCOME !== 'success')
     steps.core = { outcome: process.env.CORE_OUTCOME };
-  const result = evaluate(steps, verify(dir, head, run));
+  const result = evaluate(steps, verify(dir, head, run, attempt));
   const core = result.checks.find(c => c.id === 'core').evidence;
+  const consumer = result.checks.find(c => c.id === 'consumer').evidence;
   const rows = [...result.checks, ...result.releaseChecks, ...result.optional];
   const markdown = [
     '## v0.1 · ' + head,
     '**CI ' + result.ci + ' · Release ' + result.release + '**', '',
     ...(core ? [core.pass + ' core tests passed across ' + core.files + ' files.', ''] : []),
+    ...(consumer ? [consumer.checks + ' package checks passed. Consumer dependency differences from source lock: '
+      + consumer.dependencyDifferences + '. Review `consumer.json` before release.', ''] : []),
     '| Check | Status |', '| --- | --- |',
     ...rows.map(c => '| ' + c.id + ' | ' + c.status + ' |'), '',
     'Browser, authorized-source and platform evidence must match this candidate.', ''
@@ -189,7 +242,6 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     rf4: policy.rf4, requireRelease: REQUIRE_RELEASE === 'true', ...result,
   }, null, 2) + '\n');
   writeFileSync(join(dir, 'summary.md'), markdown);
-  if (summary) appendFileSync(summary, markdown);
   console.log(markdown);
   for (const row of rows) if (row.reason) console.error(row.id, row.reason);
   if (!accepts(result, REQUIRE_RELEASE === 'true')) process.exitCode = 1;
