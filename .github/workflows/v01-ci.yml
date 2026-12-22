@@ -188,6 +188,7 @@ jobs:
         run: node .github/ci/checkout.mjs
 
       - name: Evaluate CI and release separately
+        id: report
         if: ${{ always() && steps.checkout.outcome == 'success' }}
         env:
           STEP_RESULTS: ${{ toJSON(steps) }}
@@ -211,11 +212,11 @@ jobs:
             artifacts/ci/readonly.json
             artifacts/ci/consumer.json
             artifacts/ci/pack.json
-            artifacts/ci/result.json
+            ${{ steps.report.outputs.sha256 && 'artifacts/ci/result.json' || '' }}
             artifacts/ci/*.tgz
             artifacts/ci/schemas.txt
             artifacts/ci/report-tests.tap
-            artifacts/ci/summary.md
+            ${{ steps.report.outputs.sha256 && 'artifacts/ci/summary.md' || '' }}
             artifacts/ci/shards/core-*/files.json
             artifacts/ci/shards/core-*/cases.ndjson
             artifacts/ci/shards/core-*/results.tap
@@ -225,12 +226,14 @@ jobs:
       - name: Publish summary after evidence upload
         if: ${{ always() && steps.checkout.outcome == 'success' }}
         env:
+          REPORT_OUTCOME: ${{ steps.report.outcome }}
+          REPORT_SHA256: ${{ steps.report.outputs.sha256 }}
+          REQUIRE_RELEASE: ${{ inputs.require_release || false }}
           ARCHIVE_OUTCOME: ${{ steps.archive.outcome }}
+          ARCHIVE_ID: ${{ steps.archive.outputs.artifact-id }}
           ARCHIVE_URL: ${{ steps.archive.outputs.artifact-url }}
         run: |
-          if [[ "$ARCHIVE_OUTCOME" != success || -z "$ARCHIVE_URL" || ! -s artifacts/ci/summary.md ]]; then
-            echo 'CI FAIL · Missing acceptance report or archive' >> "$GITHUB_STEP_SUMMARY"
+          node .github/ci/publish.mjs || {
+            echo 'CI FAIL · Incomplete or inconsistent acceptance report or archive' >> "$GITHUB_STEP_SUMMARY"
             exit 1
-          fi
-          cat artifacts/ci/summary.md >> "$GITHUB_STEP_SUMMARY"
-          echo "[Download acceptance evidence]($ARCHIVE_URL)" >> "$GITHUB_STEP_SUMMARY"
+          }

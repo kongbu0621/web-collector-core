@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { consumerReport } from '../../scripts/dependency-inventory.mjs';
@@ -295,6 +295,23 @@ export function evaluate(steps, validators) {
 export function accepts(result, requireRelease) {
   return result.ci === 'PASS' && (!requireRelease || result.release === 'PASS');
 }
+export function renderSummary(result) {
+  const core = result.checks.find(c => c.id === 'core').evidence;
+  const consumer = result.checks.find(c => c.id === 'consumer').evidence;
+  const rows = [...result.checks, ...result.releaseChecks, ...result.optional];
+  return [
+    '## v0.1 · ' + result.head,
+    '**CI ' + result.ci + ' · Release ' + result.release + '**', '',
+    ...(result.requireRelease ? ['Strict mode requires Release PASS.', ''] : []),
+    ...(core ? [core.pass + ' core tests passed across ' + core.files + ' files.', ''] : []),
+    ...(consumer ? [consumer.checks + ' package checks passed. ' + consumer.directDependencies
+      + ' direct dependencies match the source lock. Consumer dependency differences from source lock: '
+      + consumer.dependencyDifferences + '. Review `consumer.json` before release.', ''] : []),
+    '| Check | Status |', '| --- | --- |',
+    ...rows.map(c => '| ' + c.id + ' | ' + c.status + ' |'), '',
+    'Browser, authorized-source and platform evidence must match this candidate.', ''
+  ].join('\n');
+}
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const dir = 'artifacts/ci';
   mkdirSync(dir, { recursive: true });
@@ -305,27 +322,18 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // A successful download cannot turn a failed test process into a pass.
   if (steps.core?.outcome !== 'failure' && process.env.CORE_OUTCOME !== 'success')
     steps.core = { outcome: process.env.CORE_OUTCOME };
-  const result = evaluate(steps, verify(dir, head, run, attempt));
-  const core = result.checks.find(c => c.id === 'core').evidence;
-  const consumer = result.checks.find(c => c.id === 'consumer').evidence;
-  const rows = [...result.checks, ...result.releaseChecks, ...result.optional];
-  const markdown = [
-    '## v0.1 · ' + head,
-    '**CI ' + result.ci + ' · Release ' + result.release + '**', '',
-    ...(core ? [core.pass + ' core tests passed across ' + core.files + ' files.', ''] : []),
-    ...(consumer ? [consumer.checks + ' package checks passed. ' + consumer.directDependencies
-      + ' direct dependencies match the source lock. Consumer dependency differences from source lock: '
-      + consumer.dependencyDifferences + '. Review `consumer.json` before release.', ''] : []),
-    '| Check | Status |', '| --- | --- |',
-    ...rows.map(c => '| ' + c.id + ' | ' + c.status + ' |'), '',
-    'Browser, authorized-source and platform evidence must match this candidate.', ''
-  ].join('\n');
-  writeFileSync(join(dir, 'result.json'), JSON.stringify({
+  const result = {
     head, run, attempt, event: process.env.GITHUB_EVENT_NAME, baseline: policy.baseline,
-    rf4: policy.rf4, requireRelease: REQUIRE_RELEASE === 'true', ...result,
-  }, null, 2) + '\n');
+    rf4: policy.rf4, requireRelease: REQUIRE_RELEASE === 'true', ...evaluate(steps, verify(dir, head, run, attempt)),
+  };
+  const json = JSON.stringify(result, null, 2) + '\n';
+  const markdown = renderSummary(result);
+  writeFileSync(join(dir, 'result.json'), json);
   writeFileSync(join(dir, 'summary.md'), markdown);
   console.log(markdown);
-  for (const row of rows) if (row.reason) console.error(row.id, row.reason);
-  if (!accepts(result, REQUIRE_RELEASE === 'true')) process.exitCode = 1;
+  for (const row of result.checks) if (row.reason) console.error(row.id, row.reason);
+  // A completed FAIL or BLOCKED report is useful evidence too. A crash before
+  // both writes must never authorize publication of an existing summary.
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'sha256=' + sha(json) + '\n');
+  if (!accepts(result, result.requireRelease)) process.exitCode = 1;
 }

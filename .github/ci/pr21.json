@@ -5,6 +5,8 @@
   "tests": 10065,
   "schemas": 11,
   "rules": [
+    "only this attempt's verified result and matching summary may be published",
+    "completed failure reports survive publication but interrupted reports do not",
     "missing validators and dropped evidence never turn into a green CI",
     "CI success never grants release without external validation",
     "failure takes priority over cancellation, skipped and missing steps",
