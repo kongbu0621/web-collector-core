@@ -16,7 +16,7 @@ try {
   const frozenConfig = config === undefined ? undefined : structuredClone(config);
   const frozenPrefs = prefs === undefined ? undefined : structuredClone(prefs);
   const options = await launchOptions({ executable_path: executable, ff_version: 152,
-    i_know_what_im_doing: true, headless, os: 'linux', geoip: false, block_webrtc: true,
+    i_know_what_im_doing: true, headless, os: process.platform === 'win32' ? 'windows' : 'linux', geoip: false, block_webrtc: true,
     exclude_addons: ['UBO'], addons: [], env: {}, config: config ?? {}, firefox_user_prefs: prefs ?? {} });
   // Upstream fills absent optional keys from a newly sampled fingerprint.
   // Return the saved object intact, or join the fresh slices before encoding.

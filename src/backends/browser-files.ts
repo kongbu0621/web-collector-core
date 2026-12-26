@@ -1,12 +1,15 @@
 import { parseUniqueJson } from '../adapters/plain-json.js';
 import { realpath, lstat, access } from 'node:fs/promises';
 import { readBoundedFile, readBoundedUtf8 } from '../storage/bounded-file.js';
-import { unchanged } from '../storage/file-resources.js';
-import { constants, createReadStream, lstatSync, type BigIntStats } from 'node:fs';
+import { sameFile, unchanged } from '../storage/file-resources.js';
+import { closeSync, constants, createReadStream, fstatSync, lstatSync, openSync, readSync, type BigIntStats } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { debuglog } from 'node:util';
 import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import { CollectorError } from '../contracts/errors.js';
+
+const debug = debuglog('collector-doctor');
 
 const location = z.strictObject({ build: z.string(), directory: z.string() });
 const manifestSchema = z.strictObject({ schema_version: z.literal('1'), chromium: location.optional(), camoufox: location.optional() });
@@ -24,13 +27,39 @@ const buildSchema = z.object({
 });
 export interface BrowserFiles {
   backend: 'chromium' | 'camoufox'; build: string; version: string; executable: string; directory: string;
-  recheck?: () => void;
+  recheck?: (phase?: 'after-launch') => void;
+}
+
+// On Windows the first Camoufox run may advance the change time of
+// private_browsing.exe. Require the original file and pinned bytes again.
+// Never waive a preflight change or apply this rule to other files.
+function confirmHelper(path: string, before: BigIntStats, current: BigIntStats, expected: string): boolean {
+  if (!sameFile(before, current) || current.nlink !== 1n || current.size > 1048576n ||
+      current.ctimeNs <= before.ctimeNs || before.size !== current.size || before.mtimeNs !== current.mtimeNs ||
+      before.birthtimeNs !== current.birthtimeNs || before.nlink !== current.nlink ||
+      before.mode !== current.mode || before.uid !== current.uid || before.gid !== current.gid) return false;
+  const fd = openSync(path, 'r');
+  try {
+    if (!unchanged(current, fstatSync(fd, { bigint: true }))) return false;
+    const bytes = Buffer.alloc(Number(current.size));
+    for (let offset = 0; offset < bytes.length;) {
+      const count = readSync(fd, bytes, offset, bytes.length - offset, offset);
+      if (!count) return false;
+      offset += count;
+    }
+    if (createHash('sha256').update(bytes).digest('hex') !== expected ||
+        !unchanged(current, fstatSync(fd, { bigint: true }))) return false;
+  } finally { closeSync(fd); }
+  return unchanged(current, lstatSync(path, { bigint: true }));
 }
 
 // The v4 binding includes the lock text even for HTTP-only runs. A matching
 // browser build is required only when selecting that browser.
-export async function readBrowserLock(): Promise<string> {
-  try { return await readBoundedUtf8(new URL('../../browsers.lock.json', import.meta.url), 1048576); }
+export async function readBrowserLock(selectBrowser = true, common?: Promise<string>): Promise<string> {
+  const native = process.platform === 'win32' && process.arch === 'x64';
+  if (selectBrowser && !native && common) return common;
+  const path = selectBrowser && native ? '../../browser-locks/win32-x64.json' : '../../browsers.lock.json';
+  try { return await readBoundedUtf8(new URL(path, import.meta.url), 1048576); }
   catch (error) {
     if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error;
     throw new CollectorError('CAPABILITY_UNAVAILABLE', 'preflight', 'Browser build lock must be a regular UTF-8 file no larger than 1 MiB.');
@@ -64,6 +93,17 @@ async function checkBrowserFiles(inputs: ReturnType<typeof readBrowserInputs>, b
     if (lock.platform !== `${process.platform}-${process.arch}` || !selected.build.startsWith(backend)) throw new Error();
     const build = buildSchema.parse(lock.builds[selected.build]);
     if (!Object.hasOwn(build.files, build.executable)) throw new Error();
+    if (lock.platform === 'win32-x64') {
+      const paths = Object.keys(build.files);
+      const required = selected.build === 'camoufox' ? ['camoufox.exe', 'xul.dll', 'mozglue.dll']
+        : selected.build === 'chromium-full' ? ['chrome.exe', 'chrome.dll', 'chrome_elf.dll']
+        : ['chrome-headless-shell.exe', 'libEGL.dll', 'libGLESv2.dll'];
+      if (build.executable !== required[0] || required.some(name => !Object.hasOwn(build.files, name)) ||
+          new Set(paths.map(name => name.toLowerCase())).size !== paths.length ||
+          paths.some(name => name.split('/').some(part => !/^[A-Za-z0-9_.-]+$/.test(part) || part.endsWith('.') ||
+            /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(part))))
+        throw new Error('Invalid Windows browser inventory.');
+    }
     const directory = await realpath(selected.directory);
     const revisions = new Map<string, BigIntStats>();
     for (const [name, expected] of Object.entries(build.files)) {
@@ -95,9 +135,30 @@ async function checkBrowserFiles(inputs: ReturnType<typeof readBrowserInputs>, b
     const executable = join(directory, build.executable); await access(executable, constants.X_OK);
     // An earlier file may have changed while a later one was being hashed.
     // Recheck the same inventory without yielding or rereading large binaries.
-    const recheck = () => {
+    const recheck = (phase?: 'after-launch') => {
+      let index = 0;
       for (const [path, info] of revisions) {
-        if (!unchanged(info, lstatSync(path, { bigint: true }))) throw new Error('Browser installation changed.');
+        let current: BigIntStats;
+        try { current = lstatSync(path, { bigint: true }); }
+        catch (error) {
+          debug('%s inventory[%d] stat failed', backend, index);
+          throw error;
+        }
+        if (!unchanged(info, current)) {
+          if (phase === 'after-launch' && lock.platform === 'win32-x64' && selected.build === 'camoufox' &&
+              path === join(directory, 'private_browsing.exe') &&
+              confirmHelper(path, info, current, build.files['private_browsing.exe']!)) {
+            debug('camoufox private helper revision and digest confirmed');
+            revisions.set(path, current);
+            index++;
+            continue;
+          }
+          const fields = ['dev', 'ino', 'size', 'mtimeNs', 'ctimeNs', 'birthtimeNs', 'nlink', 'mode'] as const;
+          debug('%s inventory[%d] revision changed: %s', backend, index,
+            fields.filter(key => info[key] !== current[key]).join(','));
+          throw new Error('Browser installation changed.');
+        }
+        index++;
       }
     };
     recheck();

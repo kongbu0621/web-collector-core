@@ -8,7 +8,7 @@ export function verifyCheckout(expected, cwd = process.cwd()) {
   const head = git('rev-parse', 'HEAD');
   assert.equal(head, expected, 'Checkout changed from the requested commit');
   const changes = git('status', '--porcelain=v1', '--untracked-files=all', '--',
-    'src', 'tests', 'schemas', 'scripts', 'examples', 'docs', '.github', '.nvmrc',
+    'src', 'tests', 'schemas', 'browser-locks', 'scripts', 'examples', 'docs', '.github', '.nvmrc',
     'package.json', 'package-lock.json', 'browsers.lock.json', 'tsconfig.json', 'README.md', 'LICENSE');
   assert.equal(changes, '', 'Uncommitted build or test inputs');
   // An ignored file in these two trees can still be compiled or executed.

@@ -131,9 +131,9 @@ export function consumerReport(inventory, source) {
     sha256: digest('sha256', JSON.stringify(sorted)).toString('hex'), differences, sourceOnly };
 }
 
-export async function browserInventory(path) {
+export async function browserInventory(path, platform = 'linux-x64') {
   const { value: lock, bytes } = await readMetadata(path);
-  assert.equal(lock.platform, 'linux-x64');
+  assert.equal(lock.platform, platform);
   assert.deepEqual(Object.keys(lock.builds).sort(), ['camoufox', 'chromium-full', 'chromium-headless']);
   const artifacts = Object.entries(lock.builds).map(([name, build]) => {
     validateBuild(lock, name);

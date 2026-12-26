@@ -2,7 +2,7 @@
 // Explicit installation only. The collector never invokes this script.
 import assert from 'node:assert/strict';
 import { parseArgs, promisify } from 'node:util';
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { accessSync, constants, createReadStream, createWriteStream, existsSync, lstatSync, realpathSync, renameSync, statSync } from 'node:fs';
 import { mkdir, open, writeFile, mkdtemp, rm, realpath, lstat } from 'node:fs/promises';
@@ -81,6 +81,17 @@ export function validateBuild(lock, build) {
       typeof entry.executable !== 'string' || !entry.executable.trim() || !entry.files || typeof entry.files !== 'object' || Array.isArray(entry.files) ||
       !Object.hasOwn(entry.files, entry.executable))
     assert.fail(`Invalid browser inventory for ${build}.`);
+  if (lock.platform === 'win32-x64') {
+    const paths = Object.keys(entry.files);
+    const required = build === 'camoufox' ? ['camoufox.exe', 'xul.dll', 'mozglue.dll']
+      : build === 'chromium-full' ? ['chrome.exe', 'chrome.dll', 'chrome_elf.dll']
+      : ['chrome-headless-shell.exe', 'libEGL.dll', 'libGLESv2.dll'];
+    if (entry.executable !== required[0] || required.some(name => !Object.hasOwn(entry.files, name)) ||
+        new Set(paths.map(name => name.toLowerCase())).size !== paths.length ||
+        paths.some(name => name.split('/').some(part => !/^[A-Za-z0-9_.-]+$/.test(part) || part.endsWith('.') ||
+          /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(part))))
+      throw new Error('Invalid Windows browser inventory.');
+  }
   for (const [file, digest] of Object.entries(entry.files)) {
     if (isAbsolute(file) || file.includes('\\') || file.split('/').some(part => !part || part === '.' || part === '..') ||
         typeof digest !== 'string' || !/^[a-f0-9]{64}$/.test(digest))
@@ -138,8 +149,10 @@ async function install() {
   if (!cache || !isAbsolute(cache) || !outside(resolve(cache)) ||
       (values['archive-dir'] !== undefined && !isAbsolute(values['archive-dir'])) || !['headless', 'full'].includes(values.chromium))
     throw new Error('Use --cache-dir ABSOLUTE_DIRECTORY_OUTSIDE_PACKAGE [--chromium headless|full] [--archive-dir ABSOLUTE_DIRECTORY].');
-  const { value: lock, recheck: recheckLock } = await readMetadata(new URL('../browsers.lock.json', import.meta.url));
-  if (lock.platform !== `${process.platform}-${process.arch}`) throw new Error('This browser lock is verified for Linux x64 only.');
+  const platform = process.platform + '-' + process.arch;
+  const filename = platform === 'win32-x64' ? '../browser-locks/win32-x64.json' : '../browsers.lock.json';
+  const { value: lock, recheck: recheckLock } = await readMetadata(new URL(filename, import.meta.url));
+  if (lock.platform !== platform) throw new Error('No matching browser builds for ' + platform + '.');
   // Check both selected inventories before touching either cache entry.
   const builds = { chromium: `chromium-${values.chromium}`, camoufox: 'camoufox' };
   for (const build of Object.values(builds)) validateBuild(lock, build);
@@ -179,8 +192,21 @@ async function install() {
         if (await sha(archive) !== entry.archive_sha256 || !unchanged(archiveInfo, statSync(archive, { bigint: true })))
           throw new Error('Browser archive checksum mismatch or archive changed.');
         const extracted = join(temporary, 'extracted'); await mkdir(extracted);
-        await promisify(execFile)('unzip', ['-q', archive, '-d', extracted], { timeout: 120000 });
-        const directory = backend === 'camoufox' ? extracted : join(extracted, values.chromium === 'headless' ? 'chrome-headless-shell-linux64' : 'chrome-linux64');
+        if (process.platform === 'win32') {
+          // Windows tar can lose non-ANSI characters in argv. Pass the
+          // verified file as stdin and let CreateProcess set the Unicode cwd.
+          const input = await open(archive, 'r');
+          try {
+            if (!unchanged(archiveInfo, await input.stat({ bigint: true })))
+              throw new Error('Browser archive changed before extraction.');
+            execFileSync(join(process.env.SystemRoot, 'System32', 'tar.exe'), ['-xf', '-'], {
+              cwd: extracted, stdio: [input.fd, 'ignore', 'pipe'], timeout: 120000, windowsHide: true,
+            });
+          } finally { await input.close(); }
+        } else await promisify(execFile)('unzip', ['-q', archive, '-d', extracted], { timeout: 120000 });
+        const prefix = values.chromium === 'headless' ? 'chrome-headless-shell-' : 'chrome-';
+        const directory = backend === 'camoufox' ? extracted :
+          join(extracted, prefix + (process.platform === 'win32' ? 'win64' : 'linux64'));
         // An explicit file pin covers the original bytes in the archive.
         if (release && !Object.hasOwn(entry.files, 'version.json'))
           await writeFile(join(directory, 'version.json'), JSON.stringify(release) + '\n', { mode: 0o600 });

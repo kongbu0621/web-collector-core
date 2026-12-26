@@ -9,11 +9,12 @@ import { decodeJson } from '../../scripts/install-browsers.mjs';
 import { buildDigest, buildFiles, coreFiles, sha, shards, testsDigest } from './core.mjs';
 import { checkCore, checkNames, checkTopLevelTests, decodeText, totals } from './evidence.mjs';
 import { verifyBrowsers } from './browsers.mjs';
+import { verifyWindows } from './native-report.mjs';
 import { verifyNetwork } from './network.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
 const required = ['checkout', 'node', 'python', 'environment', 'rules', 'baseline', 'build',
-  'schemas', 'inventory', 'rf4', 'architecture', 'compatibility', 'readonly', 'consumer', 'core', 'browsers', 'network', 'inputs'];
+  'schemas', 'inventory', 'rf4', 'architecture', 'compatibility', 'readonly', 'consumer', 'core', 'browsers', 'network', 'windows', 'inputs'];
 const stepOnly = new Set(['checkout', 'node', 'python', 'environment', 'build', 'rf4', 'inputs']);
 
 // This workflow has no producers for the remaining release checks. Never promote
@@ -21,7 +22,6 @@ const stepOnly = new Set(['checkout', 'node', 'python', 'environment', 'build', 
 const external = [
   ['A29 two-hour stability on candidate', 'NOT_RUN'],
   ['A07 authorized source and applicable sample', 'BLOCKED'],
-  ['Windows x86_64 locked builds and native acceptance', 'BLOCKED'],
   ['Release candidate, licence review and final evidence', 'NOT_RUN'],
 ];
 
@@ -49,7 +49,7 @@ export function checkConsumer(report, filename, bytes) {
 function checkLayout(report, pkg, built = buildFiles()) {
   const paths = new Set(pkg.files.map(f => f.path));
   const assets = ['scripts/install-browsers.mjs', 'examples/python-consumer.py',
-    'browsers.lock.json', ...readdirSync('schemas').map(f => 'schemas/' + f)];
+    'browsers.lock.json', 'browser-locks/win32-x64.json', ...readdirSync('schemas').map(f => 'schemas/' + f)];
   assert.equal(pkg.entryCount, pkg.files.length);
   assert.equal(pkg.entryCount, paths.size);
   assert.equal(report.files, pkg.entryCount);
@@ -300,6 +300,7 @@ export function verify(dir, head, run, attempt) {
         { probes: evidence.probes, pkg: pack[0] });
       return { ...evidence, consumer };
     }),
+    windows: recorded('windows/windows.json', report => verifyWindows(report, dir, head, run, attempt)),
     network: recorded('browsers/network.json', report =>
       verifyNetwork(report, join(dir, 'browsers'), head, run, attempt)),
     core() {
@@ -329,6 +330,7 @@ export function evaluate(steps, validators) {
   });
   const aggregate = items => items.some(c => c.status === 'FAIL') ? 'FAIL'
     : items.every(c => c.status === 'PASS') ? 'PASS' : 'BLOCKED';
+  const windows = checks.find(c => c.id === 'windows').status;
   const network = checks.find(c => c.id === 'network').status;
   const releaseChecks = [
     { id: 'Linux x64 locked browsers and relocated npm package',
@@ -336,6 +338,9 @@ export function evaluate(steps, validators) {
     { id: 'A28 cloud independence audit', status: network === 'PASS'
       ? aggregate(checks.filter(c => ['network', 'browsers', 'consumer', 'inputs'].includes(c.id)))
       : network },
+    { id: 'Windows x86_64 locked builds and native acceptance', status: windows === 'PASS'
+      ? aggregate(checks.filter(c => ['windows', 'consumer', 'inputs'].includes(c.id)))
+      : windows },
     ...external.map(([id, status]) => ({ id, status })),
   ];
   return { ci: aggregate(checks), release: aggregate([...checks, ...releaseChecks]), checks, releaseChecks,
@@ -348,6 +353,7 @@ export function renderSummary(result) {
   const core = result.checks.find(c => c.id === 'core').evidence;
   const consumer = result.checks.find(c => c.id === 'consumer').evidence;
   const browsers = result.checks.find(c => c.id === 'browsers')?.evidence;
+  const windows = result.checks.find(c => c.id === 'windows')?.evidence;
   const network = result.checks.find(c => c.id === 'network')?.evidence;
   const rows = [...result.checks, ...result.releaseChecks, ...result.optional];
   return [
@@ -362,6 +368,8 @@ export function renderSummary(result) {
     ...(consumer ? [consumer.checks + ' package checks passed. ' + consumer.directDependencies
       + ' direct dependencies match the source lock. Consumer dependency differences from source lock: '
       + consumer.dependencyDifferences + '. Review `consumer.json` before release.', ''] : []),
+    ...(windows ? ['Windows x64 ' + windows.host.release + ', ' + windows.cases
+      + ' native cases across three backends. Package SHA-256 ' + windows.inputs.packageSha256, ''] : []),
     ...(network ? ['A28 verified 12 fixture pages, ' + network.samples + ' process samples and '
       + network.packets + ' loopback packets. No off-loopback packets during the isolated workload.', ''] : []),
     '| Check | Status |', '| --- | --- |',
@@ -379,6 +387,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // A successful download cannot turn a failed test process into a pass.
   if (steps.core?.outcome !== 'failure' && process.env.CORE_OUTCOME !== 'success')
     steps.core = { outcome: process.env.CORE_OUTCOME };
+  steps.windows = browserStep(steps.windows, process.env.WINDOWS_OUTCOME, process.env.WINDOWS_SHA256);
   steps.network = browserStep(steps.browsers, process.env.BROWSER_OUTCOME, process.env.NETWORK_SHA256);
   steps.browsers = browserStep(steps.browsers, process.env.BROWSER_OUTCOME, process.env.BROWSER_SHA256);
   const result = {

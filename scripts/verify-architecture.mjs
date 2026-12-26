@@ -20,6 +20,10 @@ const checks = [];
 for (const path of ['package.json', 'package-lock.json']) {
   const baseline = json(join(prior, path)), current = json(path);
   baseline.version = current.version;
+  // The legacy browser lock stays byte-identical for v4 resumes. The
+  // Windows inventory is the only additional package asset.
+  if (path === 'package.json') baseline.files.splice(baseline.files.indexOf('browsers.lock.json') + 1, 0,
+    'browser-locks/win32-x64.json');
   if (baseline.packages) baseline.packages[''].version = current.version;
   assert.deepEqual(current, baseline);
 }
@@ -73,9 +77,10 @@ const testRevisions = new Map([
     current: 'e26e947931d5d84af4576871717c64d82b0e8c77abf7f20d816a2245da071097',
   }],
   // S5.7 records each request method and propagates server listen/close errors.
+  // Native tests extend only the slow response past a cold browser launch.
   [join('tests', 'fixture.mjs'), {
     rf4: '7f757f2e438b9e014ef8b515cd24ca0c4ea9f896965da45e6906227aba2c4764',
-    current: '5660c93bcbd22c2031047be3cb434f36f24a9e5f2657dd578a8ddf663cdbdc92',
+    current: '8a93fd670a044dc973f5964ebda6b90471eb7e01d2ee1046b667ca87f37c0af4',
   }],
   // The blocked-output tests wait for a partial record before reading the
   // live snapshot, so they cannot poll during the first large transaction.

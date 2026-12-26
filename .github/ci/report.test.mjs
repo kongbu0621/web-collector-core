@@ -107,9 +107,9 @@ test('browser evidence requires both pinned launches and the current test run', 
     return checkBrowsers(report, expected, '2', cases, tap);
   };
   const baseline = policy.browserFiles;
-  assert.equal(expected.files.length, 12);
+  assert.equal(expected.files.length, 13);
   assert.equal(Object.values(baseline).flat().length, policy.browserTests);
-  assert.equal(check(baseline).pass, 99);
+  assert.equal(check(baseline).pass, 100);
   const evidence = 'tests/browser/evidence.test.mjs';
   for (const mode of ['browser', 'stealth']) {
     assert.ok(baseline[evidence].includes(mode + ' rejects invalid session capture and reopens the last good snapshot'));
@@ -123,7 +123,7 @@ test('browser evidence requires both pinned launches and the current test run', 
   const https = 'tests/browser/https-policy.test.mjs', integration = 'tests/browser/integration.test.mjs';
   const cases = baseline[https];
   assert.equal(cases.length, 29);
-  assert.equal(check({ ...baseline, [https]: ['additional case', ...cases.toReversed()] }).pass, 100);
+  assert.equal(check({ ...baseline, [https]: ['additional case', ...cases.toReversed()] }).pass, 101);
   assert.throws(() => check({ ...baseline, [https]: cases.slice(1) }), /https-policy/);
   assert.throws(() => check({ ...baseline, [https]: cases.slice(1),
     [integration]: [...baseline[integration], cases[0]] }), /https-policy/);
@@ -150,7 +150,7 @@ test('browser package checks require the same tarball and both HTTPS policies', 
   // Reporting rules run before compilation in a clean checkout.
   const built = ['dist/cli/index.js', 'dist/index.js', 'dist/index.d.ts'];
   const assets = ['scripts/install-browsers.mjs', 'examples/python-consumer.py',
-    'browsers.lock.json', ...readdirSync('schemas').map(f => 'schemas/' + f)];
+    'browsers.lock.json', 'browser-locks/win32-x64.json', ...readdirSync('schemas').map(f => 'schemas/' + f)];
   const files = ['package.json', ...built, ...assets].map(path => ({ path }));
   const pkg = { files, entryCount: files.length, filename: 'current.tgz' };
   const probes = { chromium: { version: 'locked' }, camoufox: { version: 'locked' } };
@@ -594,7 +594,7 @@ test('every root test file runs once and all shards must match this run and comm
   });
   items[1].manifest.attempt = '2';
   const retried = verifyParts();
-  assert.equal(retried.pass, 10147);
+  assert.equal(retried.pass, 10149);
   assert.deepEqual(retried.parts.slice(0, 2).map(p => p.attempt), ['1', '2']);
   for (const [file, names] of Object.entries(policy.coreRegressions)) {
     const i = items.findIndex(item => item.manifest.files.includes(file));

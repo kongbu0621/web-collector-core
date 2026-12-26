@@ -1,3 +1,4 @@
+import { parseUniqueJson } from '../adapters/plain-json.js';
 import { randomBytes } from 'node:crypto';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -15,14 +16,19 @@ const decisionSchema = z.strictObject({url:z.string().max(8192), method:z.string
   redirect_count:z.number().int().min(0).max(10000), body_bytes:z.number().int().min(-1).max(2147483647)});
 const bindingIdSchema=z.string().regex(/^[a-f0-9]{32}$/);
 const acknowledgementSchema=z.strictObject({binding_id:bindingIdSchema,tab_id:z.number().int().min(0).max(2147483647)});
+const restoreSchema=z.strictObject({url:z.string().max(8192),tab_id:z.number().int().min(0).max(2147483647)});
 const checkSchema=decisionSchema.extend({binding_id:bindingIdSchema});
 export type BrowserDispatch = z.infer<typeof decisionSchema> & {main_document:boolean};
-export interface LocalProxyHandler { accepts(url:string):boolean; handle(req:http.IncomingMessage,res:http.ServerResponse):Promise<void> }
+export interface LocalProxyHandler { readonly localOnly?: boolean; accepts(url:string):boolean; handle(req:http.IncomingMessage,res:http.ServerResponse):Promise<void> }
 
 // Browser-native pause points. TLS remains end-to-end; no response refetch or local CA.
 export class BrowserRequestGate implements LocalProxyHandler {
   readonly controlUrl = 'http://collector-guard.invalid/' + randomBytes(32).toString('hex');
   addonDirectory?: string;
+  // Playwright seeds storage using a hidden, route-fulfilled empty page.
+  // While it does so, the proxy must reject *every* upstream connection.
+  private restore?: { pending: Set<string>; signal: AbortSignal; tab?: number };
+  get localOnly(): boolean { return this.restore !== undefined; }
   private session?: CDPSession;
   private ownerSession?: CDPSession;
   private page?: Page;
@@ -60,7 +66,7 @@ export class BrowserRequestGate implements LocalProxyHandler {
     this.owner.child('callbacks', this.callbacks, 40);
     this.owner.child('directories', this.directories, 50);
   }
-  accepts(url:string):boolean{return url === this.controlUrl+'/ready' || url === this.controlUrl+'/bound' || url === this.controlUrl+'/check' || url===this.binding?.url;}
+  accepts(url:string):boolean{return url === this.controlUrl+'/restore' || url === this.controlUrl+'/ready' || url === this.controlUrl+'/bound' || url === this.controlUrl+'/check' || url===this.binding?.url;}
   prepare(): Promise<void> {
     if (this.stopped.signal.aborted) return Promise.reject(abortError(this.stopped.signal));
     return this.prepareOnce();
@@ -74,7 +80,7 @@ export class BrowserRequestGate implements LocalProxyHandler {
       permissions:['webRequest','webRequestBlocking','<all_urls>'],background:{scripts:['background.js']},
       browser_specific_settings:{gecko:{id:'web-collector-guard@local.invalid'}},incognito:'spanning'}),{mode:0o600});
     const background=`const control=${JSON.stringify(this.controlUrl)};let owner=null;const requests=new Map();
-const internal=url=>['/ready','/bound','/check'].some(path=>url===control+path);
+const internal=url=>['/ready','/bound','/check','/restore'].some(path=>url===control+path);
 const bindingId=url=>url.startsWith(control+'/bind/')&&/^[a-f0-9]{32}$/.test(url.slice((control+'/bind/').length))?url.slice((control+'/bind/').length):null;
 browser.webRequest.onBeforeRequest.addListener(async request=>{
   if(internal(request.url))return {};
@@ -87,6 +93,16 @@ browser.webRequest.onBeforeRequest.addListener(async request=>{
       if(!response.ok||!(await response.json()).allow){if(owner===candidate)owner=null;return {cancel:true};}
       return {};
     }catch{if(owner===candidate)owner=null;return {cancel:true};}
+  }
+  if(owner===null && request.type==='main_frame' && request.method==='GET' && request.tabId>=0){
+    try{
+      const url=new URL(request.url);
+      if(url.href!==url.origin+'/'||!['http:','https:'].includes(url.protocol))return {cancel:true};
+      const response=await fetch(control+'/restore',{method:'POST',body:JSON.stringify({url:request.url,tab_id:request.tabId}),signal:AbortSignal.timeout(10000)});
+      const decision=await response.json();
+      if(owner===null&&response.ok&&decision.allow===true)return {};
+    }catch{}
+    return {cancel:true};
   }
   if(owner===null||request.tabId!==owner.tab)return {cancel:true};
   const activeBinding=owner.id;
@@ -154,10 +170,17 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
     try { await this.command(() => session.send('Fetch.failRequest', { requestId, errorReason })); }
     catch { /* A completed interception may no longer have a valid id. Keep the original failure. */ }
   }
-  attach(browser: Browser): Promise<void> {
+  attach(browser: Browser, restore?: { origins: string[]; signal: AbortSignal }): Promise<void> {
     return this.initialization.run(async () => {
       checkAbort(this.stopped.signal);
-      if(this.backend!=='chromium')return;
+      if(this.backend==='camoufox'){
+        if(restore?.origins.length){
+          checkAbort(restore.signal);
+          if(this.restore || this.pageSignal) throw new Error('Unexpected storage initialization.');
+          this.restore={pending:new Set(restore.origins.map(origin=>origin+'/')),signal:restore.signal};
+        }
+        return;
+      }
       const disconnected = () => this.disconnected.abort(new CollectorError('BROWSER_CRASH', 'browser', 'Chromium disconnected.'));
       this.owner.defer('disconnect-listener', () => { browser.off?.('disconnected', disconnected); }, 45);
       browser.on?.('disconnected', disconnected);
@@ -214,6 +237,8 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
   bind(page: Page, signal: AbortSignal): Promise<void> {
     if (this.stopped.signal.aborted) return Promise.reject(abortError(this.stopped.signal));
     if (this.bindingStarting) return Promise.reject(new CollectorError('INTERNAL_ERROR', 'browser_guard', 'Another page binding is still starting.'));
+    if(this.restore && !this.restore.signal.aborted) return Promise.reject(new CollectorError('INTERNAL_ERROR','browser_guard','Storage initialization still active.'));
+    this.restore = undefined;
     this.bindingStarting = true;
     // Capture the old release and publish the new one before either operation
     // can run. An immediate unbind must cancel this handoff and join both sides.
@@ -308,11 +333,24 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
     res.setHeader('content-type','application/json');res.setHeader('cache-control','no-store');
     if(req.url===this.controlUrl+'/ready'&&req.method==='POST'){this.readyResolve();res.end('{}');return;}
     if(req.url===this.binding?.url&&req.method==='GET'){res.end('{}');return;}
+    const storage=req.url===this.controlUrl+'/restore';
     const acknowledgement=req.url===this.controlUrl+'/bound';
-    if((!acknowledgement&&req.url!==this.controlUrl+'/check')||req.method!=='POST'){res.writeHead(403).end();return;}
+    if((!storage&&!acknowledgement&&req.url!==this.controlUrl+'/check')||req.method!=='POST'){res.writeHead(403).end();return;}
     try{
       let length=0;const chunks:Buffer[]=[];
       for await(const chunk of req){length+=chunk.length;if(length>16384)throw new Error();chunks.push(chunk);}
+      if(storage){
+        const restore=this.restore;
+        if(!restore||restore.signal.aborted||this.stopped.signal.aborted||owner||this.pageSignal){
+          res.end('{"allow":false}');return;
+        }
+        const value=restoreSchema.parse(parseUniqueJson(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks))));
+        if((restore.tab!==undefined&&restore.tab!==value.tab_id)||!restore.pending.delete(value.url)){
+          res.end('{"allow":false}');return;
+        }
+        restore.tab=value.tab_id;
+        res.end('{"allow":true}');return;
+      }
       if (!owner || owner.aborted) { res.end('{"allow":false}'); return; }
       const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
       if(acknowledgement){
@@ -327,7 +365,7 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       await this.authorize({...value,main_document:value.type==='main_frame'});
       res.end(owner.aborted ? '{"allow":false}' : '{"allow":true}');
     }catch(error){
-      if(owner&&!owner.aborted&&!acknowledgement)this.fail(error instanceof CollectorError?error:new CollectorError('POLICY_DENIED','browser_guard','The local request guard rejected an invalid decision request.'));
+      if(owner&&!owner.aborted&&!acknowledgement&&!storage)this.fail(error instanceof CollectorError?error:new CollectorError('POLICY_DENIED','browser_guard','The local request guard rejected an invalid decision request.'));
       res.end('{"allow":false}');
     }
   }

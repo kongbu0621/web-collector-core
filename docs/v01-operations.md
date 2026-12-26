@@ -2,7 +2,7 @@
 
 ## 从干净检出安装
 
-使用 Node 24、npm、Python 3 和适用于本机的原生依赖。以下命令只在当前项目目录安装 npm 包。浏览器安装需要 unzip、对应系统库和用户单独指定的缓存。选择具有足够空间的本地目录，避开源码及公共仓库。可先阅读 [README](../README.md) 和 [依赖清单](evidence/s55-dependencies.json)。
+使用 Node 24、npm、Python 3 和适用于本机的原生依赖。以下命令只在当前项目目录安装 npm 包。浏览器安装需要系统解压程序、对应系统库和用户单独指定的缓存。下例在 Linux 上使用 unzip。选择具有足够空间的本地目录，避开源码及公共仓库。可先阅读 [README](../README.md) 和 [依赖清单](evidence/s55-dependencies.json)。
 
 ```bash
 npm ci --ignore-scripts --no-audit --no-fund
@@ -13,9 +13,25 @@ export COLLECTOR_TEST_BROWSER_MANIFEST=/absolute/browsers/manifest.json
 node dist/cli/index.js doctor --browser-manifest "$COLLECTOR_TEST_BROWSER_MANIFEST" --data-dir /absolute/data
 ```
 
-安装器支持显式传入 `--archive-dir /absolute/archives` 使用已下载且摘要匹配的归档。仅在安装步骤下载，运行时不自动下载或退回云服务。缓存目录及其父目录应由可信用户控制。不能把浏览器可执行文件改名冒充已校验版本。目前浏览器锁为 Linux x64。Windows、ARM64 和 macOS 还需实际构建清单、平台原生模块和实机验证。
+安装器支持显式传入 `--archive-dir /absolute/archives` 使用已下载且摘要匹配的归档。仅在安装步骤下载，运行时不自动下载或退回云服务。缓存目录及其父目录应由可信用户控制。不能把浏览器可执行文件改名冒充已校验版本。Linux x64 沿用 `browsers.lock.json`，Windows x64 自动选择 `browser-locks/win32-x64.json`。HTTP 任务继续使用原有 v4 运行时绑定。请在原平台和原安装环境内恢复已有任务。ARM64 与 macOS 另行验收。
 
-每个安装选项只能传一次。显式指定 `--archive-dir` 时必须提供非空绝对路径。安装器、浏览器预检、依赖清单和独立包验收均要求 `browsers.lock.json` 为不超过 1 MiB 的 UTF-8 普通文件，允许开头带 BOM。对象内的字段名不能重复，数字不能因解析而溢出、下溢或丢失十进制有效位。离线 ZIP 必须是普通文件，安装器遇到命名管道会直接报错。
+Windows x64 使用 PowerShell、系统的 `System32\tar.exe` 和仅当前用户可写的本地目录。先检查父目录的访问控制和可用空间。下例在检出目录执行，缓存及运行数据留在用户目录。
+
+```powershell
+npm.cmd ci --ignore-scripts --no-audit --no-fund
+npm.cmd rebuild better-sqlite3
+npm.cmd run build
+$base = Join-Path $env:LOCALAPPDATA 'web-collector'
+$cache = Join-Path $base 'browsers'
+node scripts/install-browsers.mjs --cache-dir $cache
+node dist/cli/index.js doctor --browser-manifest (Join-Path $cache 'manifest.json') --data-dir (Join-Path $base 'data')
+```
+
+在 Windows 原生测试中，首次启动并退出 Camoufox 后，`private_browsing.exe` 的 NTFS 变更时间变晚，锁定摘要仍一致。启动前仍拒绝任何文件版本变化。仅在启动后复查这个辅助程序时，若只有变更时间变晚，采集器会重新打开文件，复查文件身份、长度、修改时间、链接、模式、所有者和完整 SHA-256，再次确认路径未被替换。其他文件仍按原规则处理。此检查不能替代安装目录的 ACL。
+
+Windows 自动验收覆盖无界面 Chromium 和 Camoufox。完整 Chrome 另有锁，带界面的运行未包含在该项验收内。Windows 不提供 Linux 专有的清理执行、目录 fsync 或 POSIX 私有文件权限检查。需要凭据时须先确认平台支持相应的权限校验。中断时使用 SDK 的 `pause_signal` 或 `signal`，进程被强行终止时应按异常退出处理。
+
+每个安装选项只能传一次。显式指定 `--archive-dir` 时必须提供非空绝对路径。安装器、浏览器预检、依赖清单和独立包验收均要求所用浏览器锁 为不超过 1 MiB 的 UTF-8 普通文件，允许开头带 BOM。对象内的字段名不能重复，数字不能因解析而溢出、下溢或丢失十进制有效位。离线 ZIP 必须是普通文件，安装器遇到命名管道会直接报错。
 
 Camoufox 的锁定版本包含版本号和发行标识。例如 `152.0.4-beta.30` 对应 `version.json` 中的 `version` 为 `152.0.4`、`release` 为 `beta.30`。安装器在第一个连字符处分开两部分。若锁中单独列出了 `version.json` 的摘要，安装器保留并核对归档中的原文件。否则由安装器生成。复用缓存和启动前都会复查版本信息。检查时优先读取 `build`，仅当该字段缺失或为 `null` 时才读取 `release`，与 `camoufox-js` 一致。
 
@@ -64,7 +80,7 @@ SDK 的 `capabilities()` 在调用时读取一次路径选项。省略 `data_dir
 
 浏览器锁文件 `browsers.lock.json` 使用格式版本 `"1"`。每个构建须声明版本，并在 `files` 中按原样列出 `executable` 的相对路径和 SHA-256。文件名使用斜杠分隔，不能含空路径段、`.` 或 `..`。某个构建缺少可执行文件摘要时，诊断不会启动该浏览器，返回的路径、版本均为 `null`。显式指定该后端的采集会在预检时停止。请核对安装包自带的锁文件与缓存中的浏览器构建是否匹配。
 
-HTTP 采集无需安装浏览器，但 v4 运行会将安装包自带的 `browsers.lock.json` 按 UTF-8 解码，所得文本参与恢复校验。即使省略 `--browser-manifest`，`doctor` 也会检查该文件。文件缺失、不是普通文件、编码错误或超过 1 MiB 时，`backends.impit.available` 为 `false`，CLI 退出码为 2。请恢复与安装包匹配的原文件。选用浏览器后端时还要核对构建及其文件摘要。
+HTTP 采集无需安装浏览器，但 v4 运行会将安装包自带的 `browsers.lock.json` 按 UTF-8 解码，所得文本参与恢复校验。即使省略 `--browser-manifest`，`doctor` 也会检查该文件。有独立平台锁时，两份文件分别诊断，缺失平台锁只影响浏览器，不能用平台锁代替 HTTP 绑定文件。文件缺失、不是普通文件、编码错误或超过 1 MiB 时，`backends.impit.available` 为 `false`，CLI 退出码为 2。请恢复与安装包匹配的原文件。选用浏览器后端时还要核对构建及其文件摘要。
 
 依赖版本按使用组件的 ESM 导入位置查找。例如，原生队列版本取自 Crawlee 文件存储包选中的依赖，`better-sqlite3` 取自 Camoufox 的依赖。遇到包名不符、重复字段或缺少有效版本时，诊断会报告 `unavailable`，不会借用外层应用的版本。包能加载和版本可识别是两项独立的检查。v4 每个依赖只记录一个版本。若同一包安装了多个副本，`cheerio`、`zod`、`tough-cookie` 分别以提取器、契约 Schema、会话存储选中的副本为准。版本表无法区分版本号相同的不同构建。
 
