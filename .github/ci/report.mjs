@@ -9,16 +9,16 @@ import { decodeJson } from '../../scripts/install-browsers.mjs';
 import { buildDigest, buildFiles, coreFiles, sha, shards, testsDigest } from './core.mjs';
 import { checkCore, checkNames, checkTopLevelTests, decodeText, totals } from './evidence.mjs';
 import { verifyBrowsers } from './browsers.mjs';
+import { verifyNetwork } from './network.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
 const required = ['checkout', 'node', 'python', 'environment', 'rules', 'baseline', 'build',
-  'schemas', 'inventory', 'rf4', 'architecture', 'compatibility', 'readonly', 'consumer', 'core', 'browsers', 'inputs'];
+  'schemas', 'inventory', 'rf4', 'architecture', 'compatibility', 'readonly', 'consumer', 'core', 'browsers', 'network', 'inputs'];
 const stepOnly = new Set(['checkout', 'node', 'python', 'environment', 'build', 'rf4', 'inputs']);
 
 // This workflow has no producers for the remaining release checks. Never promote
 // an earlier build's reports or user-supplied booleans into release passes.
 const external = [
-  ['A28 cloud independence audit', 'NOT_RUN'],
   ['A29 two-hour stability on candidate', 'NOT_RUN'],
   ['A07 authorized source and applicable sample', 'BLOCKED'],
   ['Windows x86_64 locked builds and native acceptance', 'BLOCKED'],
@@ -300,6 +300,8 @@ export function verify(dir, head, run, attempt) {
         { probes: evidence.probes, pkg: pack[0] });
       return { ...evidence, consumer };
     }),
+    network: recorded('browsers/network.json', report =>
+      verifyNetwork(report, join(dir, 'browsers'), head, run, attempt)),
     core() {
       const groups = Array.from({ length: shards }, (_, i) => 'core-' + (i + 1));
       assert.deepEqual(readdirSync(join(dir, 'shards')).sort(), groups.sort());
@@ -327,9 +329,13 @@ export function evaluate(steps, validators) {
   });
   const aggregate = items => items.some(c => c.status === 'FAIL') ? 'FAIL'
     : items.every(c => c.status === 'PASS') ? 'PASS' : 'BLOCKED';
+  const network = checks.find(c => c.id === 'network').status;
   const releaseChecks = [
     { id: 'Linux x64 locked browsers and relocated npm package',
       status: aggregate(checks.filter(c => c.id === 'browsers' || c.id === 'consumer')) },
+    { id: 'A28 cloud independence audit', status: network === 'PASS'
+      ? aggregate(checks.filter(c => ['network', 'browsers', 'consumer', 'inputs'].includes(c.id)))
+      : network },
     ...external.map(([id, status]) => ({ id, status })),
   ];
   return { ci: aggregate(checks), release: aggregate([...checks, ...releaseChecks]), checks, releaseChecks,
@@ -342,6 +348,7 @@ export function renderSummary(result) {
   const core = result.checks.find(c => c.id === 'core').evidence;
   const consumer = result.checks.find(c => c.id === 'consumer').evidence;
   const browsers = result.checks.find(c => c.id === 'browsers')?.evidence;
+  const network = result.checks.find(c => c.id === 'network')?.evidence;
   const rows = [...result.checks, ...result.releaseChecks, ...result.optional];
   return [
     '## v0.1 · ' + result.head,
@@ -355,6 +362,8 @@ export function renderSummary(result) {
     ...(consumer ? [consumer.checks + ' package checks passed. ' + consumer.directDependencies
       + ' direct dependencies match the source lock. Consumer dependency differences from source lock: '
       + consumer.dependencyDifferences + '. Review `consumer.json` before release.', ''] : []),
+    ...(network ? ['A28 verified 12 fixture pages, ' + network.samples + ' process samples and '
+      + network.packets + ' loopback packets. No off-loopback packets during the isolated workload.', ''] : []),
     '| Check | Status |', '| --- | --- |',
     ...rows.map(c => '| ' + c.id + ' | ' + c.status + ' |'), '',
     'Browser, authorized-source and platform evidence must match this candidate.', ''
@@ -370,6 +379,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // A successful download cannot turn a failed test process into a pass.
   if (steps.core?.outcome !== 'failure' && process.env.CORE_OUTCOME !== 'success')
     steps.core = { outcome: process.env.CORE_OUTCOME };
+  steps.network = browserStep(steps.browsers, process.env.BROWSER_OUTCOME, process.env.NETWORK_SHA256);
   steps.browsers = browserStep(steps.browsers, process.env.BROWSER_OUTCOME, process.env.BROWSER_SHA256);
   const result = {
     head, run, attempt, event: process.env.GITHUB_EVENT_NAME, baseline: policy.baseline,

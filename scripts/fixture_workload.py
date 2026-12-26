@@ -60,6 +60,11 @@ class WorkloadLog:
         self._offset = 0
         self._rows = []
 
+    @property
+    def snapshot(self):
+        """Bytes already read and parsed, without reopening a mutable file."""
+        return self._snapshot
+
     def read(self, *, final):
         data = self.output.read_bytes()
         if not data.startswith(self._snapshot):

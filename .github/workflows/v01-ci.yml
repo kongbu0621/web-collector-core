@@ -111,6 +111,7 @@ jobs:
     timeout-minutes: 45
     outputs:
       sha256: ${{ steps.regression.outputs.sha256 }}
+      network: ${{ steps.network.outputs.sha256 }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -123,9 +124,9 @@ jobs:
       - name: Install verified Headless Shell and Camoufox outside the checkout
         id: install
         run: |
-          if ! command -v certutil; then
+          if ! command -v certutil || ! command -v nft || ! /usr/bin/python3 -I -c 'import psutil'; then
             sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends libnss3-tools
+            sudo apt-get install -y --no-install-recommends libnss3-tools nftables python3-psutil
           fi
           npm rebuild better-sqlite3 --no-audit --no-fund
           cache="$(mktemp -d "$RUNNER_TEMP/collector-browsers.XXXXXXXX")"
@@ -142,6 +143,11 @@ jobs:
           }
           tail -9 artifacts/ci/results.tap
 
+      - name: Check all three backends with no vendor keys or external network (A28)
+        id: network
+        timeout-minutes: 12
+        run: node .github/ci/record.mjs network.json .github/ci/network.mjs
+
       - name: Preserve browser evidence and partial test diagnostics
         if: ${{ always() && steps.install.outcome == 'success' }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -149,6 +155,7 @@ jobs:
           name: linux-browsers
           path: |
             artifacts/ci/browsers.json
+            artifacts/ci/network.json
             artifacts/ci/cases.ndjson
             artifacts/ci/results.tap
           overwrite: true
@@ -253,6 +260,7 @@ jobs:
           CORE_OUTCOME: ${{ needs.core.result }}
           BROWSER_OUTCOME: ${{ needs.browsers.result }}
           BROWSER_SHA256: ${{ needs.browsers.outputs.sha256 }}
+          NETWORK_SHA256: ${{ needs.browsers.outputs.network }}
           REQUIRE_RELEASE: ${{ inputs.require_release || false }}
         run: node .github/ci/report.mjs
 
@@ -281,6 +289,7 @@ jobs:
             artifacts/ci/shards/core-*/cases.ndjson
             artifacts/ci/shards/core-*/results.tap
             artifacts/ci/browsers/browsers.json
+            artifacts/ci/browsers/network.json
             artifacts/ci/browsers/cases.ndjson
             artifacts/ci/browsers/results.tap
             dist/

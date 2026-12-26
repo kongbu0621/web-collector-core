@@ -75,6 +75,11 @@ read_bytes, read_text = Path.read_bytes, Path.read_text
 
 
 def workload_bytes(path):
+    if path.as_posix().startswith('/proc/'):
+        if case == 'stat-error':
+            raise PermissionError()
+        flags = 4194316 if case in ('exiting', 'stuck-exit', 'lost-exit') else 4194304
+        return f'14 (a ) tricky) R 1 1 1 0 -1 {flags} 0 0'.encode()
     if path.name == 'events.ndjson':
         if case == 'missing':
             raise FileNotFoundError()
@@ -140,6 +145,7 @@ class Process:
     def __init__(self, pid):
         self.pid = pid
         self.denied = False
+        self.denied_at = None
         self.after_read = False
         self.transition = control['transition'] if case == 'snapshot' and pid == 13 else None
         if case == 'init-error':
@@ -168,6 +174,11 @@ class Process:
             if self.transition == 'denied':
                 raise PermissionError()
         if self.pid == 14:
+            if self.denied_at is not None and now > self.denied_at:
+                if case in ('exiting', 'unmarked-exit'):
+                    return 'zombie'
+                if case == 'lost-exit':
+                    raise PermissionError()
             if self.denied and case == 'gone':
                 raise ProcessLookupError()
             if self.denied and case == 'status-denied':
@@ -190,8 +201,10 @@ class Process:
             else:
                 addresses = [] if control.get('only') else ['::1']
             return [SimpleNamespace(raddr=SimpleNamespace(ip=a)) for a in addresses]
-        if self.pid == 14 and case in ('denied', 'gone', 'status-denied', 'became-zombie'):
+        if self.pid == 14 and case in ('denied', 'gone', 'status-denied', 'became-zombie',
+                                       'exiting', 'stuck-exit', 'lost-exit', 'unmarked-exit', 'stat-error'):
             self.denied = True
+            self.denied_at = now
             raise PermissionError()
         if case == 'no-loopback':
             return [SimpleNamespace(raddr=())]
@@ -204,6 +217,8 @@ class Process:
 psutil = SimpleNamespace(Process=Process, STATUS_ZOMBIE='zombie', NoSuchProcess=ProcessLookupError,
                          AccessDenied=PermissionError)
 env = dict(COLLECTOR_TEST_BROWSER_MANIFEST='test-only', HTTPS_PROXY='unused', TEST_UNUSED='unused')
+if control.get('detail'):
+    env['COLLECTOR_AUDIT_DETAIL'] = '1'
 if case == 'empty-manifest':
     env['COLLECTOR_TEST_BROWSER_MANIFEST'] = ''
 if case == 'no-manifest':
@@ -237,6 +252,7 @@ output = io.TextIOWrapper(sink, encoding=control.get('encoding', 'utf-8'),
                           newline=control.get('newline', '\n'), write_through=True)
 status = 0
 with (patch.dict(sys.modules, psutil=psutil), patch.dict(os.environ, env, clear=True),
+      patch.object(sys, 'platform', 'linux'),
       patch.object(sys, 'path', [str(Path('scripts').resolve()), *sys.path]),
       patch.object(sys, 'argv', ['scripts/network-audit.py', *control.get('args', [])]),
       patch.object(Path, 'read_bytes', workload_bytes), patch.object(Path, 'read_text', lock_text),

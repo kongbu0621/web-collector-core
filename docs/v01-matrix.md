@@ -62,7 +62,7 @@
 | A25 | F02,F18 | 跳转、子资源、内网目标和无效 TLS 按配置处理，无入口检查遗漏 | [证书检查](../tests/tls.test.mjs)、[HTTPS 握手与重试](../tests/review-s56-handshake.test.mjs)、[浏览器错误分类](../tests/review-s56-browser-errors.test.mjs) | 请求策略 |
 | A26 | F01,F15 | 数据与浏览器缓存位置可配置；清理预览正确，不删除活动/暂停任务必需状态 | [cleanup-execute](../tests/cleanup-execute.test.mjs) | 清理与数据目录 |
 | A27 | F19 | 新增一个来源适配器，不修改核心调度及外包业务代码 | [plugins](../tests/plugins.test.mjs) | 本地插件 |
-| A28 | F01,F05,F20 | 没有任何厂商 Key 时三条采集路径可运行；网络记录没有云端回退和内容上传 | [browser/integration](../tests/browser/integration.test.mjs) | 缺后台联网审计 |
+| A28 | F01,F05,F20 | 没有任何厂商 Key 时三条采集路径可运行；网络记录没有云端回退和内容上传 | [browser/integration](../tests/browser/integration.test.mjs) | [A28 隔离运行和独立复核](v01-ci.md#a28-无云依赖)，以本次 CI 报告为准 |
 | A29 | F12,F13,F17 | 混合任务持续运行至少 2 小时且处理至少 200 个 fixture 页面；无遗留浏览器进程、失控增长或未解释丢失 | [collector](../tests/collector.test.mjs) | 缺两小时混合负载 |
 | A30 | F20 | 文档、依赖锁、来源配置、版本清单和验收证据可由另一环境复查 | [cli](../tests/cli.test.mjs) | 发布材料待齐 |
 

@@ -9,7 +9,20 @@ import time
 from pathlib import Path
 import psutil
 
-from fixture_workload import complete_workload, read_workload, workload, write_stdout
+from fixture_workload import WorkloadLog, complete_workload, workload, write_stdout
+
+
+def exiting(proc):
+    # Linux /proc/<pid>/stat field 9, PF_EXITING in linux/sched.h.
+    # The command in parentheses may itself contain spaces and ')'.
+    if sys.platform != 'linux':
+        return False
+    try:
+        fields = Path(f'/proc/{proc.pid}/stat').read_bytes().rsplit(b') ', 1)[1].split()
+        return bool(int(fields[6]) & 0x04)
+    except (OSError, IndexError, ValueError):
+        return False
+
 
 if sys.argv[1:]:
     raise SystemExit('Usage: python scripts/network-audit.py')
@@ -17,6 +30,8 @@ if sys.argv[1:]:
 if not os.environ.get('COLLECTOR_TEST_BROWSER_MANIFEST'):
     raise SystemExit('Set COLLECTOR_TEST_BROWSER_MANIFEST first.')
 
+detail = os.environ.get('COLLECTOR_AUDIT_DETAIL') == '1'
+observations = []
 with tempfile.TemporaryDirectory() as tmp:
     env = {k: os.environ[k] for k in ('PATH', 'LANG', 'TZ', 'SystemRoot', 'WINDIR',
            'COLLECTOR_TEST_BROWSER_MANIFEST', 'LD_LIBRARY_PATH') if k in os.environ}
@@ -28,6 +43,9 @@ with tempfile.TemporaryDirectory() as tmp:
         seen, samples, blocked = set(), 0, 0
         external = local = exited = 0
         while child.poll() is None:
+            before = local, external, blocked, exited
+            live = set()
+            closing = []
             try:
                 processes = [parent] + parent.children(recursive=True)
             except psutil.NoSuchProcess:
@@ -60,6 +78,7 @@ with tempfile.TemporaryDirectory() as tmp:
                         continue
                     local += loopbacks
                     seen.add(proc.pid)
+                    live.add(proc.pid)
                 except psutil.NoSuchProcess:
                     exited += 1
                 except psutil.AccessDenied:
@@ -67,17 +86,40 @@ with tempfile.TemporaryDirectory() as tmp:
                     try:
                         if proc.status() == psutil.STATUS_ZOMBIE:
                             exited += 1
+                        elif exiting(proc):
+                            closing.append(proc)
                         else:
                             blocked += 1
                     except psutil.NoSuchProcess:
                         exited += 1
                     except psutil.AccessDenied:
                         blocked += 1
-            samples += 1
+            sampled_ns = time.monotonic_ns() - started
             time.sleep(0.025)
+            # A task can lose its file table during exit before becoming
+            # a zombie. Never credit its sockets or extend the sample.
+            confirmed = 0
+            for proc in closing:
+                try:
+                    if proc.status() == psutil.STATUS_ZOMBIE:
+                        confirmed += 1
+                    else:
+                        blocked += 1
+                except psutil.NoSuchProcess:
+                    confirmed += 1
+                except psutil.AccessDenied:
+                    blocked += 1
+            exited += confirmed
+            samples += 1
+            if detail:
+                observations.append(dict(ns=sampled_ns, pids=sorted(live),
+                                         closing=len(closing), confirmed=confirmed,
+                                         local=local - before[0], external=external - before[1],
+                                         denied=blocked - before[2], exited=exited - before[3]))
     observed_ns = time.monotonic_ns() - started
+    log = WorkloadLog(stdout)
     try:
-        rows = read_workload(stdout)
+        rows = log.read(final=True)
     except (OSError, ValueError, RecursionError):
         rows = []
     complete = complete_workload(rows, smoke=True, observed_ns=observed_ns)
@@ -90,6 +132,10 @@ with tempfile.TemporaryDirectory() as tmp:
                   external_observations=external, code=child.returncode, pages=pages,
                   vendor_credentials_injected=False,
                   limitations='Connected sockets sampled per process. Short-lived connections and unconnected UDP may be missed.')
+    if detail:
+        # Never copy a malformed child stream into the public CI artifact.
+        report['detail'] = dict(observed_ns=observed_ns, samples=observations,
+                                workload=log.snapshot.decode('utf-8') if complete else None)
     write_stdout((json.dumps(report) + '\n').encode('utf-8'))
     if not ok:
         raise SystemExit(1)
