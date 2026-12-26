@@ -303,7 +303,13 @@
     "exact child versions resolve from the importing package during installation and replay",
     "a prior package with the same version and file sizes cannot replace this build",
     "Consumer review distinguishes new resolutions and checks the correct native optional tree",
-    "a group must execute the committed inputs and leave them unchanged"
+    "a group must execute the committed inputs and leave them unchanged",
+    "full core identity retains file, label, count, type and nesting independent of TAP ordinal",
+    "G12 rejects disconnected requirements, shifted tests and missing implementation",
+    "G12 leaves unexecuted and private requirements open and propagates failed evidence",
+    "candidate binds required package files, source lock and reviewed browser archives",
+    "strict release denies green labels with absent or inconsistent proof",
+    "replay binds the external digest, run, attempt, candidate, event and mode"
   ],
   "architecture": [
     "dependency-and-browser-locks",

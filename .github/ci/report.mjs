@@ -11,6 +11,8 @@ import { buildDigest, buildFiles, coreFiles, sha, shards, testsDigest } from './
 import { checkCore, checkNames, checkTopLevelTests, decodeText, totals } from './evidence.mjs';
 import { verifyBrowsers } from './browsers.mjs';
 import { verifyWindows } from './native-report.mjs';
+import { candidate } from './candidate.mjs';
+import { labels, trace, coverage, complete } from './trace.mjs';
 import { verifyNetwork } from './network.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
@@ -23,7 +25,6 @@ const stepOnly = new Set(['checkout', 'node', 'python', 'environment', 'build', 
 const external = [
   ['A29 two-hour stability on candidate', 'NOT_RUN'],
   ['A07 authorized source and applicable sample', 'BLOCKED'],
-  ['Release candidate, licence review and final evidence', 'NOT_RUN'],
 ];
 
 function checkList(report, names) {
@@ -331,7 +332,7 @@ export function verify(dir, head, run, attempt) {
       const deps = report.consumerDependencies;
       const directDependencies = checkResolution(deps);
       return { ...evidence, directDependencies, dependencyDifferences: deps.differences.length,
-        review: reviewConsumer(deps, 'linux-x64') };
+        review: reviewConsumer(deps, 'linux-x64'), candidate: candidate(pkg) };
     }),
     browsers: recorded('browsers/browsers.json', report => {
       const evidence = verifyBrowsers(report, join(dir, 'browsers'), head, run, attempt);
@@ -353,11 +354,16 @@ export function verify(dir, head, run, attempt) {
     core() {
       const groups = Array.from({ length: shards }, (_, i) => 'core-' + (i + 1));
       assert.deepEqual(readdirSync(join(dir, 'shards')).sort(), groups.sort());
-      return checkCore(coreFiles(), i => ({
+      const index = new Map();
+      const result = checkCore(coreFiles(), i => ({
         manifest: json('shards/core-' + i + '/files'),
         tap: read('shards/core-' + i + '/results.tap'),
         cases: read('shards/core-' + i + '/cases.ndjson'),
-      }), { head, run, attempt, build: buildDigest(), testsSha256: testsDigest() });
+      }), { head, run, attempt, build: buildDigest(), testsSha256: testsDigest() }, (file, entries) => {
+        assert.ok(!index.has(file), file);
+        index.set(file, labels(entries));
+      });
+      return { ...result, trace: trace(index) };
     },
   };
 }
@@ -393,11 +399,24 @@ export function evaluate(steps, validators) {
         .map(c => c.id === 'inventory' || c.status !== 'PASS' ? c : { status: c.evidence?.review?.status })) },
     ...external.map(([id, status]) => ({ id, status })),
   ];
+  const proof = checks.find(row => row.id === 'core').evidence?.trace;
+  const matrix = proof && coverage(proof, checks, releaseChecks);
+  const pkg = checks.find(row => row.id === 'consumer').evidence?.candidate;
+  releaseChecks.push({ id: 'G12 candidate, reviewed materials and final acceptance',
+    status: aggregate([...checks, ...releaseChecks, { status: pkg && complete(matrix) ? 'PASS' : 'BLOCKED' }]) });
   return { ci: aggregate(checks), release: aggregate([...checks, ...releaseChecks]), checks, releaseChecks,
+    ...(matrix ? { coverage: matrix } : {}),
     optional: [{ id: 'GX10 ARM64 browser qualification (P1)', status: 'NOT_RUN' }] };
 }
 export function accepts(result, requireRelease) {
-  return result.ci === 'PASS' && (!requireRelease || result.release === 'PASS');
+  if (result.ci !== 'PASS') return false;
+  if (!requireRelease) return true;
+  return result.release === 'PASS' && result.requireRelease === true &&
+    required.every(id => result.checks?.some(c => c.id === id && c.status === 'PASS')) &&
+    result.releaseChecks?.some(c => c.id.startsWith('G12 ') && c.status === 'PASS') === true &&
+    result.releaseChecks.every(c => c.status === 'PASS') &&
+    result.checks.some(c => c.id === 'consumer' && c.evidence?.candidate) &&
+    complete(result.coverage);
 }
 export function renderSummary(result) {
   const core = result.checks.find(c => c.id === 'core').evidence;
@@ -424,7 +443,10 @@ export function renderSummary(result) {
       + network.packets + ' loopback packets. No off-loopback packets during the isolated workload.', ''] : []),
     '| Check | Status |', '| --- | --- |',
     ...rows.map(c => '| ' + c.id + ' | ' + c.status + ' |'), '',
-    'Browser, authorized-source and platform evidence must match this candidate.', ''
+    'Browser, authorized-source and platform evidence must match this candidate.', '',
+    ...(result.coverage ? ['### Requirements and acceptance', '',
+      ...Object.values(result.coverage).map(group => Object.entries(group).map(([id, state]) => id + ' ' + state).join(' · ')), '',
+      'See the core trace in result.json for requirements, source files, test names and evidence dependencies.', ''] : [])
   ].join('\n');
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

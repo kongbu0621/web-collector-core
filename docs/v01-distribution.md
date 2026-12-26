@@ -46,4 +46,6 @@ python3 scripts/review-archives.py --cache "$(npm config get cache)" --archives 
 
 [九个原始归档的复核摘要](evidence/v01-browser-notices.json)记录各自的平台、构建名、ZIP 摘要和按文件名找到的单列声明。Linux 与 Windows x64 的无界面构建各有 LICENSE.headless_shell，Linux x64 完整 Chrome 还提供 WidevineCdm/LICENSE。其他六个包未匹配单列名称。该检查没有遍历二进制中的内置声明或每一份嵌套资源包。
 
+在对应源码根目录运行 `python3 scripts/review-browser-archives.py --archives /absolute/browser-archives`，目录内按 SHA-256 小写十六进制摘要加 .zip 命名。程序只读取本地归档，复核完整摘要和单列声明，缺失或不一致即失败。参见[候选包复核](v01-candidate.md)。
+
 工程清点覆盖本仓库的依赖解析和实际包边界。报告保留 `redistribution_clearance = NOT_ASSESSED`。本次没有批准或实施第三方二进制再分发。若交付范围扩大至离线镜像、浏览器缓存、原生模块合集或对外服务，先按具体用途核对许可、源代码、声明、商标及相关组件。

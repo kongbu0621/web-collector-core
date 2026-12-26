@@ -102,7 +102,7 @@ export function checkTopLevelTests(results, required, context) {
 
 // With --test-concurrency=1, each file occupies a consecutive slice of TAP.
 // Bind that slice to the passes seen by Node for the same entry file.
-export function checkFiles(files, cases, tap, requiredTests = {}) {
+export function checkFiles(files, cases, tap, requiredTests = {}, onFile) {
   const results = [];
   const counts = totals(tap, results);
   assert.ok(cases.trim(), 'Missing test file summaries');
@@ -125,6 +125,7 @@ export function checkFiles(files, cases, tap, requiredTests = {}) {
     assert.equal(sha(JSON.stringify(entries)), row.resultsSha256, 'TAP results differ for ' + row.file);
     // Node reports children before their parent. Every file must end at the root.
     assert.ok(entries.at(-1)?.[0].startsWith('ok '), 'Incomplete TAP tree at file boundary: ' + row.file);
+    onFile?.(row.file, entries);
     if (Object.hasOwn(requiredTests, row.file))
       checkTopLevelTests(entries, requiredTests[row.file], row.file + ': ');
   }
@@ -132,7 +133,7 @@ export function checkFiles(files, cases, tap, requiredTests = {}) {
   return counts;
 }
 
-export function checkCore(files, readShard, { head, run, attempt, build, testsSha256 }) {
+export function checkCore(files, readShard, { head, run, attempt, build, testsSha256 }, onFile) {
   assert.match(run, /^[1-9]\d*$/);
   assert.match(attempt, /^[1-9]\d*$/);
   assert.match(build, /^[a-f0-9]{64}$/);
@@ -155,7 +156,7 @@ export function checkCore(files, readShard, { head, run, attempt, build, testsSh
     assert.deepEqual(manifest.files, partition(files, index), 'Incorrect files in shard ' + index);
     assert.equal(manifest.hashes.tap, sha(tap), 'TAP digest mismatch in shard ' + index);
     assert.equal(manifest.hashes.cases, sha(cases), 'Case digest mismatch in shard ' + index);
-    const counts = checkFiles(manifest.files, cases, tap, policy.coreRegressions);
+    const counts = checkFiles(manifest.files, cases, tap, policy.coreRegressions, onFile);
     tests += counts.tests;
     parts.push({ index, attempt: manifest.attempt, files: manifest.files.length, ...counts, hashes: manifest.hashes });
   }
