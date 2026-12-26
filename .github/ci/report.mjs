@@ -23,7 +23,6 @@ const stepOnly = new Set(['checkout', 'node', 'python', 'environment', 'build', 
 // This workflow has no producers for the remaining release checks. Never promote
 // an earlier build's reports or user-supplied booleans into release passes.
 const external = [
-  ['A29 two-hour stability on candidate', 'NOT_RUN'],
   ['A07 authorized source and applicable sample', 'BLOCKED'],
 ];
 
@@ -236,7 +235,7 @@ export function checkPack(pack, cwd = process.cwd()) {
   assert.deepEqual(pack, JSON.parse(output), 'Package does not match this checkout and build');
 }
 
-export function verify(dir, head, run, attempt) {
+export function verify(dir, head, run, attempt, stability = false) {
   const read = name => decodeText(readFileSync(join(dir, name)));
   const json = name => decodeJson(readFileSync(join(dir, name + '.json')), name, false);
   const recorded = (file, validate) => outputs => {
@@ -344,6 +343,11 @@ export function verify(dir, head, run, attempt) {
         { probes: evidence.probes, pkg: pack[0] });
       return { ...evidence, consumer, review: reviewConsumer(report.consumer.consumerDependencies, 'linux-x64') };
     }),
+    ...(stability ? { stability: recorded('stability/stability.json', receipt => {
+      const bytes = execFileSync(process.execPath, ['.github/ci/stability.mjs', '--verify', dir, head, run, attempt],
+        { input: JSON.stringify(receipt), maxBuffer: 1048576 });
+      return decodeJson(bytes, 'A29 replay', false);
+    }) } : {}),
     windows: recorded('windows/windows.json', report => {
       const native = verifyWindows(report, dir, head, run, attempt);
       const directDependencies = checkResolution(report.consumerDependencies);
@@ -367,8 +371,8 @@ export function verify(dir, head, run, attempt) {
     },
   };
 }
-export function evaluate(steps, validators) {
-  const checks = required.map(id => {
+export function evaluate(steps, validators, stability = false) {
+  const checks = (stability ? [...required, 'stability'] : required).map(id => {
     const outcome = steps[id]?.outcome;
     if (outcome === 'failure') return { id, status: 'FAIL' };
     if (outcome === 'cancelled') return { id, status: 'BLOCKED' };
@@ -394,6 +398,10 @@ export function evaluate(steps, validators) {
     { id: 'Windows x86_64 locked builds and native acceptance', status: windows === 'PASS'
       ? aggregate(checks.filter(c => ['windows', 'consumer', 'inputs'].includes(c.id)))
       : windows },
+    { id: 'A29 two-hour stability on candidate', status: !stability ? 'NOT_RUN'
+      : checks.find(c => c.id === 'stability').status === 'PASS'
+        ? aggregate(checks.filter(c => ['stability', 'core', 'browsers', 'consumer', 'inputs'].includes(c.id)))
+        : checks.find(c => c.id === 'stability').status },
     { id: 'Consumer dependencies matched reviewed archives',
       status: aggregate(checks.filter(c => ['inventory', 'consumer', 'browsers', 'windows'].includes(c.id))
         .map(c => c.id === 'inventory' || c.status !== 'PASS' ? c : { status: c.evidence?.review?.status })) },
@@ -459,12 +467,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // A successful download cannot turn a failed test process into a pass.
   if (steps.core?.outcome !== 'failure' && process.env.CORE_OUTCOME !== 'success')
     steps.core = { outcome: process.env.CORE_OUTCOME };
+  const stability = REQUIRE_RELEASE === 'true' || process.env.INCLUDE_STABILITY === 'true';
+  if (stability) steps.stability = browserStep(steps.stability, process.env.STABILITY_OUTCOME, process.env.STABILITY_SHA256);
   steps.windows = browserStep(steps.windows, process.env.WINDOWS_OUTCOME, process.env.WINDOWS_SHA256);
   steps.network = browserStep(steps.browsers, process.env.BROWSER_OUTCOME, process.env.NETWORK_SHA256);
   steps.browsers = browserStep(steps.browsers, process.env.BROWSER_OUTCOME, process.env.BROWSER_SHA256);
   const result = {
     head, run, attempt, event: process.env.GITHUB_EVENT_NAME, baseline: policy.baseline,
-    rf4: policy.rf4, requireRelease: REQUIRE_RELEASE === 'true', ...evaluate(steps, verify(dir, head, run, attempt)),
+    rf4: policy.rf4, requireRelease: REQUIRE_RELEASE === 'true', ...evaluate(steps, verify(dir, head, run, attempt, stability), stability),
   };
   const json = JSON.stringify(result, null, 2) + '\n';
   const markdown = renderSummary(result);
