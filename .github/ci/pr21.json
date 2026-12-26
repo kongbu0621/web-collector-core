@@ -22,6 +22,10 @@
   "testFiles": 226,
   "tests": 10065,
   "coreRegressions": {
+    "tests/browser-restore-gate.test.mjs": [
+      "Camoufox storage navigation is single use, scoped to one tab and cancellable",
+      "Camoufox restore blocks authenticated HTTP and CONNECT at the proxy"
+    ],
     "tests/review-rf2b-capture.test.mjs": [
       "RF2b cookie capture rejects chromium same identity",
       "RF2b cookie capture rejects camoufox same identity",
@@ -111,8 +115,11 @@
       "Camoufox worker rejoins numbered fragments and preserves saved preferences"
     ]
   },
-  "browserTests": 99,
+  "browserTests": 100,
   "browserFiles": {
+    "tests/browser/storage-restore.test.mjs": [
+      "Camoufox restores two isolated origins after guard startup without upstream requests"
+    ],
     "tests/browser/batch.test.mjs": [
       "A15 real browsers share one reservation through shutdown, no live engine after batch"
     ],

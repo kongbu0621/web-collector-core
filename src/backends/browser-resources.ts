@@ -212,14 +212,21 @@ export class BrowserResources {
       launched => launched.browser.close(), 20);
       this.browser = launched.browser; this.version = this.browser.version(); checkAbort(signal);
       checkConnection();
-      await this.gate.attach(this.browser); checkAbort(signal);
+      const restoration = new AbortController();
+      await this.gate.attach(this.browser, storageState?.origins?.length ? {
+        origins: storageState.origins.map(site => site.origin),
+        signal: AbortSignal.any([signal, restoration.signal, this.stopped.signal]),
+      } : undefined);
+      checkAbort(signal);
       checkConnection();
       if (this.files.backend === 'camoufox') { this.session.state.config = launched.config; this.session.state.prefs = launched.prefs; }
-      this.context = await this.contexts.acquire('context', () => this.browser!.newContext({
-        serviceWorkers: 'block', acceptDownloads: false, ignoreHTTPSErrors: false,
-        viewport: this.files.backend === 'camoufox' ? null : { width: 1280, height: 720 },
-        storageState,
-      }), context => context.close(), 10);
+      try {
+        this.context = await this.contexts.acquire('context', () => this.browser!.newContext({
+          serviceWorkers: 'block', acceptDownloads: false, ignoreHTTPSErrors: false,
+          viewport: this.files.backend === 'camoufox' ? null : { width: 1280, height: 720 },
+          storageState,
+        }), context => context.close(), 10);
+      } finally { restoration.abort(); }
       checkAbort(signal);
       const context = this.context;
       checkConnection();

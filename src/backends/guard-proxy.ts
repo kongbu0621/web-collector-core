@@ -152,6 +152,7 @@ export class GuardProxy {
         try { await this.localHandler.handle(req,res); } catch { res.destroy(); }
         return;
       }
+      if (this.localHandler?.localOnly) { res.writeHead(403).end(); return; }
       if (req.headers['proxy-authorization'] !== this.authorization) { res.writeHead(407, { 'Proxy-Authenticate': 'Basic realm="collector"' }).end(); return; }
       let owner = this.page;
       const requestOwner = new ResourceScope();
@@ -228,6 +229,7 @@ export class GuardProxy {
     this.server.on('connect', (req, client, head) => {
       if (this.stopped) { client.destroy(); return; }
       this.callbacks.task('connect', async () => {
+      if (this.localHandler?.localOnly) { client.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
       if (req.headers['proxy-authorization'] !== this.authorization) { client.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="collector"\r\n\r\n'); return; }
       let owner = this.page;
       const cancel = () => client.destroy();
