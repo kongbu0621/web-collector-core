@@ -35,6 +35,23 @@ test('A28 cannot pass on a browser report alone or when the audit was skipped', 
   assert.equal(status(), 'FAIL');
 });
 
+test('A28 counts a kernel exit in progress only after terminal confirmation in the same window', () => {
+  const result = sample('exiting');
+  assert.equal(result.status, 'PASS_SAMPLE');
+  assert.equal(result.exited_observations, 2);
+  assert.equal(result.process_count, 4);
+  assert.equal(result.loopback_observations, 8);
+  for (const row of result.detail.samples) {
+    assert.equal(row.closing, 1);
+    assert.equal(row.confirmed, 1);
+  }
+  for (const name of ['stuck-exit', 'lost-exit', 'unmarked-exit', 'stat-error']) {
+    const denied = sample(name);
+    assert.equal(denied.status, 'NOT_PASSED');
+    assert.equal(denied.denied_live, 2);
+  }
+});
+
 function fixture() {
   const result = sample();
   result.platform = 'Linux-6.8-x86_64-with-glibc2.39';
@@ -65,6 +82,7 @@ test('A28 rejects broken controls, off-loopback packets and inconsistent socket 
     o => o.detail.samples[0].denied++, o => o.detail.samples[0].pids.push(10),
     o => o.detail.samples.shift(), o => o.detail.samples[1].ns = 0,
     o => o.detail.samples[1].ns = o.detail.observed_ns, o => o.detail.samples[1].local--,
+    o => o.detail.samples[1].closing++, o => Object.assign(o.detail.samples[0], { closing: 1, confirmed: 1 }),
     o => o.detail.samples[0].exited++, o => o.pages.stealth = 0,
   ]) {
     const obs = JSON.parse(data.observer);

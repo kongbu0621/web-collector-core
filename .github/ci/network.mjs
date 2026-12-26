@@ -76,6 +76,8 @@ export function checkObservation(data) {
     assert.ok(previous < observed_ns);
     assert.equal(row.external, 0);
     assert.equal(row.denied, 0);
+    assert.equal(integer(row.closing), integer(row.confirmed));
+    assert.ok(row.confirmed <= row.exited);
     assert.ok(Array.isArray(row.pids));
     let pid = 0;
     for (const id of row.pids) {

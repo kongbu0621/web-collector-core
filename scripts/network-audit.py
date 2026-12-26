@@ -11,6 +11,19 @@ import psutil
 
 from fixture_workload import WorkloadLog, complete_workload, workload, write_stdout
 
+
+def exiting(proc):
+    # Linux /proc/<pid>/stat field 9, PF_EXITING in linux/sched.h.
+    # The command in parentheses may itself contain spaces and ')'.
+    if sys.platform != 'linux':
+        return False
+    try:
+        fields = Path(f'/proc/{proc.pid}/stat').read_bytes().rsplit(b') ', 1)[1].split()
+        return bool(int(fields[6]) & 0x04)
+    except (OSError, IndexError, ValueError):
+        return False
+
+
 if sys.argv[1:]:
     raise SystemExit('Usage: python scripts/network-audit.py')
 
@@ -32,6 +45,7 @@ with tempfile.TemporaryDirectory() as tmp:
         while child.poll() is None:
             before = local, external, blocked, exited
             live = set()
+            closing = []
             try:
                 processes = [parent] + parent.children(recursive=True)
             except psutil.NoSuchProcess:
@@ -72,18 +86,36 @@ with tempfile.TemporaryDirectory() as tmp:
                     try:
                         if proc.status() == psutil.STATUS_ZOMBIE:
                             exited += 1
+                        elif exiting(proc):
+                            closing.append(proc)
                         else:
                             blocked += 1
                     except psutil.NoSuchProcess:
                         exited += 1
                     except psutil.AccessDenied:
                         blocked += 1
+            sampled_ns = time.monotonic_ns() - started
+            time.sleep(0.025)
+            # A task can lose its file table during exit before becoming
+            # a zombie. Never credit its sockets or extend the sample.
+            confirmed = 0
+            for proc in closing:
+                try:
+                    if proc.status() == psutil.STATUS_ZOMBIE:
+                        confirmed += 1
+                    else:
+                        blocked += 1
+                except psutil.NoSuchProcess:
+                    confirmed += 1
+                except psutil.AccessDenied:
+                    blocked += 1
+            exited += confirmed
             samples += 1
             if detail:
-                observations.append(dict(ns=time.monotonic_ns() - started, pids=sorted(live),
+                observations.append(dict(ns=sampled_ns, pids=sorted(live),
+                                         closing=len(closing), confirmed=confirmed,
                                          local=local - before[0], external=external - before[1],
                                          denied=blocked - before[2], exited=exited - before[3]))
-            time.sleep(0.025)
     observed_ns = time.monotonic_ns() - started
     log = WorkloadLog(stdout)
     try:
