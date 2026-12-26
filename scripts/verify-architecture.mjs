@@ -62,10 +62,10 @@ const testRevisions = new Map([
     rf4: '07917edcd295f7fca98affbb49bd6c0f3508d1426c8f62ee0600adc53608689c',
     current: '36837763368ec181610e7336dc1f8e609eedee15ec193c59eaa61a30411c4871',
   }],
-  // Validate worker output before opening HTTPS and close before writing evidence.
+  // Bound worker startup and teardown, and verify all five redirect requests and their denial stage.
   [join('tests', 'browser', 'https-policy.test.mjs'), {
     rf4: '7cac9319c1a4d271edf87037818595ff43f3c6e833cd188e50f9cfd0e1af8ea1',
-    current: 'a672aa4ce5e14bac9048ec6346028513ad405d369b3ba79ecda2009e6599de0b',
+    current: 'cd20defa5134c5e2b93d302b901cfef7866d3871706a07f388dfcd87d5d6c266',
   }],
   // S5.7 records each request method and propagates server listen/close errors.
   [join('tests', 'fixture.mjs'), {

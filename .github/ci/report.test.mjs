@@ -12,7 +12,7 @@ import { join, relative, sep } from 'node:path';
 import { accepts, browserStep, checkArchitecture, checkBrowserConsumer, checkConsumer, checkPack, checkResolution, evaluate, verify } from './report.mjs';
 import { checkBrowsers } from './browsers.mjs';
 import { checkDelivery, pauseAfterRecord } from '../../scripts/cli-delivery.mjs';
-import { checkBrowserRun, probeEvidence } from '../../scripts/browser-acceptance.mjs';
+import { checkBrowserRun, checkFixtureRequests, probeEvidence } from '../../scripts/browser-acceptance.mjs';
 import { checkCore, checkFiles, totals } from './evidence.mjs';
 import { coreFiles, partition, runFiles, sha, shards } from './core.mjs';
 import policy from './pr21.json' with { type: 'json' };
@@ -277,36 +277,87 @@ test('installed CLI pause requires SIGINT and an uninterrupted resume sequence',
   }
 });
 
+test('HTTPS policy evidence includes each distinct redirect on the tested host', () => {
+  const host = '127.0.0.1:9000', base = 'https://' + host;
+  const paths = [301, 302, 303, 307, 308].map(status => '/redirect?to=%2Fdenied&status=' + status);
+  const hits = ['/robots.txt', ...paths].map(url => ({ method: 'GET', host, url }));
+  const check = rows => checkFixtureRequests(base, rows, paths);
+  check(hits);
+  for (const [i, hit] of hits.entries()) {
+    assert.throws(() => check(hits.toSpliced(i, 1)));
+    assert.throws(() => check(hits.with(i, hits[(i + 1) % hits.length])));
+    assert.throws(() => check(hits.with(i, { ...hit, host: '127.0.0.2:9000' })));
+  }
+  assert.throws(() => check([...hits, { ...hits[0], url: '/denied?extra' }]));
+  assert.throws(() => check([...hits, { ...hits[0], url: '/redirect?to=/other' }]));
+});
+
 test('installed browser runs require matching engines, CLI exits and observed fixture requests', () => {
   const probes = { chromium: { version: '151' }, camoufox: { version: '152' } };
   for (const [mode, backend] of [['browser', 'chromium'], ['stealth', 'camoufox']]) {
     for (const https of [false, true]) {
       const base = (https ? 'https' : 'http') + '://127.0.0.1:9000';
       const paths = https ? ['/ok', '/redirect?to=/denied'] : ['/dynamic'];
-      const hits = paths.map(url => ({ url, method: 'GET' }));
+      const host = new URL(base).host;
+      const hits = ['/robots.txt', ...paths].map(url => ({ url, method: 'GET',
+        ...(https ? { host } : { headers: { host } }) }));
       const events = [];
       const emit = (type, data) => events.push({ type, data, seq: events.length + 1, run_id: 'run' });
       emit('run_started', { source_id: 'fixture' });
       for (const [i, path] of paths.entries()) {
         const id = { request_id: sha(JSON.stringify(['fixture', 'GET', base + path])), backend, attempt_count: 1 };
-        const error = i ? { code: 'POLICY_DENIED', backend, attempt_count: 1 } : null;
+        const error = i ? { code: 'POLICY_DENIED', stage: 'robots', backend, attempt_count: 1,
+          retryable: false, retry_after_ms: null } : null;
         emit('attempt_started', id);
-        emit('attempt_result', { ...id, error, browser_version: probes[backend].version, outcome: i ? 'failed' : 'valid' });
+        emit('attempt_result', { ...id, error, not_before: null, browser_version: probes[backend].version, outcome: i ? 'failed' : 'valid' });
         if (!i) emit('record_committed', { run_id: 'run', source_id: 'fixture', url: base + path,
           payload: { title: https ? 'OK' : 'Rendered by JavaScript' } });
-        emit('page_result', { ...id, error, url: base + path, page_status: i ? 'failed' : 'success', record_count: i ? 0 : 1 });
+        emit('page_result', { ...id, error: structuredClone(error), url: base + path, final_url: base + path,
+          http_status: i ? 302 : 200, validation: i ? 'not_run' : 'valid',
+          page_status: i ? 'failed' : 'success', record_count: i ? 0 : 1 });
       }
       emit('run_finished', { run_id: 'run', seq: events.length + 1, lifecycle_state: 'completed',
         errors: https ? { POLICY_DENIED: 1 } : {}, status: https ? 'partial' : 'success', counts: {
         requested_pages: paths.length, unique_pages: paths.length, pending_pages: 0,
-        attempts: paths.length, records: 1, succeeded_pages: 1, failed_pages: paths.length - 1,
+        attempts: paths.length, network_requests: hits.length, records: 1, succeeded_pages: 1, failed_pages: paths.length - 1,
       } });
       const run = { mode, probes, events, hits, base, exitCode: https ? 3 : 0 };
       checkBrowserRun(run);
+      const withIcon = structuredClone(run);
+      withIcon.hits.splice(1, 0, { ...hits[0], url: '/favicon.ico' });
+      withIcon.events.at(-1).data.counts.network_requests++;
+      checkBrowserRun(withIcon);
+      if (https) {
+        // Either the redirect response or the denial can reach the browser callback first.
+        const earlyDenial = structuredClone(run);
+        Object.assign(earlyDenial.events[7].data, { http_status: null, final_url: null });
+        checkBrowserRun(earlyDenial);
+      }
+      const otherHost = hit => { (https ? hit : hit.headers).host = '127.0.0.2:9000'; };
       for (const change of [
         r => r.mode = mode === 'browser' ? 'stealth' : 'browser',
         r => r.exitCode = https ? 0 : 3,
         r => r.events[2].data.browser_version = 'other',
+        r => r.events[2].data.not_before = '2026-12-20T00:00:00Z',
+        r => r.events[4].data.http_status = 201,
+        r => r.events[4].data.final_url = base + '/other',
+        r => r.events[4].data.validation = 'not_run',
+        r => r.events.at(-1).data.counts.network_requests--,
+        r => r.hits.shift(),
+        r => r.hits.push(r.hits.shift()),
+        r => r.hits[0].method = 'HEAD',
+        r => otherHost(r.hits[0]),
+        r => otherHost(r.hits.at(-1)),
+        ...(https ? [
+          r => { for (const i of [6, 7]) r.events[i].data.error.stage = 'browser_guard'; },
+          r => r.events[6].data.error.stage = 'scope',
+          r => r.events[7].data.error.retryable = true,
+          r => r.events[7].data.error.retry_after_ms = 1000,
+          r => r.events[7].data.validation = 'valid',
+          r => r.events[7].data.http_status = 200,
+          r => r.events[7].data.final_url = base + '/ok',
+          r => r.events[7].data.final_url = null,
+        ] : []),
         r => r.events[4].data.backend = 'impit',
         r => r.events[4].data.request_id = 'other',
         r => r.events.at(-1).run_id = 'old',

@@ -27,6 +27,21 @@ export function probeEvidence(doctor, manifest, lock, chromium = 'chromium-headl
   return probes;
 }
 
+// Each serial run starts with a fresh policy cache. The HTTPS fixture serves
+// two loopback hosts on the same port, so a matching path alone is ambiguous.
+export function checkFixtureRequests(base, hits, paths) {
+  const { host } = new URL(base);
+  const expected = ['/robots.txt', ...paths];
+  const targets = new Set(expected.map(path => new URL(path, base).pathname));
+  const requests = hits.filter(hit => {
+    const { pathname } = new URL(hit.url, base);
+    assert.notEqual(pathname, '/denied', 'Denied target was reached');
+    return targets.has(pathname); // Ignore unrelated requests such as favicon.ico.
+  });
+  assert.deepEqual(requests.map(hit => [hit.method, hit.host ?? hit.headers?.host, hit.url]),
+    expected.map(path => ['GET', host, path]), 'Expected the fixture policy before its documents');
+}
+
 // Bind each installed CLI invocation to its own loopback requests and attempt
 // results. A successful doctor command alone cannot identify the engine used.
 export function checkBrowserRun({ mode, probes, base, hits, events, exitCode }) {
@@ -52,6 +67,7 @@ export function checkBrowserRun({ mode, probes, base, hits, events, exitCode }) 
   assert.equal(counts.unique_pages, paths.length);
   assert.equal(counts.pending_pages, 0);
   assert.equal(counts.attempts, paths.length);
+  assert.ok(counts.network_requests >= paths.length + 1, 'Missing policy or document request');
   assert.equal(counts.succeeded_pages, 1);
   assert.equal(counts.failed_pages, paths.length - 1);
   assert.equal(counts.records, 1);
@@ -67,21 +83,28 @@ export function checkBrowserRun({ mode, probes, base, hits, events, exitCode }) 
     }
     assert.equal(attempt.browser_version, probes[backend].version);
     assert.equal(attempt.outcome, i === 0 ? 'valid' : 'failed');
+    assert.equal(attempt.not_before, null);
     assert.equal(page.page_status, i === 0 ? 'success' : 'failed');
     assert.equal(page.record_count, i === 0 ? 1 : 0);
+    assert.equal(page.validation, i === 0 ? 'valid' : 'not_run');
+    // A denied redirect may be stopped before its response reaches Playwright.
+    if (i === 0 || page.http_status !== null) {
+      assert.equal(page.http_status, i === 0 ? 200 : 302);
+      assert.equal(page.final_url, page.url);
+    } else assert.equal(page.final_url, null);
     for (const row of [attempt, page]) {
       if (i === 0) assert.equal(row.error, null);
       else {
         assert.equal(row.error.code, 'POLICY_DENIED');
+        assert.equal(row.error.stage, 'robots');
+        assert.equal(row.error.retryable, false);
+        assert.equal(row.error.retry_after_ms, null);
         assert.equal(row.error.backend, backend);
         assert.equal(row.error.attempt_count, 1);
       }
     }
   }
-  // Ignore unrelated traffic such as robots.txt and the browser's favicon.
-  const documents = hits.filter(hit => paths.includes(hit.url));
-  assert.deepEqual(documents.map(hit => [hit.method, hit.url]), paths.map(path => ['GET', path]));
-  assert.ok(!hits.some(hit => new URL(hit.url, base).pathname === '/denied'), 'Denied target was reached');
+  checkFixtureRequests(base, hits, paths);
   assert.equal(record.source_id, 'fixture');
   assert.equal(record.url, pages[0].url);
   assert.equal(record.payload.title, https ? 'OK' : 'Rendered by JavaScript');

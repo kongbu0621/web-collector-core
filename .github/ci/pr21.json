@@ -152,6 +152,7 @@
   "rules": [
     "browser evidence requires both pinned launches and the current test run",
     "browser package checks require the same tarball and both HTTPS policies",
+    "HTTPS policy evidence includes each distinct redirect on the tested host",
     "installed browser runs require matching engines, CLI exits and observed fixture requests",
     "installed CLI delivery matches both JSONL logs and the journal summary",
     "installed CLI pause requires SIGINT and an uninterrupted resume sequence",

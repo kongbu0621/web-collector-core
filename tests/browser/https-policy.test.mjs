@@ -8,6 +8,7 @@ import {browserFiles} from '../../dist/backends/browser-files.js';
 import {camoufoxOptions} from '../../dist/backends/browser-launch.js';
 import {SessionStore} from '../../dist/storage/session-store.js';
 import {RunStore} from '../../dist/storage/run-store.js';
+import {checkFixtureRequests} from '../../scripts/browser-acceptance.mjs';
 import {trustedFixture} from '../tls/trusted-fixture.mjs';
 
 const manifest=process.env.COLLECTOR_TEST_BROWSER_MANIFEST;
@@ -53,9 +54,12 @@ for(const mode of ['browser','stealth']){
     assert.equal(recs(events)[0].payload.title,'OK');assert.equal(hits.filter(h=>h.url==='/ok').length,1);
   });
   test(`${mode}: all five HTTPS redirect statuses stop before robots-denied target`,async()=>{
-    const {events,hits}=await run(mode,[301,302,303,307,308].map(s=>redirect('/denied',s)));
-    assert.equal(pages(events).length,5);assert.ok(pages(events).every(p=>p.error?.code==='POLICY_DENIED'),JSON.stringify(pages(events)));
-    assert.equal(recs(events).length,0);assert.ok(!hits.some(h=>h.url==='/denied'));
+    const paths=[301,302,303,307,308].map(s=>redirect('/denied',s));
+    const {events,hits}=await run(mode,paths);
+    checkFixtureRequests(site.base,hits,paths);
+    assert.deepEqual(pages(events).map(p=>p.url),paths.map(path=>site.base+path));
+    assert.ok(pages(events).every(p=>p.error?.code==='POLICY_DENIED'&&p.error.stage==='robots'),JSON.stringify(pages(events)));
+    assert.equal(recs(events).length,0);
   });
   test(`${mode}: HTTPS documents and frames cannot borrow resource hosts`,async()=>{
     const other=site.base.replace('127.0.0.1','127.0.0.2');
