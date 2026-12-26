@@ -7,7 +7,8 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
-import { accepts, checkArchitecture, checkConsumer, checkPack, checkResolution, evaluate, verify } from './report.mjs';
+import { accepts, browserStep, checkArchitecture, checkBrowserConsumer, checkConsumer, checkPack, checkResolution, evaluate, verify } from './report.mjs';
+import { checkBrowsers, probeEvidence } from './browsers.mjs';
 import { checkCore, checkFiles, totals } from './evidence.mjs';
 import { coreFiles, partition, runFiles, sha, shards } from './core.mjs';
 import policy from './pr21.json' with { type: 'json' };
@@ -68,6 +69,77 @@ function fixtureTap(n, names = []) {
     '1..' + n, '# tests ' + n, '# suites 0', '# pass ' + n, '# fail 0', '# cancelled 0',
     '# skipped 0', '# todo 0', '# duration_ms 1.5', ''].join('\n');
 }
+test('browser evidence requires both pinned launches and the current test run', () => {
+  const lock = JSON.parse(readFileSync('browsers.lock.json'));
+  const doctor = { platform: 'linux', architecture: 'x64', backends: { impit: { available: true } } };
+  const manifest = {};
+  for (const [name, build] of [['chromium', 'chromium-headless'], ['camoufox', 'camoufox']]) {
+    const directory = join(tmpdir(), name);
+    manifest[name] = { build, directory };
+    doctor.backends[name] = { available: true, launch_verified: true, request_guard_verified: true,
+      path: join(directory, lock.builds[build].executable), version: lock.builds[build].version };
+  }
+  const probes = probeEvidence(doctor, manifest, lock);
+  for (const name of ['chromium', 'camoufox']) {
+    assert.ok(!('path' in probes[name]));
+    for (const field of ['available', 'request_guard_verified', 'launch_verified', 'version', 'path']) {
+      const changed = structuredClone(doctor);
+      changed.backends[name][field] = false;
+      assert.throws(() => probeEvidence(changed, manifest, lock));
+    }
+  }
+  const expected = { head: 'a'.repeat(40), run: '42', platform: 'linux-x64', node: process.version,
+    build: sha('dist'), lock: sha('lock'), testsSha256: sha('tests'), files: ['example.mjs'] };
+  const check = (count, change = () => {}) => {
+    const tap = fixtureTap(count), entries = [];
+    totals(tap, entries);
+    const cases = JSON.stringify({ file: expected.files[0], success: true, resultsSha256: sha(JSON.stringify(entries)),
+      counts: { tests: count, passed: count, topLevel: count, suites: 0, failed: 0, cancelled: 0, skipped: 0, todo: 0 } });
+    const report = structuredClone({ inputs: expected, attempt: '1', probes, hashes: { tap: sha(tap), cases: sha(cases) } });
+    change(report);
+    return checkBrowsers(report, expected, '2', cases, tap);
+  };
+  assert.equal(check(94).pass, 94);
+  assert.throws(() => check(93), /Below browser/);
+  for (const key of Object.keys(expected)) assert.throws(() => check(94, r => { delete r.inputs[key]; }));
+  for (const corrupt of [r => delete r.probes.chromium, r => r.probes.camoufox.guard = false,
+    r => r.probes.chromium.build = 'chromium-full', r => r.probes.camoufox.version = 'wrong',
+    r => r.attempt = '3', r => r.hashes.cases = '', r => r.hashes.tap = '']) {
+    assert.throws(() => check(94, corrupt));
+  }
+});
+
+test('browser package checks require the same tarball and both HTTPS policies', () => {
+  const { rows, lock } = consumerFixture();
+  const bytes = Buffer.from('current archive');
+  const report = { package: 'current.tgz', sha256: sha(bytes), status: 'PASS',
+    checks: [...policy.consumer, ...policy.browserConsumer], consumerDependencies: consumerReport(rows, lock) };
+  const check = r => checkBrowserConsumer(r, report.package, bytes);
+  assert.equal(check(report).checks, 42);
+  assert.throws(() => check({ ...report, sha256: sha('previous archive') }));
+  assert.throws(() => check({ ...report, checks: policy.consumer }));
+  for (const name of [...policy.browserConsumer, 'relocated-batch-python']) {
+    assert.throws(() => check({ ...report, checks: report.checks.map(item => item === name ? 'other' : item) }));
+  }
+});
+
+test('browser job and download failures cannot be promoted by old evidence', () => {
+  const run = (download, producer, hash = 'expected') => {
+    const steps = success();
+    steps.browsers = browserStep({ outcome: download }, producer, hash);
+    const result = evaluate(steps, { ...validators, browsers: o => assert.equal(o.sha256, 'expected') });
+    return [result.ci, result.releaseChecks.find(c => c.id.startsWith('Linux x64')).status, result.release];
+  };
+  assert.deepEqual(run('success', 'success'), ['PASS', 'PASS', 'BLOCKED']);
+  for (const state of ['failure', 'skipped', 'cancelled', undefined]) {
+    assert.notEqual(run('success', state)[0], 'PASS');
+    assert.notEqual(run(state, 'success')[1], 'PASS');
+  }
+  assert.deepEqual(run('success', 'success', ''), ['FAIL', 'FAIL', 'FAIL']);
+  const steps = success();
+  steps.consumer.outcome = 'failure';
+  assert.equal(evaluate(steps, validators).releaseChecks.find(c => c.id.startsWith('Linux x64')).status, 'FAIL');
+});
 test('truncated, skipped, duplicated and contradictory TAP cannot pass', () => {
   const tap = fixtureTap(2);
   assert.equal(totals(tap.replaceAll('\n', '\r\n')).pass, 2);

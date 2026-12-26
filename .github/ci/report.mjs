@@ -7,16 +7,16 @@ import { pathToFileURL } from 'node:url';
 import { consumerReport } from '../../scripts/dependency-inventory.mjs';
 import { buildDigest, buildFiles, coreFiles, sha, shards, testsDigest } from './core.mjs';
 import { checkCore, totals } from './evidence.mjs';
+import { verifyBrowsers } from './browsers.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
 const required = ['checkout', 'node', 'python', 'environment', 'rules', 'baseline', 'build',
-  'schemas', 'inventory', 'rf4', 'architecture', 'compatibility', 'readonly', 'consumer', 'core', 'inputs'];
+  'schemas', 'inventory', 'rf4', 'architecture', 'compatibility', 'readonly', 'consumer', 'core', 'browsers', 'inputs'];
 const stepOnly = new Set(['checkout', 'node', 'python', 'environment', 'build', 'rf4', 'inputs']);
 
-// This workflow has no external/browser evidence producers. Never promote
+// This workflow has no producers for the remaining release checks. Never promote
 // an earlier build's reports or user-supplied booleans into release passes.
 const external = [
-  ['Linux x64 locked browsers and relocated npm package', 'NOT_RUN'],
   ['A28 cloud independence audit', 'NOT_RUN'],
   ['A29 two-hour stability on candidate', 'NOT_RUN'],
   ['A07 authorized source and applicable sample', 'BLOCKED'],
@@ -41,6 +41,20 @@ export function checkConsumer(report, filename, bytes) {
   assert.equal(report.package, filename);
   assert.equal(report.sha256, sha(bytes), 'Consumer tested a different tarball');
   return { package: filename, sha256: report.sha256, checks: report.checks.length };
+}
+
+export function checkBrowserConsumer(report, filename, bytes) {
+  const evidence = checkConsumer(report, filename, bytes);
+  checkNames(report.checks, policy.browserConsumer);
+  const directDependencies = checkResolution(report.consumerDependencies);
+  return { ...evidence, directDependencies, dependencyDifferences: report.consumerDependencies.differences.length };
+}
+
+// A downloaded artifact alone is not evidence that the producer succeeded.
+export function browserStep(download, outcome, sha256) {
+  if (download?.outcome === 'failure' || outcome === 'failure') return { outcome: 'failure' };
+  if (outcome !== 'success') return { outcome };
+  return { outcome: download?.outcome, outputs: { sha256 } };
 }
 
 function checkInventory(r) {
@@ -270,6 +284,12 @@ export function verify(dir, head, run, attempt) {
       const directDependencies = checkResolution(deps);
       return { ...evidence, directDependencies, dependencyDifferences: deps.differences.length };
     }),
+    browsers: recorded('browsers/browsers.json', report => {
+      const evidence = verifyBrowsers(report, join(dir, 'browsers'), head, run, attempt);
+      const filename = 'web-collector-core-' + JSON.parse(readFileSync('package.json')).version + '.tgz';
+      const consumer = checkBrowserConsumer(report.consumer, filename, readFileSync(join(dir, filename)));
+      return { ...evidence, consumer };
+    }),
     core() {
       const groups = Array.from({ length: shards }, (_, i) => 'core-' + (i + 1));
       assert.deepEqual(readdirSync(join(dir, 'shards')).sort(), groups.sort());
@@ -297,7 +317,11 @@ export function evaluate(steps, validators) {
   });
   const aggregate = items => items.some(c => c.status === 'FAIL') ? 'FAIL'
     : items.every(c => c.status === 'PASS') ? 'PASS' : 'BLOCKED';
-  const releaseChecks = external.map(([id, status]) => ({ id, status }));
+  const releaseChecks = [
+    { id: 'Linux x64 locked browsers and relocated npm package',
+      status: aggregate(checks.filter(c => c.id === 'browsers' || c.id === 'consumer')) },
+    ...external.map(([id, status]) => ({ id, status })),
+  ];
   return { ci: aggregate(checks), release: aggregate([...checks, ...releaseChecks]), checks, releaseChecks,
     optional: [{ id: 'GX10 ARM64 browser qualification (P1)', status: 'NOT_RUN' }] };
 }
@@ -307,12 +331,17 @@ export function accepts(result, requireRelease) {
 export function renderSummary(result) {
   const core = result.checks.find(c => c.id === 'core').evidence;
   const consumer = result.checks.find(c => c.id === 'consumer').evidence;
+  const browsers = result.checks.find(c => c.id === 'browsers')?.evidence;
   const rows = [...result.checks, ...result.releaseChecks, ...result.optional];
   return [
     '## v0.1 · ' + result.head,
     '**CI ' + result.ci + ' · Release ' + result.release + '**', '',
     ...(result.requireRelease ? ['Strict mode requires Release PASS.', ''] : []),
     ...(core ? [core.pass + ' core tests passed across ' + core.files + ' files.', ''] : []),
+    ...(browsers ? [browsers.pass + ' browser tests passed across ' + browsers.files + ' files. '
+      + 'Chromium ' + browsers.probes.chromium.version + ', Camoufox ' + browsers.probes.camoufox.version
+      + '. Relocated package including browser checks: ' + browsers.consumer.checks + ' passed. '
+      + 'Review `browsers/browsers.json` for its dependency inventory.', ''] : []),
     ...(consumer ? [consumer.checks + ' package checks passed. ' + consumer.directDependencies
       + ' direct dependencies match the source lock. Consumer dependency differences from source lock: '
       + consumer.dependencyDifferences + '. Review `consumer.json` before release.', ''] : []),
@@ -331,6 +360,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // A successful download cannot turn a failed test process into a pass.
   if (steps.core?.outcome !== 'failure' && process.env.CORE_OUTCOME !== 'success')
     steps.core = { outcome: process.env.CORE_OUTCOME };
+  steps.browsers = browserStep(steps.browsers, process.env.BROWSER_OUTCOME, process.env.BROWSER_SHA256);
   const result = {
     head, run, attempt, event: process.env.GITHUB_EVENT_NAME, baseline: policy.baseline,
     rf4: policy.rf4, requireRelease: REQUIRE_RELEASE === 'true', ...evaluate(steps, verify(dir, head, run, attempt)),

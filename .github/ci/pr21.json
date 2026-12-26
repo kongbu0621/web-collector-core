@@ -17,8 +17,33 @@
   ],
   "testFiles": 226,
   "tests": 10065,
+  "browserTests": 94,
+  "browserFiles": [
+    "tests/browser/batch.test.mjs",
+    "tests/browser/discovery.test.mjs",
+    "tests/browser/doctor-paths.test.mjs",
+    "tests/browser/evidence.test.mjs",
+    "tests/browser/guard-binding.test.mjs",
+    "tests/browser/https-policy.test.mjs",
+    "tests/browser/integration.test.mjs",
+    "tests/browser/plugins.test.mjs",
+    "tests/browser/review-doctor.test.mjs",
+    "tests/browser/review-fetch-cleanup.test.mjs",
+    "tests/browser/rf2-page-ownership.test.mjs",
+    "tests/browser/rf2b-generation.test.mjs"
+  ],
+  "browserConsumer": [
+    "relocated-native-request-guards",
+    "relocated-browser-dynamic-page",
+    "relocated-stealth-dynamic-page",
+    "relocated-browser-https-policy",
+    "relocated-stealth-https-policy"
+  ],
   "schemas": 11,
   "rules": [
+    "browser evidence requires both pinned launches and the current test run",
+    "browser package checks require the same tarball and both HTTPS policies",
+    "browser job and download failures cannot be promoted by old evidence",
     "only this attempt's verified result and matching summary may be published",
     "completed failure reports survive publication but interrupted reports do not",
     "missing validators and dropped evidence never turn into a green CI",
