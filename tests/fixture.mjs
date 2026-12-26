@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { promisify } from 'node:util';
 import { gzipSync } from 'node:zlib';
 
-export async function fixture() {
+export async function fixture({ slowResponseMs = 3000 } = {}) {
   const hits = []; const sockets = new Set();
   const server = http.createServer((req, res) => {
     hits.push({ url: req.url, method: req.method, headers: req.headers, time: performance.now() });
@@ -37,7 +37,7 @@ export async function fixture() {
     if (url.pathname === '/latin') { res.setHeader('content-type', 'text/html; charset=iso-8859-1'); res.end(Buffer.from('<h1>Caf\xe9</h1>', 'latin1')); return; }
     if (url.pathname === '/large') return html('<h1>' + 'x'.repeat(10000) + '</h1>');
     if (url.pathname === '/gzip') { res.setHeader('content-type', 'text/html'); res.setHeader('content-encoding', 'gzip'); res.end(gzipSync('<h1>' + 'x'.repeat(10000) + '</h1>')); return; }
-    if (url.pathname === '/slow') { const timer = setTimeout(() => html('<h1>Too late</h1>'), 3000); res.on('close', () => clearTimeout(timer)); return; }
+    if (url.pathname === '/slow') { const timer = setTimeout(() => html('<h1>Too late</h1>'), slowResponseMs); res.on('close', () => clearTimeout(timer)); return; }
     if (url.pathname === '/slow-body') { res.writeHead(200, { 'content-type': 'text/html' }); res.write('<h1>'); const timer = setTimeout(() => res.end('Late</h1>'), 3000); res.on('close', () => clearTimeout(timer)); return; }
     if (url.pathname === '/redirect-denied') { res.writeHead(302, { location: '/denied' }); res.end(); return; }
     if (url.pathname === '/retry-once') { if (hits.filter(h => h.url === req.url).length === 1) res.statusCode = 503; return html('<h1>Retried</h1>'); }

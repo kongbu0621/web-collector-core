@@ -73,7 +73,10 @@ export async function exercise(installed, root, browser_manifest, python) {
   const cli = join(installed, 'dist/cli/index.js');
   const data_dir = join(root, '采集 data');
   const options = { data_dir, browser_manifest };
-  const site = await fixture();
+  // browser_timeout_ms includes the cold launch and guard binding. Hold
+  // the reply well beyond it and require an actual in-flight GET on every
+  // backend. A startup timeout alone must never certify page cancellation.
+  const site = await fixture({ slowResponseMs: 45000 });
   const rows = [];
   const child = { cwd: root, timeout: 90000, encoding: 'buffer', killSignal: 'SIGKILL' };
   try {
@@ -145,10 +148,15 @@ export async function exercise(installed, root, browser_manifest, python) {
       } finally { clearInterval(timer); }
 
       const timed = await Array.fromAsync(sdk.collect(request(['/slow']), { ...options, source: {
-        ...input, limits: { ...limits, [http ? 'http_timeout_ms' : 'browser_timeout_ms']: 1800 },
+        ...input, limits: { ...limits, [http ? 'http_timeout_ms' : 'browser_timeout_ms']: http ? 1800 : 15000 },
       } }));
       await checkDelivery(lines(timed), data_dir, sdk);
       save(mode, 'timeout', timed);
+      const [attempt] = data(timed, 'attempt_result');
+      assert.deepEqual(rows.at(-1).requests, ['/slow']);
+      assert.equal(attempt.error?.code, 'TIMEOUT');
+      rows.at(-1).duration_ms = attempt.duration_ms;
+      assert.ok(attempt.duration_ms >= (http ? 1800 : 15000) - 1 && attempt.duration_ms < 45000);
 
       for (const [url, expected] of [['/set-session', 'Saved'], http
         ? ['/read-http-session', 'cookie:yes'] : ['/read-session', 'cookie:yes/storage:saved']]) {
@@ -156,8 +164,27 @@ export async function exercise(installed, root, browser_manifest, python) {
           ...options, source: { ...input, session_ref: 'native' },
         }));
         await checkDelivery(lines(session), data_dir, sdk);
+        const saving = expected === 'Saved';
+        save(mode, saving ? 'session-save' : 'session-restore', session);
+        for (const attempt of data(session, 'attempt_result')) {
+          if (attempt.error) {
+            const { stage, code, message } = attempt.error;
+            const markers = ['configuration', 'launch', 'frame storage', 'session state', 'private browser',
+              'page', 'dispatch', 'context', 'navigation', 'guard', 'content', 'response', 'storage'];
+            console.error('Session failure', mode, stage, code, attempt.duration_ms,
+              markers.filter(key => message.toLowerCase().includes(key)));
+          }
+        }
         assert.equal(data(session, 'record_committed')[0]?.payload.title, expected);
-        save(mode, 'session' + (expected === 'Saved' ? '-save' : '-restore'), session);
+        if (saving && !http) {
+          const backend = mode === 'browser' ? 'chromium' : 'camoufox';
+          const { state } = JSON.parse(await readFile(join(data_dir, 'sessions', 'fixture', backend, 'native', 'state.json')));
+          const { origins, cookies } = state.browser_state;
+          assert.ok(cookies.some(c => c.name === 'fixture_session' && c.value === 'private-fixture'));
+          assert.ok(origins.some(o => o.origin === site.base && o.localStorage.some(item =>
+            item.name === 'fixture_state' && item.value === 'saved')));
+          if (mode === 'stealth') assert.ok(state.config && state.prefs);
+        }
       }
     }
     return rows;

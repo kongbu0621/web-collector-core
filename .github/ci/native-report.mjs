@@ -67,9 +67,18 @@ export function checkNative(report, expected, attempt, lock) {
     builds[backend] = { build, version: pin.version, archive: pin.archive_sha256, launch: true, guard: true };
   }
   assert.deepEqual(probes, builds);
-  assert.deepEqual(rows, expectedRows(builds));
+  const timeouts = {};
+  const outcomes = rows.map(row => {
+    if (row.operation !== 'timeout') return row;
+    const { duration_ms, ...outcome } = row;
+    const limit = row.mode === 'http' ? 1800 : 15000;
+    assert.ok(Number.isSafeInteger(duration_ms) && duration_ms >= limit - 1 && duration_ms < 45000);
+    timeouts[row.mode] = duration_ms;
+    return outcome;
+  });
+  assert.deepEqual(outcomes, expectedRows(builds));
   assert.deepEqual(report.cleanup, { remainingProcesses: 0, removed: true });
-  return { inputs, attempt: report.attempt, host, probes, cases: rows.length };
+  return { inputs, attempt: report.attempt, host, probes, cases: rows.length, timeouts };
 }
 
 export function nativeInputs(head, run, tarball, platform, build, lockBytes, dependencies) {
