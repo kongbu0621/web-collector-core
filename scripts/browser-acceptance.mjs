@@ -1,48 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
-import { decodeJson } from './install-browsers.mjs';
-
-function jsonLines(bytes, label) {
-  const rows = [];
-  for (let start = 0; start < bytes.length;) {
-    const end = bytes.indexOf(10, start);
-    assert.ok(end >= 0, 'Truncated ' + label);
-    rows.push(decodeJson(bytes.subarray(start, end), label, false));
-    start = end + 1;
-  }
-  return rows;
-}
-
-function checkRun(events) {
-  assert.equal(events[0]?.type, 'run_started');
-  assert.equal(events.at(-1).type, 'run_finished');
-  const id = events[0].run_id, summary = events.at(-1).data;
-  assert.ok(id && events.every((e, i) => e.run_id === id && e.seq === i + 1));
-  assert.equal(summary.run_id, id);
-  assert.equal(summary.seq, events.length);
-  const records = events.filter(e => e.type === 'record_committed').map(e => e.data);
-  assert.equal(records.length, summary.counts.records);
-  assert.ok(records.every(record => record.run_id === id));
-  return { id, summary, records };
-}
-
-// Check fresh, completed collections using the SDK installed from the tarball.
-// Read the two output files before opening the journal through the public API.
-export async function checkDelivery(stdout, dataDir, { eventSchema, readRun }) {
-  const events = jsonLines(stdout, 'CLI output');
-  for (const event of events) eventSchema.parse(event);
-  const { id, summary, records } = checkRun(events);
-  assert.deepEqual(summary.output, { events: `runs/${id}/events.jsonl`, records: `runs/${id}/records.jsonl` });
-  for (const [name, expected] of Object.entries({ events, records })) {
-    const file = name + '.jsonl';
-    const bytes = await readFile(join(dataDir, 'runs', id, file));
-    assert.deepEqual(jsonLines(bytes, file), expected, file + ' differs from CLI output');
-  }
-  assert.deepEqual(await readRun(id, { data_dir: dataDir }), summary, 'Journal differs from CLI summary');
-  return events;
-}
+import { checkRun } from './cli-delivery.mjs';
 
 // Both the checkout SDK and the installed CLI must identify the browser that
 // passed their own probes. Never put a machine-local path into the report.

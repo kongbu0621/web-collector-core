@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { consumerReport } from '../../scripts/dependency-inventory.mjs';
 import { createHash } from 'node:crypto';
@@ -9,7 +10,8 @@ import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { accepts, browserStep, checkArchitecture, checkBrowserConsumer, checkConsumer, checkPack, checkResolution, evaluate, verify } from './report.mjs';
 import { checkBrowsers } from './browsers.mjs';
-import { checkBrowserRun, checkDelivery, probeEvidence } from '../../scripts/browser-acceptance.mjs';
+import { checkDelivery, pauseAfterRecord } from '../../scripts/cli-delivery.mjs';
+import { checkBrowserRun, probeEvidence } from '../../scripts/browser-acceptance.mjs';
 import { checkCore, checkFiles, totals } from './evidence.mjs';
 import { coreFiles, partition, runFiles, sha, shards } from './core.mjs';
 import policy from './pr21.json' with { type: 'json' };
@@ -133,6 +135,7 @@ test('browser package checks require the same tarball and both HTTPS policies', 
     checks: [...policy.consumer, ...policy.browserConsumer], consumerDependencies: consumerReport(rows, lock) };
   const check = r => checkBrowserConsumer(r, bytes, { probes, pkg, built });
   assert.equal(check(report).checks, 42);
+  assert.throws(() => checkConsumer(report, pkg.filename, bytes), /browser/i);
   assert.throws(() => check({ ...report, sha256: sha('previous archive') }));
   assert.throws(() => check({ ...report, checks: policy.consumer }));
   for (const field of ['files', 'buildFiles', 'assets']) {
@@ -181,6 +184,56 @@ test('installed CLI delivery matches both JSONL logs and the journal summary', a
   const invalid = Buffer.from(stdout);
   invalid[invalid.indexOf('Café')] = 0xff;
   await assert.rejects(run(invalid), /utf-8/i);
+});
+
+test('installed CLI pause requires SIGINT and an uninterrupted resume sequence', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'report-pause-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const dir = join(root, 'runs', 'run');
+  mkdirSync(dir, { recursive: true });
+  const record = { run_id: 'run', title: '测试' };
+  const summary = { run_id: 'run', counts: { records: 1 },
+    output: { events: 'runs/run/events.jsonl', records: 'runs/run/records.jsonl' } };
+  const events = [
+    ['run_started', { config_hash: 'cfg' }], ['record_committed', record],
+    ['run_paused', { ...summary, seq: 3 }], ['run_resumed', { previous_state: 'paused', config_hash: 'cfg' }],
+    ['run_finished', { ...summary, seq: 5 }],
+  ].map(([type, data], i) => ({ type, run_id: 'run', data, seq: i + 1 }));
+  const lines = rows => Buffer.from(rows.map(row => JSON.stringify(row) + '\n').join(''));
+  const prefix = lines(events.slice(0, 3));
+  const signals = [];
+  const pause = (bytes, code, sent = true) => {
+    const child = { stdout: new EventEmitter(), kill(signal) { signals.push(signal); return sent; } };
+    const task = Promise.resolve().then(() => {
+      for (const byte of bytes) child.stdout.emit('data', Buffer.of(byte));
+      if (code) throw Object.assign(new Error('child exit ' + code), { code, stdout: bytes });
+    });
+    return pauseAfterRecord(Object.assign(task, { child }));
+  };
+  assert.deepEqual(await pause(prefix, 5), prefix);
+  assert.deepEqual(signals, ['SIGINT']);
+  await assert.rejects(pause(lines([events[2]]), 5), /child exit/);
+  await assert.rejects(pause(prefix, 5, false), /child exit/);
+  await assert.rejects(pause(prefix, 0), /Expected a pause/);
+  await assert.rejects(pause(Buffer.from('garbage\n'), 5), SyntaxError);
+  assert.equal(signals.at(-1), 'SIGKILL');
+  writeFileSync(join(dir, 'records.jsonl'), lines([record]));
+  const verifyOutput = (rows, options, bytes = lines(rows)) => {
+    writeFileSync(join(dir, 'events.jsonl'), bytes);
+    return checkDelivery(bytes, root, { eventSchema: { parse: () => {} }, readRun: async () => rows.at(-1).data }, options);
+  };
+  await verifyOutput(events.slice(0, 3), { paused: true });
+  await assert.rejects(verifyOutput(events.slice(0, 3), { paused: true }, Buffer.concat([prefix, Buffer.from('partial')])), /Truncated/);
+  await verifyOutput(events, { resumeAfter: 3 });
+  await assert.rejects(verifyOutput(events, { resumeAfter: 2 }));
+  for (const change of [
+    e => e[3].seq = 800, e => e[3].run_id = 'other', e => e[3].data.config_hash = 'other',
+    e => e[3].type = 'warning', e => e[3].data.previous_state = 'running', e => e[4].type = 'warning',
+  ]) {
+    const changed = structuredClone(events);
+    change(changed);
+    await assert.rejects(verifyOutput(changed, { resumeAfter: 3 }));
+  }
 });
 
 test('installed browser runs require matching engines, CLI exits and observed fixture requests', () => {
@@ -417,7 +470,7 @@ test('every root test file runs once and all shards must match this run and comm
 test('RF4 checks cannot be replaced by unrelated checks or another revision', () => {
   const files = ['dist/index.js', 'dist/index.d.ts'];
   const valid = { status: 'PASS', baseline: policy.rf4, schemas: 11, modules: 1, declarations: 1, checks: policy.architecture,
-    unchanged_test_files: 42, revised_test_files: [...policy.rf4Revisions].reverse() };
+    unchanged_test_files: 40, revised_test_files: [...policy.rf4Revisions].reverse() };
   assert.equal(checkArchitecture(valid, files).checks, 11);
   for (const change of [{ unchanged_test_files: 54 }, { revised_test_files: undefined },
     { revised_test_files: ['tests/other.mjs', ...policy.rf4Revisions.slice(1)] },
@@ -517,6 +570,10 @@ test('archive must match bytes and cross-language checks from fresh consumer', (
   const report = { status: 'PASS', package: 'verified.tgz', checks,
     sha256: createHash('sha256').update(bytes).digest('hex') };
   assert.equal(checkConsumer(report, report.package, bytes).checks, 37);
+  for (const browserProbes of [{}, null, false])
+    assert.throws(() => checkConsumer({ ...report, browserProbes }, report.package, bytes), /browser/i);
+  for (const name of policy.browserConsumer)
+    assert.throws(() => checkConsumer({ ...report, checks: [...checks, name] }, report.package, bytes), /browser/i);
   assert.throws(() => checkConsumer(report, report.package, Buffer.from('other build')));
   assert.throws(() => checkConsumer(report, 'other.tgz', bytes));
   checks.splice(checks.indexOf('relocated-batch-python'), 1, 'unrelated');

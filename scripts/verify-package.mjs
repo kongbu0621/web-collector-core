@@ -1,5 +1,5 @@
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { access, copyFile, mkdtemp, mkdir, writeFile, readFile, readdir, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -12,7 +12,8 @@ import { discoveryFixture, discoverySource } from '../tests/discovery-fixture.mj
 import { fixture, source } from '../tests/fixture.mjs';
 import { trustedFixture } from '../tests/tls/trusted-fixture.mjs';
 import { browserInventory, consumerReport, json, verifyTree } from './dependency-inventory.mjs';
-import { checkBrowserRun, checkDelivery, probeEvidence } from './browser-acceptance.mjs';
+import { checkDelivery, pauseAfterRecord } from './cli-delivery.mjs';
+import { checkBrowserRun, probeEvidence } from './browser-acceptance.mjs';
 import { decodeJson } from './install-browsers.mjs';
 import { verifyPackagedBuild, verifySdkConsumer } from './architecture.mjs';
 
@@ -77,25 +78,18 @@ const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'np
   // Exercise the public recovery API through the relocated CLI, not repository imports.
   await writeFile(config, JSON.stringify(source({ limits: { min_interval_ms: 250, http_timeout_ms: 5000 } })));
   await writeFile(request, JSON.stringify({ schema_version: '3', source_id: 'fixture', seed_urls: [site.base + '/ok', site.base + '/slow'] }));
-  let paused;
-  await new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [cli, 'collect', '--source', config, '--request', request, '--data-dir', data_dir], { cwd: consumer });
-    let pending = '', stderr = '';
-    const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error('Relocated pause timed out')); }, 15000);
-    child.stderr.on('data', chunk => stderr += chunk);
-    child.stdout.on('data', chunk => {
-      pending += chunk;
-      while (pending.includes('\n')) {
-        const n = pending.indexOf('\n'), line = pending.slice(0,n); pending = pending.slice(n+1);
-        if (line) { const event = JSON.parse(line); if(event.type==='record_committed') child.kill('SIGINT'); if(event.type==='run_paused') paused=event.data; }
-      }
-    });
-    child.on('error', reject); child.on('close', code => { clearTimeout(timer); code===5 && paused ? resolve() : reject(new Error('Pause failed: '+stderr)); });
-  });
-  const resumed = await exec(process.execPath, [cli, 'resume', '--run-id', paused.run_id, '--data-dir', data_dir], { cwd: consumer, encoding: 'utf8', timeout: 15000 });
-  const resumedEvents = resumed.stdout.trim().split('\n').map(JSON.parse);
-  assert.equal(resumedEvents.at(-1).data.status, 'success'); assert.equal(resumedEvents.at(-1).data.run_id, paused.run_id);
-  assert.equal(resumedEvents.at(-1).data.counts.records, 2); assert.ok(resumedEvents[0].seq > paused.seq);
+  const pauseOutput = await pauseAfterRecord(exec(process.execPath, [cli, ...collectArgs],
+    { cwd: consumer, encoding: 'buffer', timeout: 15000, killSignal: 'SIGKILL' }));
+  const beforeResume = await checkDelivery(pauseOutput, data_dir, installedSdk, { paused: true });
+  const paused = beforeResume.at(-1).data;
+  assert.equal(paused.counts.records, 1);
+  assert.equal(paused.counts.pending_pages, 1);
+  const resumed = await exec(process.execPath, [cli, 'resume', '--run-id', paused.run_id, '--data-dir', data_dir],
+    { cwd: consumer, encoding: 'buffer', timeout: 15000 });
+  const completed = await checkDelivery(Buffer.concat([pauseOutput, resumed.stdout]), data_dir, installedSdk,
+    { resumeAfter: beforeResume.length });
+  assert.equal(completed.at(-1).data.status, 'success');
+  assert.equal(completed.at(-1).data.counts.records, 2);
   const paginationSite = ownSite(await discoveryFixture());
   await writeFile(config, JSON.stringify(discoverySource({ discovery: { next_selector: '.next' } })));
   await writeFile(request, JSON.stringify({ schema_version: '4', source_id: 'discovery', seed_urls: [paginationSite.base + '/pages'] }));

@@ -37,11 +37,20 @@ function checkList(report, names) {
   return checkNames(report.checks, names);
 }
 
-export function checkConsumer(report, filename, bytes) {
+function checkPackage(report, filename, bytes) {
   checkList(report, policy.consumer);
   assert.equal(report.package, filename);
   assert.equal(report.sha256, sha(bytes), 'Consumer tested a different tarball');
   return { package: filename, sha256: report.sha256, checks: report.checks.length };
+}
+
+export function checkConsumer(report, filename, bytes) {
+  const evidence = checkPackage(report, filename, bytes);
+  // The browser job also runs every ordinary check. Its report cannot prove
+  // that a fresh install works without an explicit browser manifest.
+  assert.ok(!Object.hasOwn(report, 'browserProbes') &&
+    !policy.browserConsumer.some(name => report.checks.includes(name)), 'Unexpected browser evidence in non-browser report');
+  return evidence;
 }
 
 function checkLayout(report, pkg, built = buildFiles()) {
@@ -57,7 +66,7 @@ function checkLayout(report, pkg, built = buildFiles()) {
 }
 
 export function checkBrowserConsumer(report, bytes, { probes, pkg, built }) {
-  const evidence = checkConsumer(report, pkg.filename, bytes);
+  const evidence = checkPackage(report, pkg.filename, bytes);
   checkLayout(report, pkg, built);
   checkNames(report.checks, policy.browserConsumer);
   assert.ok(probes);

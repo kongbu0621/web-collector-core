@@ -3,6 +3,7 @@
   "rf4": "972bdee2e6651ae9901317528ec282e23beeb612",
   "rf4TestFiles": 54,
   "rf4Revisions": [
+    "tests/browser/guard-binding.test.mjs",
     "tests/browser/https-policy.test.mjs",
     "tests/cleanup-execute.test.mjs",
     "tests/cleanup.test.mjs",
@@ -14,7 +15,8 @@
     "tests/rf2b-browser-lifecycle.test.mjs",
     "tests/rf2f-ownership.test.mjs",
     "tests/run-decision.test.mjs",
-    "tests/storage-ownership.test.mjs"
+    "tests/storage-ownership.test.mjs",
+    "tests/tls/trusted-fixture.mjs"
   ],
   "testFiles": 226,
   "tests": 10065,
@@ -46,6 +48,7 @@
     "browser package checks require the same tarball and both HTTPS policies",
     "installed browser runs require matching engines, CLI exits and observed fixture requests",
     "installed CLI delivery matches both JSONL logs and the journal summary",
+    "installed CLI pause requires SIGINT and an uninterrupted resume sequence",
     "browser job and download failures cannot be promoted by old evidence",
     "only this attempt's verified result and matching summary may be published",
     "completed failure reports survive publication but interrupted reports do not",

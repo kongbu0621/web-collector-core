@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import childProcess from 'node:child_process';
 import { EventEmitter, getEventListeners } from 'node:events';
 import { registerHooks, syncBuiltinESMExports } from 'node:module';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import https from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -10,6 +11,7 @@ import { test } from 'node:test';
 import { chromium, firefox } from 'playwright';
 import { camoufoxOptions, launchBrowser } from '../dist/backends/browser-launch.js';
 import { CollectorError } from '../dist/contracts/errors.js';
+import { trustedFixture } from './tls/trusted-fixture.mjs';
 
 const files = { backend: 'camoufox', version: 'fixture', executable: '/fixture', directory: '/fixture' };
 const limit = 1_048_576;
@@ -54,6 +56,59 @@ for (const noisy of [false, true]) test('HTTPS setup isolates Camoufox options f
   if (noisy) await assert.rejects(result, { code: 'CAPABILITY_UNAVAILABLE', stage: 'browser_launch' });
   else assert.deepEqual((await result).config, { label: '测试🌍' });
   released();
+});
+
+// Core regressions exercise the real listeners without requiring the external
+// NSS tools. The browser suite still creates its own fresh trust database.
+async function testCertificates() {
+  const key = await readFile(new URL('./tls/fixture-key.pem', import.meta.url));
+  const cert = await readFile(new URL('./tls/fixture-cert.pem', import.meta.url));
+  return { key, cert, ca: cert.toString() };
+}
+
+test('HTTPS provisioning failure removes partially written private material', async () => {
+  let root;
+  await assert.rejects(trustedFixture(async dir => {
+    root = dir;
+    await writeFile(join(dir, 'ca.key'), 'fixture');
+    throw new Error('provision failed');
+  }), /provision failed/);
+  await assert.rejects(stat(root), { code: 'ENOENT' });
+});
+
+for (const failAt of [1, 2, 0]) test('HTTPS fixture owns only loopback listeners and cleans up after bind failure ' + failAt, async t => {
+  const servers = [], create = https.createServer;
+  const env = { ...process.env, XDG_DATA_HOME: 'previous' };
+  delete env.SSL_CERT_FILE;
+  t.mock.property(process, 'env', env);
+  t.mock.method(https, 'createServer', (...args) => {
+    const server = create(...args);
+    servers.push(server);
+    if (servers.length === failAt) t.mock.method(server, 'listen', () => {
+      process.nextTick(() => server.emit('error', Object.assign(new Error('bind failed'), { code: 'EADDRINUSE' })));
+      return server;
+    });
+    return server;
+  });
+  let root;
+  const opening = trustedFixture(dir => { root = dir; return testCertificates(); });
+  if (failAt) await assert.rejects(opening, { code: 'EADDRINUSE' });
+  else {
+    const site = await opening;
+    try {
+      assert.deepEqual(servers.map(s => s.address().address), ['127.0.0.1', '127.0.0.2']);
+      assert.ok(servers.every(s => s.address().port === Number(new URL(site.base).port)));
+      assert.equal(process.env.XDG_DATA_HOME, join(root, 'xdg'));
+      assert.equal(process.env.SSL_CERT_FILE, join(root, 'ca.pem'));
+    } finally {
+      await Promise.all([site.close(), site.close()]);
+    }
+  }
+  assert.equal(servers.length, failAt || 2);
+  assert.ok(servers.every(server => !server.listening));
+  assert.equal(process.env.XDG_DATA_HOME, 'previous');
+  assert.ok(!Object.hasOwn(process.env, 'SSL_CERT_FILE'));
+  await assert.rejects(stat(root), { code: 'ENOENT' });
 });
 
 test('HTTPS teardown closes its fixture even when the evidence file cannot be written', async t => {

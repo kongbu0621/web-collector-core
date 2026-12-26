@@ -52,6 +52,16 @@ checks.push('all-rf4-schema-fields-preserved');
 verifyReexports(process.cwd(), prior);
 // Pin both sides of each fixture change. No test file is excluded.
 const testRevisions = new Map([
+  // Failed fixture setup has no site to close. Preserve the original error.
+  [join('tests', 'browser', 'guard-binding.test.mjs'), {
+    rf4: '56a9ea5149a493c76aebf24e30bec75f3c490766a44198ecb5ef9bd7013a0de9',
+    current: '54a250f3938fe9ec03a34a2e13e10d705d9e7575691e74a7d7dfc2997ae321a7',
+  }],
+  // Restrict HTTPS to the two loopback hosts and unwind partial setup.
+  [join('tests', 'tls', 'trusted-fixture.mjs'), {
+    rf4: '07917edcd295f7fca98affbb49bd6c0f3508d1426c8f62ee0600adc53608689c',
+    current: '36837763368ec181610e7336dc1f8e609eedee15ec193c59eaa61a30411c4871',
+  }],
   // Validate worker output before opening HTTPS and close before writing evidence.
   [join('tests', 'browser', 'https-policy.test.mjs'), {
     rf4: '7cac9319c1a4d271edf87037818595ff43f3c6e833cd188e50f9cfd0e1af8ea1',
