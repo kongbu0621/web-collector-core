@@ -2,7 +2,7 @@
 // Explicit installation only. The collector never invokes this script.
 import assert from 'node:assert/strict';
 import { parseArgs, promisify } from 'node:util';
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { accessSync, constants, createReadStream, createWriteStream, existsSync, lstatSync, realpathSync, renameSync, statSync } from 'node:fs';
 import { mkdir, open, writeFile, mkdtemp, rm, realpath, lstat } from 'node:fs/promises';
@@ -192,9 +192,18 @@ async function install() {
         if (await sha(archive) !== entry.archive_sha256 || !unchanged(archiveInfo, statSync(archive, { bigint: true })))
           throw new Error('Browser archive checksum mismatch or archive changed.');
         const extracted = join(temporary, 'extracted'); await mkdir(extracted);
-        if (process.platform === 'win32')
-          await promisify(execFile)(join(process.env.SystemRoot, 'System32', 'tar.exe'), ['-xf', archive, '-C', extracted], { timeout: 120000 });
-        else await promisify(execFile)('unzip', ['-q', archive, '-d', extracted], { timeout: 120000 });
+        if (process.platform === 'win32') {
+          // Windows tar can lose non-ANSI characters in argv. Pass the
+          // verified file as stdin and let CreateProcess set the Unicode cwd.
+          const input = await open(archive, 'r');
+          try {
+            if (!unchanged(archiveInfo, await input.stat({ bigint: true })))
+              throw new Error('Browser archive changed before extraction.');
+            execFileSync(join(process.env.SystemRoot, 'System32', 'tar.exe'), ['-xf', '-'], {
+              cwd: extracted, stdio: [input.fd, 'ignore', 'pipe'], timeout: 120000, windowsHide: true,
+            });
+          } finally { await input.close(); }
+        } else await promisify(execFile)('unzip', ['-q', archive, '-d', extracted], { timeout: 120000 });
         const prefix = values.chromium === 'headless' ? 'chrome-headless-shell-' : 'chrome-';
         const directory = backend === 'camoufox' ? extracted :
           join(extracted, prefix + (process.platform === 'win32' ? 'win64' : 'linux64'));
