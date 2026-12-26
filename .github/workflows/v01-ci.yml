@@ -105,9 +105,59 @@ jobs:
           retention-days: 21
           if-no-files-found: error
 
+  browsers:
+    name: Linux x64 / locked browsers and npm consumer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      sha256: ${{ steps.regression.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - *setup-node
+      - *setup-python
+      - *environment
+      - *build
+
+      - name: Install verified Headless Shell and Camoufox outside the checkout
+        id: install
+        run: |
+          if ! command -v certutil; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends libnss3-tools
+          fi
+          npm rebuild better-sqlite3 --no-audit --no-fund
+          cache="$(mktemp -d "$RUNNER_TEMP/collector-browsers.XXXXXXXX")"
+          node scripts/install-browsers.mjs --cache-dir "$cache"
+          echo "COLLECTOR_TEST_BROWSER_MANIFEST=$cache/manifest.json" >> "$GITHUB_ENV"
+
+      - name: Verify launches, serial browser suite and relocated package on loopback
+        id: regression
+        timeout-minutes: 30
+        run: |
+          node .github/ci/record.mjs browsers.json .github/ci/browsers.mjs || {
+            grep -A 20 -m 5 '^not ok' artifacts/ci/results.tap || true
+            exit 1
+          }
+          tail -9 artifacts/ci/results.tap
+
+      - name: Preserve browser evidence and partial test diagnostics
+        if: ${{ always() && steps.install.outcome == 'success' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: linux-browsers
+          path: |
+            artifacts/ci/browsers.json
+            artifacts/ci/cases.ndjson
+            artifacts/ci/results.tap
+          overwrite: true
+          retention-days: 21
+          if-no-files-found: error
+
   acceptance:
-    name: Linux x64 / non-browser acceptance
-    needs: core
+    name: Linux x64 / acceptance
+    needs: [core, browsers]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -182,6 +232,14 @@ jobs:
           pattern: core-*
           path: artifacts/ci/shards
 
+      - name: Collect browser evidence from this workflow run
+        id: browsers
+        if: ${{ !cancelled() && steps.environment.outcome == 'success' && needs.browsers.result == 'success' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: linux-browsers
+          path: artifacts/ci/browsers
+
       - name: Recheck candidate inputs after acceptance
         id: inputs
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
@@ -193,6 +251,8 @@ jobs:
         env:
           STEP_RESULTS: ${{ toJSON(steps) }}
           CORE_OUTCOME: ${{ needs.core.result }}
+          BROWSER_OUTCOME: ${{ needs.browsers.result }}
+          BROWSER_SHA256: ${{ needs.browsers.outputs.sha256 }}
           REQUIRE_RELEASE: ${{ inputs.require_release || false }}
         run: node .github/ci/report.mjs
 
@@ -220,6 +280,9 @@ jobs:
             artifacts/ci/shards/core-*/files.json
             artifacts/ci/shards/core-*/cases.ndjson
             artifacts/ci/shards/core-*/results.tap
+            artifacts/ci/browsers/browsers.json
+            artifacts/ci/browsers/cases.ndjson
+            artifacts/ci/browsers/results.tap
             dist/
             schemas/
 

@@ -2,6 +2,8 @@
 // test or a retry around failed work. Every iteration starts a new collector.
 import assert from 'node:assert/strict';
 import {collect,validateConfig} from '../../dist/index.js';
+import {browserFiles} from '../../dist/backends/browser-files.js';
+import {camoufoxOptions} from '../../dist/backends/browser-launch.js';
 import {SessionStore} from '../../dist/storage/session-store.js';
 import {trustedFixture} from '../tls/trusted-fixture.mjs';
 const iterations=Number(process.argv[2]??12),manifest=process.env.COLLECTOR_TEST_BROWSER_MANIFEST;
@@ -10,8 +12,15 @@ assert.ok(manifest,'COLLECTOR_TEST_BROWSER_MANIFEST must point to explicitly ins
 const site=await trustedFixture();let passed=0,failed=0;
 try{
  const source=validateConfig({schema_version:'4',source_id:'restore-probe',allowed_hosts:['127.0.0.1'],allowed_private_addresses:['127.0.0.1'],mode:'stealth',session_ref:'restore-probe',extraction:{adapter:'html',fields:{title:{selector:'h1'}},required_fields:['title']},limits:{min_interval_ms:0,http_timeout_ms:5000,browser_timeout_ms:20000,run_timeout_ms:60000}});
- const session=new SessionStore();await session.open(site.root,source,'camoufox','152.0.4-beta.30');
- try{session.state.config={certificates:[site.ca]};session.state.browser_state={cookies:[],origins:[{origin:site.base,localStorage:[{name:'fixture_state',value:'saved'}]}]};await session.save();}finally{await session.close()}
+ const files=await browserFiles(manifest,'camoufox');
+ const generated=await camoufoxOptions(files,true,new AbortController().signal);
+ const session=new SessionStore();await session.open(site.root,source,'camoufox',files.version);
+ try{
+  session.state.config={...generated.config,certificates:[site.ca]};
+  session.state.prefs=generated.options.firefoxUserPrefs;
+  session.state.browser_state={cookies:[],origins:[{origin:site.base,localStorage:[{name:'fixture_state',value:'saved'}]}]};
+  await session.save();
+ }finally{await session.close()}
  for(let iteration=1;iteration<=iterations;iteration++){
   let summary;const pages=[];
   for await(const event of collect({schema_version:'4',source_id:source.source_id,seed_urls:[site.base+'/ok']},{source,data_dir:site.root,browser_manifest:manifest})){

@@ -38,8 +38,7 @@ function installedPaths(directory, packages) {
   return paths;
 }
 
-// Resolve the nearest copy before checking the project's exact direct pins.
-// Transitive ranges are resolved by npm, not reinterpreted here.
+// Resolve the nearest installed copy from the importing package.
 function dependencyPath(installed, parent, name) {
   let base = parent;
   while (true) {
@@ -47,6 +46,19 @@ function dependencyPath(installed, parent, name) {
     if (installed.has(path)) return path;
     assert.ok(base, 'Missing dependency ' + name + ' of ' + parent);
     base = base.slice(0, Math.max(0, base.lastIndexOf('/node_modules/')));
+  }
+}
+
+// npm resolves ranges and aliases. A literal version must still match when
+// npm hoists a dependency or a nearer copy shadows the root installation.
+export function checkRequiredChildren(path, pin, resolve) {
+  for (const [name, spec] of Object.entries(pin?.dependencies ?? {})) {
+    if (Object.hasOwn(pin.optionalDependencies ?? {}, name)) continue;
+    const installed = resolve(name);
+    assert.ok(installed, 'Missing dependency ' + name + ' of ' + path);
+    if (/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(spec)) {
+      assert.equal(installed.version, spec, 'Exact dependency ' + name + ' of ' + path);
+    }
   }
 }
 
@@ -97,9 +109,7 @@ export function verifyTree(directory, lock, project, tarball) {
       for (const key of ['dependencies', 'optionalDependencies']) {
         assert.deepEqual(local[key] ?? {}, pin[key] ?? {}, path + ' ' + key);
       }
-      for (const child of Object.keys(pin.dependencies ?? {})) {
-        if (!Object.hasOwn(pin.optionalDependencies ?? {}, child)) dependencyPath(installed, path, child);
-      }
+      checkRequiredChildren(path, pin, child => packages[dependencyPath(installed, path, child)]);
     } else assert.equal(pin.optional, true, 'Missing non-optional ' + path);
     inventory.push({ path, version, license, integrity, installed: installed.has(path) });
   }

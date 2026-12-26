@@ -462,7 +462,9 @@ node docs/evidence/refactor-compatibility.mjs /absolute/built-rf4
 
 应使用同一份浏览器清单，核实独立包报告实际包含两个真实浏览器分支。架构对照为已构建的 RF4 主干提交 972bdee2e6651ae9901317528ec282e23beeb612。其他旧版本可分别作为兼容脚本参数。许可证检查记录锁定版本声明、可见许可和 NOTICE 文件摘要、未安装可选依赖及外部浏览器归档摘要。ua-parser-js 2.0.11 由 camoufox-js 引入，声明为 AGPL-3.0-or-later。另列 MPL 和 CC-BY 条目。清单仅核对本地材料，未做再分发授权结论，未捆绑浏览器或依赖副本，未公开发布。
 
-架构脚本核对 RF4 的全部 54 个测试文件。其中 43 个逐字节比较，另外 11 个分别核对 RF4 和当前版本的 SHA-256。完整清单见源码仓库中的 `scripts/verify-architecture.mjs`。`storage-ownership.test.mjs` 按实际输出路径模拟并发打开失败，覆盖只追加、不自动创建文件的恢复方式。`fixture.mjs` 还记录测试站收到的 HTTP 方法。任一文件与登记值不符都会使检查失败。
+架构脚本核对 RF4 的全部 54 个测试及辅助文件。未修订的文件逐字节比较，修订的文件分别核对 RF4 和当前版本的 SHA-256。当前数量见[归档复验说明](v01-ci.md#读取结果与复验)，修订路径见源码仓库中 `.github/ci/pr21.json` 的 `rf4Revisions`，对应摘要见 `scripts/verify-architecture.mjs`。任一文件与登记值不符都会使检查失败。
+
+`storage-ownership.test.mjs` 按实际输出路径模拟并发打开失败，覆盖只追加、不自动创建文件的恢复方式。`fixture.mjs` 还记录测试站收到的 HTTP 方法。`https-policy.test.mjs` 复用启动器的 Camoufox 配置流程，在收到有效配置后才启动 HTTPS 测试站。`camoufox-session.mjs` 使用锁定版本生成配置和偏好，再写入测试证书和本地存储数据。`trusted-fixture.mjs` 限定两个回环地址并回收初始化失败时的资源，`guard-binding.test.mjs` 在初始化失败时保留原始错误。
 
 检查前先构建当前版本和独立的 RF4 基线，保持基线的源码、测试、Schema 和锁文件干净。脚本按模块、原始名称、导出名称及类型标记核对根入口的具名转导出，并比较源码和编译输出的模块路径。两边都要按顺序出现 `before_cleanup`、`stops`、`before_commit` 三处决策调用。检查范围限于静态可识别的直接调用和字面量引用。动态拼接的模块名、方法别名及实际执行顺序仍需运行测试验证。
 

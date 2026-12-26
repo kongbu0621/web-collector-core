@@ -6,7 +6,7 @@ import {SessionStore} from '../../dist/storage/session-store.js';
 import {trustedFixture} from '../tls/trusted-fixture.mjs';
 const manifest=process.env.COLLECTOR_TEST_BROWSER_MANIFEST;
 assert.ok(manifest,'Binding tests require the actual pinned Camoufox browser');
-let site;before(async()=>{site=await trustedFixture()});after(async()=>site.close());
+let site;before(async()=>{site=await trustedFixture()});after(async()=>site?.close());
 async function source(id){
  const config=validateConfig({schema_version:'4',source_id:id,allowed_hosts:['127.0.0.1'],allowed_private_addresses:['127.0.0.1'],mode:'stealth',session_ref:'binding-test',respect_robots_txt:false,extraction:{adapter:'html',fields:{title:{selector:'h1'}},required_fields:['title']},limits:{min_interval_ms:0,max_browser_requests:1,http_timeout_ms:5000,browser_timeout_ms:20000,run_timeout_ms:60000}});
  const store=new SessionStore();await store.open(site.root,config,'camoufox','152.0.4-beta.30');try{store.state.config={certificates:[site.ca]};await store.save();}finally{await store.close()}return config;

@@ -1,5 +1,5 @@
-import { fileURLToPath } from 'node:url';
-import { execFile, spawn } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { access, copyFile, mkdtemp, mkdir, writeFile, readFile, readdir, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -12,15 +12,20 @@ import { discoveryFixture, discoverySource } from '../tests/discovery-fixture.mj
 import { fixture, source } from '../tests/fixture.mjs';
 import { trustedFixture } from '../tests/tls/trusted-fixture.mjs';
 import { browserInventory, consumerReport, json, verifyTree } from './dependency-inventory.mjs';
+import { checkDelivery, pauseAfterRecord } from './cli-delivery.mjs';
+import { checkBrowserRun, probeEvidence } from './browser-acceptance.mjs';
+import { decodeJson } from './install-browsers.mjs';
 import { verifyPackagedBuild, verifySdkConsumer } from './architecture.mjs';
 
 const exec = promisify(execFile);
-const temporary = await mkdtemp(join(tmpdir(), 'collector-package-'));
 const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'npm',
   process.env.npm_execpath ? [process.env.npm_execpath, ...args] : args,
   { maxBuffer: 4 * 1024 * 1024, timeout: 120000, encoding: 'utf8' });
-let site, paginationSite, feedSite, tlsSite;
-try {
+{
+  await using resources = new AsyncDisposableStack();
+  const temporary = await mkdtemp(join(tmpdir(), 'collector-package-'));
+  resources.defer(() => rm(temporary, { recursive: true, force: true }));
+  const ownSite = site => resources.adopt(site, value => value.close());
   // Check the SDK's contract list, even if a schema disappeared from both
   // the source directory and the archive.
   await exec(process.execPath, ['scripts/generate-schemas.mjs', '--check']);
@@ -58,41 +63,34 @@ try {
   verifySdkConsumer(rf4, join(installed, 'dist', 'index.d.ts'));
   const imported = await exec(process.execPath, ['--input-type=module', '-e', 'import {capabilities} from "web-collector-core"; console.log(JSON.stringify(await capabilities()));'], { cwd: consumer, encoding: 'utf8' });
   assert.equal(JSON.parse(imported.stdout).backends.impit.available, true);
-  site = await fixture();
+  const installedSdk = await import(pathToFileURL(join(installed, 'dist', 'index.js')).href);
+  const site = ownSite(await fixture());
   const config = join(temporary, 'source.json'), request = join(temporary, 'request.json'), data_dir = join(temporary, 'data');
   await writeFile(config, JSON.stringify(source()));
   await writeFile(request, JSON.stringify({ schema_version: '1', source_id: 'fixture', seed_urls: [site.base + '/ok'] }));
   const collectArgs = ['collect', '--source', config, '--request', request, '--data-dir', data_dir];
   const invocation = process.platform === 'win32' ? [process.execPath, [cli, ...collectArgs]] : [command, collectArgs];
-  const result = await exec(...invocation, { cwd: consumer, encoding: 'utf8', timeout: 10000 });
-  const events = result.stdout.trim().split('\n').map(JSON.parse);
+  const result = await exec(...invocation, { cwd: consumer, encoding: 'buffer', timeout: 10000 });
+  const events = await checkDelivery(result.stdout, data_dir, installedSdk);
   assert.equal(events.at(-1).data.status, 'success');
   const record = events.find(event => event.type === 'record_committed').data;
   assert.equal(record.payload.title, '测试项目 Café');
-  assert.ok((await readFile(join(data_dir, events.at(-1).data.output.records), 'utf8')).includes(record.content_hash));
   // Exercise the public recovery API through the relocated CLI, not repository imports.
   await writeFile(config, JSON.stringify(source({ limits: { min_interval_ms: 250, http_timeout_ms: 5000 } })));
   await writeFile(request, JSON.stringify({ schema_version: '3', source_id: 'fixture', seed_urls: [site.base + '/ok', site.base + '/slow'] }));
-  let paused;
-  await new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [cli, 'collect', '--source', config, '--request', request, '--data-dir', data_dir], { cwd: consumer });
-    let pending = '', stderr = '';
-    const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error('Relocated pause timed out')); }, 15000);
-    child.stderr.on('data', chunk => stderr += chunk);
-    child.stdout.on('data', chunk => {
-      pending += chunk;
-      while (pending.includes('\n')) {
-        const n = pending.indexOf('\n'), line = pending.slice(0,n); pending = pending.slice(n+1);
-        if (line) { const event = JSON.parse(line); if(event.type==='record_committed') child.kill('SIGINT'); if(event.type==='run_paused') paused=event.data; }
-      }
-    });
-    child.on('error', reject); child.on('close', code => { clearTimeout(timer); code===5 && paused ? resolve() : reject(new Error('Pause failed: '+stderr)); });
-  });
-  const resumed = await exec(process.execPath, [cli, 'resume', '--run-id', paused.run_id, '--data-dir', data_dir], { cwd: consumer, encoding: 'utf8', timeout: 15000 });
-  const resumedEvents = resumed.stdout.trim().split('\n').map(JSON.parse);
-  assert.equal(resumedEvents.at(-1).data.status, 'success'); assert.equal(resumedEvents.at(-1).data.run_id, paused.run_id);
-  assert.equal(resumedEvents.at(-1).data.counts.records, 2); assert.ok(resumedEvents[0].seq > paused.seq);
-  paginationSite = await discoveryFixture();
+  const pauseOutput = await pauseAfterRecord(exec(process.execPath, [cli, ...collectArgs],
+    { cwd: consumer, encoding: 'buffer', timeout: 15000, killSignal: 'SIGKILL' }));
+  const beforeResume = await checkDelivery(pauseOutput, data_dir, installedSdk, { paused: true });
+  const paused = beforeResume.at(-1).data;
+  assert.equal(paused.counts.records, 1);
+  assert.equal(paused.counts.pending_pages, 1);
+  const resumed = await exec(process.execPath, [cli, 'resume', '--run-id', paused.run_id, '--data-dir', data_dir],
+    { cwd: consumer, encoding: 'buffer', timeout: 15000 });
+  const completed = await checkDelivery(Buffer.concat([pauseOutput, resumed.stdout]), data_dir, installedSdk,
+    { resumeAfter: beforeResume.length });
+  assert.equal(completed.at(-1).data.status, 'success');
+  assert.equal(completed.at(-1).data.counts.records, 2);
+  const paginationSite = ownSite(await discoveryFixture());
   await writeFile(config, JSON.stringify(discoverySource({ discovery: { next_selector: '.next' } })));
   await writeFile(request, JSON.stringify({ schema_version: '4', source_id: 'discovery', seed_urls: [paginationSite.base + '/pages'] }));
   const paged = await exec(process.execPath, [cli, 'collect', '--source', config, '--request', request, '--data-dir', data_dir], { cwd: consumer, encoding: 'utf8', timeout: 15000 });
@@ -103,7 +101,7 @@ try {
     const report = JSON.parse(result.stdout), bytes = await readFile(join(data_dir, report.path));
     assert.equal(report.records, 3); assert.equal(report.sha256, createHash('sha256').update(bytes).digest('hex'));
   }
-  feedSite = await feedFixture();
+  const feedSite = ownSite(await feedFixture());
   await writeFile(config, JSON.stringify(feedSource()));
   await writeFile(request, JSON.stringify({schema_version:'4',source_id:'feed-fixture',seed_urls:[feedSite.base+'/rss',feedSite.base+'/atom']}));
   const feed = await exec(process.execPath, [cli,'collect','--source',config,'--request',request,'--data-dir',data_dir], {cwd:consumer,encoding:'utf8',timeout:15000});
@@ -309,23 +307,37 @@ try {
   await assert.rejects(replay(ndjson(retried)), e => e.code === 1 && /Invalid attempt backend/.test(e.stderr) && !e.stdout);
 
   const browserChecks = [];
+  let browserProbes;
   if (process.env.COLLECTOR_TEST_BROWSER_MANIFEST) {
     await npm(['rebuild', '--prefix', consumer, 'better-sqlite3', '--no-audit', '--no-fund']);
-    const doctor = await exec(process.execPath, [cli, 'doctor', '--browser-manifest', process.env.COLLECTOR_TEST_BROWSER_MANIFEST], { cwd: consumer, encoding: 'utf8', timeout: 45000 });
-    const report = JSON.parse(doctor.stdout);
-    assert.equal(report.backends.chromium.launch_verified, true); assert.equal(report.backends.camoufox.launch_verified, true);
-    assert.equal(report.backends.chromium.request_guard_verified,true);assert.equal(report.backends.camoufox.request_guard_verified,true);
+    const manifestPath = await realpath(process.env.COLLECTOR_TEST_BROWSER_MANIFEST);
+    const manifest = json(manifestPath);
+    for (const name of ['chromium', 'camoufox']) manifest[name].directory = await realpath(manifest[name].directory);
+    const doctor = await exec(process.execPath, [cli, 'doctor', '--browser-manifest', manifestPath],
+      { cwd: consumer, encoding: 'buffer', timeout: 45000 });
+    browserProbes = probeEvidence(decodeJson(doctor.stdout, 'doctor report', false), manifest,
+      json(join(installed, 'browsers.lock.json')), manifest.chromium.build);
     browserChecks.push('relocated-native-request-guards');
+    const runBrowser = async (mode, fixture, timeout) => {
+      const start = fixture.hits.length;
+      let stdout, exitCode = 0;
+      try {
+        ({ stdout } = await exec(process.execPath, [cli, ...collectArgs, '--browser-manifest', manifestPath],
+          { cwd: consumer, encoding: 'buffer', timeout }));
+      } catch (error) {
+        if (error.code !== 3) throw error;
+        ({ stdout, code: exitCode } = error);
+      }
+      checkBrowserRun({ mode, probes: browserProbes, base: fixture.base, hits: fixture.hits.slice(start),
+        events: await checkDelivery(stdout, data_dir, installedSdk), exitCode });
+    };
     for (const mode of ['browser', 'stealth']) {
       await writeFile(config, JSON.stringify(source({ mode, browser: { wait_selector: 'h1' }, limits: { min_interval_ms: 0, browser_timeout_ms: 20000, run_timeout_ms: 45000 } })));
       await writeFile(request, JSON.stringify({ schema_version: '2', source_id: 'fixture', seed_urls: [site.base + '/dynamic'] }));
-      const result = await exec(process.execPath, [cli, 'collect', '--source', config, '--request', request, '--data-dir', data_dir, '--browser-manifest', process.env.COLLECTOR_TEST_BROWSER_MANIFEST], { cwd: consumer, encoding: 'utf8', timeout: 45000 });
-      const events = result.stdout.trim().split('\n').map(JSON.parse);
-      assert.equal(events.at(-1).data.status, 'success');
-      assert.equal(events.find(e => e.type === 'record_committed').data.payload.title, 'Rendered by JavaScript');
+      await runBrowser(mode, site, 45000);
       browserChecks.push('relocated-' + mode + '-dynamic-page');
     }
-    tlsSite=await trustedFixture();
+    const tlsSite = ownSite(await trustedFixture());
     const seed=join(consumer,'test-only-trust.mjs');
     await writeFile(seed,`import {readFile} from 'node:fs/promises';import {validateConfig} from 'web-collector-core';
       import {SessionStore} from './node_modules/web-collector-core/dist/storage/session-store.js';
@@ -335,18 +347,14 @@ try {
       await writeFile(config,JSON.stringify(source({mode,session_ref:'package-tls-test',limits:{min_interval_ms:0,http_timeout_ms:5000,browser_timeout_ms:20000,run_timeout_ms:60000}})));
       await writeFile(request,JSON.stringify({schema_version:'4',source_id:'fixture',seed_urls:[tlsSite.base+'/ok',tlsSite.base+'/redirect?to=/denied']}));
       if(mode==='stealth')await exec(process.execPath,[seed,config,data_dir,join(tlsSite.root,'ca.pem')],{cwd:consumer,encoding:'utf8',timeout:15000});
-      let result;try{result=await exec(process.execPath,[cli,'collect','--source',config,'--request',request,'--data-dir',data_dir,'--browser-manifest',process.env.COLLECTOR_TEST_BROWSER_MANIFEST],{cwd:consumer,encoding:'utf8',timeout:60000})}
-      catch(error){assert.equal(error.code,3,error.stderr);result=error;}
-      const events=result.stdout.trim().split('\n').map(JSON.parse);assert.equal(events.at(-1).data.status,'partial');
-      assert.equal(events.find(e=>e.type==='record_committed').data.payload.title,'OK');
-      assert.equal(events.filter(e=>e.type==='page_result').at(-1).data.error.code,'POLICY_DENIED');
-      assert.ok(!tlsSite.hits.some(h=>h.url==='/denied'));browserChecks.push('relocated-'+mode+'-https-policy');
+      await runBrowser(mode, tlsSite, 60000);
+      browserChecks.push('relocated-'+mode+'-https-policy');
     }
   }
-  console.log(JSON.stringify({ status: 'PASS', package: pack.filename, sha256: createHash('sha256').update(tarball).digest('hex'),
+  console.log(JSON.stringify({ status: 'PASS', package: pack.filename, sha256: createHash('sha256').update(tarball).digest('hex'), browserProbes,
     consumerDependencies, files: pack.files.length, buildFiles, assets: assets.length, checks: ['package-allowlist', 'fresh-consumer-install', 'installed-dependency-inventory', 'installed-browser-lock', 'installed-assets-match-source', 'installed-dist-matches-build', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-rss-atom', 'relocated-cleanup-preview','relocated-cleanup-apply','relocated-cleanup-sdk', 'relocated-plugin-cli', 'relocated-plugin-sdk-equivalence', 'relocated-plugin-python-equivalence', 'relocated-plugin-python-error', 'relocated-plugin-types',
       'generated-schema-contracts','installed-cli-entry','redirected-head-identity','relocated-batch-js','relocated-batch-typescript-runtime','relocated-batch-cli',
       'relocated-batch-python','relocated-batch-python-error','relocated-python-version-dedup','relocated-python-number-precision',
       'relocated-python-record-envelope','relocated-python-terminal-error','relocated-python-backend-order',
       'relocated-python-retry-eligibility','relocated-rf4-sdk-types', ...browserChecks] }));
-} finally { await tlsSite?.close();await feedSite?.close(); await paginationSite?.close(); await site?.close(); await rm(temporary, { recursive: true, force: true }); }
+}

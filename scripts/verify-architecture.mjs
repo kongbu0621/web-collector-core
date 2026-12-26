@@ -52,6 +52,26 @@ checks.push('all-rf4-schema-fields-preserved');
 verifyReexports(process.cwd(), prior);
 // Pin both sides of each fixture change. No test file is excluded.
 const testRevisions = new Map([
+  // Failed fixture setup has no site to close. Preserve the original error.
+  [join('tests', 'browser', 'guard-binding.test.mjs'), {
+    rf4: '56a9ea5149a493c76aebf24e30bec75f3c490766a44198ecb5ef9bd7013a0de9',
+    current: '54a250f3938fe9ec03a34a2e13e10d705d9e7575691e74a7d7dfc2997ae321a7',
+  }],
+  // Restrict HTTPS to the two loopback hosts and unwind partial setup.
+  [join('tests', 'tls', 'trusted-fixture.mjs'), {
+    rf4: '07917edcd295f7fca98affbb49bd6c0f3508d1426c8f62ee0600adc53608689c',
+    current: '36837763368ec181610e7336dc1f8e609eedee15ec193c59eaa61a30411c4871',
+  }],
+  // Bound worker startup and teardown, and verify all five redirect requests and their denial stage.
+  [join('tests', 'browser', 'https-policy.test.mjs'), {
+    rf4: '7cac9319c1a4d271edf87037818595ff43f3c6e833cd188e50f9cfd0e1af8ea1',
+    current: 'cd20defa5134c5e2b93d302b901cfef7866d3871706a07f388dfcd87d5d6c266',
+  }],
+  // Seed the restored-session diagnostic with the pinned browser's config and preferences.
+  [join('tests', 'diagnostics', 'camoufox-session.mjs'), {
+    rf4: '2176b588e5f28479467cda4a3d74beaa55c7218dab0cc9eeb22ab8d232958173',
+    current: 'e26e947931d5d84af4576871717c64d82b0e8c77abf7f20d816a2245da071097',
+  }],
   // S5.7 records each request method and propagates server listen/close errors.
   [join('tests', 'fixture.mjs'), {
     rf4: '7f757f2e438b9e014ef8b515cd24ca0c4ea9f896965da45e6906227aba2c4764',

@@ -107,7 +107,7 @@ node examples/local-browser-demo.mjs /absolute/collector-browsers/manifest.json
 | 源码、包配置、CLI、Schema | 开发包 0.1.0-s54.2，保留 SQLite v4 及运行绑定检查 |
 | HTTP | [GET、HEAD、显式只读 POST 与凭据引用](docs/v01-http.md) 通过本地验证 |
 | 多来源调度 | [collectMany 与 batch](docs/v01-batch.md) 支持来源间共享并发、限速、浏览器和尝试预算 |
-| Chromium / Camoufox / auto / 本地会话 | s54 在 Linux x64 的真实浏览器回归 94/94 通过，s54.2 尚未复验真实浏览器 |
+| Chromium / Camoufox / auto / 本地会话 | s54 在 Linux x64 的真实浏览器回归 94/94 通过，s54.2 的双浏览器与独立包结果请按提交查看 [CI 验收报告](docs/v01-ci.md#linux-x64-双浏览器复验) |
 | 暂停恢复、持久预算、可选退避重试 | 已实现；本地 SQLite 日志和进程锁 |
 | HTML/JSON 分页、JSONL/JSON/CSV 导出 | 已实现并验证 |
 | RSS 2.0 / Atom 1.0 | 已实现；HTTP 条目解析，文章链接仅为元数据 |

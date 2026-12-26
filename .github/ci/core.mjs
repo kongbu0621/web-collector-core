@@ -4,7 +4,8 @@ import { closeSync, openSync, readFileSync, readdirSync, writeFileSync } from 'n
 import { join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { verifyCheckout } from './checkout.mjs';
-import { checkFiles, partition, sha } from './evidence.mjs';
+import { checkFiles, decodeText, partition, sha } from './evidence.mjs';
+import policy from './pr21.json' with { type: 'json' };
 export { partition, sha, shards } from './evidence.mjs';
 
 export function coreFiles() {
@@ -34,7 +35,7 @@ function digest(files) {
 export const buildDigest = () => digest(buildFiles());
 export const testsDigest = () => digest(treeFiles('tests'));
 
-export function runFiles(files, dir) {
+export function runFiles(files, dir, requiredTests = {}) {
   const tap = join(dir, 'results.tap');
   const cases = join(dir, 'cases.ndjson');
   const fd = openSync(tap, 'w');
@@ -53,10 +54,10 @@ export function runFiles(files, dir) {
   }
   // The Node process can exit zero for skipped, TODO and empty files.
   // Fail this matrix job too, so retrying failed jobs reruns the bad group.
-  const log = readFileSync(tap, 'utf8');
-  const summaries = readFileSync(cases, 'utf8');
+  const log = decodeText(readFileSync(tap));
+  const summaries = decodeText(readFileSync(cases));
   const expected = files.map(file => relative(process.cwd(), file).split(sep).join('/'));
-  checkFiles(expected, summaries, log);
+  checkFiles(expected, summaries, log, requiredTests);
   return { tap: sha(log), cases: sha(summaries) };
 }
 
@@ -75,7 +76,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const save = value => writeFileSync(join(dir, 'files.json'), JSON.stringify(value, null, 2) + '\n');
   save(manifest);
   verifyCheckout(head);
-  const hashes = runFiles(files, dir);
+  const hashes = runFiles(files, dir, policy.coreRegressions);
   verifyCheckout(head);
   assert.equal(testsDigest(), manifest.testsSha256, 'Test inputs changed during tests');
   assert.equal(buildDigest(), manifest.build, 'Compiled files changed during tests');
