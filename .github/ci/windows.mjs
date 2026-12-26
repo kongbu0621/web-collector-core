@@ -19,7 +19,8 @@ const pkg = JSON.parse(readFileSync('package.json'));
 const archive = resolve('artifacts/package', pkg.name + '-' + pkg.version + '.tgz');
 const bytes = readFileSync(archive);
 const root = mkdtempSync(join(RUNNER_TEMP, 'native 采集-'));
-const command = (program, args, inherit = false) => execFileSync(program, args, {
+const command = (program, args, inherit = false, env = process.env) => execFileSync(program, args, {
+  env,
   cwd: root, encoding: 'utf8', stdio: ['ignore', inherit ? 2 : 'pipe', 'inherit'],
   timeout: 300000, killSignal: 'SIGKILL', windowsHide: true,
 })?.trim();
@@ -66,7 +67,9 @@ try {
   assert.deepEqual(readFileSync(path), manifest);
   let doctor;
   try {
-    doctor = JSON.parse(node([join(installed, 'dist/cli/index.js'), 'doctor', '--browser-manifest', path]));
+    doctor = JSON.parse(command(process.execPath,
+      [join(installed, 'dist/cli/index.js'), 'doctor', '--browser-manifest', path],
+      false, { ...process.env, NODE_DEBUG: 'collector-doctor' }));
   } catch (error) {
     if (error.status === 2) {
       const failed = JSON.parse(error.stdout);
