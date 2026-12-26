@@ -12,6 +12,7 @@ import { discoveryFixture, discoverySource } from '../tests/discovery-fixture.mj
 import { fixture, source } from '../tests/fixture.mjs';
 import { trustedFixture } from '../tests/tls/trusted-fixture.mjs';
 import { browserInventory, consumerReport, json, verifyTree } from './dependency-inventory.mjs';
+import { checkBrowserRun, probeEvidence } from './browser-acceptance.mjs';
 import { verifyPackagedBuild, verifySdkConsumer } from './architecture.mjs';
 
 const exec = promisify(execFile);
@@ -309,20 +310,34 @@ try {
   await assert.rejects(replay(ndjson(retried)), e => e.code === 1 && /Invalid attempt backend/.test(e.stderr) && !e.stdout);
 
   const browserChecks = [];
+  let browserProbes;
   if (process.env.COLLECTOR_TEST_BROWSER_MANIFEST) {
     await npm(['rebuild', '--prefix', consumer, 'better-sqlite3', '--no-audit', '--no-fund']);
-    const doctor = await exec(process.execPath, [cli, 'doctor', '--browser-manifest', process.env.COLLECTOR_TEST_BROWSER_MANIFEST], { cwd: consumer, encoding: 'utf8', timeout: 45000 });
-    const report = JSON.parse(doctor.stdout);
-    assert.equal(report.backends.chromium.launch_verified, true); assert.equal(report.backends.camoufox.launch_verified, true);
-    assert.equal(report.backends.chromium.request_guard_verified,true);assert.equal(report.backends.camoufox.request_guard_verified,true);
+    const manifestPath = await realpath(process.env.COLLECTOR_TEST_BROWSER_MANIFEST);
+    const manifest = json(manifestPath);
+    for (const name of ['chromium', 'camoufox']) manifest[name].directory = await realpath(manifest[name].directory);
+    const doctor = await exec(process.execPath, [cli, 'doctor', '--browser-manifest', manifestPath],
+      { cwd: consumer, encoding: 'utf8', timeout: 45000 });
+    browserProbes = probeEvidence(JSON.parse(doctor.stdout), manifest,
+      json(join(installed, 'browsers.lock.json')), manifest.chromium.build);
     browserChecks.push('relocated-native-request-guards');
+    const runBrowser = async (mode, fixture, timeout) => {
+      const start = fixture.hits.length;
+      let stdout, exitCode = 0;
+      try {
+        ({ stdout } = await exec(process.execPath, [cli, ...collectArgs, '--browser-manifest', manifestPath],
+          { cwd: consumer, encoding: 'utf8', timeout }));
+      } catch (error) {
+        if (error.code !== 3) throw error;
+        ({ stdout, code: exitCode } = error);
+      }
+      checkBrowserRun({ mode, probes: browserProbes, base: fixture.base, hits: fixture.hits.slice(start),
+        events: stdout.trim().split('\n').map(JSON.parse), exitCode });
+    };
     for (const mode of ['browser', 'stealth']) {
       await writeFile(config, JSON.stringify(source({ mode, browser: { wait_selector: 'h1' }, limits: { min_interval_ms: 0, browser_timeout_ms: 20000, run_timeout_ms: 45000 } })));
       await writeFile(request, JSON.stringify({ schema_version: '2', source_id: 'fixture', seed_urls: [site.base + '/dynamic'] }));
-      const result = await exec(process.execPath, [cli, 'collect', '--source', config, '--request', request, '--data-dir', data_dir, '--browser-manifest', process.env.COLLECTOR_TEST_BROWSER_MANIFEST], { cwd: consumer, encoding: 'utf8', timeout: 45000 });
-      const events = result.stdout.trim().split('\n').map(JSON.parse);
-      assert.equal(events.at(-1).data.status, 'success');
-      assert.equal(events.find(e => e.type === 'record_committed').data.payload.title, 'Rendered by JavaScript');
+      await runBrowser(mode, site, 45000);
       browserChecks.push('relocated-' + mode + '-dynamic-page');
     }
     tlsSite=await trustedFixture();
@@ -335,15 +350,11 @@ try {
       await writeFile(config,JSON.stringify(source({mode,session_ref:'package-tls-test',limits:{min_interval_ms:0,http_timeout_ms:5000,browser_timeout_ms:20000,run_timeout_ms:60000}})));
       await writeFile(request,JSON.stringify({schema_version:'4',source_id:'fixture',seed_urls:[tlsSite.base+'/ok',tlsSite.base+'/redirect?to=/denied']}));
       if(mode==='stealth')await exec(process.execPath,[seed,config,data_dir,join(tlsSite.root,'ca.pem')],{cwd:consumer,encoding:'utf8',timeout:15000});
-      let result;try{result=await exec(process.execPath,[cli,'collect','--source',config,'--request',request,'--data-dir',data_dir,'--browser-manifest',process.env.COLLECTOR_TEST_BROWSER_MANIFEST],{cwd:consumer,encoding:'utf8',timeout:60000})}
-      catch(error){assert.equal(error.code,3,error.stderr);result=error;}
-      const events=result.stdout.trim().split('\n').map(JSON.parse);assert.equal(events.at(-1).data.status,'partial');
-      assert.equal(events.find(e=>e.type==='record_committed').data.payload.title,'OK');
-      assert.equal(events.filter(e=>e.type==='page_result').at(-1).data.error.code,'POLICY_DENIED');
-      assert.ok(!tlsSite.hits.some(h=>h.url==='/denied'));browserChecks.push('relocated-'+mode+'-https-policy');
+      await runBrowser(mode, tlsSite, 60000);
+      browserChecks.push('relocated-'+mode+'-https-policy');
     }
   }
-  console.log(JSON.stringify({ status: 'PASS', package: pack.filename, sha256: createHash('sha256').update(tarball).digest('hex'),
+  console.log(JSON.stringify({ status: 'PASS', package: pack.filename, sha256: createHash('sha256').update(tarball).digest('hex'), browserProbes,
     consumerDependencies, files: pack.files.length, buildFiles, assets: assets.length, checks: ['package-allowlist', 'fresh-consumer-install', 'installed-dependency-inventory', 'installed-browser-lock', 'installed-assets-match-source', 'installed-dist-matches-build', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-rss-atom', 'relocated-cleanup-preview','relocated-cleanup-apply','relocated-cleanup-sdk', 'relocated-plugin-cli', 'relocated-plugin-sdk-equivalence', 'relocated-plugin-python-equivalence', 'relocated-plugin-python-error', 'relocated-plugin-types',
       'generated-schema-contracts','installed-cli-entry','redirected-head-identity','relocated-batch-js','relocated-batch-typescript-runtime','relocated-batch-cli',
       'relocated-batch-python','relocated-batch-python-error','relocated-python-version-dedup','relocated-python-number-precision',

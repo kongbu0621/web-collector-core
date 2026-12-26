@@ -52,10 +52,10 @@ checks.push('all-rf4-schema-fields-preserved');
 verifyReexports(process.cwd(), prior);
 // Pin both sides of each fixture change. No test file is excluded.
 const testRevisions = new Map([
-  // HTTPS setup now uses the launcher's bounded worker before opening the test server.
+  // Validate worker output before opening HTTPS and close before writing evidence.
   [join('tests', 'browser', 'https-policy.test.mjs'), {
     rf4: '7cac9319c1a4d271edf87037818595ff43f3c6e833cd188e50f9cfd0e1af8ea1',
-    current: 'f58cca5eccc122124935e0a8f2bbbc43ef71a3763f093b56443d76948b3d9fa3',
+    current: 'a672aa4ce5e14bac9048ec6346028513ad405d369b3ba79ecda2009e6599de0b',
   }],
   // S5.7 records each request method and propagates server listen/close errors.
   [join('tests', 'fixture.mjs'), {

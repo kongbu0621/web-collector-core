@@ -4,11 +4,12 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { consumerReport } from '../../scripts/dependency-inventory.mjs';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { accepts, browserStep, checkArchitecture, checkBrowserConsumer, checkConsumer, checkPack, checkResolution, evaluate, verify } from './report.mjs';
-import { checkBrowsers, probeEvidence } from './browsers.mjs';
+import { checkBrowsers } from './browsers.mjs';
+import { checkBrowserRun, probeEvidence } from '../../scripts/browser-acceptance.mjs';
 import { checkCore, checkFiles, totals } from './evidence.mjs';
 import { coreFiles, partition, runFiles, sha, shards } from './core.mjs';
 import policy from './pr21.json' with { type: 'json' };
@@ -89,37 +90,103 @@ test('browser evidence requires both pinned launches and the current test run', 
     }
   }
   const expected = { head: 'a'.repeat(40), run: '42', platform: 'linux-x64', node: process.version,
-    build: sha('dist'), lock: sha('lock'), testsSha256: sha('tests'), files: ['example.mjs'] };
-  const check = (count, change = () => {}) => {
+    build: sha('dist'), lock: sha('lock'), testsSha256: sha('tests'), files: Object.keys(policy.browserFiles) };
+  const check = (sizes, change = () => {}) => {
+    const count = Object.values(sizes).reduce((a, b) => a + b, 0);
     const tap = fixtureTap(count), entries = [];
     totals(tap, entries);
-    const cases = JSON.stringify({ file: expected.files[0], success: true, resultsSha256: sha(JSON.stringify(entries)),
-      counts: { tests: count, passed: count, topLevel: count, suites: 0, failed: 0, cancelled: 0, skipped: 0, todo: 0 } });
+    const cases = Object.entries(sizes).map(([file, tests]) => JSON.stringify({
+      file, success: true, resultsSha256: sha(JSON.stringify(entries.splice(0, tests))),
+      counts: { tests, passed: tests, topLevel: tests, suites: 0, failed: 0, cancelled: 0, skipped: 0, todo: 0 },
+    })).join('\n');
     const report = structuredClone({ inputs: expected, attempt: '1', probes, hashes: { tap: sha(tap), cases: sha(cases) } });
     change(report);
     return checkBrowsers(report, expected, '2', cases, tap);
   };
-  assert.equal(check(94).pass, 94);
-  assert.throws(() => check(93), /Below browser/);
-  for (const key of Object.keys(expected)) assert.throws(() => check(94, r => { delete r.inputs[key]; }));
+  const baseline = policy.browserFiles;
+  assert.equal(expected.files.length, 12);
+  assert.equal(check(baseline).pass, 94);
+  const https = 'tests/browser/https-policy.test.mjs', integration = 'tests/browser/integration.test.mjs';
+  assert.equal(check({ ...baseline, [https]: 30 }).pass, 95);
+  assert.throws(() => check({ ...baseline, [https]: 28 }), /Below browser/);
+  assert.throws(() => check({ ...baseline, [https]: 28, [integration]: 28 }), /Below browser.*https-policy/);
+  for (const key of Object.keys(expected)) assert.throws(() => check(baseline, r => { delete r.inputs[key]; }));
   for (const corrupt of [r => delete r.probes.chromium, r => r.probes.camoufox.guard = false,
     r => r.probes.chromium.build = 'chromium-full', r => r.probes.camoufox.version = 'wrong',
-    r => r.attempt = '3', r => r.hashes.cases = '', r => r.hashes.tap = '']) {
-    assert.throws(() => check(94, corrupt));
+    r => r.probes.extra = {}, r => r.attempt = '3', r => r.hashes.cases = '', r => r.hashes.tap = '']) {
+    assert.throws(() => check(baseline, corrupt));
   }
 });
 
 test('browser package checks require the same tarball and both HTTPS policies', () => {
   const { rows, lock } = consumerFixture();
   const bytes = Buffer.from('current archive');
-  const report = { package: 'current.tgz', sha256: sha(bytes), status: 'PASS',
+  // Reporting rules run before compilation in a clean checkout.
+  const built = ['dist/cli/index.js', 'dist/index.js', 'dist/index.d.ts'];
+  const assets = ['scripts/install-browsers.mjs', 'examples/python-consumer.py',
+    'browsers.lock.json', ...readdirSync('schemas').map(f => 'schemas/' + f)];
+  const files = ['package.json', ...built, ...assets].map(path => ({ path }));
+  const pkg = { files, entryCount: files.length, filename: 'current.tgz' };
+  const probes = { chromium: { version: 'locked' }, camoufox: { version: 'locked' } };
+  const report = { package: pkg.filename, sha256: sha(bytes), status: 'PASS', browserProbes: probes,
+    files: files.length, buildFiles: built.length, assets: assets.length,
     checks: [...policy.consumer, ...policy.browserConsumer], consumerDependencies: consumerReport(rows, lock) };
-  const check = r => checkBrowserConsumer(r, report.package, bytes);
+  const check = r => checkBrowserConsumer(r, bytes, { probes, pkg, built });
   assert.equal(check(report).checks, 42);
   assert.throws(() => check({ ...report, sha256: sha('previous archive') }));
   assert.throws(() => check({ ...report, checks: policy.consumer }));
+  for (const field of ['files', 'buildFiles', 'assets']) {
+    for (const value of [undefined, 0, report[field] + 1, String(report[field])])
+      assert.throws(() => check({ ...report, [field]: value }));
+  }
+  assert.throws(() => check({ ...report, browserProbes: undefined }));
+  assert.throws(() => check({ ...report, browserProbes: { ...probes, camoufox: { version: 'stale' } } }));
   for (const name of [...policy.browserConsumer, 'relocated-batch-python']) {
     assert.throws(() => check({ ...report, checks: report.checks.map(item => item === name ? 'other' : item) }));
+  }
+});
+
+test('installed browser runs require matching engines, CLI exits and observed fixture requests', () => {
+  const probes = { chromium: { version: '151' }, camoufox: { version: '152' } };
+  for (const [mode, backend] of [['browser', 'chromium'], ['stealth', 'camoufox']]) {
+    for (const https of [false, true]) {
+      const base = (https ? 'https' : 'http') + '://127.0.0.1:9000';
+      const paths = https ? ['/ok', '/redirect?to=/denied'] : ['/dynamic'];
+      const hits = paths.map(url => ({ url, method: 'GET' }));
+      const events = [];
+      const emit = (type, data) => events.push({ type, data, run_id: 'run' });
+      emit('run_started', {});
+      for (const [i, path] of paths.entries()) {
+        const id = { request_id: 'id' + i, backend, attempt_count: 1 };
+        const error = i ? { code: 'POLICY_DENIED' } : null;
+        emit('attempt_started', id);
+        emit('attempt_result', { ...id, error, browser_version: probes[backend].version, outcome: i ? 'failed' : 'valid' });
+        if (!i) emit('record_committed', { url: base + path, payload: { title: https ? 'OK' : 'Rendered by JavaScript' } });
+        emit('page_result', { ...id, error, url: base + path, page_status: i ? 'failed' : 'success', record_count: i ? 0 : 1 });
+      }
+      emit('run_finished', { status: https ? 'partial' : 'success', counts: {
+        attempts: paths.length, records: 1, succeeded_pages: 1, failed_pages: paths.length - 1,
+      } });
+      const run = { mode, probes, events, hits, base, exitCode: https ? 3 : 0 };
+      checkBrowserRun(run);
+      for (const change of [
+        r => r.mode = mode === 'browser' ? 'stealth' : 'browser',
+        r => r.exitCode = https ? 0 : 3,
+        r => r.events[2].data.browser_version = 'other',
+        r => r.events[4].data.backend = 'impit',
+        r => r.events[4].data.request_id = 'other',
+        r => r.events.at(-1).run_id = 'old',
+        r => r.events.at(-1).data.counts.records++,
+        r => r.events.splice(3, 0, r.events[3]),
+        r => r.hits.at(-1).method = 'POST',
+        r => r.hits.pop(),
+        r => r.hits.push({ method: 'GET', url: '/denied?query' }),
+      ]) {
+        const changed = structuredClone(run);
+        change(changed);
+        assert.throws(() => checkBrowserRun(changed), String(change));
+      }
+    }
   }
 });
 
@@ -205,6 +272,8 @@ test('file summaries agree with ordered TAP even when group totals match', t => 
   const tap = readFileSync(join(dir, 'results.tap'), 'utf8');
   const cases = readFileSync(join(dir, 'cases.ndjson'), 'utf8');
   assert.equal(checkFiles(expected, cases, tap).tests, 3);
+  assert.throws(() => checkFiles(expected, cases.replace('"success":true', '"success":false,"success":true'), tap),
+    /Duplicate case summary/);
   const [a, b] = cases.trimEnd().split('\n').map(line => JSON.parse(line));
   const check = rows => checkFiles(expected, rows.map(r => JSON.stringify(r)).join('\n'), tap);
   assert.throws(() => check([b, a]), /out-of-order/);

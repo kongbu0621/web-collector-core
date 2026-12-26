@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { decodeJson } from '../../scripts/install-browsers.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
 export const shards = 8;
@@ -77,17 +78,19 @@ export function totals(tap, results = []) {
 
 // With --test-concurrency=1, each file occupies a consecutive slice of TAP.
 // Bind that slice to the passes seen by Node for the same entry file.
-export function checkFiles(files, cases, tap) {
+export function checkFiles(files, cases, tap, minimums = {}) {
   const results = [];
   const counts = totals(tap, results);
   assert.ok(cases.trim(), 'Missing test file summaries');
-  const rows = cases.trimEnd().split('\n').map(line => JSON.parse(line));
+  const rows = cases.trimEnd().split('\n').map(line => decodeJson(Buffer.from(line), 'case summary', false));
   assert.deepEqual(rows.map(r => r.file), files, 'Missing, duplicate or out-of-order test file summaries');
   const sum = { tests: 0, suites: 0, topLevel: 0 };
   for (const row of rows) {
     assert.equal(row.success, true, row.file);
     const c = row.counts;
     assert.ok(c.tests > 0 && c.topLevel > 0 && c.tests === c.passed, row.file);
+    if (Object.hasOwn(minimums, row.file))
+      assert.ok(c.tests >= minimums[row.file], 'Below browser regression baseline: ' + row.file);
     for (const key of ['failed', 'cancelled', 'skipped', 'todo']) assert.equal(c[key], 0, row.file);
     const start = sum.tests + sum.suites;
     for (const key of Object.keys(sum)) {

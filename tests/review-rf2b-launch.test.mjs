@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import childProcess from 'node:child_process';
 import { EventEmitter, getEventListeners } from 'node:events';
-import { syncBuiltinESMExports } from 'node:module';
+import { registerHooks, syncBuiltinESMExports } from 'node:module';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { chromium, firefox } from 'playwright';
@@ -53,6 +56,47 @@ for (const noisy of [false, true]) test('HTTPS setup isolates Camoufox options f
   released();
 });
 
+test('HTTPS teardown closes its fixture even when the evidence file cannot be written', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'https-evidence-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.mock.property(process, 'env', { ...process.env, COLLECTOR_TEST_BROWSER_MANIFEST: 'fixture',
+    COLLECTOR_HTTPS_EVIDENCE: join(dir, 'missing', 'proof.json') });
+  // Exercise the actual hooks without registering browser cases in the core suite.
+  const suite = new URL('./browser/https-policy.test.mjs?teardown-check', import.meta.url).href;
+  const stub = 'data:text/javascript,' + encodeURIComponent(`
+    export let setup, teardown, closes = 0;
+    export const before = fn => setup = fn, after = fn => teardown = fn, test = () => {};
+    export const browserFiles = async () => ({}), camoufoxOptions = async () => ({config:{}});
+    export const trustedFixture = async () => ({ close: async () => { closes++; } });
+  `);
+  const replaced = ['node:test', '../tls/trusted-fixture.mjs', '../../dist/backends/browser-files.js',
+    '../../dist/backends/browser-launch.js'];
+  const hooks = registerHooks({ resolve(name, context, next) {
+    if (context.parentURL === suite && replaced.includes(name)) return { shortCircuit: true, url: stub };
+    return next(name, context);
+  } });
+  try { await import(suite); } finally { hooks.deregister(); }
+  const fixture = await import(stub);
+  await fixture.setup(t);
+  await assert.rejects(fixture.teardown(), { code: 'ENOENT' });
+  assert.equal(fixture.closes, 1);
+});
+
+for (const elapsed of [14999, 15000, 15001]) test('Camoufox worker closes before overdue timers run at ' + elapsed + ' ms', async t => {
+  const { child, launch, start, released } = helper(t);
+  let now = 100;
+  t.mock.method(performance, 'now', () => now);
+  const result = start();
+  child.stdout.write(reply());
+  now += elapsed;
+  child.emit('close', 0);
+  if (elapsed < 15000) await result;
+  else await assert.rejects(result, { code: 'CAPABILITY_UNAVAILABLE', stage: 'browser_launch' });
+  assert.equal(launch.mock.callCount(), Number(elapsed < 15000));
+  assert.equal(child.kill.mock.callCount(), 0);
+  released();
+});
+
 test('RF2b preserves UTF-8 across every byte boundary and waits for close before launching', async t => {
   const { child, launch, start, released } = helper(t);
   const result = start();
@@ -62,6 +106,22 @@ test('RF2b preserves UTF-8 across every byte boundary and waits for close before
   child.emit('close', 0);
   assert.deepEqual((await result).config, { label: '测试🌍' });
   assert.equal(launch.mock.callCount(), 1);
+  released();
+});
+
+test('Camoufox worker startup can exhaust its deadline before the stdin write', async t => {
+  const { child, spawn, start, launch, released } = helper(t);
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  spawn.mock.mockImplementation(() => { now = 15000; return child; });
+  const result = start();
+  await tick();
+  const killed = child.kill.mock.callCount();
+  child.emit('close', 0);
+  await assert.rejects(result, { code: 'CAPABILITY_UNAVAILABLE', stage: 'browser_launch' });
+  assert.equal(killed, 1);
+  assert.equal(child.stdin.writableEnded, false);
+  assert.equal(launch.mock.callCount(), 0);
   released();
 });
 

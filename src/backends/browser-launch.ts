@@ -102,6 +102,7 @@ export async function camoufoxOptions(files: BrowserFiles, headless: boolean, si
     const env = { ...process.env, CAMOUFOX_INSTALL_DIR: files.directory };
     for (const key of Object.keys(env)) if (/^CAMOU_CONFIG_|^PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD$/.test(key)) delete env[key as keyof typeof env];
     checkAbort(signal);
+    const timeout = 15000, started = performance.now();
     const child = spawn(process.execPath, [optionsWorker], { env, stdio: ['pipe', 'pipe', 'pipe'] });
     const chunks: Buffer[] = [];
     let size = 0, failed = false, closed = false;
@@ -126,14 +127,17 @@ export async function camoufoxOptions(files: BrowserFiles, headless: boolean, si
     owner.defer('data-listener', () => { child.stdout.off('data', data); }, 20);
     child.stdout.on('data', data);
     child.stderr.resume();
-    const timer = setTimeout(stop, 15000);
+    const remaining = timeout - (performance.now() - started);
+    if (remaining <= 0) throw new Error();
+    const timer = setTimeout(stop, Math.ceil(remaining));
     owner.defer('timer', () => clearTimeout(timer), 0);
     owner.defer('abort-listener', () => signal.removeEventListener('abort', stop), 0);
     signal.addEventListener('abort', stop, { once: true });
     checkAbort(signal);
     child.stdin.end(input);
     const code = await completed; checkAbort(signal);
-    if (failed || code !== 0 || !size) throw new Error();
+    // The close event and its microtasks can run before an overdue timer.
+    if (failed || code !== 0 || !size || performance.now() - started >= timeout) throw new Error();
     const text = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, size));
     const result: GeneratedOptions = JSON.parse(text);
     const record = (value: unknown) => value !== null && typeof value === 'object' && !Array.isArray(value);

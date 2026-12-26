@@ -19,8 +19,10 @@ before(async t=>{
   site=await trustedFixture();
 });
 after(async()=>{
+  if(!site)return;
+  // A failed evidence write must not keep the test server listening.
+  await site.close();
   if(process.env.COLLECTOR_HTTPS_EVIDENCE)await writeFile(process.env.COLLECTOR_HTTPS_EVIDENCE,JSON.stringify({status:'CAPTURED',fixture:'temporary trusted HTTPS; original browser TLS verification retained',cases:proof},null,2)+'\n');
-  await site?.close();
 });
 const limits={min_interval_ms:0,http_timeout_ms:5000,browser_timeout_ms:20000,run_timeout_ms:180000};
 const pages=events=>events.filter(e=>e.type==='page_result').map(e=>e.data);

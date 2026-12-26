@@ -5,6 +5,7 @@ import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } f
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { consumerReport } from '../../scripts/dependency-inventory.mjs';
+import { decodeJson } from '../../scripts/install-browsers.mjs';
 import { buildDigest, buildFiles, coreFiles, sha, shards, testsDigest } from './core.mjs';
 import { checkCore, totals } from './evidence.mjs';
 import { verifyBrowsers } from './browsers.mjs';
@@ -43,9 +44,24 @@ export function checkConsumer(report, filename, bytes) {
   return { package: filename, sha256: report.sha256, checks: report.checks.length };
 }
 
-export function checkBrowserConsumer(report, filename, bytes) {
-  const evidence = checkConsumer(report, filename, bytes);
+function checkLayout(report, pkg, built = buildFiles()) {
+  const paths = new Set(pkg.files.map(f => f.path));
+  const assets = ['scripts/install-browsers.mjs', 'examples/python-consumer.py',
+    'browsers.lock.json', ...readdirSync('schemas').map(f => 'schemas/' + f)];
+  assert.equal(pkg.entryCount, pkg.files.length);
+  assert.equal(pkg.entryCount, paths.size);
+  assert.equal(report.files, pkg.entryCount);
+  assert.equal(report.buildFiles, built.length);
+  assert.equal(report.assets, assets.length);
+  for (const name of ['package.json', 'dist/cli/index.js', ...built, ...assets]) assert.ok(paths.has(name), name);
+}
+
+export function checkBrowserConsumer(report, bytes, { probes, pkg, built }) {
+  const evidence = checkConsumer(report, pkg.filename, bytes);
+  checkLayout(report, pkg, built);
   checkNames(report.checks, policy.browserConsumer);
+  assert.ok(probes);
+  assert.deepEqual(report.browserProbes, probes, 'Installed CLI and SDK probes differ');
   const directDependencies = checkResolution(report.consumerDependencies);
   return { ...evidence, directDependencies, dependencyDifferences: report.consumerDependencies.differences.length };
 }
@@ -180,12 +196,12 @@ export function checkPack(pack, cwd = process.cwd()) {
 
 export function verify(dir, head, run, attempt) {
   const read = name => readFileSync(join(dir, name), 'utf8');
-  const json = name => JSON.parse(read(name + '.json'));
+  const json = name => decodeJson(readFileSync(join(dir, name + '.json')), name, false);
   const recorded = (file, validate) => outputs => {
     const bytes = readFileSync(join(dir, file));
     const reportSha256 = sha(bytes);
     assert.equal(outputs?.sha256, reportSha256, 'Missing or mismatched step output: ' + file);
-    return { ...validate(file.endsWith('.json') ? JSON.parse(bytes) : bytes.toString('utf8')), reportSha256 };
+    return { ...validate(file.endsWith('.json') ? decodeJson(bytes, file, false) : bytes.toString('utf8')), reportSha256 };
   };
   return {
     rules: recorded('report-tests.tap', tap => {
@@ -272,14 +288,7 @@ export function verify(dir, head, run, attempt) {
       const [pkg] = pack;
       assert.equal(pkg.size, bytes.length);
       assert.equal(pkg.integrity, 'sha512-' + createHash('sha512').update(bytes).digest('base64'));
-      assert.equal(pkg.entryCount, report.files);
-      const paths = new Set(pkg.files.map(f => f.path));
-      const built = buildFiles();
-      assert.equal(report.buildFiles, built.length);
-      const assets = ['scripts/install-browsers.mjs', 'examples/python-consumer.py',
-        'browsers.lock.json', ...readdirSync('schemas').map(f => 'schemas/' + f)];
-      assert.equal(report.assets, assets.length);
-      for (const name of ['package.json', 'dist/cli/index.js', ...built, ...assets]) assert.ok(paths.has(name), name);
+      checkLayout(report, pkg);
       const deps = report.consumerDependencies;
       const directDependencies = checkResolution(deps);
       return { ...evidence, directDependencies, dependencyDifferences: deps.differences.length };
@@ -287,7 +296,11 @@ export function verify(dir, head, run, attempt) {
     browsers: recorded('browsers/browsers.json', report => {
       const evidence = verifyBrowsers(report, join(dir, 'browsers'), head, run, attempt);
       const filename = 'web-collector-core-' + JSON.parse(readFileSync('package.json')).version + '.tgz';
-      const consumer = checkBrowserConsumer(report.consumer, filename, readFileSync(join(dir, filename)));
+      const pack = json('pack');
+      assert.equal(pack.length, 1);
+      assert.equal(pack[0].filename, filename);
+      const consumer = checkBrowserConsumer(report.consumer, readFileSync(join(dir, filename)),
+        { probes: evidence.probes, pkg: pack[0] });
       return { ...evidence, consumer };
     }),
     core() {
