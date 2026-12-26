@@ -4,43 +4,75 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { consumerReport } from '../../scripts/dependency-inventory.mjs';
+import { checkRequiredChildren, consumerReport } from '../../scripts/dependency-inventory.mjs';
+import { decodeJson } from '../../scripts/install-browsers.mjs';
 import { buildDigest, buildFiles, coreFiles, sha, shards, testsDigest } from './core.mjs';
-import { checkCore, totals } from './evidence.mjs';
+import { checkCore, checkNames, checkTopLevelTests, decodeText, totals } from './evidence.mjs';
+import { verifyBrowsers } from './browsers.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
 const required = ['checkout', 'node', 'python', 'environment', 'rules', 'baseline', 'build',
-  'schemas', 'inventory', 'rf4', 'architecture', 'compatibility', 'readonly', 'consumer', 'core', 'inputs'];
+  'schemas', 'inventory', 'rf4', 'architecture', 'compatibility', 'readonly', 'consumer', 'core', 'browsers', 'inputs'];
 const stepOnly = new Set(['checkout', 'node', 'python', 'environment', 'build', 'rf4', 'inputs']);
 
-// This workflow has no external/browser evidence producers. Never promote
+// This workflow has no producers for the remaining release checks. Never promote
 // an earlier build's reports or user-supplied booleans into release passes.
 const external = [
-  ['Linux x64 locked browsers and relocated npm package', 'NOT_RUN'],
   ['A28 cloud independence audit', 'NOT_RUN'],
   ['A29 two-hour stability on candidate', 'NOT_RUN'],
   ['A07 authorized source and applicable sample', 'BLOCKED'],
   ['Windows x86_64 locked builds and native acceptance', 'BLOCKED'],
   ['Release candidate, licence review and final evidence', 'NOT_RUN'],
 ];
-function checkNames(checks, names) {
-  assert.ok(Array.isArray(checks) && checks.every(name => typeof name === 'string' && name.trim()));
-  const seen = new Set(checks);
-  assert.equal(seen.size, checks.length, 'Duplicate check');
-  for (const name of names) assert.ok(seen.has(name), 'Missing check ' + name);
-  return { checks: seen.size };
-}
 
 function checkList(report, names) {
   assert.equal(report.status, 'PASS');
   return checkNames(report.checks, names);
 }
 
-export function checkConsumer(report, filename, bytes) {
+function checkPackage(report, filename, bytes) {
   checkList(report, policy.consumer);
   assert.equal(report.package, filename);
   assert.equal(report.sha256, sha(bytes), 'Consumer tested a different tarball');
   return { package: filename, sha256: report.sha256, checks: report.checks.length };
+}
+
+export function checkConsumer(report, filename, bytes) {
+  const evidence = checkPackage(report, filename, bytes);
+  // The browser job also runs every ordinary check. Its report cannot prove
+  // that a fresh install works without an explicit browser manifest.
+  assert.ok(!Object.hasOwn(report, 'browserProbes') &&
+    !policy.browserConsumer.some(name => report.checks.includes(name)), 'Unexpected browser evidence in non-browser report');
+  return evidence;
+}
+
+function checkLayout(report, pkg, built = buildFiles()) {
+  const paths = new Set(pkg.files.map(f => f.path));
+  const assets = ['scripts/install-browsers.mjs', 'examples/python-consumer.py',
+    'browsers.lock.json', ...readdirSync('schemas').map(f => 'schemas/' + f)];
+  assert.equal(pkg.entryCount, pkg.files.length);
+  assert.equal(pkg.entryCount, paths.size);
+  assert.equal(report.files, pkg.entryCount);
+  assert.equal(report.buildFiles, built.length);
+  assert.equal(report.assets, assets.length);
+  for (const name of ['package.json', 'dist/cli/index.js', ...built, ...assets]) assert.ok(paths.has(name), name);
+}
+
+export function checkBrowserConsumer(report, bytes, { probes, pkg, built }) {
+  const evidence = checkPackage(report, pkg.filename, bytes);
+  checkLayout(report, pkg, built);
+  checkNames(report.checks, policy.browserConsumer);
+  assert.ok(probes);
+  assert.deepEqual(report.browserProbes, probes, 'Installed CLI and SDK probes differ');
+  const directDependencies = checkResolution(report.consumerDependencies);
+  return { ...evidence, directDependencies, dependencyDifferences: report.consumerDependencies.differences.length };
+}
+
+// A downloaded artifact alone is not evidence that the producer succeeded.
+export function browserStep(download, outcome, sha256) {
+  if (download?.outcome === 'failure' || outcome === 'failure') return { outcome: 'failure' };
+  if (outcome !== 'success') return { outcome };
+  return { outcome: download?.outcome, outputs: { sha256 } };
 }
 
 function checkInventory(r) {
@@ -119,10 +151,7 @@ function checkConsumerTree(inventory, lock) {
     if (!present) continue;
     const parent = parentPackage(path);
     assert.ok(!parent || parent === root || installed.has(parent), 'Missing consumer parent: ' + parent);
-    for (const name of Object.keys(pin?.dependencies ?? {})) {
-      if (Object.hasOwn(pin.optionalDependencies ?? {}, name)) continue;
-      assert.ok(resolveInstalled(installed, path, name), 'Missing dependency ' + name + ' of ' + path);
-    }
+    checkRequiredChildren(path, pin, name => resolveInstalled(installed, path, name));
   }
   return direct.length;
 }
@@ -165,22 +194,20 @@ export function checkPack(pack, cwd = process.cwd()) {
 }
 
 export function verify(dir, head, run, attempt) {
-  const read = name => readFileSync(join(dir, name), 'utf8');
-  const json = name => JSON.parse(read(name + '.json'));
+  const read = name => decodeText(readFileSync(join(dir, name)));
+  const json = name => decodeJson(readFileSync(join(dir, name + '.json')), name, false);
   const recorded = (file, validate) => outputs => {
     const bytes = readFileSync(join(dir, file));
     const reportSha256 = sha(bytes);
     assert.equal(outputs?.sha256, reportSha256, 'Missing or mismatched step output: ' + file);
-    return { ...validate(file.endsWith('.json') ? JSON.parse(bytes) : bytes.toString('utf8')), reportSha256 };
+    return { ...validate(file.endsWith('.json') ? decodeJson(bytes, file, false) : decodeText(bytes)), reportSha256 };
   };
   return {
     rules: recorded('report-tests.tap', tap => {
       const results = [];
       const counts = totals(tap, results);
-      const names = results.filter(([line, type]) => type === 'test' && line.startsWith('ok '))
-        .map(([line]) => line.replace(/^ok \d+ - /, ''));
       assert.ok(counts.tests >= policy.rules.length, 'Missing CI tests');
-      checkNames(names, policy.rules);
+      checkTopLevelTests(results, policy.rules);
       return counts;
     }),
     baseline: recorded('baseline.json', info => {
@@ -258,17 +285,20 @@ export function verify(dir, head, run, attempt) {
       const [pkg] = pack;
       assert.equal(pkg.size, bytes.length);
       assert.equal(pkg.integrity, 'sha512-' + createHash('sha512').update(bytes).digest('base64'));
-      assert.equal(pkg.entryCount, report.files);
-      const paths = new Set(pkg.files.map(f => f.path));
-      const built = buildFiles();
-      assert.equal(report.buildFiles, built.length);
-      const assets = ['scripts/install-browsers.mjs', 'examples/python-consumer.py',
-        'browsers.lock.json', ...readdirSync('schemas').map(f => 'schemas/' + f)];
-      assert.equal(report.assets, assets.length);
-      for (const name of ['package.json', 'dist/cli/index.js', ...built, ...assets]) assert.ok(paths.has(name), name);
+      checkLayout(report, pkg);
       const deps = report.consumerDependencies;
       const directDependencies = checkResolution(deps);
       return { ...evidence, directDependencies, dependencyDifferences: deps.differences.length };
+    }),
+    browsers: recorded('browsers/browsers.json', report => {
+      const evidence = verifyBrowsers(report, join(dir, 'browsers'), head, run, attempt);
+      const filename = 'web-collector-core-' + JSON.parse(readFileSync('package.json')).version + '.tgz';
+      const pack = json('pack');
+      assert.equal(pack.length, 1);
+      assert.equal(pack[0].filename, filename);
+      const consumer = checkBrowserConsumer(report.consumer, readFileSync(join(dir, filename)),
+        { probes: evidence.probes, pkg: pack[0] });
+      return { ...evidence, consumer };
     }),
     core() {
       const groups = Array.from({ length: shards }, (_, i) => 'core-' + (i + 1));
@@ -297,7 +327,11 @@ export function evaluate(steps, validators) {
   });
   const aggregate = items => items.some(c => c.status === 'FAIL') ? 'FAIL'
     : items.every(c => c.status === 'PASS') ? 'PASS' : 'BLOCKED';
-  const releaseChecks = external.map(([id, status]) => ({ id, status }));
+  const releaseChecks = [
+    { id: 'Linux x64 locked browsers and relocated npm package',
+      status: aggregate(checks.filter(c => c.id === 'browsers' || c.id === 'consumer')) },
+    ...external.map(([id, status]) => ({ id, status })),
+  ];
   return { ci: aggregate(checks), release: aggregate([...checks, ...releaseChecks]), checks, releaseChecks,
     optional: [{ id: 'GX10 ARM64 browser qualification (P1)', status: 'NOT_RUN' }] };
 }
@@ -307,12 +341,17 @@ export function accepts(result, requireRelease) {
 export function renderSummary(result) {
   const core = result.checks.find(c => c.id === 'core').evidence;
   const consumer = result.checks.find(c => c.id === 'consumer').evidence;
+  const browsers = result.checks.find(c => c.id === 'browsers')?.evidence;
   const rows = [...result.checks, ...result.releaseChecks, ...result.optional];
   return [
     '## v0.1 · ' + result.head,
     '**CI ' + result.ci + ' · Release ' + result.release + '**', '',
     ...(result.requireRelease ? ['Strict mode requires Release PASS.', ''] : []),
     ...(core ? [core.pass + ' core tests passed across ' + core.files + ' files.', ''] : []),
+    ...(browsers ? [browsers.pass + ' browser tests passed across ' + browsers.files + ' files. '
+      + 'Chromium ' + browsers.probes.chromium.version + ', Camoufox ' + browsers.probes.camoufox.version
+      + '. Relocated package including browser checks: ' + browsers.consumer.checks + ' passed. '
+      + 'Review `browsers/browsers.json` for its dependency inventory.', ''] : []),
     ...(consumer ? [consumer.checks + ' package checks passed. ' + consumer.directDependencies
       + ' direct dependencies match the source lock. Consumer dependency differences from source lock: '
       + consumer.dependencyDifferences + '. Review `consumer.json` before release.', ''] : []),
@@ -331,6 +370,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // A successful download cannot turn a failed test process into a pass.
   if (steps.core?.outcome !== 'failure' && process.env.CORE_OUTCOME !== 'success')
     steps.core = { outcome: process.env.CORE_OUTCOME };
+  steps.browsers = browserStep(steps.browsers, process.env.BROWSER_OUTCOME, process.env.BROWSER_SHA256);
   const result = {
     head, run, attempt, event: process.env.GITHUB_EVENT_NAME, baseline: policy.baseline,
     rf4: policy.rf4, requireRelease: REQUIRE_RELEASE === 'true', ...evaluate(steps, verify(dir, head, run, attempt)),

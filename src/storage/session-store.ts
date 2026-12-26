@@ -110,9 +110,10 @@ export class SessionStore {
     assertFileRevision(path, undefined);
     this.revision.current = undefined;
   }
+  get restoredFromDisk(): boolean { return this.restored && !this.invalidated; }
   async restoreHttpCookies(): Promise<CookieJar> {
     const empty = new CookieJar();
-    if (!this.restored || this.invalidated) return empty;
+    if (!this.restoredFromDisk) return empty;
     try {
       const saved = this.state.cookies;
       if (!saved || typeof saved !== 'object' || !('cookies' in saved) || !Array.isArray(saved.cookies))

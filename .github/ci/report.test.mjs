@@ -1,13 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { consumerReport } from '../../scripts/dependency-inventory.mjs';
+import { consumerReport, verifyTree } from '../../scripts/dependency-inventory.mjs';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
-import { accepts, checkArchitecture, checkConsumer, checkPack, checkResolution, evaluate, verify } from './report.mjs';
+import { accepts, browserStep, checkArchitecture, checkBrowserConsumer, checkConsumer, checkPack, checkResolution, evaluate, verify } from './report.mjs';
+import { checkBrowsers } from './browsers.mjs';
+import { checkDelivery, pauseAfterRecord } from '../../scripts/cli-delivery.mjs';
+import { checkBrowserRun, checkFixtureRequests, probeEvidence } from '../../scripts/browser-acceptance.mjs';
 import { checkCore, checkFiles, totals } from './evidence.mjs';
 import { coreFiles, partition, runFiles, sha, shards } from './core.mjs';
 import policy from './pr21.json' with { type: 'json' };
@@ -68,10 +73,369 @@ function fixtureTap(n, names = []) {
     '1..' + n, '# tests ' + n, '# suites 0', '# pass ' + n, '# fail 0', '# cancelled 0',
     '# skipped 0', '# todo 0', '# duration_ms 1.5', ''].join('\n');
 }
+test('browser evidence requires both pinned launches and the current test run', () => {
+  const lock = JSON.parse(readFileSync('browsers.lock.json'));
+  const doctor = { platform: 'linux', architecture: 'x64', backends: { impit: { available: true } } };
+  const manifest = {};
+  for (const [name, build] of [['chromium', 'chromium-headless'], ['camoufox', 'camoufox']]) {
+    const directory = join(tmpdir(), name);
+    manifest[name] = { build, directory };
+    doctor.backends[name] = { available: true, launch_verified: true, request_guard_verified: true,
+      path: join(directory, lock.builds[build].executable), version: lock.builds[build].version };
+  }
+  const probes = probeEvidence(doctor, manifest, lock);
+  for (const name of ['chromium', 'camoufox']) {
+    assert.ok(!('path' in probes[name]));
+    for (const field of ['available', 'request_guard_verified', 'launch_verified', 'version', 'path']) {
+      const changed = structuredClone(doctor);
+      changed.backends[name][field] = false;
+      assert.throws(() => probeEvidence(changed, manifest, lock));
+    }
+  }
+  const expected = { head: 'a'.repeat(40), run: '42', platform: 'linux-x64', node: process.version,
+    build: sha('dist'), lock: sha('lock'), testsSha256: sha('tests'), files: Object.keys(policy.browserFiles) };
+  const check = (files, change = () => {}) => {
+    const names = Object.values(files).flat();
+    const tap = fixtureTap(names.length, names), entries = [];
+    totals(tap, entries);
+    const cases = Object.entries(files).map(([file, { length: tests }]) => JSON.stringify({
+      file, success: true, resultsSha256: sha(JSON.stringify(entries.splice(0, tests))),
+      counts: { tests, passed: tests, topLevel: tests, suites: 0, failed: 0, cancelled: 0, skipped: 0, todo: 0 },
+    })).join('\n');
+    const report = structuredClone({ inputs: expected, attempt: '1', probes, hashes: { tap: sha(tap), cases: sha(cases) } });
+    change(report);
+    return checkBrowsers(report, expected, '2', cases, tap);
+  };
+  const baseline = policy.browserFiles;
+  assert.equal(expected.files.length, 12);
+  assert.equal(Object.values(baseline).flat().length, policy.browserTests);
+  assert.equal(check(baseline).pass, 98);
+  const evidence = 'tests/browser/evidence.test.mjs';
+  for (const mode of ['browser', 'stealth']) {
+    for (const name of [mode + ' rejects invalid session capture and reopens the last good snapshot',
+      mode + ' preserves distinct cookie scopes and rejects a conflicting snapshot']) {
+      const replaced = baseline[evidence].map(entry => entry === name ? 'unrelated passing case' : entry);
+      assert.throws(() => check({ ...baseline, [evidence]: replaced }), /evidence\.test/);
+    }
+  }
+  const https = 'tests/browser/https-policy.test.mjs', integration = 'tests/browser/integration.test.mjs';
+  const cases = baseline[https];
+  assert.equal(cases.length, 29);
+  assert.equal(check({ ...baseline, [https]: ['additional case', ...cases.toReversed()] }).pass, 99);
+  assert.throws(() => check({ ...baseline, [https]: cases.slice(1) }), /https-policy/);
+  assert.throws(() => check({ ...baseline, [https]: cases.slice(1),
+    [integration]: [...baseline[integration], cases[0]] }), /https-policy/);
+  // All of these have consistent TAP, file totals and digests. The count
+  // alone cannot tell if both modes actually ran the expected cases.
+  for (const replacement of [
+    ['another case', ...cases.slice(1)],
+    [...cases, cases[0]],
+    cases.map(name => name.replace(/^stealth:/, 'browser:')),
+  ]) assert.throws(() => check({ ...baseline, [https]: replacement }), /https-policy/);
+  assert.throws(() => check({ ...baseline, [https]: [baseline[integration][0], ...cases.slice(1)],
+    [integration]: [cases[0], ...baseline[integration].slice(1)] }), /https-policy/);
+  for (const key of Object.keys(expected)) assert.throws(() => check(baseline, r => { delete r.inputs[key]; }));
+  for (const corrupt of [r => delete r.probes.chromium, r => r.probes.camoufox.guard = false,
+    r => r.probes.chromium.build = 'chromium-full', r => r.probes.camoufox.version = 'wrong',
+    r => r.probes.extra = {}, r => r.attempt = '3', r => r.hashes.cases = '', r => r.hashes.tap = '']) {
+    assert.throws(() => check(baseline, corrupt));
+  }
+});
+
+test('browser package checks require the same tarball and both HTTPS policies', () => {
+  const { rows, lock } = consumerFixture();
+  const bytes = Buffer.from('current archive');
+  // Reporting rules run before compilation in a clean checkout.
+  const built = ['dist/cli/index.js', 'dist/index.js', 'dist/index.d.ts'];
+  const assets = ['scripts/install-browsers.mjs', 'examples/python-consumer.py',
+    'browsers.lock.json', ...readdirSync('schemas').map(f => 'schemas/' + f)];
+  const files = ['package.json', ...built, ...assets].map(path => ({ path }));
+  const pkg = { files, entryCount: files.length, filename: 'current.tgz' };
+  const probes = { chromium: { version: 'locked' }, camoufox: { version: 'locked' } };
+  const report = { package: pkg.filename, sha256: sha(bytes), status: 'PASS', browserProbes: probes,
+    files: files.length, buildFiles: built.length, assets: assets.length,
+    checks: [...policy.consumer, ...policy.browserConsumer], consumerDependencies: consumerReport(rows, lock) };
+  const check = r => checkBrowserConsumer(r, bytes, { probes, pkg, built });
+  assert.equal(check(report).checks, 42);
+  assert.throws(() => checkConsumer(report, pkg.filename, bytes), /browser/i);
+  assert.throws(() => check({ ...report, sha256: sha('previous archive') }));
+  assert.throws(() => check({ ...report, checks: policy.consumer }));
+  for (const field of ['files', 'buildFiles', 'assets']) {
+    for (const value of [undefined, 0, report[field] + 1, String(report[field])])
+      assert.throws(() => check({ ...report, [field]: value }));
+  }
+  assert.throws(() => check({ ...report, browserProbes: undefined }));
+  assert.throws(() => check({ ...report, browserProbes: { ...probes, camoufox: { version: 'stale' } } }));
+  for (const name of [...policy.browserConsumer, 'relocated-batch-python']) {
+    assert.throws(() => check({ ...report, checks: report.checks.map(item => item === name ? 'other' : item) }));
+  }
+});
+
+function writeJournal(dir, events) {
+  const db = new DatabaseSync(join(dir, 'run.sqlite'));
+  try {
+    db.exec('DROP TABLE IF EXISTS events; DROP TABLE IF EXISTS records;' +
+      'CREATE TABLE events(seq INTEGER PRIMARY KEY, json TEXT);' +
+      'CREATE TABLE records(id INTEGER PRIMARY KEY, json TEXT, acknowledged INTEGER);');
+    for (const event of events) {
+      db.prepare('INSERT INTO events VALUES (?,?)').run(event.seq, JSON.stringify(event));
+      if (event.type === 'record_committed')
+        db.prepare('INSERT INTO records(json, acknowledged) VALUES (?,1)').run(JSON.stringify(event.data));
+    }
+  } finally { db.close(); }
+  writeFileSync(join(dir, 'state.json'), JSON.stringify(events.at(-1).data));
+}
+
+test('installed CLI delivery matches both JSONL logs and the journal summary', async t => {
+  const data = mkdtempSync(join(tmpdir(), 'report-delivery-'));
+  t.after(() => rmSync(data, { recursive: true, force: true }));
+  const id = 'run', dir = join(data, 'runs', id);
+  mkdirSync(dir, { recursive: true });
+  const record = { run_id: id, payload: { title: '测试 Café' }, content_hash: 'same' };
+  const summary = { run_id: id, seq: 3, counts: { records: 1 },
+    output: { events: 'runs/run/events.jsonl', records: 'runs/run/records.jsonl' } };
+  const events = ['run_started', 'record_committed', 'run_finished'].map((type, i) =>
+    ({ type, run_id: id, seq: i + 1, data: [{}, record, summary][i] }));
+  const lines = rows => Buffer.from(rows.map(row => JSON.stringify(row) + '\n').join(''));
+  const stdout = lines(events), records = lines([record]);
+  writeJournal(dir, events);
+  const run = (out = stdout, log = stdout, saved = records, journal = summary) => {
+    writeFileSync(join(dir, 'events.jsonl'), log);
+    writeFileSync(join(dir, 'records.jsonl'), saved);
+    return checkDelivery(out, data, {
+      eventSchema: { parse: event => assert.ok(events.some(e => e.type === event.type)) },
+      readRun: async (key, options) => {
+        assert.equal(key, id);
+        assert.deepEqual(options, { data_dir: data });
+        return journal;
+      },
+    });
+  };
+  assert.deepEqual(await run(), events);
+  const altered = lines([{ ...record, payload: { title: 'edited' } }]);
+  await assert.rejects(run(stdout, stdout, altered), /records.jsonl/);
+  await assert.rejects(run(stdout, stdout, Buffer.concat([records, records])), /records.jsonl/);
+  await assert.rejects(run(stdout, lines(events.slice(1))), /events.jsonl/);
+  await assert.rejects(run(stdout, stdout, records, { ...summary, seq: 2 }), /Journal/);
+  await assert.rejects(run(stdout.subarray(0, -1)), /Truncated/);
+  await assert.rejects(run(Buffer.from(stdout.toString().replace('"seq":1', '"seq":2,"seq":1'))), /Duplicate/);
+  const invalid = Buffer.from(stdout);
+  invalid[invalid.indexOf('Café')] = 0xff;
+  await assert.rejects(run(invalid), /utf-8/i);
+  const edited = structuredClone(events);
+  edited[1].data.payload.title = 'edited';
+  await assert.rejects(run(lines(edited), lines(edited), altered), /SQLite event/);
+  writeFileSync(join(dir, 'state.json'), JSON.stringify({ ...summary, seq: 7 }));
+  await assert.rejects(run(), /state.json/);
+  writeJournal(dir, events);
+  const db = new DatabaseSync(join(dir, 'run.sqlite'));
+  try { db.exec('UPDATE records SET acknowledged=0'); } finally { db.close(); }
+  await assert.rejects(run(), /SQLite record/);
+});
+
+test('installed CLI pause requires SIGINT and an uninterrupted resume sequence', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'report-pause-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const dir = join(root, 'runs', 'run');
+  mkdirSync(dir, { recursive: true });
+  const record = { run_id: 'run', title: '测试' };
+  const summary = { run_id: 'run', counts: { records: 1 },
+    output: { events: 'runs/run/events.jsonl', records: 'runs/run/records.jsonl' } };
+  const events = [
+    ['run_started', { config_hash: 'cfg' }], ['record_committed', record],
+    ['run_paused', { ...summary, seq: 3 }], ['run_resumed', { previous_state: 'paused', config_hash: 'cfg' }],
+    ['run_finished', { ...summary, seq: 5 }],
+  ].map(([type, data], i) => ({ type, run_id: 'run', data, seq: i + 1 }));
+  const lines = rows => Buffer.from(rows.map(row => JSON.stringify(row) + '\n').join(''));
+  const prefix = lines(events.slice(0, 3));
+  const signals = [];
+  const pause = (bytes, code, sent = true) => {
+    const child = { stdout: new EventEmitter(), kill(signal) { signals.push(signal); return sent; } };
+    const task = Promise.resolve().then(() => {
+      for (const byte of bytes) child.stdout.emit('data', Buffer.of(byte));
+      if (code) throw Object.assign(new Error('child exit ' + code), { code, stdout: bytes });
+    });
+    return pauseAfterRecord(Object.assign(task, { child }));
+  };
+  assert.deepEqual(await pause(prefix, 5), prefix);
+  assert.deepEqual(signals, ['SIGINT']);
+  await assert.rejects(pause(lines([events[2]]), 5), /child exit/);
+  await assert.rejects(pause(prefix, 5, false), /child exit/);
+  await assert.rejects(pause(prefix, 0), /Expected a pause/);
+  await assert.rejects(pause(Buffer.from('garbage\n'), 5), SyntaxError);
+  assert.equal(signals.at(-1), 'SIGKILL');
+  writeFileSync(join(dir, 'records.jsonl'), lines([record]));
+  const verifyOutput = (rows, options, bytes = lines(rows)) => {
+    writeFileSync(join(dir, 'events.jsonl'), bytes);
+    return checkDelivery(bytes, root, { eventSchema: { parse: () => {} }, readRun: async () => rows.at(-1).data }, options);
+  };
+  writeJournal(dir, events.slice(0, 3));
+  await verifyOutput(events.slice(0, 3), { paused: true });
+  await assert.rejects(verifyOutput(events.slice(0, 3), { paused: true }, Buffer.concat([prefix, Buffer.from('partial')])), /Truncated/);
+  writeJournal(dir, events);
+  await verifyOutput(events, { resumeAfter: 3 });
+  await assert.rejects(verifyOutput(events, { resumeAfter: 2 }));
+  for (const change of [
+    e => e[3].seq = 800, e => e[3].run_id = 'other', e => e[3].data.config_hash = 'other',
+    e => e[3].type = 'warning', e => e[3].data.previous_state = 'running', e => e[4].type = 'warning',
+  ]) {
+    const changed = structuredClone(events);
+    change(changed);
+    await assert.rejects(verifyOutput(changed, { resumeAfter: 3 }));
+  }
+});
+
+test('HTTPS policy evidence includes each distinct redirect on the tested host', () => {
+  const host = '127.0.0.1:9000', base = 'https://' + host;
+  const paths = [301, 302, 303, 307, 308].map(status => '/redirect?to=%2Fdenied&status=' + status);
+  const hits = ['/robots.txt', ...paths].map(url => ({ method: 'GET', host, url }));
+  const check = rows => checkFixtureRequests(base, rows, paths);
+  check(hits);
+  for (const [i, hit] of hits.entries()) {
+    assert.throws(() => check(hits.toSpliced(i, 1)));
+    assert.throws(() => check(hits.with(i, hits[(i + 1) % hits.length])));
+    assert.throws(() => check(hits.with(i, { ...hit, host: '127.0.0.2:9000' })));
+  }
+  assert.throws(() => check([...hits, { ...hits[0], url: '/denied?extra' }]));
+  assert.throws(() => check([...hits, { ...hits[0], url: '/redirect?to=/other' }]));
+});
+
+test('browser fixtures only allow same-host icon reads after the policy request', () => {
+  for (const protocol of ['http:', 'https:']) {
+    const host = '127.0.0.1:9000', base = protocol + '//' + host;
+    const row = (url, method = 'GET', target = host) => ({ method, url,
+      ...(protocol === 'http:' ? { headers: { host: target } } : { host: target }) });
+    const hits = [row('/robots.txt'), row('/ok')];
+    const check = items => checkFixtureRequests(base, items, ['/ok']);
+    check([...hits, row('/favicon.ico')]);
+    assert.throws(() => check([row('/favicon.ico'), ...hits]));
+    for (const extra of [row('/'), row('/denied/subpath'), row('/write', 'POST'), row('/favicon.ico', 'POST'),
+      row('/favicon.ico', 'GET', '127.0.0.2:9000'), row('/favicon.ico', 'GET', '127.0.0.1:9001')]) {
+      assert.throws(() => check([...hits, extra]));
+    }
+  }
+});
+
+test('installed browser runs require matching engines, CLI exits and observed fixture requests', () => {
+  const probes = { chromium: { version: '151' }, camoufox: { version: '152' } };
+  for (const [mode, backend] of [['browser', 'chromium'], ['stealth', 'camoufox']]) {
+    for (const https of [false, true]) {
+      const base = (https ? 'https' : 'http') + '://127.0.0.1:9000';
+      const paths = https ? ['/ok', '/redirect?to=/denied'] : ['/dynamic'];
+      const host = new URL(base).host;
+      const hits = ['/robots.txt', ...paths].map(url => ({ url, method: 'GET',
+        ...(https ? { host } : { headers: { host } }) }));
+      const events = [];
+      const emit = (type, data) => events.push({ type, data, seq: events.length + 1, run_id: 'run' });
+      emit('run_started', { source_id: 'fixture' });
+      for (const [i, path] of paths.entries()) {
+        const id = { request_id: sha(JSON.stringify(['fixture', 'GET', base + path])), backend, attempt_count: 1 };
+        const error = i ? { code: 'POLICY_DENIED', stage: 'robots', backend, attempt_count: 1,
+          retryable: false, retry_after_ms: null } : null;
+        emit('attempt_started', id);
+        emit('attempt_result', { ...id, error, not_before: null, browser_version: probes[backend].version, outcome: i ? 'failed' : 'valid' });
+        if (!i) emit('record_committed', { run_id: 'run', source_id: 'fixture', url: base + path,
+          payload: { title: https ? 'OK' : 'Rendered by JavaScript' } });
+        emit('page_result', { ...id, error: structuredClone(error), url: base + path, final_url: base + path,
+          http_status: i ? 302 : 200, validation: i ? 'not_run' : 'valid',
+          page_status: i ? 'failed' : 'success', record_count: i ? 0 : 1 });
+      }
+      emit('run_finished', { run_id: 'run', seq: events.length + 1, lifecycle_state: 'completed',
+        errors: https ? { POLICY_DENIED: 1 } : {}, status: https ? 'partial' : 'success', counts: {
+        requested_pages: paths.length, unique_pages: paths.length, pending_pages: 0,
+        attempts: paths.length, network_requests: hits.length, records: 1, succeeded_pages: 1, failed_pages: paths.length - 1,
+      } });
+      const run = { mode, probes, events, hits, base, exitCode: https ? 3 : 0 };
+      checkBrowserRun(run);
+      const withIcon = structuredClone(run);
+      withIcon.hits.splice(1, 0, { ...hits[0], url: '/favicon.ico' });
+      withIcon.events.at(-1).data.counts.network_requests++;
+      checkBrowserRun(withIcon);
+      withIcon.events.at(-1).data.counts.network_requests--;
+      assert.throws(() => checkBrowserRun(withIcon));
+      if (https) {
+        // Either the redirect response or the denial can reach the browser callback first.
+        const earlyDenial = structuredClone(run);
+        Object.assign(earlyDenial.events[7].data, { http_status: null, final_url: null });
+        checkBrowserRun(earlyDenial);
+      }
+      const otherHost = hit => { (https ? hit : hit.headers).host = '127.0.0.2:9000'; };
+      for (const change of [
+        r => r.mode = mode === 'browser' ? 'stealth' : 'browser',
+        r => r.exitCode = https ? 0 : 3,
+        r => r.events[2].data.browser_version = 'other',
+        r => r.events[2].data.not_before = '2026-12-20T00:00:00Z',
+        r => r.events[4].data.http_status = 201,
+        r => r.events[4].data.final_url = base + '/other',
+        r => r.events[4].data.validation = 'not_run',
+        r => r.events.at(-1).data.counts.network_requests--,
+        r => r.hits.shift(),
+        r => r.hits.push(r.hits.shift()),
+        r => r.hits[0].method = 'HEAD',
+        r => otherHost(r.hits[0]),
+        r => otherHost(r.hits.at(-1)),
+        ...(https ? [
+          r => { for (const i of [6, 7]) r.events[i].data.error.stage = 'browser_guard'; },
+          r => r.events[6].data.error.stage = 'scope',
+          r => r.events[7].data.error.retryable = true,
+          r => r.events[7].data.error.retry_after_ms = 1000,
+          r => r.events[7].data.validation = 'valid',
+          r => r.events[7].data.http_status = 200,
+          r => r.events[7].data.final_url = base + '/ok',
+          r => r.events[7].data.final_url = null,
+        ] : []),
+        r => r.events[4].data.backend = 'impit',
+        r => r.events[4].data.request_id = 'other',
+        r => r.events.at(-1).run_id = 'old',
+        r => r.events[3].data.run_id = 'old',
+        r => r.events[3].data.source_id = 'old',
+        r => r.events.at(-1).data.run_id = 'old',
+        r => r.events.at(-1).data.lifecycle_state = 'cancelled',
+        r => r.events.at(-1).data.counts.pending_pages++,
+        r => r.events.at(-1).data.errors.STORAGE_ERROR = 1,
+        r => r.events[2].seq++,
+        r => r.events.at(-1).data.seq--,
+        r => { for (const e of r.events) if (e.data.request_id) e.data.request_id = 'wrong-' + e.data.request_id; },
+        r => { [r.events[1], r.events[2]] = [r.events[2], r.events[1]]; r.events.forEach((e, i) => e.seq = i + 1); },
+        r => r.events.splice(3, 0, { type: 'run_paused', run_id: 'run', data: {} }),
+        r => r.events.at(-1).data.counts.records++,
+        r => r.events.splice(3, 0, r.events[3]),
+        r => r.hits.at(-1).method = 'POST',
+        r => r.hits.pop(),
+        r => r.hits.push({ ...r.hits.at(-1) }),
+        r => r.hits.push({ method: 'GET', url: '/denied?query' }),
+      ]) {
+        const changed = structuredClone(run);
+        change(changed);
+        assert.throws(() => checkBrowserRun(changed), String(change));
+      }
+    }
+  }
+});
+
+test('browser job and download failures cannot be promoted by old evidence', () => {
+  const run = (download, producer, hash = 'expected') => {
+    const steps = success();
+    steps.browsers = browserStep({ outcome: download }, producer, hash);
+    const result = evaluate(steps, { ...validators, browsers: o => assert.equal(o.sha256, 'expected') });
+    return [result.ci, result.releaseChecks.find(c => c.id.startsWith('Linux x64')).status, result.release];
+  };
+  assert.deepEqual(run('success', 'success'), ['PASS', 'PASS', 'BLOCKED']);
+  for (const state of ['failure', 'skipped', 'cancelled', undefined]) {
+    assert.notEqual(run('success', state)[0], 'PASS');
+    assert.notEqual(run(state, 'success')[1], 'PASS');
+  }
+  assert.deepEqual(run('success', 'success', ''), ['FAIL', 'FAIL', 'FAIL']);
+  const steps = success();
+  steps.consumer.outcome = 'failure';
+  assert.equal(evaluate(steps, validators).releaseChecks.find(c => c.id.startsWith('Linux x64')).status, 'FAIL');
+});
 test('truncated, skipped, duplicated and contradictory TAP cannot pass', () => {
   const tap = fixtureTap(2);
   assert.equal(totals(tap.replaceAll('\n', '\r\n')).pass, 2);
   for (const broken of ['', tap.slice(0, -12), tap + tap, tap.replace('ok 1', 'not ok 1'),
+    ...['', '-1', 'NaN', '1e999', '1ms', '9'.repeat(310)].flatMap(value =>
+      [tap.replace('duration_ms: 1', 'duration_ms: ' + value), tap.replace('duration_ms 1.5', 'duration_ms ' + value)]),
     tap.replace("  type: 'test'\n", ''), tap.replace("type: 'test'", "type: 'other'"),
     tap.replace("type: 'test'", "type: 'test'\n  type: 'suite'"), tap.replace('  ...', '  ---'),
     tap.replace("type: 'test'", "type: 'suite'"), tap.replace('  ---', '    ---'),
@@ -118,7 +482,9 @@ test('invalid groups fail at the producer and retain diagnostics for retry', t =
     else assert.equal(JSON.parse(cases).counts.passed, 0);
   }
   writeFileSync(file, source + "test('retry', () => {})");
-  runFiles([file], dir);
+  const path = relative(process.cwd(), file).split(sep).join('/');
+  assert.throws(() => runFiles([file], dir, { [path]: ['missing'] }), /Missing check/);
+  runFiles([file], dir, { [path]: ['retry'] });
   assert.equal(JSON.parse(readFileSync(join(dir, 'cases.ndjson'))).counts.passed, 1);
 });
 
@@ -133,6 +499,8 @@ test('file summaries agree with ordered TAP even when group totals match', t => 
   const tap = readFileSync(join(dir, 'results.tap'), 'utf8');
   const cases = readFileSync(join(dir, 'cases.ndjson'), 'utf8');
   assert.equal(checkFiles(expected, cases, tap).tests, 3);
+  assert.throws(() => checkFiles(expected, cases.replace('"success":true', '"success":false,"success":true'), tap),
+    /Duplicate case summary/);
   const [a, b] = cases.trimEnd().split('\n').map(line => JSON.parse(line));
   const check = rows => checkFiles(expected, rows.map(r => JSON.stringify(r)).join('\n'), tap);
   assert.throws(() => check([b, a]), /out-of-order/);
@@ -142,6 +510,27 @@ test('file summaries agree with ordered TAP even when group totals match', t => 
     b.counts[key]++;
   }
   assert.throws(() => check([a, b]), /TAP results/);
+});
+
+test('a file boundary cannot split a nested TAP test from its parent', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'report-tree-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const files = ['first.mjs', 'second.mjs'].map(name => join(dir, name));
+  writeFileSync(files[0], "import {test} from 'node:test';test('first', () => {});");
+  writeFileSync(files[1], "import {test} from 'node:test';test('parent', t => t.test('child', () => {}));");
+  runFiles(files, dir);
+  const tap = readFileSync(join(dir, 'results.tap'), 'utf8'), results = [];
+  totals(tap, results);
+  const rows = readFileSync(join(dir, 'cases.ndjson'), 'utf8').trimEnd().split('\n').map(JSON.parse);
+  const paths = rows.map(r => r.file);
+  const check = () => checkFiles(paths, rows.map(row => JSON.stringify(row)).join('\n'), tap);
+  assert.equal(check().pass, 3);
+  // Move the child to the first file, including its count and digest.
+  for (const [i, entries] of [results.slice(0, 2), results.slice(2)].entries()) {
+    rows[i].counts.tests = rows[i].counts.passed = entries.length;
+    rows[i].resultsSha256 = sha(JSON.stringify(entries));
+  }
+  assert.throws(check, /boundary/);
 });
 
 test('suite results cannot inflate tests or move between files even when totals match', t => {
@@ -173,12 +562,15 @@ test('suite results cannot inflate tests or move between files even when totals 
   assert.throws(() => checkFiles(expected, changed, tap), /Suite count/);
 });
 
-function sampleShard(files, index, tests) {
-  const tap = fixtureTap(tests);
+function sampleShard(files, index, tests, names = policy.coreRegressions) {
+  const groups = files.map(file => names[file] ?? ['sample']);
+  const fill = files.findIndex(file => !Object.hasOwn(names, file));
+  groups[fill] = Array(tests - groups.flat().length + 1).fill('sample');
+  const tap = fixtureTap(tests, groups.flat());
   const results = tap.split('\n').filter(line => line.startsWith('ok ')).map(line => [line, 'test']);
   let offset = 0;
   const cases = files.map((file, i) => {
-    const count = i === 0 ? tests - files.length + 1 : 1;
+    const count = groups[i].length;
     const resultsSha256 = sha(JSON.stringify(results.slice(offset, offset + count)));
     offset += count;
     return JSON.stringify({ file, resultsSha256, success: true, counts: { tests: count, passed: count, failed: 0,
@@ -190,17 +582,33 @@ function sampleShard(files, index, tests) {
 test('every root test file runs once and all shards must match this run and commit', () => {
   const files = coreFiles();
   assert.ok(files.length >= policy.testFiles);
-  const per = Math.floor(policy.tests / shards);
+  const minimum = policy.tests + Object.values(policy.coreRegressions).flat().length;
+  const per = Math.floor(minimum / shards);
   const items = Array.from({ length: shards }, (_, i) =>
-    sampleShard(partition(files, i + 1), i + 1, per + (i < policy.tests % shards ? 1 : 0)));
+    sampleShard(partition(files, i + 1), i + 1, per + (i < minimum % shards ? 1 : 0)));
   assert.deepEqual(items.flatMap(item => item.manifest.files).sort(), files);
   const verifyParts = () => checkCore(files, i => items[i - 1], {
     head: 'candidate', run: '42', attempt: '2', build: sha('build'), testsSha256: sha('inputs'),
   });
   items[1].manifest.attempt = '2';
   const retried = verifyParts();
-  assert.equal(retried.pass, 10065);
+  assert.equal(retried.pass, 10130);
   assert.deepEqual(retried.parts.slice(0, 2).map(p => p.attempt), ['1', '2']);
+  for (const [file, names] of Object.entries(policy.coreRegressions)) {
+    const i = items.findIndex(item => item.manifest.files.includes(file));
+    const original = items[i];
+    const change = entries => {
+      items[i] = sampleShard(original.manifest.files, i + 1, retried.parts[i].pass,
+        { ...policy.coreRegressions, [file]: entries });
+    };
+    change(names.toReversed());
+    assert.equal(verifyParts().pass, minimum);
+    change(names.with(0, 'unrelated passing case'));
+    assert.throws(verifyParts, /Missing check/);
+    change(names.with(0, names[1]));
+    assert.throws(verifyParts, /Duplicate check/);
+    items[i] = original;
+  }
   const first = items[0];
   for (const wrong of [{ attempt: undefined }, { attempt: '0' }, { attempt: '3' },
     { testsSha256: undefined }, { testsSha256: sha('different assertions') },
@@ -213,7 +621,7 @@ test('every root test file runs once and all shards must match this run and comm
   assert.throws(verifyParts, /TAP digest/);
   items[0] = { ...first, cases: items.at(-1).cases };
   assert.throws(verifyParts, /Case digest/);
-  items[0] = sampleShard(first.manifest.files, 1, per - 1);
+  items[0] = sampleShard(first.manifest.files, 1, retried.parts[0].pass - 1);
   assert.throws(verifyParts, /Below PR 21/);
   items[0] = first;
   items.pop();
@@ -222,9 +630,10 @@ test('every root test file runs once and all shards must match this run and comm
 test('RF4 checks cannot be replaced by unrelated checks or another revision', () => {
   const files = ['dist/index.js', 'dist/index.d.ts'];
   const valid = { status: 'PASS', baseline: policy.rf4, schemas: 11, modules: 1, declarations: 1, checks: policy.architecture,
-    unchanged_test_files: 43, revised_test_files: [...policy.rf4Revisions].reverse() };
+    unchanged_test_files: 39, revised_test_files: [...policy.rf4Revisions].reverse() };
   assert.equal(checkArchitecture(valid, files).checks, 11);
   for (const change of [{ unchanged_test_files: 54 }, { revised_test_files: undefined },
+    { unchanged_test_files: 40, revised_test_files: policy.rf4Revisions.filter(name => name !== 'tests/diagnostics/camoufox-session.mjs') },
     { revised_test_files: ['tests/other.mjs', ...policy.rf4Revisions.slice(1)] },
     { revised_test_files: [policy.rf4Revisions[1], ...policy.rf4Revisions.slice(1)] }]) {
     assert.throws(() => checkArchitecture({ ...valid, ...change }, files));
@@ -251,6 +660,10 @@ test('an incomplete CI test log cannot pass the reporting gate', t => {
   assert.equal(rules(outputs).pass, policy.rules.length);
   assert.throws(() => rules(), /step output/);
   assert.throws(() => rules({ sha256: sha('other') }), /step output/);
+  const corrupt = Buffer.from(tap.replace('ok 1 -', '# corrupted\nok 1 -'));
+  corrupt[corrupt.indexOf('corrupted')] = 0xff;
+  writeFileSync(join(dir, 'report-tests.tap'), corrupt);
+  assert.throws(() => rules({ sha256: sha(corrupt) }), /utf-8/i);
   // A suite carrying a required name and an unrelated passing test cannot replace that test.
   const replacement = fixtureTap(n + 1, [...policy.rules, 'unrelated'])
     .replace("type: 'test'", "type: 'suite'").replace('# suites 0', '# suites 1')
@@ -318,6 +731,10 @@ test('archive must match bytes and cross-language checks from fresh consumer', (
   const report = { status: 'PASS', package: 'verified.tgz', checks,
     sha256: createHash('sha256').update(bytes).digest('hex') };
   assert.equal(checkConsumer(report, report.package, bytes).checks, 37);
+  for (const browserProbes of [{}, null, false])
+    assert.throws(() => checkConsumer({ ...report, browserProbes }, report.package, bytes), /browser/i);
+  for (const name of policy.browserConsumer)
+    assert.throws(() => checkConsumer({ ...report, checks: [...checks, name] }, report.package, bytes), /browser/i);
   assert.throws(() => checkConsumer(report, report.package, Buffer.from('other build')));
   assert.throws(() => checkConsumer(report, 'other.tgz', bytes));
   checks.splice(checks.indexOf('relocated-batch-python'), 1, 'unrelated');
@@ -384,6 +801,36 @@ test('consumer evidence must resolve required children and preserve locked packa
   }
   check(replace(child, { version: '3.3.2', integrity: other }));
   check(replace(rows.find(row => row.path === 'node_modules/fsevents'), { installed: false }));
+});
+
+test('exact child versions resolve from the importing package during installation and replay', t => {
+  const { rows, check, replace } = consumerFixture();
+  const outer = rows.find(r => r.path === 'node_modules/playwright-core');
+  const inner = rows.find(r => r.path === 'node_modules/playwright/node_modules/playwright-core');
+  assert.notEqual(outer.version, inner.version);
+  const withoutInner = rows.filter(r => r !== inner);
+  assert.throws(() => check(withoutInner), /Exact dependency playwright-core/);
+  assert.throws(() => check(replace(inner, { ...outer, path: inner.path })), /Exact dependency playwright-core/);
+  check(withoutInner.map(r => r === outer ? { ...inner, path: outer.path } : r));
+
+  const dir = mkdtempSync(join(tmpdir(), 'nested-version-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const project = { name: 'fixture', version: '1.0.0', license: 'MIT', dependencies: { parent: '1.0.0' }, devDependencies: {} };
+  const packages = { '': project };
+  const verify = () => verifyTree(dir, { ...project, packages, lockfileVersion: 3 }, project);
+  const install = (path, version, dependencies = {}) => {
+    const local = { name: path.split('/').at(-1), version, license: 'MIT', dependencies };
+    packages[path] = { ...local, resolved: 'https://example.test/pkg.tgz', integrity: inner.integrity };
+    mkdirSync(join(dir, path), { recursive: true });
+    writeFileSync(join(dir, path, 'package.json'), JSON.stringify(local));
+  };
+  install('node_modules/parent', '1.0.0', { child: '1.0.0' });
+  install('node_modules/child', '1.0.0');
+  assert.equal(verify().length, 2);
+  install('node_modules/parent/node_modules/child', '1.0.1');
+  assert.throws(verify, /Exact dependency child/);
+  install('node_modules/parent', '1.0.0', { child: '^1.0.0' });
+  assert.equal(verify().length, 3);
 });
 
 test('a prior package with the same version and file sizes cannot replace this build', t => {

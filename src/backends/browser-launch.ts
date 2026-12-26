@@ -1,7 +1,9 @@
 import { spawn } from 'node:child_process';
 import { access, constants, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import type { Browser, LaunchOptions } from 'playwright';
+import { parseUniqueJson } from '../adapters/plain-json.js';
 import { CollectorError, abortError, checkAbort } from '../contracts/errors.js';
 import type { BrowserFiles } from './browser-files.js';
 import { ResourceScope } from '../core/resource-scope.js';
@@ -9,8 +11,53 @@ import { decideCleanup } from '../core/cleanup-decision.js';
 import { decideOperationFailure } from '../core/run-decision.js';
 
 type GeneratedOptions = { options: LaunchOptions & { env: Record<string, string> }; config: Record<string, unknown> };
+type CamoufoxProfile = { config?: unknown; prefs?: unknown };
 const maxMessageBytes = 1_048_576;
 const optionsWorker = fileURLToPath(new URL('./camoufox-options-worker.js', import.meta.url));
+
+const fixedPrefs = {
+  'extensions.allowPrivateBrowsingByDefault': true, 'browser.cache.disk.enable': false, 'browser.cache.memory.enable': false,
+  'network.proxy.no_proxies_on': '', 'network.proxy.allow_hijacking_localhost': true,
+  'network.dns.disablePrefetch': true, 'network.prefetch-next': false,
+  'network.http.speculative-parallel-limit': 0, 'network.trr.mode': 5,
+  'media.peerconnection.enabled': false, 'app.update.auto': false, 'app.update.enabled': false,
+  'datareporting.healthreport.uploadEnabled': false, 'toolkit.telemetry.enabled': false,
+  'network.captive-portal-service.enabled': false, 'network.connectivity-service.enabled': false,
+};
+
+function workerInput(files: BrowserFiles, headless: boolean, saved?: CamoufoxProfile) {
+  return JSON.stringify({ executable: files.executable, headless, config: saved?.config, prefs: saved?.prefs });
+}
+
+function record(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function validConfig(value: unknown): value is Record<string, unknown> {
+  return record(value) && Object.keys(value).length > 0;
+}
+
+function validPrefs(value: unknown): value is NonNullable<LaunchOptions['firefoxUserPrefs']> {
+  return record(value) && Object.values(value).every(item =>
+    typeof item === 'string' || typeof item === 'boolean' || Number.isFinite(item));
+}
+
+function restorablePrefs(value: unknown) {
+  // A missing default can be added. Never silently overwrite a stored value.
+  return validPrefs(value) && Object.keys(value).length > 0 &&
+    Object.entries(fixedPrefs).every(([key, pref]) => !Object.hasOwn(value, key) || value[key] === pref);
+}
+
+export function camoufoxSession({ config, prefs, browser_state }: Record<string, unknown>, files: BrowserFiles, headless: boolean) {
+  // A test CA can seed the config before the first launch. Once cookies or
+  // localStorage exist, restoring them requires both parts of the fingerprint.
+  if ((config !== undefined && !validConfig(config)) ||
+      (prefs !== undefined && (config === undefined || !restorablePrefs(prefs))) ||
+      (browser_state !== undefined && (config === undefined || prefs === undefined)) ||
+      (config !== undefined && Buffer.byteLength(workerInput(files, headless, { config, prefs })) > maxMessageBytes))
+    throw new CollectorError('STORAGE_ERROR', 'session', 'Incomplete or invalid private browser session.');
+  return { config, prefs };
+}
 
 function launchFailure(error: unknown, signal: AbortSignal, message: string): CollectorError {
   const caught = error instanceof CollectorError ? error : new CollectorError('CAPABILITY_UNAVAILABLE', 'browser_launch', message);
@@ -41,34 +88,19 @@ export async function launcherAvailable(backend: BrowserFiles['backend']): Promi
 }
 
 export async function launchBrowser(files: BrowserFiles, headless: boolean, signal: AbortSignal,
-  proxy?: LaunchOptions['proxy'], saved?: { config?: unknown; prefs?: unknown }, guardAddon?: string): Promise<{ browser: Browser; config?: unknown; prefs?: unknown }> {
+  proxy?: LaunchOptions['proxy'], saved?: CamoufoxProfile, guardAddon?: string): Promise<{ browser: Browser; config?: unknown; prefs?: unknown }> {
   checkAbort(signal);
   checkBrowserMode(files, headless, 'browser_launch');
   let config: unknown, prefs: unknown;
   let options: LaunchOptions = { executablePath: files.executable, headless, timeout: 20000,
     args: ['--proxy-bypass-list=<-loopback>', '--disable-quic', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'] };
   if (files.backend === 'camoufox') {
-    const env = { ...process.env, CAMOUFOX_INSTALL_DIR: files.directory };
-    for (const key of Object.keys(env)) if (/^CAMOU_CONFIG_|^PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD$/.test(key)) delete env[key as keyof typeof env];
-    const generated = await camoufoxOptions(files, headless, signal, env, saved);
+    const generated = await camoufoxOptions(files, headless, signal, saved, guardAddon);
     config = generated.config;
-    if (guardAddon) {
-      const runtimeConfig = {...generated.config, addons:[guardAddon]};
-      for (const key of Object.keys(generated.options.env ?? {})) if (/^CAMOU_CONFIG_\d+$/.test(key)) delete generated.options.env[key];
-      const text=JSON.stringify(runtimeConfig);
-      for(let offset=0;offset<text.length;offset+=2047)generated.options.env[`CAMOU_CONFIG_${Math.floor(offset/2047)+1}`]=text.slice(offset,offset+2047);
-    }
     options = generated.options;
     const inherited = { ...process.env };
     for (const key of Object.keys(inherited)) if (/^CAMOU_CONFIG_/.test(key)) delete inherited[key];
     options.env = { ...inherited, ...options.env } as Record<string, string>;
-    options.firefoxUserPrefs = { ...options.firefoxUserPrefs,
-      'extensions.allowPrivateBrowsingByDefault': true, 'browser.cache.disk.enable': false, 'browser.cache.memory.enable': false, 'network.proxy.no_proxies_on': '', 'network.proxy.allow_hijacking_localhost': true,
-      'network.dns.disablePrefetch': true, 'network.prefetch-next': false,
-      'network.http.speculative-parallel-limit': 0, 'network.trr.mode': 5,
-      'media.peerconnection.enabled': false, 'app.update.auto': false, 'app.update.enabled': false,
-      'datareporting.healthreport.uploadEnabled': false, 'toolkit.telemetry.enabled': false,
-      'network.captive-portal-service.enabled': false, 'network.connectivity-service.enabled': false };
     prefs = options.firefoxUserPrefs;
   }
   const owner = new ResourceScope();
@@ -93,28 +125,63 @@ export async function launchBrowser(files: BrowserFiles, headless: boolean, sign
   }
 }
 
-async function camoufoxOptions(files: BrowserFiles, headless: boolean, signal: AbortSignal,
-  env: NodeJS.ProcessEnv, saved?: { config?: unknown; prefs?: unknown }): Promise<GeneratedOptions> {
+function configureEnvironment({ options, config }: GeneratedOptions, guardAddon?: string): void {
+  // Keep the temporary addon out of the persisted session. The OS encodes
+  // each value independently, so never split a UTF-16 surrogate pair.
+  const text = JSON.stringify(guardAddon ? { ...config, addons: [guardAddon] } : config);
+  for (const key of Object.keys(options.env)) if (key.startsWith('CAMOU_CONFIG_')) delete options.env[key];
+  for (let start = 0, index = 1; start < text.length; index++) {
+    let end = Math.min(start + 2047, text.length);
+    if (text.codePointAt(end - 1)! > 0xffff) end--;
+    options.env['CAMOU_CONFIG_' + index] = text.slice(start, end);
+    start = end;
+  }
+}
+
+export async function camoufoxOptions(files: BrowserFiles, headless: boolean, signal: AbortSignal,
+  saved?: CamoufoxProfile, guardAddon?: string): Promise<GeneratedOptions> {
   const owner = new ResourceScope();
   let primary: CollectorError | undefined;
   try {
-    const input = JSON.stringify({ executable: files.executable, headless, ...saved });
+    const input = workerInput(files, headless, saved);
     if (Buffer.byteLength(input) > maxMessageBytes) throw new Error();
+    // camoufox-js logs the download skip to stdout, which carries a single JSON reply.
+    const env = { ...process.env, CAMOUFOX_INSTALL_DIR: files.directory };
+    for (const key of Object.keys(env)) if (/^CAMOU_CONFIG_|^PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD$/.test(key)) delete env[key as keyof typeof env];
     checkAbort(signal);
+    const timeout = 15000, started = performance.now();
     const child = spawn(process.execPath, [optionsWorker], { env, stdio: ['pipe', 'pipe', 'pipe'] });
     const chunks: Buffer[] = [];
-    let size = 0, failed = false, closed = false;
+    let size = 0, failed = false, closed = false, spawnFailed = false;
     const completed = new Promise<number | null>(resolve => child.once('close', code => { closed = true; resolve(code); }));
+    // An inherited stdout or stderr can outlive the worker. On interruption
+    // close our ends of the pipes, then join the worker's actual close event.
+    const pipes = [child.stdin, child.stdout, child.stderr];
+    const pipeResources = pipes.map(pipe => owner.defer('process-pipe', () => {
+      if (!closed) pipe.destroy();
+    }, 5));
     const childResource = owner.defer('process', async () => {
-      try { if (!closed) child.kill('SIGKILL'); }
+      try {
+        if (!closed && !spawnFailed && child.exitCode == null && child.signalCode == null) child.kill('SIGKILL');
+      }
       finally { await completed; }
     }, 10);
     // A deadline or overflow invalidates the reply even if exit wins the kill race.
-    const stop = () => { failed = true; void childResource.release(); };
-    const error = () => { failed = true; };
-    for (const stream of [child, child.stdin, child.stdout, child.stderr]) {
-      owner.defer('error-listener', () => { stream.off('error', error); }, 20);
-      stream.on('error', error);
+    const stop = () => {
+      if (failed) return;
+      failed = true;
+      for (const resource of pipeResources) void resource.release();
+      void childResource.release();
+    };
+    const processError = () => {
+      // A failed spawn has no process to signal but still emits close.
+      spawnFailed = child.pid === undefined;
+      stop();
+    };
+    for (const stream of [child, ...pipes]) {
+      const onError = stream === child ? processError : stop;
+      owner.defer('error-listener', () => { stream.off('error', onError); }, 20);
+      stream.on('error', onError);
     }
     const data = (chunk: Buffer) => {
       if (failed) return;
@@ -125,20 +192,38 @@ async function camoufoxOptions(files: BrowserFiles, headless: boolean, signal: A
     owner.defer('data-listener', () => { child.stdout.off('data', data); }, 20);
     child.stdout.on('data', data);
     child.stderr.resume();
-    const timer = setTimeout(stop, 15000);
+    const remaining = timeout - (performance.now() - started);
+    if (failed || remaining <= 0) throw new Error();
+    const timer = setTimeout(stop, Math.ceil(remaining));
     owner.defer('timer', () => clearTimeout(timer), 0);
     owner.defer('abort-listener', () => signal.removeEventListener('abort', stop), 0);
     signal.addEventListener('abort', stop, { once: true });
     checkAbort(signal);
     child.stdin.end(input);
     const code = await completed; checkAbort(signal);
-    if (failed || code !== 0 || !size) throw new Error();
+    // The close event and its microtasks can run before an overdue timer.
+    if (failed || code !== 0 || !size || performance.now() - started >= timeout) throw new Error();
     const text = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, size));
-    const result: GeneratedOptions = JSON.parse(text);
-    const record = (value: unknown) => value !== null && typeof value === 'object' && !Array.isArray(value);
-    if (!record(result?.config) || !record(result.options) || !record(result.options.env)
-      || (result.options.firefoxUserPrefs !== undefined && !record(result.options.firefoxUserPrefs))
+    const result = parseUniqueJson(text) as GeneratedOptions;
+    if (!validConfig(result?.config) || !record(result.options) || !record(result.options.env)
+      || Object.values(result.options.env).some(value => typeof value !== 'string')
+      || (result.options.firefoxUserPrefs !== undefined && !validPrefs(result.options.firefoxUserPrefs))
       || result.options.executablePath !== files.executable || result.options.headless !== headless) throw new Error();
+    // Compare with the request bytes. The caller may have mutated its objects
+    // while the worker ran, and JSON object member order is immaterial.
+    const sent = JSON.parse(input);
+    if ((sent.config !== undefined && !isDeepStrictEqual(result.config, sent.config)) ||
+        (sent.prefs !== undefined && (!restorablePrefs(sent.prefs) ||
+          !isDeepStrictEqual(result.options.firefoxUserPrefs, sent.prefs)))) throw new Error();
+    result.options.firefoxUserPrefs = { ...result.options.firefoxUserPrefs, ...fixedPrefs };
+    // BrowserResources supplies a profile even for the first page. A later
+    // worker must be able to echo the effective preferences in the same
+    // reply envelope, before temporary addon paths and environment are added.
+    if (saved !== undefined && Buffer.byteLength(JSON.stringify(result)) > maxMessageBytes) throw new Error();
+    configureEnvironment(result, guardAddon);
+    // Decoding and checking a near-limit reply can itself cross the deadline.
+    checkAbort(signal);
+    if (failed || performance.now() - started >= timeout) throw new Error();
     return result;
   } catch (error) {
     primary = launchFailure(error, signal, 'Camoufox configuration or native dependencies are unavailable.');

@@ -4,7 +4,10 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { collect } from '../../dist/index.js';
+import { collect, validateConfig } from '../../dist/index.js';
+import { BrowserBackend } from '../../dist/backends/browser.js';
+import { browserFiles } from '../../dist/backends/browser-files.js';
+import { ImpitBackend } from '../../dist/backends/impit.js';
 import { fixture, source } from '../fixture.mjs';
 
 const browser_manifest = process.env.COLLECTOR_TEST_BROWSER_MANIFEST;
@@ -38,3 +41,77 @@ for (const mode of ['browser', 'stealth']) test(mode + ' login invalidation clea
   assert.deepEqual(events.filter(e => e.type === 'record_committed').map(e => e.data.payload.title), ['Saved', 'cookie:no/storage:none']);
   assert.equal(events.at(-1).data.errors.AUTH_REQUIRED, 1);
 });
+
+async function openSession(resources, mode, backend, signal) {
+  const site = resources.adopt(await fixture(), value => value.close());
+  const root = resources.adopt(await mkdtemp(join(tmpdir(), 'session-reopen-')),
+    dir => rm(dir, { recursive: true, force: true }));
+  const config = validateConfig(source({ mode, session_ref: 'snapshot', respect_robots_txt: false,
+    limits: { min_interval_ms: 0, browser_timeout_ms: 30000, run_timeout_ms: 90000 } }));
+  const files = await browserFiles(browser_manifest, backend);
+  const policy = resources.adopt(new ImpitBackend(config), value => value.close());
+  await policy.start();
+  const create = () => resources.adopt(new BrowserBackend(config, files, policy, root), value => value.close());
+  const first = create();
+  await first.fetch(site.base + '/set-session', signal);
+  const path = join(root, 'sessions', config.source_id, backend, config.session_ref, 'state.json');
+  return { site, create, first, path };
+}
+
+for (const [mode, backend] of [['browser', 'chromium'], ['stealth', 'camoufox']]) {
+  test(mode + ' rejects invalid session capture and reopens the last good snapshot', { timeout: 90000 }, async t => {
+    await using resources = new AsyncDisposableStack();
+    const { site, create, first, path } = await openSession(resources, mode, backend, t.signal);
+    const bytes = await readFile(path), previous = first.session.state.browser_state;
+
+    // Corrupt only the cookie reply, after the real browser has returned it.
+    const context = first.generation.context, read = context.cookies.bind(context);
+    let injected = false;
+    context.cookies = async (...args) => (await read(...args)).map(cookie => {
+      if (cookie.name !== 'fixture_session') return cookie;
+      injected = true;
+      return { ...cookie, value: null };
+    });
+    await assert.rejects(first.fetch(site.base + '/ok', t.signal), { code: 'STORAGE_ERROR', stage: 'session' });
+    assert.ok(injected);
+    assert.ok(previous === first.session.state.browser_state);
+    await first.close();
+    assert.ok(bytes.equals(await readFile(path)));
+
+    const second = create();
+    const result = await second.fetch(site.base + '/read-session', t.signal);
+    assert.ok(second.session.restoredFromDisk);
+    assert.ok(result.text.includes('cookie:yes/storage:saved'));
+  });
+
+  test(mode + ' preserves distinct cookie scopes and rejects a conflicting snapshot', { timeout: 90000 }, async t => {
+    await using resources = new AsyncDisposableStack();
+    const { site, create, first, path } = await openSession(resources, mode, backend, t.signal);
+    const context = first.generation.context;
+    const base = { name: 'scope_test', domain: '127.0.0.1', path: '/', value: 'root' };
+    const cookies = [base, { ...base, path: '/other', value: 'other' }];
+    if (backend === 'chromium') {
+      for (const host of ['127.0.0.1', '127.0.0.2']) {
+        cookies.push({ ...base, secure: true, sameSite: 'None', partitionKey: 'https://' + host, value: host });
+      }
+    }
+    // The native store replaces an existing identity, even if its value differs.
+    await context.addCookies([{ ...base, value: 'old' }]);
+    await context.addCookies(cookies);
+    const scopes = entries => entries.filter(c => c.name === base.name)
+      .map(c => [c.path, c.partitionKey, c.value]).sort();
+    assert.deepEqual(scopes(await context.cookies()), scopes(cookies));
+    await first.fetch(site.base + '/ok', t.signal);
+    const bytes = await readFile(path), previous = first.session.state.browser_state;
+    const read = context.cookies.bind(context);
+    context.cookies = async (...args) => [...await read(...args), { ...base, value: 'conflict' }];
+    await assert.rejects(first.fetch(site.base + '/ok', t.signal), { code: 'STORAGE_ERROR', stage: 'session' });
+    assert.ok(previous === first.session.state.browser_state);
+    await first.close();
+    assert.ok(bytes.equals(await readFile(path)));
+    const second = create();
+    await second.fetch(site.base + '/read-session', t.signal);
+    assert.ok(second.session.restoredFromDisk);
+    assert.deepEqual(scopes(await second.generation.context.cookies()), scopes(cookies));
+  });
+}

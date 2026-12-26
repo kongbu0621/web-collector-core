@@ -1,29 +1,29 @@
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
-import {spawn} from 'node:child_process';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {collect,resume,validateConfig,eventSchema} from '../../dist/index.js';
+import {browserFiles} from '../../dist/backends/browser-files.js';
+import {camoufoxOptions} from '../../dist/backends/browser-launch.js';
 import {SessionStore} from '../../dist/storage/session-store.js';
 import {RunStore} from '../../dist/storage/run-store.js';
+import {checkFixtureRequests} from '../../scripts/browser-acceptance.mjs';
 import {trustedFixture} from '../tls/trusted-fixture.mjs';
 
 const manifest=process.env.COLLECTOR_TEST_BROWSER_MANIFEST;
 assert.ok(manifest,'HTTPS policy tests require real pinned browsers, never skip.');
 let site,generated;const proof=[];
-before(async()=>{
-  site=await trustedFixture();const installed=JSON.parse(await readFile(manifest,'utf8'));
-  generated=await new Promise((resolve,reject)=>{
-    const child=spawn(process.execPath,['dist/backends/camoufox-options-worker.js'],{env:{...process.env,CAMOUFOX_INSTALL_DIR:installed.camoufox.directory},stdio:['pipe','pipe','pipe']});
-    let text='',errors='';child.stdout.on('data',c=>text+=c);child.stderr.on('data',c=>errors+=c);child.on('error',reject);
-    child.on('close',code=>code?reject(new Error(errors)):resolve(JSON.parse(text)));
-    child.stdin.end(JSON.stringify({executable:join(installed.camoufox.directory,'camoufox'),headless:true}));
-  });
+before(async t=>{
+  // Validate the worker reply before opening the HTTPS listener.
+  generated=await camoufoxOptions(await browserFiles(manifest,'camoufox'),true,t.signal);
+  site=await trustedFixture();
 });
 after(async()=>{
+  if(!site)return;
+  // A failed evidence write must not keep the test server listening.
+  await site.close();
   if(process.env.COLLECTOR_HTTPS_EVIDENCE)await writeFile(process.env.COLLECTOR_HTTPS_EVIDENCE,JSON.stringify({status:'CAPTURED',fixture:'temporary trusted HTTPS; original browser TLS verification retained',cases:proof},null,2)+'\n');
-  await site?.close();
 });
 const limits={min_interval_ms:0,http_timeout_ms:5000,browser_timeout_ms:20000,run_timeout_ms:180000};
 const pages=events=>events.filter(e=>e.type==='page_result').map(e=>e.data);
@@ -54,9 +54,12 @@ for(const mode of ['browser','stealth']){
     assert.equal(recs(events)[0].payload.title,'OK');assert.equal(hits.filter(h=>h.url==='/ok').length,1);
   });
   test(`${mode}: all five HTTPS redirect statuses stop before robots-denied target`,async()=>{
-    const {events,hits}=await run(mode,[301,302,303,307,308].map(s=>redirect('/denied',s)));
-    assert.equal(pages(events).length,5);assert.ok(pages(events).every(p=>p.error?.code==='POLICY_DENIED'),JSON.stringify(pages(events)));
-    assert.equal(recs(events).length,0);assert.ok(!hits.some(h=>h.url==='/denied'));
+    const paths=[301,302,303,307,308].map(s=>redirect('/denied',s));
+    const {events,hits}=await run(mode,paths);
+    checkFixtureRequests(site.base,hits,paths);
+    assert.deepEqual(pages(events).map(p=>p.url),paths.map(path=>site.base+path));
+    assert.ok(pages(events).every(p=>p.error?.code==='POLICY_DENIED'&&p.error.stage==='robots'),JSON.stringify(pages(events)));
+    assert.equal(recs(events).length,0);
   });
   test(`${mode}: HTTPS documents and frames cannot borrow resource hosts`,async()=>{
     const other=site.base.replace('127.0.0.1','127.0.0.2');

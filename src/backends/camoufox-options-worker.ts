@@ -1,6 +1,7 @@
 // Isolated process: camoufox-js resolves its install directory at import time.
 // Avoid mutating the caller's environment or sharing fingerprints between runs.
 import { launchOptions } from 'camoufox-js';
+import { parseUniqueJson } from '../adapters/plain-json.js';
 try {
   // Pipe boundaries can split a UTF-8 sequence. Bound the bytes before decoding.
   const parts: Buffer[] = [];
@@ -17,16 +18,20 @@ try {
   const options = await launchOptions({ executable_path: executable, ff_version: 152,
     i_know_what_im_doing: true, headless, os: 'linux', geoip: false, block_webrtc: true,
     exclude_addons: ['UBO'], addons: [], env: {}, config: config ?? {}, firefox_user_prefs: prefs ?? {} });
-  if (frozenConfig !== undefined) {
-    // Upstream fills absent optional keys from a newly sampled fingerprint.
-    // Reuse the entire saved configuration, including deliberately absent keys.
-    options.env ??= {};
-    for (const key of Object.keys(options.env)) if (/^CAMOU_CONFIG_\d+$/.test(key)) delete options.env[key];
-    const text = JSON.stringify(frozenConfig);
-    for (let offset = 0; offset < text.length; offset += 2047) options.env[`CAMOU_CONFIG_${Math.floor(offset / 2047) + 1}`] = text.slice(offset, offset + 2047);
-    if (frozenPrefs !== undefined) options.firefoxUserPrefs = frozenPrefs;
-  }
-  const chunks = Object.entries(options.env ?? {}).filter(([key]) => /^CAMOU_CONFIG_\d+$/.test(key))
-    .sort(([a], [b]) => Number(a.slice(13)) - Number(b.slice(13))).map(([, value]) => value);
-  process.stdout.write(JSON.stringify({ options, config: JSON.parse(chunks.join('')) }));
+  // Upstream fills absent optional keys from a newly sampled fingerprint.
+  // Return the saved object intact, or join the fresh slices before encoding.
+  // The launcher alone splits the final configuration for the browser.
+  options.env ??= {};
+  const env = options.env;
+  const keys = Object.keys(env).filter(key => key.startsWith('CAMOU_CONFIG_'));
+  // Read exactly 1..N. Sorting and joining arbitrary keys can silently
+  // discard a missing slice or coerce a non-string into valid JSON.
+  const effective = frozenConfig === undefined ? parseUniqueJson(keys.map((_, index) => {
+    const part = env['CAMOU_CONFIG_' + (index + 1)];
+    if (typeof part !== 'string' || !part.length) throw new Error();
+    return part;
+  }).join('')) : frozenConfig;
+  for (const key of keys) delete env[key];
+  if (frozenConfig !== undefined && frozenPrefs !== undefined) options.firefoxUserPrefs = frozenPrefs;
+  process.stdout.write(JSON.stringify({ options, config: effective }));
 } catch { process.stderr.write('Camoufox local configuration failed.\n'); process.exitCode = 1; }

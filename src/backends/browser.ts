@@ -12,7 +12,7 @@ import { ResourceScope } from '../core/resource-scope.js';
 import { decideCleanup } from '../core/cleanup-decision.js';
 import { decideOperationFailure } from '../core/run-decision.js';
 import { OperationGroup, onceAsync } from '../core/lifecycle.js';
-import { BrowserResources } from './browser-resources.js';
+import { BrowserResources, checkedBrowserStorage } from './browser-resources.js';
 import { browserError } from './browser-errors.js';
 
 // A page can report a crash before the last response arrives. The first
@@ -135,13 +135,28 @@ export class BrowserBackend {
         }
         throw new CollectorError('STORAGE_ERROR','session','Cannot read the owned browser frame storage.');
       }
-      if(state){checkedUrl(state.origin+'/',this.scope);origins.set(state.origin,state);}
+      checkCapture();
+      if (state === null) continue; // Storage access denied by the browser.
+      if (typeof state?.origin !== 'string')
+        throw new CollectorError('STORAGE_ERROR', 'session', 'Invalid private browser storage.');
+      checkedUrl(state.origin + '/', this.scope);
+      origins.set(state.origin, state);
     }
     checkCapture();
     const cookies = await this.context!.cookies();
     checkCapture();
-    this.session.state.browser_state={cookies,origins:[...origins.values()].sort((a,b)=>a.origin.localeCompare(b.origin))};
-    await this.session.save();
+    const snapshot = checkedBrowserStorage({ cookies, origins: [...origins.values()] }, this.source, this.files.backend);
+    snapshot.origins.sort((a, b) => a.origin.localeCompare(b.origin));
+    const previous = this.session.state;
+    const next = { ...previous, browser_state: snapshot };
+    this.session.state = next;
+    try { await this.session.save(); }
+    catch (error) {
+      // A rejected write (for example, the session byte limit) must not
+      // replace the in-memory snapshot or undo a concurrent invalidation.
+      if (this.session.state === next) this.session.state = previous;
+      throw error;
+    }
   }
   fetch(input: string, runSignal: AbortSignal): Promise<HttpPage> {
     if (this.stopped.signal.aborted) return Promise.reject(abortError(this.stopped.signal));

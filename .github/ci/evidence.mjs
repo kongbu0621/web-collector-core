@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { decodeJson } from '../../scripts/install-browsers.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
 export const shards = 8;
@@ -9,12 +10,19 @@ export function partition(files, index) {
 }
 
 export const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+export const decodeText = bytes => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+
+function checkDuration(line, prefix) {
+  assert.ok(line?.startsWith(prefix), 'Missing TAP duration');
+  const value = line.slice(prefix.length);
+  assert.ok(/^\d+(?:\.\d+)?(?:e[+-]?\d+)?$/.test(value) && Number.isFinite(Number(value)), 'Invalid TAP duration');
+}
 
 // Node's pinned TAP reporter gives every successful test and suite a
 // diagnostic block. A test with children can look just like a suite.
 function resultType(lines, index, indent) {
   assert.equal(lines[index], indent + '---', 'Missing TAP diagnostics');
-  assert.ok(lines[index + 1]?.startsWith(indent + 'duration_ms: '), 'Missing TAP duration');
+  checkDuration(lines[index + 1], indent + 'duration_ms: ');
   const type = lines[index + 2];
   assert.ok(type === indent + "type: 'test'" || type === indent + "type: 'suite'", 'Invalid TAP result type');
   assert.equal(lines[index + 3], indent + '...', 'Incomplete TAP diagnostics');
@@ -26,7 +34,7 @@ function resultType(lines, index, indent) {
 export function totals(tap, results = []) {
   const lines = tap.trimEnd().split(/\r?\n/);
   assert.equal(lines.shift(), 'TAP version 13');
-  assert.match(lines.pop(), /^# duration_ms \d+(?:\.\d+)?$/);
+  checkDuration(lines.pop(), '# duration_ms ');
   const footer = lines.splice(-7);
   const counts = {};
   for (const key of ['tests', 'suites', 'pass', 'fail', 'cancelled', 'skipped', 'todo']) {
@@ -75,13 +83,30 @@ export function totals(tap, results = []) {
   return counts;
 }
 
+export function checkNames(checks, names, context = '') {
+  assert.ok(Array.isArray(checks) && checks.every(name => typeof name === 'string' && name.trim()));
+  const seen = new Set(checks);
+  assert.equal(seen.size, checks.length, context + 'Duplicate check');
+  for (const name of names) assert.ok(seen.has(name), context + 'Missing check ' + name);
+  return { checks: seen.size };
+}
+
+// A suite or a nested result with the same label cannot stand in for the
+// required top-level test. Ordinals can change as new regressions are added.
+export function checkTopLevelTests(results, required, context) {
+  assert.ok(Array.isArray(required) && required.length && new Set(required).size === required.length);
+  const names = results.filter(([line, type]) => type === 'test' && line.startsWith('ok '))
+    .map(([line]) => line.replace(/^ok \d+ - /, ''));
+  checkNames(names, required, context);
+}
+
 // With --test-concurrency=1, each file occupies a consecutive slice of TAP.
 // Bind that slice to the passes seen by Node for the same entry file.
-export function checkFiles(files, cases, tap) {
+export function checkFiles(files, cases, tap, requiredTests = {}) {
   const results = [];
   const counts = totals(tap, results);
   assert.ok(cases.trim(), 'Missing test file summaries');
-  const rows = cases.trimEnd().split('\n').map(line => JSON.parse(line));
+  const rows = cases.trimEnd().split('\n').map(line => decodeJson(Buffer.from(line), 'case summary', false));
   assert.deepEqual(rows.map(r => r.file), files, 'Missing, duplicate or out-of-order test file summaries');
   const sum = { tests: 0, suites: 0, topLevel: 0 };
   for (const row of rows) {
@@ -98,6 +123,10 @@ export function checkFiles(files, cases, tap) {
     assert.equal(entries.filter(([line]) => line.startsWith('ok ')).length, c.topLevel, 'Top-level count: ' + row.file);
     assert.equal(entries.filter(([, type]) => type === 'suite').length, c.suites, 'Suite count: ' + row.file);
     assert.equal(sha(JSON.stringify(entries)), row.resultsSha256, 'TAP results differ for ' + row.file);
+    // Node reports children before their parent. Every file must end at the root.
+    assert.ok(entries.at(-1)?.[0].startsWith('ok '), 'Incomplete TAP tree at file boundary: ' + row.file);
+    if (Object.hasOwn(requiredTests, row.file))
+      checkTopLevelTests(entries, requiredTests[row.file], row.file + ': ');
   }
   for (const key of Object.keys(sum)) assert.equal(sum[key], counts[key], 'File/TAP mismatch: ' + key);
   return counts;
@@ -108,6 +137,9 @@ export function checkCore(files, readShard, { head, run, attempt, build, testsSh
   assert.match(attempt, /^[1-9]\d*$/);
   assert.match(build, /^[a-f0-9]{64}$/);
   assert.match(testsSha256, /^[a-f0-9]{64}$/);
+  for (const file of Object.keys(policy.coreRegressions)) {
+    assert.ok(files.includes(file), 'Missing core regression file: ' + file);
+  }
   const parts = [];
   let tests = 0;
   for (let index = 1; index <= shards; index++) {
@@ -123,10 +155,11 @@ export function checkCore(files, readShard, { head, run, attempt, build, testsSh
     assert.deepEqual(manifest.files, partition(files, index), 'Incorrect files in shard ' + index);
     assert.equal(manifest.hashes.tap, sha(tap), 'TAP digest mismatch in shard ' + index);
     assert.equal(manifest.hashes.cases, sha(cases), 'Case digest mismatch in shard ' + index);
-    const counts = checkFiles(manifest.files, cases, tap);
+    const counts = checkFiles(manifest.files, cases, tap, policy.coreRegressions);
     tests += counts.tests;
     parts.push({ index, attempt: manifest.attempt, files: manifest.files.length, ...counts, hashes: manifest.hashes });
   }
-  assert.ok(tests >= policy.tests, 'Below PR 21 regression baseline');
+  const added = Object.values(policy.coreRegressions).flat().length;
+  assert.ok(tests >= policy.tests + added, 'Below PR 21 regression baseline plus required core regressions');
   return { files: files.length, tests, pass: tests, build, testsSha256, parts };
 }
