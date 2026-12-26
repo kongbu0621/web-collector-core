@@ -22,18 +22,124 @@
   "tests": 10065,
   "browserTests": 94,
   "browserFiles": {
-    "tests/browser/batch.test.mjs": 1,
-    "tests/browser/discovery.test.mjs": 2,
-    "tests/browser/doctor-paths.test.mjs": 2,
-    "tests/browser/evidence.test.mjs": 4,
-    "tests/browser/guard-binding.test.mjs": 2,
-    "tests/browser/https-policy.test.mjs": 29,
-    "tests/browser/integration.test.mjs": 27,
-    "tests/browser/plugins.test.mjs": 3,
-    "tests/browser/review-doctor.test.mjs": 2,
-    "tests/browser/review-fetch-cleanup.test.mjs": 6,
-    "tests/browser/rf2-page-ownership.test.mjs": 10,
-    "tests/browser/rf2b-generation.test.mjs": 6
+    "tests/browser/batch.test.mjs": [
+      "A15 real browsers share one reservation through shutdown, no live engine after batch"
+    ],
+    "tests/browser/discovery.test.mjs": [
+      "browser: rendered next links survive pause/resume and export the complete result",
+      "stealth: rendered next links survive pause/resume and export the complete result"
+    ],
+    "tests/browser/doctor-paths.test.mjs": [
+      "A02 CLI returns resolved module and verified executable paths with versions",
+      "A02 malformed path never enters doctor output"
+    ],
+    "tests/browser/evidence.test.mjs": [
+      "browser captures validated DOM and actual viewport before page release",
+      "stealth captures validated DOM and actual viewport before page release",
+      "browser login invalidation clears cookies and domain storage before same-run reuse",
+      "stealth login invalidation clears cookies and domain storage before same-run reuse"
+    ],
+    "tests/browser/guard-binding.test.mjs": [
+      "Camoufox waits for observed ownership after two missed local bind probes",
+      "Camoufox cancellation while binding is unacknowledged sends no target request"
+    ],
+    "tests/browser/https-policy.test.mjs": [
+      "browser: trusted HTTPS redirects succeed with native TLS",
+      "browser: all five HTTPS redirect statuses stop before robots-denied target",
+      "browser: HTTPS documents and frames cannot borrow resource hosts",
+      "browser: HTTPS credential redirect is blocked without logging credentials",
+      "browser: HTTPS fetch and script redirects are checked before target dispatch",
+      "browser: HTTPS worker redirects succeed and enforce robots",
+      "browser: nested HTTPS frames follow allowed redirects",
+      "browser: explicitly allowed cross-origin nested HTTPS frames remain usable",
+      "browser: HTTPS redirect and per-page budgets stop before target",
+      "browser: explicit robots opt-out still follows a permitted HTTPS redirect",
+      "browser: HTTPS redirect pacing survives a journal delay before dispatch",
+      "browser: HTTPS redirect pacing and explicit 307 read-only POST preserve body",
+      "browser: pause during HTTPS redirect pacing resumes without stale guard state",
+      "browser: cancelling an HTTPS redirect prevents the next hop",
+      "stealth: trusted HTTPS redirects succeed with native TLS",
+      "stealth: all five HTTPS redirect statuses stop before robots-denied target",
+      "stealth: HTTPS documents and frames cannot borrow resource hosts",
+      "stealth: HTTPS credential redirect is blocked without logging credentials",
+      "stealth: HTTPS fetch and script redirects are checked before target dispatch",
+      "stealth: HTTPS worker redirects succeed and enforce robots",
+      "stealth: nested HTTPS frames follow allowed redirects",
+      "stealth: explicitly allowed cross-origin nested HTTPS frames remain usable",
+      "stealth: HTTPS redirect and per-page budgets stop before target",
+      "stealth: explicit robots opt-out still follows a permitted HTTPS redirect",
+      "stealth: HTTPS redirect pacing survives a journal delay before dispatch",
+      "stealth: HTTPS redirect pacing and explicit 307 read-only POST preserve body",
+      "stealth: pause during HTTPS redirect pacing resumes without stale guard state",
+      "stealth: cancelling an HTTPS redirect prevents the next hop",
+      "Camoufox frozen fingerprint excludes temporary guard path and nonce"
+    ],
+    "tests/browser/integration.test.mjs": [
+      "doctor actually launches both pinned engines; no browser substitution",
+      "browser: real JavaScript rendering and genuine engine features",
+      "browser: private cookie/localStorage reuse, backend and source isolation",
+      "browser: bounded challenge handling, auth marker and status classification",
+      "stealth: real JavaScript rendering and genuine engine features",
+      "stealth: private cookie/localStorage reuse, backend and source isolation",
+      "stealth: bounded challenge handling, auth marker and status classification",
+      "auto performs HTTP -> Chromium -> real Camoufox with one shared attempt budget",
+      "auto does not escalate 429, 401, permission denial or robots denial",
+      "total run attempt budget stops pending work",
+      "read-only click and selector wait complete before extraction",
+      "POST is blocked and cannot cause a server mutation",
+      "browser robots, redirect and credential URL policies hold before outgoing requests",
+      "browser transfer and subrequest budgets are enforced",
+      "browser cancellation closes the run and reports no successful record",
+      "HTTP session reuse stays separate from browser contexts",
+      "incompatible session bindings and concurrent writers are refused",
+      "wrong or missing pinned browser files fail without silently switching engines",
+      "resource hosts need explicit scope and exact private-address exceptions",
+      "both browsers keep TLS validation enabled",
+      "a page timeout permits later pages to use a fresh browser",
+      "explicit read-only POST endpoints work in both real engines",
+      "browser: HTTP redirect robots denial prevents the redirected request",
+      "browser: persisted browser session and queue resume after SIGKILL",
+      "stealth: HTTP redirect robots denial prevents the redirected request",
+      "stealth: persisted browser session and queue resume after SIGKILL",
+      "HTTP document redirect cannot borrow the wider resource host scope"
+    ],
+    "tests/browser/plugins.test.mjs": [
+      "browser: registered adapter parses actual rendered content after core backend selection",
+      "stealth: registered adapter parses actual rendered content after core backend selection",
+      "auto: registered adapter parses actual rendered content after core backend selection"
+    ],
+    "tests/browser/review-doctor.test.mjs": [
+      "doctor unbind failure closes real browser and proxy resources and reports unavailability",
+      "doctor gate-close failure closes real browser and proxy resources and reports unavailability"
+    ],
+    "tests/browser/review-fetch-cleanup.test.mjs": [
+      "browser fetch normal cleanup failure releases the page without an unhandled rejection",
+      "browser fetch abort cleanup failure releases the page without an unhandled rejection",
+      "browser fetch download cleanup failure releases the page without an unhandled rejection",
+      "stealth fetch normal cleanup failure releases the page without an unhandled rejection",
+      "stealth fetch abort cleanup failure releases the page without an unhandled rejection",
+      "stealth fetch download cleanup failure releases the page without an unhandled rejection"
+    ],
+    "tests/browser/rf2-page-ownership.test.mjs": [
+      "browser RF2 page ownership: download",
+      "browser RF2 page ownership: dialog",
+      "browser RF2 page ownership: storage-cancel",
+      "browser RF2 page ownership: reported-storage-cancel",
+      "browser RF2 page ownership: route-cleanup",
+      "stealth RF2 page ownership: download",
+      "stealth RF2 page ownership: dialog",
+      "stealth RF2 page ownership: storage-cancel",
+      "stealth RF2 page ownership: reported-storage-cancel",
+      "stealth RF2 page ownership: route-cleanup"
+    ],
+    "tests/browser/rf2b-generation.test.mjs": [
+      "browser RF2b generation ownership: restart-session",
+      "browser RF2b generation ownership: close-active",
+      "browser RF2b generation ownership: late-context",
+      "stealth RF2b generation ownership: restart-session",
+      "stealth RF2b generation ownership: close-active",
+      "stealth RF2b generation ownership: late-context"
+    ]
   },
   "browserConsumer": [
     "relocated-native-request-guards",

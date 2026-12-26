@@ -83,9 +83,26 @@ export function totals(tap, results = []) {
   return counts;
 }
 
+export function checkNames(checks, names, context = '') {
+  assert.ok(Array.isArray(checks) && checks.every(name => typeof name === 'string' && name.trim()));
+  const seen = new Set(checks);
+  assert.equal(seen.size, checks.length, context + 'Duplicate check');
+  for (const name of names) assert.ok(seen.has(name), context + 'Missing check ' + name);
+  return { checks: seen.size };
+}
+
+// A suite or a nested result with the same label cannot stand in for the
+// required top-level test. Ordinals can change as new regressions are added.
+export function checkTopLevelTests(results, required, context) {
+  assert.ok(Array.isArray(required) && required.length && new Set(required).size === required.length);
+  const names = results.filter(([line, type]) => type === 'test' && line.startsWith('ok '))
+    .map(([line]) => line.replace(/^ok \d+ - /, ''));
+  checkNames(names, required, context);
+}
+
 // With --test-concurrency=1, each file occupies a consecutive slice of TAP.
 // Bind that slice to the passes seen by Node for the same entry file.
-export function checkFiles(files, cases, tap, minimums = {}) {
+export function checkFiles(files, cases, tap, requiredTests = {}) {
   const results = [];
   const counts = totals(tap, results);
   assert.ok(cases.trim(), 'Missing test file summaries');
@@ -96,8 +113,6 @@ export function checkFiles(files, cases, tap, minimums = {}) {
     assert.equal(row.success, true, row.file);
     const c = row.counts;
     assert.ok(c.tests > 0 && c.topLevel > 0 && c.tests === c.passed, row.file);
-    if (Object.hasOwn(minimums, row.file))
-      assert.ok(c.tests >= minimums[row.file], 'Below browser regression baseline: ' + row.file);
     for (const key of ['failed', 'cancelled', 'skipped', 'todo']) assert.equal(c[key], 0, row.file);
     const start = sum.tests + sum.suites;
     for (const key of Object.keys(sum)) {
@@ -108,6 +123,8 @@ export function checkFiles(files, cases, tap, minimums = {}) {
     assert.equal(entries.filter(([line]) => line.startsWith('ok ')).length, c.topLevel, 'Top-level count: ' + row.file);
     assert.equal(entries.filter(([, type]) => type === 'suite').length, c.suites, 'Suite count: ' + row.file);
     assert.equal(sha(JSON.stringify(entries)), row.resultsSha256, 'TAP results differ for ' + row.file);
+    if (Object.hasOwn(requiredTests, row.file))
+      checkTopLevelTests(entries, requiredTests[row.file], row.file + ': ');
   }
   for (const key of Object.keys(sum)) assert.equal(sum[key], counts[key], 'File/TAP mismatch: ' + key);
   return counts;

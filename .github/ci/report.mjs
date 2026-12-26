@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { consumerReport } from '../../scripts/dependency-inventory.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import { buildDigest, buildFiles, coreFiles, sha, shards, testsDigest } from './core.mjs';
-import { checkCore, decodeText, totals } from './evidence.mjs';
+import { checkCore, checkNames, checkTopLevelTests, decodeText, totals } from './evidence.mjs';
 import { verifyBrowsers } from './browsers.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
@@ -24,13 +24,6 @@ const external = [
   ['Windows x86_64 locked builds and native acceptance', 'BLOCKED'],
   ['Release candidate, licence review and final evidence', 'NOT_RUN'],
 ];
-function checkNames(checks, names) {
-  assert.ok(Array.isArray(checks) && checks.every(name => typeof name === 'string' && name.trim()));
-  const seen = new Set(checks);
-  assert.equal(seen.size, checks.length, 'Duplicate check');
-  for (const name of names) assert.ok(seen.has(name), 'Missing check ' + name);
-  return { checks: seen.size };
-}
 
 function checkList(report, names) {
   assert.equal(report.status, 'PASS');
@@ -216,10 +209,8 @@ export function verify(dir, head, run, attempt) {
     rules: recorded('report-tests.tap', tap => {
       const results = [];
       const counts = totals(tap, results);
-      const names = results.filter(([line, type]) => type === 'test' && line.startsWith('ok '))
-        .map(([line]) => line.replace(/^ok \d+ - /, ''));
       assert.ok(counts.tests >= policy.rules.length, 'Missing CI tests');
-      checkNames(names, policy.rules);
+      checkTopLevelTests(results, policy.rules);
       return counts;
     }),
     baseline: recorded('baseline.json', info => {

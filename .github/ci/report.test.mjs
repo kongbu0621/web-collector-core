@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { consumerReport } from '../../scripts/dependency-inventory.mjs';
 import { createHash } from 'node:crypto';
@@ -93,11 +94,11 @@ test('browser evidence requires both pinned launches and the current test run', 
   }
   const expected = { head: 'a'.repeat(40), run: '42', platform: 'linux-x64', node: process.version,
     build: sha('dist'), lock: sha('lock'), testsSha256: sha('tests'), files: Object.keys(policy.browserFiles) };
-  const check = (sizes, change = () => {}) => {
-    const count = Object.values(sizes).reduce((a, b) => a + b, 0);
-    const tap = fixtureTap(count), entries = [];
+  const check = (files, change = () => {}) => {
+    const names = Object.values(files).flat();
+    const tap = fixtureTap(names.length, names), entries = [];
     totals(tap, entries);
-    const cases = Object.entries(sizes).map(([file, tests]) => JSON.stringify({
+    const cases = Object.entries(files).map(([file, { length: tests }]) => JSON.stringify({
       file, success: true, resultsSha256: sha(JSON.stringify(entries.splice(0, tests))),
       counts: { tests, passed: tests, topLevel: tests, suites: 0, failed: 0, cancelled: 0, skipped: 0, todo: 0 },
     })).join('\n');
@@ -107,11 +108,24 @@ test('browser evidence requires both pinned launches and the current test run', 
   };
   const baseline = policy.browserFiles;
   assert.equal(expected.files.length, 12);
+  assert.equal(Object.values(baseline).flat().length, policy.browserTests);
   assert.equal(check(baseline).pass, 94);
   const https = 'tests/browser/https-policy.test.mjs', integration = 'tests/browser/integration.test.mjs';
-  assert.equal(check({ ...baseline, [https]: 30 }).pass, 95);
-  assert.throws(() => check({ ...baseline, [https]: 28 }), /Below browser/);
-  assert.throws(() => check({ ...baseline, [https]: 28, [integration]: 28 }), /Below browser.*https-policy/);
+  const cases = baseline[https];
+  assert.equal(cases.length, 29);
+  assert.equal(check({ ...baseline, [https]: ['additional case', ...cases.toReversed()] }).pass, 95);
+  assert.throws(() => check({ ...baseline, [https]: cases.slice(1) }), /https-policy/);
+  assert.throws(() => check({ ...baseline, [https]: cases.slice(1),
+    [integration]: [...baseline[integration], cases[0]] }), /https-policy/);
+  // All of these have consistent TAP, file totals and digests. The count
+  // alone cannot tell if both modes actually ran the expected cases.
+  for (const replacement of [
+    ['another case', ...cases.slice(1)],
+    [...cases, cases[0]],
+    cases.map(name => name.replace(/^stealth:/, 'browser:')),
+  ]) assert.throws(() => check({ ...baseline, [https]: replacement }), /https-policy/);
+  assert.throws(() => check({ ...baseline, [https]: [baseline[integration][0], ...cases.slice(1)],
+    [integration]: [cases[0], ...baseline[integration].slice(1)] }), /https-policy/);
   for (const key of Object.keys(expected)) assert.throws(() => check(baseline, r => { delete r.inputs[key]; }));
   for (const corrupt of [r => delete r.probes.chromium, r => r.probes.camoufox.guard = false,
     r => r.probes.chromium.build = 'chromium-full', r => r.probes.camoufox.version = 'wrong',
@@ -149,6 +163,21 @@ test('browser package checks require the same tarball and both HTTPS policies', 
   }
 });
 
+function writeJournal(dir, events) {
+  const db = new DatabaseSync(join(dir, 'run.sqlite'));
+  try {
+    db.exec('DROP TABLE IF EXISTS events; DROP TABLE IF EXISTS records;' +
+      'CREATE TABLE events(seq INTEGER PRIMARY KEY, json TEXT);' +
+      'CREATE TABLE records(id INTEGER PRIMARY KEY, json TEXT, acknowledged INTEGER);');
+    for (const event of events) {
+      db.prepare('INSERT INTO events VALUES (?,?)').run(event.seq, JSON.stringify(event));
+      if (event.type === 'record_committed')
+        db.prepare('INSERT INTO records(json, acknowledged) VALUES (?,1)').run(JSON.stringify(event.data));
+    }
+  } finally { db.close(); }
+  writeFileSync(join(dir, 'state.json'), JSON.stringify(events.at(-1).data));
+}
+
 test('installed CLI delivery matches both JSONL logs and the journal summary', async t => {
   const data = mkdtempSync(join(tmpdir(), 'report-delivery-'));
   t.after(() => rmSync(data, { recursive: true, force: true }));
@@ -161,6 +190,7 @@ test('installed CLI delivery matches both JSONL logs and the journal summary', a
     ({ type, run_id: id, seq: i + 1, data: [{}, record, summary][i] }));
   const lines = rows => Buffer.from(rows.map(row => JSON.stringify(row) + '\n').join(''));
   const stdout = lines(events), records = lines([record]);
+  writeJournal(dir, events);
   const run = (out = stdout, log = stdout, saved = records, journal = summary) => {
     writeFileSync(join(dir, 'events.jsonl'), log);
     writeFileSync(join(dir, 'records.jsonl'), saved);
@@ -184,6 +214,15 @@ test('installed CLI delivery matches both JSONL logs and the journal summary', a
   const invalid = Buffer.from(stdout);
   invalid[invalid.indexOf('Café')] = 0xff;
   await assert.rejects(run(invalid), /utf-8/i);
+  const edited = structuredClone(events);
+  edited[1].data.payload.title = 'edited';
+  await assert.rejects(run(lines(edited), lines(edited), altered), /SQLite event/);
+  writeFileSync(join(dir, 'state.json'), JSON.stringify({ ...summary, seq: 7 }));
+  await assert.rejects(run(), /state.json/);
+  writeJournal(dir, events);
+  const db = new DatabaseSync(join(dir, 'run.sqlite'));
+  try { db.exec('UPDATE records SET acknowledged=0'); } finally { db.close(); }
+  await assert.rejects(run(), /SQLite record/);
 });
 
 test('installed CLI pause requires SIGINT and an uninterrupted resume sequence', async t => {
@@ -222,8 +261,10 @@ test('installed CLI pause requires SIGINT and an uninterrupted resume sequence',
     writeFileSync(join(dir, 'events.jsonl'), bytes);
     return checkDelivery(bytes, root, { eventSchema: { parse: () => {} }, readRun: async () => rows.at(-1).data }, options);
   };
+  writeJournal(dir, events.slice(0, 3));
   await verifyOutput(events.slice(0, 3), { paused: true });
   await assert.rejects(verifyOutput(events.slice(0, 3), { paused: true }, Buffer.concat([prefix, Buffer.from('partial')])), /Truncated/);
+  writeJournal(dir, events);
   await verifyOutput(events, { resumeAfter: 3 });
   await assert.rejects(verifyOutput(events, { resumeAfter: 2 }));
   for (const change of [

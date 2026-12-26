@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { decodeJson } from './install-browsers.mjs';
 
 // promisified execFile owns the timeout, output cap and child lifetime. Watch
@@ -64,8 +65,24 @@ export function checkRun(events, terminal = 'run_finished') {
   return { id, summary, records };
 }
 
+// readRun validates the journal and returns the summary. Compare individual
+// deliveries too, since the CLI and both JSONL projections can agree on an
+// incorrect event without changing the final counts.
+function checkJournal(dir, events, records) {
+  const db = new DatabaseSync(join(dir, 'run.sqlite'), { readOnly: true });
+  try {
+    const rows = db.prepare('SELECT seq, CAST(json AS BLOB) AS body FROM events ORDER BY seq').all();
+    assert.equal(rows.length, events.length, 'SQLite event count');
+    for (const [i, row] of rows.entries()) {
+      assert.equal(row.seq, events[i].seq, 'SQLite event sequence');
+      assert.deepEqual(decodeJson(row.body, 'SQLite event', false), events[i], 'SQLite event ' + row.seq);
+    }
+    const saved = db.prepare('SELECT CAST(json AS BLOB) AS body FROM records WHERE acknowledged=1 ORDER BY id').all();
+    assert.deepEqual(saved.map(row => decodeJson(row.body, 'SQLite record', false)), records, 'SQLite record delivery');
+  } finally { db.close(); }
+}
+
 // Check full CLI output from the start of the run, including any resumed suffix.
-// Read the two output files before opening the journal through the public API.
 export async function checkDelivery(stdout, dataDir, { eventSchema, readRun }, { paused = false, resumeAfter = 0 } = {}) {
   const events = jsonLines(stdout, 'CLI output');
   for (const event of events) eventSchema.parse(event);
@@ -81,11 +98,14 @@ export async function checkDelivery(stdout, dataDir, { eventSchema, readRun }, {
     assert.equal(resumed.data.config_hash, events[0].data.config_hash);
   } else assert.deepEqual(lifecycle, ['run_started', terminal]);
   assert.deepEqual(summary.output, { events: `runs/${id}/events.jsonl`, records: `runs/${id}/records.jsonl` });
+  const dir = join(dataDir, 'runs', id);
   for (const [name, expected] of Object.entries({ events, records })) {
     const file = name + '.jsonl';
-    const bytes = await readFile(join(dataDir, 'runs', id, file));
+    const bytes = await readFile(join(dir, file));
     assert.deepEqual(jsonLines(bytes, file), expected, file + ' differs from CLI output');
   }
+  assert.deepEqual(decodeJson(await readFile(join(dir, 'state.json')), 'state.json', false), summary, 'state.json differs from CLI summary');
   assert.deepEqual(await readRun(id, { data_dir: dataDir }), summary, 'Journal differs from CLI summary');
+  checkJournal(dir, events, records);
   return events;
 }
