@@ -19,24 +19,6 @@ const checkSchema=decisionSchema.extend({binding_id:bindingIdSchema});
 export type BrowserDispatch = z.infer<typeof decisionSchema> & {main_document:boolean};
 export interface LocalProxyHandler { accepts(url:string):boolean; handle(req:http.IncomingMessage,res:http.ServerResponse):Promise<void> }
 
-// Only a confirmed disconnect releases the native session implicitly.
-// A failed status read still requires a detach attempt and a cleanup report.
-async function detachSession(session: CDPSession, connected: () => boolean): Promise<void> {
-  const failures: CleanupFailure[] = [];
-  const disconnected = () => {
-    try { return !connected(); }
-    catch (error) { failures.push({ resource: 'connection-status', error }); return false; }
-  };
-  if (disconnected()) return;
-  try { await session.detach(); }
-  catch (error) {
-    // A disconnect can explain a native protocol error, never a failed write.
-    if ((error instanceof CollectorError && error.code === 'STORAGE_ERROR') || !disconnected())
-      failures.unshift({ resource: 'detach', error });
-  }
-  if (failures.length) throw decideCleanup(undefined, failures);
-}
-
 // Browser-native pause points. TLS remains end-to-end; no response refetch or local CA.
 export class BrowserRequestGate implements LocalProxyHandler {
   readonly controlUrl = 'http://collector-guard.invalid/' + randomBytes(32).toString('hex');
@@ -128,22 +110,45 @@ const clear=request=>requests.delete(request.requestId);browser.webRequest.onCom
 fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
     await writeFile(join(this.addonDirectory,'background.js'),background,{mode:0o600});
   }
-  // A CDP command sent during Chromium shutdown can receive neither a reply
-  // nor a rejection. Only a confirmed disconnect ends that wait. Cancellation
-  // still needs to send Fetch.failRequest while the browser is connected.
+  // Creating and detaching a CDP session also send protocol commands. A
+  // disconnect releases native sessions but Playwright may never settle the
+  // corresponding promises. Cancellation alone must still join that work.
   private async command<T>(send: () => Promise<T>): Promise<T> {
     const { signal } = this.disconnected;
     checkAbort(signal);
     let disconnect!: () => void;
+    let fallback: NodeJS.Immediate | undefined;
     try {
-      return await new Promise<T>((resolve, reject) => {
-        disconnect = () => reject(signal.reason);
+      const result = await new Promise<T>((resolve, reject) => {
+        // Let an error already propagating through the promise chain win
+        // over the disconnect notification from the same turn.
+        disconnect = () => { fallback = setImmediate(() => reject(signal.reason)); };
         signal.addEventListener('abort', disconnect, { once: true });
         send().then(resolve, reject);
       });
+      checkAbort(signal);
+      return result;
     } finally {
+      clearImmediate(fallback);
       signal.removeEventListener('abort', disconnect);
     }
+  }
+  private async detachSession(session: CDPSession, connected: () => boolean): Promise<void> {
+    const failures: CleanupFailure[] = [];
+    const disconnected = () => {
+      if (this.disconnected.signal.aborted) return true;
+      // An unreadable status still requires a detach attempt and a report.
+      try { return !connected(); }
+      catch (error) { failures.push({ resource: 'connection-status', error }); return false; }
+    };
+    if (disconnected()) return;
+    try { await this.command(() => session.detach()); }
+    catch (error) {
+      // A disconnect can explain a native protocol error, never a failed write.
+      if ((error instanceof CollectorError && error.code === 'STORAGE_ERROR') || !disconnected())
+        failures.unshift({ resource: 'detach', error });
+    }
+    if (failures.length) throw decideCleanup(undefined, failures);
   }
   private async cancelPausedRequest(session: CDPSession, requestId: string, errorReason: 'Aborted' | 'BlockedByClient'): Promise<void> {
     try { await this.command(() => session.send('Fetch.failRequest', { requestId, errorReason })); }
@@ -158,9 +163,9 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       browser.on?.('disconnected', disconnected);
       checkAbort(this.stopped.signal);
       checkAbort(this.disconnected.signal);
-      const session=await this.cdp.acquire('session', () => browser.newBrowserCDPSession(), session => {
+      const session=await this.cdp.acquire('session', () => this.command(() => browser.newBrowserCDPSession()), session => {
         if (this.session === session) this.session = undefined;
-        return detachSession(session, () => browser.isConnected());
+        return this.detachSession(session, () => browser.isConnected());
       }, 10);
       checkAbort(this.stopped.signal); this.session=session;
       const paused = (event: unknown) => {
@@ -251,9 +256,9 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
     checkAbort(signal);this.redirects.clear();this.binding=undefined;this.page=page;
     this.pageSignal = signal;
     if(this.backend==='chromium'){
-      const session=await owner.acquire('session', () => page.context().newCDPSession(page), session => {
+      const session=await owner.acquire('session', () => this.command(() => page.context().newCDPSession(page)), session => {
         if(this.ownerSession===session)this.ownerSession=undefined;
-        return detachSession(session, () => !page.isClosed() && !!page.context().browser()?.isConnected());
+        return this.detachSession(session, () => !page.isClosed() && !!page.context().browser()?.isConnected());
       },10);
       checkAbort(signal); this.ownerSession=session;
       const attached=(event:any)=>{if(!signal.aborted&&this.ownedFrames.has(event.parentFrameId))this.ownedFrames.add(event.frameId);};

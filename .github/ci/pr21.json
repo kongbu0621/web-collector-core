@@ -53,7 +53,13 @@
       "RF2b Chromium disconnect preserves denial and stops later protocol sends",
       "RF2b Chromium disconnect during Fetch.enable rejects setup and removes its listener",
       "RF2b Chromium disconnect rejects page setup without waiting for a frame tree",
-      "RF2b Chromium disconnect skips queued and later authorization"
+      "RF2b Chromium disconnect skips queued and later authorization",
+      "RF2b Chromium disconnect ends pending browser CDP acquisition",
+      "RF2b Chromium disconnect ends pending browser CDP detach",
+      "RF2b Chromium disconnect ends pending page CDP acquisition",
+      "RF2b Chromium disconnect ends pending page CDP detach",
+      "RF2b Chromium disconnect keeps a simultaneous page setup storage error",
+      "RF2b Chromium disconnect keeps a simultaneous detach storage error"
     ],
     "tests/review-rf2b-launch.test.mjs": [
       "HTTPS setup isolates Camoufox options from CI, noisy reply false",

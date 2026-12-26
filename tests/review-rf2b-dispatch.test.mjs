@@ -195,6 +195,86 @@ test('RF2b Chromium disconnect skips queued and later authorization', async t =>
   assert.deepEqual(calls, ['Fetch.enable']);
 });
 
+for (const level of ['browser', 'page']) {
+  test('RF2b Chromium disconnect ends pending ' + level + ' CDP acquisition', { timeout: 5000 }, async t => {
+    const gate = new BrowserRequestGate('chromium', async () => {}, () => {});
+    t.after(() => gate.close());
+    const entered = Promise.withResolvers(), reply = Promise.withResolvers();
+    const acquire = () => { entered.resolve(); return reply.promise; };
+    const session = Object.assign(new EventEmitter(), { async send() {}, async detach() {} });
+    let connected = true;
+    const browser = Object.assign(new EventEmitter(), {
+      isConnected: () => connected,
+      newBrowserCDPSession: level === 'browser' ? acquire : async () => session,
+    });
+    const context = { browser: () => browser, newCDPSession: acquire };
+    const page = { context: () => context, isClosed: () => false };
+    if (level === 'page') await gate.attach(browser);
+    const setup = (level === 'browser' ? gate.attach(browser) : gate.bind(page, t.signal)).catch(error => error);
+    await entered.promise;
+    connected = false;
+    browser.emit('disconnected');
+    try {
+      assert.equal((await Promise.race([setup, tick()]))?.code, 'BROWSER_CRASH');
+      await gate.close();
+    } finally {
+      // Playwright can also deliver a reply after the disconnect notification.
+      if (level === 'page') reply.reject(new Error('late page protocol error'));
+      else reply.resolve(session);
+      await setup;
+      await gate.close();
+    }
+    assert.equal(browser.listenerCount('disconnected'), 0);
+    assert.equal(gate.session, undefined);
+    assert.equal(gate.ownerSession, undefined);
+    assert.deepEqual(session.eventNames(), []);
+  });
+
+  test('RF2b Chromium disconnect ends pending ' + level + ' CDP detach', { timeout: 5000 }, async t => {
+    const { gate, browser, bind, protocol } = await fixture(t, 'chromium');
+    const session = level === 'browser' ? protocol : (await bind()).cdp;
+    const entered = Promise.withResolvers(), reply = Promise.withResolvers();
+    session.detach = () => { entered.resolve(); return reply.promise; };
+    let closed = false;
+    const closing = gate.close().then(() => { closed = true; });
+    await entered.promise;
+    try {
+      await tick();
+      assert.equal(closed, false);
+      browser.isConnected = () => false;
+      browser.emit('disconnected');
+      await tick();
+      assert.equal(closed, true);
+    } finally {
+      reply.reject(new Error('late detach rejection'));
+      await closing;
+    }
+    assert.equal(browser.listenerCount('disconnected'), 0);
+    assert.deepEqual(session.eventNames(), []);
+  });
+}
+
+test('RF2b Chromium disconnect keeps a simultaneous page setup storage error', async t => {
+  const { gate, browser, bind } = await fixture(t, 'chromium');
+  const storage = new CollectorError('STORAGE_ERROR', 'journal', 'Write failed.');
+  await assert.rejects(bind(t.signal, async () => {
+    browser.emit('disconnected');
+    throw storage;
+  }), error => error === storage);
+  await gate.close();
+});
+
+test('RF2b Chromium disconnect keeps a simultaneous detach storage error', async t => {
+  const { gate, browser, protocol } = await fixture(t, 'chromium');
+  protocol.detach = async () => {
+    browser.isConnected = () => false;
+    browser.emit('disconnected');
+    throw new CollectorError('STORAGE_ERROR', 'journal', 'Write failed.');
+  };
+  await assert.rejects(gate.close(), { code: 'STORAGE_ERROR', stage: 'journal' });
+  assert.equal(browser.listenerCount('disconnected'), 0);
+});
+
 for (const failedRemoval of [false, true]) {
   test('RF2b stopped browser ignores captured dispatch, off failure=' + failedRemoval, async t => {
     const { gate, protocol, calls } = await fixture(t, 'chromium');
