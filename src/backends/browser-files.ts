@@ -4,9 +4,12 @@ import { readBoundedFile, readBoundedUtf8 } from '../storage/bounded-file.js';
 import { unchanged } from '../storage/file-resources.js';
 import { constants, createReadStream, lstatSync, type BigIntStats } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { debuglog } from 'node:util';
 import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import { CollectorError } from '../contracts/errors.js';
+
+const debug = debuglog('collector-doctor');
 
 const location = z.strictObject({ build: z.string(), directory: z.string() });
 const manifestSchema = z.strictObject({ schema_version: z.literal('1'), chromium: location.optional(), camoufox: location.optional() });
@@ -109,8 +112,21 @@ async function checkBrowserFiles(inputs: ReturnType<typeof readBrowserInputs>, b
     // An earlier file may have changed while a later one was being hashed.
     // Recheck the same inventory without yielding or rereading large binaries.
     const recheck = () => {
+      let index = 0;
       for (const [path, info] of revisions) {
-        if (!unchanged(info, lstatSync(path, { bigint: true }))) throw new Error('Browser installation changed.');
+        let current: BigIntStats;
+        try { current = lstatSync(path, { bigint: true }); }
+        catch (error) {
+          debug('%s inventory[%d] stat failed', backend, index);
+          throw error;
+        }
+        if (!unchanged(info, current)) {
+          const fields = ['dev', 'ino', 'size', 'mtimeNs', 'ctimeNs', 'birthtimeNs', 'nlink', 'mode'] as const;
+          debug('%s inventory[%d] revision changed: %s', backend, index,
+            fields.filter(key => info[key] !== current[key]).join(','));
+          throw new Error('Browser installation changed.');
+        }
+        index++;
       }
     };
     recheck();

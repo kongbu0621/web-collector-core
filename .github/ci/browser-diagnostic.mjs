@@ -69,4 +69,7 @@ try {
   }
   process.exitCode = 1;
 }
-if (!process.exitCode) console.error('Camoufox diagnostic reached page binding and cleanup');
+if (!process.exitCode) {
+  files.recheck();
+  console.error('Camoufox diagnostic reached page binding, cleanup and final file check');
+}

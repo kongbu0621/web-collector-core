@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { machine, release, type } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -65,6 +66,10 @@ try {
   const manifest = readFileSync(path);
   node([installer, '--cache-dir', cache]);
   assert.deepEqual(readFileSync(path), manifest);
+  const { directory, build } = JSON.parse(manifest).camoufox;
+  const inventory = [...Object.keys(lock.builds[build].files), 'version.json'];
+  const baseline = inventory.map(name => lstatSync(join(directory, name), { bigint: true }));
+  const version = readFileSync(join(directory, 'version.json'));
   let doctor;
   try {
     doctor = JSON.parse(command(process.execPath,
@@ -76,6 +81,21 @@ try {
       for (const [name, info] of Object.entries(failed.backends))
         console.error(name, 'available:', info.available, 'guard:', info.request_guard_verified);
       if (!failed.backends.camoufox.available) {
+        // Compare across the whole diagnostic, including browser shutdown.
+        // Only print inventory ordinals and categories, never user paths.
+        for (const [i, name] of inventory.entries()) {
+          const file = join(directory, name);
+          const stat = lstatSync(file, { bigint: true });
+          const changes = ['dev', 'ino', 'mode', 'nlink', 'size', 'mtimeNs', 'ctimeNs', 'birthtimeNs']
+            .filter(k => baseline[i][k] !== stat[k]);
+          if (!changes.length) continue;
+          assert.ok(stat.isFile());
+          const content = readFileSync(file);
+          const same = name === 'version.json' ? version.equals(content)
+            : createHash('sha256').update(content).digest('hex') === lock.builds[build].files[name];
+          console.error('Camoufox inventory', i, changes, 'content matches:', same);
+          assert.ok(same);
+        }
         try { node([resolve('.github/ci/browser-diagnostic.mjs'), installed, path]); }
         catch { console.error('Native diagnostic did not complete'); }
       }
