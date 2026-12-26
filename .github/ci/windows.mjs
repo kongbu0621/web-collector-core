@@ -64,7 +64,22 @@ try {
   const manifest = readFileSync(path);
   node([installer, '--cache-dir', cache]);
   assert.deepEqual(readFileSync(path), manifest);
-  const doctor = JSON.parse(node([join(installed, 'dist/cli/index.js'), 'doctor', '--browser-manifest', path]));
+  let doctor;
+  try {
+    doctor = JSON.parse(node([join(installed, 'dist/cli/index.js'), 'doctor', '--browser-manifest', path]));
+  } catch (error) {
+    if (error.status === 2) {
+      const failed = JSON.parse(error.stdout);
+      for (const [name, info] of Object.entries(failed.backends))
+        console.error(name, 'available:', info.available, 'guard:', info.request_guard_verified);
+      if (!failed.backends.camoufox.available) {
+        try { node([resolve('.github/ci/browser-diagnostic.mjs'), installed, path]); }
+        catch { console.error('Native diagnostic did not complete'); }
+      }
+      throw new Error('Installed CLI doctor failed');
+    }
+    throw error;
+  }
   const probes = probeEvidence(doctor, JSON.parse(manifest), lock, 'chromium-headless', platform);
   // Windows keeps loaded native libraries locked until their process exits.
   const outcome = JSON.parse(node([resolve('.github/ci/native-cases.mjs'), installed, root, path]));
