@@ -164,6 +164,46 @@ test('RF2b preserves UTF-8 across every byte boundary and waits for close before
   released();
 });
 
+for (const kind of ['fresh', 'saved', 'guard', 'addon path']) {
+  test('Camoufox config survives the child environment boundary: ' + kind, async t => {
+    const { child, controller, launch, released } = helper(t);
+    const width = kind === 'fresh' ? 32767 : 2047;
+    const prefix = kind === 'addon path' ? '{"addons":["' : '{"label":"';
+    const value = 'a'.repeat(width - prefix.length - 1) + '🌍中文' + 'b'.repeat(2045) + '🍎';
+    const config = kind === 'addon path' ? {} : { label: value };
+    const addon = kind === 'addon path' ? value : kind === 'guard' ? '/temporary/guard' : undefined;
+    const saved = kind === 'saved' ? { config } : undefined;
+    const env = { FONTCONFIG_PATH: '/fixture/fonts' };
+    const text = JSON.stringify(config);
+    // Model upstream slices, which are JavaScript strings carried in a JSON reply.
+    for (let i = 0; i < text.length; i += width) env['CAMOU_CONFIG_' + (i / width + 1)] = text.slice(i, i + width);
+    t.mock.property(process, 'env', { ...process.env, CAMOU_CONFIG_900: 'stale' });
+    const result = launchBrowser(files, true, controller.signal, undefined, saved, addon);
+    child.stdout.write(JSON.stringify({ options: { ...options, env }, config }));
+    child.emit('close', 0);
+    assert.deepEqual((await result).config, config);
+    const actual = launch.mock.calls[0].arguments[0].env;
+    assert.equal(actual.FONTCONFIG_PATH, env.FONTCONFIG_PATH);
+    assert.equal(process.env.CAMOU_CONFIG_900, 'stale');
+    const chunks = Object.fromEntries(Object.entries(actual).filter(([k]) => k.startsWith('CAMOU_CONFIG_')));
+    assert.ok(!('CAMOU_CONFIG_900' in chunks));
+    // Joining in memory hides split surrogate pairs. Each environment value
+    // crosses the OS boundary independently before the browser reads it.
+    const read = childProcess.spawnSync(process.execPath, ['-e', `
+      let text = '';
+      for (let i = 1; process.env['CAMOU_CONFIG_' + i]; i++) text += process.env['CAMOU_CONFIG_' + i];
+      process.stdout.write(text);
+    `], { env: chunks, encoding: 'utf8', timeout: 5000 });
+    assert.ifError(read.error);
+    assert.equal(read.status, 0, read.stderr);
+    const expected = JSON.stringify(addon ? { ...config, addons: [addon] } : config);
+    assert.ok(read.stdout === expected, 'Browser received a changed configuration');
+    assert.deepEqual(Object.keys(chunks), Object.keys(chunks).map((_, i) => 'CAMOU_CONFIG_' + (i + 1)));
+    assert.ok(Object.values(chunks).every(chunk => chunk.length > 0 && chunk.length <= 2047 && chunk.isWellFormed()));
+    released();
+  });
+}
+
 for (const elapsed of [14999, 15000, 15001, 'cancelled']) test('Camoufox reply validation completes at ' + elapsed, async t => {
   const { child, controller, released } = helper(t);
   let now = 0;
@@ -365,6 +405,50 @@ for (const storage of [false, true]) test('RF2b cancellation inside version, sto
 
 // Run the compiled worker in isolation. Only replace the third-party generator
 // and the input chunks so the test does not require a browser installation.
+test('Camoufox worker rejoins numbered fragments and preserves saved preferences', () => {
+  const config = { label: '界🌍', number: 1 };
+  const parts = JSON.stringify(config).split('').map((part, i) => ['CAMOU_CONFIG_' + (i + 1), part]);
+  const env = Object.fromEntries(parts.reverse());
+  const worker = new URL('../dist/backends/camoufox-options-worker.js', import.meta.url);
+  const run = (fragments, saved = {}) => {
+    const generator = `export async function launchOptions(input) {
+      input.config.extra = true;
+      input.firefox_user_prefs.extra = true;
+      return { env: { FONTCONFIG_PATH: '/fonts', ...${JSON.stringify(fragments)} }, firefoxUserPrefs: input.firefox_user_prefs };
+    }`;
+    const script = `
+      import { registerHooks } from 'node:module';
+      registerHooks({ resolve(name, context, next) {
+        if (name !== 'camoufox-js') return next(name, context);
+        return { shortCircuit: true, url: ${JSON.stringify('data:text/javascript,' + encodeURIComponent(generator))} };
+      } });
+      await import(${JSON.stringify(worker.href)});
+    `;
+    const child = childProcess.spawnSync(process.execPath, ['--input-type=module', '-e', script],
+      { input: JSON.stringify(saved), encoding: 'utf8', timeout: 5000 });
+    assert.ifError(child.error);
+    return child;
+  };
+  const fresh = run(env);
+  assert.equal(fresh.status, 0, fresh.stderr);
+  assert.deepEqual(JSON.parse(fresh.stdout), { config, options: { env: { FONTCONFIG_PATH: '/fonts' }, firefoxUserPrefs: { extra: true } } });
+  const saved = { config: { label: 'saved🌍' }, prefs: { private: true } };
+  const restored = run(env, saved);
+  assert.equal(restored.status, 0, restored.stderr);
+  assert.deepEqual(JSON.parse(restored.stdout), { config: saved.config, options: { env: { FONTCONFIG_PATH: '/fonts' }, firefoxUserPrefs: saved.prefs } });
+
+  for (const invalid of [
+    {}, { CAMOU_CONFIG_0: '{}' }, { CAMOU_CONFIG_01: '{}' }, { CAMOU_CONFIG_1: '{', CAMOU_CONFIG_3: '}' },
+    { CAMOU_CONFIG_1: '{"label":"a","label":"b"}' }, { CAMOU_CONFIG_1: '{"label":"a","lab\\u0065l":"b"}' },
+    ...['', null, 5].map(part => ({ CAMOU_CONFIG_1: '{"number":1', CAMOU_CONFIG_2: part, CAMOU_CONFIG_3: '}' })),
+  ]) {
+    const bad = run(invalid);
+    assert.equal(bad.status, 1);
+    assert.equal(bad.stdout, '');
+    assert.equal(bad.stderr.trim(), 'Camoufox local configuration failed.');
+  }
+});
+
 for (const extra of [0, 1]) test('RF2b worker input byte boundary + ' + extra, () => {
   const worker = new URL('../dist/backends/camoufox-options-worker.js', import.meta.url);
   const script = `

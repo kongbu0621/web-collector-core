@@ -49,14 +49,8 @@ export async function launchBrowser(files: BrowserFiles, headless: boolean, sign
   let options: LaunchOptions = { executablePath: files.executable, headless, timeout: 20000,
     args: ['--proxy-bypass-list=<-loopback>', '--disable-quic', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'] };
   if (files.backend === 'camoufox') {
-    const generated = await camoufoxOptions(files, headless, signal, saved);
+    const generated = await camoufoxOptions(files, headless, signal, saved, guardAddon);
     config = generated.config;
-    if (guardAddon) {
-      const runtimeConfig = {...generated.config, addons:[guardAddon]};
-      for (const key of Object.keys(generated.options.env ?? {})) if (/^CAMOU_CONFIG_\d+$/.test(key)) delete generated.options.env[key];
-      const text=JSON.stringify(runtimeConfig);
-      for(let offset=0;offset<text.length;offset+=2047)generated.options.env[`CAMOU_CONFIG_${Math.floor(offset/2047)+1}`]=text.slice(offset,offset+2047);
-    }
     options = generated.options;
     const inherited = { ...process.env };
     for (const key of Object.keys(inherited)) if (/^CAMOU_CONFIG_/.test(key)) delete inherited[key];
@@ -92,8 +86,21 @@ export async function launchBrowser(files: BrowserFiles, headless: boolean, sign
   }
 }
 
+function configureEnvironment({ options, config }: GeneratedOptions, guardAddon?: string): void {
+  // Keep the temporary addon out of the persisted session. The OS encodes
+  // each value independently, so never split a UTF-16 surrogate pair.
+  const text = JSON.stringify(guardAddon ? { ...config, addons: [guardAddon] } : config);
+  for (const key of Object.keys(options.env)) if (key.startsWith('CAMOU_CONFIG_')) delete options.env[key];
+  for (let start = 0, index = 1; start < text.length; index++) {
+    let end = Math.min(start + 2047, text.length);
+    if (text.codePointAt(end - 1)! > 0xffff) end--;
+    options.env['CAMOU_CONFIG_' + index] = text.slice(start, end);
+    start = end;
+  }
+}
+
 export async function camoufoxOptions(files: BrowserFiles, headless: boolean, signal: AbortSignal,
-  saved?: { config?: unknown; prefs?: unknown }): Promise<GeneratedOptions> {
+  saved?: { config?: unknown; prefs?: unknown }, guardAddon?: string): Promise<GeneratedOptions> {
   const owner = new ResourceScope();
   let primary: CollectorError | undefined;
   try {
@@ -163,6 +170,7 @@ export async function camoufoxOptions(files: BrowserFiles, headless: boolean, si
     if (!record(result?.config) || !record(result.options) || !record(result.options.env)
       || (result.options.firefoxUserPrefs !== undefined && !record(result.options.firefoxUserPrefs))
       || result.options.executablePath !== files.executable || result.options.headless !== headless) throw new Error();
+    configureEnvironment(result, guardAddon);
     // Decoding and checking a near-limit reply can itself cross the deadline.
     checkAbort(signal);
     if (failed || performance.now() - started >= timeout) throw new Error();
