@@ -204,6 +204,8 @@ class Process:
 psutil = SimpleNamespace(Process=Process, STATUS_ZOMBIE='zombie', NoSuchProcess=ProcessLookupError,
                          AccessDenied=PermissionError)
 env = dict(COLLECTOR_TEST_BROWSER_MANIFEST='test-only', HTTPS_PROXY='unused', TEST_UNUSED='unused')
+if control.get('detail'):
+    env['COLLECTOR_AUDIT_DETAIL'] = '1'
 if case == 'empty-manifest':
     env['COLLECTOR_TEST_BROWSER_MANIFEST'] = ''
 if case == 'no-manifest':
