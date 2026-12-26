@@ -164,6 +164,66 @@ test('RF2b preserves UTF-8 across every byte boundary and waits for close before
   released();
 });
 
+for (const elapsed of [14999, 15000, 15001, 'cancelled']) test('Camoufox reply validation completes at ' + elapsed, async t => {
+  const { child, controller, released } = helper(t);
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const decode = TextDecoder.prototype.decode;
+  t.mock.method(TextDecoder.prototype, 'decode', function (...args) {
+    const result = decode.apply(this, args);
+    if (elapsed === 'cancelled') controller.abort();
+    else now = elapsed;
+    return result;
+  });
+  const result = camoufoxOptions(files, true, controller.signal);
+  child.stdout.write(reply());
+  now = 14999;
+  child.emit('close', 0);
+  if (elapsed === 'cancelled') await assert.rejects(result, { code: 'CANCELLED' });
+  else if (elapsed < 15000) assert.equal((await result).config.label, '测试🌍');
+  else await assert.rejects(result, { code: 'CAPABILITY_UNAVAILABLE', stage: 'browser_launch' });
+  assert.equal(child.kill.mock.callCount(), 0);
+  released();
+});
+
+test('Camoufox cancellation closes inherited pipes after worker exit and still joins close', async t => {
+  const { controller, child, launch, start, released } = helper(t);
+  let settled = false;
+  const result = start().finally(() => { settled = true; });
+  child.stdout.write(reply());
+  child.exitCode = 0;
+  child.emit('exit', 0, null);
+  controller.abort();
+  await tick();
+  const interrupted = [child.stdin, child.stdout, child.stderr].map(pipe => pipe.destroyed);
+  const early = settled;
+  child.emit('close', 0);
+  await assert.rejects(result, { code: 'CANCELLED' });
+  assert.equal(early, false);
+  assert.deepEqual(interrupted, [true, true, true]);
+  assert.equal(child.kill.mock.callCount(), 0);
+  assert.equal(launch.mock.callCount(), 0);
+  released();
+});
+
+test('Camoufox pipe cleanup failure preserves cancellation and still releases the other pipes and process', async t => {
+  const { controller, child, start, released } = helper(t);
+  child.stdout.destroy = () => { throw new Error('private pipe failure'); };
+  const result = start();
+  controller.abort();
+  child.emit('close', null, 'SIGKILL');
+  await assert.rejects(result, error => {
+    assert.equal(error.code, 'CANCELLED');
+    assert.ok(error.cause instanceof AggregateError);
+    assert.doesNotMatch(error.message, /private pipe/);
+    return true;
+  });
+  assert.equal(child.stdin.destroyed, true);
+  assert.equal(child.stderr.destroyed, true);
+  assert.equal(child.kill.mock.callCount(), 1);
+  released();
+});
+
 test('Camoufox worker startup can exhaust its deadline before the stdin write', async t => {
   const { child, spawn, start, launch, released } = helper(t);
   let now = 0;
@@ -194,7 +254,7 @@ for (const extra of [0, 1]) test('RF2b output byte boundary + ' + extra, async t
   released();
 });
 
-for (const scenario of ['signal', 'nonzero', 'deadline', 'stdin', 'stdout', 'stderr', 'abort after output']) {
+for (const scenario of ['signal', 'nonzero', 'deadline', 'process', 'stdin', 'stdout', 'stderr', 'abort after output']) {
   test('RF2b a complete reply cannot mask ' + scenario, async t => {
     const { child, controller, launch, start, released } = helper(t);
     if (scenario === 'deadline') t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -203,15 +263,23 @@ for (const scenario of ['signal', 'nonzero', 'deadline', 'stdin', 'stdout', 'std
     child.stdout.write(reply());
     if (scenario === 'deadline') t.mock.timers.tick(15_000);
     if (scenario === 'abort after output') controller.abort(new CollectorError('PAUSED', 'runtime', 'pause'));
+    if (scenario === 'process') {
+      child.pid = 1234; // A running worker, distinct from a failed spawn.
+      child.emit('error', new Error('fixture'));
+    }
     if (['stdin', 'stdout', 'stderr'].includes(scenario)) child[scenario].emit('error', new Error('fixture'));
     await tick();
     assert.equal(settled, false);
+    const interrupted = [child.stdin, child.stdout, child.stderr].map(pipe => pipe.destroyed);
     if (scenario === 'signal') child.emit('close', null, 'SIGTERM');
     else child.emit('close', scenario === 'nonzero' ? 1 : 0);
     await assert.rejects(result, scenario === 'abort after output' ? { code: 'PAUSED' }
       : { code: 'CAPABILITY_UNAVAILABLE', stage: 'browser_launch' });
     assert.equal(launch.mock.callCount(), 0);
-    if (scenario === 'deadline') assert.equal(child.kill.mock.callCount(), 1);
+    if (!['signal', 'nonzero'].includes(scenario)) {
+      assert.deepEqual(interrupted, [true, true, true]);
+      assert.equal(child.kill.mock.callCount(), 1);
+    }
     released();
   });
 }

@@ -106,18 +106,36 @@ export async function camoufoxOptions(files: BrowserFiles, headless: boolean, si
     const timeout = 15000, started = performance.now();
     const child = spawn(process.execPath, [optionsWorker], { env, stdio: ['pipe', 'pipe', 'pipe'] });
     const chunks: Buffer[] = [];
-    let size = 0, failed = false, closed = false;
+    let size = 0, failed = false, closed = false, spawnFailed = false;
     const completed = new Promise<number | null>(resolve => child.once('close', code => { closed = true; resolve(code); }));
+    // An inherited stdout or stderr can outlive the worker. On interruption
+    // close our ends of the pipes, then join the worker's actual close event.
+    const pipes = [child.stdin, child.stdout, child.stderr];
+    const pipeResources = pipes.map(pipe => owner.defer('process-pipe', () => {
+      if (!closed) pipe.destroy();
+    }, 5));
     const childResource = owner.defer('process', async () => {
-      try { if (!closed) child.kill('SIGKILL'); }
+      try {
+        if (!closed && !spawnFailed && child.exitCode == null && child.signalCode == null) child.kill('SIGKILL');
+      }
       finally { await completed; }
     }, 10);
     // A deadline or overflow invalidates the reply even if exit wins the kill race.
-    const stop = () => { failed = true; void childResource.release(); };
-    const error = () => { failed = true; };
-    for (const stream of [child, child.stdin, child.stdout, child.stderr]) {
-      owner.defer('error-listener', () => { stream.off('error', error); }, 20);
-      stream.on('error', error);
+    const stop = () => {
+      if (failed) return;
+      failed = true;
+      for (const resource of pipeResources) void resource.release();
+      void childResource.release();
+    };
+    const processError = () => {
+      // A failed spawn has no process to signal but still emits close.
+      spawnFailed = child.pid === undefined;
+      stop();
+    };
+    for (const stream of [child, ...pipes]) {
+      const onError = stream === child ? processError : stop;
+      owner.defer('error-listener', () => { stream.off('error', onError); }, 20);
+      stream.on('error', onError);
     }
     const data = (chunk: Buffer) => {
       if (failed) return;
@@ -129,7 +147,7 @@ export async function camoufoxOptions(files: BrowserFiles, headless: boolean, si
     child.stdout.on('data', data);
     child.stderr.resume();
     const remaining = timeout - (performance.now() - started);
-    if (remaining <= 0) throw new Error();
+    if (failed || remaining <= 0) throw new Error();
     const timer = setTimeout(stop, Math.ceil(remaining));
     owner.defer('timer', () => clearTimeout(timer), 0);
     owner.defer('abort-listener', () => signal.removeEventListener('abort', stop), 0);
@@ -145,6 +163,9 @@ export async function camoufoxOptions(files: BrowserFiles, headless: boolean, si
     if (!record(result?.config) || !record(result.options) || !record(result.options.env)
       || (result.options.firefoxUserPrefs !== undefined && !record(result.options.firefoxUserPrefs))
       || result.options.executablePath !== files.executable || result.options.headless !== headless) throw new Error();
+    // Decoding and checking a near-limit reply can itself cross the deadline.
+    checkAbort(signal);
+    if (failed || performance.now() - started >= timeout) throw new Error();
     return result;
   } catch (error) {
     primary = launchFailure(error, signal, 'Camoufox configuration or native dependencies are unavailable.');
