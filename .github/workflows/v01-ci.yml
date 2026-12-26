@@ -132,6 +132,10 @@ jobs:
           node scripts/install-browsers.mjs --cache-dir "$cache"
           echo "COLLECTOR_TEST_BROWSER_MANIFEST=$cache/manifest.json" >> "$GITHUB_ENV"
 
+      - name: Trace the HTTPS policy suite separately on Linux x64
+        timeout-minutes: 7
+        run: node .github/ci/trace-https.mjs
+
       - name: Verify launches, serial browser suite and relocated package on loopback
         id: regression
         timeout-minutes: 30
