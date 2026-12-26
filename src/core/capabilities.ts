@@ -151,10 +151,13 @@ export async function capabilities(options: { data_dir?: string; browser_manifes
   try { dataDir = options.data_dir; } catch { writable = false; }
   try { manifest = options.browser_manifest; } catch { /* Report both browsers unavailable. */ }
   const { node, storage, check } = await runtimeAvailability();
-  let resolveBrowser: ReturnType<typeof browserFileResolver> | undefined;
-  let lockCleanupFailed = false;
-  try { resolveBrowser = browserFileResolver(manifest, await readBrowserLock()); }
-  catch (error) { lockCleanupFailed = error instanceof CollectorError && error.code === 'STORAGE_ERROR'; }
+  // Match runtimeSnapshot for each mode. A shared file has one read and
+  // one cleanup outcome, while a distinct native lock only gates browsers.
+  const common = readBrowserLock(false);
+  const [httpLock, browserLock] = await Promise.allSettled([common, readBrowserLock(true, common)]);
+  const resolveBrowser = browserLock.status === 'fulfilled' ? browserFileResolver(manifest, browserLock.value) : undefined;
+  const cleanupFailed = (lock: PromiseSettledResult<string>) =>
+    lock.status === 'rejected' && lock.reason instanceof CollectorError && lock.reason.code === 'STORAGE_ERROR';
   const unavailable = (cleanupFailed: boolean) => ({
     available: false, launch_verified: false, request_guard_verified: false, version: null, path: null,
     reason: cleanupFailed
@@ -164,7 +167,7 @@ export async function capabilities(options: { data_dir?: string; browser_manifes
   const browsers: Record<string, { available: boolean; launch_verified: boolean; request_guard_verified: boolean; version: string | null; path: string | null; reason: string | null }> = {};
   const verified: { files: BrowserFiles; reason: string | null }[] = [];
   for (const backend of ['chromium', 'camoufox'] as const) {
-    if (!resolveBrowser) { browsers[backend] = unavailable(lockCleanupFailed); continue; }
+    if (!resolveBrowser) { browsers[backend] = unavailable(cleanupFailed(browserLock)); continue; }
     try {
       const files = await resolveBrowser(backend);
       const result = await probeBrowser(files);
@@ -181,7 +184,7 @@ export async function capabilities(options: { data_dir?: string; browser_manifes
   // and recheck the verified paths together, without another await.
   const installed = versions();
   const { impitPath, prerequisite } = check();
-  const reason = prerequisite ?? (resolveBrowser ? null : lockCleanupFailed
+  const reason = prerequisite ?? (httpLock.status === 'fulfilled' ? null : cleanupFailed(httpLock)
     ? 'Browser build lock cleanup failed.' : 'Browser build lock is unavailable for the run binding.');
   for (const { files, reason: browserReason } of verified) {
     try {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { machine, release, type } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -59,6 +59,25 @@ try {
   assert.deepEqual(lockBytes, readFileSync(file));
   const inputs = nativeInputs(head, run, bytes, platform, installedDigest(installed), lockBytes, native);
   assert.equal(inputs.build, buildDigest(), 'Native TypeScript build differs from the packed build');
+  // Check both failure directions in a disposable copy. Keep the package
+  // that runs the real collection cases unchanged.
+  const copy = join(root, 'diagnostic');
+  cpSync(join(installed, 'dist'), join(copy, 'dist'), { recursive: true });
+  cpSync(join(installed, 'package.json'), join(copy, 'package.json'));
+  mkdirSync(join(copy, 'browser-locks'));
+  cpSync(join(installed, 'browsers.lock.json'), join(copy, 'browsers.lock.json'));
+  const diagnostic = [join(copy, 'dist/cli/index.js'), 'doctor'];
+  assert.equal(JSON.parse(node(diagnostic)).backends.impit.available, true);
+  cpSync(join(installed, file), join(copy, file));
+  writeFileSync(join(copy, 'browsers.lock.json'), Buffer.from([0xff]));
+  assert.throws(() => node(diagnostic), error => {
+    assert.equal(error.status, 2);
+    const { impit } = JSON.parse(error.stdout).backends;
+    assert.equal(impit.available, false);
+    assert.match(impit.reason, /lock is unavailable/);
+    return true;
+  });
+  console.error('Independent HTTP and native browser lock diagnostics passed');
   const cache = join(root, 'browser cache');
   const installer = join(installed, 'scripts/install-browsers.mjs');
   const path = join(cache, 'manifest.json');

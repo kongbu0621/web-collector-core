@@ -55,8 +55,9 @@ function confirmHelper(path: string, before: BigIntStats, current: BigIntStats, 
 
 // The v4 binding includes the lock text even for HTTP-only runs. A matching
 // browser build is required only when selecting that browser.
-export async function readBrowserLock(selectBrowser = true): Promise<string> {
+export async function readBrowserLock(selectBrowser = true, common?: Promise<string>): Promise<string> {
   const native = process.platform === 'win32' && process.arch === 'x64';
+  if (selectBrowser && !native && common) return common;
   const path = selectBrowser && native ? '../../browser-locks/win32-x64.json' : '../../browsers.lock.json';
   try { return await readBoundedUtf8(new URL(path, import.meta.url), 1048576); }
   catch (error) {
