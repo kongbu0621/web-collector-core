@@ -1,8 +1,8 @@
 import { parseUniqueJson } from '../adapters/plain-json.js';
 import { realpath, lstat, access } from 'node:fs/promises';
 import { readBoundedFile, readBoundedUtf8 } from '../storage/bounded-file.js';
-import { unchanged } from '../storage/file-resources.js';
-import { constants, createReadStream, lstatSync, type BigIntStats } from 'node:fs';
+import { sameFile, unchanged } from '../storage/file-resources.js';
+import { closeSync, constants, createReadStream, fstatSync, lstatSync, openSync, readSync, type BigIntStats } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { debuglog } from 'node:util';
 import { isAbsolute, join } from 'node:path';
@@ -27,7 +27,30 @@ const buildSchema = z.object({
 });
 export interface BrowserFiles {
   backend: 'chromium' | 'camoufox'; build: string; version: string; executable: string; directory: string;
-  recheck?: () => void;
+  recheck?: (phase?: 'after-launch') => void;
+}
+
+// On Windows the first Camoufox run may advance the change time of
+// private_browsing.exe. Require the original file and pinned bytes again.
+// Never waive a preflight change or apply this rule to other files.
+function confirmHelper(path: string, before: BigIntStats, current: BigIntStats, expected: string): boolean {
+  if (!sameFile(before, current) || current.nlink !== 1n || current.size > 1048576n ||
+      current.ctimeNs <= before.ctimeNs || before.size !== current.size || before.mtimeNs !== current.mtimeNs ||
+      before.birthtimeNs !== current.birthtimeNs || before.nlink !== current.nlink ||
+      before.mode !== current.mode || before.uid !== current.uid || before.gid !== current.gid) return false;
+  const fd = openSync(path, 'r');
+  try {
+    if (!unchanged(current, fstatSync(fd, { bigint: true }))) return false;
+    const bytes = Buffer.alloc(Number(current.size));
+    for (let offset = 0; offset < bytes.length;) {
+      const count = readSync(fd, bytes, offset, bytes.length - offset, offset);
+      if (!count) return false;
+      offset += count;
+    }
+    if (createHash('sha256').update(bytes).digest('hex') !== expected ||
+        !unchanged(current, fstatSync(fd, { bigint: true }))) return false;
+  } finally { closeSync(fd); }
+  return unchanged(current, lstatSync(path, { bigint: true }));
 }
 
 // The v4 binding includes the lock text even for HTTP-only runs. A matching
@@ -111,7 +134,7 @@ async function checkBrowserFiles(inputs: ReturnType<typeof readBrowserInputs>, b
     const executable = join(directory, build.executable); await access(executable, constants.X_OK);
     // An earlier file may have changed while a later one was being hashed.
     // Recheck the same inventory without yielding or rereading large binaries.
-    const recheck = () => {
+    const recheck = (phase?: 'after-launch') => {
       let index = 0;
       for (const [path, info] of revisions) {
         let current: BigIntStats;
@@ -121,6 +144,14 @@ async function checkBrowserFiles(inputs: ReturnType<typeof readBrowserInputs>, b
           throw error;
         }
         if (!unchanged(info, current)) {
+          if (phase === 'after-launch' && lock.platform === 'win32-x64' && selected.build === 'camoufox' &&
+              path === join(directory, 'private_browsing.exe') &&
+              confirmHelper(path, info, current, build.files['private_browsing.exe']!)) {
+            debug('camoufox private helper revision and digest confirmed');
+            revisions.set(path, current);
+            index++;
+            continue;
+          }
           const fields = ['dev', 'ino', 'size', 'mtimeNs', 'ctimeNs', 'birthtimeNs', 'nlink', 'mode'] as const;
           debug('%s inventory[%d] revision changed: %s', backend, index,
             fields.filter(key => info[key] !== current[key]).join(','));

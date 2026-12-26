@@ -185,7 +185,7 @@ export async function capabilities(options: { data_dir?: string; browser_manifes
     ? 'Browser build lock cleanup failed.' : 'Browser build lock is unavailable for the run binding.');
   for (const { files, reason: browserReason } of verified) {
     try {
-      files.recheck?.();
+      files.recheck?.('after-launch');
       const reason = prerequisite ?? browserReason;
       browsers[files.backend] = { available: reason === null, launch_verified: true, request_guard_verified: true, version: files.version, path: files.executable, reason };
     } catch { browsers[files.backend] = unavailable(false); }

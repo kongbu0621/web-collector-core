@@ -27,6 +27,8 @@ node scripts/install-browsers.mjs --cache-dir $cache
 node dist/cli/index.js doctor --browser-manifest (Join-Path $cache 'manifest.json') --data-dir (Join-Path $base 'data')
 ```
 
+在 Windows 原生测试中，首次启动并退出 Camoufox 后，`private_browsing.exe` 的 NTFS 变更时间变晚，锁定摘要仍一致。启动前仍拒绝任何文件版本变化。仅在启动后复查这个辅助程序时，若只有变更时间变晚，采集器会重新打开文件，复查文件身份、长度、修改时间、链接、模式、所有者和完整 SHA-256，再次确认路径未被替换。其他文件仍按原规则处理。此检查不能替代安装目录的 ACL。
+
 Windows 自动验收覆盖无界面 Chromium 和 Camoufox。完整 Chrome 另有锁，带界面的运行未包含在该项验收内。Windows 不提供 Linux 专有的清理执行、目录 fsync 或 POSIX 私有文件权限检查。需要凭据时须先确认平台支持相应的权限校验。中断时使用 SDK 的 `pause_signal` 或 `signal`，进程被强行终止时应按异常退出处理。
 
 每个安装选项只能传一次。显式指定 `--archive-dir` 时必须提供非空绝对路径。安装器、浏览器预检、依赖清单和独立包验收均要求所用浏览器锁 为不超过 1 MiB 的 UTF-8 普通文件，允许开头带 BOM。对象内的字段名不能重复，数字不能因解析而溢出、下溢或丢失十进制有效位。离线 ZIP 必须是普通文件，安装器遇到命名管道会直接报错。

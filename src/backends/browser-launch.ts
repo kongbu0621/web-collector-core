@@ -113,7 +113,7 @@ export async function launchBrowser(files: BrowserFiles, headless: boolean, sign
     const resource = owner.defer('browser', () => browser.close());
     checkAbort(signal);
     if (browser.version() !== files.version) throw new CollectorError('CAPABILITY_UNAVAILABLE', 'browser_launch', 'Running browser version does not match the pinned build.');
-    files.recheck?.();
+    files.recheck?.('after-launch');
     checkAbort(signal);
     resource.disown(); // The caller reserved ownership of this pending launch.
     return { browser, config, prefs };

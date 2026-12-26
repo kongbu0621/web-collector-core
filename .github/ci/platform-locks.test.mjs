@@ -95,3 +95,97 @@ test('Windows inventories reject ambiguous paths, duplicate aliases and missing 
     assert.throws(() => validateBuild(copy, build));
   }
 });
+
+test('Windows Camoufox revalidates only unchanged private helper bytes after launch', async t => {
+  // Simulate only the NTFS timestamp observation. Reads, identity and the
+  // locked bytes are real. The actual change is exercised on windows-2025.
+  const { browserFiles } = await import('../../dist/backends/browser-files.js');
+  const fs = (await import('node:fs')).default;
+  const fsp = (await import('node:fs/promises')).default;
+  const { createHash } = await import('node:crypto');
+  const { syncBuiltinESMExports } = await import('node:module');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const directory = fs.mkdtempSync(join(tmpdir(), 'browser-check-'));
+  const manifest = join(directory, 'manifest.json');
+  const helper = 'private_browsing.exe', files = {};
+  for (const name of ['camoufox.exe', 'xul.dll', 'mozglue.dll', helper]) {
+    files[name] = createHash('sha256').update(name).digest('hex');
+    fs.writeFileSync(join(directory, name), name, { mode: 0o700 });
+  }
+  fs.writeFileSync(manifest, JSON.stringify({ schema_version: '1', camoufox: { build: 'camoufox', directory } }));
+  const lock = JSON.stringify({ schema_version: '1', platform: 'win32-x64',
+    builds: { camoufox: { version: '1', executable: 'camoufox.exe', files } } });
+  const previous = Object.getOwnPropertyDescriptor(process, 'platform');
+  const arch = Object.getOwnPropertyDescriptor(process, 'arch');
+  const { lstat } = fsp, { readSync, lstatSync } = fs;
+  t.after(() => {
+    Object.defineProperty(process, 'platform', previous);
+    Object.defineProperty(process, 'arch', arch);
+    Object.assign(fs, { readSync, lstatSync });
+    fsp.lstat = lstat;
+    syncBuiltinESMExports();
+    fs.rmSync(directory, { recursive: true, force: true });
+  });
+  Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+  Object.defineProperty(process, 'arch', { value: 'x64', configurable: true });
+  let changed = helper, field = 'ctimeNs';
+  function earlier(info) {
+    info.ctimeNs -= 1n;
+    if (field !== 'ctimeNs') info[field] -= 1n;
+  }
+  fsp.lstat = async (path, ...args) => {
+    const info = await lstat(path, ...args);
+    if (path === join(directory, changed)) earlier(info);
+    return info;
+  };
+  syncBuiltinESMExports();
+  // Change timestamps only after the first full inventory has been checked.
+  let phase = 'initial';
+  fs.lstatSync = (path, ...args) => {
+    const info = lstatSync(path, ...args);
+    if (phase === 'initial' && path === join(directory, changed)) earlier(info);
+    return info;
+  };
+  syncBuiltinESMExports();
+  async function revision() {
+    phase = 'initial';
+    const files = await browserFiles(manifest, 'camoufox', lock);
+    phase = 'launched';
+    return files;
+  }
+  let inventory = await revision();
+  assert.throws(() => inventory.recheck());
+  inventory.recheck('after-launch');
+  inventory.recheck();
+  changed = 'xul.dll';
+  inventory = await revision();
+  assert.throws(() => inventory.recheck('after-launch'));
+  changed = helper;
+  for (field of ['ino', 'size', 'mtimeNs', 'mode', 'birthtimeNs', 'nlink', 'uid', 'gid']) {
+    inventory = await revision();
+    assert.throws(() => inventory.recheck('after-launch'), field);
+  }
+  field = 'ctimeNs';
+  for (const issue of ['corrupt', 'short', 'replace']) {
+    inventory = await revision();
+    let called = false;
+    fs.readSync = (fd, bytes, ...args) => {
+      called = true;
+      if (issue === 'short') return 0;
+      const count = readSync(fd, bytes, ...args);
+      if (issue === 'corrupt') bytes[0] ^= 1;
+      if (issue === 'replace') {
+        const file = join(directory, helper);
+        fs.renameSync(file, file + '.old');
+        fs.writeFileSync(file, helper);
+      }
+      return count;
+    };
+    syncBuiltinESMExports();
+    assert.throws(() => inventory.recheck('after-launch'), issue);
+    assert.ok(called);
+    fs.readSync = readSync;
+    syncBuiltinESMExports();
+  }
+});

@@ -246,6 +246,7 @@
   ],
   "schemas": 11,
   "rules": [
+    "Windows Camoufox revalidates only unchanged private helper bytes after launch",
     "Windows inventories reject ambiguous paths, duplicate aliases and missing native libraries",
     "Windows results require the native job, successful download and complete validation",
     "Windows rejects wrong hosts, stale packages and contradictory lifecycle evidence",
