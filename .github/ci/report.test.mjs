@@ -158,7 +158,7 @@ test('browser package checks require the same tarball and both HTTPS policies', 
     files: files.length, buildFiles: built.length, assets: assets.length,
     checks: [...policy.consumer, ...policy.browserConsumer], consumerDependencies: consumerReport(rows, lock) };
   const check = r => checkBrowserConsumer(r, bytes, { probes, pkg, built });
-  assert.equal(check(report).checks, 42);
+  assert.equal(check(report).checks, 44);
   assert.throws(() => checkConsumer(report, pkg.filename, bytes), /browser/i);
   assert.throws(() => check({ ...report, sha256: sha('previous archive') }));
   assert.throws(() => check({ ...report, checks: policy.consumer }));
@@ -732,7 +732,7 @@ test('archive must match bytes and cross-language checks from fresh consumer', (
   const checks = [...policy.consumer];
   const report = { status: 'PASS', package: 'verified.tgz', checks,
     sha256: createHash('sha256').update(bytes).digest('hex') };
-  assert.equal(checkConsumer(report, report.package, bytes).checks, 37);
+  assert.equal(checkConsumer(report, report.package, bytes).checks, 39);
   for (const browserProbes of [{}, null, false])
     assert.throws(() => checkConsumer({ ...report, browserProbes }, report.package, bytes), /browser/i);
   for (const name of policy.browserConsumer)

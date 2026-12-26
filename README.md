@@ -4,7 +4,7 @@
 
 **开发中。** 已实现 HTTP、Chromium、Camoufox、受控 auto 切换、本地会话、恢复、分页、RSS/Atom、来源适配插件、导出、清理、留存与 HTTPS 逐跳检查。发布前须完成获准真实来源、同一候选的长测、双平台原生验收及依赖和许可复核。见 [分项验收及平台矩阵](docs/v01-validation.md)。
 
-[安装、升级、跨语言调用与验收命令](docs/v01-operations.md) · [自动化 CI 与发布条件](docs/v01-ci.md) · [依赖与许可清单](docs/evidence/s55-dependencies.json)
+[安装、升级、跨语言调用与验收命令](docs/v01-operations.md) · [自动化 CI 与发布条件](docs/v01-ci.md) · [依赖、声明与再分发边界](docs/v01-distribution.md)
 
 **升级提示**　[PR #3 至 #20 复核](docs/review-pr3-pr20.md)修复了清理范围意外扩大、会话或导出目录错位、首条事件缺失及批量限流恢复等问题。当前开发版为 `0.1.0-s54.2`。旧暂停任务请保留原运行时完成。执行完整清理前先用 `--dry-run` 核对范围。未知调度文件会使整个任务及其导出受到保护。SDK 的[留存与清理参数](docs/v01-retention.md#sdk-参数)请使用对象自身可枚举的数据字段，使用 `sourceSchema` 预先解析来源时也一样。SDK 导出会拒绝拼错的参数，具体见[调用与升级](docs/v01-operations.md#调用与升级)。
 
@@ -114,10 +114,10 @@ node examples/local-browser-demo.mjs /absolute/collector-browsers/manifest.json
 | 来源适配插件 | 显式本地注册、代码哈希固定、可终止 Worker；受信任代码，不是安全沙箱 |
 | HTTPS 浏览器逐跳检查 | 已实现；原生 TLS，文档/资源范围、robots、预算、限速在发送前检查 |
 | 清理与来源留存 | [正文、截图、容量和过期清理](docs/v01-retention.md)。Linux 支持终态任务清理和中断续删 |
-| 编译、单元与集成测试 | s54 在 Linux x64 核心 647/647，11 份 Schema 一致，独立包 28/28。见[历史记录](docs/evidence/s58.json) |
-| GX10 ARM64 | [s54.2 合并后复核](docs/review-pr3-pr20.md)核心 10065/10065，11 份 Schema 一致，独立包非浏览器检查 37/37。浏览器按 [P1 本机验收](docs/v01-operations.md#gx10-arm64-浏览器复验)单独复核 |
+| 编译、单元与集成测试 | [双平台验收](docs/v01-ci.md)随提交重跑。#26 主干 Linux x64 核心 10,152 项，双浏览器 100 项，Schema 11 份。原 s54 结果见[历史记录](docs/evidence/s58.json) |
+| GX10 ARM64 | [P1 本机验收](docs/v01-operations.md#gx10-arm64-浏览器复验)单列。#26 主干原生核心 10,152 项，双浏览器 100 项，独立包 42 项 |
 | Windows x86_64 / macOS | Windows 使用[独立构建锁](browser-locks/win32-x64.json)，按当前提交的 [Windows 实机记录](docs/v01-ci.md#windows-x64-原生验收)判定。macOS NOT_RUN |
-| 真实来源反爬验收 | BLOCKED，采集器 9 次本机 DNS 失败。[独立代理诊断](docs/v01-validation.md#本机代理对照)取得静态和动态内容，挑战页 6 次均为 403 |
+| 真实来源反爬验收 | [获准来源复核](docs/v01-validation.md#获准来源复核)为 BLOCKED，静态和动态对照通过，指定练习返回 307 和 403，停止后续试验 |
 | 两小时稳定性验收 | [s54 的 A29 记录](docs/v01-validation.md)覆盖 7,359.909 秒、420 页。s54.2 需要重新计时 |
 | npm 发布 | 未发布 |
 
