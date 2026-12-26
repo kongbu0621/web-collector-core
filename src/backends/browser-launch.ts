@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { access, constants, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import type { Browser, LaunchOptions } from 'playwright';
 import { parseUniqueJson } from '../adapters/plain-json.js';
 import { CollectorError, abortError, checkAbort } from '../contracts/errors.js';
@@ -12,6 +13,25 @@ import { decideOperationFailure } from '../core/run-decision.js';
 type GeneratedOptions = { options: LaunchOptions & { env: Record<string, string> }; config: Record<string, unknown> };
 const maxMessageBytes = 1_048_576;
 const optionsWorker = fileURLToPath(new URL('./camoufox-options-worker.js', import.meta.url));
+
+function record(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function validPrefs(value: unknown): value is NonNullable<LaunchOptions['firefoxUserPrefs']> {
+  return record(value) && Object.values(value).every(item =>
+    typeof item === 'string' || typeof item === 'boolean' || Number.isFinite(item));
+}
+
+export function camoufoxSession({ config, prefs, browser_state }: Record<string, unknown>) {
+  // A test CA can seed the config before the first launch. Once cookies or
+  // localStorage exist, restoring them requires both parts of the fingerprint.
+  if ((config !== undefined && (!record(config) || !Object.keys(config).length)) ||
+      (prefs !== undefined && (config === undefined || !validPrefs(prefs) || !Object.keys(prefs).length)) ||
+      (browser_state !== undefined && (config === undefined || prefs === undefined)))
+    throw new CollectorError('STORAGE_ERROR', 'session', 'Incomplete or invalid private browser session.');
+  return { config, prefs };
+}
 
 function launchFailure(error: unknown, signal: AbortSignal, message: string): CollectorError {
   const caught = error instanceof CollectorError ? error : new CollectorError('CAPABILITY_UNAVAILABLE', 'browser_launch', message);
@@ -104,7 +124,7 @@ export async function camoufoxOptions(files: BrowserFiles, headless: boolean, si
   const owner = new ResourceScope();
   let primary: CollectorError | undefined;
   try {
-    const input = JSON.stringify({ executable: files.executable, headless, ...saved });
+    const input = JSON.stringify({ executable: files.executable, headless, config: saved?.config, prefs: saved?.prefs });
     if (Buffer.byteLength(input) > maxMessageBytes) throw new Error();
     // camoufox-js logs the download skip to stdout, which carries a single JSON reply.
     const env = { ...process.env, CAMOUFOX_INSTALL_DIR: files.directory };
@@ -166,10 +186,15 @@ export async function camoufoxOptions(files: BrowserFiles, headless: boolean, si
     if (failed || code !== 0 || !size || performance.now() - started >= timeout) throw new Error();
     const text = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, size));
     const result = parseUniqueJson(text) as GeneratedOptions;
-    const record = (value: unknown) => value !== null && typeof value === 'object' && !Array.isArray(value);
     if (!record(result?.config) || !record(result.options) || !record(result.options.env)
-      || (result.options.firefoxUserPrefs !== undefined && !record(result.options.firefoxUserPrefs))
+      || Object.values(result.options.env).some(value => typeof value !== 'string')
+      || (result.options.firefoxUserPrefs !== undefined && !validPrefs(result.options.firefoxUserPrefs))
       || result.options.executablePath !== files.executable || result.options.headless !== headless) throw new Error();
+    // Compare with the request bytes. The caller may have mutated its objects
+    // while the worker ran, and JSON object member order is immaterial.
+    const sent = JSON.parse(input);
+    if ((sent.config !== undefined && !isDeepStrictEqual(result.config, sent.config)) ||
+        (sent.prefs !== undefined && !isDeepStrictEqual(result.options.firefoxUserPrefs, sent.prefs))) throw new Error();
     configureEnvironment(result, guardAddon);
     // Decoding and checking a near-limit reply can itself cross the deadline.
     checkAbort(signal);

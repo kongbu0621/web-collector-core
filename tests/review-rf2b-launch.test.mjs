@@ -10,7 +10,11 @@ import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { chromium, firefox } from 'playwright';
 import { camoufoxOptions, launchBrowser } from '../dist/backends/browser-launch.js';
+import { BrowserResources } from '../dist/backends/browser-resources.js';
 import { CollectorError } from '../dist/contracts/errors.js';
+import { SessionStore } from '../dist/storage/session-store.js';
+import { validateConfig } from '../dist/index.js';
+import { source } from './fixture.mjs';
 import { trustedFixture } from './tls/trusted-fixture.mjs';
 
 const files = { backend: 'camoufox', version: 'fixture', executable: '/fixture', directory: '/fixture' };
@@ -163,6 +167,68 @@ test('RF2b preserves UTF-8 across every byte boundary and waits for close before
   assert.equal(launch.mock.callCount(), 1);
   released();
 });
+
+test('Camoufox rejects incomplete private sessions before starting the proxy and releases the writer', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'camoufox-restore-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const config = validateConfig(source({ mode: 'stealth', session_ref: 'restore' }));
+  const path = join(root, 'sessions', config.source_id, files.backend, config.session_ref, 'state.json');
+  const store = new SessionStore();
+  const open = () => store.open(root, config, files.backend, files.version);
+  const gate = { prepare() {}, unbind() {}, close() {} };
+  const proxy = { start: t.mock.fn(() => { throw new Error('unexpected proxy'); }), close() {} };
+  const fingerprint = { label: 'private-fixture' }, prefs = { enabled: true };
+  const browser_state = { cookies: [], origins: [] };
+  for (const state of [
+    { browser_state }, { prefs }, { browser_state, prefs }, { browser_state, config: fingerprint },
+    { browser_state, prefs, config: null }, { browser_state, prefs, config: [] },
+    { browser_state, prefs, config: {} }, { browser_state, config: fingerprint, prefs: {} },
+    { browser_state, config: fingerprint, prefs: { invalid: {} } },
+  ]) {
+    await open();
+    try { store.state = state; await store.save(); } finally { await store.close(); }
+    const before = await readFile(path);
+    const generation = new BrowserResources(config, files, gate, proxy, new SessionStore(), root);
+    try {
+      await assert.rejects(generation.start(new AbortController().signal), { code: 'STORAGE_ERROR', stage: 'session' });
+      assert.equal(proxy.start.mock.callCount(), 0);
+      assert.deepEqual(await readFile(path), before);
+      await open(); // Failed startup must have already dropped the session lock.
+      await store.close();
+    } finally { await generation.close(); }
+  }
+});
+
+for (const kind of ['reordered', 'changed config', 'changed prefs', 'missing prefs', 'certificate seed']) {
+  test('Camoufox matches the reply to the serialized session: ' + kind, async t => {
+    const { child, launch, start, released } = helper(t);
+    const seed = kind === 'certificate seed';
+    const config = seed ? { certificates: ['test'] } : { label: 'private-fixture', nested: [1, '🌍'] };
+    const prefs = { enabled: false, count: 0, text: '' };
+    const saved = structuredClone(seed ? { config } : { config, prefs });
+    const result = start(saved);
+    // Neither a caller mutation nor an equivalent change in key order is a changed reply.
+    saved.config.label = 'other';
+    if (saved.prefs) saved.prefs.count = 1;
+    const returned = seed ? config : { nested: config.nested, label: config.label };
+    const generated = { ...options, firefoxUserPrefs: { text: '', count: 0, enabled: false } };
+    if (kind === 'changed config') returned.label = 'other';
+    if (kind === 'changed prefs') generated.firefoxUserPrefs.count = 1;
+    if (kind === 'missing prefs') delete generated.firefoxUserPrefs;
+    child.stdout.write(JSON.stringify({ options: generated, config: returned }));
+    child.emit('close', 0);
+    if (seed || kind === 'reordered') {
+      const restored = await result;
+      assert.deepEqual(restored.config, config);
+      for (const [key, value] of Object.entries(prefs)) assert.equal(restored.prefs[key], value);
+      assert.equal(launch.mock.callCount(), 1);
+    } else {
+      await assert.rejects(result, { code: 'CAPABILITY_UNAVAILABLE', stage: 'browser_launch' });
+      assert.equal(launch.mock.callCount(), 0);
+    }
+    released();
+  });
+}
 
 for (const kind of ['fresh', 'saved', 'guard', 'addon path']) {
   test('Camoufox config survives the child environment boundary: ' + kind, async t => {
@@ -332,7 +398,9 @@ for (const [name, value] of Object.entries({
   alias: reply().toString().replace('"config":', '"confi\\u0067":null,"config":'),
   config: { options, config: [] }, options: { options: [], config: {} },
   env: { options: { ...options, env: null }, config: {} },
+  'env value': { options: { ...options, env: { FONTCONFIG_PATH: 3 } }, config: {} },
   prefs: { options: { ...options, firefoxUserPrefs: [] }, config: {} },
+  'pref value': { options: { ...options, firefoxUserPrefs: { enabled: null } }, config: {} },
   executable: { options: { ...options, executablePath: '/other' }, config: {} },
   headless: { options: { ...options, headless: false }, config: {} },
 })) test('RF2b rejects invalid configuration before launch: ' + name, async t => {
