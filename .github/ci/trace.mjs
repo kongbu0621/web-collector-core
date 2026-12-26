@@ -91,6 +91,8 @@ export function coverage(proof, checks, releaseChecks) {
   }
   const acceptance = {}, functions = {};
   for (const id of cases) acceptance[id] = status(proof.acceptance[id].checks, k => states.get(k));
+  // A failed prerequisite cannot have measured a skipped network workload.
+  if (states.get('network') === 'NOT_RUN') acceptance.A28 = 'NOT_RUN';
   for (const id of features) functions[id] = status(proof.functions[id].related, k => acceptance[k]);
   return { functions, acceptance };
 }

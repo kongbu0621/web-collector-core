@@ -120,7 +120,7 @@
       "Camoufox worker rejoins numbered fragments and preserves saved preferences"
     ]
   },
-  "browserTests": 101,
+  "browserTests": 105,
   "browserFiles": {
     "tests/browser/storage-restore.test.mjs": [
       "Camoufox restores two isolated origins after guard startup without upstream requests"
@@ -145,7 +145,11 @@
       "browser rejects invalid session capture and reopens the last good snapshot",
       "browser preserves distinct cookie scopes and rejects a conflicting snapshot",
       "stealth rejects invalid session capture and reopens the last good snapshot",
-      "stealth preserves distinct cookie scopes and rejects a conflicting snapshot"
+      "stealth preserves distinct cookie scopes and rejects a conflicting snapshot",
+      "browser rejects a late GET before ownership without masking a cookie conflict",
+      "browser keeps CONNECT closed until the first page is bound",
+      "stealth rejects a late GET before ownership without masking a cookie conflict",
+      "stealth keeps CONNECT closed until the first page is bound"
     ],
     "tests/browser/guard-binding.test.mjs": [
       "Camoufox waits for observed ownership after two missed local bind probes",
@@ -270,6 +274,7 @@
     "Windows browser builds must be packaged, pinned and platform specific",
     "A28 retains the observed workload and each sample without child environment or page data",
     "A28 cannot pass on a browser report alone or when the audit was skipped",
+    "separate browser and A28 outcomes never promote skipped or unverified work",
     "A28 follows tasks without a file table to exit and rejects live or ambiguous snapshots",
     "A28 counts a kernel exit in progress only after terminal confirmation in the same window",
     "A28 rejects broken controls, off-loopback packets and inconsistent socket samples",

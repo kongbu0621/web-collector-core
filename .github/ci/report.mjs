@@ -76,6 +76,21 @@ export function browserStep(download, outcome, sha256) {
   return { outcome: download?.outcome, outputs: { sha256 } };
 }
 
+// The regression and audit run sequentially in a shared job. Failure of
+// one must not turn a skipped sibling into an observed test failure.
+export function browserOutcomes(download, env) {
+  const { BROWSER_OUTCOME: job, REGRESSION_OUTCOME: test, NETWORK_OUTCOME: audit } = env;
+  const step = (outcome, pin) => {
+    if (outcome === 'skipped' || outcome === 'cancelled') return { outcome };
+    if (outcome === 'failure') return { outcome: 'failure' };
+    if (job !== 'success' && outcome === 'success' && [test, audit].includes('failure'))
+      return { outcome: 'cancelled' }; // failed sibling, no verified download
+    if (job === 'success' && outcome !== 'success') return { outcome: 'failure' };
+    return browserStep(download, job, pin);
+  };
+  return { browsers: step(test, env.BROWSER_SHA256), network: step(audit, env.NETWORK_SHA256) };
+}
+
 export function checkInventory(r) {
   const archive = decodeJson(readFileSync('docs/evidence/v01-npm-notices.json'), 'npm notices', false);
   assert.equal(archive.lock_sha256, sha(readFileSync('package-lock.json')));
@@ -470,8 +485,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const stability = REQUIRE_RELEASE === 'true' || process.env.INCLUDE_STABILITY === 'true';
   if (stability) steps.stability = browserStep(steps.stability, process.env.STABILITY_OUTCOME, process.env.STABILITY_SHA256);
   steps.windows = browserStep(steps.windows, process.env.WINDOWS_OUTCOME, process.env.WINDOWS_SHA256);
-  steps.network = browserStep(steps.browsers, process.env.BROWSER_OUTCOME, process.env.NETWORK_SHA256);
-  steps.browsers = browserStep(steps.browsers, process.env.BROWSER_OUTCOME, process.env.BROWSER_SHA256);
+  Object.assign(steps, browserOutcomes(steps.browsers, process.env));
   const result = {
     head, run, attempt, event: process.env.GITHUB_EVENT_NAME, baseline: policy.baseline,
     rf4: policy.rf4, requireRelease: REQUIRE_RELEASE === 'true', ...evaluate(steps, verify(dir, head, run, attempt, stability), stability),

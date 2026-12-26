@@ -187,6 +187,8 @@ jobs:
     outputs:
       sha256: ${{ steps.regression.outputs.sha256 }}
       network: ${{ steps.network.outputs.sha256 }}
+      regression_outcome: ${{ steps.regression.outcome }}
+      network_outcome: ${{ steps.network.outcome }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -403,6 +405,8 @@ jobs:
           BROWSER_SHA256: ${{ needs.browsers.outputs.sha256 }}
           WINDOWS_OUTCOME: ${{ needs.package.result == 'success' && needs.windows.result || needs.package.result }}
           WINDOWS_SHA256: ${{ needs.windows.outputs.sha256 }}
+          REGRESSION_OUTCOME: ${{ needs.browsers.outputs.regression_outcome }}
+          NETWORK_OUTCOME: ${{ needs.browsers.outputs.network_outcome }}
           NETWORK_SHA256: ${{ needs.browsers.outputs.network }}
           INCLUDE_STABILITY: ${{ inputs.include_stability || inputs.require_release || false }}
           STABILITY_OUTCOME: ${{ needs.stability.result }}
