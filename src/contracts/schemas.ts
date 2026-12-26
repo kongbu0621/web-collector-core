@@ -89,6 +89,7 @@ export const sourceSchema = declaredObject({
   read_only_post_endpoints: z.array(z.strictObject({ host: z.string().min(1).max(253), path_prefix: z.string().regex(/^\/[^?#]+$/).max(500) })).max(20).default([]),
   browser: z.strictObject({
     headless: z.boolean().default(true),
+    omit_assets: z.array(z.enum(['external', 'images'])).min(1).max(2).optional(),
     wait_selector: z.string().min(1).max(500).optional(),
     auth_selector: z.string().min(1).max(500).optional(),
     challenge_selector: z.string().min(1).max(500).optional(),

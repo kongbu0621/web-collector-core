@@ -47,6 +47,10 @@ for (const name of schemas) {
   }
   if (name === 'page.schema.json') optional(after, 'evidence');
   if (name === 'source.schema.json') {
+    const browser = after.properties.browser;
+    assert.deepEqual(browser.properties.omit_assets, { type: 'array', minItems: 1, maxItems: 2,
+      items: { type: 'string', enum: ['external', 'images'] } });
+    optional(browser, 'omit_assets');
     for (const key of ['session_clear_on_auth_failure','session_idle_seconds','credential_ref','http_request','evidence'])
       optional(after,key);
   }

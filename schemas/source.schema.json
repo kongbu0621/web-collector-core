@@ -278,6 +278,18 @@
           "default": true,
           "type": "boolean"
         },
+        "omit_assets": {
+          "minItems": 1,
+          "maxItems": 2,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "external",
+              "images"
+            ]
+          }
+        },
         "wait_selector": {
           "type": "string",
           "minLength": 1,

@@ -57,7 +57,7 @@ export class BrowserRequestGate implements LocalProxyHandler {
   private readyResolve!: () => void;
   private readonly ready = new Promise<void>(resolve => {this.readyResolve=resolve;});
   constructor(private readonly backend:'chromium'|'camoufox',
-    private readonly authorize:(request:BrowserDispatch)=>Promise<void>,
+    private readonly authorize:(request:BrowserDispatch)=>Promise<void | 'omit'>,
     private readonly fail:(error:CollectorError)=>void) {
     this.owner.defer('stop', () => { this.initialization.stop(); this.stopped.abort(new CollectorError('CANCELLED', 'browser_guard', 'The request gate is closing.')); }, 0);
     this.owner.defer('binding', () => this.unbind(), 10);
@@ -222,9 +222,12 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       const body=event.request.postDataEntries;
       const body_bytes=body?.every((part:any)=>typeof part.bytes==='string') ? body.reduce((n:number,part:any)=>n+Buffer.from(part.bytes,'base64').length,0) :
         typeof event.request.postData==='string' ? Buffer.byteLength(event.request.postData) : event.request.hasPostData ? -1 : 0;
-      await this.authorize({...decisionSchema.parse({url:event.request.url,method:event.request.method,type:event.resourceType,redirect_count:count,body_bytes}),main_document:main});
+      const decision = await this.authorize({...decisionSchema.parse({url:event.request.url,method:event.request.method,type:event.resourceType,redirect_count:count,body_bytes}),main_document:main});
       checkAbort(owner);
-      if(this.pending.delete(event.requestId))await this.command(() => session.send('Fetch.continueRequest',{requestId:event.requestId}));
+      if (!this.pending.delete(event.requestId)) return;
+      if (decision === 'omit')
+        await this.command(() => session.send('Fetch.failRequest', { requestId: event.requestId, errorReason: 'BlockedByClient' }));
+      else await this.command(() => session.send('Fetch.continueRequest',{requestId:event.requestId}));
     }catch(error){
       // Unbind already took the old pending ids. A new page can use the same
       // id while an earlier authorization or protocol reply is still pending.
@@ -362,8 +365,8 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       // Delayed decisions from a closed/previous page cannot spend a new page's
       // budget or fail its run. They remain denied without affecting its owner.
       if(!this.page||!binding?.acknowledged||binding_id!==binding.id){res.end('{"allow":false}');return;}
-      await this.authorize({...value,main_document:value.type==='main_frame'});
-      res.end(owner.aborted ? '{"allow":false}' : '{"allow":true}');
+      const decision = await this.authorize({...value,main_document:value.type==='main_frame'});
+      res.end(owner.aborted || decision === 'omit' ? '{"allow":false}' : '{"allow":true}');
     }catch(error){
       if(owner&&!owner.aborted&&!acknowledgement&&!storage)this.fail(error instanceof CollectorError?error:new CollectorError('POLICY_DENIED','browser_guard','The local request guard rejected an invalid decision request.'));
       res.end('{"allow":false}');

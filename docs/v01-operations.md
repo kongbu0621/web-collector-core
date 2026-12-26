@@ -613,6 +613,22 @@ node /absolute/current/tests/diagnostics/stability.mjs docs/evidence/s57-stabili
 node scripts/verify-real-sources.mjs --data-dir /absolute/real-data --browser-manifest "$COLLECTOR_TEST_BROWSER_MANIFEST" --report /absolute/new-report.json
 ```
 
+运行时选择独立、无代理或凭据的本机环境和未使用的数据目录。在 POSIX 系统上已有的空目录须为当前用户私有。仅显式执行上面的命令才访问练习站。命令检查当前提交、编译目录、依赖锁和平台锁，先用 TLS 获取 robots 和首页，确认两项练习仍有链接，动态商品接口也在许可范围内。不接受任意目标、跨站请求、重定向和 POST。任务只用 GET，单次尝试，每次至少间隔 2.2 秒，遇到更长的抓取间隔按站点规则等待，超过 10 秒时停止。出现权限拒绝、认证、限流或网络错误后停止后续试验。未执行的样本单独列入 `not_run`。
+
+静态首页的标题和动态页的 12 个商品名分别按去除首尾空白、折叠连续空白、排序后 JSON 的 SHA-256 核对。练习数据变化时先重新核实来源和字段。挑战场景交替使用 Chromium 和 Camoufox 各三次，保留失败，只有目标页实际提交了预期成功标记才记为有效。所有样本通过时 `acceptance` 才是 PASS，脚本退出 0。存在未通过的样本时退出 1，`a07` 单独按第 6.4 节核对普通浏览器对照、重复次数与至少一次有效的 Camoufox 目标内容。环境、许可、日志或摘要无效时退出 2，不计通过。
+
+保存输出的 SHA-256，使用原提交和同一构建离线复核，复核时不发出网络请求。复核器在同一 SQLite 只读事务内逐项对照配置、事件和已确认记录，并要求本地状态文件、终态事件与 SDK 回读结果相符。
+
+```bash
+node scripts/verify-real-sources.mjs --data-dir /absolute/real-data --browser-manifest "$COLLECTOR_TEST_BROWSER_MANIFEST" --report /absolute/new-report.json --check-sha256 "$PRACTICE_SHA256"
+```
+
+程序逐个比对来源配置、后端、版本、时间、记录键、内容、事件、落盘记录和完成状态。摘要只能核实保管后的文件完整性，不能证明外部链接仍有效或网络出口未变。保持同机、同出口和同一轮次。不要将这些数据或报告上传至公共工作流。
+
+### 可选的浏览器资源过滤
+
+`browser.omit_assets` 可指定 `["external"]`、`["images"]` 或两者。`external` 只省略来源和资源域名之外的图片、字体、样式表、媒体和脚本。`images` 还可省略站内图片。只作用于未跳转、无请求体的直接 GET，在请求守卫中取消并消耗浏览器请求预算。省略该字段时仍按原范围规则严格检查。导航、iframe、接口、POST 和重定向继续执行原有规则。资源取消后目标内容缺失仍按校验失败处理。
+
 ### 本机代理对照诊断
 
 若上述命令在 dns 阶段失败，可从已编译的 Linux x64 源码检出目录做独立对照。仅在练习站仍明确允许测试且本机代理受信任时使用。诊断脚本只认显式开关和环境中的 HTTPS_PROXY，接受无凭据的 `http://127.0.0.1:端口`。没有通用目标参数。不会修改系统证书库或复用个人浏览器配置。

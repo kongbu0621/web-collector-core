@@ -120,7 +120,7 @@
       "Camoufox worker rejoins numbered fragments and preserves saved preferences"
     ]
   },
-  "browserTests": 100,
+  "browserTests": 102,
   "browserFiles": {
     "tests/browser/storage-restore.test.mjs": [
       "Camoufox restores two isolated origins after guard startup without upstream requests"
@@ -247,6 +247,10 @@
       "stealth RF2b generation ownership: restart-session",
       "stealth RF2b generation ownership: close-active",
       "stealth RF2b generation ownership: late-context"
+    ],
+    "tests/browser/asset-scope.test.mjs": [
+      "browser only omits direct external assets with explicit opt-in",
+      "stealth only omits direct external assets with explicit opt-in"
     ]
   },
   "browserConsumer": [
@@ -258,6 +262,12 @@
   ],
   "schemas": 11,
   "rules": [
+    "A07 keeps the rate-limit pause without inventing a page response or resuming",
+    "A07 policy requires both advertised exercises and the product endpoint",
+    "A07 checks target content separately from the title or status",
+    "A07 compares ordered controls, repeats and refusal stops without accepting transport errors",
+    "A07 checks every journal event and record against the same SQLite snapshot",
+    "A07 offline replay never performs live access on malformed evidence",
     "GX10 P1 archives and executables are distinct from both release platforms",
     "Windows Camoufox revalidates only unchanged private helper bytes after launch",
     "Windows inventories reject ambiguous paths, duplicate aliases and missing native libraries",
