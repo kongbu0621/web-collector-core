@@ -1,0 +1,48 @@
+{
+  "schema_version": "1",
+  "platform": "linux-arm64",
+  "builds": {
+    "chromium-full": {
+      "version": "151.0.7922.34",
+      "executable": "chrome",
+      "url": "https://cdn.playwright.dev/dbazure/download/playwright/builds/chromium/1234/chromium-linux-arm64.zip",
+      "archive_sha256": "b5ad7d8fe70f230b34198ddb5626d717c016db2f627cb44b922babbcaf3479b9",
+      "files": {
+        "chrome": "f48b8e30d70593004542b4d5c16a8f2f8ec5d540111670ecc5f4715df8210eaa",
+        "icudtl.dat": "9f48c7f9c7c94d516a14870707e910ab94d75ae640ff6842c4af53276cd26ebe",
+        "v8_context_snapshot.bin": "185429ba20fa19f893644bf71810a84d7551dc4d51eba10796258062594474c5",
+        "resources.pak": "ca743965ea8aea181ca8961926660d23bde8c17bf636f00b3944737330830714",
+        "chrome_100_percent.pak": "c7206d7e459df14aa281e1540c8b92d1a49c5b9fb7e310b85d31cbcd4099bb8b",
+        "chrome_200_percent.pak": "69b8fc098b4b0422702b46044c539156f097c316a89187464a975bcb1f143be4"
+      }
+    },
+    "chromium-headless": {
+      "version": "151.0.7922.34",
+      "executable": "headless_shell",
+      "url": "https://cdn.playwright.dev/dbazure/download/playwright/builds/chromium/1234/chromium-headless-shell-linux-arm64.zip",
+      "archive_sha256": "b03443e1e1a60d06e07b6cdfe650b8c2bfcbb3db497d2b652f73dc6912f4ae15",
+      "files": {
+        "headless_shell": "e8b500712730fd4cbd0261f675a27c5a79b2375276876f1e3f69db10ee080a72",
+        "icudtl.dat": "9f48c7f9c7c94d516a14870707e910ab94d75ae640ff6842c4af53276cd26ebe",
+        "v8_context_snapshot.bin": "185429ba20fa19f893644bf71810a84d7551dc4d51eba10796258062594474c5",
+        "headless_lib_strings.pak": "07fe1a3c41e2fc93ffdd96465dde2420c332aa79212b081ca43b3928cee6b11a",
+        "headless_lib_data.pak": "9b4877b0b7201858f237d7ce3faf73abc89fd4fbc4ce0fd4352526465788208b",
+        "headless_command_resources.pak": "69dac576ca71db35e1716eefae2b4d7dac15012d18936d41c90e4222f4772583"
+      }
+    },
+    "camoufox": {
+      "version": "152.0.4-beta.30",
+      "executable": "camoufox-bin",
+      "url": "https://github.com/daijro/camoucat/releases/download/v152.0.4-beta.30/camoufox-152.0.4-beta.30-lin.arm64.zip",
+      "archive_sha256": "60447260af8bebdb0ec3f2aa72f687b879e5598367303de2e3fdbc7a5be8c124",
+      "files": {
+        "camoufox-bin": "32486d2b4f6cae2b4b58f0ae924e3f5a668a7d4ab8bcdd20873d5045336594b6",
+        "libxul.so": "4b6df479d0a647d801486d98414b4d29b3b45e58991f1b87de454318ad582df4",
+        "properties.json": "10d5cfb6c8eb3824485734362a3920e07b36c3801770fffcc14a3546e56f81f4",
+        "application.ini": "5dfdc20b9ef6dffd312039a299642c46e575426ee0010f4e4853a2147c948762",
+        "omni.ja": "8e32d19c9724167a4b4581e277eaebf22c1bc081a1053c3b435558e0b42e5e39",
+        "browser/omni.ja": "dff43a87a78218e46a249eb8a0e2eb0ecfc64126936fa0202307008e2741724f"
+      }
+    }
+  }
+}

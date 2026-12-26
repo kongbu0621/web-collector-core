@@ -33,7 +33,7 @@ const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'np
   const [pack] = JSON.parse(stdout);
   assert.ok(pack.files.some(file => file.path === 'dist/cli/index.js'));
   assert.ok(pack.files.some(file => file.path === 'dist/index.d.ts'));
-  assert.ok(pack.files.every(file => /^(dist\/|schemas\/|examples\/|docs\/|README.md$|LICENSE$|package.json$|browsers\.lock\.json$|browser-locks\/win32-x64\.json$|scripts\/install-browsers.mjs$)/.test(file.path)), 'Package contains unexpected runtime/test files');
+  assert.ok(pack.files.every(file => /^(dist\/|schemas\/|examples\/|docs\/|README.md$|LICENSE$|package.json$|browsers\.lock\.json$|browser-locks\/(?:win32-x64|linux-arm64)\.json$|scripts\/install-browsers.mjs$)/.test(file.path)), 'Package contains unexpected runtime/test files');
   const consumer = join(temporary, 'consumer'); await mkdir(consumer);
   await writeFile(join(consumer, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
   const tarball = await readFile(join(temporary, pack.filename));
@@ -43,6 +43,7 @@ const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'np
   const consumerDependencies = consumerReport(inventory, json('package-lock.json'));
   await browserInventory(join(installed, 'browsers.lock.json'));
   await browserInventory(join(installed, 'browser-locks/win32-x64.json'), 'win32-x64');
+  await browserInventory(join(installed, 'browser-locks/linux-arm64.json'), 'linux-arm64');
   const cli = join(installed, 'dist', 'cli', 'index.js');
   const bin = JSON.parse(await readFile(join(installed, 'package.json'), 'utf8')).bin;
   assert.equal(bin?.['web-collector'], 'dist/cli/index.js', 'Missing or incorrect web-collector command');
@@ -52,7 +53,7 @@ const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'np
   else assert.equal(await realpath(command), await realpath(cli));
   // A path allowlist alone also accepts an archive missing the installer
   // or a public contract. Check the bytes the new consumer actually got.
-  const assets = ['scripts/install-browsers.mjs', 'browsers.lock.json', 'browser-locks/win32-x64.json', 'examples/python-consumer.py',
+  const assets = ['scripts/install-browsers.mjs', 'browsers.lock.json', 'browser-locks/win32-x64.json', 'browser-locks/linux-arm64.json', 'examples/python-consumer.py',
     ...(await readdir('schemas')).filter(name => name.endsWith('.schema.json')).map(name => 'schemas/' + name)];
   for (const path of assets) {
     assert.ok(pack.files.some(file => file.path === path), 'Missing packaged file: ' + path);
@@ -316,8 +317,10 @@ const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'np
     for (const name of ['chromium', 'camoufox']) manifest[name].directory = await realpath(manifest[name].directory);
     const doctor = await exec(process.execPath, [cli, 'doctor', '--browser-manifest', manifestPath],
       { cwd: consumer, encoding: 'buffer', timeout: 45000 });
+    const platform = process.platform + '-' + process.arch;
+    const lockFile = platform === 'linux-x64' ? 'browsers.lock.json' : 'browser-locks/' + platform + '.json';
     browserProbes = probeEvidence(decodeJson(doctor.stdout, 'doctor report', false), manifest,
-      json(join(installed, 'browsers.lock.json')), manifest.chromium.build);
+      json(join(installed, lockFile)), manifest.chromium.build, platform);
     browserChecks.push('relocated-native-request-guards');
     const runBrowser = async (mode, fixture, timeout) => {
       const start = fixture.hits.length;

@@ -1,6 +1,7 @@
 """Shared supervision and output contract for the local A28/A29 workload."""
 from contextlib import contextmanager
 import json
+import platform
 from pathlib import Path
 import re
 import subprocess
@@ -103,7 +104,13 @@ def smoke_runtime(first):
     if not re.fullmatch(r'v24\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)', versions['node']):
         return False
     try:
-        if first['platform'] + '-' + first['arch'] != read_lock('browsers.lock.json')['platform']:
+        name = first['platform'] + '-' + first['arch']
+        lock = 'browsers.lock.json'
+        if name == 'linux-arm64':
+            if sys.platform != 'linux' or platform.machine() != 'aarch64':
+                return False
+            lock = 'browser-locks/linux-arm64.json'
+        if name != read_lock(lock)['platform']:
             return False
         packages = read_lock('package-lock.json')['packages']
         expected = {'node': versions['node']}

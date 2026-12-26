@@ -56,10 +56,16 @@ function confirmHelper(path: string, before: BigIntStats, current: BigIntStats, 
 // The v4 binding includes the lock text even for HTTP-only runs. A matching
 // browser build is required only when selecting that browser.
 export async function readBrowserLock(selectBrowser = true, common?: Promise<string>): Promise<string> {
-  const native = process.platform === 'win32' && process.arch === 'x64';
-  if (selectBrowser && !native && common) return common;
-  const path = selectBrowser && native ? '../../browser-locks/win32-x64.json' : '../../browsers.lock.json';
-  try { return await readBoundedUtf8(new URL(path, import.meta.url), 1048576); }
+  try {
+    const platform = process.platform + '-' + process.arch;
+    // A standalone, single-lock installation must still match the actual
+    // platform. Once a platform directory exists, never fall back on errors.
+    const native = selectBrowser && (platform === 'win32-x64' || (platform === 'linux-arm64' &&
+      lstatSync(new URL('../../browser-locks', import.meta.url), { throwIfNoEntry: false })));
+    if (selectBrowser && !native && common) return common;
+    const path = native ? '../../browser-locks/' + platform + '.json' : '../../browsers.lock.json';
+    return await readBoundedUtf8(new URL(path, import.meta.url), 1048576);
+  }
   catch (error) {
     if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error;
     throw new CollectorError('CAPABILITY_UNAVAILABLE', 'preflight', 'Browser build lock must be a regular UTF-8 file no larger than 1 MiB.');

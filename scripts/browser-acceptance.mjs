@@ -7,7 +7,7 @@ import { checkRun } from './cli-delivery.mjs';
 // passed their own probes. Never put a machine-local path into the report.
 export function probeEvidence(doctor, manifest, lock, chromium = 'chromium-headless', platform = 'linux-x64') {
   assert.ok(['chromium-headless', 'chromium-full'].includes(chromium));
-  assert.ok(['linux-x64', 'win32-x64'].includes(platform));
+  assert.ok(['linux-x64', 'win32-x64', 'linux-arm64'].includes(platform));
   assert.equal(lock.platform, platform);
   assert.equal(doctor.platform, platform.split('-')[0]);
   assert.equal(doctor.architecture, platform.split('-')[1]);

@@ -289,7 +289,13 @@ function workload(t, fault, {flags, control = {}} = {}) {
   copyFileSync('scripts/stability.mjs', join(cwd, 'scripts/stability.mjs'));
   copyFileSync('tests/diagnostics/stability-workload.mjs', join(cwd, 'dist/index.js'));
   writeFileSync(join(cwd, 'package.json'), JSON.stringify({type: 'module', version: control.pkg ?? '0.1.0-s54.2'}));
-  writeFileSync(join(cwd, 'browsers.lock.json'), JSON.stringify({builds: {
+  const long = control.round > 1 || ['threshold', 'reused-run', 'old-hit'].includes(fault) || fault.startsWith('clock:');
+  const args = ['scripts/stability.mjs', ...(flags ?? (long ? [] : ['--smoke']))];
+  // Supply only the expected lock so selecting the wrong platform fails.
+  const armSmoke = args[1] === '--smoke' && process.platform === 'linux' && process.arch === 'arm64';
+  if (armSmoke) mkdirSync(join(cwd, 'browser-locks'));
+  const lock = armSmoke ? 'browser-locks/linux-arm64.json' : 'browsers.lock.json';
+  writeFileSync(join(cwd, lock), JSON.stringify({builds: {
     'chromium-full': {version: 'test-full'}, 'chromium-headless': {version: 'test-headless'},
     camoufox: {version: 'test-stealth'},
   }}));
@@ -297,8 +303,6 @@ function workload(t, fault, {flags, control = {}} = {}) {
     'export * from ' + JSON.stringify(pathToFileURL(resolve('dist/adapters/plain-json.js')).href));
   writeFileSync(join(cwd, 'tests/fixture.mjs'),
     'export {fixture} from "../dist/index.js"; export const source = x => x;');
-  const long = control.round > 1 || ['threshold', 'reused-run', 'old-hit'].includes(fault) || fault.startsWith('clock:');
-  const args = ['scripts/stability.mjs', ...(flags ?? (long ? [] : ['--smoke']))];
   const tmp = join(cwd, 'tmp');
   if (fault !== 'temp-error') mkdirSync(tmp);
   const result = spawnSync(process.execPath, args, {cwd, encoding: 'utf8', timeout: 15000,

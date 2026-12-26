@@ -82,7 +82,8 @@ test('HTTPS provisioning failure removes partially written private material', as
 
 for (const failAt of [1, 2, 0]) test('HTTPS fixture owns only loopback listeners and cleans up after bind failure ' + failAt, async t => {
   const servers = [], create = https.createServer;
-  const env = { ...process.env, XDG_DATA_HOME: 'previous' };
+  const env = { ...process.env, XDG_DATA_HOME: 'previous', HOME: 'user-profile' };
+  if (failAt === 2) delete env.HOME;
   delete env.SSL_CERT_FILE;
   t.mock.property(process, 'env', env);
   t.mock.method(https, 'createServer', (...args) => {
@@ -103,6 +104,7 @@ for (const failAt of [1, 2, 0]) test('HTTPS fixture owns only loopback listeners
       assert.deepEqual(servers.map(s => s.address().address), ['127.0.0.1', '127.0.0.2']);
       assert.ok(servers.every(s => s.address().port === Number(new URL(site.base).port)));
       assert.equal(process.env.XDG_DATA_HOME, join(root, 'xdg'));
+      if (process.platform === 'linux') assert.equal(process.env.HOME, root);
       assert.equal(process.env.SSL_CERT_FILE, join(root, 'ca.pem'));
     } finally {
       await Promise.all([site.close(), site.close()]);
@@ -111,6 +113,8 @@ for (const failAt of [1, 2, 0]) test('HTTPS fixture owns only loopback listeners
   assert.equal(servers.length, failAt || 2);
   assert.ok(servers.every(server => !server.listening));
   assert.equal(process.env.XDG_DATA_HOME, 'previous');
+  if (failAt === 2) assert.ok(!Object.hasOwn(process.env, 'HOME'));
+  else assert.equal(process.env.HOME, 'user-profile');
   assert.ok(!Object.hasOwn(process.env, 'SSL_CERT_FILE'));
   await assert.rejects(stat(root), { code: 'ENOENT' });
 });

@@ -1,6 +1,6 @@
 import { debuglog } from 'node:util';
 import type { BrowserFiles } from '../backends/browser-files.js';
-import { launchBrowser } from '../backends/browser-launch.js';
+import { acquireBrowser } from '../backends/browser-launch.js';
 import { BrowserRequestGate } from '../backends/request-gate.js';
 import { GuardProxy } from '../backends/guard-proxy.js';
 import { validateConfig } from '../config/index.js';
@@ -45,8 +45,8 @@ export async function probeBrowser(files: BrowserFiles): Promise<{ verified: boo
     await gate.prepare(); await guard.start(); const u = new URL(guard.url);
     phase = 'launch';
     // Take ownership before the deadline check can reject a late result.
-    const { browser } = await timed(30000, signal => owner.acquire('browser', () => launchBrowser(files, true, signal,
-      { server: u.origin, username: u.username, password: u.password }, undefined, gate.addonDirectory), launched => launched.browser.close(), 10));
+    const { browser } = await timed(30000, signal => acquireBrowser(owner, 10, files, true, signal,
+      { server: u.origin, username: u.username, password: u.password }, undefined, gate.addonDirectory));
     phase = 'attach';
     await gate.attach(browser);
     phase = 'context';

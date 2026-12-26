@@ -20,7 +20,8 @@ async function metadata(name) {
   const bytes = await readFile(new URL('../' + name, import.meta.url));
   return parseUniqueJson(new TextDecoder('utf-8', {fatal: true}).decode(bytes));
 }
-const {builds} = await metadata('browsers.lock.json');
+const armSmoke = smoke && process.platform === 'linux' && process.arch === 'arm64';
+const {builds} = await metadata(armSmoke ? 'browser-locks/linux-arm64.json' : 'browsers.lock.json');
 // The event schema also accepts older runtimes for historical journals.
 // New runs must match this package, as in the compatibility check.
 const adapterVersion = (await metadata('package.json')).version.split('-').at(-1);

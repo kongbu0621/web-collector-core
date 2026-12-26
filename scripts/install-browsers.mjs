@@ -150,7 +150,9 @@ async function install() {
       (values['archive-dir'] !== undefined && !isAbsolute(values['archive-dir'])) || !['headless', 'full'].includes(values.chromium))
     throw new Error('Use --cache-dir ABSOLUTE_DIRECTORY_OUTSIDE_PACKAGE [--chromium headless|full] [--archive-dir ABSOLUTE_DIRECTORY].');
   const platform = process.platform + '-' + process.arch;
-  const filename = platform === 'win32-x64' ? '../browser-locks/win32-x64.json' : '../browsers.lock.json';
+  const arm = platform === 'linux-arm64' &&
+    lstatSync(new URL('../browser-locks', import.meta.url), { throwIfNoEntry: false });
+  const filename = platform === 'win32-x64' || arm ? '../browser-locks/' + platform + '.json' : '../browsers.lock.json';
   const { value: lock, recheck: recheckLock } = await readMetadata(new URL(filename, import.meta.url));
   if (lock.platform !== platform) throw new Error('No matching browser builds for ' + platform + '.');
   // Check both selected inventories before touching either cache entry.
@@ -206,7 +208,7 @@ async function install() {
         } else await promisify(execFile)('unzip', ['-q', archive, '-d', extracted], { timeout: 120000 });
         const prefix = values.chromium === 'headless' ? 'chrome-headless-shell-' : 'chrome-';
         const directory = backend === 'camoufox' ? extracted :
-          join(extracted, prefix + (process.platform === 'win32' ? 'win64' : 'linux64'));
+          join(extracted, arm ? 'chrome-linux' : prefix + (process.platform === 'win32' ? 'win64' : 'linux64'));
         // An explicit file pin covers the original bytes in the archive.
         if (release && !Object.hasOwn(entry.files, 'version.json'))
           await writeFile(join(directory, 'version.json'), JSON.stringify(release) + '\n', { mode: 0o600 });

@@ -71,12 +71,16 @@ export async function trustedFixture(prepare = provision) {
   const port = await listen(resources, { key, cert }, handler, '127.0.0.1', 0);
   await listen(resources, { key, cert }, handler, '127.0.0.2', port);
   const prior = { XDG_DATA_HOME: process.env.XDG_DATA_HOME, SSL_CERT_FILE: process.env.SSL_CERT_FILE };
+  // Chromium can prefer the caller's existing ~/.pki/nssdb over XDG.
+  // Keep the fixture trust store and temporary profile together.
+  if (process.platform === 'linux') prior.HOME = process.env.HOME;
   resources.defer(() => {
     for (const [name, value] of Object.entries(prior)) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
     }
   });
+  if (process.platform === 'linux') process.env.HOME = root;
   process.env.XDG_DATA_HOME = join(root, 'xdg');
   process.env.SSL_CERT_FILE = join(root, 'ca.pem');
   const lifetime = resources.move();
