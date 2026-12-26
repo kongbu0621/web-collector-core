@@ -168,36 +168,112 @@ test('RF2b preserves UTF-8 across every byte boundary and waits for close before
   released();
 });
 
-test('Camoufox rejects incomplete private sessions before starting the proxy and releases the writer', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'camoufox-restore-'));
+async function rejectSavedSessions(t, backend, states) {
+  const root = await mkdtemp(join(tmpdir(), 'browser-restore-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const config = validateConfig(source({ mode: 'stealth', session_ref: 'restore' }));
-  const path = join(root, 'sessions', config.source_id, files.backend, config.session_ref, 'state.json');
+  const config = validateConfig(source({ mode: backend === 'chromium' ? 'browser' : 'stealth', session_ref: 'restore' }));
+  const path = join(root, 'sessions', config.source_id, backend, config.session_ref, 'state.json');
   const store = new SessionStore();
-  const open = () => store.open(root, config, files.backend, files.version);
+  const open = () => store.open(root, config, backend, files.version);
   const gate = { prepare() {}, unbind() {}, close() {} };
   const proxy = { start: t.mock.fn(() => { throw new Error('unexpected proxy'); }), close() {} };
-  const fingerprint = { label: 'private-fixture' }, prefs = { enabled: true };
-  const browser_state = { cookies: [], origins: [] };
-  for (const state of [
-    { browser_state }, { prefs }, { browser_state, prefs }, { browser_state, config: fingerprint },
-    { browser_state, prefs, config: null }, { browser_state, prefs, config: [] },
-    { browser_state, prefs, config: {} }, { browser_state, config: fingerprint, prefs: {} },
-    { browser_state, config: fingerprint, prefs: { invalid: {} } },
-  ]) {
+  for (const state of states) {
     await open();
     try { store.state = state; await store.save(); } finally { await store.close(); }
     const before = await readFile(path);
-    const generation = new BrowserResources(config, files, gate, proxy, new SessionStore(), root);
+    const generation = new BrowserResources(config, { ...files, backend }, gate, proxy, new SessionStore(), root);
     try {
-      await assert.rejects(generation.start(new AbortController().signal), { code: 'STORAGE_ERROR', stage: 'session' });
+      await assert.rejects(generation.start(t.signal), error => {
+        assert.equal(error.code, 'STORAGE_ERROR');
+        assert.equal(error.stage, 'session');
+        assert.doesNotMatch(error.message, /private-fixture/);
+        return true;
+      });
       assert.equal(proxy.start.mock.callCount(), 0);
       assert.deepEqual(await readFile(path), before);
       await open(); // Failed startup must have already dropped the session lock.
       await store.close();
     } finally { await generation.close(); }
   }
+}
+
+test('Camoufox rejects incomplete private sessions before starting the proxy and releases the writer', async t => {
+  const fingerprint = { label: 'private-fixture' }, prefs = { enabled: true };
+  const browser_state = { cookies: [], origins: [] };
+  await rejectSavedSessions(t, 'camoufox', [
+    { browser_state }, { prefs }, { browser_state, prefs }, { browser_state, config: fingerprint },
+    { browser_state, prefs, config: null }, { browser_state, prefs, config: [] },
+    { browser_state, prefs, config: {} }, { browser_state, config: fingerprint, prefs: {} },
+    { browser_state, config: fingerprint, prefs: { invalid: {} } },
+  ]);
 });
+
+for (const backend of ['chromium', 'camoufox']) {
+  test('Reject malformed stored browser data before proxy startup: ' + backend, async t => {
+    const profile = backend === 'camoufox' ? { config: { label: 'private-fixture' }, prefs: { enabled: false } } : {};
+    const cookie = { name: 'a', value: 'private-fixture', domain: '127.0.0.1', path: '/' };
+    const item = { name: '', value: 'private-fixture' };
+    const site = { origin: 'https://127.0.0.1', localStorage: [item] };
+    const bad = [
+      null, false, 0, '', '/private-fixture.json', [], {}, { cookies: [] }, { origins: [] },
+      { cookies: {}, origins: [] }, { cookies: [], origins: null }, { cookies: [], origins: [], extra: 1 },
+      ...[null, {}, { ...cookie, name: false }, { ...cookie, value: null }, { ...cookie, path: '' },
+        { ...cookie, domain: '' }, { ...cookie, secure: 1 }, { ...cookie, expires: -2 }, { ...cookie, sameSite: 'other' },
+      ].map(entry => ({ cookies: [entry], origins: [] })),
+      ...[null, {}, { ...site, localStorage: null }, { ...site, localStorage: [{ name: 'k' }] },
+        { ...site, localStorage: [item, { ...item, value: 'changed' }] },
+        ...['malformed', 'file:///tmp/', 'https://127.0.0.2', site.origin + '/', site.origin + '/private-fixture',
+          'https://127.0.0.1:443'].map(origin => ({ ...site, origin })),
+      ].map(entry => ({ cookies: [], origins: [entry] })),
+      { cookies: [], origins: [site, site] },
+    ];
+    await rejectSavedSessions(t, backend, [profile, ...bad.map(browser_state => ({ ...profile, browser_state }))]);
+  });
+
+  test('Restore cookies and scoped localStorage without rewriting their values: ' + backend, async t => {
+    const root = await mkdtemp(join(tmpdir(), 'browser-storage-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const stealth = backend === 'camoufox';
+    const config = validateConfig(source({ mode: stealth ? 'stealth' : 'browser', session_ref: 'valid',
+      resource_hosts: ['assets.example.test'] }));
+    const cookie = { name: 'session', value: 'private-fixture', domain: '127.0.0.1', path: '/',
+      httpOnly: true, secure: true, expires: -1, sameSite: 'Lax' };
+    const state = {
+      cookies: [cookie, { ...cookie, path: '/second', value: '', expires: 1900000000.5,
+        ...(!stealth && { partitionKey: 'https://example.test', _crHasCrossSiteAncestor: false }) }],
+      origins: [
+        { origin: 'https://127.0.0.1:8443', localStorage: [{ name: '', value: '🌍' }] },
+        { origin: 'https://assets.example.test', localStorage: [{ name: '', value: '' }] },
+      ],
+    };
+    const store = new SessionStore();
+    const profile = { config: { label: 'restored' }, prefs: { enabled: false } };
+    await store.open(root, config, backend, files.version);
+    try {
+      store.state = { ...(stealth && profile), browser_state: state };
+      await store.save();
+    } finally { await store.close(); }
+    const context = Object.assign(new EventEmitter(), { isClosed: () => false, routeWebSocket() {}, close() {} });
+    const newContext = t.mock.fn(async () => context);
+    const launch = async () => ({ version: () => files.version, isConnected: () => true, newContext, close() {} });
+    if (stealth) {
+      const worker = helper(t);
+      worker.launch.mock.mockImplementation(launch);
+      worker.child.stdin.once('data', input => {
+        assert.ok(!input.toString().includes('private-fixture'));
+        worker.child.stdout.write(JSON.stringify({ config: profile.config, options: { ...options, firefoxUserPrefs: profile.prefs } }));
+        worker.child.emit('close', 0);
+      });
+    } else t.mock.method(chromium, 'launch', launch);
+    const gate = { prepare() {}, attach() {}, unbind() {}, close() {} };
+    const proxy = { start() {}, url: 'http://127.0.0.1:1', close() {} };
+    const generation = new BrowserResources(config, { ...files, backend }, gate, proxy, store, root);
+    try {
+      await generation.start(t.signal);
+      assert.deepEqual(newContext.mock.calls[0].arguments[0].storageState, state);
+    } finally { assert.deepEqual(await generation.close(), []); }
+  });
+}
 
 for (const kind of ['reordered', 'changed config', 'changed prefs', 'missing prefs', 'certificate seed']) {
   test('Camoufox matches the reply to the serialized session: ' + kind, async t => {
@@ -236,7 +312,7 @@ for (const kind of ['fresh', 'saved', 'guard', 'addon path']) {
     const width = kind === 'fresh' ? 32767 : 2047;
     const prefix = kind === 'addon path' ? '{"addons":["' : '{"label":"';
     const value = 'a'.repeat(width - prefix.length - 1) + '🌍中文' + 'b'.repeat(2045) + '🍎';
-    const config = kind === 'addon path' ? {} : { label: value };
+    const config = kind === 'addon path' ? { addons: [] } : { label: value };
     const addon = kind === 'addon path' ? value : kind === 'guard' ? '/temporary/guard' : undefined;
     const saved = kind === 'saved' ? { config } : undefined;
     const env = { FONTCONFIG_PATH: '/fixture/fonts' };
@@ -392,17 +468,19 @@ for (const scenario of ['signal', 'nonzero', 'deadline', 'process', 'stdin', 'st
 
 const invalid = reply('X');
 invalid[invalid.indexOf('X')] = 0xff;
+const validConfig = { label: 'private-fixture' };
 for (const [name, value] of Object.entries({
   truncated: '{"fixture-private":', utf8: invalid, null: 'null', missing: { options },
   duplicate: reply().toString().replace('"headless":true', '"headless":false,"headless":true'),
   alias: reply().toString().replace('"config":', '"confi\\u0067":null,"config":'),
-  config: { options, config: [] }, options: { options: [], config: {} },
-  env: { options: { ...options, env: null }, config: {} },
-  'env value': { options: { ...options, env: { FONTCONFIG_PATH: 3 } }, config: {} },
-  prefs: { options: { ...options, firefoxUserPrefs: [] }, config: {} },
-  'pref value': { options: { ...options, firefoxUserPrefs: { enabled: null } }, config: {} },
-  executable: { options: { ...options, executablePath: '/other' }, config: {} },
-  headless: { options: { ...options, headless: false }, config: {} },
+  config: { options, config: [] }, 'empty config': { options, config: {} },
+  options: { options: [], config: validConfig },
+  env: { options: { ...options, env: null }, config: validConfig },
+  'env value': { options: { ...options, env: { FONTCONFIG_PATH: 3 } }, config: validConfig },
+  prefs: { options: { ...options, firefoxUserPrefs: [] }, config: validConfig },
+  'pref value': { options: { ...options, firefoxUserPrefs: { enabled: null } }, config: validConfig },
+  executable: { options: { ...options, executablePath: '/other' }, config: validConfig },
+  headless: { options: { ...options, headless: false }, config: validConfig },
 })) test('RF2b rejects invalid configuration before launch: ' + name, async t => {
   const { child, launch, start, released } = helper(t);
   const result = start();

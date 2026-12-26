@@ -18,6 +18,10 @@ function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+function validConfig(value: unknown): value is Record<string, unknown> {
+  return record(value) && Object.keys(value).length > 0;
+}
+
 function validPrefs(value: unknown): value is NonNullable<LaunchOptions['firefoxUserPrefs']> {
   return record(value) && Object.values(value).every(item =>
     typeof item === 'string' || typeof item === 'boolean' || Number.isFinite(item));
@@ -26,7 +30,7 @@ function validPrefs(value: unknown): value is NonNullable<LaunchOptions['firefox
 export function camoufoxSession({ config, prefs, browser_state }: Record<string, unknown>) {
   // A test CA can seed the config before the first launch. Once cookies or
   // localStorage exist, restoring them requires both parts of the fingerprint.
-  if ((config !== undefined && (!record(config) || !Object.keys(config).length)) ||
+  if ((config !== undefined && !validConfig(config)) ||
       (prefs !== undefined && (config === undefined || !validPrefs(prefs) || !Object.keys(prefs).length)) ||
       (browser_state !== undefined && (config === undefined || prefs === undefined)))
     throw new CollectorError('STORAGE_ERROR', 'session', 'Incomplete or invalid private browser session.');
@@ -186,7 +190,7 @@ export async function camoufoxOptions(files: BrowserFiles, headless: boolean, si
     if (failed || code !== 0 || !size || performance.now() - started >= timeout) throw new Error();
     const text = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, size));
     const result = parseUniqueJson(text) as GeneratedOptions;
-    if (!record(result?.config) || !record(result.options) || !record(result.options.env)
+    if (!validConfig(result?.config) || !record(result.options) || !record(result.options.env)
       || Object.values(result.options.env).some(value => typeof value !== 'string')
       || (result.options.firefoxUserPrefs !== undefined && !validPrefs(result.options.firefoxUserPrefs))
       || result.options.executablePath !== files.executable || result.options.headless !== headless) throw new Error();

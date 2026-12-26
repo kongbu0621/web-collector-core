@@ -1,4 +1,5 @@
 import type { Browser, BrowserContext, BrowserContextOptions, Page } from 'playwright';
+import { z } from 'zod';
 import type { SourceConfig } from '../contracts/schemas.js';
 import { CollectorError, abortError, checkAbort } from '../contracts/errors.js';
 import { ResourceScope, type CleanupReport } from '../core/resource-scope.js';
@@ -11,6 +12,47 @@ import type { BrowserFiles } from './browser-files.js';
 import type { BrowserRequestGate } from './request-gate.js';
 import type { GuardProxy } from './guard-proxy.js';
 import type { SessionStore } from '../storage/session-store.js';
+
+// Playwright also accepts a filename and partial storage objects. Our writer
+// only saves inline cookies and origins. Never interpret a damaged session as
+// a path or silently replace the missing half with an empty collection.
+const cookie = z.strictObject({
+  name: z.string(), value: z.string(), domain: z.string().min(1), path: z.string().startsWith('/'),
+  expires: z.union([z.literal(-1), z.number().min(0).max(253402300799)]).optional(),
+  httpOnly: z.boolean().optional(), secure: z.boolean().optional(),
+  sameSite: z.enum(['Strict', 'Lax', 'None']).optional(),
+  partitionKey: z.string().optional(), _crHasCrossSiteAncestor: z.boolean().optional(),
+});
+const storageItem = z.strictObject({ name: z.string(), value: z.string() });
+
+function browserStorage(session: SessionStore, source: SourceConfig, backend: BrowserFiles['backend']) {
+  const { browser_state: state, config, prefs } = session.state;
+  // Before the first navigation the HTTPS fixtures can seed only a config.
+  const seed = backend === 'camoufox' && config !== undefined && prefs === undefined;
+  if (state === undefined && (!session.restoredFromDisk || seed)) return undefined;
+  const invalid = () => new CollectorError('STORAGE_ERROR', 'session', 'Invalid private browser storage.');
+  if (!state || typeof state !== 'object' || Object.keys(state).length !== 2 ||
+      !('cookies' in state) || !Array.isArray(state.cookies) ||
+      !('origins' in state) || !Array.isArray(state.origins)) throw invalid();
+  // Check one entry at a time so a large malformed array fails at the first error.
+  for (const item of state.cookies) if (!cookie.safeParse(item).success) throw invalid();
+  const hosts = new Set([...source.allowed_hosts, ...source.resource_hosts]);
+  const origins = new Set<string>();
+  for (const site of state.origins) {
+    if (!site || typeof site !== 'object' || Object.keys(site).length !== 2 ||
+        typeof site.origin !== 'string' || !Array.isArray(site.localStorage)) throw invalid();
+    const url = URL.parse(site.origin);
+    if (!url || !['http:', 'https:'].includes(url.protocol) || url.origin !== site.origin ||
+        !hosts.has(url.hostname) || origins.has(site.origin)) throw invalid();
+    origins.add(site.origin);
+    const names = new Set<string>();
+    for (const item of site.localStorage) {
+      if (!storageItem.safeParse(item).success || names.has(item.name)) throw invalid();
+      names.add(item.name);
+    }
+  }
+  return state as Exclude<BrowserContextOptions['storageState'], string | undefined>;
+}
 
 // A context can be closing before its close event reaches the listener.
 function isConnected(browser?: Browser, context?: BrowserContext): boolean {
@@ -108,6 +150,7 @@ export class BrowserResources {
         await this.session.open(this.dataDir, this.source, this.files.backend, this.files.version); checkAbort(signal);
       }
       const saved = this.files.backend === 'camoufox' ? camoufoxSession(this.session.state) : undefined;
+      const storageState = browserStorage(this.session, this.source, this.files.backend);
       await this.proxy.start(); checkAbort(signal);
       const url = new URL(this.proxy.url);
       const launched = await this.processes.acquire('browser', () => launchBrowser(this.files, this.source.browser.headless, signal,
@@ -122,7 +165,7 @@ export class BrowserResources {
       this.context = await this.contexts.acquire('context', () => this.browser!.newContext({
         serviceWorkers: 'block', acceptDownloads: false, ignoreHTTPSErrors: false,
         viewport: this.files.backend === 'camoufox' ? null : { width: 1280, height: 720 },
-        storageState: this.session.state.browser_state as BrowserContextOptions['storageState'],
+        storageState,
       }), context => context.close(), 10);
       checkAbort(signal);
       const context = this.context;
