@@ -48,9 +48,7 @@ export async function launchBrowser(files: BrowserFiles, headless: boolean, sign
   let options: LaunchOptions = { executablePath: files.executable, headless, timeout: 20000,
     args: ['--proxy-bypass-list=<-loopback>', '--disable-quic', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'] };
   if (files.backend === 'camoufox') {
-    const env = { ...process.env, CAMOUFOX_INSTALL_DIR: files.directory };
-    for (const key of Object.keys(env)) if (/^CAMOU_CONFIG_|^PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD$/.test(key)) delete env[key as keyof typeof env];
-    const generated = await camoufoxOptions(files, headless, signal, env, saved);
+    const generated = await camoufoxOptions(files, headless, signal, saved);
     config = generated.config;
     if (guardAddon) {
       const runtimeConfig = {...generated.config, addons:[guardAddon]};
@@ -93,13 +91,16 @@ export async function launchBrowser(files: BrowserFiles, headless: boolean, sign
   }
 }
 
-async function camoufoxOptions(files: BrowserFiles, headless: boolean, signal: AbortSignal,
-  env: NodeJS.ProcessEnv, saved?: { config?: unknown; prefs?: unknown }): Promise<GeneratedOptions> {
+export async function camoufoxOptions(files: BrowserFiles, headless: boolean, signal: AbortSignal,
+  saved?: { config?: unknown; prefs?: unknown }): Promise<GeneratedOptions> {
   const owner = new ResourceScope();
   let primary: CollectorError | undefined;
   try {
     const input = JSON.stringify({ executable: files.executable, headless, ...saved });
     if (Buffer.byteLength(input) > maxMessageBytes) throw new Error();
+    // camoufox-js logs the download skip to stdout, which carries a single JSON reply.
+    const env = { ...process.env, CAMOUFOX_INSTALL_DIR: files.directory };
+    for (const key of Object.keys(env)) if (/^CAMOU_CONFIG_|^PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD$/.test(key)) delete env[key as keyof typeof env];
     checkAbort(signal);
     const child = spawn(process.execPath, [optionsWorker], { env, stdio: ['pipe', 'pipe', 'pipe'] });
     const chunks: Buffer[] = [];

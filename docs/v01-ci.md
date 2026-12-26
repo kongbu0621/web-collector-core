@@ -49,7 +49,7 @@
 3. 对照受测提交的源码、文档和归档里的 `dist/`，使用同版本 npm 运行 `npm pack --ignore-scripts --offline --dry-run --json`。结果应与 `pack.json` 一致，避免混入同版本号的旧包。
 4. 查看 `consumer.json` 的 `consumerDependencies`。汇总按实际安装路径优先核对最近的副本，未安装的可选包不参与查找。每个运行时直接依赖的版本、SHA-512 完整性值和许可声明必须与源码锁一致。通过数量见 `result.json` 的 `checks` 数组中 `id` 为 `consumer` 的 `evidence.directDependencies`。
 5. 核对差异清单的路径、版本、许可和摘要格式。对能按完整性值在源码锁中找到的安装包，复查包名、版本、许可和必需依赖是否可找到。npm 可以重新解析传递依赖，新版本的完整依赖关系由独立安装步骤根据消费端自己的锁文件和实际安装树检查。发布前复核差异项及只在源码树出现的依赖。
-6. 核对 `architecture.json` 中 RF4 原有的 54 个测试及辅助文件。43 个保持不变，11 个修订路径须与清单一致。架构脚本在独立工作树上核验文件内容。
+6. 核对 `architecture.json` 中 RF4 原有的 54 个测试及辅助文件。42 个保持不变，12 个修订路径须与清单一致。架构脚本在独立工作树上核验文件内容。
 7. 在 `compatibility.json` 中分别对照已结束任务（`terminal`）和暂停任务（`paused`）的 `*_content_sha256` 与 `*_after_inspect_sha256`。两组各自记录新版首次读取前后的 `config.json`、`state.json`、`events.jsonl`、`records.jsonl` 和 `run.sqlite`，同一任务的文件摘要必须保持不变。旧归档缺少首读前的快照，只能用原提交的校验器复核。
 
 兼容脚本还将新版读取的任务摘要与 RF4 最后一个事件的数据逐项对照，在恢复被拒绝后立即复核暂停任务的文件。会话验证先复用旧版写入的测试 Cookie，再发起一次请求，确认新版保存的会话仍能加载并携带该 Cookie。归档不包含会话内容。

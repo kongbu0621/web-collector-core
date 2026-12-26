@@ -5,7 +5,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { chromium, firefox } from 'playwright';
-import { launchBrowser } from '../dist/backends/browser-launch.js';
+import { camoufoxOptions, launchBrowser } from '../dist/backends/browser-launch.js';
 import { CollectorError } from '../dist/contracts/errors.js';
 
 const files = { backend: 'camoufox', version: 'fixture', executable: '/fixture', directory: '/fixture' };
@@ -34,6 +34,24 @@ function helper(t) {
   };
   return { controller, child, launch, spawn, start, released };
 }
+
+for (const noisy of [false, true]) test('HTTPS setup isolates Camoufox options from CI, noisy reply ' + noisy, { timeout: 5000 }, async t => {
+  const { controller, child, spawn, released } = helper(t);
+  t.mock.property(process, 'env', { ...process.env, PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1', CAMOU_CONFIG_1: 'stale' });
+  const result = camoufoxOptions(files, true, controller.signal);
+  const env = spawn.mock.calls[0].arguments[2].env;
+  assert.equal(env.CAMOUFOX_INSTALL_DIR, files.directory);
+  assert.ok(!('PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD' in env));
+  assert.ok(!('CAMOU_CONFIG_1' in env));
+  assert.equal(process.env.PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD, '1');
+  assert.equal(process.env.CAMOU_CONFIG_1, 'stale');
+  if (noisy) child.stdout.write('Skipping addon download due to PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD set!\n');
+  child.stdout.write(reply());
+  child.emit('close', 0);
+  if (noisy) await assert.rejects(result, { code: 'CAPABILITY_UNAVAILABLE', stage: 'browser_launch' });
+  else assert.deepEqual((await result).config, { label: '测试🌍' });
+  released();
+});
 
 test('RF2b preserves UTF-8 across every byte boundary and waits for close before launching', async t => {
   const { child, launch, start, released } = helper(t);

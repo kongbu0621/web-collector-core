@@ -294,7 +294,7 @@ test('every root test file runs once and all shards must match this run and comm
 test('RF4 checks cannot be replaced by unrelated checks or another revision', () => {
   const files = ['dist/index.js', 'dist/index.d.ts'];
   const valid = { status: 'PASS', baseline: policy.rf4, schemas: 11, modules: 1, declarations: 1, checks: policy.architecture,
-    unchanged_test_files: 43, revised_test_files: [...policy.rf4Revisions].reverse() };
+    unchanged_test_files: 42, revised_test_files: [...policy.rf4Revisions].reverse() };
   assert.equal(checkArchitecture(valid, files).checks, 11);
   for (const change of [{ unchanged_test_files: 54 }, { revised_test_files: undefined },
     { revised_test_files: ['tests/other.mjs', ...policy.rf4Revisions.slice(1)] },

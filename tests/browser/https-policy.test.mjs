@@ -1,10 +1,11 @@
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
-import {spawn} from 'node:child_process';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {collect,resume,validateConfig,eventSchema} from '../../dist/index.js';
+import {browserFiles} from '../../dist/backends/browser-files.js';
+import {camoufoxOptions} from '../../dist/backends/browser-launch.js';
 import {SessionStore} from '../../dist/storage/session-store.js';
 import {RunStore} from '../../dist/storage/run-store.js';
 import {trustedFixture} from '../tls/trusted-fixture.mjs';
@@ -12,14 +13,10 @@ import {trustedFixture} from '../tls/trusted-fixture.mjs';
 const manifest=process.env.COLLECTOR_TEST_BROWSER_MANIFEST;
 assert.ok(manifest,'HTTPS policy tests require real pinned browsers, never skip.');
 let site,generated;const proof=[];
-before(async()=>{
-  site=await trustedFixture();const installed=JSON.parse(await readFile(manifest,'utf8'));
-  generated=await new Promise((resolve,reject)=>{
-    const child=spawn(process.execPath,['dist/backends/camoufox-options-worker.js'],{env:{...process.env,CAMOUFOX_INSTALL_DIR:installed.camoufox.directory},stdio:['pipe','pipe','pipe']});
-    let text='',errors='';child.stdout.on('data',c=>text+=c);child.stderr.on('data',c=>errors+=c);child.on('error',reject);
-    child.on('close',code=>code?reject(new Error(errors)):resolve(JSON.parse(text)));
-    child.stdin.end(JSON.stringify({executable:join(installed.camoufox.directory,'camoufox'),headless:true}));
-  });
+before(async t=>{
+  // Validate the worker reply before opening the HTTPS listener.
+  generated=await camoufoxOptions(await browserFiles(manifest,'camoufox'),true,t.signal);
+  site=await trustedFixture();
 });
 after(async()=>{
   if(process.env.COLLECTOR_HTTPS_EVIDENCE)await writeFile(process.env.COLLECTOR_HTTPS_EVIDENCE,JSON.stringify({status:'CAPTURED',fixture:'temporary trusted HTTPS; original browser TLS verification retained',cases:proof},null,2)+'\n');
