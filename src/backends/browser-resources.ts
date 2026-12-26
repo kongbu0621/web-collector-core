@@ -25,31 +25,50 @@ const cookie = z.strictObject({
 });
 const storageItem = z.strictObject({ name: z.string(), value: z.string() });
 
+function webOrigin(value: string) {
+  const url = URL.parse(value);
+  return url && (url.protocol === 'http:' || url.protocol === 'https:') && url.origin === value ? url : null;
+}
+
 function browserStorage(session: SessionStore, source: SourceConfig, backend: BrowserFiles['backend']) {
   const { browser_state: state, config, prefs } = session.state;
   // Before the first navigation the HTTPS fixtures can seed only a config.
   const seed = backend === 'camoufox' && config !== undefined && prefs === undefined;
   if (state === undefined && (!session.restoredFromDisk || seed)) return undefined;
-  return checkedBrowserStorage(state, source);
+  return checkedBrowserStorage(state, source, backend);
 }
 
 // A captured snapshot must pass the same checks as a restored one before
 // it can replace the last usable state, including on memory-only restarts.
-export function checkedBrowserStorage(state: unknown, source: SourceConfig) {
+export function checkedBrowserStorage(state: unknown, source: SourceConfig, backend: BrowserFiles['backend']) {
   const invalid = () => new CollectorError('STORAGE_ERROR', 'session', 'Invalid private browser storage.');
   if (!state || typeof state !== 'object' || Object.keys(state).length !== 2 ||
       !('cookies' in state) || !Array.isArray(state.cookies) ||
       !('origins' in state) || !Array.isArray(state.origins)) throw invalid();
   // Check one entry at a time so a large malformed array fails at the first error.
-  for (const item of state.cookies) if (!cookie.safeParse(item).success) throw invalid();
+  const identities = new Set<string>();
+  for (const item of state.cookies) {
+    const parsed = cookie.safeParse(item);
+    if (!parsed.success) throw invalid();
+    const { name, domain, path, partitionKey, _crHasCrossSiteAncestor: ancestor } = parsed.data;
+    // Playwright drops partition metadata on Firefox and ignores an empty
+    // Chromium partition key. Neither may become an unpartitioned cookie.
+    if (partitionKey === undefined) {
+      if (ancestor !== undefined) throw invalid();
+    } else if (backend !== 'chromium' || !webOrigin(partitionKey)) throw invalid();
+    // Chromium defaults the ancestor bit to true for partitioned cookies.
+    // A second value for the same identity would overwrite the first one.
+    const identity = JSON.stringify([name, domain, path, partitionKey, ancestor ?? true]);
+    if (identities.has(identity)) throw invalid();
+    identities.add(identity);
+  }
   const hosts = new Set([...source.allowed_hosts, ...source.resource_hosts]);
   const origins = new Set<string>();
   for (const site of state.origins) {
     if (!site || typeof site !== 'object' || Object.keys(site).length !== 2 ||
         typeof site.origin !== 'string' || !Array.isArray(site.localStorage)) throw invalid();
-    const url = URL.parse(site.origin);
-    if (!url || !['http:', 'https:'].includes(url.protocol) || url.origin !== site.origin ||
-        !hosts.has(url.hostname) || origins.has(site.origin)) throw invalid();
+    const url = webOrigin(site.origin);
+    if (!url || !hosts.has(url.hostname) || origins.has(site.origin)) throw invalid();
     origins.add(site.origin);
     const names = new Set<string>();
     for (const item of site.localStorage) {

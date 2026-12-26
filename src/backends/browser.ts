@@ -145,7 +145,7 @@ export class BrowserBackend {
     checkCapture();
     const cookies = await this.context!.cookies();
     checkCapture();
-    const snapshot = checkedBrowserStorage({ cookies, origins: [...origins.values()] }, this.source);
+    const snapshot = checkedBrowserStorage({ cookies, origins: [...origins.values()] }, this.source, this.files.backend);
     snapshot.origins.sort((a, b) => a.origin.localeCompare(b.origin));
     const previous = this.session.state;
     const next = { ...previous, browser_state: snapshot };

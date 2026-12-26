@@ -17,15 +17,15 @@ const noop = async () => {};
 const options = { timeout: 8000 };
 const error = code => new CollectorError(code, 'fixture', 'fixture');
 
-function fixture(t, { screenshot = false, deadline = 5000, actions = [], wait = false } = {}) {
+function fixture(t, { screenshot = false, deadline = 5000, actions = [], wait = false, engine = 'chromium' } = {}) {
   const config = validateConfig(source({
-    mode: 'browser', respect_robots_txt: false, allowed_hosts: [host, 'fixture.invalid'],
+    mode: engine === 'chromium' ? 'browser' : 'stealth', respect_robots_txt: false, allowed_hosts: [host, 'fixture.invalid'],
     limits: { max_response_bytes: 1024, browser_timeout_ms: deadline, http_timeout_ms: 4000 },
     browser: { actions, auth_selector: '#login', ...(wait ? { wait_selector: '#result' } : {}) },
     ...(screenshot ? { evidence: { screenshot: true, max_files: 2, max_bytes: 4096, retain_seconds: 60 } } : {}),
   }));
   const delays = [], steps = [];
-  const backend = new BrowserBackend(config, { backend: 'chromium', version: 'fixture' },
+  const backend = new BrowserBackend(config, { backend: engine, version: 'fixture' },
     { ensureRobots: noop, pace: noop }, '', undefined, delay => delays.push(delay));
   const g = backend.generation;
   const control = new AbortController();
@@ -294,6 +294,37 @@ const origin = new URL(url).origin;
 const item = { name: 'key', value: 'saved' };
 const cookie = { name: 'fixture', value: 'saved', domain: host, path: '/' };
 const frameWith = state => ({ url: () => url, evaluate: async () => state });
+
+const partitioned = { ...cookie, secure: true, partitionKey: 'https://example.test' };
+for (const [engine, reason, cookies] of [
+  ['chromium', 'same identity', [cookie, { ...cookie, value: 'changed', httpOnly: true }]],
+  ['camoufox', 'same identity', [cookie, { ...cookie }]],
+  ['chromium', 'default ancestor flag collision', [partitioned, { ...partitioned, _crHasCrossSiteAncestor: true }]],
+  ['chromium', 'empty partition', [{ ...cookie, partitionKey: '' }]],
+  ['chromium', 'noncanonical partition', [{ ...cookie, partitionKey: url }]],
+  ['chromium', 'orphaned ancestor flag', [{ ...cookie, _crHasCrossSiteAncestor: false }]],
+  ['camoufox', 'unsupported partition', [partitioned]],
+  ['camoufox', 'unsupported ancestor flag', [{ ...cookie, _crHasCrossSiteAncestor: true }]],
+]) test('RF2b cookie capture rejects ' + engine + ' ' + reason, async t => {
+  const f = fixture(t, { engine });
+  const previous = { cookies: [cookie], origins: [] };
+  f.backend.session.state.browser_state = previous;
+  f.backend.generation.context.cookies = async () => cookies;
+  await assert.rejects(f.fetch(), { code: 'STORAGE_ERROR', stage: 'session' });
+  assert.ok(f.backend.session.state.browser_state === previous);
+  assert.ok(!f.steps.includes('save'));
+});
+
+test('RF2b cookie capture preserves distinct names, domains, paths and Chromium partitions', async t => {
+  const f = fixture(t);
+  const cookies = [cookie, { ...cookie, name: 'Fixture' }, { ...cookie, domain: 'fixture.invalid' },
+    { ...cookie, path: '/other' }, partitioned, { ...partitioned, _crHasCrossSiteAncestor: false },
+    { ...partitioned, partitionKey: 'https://other.test', _crHasCrossSiteAncestor: true }];
+  f.backend.generation.context.cookies = async () => cookies;
+  await f.fetch();
+  assert.deepEqual(f.backend.session.state.browser_state.cookies, cookies);
+  assert.equal(f.steps.filter(name => name === 'save').length, 1);
+});
 
 for (const [reason, state, cookies = [cookie]] of [
   ['missing key', { origin, localStorage: [{ ...item, name: null }] }],

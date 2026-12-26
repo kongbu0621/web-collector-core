@@ -209,6 +209,24 @@ test('Camoufox rejects incomplete private sessions before starting the proxy and
 });
 
 for (const backend of ['chromium', 'camoufox']) {
+  test('RF2b cookie restore rejects ambiguous data before proxy startup: ' + backend, async t => {
+    const profile = backend === 'camoufox' ? { config: { label: 'private-fixture' }, prefs: { enabled: false } } : {};
+    const cookie = { name: 'session', value: 'private-fixture', domain: '127.0.0.1', path: '/' };
+    const partitioned = { ...cookie, secure: true, partitionKey: 'https://example.test' };
+    const bad = [
+      [cookie, cookie],
+      [cookie, { ...cookie, value: 'changed', expires: -1, secure: true, httpOnly: true, sameSite: 'Lax' }],
+      [{ ...cookie, _crHasCrossSiteAncestor: false }],
+      ...['', 'invalid', 'file:///tmp/', 'https://example.test/', 'https://example.test:443',
+        'https://example.test/private-fixture'].map(partitionKey => [{ ...partitioned, partitionKey }]),
+      ...(backend === 'camoufox' ? [[partitioned], [{ ...partitioned, _crHasCrossSiteAncestor: true }]] : [
+        [partitioned, { ...partitioned, _crHasCrossSiteAncestor: true }],
+        [partitioned, { ...partitioned, value: 'changed' }],
+      ]),
+    ];
+    await rejectSavedSessions(t, backend, bad.map(cookies => ({ ...profile, browser_state: { cookies, origins: [] } })));
+  });
+
   test('Reject malformed stored browser data before proxy startup: ' + backend, async t => {
     const profile = backend === 'camoufox' ? { config: { label: 'private-fixture' }, prefs: { enabled: false } } : {};
     const cookie = { name: 'a', value: 'private-fixture', domain: '127.0.0.1', path: '/' };
@@ -240,7 +258,10 @@ for (const backend of ['chromium', 'camoufox']) {
       httpOnly: true, secure: true, expires: -1, sameSite: 'Lax' };
     const state = {
       cookies: [cookie, { ...cookie, path: '/second', value: '', expires: 1900000000.5,
-        ...(!stealth && { partitionKey: 'https://example.test', _crHasCrossSiteAncestor: false }) }],
+        ...(!stealth && { partitionKey: 'https://example.test', _crHasCrossSiteAncestor: false }) },
+        ...(stealth ? [] : [{ ...cookie, partitionKey: 'https://example.test', _crHasCrossSiteAncestor: false },
+          { ...cookie, partitionKey: 'https://example.test', _crHasCrossSiteAncestor: true },
+          { ...cookie, partitionKey: 'https://other.test' }])],
       origins: [
         { origin: 'https://127.0.0.1:8443', localStorage: [{ name: '', value: '🌍' }] },
         { origin: 'https://assets.example.test', localStorage: [{ name: '', value: '' }] },
