@@ -8,6 +8,7 @@
     "tests/cleanup-execute.test.mjs",
     "tests/cleanup.test.mjs",
     "tests/collector.test.mjs",
+    "tests/diagnostics/camoufox-session.mjs",
     "tests/fixture.mjs",
     "tests/recovery.test.mjs",
     "tests/review-finalization.test.mjs",

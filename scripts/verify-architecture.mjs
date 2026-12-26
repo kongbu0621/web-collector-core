@@ -67,6 +67,11 @@ const testRevisions = new Map([
     rf4: '7cac9319c1a4d271edf87037818595ff43f3c6e833cd188e50f9cfd0e1af8ea1',
     current: 'cd20defa5134c5e2b93d302b901cfef7866d3871706a07f388dfcd87d5d6c266',
   }],
+  // Seed the restored-session diagnostic with the pinned browser's config and preferences.
+  [join('tests', 'diagnostics', 'camoufox-session.mjs'), {
+    rf4: '2176b588e5f28479467cda4a3d74beaa55c7218dab0cc9eeb22ab8d232958173',
+    current: 'e26e947931d5d84af4576871717c64d82b0e8c77abf7f20d816a2245da071097',
+  }],
   // S5.7 records each request method and propagates server listen/close errors.
   [join('tests', 'fixture.mjs'), {
     rf4: '7f757f2e438b9e014ef8b515cd24ca0c4ea9f896965da45e6906227aba2c4764',
