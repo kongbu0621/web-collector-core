@@ -1,0 +1,797 @@
+{
+  "lock_sha256": "d5d921cfb2d2df8744f4b23bf0d9db1de895e36916675bc54863e0adc0a7d7e9",
+  "packages": {
+    "node_modules/@apify/consts": [
+      {
+        "name": "LICENSE",
+        "sha256": "3034918b01d6ad914cefdb47b0cb9cd46f427a9bdeb0562d5eb1357d0761e888"
+      }
+    ],
+    "node_modules/@apify/datastructures": [
+      {
+        "name": "LICENSE",
+        "sha256": "3034918b01d6ad914cefdb47b0cb9cd46f427a9bdeb0562d5eb1357d0761e888"
+      }
+    ],
+    "node_modules/@apify/log": [
+      {
+        "name": "LICENSE",
+        "sha256": "3034918b01d6ad914cefdb47b0cb9cd46f427a9bdeb0562d5eb1357d0761e888"
+      }
+    ],
+    "node_modules/@apify/timeout": [
+      {
+        "name": "LICENSE",
+        "sha256": "3034918b01d6ad914cefdb47b0cb9cd46f427a9bdeb0562d5eb1357d0761e888"
+      }
+    ],
+    "node_modules/@apify/utilities": [
+      {
+        "name": "LICENSE",
+        "sha256": "3034918b01d6ad914cefdb47b0cb9cd46f427a9bdeb0562d5eb1357d0761e888"
+      }
+    ],
+    "node_modules/@apify/validations": [
+      {
+        "name": "LICENSE",
+        "sha256": "3034918b01d6ad914cefdb47b0cb9cd46f427a9bdeb0562d5eb1357d0761e888"
+      }
+    ],
+    "node_modules/@borewit/text-codec": [
+      {
+        "name": "LICENSE.txt",
+        "sha256": "d55209d49c97d162829baf379dfcf841e47c98528d2d50baeb922ac2983a1e47"
+      }
+    ],
+    "node_modules/@crawlee/basic": [
+      {
+        "name": "LICENSE.md",
+        "sha256": "37c9b417332af22e146d381766f284649483fb6ece17ca566584bf6adcf89135"
+      }
+    ],
+    "node_modules/@crawlee/core": [
+      {
+        "name": "LICENSE.md",
+        "sha256": "37c9b417332af22e146d381766f284649483fb6ece17ca566584bf6adcf89135"
+      }
+    ],
+    "node_modules/@crawlee/fs-storage": [
+      {
+        "name": "LICENSE.md",
+        "sha256": "37c9b417332af22e146d381766f284649483fb6ece17ca566584bf6adcf89135"
+      }
+    ],
+    "node_modules/@crawlee/fs-storage-native": [],
+    "node_modules/@crawlee/fs-storage-native-darwin-arm64": [],
+    "node_modules/@crawlee/fs-storage-native-darwin-x64": [],
+    "node_modules/@crawlee/fs-storage-native-linux-arm64-gnu": [],
+    "node_modules/@crawlee/fs-storage-native-linux-arm64-musl": [],
+    "node_modules/@crawlee/fs-storage-native-linux-x64-gnu": [],
+    "node_modules/@crawlee/fs-storage-native-linux-x64-musl": [],
+    "node_modules/@crawlee/fs-storage-native-win32-arm64-msvc": [],
+    "node_modules/@crawlee/fs-storage-native-win32-x64-msvc": [],
+    "node_modules/@crawlee/http-client": [
+      {
+        "name": "LICENSE.md",
+        "sha256": "37c9b417332af22e146d381766f284649483fb6ece17ca566584bf6adcf89135"
+      }
+    ],
+    "node_modules/@crawlee/impit-client": [
+      {
+        "name": "LICENSE.md",
+        "sha256": "37c9b417332af22e146d381766f284649483fb6ece17ca566584bf6adcf89135"
+      }
+    ],
+    "node_modules/@crawlee/types": [
+      {
+        "name": "LICENSE.md",
+        "sha256": "37c9b417332af22e146d381766f284649483fb6ece17ca566584bf6adcf89135"
+      }
+    ],
+    "node_modules/@crawlee/utils": [
+      {
+        "name": "LICENSE.md",
+        "sha256": "37c9b417332af22e146d381766f284649483fb6ece17ca566584bf6adcf89135"
+      }
+    ],
+    "node_modules/@isaacs/nonrecursive-glob-match": [
+      {
+        "name": "LICENSE.md",
+        "sha256": "8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004"
+      }
+    ],
+    "node_modules/@sapphire/async-queue": [],
+    "node_modules/@standard-schema/spec": [
+      {
+        "name": "LICENSE",
+        "sha256": "653b779005a3a4d64a7288c940f7b9a0e8f0b1e0375f6aa6af9473caf131e564"
+      }
+    ],
+    "node_modules/@tokenizer/inflate": [
+      {
+        "name": "LICENSE",
+        "sha256": "5bb0e8b566dee0e946cafd9bbed359eb0494580df86457876b4f41bba5c77b25"
+      }
+    ],
+    "node_modules/@tokenizer/token": [],
+    "node_modules/@types/node": [
+      {
+        "name": "LICENSE",
+        "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+      }
+    ],
+    "node_modules/@types/sax": [
+      {
+        "name": "LICENSE",
+        "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+      }
+    ],
+    "node_modules/@vladfrangu/async_event_emitter": [
+      {
+        "name": "LICENSE.md",
+        "sha256": "ae9e0665153e0c1bb7f24d63ac445e9d3e277b0b02e04bb631dc99eb56116812"
+      },
+      {
+        "name": "THIRD_PARTY_LICENSE.md",
+        "sha256": "4e298cabca4097b553bb849cae0756d111d9068431c6182f8f915ed09f9df591"
+      }
+    ],
+    "node_modules/adm-zip": [
+      {
+        "name": "LICENSE",
+        "sha256": "6bb5b2d4c07d793ca928daa63a8899c6914fafb5ac3aa04ec10cae07f3d57dca"
+      }
+    ],
+    "node_modules/ansi-colors": [
+      {
+        "name": "LICENSE",
+        "sha256": "94e1923e52409cfd50e97988d9772c0de15f65700097e3227fec367a39e82b94"
+      }
+    ],
+    "node_modules/ansi-regex": [
+      {
+        "name": "license",
+        "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
+      }
+    ],
+    "node_modules/balanced-match": [
+      {
+        "name": "LICENSE.md",
+        "sha256": "d408f38ffa3355c5faec517153295338892eb0f1ea43f57874bb23c6075979b5"
+      }
+    ],
+    "node_modules/baseline-browser-mapping": [
+      {
+        "name": "LICENSE.txt",
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+      }
+    ],
+    "node_modules/better-sqlite3": [
+      {
+        "name": "LICENSE",
+        "sha256": "09856b52897c91ab67e7456ef43067019f31dfd3b87fda72e655736b1ebdee55"
+      }
+    ],
+    "node_modules/boolbase": [],
+    "node_modules/brace-expansion": [
+      {
+        "name": "LICENSE",
+        "sha256": "9c63a23124d68cd30cd316a94a1a0bca34f032786df6df69fc4b5f136bac8d2e"
+      }
+    ],
+    "node_modules/browserslist": [
+      {
+        "name": "LICENSE",
+        "sha256": "21c2679a63d7699c0e644409e2f17d0adbc7a965003feb06b3ff4b833d21f722"
+      }
+    ],
+    "node_modules/camoufox-js": [
+      {
+        "name": "LICENSE.md",
+        "sha256": "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5"
+      }
+    ],
+    "node_modules/caniuse-lite": [
+      {
+        "name": "LICENSE",
+        "sha256": "fd3a263fe19ed8faa9068b43abaebafc02c77897b0c6fc09abc04bb592e5f16e"
+      }
+    ],
+    "node_modules/cheerio": [
+      {
+        "name": "LICENSE",
+        "sha256": "61c1e21d3a8ff20f9b69abe15104a75584688080febc22f60a4cbf3854becf4e"
+      }
+    ],
+    "node_modules/cheerio-select": [
+      {
+        "name": "LICENSE",
+        "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+      }
+    ],
+    "node_modules/cheerio-select/node_modules/domhandler": [
+      {
+        "name": "LICENSE",
+        "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+      }
+    ],
+    "node_modules/cheerio/node_modules/domhandler": [
+      {
+        "name": "LICENSE",
+        "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+      }
+    ],
+    "node_modules/cheerio/node_modules/whatwg-mimetype": [
+      {
+        "name": "LICENSE.txt",
+        "sha256": "528eec83cb836a0adda9f8fc3d6a2a70a710d6cc0be9a155f92212c8df28acfa"
+      }
+    ],
+    "node_modules/cli-progress": [
+      {
+        "name": "LICENSE.md",
+        "sha256": "b07ea5dc178906810bc4c4c67264857675e6c33be61766bb3e0593866deefa0a"
+      }
+    ],
+    "node_modules/commander": [
+      {
+        "name": "LICENSE",
+        "sha256": "04512a63dce4d2d506ad612dc0bd7681ccf6e3655f7b6eaef7dfac8323d1ec0b"
+      }
+    ],
+    "node_modules/content-type": [
+      {
+        "name": "LICENSE",
+        "sha256": "257aed98914108e91a337912727b6a802eef218248507f74b76faffaff517a38"
+      }
+    ],
+    "node_modules/css-select": [
+      {
+        "name": "LICENSE",
+        "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+      }
+    ],
+    "node_modules/css-select/node_modules/domhandler": [
+      {
+        "name": "LICENSE",
+        "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+      }
+    ],
+    "node_modules/css-what": [
+      {
+        "name": "LICENSE",
+        "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+      }
+    ],
+    "node_modules/csv-stringify": [
+      {
+        "name": "LICENSE",
+        "sha256": "032efe3de772e9f85c722ee9ff7ccd5cab01e024296b2b8d25893bf779be9360"
+      }
+    ],
+    "node_modules/debug": [
+      {
+        "name": "LICENSE",
+        "sha256": "3a61c6c96caf5c1d9b623fb9b04c822b783dfcb78aa7e49c76a3f643e6ed7f95"
+      }
+    ],
+    "node_modules/detect-europe-js": [
+      {
+        "name": "LICENSE",
+        "sha256": "480baec60a0d9583f13592e1ef5c9ebe17ec2d86c75ac30e9c4072f84281d885"
+      }
+    ],
+    "node_modules/dom-serializer": [
+      {
+        "name": "LICENSE",
+        "sha256": "94cfe87de9b178e8fee313a19178e625129e2ce559db32e772e7bd95114ee6ff"
+      }
+    ],
+    "node_modules/dom-serializer/node_modules/domhandler": [
+      {
+        "name": "LICENSE",
+        "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+      }
+    ],
+    "node_modules/domelementtype": [
+      {
+        "name": "LICENSE",
+        "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+      }
+    ],
+    "node_modules/domhandler": [
+      {
+        "name": "LICENSE",
+        "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+      }
+    ],
+    "node_modules/domhandler/node_modules/domelementtype": [
+      {
+        "name": "LICENSE",
+        "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+      }
+    ],
+    "node_modules/domutils": [
+      {
+        "name": "LICENSE",
+        "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+      }
+    ],
+    "node_modules/domutils/node_modules/domhandler": [
+      {
+        "name": "LICENSE",
+        "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+      }
+    ],
+    "node_modules/electron-to-chromium": [
+      {
+        "name": "LICENSE",
+        "sha256": "25ba5c59dad3e0dd8f9540beaa0f0a86a10e3aec35af5fdc8e88c5f6a5c0d8c6"
+      }
+    ],
+    "node_modules/emoji-regex": [
+      {
+        "name": "LICENSE-MIT.txt",
+        "sha256": "483acb265f182907d1caf6cff9c16c96f31325ed23792832cc5d8b12d5f88c8a"
+      }
+    ],
+    "node_modules/encoding-sniffer": [
+      {
+        "name": "LICENSE",
+        "sha256": "14ea882b80407e75e92b36d6f3b5e70d38427502747717ac1842f9b3e8d7302e"
+      }
+    ],
+    "node_modules/entities": [
+      {
+        "name": "LICENSE",
+        "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+      }
+    ],
+    "node_modules/escalade": [
+      {
+        "name": "license",
+        "sha256": "9a9edad7baae52622bddf3c15b2ef8a33d2c89f2d25408ad13e8a7481c6b0c97"
+      }
+    ],
+    "node_modules/file-type": [
+      {
+        "name": "license",
+        "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+      }
+    ],
+    "node_modules/fingerprint-generator": [
+      {
+        "name": "LICENSE.md",
+        "sha256": "759ff25b4441926049a9ac5c72b9717263bff3e8bb8efb1a8de540c136fea4aa"
+      }
+    ],
+    "node_modules/fsevents": [
+      {
+        "name": "LICENSE",
+        "sha256": "2a8a5d6197bb97a018b8a190dd3ed853d750ca87c8e80c17aad41d6c6ff448e1"
+      }
+    ],
+    "node_modules/generative-bayesian-network": [
+      {
+        "name": "LICENSE.md",
+        "sha256": "759ff25b4441926049a9ac5c72b9717263bff3e8bb8efb1a8de540c136fea4aa"
+      }
+    ],
+    "node_modules/glob": [
+      {
+        "name": "LICENSE.md",
+        "sha256": "a49c9ba464796f65b59fca3f1e6ca40912df1e859f575383223f7ec6c5baae09"
+      }
+    ],
+    "node_modules/glob/node_modules/minimatch": [
+      {
+        "name": "LICENSE.md",
+        "sha256": "2c7c5d22ed5a8ee968c64757710979afcd77438c48b4a265b94e615babd8a901"
+      }
+    ],
+    "node_modules/header-generator": [
+      {
+        "name": "LICENSE.md",
+        "sha256": "759ff25b4441926049a9ac5c72b9717263bff3e8bb8efb1a8de540c136fea4aa"
+      }
+    ],
+    "node_modules/htmlparser2": [
+      {
+        "name": "LICENSE",
+        "sha256": "204cfa747341660e4da64cd23e8c876c6b20279d247f48564993d3fc4a2eab47"
+      }
+    ],
+    "node_modules/htmlparser2/node_modules/domhandler": [
+      {
+        "name": "LICENSE",
+        "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+      }
+    ],
+    "node_modules/htmlparser2/node_modules/entities": [
+      {
+        "name": "LICENSE",
+        "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+      }
+    ],
+    "node_modules/iconv-lite": [
+      {
+        "name": "LICENSE",
+        "sha256": "ac779f7314c74f232ef847ea86e714abe25cf6eeb5cc97b69451b74e2af6492d"
+      }
+    ],
+    "node_modules/ieee754": [
+      {
+        "name": "LICENSE",
+        "sha256": "18d45466ba3253deae04667e267a91ea8de8548f18c1125264d1c9db28194cc1"
+      }
+    ],
+    "node_modules/impit": [],
+    "node_modules/impit-darwin-arm64": [],
+    "node_modules/impit-darwin-x64": [],
+    "node_modules/impit-linux-arm64-gnu": [],
+    "node_modules/impit-linux-arm64-musl": [],
+    "node_modules/impit-linux-x64-gnu": [],
+    "node_modules/impit-linux-x64-musl": [],
+    "node_modules/impit-win32-arm64-msvc": [],
+    "node_modules/impit-win32-x64-msvc": [],
+    "node_modules/ipaddr.js": [
+      {
+        "name": "LICENSE",
+        "sha256": "62568a2d1337b77171ecca9db10579163446de1ba6151678e81f06cdc199971b"
+      }
+    ],
+    "node_modules/is-fullwidth-code-point": [
+      {
+        "name": "license",
+        "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
+      }
+    ],
+    "node_modules/is-standalone-pwa": [
+      {
+        "name": "LICENSE",
+        "sha256": "480baec60a0d9583f13592e1ef5c9ebe17ec2d86c75ac30e9c4072f84281d885"
+      }
+    ],
+    "node_modules/json5": [
+      {
+        "name": "LICENSE.md",
+        "sha256": "53e59feb13058722d977c699eb0407c7bce2f93c949b681bbd2ff31698535927"
+      }
+    ],
+    "node_modules/language-subtag-registry": [],
+    "node_modules/language-tags": [
+      {
+        "name": "LICENSE",
+        "sha256": "19531b7553af11dafc2c0156b2aa8386ff101a4be82ffe794182e4fe77e87c0b"
+      }
+    ],
+    "node_modules/lru-cache": [
+      {
+        "name": "LICENSE.md",
+        "sha256": "8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004"
+      }
+    ],
+    "node_modules/maxmind": [
+      {
+        "name": "LICENSE",
+        "sha256": "331f5f31c12db033665c0ffa64800d4d27a3a4d45438fe84e9cfb8cf0c3c7eb1"
+      }
+    ],
+    "node_modules/mime-db": [
+      {
+        "name": "LICENSE",
+        "sha256": "cc1dfd4dafa27271e8212cd3b274eeb3f262e40a6fdab36ddc3f9696f706f58b"
+      }
+    ],
+    "node_modules/mime-types": [
+      {
+        "name": "LICENSE",
+        "sha256": "71f83c4c0621102a56d9853812777b85751bce7e9726f686f5b056c1f8a4b0e6"
+      }
+    ],
+    "node_modules/minimatch": [
+      {
+        "name": "LICENSE.md",
+        "sha256": "2c7c5d22ed5a8ee968c64757710979afcd77438c48b4a265b94e615babd8a901"
+      }
+    ],
+    "node_modules/minipass": [
+      {
+        "name": "LICENSE.md",
+        "sha256": "8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004"
+      }
+    ],
+    "node_modules/mmdb-lib": [
+      {
+        "name": "LICENSE",
+        "sha256": "331f5f31c12db033665c0ffa64800d4d27a3a4d45438fe84e9cfb8cf0c3c7eb1"
+      }
+    ],
+    "node_modules/ms": [
+      {
+        "name": "license.md",
+        "sha256": "1662fae9b5314d11cf51284e2dcd1f006a354f7343f08712a730fcff9a359801"
+      }
+    ],
+    "node_modules/node-addon-api": [
+      {
+        "name": "LICENSE.md",
+        "sha256": "89024017b88a9f2b763f79b941a4f2db3b4428edfcacdc0b23866b2da633ad0c"
+      }
+    ],
+    "node_modules/node-releases": [
+      {
+        "name": "LICENSE",
+        "sha256": "3706296ed611888111ceccc1dff4712844dea4bde0b185c82d718c3b69895abe"
+      }
+    ],
+    "node_modules/nth-check": [
+      {
+        "name": "LICENSE",
+        "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+      }
+    ],
+    "node_modules/parse5": [
+      {
+        "name": "LICENSE",
+        "sha256": "8c535800331e1e4439835555b3f9edc7fe9dee2fab0d8bbbd5a982e8b8343d4d"
+      }
+    ],
+    "node_modules/parse5-htmlparser2-tree-adapter": [
+      {
+        "name": "LICENSE",
+        "sha256": "8c535800331e1e4439835555b3f9edc7fe9dee2fab0d8bbbd5a982e8b8343d4d"
+      }
+    ],
+    "node_modules/parse5-htmlparser2-tree-adapter/node_modules/domhandler": [
+      {
+        "name": "LICENSE",
+        "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+      }
+    ],
+    "node_modules/parse5-parser-stream": [
+      {
+        "name": "LICENSE",
+        "sha256": "8c535800331e1e4439835555b3f9edc7fe9dee2fab0d8bbbd5a982e8b8343d4d"
+      }
+    ],
+    "node_modules/parse5/node_modules/entities": [
+      {
+        "name": "LICENSE",
+        "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+      }
+    ],
+    "node_modules/path-scurry": [
+      {
+        "name": "LICENSE.md",
+        "sha256": "8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004"
+      }
+    ],
+    "node_modules/picocolors": [
+      {
+        "name": "LICENSE",
+        "sha256": "6582629e2979466878f6014313dcc2f3756c9616148682227ce3063dde310750"
+      }
+    ],
+    "node_modules/playwright": [
+      {
+        "name": "LICENSE",
+        "sha256": "45873d00a0dd243596deb4aa23b2493b3d1f0671921bf2538ea431d7380220eb"
+      },
+      {
+        "name": "NOTICE",
+        "sha256": "6d602191187b35b9b01d2cffa01c8469c2c8d9de8a96f1bf868e0f264f51c81d"
+      }
+    ],
+    "node_modules/playwright-core": [
+      {
+        "name": "LICENSE",
+        "sha256": "45873d00a0dd243596deb4aa23b2493b3d1f0671921bf2538ea431d7380220eb"
+      },
+      {
+        "name": "NOTICE",
+        "sha256": "6d602191187b35b9b01d2cffa01c8469c2c8d9de8a96f1bf868e0f264f51c81d"
+      }
+    ],
+    "node_modules/playwright/node_modules/playwright-core": [
+      {
+        "name": "LICENSE",
+        "sha256": "45873d00a0dd243596deb4aa23b2493b3d1f0671921bf2538ea431d7380220eb"
+      },
+      {
+        "name": "NOTICE",
+        "sha256": "6d602191187b35b9b01d2cffa01c8469c2c8d9de8a96f1bf868e0f264f51c81d"
+      }
+    ],
+    "node_modules/pretty-bytes": [
+      {
+        "name": "license",
+        "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+      }
+    ],
+    "node_modules/robots-parser": [
+      {
+        "name": "LICENSE.md",
+        "sha256": "d81ffd6a25349cad4126b365f6dbcc2cdc06496de4d020c76e47058a1ee32a7a"
+      }
+    ],
+    "node_modules/safer-buffer": [
+      {
+        "name": "LICENSE",
+        "sha256": "4bc935e71be198c67ddf3c2b5fddb195f6edc182bfc155a96a6db61b44b494b9"
+      }
+    ],
+    "node_modules/sax": [
+      {
+        "name": "LICENSE.md",
+        "sha256": "8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004"
+      }
+    ],
+    "node_modules/stream-chain": [
+      {
+        "name": "LICENSE",
+        "sha256": "acef859fc5d582c0f16e511b92dfbe6eb6d6857e697802b69444efe5f93ef1ba"
+      }
+    ],
+    "node_modules/stream-json": [
+      {
+        "name": "LICENSE",
+        "sha256": "acef859fc5d582c0f16e511b92dfbe6eb6d6857e697802b69444efe5f93ef1ba"
+      }
+    ],
+    "node_modules/string-width": [
+      {
+        "name": "license",
+        "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
+      }
+    ],
+    "node_modules/strip-ansi": [
+      {
+        "name": "license",
+        "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
+      }
+    ],
+    "node_modules/strtok3": [
+      {
+        "name": "LICENSE.txt",
+        "sha256": "c33959fabde25a1b6161d8e0fdc6fdcea1fc48095fe0bd51043247bfd214287f"
+      }
+    ],
+    "node_modules/tagged-tag": [
+      {
+        "name": "license",
+        "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+      }
+    ],
+    "node_modules/tiny-lru": [
+      {
+        "name": "LICENSE",
+        "sha256": "8106f20bacca3558946439afb5e4854333f0a9944eee1c60488aa7ac7fc8f52b"
+      }
+    ],
+    "node_modules/tldts": [
+      {
+        "name": "LICENSE",
+        "sha256": "c64182d48160db948b6aa97a984f1a32974ce4d2053900361264cd33853796cb"
+      }
+    ],
+    "node_modules/tldts-core": [
+      {
+        "name": "LICENSE",
+        "sha256": "c64182d48160db948b6aa97a984f1a32974ce4d2053900361264cd33853796cb"
+      }
+    ],
+    "node_modules/token-types": [
+      {
+        "name": "LICENSE.txt",
+        "sha256": "ab27d7574bc6d292302b0b49c2e1ad6f0d88031822dce486257c085c7d83133c"
+      }
+    ],
+    "node_modules/tough-cookie": [
+      {
+        "name": "LICENSE",
+        "sha256": "22ec6791c91ba42c0516a05f4cbdde019aae4687f8a38c5ca7e8a69ee68f851d"
+      }
+    ],
+    "node_modules/tslib": [
+      {
+        "name": "LICENSE.txt",
+        "sha256": "210b19e543130388c68654b7497e967119ce17145f66ab7d85688fbd70f08751"
+      }
+    ],
+    "node_modules/type-fest": [
+      {
+        "name": "license-cc0",
+        "sha256": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"
+      },
+      {
+        "name": "license-mit",
+        "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+      }
+    ],
+    "node_modules/typescript": [
+      {
+        "name": "LICENSE.txt",
+        "sha256": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47"
+      }
+    ],
+    "node_modules/ua-is-frozen": [
+      {
+        "name": "LICENSE",
+        "sha256": "096fb31626b1083121621dce4c0d9009ef9614be1e01da0712442f527e2e6b04"
+      }
+    ],
+    "node_modules/ua-parser-js": [
+      {
+        "name": "LICENSE.md",
+        "sha256": "677a9f8c04196ea6cea9a1da75b9e3923d3e82c82de010d6081a163afdcefd76"
+      },
+      {
+        "name": "dist/icons/color/LICENSE.md",
+        "sha256": "43d1cfdb9c726a21302c4dea3ab8f01c0efac54e19d44fdbde10187ccce11282"
+      },
+      {
+        "name": "dist/icons/mono/LICENSE.md",
+        "sha256": "7b118d9d16973b2a0696e99099df73f680dcb1b4efd373f39111bc527c9aef4e"
+      }
+    ],
+    "node_modules/uint8array-extras": [
+      {
+        "name": "license",
+        "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+      }
+    ],
+    "node_modules/undici": [
+      {
+        "name": "LICENSE",
+        "sha256": "a6db8096b2707bc0102d256917d4d33f298ba36d8c3f25de067a2b5bb379db27"
+      },
+      {
+        "name": "lib/web/fetch/LICENSE",
+        "sha256": "a21d6c8d3fc631198b97e57584697f7f9c37805c71c6cf9a12e4442b40394b88"
+      }
+    ],
+    "node_modules/undici-types": [
+      {
+        "name": "LICENSE",
+        "sha256": "a6db8096b2707bc0102d256917d4d33f298ba36d8c3f25de067a2b5bb379db27"
+      }
+    ],
+    "node_modules/update-browserslist-db": [
+      {
+        "name": "LICENSE",
+        "sha256": "9877e90da14aa8c931a1f9d07cc2a20ce119106e5dab1ebb41af865266d0cd2a"
+      }
+    ],
+    "node_modules/whatwg-encoding": [
+      {
+        "name": "LICENSE.txt",
+        "sha256": "528eec83cb836a0adda9f8fc3d6a2a70a710d6cc0be9a155f92212c8df28acfa"
+      }
+    ],
+    "node_modules/whatwg-mimetype": [
+      {
+        "name": "LICENSE.txt",
+        "sha256": "528eec83cb836a0adda9f8fc3d6a2a70a710d6cc0be9a155f92212c8df28acfa"
+      }
+    ],
+    "node_modules/xml2js": [
+      {
+        "name": "LICENSE",
+        "sha256": "c51452ef1dfd5606c9fe266930fa6bf7e8a534d52973b6475df5bf212cad5b0a"
+      }
+    ],
+    "node_modules/xmlbuilder": [
+      {
+        "name": "LICENSE",
+        "sha256": "e368bc4263b466cf98c225af15e300549e00da8859416a4536109e9654d434a8"
+      }
+    ],
+    "node_modules/zod": [
+      {
+        "name": "LICENSE",
+        "sha256": "3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8"
+      }
+    ]
+  }
+}

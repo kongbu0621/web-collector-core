@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { isDeepStrictEqual } from 'node:util';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -75,7 +76,12 @@ export function browserStep(download, outcome, sha256) {
   return { outcome: download?.outcome, outputs: { sha256 } };
 }
 
-function checkInventory(r) {
+export function checkInventory(r) {
+  const archive = decodeJson(readFileSync('docs/evidence/v01-npm-notices.json'), 'npm notices', false);
+  assert.equal(archive.lock_sha256, sha(readFileSync('package-lock.json')));
+  assert.equal(r.lock_sha256, archive.lock_sha256);
+  assert.equal(r.platform, 'linux');
+  assert.ok(['x64', 'arm64'].includes(r.architecture));
   const lock = JSON.parse(readFileSync('package-lock.json')).packages;
   const builds = JSON.parse(readFileSync('browsers.lock.json')).builds;
   assert.equal(r.browser_lock_sha256, sha(readFileSync('browsers.lock.json')));
@@ -84,18 +90,25 @@ function checkInventory(r) {
   assert.equal(r.redistribution_clearance, 'NOT_ASSESSED');
   assert.equal(r.dependency_count, r.packages.length);
   assert.deepEqual(r.packages.map(p => p.path).sort(), Object.keys(lock).filter(Boolean).sort());
+  assert.deepEqual(Object.keys(archive.packages).sort(), Object.keys(lock).filter(Boolean).sort());
   const licenses = {};
   for (const p of r.packages) {
     assert.equal(p.version, lock[p.path].version);
     assert.equal(p.license, lock[p.path].license);
     assert.equal(typeof p.installed, 'boolean');
     assert.ok(p.installed || lock[p.path].optional === true);
+    const pin = lock[p.path];
+    // Both qualification hosts use glibc. Optional binaries for the other
+    // platforms are reviewed from the archive, never from node_modules.
+    const applies = (list, value) => list === undefined || list.includes(value);
+    assert.equal(p.installed, applies(pin.os, r.platform) && applies(pin.cpu, r.architecture) && applies(pin.libc, 'glibc'));
     assert.ok(Array.isArray(p.notices));
+    assert.deepEqual(p.notices, p.installed ? archive.packages[p.path] : [], p.path);
     assert.ok(p.installed || p.notices.length === 0);
     assert.equal(new Set(p.notices.map(n => n.name)).size, p.notices.length);
     for (const notice of p.notices) {
-      assert.match(notice.name, /^(license|licence|notice|copyright|copying)(\.|$)/i);
-      assert.doesNotMatch(notice.name, /[\\/]/);
+      assert.ok(notice.name.split('/').every(part => part && part !== '.' && part !== '..' && !part.includes('\\')));
+      assert.match(notice.name.split('/').at(-1), /^(?:licen[cs]e|notice|copyright|copying|attribution|third[_. -]party)(?:[. _-]|$)/i);
       assert.match(notice.sha256, /^[a-f0-9]{64}$/);
     }
     licenses[p.license] = (licenses[p.license] ?? 0) + 1;
@@ -169,6 +182,35 @@ export function checkResolution(deps) {
     ({ path, version, license, integrity, installed: !omitted.has(path) }));
   assert.deepEqual(deps, consumerReport(inventory, lock));
   return checkConsumerTree(inventory, lock);
+}
+
+// Consumers resolve transitive ranges independently of the source lock.
+// A new resolution remains visible in regular CI and blocks release review.
+export function reviewConsumer(deps, platform) {
+  const bytes = readFileSync('docs/evidence/v01-consumer-notices.json');
+  const catalog = decodeJson(bytes, 'consumer notice inventory', false);
+  const lock = readFileSync('package-lock.json');
+  assert.equal(catalog.lock_sha256, sha(lock));
+  assert.deepEqual(Object.keys(catalog.packages), catalog.differences.map(pin => pin.path));
+  for (const files of Object.values(catalog.packages)) {
+    assert.ok(files.length > 0 && new Set(files.map(f => f.name)).size === files.length);
+    for (const row of files) {
+      assert.ok(row.name.split('/').every(p => p && p !== '.' && p !== '..' && !p.includes('\\')));
+      assert.match(row.sha256, /^[0-9a-f]{64}$/);
+    }
+  }
+  const same = isDeepStrictEqual(catalog.sourceOnly, deps.sourceOnly) &&
+    isDeepStrictEqual(catalog.differences, deps.differences);
+  if (same) {
+    assert.ok(['win32-x64', 'linux-x64', 'linux-arm64'].includes(platform));
+    const [os, cpu] = platform.split('-');
+    const omitted = Object.entries(JSON.parse(lock).packages).filter(([, pin]) =>
+      (pin.os && !pin.os.includes(os)) || (pin.cpu && !pin.cpu.includes(cpu)) ||
+      (pin.libc && (os !== 'linux' || !pin.libc.includes('glibc')))).map(([path]) => path).sort();
+    assert.deepEqual(deps.omitted, omitted, 'Different optional platform packages');
+  }
+  return { status: same ? 'PASS' : 'BLOCKED', platform, checkedAgainst: sha(bytes), installed: deps.installed,
+    tree: deps.sha256, differences: deps.differences.length };
 }
 
 export function checkArchitecture(r, files) {
@@ -288,7 +330,8 @@ export function verify(dir, head, run, attempt) {
       checkLayout(report, pkg);
       const deps = report.consumerDependencies;
       const directDependencies = checkResolution(deps);
-      return { ...evidence, directDependencies, dependencyDifferences: deps.differences.length };
+      return { ...evidence, directDependencies, dependencyDifferences: deps.differences.length,
+        review: reviewConsumer(deps, 'linux-x64') };
     }),
     browsers: recorded('browsers/browsers.json', report => {
       const evidence = verifyBrowsers(report, join(dir, 'browsers'), head, run, attempt);
@@ -298,9 +341,13 @@ export function verify(dir, head, run, attempt) {
       assert.equal(pack[0].filename, filename);
       const consumer = checkBrowserConsumer(report.consumer, readFileSync(join(dir, filename)),
         { probes: evidence.probes, pkg: pack[0] });
-      return { ...evidence, consumer };
+      return { ...evidence, consumer, review: reviewConsumer(report.consumer.consumerDependencies, 'linux-x64') };
     }),
-    windows: recorded('windows/windows.json', report => verifyWindows(report, dir, head, run, attempt)),
+    windows: recorded('windows/windows.json', report => {
+      const native = verifyWindows(report, dir, head, run, attempt);
+      const directDependencies = checkResolution(report.consumerDependencies);
+      return { ...native, directDependencies, review: reviewConsumer(report.consumerDependencies, 'win32-x64') };
+    }),
     network: recorded('browsers/network.json', report =>
       verifyNetwork(report, join(dir, 'browsers'), head, run, attempt)),
     core() {
@@ -341,6 +388,9 @@ export function evaluate(steps, validators) {
     { id: 'Windows x86_64 locked builds and native acceptance', status: windows === 'PASS'
       ? aggregate(checks.filter(c => ['windows', 'consumer', 'inputs'].includes(c.id)))
       : windows },
+    { id: 'Consumer dependencies matched reviewed archives',
+      status: aggregate(checks.filter(c => ['inventory', 'consumer', 'browsers', 'windows'].includes(c.id))
+        .map(c => c.id === 'inventory' || c.status !== 'PASS' ? c : { status: c.evidence?.review?.status })) },
     ...external.map(([id, status]) => ({ id, status })),
   ];
   return { ci: aggregate(checks), release: aggregate([...checks, ...releaseChecks]), checks, releaseChecks,

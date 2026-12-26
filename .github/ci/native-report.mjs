@@ -77,7 +77,7 @@ export function checkNative(report, expected, attempt, lock) {
     return outcome;
   });
   assert.deepEqual(outcomes, expectedRows(builds));
-  assert.deepEqual(report.cleanup, { remainingProcesses: 0, removed: true });
+  assert.deepEqual(report.cleanup, { remainingProcesses: 0, removed: true, uninstalled: true });
   return { inputs, attempt: report.attempt, host, probes, cases: rows.length, timeouts };
 }
 

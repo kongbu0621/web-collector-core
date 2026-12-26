@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { machine, release, type } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { consumerReport, json, verifyTree } from '../../scripts/dependency-inventory.mjs';
 import { buildDigest } from './core.mjs';
 import { probeEvidence } from '../../scripts/browser-acceptance.mjs';
 import { verifyCheckout } from './checkout.mjs';
@@ -47,6 +48,8 @@ try {
   writeFileSync(join(root, 'package.json'), '{"private":true,"type":"module"}\n');
   npm('install', '--ignore-scripts', '--no-audit', '--no-fund', archive);
   npm('rebuild', 'better-sqlite3', '--no-audit', '--no-fund');
+  const installation = verifyTree(root, json(join(root, 'package-lock.json')), pkg, bytes);
+  const consumerDependencies = consumerReport(installation, json('package-lock.json'));
   const modules = join(root, 'node_modules');
   const installed = join(modules, pkg.name);
   assert.ok(existsSync(join(modules, '.bin/web-collector.cmd')));
@@ -141,7 +144,16 @@ try {
       ($_.Name -eq 'node.exe' -and $_.CommandLine -and $_.CommandLine.Contains($prefix))
     }).Count
   `]));
-  report = { inputs, host: env, probes, rows, attempt, cleanup: { remainingProcesses } };
+  const runs = join(root, '采集 data', 'runs');
+  const state = () => readdirSync(runs).sort().map(id => [id, readFileSync(join(runs, id, 'events.jsonl'))]);
+  const journals = state();
+  assert.ok(journals.length > 0);
+  npm('uninstall', '--ignore-scripts', '--offline', '--no-audit', '--no-fund', pkg.name);
+  for (const entry of [installed, ...['', '.cmd', '.ps1'].map(ext => join(modules, '.bin/web-collector' + ext))])
+    assert.equal(lstatSync(entry, { throwIfNoEntry: false }), undefined);
+  assert.deepEqual(readFileSync(path), manifest);
+  assert.deepEqual(state(), journals);
+  report = { inputs, host: env, probes, rows, attempt, consumerDependencies, cleanup: { remainingProcesses, uninstalled: true } };
 } finally {
   rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 }

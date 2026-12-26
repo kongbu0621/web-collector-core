@@ -258,6 +258,7 @@
   ],
   "schemas": 11,
   "rules": [
+    "Installed licence notices exactly match pinned archives including nested terms and optional binaries",
     "GX10 P1 archives and executables are distinct from both release platforms",
     "Windows Camoufox revalidates only unchanged private helper bytes after launch",
     "Windows inventories reject ambiguous paths, duplicate aliases and missing native libraries",
@@ -301,6 +302,7 @@
     "consumer evidence must resolve required children and preserve locked package identities",
     "exact child versions resolve from the importing package during installation and replay",
     "a prior package with the same version and file sizes cannot replace this build",
+    "Consumer review distinguishes new resolutions and checks the correct native optional tree",
     "a group must execute the committed inputs and leave them unchanged"
   ],
   "architecture": [
@@ -365,6 +367,8 @@
     "relocated-python-terminal-error",
     "relocated-python-backend-order",
     "relocated-python-retry-eligibility",
-    "relocated-rf4-sdk-types"
+    "relocated-rf4-sdk-types",
+    "uninstall-preserves-run",
+    "offline-reinstall-inspect"
   ]
 }
