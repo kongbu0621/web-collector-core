@@ -20,6 +20,10 @@ const checks = [];
 for (const path of ['package.json', 'package-lock.json']) {
   const baseline = json(join(prior, path)), current = json(path);
   baseline.version = current.version;
+  // The legacy browser lock stays byte-identical for v4 resumes. The
+  // Windows inventory is the only additional package asset.
+  if (path === 'package.json') baseline.files.splice(baseline.files.indexOf('browsers.lock.json') + 1, 0,
+    'browser-locks/win32-x64.json');
   if (baseline.packages) baseline.packages[''].version = current.version;
   assert.deepEqual(current, baseline);
 }

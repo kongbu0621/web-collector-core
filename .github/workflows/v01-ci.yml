@@ -105,6 +105,77 @@ jobs:
           retention-days: 21
           if-no-files-found: error
 
+  package:
+    name: Build package for native consumers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - *setup-node
+      - *setup-python
+      - *environment
+      - *build
+      - name: Package the candidate with Linux file modes
+        run: npm pack --ignore-scripts --silent --pack-destination artifacts
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: native-package
+          path: artifacts/*.tgz
+          overwrite: true
+          retention-days: 21
+          if-no-files-found: error
+
+  windows:
+    name: Windows x64 / independent package and native backends
+    needs: package
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    outputs:
+      sha256: ${{ steps.native.outputs.sha256 }}
+    env:
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'false'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - *setup-node
+      - *setup-python
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: native-package
+          path: artifacts/package
+      - name: Compile on Windows with original checkout bytes
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $npm = Join-Path (Split-Path (Get-Command node.exe).Source) 'node_modules/npm/bin/npm-cli.js'
+          if (!(Test-Path -LiteralPath $npm)) { throw 'Missing npm CLI' }
+          "npm_execpath=$npm" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Path artifacts/ci | Out-Null
+          node .github/ci/checkout.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node $npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node node_modules/typescript/bin/tsc -p tsconfig.json --newLine lf
+      - name: Install, probe, collect and recover on Windows x64
+        id: native
+        run: node .github/ci/record.mjs windows.json .github/ci/windows.mjs
+      - name: Save native acceptance receipt
+        if: ${{ always() && steps.native.outcome != 'skipped' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: windows
+          path: artifacts/ci/windows.json
+          overwrite: true
+          retention-days: 21
+          if-no-files-found: error
+
   browsers:
     name: Linux x64 / locked browsers and npm consumer
     runs-on: ubuntu-24.04
@@ -164,7 +235,7 @@ jobs:
 
   acceptance:
     name: Linux x64 / acceptance
-    needs: [core, browsers]
+    needs: [core, browsers, package, windows]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -247,6 +318,14 @@ jobs:
           name: linux-browsers
           path: artifacts/ci/browsers
 
+      - name: Collect native Windows evidence from this workflow run
+        id: windows
+        if: ${{ !cancelled() && steps.environment.outcome == 'success' && needs.windows.result == 'success' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: windows
+          path: artifacts/ci/windows
+
       - name: Recheck candidate inputs after acceptance
         id: inputs
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
@@ -260,6 +339,8 @@ jobs:
           CORE_OUTCOME: ${{ needs.core.result }}
           BROWSER_OUTCOME: ${{ needs.browsers.result }}
           BROWSER_SHA256: ${{ needs.browsers.outputs.sha256 }}
+          WINDOWS_OUTCOME: ${{ needs.package.result == 'success' && needs.windows.result || needs.package.result }}
+          WINDOWS_SHA256: ${{ needs.windows.outputs.sha256 }}
           NETWORK_SHA256: ${{ needs.browsers.outputs.network }}
           REQUIRE_RELEASE: ${{ inputs.require_release || false }}
         run: node .github/ci/report.mjs
@@ -290,6 +371,7 @@ jobs:
             artifacts/ci/shards/core-*/results.tap
             artifacts/ci/browsers/browsers.json
             artifacts/ci/browsers/network.json
+            artifacts/ci/windows/windows.json
             artifacts/ci/browsers/cases.ndjson
             artifacts/ci/browsers/results.tap
             dist/

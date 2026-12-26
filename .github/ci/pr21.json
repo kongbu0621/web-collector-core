@@ -246,6 +246,10 @@
   ],
   "schemas": 11,
   "rules": [
+    "Windows inventories reject ambiguous paths, duplicate aliases and missing native libraries",
+    "Windows results require the native job, successful download and complete validation",
+    "Windows rejects wrong hosts, stale packages and contradictory lifecycle evidence",
+    "Windows browser builds must be packaged, pinned and platform specific",
     "A28 retains the observed workload and each sample without child environment or page data",
     "A28 cannot pass on a browser report alone or when the audit was skipped",
     "A28 counts a kernel exit in progress only after terminal confirmation in the same window",

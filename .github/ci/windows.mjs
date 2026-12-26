@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { machine, release, type } from 'node:os';
+import { join, resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { buildDigest } from './core.mjs';
+import { probeEvidence } from '../../scripts/browser-acceptance.mjs';
+import { verifyCheckout } from './checkout.mjs';
+import { installedDigest, nativeInputs, checkNative } from './native-report.mjs';
+
+const { GITHUB_SHA: head, GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt, RUNNER_TEMP,
+  RUNNER_OS, RUNNER_ARCH, PROCESSOR_ARCHITECTURE, npm_execpath } = process.env;
+const platform = process.platform + '-' + process.arch;
+assert.equal(platform, 'win32-x64');
+assert.equal(process.env.GITHUB_ACTIONS, 'true');
+verifyCheckout(head);
+const pkg = JSON.parse(readFileSync('package.json'));
+const archive = resolve('artifacts/package', pkg.name + '-' + pkg.version + '.tgz');
+const bytes = readFileSync(archive);
+const root = mkdtempSync(join(RUNNER_TEMP, 'native 采集-'));
+const command = (program, args, inherit = false) => execFileSync(program, args, {
+  cwd: root, encoding: 'utf8', stdio: ['ignore', inherit ? 2 : 'pipe', 'inherit'],
+  timeout: 300000, killSignal: 'SIGKILL', windowsHide: true,
+})?.trim();
+const node = (args, inherit) => command(process.execPath, args, inherit);
+const npm = (...args) => node([npm_execpath, ...args], args[0] !== '--version');
+let report;
+try {
+  const env = { os: type(), release: release(), machine: machine(), runner: RUNNER_OS + '-' + RUNNER_ARCH,
+    cpu: PROCESSOR_ARCHITECTURE, python: command('python', ['--version']), npm: npm('--version') };
+  console.error(JSON.stringify(env));
+  // The consumer includes a space and a non-ASCII path. Restrict inherited
+  // access before creating any fixture session or download in this directory.
+  command('pwsh', ['-NoProfile', '-NonInteractive', '-Command', String.raw`
+    $ErrorActionPreference = 'Stop'
+    $acl = Get-Acl -LiteralPath .
+    $acl.SetAccessRuleProtection($true, $false)
+    $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+    $acl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new(
+      $me, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
+    Set-Acl -LiteralPath . -AclObject $acl
+    if (!(Get-Acl -LiteralPath .).AreAccessRulesProtected) { throw 'Unprotected directory' }
+  `]);
+  writeFileSync(join(root, 'package.json'), '{"private":true,"type":"module"}\n');
+  npm('install', '--ignore-scripts', '--no-audit', '--no-fund', archive);
+  npm('rebuild', 'better-sqlite3', '--no-audit', '--no-fund');
+  const modules = join(root, 'node_modules');
+  const installed = join(modules, pkg.name);
+  assert.ok(existsSync(join(modules, '.bin/web-collector.cmd')));
+  const native = {};
+  for (const name of ['better-sqlite3', 'impit-win32-x64-msvc', '@crawlee/fs-storage-native-win32-x64-msvc'])
+    native[name] = JSON.parse(readFileSync(join(modules, name, 'package.json'))).version;
+  const file = 'browser-locks/' + platform + '.json';
+  const lockBytes = readFileSync(join(installed, file));
+  const lock = JSON.parse(lockBytes);
+  assert.deepEqual(lockBytes, readFileSync(file));
+  const inputs = nativeInputs(head, run, bytes, platform, installedDigest(installed), lockBytes, native);
+  assert.equal(inputs.build, buildDigest(), 'Native TypeScript build differs from the packed build');
+  const cache = join(root, 'browser cache');
+  const installer = join(installed, 'scripts/install-browsers.mjs');
+  const path = join(cache, 'manifest.json');
+  node([installer, '--cache-dir', cache]);
+  const manifest = readFileSync(path);
+  node([installer, '--cache-dir', cache]);
+  assert.deepEqual(readFileSync(path), manifest);
+  const doctor = JSON.parse(node([join(installed, 'dist/cli/index.js'), 'doctor', '--browser-manifest', path]));
+  const probes = probeEvidence(doctor, JSON.parse(manifest), lock, 'chromium-headless', platform);
+  // Windows keeps loaded native libraries locked until their process exits.
+  const outcome = JSON.parse(node([resolve('.github/ci/native-cases.mjs'), installed, root, path]));
+  const { rows } = outcome;
+  env.sqlite = outcome.sqlite;
+  assert.deepEqual(readFileSync(path), manifest);
+  assert.deepEqual(readFileSync(archive), bytes);
+  assert.equal(installedDigest(installed), inputs.build);
+  await sleep(1500);
+  const remainingProcesses = JSON.parse(command('pwsh', ['-NonInteractive', '-NoProfile', '-Command', String.raw`
+    $ErrorActionPreference = 'Stop'
+    $prefix = (Get-Location).Path + '\'
+    $all = Get-CimInstance Win32_Process
+    if (!($all | Where-Object ProcessId -eq $PID)) { throw 'Incomplete process inventory' }
+    @($all | Where-Object {
+      ($_.ExecutablePath -and $_.ExecutablePath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) -or
+      ($_.Name -eq 'node.exe' -and $_.CommandLine -and $_.CommandLine.Contains($prefix))
+    }).Count
+  `]));
+  report = { inputs, host: env, probes, rows, attempt, cleanup: { remainingProcesses } };
+} finally {
+  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+}
+report.cleanup.removed = !existsSync(root);
+console.log(JSON.stringify(report));
+verifyCheckout(head);
+checkNative(report, report.inputs, attempt, JSON.parse(readFileSync('browser-locks/' + platform + '.json')));

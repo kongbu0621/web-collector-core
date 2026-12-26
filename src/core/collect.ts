@@ -47,8 +47,9 @@ function validateRunOptions<T extends ResumeOptions>(input: T): T {
 const runtimeVersion = 's54.2';
 // Share the exact binding inputs across preflight, run_started and backend
 // initialization. A later resume takes its own snapshot before comparing it.
-async function runtimeSnapshot() {
-  const browser_lock = await readBrowserLock();
+async function runtimeSnapshot(useBrowser: boolean) {
+  // Keep the original HTTP-only v4 binding on every platform.
+  const browser_lock = await readBrowserLock(useBrowser);
   const installed = versions();
   return { browser_lock, installed, binding: hash({ adapter: runtimeVersion, versions: installed, browser_lock }) };
 }
@@ -88,7 +89,7 @@ export async function* collect(input: unknown, options: CollectOptions): AsyncGe
   const adapter = resolveAdapter(source, options.adapter_registry);
   const raw = validateRequest(input === undefined && adapter?.seed_urls.length ? {schema_version:'4',source_id:source.source_id,seed_urls:adapter.seed_urls} : input, source);
   const request = { ...raw, seed_urls: raw.seed_urls.map(url => checkedUrl(url, source).href) };
-  const runtime = await runtimeSnapshot();
+  const runtime = await runtimeSnapshot(source.mode !== 'http' && !!options.browser_manifest);
   await preflight(source, runtime, options.browser_manifest);
   const source_adapter = adapter?.binding ?? null;
   const config = { source, request, source_adapter, config_hash: hash({ source, request, source_adapter }), binding: runtime.binding };
@@ -109,7 +110,7 @@ export async function* resume(runId: string, options: ResumeOptions): AsyncGener
   let primary: unknown;
   try {
     const config = await store.reopen(options.data_dir);
-    const runtime = await runtimeSnapshot();
+    const runtime = await runtimeSnapshot(config.source.mode !== 'http' && !!options.browser_manifest);
     if (config.binding !== runtime.binding)
       throw new CollectorError('RESUME_INCOMPATIBLE', 'recovery', 'The frozen runtime, dependencies or browser lock changed.');
     const source = validateConfig(config.source); const request = validateRequest(config.request, source);

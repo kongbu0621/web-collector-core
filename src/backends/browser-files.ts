@@ -29,8 +29,10 @@ export interface BrowserFiles {
 
 // The v4 binding includes the lock text even for HTTP-only runs. A matching
 // browser build is required only when selecting that browser.
-export async function readBrowserLock(): Promise<string> {
-  try { return await readBoundedUtf8(new URL('../../browsers.lock.json', import.meta.url), 1048576); }
+export async function readBrowserLock(selectBrowser = true): Promise<string> {
+  const native = process.platform === 'win32' && process.arch === 'x64';
+  const path = selectBrowser && native ? '../../browser-locks/win32-x64.json' : '../../browsers.lock.json';
+  try { return await readBoundedUtf8(new URL(path, import.meta.url), 1048576); }
   catch (error) {
     if (error instanceof CollectorError && error.code === 'STORAGE_ERROR') throw error;
     throw new CollectorError('CAPABILITY_UNAVAILABLE', 'preflight', 'Browser build lock must be a regular UTF-8 file no larger than 1 MiB.');
@@ -64,6 +66,17 @@ async function checkBrowserFiles(inputs: ReturnType<typeof readBrowserInputs>, b
     if (lock.platform !== `${process.platform}-${process.arch}` || !selected.build.startsWith(backend)) throw new Error();
     const build = buildSchema.parse(lock.builds[selected.build]);
     if (!Object.hasOwn(build.files, build.executable)) throw new Error();
+    if (lock.platform === 'win32-x64') {
+      const paths = Object.keys(build.files);
+      const required = selected.build === 'camoufox' ? ['camoufox.exe', 'xul.dll', 'mozglue.dll']
+        : selected.build === 'chromium-full' ? ['chrome.exe', 'chrome.dll', 'chrome_elf.dll']
+        : ['chrome-headless-shell.exe', 'libEGL.dll', 'libGLESv2.dll'];
+      if (build.executable !== required[0] || required.some(name => !Object.hasOwn(build.files, name)) ||
+          new Set(paths.map(name => name.toLowerCase())).size !== paths.length ||
+          paths.some(name => name.split('/').some(part => !/^[A-Za-z0-9_.-]+$/.test(part) || part.endsWith('.') ||
+            /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(part))))
+        throw new Error('Invalid Windows browser inventory.');
+    }
     const directory = await realpath(selected.directory);
     const revisions = new Map<string, BigIntStats>();
     for (const [name, expected] of Object.entries(build.files)) {
