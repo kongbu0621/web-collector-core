@@ -6,7 +6,7 @@ import { probeEvidence } from '../../scripts/browser-acceptance.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import { verifyCheckout } from './checkout.mjs';
 import { buildDigest, runFiles, testsDigest } from './core.mjs';
-import { checkFiles, sha } from './evidence.mjs';
+import { checkFiles, decodeText, sha } from './evidence.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
 const selected = { chromium: 'chromium-headless', camoufox: 'camoufox' };
@@ -40,13 +40,9 @@ export function checkBrowsers(report, expected, attempt, cases, tap) {
     build: expected.build, testsSha256: expected.testsSha256, lock: expected.lock, hashes: report.hashes };
 }
 
-function readText(dir, file) {
-  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readFileSync(join(dir, file)));
-}
-
 export function verifyBrowsers(report, dir, head, run, attempt) {
   return checkBrowsers(report, inputs(head, run), attempt,
-    readText(dir, 'cases.ndjson'), readText(dir, 'results.tap'));
+    decodeText(readFileSync(join(dir, 'cases.ndjson'))), decodeText(readFileSync(join(dir, 'results.tap'))));
 }
 
 if (import.meta.main) {

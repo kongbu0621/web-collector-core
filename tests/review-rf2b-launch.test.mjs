@@ -165,6 +165,8 @@ const invalid = reply('X');
 invalid[invalid.indexOf('X')] = 0xff;
 for (const [name, value] of Object.entries({
   truncated: '{"fixture-private":', utf8: invalid, null: 'null', missing: { options },
+  duplicate: reply().toString().replace('"headless":true', '"headless":false,"headless":true'),
+  alias: reply().toString().replace('"config":', '"confi\\u0067":null,"config":'),
   config: { options, config: [] }, options: { options: [], config: {} },
   env: { options: { ...options, env: null }, config: {} },
   prefs: { options: { ...options, firefoxUserPrefs: [] }, config: {} },

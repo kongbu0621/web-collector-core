@@ -10,12 +10,19 @@ export function partition(files, index) {
 }
 
 export const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+export const decodeText = bytes => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+
+function checkDuration(line, prefix) {
+  assert.ok(line?.startsWith(prefix), 'Missing TAP duration');
+  const value = line.slice(prefix.length);
+  assert.ok(/^\d+(?:\.\d+)?(?:e[+-]?\d+)?$/.test(value) && Number.isFinite(Number(value)), 'Invalid TAP duration');
+}
 
 // Node's pinned TAP reporter gives every successful test and suite a
 // diagnostic block. A test with children can look just like a suite.
 function resultType(lines, index, indent) {
   assert.equal(lines[index], indent + '---', 'Missing TAP diagnostics');
-  assert.ok(lines[index + 1]?.startsWith(indent + 'duration_ms: '), 'Missing TAP duration');
+  checkDuration(lines[index + 1], indent + 'duration_ms: ');
   const type = lines[index + 2];
   assert.ok(type === indent + "type: 'test'" || type === indent + "type: 'suite'", 'Invalid TAP result type');
   assert.equal(lines[index + 3], indent + '...', 'Incomplete TAP diagnostics');
@@ -27,7 +34,7 @@ function resultType(lines, index, indent) {
 export function totals(tap, results = []) {
   const lines = tap.trimEnd().split(/\r?\n/);
   assert.equal(lines.shift(), 'TAP version 13');
-  assert.match(lines.pop(), /^# duration_ms \d+(?:\.\d+)?$/);
+  checkDuration(lines.pop(), '# duration_ms ');
   const footer = lines.splice(-7);
   const counts = {};
   for (const key of ['tests', 'suites', 'pass', 'fail', 'cancelled', 'skipped', 'todo']) {

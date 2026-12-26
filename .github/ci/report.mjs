@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { consumerReport } from '../../scripts/dependency-inventory.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import { buildDigest, buildFiles, coreFiles, sha, shards, testsDigest } from './core.mjs';
-import { checkCore, totals } from './evidence.mjs';
+import { checkCore, decodeText, totals } from './evidence.mjs';
 import { verifyBrowsers } from './browsers.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
@@ -195,13 +195,13 @@ export function checkPack(pack, cwd = process.cwd()) {
 }
 
 export function verify(dir, head, run, attempt) {
-  const read = name => readFileSync(join(dir, name), 'utf8');
+  const read = name => decodeText(readFileSync(join(dir, name)));
   const json = name => decodeJson(readFileSync(join(dir, name + '.json')), name, false);
   const recorded = (file, validate) => outputs => {
     const bytes = readFileSync(join(dir, file));
     const reportSha256 = sha(bytes);
     assert.equal(outputs?.sha256, reportSha256, 'Missing or mismatched step output: ' + file);
-    return { ...validate(file.endsWith('.json') ? decodeJson(bytes, file, false) : bytes.toString('utf8')), reportSha256 };
+    return { ...validate(file.endsWith('.json') ? decodeJson(bytes, file, false) : decodeText(bytes)), reportSha256 };
   };
   return {
     rules: recorded('report-tests.tap', tap => {

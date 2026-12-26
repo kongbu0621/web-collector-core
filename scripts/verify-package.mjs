@@ -1,4 +1,4 @@
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { access, copyFile, mkdtemp, mkdir, writeFile, readFile, readdir, realpath, rm } from 'node:fs/promises';
@@ -12,16 +12,19 @@ import { discoveryFixture, discoverySource } from '../tests/discovery-fixture.mj
 import { fixture, source } from '../tests/fixture.mjs';
 import { trustedFixture } from '../tests/tls/trusted-fixture.mjs';
 import { browserInventory, consumerReport, json, verifyTree } from './dependency-inventory.mjs';
-import { checkBrowserRun, probeEvidence } from './browser-acceptance.mjs';
+import { checkBrowserRun, checkDelivery, probeEvidence } from './browser-acceptance.mjs';
+import { decodeJson } from './install-browsers.mjs';
 import { verifyPackagedBuild, verifySdkConsumer } from './architecture.mjs';
 
 const exec = promisify(execFile);
-const temporary = await mkdtemp(join(tmpdir(), 'collector-package-'));
 const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'npm',
   process.env.npm_execpath ? [process.env.npm_execpath, ...args] : args,
   { maxBuffer: 4 * 1024 * 1024, timeout: 120000, encoding: 'utf8' });
-let site, paginationSite, feedSite, tlsSite;
-try {
+{
+  await using resources = new AsyncDisposableStack();
+  const temporary = await mkdtemp(join(tmpdir(), 'collector-package-'));
+  resources.defer(() => rm(temporary, { recursive: true, force: true }));
+  const ownSite = site => resources.adopt(site, value => value.close());
   // Check the SDK's contract list, even if a schema disappeared from both
   // the source directory and the archive.
   await exec(process.execPath, ['scripts/generate-schemas.mjs', '--check']);
@@ -59,18 +62,18 @@ try {
   verifySdkConsumer(rf4, join(installed, 'dist', 'index.d.ts'));
   const imported = await exec(process.execPath, ['--input-type=module', '-e', 'import {capabilities} from "web-collector-core"; console.log(JSON.stringify(await capabilities()));'], { cwd: consumer, encoding: 'utf8' });
   assert.equal(JSON.parse(imported.stdout).backends.impit.available, true);
-  site = await fixture();
+  const installedSdk = await import(pathToFileURL(join(installed, 'dist', 'index.js')).href);
+  const site = ownSite(await fixture());
   const config = join(temporary, 'source.json'), request = join(temporary, 'request.json'), data_dir = join(temporary, 'data');
   await writeFile(config, JSON.stringify(source()));
   await writeFile(request, JSON.stringify({ schema_version: '1', source_id: 'fixture', seed_urls: [site.base + '/ok'] }));
   const collectArgs = ['collect', '--source', config, '--request', request, '--data-dir', data_dir];
   const invocation = process.platform === 'win32' ? [process.execPath, [cli, ...collectArgs]] : [command, collectArgs];
-  const result = await exec(...invocation, { cwd: consumer, encoding: 'utf8', timeout: 10000 });
-  const events = result.stdout.trim().split('\n').map(JSON.parse);
+  const result = await exec(...invocation, { cwd: consumer, encoding: 'buffer', timeout: 10000 });
+  const events = await checkDelivery(result.stdout, data_dir, installedSdk);
   assert.equal(events.at(-1).data.status, 'success');
   const record = events.find(event => event.type === 'record_committed').data;
   assert.equal(record.payload.title, '测试项目 Café');
-  assert.ok((await readFile(join(data_dir, events.at(-1).data.output.records), 'utf8')).includes(record.content_hash));
   // Exercise the public recovery API through the relocated CLI, not repository imports.
   await writeFile(config, JSON.stringify(source({ limits: { min_interval_ms: 250, http_timeout_ms: 5000 } })));
   await writeFile(request, JSON.stringify({ schema_version: '3', source_id: 'fixture', seed_urls: [site.base + '/ok', site.base + '/slow'] }));
@@ -93,7 +96,7 @@ try {
   const resumedEvents = resumed.stdout.trim().split('\n').map(JSON.parse);
   assert.equal(resumedEvents.at(-1).data.status, 'success'); assert.equal(resumedEvents.at(-1).data.run_id, paused.run_id);
   assert.equal(resumedEvents.at(-1).data.counts.records, 2); assert.ok(resumedEvents[0].seq > paused.seq);
-  paginationSite = await discoveryFixture();
+  const paginationSite = ownSite(await discoveryFixture());
   await writeFile(config, JSON.stringify(discoverySource({ discovery: { next_selector: '.next' } })));
   await writeFile(request, JSON.stringify({ schema_version: '4', source_id: 'discovery', seed_urls: [paginationSite.base + '/pages'] }));
   const paged = await exec(process.execPath, [cli, 'collect', '--source', config, '--request', request, '--data-dir', data_dir], { cwd: consumer, encoding: 'utf8', timeout: 15000 });
@@ -104,7 +107,7 @@ try {
     const report = JSON.parse(result.stdout), bytes = await readFile(join(data_dir, report.path));
     assert.equal(report.records, 3); assert.equal(report.sha256, createHash('sha256').update(bytes).digest('hex'));
   }
-  feedSite = await feedFixture();
+  const feedSite = ownSite(await feedFixture());
   await writeFile(config, JSON.stringify(feedSource()));
   await writeFile(request, JSON.stringify({schema_version:'4',source_id:'feed-fixture',seed_urls:[feedSite.base+'/rss',feedSite.base+'/atom']}));
   const feed = await exec(process.execPath, [cli,'collect','--source',config,'--request',request,'--data-dir',data_dir], {cwd:consumer,encoding:'utf8',timeout:15000});
@@ -317,8 +320,8 @@ try {
     const manifest = json(manifestPath);
     for (const name of ['chromium', 'camoufox']) manifest[name].directory = await realpath(manifest[name].directory);
     const doctor = await exec(process.execPath, [cli, 'doctor', '--browser-manifest', manifestPath],
-      { cwd: consumer, encoding: 'utf8', timeout: 45000 });
-    browserProbes = probeEvidence(JSON.parse(doctor.stdout), manifest,
+      { cwd: consumer, encoding: 'buffer', timeout: 45000 });
+    browserProbes = probeEvidence(decodeJson(doctor.stdout, 'doctor report', false), manifest,
       json(join(installed, 'browsers.lock.json')), manifest.chromium.build);
     browserChecks.push('relocated-native-request-guards');
     const runBrowser = async (mode, fixture, timeout) => {
@@ -326,13 +329,13 @@ try {
       let stdout, exitCode = 0;
       try {
         ({ stdout } = await exec(process.execPath, [cli, ...collectArgs, '--browser-manifest', manifestPath],
-          { cwd: consumer, encoding: 'utf8', timeout }));
+          { cwd: consumer, encoding: 'buffer', timeout }));
       } catch (error) {
         if (error.code !== 3) throw error;
         ({ stdout, code: exitCode } = error);
       }
       checkBrowserRun({ mode, probes: browserProbes, base: fixture.base, hits: fixture.hits.slice(start),
-        events: stdout.trim().split('\n').map(JSON.parse), exitCode });
+        events: await checkDelivery(stdout, data_dir, installedSdk), exitCode });
     };
     for (const mode of ['browser', 'stealth']) {
       await writeFile(config, JSON.stringify(source({ mode, browser: { wait_selector: 'h1' }, limits: { min_interval_ms: 0, browser_timeout_ms: 20000, run_timeout_ms: 45000 } })));
@@ -340,7 +343,7 @@ try {
       await runBrowser(mode, site, 45000);
       browserChecks.push('relocated-' + mode + '-dynamic-page');
     }
-    tlsSite=await trustedFixture();
+    const tlsSite = ownSite(await trustedFixture());
     const seed=join(consumer,'test-only-trust.mjs');
     await writeFile(seed,`import {readFile} from 'node:fs/promises';import {validateConfig} from 'web-collector-core';
       import {SessionStore} from './node_modules/web-collector-core/dist/storage/session-store.js';
@@ -360,4 +363,4 @@ try {
       'relocated-batch-python','relocated-batch-python-error','relocated-python-version-dedup','relocated-python-number-precision',
       'relocated-python-record-envelope','relocated-python-terminal-error','relocated-python-backend-order',
       'relocated-python-retry-eligibility','relocated-rf4-sdk-types', ...browserChecks] }));
-} finally { await tlsSite?.close();await feedSite?.close(); await paginationSite?.close(); await site?.close(); await rm(temporary, { recursive: true, force: true }); }
+}

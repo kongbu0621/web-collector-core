@@ -4,7 +4,7 @@ import { closeSync, openSync, readFileSync, readdirSync, writeFileSync } from 'n
 import { join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { verifyCheckout } from './checkout.mjs';
-import { checkFiles, partition, sha } from './evidence.mjs';
+import { checkFiles, decodeText, partition, sha } from './evidence.mjs';
 export { partition, sha, shards } from './evidence.mjs';
 
 export function coreFiles() {
@@ -53,8 +53,8 @@ export function runFiles(files, dir) {
   }
   // The Node process can exit zero for skipped, TODO and empty files.
   // Fail this matrix job too, so retrying failed jobs reruns the bad group.
-  const log = readFileSync(tap, 'utf8');
-  const summaries = readFileSync(cases, 'utf8');
+  const log = decodeText(readFileSync(tap));
+  const summaries = decodeText(readFileSync(cases));
   const expected = files.map(file => relative(process.cwd(), file).split(sep).join('/'));
   checkFiles(expected, summaries, log);
   return { tap: sha(log), cases: sha(summaries) };

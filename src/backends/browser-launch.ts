@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { access, constants, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { Browser, LaunchOptions } from 'playwright';
+import { parseUniqueJson } from '../adapters/plain-json.js';
 import { CollectorError, abortError, checkAbort } from '../contracts/errors.js';
 import type { BrowserFiles } from './browser-files.js';
 import { ResourceScope } from '../core/resource-scope.js';
@@ -139,7 +140,7 @@ export async function camoufoxOptions(files: BrowserFiles, headless: boolean, si
     // The close event and its microtasks can run before an overdue timer.
     if (failed || code !== 0 || !size || performance.now() - started >= timeout) throw new Error();
     const text = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, size));
-    const result: GeneratedOptions = JSON.parse(text);
+    const result = parseUniqueJson(text) as GeneratedOptions;
     const record = (value: unknown) => value !== null && typeof value === 'object' && !Array.isArray(value);
     if (!record(result?.config) || !record(result.options) || !record(result.options.env)
       || (result.options.firefoxUserPrefs !== undefined && !record(result.options.firefoxUserPrefs))

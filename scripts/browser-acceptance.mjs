@@ -1,5 +1,48 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
+import { decodeJson } from './install-browsers.mjs';
+
+function jsonLines(bytes, label) {
+  const rows = [];
+  for (let start = 0; start < bytes.length;) {
+    const end = bytes.indexOf(10, start);
+    assert.ok(end >= 0, 'Truncated ' + label);
+    rows.push(decodeJson(bytes.subarray(start, end), label, false));
+    start = end + 1;
+  }
+  return rows;
+}
+
+function checkRun(events) {
+  assert.equal(events[0]?.type, 'run_started');
+  assert.equal(events.at(-1).type, 'run_finished');
+  const id = events[0].run_id, summary = events.at(-1).data;
+  assert.ok(id && events.every((e, i) => e.run_id === id && e.seq === i + 1));
+  assert.equal(summary.run_id, id);
+  assert.equal(summary.seq, events.length);
+  const records = events.filter(e => e.type === 'record_committed').map(e => e.data);
+  assert.equal(records.length, summary.counts.records);
+  assert.ok(records.every(record => record.run_id === id));
+  return { id, summary, records };
+}
+
+// Check fresh, completed collections using the SDK installed from the tarball.
+// Read the two output files before opening the journal through the public API.
+export async function checkDelivery(stdout, dataDir, { eventSchema, readRun }) {
+  const events = jsonLines(stdout, 'CLI output');
+  for (const event of events) eventSchema.parse(event);
+  const { id, summary, records } = checkRun(events);
+  assert.deepEqual(summary.output, { events: `runs/${id}/events.jsonl`, records: `runs/${id}/records.jsonl` });
+  for (const [name, expected] of Object.entries({ events, records })) {
+    const file = name + '.jsonl';
+    const bytes = await readFile(join(dataDir, 'runs', id, file));
+    assert.deepEqual(jsonLines(bytes, file), expected, file + ' differs from CLI output');
+  }
+  assert.deepEqual(await readRun(id, { data_dir: dataDir }), summary, 'Journal differs from CLI summary');
+  return events;
+}
 
 // Both the checkout SDK and the installed CLI must identify the browser that
 // passed their own probes. Never put a machine-local path into the report.
@@ -35,22 +78,29 @@ export function checkBrowserRun({ mode, probes, base, hits, events, exitCode }) 
   const paths = https ? ['/ok', '/redirect?to=/denied'] : ['/dynamic'];
   const data = type => events.filter(e => e.type === type).map(e => e.data);
   assert.equal(exitCode, https ? 3 : 0, 'Unexpected collect exit code');
-  assert.equal(events[0].type, 'run_started');
-  assert.equal(events.at(-1).type, 'run_finished');
-  assert.equal(data('run_started').length, 1);
-  assert.equal(data('run_finished').length, 1);
-  assert.ok(events[0].run_id && events.every(e => e.run_id === events[0].run_id));
-  const { status, counts } = events.at(-1).data;
-  assert.equal(status, https ? 'partial' : 'success');
-  assert.deepEqual([counts.attempts, counts.succeeded_pages, counts.failed_pages, counts.records],
-    [paths.length, 1, paths.length - 1, 1]);
+  // These serial fixtures have no retries, pauses or run warnings. Verify the
+  // delivery order before splitting by type so a misplaced result cannot pass.
+  const types = ['run_started', 'attempt_started', 'attempt_result', 'record_committed', 'page_result'];
+  if (https) types.push('attempt_started', 'attempt_result', 'page_result');
+  assert.deepEqual(events.map(e => e.type), [...types, 'run_finished']);
+  const { summary, records: [record] } = checkRun(events);
+  assert.equal(events[0].data.source_id, 'fixture');
+  assert.equal(summary.lifecycle_state, 'completed');
+  assert.equal(summary.status, https ? 'partial' : 'success');
+  assert.deepEqual(summary.errors, https ? { POLICY_DENIED: 1 } : {});
+  const { counts } = summary;
+  assert.equal(counts.requested_pages, paths.length);
+  assert.equal(counts.unique_pages, paths.length);
+  assert.equal(counts.pending_pages, 0);
+  assert.equal(counts.attempts, paths.length);
+  assert.equal(counts.succeeded_pages, 1);
+  assert.equal(counts.failed_pages, paths.length - 1);
+  assert.equal(counts.records, 1);
   const starts = data('attempt_started'), attempts = data('attempt_result'), pages = data('page_result');
-  for (const rows of [starts, attempts, pages]) assert.equal(rows.length, paths.length);
-  assert.equal(new Set(pages.map(p => p.request_id)).size, paths.length);
   for (const [i, path] of paths.entries()) {
     const page = pages[i], attempt = attempts[i];
     assert.equal(page.url, base + path);
-    assert.ok(page.request_id);
+    assert.equal(page.request_id, createHash('sha256').update(JSON.stringify(['fixture', 'GET', page.url])).digest('hex'));
     for (const row of [starts[i], attempt, page]) {
       assert.equal(row.request_id, page.request_id);
       assert.equal(row.backend, backend);
@@ -62,13 +112,18 @@ export function checkBrowserRun({ mode, probes, base, hits, events, exitCode }) 
     assert.equal(page.record_count, i === 0 ? 1 : 0);
     for (const row of [attempt, page]) {
       if (i === 0) assert.equal(row.error, null);
-      else assert.equal(row.error.code, 'POLICY_DENIED');
+      else {
+        assert.equal(row.error.code, 'POLICY_DENIED');
+        assert.equal(row.error.backend, backend);
+        assert.equal(row.error.attempt_count, 1);
+      }
     }
-    assert.ok(hits.some(hit => hit.method === 'GET' && hit.url === path), 'Missing fixture GET ' + path);
   }
+  // Ignore unrelated traffic such as robots.txt and the browser's favicon.
+  const documents = hits.filter(hit => paths.includes(hit.url));
+  assert.deepEqual(documents.map(hit => [hit.method, hit.url]), paths.map(path => ['GET', path]));
   assert.ok(!hits.some(hit => new URL(hit.url, base).pathname === '/denied'), 'Denied target was reached');
-  const records = data('record_committed');
-  assert.equal(records.length, 1);
-  assert.equal(records[0].url, pages[0].url);
-  assert.equal(records[0].payload.title, https ? 'OK' : 'Rendered by JavaScript');
+  assert.equal(record.source_id, 'fixture');
+  assert.equal(record.url, pages[0].url);
+  assert.equal(record.payload.title, https ? 'OK' : 'Rendered by JavaScript');
 }

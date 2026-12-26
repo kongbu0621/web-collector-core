@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { accepts, browserStep, checkArchitecture, checkBrowserConsumer, checkConsumer, checkPack, checkResolution, evaluate, verify } from './report.mjs';
 import { checkBrowsers } from './browsers.mjs';
-import { checkBrowserRun, probeEvidence } from '../../scripts/browser-acceptance.mjs';
+import { checkBrowserRun, checkDelivery, probeEvidence } from '../../scripts/browser-acceptance.mjs';
 import { checkCore, checkFiles, totals } from './evidence.mjs';
 import { coreFiles, partition, runFiles, sha, shards } from './core.mjs';
 import policy from './pr21.json' with { type: 'json' };
@@ -146,6 +146,43 @@ test('browser package checks require the same tarball and both HTTPS policies', 
   }
 });
 
+test('installed CLI delivery matches both JSONL logs and the journal summary', async t => {
+  const data = mkdtempSync(join(tmpdir(), 'report-delivery-'));
+  t.after(() => rmSync(data, { recursive: true, force: true }));
+  const id = 'run', dir = join(data, 'runs', id);
+  mkdirSync(dir, { recursive: true });
+  const record = { run_id: id, payload: { title: '测试 Café' }, content_hash: 'same' };
+  const summary = { run_id: id, seq: 3, counts: { records: 1 },
+    output: { events: 'runs/run/events.jsonl', records: 'runs/run/records.jsonl' } };
+  const events = ['run_started', 'record_committed', 'run_finished'].map((type, i) =>
+    ({ type, run_id: id, seq: i + 1, data: [{}, record, summary][i] }));
+  const lines = rows => Buffer.from(rows.map(row => JSON.stringify(row) + '\n').join(''));
+  const stdout = lines(events), records = lines([record]);
+  const run = (out = stdout, log = stdout, saved = records, journal = summary) => {
+    writeFileSync(join(dir, 'events.jsonl'), log);
+    writeFileSync(join(dir, 'records.jsonl'), saved);
+    return checkDelivery(out, data, {
+      eventSchema: { parse: event => assert.ok(events.some(e => e.type === event.type)) },
+      readRun: async (key, options) => {
+        assert.equal(key, id);
+        assert.deepEqual(options, { data_dir: data });
+        return journal;
+      },
+    });
+  };
+  assert.deepEqual(await run(), events);
+  const altered = lines([{ ...record, payload: { title: 'edited' } }]);
+  await assert.rejects(run(stdout, stdout, altered), /records.jsonl/);
+  await assert.rejects(run(stdout, stdout, Buffer.concat([records, records])), /records.jsonl/);
+  await assert.rejects(run(stdout, lines(events.slice(1))), /events.jsonl/);
+  await assert.rejects(run(stdout, stdout, records, { ...summary, seq: 2 }), /Journal/);
+  await assert.rejects(run(stdout.subarray(0, -1)), /Truncated/);
+  await assert.rejects(run(Buffer.from(stdout.toString().replace('"seq":1', '"seq":2,"seq":1'))), /Duplicate/);
+  const invalid = Buffer.from(stdout);
+  invalid[invalid.indexOf('Café')] = 0xff;
+  await assert.rejects(run(invalid), /utf-8/i);
+});
+
 test('installed browser runs require matching engines, CLI exits and observed fixture requests', () => {
   const probes = { chromium: { version: '151' }, camoufox: { version: '152' } };
   for (const [mode, backend] of [['browser', 'chromium'], ['stealth', 'camoufox']]) {
@@ -154,17 +191,20 @@ test('installed browser runs require matching engines, CLI exits and observed fi
       const paths = https ? ['/ok', '/redirect?to=/denied'] : ['/dynamic'];
       const hits = paths.map(url => ({ url, method: 'GET' }));
       const events = [];
-      const emit = (type, data) => events.push({ type, data, run_id: 'run' });
-      emit('run_started', {});
+      const emit = (type, data) => events.push({ type, data, seq: events.length + 1, run_id: 'run' });
+      emit('run_started', { source_id: 'fixture' });
       for (const [i, path] of paths.entries()) {
-        const id = { request_id: 'id' + i, backend, attempt_count: 1 };
-        const error = i ? { code: 'POLICY_DENIED' } : null;
+        const id = { request_id: sha(JSON.stringify(['fixture', 'GET', base + path])), backend, attempt_count: 1 };
+        const error = i ? { code: 'POLICY_DENIED', backend, attempt_count: 1 } : null;
         emit('attempt_started', id);
         emit('attempt_result', { ...id, error, browser_version: probes[backend].version, outcome: i ? 'failed' : 'valid' });
-        if (!i) emit('record_committed', { url: base + path, payload: { title: https ? 'OK' : 'Rendered by JavaScript' } });
+        if (!i) emit('record_committed', { run_id: 'run', source_id: 'fixture', url: base + path,
+          payload: { title: https ? 'OK' : 'Rendered by JavaScript' } });
         emit('page_result', { ...id, error, url: base + path, page_status: i ? 'failed' : 'success', record_count: i ? 0 : 1 });
       }
-      emit('run_finished', { status: https ? 'partial' : 'success', counts: {
+      emit('run_finished', { run_id: 'run', seq: events.length + 1, lifecycle_state: 'completed',
+        errors: https ? { POLICY_DENIED: 1 } : {}, status: https ? 'partial' : 'success', counts: {
+        requested_pages: paths.length, unique_pages: paths.length, pending_pages: 0,
         attempts: paths.length, records: 1, succeeded_pages: 1, failed_pages: paths.length - 1,
       } });
       const run = { mode, probes, events, hits, base, exitCode: https ? 3 : 0 };
@@ -176,10 +216,22 @@ test('installed browser runs require matching engines, CLI exits and observed fi
         r => r.events[4].data.backend = 'impit',
         r => r.events[4].data.request_id = 'other',
         r => r.events.at(-1).run_id = 'old',
+        r => r.events[3].data.run_id = 'old',
+        r => r.events[3].data.source_id = 'old',
+        r => r.events.at(-1).data.run_id = 'old',
+        r => r.events.at(-1).data.lifecycle_state = 'cancelled',
+        r => r.events.at(-1).data.counts.pending_pages++,
+        r => r.events.at(-1).data.errors.STORAGE_ERROR = 1,
+        r => r.events[2].seq++,
+        r => r.events.at(-1).data.seq--,
+        r => { for (const e of r.events) if (e.data.request_id) e.data.request_id = 'wrong-' + e.data.request_id; },
+        r => { [r.events[1], r.events[2]] = [r.events[2], r.events[1]]; r.events.forEach((e, i) => e.seq = i + 1); },
+        r => r.events.splice(3, 0, { type: 'run_paused', run_id: 'run', data: {} }),
         r => r.events.at(-1).data.counts.records++,
         r => r.events.splice(3, 0, r.events[3]),
         r => r.hits.at(-1).method = 'POST',
         r => r.hits.pop(),
+        r => r.hits.push({ ...r.hits.at(-1) }),
         r => r.hits.push({ method: 'GET', url: '/denied?query' }),
       ]) {
         const changed = structuredClone(run);
@@ -211,6 +263,8 @@ test('truncated, skipped, duplicated and contradictory TAP cannot pass', () => {
   const tap = fixtureTap(2);
   assert.equal(totals(tap.replaceAll('\n', '\r\n')).pass, 2);
   for (const broken of ['', tap.slice(0, -12), tap + tap, tap.replace('ok 1', 'not ok 1'),
+    ...['', '-1', 'NaN', '1e999', '1ms', '9'.repeat(310)].flatMap(value =>
+      [tap.replace('duration_ms: 1', 'duration_ms: ' + value), tap.replace('duration_ms 1.5', 'duration_ms ' + value)]),
     tap.replace("  type: 'test'\n", ''), tap.replace("type: 'test'", "type: 'other'"),
     tap.replace("type: 'test'", "type: 'test'\n  type: 'suite'"), tap.replace('  ...', '  ---'),
     tap.replace("type: 'test'", "type: 'suite'"), tap.replace('  ---', '    ---'),
@@ -392,6 +446,10 @@ test('an incomplete CI test log cannot pass the reporting gate', t => {
   assert.equal(rules(outputs).pass, policy.rules.length);
   assert.throws(() => rules(), /step output/);
   assert.throws(() => rules({ sha256: sha('other') }), /step output/);
+  const corrupt = Buffer.from(tap.replace('ok 1 -', '# corrupted\nok 1 -'));
+  corrupt[corrupt.indexOf('corrupted')] = 0xff;
+  writeFileSync(join(dir, 'report-tests.tap'), corrupt);
+  assert.throws(() => rules({ sha256: sha(corrupt) }), /utf-8/i);
   // A suite carrying a required name and an unrelated passing test cannot replace that test.
   const replacement = fixtureTap(n + 1, [...policy.rules, 'unrelated'])
     .replace("type: 'test'", "type: 'suite'").replace('# suites 0', '# suites 1')
