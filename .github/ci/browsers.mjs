@@ -57,7 +57,7 @@ if (import.meta.main) {
   const probes = probeEvidence(await capabilities({ browser_manifest: path }), decodeJson(manifest, 'manifest'),
     decodeJson(readFileSync('browsers.lock.json'), 'browser lock'));
   const dir = 'artifacts/ci';
-  const hashes = runFiles(before.files, dir);
+  const hashes = runFiles(before.files, dir, policy.browserFiles);
   const consumer = decodeJson(execFileSync(process.execPath, ['scripts/verify-package.mjs'], {
     timeout: 600000, maxBuffer: 4 * 1024 * 1024, stdio: ['ignore', 'pipe', 'inherit'],
   }), 'browser package report', false);

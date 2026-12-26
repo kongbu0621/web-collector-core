@@ -32,14 +32,15 @@ export function probeEvidence(doctor, manifest, lock, chromium = 'chromium-headl
 export function checkFixtureRequests(base, hits, paths) {
   const { host } = new URL(base);
   const expected = ['/robots.txt', ...paths];
-  const targets = new Set(expected.map(path => new URL(path, base).pathname));
-  const requests = hits.filter(hit => {
-    const { pathname } = new URL(hit.url, base);
-    assert.notEqual(pathname, '/denied', 'Denied target was reached');
-    return targets.has(pathname); // Ignore unrelated requests such as favicon.ico.
-  });
-  assert.deepEqual(requests.map(hit => [hit.method, hit.host ?? hit.headers?.host, hit.url]),
-    expected.map(path => ['GET', host, path]), 'Expected the fixture policy before its documents');
+  let index = 0;
+  for (const hit of hits) {
+    assert.equal(hit.method, 'GET', 'Unexpected fixture request method');
+    assert.equal(hit.host ?? hit.headers?.host, host, 'Unexpected fixture host');
+    if (index > 0 && hit.url === '/favicon.ico') continue;
+    assert.ok(index < expected.length && hit.url === expected[index], 'Unexpected fixture request at ' + index);
+    index++;
+  }
+  assert.equal(index, expected.length, 'Missing fixture request');
 }
 
 // Bind each installed CLI invocation to its own loopback requests and attempt
@@ -67,7 +68,8 @@ export function checkBrowserRun({ mode, probes, base, hits, events, exitCode }) 
   assert.equal(counts.unique_pages, paths.length);
   assert.equal(counts.pending_pages, 0);
   assert.equal(counts.attempts, paths.length);
-  assert.ok(counts.network_requests >= paths.length + 1, 'Missing policy or document request');
+  assert.ok(Number.isSafeInteger(counts.network_requests) && counts.network_requests >= hits.length,
+    'Network request count does not cover observed fixture requests');
   assert.equal(counts.succeeded_pages, 1);
   assert.equal(counts.failed_pages, paths.length - 1);
   assert.equal(counts.records, 1);

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { consumerReport } from '../../scripts/dependency-inventory.mjs';
+import { checkRequiredChildren, consumerReport } from '../../scripts/dependency-inventory.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import { buildDigest, buildFiles, coreFiles, sha, shards, testsDigest } from './core.mjs';
 import { checkCore, checkNames, checkTopLevelTests, decodeText, totals } from './evidence.mjs';
@@ -151,10 +151,7 @@ function checkConsumerTree(inventory, lock) {
     if (!present) continue;
     const parent = parentPackage(path);
     assert.ok(!parent || parent === root || installed.has(parent), 'Missing consumer parent: ' + parent);
-    for (const name of Object.keys(pin?.dependencies ?? {})) {
-      if (Object.hasOwn(pin.optionalDependencies ?? {}, name)) continue;
-      assert.ok(resolveInstalled(installed, path, name), 'Missing dependency ' + name + ' of ' + path);
-    }
+    checkRequiredChildren(path, pin, name => resolveInstalled(installed, path, name));
   }
   return direct.length;
 }

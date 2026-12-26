@@ -123,6 +123,8 @@ export function checkFiles(files, cases, tap, requiredTests = {}) {
     assert.equal(entries.filter(([line]) => line.startsWith('ok ')).length, c.topLevel, 'Top-level count: ' + row.file);
     assert.equal(entries.filter(([, type]) => type === 'suite').length, c.suites, 'Suite count: ' + row.file);
     assert.equal(sha(JSON.stringify(entries)), row.resultsSha256, 'TAP results differ for ' + row.file);
+    // Node reports children before their parent. Every file must end at the root.
+    assert.ok(entries.at(-1)?.[0].startsWith('ok '), 'Incomplete TAP tree at file boundary: ' + row.file);
     if (Object.hasOwn(requiredTests, row.file))
       checkTopLevelTests(entries, requiredTests[row.file], row.file + ': ');
   }
@@ -135,6 +137,9 @@ export function checkCore(files, readShard, { head, run, attempt, build, testsSh
   assert.match(attempt, /^[1-9]\d*$/);
   assert.match(build, /^[a-f0-9]{64}$/);
   assert.match(testsSha256, /^[a-f0-9]{64}$/);
+  for (const file of Object.keys(policy.coreRegressions)) {
+    assert.ok(files.includes(file), 'Missing core regression file: ' + file);
+  }
   const parts = [];
   let tests = 0;
   for (let index = 1; index <= shards; index++) {
@@ -150,10 +155,11 @@ export function checkCore(files, readShard, { head, run, attempt, build, testsSh
     assert.deepEqual(manifest.files, partition(files, index), 'Incorrect files in shard ' + index);
     assert.equal(manifest.hashes.tap, sha(tap), 'TAP digest mismatch in shard ' + index);
     assert.equal(manifest.hashes.cases, sha(cases), 'Case digest mismatch in shard ' + index);
-    const counts = checkFiles(manifest.files, cases, tap);
+    const counts = checkFiles(manifest.files, cases, tap, policy.coreRegressions);
     tests += counts.tests;
     parts.push({ index, attempt: manifest.attempt, files: manifest.files.length, ...counts, hashes: manifest.hashes });
   }
-  assert.ok(tests >= policy.tests, 'Below PR 21 regression baseline');
+  const added = Object.values(policy.coreRegressions).flat().length;
+  assert.ok(tests >= policy.tests + added, 'Below PR 21 regression baseline plus required core regressions');
   return { files: files.length, tests, pass: tests, build, testsSha256, parts };
 }

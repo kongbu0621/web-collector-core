@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { consumerReport } from '../../scripts/dependency-inventory.mjs';
+import { consumerReport, verifyTree } from '../../scripts/dependency-inventory.mjs';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -300,6 +300,22 @@ test('HTTPS policy evidence includes each distinct redirect on the tested host',
   assert.throws(() => check([...hits, { ...hits[0], url: '/redirect?to=/other' }]));
 });
 
+test('browser fixtures only allow same-host icon reads after the policy request', () => {
+  for (const protocol of ['http:', 'https:']) {
+    const host = '127.0.0.1:9000', base = protocol + '//' + host;
+    const row = (url, method = 'GET', target = host) => ({ method, url,
+      ...(protocol === 'http:' ? { headers: { host: target } } : { host: target }) });
+    const hits = [row('/robots.txt'), row('/ok')];
+    const check = items => checkFixtureRequests(base, items, ['/ok']);
+    check([...hits, row('/favicon.ico')]);
+    assert.throws(() => check([row('/favicon.ico'), ...hits]));
+    for (const extra of [row('/'), row('/denied/subpath'), row('/write', 'POST'), row('/favicon.ico', 'POST'),
+      row('/favicon.ico', 'GET', '127.0.0.2:9000'), row('/favicon.ico', 'GET', '127.0.0.1:9001')]) {
+      assert.throws(() => check([...hits, extra]));
+    }
+  }
+});
+
 test('installed browser runs require matching engines, CLI exits and observed fixture requests', () => {
   const probes = { chromium: { version: '151' }, camoufox: { version: '152' } };
   for (const [mode, backend] of [['browser', 'chromium'], ['stealth', 'camoufox']]) {
@@ -335,6 +351,8 @@ test('installed browser runs require matching engines, CLI exits and observed fi
       withIcon.hits.splice(1, 0, { ...hits[0], url: '/favicon.ico' });
       withIcon.events.at(-1).data.counts.network_requests++;
       checkBrowserRun(withIcon);
+      withIcon.events.at(-1).data.counts.network_requests--;
+      assert.throws(() => checkBrowserRun(withIcon));
       if (https) {
         // Either the redirect response or the denial can reach the browser callback first.
         const earlyDenial = structuredClone(run);
@@ -464,7 +482,9 @@ test('invalid groups fail at the producer and retain diagnostics for retry', t =
     else assert.equal(JSON.parse(cases).counts.passed, 0);
   }
   writeFileSync(file, source + "test('retry', () => {})");
-  runFiles([file], dir);
+  const path = relative(process.cwd(), file).split(sep).join('/');
+  assert.throws(() => runFiles([file], dir, { [path]: ['missing'] }), /Missing check/);
+  runFiles([file], dir, { [path]: ['retry'] });
   assert.equal(JSON.parse(readFileSync(join(dir, 'cases.ndjson'))).counts.passed, 1);
 });
 
@@ -490,6 +510,27 @@ test('file summaries agree with ordered TAP even when group totals match', t => 
     b.counts[key]++;
   }
   assert.throws(() => check([a, b]), /TAP results/);
+});
+
+test('a file boundary cannot split a nested TAP test from its parent', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'report-tree-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const files = ['first.mjs', 'second.mjs'].map(name => join(dir, name));
+  writeFileSync(files[0], "import {test} from 'node:test';test('first', () => {});");
+  writeFileSync(files[1], "import {test} from 'node:test';test('parent', t => t.test('child', () => {}));");
+  runFiles(files, dir);
+  const tap = readFileSync(join(dir, 'results.tap'), 'utf8'), results = [];
+  totals(tap, results);
+  const rows = readFileSync(join(dir, 'cases.ndjson'), 'utf8').trimEnd().split('\n').map(JSON.parse);
+  const paths = rows.map(r => r.file);
+  const check = () => checkFiles(paths, rows.map(row => JSON.stringify(row)).join('\n'), tap);
+  assert.equal(check().pass, 3);
+  // Move the child to the first file, including its count and digest.
+  for (const [i, entries] of [results.slice(0, 2), results.slice(2)].entries()) {
+    rows[i].counts.tests = rows[i].counts.passed = entries.length;
+    rows[i].resultsSha256 = sha(JSON.stringify(entries));
+  }
+  assert.throws(check, /boundary/);
 });
 
 test('suite results cannot inflate tests or move between files even when totals match', t => {
@@ -521,12 +562,15 @@ test('suite results cannot inflate tests or move between files even when totals 
   assert.throws(() => checkFiles(expected, changed, tap), /Suite count/);
 });
 
-function sampleShard(files, index, tests) {
-  const tap = fixtureTap(tests);
+function sampleShard(files, index, tests, names = policy.coreRegressions) {
+  const groups = files.map(file => names[file] ?? ['sample']);
+  const fill = files.findIndex(file => !Object.hasOwn(names, file));
+  groups[fill] = Array(tests - groups.flat().length + 1).fill('sample');
+  const tap = fixtureTap(tests, groups.flat());
   const results = tap.split('\n').filter(line => line.startsWith('ok ')).map(line => [line, 'test']);
   let offset = 0;
   const cases = files.map((file, i) => {
-    const count = i === 0 ? tests - files.length + 1 : 1;
+    const count = groups[i].length;
     const resultsSha256 = sha(JSON.stringify(results.slice(offset, offset + count)));
     offset += count;
     return JSON.stringify({ file, resultsSha256, success: true, counts: { tests: count, passed: count, failed: 0,
@@ -538,17 +582,33 @@ function sampleShard(files, index, tests) {
 test('every root test file runs once and all shards must match this run and commit', () => {
   const files = coreFiles();
   assert.ok(files.length >= policy.testFiles);
-  const per = Math.floor(policy.tests / shards);
+  const minimum = policy.tests + Object.values(policy.coreRegressions).flat().length;
+  const per = Math.floor(minimum / shards);
   const items = Array.from({ length: shards }, (_, i) =>
-    sampleShard(partition(files, i + 1), i + 1, per + (i < policy.tests % shards ? 1 : 0)));
+    sampleShard(partition(files, i + 1), i + 1, per + (i < minimum % shards ? 1 : 0)));
   assert.deepEqual(items.flatMap(item => item.manifest.files).sort(), files);
   const verifyParts = () => checkCore(files, i => items[i - 1], {
     head: 'candidate', run: '42', attempt: '2', build: sha('build'), testsSha256: sha('inputs'),
   });
   items[1].manifest.attempt = '2';
   const retried = verifyParts();
-  assert.equal(retried.pass, 10065);
+  assert.equal(retried.pass, 10127);
   assert.deepEqual(retried.parts.slice(0, 2).map(p => p.attempt), ['1', '2']);
+  for (const [file, names] of Object.entries(policy.coreRegressions)) {
+    const i = items.findIndex(item => item.manifest.files.includes(file));
+    const original = items[i];
+    const change = entries => {
+      items[i] = sampleShard(original.manifest.files, i + 1, retried.parts[i].pass,
+        { ...policy.coreRegressions, [file]: entries });
+    };
+    change(names.toReversed());
+    assert.equal(verifyParts().pass, minimum);
+    change(names.with(0, 'unrelated passing case'));
+    assert.throws(verifyParts, /Missing check/);
+    change(names.with(0, names[1]));
+    assert.throws(verifyParts, /Duplicate check/);
+    items[i] = original;
+  }
   const first = items[0];
   for (const wrong of [{ attempt: undefined }, { attempt: '0' }, { attempt: '3' },
     { testsSha256: undefined }, { testsSha256: sha('different assertions') },
@@ -561,7 +621,7 @@ test('every root test file runs once and all shards must match this run and comm
   assert.throws(verifyParts, /TAP digest/);
   items[0] = { ...first, cases: items.at(-1).cases };
   assert.throws(verifyParts, /Case digest/);
-  items[0] = sampleShard(first.manifest.files, 1, per - 1);
+  items[0] = sampleShard(first.manifest.files, 1, retried.parts[0].pass - 1);
   assert.throws(verifyParts, /Below PR 21/);
   items[0] = first;
   items.pop();
@@ -741,6 +801,36 @@ test('consumer evidence must resolve required children and preserve locked packa
   }
   check(replace(child, { version: '3.3.2', integrity: other }));
   check(replace(rows.find(row => row.path === 'node_modules/fsevents'), { installed: false }));
+});
+
+test('exact child versions resolve from the importing package during installation and replay', t => {
+  const { rows, check, replace } = consumerFixture();
+  const outer = rows.find(r => r.path === 'node_modules/playwright-core');
+  const inner = rows.find(r => r.path === 'node_modules/playwright/node_modules/playwright-core');
+  assert.notEqual(outer.version, inner.version);
+  const withoutInner = rows.filter(r => r !== inner);
+  assert.throws(() => check(withoutInner), /Exact dependency playwright-core/);
+  assert.throws(() => check(replace(inner, { ...outer, path: inner.path })), /Exact dependency playwright-core/);
+  check(withoutInner.map(r => r === outer ? { ...inner, path: outer.path } : r));
+
+  const dir = mkdtempSync(join(tmpdir(), 'nested-version-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const project = { name: 'fixture', version: '1.0.0', license: 'MIT', dependencies: { parent: '1.0.0' }, devDependencies: {} };
+  const packages = { '': project };
+  const verify = () => verifyTree(dir, { ...project, packages, lockfileVersion: 3 }, project);
+  const install = (path, version, dependencies = {}) => {
+    const local = { name: path.split('/').at(-1), version, license: 'MIT', dependencies };
+    packages[path] = { ...local, resolved: 'https://example.test/pkg.tgz', integrity: inner.integrity };
+    mkdirSync(join(dir, path), { recursive: true });
+    writeFileSync(join(dir, path, 'package.json'), JSON.stringify(local));
+  };
+  install('node_modules/parent', '1.0.0', { child: '1.0.0' });
+  install('node_modules/child', '1.0.0');
+  assert.equal(verify().length, 2);
+  install('node_modules/parent/node_modules/child', '1.0.1');
+  assert.throws(verify, /Exact dependency child/);
+  install('node_modules/parent', '1.0.0', { child: '^1.0.0' });
+  assert.equal(verify().length, 3);
 });
 
 test('a prior package with the same version and file sizes cannot replace this build', t => {
