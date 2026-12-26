@@ -1,5 +1,7 @@
 import { spawn } from 'node:child_process';
-import { access, constants, stat } from 'node:fs/promises';
+import { access, constants, lstat, mkdtemp, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import type { Browser, LaunchOptions } from 'playwright';
@@ -87,13 +89,40 @@ export async function launcherAvailable(backend: BrowserFiles['backend']): Promi
   return true;
 }
 
+// Linux Chromium can leave shared memory files in TMPDIR after shutdown.
+// Reserve the directory separately, before starting the browser acquisition.
+// A close racing with either acquisition must be able to join both of them.
+export async function acquireBrowser(scope: ResourceScope, phase: number, files: BrowserFiles, headless: boolean,
+  signal: AbortSignal, proxy?: LaunchOptions['proxy'], saved?: CamoufoxProfile, guardAddon?: string) {
+  checkAbort(signal);
+  let scratch: string | undefined;
+  if (files.backend === 'chromium' && process.platform === 'linux') {
+    const temporary = await scope.acquire('chromium-temporary', async () => {
+      const path = await mkdtemp(join(resolve(tmpdir()), 'web-collector-chromium-'));
+      const info = await lstat(path, { bigint: true });
+      if (!info.isDirectory()) throw new Error('Browser temporary directory unavailable.');
+      return { path, info };
+    }, async ({ path, info }) => {
+      const current = await lstat(path, { bigint: true });
+      if (!current.isDirectory() || current.dev !== info.dev || current.ino !== info.ino)
+        throw new Error('Browser temporary directory changed.');
+      await rm(path, { recursive: true });
+    }, phase + 1);
+    scratch = temporary.path;
+    checkAbort(signal);
+  }
+  return scope.acquire('browser', () => launchBrowser(files, headless, signal, proxy, saved, guardAddon, scratch),
+    launched => launched.browser.close(), phase);
+}
+
 export async function launchBrowser(files: BrowserFiles, headless: boolean, signal: AbortSignal,
-  proxy?: LaunchOptions['proxy'], saved?: CamoufoxProfile, guardAddon?: string): Promise<{ browser: Browser; config?: unknown; prefs?: unknown }> {
+  proxy?: LaunchOptions['proxy'], saved?: CamoufoxProfile, guardAddon?: string, scratch?: string): Promise<{ browser: Browser; config?: unknown; prefs?: unknown }> {
   checkAbort(signal);
   checkBrowserMode(files, headless, 'browser_launch');
   let config: unknown, prefs: unknown;
   let options: LaunchOptions = { executablePath: files.executable, headless, timeout: 20000,
     args: ['--proxy-bypass-list=<-loopback>', '--disable-quic', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'] };
+  if (scratch) options.env = { ...process.env, TMPDIR: scratch } as Record<string, string>;
   if (files.backend === 'camoufox') {
     const generated = await camoufoxOptions(files, headless, signal, saved, guardAddon);
     config = generated.config;

@@ -13,7 +13,7 @@ export COLLECTOR_TEST_BROWSER_MANIFEST=/absolute/browsers/manifest.json
 node dist/cli/index.js doctor --browser-manifest "$COLLECTOR_TEST_BROWSER_MANIFEST" --data-dir /absolute/data
 ```
 
-安装器支持显式传入 `--archive-dir /absolute/archives` 使用已下载且摘要匹配的归档。仅在安装步骤下载，运行时不自动下载或退回云服务。缓存目录及其父目录应由可信用户控制。不能把浏览器可执行文件改名冒充已校验版本。Linux x64 沿用 `browsers.lock.json`，Windows x64 自动选择 `browser-locks/win32-x64.json`。HTTP 任务继续使用原有 v4 运行时绑定。请在原平台和原安装环境内恢复已有任务。ARM64 与 macOS 另行验收。
+安装器支持显式传入 `--archive-dir /absolute/archives` 使用已下载且摘要匹配的归档。仅在安装步骤下载，运行时不自动下载或退回云服务。缓存目录及其父目录应由可信用户控制。不能把浏览器可执行文件改名冒充已校验版本。Linux x64 沿用 `browsers.lock.json`，Windows x64 自动选择 `browser-locks/win32-x64.json`。HTTP 任务继续使用原有 v4 运行时绑定。请在原平台和原安装环境内恢复已有任务。Linux ARM64 使用 `browser-locks/linux-arm64.json`。macOS 尚无锁。
 
 Windows x64 使用 PowerShell、系统的 `System32\tar.exe` 和仅当前用户可写的本地目录。先检查父目录的访问控制和可用空间。下例在检出目录执行，缓存及运行数据留在用户目录。
 
@@ -26,6 +26,8 @@ $cache = Join-Path $base 'browsers'
 node scripts/install-browsers.mjs --cache-dir $cache
 node dist/cli/index.js doctor --browser-manifest (Join-Path $cache 'manifest.json') --data-dir (Join-Path $base 'data')
 ```
+
+Linux 上每次启动 Chromium 会分别创建供该进程使用的私有临时目录，关闭后再删除。它可容纳 Chromium 退出时遗留的共享内存文件。启动失败和取消共用这一清理流程，不扫描、删除同一用户的其他临时文件。宿主被强制终止时仍可能需要人工检查临时目录。
 
 在 Windows 原生测试中，首次启动并退出 Camoufox 后，`private_browsing.exe` 的 NTFS 变更时间变晚，锁定摘要仍一致。启动前仍拒绝任何文件版本变化。仅在启动后复查这个辅助程序时，若只有变更时间变晚，采集器会重新打开文件，复查文件身份、长度、修改时间、链接、模式、所有者和完整 SHA-256，再次确认路径未被替换。其他文件仍按原规则处理。此检查不能替代安装目录的 ACL。
 
@@ -101,6 +103,23 @@ node scripts/verify-dependencies.mjs
 ```
 
 测试需要在本机回环地址监听临时端口。独立安装会在临时目录安装受测包及依赖。此处明确只验证非浏览器路径，统计时分开记录核心用例、Schema 和独立安装结果。浏览器仍需对应平台的构建锁和实际启动验证。
+
+### GX10 ARM64 浏览器复验
+
+GX10 的浏览器验证单列为 P1。使用 Linux ARM64 的 Node 24、Python 3、unzip、openssl、certutil、系统浏览器依赖库和可用的原生模块。在干净检出及独立项目环境中先完成核心安装和编译。使用以下命令安装锁定浏览器、执行全部浏览器回归和含双引擎的安装包验证。
+
+```bash
+npm rebuild better-sqlite3
+base="$(mktemp -d)"
+node scripts/install-browsers.mjs --cache-dir "$base/cache"
+export COLLECTOR_TEST_BROWSER_MANIFEST="$base/cache/manifest.json"
+node dist/cli/index.js doctor --browser-manifest "$COLLECTOR_TEST_BROWSER_MANIFEST"
+node .github/ci/arm64.mjs "$base/evidence" > "$base/summary.json"
+```
+
+将 `summary.json` 中的 `sha256` 单独留存。输出目录必须是新建路径，包含 `arm64.json`、`results.tap`、`cases.ndjson` 和实际 npm 包。相同检出、编译产物与工具链上用 `node .github/ci/arm64.mjs "$base/evidence" "$sha256"` 复核，变量取自独立留存的摘要。复核包括受测提交和文件树、平台、构建、测试输入、双浏览器版本和守卫、实际执行的用例以及独立安装包。摘要只用于完整性核验，需保留可信的运行记录。
+
+Linux ARM64 的 Chromium 取自 Playwright 的 Linux ARM64 归档，目录为 chrome-linux。Camoufox 使用发布方的 ARM64 构建。完整 Chromium 和 Headless Shell 分别锁定，无界面验收默认运行后者。测试 HTTPS 夹具在 Linux 临时隔离 HOME 与 XDG，避免个人 NSS 数据库影响测试。不修改系统证书库。A28 内核审计和 A29 长时验收仍在 Linux x64 上单独执行。
 
 ### 依赖清单复算
 
@@ -512,6 +531,8 @@ python3 scripts/observe-stability.py > /absolute/stability.ndjson
 node scripts/verify-stability.mjs /absolute/stability.ndjson
 node tests/diagnostics/stability.mjs /absolute/stability.ndjson
 ```
+
+GX10 的网络抽样和稳定性短测按 Linux ARM64 平台锁核对工作负载，只作 P1 诊断。A28 正式审计、A29 长测及其发布验收使用 Linux x64。
 
 联网观察清空厂商凭据及代理环境，抽样采集本次进程树的已连接套接字目的地，不记录报文。区分已退出进程与仍存活但不可检查的进程。抽查无法排除采样间隙的短连接与未连接 UDP。长时验收必须去掉 --smoke 并核对完成记录、退出码、测试输入摘要、每轮各后端结果、资源曲线与释放。每 0.5 秒抽样，CPU 按单个逻辑核 100% 计，峰值 RSS 为同一采样时刻进程树 RSS 之和，可能重复计入共享页。每轮 12 页，各模式 4 页，达到两小时且至少 200 页后结束当前完整轮。每轮核验事件序列、页面数量、正文、内容哈希、磁盘记录与读回摘要。
 

@@ -7,7 +7,7 @@ import { ResourceScope, type CleanupReport } from '../core/resource-scope.js';
 import { decideCleanup } from '../core/cleanup-decision.js';
 import { decideOperationFailure } from '../core/run-decision.js';
 import { onceAsync } from '../core/lifecycle.js';
-import { camoufoxSession, launchBrowser } from './browser-launch.js';
+import { camoufoxSession, acquireBrowser } from './browser-launch.js';
 import { browserError } from './browser-errors.js';
 import type { BrowserFiles } from './browser-files.js';
 import type { BrowserRequestGate } from './request-gate.js';
@@ -206,10 +206,9 @@ export class BrowserResources {
       const storageState = browserStorage(this.session, this.source, this.files.backend);
       await this.proxy.start(); checkAbort(signal);
       const url = new URL(this.proxy.url);
-      const launched = await this.processes.acquire('browser', () => launchBrowser(this.files, this.source.browser.headless, signal,
+      const launched = await acquireBrowser(this.processes, 20, this.files, this.source.browser.headless, signal,
         { server: url.origin, username: url.username, password: url.password },
-        saved, this.gate.addonDirectory),
-      launched => launched.browser.close(), 20);
+        saved, this.gate.addonDirectory);
       this.browser = launched.browser; this.version = this.browser.version(); checkAbort(signal);
       checkConnection();
       const restoration = new AbortController();

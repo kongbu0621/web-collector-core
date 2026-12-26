@@ -225,7 +225,7 @@ PR #21 后续复核发现，旧版 A28 只从首条轮次记录读取三个页�
 | --- | --- | --- |
 | Linux x86_64 | PASS 本机 | 干净安装、HTTP、Chromium Headless Shell、Camoufox、取消、暂停续跑、强制结束后恢复和清理。仅限所列版本 |
 | Windows x86_64 | 必需，按提交判定 | [原生任务](v01-ci.md#windows-x64-原生验收)使用 [Windows 锁](../browser-locks/win32-x64.json)。查本次 result.json 中的 windows 与平台结论，未运行或证据不全不能计通过 |
-| Ubuntu 24.04 ARM64 GX10 | 核心 PASS，浏览器 BLOCKED | 本机已验证 Impit、存储、CLI、SDK 及 Python 调用。仍缺本平台浏览器锁和双引擎实机验收 |
+| Ubuntu 24.04 ARM64 GX10 | P1，独立复验 | [历史核心结果](#gx10-arm64-核心复验)独立保留。浏览器按[本机流程](v01-operations.md#gx10-arm64-浏览器复验)核对 arm64.json、原始用例和安装包，不能使用公共 CI 的 Linux x64 结果代替 |
 | macOS | NOT_RUN | 未接入该系统，未验证构建和运行 |
 
 本次无图形会话及完整 Chrome 构建，有界面诊断未实测。当前清理执行只在 Linux 开启。跨平台适配还涉及[安装器](../scripts/install-browsers.mjs)、[构建校验](../src/backends/browser-files.ts)及本机文件权限，不能只更换平台标识。

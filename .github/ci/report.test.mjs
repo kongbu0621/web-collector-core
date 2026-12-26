@@ -150,7 +150,7 @@ test('browser package checks require the same tarball and both HTTPS policies', 
   // Reporting rules run before compilation in a clean checkout.
   const built = ['dist/cli/index.js', 'dist/index.js', 'dist/index.d.ts'];
   const assets = ['scripts/install-browsers.mjs', 'examples/python-consumer.py',
-    'browsers.lock.json', 'browser-locks/win32-x64.json', ...readdirSync('schemas').map(f => 'schemas/' + f)];
+    'browsers.lock.json', 'browser-locks/win32-x64.json', 'browser-locks/linux-arm64.json', ...readdirSync('schemas').map(f => 'schemas/' + f)];
   const files = ['package.json', ...built, ...assets].map(path => ({ path }));
   const pkg = { files, entryCount: files.length, filename: 'current.tgz' };
   const probes = { chromium: { version: 'locked' }, camoufox: { version: 'locked' } };
@@ -594,7 +594,7 @@ test('every root test file runs once and all shards must match this run and comm
   });
   items[1].manifest.attempt = '2';
   const retried = verifyParts();
-  assert.equal(retried.pass, 10149);
+  assert.equal(retried.pass, 10152);
   assert.deepEqual(retried.parts.slice(0, 2).map(p => p.attempt), ['1', '2']);
   for (const [file, names] of Object.entries(policy.coreRegressions)) {
     const i = items.findIndex(item => item.manifest.files.includes(file));

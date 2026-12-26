@@ -20,10 +20,10 @@ const checks = [];
 for (const path of ['package.json', 'package-lock.json']) {
   const baseline = json(join(prior, path)), current = json(path);
   baseline.version = current.version;
-  // The legacy browser lock stays byte-identical for v4 resumes. The
-  // Windows inventory is the only additional package asset.
+  // The legacy browser lock stays byte-identical for v4 resumes. Only
+  // platform-specific browser inventories are additional package assets.
   if (path === 'package.json') baseline.files.splice(baseline.files.indexOf('browsers.lock.json') + 1, 0,
-    'browser-locks/win32-x64.json');
+    'browser-locks/win32-x64.json', 'browser-locks/linux-arm64.json');
   if (baseline.packages) baseline.packages[''].version = current.version;
   assert.deepEqual(current, baseline);
 }
@@ -61,10 +61,10 @@ const testRevisions = new Map([
     rf4: '56a9ea5149a493c76aebf24e30bec75f3c490766a44198ecb5ef9bd7013a0de9',
     current: '54a250f3938fe9ec03a34a2e13e10d705d9e7575691e74a7d7dfc2997ae321a7',
   }],
-  // Restrict HTTPS to the two loopback hosts and unwind partial setup.
+  // Isolate HOME and XDG trust on Linux, restrict HTTPS to loopback and unwind partial setup.
   [join('tests', 'tls', 'trusted-fixture.mjs'), {
     rf4: '07917edcd295f7fca98affbb49bd6c0f3508d1426c8f62ee0600adc53608689c',
-    current: '36837763368ec181610e7336dc1f8e609eedee15ec193c59eaa61a30411c4871',
+    current: '723b79f35b64c1b1c9d18068a326630c8bec865fbf6685617c3022347cf68cc8',
   }],
   // Bound worker startup and teardown, and verify all five redirect requests and their denial stage.
   [join('tests', 'browser', 'https-policy.test.mjs'), {

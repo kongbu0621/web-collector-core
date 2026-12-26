@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { checkNative, expectedRows } from './native-report.mjs';
@@ -98,6 +99,37 @@ test('Windows inventories reject ambiguous paths, duplicate aliases and missing 
     delete copy.builds[build].files[dll];
     assert.throws(() => validateBuild(copy, build));
   }
+});
+
+test('GX10 P1 archives and executables are distinct from both release platforms', () => {
+  const lock = JSON.parse(readFileSync('browser-locks/linux-arm64.json'));
+  const reference = JSON.parse(readFileSync('browsers.lock.json'));
+  const windows = JSON.parse(readFileSync('browser-locks/win32-x64.json'));
+  assert.equal(lock.platform, 'linux-arm64');
+  // The smoke validator may only accept an ARM64 workload on the actual
+  // native host. Its output can never satisfy the Linux x64 A28 verifier.
+  const sample = JSON.parse(execFileSync(process.platform === 'win32' ? 'python' : 'python3',
+    ['-B', 'tests/diagnostics/network-audit.py', 'normal', JSON.stringify({ start: { arch: 'arm64' } })],
+    { encoding: 'utf8' })).report;
+  assert.equal(sample.status, process.platform === 'linux' && process.arch === 'arm64' ? 'PASS_SAMPLE' : 'NOT_PASSED');
+  assert.ok(JSON.parse(readFileSync('package.json')).files.includes('browser-locks/linux-arm64.json'));
+  const files = { 'chromium-full': 'chrome', 'chromium-headless': 'headless_shell', camoufox: 'camoufox-bin' };
+  assert.deepEqual(Object.keys(lock.builds).sort(), Object.keys(files).sort());
+  const hashes = new Set();
+  for (const [name, executable] of Object.entries(files)) {
+    const build = lock.builds[name];
+    validateBuild(lock, name);
+    assert.equal(build.executable, executable);
+    assert.match(build.url, /^https:\/\/.*arm64\.zip$/);
+    assert.match(build.archive_sha256, /^[a-f0-9]{64}$/);
+    hashes.add(build.archive_sha256);
+    for (const other of [windows, reference]) {
+      assert.equal(build.version, other.builds[name].version);
+      assert.notEqual(build.archive_sha256, other.builds[name].archive_sha256);
+    }
+  }
+  assert.equal(hashes.size, 3);
+  assert.match(lock.builds.camoufox.files['libxul.so'], /^[a-f0-9]{64}$/);
 });
 
 test('Windows Camoufox revalidates only unchanged private helper bytes after launch', async t => {

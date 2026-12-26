@@ -26,6 +26,7 @@
     "docs",
     "browsers.lock.json",
     "browser-locks/win32-x64.json",
+    "browser-locks/linux-arm64.json",
     "scripts/install-browsers.mjs"
   ],
   "scripts": {

@@ -49,7 +49,7 @@ export function checkConsumer(report, filename, bytes) {
 function checkLayout(report, pkg, built = buildFiles()) {
   const paths = new Set(pkg.files.map(f => f.path));
   const assets = ['scripts/install-browsers.mjs', 'examples/python-consumer.py',
-    'browsers.lock.json', 'browser-locks/win32-x64.json', ...readdirSync('schemas').map(f => 'schemas/' + f)];
+    'browsers.lock.json', 'browser-locks/win32-x64.json', 'browser-locks/linux-arm64.json', ...readdirSync('schemas').map(f => 'schemas/' + f)];
   assert.equal(pkg.entryCount, pkg.files.length);
   assert.equal(pkg.entryCount, paths.size);
   assert.equal(report.files, pkg.entryCount);

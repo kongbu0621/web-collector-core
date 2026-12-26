@@ -11,13 +11,18 @@ import policy from './pr21.json' with { type: 'json' };
 
 const selected = { chromium: 'chromium-headless', camoufox: 'camoufox' };
 
-function inputs(head, run) {
+function inventory(platform) {
+  assert.ok(['linux-x64', 'linux-arm64'].includes(platform));
+  return readFileSync(platform === 'linux-arm64' ? 'browser-locks/linux-arm64.json' : 'browsers.lock.json');
+}
+
+function inputs(head, run, platform) {
   const files = readdirSync('tests/browser', { withFileTypes: true })
     .filter(e => e.isFile() && e.name.endsWith('.test.mjs'))
     .map(e => 'tests/browser/' + e.name).sort();
   for (const file of Object.keys(policy.browserFiles)) assert.ok(files.includes(file), 'Missing ' + file);
-  return { head, run, node: process.version, platform: 'linux-x64', files,
-    build: buildDigest(), testsSha256: testsDigest(), lock: sha(readFileSync('browsers.lock.json')) };
+  return { head, run, node: process.version, platform, files,
+    build: buildDigest(), testsSha256: testsDigest(), lock: sha(inventory(platform)) };
 }
 
 export function checkBrowsers(report, expected, attempt, cases, tap) {
@@ -25,7 +30,7 @@ export function checkBrowsers(report, expected, attempt, cases, tap) {
   assert.match(report.attempt, /^[1-9]\d*$/);
   assert.match(attempt, /^[1-9]\d*$/);
   assert.ok(BigInt(report.attempt) <= BigInt(attempt), 'Future browser attempt');
-  const lock = JSON.parse(readFileSync('browsers.lock.json'));
+  const lock = JSON.parse(inventory(expected.platform));
   assert.equal(lock.platform, expected.platform);
   assert.deepEqual(Object.keys(report.probes).sort(), Object.keys(selected).sort(), 'Unexpected browser probes');
   for (const [name, build] of Object.entries(selected)) {
@@ -40,23 +45,21 @@ export function checkBrowsers(report, expected, attempt, cases, tap) {
     build: expected.build, testsSha256: expected.testsSha256, lock: expected.lock, hashes: report.hashes };
 }
 
-export function verifyBrowsers(report, dir, head, run, attempt) {
-  return checkBrowsers(report, inputs(head, run), attempt,
+export function verifyBrowsers(report, dir, head, run, attempt, platform = 'linux-x64') {
+  return checkBrowsers(report, inputs(head, run, platform), attempt,
     decodeText(readFileSync(join(dir, 'cases.ndjson'))), decodeText(readFileSync(join(dir, 'results.tap'))));
 }
 
-if (import.meta.main) {
-  const { GITHUB_SHA: head, GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt,
-    COLLECTOR_TEST_BROWSER_MANIFEST: path } = process.env;
-  assert.equal(process.platform + '-' + process.arch, 'linux-x64');
+export async function runBrowserChecks(dir, head, run, attempt, platform) {
+  const path = process.env.COLLECTOR_TEST_BROWSER_MANIFEST;
+  assert.equal(process.platform + '-' + process.arch, platform);
   assert.ok(path && isAbsolute(path), 'Explicit browser installation required');
   verifyCheckout(head);
-  const before = inputs(head, run);
+  const before = inputs(head, run, platform);
   const manifest = readFileSync(path);
   const { capabilities } = await import('../../dist/index.js');
   const probes = probeEvidence(await capabilities({ browser_manifest: path }), decodeJson(manifest, 'manifest'),
-    decodeJson(readFileSync('browsers.lock.json'), 'browser lock'));
-  const dir = 'artifacts/ci';
+    decodeJson(inventory(platform), 'browser lock'), 'chromium-headless', platform);
   const hashes = runFiles(before.files, dir, policy.browserFiles);
   const consumer = decodeJson(execFileSync(process.execPath, ['scripts/verify-package.mjs'], {
     timeout: 600000, maxBuffer: 4 * 1024 * 1024, stdio: ['ignore', 'pipe', 'inherit'],
@@ -69,6 +72,12 @@ if (import.meta.main) {
   verifyCheckout(head);
   assert.deepEqual(readFileSync(path), manifest, 'Browser manifest changed');
   const report = { inputs: before, attempt, probes, hashes, consumer };
-  verifyBrowsers(report, dir, head, run, attempt);
+  verifyBrowsers(report, dir, head, run, attempt, platform);
+  return report;
+}
+
+if (import.meta.main) {
+  const { GITHUB_SHA: head, GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt } = process.env;
+  const report = await runBrowserChecks('artifacts/ci', head, run, attempt, 'linux-x64');
   console.log(JSON.stringify(report, null, 2));
 }
