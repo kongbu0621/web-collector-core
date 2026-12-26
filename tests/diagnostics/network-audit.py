@@ -75,6 +75,13 @@ read_bytes, read_text = Path.read_bytes, Path.read_text
 
 
 def workload_bytes(path):
+    if path.as_posix().startswith('/proc/14/') and case.startswith('files-'):
+        if path.name == 'status':
+            size = 64 if case == 'files-live' else 0
+            threads = 2 if case == 'files-threads' else 1
+            return f'Pid: 14\nTgid: 14\nThreads: {threads}\nFDSize: {size}\n'.encode()
+        flags = 4194304 if case == 'files-unmarked' else 4194316
+        return f'14 (a ) tricky) R 1 1 1 0 -1 {flags} 0 0 0 0 0 0 0 0 0 0 1 0 9001 0 0'.encode()
     if path.as_posix().startswith('/proc/'):
         if case == 'stat-error':
             raise PermissionError()
@@ -174,6 +181,8 @@ class Process:
             if self.transition == 'denied':
                 raise PermissionError()
         if self.pid == 14:
+            if now >= 500_000_000 and case == 'files-dropped':
+                return 'zombie'
             if self.denied_at is not None and now > self.denied_at:
                 if case in ('exiting', 'unmarked-exit'):
                     return 'zombie'
@@ -201,6 +210,8 @@ class Process:
             else:
                 addresses = [] if control.get('only') else ['::1']
             return [SimpleNamespace(raddr=SimpleNamespace(ip=a)) for a in addresses]
+        if self.pid == 14 and case.startswith('files-'):
+            raise PermissionError()
         if self.pid == 14 and case in ('denied', 'gone', 'status-denied', 'became-zombie',
                                        'exiting', 'stuck-exit', 'lost-exit', 'unmarked-exit', 'stat-error'):
             self.denied = True

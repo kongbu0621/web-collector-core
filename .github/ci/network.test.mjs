@@ -52,6 +52,30 @@ test('A28 counts a kernel exit in progress only after terminal confirmation in t
   }
 });
 
+test('A28 follows tasks without a file table to exit and rejects live or ambiguous snapshots', () => {
+  const result = sample('files-dropped');
+  assert.equal(result.status, 'PASS_SAMPLE');
+  assert.equal(result.exited_observations, 2);
+  assert.equal(result.process_count, 4);
+  assert.equal(result.loopback_observations, 8);
+  const check = value => checkObservation({ ...fixture(), observer: JSON.stringify(value) + '\n' });
+  result.platform = 'Linux-6.8-x86_64-with-glibc2.39';
+  assert.equal(check(result).processes, 4);
+  for (const row of result.detail.samples)
+    assert.deepEqual(row.retired, [{ pid: 14, birth: 9001, flags: 4194316, threads: 1, fds: 0, terminal: 'zombie' }]);
+  for (const change of [
+    s => s.retired[0].pid = 10, s => s.retired[0].birth = 0, s => s.retired[0].flags = 0,
+    s => s.retired[0].terminal = 'running', s => s.retired[0].fds = 1,
+    s => s.retired[0].threads = 2, s => s.retired.push({ ...s.retired[0] }),
+  ]) {
+    const edited = structuredClone(result);
+    change(edited.detail.samples[0]);
+    assert.throws(() => check(edited));
+  }
+  for (const name of ['files-live', 'files-threads', 'files-unmarked', 'files-stuck'])
+    assert.equal(sample(name).status, 'NOT_PASSED', name);
+});
+
 function fixture() {
   const result = sample();
   result.platform = 'Linux-6.8-x86_64-with-glibc2.39';

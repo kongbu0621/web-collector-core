@@ -77,12 +77,24 @@ export function checkObservation(data) {
     assert.equal(row.external, 0);
     assert.equal(row.denied, 0);
     assert.equal(integer(row.closing), integer(row.confirmed));
-    assert.ok(row.confirmed <= row.exited);
+    assert.ok(Array.isArray(row.retired));
+    assert.ok(row.confirmed + row.retired.length <= row.exited);
     assert.ok(Array.isArray(row.pids));
     let pid = 0;
     for (const id of row.pids) {
       pid = integer(id, pid + 1);
       pids.add(pid);
+    }
+    const retiring = new Set();
+    for (const task of row.retired) {
+      const pid = integer(task.pid, 1);
+      assert.ok(!retiring.has(pid) && !row.pids.includes(pid));
+      retiring.add(pid);
+      integer(task.birth, 1);
+      assert.ok((integer(task.flags) & 4) !== 0);
+      assert.equal(task.threads, 1);
+      assert.equal(task.fds, 0);
+      assert.ok(['gone', 'zombie'].includes(task.terminal));
     }
     if (row.local) assert.ok(row.pids.length);
     local += integer(row.local);

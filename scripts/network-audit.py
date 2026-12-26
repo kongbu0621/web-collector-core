@@ -24,6 +24,33 @@ def exiting(proc):
         return False
 
 
+def retired_task(proc):
+    # In Linux do_exit(), exit_files precedes exit_notify. A task that
+    # already lost its entire file table has no sockets to enumerate.
+    # Check its identity on both sides of /status. An ambiguous precheck
+    # always takes the ordinary connection and denial path.
+    if sys.platform != 'linux':
+        return None
+    root = Path(f'/proc/{proc.pid}')
+    try:
+        def identity():
+            stat = (root / 'stat').read_bytes()
+            fields = stat.rsplit(b') ', 1)[1].split()
+            return int(stat.split(b' ', 1)[0]), int(fields[19]), int(fields[6])
+
+        pid, birth, flags = identity()
+        if pid != proc.pid or not flags & 0x04 or birth <= 0:
+            return None
+        status = dict(line.split(b':', 1) for line in (root / 'status').read_bytes().splitlines() if b':' in line)
+        if (int(status[b'Pid']) == int(status[b'Tgid']) == pid and
+                int(status[b'Threads']) == 1 and int(status[b'FDSize']) == 0 and
+                identity() == (pid, birth, flags) and proc.is_running()):
+            return dict(pid=pid, birth=birth, flags=flags, threads=1, fds=0, terminal=None)
+    except (OSError, IndexError, ValueError, KeyError, psutil.AccessDenied, psutil.NoSuchProcess):
+        pass
+    return None
+
+
 if sys.argv[1:]:
     raise SystemExit('Usage: python scripts/network-audit.py')
 
@@ -42,10 +69,12 @@ with tempfile.TemporaryDirectory() as tmp:
         parent = psutil.Process(child.pid)
         seen, samples, blocked = set(), 0, 0
         external = local = exited = 0
+        retired_tasks = []
         while child.poll() is None:
             before = local, external, blocked, exited
             live = set()
             closing = []
+            retired = []
             try:
                 processes = [parent] + parent.children(recursive=True)
             except psutil.NoSuchProcess:
@@ -57,6 +86,12 @@ with tempfile.TemporaryDirectory() as tmp:
             for proc in processes:
                 try:
                     if not proc.is_running() or proc.status() == psutil.STATUS_ZOMBIE:
+                        exited += 1
+                        continue
+                    snapshot = retired_task(proc)
+                    if snapshot is not None:
+                        retired.append(snapshot)
+                        retired_tasks.append((proc, snapshot))
                         exited += 1
                         continue
                     # psutil 5 exposes the same per-process call as connections.
@@ -112,11 +147,23 @@ with tempfile.TemporaryDirectory() as tmp:
             exited += confirmed
             samples += 1
             if detail:
-                observations.append(dict(ns=sampled_ns, pids=sorted(live),
+                observations.append(dict(ns=sampled_ns, pids=sorted(live), retired=retired,
                                          closing=len(closing), confirmed=confirmed,
                                          local=local - before[0], external=external - before[1],
                                          denied=blocked - before[2], exited=exited - before[3]))
     observed_ns = time.monotonic_ns() - started
+    # No grace period or extra socket samples. The workload has ended.
+    # All pre-observed file-table releases also require terminal proof.
+    for proc, snapshot in retired_tasks:
+        try:
+            if proc.status() == psutil.STATUS_ZOMBIE and proc.is_running():
+                snapshot['terminal'] = 'zombie'
+        except psutil.NoSuchProcess:
+            snapshot['terminal'] = 'gone'
+        except psutil.AccessDenied:
+            pass
+        if not snapshot['terminal']:
+            blocked += 1
     log = WorkloadLog(stdout)
     try:
         rows = log.read(final=True)
