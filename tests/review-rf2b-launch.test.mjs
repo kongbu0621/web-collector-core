@@ -249,6 +249,21 @@ test('Camoufox rejects a generated session whose effective preferences overflow 
   released();
 });
 
+test('RF2b Chromium rejects rewritten cookie scopes before starting the proxy', async t => {
+  const base = { name: 'session', value: 'private-fixture', domain: '127.0.0.1', path: '/' };
+  const invalid = [
+    ...['127.1', '.127.0.0.1', '127.0.0.1:80', '127.0.0.1/path', 'EXAMPLE.test', 'é.example',
+      '.localhost', '.co.uk', '.github.io', '..example.test', '.[::1]'].map(domain => ({ domain })),
+    ...['/a/../', '/%2e%2e/', '/a b', '/a?b', '/a#b', '/a|b', '/a\\b', '/é', '/a;b'].map(path => ({ path })),
+    ...['https://127.0.0.1:8443', 'https://sub.example.test', 'https://sub.example.co.uk',
+      'https://b.a.github.io', 'https://a..test'].map(partitionKey => ({ secure: true, partitionKey })),
+    { partitionKey: 'https://example.test' }, { partitionKey: 'https://example.test', secure: false },
+  ];
+  await rejectSavedSessions(t, 'chromium', invalid.map(fields => ({
+    browser_state: { cookies: [{ ...base, ...fields }], origins: [] },
+  })));
+});
+
 for (const backend of ['chromium', 'camoufox']) {
   test('RF2b cookie restore rejects ambiguous data before proxy startup: ' + backend, async t => {
     const profile = backend === 'camoufox' ? { config: { label: 'private-fixture' }, prefs: { enabled: false } } : {};

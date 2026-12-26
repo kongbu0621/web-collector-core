@@ -1,4 +1,5 @@
 import type { Browser, BrowserContext, BrowserContextOptions, Page } from 'playwright';
+import { getPublicSuffix } from 'tough-cookie';
 import { z } from 'zod';
 import type { SourceConfig } from '../contracts/schemas.js';
 import { CollectorError, abortError, checkAbort } from '../contracts/errors.js';
@@ -30,6 +31,31 @@ function webOrigin(value: string) {
   return url && (url.protocol === 'http:' || url.protocol === 'https:') && url.origin === value ? url : null;
 }
 
+// Chromium restores cookies through CDP, which canonicalizes the domain and
+// path even when Set-Cookie stored the path literally. Widening a single
+// scope is unsafe even if no second entry currently has the same identity.
+function stableChromiumScope(domain: string, path: string): boolean {
+  const scoped = domain.startsWith('.');
+  const host = scoped ? domain.slice(1) : domain;
+  const url = URL.parse('https://' + host);
+  if (!url || host.startsWith('.') || host.includes('..') || url.hostname !== host) return false;
+  // A leading dot only survives on a domain with a registrable part.
+  if (scoped && !getPublicSuffix(host, { ignoreError: true })) return false;
+  url.pathname = path;
+  // CDP additionally escapes vertical bars and rejects a cookie delimiter.
+  return url.pathname === path && !/[|;]/.test(path);
+}
+
+function stablePartition(key: string): boolean {
+  // A Chromium partition is a schemeful site. Ports and subdomains are
+  // discarded on restore. IPs and public suffixes use the host itself.
+  const url = webOrigin(key);
+  if (!url || url.port || url.hostname.startsWith('.') || url.hostname.includes('..')) return false;
+  const host = url.hostname.replace(/\.$/, '');
+  const site = getPublicSuffix(host, { ignoreError: true });
+  return !site || site === host;
+}
+
 function browserStorage(session: SessionStore, source: SourceConfig, backend: BrowserFiles['backend']) {
   const { browser_state: state, config, prefs } = session.state;
   // Before the first navigation the HTTPS fixtures can seed only a config.
@@ -51,11 +77,12 @@ export function checkedBrowserStorage(state: unknown, source: SourceConfig, back
     const parsed = cookie.safeParse(item);
     if (!parsed.success) throw invalid();
     const { name, domain, path, partitionKey, _crHasCrossSiteAncestor: ancestor } = parsed.data;
+    if (backend === 'chromium' && !stableChromiumScope(domain, path)) throw invalid();
     // Playwright drops partition metadata on Firefox and ignores an empty
     // Chromium partition key. Neither may become an unpartitioned cookie.
     if (partitionKey === undefined) {
       if (ancestor !== undefined) throw invalid();
-    } else if (backend !== 'chromium' || !webOrigin(partitionKey)) throw invalid();
+    } else if (backend !== 'chromium' || !parsed.data.secure || !stablePartition(partitionKey)) throw invalid();
     // Chromium defaults the ancestor bit to true for partitioned cookies.
     // A second value for the same identity would overwrite the first one.
     const identity = JSON.stringify([name, domain, path, partitionKey, ancestor ?? true]);

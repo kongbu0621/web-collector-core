@@ -303,6 +303,9 @@ for (const [engine, reason, cookies] of [
   ['chromium', 'empty partition', [{ ...cookie, partitionKey: '' }]],
   ['chromium', 'noncanonical partition', [{ ...cookie, partitionKey: url }]],
   ['chromium', 'orphaned ancestor flag', [{ ...cookie, _crHasCrossSiteAncestor: false }]],
+  ['chromium', 'domain alias', [cookie, { ...cookie, domain: '.127.0.0.1' }]],
+  ['chromium', 'path alias', [cookie, { ...cookie, path: '/private/../' }]],
+  ['chromium', 'partition alias', [partitioned, { ...partitioned, partitionKey: 'https://sub.example.test' }]],
   ['camoufox', 'unsupported partition', [partitioned]],
   ['camoufox', 'unsupported ancestor flag', [{ ...cookie, _crHasCrossSiteAncestor: true }]],
 ]) test('RF2b cookie capture rejects ' + engine + ' ' + reason, async t => {
@@ -318,6 +321,9 @@ for (const [engine, reason, cookies] of [
 test('RF2b cookie capture preserves distinct names, domains, paths and Chromium partitions', async t => {
   const f = fixture(t);
   const cookies = [cookie, { ...cookie, name: 'Fixture' }, { ...cookie, domain: 'fixture.invalid' },
+    { ...cookie, domain: '.fixture.invalid' }, { ...cookie, path: '/a%20b' }, { ...cookie, path: '//a/b' },
+    { ...partitioned, partitionKey: 'https://example.co.uk' }, { ...partitioned, partitionKey: 'https://a.github.io' },
+    { ...partitioned, partitionKey: 'https://[::1]' }, { ...partitioned, partitionKey: 'https://example.test.' },
     { ...cookie, path: '/other' }, partitioned, { ...partitioned, _crHasCrossSiteAncestor: false },
     { ...partitioned, partitionKey: 'https://other.test', _crHasCrossSiteAncestor: true }];
   f.backend.generation.context.cookies = async () => cookies;
@@ -362,7 +368,7 @@ test('RF2b session capture merges same-origin frames and retains untouched stora
   const f = fixture(t);
   const prior = { origin: 'https://fixture.invalid', localStorage: [item] };
   const latest = { origin, localStorage: [{ name: '', value: '' }] };
-  const cookies = [{ ...cookie, partitionKey: origin, _crHasCrossSiteAncestor: false }];
+  const cookies = [{ ...cookie, secure: true, partitionKey: origin, _crHasCrossSiteAncestor: false }];
   f.backend.session.state.browser_state = { cookies: [], origins: [prior] };
   f.page.frames = () => [frameWith({ origin, localStorage: [item] }), frameWith(latest), frameWith(null)];
   f.backend.generation.context.cookies = async () => cookies;

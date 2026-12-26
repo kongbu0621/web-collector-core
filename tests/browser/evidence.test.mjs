@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { once } from 'node:events';
+import http from 'node:http';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -57,6 +59,30 @@ async function openSession(resources, mode, backend, signal) {
   const path = join(root, 'sessions', config.source_id, backend, config.session_ref, 'state.json');
   return { site, create, first, path };
 }
+
+test('Chromium refuses a cookie path that would widen on session restore', { timeout: 90000 }, async t => {
+  await using resources = new AsyncDisposableStack();
+  const { site, create, first, path } = await openSession(resources, 'browser', 'chromium', t.signal);
+  const previous = first.session.state, bytes = await readFile(path);
+  // Set-Cookie stores this path literally. CDP would restore both entries at /.
+  const server = resources.use(http.createServer((_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html', 'Set-Cookie': [
+      'scope_test=root; Path=/', 'scope_test=private; Path=/private/../',
+    ] }).end('<h1>Fixture</h1>');
+  }));
+  await once(server.listen(0, '127.0.0.1'), 'listening');
+  const context = first.generation.context;
+  await assert.rejects(first.fetch('http://127.0.0.1:' + server.address().port + '/', t.signal),
+    { code: 'STORAGE_ERROR', stage: 'session' });
+  const paths = (await context.cookies()).filter(cookie => cookie.name === 'scope_test').map(cookie => cookie.path);
+  assert.deepEqual(paths.sort(), ['/', '/private/../']);
+  assert.equal(first.session.state, previous);
+  await first.close();
+  assert.deepEqual(await readFile(path), bytes);
+  const result = await create().fetch(site.base + '/read-session', t.signal);
+  assert.ok(result.text.includes('cookie:yes/storage:saved'));
+  assert.ok(!(await readFile(path, 'utf8')).includes('scope_test'));
+});
 
 for (const [mode, backend] of [['browser', 'chromium'], ['stealth', 'camoufox']]) {
   test(mode + ' rejects invalid session capture and reopens the last good snapshot', { timeout: 90000 }, async t => {

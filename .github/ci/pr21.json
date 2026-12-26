@@ -29,6 +29,9 @@
       "RF2b cookie capture rejects chromium empty partition",
       "RF2b cookie capture rejects chromium noncanonical partition",
       "RF2b cookie capture rejects chromium orphaned ancestor flag",
+      "RF2b cookie capture rejects chromium domain alias",
+      "RF2b cookie capture rejects chromium path alias",
+      "RF2b cookie capture rejects chromium partition alias",
       "RF2b cookie capture rejects camoufox unsupported partition",
       "RF2b cookie capture rejects camoufox unsupported ancestor flag",
       "RF2b cookie capture preserves distinct names, domains, paths and Chromium partitions",
@@ -76,6 +79,7 @@
       "Camoufox rejects saved preferences that conflict with the actual launch settings",
       "Camoufox checks the saved request byte limit before starting the proxy",
       "Camoufox rejects a generated session whose effective preferences overflow the next reply",
+      "RF2b Chromium rejects rewritten cookie scopes before starting the proxy",
       "RF2b cookie restore rejects ambiguous data before proxy startup: chromium",
       "Reject malformed stored browser data before proxy startup: chromium",
       "Restore cookies and scoped localStorage without rewriting their values: chromium",
@@ -107,7 +111,7 @@
       "Camoufox worker rejoins numbered fragments and preserves saved preferences"
     ]
   },
-  "browserTests": 98,
+  "browserTests": 99,
   "browserFiles": {
     "tests/browser/batch.test.mjs": [
       "A15 real browsers share one reservation through shutdown, no live engine after batch"
@@ -125,6 +129,7 @@
       "stealth captures validated DOM and actual viewport before page release",
       "browser login invalidation clears cookies and domain storage before same-run reuse",
       "stealth login invalidation clears cookies and domain storage before same-run reuse",
+      "Chromium refuses a cookie path that would widen on session restore",
       "browser rejects invalid session capture and reopens the last good snapshot",
       "browser preserves distinct cookie scopes and rejects a conflicting snapshot",
       "stealth rejects invalid session capture and reopens the last good snapshot",

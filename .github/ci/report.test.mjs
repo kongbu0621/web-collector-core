@@ -109,19 +109,21 @@ test('browser evidence requires both pinned launches and the current test run', 
   const baseline = policy.browserFiles;
   assert.equal(expected.files.length, 12);
   assert.equal(Object.values(baseline).flat().length, policy.browserTests);
-  assert.equal(check(baseline).pass, 98);
+  assert.equal(check(baseline).pass, 99);
   const evidence = 'tests/browser/evidence.test.mjs';
   for (const mode of ['browser', 'stealth']) {
-    for (const name of [mode + ' rejects invalid session capture and reopens the last good snapshot',
-      mode + ' preserves distinct cookie scopes and rejects a conflicting snapshot']) {
-      const replaced = baseline[evidence].map(entry => entry === name ? 'unrelated passing case' : entry);
-      assert.throws(() => check({ ...baseline, [evidence]: replaced }), /evidence\.test/);
-    }
+    assert.ok(baseline[evidence].includes(mode + ' rejects invalid session capture and reopens the last good snapshot'));
+    assert.ok(baseline[evidence].includes(mode + ' preserves distinct cookie scopes and rejects a conflicting snapshot'));
+  }
+  assert.ok(baseline[evidence].includes('Chromium refuses a cookie path that would widen on session restore'));
+  for (const name of baseline[evidence]) {
+    const replaced = baseline[evidence].map(entry => entry === name ? 'unrelated passing case' : entry);
+    assert.throws(() => check({ ...baseline, [evidence]: replaced }), /evidence\.test/);
   }
   const https = 'tests/browser/https-policy.test.mjs', integration = 'tests/browser/integration.test.mjs';
   const cases = baseline[https];
   assert.equal(cases.length, 29);
-  assert.equal(check({ ...baseline, [https]: ['additional case', ...cases.toReversed()] }).pass, 99);
+  assert.equal(check({ ...baseline, [https]: ['additional case', ...cases.toReversed()] }).pass, 100);
   assert.throws(() => check({ ...baseline, [https]: cases.slice(1) }), /https-policy/);
   assert.throws(() => check({ ...baseline, [https]: cases.slice(1),
     [integration]: [...baseline[integration], cases[0]] }), /https-policy/);
@@ -592,7 +594,7 @@ test('every root test file runs once and all shards must match this run and comm
   });
   items[1].manifest.attempt = '2';
   const retried = verifyParts();
-  assert.equal(retried.pass, 10143);
+  assert.equal(retried.pass, 10147);
   assert.deepEqual(retried.parts.slice(0, 2).map(p => p.attempt), ['1', '2']);
   for (const [file, names] of Object.entries(policy.coreRegressions)) {
     const i = items.findIndex(item => item.manifest.files.includes(file));
