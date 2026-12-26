@@ -21,7 +21,7 @@
   ],
   "testFiles": 226,
   "tests": 10065,
-  "browserTests": 94,
+  "browserTests": 96,
   "browserFiles": {
     "tests/browser/batch.test.mjs": [
       "A15 real browsers share one reservation through shutdown, no live engine after batch"
@@ -38,7 +38,9 @@
       "browser captures validated DOM and actual viewport before page release",
       "stealth captures validated DOM and actual viewport before page release",
       "browser login invalidation clears cookies and domain storage before same-run reuse",
-      "stealth login invalidation clears cookies and domain storage before same-run reuse"
+      "stealth login invalidation clears cookies and domain storage before same-run reuse",
+      "browser rejects invalid session capture and reopens the last good snapshot",
+      "stealth rejects invalid session capture and reopens the last good snapshot"
     ],
     "tests/browser/guard-binding.test.mjs": [
       "Camoufox waits for observed ownership after two missed local bind probes",

@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter, once } from 'node:events';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import http from 'node:http';
 import dns from 'node:dns/promises';
 import { BrowserBackend } from '../dist/backends/browser.js';
@@ -285,6 +288,91 @@ test('RF2b attached frame read failure without interruption remains a storage er
   await assert.rejects(f.fetch(), { code: 'STORAGE_ERROR', stage: 'session',
     message: 'Cannot read the owned browser frame storage.' });
   assert.deepEqual(f.steps.slice(-2), ['frame', 'close']);
+});
+
+const origin = new URL(url).origin;
+const item = { name: 'key', value: 'saved' };
+const cookie = { name: 'fixture', value: 'saved', domain: host, path: '/' };
+const frameWith = state => ({ url: () => url, evaluate: async () => state });
+
+for (const [reason, state, cookies = [cookie]] of [
+  ['missing key', { origin, localStorage: [{ ...item, name: null }] }],
+  ['missing value', { origin, localStorage: [{ ...item, value: null }] }],
+  ['duplicate keys', { origin, localStorage: [item, item] }],
+  ['noncanonical origin', { origin: url, localStorage: [] }],
+  ['missing origin', { localStorage: [] }],
+  ['missing reply', undefined],
+  ['invalid cookie', null, [{ ...cookie, value: null }]],
+  ['missing cookies', null, null],
+]) test('RF2b session capture rejects ' + reason + ' before saving', async t => {
+  const f = fixture(t);
+  const previous = { cookies: [cookie], origins: [{ origin, localStorage: [item] }] };
+  f.backend.session.state.browser_state = previous;
+  f.page.frames = () => [frameWith(state)];
+  f.backend.generation.context.cookies = async () => cookies;
+  await assert.rejects(f.fetch(), { code: 'STORAGE_ERROR', stage: 'session' });
+  assert.ok(f.backend.session.state.browser_state === previous);
+  assert.ok(!f.steps.includes('save'));
+});
+
+test('RF2b session capture preserves policy and interruption before inspecting storage', async t => {
+  const f = fixture(t);
+  f.page.frames = () => [frameWith({ origin: 'https://outside.invalid', localStorage: [] })];
+  await assert.rejects(f.fetch(), { code: 'POLICY_DENIED', stage: 'scope' });
+  f.page.frames = () => [{ url: () => url, evaluate: async () => {
+    f.control.abort(error('PAUSED'));
+    return { origin: 'https://outside.invalid', localStorage: [] };
+  } }];
+  await assert.rejects(f.fetch(), { code: 'PAUSED' });
+  assert.ok(!f.steps.includes('save'));
+});
+
+test('RF2b session capture merges same-origin frames and retains untouched storage', async t => {
+  const f = fixture(t);
+  const prior = { origin: 'https://fixture.invalid', localStorage: [item] };
+  const latest = { origin, localStorage: [{ name: '', value: '' }] };
+  const cookies = [{ ...cookie, partitionKey: origin, _crHasCrossSiteAncestor: false }];
+  f.backend.session.state.browser_state = { cookies: [], origins: [prior] };
+  f.page.frames = () => [frameWith({ origin, localStorage: [item] }), frameWith(latest), frameWith(null)];
+  f.backend.generation.context.cookies = async () => cookies;
+  await f.fetch();
+  assert.deepEqual(f.backend.session.state.browser_state, { cookies, origins: [latest, prior] });
+  assert.equal(f.steps.filter(name => name === 'save').length, 1);
+});
+
+for (const invalidate of [false, true]) {
+  test('RF2b session capture rolls back a failed first write, invalidated=' + invalidate, async t => {
+    const f = fixture(t), session = f.backend.session;
+    session.state = { config: { marker: 'previous' } };
+    const expected = invalidate ? {} : structuredClone(session.state);
+    f.hooks.save = () => {
+      if (invalidate) session.state = {};
+      throw error('STORAGE_ERROR');
+    };
+    await assert.rejects(f.fetch(), { code: 'STORAGE_ERROR', stage: 'fixture' });
+    assert.deepEqual(session.state, expected);
+  });
+}
+
+test('RF2b session capture keeps the last good snapshot when a write exceeds 8 MiB', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'capture-size-'));
+  const config = validateConfig(source({ mode: 'browser', session_ref: 'size' }));
+  const file = join(root, 'sessions', config.source_id, 'chromium', config.session_ref, 'state.json');
+  const backend = new BrowserBackend(config, { backend: 'chromium', version: 'fixture' }, {}, root);
+  const { session } = backend;
+  t.after(async () => { await backend.close(); await rm(root, { recursive: true, force: true }); });
+  await session.open(root, config, 'chromium', 'fixture');
+  backend.generation.context = { cookies: async () => [cookie] };
+  const capture = value => backend.saveSession({
+    frames: () => [frameWith({ origin, localStorage: [{ name: 'key', value }] })],
+  }, () => {});
+  await capture('saved');
+  const previous = session.state.browser_state, bytes = await readFile(file);
+  await assert.rejects(capture('x'.repeat(8 * 1024 * 1024)), { code: 'STORAGE_ERROR', stage: 'session' });
+  assert.ok(session.state.browser_state === previous);
+  assert.ok(bytes.equals(await readFile(file)));
+  await capture('retry');
+  assert.equal(JSON.parse(await readFile(file, 'utf8')).state.browser_state.origins[0].localStorage[0].value, 'retry');
 });
 
 for (const main of [true, false]) {

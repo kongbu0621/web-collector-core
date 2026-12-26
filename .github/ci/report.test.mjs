@@ -109,11 +109,17 @@ test('browser evidence requires both pinned launches and the current test run', 
   const baseline = policy.browserFiles;
   assert.equal(expected.files.length, 12);
   assert.equal(Object.values(baseline).flat().length, policy.browserTests);
-  assert.equal(check(baseline).pass, 94);
+  assert.equal(check(baseline).pass, 96);
+  const evidence = 'tests/browser/evidence.test.mjs';
+  for (const mode of ['browser', 'stealth']) {
+    const name = mode + ' rejects invalid session capture and reopens the last good snapshot';
+    const replaced = baseline[evidence].map(entry => entry === name ? 'unrelated passing case' : entry);
+    assert.throws(() => check({ ...baseline, [evidence]: replaced }), /evidence\.test/);
+  }
   const https = 'tests/browser/https-policy.test.mjs', integration = 'tests/browser/integration.test.mjs';
   const cases = baseline[https];
   assert.equal(cases.length, 29);
-  assert.equal(check({ ...baseline, [https]: ['additional case', ...cases.toReversed()] }).pass, 95);
+  assert.equal(check({ ...baseline, [https]: ['additional case', ...cases.toReversed()] }).pass, 97);
   assert.throws(() => check({ ...baseline, [https]: cases.slice(1) }), /https-policy/);
   assert.throws(() => check({ ...baseline, [https]: cases.slice(1),
     [integration]: [...baseline[integration], cases[0]] }), /https-policy/);

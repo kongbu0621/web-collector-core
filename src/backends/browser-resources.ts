@@ -30,6 +30,12 @@ function browserStorage(session: SessionStore, source: SourceConfig, backend: Br
   // Before the first navigation the HTTPS fixtures can seed only a config.
   const seed = backend === 'camoufox' && config !== undefined && prefs === undefined;
   if (state === undefined && (!session.restoredFromDisk || seed)) return undefined;
+  return checkedBrowserStorage(state, source);
+}
+
+// A captured snapshot must pass the same checks as a restored one before
+// it can replace the last usable state, including on memory-only restarts.
+export function checkedBrowserStorage(state: unknown, source: SourceConfig) {
   const invalid = () => new CollectorError('STORAGE_ERROR', 'session', 'Invalid private browser storage.');
   if (!state || typeof state !== 'object' || Object.keys(state).length !== 2 ||
       !('cookies' in state) || !Array.isArray(state.cookies) ||
