@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { chromium, firefox } from 'playwright';
-import { camoufoxOptions, launchBrowser } from '../dist/backends/browser-launch.js';
+import { camoufoxOptions, camoufoxSession, launchBrowser } from '../dist/backends/browser-launch.js';
 import { BrowserResources } from '../dist/backends/browser-resources.js';
 import { CollectorError } from '../dist/contracts/errors.js';
 import { SessionStore } from '../dist/storage/session-store.js';
@@ -206,6 +206,47 @@ test('Camoufox rejects incomplete private sessions before starting the proxy and
     { browser_state, prefs, config: {} }, { browser_state, config: fingerprint, prefs: {} },
     { browser_state, config: fingerprint, prefs: { invalid: {} } },
   ]);
+});
+
+test('Camoufox rejects saved preferences that conflict with the actual launch settings', async t => {
+  // Derive every enforced preference from an ordinary launch with no upstream preferences.
+  const { child, start, released } = helper(t);
+  const result = start();
+  child.stdout.write(reply());
+  child.emit('close', 0);
+  const { config, prefs } = await result;
+  released();
+  assert.equal(prefs['browser.cache.disk.enable'], false);
+  assert.equal(prefs['network.trr.mode'], 5);
+  assert.equal(prefs['network.proxy.no_proxies_on'], '');
+  const browser_state = { cookies: [{ name: 'a', value: 'private-fixture', domain: '127.0.0.1', path: '/' }], origins: [] };
+  await rejectSavedSessions(t, 'camoufox', Object.entries(prefs).map(([key, value]) => ({
+    config, browser_state, prefs: { ...prefs, [key]: typeof value === 'boolean' ? !value :
+      typeof value === 'number' ? value + 1 : 'private-fixture' },
+  })));
+});
+
+test('Camoufox checks the saved request byte limit before starting the proxy', async t => {
+  const state = { config: { label: '界🌍' }, prefs: { enabled: true }, browser_state: { cookies: [], origins: [] } };
+  const request = () => JSON.stringify({ executable: files.executable, headless: true, config: state.config, prefs: state.prefs });
+  state.config.label += 'a'.repeat(limit - Buffer.byteLength(request()));
+  assert.equal(Buffer.byteLength(request()), limit);
+  assert.deepEqual(camoufoxSession(state, files, true), { config: state.config, prefs: state.prefs });
+  // "false" occupies one more byte than "true".
+  assert.throws(() => camoufoxSession(state, files, false), { code: 'STORAGE_ERROR', stage: 'session' });
+  state.config.label += 'x';
+  await rejectSavedSessions(t, 'camoufox', [state, { config: { label: '界'.repeat(350000) } }]);
+});
+
+test('Camoufox rejects a generated session whose effective preferences overflow the next reply', async t => {
+  const { child, launch, start, released } = helper(t);
+  const result = start({});
+  const bytes = reply('界' + 'a'.repeat(limit - reply('界').length));
+  child.stdout.write(bytes);
+  child.emit('close', 0);
+  await assert.rejects(result, { code: 'CAPABILITY_UNAVAILABLE', stage: 'browser_launch' });
+  assert.equal(launch.mock.callCount(), 0);
+  released();
 });
 
 for (const backend of ['chromium', 'camoufox']) {

@@ -11,8 +11,23 @@ import { decideCleanup } from '../core/cleanup-decision.js';
 import { decideOperationFailure } from '../core/run-decision.js';
 
 type GeneratedOptions = { options: LaunchOptions & { env: Record<string, string> }; config: Record<string, unknown> };
+type CamoufoxProfile = { config?: unknown; prefs?: unknown };
 const maxMessageBytes = 1_048_576;
 const optionsWorker = fileURLToPath(new URL('./camoufox-options-worker.js', import.meta.url));
+
+const fixedPrefs = {
+  'extensions.allowPrivateBrowsingByDefault': true, 'browser.cache.disk.enable': false, 'browser.cache.memory.enable': false,
+  'network.proxy.no_proxies_on': '', 'network.proxy.allow_hijacking_localhost': true,
+  'network.dns.disablePrefetch': true, 'network.prefetch-next': false,
+  'network.http.speculative-parallel-limit': 0, 'network.trr.mode': 5,
+  'media.peerconnection.enabled': false, 'app.update.auto': false, 'app.update.enabled': false,
+  'datareporting.healthreport.uploadEnabled': false, 'toolkit.telemetry.enabled': false,
+  'network.captive-portal-service.enabled': false, 'network.connectivity-service.enabled': false,
+};
+
+function workerInput(files: BrowserFiles, headless: boolean, saved?: CamoufoxProfile) {
+  return JSON.stringify({ executable: files.executable, headless, config: saved?.config, prefs: saved?.prefs });
+}
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -27,12 +42,19 @@ function validPrefs(value: unknown): value is NonNullable<LaunchOptions['firefox
     typeof item === 'string' || typeof item === 'boolean' || Number.isFinite(item));
 }
 
-export function camoufoxSession({ config, prefs, browser_state }: Record<string, unknown>) {
+function restorablePrefs(value: unknown) {
+  // A missing default can be added. Never silently overwrite a stored value.
+  return validPrefs(value) && Object.keys(value).length > 0 &&
+    Object.entries(fixedPrefs).every(([key, pref]) => !Object.hasOwn(value, key) || value[key] === pref);
+}
+
+export function camoufoxSession({ config, prefs, browser_state }: Record<string, unknown>, files: BrowserFiles, headless: boolean) {
   // A test CA can seed the config before the first launch. Once cookies or
   // localStorage exist, restoring them requires both parts of the fingerprint.
   if ((config !== undefined && !validConfig(config)) ||
-      (prefs !== undefined && (config === undefined || !validPrefs(prefs) || !Object.keys(prefs).length)) ||
-      (browser_state !== undefined && (config === undefined || prefs === undefined)))
+      (prefs !== undefined && (config === undefined || !restorablePrefs(prefs))) ||
+      (browser_state !== undefined && (config === undefined || prefs === undefined)) ||
+      (config !== undefined && Buffer.byteLength(workerInput(files, headless, { config, prefs })) > maxMessageBytes))
     throw new CollectorError('STORAGE_ERROR', 'session', 'Incomplete or invalid private browser session.');
   return { config, prefs };
 }
@@ -66,7 +88,7 @@ export async function launcherAvailable(backend: BrowserFiles['backend']): Promi
 }
 
 export async function launchBrowser(files: BrowserFiles, headless: boolean, signal: AbortSignal,
-  proxy?: LaunchOptions['proxy'], saved?: { config?: unknown; prefs?: unknown }, guardAddon?: string): Promise<{ browser: Browser; config?: unknown; prefs?: unknown }> {
+  proxy?: LaunchOptions['proxy'], saved?: CamoufoxProfile, guardAddon?: string): Promise<{ browser: Browser; config?: unknown; prefs?: unknown }> {
   checkAbort(signal);
   checkBrowserMode(files, headless, 'browser_launch');
   let config: unknown, prefs: unknown;
@@ -79,13 +101,6 @@ export async function launchBrowser(files: BrowserFiles, headless: boolean, sign
     const inherited = { ...process.env };
     for (const key of Object.keys(inherited)) if (/^CAMOU_CONFIG_/.test(key)) delete inherited[key];
     options.env = { ...inherited, ...options.env } as Record<string, string>;
-    options.firefoxUserPrefs = { ...options.firefoxUserPrefs,
-      'extensions.allowPrivateBrowsingByDefault': true, 'browser.cache.disk.enable': false, 'browser.cache.memory.enable': false, 'network.proxy.no_proxies_on': '', 'network.proxy.allow_hijacking_localhost': true,
-      'network.dns.disablePrefetch': true, 'network.prefetch-next': false,
-      'network.http.speculative-parallel-limit': 0, 'network.trr.mode': 5,
-      'media.peerconnection.enabled': false, 'app.update.auto': false, 'app.update.enabled': false,
-      'datareporting.healthreport.uploadEnabled': false, 'toolkit.telemetry.enabled': false,
-      'network.captive-portal-service.enabled': false, 'network.connectivity-service.enabled': false };
     prefs = options.firefoxUserPrefs;
   }
   const owner = new ResourceScope();
@@ -124,11 +139,11 @@ function configureEnvironment({ options, config }: GeneratedOptions, guardAddon?
 }
 
 export async function camoufoxOptions(files: BrowserFiles, headless: boolean, signal: AbortSignal,
-  saved?: { config?: unknown; prefs?: unknown }, guardAddon?: string): Promise<GeneratedOptions> {
+  saved?: CamoufoxProfile, guardAddon?: string): Promise<GeneratedOptions> {
   const owner = new ResourceScope();
   let primary: CollectorError | undefined;
   try {
-    const input = JSON.stringify({ executable: files.executable, headless, config: saved?.config, prefs: saved?.prefs });
+    const input = workerInput(files, headless, saved);
     if (Buffer.byteLength(input) > maxMessageBytes) throw new Error();
     // camoufox-js logs the download skip to stdout, which carries a single JSON reply.
     const env = { ...process.env, CAMOUFOX_INSTALL_DIR: files.directory };
@@ -198,7 +213,13 @@ export async function camoufoxOptions(files: BrowserFiles, headless: boolean, si
     // while the worker ran, and JSON object member order is immaterial.
     const sent = JSON.parse(input);
     if ((sent.config !== undefined && !isDeepStrictEqual(result.config, sent.config)) ||
-        (sent.prefs !== undefined && !isDeepStrictEqual(result.options.firefoxUserPrefs, sent.prefs))) throw new Error();
+        (sent.prefs !== undefined && (!restorablePrefs(sent.prefs) ||
+          !isDeepStrictEqual(result.options.firefoxUserPrefs, sent.prefs)))) throw new Error();
+    result.options.firefoxUserPrefs = { ...result.options.firefoxUserPrefs, ...fixedPrefs };
+    // BrowserResources supplies a profile even for the first page. A later
+    // worker must be able to echo the effective preferences in the same
+    // reply envelope, before temporary addon paths and environment are added.
+    if (saved !== undefined && Buffer.byteLength(JSON.stringify(result)) > maxMessageBytes) throw new Error();
     configureEnvironment(result, guardAddon);
     // Decoding and checking a near-limit reply can itself cross the deadline.
     checkAbort(signal);

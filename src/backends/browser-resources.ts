@@ -174,7 +174,8 @@ export class BrowserResources {
       if (this.source.session_ref) {
         await this.session.open(this.dataDir, this.source, this.files.backend, this.files.version); checkAbort(signal);
       }
-      const saved = this.files.backend === 'camoufox' ? camoufoxSession(this.session.state) : undefined;
+      const saved = this.files.backend === 'camoufox'
+        ? camoufoxSession(this.session.state, this.files, this.source.browser.headless) : undefined;
       const storageState = browserStorage(this.session, this.source, this.files.backend);
       await this.proxy.start(); checkAbort(signal);
       const url = new URL(this.proxy.url);
