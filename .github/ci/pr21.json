@@ -46,6 +46,15 @@
       "RF2b session capture rolls back a failed first write, invalidated=true",
       "RF2b session capture keeps the last good snapshot when a write exceeds 8 MiB"
     ],
+    "tests/review-rf2b-dispatch.test.mjs": [
+      "RF2b Chromium disconnect releases a pending Fetch.failRequest",
+      "RF2b Chromium disconnect releases a pending Fetch.continueRequest",
+      "RF2b Chromium disconnect during unbind releases protocol but joins authorization",
+      "RF2b Chromium disconnect preserves denial and stops later protocol sends",
+      "RF2b Chromium disconnect during Fetch.enable rejects setup and removes its listener",
+      "RF2b Chromium disconnect rejects page setup without waiting for a frame tree",
+      "RF2b Chromium disconnect skips queued and later authorization"
+    ],
     "tests/review-rf2b-launch.test.mjs": [
       "HTTPS setup isolates Camoufox options from CI, noisy reply false",
       "HTTPS setup isolates Camoufox options from CI, noisy reply true",

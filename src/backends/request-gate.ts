@@ -19,13 +19,6 @@ const checkSchema=decisionSchema.extend({binding_id:bindingIdSchema});
 export type BrowserDispatch = z.infer<typeof decisionSchema> & {main_document:boolean};
 export interface LocalProxyHandler { accepts(url:string):boolean; handle(req:http.IncomingMessage,res:http.ServerResponse):Promise<void> }
 
-// A completed interception may no longer have a valid id. Failure to cancel
-// that id must not mask the dispatch error or skip other pending requests.
-async function cancelPausedRequest(session: CDPSession, requestId: string, errorReason: 'Aborted' | 'BlockedByClient'): Promise<void> {
-  try { await session.send('Fetch.failRequest', { requestId, errorReason }); }
-  catch { /* Best effort, including a synchronous failure during detach. */ }
-}
-
 // Only a confirmed disconnect releases the native session implicitly.
 // A failed status read still requires a detach attempt and a cleanup report.
 async function detachSession(session: CDPSession, connected: () => boolean): Promise<void> {
@@ -65,6 +58,7 @@ export class BrowserRequestGate implements LocalProxyHandler {
   private readonly initialization = new OperationGroup();
   private readonly dispatches = new OperationGroup();
   private readonly stopped = new AbortController();
+  private readonly disconnected = new AbortController();
   private bindingStarting = false;
   private unbindOnce = onceAsync(async () => {});
   private readonly prepareOnce = onceAsync(() => this.initialization.run(() => this.prepareFiles()));
@@ -134,31 +128,57 @@ const clear=request=>requests.delete(request.requestId);browser.webRequest.onCom
 fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
     await writeFile(join(this.addonDirectory,'background.js'),background,{mode:0o600});
   }
+  // A CDP command sent during Chromium shutdown can receive neither a reply
+  // nor a rejection. Only a confirmed disconnect ends that wait. Cancellation
+  // still needs to send Fetch.failRequest while the browser is connected.
+  private async command<T>(send: () => Promise<T>): Promise<T> {
+    const { signal } = this.disconnected;
+    checkAbort(signal);
+    let disconnect!: () => void;
+    try {
+      return await new Promise<T>((resolve, reject) => {
+        disconnect = () => reject(signal.reason);
+        signal.addEventListener('abort', disconnect, { once: true });
+        send().then(resolve, reject);
+      });
+    } finally {
+      signal.removeEventListener('abort', disconnect);
+    }
+  }
+  private async cancelPausedRequest(session: CDPSession, requestId: string, errorReason: 'Aborted' | 'BlockedByClient'): Promise<void> {
+    try { await this.command(() => session.send('Fetch.failRequest', { requestId, errorReason })); }
+    catch { /* A completed interception may no longer have a valid id. Keep the original failure. */ }
+  }
   attach(browser: Browser): Promise<void> {
     return this.initialization.run(async () => {
       checkAbort(this.stopped.signal);
       if(this.backend!=='chromium')return;
+      const disconnected = () => this.disconnected.abort(new CollectorError('BROWSER_CRASH', 'browser', 'Chromium disconnected.'));
+      this.owner.defer('disconnect-listener', () => { browser.off?.('disconnected', disconnected); }, 45);
+      browser.on?.('disconnected', disconnected);
+      checkAbort(this.stopped.signal);
+      checkAbort(this.disconnected.signal);
       const session=await this.cdp.acquire('session', () => browser.newBrowserCDPSession(), session => {
         if (this.session === session) this.session = undefined;
         return detachSession(session, () => browser.isConnected());
       }, 10);
       checkAbort(this.stopped.signal); this.session=session;
       const paused = (event: unknown) => {
-        if (this.stopped.signal.aborted) return;
+        if (this.stopped.signal.aborted || this.disconnected.signal.aborted) return;
         const owner = this.pageSignal;
         this.callbacks.task('dispatch', () => this.dispatches.run(() => this.dispatchChromium(event, owner)));
       };
       this.cdp.defer('listener', () => { session.off('Fetch.requestPaused', paused); }, 0);
       session.on('Fetch.requestPaused', paused);
       checkAbort(this.stopped.signal);
-      await session.send('Fetch.enable',{patterns:[{urlPattern:'*',requestStage:'Request'}]});
+      await this.command(() => session.send('Fetch.enable',{patterns:[{urlPattern:'*',requestStage:'Request'}]}));
       checkAbort(this.stopped.signal);
     });
   }
   private async dispatchChromium(event:any, owner: AbortSignal | undefined):Promise<void>{
-    const session=this.session;if(!session)return;
+    const session=this.session;if(!session || this.disconnected.signal.aborted)return;
     if (!owner || owner.aborted) {
-      await cancelPausedRequest(session, event.requestId, owner ? 'Aborted' : 'BlockedByClient');
+      await this.cancelPausedRequest(session, event.requestId, owner ? 'Aborted' : 'BlockedByClient');
       return;
     }
     this.pending.add(event.requestId);
@@ -176,13 +196,13 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
         typeof event.request.postData==='string' ? Buffer.byteLength(event.request.postData) : event.request.hasPostData ? -1 : 0;
       await this.authorize({...decisionSchema.parse({url:event.request.url,method:event.request.method,type:event.resourceType,redirect_count:count,body_bytes}),main_document:main});
       checkAbort(owner);
-      if(this.pending.delete(event.requestId))await session.send('Fetch.continueRequest',{requestId:event.requestId});
+      if(this.pending.delete(event.requestId))await this.command(() => session.send('Fetch.continueRequest',{requestId:event.requestId}));
     }catch(error){
       // Unbind already took the old pending ids. A new page can use the same
       // id while an earlier authorization or protocol reply is still pending.
       if (owner !== this.pageSignal) return;
       const failure=error instanceof CollectorError?error:new CollectorError('POLICY_DENIED','browser_guard','Browser request guard could not validate a request.');
-      if (this.pending.delete(event.requestId)) await cancelPausedRequest(session, event.requestId, owner.aborted ? 'Aborted' : 'BlockedByClient');
+      if (this.pending.delete(event.requestId)) await this.cancelPausedRequest(session, event.requestId, owner.aborted ? 'Aborted' : 'BlockedByClient');
       if(!owner.aborted)this.fail(failure);
     }
   }
@@ -208,7 +228,7 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       }, 0);
       scope.defer('pending-dispatches', async () => {
         const session = this.session;
-        if (session) await Promise.all(pending.map(id => cancelPausedRequest(session, id, 'Aborted')));
+        if (session) await Promise.all(pending.map(id => this.cancelPausedRequest(session, id, 'Aborted')));
       }, 5);
       scope.child('page-cdp', cdp, 10);
       try { await this.bindPage(page, combined, cdp); checkAbort(combined); }
@@ -243,11 +263,11 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       owner.defer('frame-detached-listener',()=>{session.off('Page.frameDetached',detached);},0);
       session.on('Page.frameDetached',detached);
       checkAbort(signal);
-      await session.send('Page.enable'); checkAbort(signal);
-      const {frameTree}=await session.send('Page.getFrameTree'); checkAbort(signal);
+      await this.command(() => session.send('Page.enable')); checkAbort(signal);
+      const {frameTree}=await this.command(() => session.send('Page.getFrameTree')); checkAbort(signal);
       this.mainFrame=frameTree.frame.id;
       const remember=(tree:any)=>{this.ownedFrames.add(tree.frame.id);for(const child of tree.childFrames??[])remember(child);};remember(frameTree);
-      await session.send('Network.setCacheDisabled',{cacheDisabled:true});checkAbort(signal);return;
+      await this.command(() => session.send('Network.setCacheDisabled',{cacheDisabled:true}));checkAbort(signal);return;
     }
     let timeout:ReturnType<typeof setTimeout>|undefined;let aborted:()=>void=()=>{};
     try{

@@ -35,13 +35,16 @@ async function fixture(t, backend, authorize = async () => {}, send = async () =
     },
     async detach() {},
   });
-  const browser = { isConnected: () => true, newBrowserCDPSession: async () => protocol };
+  const browser = Object.assign(new EventEmitter(), { isConnected: () => true, newBrowserCDPSession: async () => protocol });
   t.after(() => gate.close().catch(() => {}));
   await gate.attach(browser);
   if (backend === 'camoufox') await local(gate, '/ready');
-  async function bind(signal = t.signal) {
+  async function bind(signal = t.signal, onSend) {
     const cdp = Object.assign(new EventEmitter(), {
-      async send() { return { frameTree: { frame: { id: 'main' } } }; },
+      async send(method) {
+        if (onSend) await onSend(method);
+        return { frameTree: { frame: { id: 'main' } } };
+      },
       async detach() {},
     });
     const context = { browser: () => browser, newCDPSession: async () => cdp };
@@ -67,8 +70,130 @@ async function fixture(t, backend, authorize = async () => {}, send = async () =
       },
     };
   }
-  return { gate, bind, failures, calls, protocol };
+  return { gate, bind, failures, calls, protocol, browser };
 }
+
+for (const method of ['Fetch.failRequest', 'Fetch.continueRequest']) {
+  test('RF2b Chromium disconnect releases a pending ' + method, { timeout: 5000 }, async t => {
+    const entered = Promise.withResolvers(), reply = Promise.withResolvers();
+    const { gate, bind, browser, failures, calls } = await fixture(t, 'chromium', undefined, async name => {
+      if (name === method) { entered.resolve(); await reply.promise; }
+    });
+    const controller = new AbortController();
+    const current = await bind(controller.signal);
+    // A paused request can arrive after cancellation while Chromium is exiting.
+    if (method === 'Fetch.failRequest') controller.abort();
+    let drained = false;
+    const work = current.dispatch().then(() => { drained = true; });
+    await entered.promise;
+    controller.abort();
+    try {
+      await tick();
+      assert.equal(drained, false);
+      browser.emit('disconnected');
+      await tick();
+      assert.equal(drained, true);
+    } finally {
+      reply.reject(new Error('late protocol rejection'));
+      await work;
+    }
+    await gate.close();
+    assert.deepEqual(calls, ['Fetch.enable', method]);
+    assert.deepEqual(failures, []);
+    assert.equal(browser.listenerCount('disconnected'), 0);
+  });
+}
+
+test('RF2b Chromium disconnect during unbind releases protocol but joins authorization', { timeout: 5000 }, async t => {
+  const entered = Promise.withResolvers(), authorized = Promise.withResolvers();
+  const sending = Promise.withResolvers(), reply = Promise.withResolvers();
+  const { gate, bind, browser, failures, calls } = await fixture(t, 'chromium', async () => {
+    entered.resolve();
+    await authorized.promise;
+  }, async name => {
+    if (name === 'Fetch.failRequest') { sending.resolve(); await reply.promise; }
+  });
+  const current = await bind();
+  let drained = false, unbound = false;
+  const work = current.dispatch().then(() => { drained = true; });
+  await entered.promise;
+  const release = gate.unbind().then(() => { unbound = true; });
+  await sending.promise;
+  try {
+    browser.emit('disconnected');
+    await tick();
+    assert.equal(unbound, true);
+    assert.equal(drained, false);
+  } finally {
+    reply.resolve();
+    authorized.resolve();
+    await Promise.all([release, work]);
+  }
+  await gate.close();
+  assert.deepEqual(failures, []);
+  assert.deepEqual(calls, ['Fetch.enable', 'Fetch.failRequest']);
+});
+
+test('RF2b Chromium disconnect preserves denial and stops later protocol sends', async t => {
+  const denial = failure();
+  const { gate, browser, bind, calls, failures } = await fixture(t, 'chromium', async () => {
+    browser.emit('disconnected');
+    throw denial;
+  });
+  const current = await bind();
+  await current.dispatch();
+  await gate.close();
+  assert.deepEqual(calls, ['Fetch.enable']);
+  assert.deepEqual(failures, [denial]);
+  assert.equal(browser.listenerCount('disconnected'), 0);
+});
+
+test('RF2b Chromium disconnect during Fetch.enable rejects setup and removes its listener', async t => {
+  const gate = new BrowserRequestGate('chromium', async () => {}, () => {});
+  t.after(() => gate.close());
+  const browser = Object.assign(new EventEmitter(), {
+    isConnected: () => true,
+    newBrowserCDPSession: async () => Object.assign(new EventEmitter(), {
+      async send() { browser.emit('disconnected'); },
+      async detach() {},
+    }),
+  });
+  await assert.rejects(gate.attach(browser), { code: 'BROWSER_CRASH' });
+  await gate.close();
+  assert.equal(browser.listenerCount('disconnected'), 0);
+});
+
+test('RF2b Chromium disconnect rejects page setup without waiting for a frame tree', { timeout: 5000 }, async t => {
+  const { gate, browser, bind } = await fixture(t, 'chromium');
+  const entered = Promise.withResolvers(), reply = Promise.withResolvers(), methods = [];
+  const work = bind(t.signal, async name => {
+    methods.push(name);
+    if (name === 'Page.getFrameTree') { entered.resolve(); await reply.promise; }
+  }).catch(error => error);
+  await entered.promise;
+  browser.emit('disconnected');
+  try {
+    assert.equal((await Promise.race([work, tick()]))?.code, 'BROWSER_CRASH');
+  } finally {
+    reply.resolve();
+    await work;
+  }
+  await gate.close();
+  assert.deepEqual(methods, ['Page.enable', 'Page.getFrameTree']);
+});
+
+test('RF2b Chromium disconnect skips queued and later authorization', async t => {
+  let attempts = 0;
+  const { gate, browser, bind, calls } = await fixture(t, 'chromium', async () => { attempts++; });
+  const current = await bind();
+  const queued = current.dispatch('queued');
+  browser.emit('disconnected');
+  await queued;
+  await current.dispatch('later');
+  await gate.close();
+  assert.equal(attempts, 0);
+  assert.deepEqual(calls, ['Fetch.enable']);
+});
 
 for (const failedRemoval of [false, true]) {
   test('RF2b stopped browser ignores captured dispatch, off failure=' + failedRemoval, async t => {
