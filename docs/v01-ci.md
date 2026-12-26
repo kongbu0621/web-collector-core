@@ -62,7 +62,7 @@ Playwright 为恢复 localStorage 创建空白页并在浏览器内拦截响应�
 
 Windows 慢页夹具专用 45 秒响应等待，其他用例默认仍为 3 秒。浏览器的 15 秒页面预算包含冷启动和请求守卫绑定，HTTP 预算为 1.8 秒。验收还要看到服务器实际收到一次慢页请求、正确的后端与浏览器版本、TIMEOUT 以及对应耗时。只在启动阶段超时不能通过。会话用例先检查固定夹具写入的 Cookie 及 localStorage，再用独立任务读回，归档不包含会话值。
 
-本地在项目专属环境、仓库根目录运行 `node --test .github/ci/*.test.mjs`。基线脚本 `node .github/ci/baseline.mjs` 需在候选输入与提交一致的工作树中运行。在 Windows 上运行上述命令前，将 `npm_execpath` 指向项目环境中的 `npm-cli.js`。完整串行回归用 `npm run check`，独立包用 `npm run verify:package`。非浏览器复验需先取消 `COLLECTOR_TEST_BROWSER_MANIFEST`。详见[安装与复验](v01-operations.md)。
+本地在项目专属环境中安装锁定依赖后，在仓库根目录依次运行 `npm run build` 和 `node --test .github/ci/*.test.mjs`。平台文件复核用例会调用刚编译的浏览器解析器。基线脚本 `node .github/ci/baseline.mjs` 需在候选输入与提交一致的工作树中运行。在 Windows 上运行上述命令前，将 `npm_execpath` 指向项目环境中的 `npm-cli.js`。完整串行回归用 `npm run check`，独立包用 `npm run verify:package`。非浏览器复验需先取消 `COLLECTOR_TEST_BROWSER_MANIFEST`。详见[安装与复验](v01-operations.md)。
 
 ## Linux x64 双浏览器复验
 

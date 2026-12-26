@@ -252,15 +252,16 @@ jobs:
       - *setup-python
       - *environment
 
-      - name: Check reporting rules
-        id: rules
-        run: node .github/ci/record.mjs report-tests.tap --test --test-reporter=tap .github/ci/*.test.mjs
-
       - name: Check PR 21 baseline
         id: baseline
         run: node .github/ci/record.mjs baseline.json .github/ci/baseline.mjs
 
       - *build
+
+      # The native file-revision regression imports the compiled resolver.
+      - name: Check reporting rules
+        id: rules
+        run: node .github/ci/record.mjs report-tests.tap --test --test-reporter=tap .github/ci/*.test.mjs
 
       - name: Check the eleven generated contracts
         id: schemas
