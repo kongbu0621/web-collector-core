@@ -24,7 +24,13 @@
   "coreRegressions": {
     "tests/browser-restore-gate.test.mjs": [
       "Camoufox storage navigation is single use, scoped to one tab and cancellable",
-      "Camoufox restore blocks authenticated HTTP and CONNECT at the proxy"
+      "Camoufox restore blocks authenticated HTTP and CONNECT at the proxy",
+      "Camoufox restore cannot claim a message that started before initialization",
+      "Camoufox restore rejects ambiguous tab numbers without consuming an origin",
+      "Camoufox malformed acknowledgements cannot select the owning tab",
+      "Camoufox decisions require unambiguous UTF-8 and lossless numeric fields",
+      "Camoufox decisions arriving before acknowledgement cannot inherit it during a read",
+      "Camoufox stale decision fields cannot fail a later page"
     ],
     "tests/browser-temporary.test.mjs": [
       "Chromium isolates temporary files until each browser closes",

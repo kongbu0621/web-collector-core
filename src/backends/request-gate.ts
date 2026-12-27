@@ -1,4 +1,4 @@
-import { parseUniqueJson } from '../adapters/plain-json.js';
+import { parseUniqueJson, roundTripsAsNumber } from '../adapters/plain-json.js';
 import { randomBytes } from 'node:crypto';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -18,6 +18,16 @@ const bindingIdSchema=z.string().regex(/^[a-f0-9]{32}$/);
 const acknowledgementSchema=z.strictObject({binding_id:bindingIdSchema,tab_id:z.number().int().min(0).max(2147483647)});
 const restoreSchema=z.strictObject({url:z.string().max(8192),tab_id:z.number().int().min(0).max(2147483647)});
 const checkSchema=decisionSchema.extend({binding_id:bindingIdSchema});
+const bindingSchema = z.object({ binding_id: bindingIdSchema });
+type Restoration = { pending: Set<string>; signal: AbortSignal; tab?: number };
+
+function controlMessage(chunks: Buffer[]): unknown {
+  // The extension sends UTF-8 JSON without a BOM. Keep the BOM in the text
+  // so that JSON.parse rejects it. Mark lossy numbers as invalid for the
+  // numeric schemas without failing a new page for an old binding's counts.
+  const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Buffer.concat(chunks));
+  return parseUniqueJson(text, (value, token) => roundTripsAsNumber(value, token) ? value : Number.NaN);
+}
 export type BrowserDispatch = z.infer<typeof decisionSchema> & {main_document:boolean};
 export interface LocalProxyHandler { readonly localOnly?: boolean; accepts(url:string):boolean; handle(req:http.IncomingMessage,res:http.ServerResponse):Promise<void> }
 
@@ -27,7 +37,7 @@ export class BrowserRequestGate implements LocalProxyHandler {
   addonDirectory?: string;
   // Playwright seeds storage using a hidden, route-fulfilled empty page.
   // While it does so, the proxy must reject *every* upstream connection.
-  private restore?: { pending: Set<string>; signal: AbortSignal; tab?: number };
+  private restore?: Restoration;
   get localOnly(): boolean { return this.restore !== undefined; }
   private session?: CDPSession;
   private ownerSession?: CDPSession;
@@ -328,11 +338,16 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
   async idle(): Promise<void> { await this.dispatches.drain(); }
   handle(req:http.IncomingMessage,res:http.ServerResponse):Promise<void>{
     if(this.stopped.signal.aborted){res.destroy();return Promise.resolve();}
-    const owner = this.pageSignal;
-    const work=this.dispatches.run(()=>this.decide(req,res,owner));
+    // Capture eligibility before queuing the callback. Reading a split body
+    // can span attach(), an acknowledgement, cancellation or a new page.
+    const restore = this.restore;
+    const owner = this.binding && (this.binding.acknowledged || req.url === this.controlUrl + '/bound')
+      ? this.pageSignal : undefined;
+    const work=this.dispatches.run(()=>this.decide(req,res,owner,restore));
     this.callbacks.task('local-decision',()=>work);return work;
   }
-  private async decide(req:http.IncomingMessage,res:http.ServerResponse,owner:AbortSignal|undefined):Promise<void>{
+  private async decide(req:http.IncomingMessage,res:http.ServerResponse,owner:AbortSignal|undefined,
+    restore: Restoration | undefined):Promise<void>{
     res.setHeader('content-type','application/json');res.setHeader('cache-control','no-store');
     if(req.url===this.controlUrl+'/ready'&&req.method==='POST'){this.readyResolve();res.end('{}');return;}
     if(req.url===this.binding?.url&&req.method==='GET'){res.end('{}');return;}
@@ -343,28 +358,29 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       let length=0;const chunks:Buffer[]=[];
       for await(const chunk of req){length+=chunk.length;if(length>16384)throw new Error();chunks.push(chunk);}
       if(storage){
-        const restore=this.restore;
-        if(!restore||restore.signal.aborted||this.stopped.signal.aborted||owner||this.pageSignal){
+        if(!restore||restore!==this.restore||restore.signal.aborted||this.stopped.signal.aborted||owner||this.pageSignal){
           res.end('{"allow":false}');return;
         }
-        const value=restoreSchema.parse(parseUniqueJson(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks))));
+        const value=restoreSchema.parse(controlMessage(chunks));
         if((restore.tab!==undefined&&restore.tab!==value.tab_id)||!restore.pending.delete(value.url)){
           res.end('{"allow":false}');return;
         }
         restore.tab=value.tab_id;
         res.end('{"allow":true}');return;
       }
-      if (!owner || owner.aborted) { res.end('{"allow":false}'); return; }
-      const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      if (!owner || owner.aborted || owner !== this.pageSignal) { res.end('{"allow":false}'); return; }
+      const body=controlMessage(chunks);
       if(acknowledgement){
         const value=acknowledgementSchema.parse(body),binding=this.binding;
         if(!this.page||!binding||value.binding_id!==binding.id||binding.tabId!==null&&binding.tabId!==value.tab_id){res.end('{"allow":false}');return;}
         binding.tabId=value.tab_id;binding.acknowledged=true;binding.resolve();res.end('{"allow":true}');return;
       }
-      const {binding_id,...value}=checkSchema.parse(body),binding=this.binding;
       // Delayed decisions from a closed/previous page cannot spend a new page's
-      // budget or fail its run. They remain denied without affecting its owner.
-      if(!this.page||!binding?.acknowledged||binding_id!==binding.id){res.end('{"allow":false}');return;}
+      // budget or fail its run. Check ownership before validating the payload.
+      if(!this.page||!this.binding?.acknowledged||bindingSchema.parse(body).binding_id!==this.binding.id){
+        res.end('{"allow":false}');return;
+      }
+      const {binding_id,...value}=checkSchema.parse(body);
       const decision = await this.authorize({...value,main_document:value.type==='main_frame'});
       res.end(owner.aborted || decision === 'omit' ? '{"allow":false}' : '{"allow":true}');
     }catch(error){
