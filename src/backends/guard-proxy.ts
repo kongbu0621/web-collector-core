@@ -29,6 +29,13 @@ export async function resolveTarget(url: URL, source: SourceConfig,
   return addresses[0]!.address;
 }
 
+// A DNS error can arrive after Chromium has abandoned a connection. It
+// cannot describe the page's remaining requests. A policy denial (including
+// a disallowed DNS answer) still applies even if the client went away.
+function abandonedLookup(destroyed: boolean, error: unknown): boolean {
+  return destroyed && error instanceof CollectorError && error.code === 'NETWORK_ERROR' && error.stage === 'dns';
+}
+
 // Full Chromium also uses the authenticated proxy for background traffic
 // (search preconnects, connectivity checks after a certificate error, ...).
 // Only the native page gate can register a destination. CONNECT sees just
@@ -240,6 +247,7 @@ export class GuardProxy {
         req.pipe(upstream); await closed;
       } catch (error) {
         if (owner.closed) { res.destroy(); return; }
+        if (owner === this.page && abandonedLookup(res.destroyed, error)) return;
         owner.error = error instanceof CollectorError ? error : new CollectorError('NETWORK_ERROR', 'proxy', 'Local transport failed.', true);
         if (!res.destroyed) { if (!res.headersSent) res.writeHead(502).end(); else res.destroy(); }
       } finally {
@@ -286,8 +294,9 @@ export class GuardProxy {
       } catch (error) {
         owner.pending.delete(cancel);
         if (owner.closed) { client.destroy(); return; }
+        if (owner === this.page && abandonedLookup(client.destroyed, error)) return;
         owner.error = error instanceof CollectorError ? error : new CollectorError('NETWORK_ERROR', 'proxy', 'Local transport failed.', true);
-        client.end('HTTP/1.1 502 Bad Gateway\r\n\r\n');
+        if (!client.destroyed) client.end('HTTP/1.1 502 Bad Gateway\r\n\r\n');
       }
     }); });
     await new Promise<void>((resolve, reject) => { this.server.once('error', reject); this.server.listen(0, '127.0.0.1', () => { this.server.off('error', reject); resolve(); }); });

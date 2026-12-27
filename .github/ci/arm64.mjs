@@ -7,7 +7,7 @@ import { machine, release } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import { verifyCheckout } from './checkout.mjs';
-import { runBrowserChecks, verifyBrowsers } from './browsers.mjs';
+import { readBrowserEvidence, runBrowserChecks, verifyBrowsers } from './browsers.mjs';
 import { sha } from './core.mjs';
 import { checkBrowserConsumer, checkPack, reviewConsumer } from './report.mjs';
 import policy from './pr21.json' with { type: 'json' };
@@ -46,7 +46,7 @@ async function main(dir, expected) {
   const head = git('rev-parse', 'HEAD');
   verifyCheckout(head);
   assert.equal(process.versions.node, readFileSync('.nvmrc', 'utf8').trim());
-  const read = file => readFileSync(join(dir, file));
+  const read = file => readBrowserEvidence(dir, file);
   const tools = { tree: git('rev-parse', 'HEAD^{tree}'),
     python: execFileSync('python3', ['--version'], { encoding: 'utf8' }).trim(), npm: npm('--version').toString().trim() };
   if (expected === undefined) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readdirSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { probeEvidence } from '../../scripts/browser-acceptance.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
@@ -45,9 +45,24 @@ export function checkBrowsers(report, expected, attempt, cases, tap) {
     build: expected.build, testsSha256: expected.testsSha256, lock: expected.lock, hashes: report.hashes };
 }
 
+// Check the opened file too. A replaced path must not redirect a replay
+// outside its evidence or leave it waiting for a pipe writer.
+export function readBrowserEvidence(dir, file) {
+  const path = join(dir, file);
+  const before = lstatSync(path, { bigint: true });
+  assert.ok(before.isFile(), 'Expected a regular evidence file: ' + file);
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
+  try {
+    const current = fstatSync(fd, { bigint: true });
+    assert.ok(current.isFile() && current.dev === before.dev && current.ino === before.ino,
+      'Browser evidence changed while opening: ' + file);
+    return readFileSync(fd);
+  } finally { closeSync(fd); }
+}
+
 export function verifyBrowsers(report, dir, head, run, attempt, platform = 'linux-x64') {
   return checkBrowsers(report, inputs(head, run, platform), attempt,
-    decodeText(readFileSync(join(dir, 'cases.ndjson'))), decodeText(readFileSync(join(dir, 'results.tap'))));
+    decodeText(readBrowserEvidence(dir, 'cases.ndjson')), decodeText(readBrowserEvidence(dir, 'results.tap')));
 }
 
 export async function runBrowserChecks(dir, head, run, attempt, platform) {

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import type http from 'node:http';
-import type { Browser, Page, CDPSession } from 'playwright';
+import type { Browser, Frame, Page, CDPSession } from 'playwright';
 import { z } from 'zod';
 import { CollectorError, abortError, checkAbort } from '../contracts/errors.js';
 import { ResourceScope, type CleanupFailure } from '../core/resource-scope.js';
@@ -208,6 +208,10 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
   // the live subtree for this request only, without caching child IDs.
   private async ownsNestedDocument(page: Page, id: string, signal: AbortSignal): Promise<boolean> {
     if (!id || typeof id !== 'string') return false;
+    // A chain can span several renderer sessions, in either discovery
+    // order. Every link must lead back to the current page after detach.
+    const known = new Set(this.ownedFrames);
+    const links = new Map<string, { parent: string; frame: Frame }>();
     for (const frame of page.frames()) {
       checkAbort(signal);
       if (frame.page() !== page || frame.isDetached() || !frame.parentFrame()) continue;
@@ -218,7 +222,6 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
         if (error instanceof Error && error.message.includes('This frame does not have a separate CDP session')) continue;
         throw error;
       }
-      let found = false;
       try {
         checkAbort(signal);
         const { frameTree } = await this.command(() => session.send('Page.getFrameTree'));
@@ -226,7 +229,13 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
         const stack = [frameTree];
         while (stack.length) {
           const node = stack.pop()!;
-          if (node.frame.id === id) { found = true; break; }
+          const { id: childId, parentId } = node.frame;
+          if (!childId || !parentId || childId === this.mainFrame) return false;
+          // An iframe can appear as a leaf in its parent's tree and as
+          // the root of its own renderer. Inspect both sets of children.
+          const previous = links.get(childId);
+          if (previous && previous.parent !== parentId) return false;
+          links.set(childId, { parent: parentId, frame });
           for (const child of node.childFrames ?? [])
             if (child.frame.parentId === node.frame.id) stack.push(child);
         }
@@ -234,7 +243,18 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
         await this.detachSession(session, () => !page.isClosed() && !!page.context().browser()?.isConnected());
       }
       checkAbort(signal);
-      if (found && !page.isClosed() && !frame.isDetached() && frame.page() === page && frame.parentFrame()) return true;
+      if (page.isClosed()) return false;
+      const seen = new Set<string>();
+      let current = id;
+      while (links.has(current)) {
+        // The page's detach event can precede Playwright's isDetached().
+        if (seen.has(current) || (known.has(current) && !this.ownedFrames.has(current))) return false;
+        seen.add(current);
+        const link = links.get(current)!;
+        if (link.frame.isDetached() || link.frame.page() !== page || !link.frame.parentFrame()) return false;
+        current = link.parent;
+      }
+      if (this.ownedFrames.has(current)) return true;
     }
     return false;
   }
@@ -326,8 +346,24 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
         return this.detachSession(session, () => !page.isClosed() && !!page.context().browser()?.isConnected());
       },10);
       checkAbort(signal); this.ownerSession=session;
-      const attached=(event:any)=>{if(!signal.aborted&&this.ownedFrames.has(event.parentFrameId))this.ownedFrames.add(event.frameId);};
-      const detached=(event:any)=>{if(!signal.aborted&&event.reason!=='swap')this.ownedFrames.delete(event.frameId);};
+      const parents = new Map<string, string>();
+      const attach = (id: string, parent: string) => {
+        if (!this.ownedFrames.has(parent) || this.ownedFrames.has(id)) return;
+        parents.set(id, parent);
+        this.ownedFrames.add(id);
+      };
+      const attached=(event:any)=>{if(!signal.aborted)attach(event.frameId,event.parentFrameId);};
+      const detached=(event:any)=>{
+        if (signal.aborted || event.reason === 'swap') return;
+        this.ownedFrames.delete(event.frameId);
+        parents.delete(event.frameId);
+        // A parent always enters before its children. A single pass in
+        // insertion order drops all descendants even without child events.
+        for (const [id, parent] of parents) if (!this.ownedFrames.has(parent)) {
+          parents.delete(id);
+          this.ownedFrames.delete(id);
+        }
+      };
       owner.defer('frame-attached-listener',()=>{session.off('Page.frameAttached',attached);},0);
       session.on('Page.frameAttached',attached);
       owner.defer('frame-detached-listener',()=>{session.off('Page.frameDetached',detached);},0);
@@ -336,7 +372,14 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       await this.command(() => session.send('Page.enable')); checkAbort(signal);
       const {frameTree}=await this.command(() => session.send('Page.getFrameTree')); checkAbort(signal);
       this.mainFrame=frameTree.frame.id;
-      const remember=(tree:any)=>{this.ownedFrames.add(tree.frame.id);for(const child of tree.childFrames??[])remember(child);};remember(frameTree);
+      this.ownedFrames.add(this.mainFrame);
+      const remember=(tree:typeof frameTree)=>{
+        for(const child of tree.childFrames??[]) {
+          attach(child.frame.id, tree.frame.id);
+          remember(child);
+        }
+      };
+      remember(frameTree);
       await this.command(() => session.send('Network.setCacheDisabled',{cacheDisabled:true}));checkAbort(signal);return;
     }
     let timeout:ReturnType<typeof setTimeout>|undefined;let aborted:()=>void=()=>{};

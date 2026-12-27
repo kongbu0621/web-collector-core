@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { readArm64 } from './arm64.mjs';
+import { readBrowserEvidence } from './browsers.mjs';
 import { sha } from './evidence.mjs';
 import policy from './pr21.json' with { type: 'json' };
 import { consumerReport } from '../../scripts/dependency-inventory.mjs';
@@ -10,6 +14,26 @@ import { checkResolution } from './report.mjs';
 const lock = readFileSync('package-lock.json');
 const tools = { tree: 'a'.repeat(40), python: 'Python 3.12.3', npm: '11.21.3' };
 const encode = data => Buffer.from(JSON.stringify(data));
+
+test('GX10 P1 reads regular evidence without following links or waiting for pipes', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'arm64-review-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const bytes = encode({ result: 'sample' });
+  writeFileSync(join(dir, 'arm64.json'), bytes);
+  assert.deepEqual(readBrowserEvidence(dir, 'arm64.json'), bytes);
+  assert.throws(() => readBrowserEvidence(dir, '.'), /regular evidence file/);
+  if (process.platform === 'linux') {
+    symlinkSync('arm64.json', join(dir, 'results.tap'));
+    execFileSync('mkfifo', [join(dir, 'cases.ndjson')]);
+    assert.throws(() => readBrowserEvidence(dir, 'results.tap'), /regular evidence file/);
+    // Bound this regression even if a future reader opens the FIFO before checking.
+    execFileSync(process.execPath, ['--input-type=module', '-e', `
+      import assert from 'node:assert/strict';
+      import { readBrowserEvidence } from './.github/ci/browsers.mjs';
+      assert.throws(() => readBrowserEvidence(process.argv[1], 'cases.ndjson'), /regular evidence file/);
+    `, dir], { timeout: 10000 });
+  }
+});
 
 // Use valid, internally consistent consumer inventories for all three hosts.
 // Their package and version checks alone cannot identify the installed CPU.

@@ -550,3 +550,103 @@ test('Chromium releases late frame probes without authorizing a replacement page
   assert.equal(allowed.length, 1);
   await gate.close();
 });
+
+test('Chromium drops a detached subtree while keeping live siblings and swaps', async t => {
+  const allowed = [];
+  const { gate, bind, calls, failures, protocol } = await fixture(t, 'chromium', async r => { allowed.push(r); });
+  const { cdp } = await bind();
+  gate.page.frames = () => [];
+  const visit = async frameId => {
+    protocol.emit(paused, { ...event(frameId), frameId });
+    await gate.idle();
+    return calls.at(-1);
+  };
+  const attach = (frameId, parentFrameId) => cdp.emit('Page.frameAttached', { frameId, parentFrameId });
+  attach('outer', 'main');
+  attach('inner', 'outer');
+  attach('sibling', 'main');
+  attach('leaf', 'inner');
+  cdp.emit('Page.frameDetached', { frameId: 'sibling', reason: 'swap' });
+  cdp.emit('Page.frameDetached', { frameId: 'outer', reason: 'remove' });
+  attach('late', 'inner');
+  for (const id of ['outer', 'inner', 'leaf', 'late']) assert.equal(await visit(id), 'Fetch.failRequest', id);
+  assert.equal(await visit('sibling'), 'Fetch.continueRequest');
+  attach('outer', 'main');
+  assert.equal(await visit('inner'), 'Fetch.failRequest');
+  attach('inner', 'outer');
+  assert.equal(await visit('inner'), 'Fetch.continueRequest');
+  assert.equal(allowed.length, 2);
+  assert.deepEqual(failures.map(e => e.code), Array(5).fill('POLICY_DENIED'));
+  await gate.close();
+});
+
+test('Chromium checks the ancestry of an isolated root through probe cleanup', async t => {
+  const allowed = [];
+  const { gate, bind, calls, failures, protocol } = await fixture(t, 'chromium', async r => { allowed.push(r); });
+  const { cdp } = await bind();
+  const page = gate.page;
+  const outer = { page: () => page, parentFrame: () => ({}), isDetached: () => false };
+  page.frames = () => [outer];
+  let parentId = 'unrelated', closed = 0;
+  page.context().newCDPSession = async () => ({
+    send: async () => ({ frameTree: { frame: { id: 'outer', parentId },
+      childFrames: [{ frame: { id: 'inner', parentId: 'outer' } }] } }),
+    detach: async () => {
+      if (++closed === 2) cdp.emit('Page.frameDetached', { frameId: 'parent', reason: 'remove' });
+      if (closed === 3) cdp.emit('Page.frameDetached', { frameId: 'outer', reason: 'remove' });
+    },
+  });
+  const visit = async id => {
+    protocol.emit(paused, { ...event(id), frameId: 'inner' });
+    await gate.idle();
+    return calls.at(-1);
+  };
+  const attach = () => cdp.emit('Page.frameAttached', { frameId: 'parent', parentFrameId: 'main' });
+  attach();
+  assert.equal(await visit('foreign'), 'Fetch.failRequest');
+  parentId = 'parent';
+  assert.equal(await visit('removed'), 'Fetch.failRequest');
+  attach();
+  cdp.emit('Page.frameAttached', { frameId: 'outer', parentFrameId: 'parent' });
+  assert.equal(await visit('removed-root'), 'Fetch.failRequest');
+  cdp.emit('Page.frameAttached', { frameId: 'outer', parentFrameId: 'parent' });
+  assert.equal(await visit('live'), 'Fetch.continueRequest');
+  assert.equal(closed, 4);
+  assert.equal(allowed.length, 1);
+  assert.deepEqual(failures.map(e => e.code), Array(3).fill('POLICY_DENIED'));
+  await gate.close();
+});
+
+test('Chromium joins overlapping renderer trees in either order and rejects conflicting roots', async t => {
+  const allowed = [];
+  const { gate, bind, calls, failures, protocol } = await fixture(t, 'chromium', async r => { allowed.push(r); });
+  await bind();
+  const page = gate.page;
+  const outer = { page: () => page, parentFrame: () => ({}), isDetached: () => false };
+  const inner = { ...outer, parentFrame: () => outer };
+  const frames = [outer, inner];
+  page.frames = () => frames;
+  let closed = 0, parentId = 'outer';
+  page.context().newCDPSession = async frame => ({
+    send: async () => ({ frameTree: frame === outer
+      ? { frame: { id: 'outer', parentId: 'main' }, childFrames: [{ frame: { id: 'inner', parentId: 'outer' } }] }
+      : { frame: { id: 'inner', parentId }, childFrames: [{ frame: { id: 'leaf', parentId: 'inner' } }] } }),
+    detach: async () => { closed++; },
+  });
+  const visit = async id => {
+    protocol.emit(paused, { ...event(id), frameId: 'leaf' });
+    await gate.idle();
+    return calls.at(-1);
+  };
+  assert.equal(await visit('outer-first'), 'Fetch.continueRequest');
+  frames.reverse();
+  assert.equal(await visit('inner-first'), 'Fetch.continueRequest');
+  parentId = 'other';
+  assert.equal(await visit('conflicting'), 'Fetch.failRequest');
+  parentId = 'leaf';
+  assert.equal(await visit('cycle'), 'Fetch.failRequest');
+  assert.equal(allowed.length, 2);
+  assert.deepEqual(failures.map(e => e.code), ['POLICY_DENIED', 'POLICY_DENIED']);
+  assert.equal(closed, 7);
+  await gate.close();
+});

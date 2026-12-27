@@ -65,7 +65,7 @@ async function fixture(t, authorize, proxy = new GuardProxy(config, authorize)) 
   return { proxy, send, next, connections, target };
 }
 
-function pauseLookup(t, pauseAt = 1) {
+function pauseLookup(t, pauseAt = 1, address = host) {
   const entered = Promise.withResolvers(), release = Promise.withResolvers();
   const original = dns.lookup;
   let calls = 0;
@@ -75,7 +75,7 @@ function pauseLookup(t, pauseAt = 1) {
       entered.resolve();
       await release.promise;
     }
-    return [{ address: host, family: 4 }];
+    return [{ address, family: 4 }];
   };
   syncBuiltinESMExports();
   t.after(() => { release.resolve(); dns.lookup = original; syncBuiltinESMExports(); });
@@ -461,3 +461,31 @@ test('Chromium CONNECT resets during rejection and DNS stay local to the socket'
   next();
   assert.equal(await send('CONNECT'), 200);
 });
+
+for (const method of ['GET', 'CONNECT']) for (const denied of [false, true]) {
+  const outcome = denied ? 'keeps a denied' : 'ignores a failed';
+  test('Chromium ' + outcome + ' ' + method + ' lookup after the client disconnected', { timeout: 5000 }, async t => {
+    const { proxy, send, connections } = await fixture(t);
+    const { entered, release } = pauseLookup(t, 1, denied ? '127.0.0.2' : host);
+    const waiting = once(proxy.server, method === 'GET' ? 'request' : 'connect');
+    const pending = send(method, 'fixture.invalid');
+    const [, client] = await waiting;
+    await entered;
+    const closed = once(client, 'close');
+    client.destroy();
+    await closed;
+    assert.equal(await pending, 'closed');
+    const earlier = new CollectorError('CONTENT_TOO_LARGE', 'transport', 'Page already over budget.');
+    if (denied) release.resolve();
+    else {
+      if (method === 'CONNECT') proxy.last_error = earlier;
+      release.reject(new Error('lookup finished after reset'));
+    }
+    await turn();
+    if (denied) assert.equal(proxy.last_error?.code, 'POLICY_DENIED');
+    else assert.equal(proxy.last_error, method === 'CONNECT' ? earlier : null);
+    assert.equal(connections.length, 0);
+    assert.equal(proxy.page.pending.size, 0);
+    assert.equal(await send(method), 200);
+  });
+}

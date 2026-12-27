@@ -77,7 +77,10 @@
       "RF2b Chromium disconnect keeps a simultaneous page setup storage error",
       "RF2b Chromium disconnect keeps a simultaneous detach storage error",
       "Chromium checks an isolated frame tree on each nested navigation",
-      "Chromium releases late frame probes without authorizing a replacement page"
+      "Chromium releases late frame probes without authorizing a replacement page",
+      "Chromium drops a detached subtree while keeping live siblings and swaps",
+      "Chromium checks the ancestry of an isolated root through probe cleanup",
+      "Chromium joins overlapping renderer trees in either order and rejects conflicting roots"
     ],
     "tests/review-rf2b-launch.test.mjs": [
       "HTTPS setup isolates Camoufox options from CI, noisy reply false",
@@ -127,7 +130,11 @@
     ],
     "tests/review-rf2b-proxy-pages.test.mjs": [
       "Full Chromium rejects background HTTP and CONNECT without charging the active page",
-      "Chromium CONNECT resets during rejection and DNS stay local to the socket"
+      "Chromium CONNECT resets during rejection and DNS stay local to the socket",
+      "Chromium ignores a failed GET lookup after the client disconnected",
+      "Chromium keeps a denied GET lookup after the client disconnected",
+      "Chromium ignores a failed CONNECT lookup after the client disconnected",
+      "Chromium keeps a denied CONNECT lookup after the client disconnected"
     ],
     "tests/client-identification.test.mjs": [
       "collector identity requires an explicit boolean and preserves omitted configuration",
@@ -310,6 +317,7 @@
     "A07 signing requires private offline replay, both explicit paths and an unused destination",
     "Installed licence notices exactly match pinned archives including nested terms and optional binaries",
     "GX10 P1 archives and executables are distinct from both release platforms",
+    "GX10 P1 reads regular evidence without following links or waiting for pipes",
     "GX10 P1 rejects other native consumer trees and unreviewed resolutions",
     "GX10 P1 binds the toolchain and rejects contradictory or ambiguous receipts",
     "Windows Camoufox revalidates only unchanged private helper bytes after launch",
