@@ -487,7 +487,8 @@
         "Chromium joins a pending temporary directory before closing",
         "Chromium keeps the original directory open through successful and failed launches",
         "Chromium refuses a new directory that appears during temporary file cleanup",
-        "Chromium releases an unused temporary directory if opening it fails"
+        "Chromium releases an unused temporary directory if opening it fails",
+        "Full Chromium keeps its singleton socket within the Linux byte limit in the selected temporary directory"
       ],
       "tests/batch.test.mjs": [
         "A15 global and shared host capacity measured by local server, FIFO across pages",

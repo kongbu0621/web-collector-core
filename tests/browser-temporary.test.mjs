@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { lstat, mkdir, mkdtemp, readFile, rename, rm, rmdir, symlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, rmdir, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -221,4 +221,43 @@ test('Chromium releases an unused temporary directory if opening it fails', asyn
   assert.equal(chromium.launch.mock.callCount(), 0);
   assert.ok(path);
   await assert.rejects(lstat(path), { code: 'ENOENT' });
+});
+
+test('Full Chromium keeps its singleton socket within the Linux byte limit in the selected temporary directory', async t => {
+  if (process.platform !== 'linux') return;
+  const root = await mkdtemp('/tmp/p26-');
+  const saved = process.env.TMPDIR;
+  t.after(async () => {
+    if (saved === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = saved;
+    await rm(root, { recursive: true, force: true });
+  });
+  const launches = [];
+  t.mock.method(chromium, 'launch', async ({ env }) => {
+    const path = env.TMPDIR;
+    launches.push({ path, resolved: await realpath(path) });
+    const file = join(path, 'fixture');
+    await writeFile(file, 'owned');
+    return { version: () => files.version, close: async () => assert.equal(await readFile(file, 'utf8'), 'owned') };
+  });
+  // mkdtemp adds six characters. Use multibyte names on both sides of 107 bytes.
+  for (const [build, length] of [['chromium-full', 107], ['chromium-full', 108], ['chromium-headless', 108]]) {
+    const prefix = join(root, '中文');
+    const suffix = '/org.chromium.Chromium.XXXXXX/SingletonSocket';
+    const padding = length - Buffer.byteLength(prefix + '/web-collector-chromium-XXXXXX' + suffix);
+    const parent = prefix + 'x'.repeat(padding);
+    await mkdir(parent, { recursive: true });
+    process.env.TMPDIR = parent;
+    const scope = new ResourceScope();
+    try {
+      await acquireBrowser(scope, 20, { ...files, build }, true, new AbortController().signal);
+      const { path, resolved } = launches.at(-1);
+      assert.ok(resolved.startsWith(parent + '/'));
+      assert.equal(Buffer.byteLength(resolved + suffix), length);
+      if (build === 'chromium-full') assert.ok(Buffer.byteLength(path + suffix) < 108);
+      if (length === 107 || build === 'chromium-headless') assert.equal(path, resolved);
+      assert.equal(process.env.TMPDIR, parent);
+    } finally { assert.deepEqual(await scope.close(), []); }
+    assert.deepEqual(await readdir(parent), []);
+  }
 });

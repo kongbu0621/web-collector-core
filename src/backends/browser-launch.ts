@@ -132,7 +132,12 @@ export async function acquireBrowser(scope: ResourceScope, phase: number, files:
     if (!temporary.pin)
       throw new CollectorError('CAPABILITY_UNAVAILABLE', 'browser_launch', 'Browser temporary directory unavailable.');
     temporary.check(await temporary.pin.stat({ bigint: true }));
-    scratch = temporary.path;
+    // Full Chromium appends a singleton socket name. Linux sun_path has
+    // 108 bytes including the terminator. Keep the caller's private TMPDIR
+    // even when the browser needs a shorter name for that same directory.
+    const socket = join(temporary.path, 'org.chromium.Chromium.XXXXXX', 'SingletonSocket');
+    scratch = files.build === 'chromium-full' && Buffer.byteLength(socket) >= 108
+      ? `/proc/${process.pid}/fd/${temporary.pin.fd}` : temporary.path;
     checkAbort(signal);
   }
   return scope.acquire('browser', () => launchBrowser(files, headless, signal, proxy, saved, guardAddon, scratch),
