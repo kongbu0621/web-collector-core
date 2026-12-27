@@ -1,51 +1,62 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { sha } from './evidence.mjs';
+import { buildDigest, testsDigest } from './core.mjs';
+import { fixture } from './network-fixture.mjs';
 import { verifiedSummary } from './publish.mjs';
-import { accepts, evaluate, renderSummary } from './report.mjs';
+import { accepts, evaluate, renderSummary, verify } from './report.mjs';
 import policy from './pr21.json' with { type: 'json' };
 import anchors from './acceptance.json' with { type: 'json' };
 import { complete, link } from './trace.mjs';
 
+// A completed browser job from attempt 1 is still valid on attempt 2.
+const build = buildDigest(), tests = testsDigest(), packageSha256 = sha('pkg');
+const dependencies = sha(readFileSync('package-lock.json')), lock = sha(readFileSync('browsers.lock.json'));
+const inputs = { head: 'a'.repeat(40), run: '42', build, tests, dependencies, packageSha256 };
+const browserBytes = JSON.stringify({ attempt: '1', consumer: { sha256: packageSha256 } });
+const networkInputs = { ...inputs, attempt: '1', browserReport: sha(browserBytes),
+  node: process.version, platform: 'linux-x64', lock };
+const networkBytes = JSON.stringify({ inputs: networkInputs, measurement: fixture() });
 const env = {
   GITHUB_SERVER_URL: 'https://github.com', GITHUB_REPOSITORY: 'example/project',
   GITHUB_SHA: 'a'.repeat(40), GITHUB_RUN_ID: '42', GITHUB_RUN_ATTEMPT: '2',
   GITHUB_EVENT_NAME: 'pull_request', REQUIRE_RELEASE: 'false', INCLUDE_STABILITY: 'false',
   ARCHIVE_OUTCOME: 'success', ARCHIVE_ID: '7', ARCHIVE_URL: 'https://github.com/example/project/actions/runs/42/artifacts/7',
+  BROWSER_OUTCOME: 'success', REGRESSION_OUTCOME: 'success', NETWORK_OUTCOME: 'success',
+  BROWSER_SHA256: sha(browserBytes), NETWORK_SHA256: sha(networkBytes),
 };
 function temporary(t) {
   const dir = mkdtempSync(join(tmpdir(), 'report-publish-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, 'browsers'));
+  writeFileSync(join(dir, 'browsers/browsers.json'), browserBytes);
+  writeFileSync(join(dir, 'browsers/network.json'), networkBytes);
   return dir;
 }
 
-// Synthetic step outputs exercise the summary only. No raw archive or release
-// pass is supplied by this fixture.
+// Synthetic step outputs with raw A28 evidence, no release pass.
 function report(stability = false, strict = false, receipt = '') {
   const head = env.GITHUB_SHA, run = env.GITHUB_RUN_ID;
-  const build = sha('dist'), tests = sha('tests'), dependencies = sha('dependencies'), packageSha256 = sha('pkg');
-  const inputs = { head, run, build, tests, dependencies, packageSha256 };
   const index = new Map();
   for (const row of Object.values(anchors)) for (const [file, names] of Object.entries(row.tests))
     index.set(file, [...(index.get(file) ?? []), ...names.map(name => [name, 'test'])]);
   const review = { status: 'PASS' };
   const data = {
     baseline: { head, testsSha256: tests, node: process.version,
-      sha256: { 'package-lock.json': dependencies, 'browsers.lock.json': sha('browser lock') } },
+      sha256: { 'package-lock.json': dependencies, 'browsers.lock.json': lock } },
     core: { build, testsSha256: tests, trace: link(index), files: 1, pass: 1 },
     consumer: { sha256: packageSha256, review, candidate: { lock: dependencies }, checks: 1 },
-    browsers: { attempt: '1', lock: sha('browser lock'), build, testsSha256: tests,
+    browsers: { attempt: '1', reportSha256: sha(browserBytes), lock, build, testsSha256: tests,
       consumer: { sha256: packageSha256, checks: 1 }, review,
       probes: { chromium: { version: '1' }, camoufox: { version: '2' } }, files: 1, pass: 1 },
     windows: { attempt: '2', inputs: { ...inputs }, host: { release: '10' }, cases: 1, review },
-    network: { inputs: { ...inputs, attempt: '1', browserReport: sha('browsers'), node: process.version,
-      platform: 'linux-x64', lock: sha('browser lock') }, pages: { http: 4, browser: 4, stealth: 4 },
-      samples: 1, packets: 1, processes: 4, loopbackObservations: 1, externalObservations: 0, offLoopbackPackets: 0 },
+    network: { inputs: { ...networkInputs }, reportSha256: sha(networkBytes), pages: { http: 4, browser: 4, stealth: 4 },
+      samples: 2, packets: 40, processes: 5, loopbackObservations: 10, externalObservations: 0, offLoopbackPackets: 0 },
     stability: { attempt: '2', inputs: { ...inputs } },
   };
   const steps = Object.fromEntries(evaluate({}, {}, stability).checks.map(({ id }) => [id, { outcome: 'success' }]));
@@ -203,6 +214,64 @@ test('A28 publication rejects contradictory measurements even with a matching re
   assert.throws(() => renderSummary(failed), /Unexpected A28 evidence/);
   delete step.evidence;
   assert.doesNotMatch(renderSummary(failed), /No off-loopback packets/);
+});
+
+test('A28 publication replays the original job files and fails closed on missing or replaced evidence', t => {
+  const dir = temporary(t);
+  const original = report();
+  const publish = (result = original, changes = {}) => {
+    const bytes = JSON.stringify(result);
+    writeFileSync(join(dir, 'result.json'), bytes);
+    writeFileSync(join(dir, 'summary.md'), renderSummary(result));
+    return verifiedSummary(dir, { ...env, REPORT_OUTCOME: 'success', REPORT_SHA256: sha(bytes), ...changes });
+  };
+  assert.match(publish(), /No off-loopback packets/);
+  for (const [name, bytes] of [['network.json', networkBytes], ['browsers.json', browserBytes]]) {
+    const file = join(dir, 'browsers', name);
+    rmSync(file);
+    assert.throws(() => publish(), undefined, name);
+    writeFileSync(file, bytes + '\n');
+    assert.throws(() => publish(), undefined, name);
+    writeFileSync(file, bytes);
+  }
+  for (const key of ['NETWORK_SHA256', 'BROWSER_SHA256', 'NETWORK_OUTCOME', 'REGRESSION_OUTCOME', 'BROWSER_OUTCOME']) {
+    for (const value of [undefined, key.endsWith('SHA256') ? sha('other') : 'failure'])
+      assert.throws(() => publish(original, { [key]: value }), undefined, key);
+  }
+  for (const key of ['samples', 'packets', 'processes', 'loopbackObservations', 'reportSha256']) {
+    const altered = structuredClone(original);
+    const proof = altered.checks.find(c => c.id === 'network').evidence;
+    if (key === 'reportSha256') proof[key] = sha('other');
+    else proof[key]++;
+    assert.throws(() => publish(altered), undefined, key);
+  }
+  assert.match(publish(), /No off-loopback packets/);
+});
+
+test('A28 validation reports malformed input without quoting observer data', t => {
+  const dir = temporary(t);
+  const validators = verify(dir, inputs.head, inputs.run, '2');
+  const check = bytes => {
+    writeFileSync(join(dir, 'browsers/network.json'), bytes);
+    return evaluate({ network: { outcome: 'success', outputs: { sha256: sha(bytes) } } }, validators)
+      .checks.find(c => c.id === 'network');
+  };
+  assert.equal(check(networkBytes).status, 'PASS');
+  const marker = 'private-fixture-value';
+  const changed = change => {
+    const entry = JSON.parse(networkBytes);
+    const obs = JSON.parse(entry.measurement.observer);
+    change(obs);
+    entry.measurement.observer = JSON.stringify(obs) + '\n';
+    return JSON.stringify(entry);
+  };
+  for (const bytes of [marker, changed(o => o.platform = marker),
+    changed(o => o.detail.workload = marker + '\n'), changed(o => o.detail.samples[0].pids = [marker])]) {
+    const result = check(bytes);
+    assert.equal(result.status, 'FAIL');
+    assert.ok(!JSON.stringify(result).includes(marker));
+    assert.match(result.reason, /A28/);
+  }
 });
 
 test('completed failure reports survive publication but interrupted reports do not', t => {

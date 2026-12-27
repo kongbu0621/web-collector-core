@@ -72,7 +72,7 @@ if case == 'deep':
     text += deep + '\n'
 
 read_bytes, read_text = Path.read_bytes, Path.read_text
-exit_cases = {'exiting', 'exiting-gone', 'stuck-exit', 'lost-exit', 'reused-exit',
+exit_cases = {'exiting', 'exiting-gone', 'stuck-exit', 'lost-exit', 'reused-exit', 'reaped-exit',
               'reused-before-exit', 'wrong-pid', 'missing-birth'}
 
 
@@ -190,12 +190,13 @@ class Process:
             if self.transition == 'denied':
                 raise PermissionError()
         if self.pid == 14:
-            if now >= 500_000_000 and case in ('files-dropped', 'files-invalid-flags'):
+            if now >= 500_000_000 and case in ('files-dropped', 'files-invalid-flags', 'files-reaped', 'files-reused'):
                 return 'zombie'
             if self.denied_at is not None and now > self.denied_at:
                 if case == 'exiting-gone':
                     raise ProcessLookupError()
-                if case in ('exiting', 'unmarked-exit', 'reused-exit', 'reused-before-exit', 'wrong-pid', 'missing-birth'):
+                if case in ('exiting', 'unmarked-exit', 'reused-exit', 'reaped-exit',
+                            'reused-before-exit', 'wrong-pid', 'missing-birth'):
                     return 'zombie'
                 if case == 'lost-exit':
                     raise PermissionError()
@@ -203,13 +204,15 @@ class Process:
                 raise ProcessLookupError()
             if self.denied and case == 'status-denied':
                 raise PermissionError()
-            if case == 'zombie' or (self.denied and case in ('became-zombie', 'reused-zombie')):
+            if case == 'zombie' or (self.denied and case in ('became-zombie', 'reused-zombie', 'reaped-zombie')):
                 return 'zombie'
         return 'running'
 
     def is_running(self):
-        if self.denied_at is not None and (case in ('reused-zombie', 'reused-before-exit') or
-                                           (case == 'reused-exit' and now > self.denied_at)):
+        if self.pid == 14 and now >= 500_000_000 and case in ('files-reaped', 'files-reused'):
+            return False
+        if self.denied_at is not None and (case in ('reused-zombie', 'reaped-zombie', 'reused-before-exit') or
+                                           (case in ('reused-exit', 'reaped-exit') and now > self.denied_at)):
             return False
         return self.transition != 'stale' and not (self.after_read and self.transition == 'reused')
 
@@ -227,7 +230,7 @@ class Process:
         if self.pid == 14 and case.startswith('files-'):
             raise PermissionError()
         if self.pid == 14 and (case in exit_cases or case in ('denied', 'gone', 'status-denied', 'became-zombie',
-                                                             'unmarked-exit', 'stat-error', 'reused-zombie')):
+                                                             'unmarked-exit', 'stat-error', 'reused-zombie', 'reaped-zombie')):
             self.denied = True
             self.denied_at = now
             raise PermissionError()
@@ -239,7 +242,12 @@ class Process:
         return [SimpleNamespace(raddr=SimpleNamespace(ip=address))]
 
 
-psutil = SimpleNamespace(Process=Process, STATUS_ZOMBIE='zombie', NoSuchProcess=ProcessLookupError,
+def pid_exists(pid):
+    assert pid == 14
+    return case not in ('reaped-zombie', 'reaped-exit', 'files-reaped')
+
+
+psutil = SimpleNamespace(Process=Process, pid_exists=pid_exists, STATUS_ZOMBIE='zombie', NoSuchProcess=ProcessLookupError,
                          AccessDenied=PermissionError)
 env = dict(COLLECTOR_TEST_BROWSER_MANIFEST='test-only', HTTPS_PROXY='unused', TEST_UNUSED='unused')
 if control.get('detail'):

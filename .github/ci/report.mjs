@@ -255,6 +255,8 @@ export function verify(dir, head, run, attempt, stability = false) {
     assert.equal(outputs?.sha256, reportSha256, 'Missing or mismatched step output: ' + file);
     return { ...validate(file.endsWith('.json') ? decodeJson(bytes, file, false) : decodeText(bytes)), reportSha256 };
   };
+  const network = recorded('browsers/network.json', report =>
+    verifyNetwork(report, join(dir, 'browsers'), head, run, attempt));
   return {
     rules: recorded('report-tests.tap', tap => {
       const results = [];
@@ -366,8 +368,14 @@ export function verify(dir, head, run, attempt, stability = false) {
       const directDependencies = checkResolution(report.consumerDependencies);
       return { ...native, directDependencies, review: reviewConsumer(report.consumerDependencies, 'win32-x64') };
     }),
-    network: recorded('browsers/network.json', report =>
-      verifyNetwork(report, join(dir, 'browsers'), head, run, attempt)),
+    network(outputs) {
+      try {
+        return network(outputs);
+      } catch {
+        // Do not copy parser excerpts or assertion diffs into public diagnostics.
+        throw new Error('A28 network evidence is missing, malformed or inconsistent with the job');
+      }
+    },
     core() {
       const groups = Array.from({ length: shards }, (_, i) => 'core-' + (i + 1));
       assert.deepEqual(readdirSync(join(dir, 'shards')).sort(), groups.sort());

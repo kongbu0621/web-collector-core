@@ -1,11 +1,8 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
-import { checkNetwork, checkObservation } from './network.mjs';
+import { checkNetwork, checkObservation, readMeasurement } from './network.mjs';
 import { evaluate, verify } from './report.mjs';
-
-const sample = (name = 'normal') => JSON.parse(execFileSync(process.platform === 'win32' ? 'python' : 'python3',
-  ['-B', 'tests/diagnostics/network-audit.py', name, '{"detail":true}'], { encoding: 'utf8' })).report;
+import { fixture, sample } from './network-fixture.mjs';
 
 test('A28 retains the observed workload and each sample without child environment or page data', () => {
   const result = sample();
@@ -18,6 +15,32 @@ test('A28 retains the observed workload and each sample without child environmen
   assert.equal(sample('wrong-counts').detail.workload, null);
   assert.equal(sample('external').detail.samples[1].external, 1);
   assert.equal(sample('denied').detail.samples[1].denied, 1);
+});
+
+test('A28 retains safe failure diagnostics without archiving unexpected text', () => {
+  const data = fixture();
+  const encode = m => Buffer.from(JSON.stringify(m));
+  for (const name of ['wrong-counts', 'external', 'denied', 'files-stuck', 'nonzero']) {
+    const obs = sample(name);
+    obs.platform = JSON.parse(data.observer).platform;
+    if (name === 'nonzero') obs.code = -9;
+    const failed = { ...data, status: 1, observer: JSON.stringify(obs) + '\n' };
+    assert.deepEqual(readMeasurement(encode(failed)), failed);
+    assert.throws(() => checkObservation(failed));
+  }
+  const marker = 'private-fixture-value';
+  for (const change of [
+    m => m.counters[1].off4 = marker, (m, o) => o.platform = marker, (m, o) => o.code = marker,
+    (m, o) => o.detail.workload = marker, (m, o) => o.detail.samples[0].pids.push(marker),
+    (m, o) => o.detail.samples[0].local = marker, (m, o) => o.detail.samples[0].retired.push({
+      pid: 42, birth: 10, flags: 4, threads: 1, fds: 0, terminal: marker }),
+  ]) {
+    const m = structuredClone(data), obs = JSON.parse(m.observer);
+    change(m, obs);
+    m.observer = JSON.stringify(obs) + '\n';
+    assert.throws(() => readMeasurement(encode(m)), { message: 'Malformed A28 diagnostics' });
+  }
+  assert.throws(() => readMeasurement(Buffer.from(marker)), { message: 'Malformed A28 diagnostics' });
 });
 
 test('A28 cannot pass on a browser report alone or when the audit was skipped', () => {
@@ -67,6 +90,25 @@ test('A28 does not waive a denial on a reused PID or invalid kernel identity', (
   }
 });
 
+test('A28 distinguishes reaped zombies from reused PIDs during all exit confirmations', () => {
+  for (const name of ['reaped-zombie', 'reaped-exit', 'files-reaped']) {
+    const result = sample(name);
+    assert.equal(result.status, 'PASS_SAMPLE', name);
+    assert.equal(result.denied_live, 0);
+    assert.equal(result.exited_observations, 2);
+    assert.equal(result.process_count, 4);
+    assert.equal(result.loopback_observations, 8);
+    for (const row of result.detail.samples) {
+      assert.equal(row.confirmed, Number(name === 'reaped-exit'));
+      if (name === 'files-reaped') assert.equal(row.retired[0].terminal, 'gone');
+    }
+  }
+  const reused = sample('files-reused');
+  assert.equal(reused.status, 'NOT_PASSED');
+  assert.equal(reused.denied_live, 2);
+  assert.ok(reused.detail.samples.every(row => row.retired[0].terminal === null));
+});
+
 test('A28 follows tasks without a file table to exit and rejects live or ambiguous snapshots', () => {
   const result = sample('files-dropped');
   assert.equal(result.status, 'PASS_SAMPLE');
@@ -91,15 +133,6 @@ test('A28 follows tasks without a file table to exit and rejects live or ambiguo
   for (const name of ['files-live', 'files-threads', 'files-unmarked', 'files-stuck'])
     assert.equal(sample(name).status, 'NOT_PASSED', name);
 });
-
-function fixture() {
-  const result = sample();
-  result.platform = 'Linux-6.8-x86_64-with-glibc2.39';
-  const count = (local_packets, off4, off6) => ({ local_packets, off4, off6 });
-  return { status: 0, elapsed_ns: 510_000_000, uid: 1001, parent: 'net:[1]', namespace: 'net:[2]',
-    interfaces: ['lo'], counters: [count(0, 0, 0), count(0, 1, 1), count(40, 1, 1), count(40, 2, 2)],
-    observer: JSON.stringify(result) + '\n' };
-}
 
 test('A28 requires the full sampling interval including the last exit confirmation', () => {
   const data = fixture();

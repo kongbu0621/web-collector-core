@@ -51,6 +51,20 @@ def retired_task(proc):
     return None
 
 
+def terminal_state(proc):
+    # A parent can reap the zombie between status() and is_running().
+    # False also means PID reuse. Only an absent PID confirms removal.
+    try:
+        if proc.status() == psutil.STATUS_ZOMBIE:
+            if proc.is_running():
+                return 'zombie'
+            if not psutil.pid_exists(proc.pid):
+                return 'gone'
+    except psutil.NoSuchProcess:
+        return 'gone'
+    return None
+
+
 if sys.argv[1:]:
     raise SystemExit('Usage: python scripts/network-audit.py')
 
@@ -119,11 +133,8 @@ with tempfile.TemporaryDirectory() as tmp:
                 except psutil.AccessDenied:
                     # status() alone may describe a new owner of this PID.
                     try:
-                        if proc.status() == psutil.STATUS_ZOMBIE:
-                            if proc.is_running():
-                                exited += 1
-                            else:
-                                blocked += 1
+                        if terminal_state(proc):
+                            exited += 1
                         elif exit_identity(proc) is not None and proc.is_running():
                             closing.append(proc)
                         else:
@@ -139,12 +150,10 @@ with tempfile.TemporaryDirectory() as tmp:
             confirmed = 0
             for proc in closing:
                 try:
-                    if proc.status() == psutil.STATUS_ZOMBIE and proc.is_running():
+                    if terminal_state(proc):
                         confirmed += 1
                     else:
                         blocked += 1
-                except psutil.NoSuchProcess:
-                    confirmed += 1
                 except psutil.AccessDenied:
                     blocked += 1
             exited += confirmed
@@ -159,10 +168,7 @@ with tempfile.TemporaryDirectory() as tmp:
     # All pre-observed file-table releases also require terminal proof.
     for proc, snapshot in retired_tasks:
         try:
-            if proc.status() == psutil.STATUS_ZOMBIE and proc.is_running():
-                snapshot['terminal'] = 'zombie'
-        except psutil.NoSuchProcess:
-            snapshot['terminal'] = 'gone'
+            snapshot['terminal'] = terminal_state(proc)
         except psutil.AccessDenied:
             pass
         if not snapshot['terminal']:

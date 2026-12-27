@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sha } from './evidence.mjs';
-import { checkedOutcome, renderSummary } from './report.mjs';
+import { checkedOutcome, renderSummary, verify } from './report.mjs';
 import { practiceCheck, receiptFrom } from './a07.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import policy from './pr21.json' with { type: 'json' };
@@ -33,6 +33,16 @@ export function verifiedSummary(dir, env) {
   const accepted = checkedOutcome(result, result.requireRelease, env.INCLUDE_STABILITY === 'true');
   assert.equal(env.REPORT_OUTCOME, accepted ? 'success' : 'failure',
     'Unexpected report step outcome');
+  // A report digest alone cannot detect lost or replaced measurements between
+  // evaluation and upload. Replay from the independent browser job outputs.
+  const network = result.checks.find(c => c.id === 'network');
+  if (network.status === 'PASS') {
+    assert.ok([env.BROWSER_OUTCOME, env.REGRESSION_OUTCOME, env.NETWORK_OUTCOME].every(s => s === 'success'),
+      'Missing or unsuccessful A28 producer');
+    const proof = verify(dir, result.head, result.run, result.attempt).network({ sha256: env.NETWORK_SHA256 });
+    assert.equal(proof.inputs.browserReport, env.BROWSER_SHA256, 'A28 browser report differs from job output');
+    assert.deepEqual(proof, network.evidence, 'A28 evidence differs from the measured workload');
+  }
   const markdown = renderSummary(result);
   assert.equal(readFileSync(join(dir, 'summary.md'), 'utf8'), markdown, 'Summary differs from report');
   return markdown + '[Download acceptance evidence](' + env.ARCHIVE_URL + ')\n';

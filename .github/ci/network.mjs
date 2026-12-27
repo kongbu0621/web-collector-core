@@ -10,10 +10,12 @@ const counts = { http: 4, browser: 4, stealth: 4 };
 // network-audit.py timestamps each sample before sleeping, including the last.
 const intervalNs = 25_000_000;
 
-function fields(value, names) {
+function fields(value, names, numbers = []) {
   const valid = value && typeof value === 'object' && !Array.isArray(value)
-    && Object.keys(value).length === names.length && names.every(key => Object.hasOwn(value, key));
+    && Object.keys(value).length === names.length + numbers.length
+    && [...names, ...numbers].every(key => Object.hasOwn(value, key));
   assert.ok(valid, 'Unexpected A28 report fields');
+  for (const key of numbers) integer(value[key]);
 }
 
 function integer(n, min = 0) {
@@ -22,8 +24,9 @@ function integer(n, min = 0) {
 }
 
 function decode(line) {
-  return decodeJson(Buffer.from(line), 'A28', false, (_, token) => {
-    assert.match(token, /^(0|[1-9]\d*)$/);
+  return decodeJson(Buffer.from(line), 'A28', false, (key, token) => {
+    // A child terminated by a signal has a negative return code.
+    assert.match(token, key === 'code' ? /^(0|-?[1-9]\d*)$/ : /^(0|[1-9]\d*)$/);
   });
 }
 
@@ -53,25 +56,47 @@ function workload(text, ns) {
   return round.counts;
 }
 
-// Apply the field allowlist before retaining diagnostics, including failed runs.
+// Validate every field before retaining diagnostics. Real failed runs can
+// have nonzero counters, an incomplete workload or unconfirmed exits.
 function observer(data) {
-  fields(data, ['parent', 'namespace', 'interfaces', 'uid', 'elapsed_ns', 'status', 'counters', 'observer']);
-  for (const counter of data.counters) fields(counter, ['local_packets', 'off4', 'off6']);
+  fields(data, ['parent', 'namespace', 'interfaces', 'status', 'counters', 'observer'], ['uid', 'elapsed_ns']);
+  assert.match(data.parent, /^net:\[[1-9]\d*\]$/);
+  assert.match(data.namespace, /^net:\[[1-9]\d*\]$/);
+  assert.deepEqual(data.interfaces, ['lo']);
+  assert.ok(Number.isSafeInteger(data.status) && Array.isArray(data.counters));
+  for (const counter of data.counters) fields(counter, [], ['local_packets', 'off4', 'off6']);
   const [obs] = lines(data.observer, 1);
-  fields(obs, ['status', 'platform', 'process_count', 'sample_count', 'denied_live', 'exited_observations',
-    'loopback_observations', 'external_observations', 'code', 'pages', 'vendor_credentials_injected',
-    'limitations', 'detail']);
+  fields(obs, ['status', 'platform', 'code', 'pages', 'vendor_credentials_injected', 'limitations', 'detail'],
+    ['process_count', 'sample_count', 'denied_live', 'exited_observations', 'loopback_observations', 'external_observations']);
+  assert.ok(['PASS_SAMPLE', 'NOT_PASSED'].includes(obs.status));
+  assert.match(obs.platform, /^Linux-[\w.+-]+-x86_64(?:-with-[\w.+-]+)?$/);
+  assert.ok(Number.isSafeInteger(obs.code) && typeof obs.vendor_credentials_injected === 'boolean');
   assert.ok(obs.limitations === 'Connected sockets sampled per process. Short-lived connections and unconnected UDP may be missed.',
     'Missing or changed A28 sampling limitations');
-  fields(obs.detail, ['observed_ns', 'samples', 'workload']);
-  fields(obs.pages, obs.detail.workload === null ? [] : Object.keys(counts));
+  fields(obs.detail, ['samples', 'workload'], ['observed_ns']);
+  assert.deepEqual(obs.pages, obs.detail.workload === null ? {} : workload(obs.detail.workload, obs.detail.observed_ns));
   assert.ok(Array.isArray(obs.detail.samples));
   for (const row of obs.detail.samples) {
-    fields(row, ['ns', 'pids', 'retired', 'closing', 'confirmed', 'local', 'external', 'denied', 'exited']);
-    assert.ok(Array.isArray(row.retired));
-    for (const task of row.retired) fields(task, ['pid', 'birth', 'flags', 'threads', 'fds', 'terminal']);
+    fields(row, ['pids', 'retired'], ['ns', 'closing', 'confirmed', 'local', 'external', 'denied', 'exited']);
+    assert.ok(Array.isArray(row.pids) && Array.isArray(row.retired));
+    for (const pid of row.pids) integer(pid, 1);
+    for (const task of row.retired) {
+      fields(task, ['terminal'], ['pid', 'birth', 'flags', 'threads', 'fds']);
+      assert.ok([null, 'gone', 'zombie'].includes(task.terminal));
+    }
   }
   return obs;
+}
+
+export function readMeasurement(output) {
+  try {
+    const data = decodeJson(output, 'A28 namespace', false);
+    observer(data);
+    return data;
+  } catch {
+    // JSON parse errors and assertion diffs can include untrusted source text.
+    throw new Error('Malformed A28 diagnostics');
+  }
 }
 
 // The Python observer sees connected sockets only. Require independent
@@ -80,10 +105,7 @@ export function checkObservation(data) {
   const obs = observer(data);
   assert.equal(data.status, 0);
   integer(data.uid, 1);
-  assert.match(data.parent, /^net:\[[1-9]\d*\]$/);
-  assert.match(data.namespace, /^net:\[[1-9]\d*\]$/);
   assert.notEqual(data.namespace, data.parent);
-  assert.deepEqual(data.interfaces, ['lo']);
   const after = data.counters[2];
   const packets = integer(after.local_packets, 1);
   assert.deepEqual(data.counters, [
@@ -92,12 +114,10 @@ export function checkObservation(data) {
   ], 'A28 external output or missing control packets');
   assert.equal(obs.status, 'PASS_SAMPLE');
   assert.equal(obs.vendor_credentials_injected, false);
-  assert.match(obs.platform, /^Linux-[\w.+-]+-x86_64(?:-with-[\w.+-]+)?$/);
   assert.equal(obs.code, 0);
   const { observed_ns, samples } = obs.detail;
   assert.ok(integer(observed_ns, 1) <= integer(data.elapsed_ns, 1));
-  const pages = workload(obs.detail.workload, observed_ns);
-  assert.deepEqual(obs.pages, pages);
+  assert.notEqual(obs.detail.workload, null, 'Missing A28 workload');
   assert.ok(samples.length > 0);
   const pids = new Set();
   let local = 0, exited = 0, earliest = 0;
@@ -106,9 +126,8 @@ export function checkObservation(data) {
     assert.ok(earliest <= observed_ns, 'Incomplete A28 sampling interval');
     assert.equal(row.external, 0);
     assert.equal(row.denied, 0);
-    assert.equal(integer(row.closing), integer(row.confirmed));
+    assert.equal(row.closing, row.confirmed);
     assert.ok(row.confirmed + row.retired.length <= row.exited);
-    assert.ok(Array.isArray(row.pids));
     let pid = 0;
     for (const id of row.pids) {
       pid = integer(id, pid + 1);
@@ -126,8 +145,8 @@ export function checkObservation(data) {
       assert.ok(['gone', 'zombie'].includes(task.terminal));
     }
     if (row.local) assert.ok(row.pids.length);
-    local += integer(row.local);
-    exited += integer(row.exited);
+    local += row.local;
+    exited += row.exited;
   }
   assert.equal(obs.denied_live, 0);
   assert.equal(obs.external_observations, 0);
@@ -135,7 +154,7 @@ export function checkObservation(data) {
   assert.equal(obs.process_count, integer(pids.size, 4));
   assert.equal(obs.loopback_observations, integer(local, 1));
   assert.equal(obs.exited_observations, integer(exited));
-  return { pages, packets, samples: samples.length, processes: pids.size,
+  return { pages: obs.pages, packets, samples: samples.length, processes: pids.size,
     loopbackObservations: local, externalObservations: 0, offLoopbackPackets: 0 };
 }
 
@@ -191,9 +210,8 @@ if (import.meta.main) {
     '/usr/bin/python3', '-IB', '.github/ci/network-namespace.py', readlinkSync('/proc/self/ns/net'),
     String(process.getuid()), String(process.getgid()), process.env.PATH, manifest],
   { timeout: 600000, maxBuffer: 10 * 1024 * 1024, stdio: ['ignore', 'pipe', 'inherit'] });
-  const report = { inputs: before, measurement: decodeJson(output, 'A28 namespace', false) };
+  const report = { inputs: before, measurement: readMeasurement(output) };
   // Retain recognized measurements on failure. record.mjs emits a receipt only on success.
-  observer(report.measurement);
   console.log(JSON.stringify(report));
   verifyCheckout(head);
   verifyNetwork(report, dir, head, run, attempt);

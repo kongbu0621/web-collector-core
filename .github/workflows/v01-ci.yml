@@ -458,6 +458,11 @@ jobs:
           REPORT_OUTCOME: ${{ steps.report.outcome }}
           A07_RECEIPT: ${{ inputs.a07_receipt }}
           REPORT_SHA256: ${{ steps.report.outputs.sha256 }}
+          BROWSER_OUTCOME: ${{ needs.browsers.result }}
+          REGRESSION_OUTCOME: ${{ needs.browsers.outputs.regression_outcome }}
+          BROWSER_SHA256: ${{ needs.browsers.outputs.sha256 }}
+          NETWORK_OUTCOME: ${{ needs.browsers.outputs.network_outcome }}
+          NETWORK_SHA256: ${{ needs.browsers.outputs.network }}
           REQUIRE_RELEASE: ${{ inputs.require_release || false }}
           INCLUDE_STABILITY: ${{ inputs.include_stability || inputs.require_release || false }}
           ARCHIVE_OUTCOME: ${{ steps.archive.outcome }}
