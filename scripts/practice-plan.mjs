@@ -6,6 +6,15 @@ export const preflightTimeoutMs = 20000;
 export const practiceWindowMs = 30 * 60 * 1000;
 export const minimumIntervalMs = 3000;
 export const maximumIntervalMs = 10000;
+
+// Each successful exercise starts cold. The robots request and the seed
+// share an origin, so at least one full interval must fit inside the run.
+// The SDK rounds active time up. That rounding cannot shorten the gap.
+export function validRunDuration(elapsed, span, minimum) {
+  return Number.isSafeInteger(elapsed) && elapsed >= minimum && span >= minimum &&
+    elapsed <= runTimeoutMs && elapsed <= span + 1;
+}
+
 const authors = { origin: quotes, selector: '.quote .author', count: 10,
   digest: '0de786036d0ee5aad5b9308a590389aa1187ad1cb1b4607a57fbb343d3f65e65' };
 export const targets = {

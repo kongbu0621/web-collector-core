@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { eventSchema, hash, readRun } from '../dist/index.js';
 import { decodeJson } from './install-browsers.mjs';
 import { PracticeFiles } from './practice-files.mjs';
+import { maximumIntervalMs, validRunDuration } from './practice-plan.mjs';
 import { configuration, content, digest, modes, plan, targets } from './practice-source.mjs';
 
 const adapter = 's54.2';
@@ -121,8 +122,9 @@ export function inspectSample(spec, interval, runtime, config, events, records) 
   // The one attempt starts after attempt_started and ends before its
   // result is emitted. The run clock rounds up to whole milliseconds.
   assert.ok(attempt.duration_ms <= times[2] - times[1] + 1);
-  assert.ok(summary.elapsed_ms <= times.at(-1) - times[0] + 1);
-  assert.ok(summary.elapsed_ms <= source.limits.run_timeout_ms);
+  // Failures and pauses can occur on robots.txt itself.
+  assert.ok(validRunDuration(summary.elapsed_ms, times.at(-1) - times[0],
+    attempt.outcome === 'valid' ? interval : 0));
   // Each exercise starts cold and allows one attempt and no redirects.
   // HTTP can send only robots and the seed. A browser can also check a
   // fresh origin's robots once per admitted request, after the seed policy.
@@ -157,6 +159,9 @@ export function inspectSample(spec, interval, runtime, config, events, records) 
   if (success) {
     assert.equal(attempt.not_before, null);
     assert.equal(summary.not_before, null);
+    assert.ok(times[2] - times[1] >= interval);
+    // Unlike the run clock, the SDK floors the monotonic attempt duration.
+    assert.ok(attempt.duration_ms >= interval - 1);
     // Only the active portion is timed. Setup and finalization can fall
     // outside the budget, but a successful page is committed inside it.
     assert.ok(times.at(-2) - times[1] <= summary.elapsed_ms + 1);
@@ -169,13 +174,15 @@ export function inspectSample(spec, interval, runtime, config, events, records) 
   assert.deepEqual(summary.counts, { attempts: 1, requested_pages: 1, unique_pages: 1, pending_pages: 0,
     succeeded_pages: Number(success), failed_pages: Number(!success), records: records.length, network_requests });
   if (!success) assert.equal(records.length, 0);
+  let earliest = times[1] + interval;
   const values = records.map((record, i) => {
     assert.deepEqual(record, events[i + 3].data);
     assert.equal(record.run_id, run_id);
     assert.equal(record.source_id, source.source_id);
     assert.equal(record.source_record_id, null);
     const collected = instant(record.collected_at);
-    assert.ok(collected >= times[1] && collected <= times[2]);
+    assert.ok(collected >= earliest && collected <= times[2]);
+    earliest = collected;
     assert.equal(record.url, url);
     assert.equal(record.record_key, hash([source.source_id, 'url-position', url, i]));
     assert.equal(record.content_hash, hash(record.payload));
@@ -189,6 +196,26 @@ export function inspectSample(spec, interval, runtime, config, events, records) 
   return { ...spec, run_id, started_at: timestamp, finished_at: events.at(-1).timestamp, duration_ms: summary.elapsed_ms,
     backend, version: attempt.browser_version, http: page.http_status, records: records.length, network_requests, code: page.error?.code ?? null,
     stage: page.error?.stage ?? null, partial: records.length > 0 && !valid_content, valid_content, contentSha256 };
+}
+
+// SQLite keeps the latest pacing mark per origin, not a request history.
+// For a successful seed the mark must follow the mandatory robots gap.
+function comparePace(db, parse, origin, interval, events) {
+  const [, first, attempt, next] = events;
+  const read = db.prepare('SELECT value FROM meta WHERE key=?');
+  const pace = read.get('pace:' + origin);
+  assert.ok(pace);
+  const marked = parse(pace.value);
+  const policy = read.get('crawl_delay:' + origin);
+  const delay = policy ? parse(policy.value) : 0;
+  assert.ok(Number.isSafeInteger(delay) && delay >= 0 && delay <= maximumIntervalMs);
+  const gap = Math.max(interval, delay);
+  assert.ok(Number.isSafeInteger(marked) && marked - instant(first.timestamp) >= gap &&
+    marked <= instant(attempt.timestamp));
+  // The page backend finishes before extraction. A policy read by the
+  // backend may require a longer wait than the earlier preflight.
+  if (next.type === 'record_committed') assert.ok(marked <= instant(next.data.collected_at));
+  assert.ok(attempt.data.duration_ms >= gap - 1 && events.at(-1).data.elapsed_ms >= gap);
 }
 
 // readRun reconstructs a summary. A07 also needs the task's exact attempt
@@ -213,6 +240,8 @@ function compareJob(db, parse, config, events) {
   assert.deepEqual(parse(last_attempt), attempt);
   if (paused) assert.equal(result, null);
   else assert.deepEqual(parse(result), page.data);
+  if (page?.data.page_status === 'success' && config.source.respect_robots_txt)
+    comparePace(db, parse, new URL(job.url).origin, config.source.limits.min_interval_ms, events);
   const identity = db.prepare("SELECT value FROM meta WHERE key='run_id'").get();
   assert.ok(identity);
   assert.equal(parse(identity.value), start.run_id);

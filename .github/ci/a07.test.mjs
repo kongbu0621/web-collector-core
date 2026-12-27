@@ -22,7 +22,7 @@ function example() {
   const samples = plan.map(({ kind, mode, repeat }, i) => ({
     kind, mode, repeat, backend: modes[mode], valid_content: true, partial: false, http: 200, code: null,
     version: mode === 'http' ? null : versions[mode === 'browser' ? 'chromium-headless' : 'camoufox'].version,
-    started_at: time(30000 + i * 5000), finished_at: time(31500 + i * 5000), duration_ms: 1400,
+    started_at: time(30000 + i * 7000), finished_at: time(33500 + i * 7000), duration_ms: 3400,
     records: targets[kind].count, contentSha256: targets[kind].digest, eventsSha256: digest('events-' + i),
     run_id: 'private fixture', config: 'private fixture',
   }));
@@ -58,16 +58,17 @@ test('A07 binds the public preflight duration to the final interval and the full
     proof.interval = interval;
     proof.checked = time(minimum);
     for (const [i, sample] of proof.samples.entries()) {
-      const start = minimum + interval + i * (1500 + interval);
+      const start = minimum + interval + i * 2 * interval;
       sample.started_at = time(start);
-      sample.finished_at = time(start + 1500);
+      sample.finished_at = time(start + interval);
+      sample.duration_ms = interval;
     }
     assert.deepEqual(check(signed(proof)), proof);
     proof.checked = time(minimum - 1);
     assert.throws(() => check(signed(proof)));
   }
   const proof = card(), last = proof.samples.at(-1);
-  last.started_at = time(1798500);
+  last.started_at = time(1796500);
   last.finished_at = time(1800000);
   assert.deepEqual(check(signed(proof)), proof);
   last.started_at = last.finished_at;
@@ -118,9 +119,35 @@ test('A07 independently rejects re-signed incomplete, stale and contradictory co
   }
 });
 
+test('A07 requires the robots gap in both public clocks for every successful sample', () => {
+  for (const interval of [3000, 3001, 10000]) {
+    const proof = card();
+    proof.interval = interval;
+    proof.checked = time(50000);
+    for (const [i, row] of proof.samples.entries()) {
+      const start = 60000 + i * 21000;
+      row.started_at = time(start);
+      row.finished_at = time(start + interval);
+      row.duration_ms = interval;
+    }
+    assert.deepEqual(check(signed(proof)), proof);
+    for (const row of proof.samples) {
+      row.duration_ms = interval - 1;
+      assert.throws(() => check(signed(proof)));
+      row.duration_ms = interval + 1;
+      assert.deepEqual(check(signed(proof)), proof);
+      row.duration_ms = interval;
+      const end = row.finished_at;
+      row.finished_at = new Date(Date.parse(end) - 1).toISOString();
+      assert.throws(() => check(signed(proof)));
+      row.finished_at = end;
+    }
+  }
+});
+
 test('A07 enforces the single-run budget even inside the total receipt window', () => {
   const proof = card(), last = proof.samples.at(-1);
-  last.finished_at = time(190000);
+  last.finished_at = time(200000);
   last.duration_ms = 110000;
   assert.deepEqual(check(signed(proof)), proof);
   last.duration_ms++;

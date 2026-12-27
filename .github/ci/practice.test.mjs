@@ -256,14 +256,14 @@ test('A07 checks every journal event and record against the same SQLite snapshot
 
 // Mutate a single SQLite projection, leaving all exported files and events
 // unchanged. Each case starts from an independent copy of a completed write.
-async function journalCase(t, path, outcome) {
+async function journalCase(t, path, outcome, interval = 0) {
   const data_dir = mkdtempSync(join(tmpdir(), 'practice-job-'));
   t.after(() => rmSync(data_dir, { recursive: true, force: true }));
   const site = await fixture();
   t.after(() => site.close());
   const request = { schema_version: '4', source_id: 'fixture', seed_urls: [site.base + path] };
   const events = await Array.fromAsync(collect(request, { data_dir, source: source({
-    limits: { min_interval_ms: 0, http_timeout_ms: 5000, max_attempts_per_request: 1, max_total_attempts: 1 },
+    limits: { min_interval_ms: interval, http_timeout_ms: 5000, max_attempts_per_request: 1, max_total_attempts: 1 },
   }) }));
   const dir = join(data_dir, 'runs', events[0].run_id);
   const config = JSON.parse(readFileSync(join(dir, 'config.json')));
@@ -298,6 +298,17 @@ test('A07 binds the single SQLite task and delivered records to the current run'
     'UPDATE jobs SET reported=0', 'UPDATE jobs SET attempts=2', 'UPDATE records SET id=2',
     "INSERT INTO jobs(id,url,position,pagination_chain) VALUES ('other','other',1,'[]')",
     "UPDATE jobs SET result=json_set(result,'$.http_status',201)", 'UPDATE jobs SET result=NULL']) reject(sql);
+});
+
+test('A07 checks the seed origin pacing mark and robots delay in the same SQLite snapshot', async t => {
+  const reject = await journalCase(t, '/ok', 'success', 100);
+  const pace = " WHERE key GLOB 'pace:*'";
+  reject('DELETE FROM meta' + pace);
+  reject("UPDATE meta SET key='pace:https://other.invalid'" + pace);
+  for (const value of ['null', '0', '0.5', '"3000"', '253402300799999'])
+    reject("UPDATE meta SET value='" + value + "'" + pace);
+  for (const value of ['-1', '1.5', '10001', '"3000"'])
+    reject("INSERT OR REPLACE INTO meta SELECT 'crawl_delay:' || substr(key,6), '" + value + "' FROM meta" + pace);
 });
 
 test('A07 distinguishes a failed SQLite page from a pending rate limit', async t => {
@@ -501,7 +512,7 @@ test('A07 stops collection on a refusal even with HTTP 200 and keeps its compari
   for (const code of [null, 'CONTENT_INVALID']) assert.equal(stop({ http: 200, code }), false);
 });
 
-test('A07 binds practice records and attempt timing to the configured run', async t => {
+async function timedCase(t) {
   const data_dir = mkdtempSync(join(tmpdir(), 'practice-times-'));
   t.after(() => rmSync(data_dir, { recursive: true, force: true }));
   const site = await fixture();
@@ -517,35 +528,69 @@ test('A07 binds practice records and attempt timing to the configured run', asyn
   const versions = events[0].data.versions, http = 'fixture';
   const binding = hash({ adapter: 's54.2', versions, browser_lock: http });
   const time = ms => new Date(1700000000000 + ms).toISOString();
-  events.forEach((event, i) => { event.timestamp = time([0, 5, 25, 29, 30, 32][i]); });
+  events.forEach((event, i) => { event.timestamp = time([0, 5, 3025, 3029, 3030, 3032][i]); });
   Object.assign(events[0].data, { source_id, source_version, config_hash });
   for (const index of [1, 2, 4]) events[index].data.request_id = hash([source_id, 'GET', url]);
-  events[2].data.duration_ms = 20;
+  events[2].data.duration_ms = 3020;
   const payload = { text: 'fixture' };
-  Object.assign(events[3].data, { source_id, url, collected_at: time(25), payload, content_hash: hash(payload),
+  Object.assign(events[3].data, { source_id, url, collected_at: time(3025), payload, content_hash: hash(payload),
     record_key: hash([source_id, 'url-position', url, 0]) });
   Object.assign(events[4].data, { url, final_url: url });
-  Object.assign(events[5].data, { elapsed_ms: 28, finished_at: time(31) });
+  Object.assign(events[5].data, { elapsed_ms: 3028, finished_at: time(3031) });
   assert.equal(events[5].data.counts.network_requests, 2);
   const check = rows => inspectSample(spec, 3000, { versions, http },
-    { ...config, config_hash, binding }, rows, [rows[3].data]);
+    { ...config, config_hash, binding }, rows, rows.filter(e => e.type === 'record_committed').map(e => e.data));
+  return { check, events, time };
+}
+
+test('A07 binds practice records and attempt timing to the configured run', async t => {
+  const { check, events, time } = await timedCase(t);
   assert.equal(check(events).valid_content, false);
   for (const mutate of [
     e => e[0].data.adapter_version = 's52', e => e[0].data.source_version = 'other',
-    e => e[2].data.duration_ms = 22, e => e[2].timestamp = time(25).replace('Z', '0Z'),
-    e => e[2].data.not_before = time(35), e => e[5].data.not_before = time(35),
+    e => e[2].data.duration_ms = 3022, e => e[2].timestamp = time(3025).replace('Z', '0Z'),
+    e => e[2].data.not_before = time(3035), e => e[5].data.not_before = time(3035),
     e => e[3].data.source_record_id = 'unexpected', e => e[3].data.collected_at = time(4),
-    e => e[3].data.collected_at = time(26), e => e[5].data.finished_at = time(33),
-    e => e[5].data.elapsed_ms = 23, e => e[5].data.elapsed_ms = 34,
+    e => e[3].data.collected_at = time(3026), e => e[5].data.finished_at = time(3033),
+    e => e[5].data.elapsed_ms = 3023, e => e[5].data.elapsed_ms = 3034,
     e => e[5].data.counts.network_requests = 1, e => e[5].data.counts.network_requests = 3,
   ]) {
     const copy = structuredClone(events);
     mutate(copy);
     assert.throws(() => check(copy), assert.AssertionError, String(mutate));
   }
-  events[3].data.collected_at = time(5);
-  events[2].data.duration_ms = 21;
+  events[3].data.collected_at = time(3005);
+  events[2].data.duration_ms = 3021;
   assert.equal(check(events).valid_content, false);
+});
+
+test('A07 allows attempt rounding without shortening the mandatory robots gap', async t => {
+  const { check, events, time } = await timedCase(t);
+  events[2].data.duration_ms = 2999;
+  events[2].timestamp = events[3].data.collected_at = time(3005);
+  assert.equal(check(events).valid_content, false);
+  events[2].data.duration_ms--;
+  assert.throws(() => check(events));
+  events[2].data.duration_ms++;
+  events[2].timestamp = events[3].data.collected_at = time(3004);
+  assert.throws(() => check(events));
+});
+
+test('A07 rejects early and out-of-order collection times while allowing simultaneous records', async t => {
+  const { check, events, time } = await timedCase(t);
+  const first = events[3].data;
+  first.collected_at = time(3004);
+  assert.throws(() => check(events));
+  first.collected_at = time(3006);
+  const second = structuredClone(events[3]);
+  second.data.record_key = hash([first.source_id, 'url-position', first.url, 1]);
+  events.splice(4, 0, second);
+  events.forEach((e, i) => { e.seq = i + 1; });
+  events[5].data.record_count = events[6].data.counts.records = 2;
+  events[6].data.seq = events.length;
+  assert.equal(check(events).valid_content, false);
+  second.data.collected_at = time(3005);
+  assert.throws(() => check(events));
 });
 
 test('A07 rechecks earlier evidence and refuses special files without waiting', t => {

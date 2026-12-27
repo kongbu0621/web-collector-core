@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createPublicKey, verify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { maximumIntervalMs, minimumIntervalMs, minimumPreflightMs, modes, negativeDigest,
-  plan, practiceWindowMs, preflight, runTimeoutMs, targets } from '../../scripts/practice-plan.mjs';
+  plan, practiceWindowMs, preflight, targets, validRunDuration } from '../../scripts/practice-plan.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import { sha } from './evidence.mjs';
 
@@ -61,8 +61,7 @@ function validate(card, expected) {
     const from = timestamp(started_at), to = timestamp(finished_at);
     assert.ok(from - previous >= interval && from - start < practiceWindowMs &&
       to >= from && to <= assessed && to - start <= practiceWindowMs);
-    assert.ok(Number.isSafeInteger(duration_ms) && duration_ms >= 0 &&
-      duration_ms <= runTimeoutMs && duration_ms <= to - from + 1);
+    assert.ok(validRunDuration(duration_ms, to - from, interval));
     assert.match(eventsSha256, hash);
     assert.ok(!seen.has(eventsSha256));
     seen.add(eventsSha256);
