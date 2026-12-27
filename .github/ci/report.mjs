@@ -21,6 +21,7 @@ const required = ['checkout', 'node', 'python', 'environment', 'rules', 'baselin
   'schemas', 'inventory', 'rf4', 'architecture', 'compatibility', 'readonly', 'consumer', 'core', 'browsers', 'network', 'windows', 'inputs'];
 const checkIds = stability => stability ? [...required, 'stability'] : required;
 const stepOnly = new Set(['checkout', 'node', 'python', 'environment', 'build', 'rf4', 'inputs']);
+export const requiresEvidence = id => !stepOnly.has(id);
 
 function checkList(report, names) {
   assert.equal(report.status, 'PASS');
@@ -367,8 +368,9 @@ export function verify(dir, head, run, attempt, stability = false) {
       return { ...evidence, consumer, review: reviewConsumer(report.consumer.consumerDependencies, 'linux-x64') };
     }),
     ...(stability ? { stability: recorded('stability/stability.json', receipt => {
+      // The verifier's assertion diffs can contain arbitrary receipt data.
       const bytes = execFileSync(process.execPath, ['.github/ci/stability.mjs', '--verify', dir, head, run, attempt],
-        { input: JSON.stringify(receipt), maxBuffer: 1048576 });
+        { input: JSON.stringify(receipt), maxBuffer: 1048576, stdio: ['pipe', 'pipe', 'ignore'] });
       return decodeJson(bytes, 'A29 replay', false);
     }) } : {}),
     windows: recorded('windows/windows.json', report => {
@@ -409,15 +411,16 @@ export function evaluate(steps, validators, stability = false, receipt = '') {
     if (outcome === 'cancelled') return { id, status: 'BLOCKED' };
     if (outcome !== 'success') return { id, status: 'NOT_RUN' };
     try {
-      if (stepOnly.has(id)) return { id, status: 'PASS' };
+      if (!requiresEvidence(id)) return { id, status: 'PASS' };
       assert.equal(typeof validators[id], 'function', 'Missing validator: ' + id);
       const outputs = steps[id].outputs;
       const evidence = validators[id](id === 'network'
         ? { ...outputs, browserSha256: steps.browsers?.outputs?.sha256 } : outputs);
       return { id, status: 'PASS', evidence };
     } catch (error) {
-      // Browser parser excerpts can contain parts of the shared A28 input.
+      // Parser excerpts can contain parts of the browser or long-run input.
       const reason = id === 'browsers' ? 'Browser evidence is missing, malformed or inconsistent with the job'
+        : id === 'stability' ? 'A29 evidence is missing, malformed or inconsistent with the job'
         : error.message.slice(0, 300);
       return { id, status: 'FAIL', reason };
     }
@@ -472,7 +475,7 @@ function sameCandidate({ head, run, attempt, checks }) {
   const evidence = Object.fromEntries(checks.map(c => [c.id, c.evidence]));
   const { baseline, consumer, core, browsers, windows, stability } = evidence;
   for (const { id, evidence: row } of checks)
-    if (!stepOnly.has(id) && id !== 'core') assert.match(row.reportSha256, /^[a-f0-9]{64}$/, id);
+    if (requiresEvidence(id) && id !== 'core') assert.match(row.reportSha256, /^[a-f0-9]{64}$/, id);
   assert.equal(baseline.head, head);
   const dependencies = baseline.sha256['package-lock.json'];
   for (const hash of [dependencies, core.build, core.testsSha256, consumer.sha256])
@@ -489,10 +492,10 @@ function sameCandidate({ head, run, attempt, checks }) {
   if (stability) checkCandidateInputs(stability.inputs, head, run, core, consumer);
 }
 
-function checkFailedEvidence(checks) {
+function checkEvidenceStatus(checks) {
   for (const { id, status, evidence } of checks) {
-    if (status !== 'PASS')
-      assert.equal(evidence, undefined, 'Unexpected ' + (id === 'network' ? 'A28' : id) + ' evidence for an unsuccessful step');
+    if (status !== 'PASS' || !requiresEvidence(id))
+      assert.ok(evidence === undefined, 'Unexpected ' + (id === 'network' ? 'A28' : id) + ' evidence');
   }
 }
 
@@ -532,7 +535,7 @@ export function checkedOutcome(result, requireRelease, stability) {
   const { checks, ci, release, releaseChecks, coverage: matrix, optional } = result;
   assert.deepEqual(checks.map(c => c.id), checkIds(stability), 'Unexpected CI checks');
   assert.ok(checks.every(c => ['PASS', 'FAIL', 'BLOCKED', 'NOT_RUN'].includes(c.status)));
-  checkFailedEvidence(checks);
+  checkEvidenceStatus(checks);
   const receipt = receiptFrom(result);
   if (receipt) assert.equal(result.event, 'workflow_dispatch');
   const expected = summarize(checks, stability, receipt);
@@ -558,7 +561,7 @@ export function accepts(result, requireRelease, stability = requireRelease) {
   }
 }
 export function renderSummary(result) {
-  checkFailedEvidence(result.checks);
+  checkEvidenceStatus(result.checks);
   const core = result.checks.find(c => c.id === 'core').evidence;
   const consumer = result.checks.find(c => c.id === 'consumer').evidence;
   const browsers = result.checks.find(c => c.id === 'browsers')?.evidence;

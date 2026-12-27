@@ -67,14 +67,14 @@ function report(stability = false, strict = false, receipt = '', outcomes = {}) 
     baseline: policy.baseline, rf4: policy.rf4, requireRelease: strict, ...evaluate(steps, validators, stability, receipt) };
 }
 
-// These unit fixtures have real network files, but no native job, tarball
-// or 10,156-test TAP. Use independent expected results for those producers.
-function publishFixture(dir, job) {
-  const validators = verify(dir, job.GITHUB_SHA, job.GITHUB_RUN_ID, job.GITHUB_RUN_ATTEMPT);
-  for (const row of report().checks) {
-    if (['browsers', 'core', 'windows', 'consumer'].includes(row.id)) validators[row.id] = () => row.evidence;
+// Keep real A28 files. Other jobs have independent synthetic results.
+function publishFixture(dir, job, overrides = {}, recheck = head => assert.equal(head, inputs.head)) {
+  const stability = job.INCLUDE_STABILITY === 'true';
+  const validators = verify(dir, job.GITHUB_SHA, job.GITHUB_RUN_ID, job.GITHUB_RUN_ATTEMPT, stability);
+  for (const row of report(stability).checks) {
+    if (row.id !== 'network' && row.evidence) validators[row.id] = () => row.evidence;
   }
-  return checkPublication(dir, job, validators);
+  return checkPublication(dir, job, { ...validators, ...overrides }, recheck);
 }
 
 test('A07 publication binds the dispatch input and preserves only a sanitized failure', t => {
@@ -343,15 +343,85 @@ test('A28 still binds the candidate and trace when an unrelated job fails', () =
 
 test('publication requires raw files for each displayed pass even in a failed workflow', t => {
   const dir = temporary(t);
-  for (const id of ['browsers', 'core', 'windows', 'consumer']) {
-    const outcomes = Object.fromEntries(['browsers', 'core', 'windows', 'consumer', 'network']
-      .filter(name => name !== id).map(name => [name, 'skipped']));
-    const result = report(false, false, '', outcomes);
+  const ids = Object.keys(verify(dir, inputs.head, inputs.run, '2', true));
+  for (const id of ids.filter(name => name !== 'network')) {
+    const outcomes = Object.fromEntries(ids.filter(name => name !== id).map(name => [name, 'skipped']));
+    const result = report(true, false, '', outcomes);
     const bytes = JSON.stringify(result);
     writeFileSync(join(dir, 'result.json'), bytes);
     writeFileSync(join(dir, 'summary.md'), renderSummary(result));
-    assert.throws(() => verifiedSummary(dir, { ...env, REPORT_SHA256: sha(bytes), REPORT_OUTCOME: 'failure' }),
-      new RegExp('reproduce ' + id), id);
+    const job = { ...env, INCLUDE_STABILITY: 'true', GITHUB_EVENT_NAME: 'workflow_dispatch',
+      REPORT_SHA256: sha(bytes), REPORT_OUTCOME: 'failure' };
+    assert.throws(() => verifiedSummary(dir, job), new RegExp('reproduce ' + id), id);
+  }
+});
+
+test('publication rechecks every successful receipt including the long run and the final checkout', t => {
+  const dir = temporary(t);
+  const source = report(true, true);
+  const bytes = JSON.stringify(source);
+  writeFileSync(join(dir, 'result.json'), bytes);
+  writeFileSync(join(dir, 'summary.md'), renderSummary(source));
+  const job = { ...env, INCLUDE_STABILITY: 'true', REQUIRE_RELEASE: 'true', GITHUB_EVENT_NAME: 'workflow_dispatch',
+    REPORT_SHA256: sha(bytes), REPORT_OUTCOME: 'failure' };
+  assert.match(publishFixture(dir, job), /CI PASS · Release BLOCKED/);
+  for (const { id, evidence } of source.checks) {
+    if (!evidence || id === 'network') continue;
+    for (const verify of [undefined, () => ({ ...evidence, changed: true }), () => { throw new Error('private'); }]) {
+      assert.throws(() => publishFixture(dir, job, { [id]: verify }), new RegExp('reproduce ' + id), id);
+    }
+  }
+  assert.throws(() => publishFixture(dir, job, {}, () => { throw new Error('dirty'); }));
+});
+
+test('a step with no artifact cannot carry a copied receipt into an A28 summary', () => {
+  for (const id of ['checkout', 'node', 'python', 'environment', 'build', 'rf4', 'inputs']) {
+    const r = report();
+    r.checks.find(c => c.id === id).evidence = r.checks.find(c => c.id === 'network').evidence;
+    assert.throws(() => checkedOutcome(r, false, false), /Unexpected .* evidence/);
+    assert.throws(() => renderSummary(r), /Unexpected .* evidence/);
+  }
+});
+
+test('the publication command never prints an invalid report or appends a partial summary', t => {
+  const cwd = temporary(t);
+  const dir = join(cwd, 'artifacts/ci');
+  mkdirSync(dir, { recursive: true });
+  const output = join(cwd, 'summary');
+  writeFileSync(output, 'previous\n');
+  const marker = 'private-test-input';
+  for (const bytes of ['{"' + marker + '":}', JSON.stringify({ ...report(), head: marker })]) {
+    writeFileSync(join(dir, 'result.json'), bytes);
+    const cmd = spawnSync(process.execPath, [fileURLToPath(new URL('./publish.mjs', import.meta.url))], {
+      cwd, encoding: 'utf8', env: { ...process.env, ...env, REPORT_SHA256: sha(bytes),
+        GITHUB_STEP_SUMMARY: output, REPORT_OUTCOME: 'success' },
+    });
+    assert.equal(cmd.status, 1);
+    assert.ok(cmd.stderr && !(cmd.stdout + cmd.stderr).includes(marker));
+    assert.equal(readFileSync(output, 'utf8'), 'previous\n');
+  }
+});
+
+test('A29 replay keeps parser and child diagnostics out of the public report and stderr', t => {
+  const dir = temporary(t);
+  mkdirSync(join(dir, 'stability'));
+  const marker = 'private-test-input';
+  const run = `
+    import { evaluate, verify } from './.github/ci/report.mjs';
+    const [dir, sha256] = process.argv.slice(1);
+    const steps = { stability: { outcome: 'success', outputs: { sha256 } } };
+    const result = evaluate(steps, verify(dir, 'a'.repeat(40), '42', '1', true), true);
+    console.log(JSON.stringify(result.checks.find(c => c.id === 'stability')));
+  `;
+  for (const bytes of ['{"' + marker + '":}', JSON.stringify({ inputs: marker })]) {
+    writeFileSync(join(dir, 'stability/stability.json'), bytes);
+    const cmd = spawnSync(process.execPath, ['--input-type=module', '-e', run, dir, sha(bytes)], { encoding: 'utf8' });
+    assert.equal(cmd.status, 0);
+    assert.equal(cmd.stderr, '');
+    const row = JSON.parse(cmd.stdout);
+    assert.equal(row.status, 'FAIL');
+    assert.match(row.reason, /A29/);
+    assert.ok(!cmd.stdout.includes(marker));
   }
 });
 

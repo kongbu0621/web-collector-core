@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sha } from './evidence.mjs';
-import { checkedOutcome, renderSummary, verify } from './report.mjs';
+import { checkedOutcome, renderSummary, requiresEvidence, verify } from './report.mjs';
+import { verifyCheckout } from './checkout.mjs';
 import { practiceCheck, receiptFrom } from './a07.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import policy from './pr21.json' with { type: 'json' };
@@ -10,10 +11,12 @@ import policy from './pr21.json' with { type: 'json' };
 // The upload also runs on failure to retain partial diagnostics. Its success
 // alone says nothing about whether this attempt finished evaluating the checks.
 export function verifiedSummary(dir, env) {
-  return checkPublication(dir, env, verify(dir, env.GITHUB_SHA, env.GITHUB_RUN_ID, env.GITHUB_RUN_ATTEMPT));
+  const validators = verify(dir, env.GITHUB_SHA, env.GITHUB_RUN_ID, env.GITHUB_RUN_ATTEMPT,
+    env.INCLUDE_STABILITY === 'true');
+  return checkPublication(dir, env, validators);
 }
 
-export function checkPublication(dir, env, validators) {
+export function checkPublication(dir, env, validators, recheck = verifyCheckout) {
   assert.equal(env.ARCHIVE_OUTCOME, 'success', 'Evidence upload failed');
   const prefix = env.GITHUB_SERVER_URL + '/' + env.GITHUB_REPOSITORY +
     '/actions/runs/' + env.GITHUB_RUN_ID + '/artifacts/';
@@ -50,11 +53,10 @@ export function checkPublication(dir, env, validators) {
   }
   const markdown = renderSummary(result);
   assert.equal(readFileSync(join(dir, 'summary.md'), 'utf8'), markdown, 'Summary differs from report');
-  // A failed workflow can still display successful checks. Rebuild every
-  // displayed count from its own files, including the TAP and package bytes.
-  for (const id of ['browsers', 'core', 'windows', 'consumer']) {
-    const { status, evidence } = result.checks.find(c => c.id === id);
-    if (status !== 'PASS') continue;
+  // The tables also show checks without a numeric headline. Revalidate
+  // every file-backed pass, even in a failed workflow or a manual long run.
+  for (const { id, status, evidence } of result.checks) {
+    if (status !== 'PASS' || id === 'network' || !requiresEvidence(id)) continue;
     if (id === 'browsers') {
       assert.equal(env.BROWSER_OUTCOME, 'success');
       assert.equal(env.REGRESSION_OUTCOME, 'success');
@@ -68,10 +70,17 @@ export function checkPublication(dir, env, validators) {
       throw new Error('Cannot reproduce ' + id + ' evidence for the summary');
     }
   }
+  if (result.checks.find(c => c.id === 'inputs').status === 'PASS') recheck(result.head);
   return markdown + '[Download acceptance evidence](' + env.ARCHIVE_URL + ')\n';
 }
 
 if (import.meta.main) {
-  const summary = verifiedSummary('artifacts/ci', process.env);
-  appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+  try {
+    const summary = verifiedSummary('artifacts/ci', process.env);
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+  } catch {
+    // Parsing and assertion errors can quote the contents of a damaged report.
+    console.error('Could not verify or write the acceptance summary.');
+    process.exitCode = 1;
+  }
 }
