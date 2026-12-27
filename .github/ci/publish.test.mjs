@@ -7,12 +7,15 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { sha } from './evidence.mjs';
 import { verifiedSummary } from './publish.mjs';
-import { renderSummary } from './report.mjs';
+import { accepts, evaluate, renderSummary } from './report.mjs';
+import policy from './pr21.json' with { type: 'json' };
+import anchors from './acceptance.json' with { type: 'json' };
+import { complete, link } from './trace.mjs';
 
 const env = {
   GITHUB_SERVER_URL: 'https://github.com', GITHUB_REPOSITORY: 'example/project',
   GITHUB_SHA: 'a'.repeat(40), GITHUB_RUN_ID: '42', GITHUB_RUN_ATTEMPT: '2',
-  GITHUB_EVENT_NAME: 'pull_request', REQUIRE_RELEASE: 'false',
+  GITHUB_EVENT_NAME: 'pull_request', REQUIRE_RELEASE: 'false', INCLUDE_STABILITY: 'false',
   ARCHIVE_OUTCOME: 'success', ARCHIVE_ID: '7', ARCHIVE_URL: 'https://github.com/example/project/actions/runs/42/artifacts/7',
 };
 function temporary(t) {
@@ -21,13 +24,35 @@ function temporary(t) {
   return dir;
 }
 
+// Synthetic step outputs exercise the summary only. No raw archive or release
+// pass is supplied by this fixture.
+function report(stability = false, strict = false) {
+  const head = env.GITHUB_SHA, run = env.GITHUB_RUN_ID;
+  const build = sha('dist'), tests = sha('tests'), dependencies = sha('dependencies'), packageSha256 = sha('pkg');
+  const inputs = { head, run, build, tests, dependencies, packageSha256 };
+  const index = new Map();
+  for (const row of Object.values(anchors)) for (const [file, names] of Object.entries(row.tests))
+    index.set(file, [...(index.get(file) ?? []), ...names.map(name => [name, 'test'])]);
+  const review = { status: 'PASS' };
+  const data = {
+    baseline: { head, testsSha256: tests, sha256: { 'package-lock.json': dependencies } },
+    core: { build, testsSha256: tests, trace: link(index), files: 1, pass: 1 },
+    consumer: { sha256: packageSha256, review, candidate: { lock: dependencies }, checks: 1 },
+    browsers: { attempt: '1', build, testsSha256: tests, consumer: { sha256: packageSha256, checks: 1 }, review,
+      probes: { chromium: { version: '1' }, camoufox: { version: '2' } }, files: 1, pass: 1 },
+    windows: { attempt: '2', inputs: { ...inputs }, host: { release: '10' }, cases: 1, review },
+    network: { inputs: { ...inputs, attempt: '1', browserReport: sha('browsers') }, samples: 1, packets: 1 },
+    stability: { attempt: '2', inputs: { ...inputs } },
+  };
+  const steps = Object.fromEntries(evaluate({}, {}, stability).checks.map(({ id }) => [id, { outcome: 'success' }]));
+  const validators = Object.fromEntries(Object.keys(steps).map(id => [id, () => ({ reportSha256: sha(id), ...data[id] })]));
+  return { head, run, attempt: '2', event: stability ? 'workflow_dispatch' : 'pull_request',
+    baseline: policy.baseline, rf4: policy.rf4, requireRelease: strict, ...evaluate(steps, validators, stability) };
+}
+
 test("only this attempt's verified result and matching summary may be published", t => {
   const dir = temporary(t);
-  const result = {
-    head: env.GITHUB_SHA, run: '42', attempt: '2', event: 'pull_request', requireRelease: false,
-    ci: 'PASS', release: 'BLOCKED', checks: [{ id: 'core' }, { id: 'consumer' }],
-    releaseChecks: [{ id: 'A07', status: 'BLOCKED' }], optional: [],
-  };
+  const result = report();
   const json = join(dir, 'result.json'), md = join(dir, 'summary.md');
   const publish = changes => verifiedSummary(dir, {
     ...env, REPORT_OUTCOME: 'success', REPORT_SHA256: sha(JSON.stringify(result)), ...changes,
@@ -48,11 +73,73 @@ test("only this attempt's verified result and matching summary may be published"
   writeFileSync(json, JSON.stringify(result));
   writeFileSync(md, renderSummary(result).replace('Release BLOCKED', 'Release PASS'));
   assert.throws(() => publish(), /Summary differs/);
-  result.requireRelease = true;
+  Object.assign(result, report(true, true));
   writeFileSync(json, JSON.stringify(result));
   writeFileSync(md, renderSummary(result));
-  assert.throws(() => publish({ REQUIRE_RELEASE: 'true' }), /step outcome/);
-  assert.match(publish({ REQUIRE_RELEASE: 'true', REPORT_OUTCOME: 'failure' }), /CI PASS · Release BLOCKED/);
+  const strict = { REQUIRE_RELEASE: 'true', INCLUDE_STABILITY: 'true', GITHUB_EVENT_NAME: 'workflow_dispatch' };
+  assert.throws(() => publish(strict), /step outcome/);
+  assert.match(publish({ ...strict, REPORT_OUTCOME: 'failure' }), /CI PASS · Release BLOCKED/);
+});
+
+test('strict decisions recompute every release check even with all fifty labels green', () => {
+  const original = report(true, true);
+  assert.equal(original.ci, 'PASS');
+  assert.equal(original.release, 'BLOCKED');
+  assert.equal(accepts(original, true), false);
+  const altered = structuredClone(original);
+  altered.release = 'PASS';
+  for (const row of altered.releaseChecks) row.status = 'PASS';
+  for (const group of Object.values(altered.coverage)) for (const id of Object.keys(group)) group[id] = 'PASS';
+  assert.ok(complete(altered.coverage));
+  assert.equal(accepts(altered, true), false);
+  for (const row of altered.releaseChecks) {
+    const without = altered.releaseChecks.filter(c => c !== row);
+    assert.equal(accepts({ ...altered, releaseChecks: without }, true), false, row.id);
+  }
+  assert.equal(accepts({ ...altered, checks: altered.checks.filter(c => c.id !== 'stability') }, true), false);
+  assert.equal(accepts(original, false), false);
+});
+
+test('publication rejects rewritten summaries, duplicate rows and substituted candidates even with a new digest', t => {
+  const dir = temporary(t);
+  const source = report(true);
+  function publish(change, overrides = {}) {
+    const r = structuredClone(source);
+    change(r, Object.fromEntries(r.checks.map(c => [c.id, c.evidence])));
+    const bytes = JSON.stringify(r);
+    writeFileSync(join(dir, 'result.json'), bytes);
+    writeFileSync(join(dir, 'summary.md'), renderSummary(r));
+    return verifiedSummary(dir, { ...env, GITHUB_EVENT_NAME: 'workflow_dispatch', INCLUDE_STABILITY: 'true',
+      REPORT_OUTCOME: 'success', REPORT_SHA256: sha(bytes), ...overrides });
+  }
+  assert.match(publish(() => {}), /CI PASS · Release BLOCKED/);
+  for (const change of [
+    r => r.checks.push({ id: 'core', status: 'FAIL' }),
+    r => r.checks.pop(),
+    r => r.checks[0].status = 'NOT_RUN',
+    r => r.releaseChecks.pop(),
+    r => r.releaseChecks.push(r.releaseChecks[0]),
+    r => r.releaseChecks.find(c => c.id.startsWith('A07 ')).status = 'PASS',
+    r => r.coverage.functions.F05 = 'PASS',
+    r => r.release = 'PASS',
+    (r, e) => e.consumer.sha256 = sha('other'),
+    (r, e) => e.browsers.consumer.sha256 = sha('other'),
+    (r, e) => e.windows.inputs.run = '41',
+    (r, e) => e.stability.inputs.packageSha256 = sha('other'),
+    (r, e) => e.network.inputs.browserReport = sha('other'),
+    (r, e) => e.core.build = sha('other'),
+    (r, e) => e.windows.attempt = '3',
+    (r, e) => e.stability.attempt = '1',
+    (r, e) => e.network.inputs.attempt = '2',
+    (r, e) => delete e.schemas.reportSha256,
+    (r, e) => {
+      e.core.trace.acceptance.A07.checks = ['core'];
+      r.coverage.acceptance.A07 = 'PASS';
+      r.coverage.functions.F05 = r.coverage.functions.F06 = 'PASS';
+    },
+  ]) assert.throws(() => publish(change), undefined, String(change));
+  assert.throws(() => publish(() => {}, { INCLUDE_STABILITY: 'false' }));
+  assert.throws(() => publish(r => r.release = 'PASS', { REPORT_OUTCOME: 'failure' }));
 });
 
 test('completed failure reports survive publication but interrupted reports do not', t => {

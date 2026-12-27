@@ -90,9 +90,16 @@ export function coverage(proof, checks, releaseChecks) {
     return ['FAIL', 'BLOCKED', 'NOT_RUN', 'PASS'].find(s => results.includes(s));
   }
   const acceptance = {}, functions = {};
-  for (const id of cases) acceptance[id] = status(proof.acceptance[id].checks, k => states.get(k));
+  for (const id of cases) {
+    assert.deepEqual(proof.acceptance[id].checks, anchors[id].checks, 'Changed prerequisites for ' + id);
+    acceptance[id] = status(anchors[id].checks, k => states.get(k));
+  }
   // A failed prerequisite cannot have measured a skipped network workload.
   if (states.get('network') === 'NOT_RUN') acceptance.A28 = 'NOT_RUN';
-  for (const id of features) functions[id] = status(proof.functions[id].related, k => acceptance[k]);
+  for (const id of features) {
+    const related = cases.filter(item => proof.acceptance[item].related.includes(id));
+    assert.deepEqual(proof.functions[id].related, related, 'Changed links for ' + id);
+    functions[id] = status(related, k => acceptance[k]);
+  }
   return { functions, acceptance };
 }
