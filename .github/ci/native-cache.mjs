@@ -12,24 +12,40 @@ export function checkCacheReuse(node, installer, cache, lock) {
   const bytes = readFileSync(path);
   const manifest = decodeJson(bytes, 'installed manifest', false);
   const paths = [];
+  const directories = new Set();
   for (const [backend, build] of [['chromium', 'chromium-headless'], ['camoufox', 'camoufox']]) {
     const entry = lock.builds[build];
     const directory = join(cache, build + '-' + entry.version);
     assert.ok(isDeepStrictEqual(manifest[backend], { build, directory }), 'Unexpected browser cache location');
+    directories.add(directory);
     const names = new Set(Object.keys(entry.files));
     if (backend === 'camoufox' && entry.version.includes('-')) names.add('version.json');
-    for (const file of names) paths.push(join(directory, file));
+    for (const file of names) {
+      const parts = file.split('/');
+      let parent = directory;
+      for (const part of parts.slice(0, -1)) {
+        parent = join(parent, part);
+        directories.add(parent);
+      }
+      paths.push(join(directory, file));
+    }
   }
+  const parents = () => Array.from(directories, path => {
+    const info = lstatSync(path, { bigint: true });
+    assert.ok(info.isDirectory(), 'Changed browser directories on reuse');
+    return [info.dev, info.ino];
+  });
   const revisions = () => paths.map(path => {
     const info = lstatSync(path, { bigint: true });
     assert.ok(info.isFile());
     return [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs, info.birthtimeNs];
   });
-  const before = revisions();
+  const original = parents(), before = revisions();
   const empty = join(cache, 'empty archives');
   mkdirSync(empty);
   node([installer, '--cache-dir', cache, '--archive-dir', empty]);
   assert.ok(bytes.equals(readFileSync(path)), 'Changed browser manifest on reuse');
+  assert.ok(isDeepStrictEqual(original, parents()), 'Changed browser directories on reuse');
   assert.ok(isDeepStrictEqual(before, revisions()), 'Changed browser files on reuse');
   return bytes;
 }

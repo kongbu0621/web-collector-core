@@ -99,16 +99,22 @@ test('Windows binds each recovery phase to its own policy, request and attempt',
   }
 });
 
+function sessionFixture(backend, base, binding) {
+  const http = backend === 'impit';
+  const cookie = { value: 'private-fixture', domain: '127.0.0.1', path: '/', httpOnly: true,
+    ...(http ? { key: 'fixture_session', hostOnly: true, sameSite: 'lax', creation: '2026-01-01T00:00:00.000Z',
+      lastAccessed: '2026-01-01T00:00:01.000Z' } : { name: 'fixture_session', sameSite: 'Lax', secure: false, expires: -1 }) };
+  const origins = [{ origin: base, localStorage: [{ name: 'fixture_state', value: 'saved' }] }];
+  const state = http ? { cookies: { cookies: [cookie] } } : { browser_state: { cookies: [cookie], origins },
+    ...(backend === 'camoufox' && { config: { enabled: true }, prefs: { enabled: true } }) };
+  return { schema_version: '1', binding, state };
+}
+
 test('Native session checks reject changed cookie scopes, storage origins and malformed snapshots privately', () => {
   const base = 'http://127.0.0.1:9090', binding = 'a'.repeat(64);
   for (const backend of ['impit', 'chromium', 'camoufox']) {
     const http = backend === 'impit';
-    const cookie = { [http ? 'key' : 'name']: 'fixture_session', value: 'private-fixture', path: '/',
-      domain: '127.0.0.1', httpOnly: true, sameSite: http ? 'lax' : 'Lax', ...(http && { hostOnly: true }) };
-    const origins = [{ origin: base, localStorage: [{ name: 'fixture_state', value: 'saved' }] }];
-    const state = http ? { cookies: { cookies: [cookie] } } : { browser_state: { cookies: [cookie], origins },
-      ...(backend === 'camoufox' && { config: { enabled: true }, prefs: { enabled: true } }) };
-    const snapshot = { schema_version: '1', binding, state };
+    const snapshot = sessionFixture(backend, base, binding);
     const check = raw => checkNativeSession(Buffer.from(raw), backend, base);
     const reject = raw => assert.throws(() => check(raw), { message: 'Invalid native fixture session' });
     assert.equal(check(JSON.stringify(snapshot)), binding);
@@ -127,6 +133,32 @@ test('Native session checks reject changed cookie scopes, storage origins and ma
       const copy = structuredClone(snapshot);
       mutate(copy.state, http ? copy.state.cookies : copy.state.browser_state);
       reject(JSON.stringify(copy));
+    }
+  }
+});
+
+test('Native fixture session stays nonpersistent and scoped to the selected backend', () => {
+  const base = 'http://127.0.0.1:9090', binding = 'b'.repeat(64);
+  for (const backend of ['impit', 'chromium', 'camoufox']) {
+    const http = backend === 'impit';
+    const snapshot = sessionFixture(backend, base, binding);
+    const check = value => checkNativeSession(Buffer.from(JSON.stringify(value)), backend, base);
+    assert.equal(check(snapshot), binding);
+    for (const mutate of [
+      (s, c) => c.expires = http ? '2038-01-01T00:00:00.000Z' : 2145916800,
+      (s, c) => c.secure = true, (s, c) => c.partitionKey = 'https://example.org',
+      s => s[http ? 'browser_state' : 'cookies'] = {}, s => s.extra = 'private-fixture',
+      ...(http ? [(s, c) => c.maxAge = 3600, (s, c) => delete c.creation, (s, c) => c.lastAccessed = 'invalid'] : [
+        (s, c) => delete c.secure, (s, c) => delete c.expires, (s, c) => c._crHasCrossSiteAncestor = false,
+        s => s.browser_state.origins = { 0: s.browser_state.origins[0], length: 1 },
+        s => s.browser_state.origins[0].localStorage[0].extra = 'private-fixture',
+      ]),
+      ...(backend === 'camoufox' ? [s => s.prefs = {}, s => s.config = [], s => s.prefs = 'private-fixture',
+        s => s.prefs.enabled = {}] : []),
+    ]) {
+      const copy = structuredClone(snapshot);
+      mutate(copy.state, (http ? copy.state.cookies : copy.state.browser_state).cookies[0]);
+      assert.throws(() => check(copy), { message: 'Invalid native fixture session' });
     }
   }
 });

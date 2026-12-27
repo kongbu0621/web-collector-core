@@ -15,7 +15,7 @@ node dist/cli/index.js doctor --browser-manifest "$COLLECTOR_TEST_BROWSER_MANIFE
 
 安装器支持显式传入 `--archive-dir /absolute/archives` 使用已下载且摘要匹配的归档。仅在安装步骤下载，运行时不自动下载或退回云服务。缓存目录及其父目录应由可信用户控制。不能把浏览器可执行文件改名冒充已校验版本。Linux x64 沿用 `browsers.lock.json`，Windows x64 自动选择 `browser-locks/win32-x64.json`。HTTP 任务继续使用原有 v4 运行时绑定。请在原平台和原安装环境内恢复已有任务。Linux ARM64 使用 `browser-locks/linux-arm64.json`。macOS 尚无锁。
 
-Windows x64 使用 PowerShell、系统的 `System32\tar.exe` 和仅当前用户可写的本地目录。先检查父目录的访问控制和可用空间。下例在检出目录执行，缓存及运行数据留在用户目录。
+Windows x64 使用 PowerShell、系统的 `System32\tar.exe` 和仅当前用户可写的本地目录。缓存、离线归档、浏览器清单和清单中的构建目录都要使用完整路径，例如 `C:\collector\cache`。单独以 `\` 或 `/` 开头的路径依赖当前盘符，`C:cache` 依赖该盘的工作目录，安装器和预检会拒绝这些写法。先检查父目录的访问控制和可用空间。下例在检出目录执行，缓存及运行数据留在用户目录。
 
 ```powershell
 npm.cmd ci --ignore-scripts --no-audit --no-fund
@@ -33,7 +33,7 @@ Linux 上每次启动 Chromium 会分别创建供该进程使用的私有临时�
 
 Windows 自动验收覆盖无界面 Chromium 和 Camoufox。完整 Chrome 另有锁，带界面的运行未包含在该项验收内。Windows 不提供 Linux 专有的清理执行、目录 fsync 或 POSIX 私有文件权限检查。需要凭据时须先确认平台支持相应的权限校验。中断时使用 SDK 的 `pause_signal` 或 `signal`，进程被强行终止时应按异常退出处理。
 
-每个安装选项只能传一次。显式指定 `--archive-dir` 时必须提供非空绝对路径。安装器、浏览器预检、依赖清单和独立包验收均要求所用浏览器锁 为不超过 1 MiB 的 UTF-8 普通文件，允许开头带 BOM。对象内的字段名不能重复，数字不能因解析而溢出、下溢或丢失十进制有效位。离线 ZIP 必须是普通文件，安装器遇到命名管道会直接报错。
+每个安装选项只能传一次。显式指定 `--archive-dir` 时必须提供非空绝对路径。安装器、浏览器预检、依赖清单和独立包验收均要求所用浏览器锁为不超过 1 MiB 的 UTF-8 普通文件，允许开头带 BOM。对象内的字段名不能重复，数字不能因解析而溢出、下溢或丢失十进制有效位。离线 ZIP 必须是普通文件，安装器遇到命名管道会直接报错。
 
 Camoufox 的锁定版本包含版本号和发行标识。例如 `152.0.4-beta.30` 对应 `version.json` 中的 `version` 为 `152.0.4`、`release` 为 `beta.30`。安装器在第一个连字符处分开两部分。若锁中单独列出了 `version.json` 的摘要，安装器保留并核对归档中的原文件。否则由安装器生成。复用缓存和启动前都会复查版本信息。检查时优先读取 `build`，仅当该字段缺失或为 `null` 时才读取 `release`，与 `camoufox-js` 一致。
 

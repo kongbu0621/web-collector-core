@@ -84,26 +84,36 @@ export function checkNativeTraffic({ base, mode, operation, events, paths, phase
 // cookie diff in the native receipt or the CI failure message.
 export function checkNativeSession(bytes, backend, base) {
   try {
-    const { schema_version, binding, state } = decodeJson(bytes, 'native session', false);
+    const snapshot = decodeJson(bytes, 'native session', false);
+    const { schema_version, binding, state } = snapshot;
+    assert.deepEqual(Object.keys(snapshot).sort(), ['binding', 'schema_version', 'state']);
     assert.equal(schema_version, '1');
     assert.match(binding, /^[a-f0-9]{64}$/);
-    const http = backend === 'impit';
-    const { cookies, origins } = http ? state.cookies : state.browser_state;
-    assert.equal(cookies.length, 1);
-    const [cookie] = cookies;
-    assert.equal(http ? cookie.key : cookie.name, 'fixture_session');
-    assert.ok(cookie.value === 'private-fixture');
-    assert.equal(cookie.domain, new URL(base).hostname);
-    assert.equal(cookie.path, '/');
-    assert.equal(cookie.httpOnly, true);
-    assert.equal(cookie.sameSite, http ? 'lax' : 'Lax');
-    if (http) assert.equal(cookie.hostOnly, true);
-    else {
-      assert.equal(origins.length, 1);
-      assert.equal(origins[0].origin, base);
-      const items = origins[0].localStorage;
-      assert.ok(items.length === 1 && items[0].name === 'fixture_state' && items[0].value === 'saved');
-      if (backend === 'camoufox') assert.ok(state.config && state.prefs);
+    const expected = { value: 'private-fixture', domain: new URL(base).hostname, path: '/', httpOnly: true };
+    if (backend === 'impit') {
+      assert.deepEqual(Object.keys(state), ['cookies']);
+      const { cookies } = state.cookies;
+      assert.ok(Array.isArray(cookies) && cookies.length === 1);
+      // tough-cookie omits default flags and stamps the two access times.
+      const { creation, lastAccessed, ...cookie } = cookies[0];
+      for (const stamp of [creation, lastAccessed]) {
+        assert.equal(new Date(stamp).toISOString(), stamp);
+      }
+      assert.deepEqual(cookie, { ...expected, key: 'fixture_session', sameSite: 'lax', hostOnly: true });
+    } else {
+      assert.ok(backend === 'chromium' || backend === 'camoufox');
+      assert.deepEqual(Object.keys(state).sort(), backend === 'chromium'
+        ? ['browser_state'] : ['browser_state', 'config', 'prefs']);
+      assert.deepEqual(state.browser_state, {
+        cookies: [{ ...expected, name: 'fixture_session', sameSite: 'Lax', secure: false, expires: -1 }],
+        origins: [{ origin: base, localStorage: [{ name: 'fixture_state', value: 'saved' }] }],
+      });
+      if (backend === 'camoufox') {
+        for (const obj of [state.config, state.prefs])
+          assert.ok(obj && typeof obj === 'object' && !Array.isArray(obj) && Object.keys(obj).length > 0);
+        for (const pref of Object.values(state.prefs))
+          assert.ok(typeof pref === 'string' || typeof pref === 'boolean' || Number.isFinite(pref));
+      }
     }
     return binding;
   } catch {

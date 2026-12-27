@@ -8,7 +8,7 @@ import { accessSync, constants, createReadStream, createWriteStream, existsSync,
 import { mkdir, open, writeFile, mkdtemp, rm, realpath, lstat } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
-import { join, isAbsolute, basename, resolve, relative, dirname, sep } from 'node:path';
+import { join, isAbsolute, basename, resolve, relative, dirname, parse, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 function unchanged(before, now) {
@@ -167,8 +167,11 @@ async function install() {
     const name = relative(root, path);
     return name === '..' || name.startsWith('..' + sep) || isAbsolute(name);
   }
-  if (!cache || !isAbsolute(cache) || !outside(resolve(cache)) ||
-      (values['archive-dir'] !== undefined && !isAbsolute(values['archive-dir'])) || !['headless', 'full'].includes(values.chromium))
+  // A path rooted on the current drive would give a different manifest
+  // location if the collector later starts from another Windows drive.
+  const absoluteLocation = path => isAbsolute(path) && (sep !== '\\' || parse(path).root.length > 1);
+  if (!cache || !absoluteLocation(cache) || !outside(resolve(cache)) ||
+      (values['archive-dir'] !== undefined && !absoluteLocation(values['archive-dir'])) || !['headless', 'full'].includes(values.chromium))
     throw new Error('Use --cache-dir ABSOLUTE_DIRECTORY_OUTSIDE_PACKAGE [--chromium headless|full] [--archive-dir ABSOLUTE_DIRECTORY].');
   const platform = process.platform + '-' + process.arch;
   const arm = platform === 'linux-arm64' &&

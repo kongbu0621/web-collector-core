@@ -41,8 +41,68 @@ function fixture(t) {
   const install = (prefix = []) => node([...prefix, script, '--cache-dir', cache, '--archive-dir', archives]);
   install();
   const resolve = backend => browserFiles(manifest, backend, lock);
-  return { root, directory: join(cache, 'camoufox-1'), manifest, install, resolve, node, script, cache, lock: JSON.parse(lock) };
+  return { root, directory: join(cache, 'camoufox-1'), manifest, install, resolve, node, script, cache,
+    lock: JSON.parse(lock), lockPath: join(pkg, filename) };
 }
+
+test('Installer and runtime verify every JSON file key including __proto__', async t => {
+  const { directory, manifest, install, lock, lockPath } = fixture(t);
+  const entry = lock.builds.camoufox;
+  const path = join(directory, '__proto__');
+  const sha = createHash('sha256').update('v1').digest('hex');
+  const pin = digest => {
+    entry.files = { ...entry.files, ['__proto__']: digest };
+    writeFileSync(lockPath, JSON.stringify(lock));
+  };
+  const resolve = () => browserFiles(manifest, 'camoufox', readFileSync(lockPath, 'utf8'));
+  const reject = async () => {
+    const before = readFileSync(manifest);
+    assert.throws(install);
+    assert.deepEqual(readFileSync(manifest), before);
+    await assert.rejects(resolve(), { code: 'CAPABILITY_UNAVAILABLE' });
+    (await browserFiles(manifest, 'chromium', JSON.stringify(lock))).recheck();
+  };
+  pin(sha);
+  await reject();
+  writeFileSync(path, 'v2');
+  await reject();
+  writeFileSync(path, 'v1');
+  pin(null);
+  await reject();
+  pin(sha);
+  install();
+  const files = await resolve();
+  files.recheck();
+  files.recheck('after-launch');
+  renameSync(path, path + '.original');
+  writeFileSync(path, 'v1');
+  assert.throws(() => files.recheck());
+  assert.throws(() => files.recheck('after-launch'));
+  (await resolve()).recheck();
+});
+
+test('Browser locations must be absolute without depending on the working drive', async t => {
+  const { cache, directory, manifest, lock, node, script } = fixture(t);
+  const original = readFileSync(manifest);
+  const input = JSON.parse(original);
+  const invalid = path => process.platform === 'win32'
+    ? [path.slice(2), path.slice(2).replaceAll('\\', '/'), path.slice(0, 2) + path.slice(3)]
+    : [path.slice(1)];
+  for (const path of invalid(cache)) {
+    assert.throws(() => node([script, '--cache-dir', path, '--archive-dir', cache]), /ABSOLUTE_DIRECTORY/);
+    assert.throws(() => node([script, '--cache-dir', cache, '--archive-dir', path]), /ABSOLUTE_DIRECTORY/);
+    assert.deepEqual(readFileSync(manifest), original);
+  }
+  const resolve = path => browserFiles(path, 'camoufox', JSON.stringify(lock));
+  for (const path of invalid(manifest)) await assert.rejects(resolve(path), { code: 'CAPABILITY_UNAVAILABLE' });
+  for (const path of invalid(directory)) {
+    input.camoufox.directory = path;
+    writeFileSync(manifest, JSON.stringify(input));
+    await assert.rejects(resolve(manifest), { code: 'CAPABILITY_UNAVAILABLE' });
+  }
+  writeFileSync(manifest, original);
+  (await resolve(manifest)).recheck();
+});
 
 test('Native cache refuses linked build and resource directories before manifest publication', t => {
   for (const part of ['', 'components', 'components/nested']) {
@@ -120,5 +180,21 @@ test('Offline cache verification detects replaced files even with the same bytes
     }, script, cache, lock);
     if (replace) assert.throws(verify, /Changed browser files on reuse/);
     else verify();
+  }
+});
+
+test('Offline cache verification detects a new parent holding the same pinned subtree', t => {
+  for (const link of [false, true]) {
+    const { root, node, script, cache, directory, lock } = fixture(t);
+    const parent = join(directory, 'components'), saved = join(root, 'original');
+    assert.throws(() => checkCacheReuse(args => {
+      node(args);
+      renameSync(parent, saved);
+      if (link) symlinkSync(saved, parent, 'junction');
+      else {
+        mkdirSync(parent);
+        renameSync(join(saved, 'nested'), join(parent, 'nested'));
+      }
+    }, script, cache, lock), /Changed browser directories on reuse/);
   }
 });

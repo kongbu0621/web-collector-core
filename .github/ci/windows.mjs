@@ -127,19 +127,23 @@ try {
       ($_.Name -eq 'node.exe' -and $_.CommandLine -and $_.CommandLine.Contains($prefix))
     }).Count
   `]));
-  const runs = join(root, '采集 data', 'runs');
+  const data = join(root, '采集 data'), runs = join(data, 'runs');
   // Uninstall must preserve the journal as well as both delivery projections.
   // Compare digests so a mismatch never prints file contents in an assertion.
-  const state = () => readdirSync(runs).sort().map(id => [id,
-    ...['run.sqlite', 'events.jsonl', 'records.jsonl', 'state.json'].map(file =>
-      createHash('sha256').update(readFileSync(join(runs, id, file))).digest('hex'))]);
-  const journals = state();
-  assert.equal(journals.length, rows.length);
+  const digest = path => createHash('sha256').update(readFileSync(path)).digest('hex');
+  const state = () => ({
+    journals: readdirSync(runs).sort().map(id => [id,
+      ...['run.sqlite', 'events.jsonl', 'records.jsonl', 'state.json'].map(file => digest(join(runs, id, file)))]),
+    sessions: ['impit', 'chromium', 'camoufox'].map(backend =>
+      digest(join(data, 'sessions', 'fixture', backend, 'native', 'state.json'))),
+  });
+  const saved = state();
+  assert.equal(saved.journals.length, rows.length);
   npm('uninstall', '--ignore-scripts', '--offline', '--no-audit', '--no-fund', pkg.name);
   for (const entry of [installed, ...['', '.cmd', '.ps1'].map(ext => join(modules, '.bin/web-collector' + ext))])
     assert.equal(lstatSync(entry, { throwIfNoEntry: false }), undefined);
   assert.deepEqual(readFileSync(path), manifest);
-  assert.deepEqual(state(), journals);
+  assert.deepEqual(state(), saved);
   report = { inputs, host: env, probes, rows, attempt, consumerDependencies, cleanup: { remainingProcesses, uninstalled: true } };
 } finally {
   rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
