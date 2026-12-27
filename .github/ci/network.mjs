@@ -4,7 +4,8 @@ import { readFileSync, readlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import { verifyCheckout } from './checkout.mjs';
-import { buildDigest, testsDigest, sha } from './core.mjs';
+import { browserInputs } from './browsers.mjs';
+import { sha } from './core.mjs';
 
 const counts = { http: 4, browser: 4, stealth: 4 };
 // network-audit.py timestamps each sample before sleeping, including the last.
@@ -23,10 +24,10 @@ function integer(n, min = 0) {
   return n;
 }
 
-function decode(line) {
-  return decodeJson(Buffer.from(line), 'A28', false, (key, token) => {
+export function decodeNetwork(bytes) {
+  return decodeJson(bytes, 'A28', false, (key, token) => {
     // A child terminated by a signal has a negative return code.
-    assert.match(token, key === 'code' ? /^(0|-?[1-9]\d*)$/ : /^(0|[1-9]\d*)$/);
+    assert.match(token, key === 'code' || key === 'status' ? /^(0|-?[1-9]\d*)$/ : /^(0|[1-9]\d*)$/);
   });
 }
 
@@ -35,7 +36,7 @@ function lines(text, count) {
   assert.equal(rows.pop(), '', 'Incomplete A28 output');
   assert.equal(rows.length, count);
   assert.ok(!text.includes('\r'));
-  return rows.map(decode);
+  return rows.map(line => decodeNetwork(Buffer.from(line)));
 }
 
 function workload(text, ns) {
@@ -90,7 +91,7 @@ function observer(data) {
 
 export function readMeasurement(output) {
   try {
-    const data = decodeJson(output, 'A28 namespace', false);
+    const data = decodeNetwork(output);
     observer(data);
     return data;
   } catch {
@@ -119,7 +120,7 @@ export function checkObservation(data) {
   assert.ok(integer(observed_ns, 1) <= integer(data.elapsed_ns, 1));
   assert.notEqual(obs.detail.workload, null, 'Missing A28 workload');
   assert.ok(samples.length > 0);
-  const pids = new Set();
+  const lastLive = new Map();
   const lastRetired = new Map(), zombiePids = new Set();
   let local = 0, exited = 0, earliest = 0;
   for (const row of samples) {
@@ -132,7 +133,8 @@ export function checkObservation(data) {
     let pid = 0;
     for (const id of row.pids) {
       pid = integer(id, pid + 1);
-      pids.add(pid);
+      assert.ok(!zombiePids.has(pid), 'A28 live sample after confirmed retirement');
+      lastLive.set(pid, row.ns);
     }
     const retiring = new Set();
     for (const task of row.retired) {
@@ -148,13 +150,15 @@ export function checkObservation(data) {
       // even if another confirmation then saw it reaped.
       const prior = lastRetired.get(pid);
       if (prior) {
+        if (prior.birth === task.birth)
+          assert.equal(prior.liveBefore, lastLive.get(pid), 'A28 live sample between retirements of the same task');
         const consistent = prior.birth === task.birth
           ? prior.terminal !== 'gone' || task.terminal === 'gone'
           : prior.birth < task.birth && !zombiePids.has(pid);
         assert.ok(consistent, 'Inconsistent A28 terminal order');
       }
       if (task.terminal === 'zombie') zombiePids.add(pid);
-      lastRetired.set(pid, task);
+      lastRetired.set(pid, { birth: task.birth, terminal: task.terminal, liveBefore: lastLive.get(pid) });
     }
     if (row.local) assert.ok(row.pids.length);
     local += row.local;
@@ -163,24 +167,36 @@ export function checkObservation(data) {
   assert.equal(obs.denied_live, 0);
   assert.equal(obs.external_observations, 0);
   assert.equal(obs.sample_count, samples.length);
-  assert.equal(obs.process_count, integer(pids.size, 4));
+  assert.equal(obs.process_count, integer(lastLive.size, 4));
   assert.equal(obs.loopback_observations, integer(local, 1));
   assert.equal(obs.exited_observations, integer(exited));
-  return { pages: obs.pages, packets, samples: samples.length, processes: pids.size,
+  return { pages: obs.pages, packets, samples: samples.length, processes: lastLive.size,
     loopbackObservations: local, externalObservations: 0, offLoopbackPackets: 0 };
 }
 
 function inputs(head, run, browsers) {
-  const { attempt, consumer } = decodeJson(browsers, 'browser report', false);
-  return { head, run, attempt, platform: 'linux-x64', node: process.version, build: buildDigest(),
-    tests: testsDigest(), browserReport: sha(browsers), packageSha256: consumer.sha256,
-    lock: sha(readFileSync('browsers.lock.json')), dependencies: sha(readFileSync('package-lock.json')) };
+  const expected = browserInputs(head, run, 'linux-x64');
+  let attempt, packageSha256;
+  try {
+    const browser = decodeJson(browsers, 'browser report', false);
+    assert.deepEqual(browser.inputs, expected);
+    attempt = browser.attempt;
+    packageSha256 = browser.consumer.sha256;
+    assert.match(attempt, /^[1-9]\d*$/);
+    assert.match(packageSha256, /^[a-f0-9]{64}$/);
+  } catch {
+    throw new Error('Invalid browser inputs for A28');
+  }
+  return { head, run, attempt, platform: expected.platform, node: expected.node, build: expected.build,
+    tests: expected.testsSha256, browserReport: sha(browsers), packageSha256,
+    lock: expected.lock, dependencies: sha(readFileSync('package-lock.json')) };
 }
 
 export function checkNetwork(report, expected, attempt) {
   fields(report, ['inputs', 'measurement']);
   assert.deepEqual(report.inputs, expected);
   assert.match(expected.attempt, /^[1-9]\d*$/);
+  assert.match(attempt, /^[1-9]\d*$/);
   assert.ok(BigInt(expected.attempt) <= BigInt(attempt));
   return { ...checkObservation(report.measurement), inputs: expected };
 }
@@ -200,7 +216,12 @@ export function checkNetworkEvidence(evidence) {
   assert.equal(evidence.offLoopbackPackets, 0);
   assert.equal(evidence.inputs.platform, 'linux-x64');
   assert.equal(evidence.inputs.node, process.version);
-  assert.match(evidence.inputs.lock, /^[a-f0-9]{64}$/);
+  assert.match(evidence.inputs.head, /^[a-f0-9]{40}$/);
+  assert.match(evidence.inputs.run, /^[1-9]\d*$/);
+  assert.match(evidence.inputs.attempt, /^[1-9]\d*$/);
+  assert.match(evidence.reportSha256, /^[a-f0-9]{64}$/);
+  for (const key of ['lock', 'build', 'tests', 'browserReport', 'packageSha256', 'dependencies'])
+    assert.match(evidence.inputs[key], /^[a-f0-9]{64}$/);
 }
 
 export function verifyNetwork(report, dir, head, run, attempt) {

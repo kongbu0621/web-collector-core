@@ -10,6 +10,10 @@ import policy from './pr21.json' with { type: 'json' };
 // The upload also runs on failure to retain partial diagnostics. Its success
 // alone says nothing about whether this attempt finished evaluating the checks.
 export function verifiedSummary(dir, env) {
+  return checkPublication(dir, env, verify(dir, env.GITHUB_SHA, env.GITHUB_RUN_ID, env.GITHUB_RUN_ATTEMPT));
+}
+
+export function checkPublication(dir, env, validators) {
   assert.equal(env.ARCHIVE_OUTCOME, 'success', 'Evidence upload failed');
   const prefix = env.GITHUB_SERVER_URL + '/' + env.GITHUB_REPOSITORY +
     '/actions/runs/' + env.GITHUB_RUN_ID + '/artifacts/';
@@ -39,13 +43,31 @@ export function verifiedSummary(dir, env) {
   if (network.status === 'PASS') {
     assert.ok([env.BROWSER_OUTCOME, env.REGRESSION_OUTCOME, env.NETWORK_OUTCOME].every(s => s === 'success'),
       'Missing or unsuccessful A28 producer');
-    const proof = verify(dir, result.head, result.run, result.attempt).network({
+    const proof = validators.network({
       sha256: env.NETWORK_SHA256, browserSha256: env.BROWSER_SHA256,
     });
     assert.deepEqual(proof, network.evidence, 'A28 evidence differs from the measured workload');
   }
   const markdown = renderSummary(result);
   assert.equal(readFileSync(join(dir, 'summary.md'), 'utf8'), markdown, 'Summary differs from report');
+  // A failed workflow can still display successful checks. Rebuild every
+  // displayed count from its own files, including the TAP and package bytes.
+  for (const id of ['browsers', 'core', 'windows', 'consumer']) {
+    const { status, evidence } = result.checks.find(c => c.id === id);
+    if (status !== 'PASS') continue;
+    if (id === 'browsers') {
+      assert.equal(env.BROWSER_OUTCOME, 'success');
+      assert.equal(env.REGRESSION_OUTCOME, 'success');
+      assert.equal(evidence.reportSha256, env.BROWSER_SHA256, 'Unexpected browser job digest');
+    }
+    try {
+      const proof = validators[id]({ sha256: evidence.reportSha256 });
+      assert.deepEqual(proof, evidence);
+    } catch {
+      // Parser errors and assertion diffs may contain untrusted artifact text.
+      throw new Error('Cannot reproduce ' + id + ' evidence for the summary');
+    }
+  }
   return markdown + '[Download acceptance evidence](' + env.ARCHIVE_URL + ')\n';
 }
 

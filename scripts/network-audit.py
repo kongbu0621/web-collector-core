@@ -89,7 +89,7 @@ with tempfile.TemporaryDirectory() as tmp:
     started = time.monotonic_ns()
     with workload(stdout, smoke=True, env=env) as child:
         parent = psutil.Process(child.pid)
-        seen, samples, blocked = set(), 0, 0
+        last_live, samples, blocked = {}, 0, 0
         external = local = exited = 0
         retired_tasks = []
         while child.poll() is None:
@@ -113,7 +113,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     snapshot = retired_task(proc)
                     if snapshot is not None:
                         retired.append(snapshot)
-                        retired_tasks.append((proc, snapshot))
+                        retired_tasks.append((proc, snapshot, last_live.get(proc.pid)))
                         exited += 1
                         continue
                     # psutil 5 exposes the same per-process call as connections.
@@ -134,7 +134,7 @@ with tempfile.TemporaryDirectory() as tmp:
                         exited += 1
                         continue
                     local += loopbacks
-                    seen.add(proc.pid)
+                    last_live[proc.pid] = samples
                     live.add(proc.pid)
                 except psutil.NoSuchProcess:
                     exited += 1
@@ -175,17 +175,23 @@ with tempfile.TemporaryDirectory() as tmp:
     # No grace period or extra socket samples. The workload has ended.
     # All pre-observed file-table releases also require terminal proof.
     last_retired, zombie_pids = {}, set()
-    for proc, snapshot in retired_tasks:
+    for proc, snapshot, live_before in retired_tasks:
         try:
             snapshot['terminal'] = terminal_state(proc)
         except psutil.AccessDenied:
             pass
-        previous = last_retired.get(proc.pid)
-        if not snapshot['terminal'] or (previous and not consistent_terminal(previous, snapshot, proc.pid in zombie_pids)):
+        previous, prior_live = last_retired.get(proc.pid, (None, None))
+        # A matching pair of snapshots brackets the same retired task.
+        # A confirmed zombie also retained its PID through the last sample.
+        same_task = previous is not None and previous['birth'] == snapshot['birth']
+        if (not snapshot['terminal']
+                or (previous and not consistent_terminal(previous, snapshot, proc.pid in zombie_pids))
+                or (same_task and prior_live != live_before)
+                or (snapshot['terminal'] == 'zombie' and last_live.get(proc.pid) != live_before)):
             blocked += 1
         if snapshot['terminal'] == 'zombie':
             zombie_pids.add(proc.pid)
-        last_retired[proc.pid] = snapshot
+        last_retired[proc.pid] = snapshot, live_before
     log = WorkloadLog(stdout)
     try:
         rows = log.read(final=True)
@@ -194,9 +200,9 @@ with tempfile.TemporaryDirectory() as tmp:
     complete = complete_workload(rows, smoke=True, observed_ns=observed_ns)
     pages = rows[1]['counts'] if complete else {}
     ok = (child.returncode == 0 and complete and
-          local > 0 and external == blocked == 0 and len(seen) > 3)
+          local > 0 and external == blocked == 0 and len(last_live) > 3)
     report = dict(status='PASS_SAMPLE' if ok else 'NOT_PASSED', platform=platform.platform(),
-                  process_count=len(seen), sample_count=samples, denied_live=blocked,
+                  process_count=len(last_live), sample_count=samples, denied_live=blocked,
                   exited_observations=exited, loopback_observations=local,
                   external_observations=external, code=child.returncode, pages=pages,
                   vendor_credentials_injected=False,

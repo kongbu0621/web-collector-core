@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { sha } from './evidence.mjs';
 import { buildDigest, testsDigest } from './core.mjs';
 import { fixture } from './network-fixture.mjs';
-import { verifiedSummary } from './publish.mjs';
+import { checkPublication, verifiedSummary } from './publish.mjs';
 import { accepts, browserOutcomes, checkedOutcome, evaluate, renderSummary, verify } from './report.mjs';
 import policy from './pr21.json' with { type: 'json' };
 import anchors from './acceptance.json' with { type: 'json' };
@@ -18,7 +18,9 @@ import { complete, link, reviewedCoreSha256 } from './trace.mjs';
 const build = buildDigest(), tests = testsDigest(), packageSha256 = sha('pkg');
 const dependencies = sha(readFileSync('package-lock.json')), lock = sha(readFileSync('browsers.lock.json'));
 const inputs = { head: 'a'.repeat(40), run: '42', build, tests, dependencies, packageSha256 };
-const browserBytes = JSON.stringify({ attempt: '1', consumer: { sha256: packageSha256 } });
+const browserBytes = JSON.stringify({ attempt: '1', consumer: { sha256: packageSha256 },
+  inputs: { head: inputs.head, run: inputs.run, node: process.version, platform: 'linux-x64',
+    files: Object.keys(policy.browserFiles).sort(), build, testsSha256: tests, lock } });
 const networkInputs = { ...inputs, attempt: '1', browserReport: sha(browserBytes),
   node: process.version, platform: 'linux-x64', lock };
 const networkBytes = JSON.stringify({ inputs: networkInputs, measurement: fixture() });
@@ -65,6 +67,16 @@ function report(stability = false, strict = false, receipt = '', outcomes = {}) 
     baseline: policy.baseline, rf4: policy.rf4, requireRelease: strict, ...evaluate(steps, validators, stability, receipt) };
 }
 
+// These unit fixtures have real network files, but no native job, tarball
+// or 10,156-test TAP. Use independent expected results for those producers.
+function publishFixture(dir, job) {
+  const validators = verify(dir, job.GITHUB_SHA, job.GITHUB_RUN_ID, job.GITHUB_RUN_ATTEMPT);
+  for (const row of report().checks) {
+    if (['browsers', 'core', 'windows', 'consumer'].includes(row.id)) validators[row.id] = () => row.evidence;
+  }
+  return checkPublication(dir, job, validators);
+}
+
 test('A07 publication binds the dispatch input and preserves only a sanitized failure', t => {
   const dir = temporary(t);
   function publish(result, token, outcome) {
@@ -72,7 +84,7 @@ test('A07 publication binds the dispatch input and preserves only a sanitized fa
     assert.doesNotMatch(text, /private fixture/);
     writeFileSync(join(dir, 'result.json'), text);
     writeFileSync(join(dir, 'summary.md'), renderSummary(result));
-    return verifiedSummary(dir, { ...env, REPORT_OUTCOME: outcome, REPORT_SHA256: sha(text),
+    return publishFixture(dir, { ...env, REPORT_OUTCOME: outcome, REPORT_SHA256: sha(text),
       GITHUB_EVENT_NAME: 'workflow_dispatch', INCLUDE_STABILITY: 'true', A07_RECEIPT: token });
   }
   const input = 'private fixture';
@@ -94,7 +106,7 @@ test("only this attempt's verified result and matching summary may be published"
   const dir = temporary(t);
   const result = report();
   const json = join(dir, 'result.json'), md = join(dir, 'summary.md');
-  const publish = changes => verifiedSummary(dir, {
+  const publish = changes => publishFixture(dir, {
     ...env, REPORT_OUTCOME: 'success', REPORT_SHA256: sha(JSON.stringify(result)), ...changes,
   });
   writeFileSync(md, renderSummary(result));
@@ -149,7 +161,7 @@ test('publication rejects rewritten summaries, duplicate rows and substituted ca
     const bytes = JSON.stringify(r);
     writeFileSync(join(dir, 'result.json'), bytes);
     writeFileSync(join(dir, 'summary.md'), renderSummary(r));
-    return verifiedSummary(dir, { ...env, GITHUB_EVENT_NAME: 'workflow_dispatch', INCLUDE_STABILITY: 'true',
+    return publishFixture(dir, { ...env, GITHUB_EVENT_NAME: 'workflow_dispatch', INCLUDE_STABILITY: 'true',
       REPORT_OUTCOME: 'success', REPORT_SHA256: sha(bytes), ...overrides });
   }
   assert.match(publish(() => {}), /CI PASS · Release BLOCKED/);
@@ -191,7 +203,7 @@ test('A28 publication rejects contradictory measurements even with a matching re
   const publish = result => {
     const bytes = JSON.stringify(result);
     writeFileSync(join(dir, 'result.json'), bytes);
-    return verifiedSummary(dir, { ...env, REPORT_OUTCOME: 'success', REPORT_SHA256: sha(bytes) });
+    return publishFixture(dir, { ...env, REPORT_OUTCOME: 'success', REPORT_SHA256: sha(bytes) });
   };
   assert.match(publish(original), /No off-loopback packets/);
   for (const change of [
@@ -223,7 +235,7 @@ test('A28 publication replays the original job files and fails closed on missing
     const bytes = JSON.stringify(result);
     writeFileSync(join(dir, 'result.json'), bytes);
     writeFileSync(join(dir, 'summary.md'), renderSummary(result));
-    return verifiedSummary(dir, { ...env, REPORT_OUTCOME: 'success', REPORT_SHA256: sha(bytes), ...changes });
+    return publishFixture(dir, { ...env, REPORT_OUTCOME: 'success', REPORT_SHA256: sha(bytes), ...changes });
   };
   assert.match(publish(), /No off-loopback packets/);
   for (const [name, bytes] of [['network.json', networkBytes], ['browsers.json', browserBytes]]) {
@@ -265,7 +277,7 @@ test('A28 release, matrix and summary agree when prerequisites fail or the audit
     const bytes = JSON.stringify(r);
     writeFileSync(join(dir, 'result.json'), bytes);
     writeFileSync(join(dir, 'summary.md'), renderSummary(r));
-    const summary = verifiedSummary(dir, { ...env, REPORT_SHA256: sha(bytes),
+    const summary = publishFixture(dir, { ...env, REPORT_SHA256: sha(bytes),
       REPORT_OUTCOME: expected === 'PASS' ? 'success' : 'failure' });
     assert.equal(summary.includes('A28 verified'), expected === 'PASS', label);
     assert.ok(summary.includes('| A28 cloud independence audit | ' + expected + ' |'), label);
@@ -329,6 +341,84 @@ test('A28 still binds the candidate and trace when an unrelated job fails', () =
   }
 });
 
+test('publication requires raw files for each displayed pass even in a failed workflow', t => {
+  const dir = temporary(t);
+  for (const id of ['browsers', 'core', 'windows', 'consumer']) {
+    const outcomes = Object.fromEntries(['browsers', 'core', 'windows', 'consumer', 'network']
+      .filter(name => name !== id).map(name => [name, 'skipped']));
+    const result = report(false, false, '', outcomes);
+    const bytes = JSON.stringify(result);
+    writeFileSync(join(dir, 'result.json'), bytes);
+    writeFileSync(join(dir, 'summary.md'), renderSummary(result));
+    assert.throws(() => verifiedSummary(dir, { ...env, REPORT_SHA256: sha(bytes), REPORT_OUTCOME: 'failure' }),
+      new RegExp('reproduce ' + id), id);
+  }
+});
+
+test('publication rejects rewritten displayed counts with a matching summary and digest', t => {
+  const dir = temporary(t);
+  for (const outcomes of [{}, { inputs: 'failure' }, { network: 'skipped' }]) {
+    const source = report(false, false, '', outcomes);
+    function publish(r, changes) {
+      const bytes = JSON.stringify(r);
+      writeFileSync(join(dir, 'result.json'), bytes);
+      writeFileSync(join(dir, 'summary.md'), renderSummary(r));
+      return publishFixture(dir, { ...env, REPORT_SHA256: sha(bytes),
+        REPORT_OUTCOME: r.ci === 'PASS' ? 'success' : 'failure', ...changes });
+    }
+    assert.match(publish(source), /browser tests passed/);
+    assert.throws(() => publish(source, { BROWSER_SHA256: sha('wrong job') }));
+    assert.throws(() => publish(source, { REGRESSION_OUTCOME: 'skipped' }));
+    for (const [id, field] of [['browsers', 'pass'], ['browsers', 'files'], ['core', 'pass'],
+      ['core', 'files'], ['consumer', 'checks'], ['windows', 'cases']]) {
+      const edited = structuredClone(source);
+      edited.checks.find(c => c.id === id).evidence[field]++;
+      assert.throws(() => publish(edited), new RegExp('reproduce ' + id));
+    }
+  }
+});
+
+test('unsuccessful checks cannot retain evidence or display stale counts', () => {
+  const passed = report();
+  for (const id of ['core', 'browsers', 'consumer', 'windows']) {
+    for (const outcome of ['skipped', 'cancelled', 'failure']) {
+      const r = report(false, false, '', { [id]: outcome });
+      assert.equal(checkedOutcome(r, false, false), false);
+      r.checks.find(c => c.id === id).evidence = passed.checks.find(c => c.id === id).evidence;
+      assert.throws(() => renderSummary(r), /Unexpected .* evidence/);
+      assert.throws(() => checkedOutcome(r, false, false), /Unexpected .* evidence/);
+    }
+  }
+});
+
+test('A28 verifies the browser candidate even if both job digests are recomputed', t => {
+  const dir = temporary(t);
+  const validators = verify(dir, inputs.head, inputs.run, '2');
+  const check = (raw, packageHash = packageSha256) => {
+    const network = JSON.parse(networkBytes);
+    network.inputs.browserReport = sha(raw);
+    network.inputs.packageSha256 = packageHash;
+    const bytes = JSON.stringify(network);
+    writeFileSync(join(dir, 'browsers/browsers.json'), raw);
+    writeFileSync(join(dir, 'browsers/network.json'), bytes);
+    const steps = browserOutcomes({ outcome: 'success' }, { ...env, BROWSER_SHA256: sha(raw), NETWORK_SHA256: sha(bytes) });
+    const result = evaluate(steps, validators);
+    assert.doesNotMatch(JSON.stringify(result), /private/);
+    return result.checks.find(c => c.id === 'network').status;
+  };
+  assert.equal(check(browserBytes), 'PASS');
+  for (const key of Object.keys(JSON.parse(browserBytes).inputs)) {
+    const changed = JSON.parse(browserBytes);
+    changed.inputs[key] = key === 'files' ? [] : 'different';
+    assert.equal(check(JSON.stringify(changed)), 'FAIL', key);
+  }
+  const changed = JSON.parse(browserBytes);
+  changed.consumer.sha256 = 'private';
+  assert.equal(check(JSON.stringify(changed), 'private'), 'FAIL');
+  assert.equal(check('private'), 'FAIL');
+  assert.equal(check(browserBytes), 'PASS');
+});
+
 test('A28 validation reports malformed input without quoting observer data', t => {
   const dir = temporary(t);
   const validators = verify(dir, inputs.head, inputs.run, '2');
@@ -346,7 +436,8 @@ test('A28 validation reports malformed input without quoting observer data', t =
     entry.measurement.observer = JSON.stringify(obs) + '\n';
     return JSON.stringify(entry);
   };
-  for (const bytes of [marker, changed(o => o.platform = marker),
+  for (const bytes of [marker, networkBytes.replace('"off4":1', '"off4":1.0'),
+    networkBytes.replace('"status":0', '"status":0e0'), changed(o => o.platform = marker),
     changed(o => o.detail.workload = marker + '\n'), changed(o => o.detail.samples[0].pids = [marker])]) {
     const result = check(bytes);
     assert.equal(result.status, 'FAIL');

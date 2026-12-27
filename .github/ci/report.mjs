@@ -14,7 +14,7 @@ import { verifyWindows } from './native-report.mjs';
 import { candidate } from './candidate.mjs';
 import { practiceCheck, receiptFrom } from './a07.mjs';
 import { labels, trace, coverage, complete, a28Status } from './trace.mjs';
-import { checkNetworkEvidence, verifyNetwork } from './network.mjs';
+import { checkNetworkEvidence, decodeNetwork, verifyNetwork } from './network.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
 const required = ['checkout', 'node', 'python', 'environment', 'rules', 'baseline', 'build',
@@ -86,6 +86,9 @@ export function browserOutcomes(download, env) {
   };
   const browsers = step(test, env.BROWSER_SHA256);
   const network = step(audit, env.NETWORK_SHA256);
+  // Installation can fail before either command starts. Keep the failed
+  // browser job visible without claiming that a skipped audit ran.
+  if (job === 'failure' && network.outcome !== 'failure') return { browsers: { outcome: 'failure' }, network };
   // The audit consumes the report written by the preceding regression step.
   if (network.outcome === 'success' && test !== 'success') return { browsers, network: { outcome: 'failure' } };
   return { browsers, network };
@@ -253,14 +256,15 @@ export function checkPack(pack, cwd = process.cwd()) {
 export function verify(dir, head, run, attempt, stability = false) {
   const read = name => decodeText(readFileSync(join(dir, name)));
   const json = name => decodeJson(readFileSync(join(dir, name + '.json')), name, false);
-  const recorded = (file, validate) => outputs => {
+  const recorded = (file, validate, decode = bytes =>
+    file.endsWith('.json') ? decodeJson(bytes, file, false) : decodeText(bytes)) => outputs => {
     const bytes = readFileSync(join(dir, file));
     const reportSha256 = sha(bytes);
     assert.equal(outputs?.sha256, reportSha256, 'Missing or mismatched step output: ' + file);
-    return { ...validate(file.endsWith('.json') ? decodeJson(bytes, file, false) : decodeText(bytes)), reportSha256 };
+    return { ...validate(decode(bytes)), reportSha256 };
   };
   const network = recorded('browsers/network.json', report =>
-    verifyNetwork(report, join(dir, 'browsers'), head, run, attempt));
+    verifyNetwork(report, join(dir, 'browsers'), head, run, attempt), decodeNetwork);
   return {
     rules: recorded('report-tests.tap', tap => {
       const results = [];
@@ -412,7 +416,10 @@ export function evaluate(steps, validators, stability = false, receipt = '') {
         ? { ...outputs, browserSha256: steps.browsers?.outputs?.sha256 } : outputs);
       return { id, status: 'PASS', evidence };
     } catch (error) {
-      return { id, status: 'FAIL', reason: error.message.slice(0, 300) };
+      // Browser parser excerpts can contain parts of the shared A28 input.
+      const reason = id === 'browsers' ? 'Browser evidence is missing, malformed or inconsistent with the job'
+        : error.message.slice(0, 300);
+      return { id, status: 'FAIL', reason };
     }
   });
   return summarize(checks, stability, receipt);
@@ -482,12 +489,16 @@ function sameCandidate({ head, run, attempt, checks }) {
   if (stability) checkCandidateInputs(stability.inputs, head, run, core, consumer);
 }
 
+function checkFailedEvidence(checks) {
+  for (const { id, status, evidence } of checks) {
+    if (status !== 'PASS')
+      assert.equal(evidence, undefined, 'Unexpected ' + (id === 'network' ? 'A28' : id) + ' evidence for an unsuccessful step');
+  }
+}
+
 function networkSummary({ checks, head, run }) {
   const { status, evidence } = checks.find(c => c.id === 'network');
-  if (status !== 'PASS') {
-    assert.equal(evidence, undefined, 'Unexpected A28 evidence for an unsuccessful step');
-    return;
-  }
+  if (status !== 'PASS') return;
   checkNetworkEvidence(evidence);
   const baseline = checks.find(c => c.id === 'baseline');
   if (baseline.status === 'PASS') {
@@ -521,6 +532,7 @@ export function checkedOutcome(result, requireRelease, stability) {
   const { checks, ci, release, releaseChecks, coverage: matrix, optional } = result;
   assert.deepEqual(checks.map(c => c.id), checkIds(stability), 'Unexpected CI checks');
   assert.ok(checks.every(c => ['PASS', 'FAIL', 'BLOCKED', 'NOT_RUN'].includes(c.status)));
+  checkFailedEvidence(checks);
   const receipt = receiptFrom(result);
   if (receipt) assert.equal(result.event, 'workflow_dispatch');
   const expected = summarize(checks, stability, receipt);
@@ -546,6 +558,7 @@ export function accepts(result, requireRelease, stability = requireRelease) {
   }
 }
 export function renderSummary(result) {
+  checkFailedEvidence(result.checks);
   const core = result.checks.find(c => c.id === 'core').evidence;
   const consumer = result.checks.find(c => c.id === 'consumer').evidence;
   const browsers = result.checks.find(c => c.id === 'browsers')?.evidence;

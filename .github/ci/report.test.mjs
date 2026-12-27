@@ -904,6 +904,10 @@ test('separate browser and A28 outcomes never promote skipped or unverified work
     return [result.ci, ...['browsers', 'network'].map(id => result.checks.find(r => r.id === id).status)];
   };
   assert.deepEqual(state('failure', 'failure', 'skipped'), ['FAIL', 'FAIL', 'NOT_RUN']);
+  assert.deepEqual(state('failure', 'skipped', 'skipped'), ['FAIL', 'FAIL', 'NOT_RUN']);
+  assert.deepEqual(state('failure', 'cancelled', 'skipped'), ['FAIL', 'FAIL', 'NOT_RUN']);
+  assert.deepEqual(state('failure', 'skipped', 'cancelled'), ['FAIL', 'FAIL', 'BLOCKED']);
+  assert.deepEqual(state('skipped', 'skipped', 'skipped'), ['BLOCKED', 'NOT_RUN', 'NOT_RUN']);
   assert.deepEqual(state('cancelled', 'cancelled', 'skipped'), ['BLOCKED', 'BLOCKED', 'NOT_RUN']);
   assert.deepEqual(state('failure', 'success', 'failure'), ['FAIL', 'BLOCKED', 'FAIL']);
   assert.deepEqual(state('success', 'success', 'success', 'success'), ['PASS', 'PASS', 'PASS']);

@@ -16,7 +16,7 @@ function inventory(platform) {
   return readFileSync(platform === 'linux-arm64' ? 'browser-locks/linux-arm64.json' : 'browsers.lock.json');
 }
 
-function inputs(head, run, platform) {
+export function browserInputs(head, run, platform) {
   const files = readdirSync('tests/browser', { withFileTypes: true })
     .filter(e => e.isFile() && e.name.endsWith('.test.mjs'))
     .map(e => 'tests/browser/' + e.name).sort();
@@ -46,7 +46,7 @@ export function checkBrowsers(report, expected, attempt, cases, tap) {
 }
 
 export function verifyBrowsers(report, dir, head, run, attempt, platform = 'linux-x64') {
-  return checkBrowsers(report, inputs(head, run, platform), attempt,
+  return checkBrowsers(report, browserInputs(head, run, platform), attempt,
     decodeText(readFileSync(join(dir, 'cases.ndjson'))), decodeText(readFileSync(join(dir, 'results.tap'))));
 }
 
@@ -55,7 +55,7 @@ export async function runBrowserChecks(dir, head, run, attempt, platform) {
   assert.equal(process.platform + '-' + process.arch, platform);
   assert.ok(path && isAbsolute(path), 'Explicit browser installation required');
   verifyCheckout(head);
-  const before = inputs(head, run, platform);
+  const before = browserInputs(head, run, platform);
   const manifest = readFileSync(path);
   const { capabilities } = await import('../../dist/index.js');
   const probes = probeEvidence(await capabilities({ browser_manifest: path }), decodeJson(manifest, 'manifest'),

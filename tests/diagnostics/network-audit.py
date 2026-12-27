@@ -83,6 +83,8 @@ def workload_bytes(path):
             threads = 2 if case == 'files-threads' else 1
             return f'Pid: 14\nTgid: 14\nThreads: {threads}\nFDSize: {size}\n'.encode()
         flags = 4194304 if case == 'files-unmarked' else 4194316
+        if case == 'files-sequence' and control['terminals'][now // tick_ns] == 'live':
+            flags = 4194304
         if case == 'files-invalid-flags':
             flags = -1
         birth = control['births'][now // tick_ns] if case == 'files-sequence' else 9001
@@ -237,6 +239,8 @@ class Process:
                 addresses = [] if control.get('only') else ['::1']
             return [SimpleNamespace(raddr=SimpleNamespace(ip=a)) for a in addresses]
         if self.pid == 14 and case.startswith('files-'):
+            if case == 'files-sequence' and self.terminal == 'live':
+                return [SimpleNamespace(raddr=SimpleNamespace(ip='127.0.0.1'))]
             raise PermissionError()
         if self.pid == 14 and (case in exit_cases or case in ('denied', 'gone', 'status-denied', 'became-zombie',
                                                              'unmarked-exit', 'stat-error', 'reused-zombie', 'reaped-zombie')):

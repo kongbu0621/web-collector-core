@@ -43,6 +43,22 @@ test('A28 retains safe failure diagnostics without archiving unexpected text', (
   assert.throws(() => readMeasurement(Buffer.from(marker)), { message: 'Malformed A28 diagnostics' });
 });
 
+test('A28 kernel counters and observer metadata require integer JSON tokens', () => {
+  const m = fixture();
+  const original = JSON.stringify(m);
+  const update = (field, value, replacement) => {
+    const edited = original.replace('"' + field + '":' + value, '"' + field + '":' + replacement);
+    assert.notEqual(edited, original);
+    return Buffer.from(edited);
+  };
+  for (const [field, value, text] of [
+    ['status', 0, '-0'], ['status', 0, '0.0'], ['uid', 1001, '1001.0'],
+    ['elapsed_ns', m.elapsed_ns, '51e7'], ['local_packets', 40, '4e1'],
+    ['off4', 1, '1.0'], ['off6', 1, '1e0'],
+  ]) assert.throws(() => readMeasurement(update(field, value, text)), /Malformed A28 diagnostics/, field);
+  assert.equal(readMeasurement(update('status', 0, '-9')).status, -9);
+});
+
 test('A28 cannot pass on a browser report alone or when the audit was skipped', () => {
   const validators = Object.fromEntries(Object.keys(verify('unused')).map(id => [id, () => ({})]));
   const steps = Object.fromEntries(evaluate({}, {}).checks.map(c => [c.id, { outcome: 'success' }]));
@@ -157,6 +173,31 @@ test('A28 preserves terminal order across repeated snapshots and PID reuse', () 
     const verify = () => checkObservation({ ...data, elapsed_ns: obs.detail.observed_ns, observer: JSON.stringify(obs) + '\n' });
     if (valid) assert.equal(verify().samples, births.length);
     else assert.throws(verify, /terminal order/);
+  }
+});
+
+test('A28 never credits a live sample inside a confirmed retirement', () => {
+  const data = fixture();
+  for (const [births, terminals, valid] of [
+    [[90, 90], ['live', 'zombie'], true],
+    [[90, 90], ['zombie', 'live'], false],
+    [[90, 90, 90], ['zombie', 'gone', 'live'], false],
+    [[90, 90, 90], ['gone', 'live', 'gone'], false],
+    [[90, 90, 90, 91], ['gone', 'live', 'gone', 'live'], false],
+    [[90, 91, 91], ['gone', 'live', 'zombie'], true],
+    [[90, 91], ['gone', 'live'], true],
+  ]) {
+    const obs = sample('files-sequence', { births, terminals });
+    const rows = obs.detail.samples;
+    assert.deepEqual(rows.map(row => row.pids.includes(14) ? 'live' : row.retired[0].terminal), terminals);
+    assert.equal(obs.status, valid ? 'PASS_SAMPLE' : 'NOT_PASSED', JSON.stringify({ births, terminals }));
+    assert.equal(obs.denied_live > 0, !valid);
+    obs.status = 'PASS_SAMPLE';
+    obs.denied_live = 0;
+    obs.platform = JSON.parse(data.observer).platform;
+    const verify = () => checkObservation({ ...data, elapsed_ns: obs.detail.observed_ns, observer: JSON.stringify(obs) + '\n' });
+    if (valid) assert.equal(verify().samples, births.length);
+    else assert.throws(verify, /live sample/);
   }
 });
 
