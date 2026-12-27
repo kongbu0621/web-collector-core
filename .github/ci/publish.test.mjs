@@ -35,13 +35,17 @@ function report(stability = false, strict = false, receipt = '') {
     index.set(file, [...(index.get(file) ?? []), ...names.map(name => [name, 'test'])]);
   const review = { status: 'PASS' };
   const data = {
-    baseline: { head, testsSha256: tests, sha256: { 'package-lock.json': dependencies } },
+    baseline: { head, testsSha256: tests, node: process.version,
+      sha256: { 'package-lock.json': dependencies, 'browsers.lock.json': sha('browser lock') } },
     core: { build, testsSha256: tests, trace: link(index), files: 1, pass: 1 },
     consumer: { sha256: packageSha256, review, candidate: { lock: dependencies }, checks: 1 },
-    browsers: { attempt: '1', build, testsSha256: tests, consumer: { sha256: packageSha256, checks: 1 }, review,
+    browsers: { attempt: '1', lock: sha('browser lock'), build, testsSha256: tests,
+      consumer: { sha256: packageSha256, checks: 1 }, review,
       probes: { chromium: { version: '1' }, camoufox: { version: '2' } }, files: 1, pass: 1 },
     windows: { attempt: '2', inputs: { ...inputs }, host: { release: '10' }, cases: 1, review },
-    network: { inputs: { ...inputs, attempt: '1', browserReport: sha('browsers') }, samples: 1, packets: 1 },
+    network: { inputs: { ...inputs, attempt: '1', browserReport: sha('browsers'), node: process.version,
+      platform: 'linux-x64', lock: sha('browser lock') }, pages: { http: 4, browser: 4, stealth: 4 },
+      samples: 1, packets: 1, processes: 4, loopbackObservations: 1, externalObservations: 0, offLoopbackPackets: 0 },
     stability: { attempt: '2', inputs: { ...inputs } },
   };
   const steps = Object.fromEntries(evaluate({}, {}, stability).checks.map(({ id }) => [id, { outcome: 'success' }]));
@@ -152,6 +156,8 @@ test('publication rejects rewritten summaries, duplicate rows and substituted ca
     (r, e) => e.windows.inputs.run = '41',
     (r, e) => e.stability.inputs.packageSha256 = sha('other'),
     (r, e) => e.network.inputs.browserReport = sha('other'),
+    (r, e) => e.browsers.lock = sha('other'),
+    (r, e) => e.baseline.sha256['browsers.lock.json'] = sha('other'),
     (r, e) => e.core.build = sha('other'),
     (r, e) => e.windows.attempt = '3',
     (r, e) => e.stability.attempt = '1',
@@ -165,6 +171,38 @@ test('publication rejects rewritten summaries, duplicate rows and substituted ca
   ]) assert.throws(() => publish(change), undefined, String(change));
   assert.throws(() => publish(() => {}, { INCLUDE_STABILITY: 'false' }));
   assert.throws(() => publish(r => r.release = 'PASS', { REPORT_OUTCOME: 'failure' }));
+});
+
+test('A28 publication rejects contradictory measurements even with a matching report digest', t => {
+  const dir = temporary(t);
+  const original = report();
+  writeFileSync(join(dir, 'summary.md'), renderSummary(original));
+  const publish = result => {
+    const bytes = JSON.stringify(result);
+    writeFileSync(join(dir, 'result.json'), bytes);
+    return verifiedSummary(dir, { ...env, REPORT_OUTCOME: 'success', REPORT_SHA256: sha(bytes) });
+  };
+  assert.match(publish(original), /No off-loopback packets/);
+  for (const change of [
+    n => n.pages.http--, n => n.pages.browser--, n => n.pages.stealth--,
+    n => n.externalObservations++, n => n.offLoopbackPackets++, n => delete n.offLoopbackPackets,
+    n => n.packets = 0, n => n.processes = 3, n => n.samples = 0, n => n.loopbackObservations = 0,
+    n => n.samples = '1', n => n.packets = Number.MAX_SAFE_INTEGER + 1,
+    n => n.inputs.lock = sha('other'), n => n.inputs.platform = 'linux-arm64', n => n.inputs.node = 'v0.0.0',
+    n => n.denied_live = 1, n => n.inputs.extra = true,
+  ]) {
+    const edited = structuredClone(original);
+    change(edited.checks.find(c => c.id === 'network').evidence);
+    assert.equal(accepts(edited, false), false, String(change));
+    assert.throws(() => renderSummary(edited), undefined, String(change));
+    assert.throws(() => publish(edited), undefined, String(change));
+  }
+  const failed = structuredClone(original);
+  const step = failed.checks.find(c => c.id === 'network');
+  step.status = 'FAIL';
+  assert.throws(() => renderSummary(failed), /Unexpected A28 evidence/);
+  delete step.evidence;
+  assert.doesNotMatch(renderSummary(failed), /No off-loopback packets/);
 });
 
 test('completed failure reports survive publication but interrupted reports do not', t => {

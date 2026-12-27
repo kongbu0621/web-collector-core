@@ -14,7 +14,7 @@ import { verifyWindows } from './native-report.mjs';
 import { candidate } from './candidate.mjs';
 import { practiceCheck, receiptFrom } from './a07.mjs';
 import { labels, trace, coverage, complete } from './trace.mjs';
-import { verifyNetwork } from './network.mjs';
+import { checkNetworkEvidence, verifyNetwork } from './network.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
 const required = ['checkout', 'node', 'python', 'environment', 'rules', 'baseline', 'build',
@@ -453,8 +453,6 @@ function sameCandidate({ head, run, attempt, checks }) {
   assert.equal(browsers.build, core.build);
   assert.equal(baseline.testsSha256, core.testsSha256);
   assert.equal(browsers.testsSha256, core.testsSha256);
-  assert.equal(network.inputs.browserReport, browsers.reportSha256);
-  assert.equal(network.inputs.attempt, browsers.attempt);
   // A29 must run on this attempt. Native jobs can be reused in the same run.
   for (const job of [browsers, windows]) {
     assert.match(job.attempt, /^[1-9]\d*$/);
@@ -469,6 +467,27 @@ function sameCandidate({ head, run, attempt, checks }) {
     assert.equal(inputs.tests, core.testsSha256);
     assert.equal(inputs.packageSha256, consumer.sha256);
   }
+}
+
+function networkSummary(checks) {
+  const { status, evidence } = checks.find(c => c.id === 'network');
+  if (status !== 'PASS') {
+    assert.equal(evidence, undefined, 'Unexpected A28 evidence for an unsuccessful step');
+    return;
+  }
+  checkNetworkEvidence(evidence);
+  const baseline = checks.find(c => c.id === 'baseline');
+  if (baseline.status === 'PASS') {
+    assert.equal(evidence.inputs.node, baseline.evidence.node);
+    assert.equal(evidence.inputs.lock, baseline.evidence.sha256['browsers.lock.json']);
+  }
+  const browsers = checks.find(c => c.id === 'browsers');
+  if (browsers.status === 'PASS') {
+    assert.equal(evidence.inputs.browserReport, browsers.evidence.reportSha256);
+    assert.equal(evidence.inputs.attempt, browsers.evidence.attempt);
+    assert.equal(evidence.inputs.lock, browsers.evidence.lock);
+  }
+  return evidence;
 }
 
 // A consistent failure may be published as a diagnostic. An inconsistent
@@ -491,6 +510,7 @@ export function checkedOutcome(result, requireRelease, stability) {
   if (requireRelease || 'requireRelease' in result) {
     assert.equal(result.requireRelease, requireRelease);
     if (stability) assert.equal(result.event, 'workflow_dispatch');
+    networkSummary(checks);
     if (ci === 'PASS') sameCandidate(result);
   }
   return ci === 'PASS' && receipt !== 'invalid' && (!requireRelease || (release === 'PASS' && complete(matrix)));
@@ -508,7 +528,7 @@ export function renderSummary(result) {
   const consumer = result.checks.find(c => c.id === 'consumer').evidence;
   const browsers = result.checks.find(c => c.id === 'browsers')?.evidence;
   const windows = result.checks.find(c => c.id === 'windows')?.evidence;
-  const network = result.checks.find(c => c.id === 'network')?.evidence;
+  const network = networkSummary(result.checks);
   const source = result.releaseChecks.find(c => c.id.startsWith('A07 '));
   const rows = [...result.checks, ...result.releaseChecks, ...result.optional];
   return [

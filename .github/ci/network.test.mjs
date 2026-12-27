@@ -45,10 +45,25 @@ test('A28 counts a kernel exit in progress only after terminal confirmation in t
     assert.equal(row.closing, 1);
     assert.equal(row.confirmed, 1);
   }
+  const gone = sample('exiting-gone');
+  assert.equal(gone.status, 'PASS_SAMPLE');
+  assert.equal(gone.exited_observations, 2);
+  assert.ok(gone.detail.samples.every(row => row.closing === 1 && row.confirmed === 1));
   for (const name of ['stuck-exit', 'lost-exit', 'unmarked-exit', 'stat-error']) {
     const denied = sample(name);
     assert.equal(denied.status, 'NOT_PASSED');
     assert.equal(denied.denied_live, 2);
+  }
+});
+
+test('A28 does not waive a denial on a reused PID or invalid kernel identity', () => {
+  for (const name of ['reused-zombie', 'reused-before-exit', 'reused-exit', 'wrong-pid', 'missing-birth', 'files-invalid-flags']) {
+    const denied = sample(name);
+    assert.equal(denied.status, 'NOT_PASSED', name);
+    assert.equal(denied.denied_live, 2, name);
+    assert.equal(denied.exited_observations, 0, name);
+    assert.ok(denied.detail.samples.every(row => row.denied === 1 && row.confirmed === 0), name);
+    assert.ok(denied.detail.samples.every(row => row.closing === Number(name === 'reused-exit')), name);
   }
 });
 
@@ -67,6 +82,7 @@ test('A28 follows tasks without a file table to exit and rejects live or ambiguo
     s => s.retired[0].pid = 10, s => s.retired[0].birth = 0, s => s.retired[0].flags = 0,
     s => s.retired[0].terminal = 'running', s => s.retired[0].fds = 1,
     s => s.retired[0].threads = 2, s => s.retired.push({ ...s.retired[0] }),
+    s => s.retired[0].flags = 2 ** 32 + 4, s => s.retired[0].extra = 'unused',
   ]) {
     const edited = structuredClone(result);
     change(edited.detail.samples[0]);
@@ -84,6 +100,36 @@ function fixture() {
     interfaces: ['lo'], counters: [count(0, 0, 0), count(0, 1, 1), count(40, 1, 1), count(40, 2, 2)],
     observer: JSON.stringify(result) + '\n' };
 }
+
+test('A28 requires the full sampling interval including the last exit confirmation', () => {
+  const data = fixture();
+  const obs = sample('exiting');
+  obs.platform = JSON.parse(data.observer).platform;
+  const check = (first, last) => {
+    obs.detail.samples[0].ns = first;
+    obs.detail.samples[1].ns = last;
+    return checkObservation({ ...data, observer: JSON.stringify(obs) + '\n' });
+  };
+  assert.equal(check(0, 25_000_000).samples, 2);
+  assert.equal(check(450_000_000, 475_000_000).samples, 2);
+  assert.throws(() => check(0, 24_999_999));
+  assert.throws(() => check(450_000_000, 475_000_001));
+});
+
+test('A28 requires canonical namespace identities and only the recorded observer fields', () => {
+  const data = fixture();
+  for (const change of [
+    m => m.namespace = 'net:[01]', m => m.parent = 'net:[0]', m => m.extra = true,
+    (m, o) => o.platform = 'Linux-6.8-x86_64evil', (m, o) => delete o.limitations,
+    (m, o) => o.limitations = '', (m, o) => o.extra = true, (m, o) => o.detail.extra = true,
+    (m, o) => o.detail.samples[0].extra = true,
+  ]) {
+    const m = structuredClone(data), o = JSON.parse(m.observer);
+    change(m, o);
+    m.observer = JSON.stringify(o) + '\n';
+    assert.throws(() => checkObservation(m), undefined, String(change));
+  }
+});
 
 test('A28 rejects broken controls, off-loopback packets and inconsistent socket samples', () => {
   const data = fixture();
@@ -122,6 +168,7 @@ test('A28 replays all workload rows and binds the exact browser job, run and bui
     dependencies: 'f', packageSha256: 'g' };
   const report = { inputs: structuredClone(expected), measurement };
   assert.equal(checkNetwork(report, expected, '3').pages.stealth, 4);
+  assert.throws(() => checkNetwork({ ...report, extra: true }, expected, '3'));
   assert.throws(() => checkNetwork(report, expected, '1'));
   for (const key of Object.keys(expected)) {
     const other = structuredClone(report);

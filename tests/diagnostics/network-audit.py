@@ -72,6 +72,8 @@ if case == 'deep':
     text += deep + '\n'
 
 read_bytes, read_text = Path.read_bytes, Path.read_text
+exit_cases = {'exiting', 'exiting-gone', 'stuck-exit', 'lost-exit', 'reused-exit',
+              'reused-before-exit', 'wrong-pid', 'missing-birth'}
 
 
 def workload_bytes(path):
@@ -81,12 +83,18 @@ def workload_bytes(path):
             threads = 2 if case == 'files-threads' else 1
             return f'Pid: 14\nTgid: 14\nThreads: {threads}\nFDSize: {size}\n'.encode()
         flags = 4194304 if case == 'files-unmarked' else 4194316
+        if case == 'files-invalid-flags':
+            flags = -1
         return f'14 (a ) tricky) R 1 1 1 0 -1 {flags} 0 0 0 0 0 0 0 0 0 0 1 0 9001 0 0'.encode()
     if path.as_posix().startswith('/proc/'):
         if case == 'stat-error':
             raise PermissionError()
-        flags = 4194316 if case in ('exiting', 'stuck-exit', 'lost-exit') else 4194304
-        return f'14 (a ) tricky) R 1 1 1 0 -1 {flags} 0 0'.encode()
+        pid = int(path.parent.name)
+        flags = 4194316 if pid == 14 and case in exit_cases else 4194304
+        if case == 'wrong-pid':
+            pid += 1
+        birth = 0 if case == 'missing-birth' else 9001
+        return f'{pid} (a ) tricky) R 1 1 1 0 -1 {flags} 0 0 0 0 0 0 0 0 0 0 1 0 {birth} 0 0'.encode()
     if path.name == 'events.ndjson':
         if case == 'missing':
             raise FileNotFoundError()
@@ -107,6 +115,7 @@ now = 0
 
 def sleep(seconds):
     global now
+    assert seconds == 0.025
     # Two delayed samples, independent of the child's reported duration.
     now += 250_000_000
 
@@ -181,10 +190,12 @@ class Process:
             if self.transition == 'denied':
                 raise PermissionError()
         if self.pid == 14:
-            if now >= 500_000_000 and case == 'files-dropped':
+            if now >= 500_000_000 and case in ('files-dropped', 'files-invalid-flags'):
                 return 'zombie'
             if self.denied_at is not None and now > self.denied_at:
-                if case in ('exiting', 'unmarked-exit'):
+                if case == 'exiting-gone':
+                    raise ProcessLookupError()
+                if case in ('exiting', 'unmarked-exit', 'reused-exit', 'reused-before-exit', 'wrong-pid', 'missing-birth'):
                     return 'zombie'
                 if case == 'lost-exit':
                     raise PermissionError()
@@ -192,11 +203,14 @@ class Process:
                 raise ProcessLookupError()
             if self.denied and case == 'status-denied':
                 raise PermissionError()
-            if case == 'zombie' or (self.denied and case == 'became-zombie'):
+            if case == 'zombie' or (self.denied and case in ('became-zombie', 'reused-zombie')):
                 return 'zombie'
         return 'running'
 
     def is_running(self):
+        if self.denied_at is not None and (case in ('reused-zombie', 'reused-before-exit') or
+                                           (case == 'reused-exit' and now > self.denied_at)):
+            return False
         return self.transition != 'stale' and not (self.after_read and self.transition == 'reused')
 
     def read(self, kind):
@@ -212,8 +226,8 @@ class Process:
             return [SimpleNamespace(raddr=SimpleNamespace(ip=a)) for a in addresses]
         if self.pid == 14 and case.startswith('files-'):
             raise PermissionError()
-        if self.pid == 14 and case in ('denied', 'gone', 'status-denied', 'became-zombie',
-                                       'exiting', 'stuck-exit', 'lost-exit', 'unmarked-exit', 'stat-error'):
+        if self.pid == 14 and (case in exit_cases or case in ('denied', 'gone', 'status-denied', 'became-zombie',
+                                                             'unmarked-exit', 'stat-error', 'reused-zombie')):
             self.denied = True
             self.denied_at = now
             raise PermissionError()

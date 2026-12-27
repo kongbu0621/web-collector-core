@@ -12,16 +12,22 @@ import psutil
 from fixture_workload import WorkloadLog, complete_workload, workload, write_stdout
 
 
-def exiting(proc):
-    # Linux /proc/<pid>/stat field 9, PF_EXITING in linux/sched.h.
+def exit_identity(proc):
+    # Linux /proc/<pid>/stat fields 1, 9 (PF_EXITING) and 22 (start time).
     # The command in parentheses may itself contain spaces and ')'.
     if sys.platform != 'linux':
-        return False
+        return None
     try:
-        fields = Path(f'/proc/{proc.pid}/stat').read_bytes().rsplit(b') ', 1)[1].split()
-        return bool(int(fields[6]) & 0x04)
+        stat = Path(f'/proc/{proc.pid}/stat').read_bytes()
+        if not stat.startswith(f'{proc.pid} ('.encode('ascii')):
+            return None
+        fields = stat.rsplit(b') ', 1)[1].split()
+        birth, flags = int(fields[19]), int(fields[6])
+        if birth > 0 and 0 <= flags <= 0xffffffff and flags & 0x04:
+            return proc.pid, birth, flags
     except (OSError, IndexError, ValueError):
-        return False
+        pass
+    return None
 
 
 def retired_task(proc):
@@ -29,22 +35,16 @@ def retired_task(proc):
     # already lost its entire file table has no sockets to enumerate.
     # Check its identity on both sides of /status. An ambiguous precheck
     # always takes the ordinary connection and denial path.
-    if sys.platform != 'linux':
+    identity = exit_identity(proc)
+    if identity is None:
         return None
+    pid, birth, flags = identity
     root = Path(f'/proc/{proc.pid}')
     try:
-        def identity():
-            stat = (root / 'stat').read_bytes()
-            fields = stat.rsplit(b') ', 1)[1].split()
-            return int(stat.split(b' ', 1)[0]), int(fields[19]), int(fields[6])
-
-        pid, birth, flags = identity()
-        if pid != proc.pid or not flags & 0x04 or birth <= 0:
-            return None
         status = dict(line.split(b':', 1) for line in (root / 'status').read_bytes().splitlines() if b':' in line)
         if (int(status[b'Pid']) == int(status[b'Tgid']) == pid and
                 int(status[b'Threads']) == 1 and int(status[b'FDSize']) == 0 and
-                identity() == (pid, birth, flags) and proc.is_running()):
+                exit_identity(proc) == identity and proc.is_running()):
             return dict(pid=pid, birth=birth, flags=flags, threads=1, fds=0, terminal=None)
     except (OSError, IndexError, ValueError, KeyError, psutil.AccessDenied, psutil.NoSuchProcess):
         pass
@@ -117,11 +117,14 @@ with tempfile.TemporaryDirectory() as tmp:
                 except psutil.NoSuchProcess:
                     exited += 1
                 except psutil.AccessDenied:
-                    # Do not waive a denial unless exit is confirmed.
+                    # status() alone may describe a new owner of this PID.
                     try:
                         if proc.status() == psutil.STATUS_ZOMBIE:
-                            exited += 1
-                        elif exiting(proc):
+                            if proc.is_running():
+                                exited += 1
+                            else:
+                                blocked += 1
+                        elif exit_identity(proc) is not None and proc.is_running():
                             closing.append(proc)
                         else:
                             blocked += 1
@@ -136,7 +139,7 @@ with tempfile.TemporaryDirectory() as tmp:
             confirmed = 0
             for proc in closing:
                 try:
-                    if proc.status() == psutil.STATUS_ZOMBIE:
+                    if proc.status() == psutil.STATUS_ZOMBIE and proc.is_running():
                         confirmed += 1
                     else:
                         blocked += 1
