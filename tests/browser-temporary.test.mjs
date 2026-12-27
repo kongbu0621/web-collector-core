@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { lstat, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readFile, rename, rm, rmdir, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -12,6 +12,8 @@ const files = { backend: 'chromium', build: 'chromium-headless', executable: '/f
 test('Chromium isolates temporary files until each browser closes', async t => {
   const original = chromium.launch, roots = [], actions = [];
   const parent = await mkdtemp(join(tmpdir(), 'browser-owner-'));
+  const sentinel = join(parent, 'unrelated');
+  await writeFile(sentinel, 'keep');
   const saved = process.env.TMPDIR;
   process.env.TMPDIR = parent;
   t.after(async () => {
@@ -31,6 +33,9 @@ test('Chromium isolates temporary files until each browser closes', async t => {
     roots.push(directory);
     const file = join(directory, '.org.chromium.Chromium.fixture');
     await writeFile(file, 'fixture');
+    await mkdir(join(directory, 'nested'));
+    await symlink(parent, join(directory, 'nested', 'link'));
+    await writeFile(Buffer.concat([Buffer.from(directory + '/'), Buffer.from([0xfe])]), 'temporary');
     return { version: () => files.version, close: async () => actions.push(await readFile(file, 'utf8')) };
   };
   const owners = [new ResourceScope(), new ResourceScope()];
@@ -44,6 +49,7 @@ test('Chromium isolates temporary files until each browser closes', async t => {
   }
   assert.deepEqual(await owners[1].close(), []);
   for (const path of roots) await assert.rejects(lstat(path), { code: 'ENOENT' });
+  assert.equal(await readFile(sentinel, 'utf8'), 'keep');
   assert.deepEqual(actions, Array(2).fill(process.platform === 'linux' ? 'fixture' : 'closed'));
 });
 
@@ -111,4 +117,108 @@ test('Chromium joins a pending temporary directory before closing', { timeout: 5
   assert.deepEqual(await closing, []);
   assert.equal(launched, false);
   if (path) await assert.rejects(lstat(path), { code: 'ENOENT' });
+});
+
+test('Chromium keeps the original directory open through successful and failed launches', async t => {
+  if (process.platform !== 'linux') return;
+  const fs = (await import('node:fs/promises')).default;
+  const { syncBuiltinESMExports } = await import('node:module');
+  const original = fs.open, pins = [];
+  t.mock.method(fs, 'open', async (path, ...args) => {
+    const handle = await original(path, ...args);
+    if (String(path).includes('web-collector-chromium-')) pins.push(handle);
+    return handle;
+  });
+  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+  syncBuiltinESMExports();
+  for (const fail of [false, true]) {
+    const scope = new ResourceScope();
+    let scratch;
+    t.mock.method(chromium, 'launch', async ({ env }) => {
+      scratch = env.TMPDIR;
+      await rmdir(scratch);
+      await mkdir(scratch, { mode: 0o700 });
+      await writeFile(join(scratch, 'other'), 'keep');
+      if (fail) throw new Error('Launch failed');
+      return { version: () => files.version, close: async () => {} };
+    });
+    try {
+      const job = acquireBrowser(scope, 20, files, true, new AbortController().signal);
+      if (fail) await assert.rejects(job, { code: 'CAPABILITY_UNAVAILABLE' });
+      else await job;
+      const pin = pins.at(-1);
+      const opened = pin && await pin.stat({ bigint: true });
+      const failures = await scope.close();
+      assert.equal(await readFile(join(scratch, 'other'), 'utf8'), 'keep');
+      assert.deepEqual(failures.map(f => f.resource), ['chromium-temporary']);
+      assert.equal(opened.nlink, 0n);
+      assert.equal(pin.fd, -1);
+      assert.equal(await scope.close(), failures);
+    } finally {
+      await scope.close();
+      if (scratch) await rm(scratch, { recursive: true, force: true });
+      chromium.launch.mock.restore();
+    }
+  }
+  assert.equal(pins.length, 2);
+});
+
+test('Chromium refuses a new directory that appears during temporary file cleanup', async t => {
+  if (process.platform !== 'linux') return;
+  const fs = (await import('node:fs/promises')).default;
+  const { syncBuiltinESMExports } = await import('node:module');
+  const original = fs.lstat, owner = new ResourceScope();
+  let scratch, moved = false;
+  t.mock.method(chromium, 'launch', async ({ env }) => {
+    scratch = env.TMPDIR;
+    await writeFile(join(scratch, 'fixture'), 'temporary');
+    return { version: () => files.version, close: async () => {} };
+  });
+  t.after(async () => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+    await owner.close();
+    if (scratch) for (const path of [scratch, scratch + '.old']) await rm(path, { recursive: true, force: true });
+  });
+  await acquireBrowser(owner, 20, files, true, new AbortController().signal);
+  t.mock.method(fs, 'lstat', async (path, ...args) => {
+    const info = await original(path, ...args);
+    if (path === scratch && !moved) {
+      moved = true;
+      await rename(scratch, scratch + '.old');
+      await mkdir(scratch);
+      await writeFile(join(scratch, 'fixture'), 'keep');
+    }
+    return info;
+  });
+  syncBuiltinESMExports();
+  const failures = await owner.close();
+  assert.ok(moved);
+  assert.equal(await readFile(join(scratch, 'fixture'), 'utf8'), 'keep');
+  assert.deepEqual(failures.map(f => f.resource), ['chromium-temporary']);
+});
+
+test('Chromium releases an unused temporary directory if opening it fails', async t => {
+  if (process.platform !== 'linux') return;
+  const fs = (await import('node:fs/promises')).default;
+  const { syncBuiltinESMExports } = await import('node:module');
+  const open = fs.open, owner = new ResourceScope();
+  let path;
+  t.mock.method(fs, 'open', async (file, ...args) => {
+    if (!String(file).includes('web-collector-chromium-')) return open(file, ...args);
+    path = file;
+    throw new Error('Cannot open temporary directory');
+  });
+  t.mock.method(chromium, 'launch', async () => { throw new Error('Unexpected launch'); });
+  t.after(async () => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+    await owner.close();
+  });
+  syncBuiltinESMExports();
+  await assert.rejects(acquireBrowser(owner, 20, files, true, new AbortController().signal), { code: 'CAPABILITY_UNAVAILABLE' });
+  assert.deepEqual(await owner.close(), []);
+  assert.equal(chromium.launch.mock.callCount(), 0);
+  assert.ok(path);
+  await assert.rejects(lstat(path), { code: 'ENOENT' });
 });

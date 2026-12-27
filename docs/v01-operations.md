@@ -27,7 +27,7 @@ node scripts/install-browsers.mjs --cache-dir $cache
 node dist/cli/index.js doctor --browser-manifest (Join-Path $cache 'manifest.json') --data-dir (Join-Path $base 'data')
 ```
 
-Linux 上每次启动 Chromium 会分别创建供该进程使用的私有临时目录，关闭后再删除。它可容纳 Chromium 退出时遗留的共享内存文件。启动失败和取消共用这一清理流程，不扫描、删除同一用户的其他临时文件。宿主被强制终止时仍可能需要人工检查临时目录。
+Linux 上每次启动 Chromium 都会创建私有临时目录，并持有目录句柄直到清理结束。浏览器关闭后，采集器通过 `/proc/self/fd` 下的句柄清理遗留的共享内存等文件，再核对原路径的目录身份，只移除空目录。启动失败和取消也走这一流程。原路径已被替换时，采集器报告清理失败，保留替换目录中的文件。请确保进程能访问自己的 `/proc/self/fd`。宿主被强制终止时仍可能需要人工检查临时目录。
 
 在 Windows 原生测试中，首次启动并退出 Camoufox 后，`private_browsing.exe` 的 NTFS 变更时间变晚，锁定摘要仍一致。启动前仍拒绝任何文件版本变化。仅在启动后复查这个辅助程序时，若只有变更时间变晚，采集器会重新打开文件，复查文件身份、长度、修改时间、链接、模式、所有者和完整 SHA-256，再次确认路径未被替换。其他文件仍按原规则处理。此检查不能替代安装目录的 ACL。
 
@@ -118,6 +118,8 @@ node .github/ci/arm64.mjs "$base/evidence" > "$base/summary.json"
 ```
 
 将 `summary.json` 中的 `sha256` 单独留存。输出目录必须是新建路径，包含 `arm64.json`、`results.tap`、`cases.ndjson` 和实际 npm 包。相同检出、编译产物与工具链上用 `node .github/ci/arm64.mjs "$base/evidence" "$sha256"` 复核，变量取自独立留存的摘要。复核包括受测提交和文件树、平台、构建、测试输入、双浏览器版本和守卫、实际执行的用例以及独立安装包。摘要只用于完整性核验，需保留可信的运行记录。
+
+实测和回放都使用 `.nvmrc` 指定的 Node，回放时 npm 和 Python 版本须与实测一致。复核程序核对回执字段、整数计数、安装包检查清单以及消费端依赖树。Linux ARM64 的原生可选包须与本平台匹配。消费端解析发生变化时，先复核与更新对应的依赖清单，再确认 P1 结果。该检查不改变首期 Linux x64 和 Windows x64 的发布条件。
 
 Linux ARM64 的 Chromium 取自 Playwright 的 Linux ARM64 归档，目录为 chrome-linux。Camoufox 使用发布方的 ARM64 构建。完整 Chromium 和 Headless Shell 分别锁定，无界面验收默认运行后者。测试 HTTPS 夹具在 Linux 临时隔离 HOME 与 XDG，避免个人 NSS 数据库影响测试。不修改系统证书库。A28 内核审计和 A29 长时验收仍在 Linux x64 上单独执行。
 

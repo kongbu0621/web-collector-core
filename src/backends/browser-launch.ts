@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { access, constants, lstat, mkdtemp, rm, stat } from 'node:fs/promises';
+import { access, constants, lstat, mkdtemp, open, readdir, rm, rmdir, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -89,6 +89,37 @@ export async function launcherAvailable(backend: BrowserFiles['backend']): Promi
   return true;
 }
 
+// Keep the directory open until cleanup. An unlinked inode can otherwise
+// be reused immediately by an unrelated directory at the same path.
+async function chromiumTemporary() {
+  const path = await mkdtemp(join(resolve(tmpdir()), 'web-collector-chromium-'));
+  const info = await lstat(path, { bigint: true });
+  if (!info.isDirectory()) throw new Error('Browser temporary directory unavailable.');
+  const pin = await open(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW).catch(() => undefined);
+  const check = (current: typeof info) => {
+    if (!current.isDirectory() || current.dev !== info.dev || current.ino !== info.ino)
+      throw new Error('Browser temporary directory changed.');
+  };
+  return { path, pin, check };
+}
+
+async function removeChromiumTemporary({ path, pin, check }: Awaited<ReturnType<typeof chromiumTemporary>>) {
+  try {
+    check(await lstat(path, { bigint: true }));
+    if (pin) {
+      check(await pin.stat({ bigint: true }));
+      // Never recurse through the original name. Even between the identity
+      // check and removal it can be replaced. Preserve non-UTF-8 filenames.
+      const root = `/proc/self/fd/${pin.fd}/`;
+      for (const name of await readdir(root, { encoding: 'buffer' }))
+        await rm(Buffer.concat([Buffer.from(root), name]), { recursive: true });
+      check(await lstat(path, { bigint: true }));
+    }
+    // A failed open never hands the path to Chromium. Only remove it empty.
+    await rmdir(path);
+  } finally { await pin?.close(); }
+}
+
 // Linux Chromium can leave shared memory files in TMPDIR after shutdown.
 // Reserve the directory separately, before starting the browser acquisition.
 // A close racing with either acquisition must be able to join both of them.
@@ -97,17 +128,10 @@ export async function acquireBrowser(scope: ResourceScope, phase: number, files:
   checkAbort(signal);
   let scratch: string | undefined;
   if (files.backend === 'chromium' && process.platform === 'linux') {
-    const temporary = await scope.acquire('chromium-temporary', async () => {
-      const path = await mkdtemp(join(resolve(tmpdir()), 'web-collector-chromium-'));
-      const info = await lstat(path, { bigint: true });
-      if (!info.isDirectory()) throw new Error('Browser temporary directory unavailable.');
-      return { path, info };
-    }, async ({ path, info }) => {
-      const current = await lstat(path, { bigint: true });
-      if (!current.isDirectory() || current.dev !== info.dev || current.ino !== info.ino)
-        throw new Error('Browser temporary directory changed.');
-      await rm(path, { recursive: true });
-    }, phase + 1);
+    const temporary = await scope.acquire('chromium-temporary', chromiumTemporary, removeChromiumTemporary, phase + 1);
+    if (!temporary.pin)
+      throw new CollectorError('CAPABILITY_UNAVAILABLE', 'browser_launch', 'Browser temporary directory unavailable.');
+    temporary.check(await temporary.pin.stat({ bigint: true }));
     scratch = temporary.path;
     checkAbort(signal);
   }

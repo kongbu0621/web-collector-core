@@ -29,7 +29,10 @@
     "tests/browser-temporary.test.mjs": [
       "Chromium isolates temporary files until each browser closes",
       "Chromium cleans failed launches and refuses replaced temporary directories",
-      "Chromium joins a pending temporary directory before closing"
+      "Chromium joins a pending temporary directory before closing",
+      "Chromium keeps the original directory open through successful and failed launches",
+      "Chromium refuses a new directory that appears during temporary file cleanup",
+      "Chromium releases an unused temporary directory if opening it fails"
     ],
     "tests/review-rf2b-capture.test.mjs": [
       "RF2b cookie capture rejects chromium same identity",
@@ -300,6 +303,8 @@
     "A07 signing requires private offline replay, both explicit paths and an unused destination",
     "Installed licence notices exactly match pinned archives including nested terms and optional binaries",
     "GX10 P1 archives and executables are distinct from both release platforms",
+    "GX10 P1 rejects other native consumer trees and unreviewed resolutions",
+    "GX10 P1 binds the toolchain and rejects contradictory or ambiguous receipts",
     "Windows Camoufox revalidates only unchanged private helper bytes after launch",
     "Windows inventories reject ambiguous paths, duplicate aliases and missing native libraries",
     "Windows results require the native job, successful download and complete validation",

@@ -481,6 +481,14 @@
   },
   "A29": {
     "tests": {
+      "tests/browser-temporary.test.mjs": [
+        "Chromium isolates temporary files until each browser closes",
+        "Chromium cleans failed launches and refuses replaced temporary directories",
+        "Chromium joins a pending temporary directory before closing",
+        "Chromium keeps the original directory open through successful and failed launches",
+        "Chromium refuses a new directory that appears during temporary file cleanup",
+        "Chromium releases an unused temporary directory if opening it fails"
+      ],
       "tests/batch.test.mjs": [
         "A15 global and shared host capacity measured by local server, FIFO across pages",
         "A15 pacing shared across jobs using the most conservative origin interval",
