@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -8,21 +9,77 @@ import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
 import { fixture, source } from '../../tests/fixture.mjs';
 import { checkDelivery } from '../../scripts/cli-delivery.mjs';
+import { checkFixtureRequests } from '../../scripts/browser-acceptance.mjs';
+import { decodeJson } from '../../scripts/install-browsers.mjs';
 
 const exec = promisify(execFile);
 const lines = events => Buffer.from(events.map(event => JSON.stringify(event) + '\n').join(''));
 const data = (events, type) => events.filter(e => e.type === type).map(e => e.data);
 
-// Only controlled loopback requests. Retain the lifecycle and attempt results,
-// never cookies, paths, customer records, browser profile or HTTP headers.
-function observation(events, hits) {
+// A fresh runtime loads its own policy. Keep the actual pause/kill boundary:
+// observing both pages before resume must not count as a successful recovery.
+export function checkNativeTraffic({ base, mode, operation, events, paths, phases }) {
+  const backend = { http: 'impit', browser: 'chromium', stealth: 'camoufox' }[mode];
+  const crash = operation === 'crash', cancel = operation === 'cancel', timeout = operation === 'timeout';
+  const count = paths.length;
+  assert.equal(count, crash || operation === 'resume' ? 2 : 1);
+  assert.equal(phases.length, count);
+  const starts = data(events, 'attempt_started'), results = data(events, 'attempt_result');
+  const pages = data(events, 'page_result'), records = data(events, 'record_committed');
+  assert.equal(starts.length, count + Number(crash));
+  assert.equal(results.length, count);
+  assert.equal(pages.length, cancel ? 0 : count);
+  assert.equal(records.length, cancel || timeout ? 0 : count);
+  assert.equal(events[0].data.source_id, 'fixture');
+  const { counts, errors } = events.at(-1).data;
+  const network = counts.network_requests;
+  assert.deepEqual(errors, timeout ? { TIMEOUT: 1 } : {});
+  assert.deepEqual(counts, { requested_pages: count, unique_pages: count, succeeded_pages: records.length,
+    failed_pages: Number(timeout), pending_pages: Number(cancel), records: records.length,
+    attempts: starts.length, network_requests: network });
+  const observed = phases.reduce((sum, hits) => sum + hits.length, 0);
+  // A browser can reserve budget for an icon then close before dispatch.
+  assert.ok(Number.isSafeInteger(network) && (mode === 'http' ? network === observed : network >= observed));
+  if (operation === 'resume') {
+    const paused = data(events, 'run_paused')[0].counts.network_requests;
+    assert.ok(paused >= phases[0].length && network - paused >= phases[1].length);
+  }
+  for (const [i, path] of paths.entries()) {
+    const hits = phases[i];
+    checkFixtureRequests(base, hits, [path]);
+    assert.equal(hits[1]?.url, path);
+    if (mode === 'http') assert.equal(hits.length, 2);
+    const session = (hits[1].headers.cookie ?? '').split(/;\s*/).includes('fixture_session=private-fixture');
+    assert.equal(session, operation === 'session-restore');
+    const url = base + path, retry = crash && i === 1;
+    const request_id = createHash('sha256').update(JSON.stringify(['fixture', 'GET', url])).digest('hex');
+    assert.deepEqual(starts[i], { request_id, backend, attempt_count: 1 });
+    if (retry) assert.deepEqual(starts[i + 1], { request_id, backend, attempt_count: 2 });
+    for (const row of cancel ? [results[i]] : [results[i], pages[i]]) {
+      assert.equal(row.request_id, request_id);
+      assert.equal(row.backend, backend);
+      assert.equal(row.attempt_count, retry ? 2 : 1);
+    }
+    if (cancel) continue;
+    assert.equal(pages[i].url, url);
+    assert.equal(pages[i].record_count, timeout ? 0 : 1);
+    if (timeout) continue;
+    assert.equal(pages[i].http_status, 200);
+    assert.equal(pages[i].final_url, url);
+    assert.equal(records[i].source_id, 'fixture');
+    assert.equal(records[i].url, url);
+  }
+}
+
+// Retain only fixed fixture paths, lifecycle and results, never raw headers.
+function observation(events, phases) {
   const last = events.at(-1).data;
   assert.ok(!JSON.stringify(events).includes('private-fixture'));
   return {
     types: events.map(e => e.type),
     attempts: data(events, 'attempt_result').map(a => [a.backend, a.browser_version, a.outcome, a.error?.code ?? null]),
     pages: data(events, 'page_result').map(p => [p.backend, p.page_status, p.error?.code ?? null]),
-    requests: hits.map(h => h.url).filter(url => url !== '/robots.txt' && url !== '/favicon.ico'),
+    requests: phases.map(hits => hits[1].url),
     records: last.counts.records, status: last.status,
   };
 }
@@ -30,17 +87,18 @@ function observation(events, hits) {
 
 // Windows terminates a process on ChildProcess.kill(). Exercise real crash
 // recovery independently of the cooperative AbortSignal pause above.
-async function interrupted(sdk, cli, root, args, options) {
+async function interrupted(sdk, cli, root, args, options, markResume) {
   const { data_dir } = options;
   const task = exec(process.execPath, [cli, 'collect', ...args], {
-    cwd: root, timeout: 60000, killSignal: 'SIGKILL',
+    cwd: root, timeout: 60000, killSignal: 'SIGKILL', encoding: 'buffer',
   });
   const done = task.then(() => null, error => error);
   const reader = createInterface({ input: task.child.stdout });
-  let id, attempts = 0;
+  let id, attempts = 0, resumeAfter = 0;
   try {
     for await (const line of reader) {
       const event = JSON.parse(line);
+      resumeAfter++;
       if (event.type !== 'attempt_started' || ++attempts !== 2) continue;
       id = event.run_id;
       await assert.rejects(exec(process.execPath, [cli, 'resume', '--run-id', id, '--data-dir', data_dir],
@@ -56,14 +114,14 @@ async function interrupted(sdk, cli, root, args, options) {
     if (!task.child.killed && task.child.exitCode === null) task.child.kill('SIGKILL');
     await done;
   }
-  assert.ok(id && (await done)?.killed);
+  const failure = await done;
+  assert.ok(id && failure?.killed && Buffer.isBuffer(failure.stdout));
+  markResume();
   const suffix = await Array.fromAsync(sdk.resume(id, options));
-  assert.equal(suffix[0].type, 'run_resumed');
-  assert.equal(suffix[0].data.previous_state, 'running');
-  const output = await readFile(join(data_dir, 'runs', id, 'events.jsonl'), 'utf8');
-  const events = output.trim().split('\n').map(JSON.parse);
-  assert.deepEqual(events.slice(-suffix.length), suffix);
-  assert.deepEqual(await sdk.readRun(id, { data_dir }), suffix.at(-1).data);
+  assert.equal(suffix[0]?.run_id, id);
+  const events = await checkDelivery(Buffer.concat([failure.stdout, lines(suffix)]),
+    data_dir, sdk, { interrupted: true, resumeAfter });
+  assert.deepEqual(events.slice(resumeAfter), suffix);
   assert.deepEqual(data(events, 'record_committed').map(r => r.payload.title), ['测试项目 Café', '测试项目 Café']);
   return events;
 }
@@ -81,10 +139,15 @@ export async function exercise(installed, root, browser_manifest, python) {
   const child = { cwd: root, timeout: 90000, encoding: 'buffer', killSignal: 'SIGKILL' };
   try {
     const request = paths => ({ schema_version: '4', source_id: 'fixture', seed_urls: paths.map(p => site.base + p) });
-    let start = 0;
-    function save(mode, operation, events) {
-      const row = { mode, operation, ...observation(events, site.hits.slice(start)) };
+    let start = 0, split;
+    const markResume = () => { split = site.hits.length; };
+    function save(mode, operation, events, paths) {
+      const phases = split === undefined ? [site.hits.slice(start)]
+        : [site.hits.slice(start, split), site.hits.slice(split)];
+      checkNativeTraffic({ base: site.base, mode, operation, events, paths, phases });
+      const row = { mode, operation, ...observation(events, phases) };
       start = site.hits.length;
+      split = undefined;
       rows.push(row);
       console.error(JSON.stringify(row));
     }
@@ -97,28 +160,30 @@ export async function exercise(installed, root, browser_manifest, python) {
     const cliRun = await exec(process.execPath, [cli, 'collect', ...args], child);
     const received = await checkDelivery(cliRun.stdout, data_dir, sdk);
     assert.equal(data(received, 'record_committed')[0].payload.title, '测试项目 Café');
-    save('http', 'cli', received);
+    save('http', 'cli', received, ['/ok']);
     const py = await exec(python, [join(installed, 'examples/python-consumer.py'), '--cli', cli, ...args], child);
-    const summary = JSON.parse(py.stderr.toString().trim().split('\n').at(-1));
+    const summary = decodeJson(py.stderr, 'Python summary', false);
+    const record = decodeJson(py.stdout, 'Python record', false);
     const saved = await readFile(join(data_dir, 'runs', summary.run_id, 'events.jsonl'));
     const verified = await checkDelivery(saved, data_dir, sdk);
     assert.deepEqual(summary, verified.at(-1).data);
-    assert.deepEqual([JSON.parse(py.stdout)], data(verified, 'record_committed'));
-    assert.equal(JSON.parse(py.stdout).payload.title, '测试项目 Café');
-    save('http', 'python', verified);
+    assert.deepEqual([record], data(verified, 'record_committed'));
+    assert.equal(record.payload.title, '测试项目 Café');
+    save('http', 'python', verified, ['/ok']);
 
     await writeFile(sourcePath, JSON.stringify({ ...config, limits: { ...limits, min_interval_ms: 8000, max_attempts_per_request: 2 } }));
-    await writeFile(requestPath, JSON.stringify(request(['/ok?a', '/ok?b'])));
-    save('http', 'crash', await interrupted(sdk, cli, root, args, options));
+    const pair = ['/ok?a', '/ok?b'];
+    await writeFile(requestPath, JSON.stringify(request(pair)));
+    save('http', 'crash', await interrupted(sdk, cli, root, args, options, markResume), pair);
 
     for (const mode of ['http', 'browser', 'stealth']) {
       const http = mode === 'http';
-      const path = http ? '/ok' : '/dynamic';
+      const paths = http ? pair : ['/dynamic?a', '/dynamic?b'];
       const title = http ? '测试项目 Café' : 'Rendered by JavaScript';
       const input = { ...config, mode, ...(!http && { browser: { wait_selector: 'h1' } }) };
       const pause = new AbortController();
       const events = [];
-      for await (const e of sdk.collect(request([path + '?a', path + '?b']), {
+      for await (const e of sdk.collect(request(paths), {
         ...options, source: { ...input, limits: { ...limits, min_interval_ms: 1000 } }, pause_signal: pause.signal,
       })) {
         events.push(e);
@@ -129,10 +194,11 @@ export async function exercise(installed, root, browser_manifest, python) {
       assert.equal(paused.counts.pending_pages, 1);
       assert.equal(paused.counts.records, 1);
       const resumeAfter = events.length;
+      markResume();
       for await (const e of sdk.resume(paused.run_id, options)) events.push(e);
       await checkDelivery(lines(events), data_dir, sdk, { resumeAfter });
       assert.deepEqual(data(events, 'record_committed').map(r => r.payload.title), [title, title]);
-      save(mode, 'resume', events);
+      save(mode, 'resume', events, paths);
 
       // Abort only after the server observed the in-flight page, not at preflight.
       const cancel = new AbortController();
@@ -144,14 +210,14 @@ export async function exercise(installed, root, browser_manifest, python) {
           { ...options, source: input, signal: cancel.signal }));
         assert.ok(cancel.signal.aborted);
         await checkDelivery(lines(cancelled), data_dir, sdk);
-        save(mode, 'cancel', cancelled);
+        save(mode, 'cancel', cancelled, ['/slow']);
       } finally { clearInterval(timer); }
 
       const timed = await Array.fromAsync(sdk.collect(request(['/slow']), { ...options, source: {
         ...input, limits: { ...limits, [http ? 'http_timeout_ms' : 'browser_timeout_ms']: http ? 1800 : 15000 },
       } }));
       await checkDelivery(lines(timed), data_dir, sdk);
-      save(mode, 'timeout', timed);
+      save(mode, 'timeout', timed, ['/slow']);
       const [attempt] = data(timed, 'attempt_result');
       assert.deepEqual(rows.at(-1).requests, ['/slow']);
       assert.equal(attempt.error?.code, 'TIMEOUT');
@@ -165,7 +231,7 @@ export async function exercise(installed, root, browser_manifest, python) {
         }));
         await checkDelivery(lines(session), data_dir, sdk);
         const saving = expected === 'Saved';
-        save(mode, saving ? 'session-save' : 'session-restore', session);
+        save(mode, saving ? 'session-save' : 'session-restore', session, [url]);
         for (const attempt of data(session, 'attempt_result')) {
           if (attempt.error) {
             const { stage, code, message } = attempt.error;

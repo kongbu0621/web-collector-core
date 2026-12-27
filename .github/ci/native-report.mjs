@@ -47,20 +47,23 @@ export function expectedRows(probes) {
 
 export function checkNative(report, expected, attempt, lock) {
   const { inputs, host, probes, rows } = report;
+  assert.deepEqual(Object.keys(report).sort(), ['attempt', 'cleanup', 'consumerDependencies', 'host', 'inputs', 'probes', 'rows']);
+  assert.deepEqual(Object.keys(host).sort(), ['cpu', 'machine', 'npm', 'os', 'python', 'release', 'runner', 'sqlite']);
   assert.deepEqual(inputs, expected);
+  assert.match(attempt, /^[1-9]\d*$/);
   assert.match(report.attempt, /^[1-9]\d*$/);
   assert.ok(BigInt(report.attempt) <= BigInt(attempt));
   assert.equal(lock.platform, inputs.platform);
   if (inputs.platform === 'win32-x64') {
     assert.equal(host.os, 'Windows_NT');
-    assert.match(host.release, /^10\.0\.\d+$/);
+    assert.match(host.release, /^10\.0\.[1-9]\d*$/);
     assert.equal(host.machine, 'x86_64');
     assert.equal(host.runner, 'Windows-X64');
     assert.equal(host.cpu, 'AMD64');
   } else throw new Error('Unsupported native acceptance target');
-  assert.match(host.python, /^Python 3\.11\.\d+$/);
-  assert.match(host.npm, /^\d+\.\d+\.\d+$/);
-  assert.match(host.sqlite, /^3\.\d+\.\d+$/);
+  assert.match(host.python, /^Python 3\.11\.(?:0|[1-9]\d*)$/);
+  assert.match(host.npm, /^[1-9]\d*(?:\.(?:0|[1-9]\d*)){2}$/);
+  assert.match(host.sqlite, /^3(?:\.(?:0|[1-9]\d*)){2}$/);
   const builds = {};
   for (const [backend, build] of [['chromium', 'chromium-headless'], ['camoufox', 'camoufox']]) {
     const pin = lock.builds[build];

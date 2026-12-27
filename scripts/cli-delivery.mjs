@@ -83,18 +83,22 @@ function checkJournal(dir, events, records) {
 }
 
 // Check full CLI output from the start of the run, including any resumed suffix.
-export async function checkDelivery(stdout, dataDir, { eventSchema, readRun }, { paused = false, resumeAfter = 0 } = {}) {
+export async function checkDelivery(stdout, dataDir, { eventSchema, readRun },
+  { paused = false, resumeAfter = 0, interrupted = false } = {}) {
   const events = jsonLines(stdout, 'CLI output');
   for (const event of events) eventSchema.parse(event);
   const terminal = paused ? 'run_paused' : 'run_finished';
   const { id, summary, records } = checkRun(events, terminal);
   const lifecycle = events.filter(e => e.type.startsWith('run_')).map(e => e.type);
-  if (resumeAfter) {
-    assert.deepEqual(lifecycle, ['run_started', 'run_paused', 'run_resumed', 'run_finished']);
-    assert.equal(events[resumeAfter - 1]?.type, 'run_paused');
+  assert.ok(Number.isSafeInteger(resumeAfter) && resumeAfter >= 0);
+  if (resumeAfter || interrupted) {
+    assert.ok(!paused && resumeAfter > 0);
+    assert.deepEqual(lifecycle, interrupted ? ['run_started', 'run_resumed', 'run_finished']
+      : ['run_started', 'run_paused', 'run_resumed', 'run_finished']);
+    assert.equal(events[resumeAfter - 1]?.type, interrupted ? 'attempt_started' : 'run_paused');
     const resumed = events[resumeAfter];
     assert.equal(resumed?.type, 'run_resumed');
-    assert.equal(resumed.data.previous_state, 'paused');
+    assert.equal(resumed.data.previous_state, interrupted ? 'running' : 'paused');
     assert.equal(resumed.data.config_hash, events[0].data.config_hash);
   } else assert.deepEqual(lifecycle, ['run_started', terminal]);
   assert.deepEqual(summary.output, { events: `runs/${id}/events.jsonl`, records: `runs/${id}/records.jsonl` });

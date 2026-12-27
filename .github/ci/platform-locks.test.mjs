@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { sha } from './evidence.mjs';
+import { checkNativeTraffic } from './native-cases.mjs';
 import { checkNative, expectedRows } from './native-report.mjs';
 import { accepts, evaluate, verify } from './report.mjs';
 import { validateBuild } from '../../scripts/install-browsers.mjs';
@@ -43,6 +45,58 @@ test('Windows results require the native job, successful download and complete v
   assert.equal(state(), 'FAIL');
 });
 
+test('Windows rejects malformed receipts without publishing unverified input', async t => {
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const root = mkdtempSync(join(tmpdir(), 'windows-report-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, 'windows'));
+  for (const invalid of ['private-fixture!', '{"private-fixture":1,"private-fixture":2}', '{"attempt":1e0}']) {
+    writeFileSync(join(root, 'windows/windows.json'), invalid);
+    const steps = { windows: { outcome: 'success', outputs: { sha256: sha(invalid) } } };
+    const result = evaluate(steps, verify(root));
+    assert.deepEqual(result.checks.find(c => c.id === 'windows'),
+      { id: 'windows', status: 'FAIL', reason: 'Invalid Windows native evidence' });
+    assert.ok(!JSON.stringify(result).includes('private-fixture'));
+  }
+});
+
+test('Windows binds each recovery phase to its own policy, request and attempt', () => {
+  const base = 'http://127.0.0.1:9090', paths = ['/ok?a', '/ok?b'];
+  const hit = url => ({ url, headers: { host: new URL(base).host }, method: 'GET' });
+  const phases = paths.map(path => [hit('/robots.txt'), hit(path)]);
+  const events = [{ type: 'run_started', data: { source_id: 'fixture' } }];
+  for (const [i, path] of paths.entries()) {
+    const url = base + path;
+    const first = { request_id: sha(JSON.stringify(['fixture', 'GET', url])), backend: 'impit', attempt_count: 1 };
+    const attempt = { ...first, attempt_count: i + 1 };
+    events.push({ type: 'attempt_started', data: first });
+    if (i) events.push({ type: 'run_resumed' }, { type: 'attempt_started', data: { ...attempt } });
+    events.push({ type: 'attempt_result', data: attempt },
+      { type: 'record_committed', data: { source_id: 'fixture', url } },
+      { type: 'page_result', data: { ...attempt, url, final_url: url, record_count: 1, http_status: 200 } });
+  }
+  events.push({ type: 'run_finished', data: { errors: {}, counts: { requested_pages: 2, unique_pages: 2,
+    succeeded_pages: 2, failed_pages: 0, pending_pages: 0, records: 2, attempts: 3, network_requests: 4 } } });
+  const input = { base, mode: 'http', operation: 'crash', events, paths, phases };
+  checkNativeTraffic(input);
+  for (const change of [
+    p => p[0].shift(), p => p[0].push(p[1].shift()), p => p[1].reverse(),
+    p => p[0].unshift(hit('/robots.txt')), p => p[1].push(hit('/favicon.ico')),
+    p => p[0][0].method = 'HEAD', p => p[1][1].method = 'POST',
+    p => p[1][0].headers.host = 'localhost:9090', p => p[1][1].headers.cookie = 'fixture_session=private-fixture',
+    (_, e) => e[5].data.request_id = e[1].data.request_id, (_, e) => e[7].data.attempt_count = 1,
+    (_, e) => e[8].data.backend = 'chromium', (_, e) => e[9].data.url = e[3].data.url,
+    (_, e) => e[10].data.final_url = e[4].data.url, (_, e) => e[10].data.request_id = e[4].data.request_id,
+    (_, e) => e.at(-1).data.counts.network_requests--, (_, e) => e.at(-1).data.counts.attempts--,
+  ]) {
+    const copy = structuredClone(input);
+    change(copy.phases, copy.events);
+    assert.throws(() => checkNativeTraffic(copy));
+  }
+});
+
 test('Windows rejects wrong hosts, stale packages and contradictory lifecycle evidence', () => {
   const platform = 'win32-x64';
   const lock = JSON.parse(readFileSync('browser-locks/' + platform + '.json'));
@@ -53,19 +107,25 @@ test('Windows rejects wrong hosts, stale packages and contradictory lifecycle ev
   }
   const inputs = { head: 'a'.repeat(40), run: '17', platform, node: process.version, build: 'b',
     tests: 'c', lock: 'd', packageSha256: 'e', dependencies: 'f', native: {} };
-  const report = { inputs, attempt: '1', probes, rows: expectedRows(probes),
+  const report = { inputs, attempt: '1', probes, rows: expectedRows(probes), consumerDependencies: {},
     cleanup: { remainingProcesses: 0, removed: true, uninstalled: true },
     host: { os: 'Windows_NT', release: '10.0.26100', machine: 'x86_64', cpu: 'AMD64',
       runner: 'Windows-X64', python: 'Python 3.11.15', npm: '11.0.0', sqlite: '3.52.0' } };
   for (const row of report.rows) if (row.operation === 'timeout') row.duration_ms = row.mode === 'http' ? 1800 : 15000;
   const check = r => checkNative(r, inputs, '1', lock);
   assert.equal(check(report).cases, 18);
+  assert.equal(checkNative(report, inputs, '2', lock).attempt, '1');
+  for (const attempt of ['01', '1.0', ' 1', '+1', 1, true])
+    assert.throws(() => checkNative(report, inputs, attempt, lock));
   for (const name of Object.keys(inputs)) {
     const copy = structuredClone(report);
     copy.inputs[name] += '1';
     assert.throws(() => check(copy));
   }
   for (const change of [
+    r => r.status = 'FAIL', r => r.host.extra = 'private-fixture', r => delete r.consumerDependencies,
+    r => r.host.python = 'Python 3.11.09', r => r.host.npm = '011.0.0', r => r.host.sqlite = '3.052.0',
+    r => r.host.release = '10.0.026100', r => r.attempt = '01', r => r.attempt = 1,
     r => r.attempt = '2', r => r.host.cpu = 'ARM64', r => r.host.machine = 'aarch64',
     r => r.host.os = 'Linux', r => r.host.runner = 'Linux-X64', r => r.host.release = '',
     r => r.probes.camoufox.guard = false, r => r.probes.chromium.launch = false,
@@ -90,15 +150,23 @@ test('Windows inventories reject ambiguous paths, duplicate aliases and missing 
   for (const [build, dll, count] of [['camoufox', 'xul.dll', 46], ['chromium-full', 'chrome.dll', 22],
     ['chromium-headless', 'libEGL.dll', 10]]) {
     assert.equal(Object.keys(lock.builds[build].files).length, count);
-    for (const bad of ['c:alias', 'dir/name:stream', 'COM1.txt', 'AUX', 'dot.', 'space ', dll.toUpperCase()]) {
+    for (const bad of ['c:alias', 'dir/name:stream', 'COM1.txt', 'AUX', 'dot.', 'space ', dll.toUpperCase(),
+      dll + '/child', dll.toUpperCase() + '/nested/file', ...(build === 'camoufox' ? ['Version.JSON', 'VERSION.json/child'] : [])]) {
       const copy = structuredClone(lock);
       copy.builds[build].files[bad] = '0'.repeat(64);
       assert.throws(() => validateBuild(copy, build), bad);
     }
     const copy = structuredClone(lock);
+    copy.builds[build].version += '.';
+    assert.throws(() => validateBuild(copy, build));
+    copy.builds[build].version = lock.builds[build].version;
     delete copy.builds[build].files[dll];
     assert.throws(() => validateBuild(copy, build));
   }
+  lock.builds['camoufox-alias'] = lock.builds['chromium-headless'];
+  assert.throws(() => validateBuild(lock, 'camoufox-alias'));
+  lock.builds.camoufox.files['version.json'] = '0'.repeat(64);
+  validateBuild(lock, 'camoufox');
 });
 
 test('GX10 P1 archives and executables are distinct from both release platforms', () => {
@@ -130,6 +198,46 @@ test('GX10 P1 archives and executables are distinct from both release platforms'
   }
   assert.equal(hashes.size, 3);
   assert.match(lock.builds.camoufox.files['libxul.so'], /^[a-f0-9]{64}$/);
+});
+
+test('Windows installer and runtime agree on build names and normalized cache paths', async t => {
+  const { browserFiles } = await import('../../dist/backends/browser-files.js');
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+  const { createHash } = await import('node:crypto');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const directory = mkdtempSync(join(tmpdir(), 'windows-lock-'));
+  const manifest = join(directory, 'manifest.json');
+  const files = {};
+  for (const name of ['chrome-headless-shell.exe', 'libEGL.dll', 'libGLESv2.dll']) {
+    writeFileSync(join(directory, name), name, { mode: 0o700 });
+    files[name] = createHash('sha256').update(name).digest('hex');
+  }
+  const properties = Object.getOwnPropertyDescriptors(process);
+  t.after(() => {
+    for (const key of ['platform', 'arch']) Object.defineProperty(process, key, properties[key]);
+    rmSync(directory, { recursive: true, force: true });
+  });
+  Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+  Object.defineProperty(process, 'arch', { value: 'x64', configurable: true });
+  for (const [backend, build, version, valid] of [
+    ['chromium', 'chromium-headless', '1.2', true],
+    ['chromium', 'chromium-headless', '1.2.', false],
+    ['chromium', 'chromium-other', '1.2', false],
+    ['camoufox', 'camoufox-other', '1.2', false],
+  ]) {
+    const lock = { schema_version: '1', platform: 'win32-x64',
+      builds: { [build]: { version, executable: 'chrome-headless-shell.exe', files } } };
+    writeFileSync(manifest, JSON.stringify({ schema_version: '1', [backend]: { build, directory } }));
+    const resolve = () => browserFiles(manifest, backend, JSON.stringify(lock));
+    if (valid) {
+      validateBuild(lock, build);
+      assert.equal((await resolve()).version, version);
+    } else {
+      await assert.rejects(resolve(), { code: 'CAPABILITY_UNAVAILABLE' });
+      assert.throws(() => validateBuild(lock, build));
+    }
+  }
 });
 
 test('Windows Camoufox revalidates only unchanged private helper bytes after launch', async t => {

@@ -145,9 +145,13 @@ try {
     }).Count
   `]));
   const runs = join(root, '采集 data', 'runs');
-  const state = () => readdirSync(runs).sort().map(id => [id, readFileSync(join(runs, id, 'events.jsonl'))]);
+  // Uninstall must preserve the journal as well as both delivery projections.
+  // Compare digests so a mismatch never prints file contents in an assertion.
+  const state = () => readdirSync(runs).sort().map(id => [id,
+    ...['run.sqlite', 'events.jsonl', 'records.jsonl', 'state.json'].map(file =>
+      createHash('sha256').update(readFileSync(join(runs, id, file))).digest('hex'))]);
   const journals = state();
-  assert.ok(journals.length > 0);
+  assert.equal(journals.length, rows.length);
   npm('uninstall', '--ignore-scripts', '--offline', '--no-audit', '--no-fund', pkg.name);
   for (const entry of [installed, ...['', '.cmd', '.ps1'].map(ext => join(modules, '.bin/web-collector' + ext))])
     assert.equal(lstatSync(entry, { throwIfNoEntry: false }), undefined);

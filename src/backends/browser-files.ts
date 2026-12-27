@@ -101,11 +101,17 @@ async function checkBrowserFiles(inputs: ReturnType<typeof readBrowserInputs>, b
     if (!Object.hasOwn(build.files, build.executable)) throw new Error();
     if (lock.platform === 'win32-x64') {
       const paths = Object.keys(build.files);
+      // Include generated metadata. A trailing separator puts a file before
+      // all its would-be children, even if another filename shares its stem.
+      if (selected.build === 'camoufox' && build.version.includes('-') && !Object.hasOwn(build.files, 'version.json'))
+        paths.push('version.json');
+      const folded = paths.map(name => name.toLowerCase() + '/').sort();
       const required = selected.build === 'camoufox' ? ['camoufox.exe', 'xul.dll', 'mozglue.dll']
         : selected.build === 'chromium-full' ? ['chrome.exe', 'chrome.dll', 'chrome_elf.dll']
-        : ['chrome-headless-shell.exe', 'libEGL.dll', 'libGLESv2.dll'];
-      if (build.executable !== required[0] || required.some(name => !Object.hasOwn(build.files, name)) ||
-          new Set(paths.map(name => name.toLowerCase())).size !== paths.length ||
+        : selected.build === 'chromium-headless' ? ['chrome-headless-shell.exe', 'libEGL.dll', 'libGLESv2.dll'] : undefined;
+      if (!required || build.version.endsWith('.') || build.executable !== required[0] ||
+          required.some(name => !Object.hasOwn(build.files, name)) ||
+          folded.some((name, i) => folded[i + 1]?.startsWith(name)) ||
           paths.some(name => name.split('/').some(part => !/^[A-Za-z0-9_.-]+$/.test(part) || part.endsWith('.') ||
             /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(part))))
         throw new Error('Invalid Windows browser inventory.');

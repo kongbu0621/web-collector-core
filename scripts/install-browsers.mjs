@@ -83,11 +83,17 @@ export function validateBuild(lock, build) {
     assert.fail(`Invalid browser inventory for ${build}.`);
   if (lock.platform === 'win32-x64') {
     const paths = Object.keys(entry.files);
+    // Include generated metadata. A trailing separator puts a file before
+    // all its would-be children, even if another filename shares its stem.
+    if (build === 'camoufox' && entry.version.includes('-') && !Object.hasOwn(entry.files, 'version.json'))
+      paths.push('version.json');
+    const folded = paths.map(name => name.toLowerCase() + '/').sort();
     const required = build === 'camoufox' ? ['camoufox.exe', 'xul.dll', 'mozglue.dll']
       : build === 'chromium-full' ? ['chrome.exe', 'chrome.dll', 'chrome_elf.dll']
-      : ['chrome-headless-shell.exe', 'libEGL.dll', 'libGLESv2.dll'];
-    if (entry.executable !== required[0] || required.some(name => !Object.hasOwn(entry.files, name)) ||
-        new Set(paths.map(name => name.toLowerCase())).size !== paths.length ||
+      : build === 'chromium-headless' ? ['chrome-headless-shell.exe', 'libEGL.dll', 'libGLESv2.dll'] : undefined;
+    if (!required || entry.version.endsWith('.') || entry.executable !== required[0] ||
+        required.some(name => !Object.hasOwn(entry.files, name)) ||
+        folded.some((name, i) => folded[i + 1]?.startsWith(name)) ||
         paths.some(name => name.split('/').some(part => !/^[A-Za-z0-9_.-]+$/.test(part) || part.endsWith('.') ||
           /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(part))))
       throw new Error('Invalid Windows browser inventory.');

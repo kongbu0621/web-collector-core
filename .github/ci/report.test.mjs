@@ -287,6 +287,47 @@ test('installed CLI pause requires SIGINT and an uninterrupted resume sequence',
   }
 });
 
+test('interrupted CLI output must match the journal across the forced exit', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'report-crash-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const dir = join(root, 'runs', 'run');
+  mkdirSync(dir, { recursive: true });
+  const record = { run_id: 'run', title: '测试 Café' };
+  const events = [
+    ['run_started', { config_hash: 'cfg' }], ['record_committed', record],
+    ['attempt_started', { attempt_count: 1 }],
+    ['run_resumed', { previous_state: 'running', config_hash: 'cfg' }],
+    ['run_finished', { run_id: 'run', counts: { records: 1 }, seq: 5,
+      output: { events: 'runs/run/events.jsonl', records: 'runs/run/records.jsonl' } }],
+  ].map(([type, data], i) => ({ type, run_id: 'run', data, seq: i + 1 }));
+  const lines = rows => Buffer.from(rows.map(row => JSON.stringify(row) + '\n').join(''));
+  const sdk = { eventSchema: { parse: () => {} }, readRun: async () => events.at(-1).data };
+  const options = { resumeAfter: 3, interrupted: true };
+  const check = (stdout = lines(events), opts = options) => checkDelivery(stdout, root, sdk, opts);
+  writeJournal(dir, events);
+  writeFileSync(join(dir, 'records.jsonl'), lines([record]));
+  writeFileSync(join(dir, 'events.jsonl'), lines(events));
+  await check();
+  for (const opts of [{}, { resumeAfter: 3 }, { ...options, resumeAfter: 2 }, { interrupted: true }])
+    await assert.rejects(check(undefined, opts));
+  await assert.rejects(check(Buffer.concat([lines(events.slice(0, 3)).subarray(0, -1), lines(events.slice(3))])));
+  const altered = structuredClone(events);
+  altered[1].data.title = 'edited';
+  await assert.rejects(check(lines(altered)), /events.jsonl/);
+  writeJournal(dir, altered);
+  await assert.rejects(check(), /SQLite event 2/);
+  for (const change of [
+    e => e[2].type = 'run_paused', e => e[2].type = 'page_result',
+    e => e[3].data.previous_state = 'paused', e => e[3].data.config_hash = 'different',
+  ]) {
+    const changed = structuredClone(events);
+    change(changed);
+    writeJournal(dir, changed);
+    writeFileSync(join(dir, 'events.jsonl'), lines(changed));
+    await assert.rejects(check(lines(changed)));
+  }
+});
+
 test('HTTPS policy evidence includes each distinct redirect on the tested host', () => {
   const host = '127.0.0.1:9000', base = 'https://' + host;
   const paths = [301, 302, 303, 307, 308].map(status => '/redirect?to=%2Fdenied&status=' + status);
