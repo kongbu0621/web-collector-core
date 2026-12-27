@@ -47,13 +47,17 @@ for (const mode of ['browser', 'stealth']) test(mode + ' only omits direct exter
       '/direct': '<script src="' + external + '/remote.js"></script><link rel="stylesheet" href="' + external + '/remote.css">',
       '/redirect': '<script src="/go"></script>',
       '/frame': '<iframe src="' + external + '/frame"></iframe>',
-      '/fetch': '<script>fetch("' + external + '/api")</script>',
+      '/fetch': '<script>window.apiDone = fetch("' + external + '/api").catch(() => {})</script>',
     };
     res.setHeader('content-type', 'text/html');
-    res.end('<h1>waiting</h1>' + (assets[req.url] ?? '') + '<script src="/local.js"></script>');
+    // DOMContentLoaded can precede the iframe's first guard check. Wait
+    // for eager assets and the separate fetch, which does not delay load.
+    res.end('<h1>waiting</h1>' + (assets[req.url] ?? '') + '<script src="/local.js"></script>' +
+      '<script>addEventListener("load", async () => {' +
+      'await window.apiDone; document.querySelector("h1").id = "settled" })</script>');
   });
   async function visit(path, browser, max_browser_requests = 20) {
-    const config = source({ mode, respect_robots_txt: false, browser,
+    const config = source({ mode, respect_robots_txt: false, browser: { ...browser, wait_selector: '#settled' },
       allowed_private_addresses: ['127.0.0.1', '127.0.0.2'],
       limits: { min_interval_ms: 0, run_timeout_ms: 24000, browser_timeout_ms: 18000, max_browser_requests } });
     const request = { schema_version: '4', source_id: 'fixture', seed_urls: [base + path] };
@@ -71,6 +75,9 @@ for (const mode of ['browser', 'stealth']) test(mode + ' only omits direct exter
   assert.equal((await visit('/direct', {})).error, 'POLICY_DENIED');
   assert.deepEqual(await visit('/direct', opt), { record: { title: 'ready' }, error: undefined });
   assert.equal((await visit('/direct', opt, 2)).error, 'BUDGET_EXCEEDED');
-  for (const path of ['/redirect', '/frame', '/fetch'])
-    assert.equal((await visit(path, opt)).error, 'POLICY_DENIED', path);
+  for (const path of ['/redirect', '/frame', '/fetch']) {
+    const result = await visit(path, opt);
+    assert.equal(result.error, 'POLICY_DENIED', path);
+    assert.equal(result.record, undefined, path);
+  }
 });
