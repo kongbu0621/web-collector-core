@@ -453,6 +453,7 @@ jobs:
           REPORT_OUTCOME: ${{ steps.report.outcome }}
           REPORT_SHA256: ${{ steps.report.outputs.sha256 }}
           REQUIRE_RELEASE: ${{ inputs.require_release || false }}
+          INCLUDE_STABILITY: ${{ inputs.include_stability || inputs.require_release || false }}
           ARCHIVE_OUTCOME: ${{ steps.archive.outcome }}
           ARCHIVE_ID: ${{ steps.archive.outputs.artifact-id }}
           ARCHIVE_URL: ${{ steps.archive.outputs.artifact-url }}
