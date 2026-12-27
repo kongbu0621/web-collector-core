@@ -203,6 +203,41 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       checkAbort(this.stopped.signal);
     });
   }
+  // A site-isolated iframe has its own renderer. Its nested documents
+  // need not appear in the top page's Page.frameAttached events. Check
+  // the live subtree for this request only, without caching child IDs.
+  private async ownsNestedDocument(page: Page, id: string, signal: AbortSignal): Promise<boolean> {
+    if (!id || typeof id !== 'string') return false;
+    for (const frame of page.frames()) {
+      checkAbort(signal);
+      if (frame.page() !== page || frame.isDetached() || !frame.parentFrame()) continue;
+      let session: CDPSession;
+      try { session = await this.command(() => page.context().newCDPSession(frame)); }
+      catch (error) {
+        // Same-process frames share the parent's session.
+        if (error instanceof Error && error.message.includes('This frame does not have a separate CDP session')) continue;
+        throw error;
+      }
+      let found = false;
+      try {
+        checkAbort(signal);
+        const { frameTree } = await this.command(() => session.send('Page.getFrameTree'));
+        if (!frameTree.frame.parentId || frameTree.frame.id === this.mainFrame) continue;
+        const stack = [frameTree];
+        while (stack.length) {
+          const node = stack.pop()!;
+          if (node.frame.id === id) { found = true; break; }
+          for (const child of node.childFrames ?? [])
+            if (child.frame.parentId === node.frame.id) stack.push(child);
+        }
+      } finally {
+        await this.detachSession(session, () => !page.isClosed() && !!page.context().browser()?.isConnected());
+      }
+      checkAbort(signal);
+      if (found && !page.isClosed() && !frame.isDetached() && frame.page() === page && frame.parentFrame()) return true;
+    }
+    return false;
+  }
   private async dispatchChromium(event:any, owner: AbortSignal | undefined):Promise<void>{
     const session=this.session;if(!session || this.disconnected.signal.aborted)return;
     if (!owner || owner.aborted) {
@@ -216,7 +251,9 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       this.redirects.set(event.requestId,count);
       let main=false;
       if(event.resourceType==='Document'){
-        if(!this.ownedFrames.has(event.frameId))throw new CollectorError('POLICY_DENIED','browser_guard','Navigation is outside the owned page.');
+        if (!this.ownedFrames.has(event.frameId) && !await this.ownsNestedDocument(this.page, event.frameId, owner))
+          throw new CollectorError('POLICY_DENIED','browser_guard','Navigation is outside the owned page.');
+        checkAbort(owner);
         main=this.mainFrame===event.frameId;
       }
       const body=event.request.postDataEntries;

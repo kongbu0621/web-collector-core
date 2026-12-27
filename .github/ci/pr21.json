@@ -75,7 +75,9 @@
       "RF2b Chromium disconnect ends pending page CDP acquisition",
       "RF2b Chromium disconnect ends pending page CDP detach",
       "RF2b Chromium disconnect keeps a simultaneous page setup storage error",
-      "RF2b Chromium disconnect keeps a simultaneous detach storage error"
+      "RF2b Chromium disconnect keeps a simultaneous detach storage error",
+      "Chromium checks an isolated frame tree on each nested navigation",
+      "Chromium releases late frame probes without authorizing a replacement page"
     ],
     "tests/review-rf2b-launch.test.mjs": [
       "HTTPS setup isolates Camoufox options from CI, noisy reply false",

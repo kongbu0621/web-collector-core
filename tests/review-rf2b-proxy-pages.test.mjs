@@ -424,6 +424,12 @@ test('Full Chromium rejects background HTTP and CONNECT without charging the act
   for (let i = 0; i < 2; i++) {
     assert.equal((await backend.fetch(url, t.signal)).status, 200);
     assert.deepEqual(observed.splice(0), [403, 403, 403, 403, 403, 0, null, 200, 403, 200, 403, null]);
+    // Between pages even a previously unknown origin gets no HTTP reply.
+    for (const method of ['GET', 'CONNECT']) {
+      assert.equal(await send(method), 'closed');
+      assert.equal(await send(method, 'outside.invalid'), 'closed');
+    }
+    assert.equal(proxy.last_error, null);
   }
 });
 

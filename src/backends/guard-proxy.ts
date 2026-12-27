@@ -49,7 +49,7 @@ export class ChromiumPageRequests {
 // pending requests before allowing delayed DNS, timeout or body callbacks
 // to affect another owner. Established tunnels belong to the proxy.
 class Transfers {
-  constructor(readonly requests?: ChromiumPageRequests) {}
+  constructor(public requests?: ChromiumPageRequests) {}
   error: CollectorError | null = null;
   readonly pending = new Set<() => void>();
   private readonly failures: CleanupFailure[] = [];
@@ -59,6 +59,9 @@ class Transfers {
   interrupt(): void {
     if (this.closed) return;
     this.closed = true;
+    // Unbound pages have no request filter or HTTP response. A late client
+    // must see the same closed transport as it did before the first bind.
+    this.requests = undefined;
     for (const cancel of this.pending) {
       try { cancel(); }
       catch (error) { this.failures.push({ resource: 'request', error }); }

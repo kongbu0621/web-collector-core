@@ -481,3 +481,72 @@ for (const kind of ['throw', 'reject']) {
     await gate.close();
   });
 }
+
+test('Chromium checks an isolated frame tree on each nested navigation', async t => {
+  const allowed = [];
+  const { gate, bind, calls, failures, protocol } = await fixture(t, 'chromium', async r => { allowed.push(r); });
+  await bind();
+  const page = gate.page;
+  let detached = false, closed = 0, parentId = 'outer';
+  const outer = { page: () => page, parentFrame: () => ({}), isDetached: () => detached };
+  const foreign = { ...outer, page: () => ({}) };
+  const shared = { ...outer };
+  page.frames = () => [foreign, shared, outer];
+  page.context().newCDPSession = async frame => {
+    if (frame === shared) throw new Error('This frame does not have a separate CDP session');
+    assert.equal(frame, outer);
+    return {
+      send: async () => ({ frameTree: { frame: { id: 'outer', parentId: 'main' },
+        childFrames: [{ frame: { id: 'nested', parentId } }] } }),
+      detach: async () => { closed++; },
+    };
+  };
+  const visit = async id => {
+    protocol.emit(paused, { ...event(id), frameId: 'nested' });
+    await gate.idle();
+  };
+  await visit('owned');
+  assert.equal(calls.at(-1), 'Fetch.continueRequest');
+  assert.equal(allowed.length, 1);
+  assert.equal(allowed[0].main_document, false);
+  assert.equal(gate.ownedFrames.has('nested'), false);
+  parentId = 'unrelated';
+  await visit('foreign');
+  assert.equal(calls.at(-1), 'Fetch.failRequest');
+  parentId = 'outer';
+  detached = true;
+  await visit('detached');
+  assert.equal(calls.at(-1), 'Fetch.failRequest');
+  assert.deepEqual(failures.map(e => e.code), ['POLICY_DENIED', 'POLICY_DENIED']);
+  assert.equal(allowed.length, 1);
+  assert.equal(closed, 2);
+  await gate.close();
+});
+
+test('Chromium releases late frame probes without authorizing a replacement page', { timeout: 5000 }, async t => {
+  const entered = Promise.withResolvers(), reply = Promise.withResolvers();
+  const allowed = [];
+  const { gate, bind, calls, failures, protocol } = await fixture(t, 'chromium', async r => { allowed.push(r); });
+  await bind();
+  const page = gate.page;
+  page.frames = () => [{ page: () => page, parentFrame: () => ({}), isDetached: () => false }];
+  let closed = 0;
+  page.context().newCDPSession = async () => ({
+    async send() { entered.resolve(); return reply.promise; },
+    async detach() { closed++; },
+  });
+  protocol.emit(paused, { ...event('reused'), frameId: 'old' });
+  await entered.promise;
+  try { await bind(); }
+  finally { reply.resolve({ frameTree: { frame: { id: 'old', parentId: 'main' } } }); }
+  await gate.idle();
+  assert.equal(closed, 1);
+  assert.deepEqual(allowed, []);
+  assert.deepEqual(failures, []);
+  assert.equal(calls.at(-1), 'Fetch.failRequest');
+  protocol.emit(paused, event('reused'));
+  await gate.idle();
+  assert.equal(calls.at(-1), 'Fetch.continueRequest');
+  assert.equal(allowed.length, 1);
+  await gate.close();
+});

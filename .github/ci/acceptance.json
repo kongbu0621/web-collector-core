@@ -58,6 +58,13 @@
   },
   "A05": {
     "tests": {
+      "tests/review-rf2b-dispatch.test.mjs": [
+        "Chromium checks an isolated frame tree on each nested navigation",
+        "Chromium releases late frame probes without authorizing a replacement page"
+      ],
+      "tests/browser/https-policy.test.mjs": [
+        "browser: explicitly allowed cross-origin nested HTTPS frames remain usable"
+      ],
       "tests/browser/integration.test.mjs": [
         "browser: real JavaScript rendering and genuine engine features",
         "read-only click and selector wait complete before extraction"
