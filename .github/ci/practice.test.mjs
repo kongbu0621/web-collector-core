@@ -4,9 +4,10 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { load } from 'cheerio';
 import { fixture, source } from '../../tests/fixture.mjs';
 import { collect, hash } from '../../dist/index.js';
-import { checkRules, checkExercises, permission, verifyResponse } from '../../scripts/practice-permission.mjs';
+import { checkRules, checkExercises, permission, policyEntry, unrenderedAuthors, verifyResponse } from '../../scripts/practice-permission.mjs';
 import { compareJournal, checkRateLimit, evaluateSamples, inspectSample, stop } from '../../scripts/practice-evidence.mjs';
 import { PracticeFiles } from '../../scripts/practice-files.mjs';
 import { configuration, content as orderedContent, legacyConfiguration, legacyContent as content,
@@ -256,6 +257,65 @@ test('A07 rejects empty agent groups and disguised challenges before another req
   assert.equal(verifyResponse('quote-rules', 404, 'text/plain', Buffer.from('Not found')), 3000);
 });
 
+test('A07 preserves missing robots headers on replay and refuses ambiguous media types', async t => {
+  const bytes = Buffer.from('Not found');
+  for (const status of [404, 410]) for (const type of [undefined, 'text/html']) {
+    const key = 'quote-rules', url = 'https://quotes.toscrape.com/robots.txt';
+    const row = policyEntry(key, url, { started: 'start', finished: 'end', status, type }, bytes);
+    const saved = JSON.parse(JSON.stringify(row));
+    assert.deepEqual(row, saved);
+    assert.deepEqual(policyEntry(key, url, saved, bytes), saved);
+    assert.equal(verifyResponse(key, status, type, bytes), 3000);
+  }
+  const root = mkdtempSync(join(tmpdir(), 'practice-types-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  t.mock.method(console, 'error', () => {});
+  const request = t.mock.method(globalThis, 'fetch', () => { throw Error('unexpected follow-up'); });
+  for (const value of ['text/plain; charset=UTF-8, text/html', 'text/plain; option="incomplete']) {
+    const response = new Response('User-agent: *', { headers: { 'content-type': value } });
+    request.mock.resetCalls();
+    request.mock.mockImplementationOnce(async () => response);
+    await assert.rejects(permission(mkdtempSync(join(root, 'case-')), { live: true }), /Ambiguous preflight/);
+    assert.equal(request.mock.callCount(), 1);
+    assert.equal(response.bodyUsed, true);
+  }
+});
+
+test('A07 requires an individual exercise heading instead of concatenated or unrelated text', () => {
+  const link = '<a href="/pages/advanced/">Advanced topics</a>';
+  const page = title => verifyResponse('exercises', 200, 'text/html', Buffer.from(title + link));
+  page('<h1> Web Scraping Sandbox </h1>');
+  for (const title of ['<h1>Web Scraping </h1><h1>Sandbox</h1>', '<h1>Not a web scraping sandbox</h1>',
+    '<template><h1>Web Scraping Sandbox</h1></template>']) assert.throws(() => page(title));
+});
+
+test('A07 reads one top-level data array without executing inline JavaScript', () => {
+  const data = 'var data = [{"author":{"name":"fixture ];"}}];';
+  const authors = (code, attr = '') => unrenderedAuthors(load('<script ' + attr + '>' + code + '</script>'));
+  assert.deepEqual(authors('/* prefix */ ' + data + ' throw Error("do not execute");'), ['fixture ];']);
+  assert.deepEqual(authors(data, 'type="text/javascript"'), ['fixture ];']);
+  for (const code of ['//' + data, '/*' + data + '*/', '`' + data + '`', 'if (false) {' + data + '}',
+    'function unused() {' + data + '}', data + data, data + 'var data = [];', data + 'var = ;',
+    'var data = makeData();', 'var data = [{"author":{},"author":{"name":"fixture"}}];'])
+    assert.throws(() => authors(code));
+  for (const attr of ['nomodule', 'language="vbscript"', 'src="unused.js"', 'type="text/plain"'])
+    assert.throws(() => authors(data, attr));
+});
+
+test('A07 stops collection on a refusal even with HTTP 200 and keeps its comparison outcome', () => {
+  for (const code of ['BLOCKED', 'HUMAN_REQUIRED', 'AUTH_REQUIRED', 'RATE_LIMITED', 'NETWORK_ERROR']) {
+    const row = { ...plan[0], backend: 'impit', run_id: 'fixture', code, http: 200,
+      duration_ms: 1, valid_content: false, partial: false };
+    assert.ok(stop(row));
+    const result = evaluateSamples([row]);
+    assert.equal(result.acceptance, 'BLOCKED');
+    assert.equal(result.a07, 'BLOCKED');
+    assert.equal(result.aggregate[0].valid, 0);
+    assert.equal(result.aggregate.reduce((n, s) => n + s.not_run, 0), 8);
+  }
+  for (const code of [null, 'CONTENT_INVALID']) assert.equal(stop({ http: 200, code }), false);
+});
+
 test('A07 binds practice records and attempt timing to the configured run', async t => {
   const data_dir = mkdtempSync(join(tmpdir(), 'practice-times-'));
   t.after(() => rmSync(data_dir, { recursive: true, force: true }));
@@ -281,6 +341,7 @@ test('A07 binds practice records and attempt timing to the configured run', asyn
     record_key: hash([source_id, 'url-position', url, 0]) });
   Object.assign(events[4].data, { url, final_url: url });
   Object.assign(events[5].data, { elapsed_ms: 28, finished_at: time(31) });
+  assert.equal(events[5].data.counts.network_requests, 2);
   const check = rows => inspectSample(spec, 3000, { versions, http },
     { ...config, config_hash, binding }, rows, [rows[3].data]);
   assert.equal(check(events).valid_content, false);
@@ -290,6 +351,7 @@ test('A07 binds practice records and attempt timing to the configured run', asyn
     e => e[3].data.source_record_id = 'unexpected', e => e[3].data.collected_at = time(4),
     e => e[3].data.collected_at = time(26), e => e[5].data.finished_at = time(33),
     e => e[5].data.elapsed_ms = 23, e => e[5].data.elapsed_ms = 34,
+    e => e[5].data.counts.network_requests = 1, e => e[5].data.counts.network_requests = 3,
   ]) {
     const copy = structuredClone(events);
     mutate(copy);

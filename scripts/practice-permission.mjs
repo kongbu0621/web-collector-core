@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { load } from 'cheerio';
 import robotsParser from 'robots-parser';
-import { crawlInterval, homeOutcome } from './diagnose-practice-proxy.mjs';
+import ts from 'typescript';
+import { crawlInterval, homeOutcome, mediaType } from './diagnose-practice-proxy.mjs';
+import { decodeJson } from './install-browsers.mjs';
 import { collectorIdentity } from '../dist/contracts/client-identity.js';
 import { isChallenge } from '../dist/backends/impit.js';
 import { join } from 'node:path';
@@ -63,15 +65,46 @@ export function permittedInterval(url, paths, text) {
   return interval;
 }
 
+// Read only a top-level declaration in the fixed exercise. Never evaluate
+// the script, including any expressions embedded in its data initializer.
+export function unrenderedAuthors($) {
+  assert.equal($('.quote .author').length, 0);
+  const declarations = [];
+  for (const element of $('script:not([src]):not([nomodule])').toArray()) {
+    const { type, language } = element.attribs;
+    const mime = type ?? (language ? 'text/' + language : '');
+    if (element.namespace !== 'http://www.w3.org/1999/xhtml' ||
+        !/^(?:(?:text|application)\/(?:java|ecma)script|module)?$/i.test(mime.trim())) continue;
+    const script = ts.createSourceFile('exercise.js', $(element).text(), ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
+    assert.equal(script.parseDiagnostics.length, 0);
+    for (const statement of script.statements) {
+      if (!ts.isVariableStatement(statement)) continue;
+      for (const declaration of statement.declarationList.declarations) {
+        if (!ts.isIdentifier(declaration.name) || declaration.name.text !== 'data') continue;
+        assert.equal(statement.declarationList.flags & ts.NodeFlags.BlockScoped, 0);
+        assert.ok(declaration.initializer && ts.isArrayLiteralExpression(declaration.initializer));
+        declarations.push(declaration.initializer.getText(script));
+      }
+    }
+  }
+  assert.equal(declarations.length, 1);
+  const entries = decodeJson(Buffer.from(declarations[0]), 'exercise data', false);
+  return entries.map(entry => entry.author.name);
+}
+
 export function advertised(key, html) {
   assert.ok(!isChallenge(html, 'text/html'));
   const $ = load(html);
   $('template, noscript').remove();
-  const scripts = $('script:not([src])').toArray().filter(e =>
-    e.namespace === 'http://www.w3.org/1999/xhtml' &&
-    /^(?:(?:text|application)\/(?:java|ecma)script|module)?$/i.test((e.attribs.type ?? '').trim()));
-  $('script, style').remove();
   assert.equal($('base[href],input[type="password"]').length, 0);
+  if (key === 'unrendered') {
+    assert.ok(content('dynamic', unrenderedAuthors($)).matched);
+    return;
+  }
+  $('script, style').remove();
+  if (key === 'catalog' || key === 'exercises')
+    assert.ok($('h1').toArray().some(e => e.namespace === 'http://www.w3.org/1999/xhtml' &&
+      /^web scraping sandbox$/i.test($(e).text().trim())));
   const links = $('a[href]').toArray().filter(e => e.namespace === 'http://www.w3.org/1999/xhtml');
   function linked(path, label) {
     assert.ok(links.some(e => e.attribs.href === path && label.test($(e).text().trim())));
@@ -79,19 +112,10 @@ export function advertised(key, html) {
   switch (key) {
     case 'catalog':
       // The directory lists HTTP links. Only the fixed HTTPS destinations are ever visited.
-      assert.match($('h1').text(), /web scraping sandbox/i);
       linked('http://quotes.toscrape.com/', /^default$/i);
       linked('http://quotes.toscrape.com/js', /^javascript$/i);
       break;
-    case 'unrendered': {
-      assert.equal($('.quote .author').length, 0);
-      const data = scripts.map(e => $(e).text().match(/\bvar data\s*=\s*(\[[\s\S]*?\]);/u)?.[1]).filter(Boolean);
-      assert.equal(data.length, 1);
-      assert.ok(content('dynamic', JSON.parse(data[0]).map(entry => entry.author.name)).matched);
-      break;
-    }
     case 'exercises':
-      assert.match($('h1').text(), /web scraping sandbox/i);
       linked('/pages/advanced/', /^advanced topics/i);
       break;
     case 'advanced':
@@ -120,10 +144,15 @@ async function get(key, url) {
     await response.body?.cancel();
     assert.fail('Preflight stopped');
   }
-  const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+  const header = response.headers.get('content-type');
+  const type = header ? mediaType(header) : undefined;
+  if (type === '') {
+    await response.body?.cancel();
+    assert.fail('Ambiguous preflight media type');
+  }
   const chunks = [];
   let size = 0;
-  for await (const chunk of response.body) {
+  for await (const chunk of response.body ?? []) {
     size += chunk.byteLength;
     assert.ok(size <= limit);
     chunks.push(chunk);
@@ -134,6 +163,10 @@ async function get(key, url) {
 export function verifyResponse(key, status, type, bytes) {
   const [, url, paths] = checks.find(([id]) => id === key);
   assert.ok(bytes.length <= limit);
+  if (type !== undefined) {
+    assert.equal(typeof type, 'string');
+    assert.equal(type, mediaType(type));
+  }
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   if (paths) {
     if (status === 404 || status === 410) {
@@ -161,6 +194,12 @@ export function verifyResponse(key, status, type, bytes) {
   return minimum;
 }
 
+// Missing robots responses need not have a Content-Type. JSON omits
+// undefined members, so live and replay must both omit this property.
+export function policyEntry(key, url, { started, finished, status, type }, bytes) {
+  return { key, url, started, finished, status, ...(type === undefined ? {} : { type }), sha256: digest(bytes) };
+}
+
 // Re-parse the same bounded, private responses on replay. No URL, filename
 // or network-mode decision can come from data in the supplied report.
 export async function permission(dataDir, { live = false, saved }, files = new PracticeFiles()) {
@@ -179,12 +218,11 @@ export async function permission(dataDir, { live = false, saved }, files = new P
       const started = new Date().toISOString();
       const response = await get(key, url);
       bytes = response.bytes;
-      row = { key, url, started, finished: new Date().toISOString(), status: response.status, type: response.type, sha256: digest(bytes) };
+      row = policyEntry(key, url, { ...response, started, finished: new Date().toISOString() }, bytes);
       writeFileSync(file, bytes, { flag: 'wx', mode: 0o600 });
     } else {
       bytes = files.read(file, limit);
-      const { started, finished, status, type } = saved.entries[entries.length];
-      row = { key, url, started, finished, status, type, sha256: digest(bytes) };
+      row = policyEntry(key, url, saved.entries[entries.length], bytes);
     }
     for (const time of [row.started, row.finished]) assert.equal(new Date(time).toISOString(), time);
     assert.ok(Date.parse(row.started) <= Date.parse(row.finished));

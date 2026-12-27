@@ -17,9 +17,12 @@ function instant(text) {
 }
 
 export function stop(row) {
-  return row.http !== 200 || ![null, 'CONTENT_INVALID', 'HUMAN_REQUIRED', 'BLOCKED'].includes(row.code);
+  return row.http !== 200 || ![null, 'CONTENT_INVALID'].includes(row.code);
 }
 
+// Section 6.4 counts recorded blocks and human intervention as comparison
+// outcomes. They never authorize another request in the live runner.
+const comparable = row => row.http === 200 && [null, 'CONTENT_INVALID', 'HUMAN_REQUIRED', 'BLOCKED'].includes(row.code);
 const validContent = row => row.valid_content === true && row.code === null && !row.partial && row.http === 200;
 
 export function evaluateSamples(samples) {
@@ -31,7 +34,7 @@ export function evaluateSamples(samples) {
     assert.equal(sample.backend, modes[mode]);
     assert.ok(!seen.has(run_id));
     seen.add(run_id);
-    if (index) assert.ok(!stop(samples[index - 1]));
+    if (index) assert.ok(comparable(samples[index - 1]));
   }
   const aggregate = [];
   for (const kind of Object.keys(targets)) for (const mode of Object.keys(modes)) {
@@ -47,7 +50,7 @@ export function evaluateSamples(samples) {
   }
   // Retain the original, stricter all-trials result alongside requirement 6.4.
   const complete = samples.length === plan.length;
-  const controls = complete && samples.every(row => !stop(row) && (row.mode === 'http' || !!row.version));
+  const controls = complete && samples.every(row => comparable(row) && (row.mode === 'http' || !!row.version));
   const all = controls && samples.every(validContent);
   const valid = controls && samples.slice(0, 3).every(validContent) &&
     samples.some(row => row.kind === 'antibot' && row.mode === 'stealth' && validContent(row));
@@ -120,6 +123,12 @@ export function inspectSample(spec, interval, runtime, config, events, records) 
   assert.ok(attempt.duration_ms <= times[2] - times[1] + 1);
   assert.ok(summary.elapsed_ms <= times.at(-1) - times[0] + 1);
   assert.ok(summary.elapsed_ms <= source.limits.run_timeout_ms);
+  // Each exercise starts cold and allows one attempt and no redirects.
+  // HTTP can send only robots and the seed. A browser can also check a
+  // fresh origin's robots once per admitted request, after the seed policy.
+  const network_requests = summary.counts.network_requests;
+  const maximum = spec.mode === 'http' ? 2 : 1 + 2 * source.limits.max_browser_requests;
+  assert.ok(network_requests <= maximum);
   const backend = modes[spec.mode];
   for (const row of paused ? [first, attempt] : [first, attempt, page]) {
     assert.equal(row.request_id, first.request_id);
@@ -154,7 +163,6 @@ export function inspectSample(spec, interval, runtime, config, events, records) 
     assert.equal(summary.stop_reason, 'queue_exhausted');
   }
   assert.equal(summary.seq, events.length);
-  const network_requests = summary.counts.network_requests;
   assert.ok(network_requests >= (success ? 2 : 0));
   assert.deepEqual(summary.counts, { attempts: 1, requested_pages: 1, unique_pages: 1, pending_pages: 0,
     succeeded_pages: Number(success), failed_pages: Number(!success), records: records.length, network_requests });

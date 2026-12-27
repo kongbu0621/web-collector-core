@@ -137,7 +137,7 @@ async function main() {
     assert.ok(iso(row.finished_at) - iso(policy.started) <= 30 * 60 * 1000);
     samples.push(row);
     console.error(row.kind, row.mode, row.repeat, row.valid_content ? 'CONTENT' : row.code ?? 'INVALID', row.http);
-    if (stop(row) || row.code === 'BLOCKED' || row.code === 'HUMAN_REQUIRED') break;
+    if (stop(row)) break;
   }
   stage = 'evidence';
   assert.deepEqual(readdirSync(join(data_dir, 'runs')).sort(), samples.map(s => s.run_id).sort());
