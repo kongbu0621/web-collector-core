@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { verifyCheckout } from './checkout.mjs';
 import { sha } from './evidence.mjs';
-import { accepts, evaluate, renderSummary, verify } from './report.mjs';
+import { checkedOutcome, evaluate, renderSummary, verify } from './report.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
@@ -47,7 +47,7 @@ export function replay(dir, expected) {
   assert.deepEqual(readFileSync(join(dir, 'summary.md')), Buffer.from(renderSummary(result)));
   verifyCheckout(head);
   return { ...expected, ci: checked.ci, release: checked.release,
-    accepted: accepts(result, result.requireRelease), coverage: checked.coverage };
+    accepted: checkedOutcome(result, result.requireRelease, stability), coverage: checked.coverage };
 }
 
 if (import.meta.main) {

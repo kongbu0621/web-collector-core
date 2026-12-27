@@ -18,6 +18,7 @@ import policy from './pr21.json' with { type: 'json' };
 
 const required = ['checkout', 'node', 'python', 'environment', 'rules', 'baseline', 'build',
   'schemas', 'inventory', 'rf4', 'architecture', 'compatibility', 'readonly', 'consumer', 'core', 'browsers', 'network', 'windows', 'inputs'];
+const checkIds = stability => stability ? [...required, 'stability'] : required;
 const stepOnly = new Set(['checkout', 'node', 'python', 'environment', 'build', 'rf4', 'inputs']);
 
 // This workflow has no producers for the remaining release checks. Never promote
@@ -387,7 +388,7 @@ export function verify(dir, head, run, attempt, stability = false) {
   };
 }
 export function evaluate(steps, validators, stability = false) {
-  const checks = (stability ? [...required, 'stability'] : required).map(id => {
+  const checks = checkIds(stability).map(id => {
     const outcome = steps[id]?.outcome;
     if (outcome === 'failure') return { id, status: 'FAIL' };
     if (outcome === 'cancelled') return { id, status: 'BLOCKED' };
@@ -400,6 +401,10 @@ export function evaluate(steps, validators, stability = false) {
       return { id, status: 'FAIL', reason: error.message.slice(0, 300) };
     }
   });
+  return summarize(checks, stability);
+}
+
+function summarize(checks, stability) {
   const aggregate = items => items.some(c => c.status === 'FAIL') ? 'FAIL'
     : items.every(c => c.status === 'PASS') ? 'PASS' : 'BLOCKED';
   const windows = checks.find(c => c.id === 'windows').status;
@@ -431,15 +436,73 @@ export function evaluate(steps, validators, stability = false) {
     ...(matrix ? { coverage: matrix } : {}),
     optional: [{ id: 'GX10 ARM64 browser qualification (P1)', status: 'NOT_RUN' }] };
 }
-export function accepts(result, requireRelease) {
-  if (result.ci !== 'PASS') return false;
-  if (!requireRelease) return true;
-  return result.release === 'PASS' && result.requireRelease === true &&
-    required.every(id => result.checks?.some(c => c.id === id && c.status === 'PASS')) &&
-    result.releaseChecks?.some(c => c.id.startsWith('G12 ') && c.status === 'PASS') === true &&
-    result.releaseChecks.every(c => c.status === 'PASS') &&
-    result.checks.some(c => c.id === 'consumer' && c.evidence?.candidate) &&
-    complete(result.coverage);
+// Reconcile the independently reported inputs in a successful workflow.
+// Raw artifact validation remains the responsibility of verify() and replay().
+function sameCandidate({ head, run, attempt, checks }) {
+  assert.match(head, /^[a-f0-9]{40}$/);
+  assert.match(run, /^[1-9]\d*$/);
+  assert.match(attempt, /^[1-9]\d*$/);
+  const evidence = Object.fromEntries(checks.map(c => [c.id, c.evidence]));
+  const { baseline, consumer, core, browsers, network, windows, stability } = evidence;
+  for (const { id, evidence: row } of checks)
+    if (!stepOnly.has(id) && id !== 'core') assert.match(row.reportSha256, /^[a-f0-9]{64}$/, id);
+  assert.equal(baseline.head, head);
+  assert.ok(core.trace);
+  const dependencies = baseline.sha256['package-lock.json'];
+  for (const hash of [dependencies, core.build, core.testsSha256, consumer.sha256])
+    assert.match(hash, /^[a-f0-9]{64}$/);
+  assert.equal(consumer.candidate.lock, dependencies);
+  assert.equal(browsers.consumer.sha256, consumer.sha256);
+  assert.equal(browsers.build, core.build);
+  assert.equal(baseline.testsSha256, core.testsSha256);
+  assert.equal(browsers.testsSha256, core.testsSha256);
+  assert.equal(network.inputs.browserReport, browsers.reportSha256);
+  assert.equal(network.inputs.attempt, browsers.attempt);
+  // A29 must run on this attempt. Native jobs can be reused in the same run.
+  for (const job of [browsers, windows]) {
+    assert.match(job.attempt, /^[1-9]\d*$/);
+    assert.ok(BigInt(job.attempt) <= BigInt(attempt));
+  }
+  if (stability) assert.equal(stability.attempt, attempt);
+  for (const { inputs } of stability ? [network, windows, stability] : [network, windows]) {
+    assert.equal(inputs.head, head);
+    assert.equal(inputs.run, run);
+    assert.equal(inputs.dependencies, dependencies);
+    assert.equal(inputs.build, core.build);
+    assert.equal(inputs.tests, core.testsSha256);
+    assert.equal(inputs.packageSha256, consumer.sha256);
+  }
+}
+
+// A consistent failure may be published as a diagnostic. An inconsistent
+// report must never be published, even when the reporting step failed.
+export function checkedOutcome(result, requireRelease, stability) {
+  assert.equal(typeof requireRelease, 'boolean');
+  assert.equal(typeof stability, 'boolean');
+  if (requireRelease) assert.ok(stability);
+  const { checks, ci, release, releaseChecks, coverage: matrix, optional } = result;
+  assert.deepEqual(checks.map(c => c.id), checkIds(stability), 'Unexpected CI checks');
+  assert.ok(checks.every(c => ['PASS', 'FAIL', 'BLOCKED', 'NOT_RUN'].includes(c.status)));
+  const expected = summarize(checks, stability);
+  assert.equal(ci, expected.ci);
+  assert.equal(release, expected.release);
+  assert.deepEqual(releaseChecks, expected.releaseChecks);
+  assert.deepEqual(matrix, expected.coverage);
+  assert.deepEqual(optional, expected.optional);
+  if (requireRelease || 'requireRelease' in result) {
+    assert.equal(result.requireRelease, requireRelease);
+    if (stability) assert.equal(result.event, 'workflow_dispatch');
+    if (ci === 'PASS') sameCandidate(result);
+  }
+  return ci === 'PASS' && (!requireRelease || (release === 'PASS' && complete(matrix)));
+}
+
+export function accepts(result, requireRelease, stability = requireRelease) {
+  try {
+    return checkedOutcome(result, requireRelease, stability);
+  } catch {
+    return false;
+  }
 }
 export function renderSummary(result) {
   const core = result.checks.find(c => c.id === 'core').evidence;
@@ -499,5 +562,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // A completed FAIL or BLOCKED report is useful evidence too. A crash before
   // both writes must never authorize publication of an existing summary.
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'sha256=' + sha(json) + '\n');
-  if (!accepts(result, result.requireRelease)) process.exitCode = 1;
+  if (!accepts(result, result.requireRelease, stability)) process.exitCode = 1;
 }

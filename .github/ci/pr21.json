@@ -288,6 +288,8 @@
     "installed CLI pause requires SIGINT and an uninterrupted resume sequence",
     "browser job and download failures cannot be promoted by old evidence",
     "only this attempt's verified result and matching summary may be published",
+    "strict decisions recompute every release check even with all fifty labels green",
+    "publication rejects rewritten summaries, duplicate rows and substituted candidates even with a new digest",
     "completed failure reports survive publication but interrupted reports do not",
     "missing validators and dropped evidence never turn into a green CI",
     "CI success never grants release without external validation",
