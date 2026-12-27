@@ -78,7 +78,7 @@ export class BrowserBackend {
     },error=>this.guardFailure?.(error));
   }
   private createProxy(gate: BrowserRequestGate): GuardProxy {
-    return new GuardProxy(this.scope, async (url, headers) => {
+    const proxy = new GuardProxy(this.scope, async (url, headers) => {
       // Capture the owning page before joining the queue. A later page must
       // never supply a signal to a request left over from this one.
       const signal = this.requestSignal, dispatchSignal = this.dispatchSignal;
@@ -99,6 +99,10 @@ export class BrowserBackend {
       });
       await work;
     },gate);
+    // Only the local guard may operate during browser startup and session
+    // restoration. No page owns a forward request or CONNECT tunnel yet.
+    proxy.endByteBudget();
+    return proxy;
   }
   private async start(signal: AbortSignal): Promise<void> {
     checkAbort(signal);
@@ -275,8 +279,6 @@ export class BrowserBackend {
       // generation before start would leave the next page a stopped browser.
       signal.addEventListener('abort', abort, { once: true });
       await this.start(signal); checkAbort(signal);
-      activeProxy = this.proxy;
-      activeProxy.beginByteBudget(this.source.limits.max_response_bytes);
       page = await owner.acquire('page', () => this.generation.newPage(), page => page.close(), 30);
       // Interrupting the browser is asynchronous. A late page or navigation
       // can still resolve successfully. Keep ownership but stop issuing work.
@@ -347,6 +349,10 @@ export class BrowserBackend {
         return work;
       };
       await this.gate.bind(page,signal); checkPage();
+      // Keep the retired transfer group closed throughout page creation and
+      // binding. Late traffic cannot acquire the next page's error slot.
+      activeProxy = this.proxy;
+      activeProxy.beginByteBudget(this.source.limits.max_response_bytes);
       // The response and the frame commit can straddle a DOM read. A reload
       // can replace the document without changing either its URL or status.
       let mainRevision = 0;

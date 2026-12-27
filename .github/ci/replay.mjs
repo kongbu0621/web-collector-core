@@ -14,7 +14,7 @@ export function readResult(bytes, { head, run, attempt, event, mode, digest }) {
   assert.match(run, /^[1-9]\d*$/);
   assert.match(attempt, /^[1-9]\d*$/);
   assert.ok(['push', 'pull_request', 'workflow_dispatch'].includes(event));
-  assert.ok(['ci', 'strict'].includes(mode));
+  assert.ok(['ci', 'stability', 'strict'].includes(mode));
   if (mode !== 'ci') assert.equal(event, 'workflow_dispatch');
   assert.equal(sha(bytes), digest, 'Unexpected report digest');
   const result = decodeJson(bytes, 'result.json', false);
@@ -36,8 +36,10 @@ export function replay(dir, expected) {
   // command outcomes through the pinned external digest.
   const steps = Object.fromEntries(result.checks.map(({ id, evidence }) =>
     [id, { outcome: 'success', outputs: { sha256: evidence?.reportSha256 } }]));
-  const checked = evaluate(steps, verify(dir, head, run, attempt));
-  assert.equal(checked.ci, 'PASS', 'Raw evidence failed validation');
+  const stability = expected.mode !== 'ci';
+  const checked = evaluate(steps, verify(dir, head, run, attempt, stability), stability);
+  const invalid = checked.checks.filter(row => row.status !== 'PASS').map(row => row.id);
+  assert.equal(checked.ci, 'PASS', 'Raw evidence failed validation for ' + invalid.join(', '));
   const { ci, release, checks, releaseChecks, optional, coverage } = result;
   assert.deepEqual({ ci, release, checks, releaseChecks, optional, coverage }, checked,
     'Evidence differs from the original report');

@@ -141,3 +141,70 @@ for (const [mode, backend] of [['browser', 'chromium'], ['stealth', 'camoufox']]
     assert.deepEqual(scopes(await second.generation.context.cookies()), scopes(cookies));
   });
 }
+
+async function unownedRequest(proxy, method, target, signal) {
+  const address = new URL(proxy.url);
+  return new Promise((resolve, reject) => {
+    const req = http.request({
+      hostname: address.hostname, port: address.port, agent: false, method, signal,
+      path: method === 'GET' ? target.href : target.host,
+      headers: { 'proxy-authorization': 'Basic ' + Buffer.from(address.username + ':' + address.password).toString('base64') },
+    });
+    req.on('error', err => err.code === 'ECONNRESET' ? resolve('closed') : reject(err));
+    req.on('response', res => { res.resume(); resolve(res.statusCode); });
+    req.on('connect', (res, socket) => { socket.destroy(); resolve(res.statusCode); });
+    req.end();
+  });
+}
+
+for (const [mode, backend] of [['browser', 'chromium'], ['stealth', 'camoufox']]) {
+  test(mode + ' rejects a late GET before ownership without masking a cookie conflict', { timeout: 90000 }, async t => {
+    await using resources = new AsyncDisposableStack();
+    const { site, first, path } = await openSession(resources, mode, backend, t.signal);
+    const generation = first.generation, open = generation.newPage.bind(generation);
+    const prior = first.session.state, bytes = await readFile(path);
+    const cookies = generation.context.cookies.bind(generation.context);
+    let invoked = false, reply;
+    generation.newPage = async () => {
+      reply = await unownedRequest(generation.proxy, 'GET', new URL('/late', site.base), t.signal);
+      return open();
+    };
+    generation.context.cookies = async (...args) => {
+      const result = await cookies(...args);
+      const original = result.find(c => c.name === 'fixture_session');
+      assert.ok(original);
+      invoked = true;
+      return [...result, { ...original, value: 'conflict' }];
+    };
+    await assert.rejects(first.fetch(site.base + '/ok', t.signal), { code: 'STORAGE_ERROR', stage: 'session' });
+    assert.equal(reply, 'closed');
+    assert.ok(invoked);
+    assert.ok(!site.hits.some(row => row.url === '/late'));
+    assert.equal(first.session.state, prior);
+    await first.close();
+    assert.deepEqual(await readFile(path), bytes);
+  });
+
+  test(mode + ' keeps CONNECT closed until the first page is bound', { timeout: 90000 }, async t => {
+    await using resources = new AsyncDisposableStack();
+    const { site, first, create } = await openSession(resources, mode, backend, t.signal);
+    await first.close();
+    const target = resources.use(http.createServer());
+    let connections = 0;
+    target.on('connection', socket => { connections++; socket.destroy(); });
+    await once(target.listen(0, '127.0.0.1'), 'listening');
+    const url = new URL('http://127.0.0.1:' + target.address().port + '/');
+    const second = create(), { proxy, gate } = second.generation;
+    const bind = gate.bind.bind(gate);
+    let reply;
+    gate.bind = async (...args) => {
+      // Start the actual binding so storage restoration no longer owns the
+      // local control channel, but withhold its completion from the backend.
+      [, reply] = await Promise.all([bind(...args), unownedRequest(proxy, 'CONNECT', url, t.signal)]);
+    };
+    const result = await second.fetch(site.base + '/read-session', t.signal);
+    assert.equal(reply, 'closed');
+    assert.equal(connections, 0);
+    assert.ok(result.text.includes('cookie:yes/storage:saved'));
+  });
+}

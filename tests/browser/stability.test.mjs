@@ -1,0 +1,64 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { replayRound } from '../../.github/ci/stability-pages.mjs';
+import { parseObserver, verifyArchive } from '../../scripts/verify-stability.mjs';
+import { decodeJson } from '../../scripts/install-browsers.mjs';
+
+test('A29 replays twelve live pages and rejects contradictory journals and schedules', { timeout: 240000 }, async t => {
+  const raw = await mkdtemp(join(tmpdir(), 'stability-check-'));
+  t.after(() => rm(raw, { recursive: true, force: true }));
+  const { stdout } = await promisify(execFile)(process.execPath, ['scripts/stability.mjs', '--smoke'], {
+    env: { ...process.env, COLLECTOR_STABILITY_EVIDENCE: raw }, timeout: 210000, encoding: 'buffer',
+  });
+  const [start, round, end] = parseObserver(stdout);
+  assert.equal(start.smoke, true);
+  assert.equal(round.pages, 12);
+  assert.equal(end.rounds, 1);
+  assert.throws(() => verifyArchive(stdout));
+  assert.deepEqual(await readdir(raw), ['round-0.json']);
+  const sample = decodeJson(await readFile(join(raw, 'round-0.json')), 'short workload', false);
+  const run = value => replayRound(value, round, 0, start, new Set());
+  run(sample);
+  for (const change of [
+    r => r.trace.pop(),
+    r => r.requests.reverse(),
+    r => r.requests[1] = r.requests[0],
+    r => r.requests[1][0] = 'POST',
+    r => r.trace.filter(t => t[3])[1][3] = r.trace.filter(t => t[3])[0][3] + 49,
+    r => r.sources[0].log[2].data.request_id = '0'.repeat(64),
+    r => r.sources[1].sqlite.jobs[2].reported = 0,
+    r => r.sources[2].sqlite.events[5].seq = 4,
+    r => r.sources[2].sqlite.records[2].content_hash = '0'.repeat(64),
+    r => r.sources[1].state.output.records = 'baseline.jsonl',
+    r => r.sources[0].rows[1].payload.title = 'wrong',
+    r => r.sources[2].sqlite.integrity[0].integrity_check = 'bad',
+    r => r.sources[1].events.splice(8, 4),
+    r => r.base = 'http://127.0.0.2:4444',
+    r => r.sources[1] = r.sources[2],
+    r => {
+      const s = r.sources[0];
+      s.events[0].data.config_hash = '0'.repeat(64);
+      s.log[0] = s.events[0];
+      s.sqlite.events[0].json = JSON.stringify(s.events[0]);
+    },
+    r => {
+      const s = r.sources[1];
+      s.events[2].data.browser_version = '1.0.0';
+      s.log[2] = s.events[2];
+      s.sqlite.events[2].json = JSON.stringify(s.events[2]);
+    },
+  ]) {
+    const value = structuredClone(sample);
+    change(value);
+    assert.throws(() => run(value));
+  }
+  assert.throws(() => replayRound(sample, round, 0, { ...start, smoke: false }, new Set()));
+  const ids = new Set();
+  replayRound(sample, round, 0, start, ids);
+  assert.throws(() => replayRound(sample, round, 0, start, ids));
+});

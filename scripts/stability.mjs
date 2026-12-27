@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { collectMany, readRun, hash, eventSchema, validateConfig, validateRequest, versions } from '../dist/index.js';
@@ -14,6 +14,30 @@ async function journal(path) {
 
 const smoke = process.argv[2] === '--smoke';
 if (process.argv.length !== (smoke ? 3 : 2)) throw new Error('Usage: node scripts/stability.mjs [--smoke]');
+// Optional evidence is confined to the loopback fixture. Do not export
+// profiles, cookies, headers, environment variables or database contents.
+const archive = process.env.COLLECTOR_STABILITY_EVIDENCE;
+async function pace(dataDir, id, origin) {
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(join(dataDir, 'runs', id, 'run.sqlite'), { readOnly: true });
+  try {
+    const row = db.prepare('SELECT value FROM meta WHERE key = ?').get('pace:' + origin);
+    return parseUniqueJson(row.value);
+  } finally { db.close(); }
+}
+async function persisted(dataDir, state) {
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(join(dataDir, 'runs', state.run_id, 'run.sqlite'), { readOnly: true });
+  try {
+    const rows = sql => db.prepare(sql).all();
+    return {
+      events: rows('SELECT seq,json FROM events ORDER BY seq'),
+      jobs: rows('SELECT id,url,position,status,attempts,backend,result,reported FROM jobs ORDER BY position'),
+      records: rows('SELECT record_key,content_hash,json FROM records ORDER BY id'),
+      integrity: rows('PRAGMA integrity_check'),
+    };
+  } finally { db.close(); }
+}
 const browser_manifest = process.env.COLLECTOR_TEST_BROWSER_MANIFEST;
 assert.ok(browser_manifest, 'Explicit real browser manifest required');
 async function metadata(name) {
@@ -151,6 +175,7 @@ function verifyPages(events, {source: config, request, configHash}) {
     const planned = plans.flatMap(({request}) => request.seed_urls);
     const streams = new Map(plans.map(({source}) => [source.source_id, []]));
     const active = new Map();
+    const trace = [], sources = [];
     let peak = 0;
     for await (const {source_id, event} of collectMany(jobs, { data_dir, browser_manifest, limits })) {
       eventSchema.parse(event);
@@ -170,6 +195,8 @@ function verifyPages(events, {source: config, request, configHash}) {
         assert.equal(active.get(source_id), event.data.request_id);
         active.delete(source_id);
       }
+      if (archive) trace.push([source_id, event.seq, elapsed(), event.type === 'attempt_result'
+        ? await pace(data_dir, event.run_id, site.base) : null]);
       events.push(event);
     }
     assert.equal(active.size, 0);
@@ -184,26 +211,31 @@ function verifyPages(events, {source: config, request, configHash}) {
       longestRunMs = Math.max(longestRunMs, last.data.elapsed_ms);
       const state = await readRun(last.run_id, {data_dir});
       assert.deepEqual(state, last.data);
-      assert.deepEqual(await journal(join(data_dir, state.output.events)), events);
+      const log = await journal(join(data_dir, state.output.events));
+      assert.deepEqual(log, events);
       const rows = await journal(join(data_dir, state.output.records));
       assert.deepEqual(rows, events.filter(e => e.type === 'record_committed').map(e => e.data));
       for (const row of rows) {
         assert.equal(row.content_hash, hash(row.payload));
         assert.deepEqual(row.payload, {title: config.mode === 'http' ? '测试项目 Café' : 'Rendered by JavaScript'});
       }
+      if (archive) sources.push({ events, log, rows, state, sqlite: await persisted(data_dir, state) });
       counts[config.mode] = rows.length;
       pages += rows.length;
     }
     // Check the server's observations independently of the collector and
     // its journals. Preserve multiplicity and the full query, not ordering.
-    const received = [];
+    const received = [], requests = [];
     for (const hit of site.hits) {
       const url = new URL(hit.url, site.base);
       if (url.pathname !== '/ok' && url.pathname !== '/dynamic') continue;
       assert.equal(hit.method, 'GET', 'Unexpected fixture request method');
       received.push(url.href);
+      if (archive) requests.push([hit.method, url.href, Math.floor(hit.time * 1000)]);
     }
     assert.deepEqual(received.sort(), planned.sort(), 'Fixture requests differ from the planned pages');
+    if (archive) await writeFile(join(archive, 'round-' + rounds + '.json'),
+      JSON.stringify({ round: rounds, base: site.base, trace, sources, requests }) + '\n', { flag: 'wx', mode: 0o600 });
     rounds++;
     // A clock tick during output must not turn a short round into a pass.
     const previousMs = completedMs;

@@ -149,7 +149,9 @@
       ],
       "tests/browser/evidence.test.mjs": [
         "browser login invalidation clears cookies and domain storage before same-run reuse",
-        "stealth login invalidation clears cookies and domain storage before same-run reuse"
+        "stealth login invalidation clears cookies and domain storage before same-run reuse",
+        "browser rejects a late GET before ownership without masking a cookie conflict",
+        "stealth rejects a late GET before ownership without masking a cookie conflict"
       ],
       "tests/http-spec.test.mjs": [
         "grant is separate, scoped and never forwarded to robots, redirect, session or event"
@@ -403,6 +405,12 @@
         "browser: HTTP redirect robots denial prevents the redirected request",
         "stealth: HTTP redirect robots denial prevents the redirected request",
         "HTTP document redirect cannot borrow the wider resource host scope"
+      ],
+      "tests/browser/evidence.test.mjs": [
+        "browser rejects a late GET before ownership without masking a cookie conflict",
+        "browser keeps CONNECT closed until the first page is bound",
+        "stealth rejects a late GET before ownership without masking a cookie conflict",
+        "stealth keeps CONNECT closed until the first page is bound"
       ]
     },
     "checks": [

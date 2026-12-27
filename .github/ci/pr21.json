@@ -120,7 +120,7 @@
       "Camoufox worker rejoins numbered fragments and preserves saved preferences"
     ]
   },
-  "browserTests": 100,
+  "browserTests": 105,
   "browserFiles": {
     "tests/browser/storage-restore.test.mjs": [
       "Camoufox restores two isolated origins after guard startup without upstream requests"
@@ -145,7 +145,11 @@
       "browser rejects invalid session capture and reopens the last good snapshot",
       "browser preserves distinct cookie scopes and rejects a conflicting snapshot",
       "stealth rejects invalid session capture and reopens the last good snapshot",
-      "stealth preserves distinct cookie scopes and rejects a conflicting snapshot"
+      "stealth preserves distinct cookie scopes and rejects a conflicting snapshot",
+      "browser rejects a late GET before ownership without masking a cookie conflict",
+      "browser keeps CONNECT closed until the first page is bound",
+      "stealth rejects a late GET before ownership without masking a cookie conflict",
+      "stealth keeps CONNECT closed until the first page is bound"
     ],
     "tests/browser/guard-binding.test.mjs": [
       "Camoufox waits for observed ownership after two missed local bind probes",
@@ -247,6 +251,9 @@
       "stealth RF2b generation ownership: restart-session",
       "stealth RF2b generation ownership: close-active",
       "stealth RF2b generation ownership: late-context"
+    ],
+    "tests/browser/stability.test.mjs": [
+      "A29 replays twelve live pages and rejects contradictory journals and schedules"
     ]
   },
   "browserConsumer": [
@@ -267,6 +274,7 @@
     "Windows browser builds must be packaged, pinned and platform specific",
     "A28 retains the observed workload and each sample without child environment or page data",
     "A28 cannot pass on a browser report alone or when the audit was skipped",
+    "separate browser and A28 outcomes never promote skipped or unverified work",
     "A28 follows tasks without a file table to exit and rejects live or ambiguous snapshots",
     "A28 counts a kernel exit in progress only after terminal confirmation in the same window",
     "A28 rejects broken controls, off-loopback packets and inconsistent socket samples",
@@ -304,6 +312,10 @@
     "a prior package with the same version and file sizes cannot replace this build",
     "Consumer review distinguishes new resolutions and checks the correct native optional tree",
     "a group must execute the committed inputs and leave them unchanged",
+    "A29 requires the job, receipt and same candidate with no automatic short-run credit",
+    "A29 replays PID identities, CPU, descriptors, windows, tail and post-exit totals",
+    "A29 requires overlapping source requests and both retries to finish",
+    "A29 supervises descendants that outlive their parent between PID samples",
     "full core identity retains file, label, count, type and nesting independent of TAP ordinal",
     "G12 rejects disconnected requirements, shifted tests and missing implementation",
     "G12 leaves unexecuted and private requirements open and propagates failed evidence",

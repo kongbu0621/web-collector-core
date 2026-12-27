@@ -65,6 +65,8 @@ test('G12 leaves unexecuted and private requirements open and propagates failed 
   assert.equal(coverage(proof, checks, release).functions.F05, 'FAIL');
   checks.find(c => c.id === 'network').status = 'FAIL';
   assert.equal(coverage(proof, checks, release).acceptance.A28, 'FAIL');
+  checks.find(c => c.id === 'network').status = 'NOT_RUN';
+  assert.equal(coverage(proof, checks, release).acceptance.A28, 'NOT_RUN');
 });
 
 test('candidate binds required package files, source lock and reviewed browser archives', () => {
