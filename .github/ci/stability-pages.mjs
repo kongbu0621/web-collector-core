@@ -1,0 +1,163 @@
+// Rebuild the loopback workload from its contract. Never trust an observed
+// URL, a stored file path or a summary flag to choose inputs or files to open.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { validateConfig, validateRequest, eventSchema } from '../../dist/index.js';
+import { parseUniqueJson } from '../../dist/adapters/plain-json.js';
+
+const modes = { http: 'impit', browser: 'chromium', stealth: 'camoufox' };
+const { builds } = JSON.parse(readFileSync('browsers.lock.json'));
+const version = JSON.parse(readFileSync('package.json')).version.split('-').at(-1);
+const encoding = value => {
+  if (Array.isArray(value)) return '[' + value.map(encoding).join(',') + ']';
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  return '{' + Object.keys(value).sort().map(k => JSON.stringify(k) + ':' + encoding(value[k])).join(',') + '}';
+};
+const digest = value => createHash('sha256').update(encoding(value)).digest('hex');
+function natural(n) { assert.ok(Number.isSafeInteger(n) && n >= 0); }
+function keys(value, fields) { assert.deepEqual(Object.keys(value).sort(), fields.split(' ').sort()); }
+
+function plan(origin, mode, round, interval) {
+  const source_id = 'probe-' + mode;
+  const source = validateConfig({ schema_version: '1', source_id, allowed_hosts: ['127.0.0.1'],
+    allowed_private_addresses: ['127.0.0.1'], mode, respect_robots_txt: false, browser: { wait_selector: 'h1' },
+    extraction: { adapter: 'html', fields: { title: { selector: 'h1' } }, required_fields: ['title'] },
+    limits: { run_timeout_ms: 480000, min_interval_ms: interval, http_timeout_ms: 60000,
+      max_attempts_per_request: 1, max_total_attempts: 4, browser_timeout_ms: 90000 } });
+  const path = mode === 'http' ? '/ok' : '/dynamic';
+  const seed_urls = Array.from({ length: 4 }, (_, i) => origin + path + '?mode=' + mode + '&round=' + round + '&i=' + i);
+  const request = validateRequest({ schema_version: '4', source_id, seed_urls }, source);
+  return { source_id, seed_urls, config: digest({ source, request, source_adapter: null }) };
+}
+
+function stream(row, expected, mode, versions, runs) {
+  keys(row, 'events log rows state sqlite');
+  const { events, log, rows, state, sqlite } = row;
+  const { source_id, seed_urls, config } = expected;
+  const backend = modes[mode];
+  const browser_version = mode === 'http' ? null : builds[mode === 'browser' ? 'chromium-headless' : 'camoufox'].version;
+  keys(sqlite, 'events records jobs integrity');
+  assert.deepEqual(sqlite.integrity, [{ integrity_check: 'ok' }]);
+  assert.equal(events.length, 18);
+  assert.equal(sqlite.events.length, 18);
+  assert.deepEqual(log, events);
+  const { run_id } = state;
+  assert.ok(!runs.has(run_id));
+  runs.add(run_id);
+  for (const [i, event] of events.entries()) {
+    eventSchema.parse(event);
+    assert.equal(event.seq, i + 1);
+    assert.equal(event.run_id, run_id);
+    assert.equal(event.schema_version, '4');
+    const entry = sqlite.events[i];
+    keys(entry, 'seq json');
+    assert.equal(entry.seq, event.seq);
+    assert.deepEqual(parseUniqueJson(entry.json), event);
+  }
+  assert.equal(events[0].type, 'run_started');
+  const first = events[0].data;
+  assert.equal(first.source_id, source_id);
+  assert.equal(first.config_hash, config);
+  assert.equal(first.source_version, '1');
+  assert.equal(first.source_adapter, null);
+  assert.equal(first.adapter_version, version);
+  assert.deepEqual(first.versions, versions);
+  assert.equal(events.at(-1).type, 'run_finished');
+  assert.deepEqual(events.at(-1).data, state);
+  assert.equal(state.seq, 18);
+  assert.equal(state.status, 'success');
+  assert.equal(state.lifecycle_state, 'completed');
+  assert.equal(state.coverage, 'complete');
+  assert.equal(state.stop_reason, 'queue_exhausted');
+  assert.deepEqual(state.errors, {});
+  assert.equal(state.paused_ms, 0);
+  assert.equal(state.not_before, null);
+  assert.ok(state.elapsed_ms <= 480000);
+  assert.deepEqual(state.output, { records: 'runs/' + run_id + '/records.jsonl', events: 'runs/' + run_id + '/events.jsonl' });
+  const { network_requests, ...counts } = state.counts;
+  assert.ok(mode === 'http' ? network_requests === 4 : network_requests >= 4);
+  assert.deepEqual(counts, { requested_pages: 4, unique_pages: 4, succeeded_pages: 4,
+    failed_pages: 0, pending_pages: 0, records: 4, attempts: 4 });
+  for (const data of [rows, sqlite.records, sqlite.jobs]) assert.equal(data.length, 4);
+  const unseen = new Set(seed_urls);
+  for (let i = 0; i < 4; i++) {
+    const group = events.slice(1 + 4 * i, 5 + 4 * i);
+    assert.deepEqual(group.map(e => e.type), ['attempt_started', 'attempt_result', 'record_committed', 'page_result']);
+    const [start, attempt, record, page] = group.map(e => e.data);
+    const url = page.url;
+    assert.ok(unseen.delete(url));
+    const position = seed_urls.indexOf(url);
+    const request_id = digest([source_id, 'GET', url]);
+    assert.deepEqual(start, { request_id, backend, attempt_count: 1 });
+    natural(attempt.duration_ms);
+    assert.deepEqual(attempt, { ...start, browser_version, outcome: 'valid',
+      duration_ms: attempt.duration_ms, error: null, not_before: null });
+    assert.deepEqual(page, { ...start, url, final_url: url, page_status: 'success', http_status: 200,
+      validation: 'valid', record_count: 1, error: null, depth: 0, discovery: state.discovery });
+    assert.ok(Object.values(page.discovery).every(n => n === 0));
+    const payload = { title: mode === 'http' ? '测试项目 Café' : 'Rendered by JavaScript' };
+    const record_key = digest([source_id, 'url-position', url, 0]), content_hash = digest(payload);
+    assert.deepEqual(record, { schema_version: '4', run_id, source_id, record_key, content_hash, url,
+      source_record_id: null, published_at: null, collected_at: record.collected_at, payload });
+    assert.deepEqual(record, rows[i]);
+    const saved = sqlite.records[i];
+    assert.deepEqual(saved, { record_key, content_hash, json: saved.json });
+    assert.deepEqual(parseUniqueJson(saved.json), record);
+    const job = sqlite.jobs[position];
+    assert.deepEqual(job, { id: request_id, url, position, backend, attempts: 1, status: 'success', reported: 1, result: job.result });
+    assert.deepEqual(parseUniqueJson(job.result), page);
+  }
+}
+
+// A short fixture may exercise this component but cannot satisfy verifyArchive.
+export function replayRound(raw, round, previous, start, runs) {
+  keys(raw, 'round base trace sources requests');
+  const { base, trace, sources, requests } = raw;
+  assert.equal(raw.round, round.rounds - 1);
+  assert.match(base, /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/);
+  assert.equal(new URL(base).origin, base);
+  assert.equal(sources.length, 3);
+  const interval = start.smoke ? 50 : 14000;
+  const streams = new Map();
+  for (const [i, mode] of Object.keys(modes).entries()) {
+    const expected = plan(base, mode, raw.round, interval);
+    const row = sources[i];
+    stream(row, expected, mode, start.versions, runs);
+    assert.ok(row.state.elapsed_ms <= round.elapsed_ms - previous + 1);
+    streams.set(expected.source_id, row.events.slice());
+  }
+  let active, elapsed = previous, pace = 0, received = 0, hits = 0, total = 0;
+  assert.equal(trace.length, 54);
+  assert.equal(requests.length, 12);
+  for (const entry of trace) {
+    assert.equal(entry.length, 4);
+    const [source, seq, time, at] = entry;
+    natural(time);
+    assert.ok(time >= elapsed && time <= round.elapsed_ms);
+    elapsed = time;
+    const event = streams.get(source).shift();
+    assert.equal(event.seq, seq);
+    if (event.type === 'attempt_started') {
+      assert.equal(active, undefined);
+      active = event.data.request_id;
+    }
+    if (event.type !== 'attempt_result') { assert.equal(at, null); continue; }
+    assert.equal(active, event.data.request_id);
+    active = undefined;
+    total += event.data.duration_ms;
+    natural(at);
+    assert.ok(at >= pace + interval);
+    pace = at;
+    const hit = requests[hits++];
+    const page = streams.get(source)[1];
+    assert.deepEqual(hit, ['GET', page.data.url, hit[2]]);
+    natural(hit[2]);
+    assert.ok(hit[2] > received);
+    received = hit[2];
+  }
+  assert.equal(total <= round.elapsed_ms - previous, true);
+  assert.equal(hits, 12);
+  assert.equal(active, undefined);
+  assert.ok([...streams.values()].every(queue => queue.length === 0));
+}

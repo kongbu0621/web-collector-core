@@ -54,7 +54,7 @@ test('Windows rejects wrong hosts, stale packages and contradictory lifecycle ev
   const inputs = { head: 'a'.repeat(40), run: '17', platform, node: process.version, build: 'b',
     tests: 'c', lock: 'd', packageSha256: 'e', dependencies: 'f', native: {} };
   const report = { inputs, attempt: '1', probes, rows: expectedRows(probes),
-    cleanup: { remainingProcesses: 0, removed: true },
+    cleanup: { remainingProcesses: 0, removed: true, uninstalled: true },
     host: { os: 'Windows_NT', release: '10.0.26100', machine: 'x86_64', cpu: 'AMD64',
       runner: 'Windows-X64', python: 'Python 3.11.15', npm: '11.0.0', sqlite: '3.52.0' } };
   for (const row of report.rows) if (row.operation === 'timeout') row.duration_ms = row.mode === 'http' ? 1800 : 15000;
@@ -76,7 +76,7 @@ test('Windows rejects wrong hosts, stale packages and contradictory lifecycle ev
     r => delete r.rows[5].duration_ms, r => r.rows[5].duration_ms = 1798,
     r => r.rows[10].duration_ms = 1800, r => r.rows[15].duration_ms = 45000,
     r => r.rows[15].requests = [], r => r.rows[15].attempts[0][1] = null,
-    r => r.cleanup.remainingProcesses++, r => r.cleanup.removed = false,
+    r => delete r.cleanup.uninstalled, r => r.cleanup.remainingProcesses++, r => r.cleanup.removed = false,
   ]) {
     const copy = structuredClone(report);
     change(copy);

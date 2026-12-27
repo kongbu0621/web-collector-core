@@ -110,7 +110,7 @@ def inputs_unchanged(initial):
         return False
 
 
-def sample(root, seen, cpu_history, last, now):
+def sample(root, seen, cpu_history, last, now, details=None):
     try:
         children = [root] + root.children(recursive=True)
     except psutil.NoSuchProcess:
@@ -127,6 +127,19 @@ def sample(root, seen, cpu_history, last, now):
             previous, since = cpu_history.setdefault(key, (0, last))
             times = proc.cpu_times()
             memory = proc.memory_info().rss
+            if details is not None:
+                try:
+                    descriptors = proc.num_fds()
+                except psutil.AccessDenied:
+                    # A task can drop its descriptors before becoming a zombie.
+                    # Require the same process to be exiting in this sample.
+                    try:
+                        stat = Path(f'/proc/{proc.pid}/stat').read_bytes().rsplit(b') ', 1)[1].split()
+                    except FileNotFoundError:
+                        continue
+                    if (int(stat[6]) & 0x04) or not proc.is_running():
+                        continue
+                    raise
             # Linux can still return CPU times and zero RSS after exit.
             # is_running() checks PID reuse but is also true for zombies.
             if proc.status() == psutil.STATUS_ZOMBIE or not proc.is_running():
@@ -138,6 +151,10 @@ def sample(root, seen, cpu_history, last, now):
         current.add(key)
         rss += memory
         total = times.user + times.system
+        if details is not None:
+            if total < previous:
+                raise ValueError('CPU accounting went backwards')
+            details.append([key[0], round(key[1] * 1e6), memory, descriptors, round(total * 1e6)])
         if total >= previous:
             cpu += (total - previous) / (now - since)
             cpu_history[key] = (total, now)
@@ -153,7 +170,9 @@ emit(dict(type='environment', utc=datetime.now(timezone.utc).isoformat(), smoke=
           os=platform.platform(), machine=platform.machine(), cpu=cpu,
           logical_cpus=psutil.cpu_count(), memory_bytes=psutil.virtual_memory().total,
           psutil=psutil.__version__, sample_seconds=0.5))
-with tempfile.TemporaryDirectory() as folder:
+archive = os.environ.get('COLLECTOR_STABILITY_EVIDENCE')
+with tempfile.TemporaryDirectory() as folder, (
+        (Path(archive) / 'samples.ndjson').open('xb') if archive else open(os.devnull, 'wb')) as raw:
     output = Path(folder) / 'workload.ndjson'
     log = WorkloadLog(output)
     start = time.monotonic_ns()
@@ -164,8 +183,18 @@ with tempfile.TemporaryDirectory() as folder:
         root = psutil.Process(child.pid)
         while child.poll() is None:
             time.sleep(0.5)
-            now = (time.monotonic_ns() - start) / 1e9
-            values = sample(root, seen, cpu_history, last, now)
+            at = time.monotonic_ns() - start
+            now = at / 1e9
+            if archive:
+                details = []
+                prior = len(seen)
+                values = sample(root, seen, cpu_history, last, now, details)
+                raw.write(encode(dict(index=samples, at=at, root=root.pid, processes=details,
+                                      new=[[pid, round(born * 1e6)] for pid, born in list(seen)[prior:]],
+                                      rss=values[0], count=values[1], cpu=round(values[2] * 100))))
+                raw.flush()
+            else:
+                values = sample(root, seen, cpu_history, last, now)
             last = now
             samples += 1
             peaks = list(map(max, peaks, values))
@@ -193,6 +222,9 @@ with tempfile.TemporaryDirectory() as folder:
                     alive += 1
         except psutil.NoSuchProcess:
             pass
+    if archive:
+        raw.write(encode(dict(observed_ns=observed_ns, checked_ns=time.monotonic_ns() - start,
+                              observed=len(seen), alive=alive, zombies=zombies, exit_code=child.returncode)))
     complete = complete_workload(rows, smoke=smoke, observed_ns=observed_ns)
     eligible = (complete and not smoke and elapsed >= 7200
                 and rows[-2]['elapsed_ms'] >= 7200000 and rows[-2]['pages'] >= 200)

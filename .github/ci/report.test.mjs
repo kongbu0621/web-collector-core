@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
-import { accepts, browserStep, checkArchitecture, checkBrowserConsumer, checkConsumer, checkPack, checkResolution, evaluate, verify } from './report.mjs';
+import { accepts, browserOutcomes, browserStep, checkArchitecture, checkBrowserConsumer, checkConsumer, checkPack, checkResolution, evaluate, verify } from './report.mjs';
 import { checkBrowsers } from './browsers.mjs';
 import { checkDelivery, pauseAfterRecord } from '../../scripts/cli-delivery.mjs';
 import { checkBrowserRun, checkFixtureRequests, probeEvidence } from '../../scripts/browser-acceptance.mjs';
@@ -107,9 +107,9 @@ test('browser evidence requires both pinned launches and the current test run', 
     return checkBrowsers(report, expected, '2', cases, tap);
   };
   const baseline = policy.browserFiles;
-  assert.equal(expected.files.length, 14);
+  assert.equal(expected.files.length, 15);
   assert.equal(Object.values(baseline).flat().length, policy.browserTests);
-  assert.equal(check(baseline).pass, 102);
+  assert.equal(check(baseline).pass, 107);
   const evidence = 'tests/browser/evidence.test.mjs';
   for (const mode of ['browser', 'stealth']) {
     assert.ok(baseline[evidence].includes(mode + ' rejects invalid session capture and reopens the last good snapshot'));
@@ -123,7 +123,7 @@ test('browser evidence requires both pinned launches and the current test run', 
   const https = 'tests/browser/https-policy.test.mjs', integration = 'tests/browser/integration.test.mjs';
   const cases = baseline[https];
   assert.equal(cases.length, 29);
-  assert.equal(check({ ...baseline, [https]: ['additional case', ...cases.toReversed()] }).pass, 103);
+  assert.equal(check({ ...baseline, [https]: ['additional case', ...cases.toReversed()] }).pass, 108);
   assert.throws(() => check({ ...baseline, [https]: cases.slice(1) }), /https-policy/);
   assert.throws(() => check({ ...baseline, [https]: cases.slice(1),
     [integration]: [...baseline[integration], cases[0]] }), /https-policy/);
@@ -158,7 +158,7 @@ test('browser package checks require the same tarball and both HTTPS policies', 
     files: files.length, buildFiles: built.length, assets: assets.length,
     checks: [...policy.consumer, ...policy.browserConsumer], consumerDependencies: consumerReport(rows, lock) };
   const check = r => checkBrowserConsumer(r, bytes, { probes, pkg, built });
-  assert.equal(check(report).checks, 42);
+  assert.equal(check(report).checks, 44);
   assert.throws(() => checkConsumer(report, pkg.filename, bytes), /browser/i);
   assert.throws(() => check({ ...report, sha256: sha('previous archive') }));
   assert.throws(() => check({ ...report, checks: policy.consumer }));
@@ -732,7 +732,7 @@ test('archive must match bytes and cross-language checks from fresh consumer', (
   const checks = [...policy.consumer];
   const report = { status: 'PASS', package: 'verified.tgz', checks,
     sha256: createHash('sha256').update(bytes).digest('hex') };
-  assert.equal(checkConsumer(report, report.package, bytes).checks, 37);
+  assert.equal(checkConsumer(report, report.package, bytes).checks, 39);
   for (const browserProbes of [{}, null, false])
     assert.throws(() => checkConsumer({ ...report, browserProbes }, report.package, bytes), /browser/i);
   for (const name of policy.browserConsumer)
@@ -894,4 +894,20 @@ test('a group must execute the committed inputs and leave them unchanged', t => 
   commit();
   run(1);
   assert.equal(readFileSync(join(cwd, 'tests/extra.mjs'), 'utf8'), '');
+});
+
+test('separate browser and A28 outcomes never promote skipped or unverified work', () => {
+  const state = (job, test, audit, outcome = 'skipped') => {
+    const pair = browserOutcomes({ outcome }, { BROWSER_OUTCOME: job, REGRESSION_OUTCOME: test,
+      NETWORK_OUTCOME: audit, BROWSER_SHA256: 'abc', NETWORK_SHA256: 'def' });
+    const result = evaluate({ ...success(), ...pair }, validators);
+    return [result.ci, ...['browsers', 'network'].map(id => result.checks.find(r => r.id === id).status)];
+  };
+  assert.deepEqual(state('failure', 'failure', 'skipped'), ['FAIL', 'FAIL', 'NOT_RUN']);
+  assert.deepEqual(state('cancelled', 'cancelled', 'skipped'), ['BLOCKED', 'BLOCKED', 'NOT_RUN']);
+  assert.deepEqual(state('failure', 'success', 'failure'), ['FAIL', 'BLOCKED', 'FAIL']);
+  assert.deepEqual(state('success', 'success', 'success', 'success'), ['PASS', 'PASS', 'PASS']);
+  assert.deepEqual(state('success', 'success', 'success', 'failure'), ['FAIL', 'FAIL', 'FAIL']);
+  assert.deepEqual(state('success', 'success', '', 'success'), ['FAIL', 'PASS', 'FAIL']);
+  assert.deepEqual(state('failure', 'success', 'success', 'success'), ['FAIL', 'FAIL', 'FAIL']);
 });

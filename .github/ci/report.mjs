@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { isDeepStrictEqual } from 'node:util';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -10,6 +11,8 @@ import { buildDigest, buildFiles, coreFiles, sha, shards, testsDigest } from './
 import { checkCore, checkNames, checkTopLevelTests, decodeText, totals } from './evidence.mjs';
 import { verifyBrowsers } from './browsers.mjs';
 import { verifyWindows } from './native-report.mjs';
+import { candidate } from './candidate.mjs';
+import { labels, trace, coverage, complete } from './trace.mjs';
 import { verifyNetwork } from './network.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
@@ -20,9 +23,7 @@ const stepOnly = new Set(['checkout', 'node', 'python', 'environment', 'build', 
 // This workflow has no producers for the remaining release checks. Never promote
 // an earlier build's reports or user-supplied booleans into release passes.
 const external = [
-  ['A29 two-hour stability on candidate', 'NOT_RUN'],
   ['A07 authorized source and applicable sample', 'BLOCKED'],
-  ['Release candidate, licence review and final evidence', 'NOT_RUN'],
 ];
 
 function checkList(report, names) {
@@ -75,7 +76,27 @@ export function browserStep(download, outcome, sha256) {
   return { outcome: download?.outcome, outputs: { sha256 } };
 }
 
-function checkInventory(r) {
+// The regression and audit run sequentially in a shared job. Failure of
+// one must not turn a skipped sibling into an observed test failure.
+export function browserOutcomes(download, env) {
+  const { BROWSER_OUTCOME: job, REGRESSION_OUTCOME: test, NETWORK_OUTCOME: audit } = env;
+  const step = (outcome, pin) => {
+    if (outcome === 'skipped' || outcome === 'cancelled') return { outcome };
+    if (outcome === 'failure') return { outcome: 'failure' };
+    if (job !== 'success' && outcome === 'success' && [test, audit].includes('failure'))
+      return { outcome: 'cancelled' }; // failed sibling, no verified download
+    if (job === 'success' && outcome !== 'success') return { outcome: 'failure' };
+    return browserStep(download, job, pin);
+  };
+  return { browsers: step(test, env.BROWSER_SHA256), network: step(audit, env.NETWORK_SHA256) };
+}
+
+export function checkInventory(r) {
+  const archive = decodeJson(readFileSync('docs/evidence/v01-npm-notices.json'), 'npm notices', false);
+  assert.equal(archive.lock_sha256, sha(readFileSync('package-lock.json')));
+  assert.equal(r.lock_sha256, archive.lock_sha256);
+  assert.equal(r.platform, 'linux');
+  assert.ok(['x64', 'arm64'].includes(r.architecture));
   const lock = JSON.parse(readFileSync('package-lock.json')).packages;
   const builds = JSON.parse(readFileSync('browsers.lock.json')).builds;
   assert.equal(r.browser_lock_sha256, sha(readFileSync('browsers.lock.json')));
@@ -84,18 +105,25 @@ function checkInventory(r) {
   assert.equal(r.redistribution_clearance, 'NOT_ASSESSED');
   assert.equal(r.dependency_count, r.packages.length);
   assert.deepEqual(r.packages.map(p => p.path).sort(), Object.keys(lock).filter(Boolean).sort());
+  assert.deepEqual(Object.keys(archive.packages).sort(), Object.keys(lock).filter(Boolean).sort());
   const licenses = {};
   for (const p of r.packages) {
     assert.equal(p.version, lock[p.path].version);
     assert.equal(p.license, lock[p.path].license);
     assert.equal(typeof p.installed, 'boolean');
     assert.ok(p.installed || lock[p.path].optional === true);
+    const pin = lock[p.path];
+    // Both qualification hosts use glibc. Optional binaries for the other
+    // platforms are reviewed from the archive, never from node_modules.
+    const applies = (list, value) => list === undefined || list.includes(value);
+    assert.equal(p.installed, applies(pin.os, r.platform) && applies(pin.cpu, r.architecture) && applies(pin.libc, 'glibc'));
     assert.ok(Array.isArray(p.notices));
+    assert.deepEqual(p.notices, p.installed ? archive.packages[p.path] : [], p.path);
     assert.ok(p.installed || p.notices.length === 0);
     assert.equal(new Set(p.notices.map(n => n.name)).size, p.notices.length);
     for (const notice of p.notices) {
-      assert.match(notice.name, /^(license|licence|notice|copyright|copying)(\.|$)/i);
-      assert.doesNotMatch(notice.name, /[\\/]/);
+      assert.ok(notice.name.split('/').every(part => part && part !== '.' && part !== '..' && !part.includes('\\')));
+      assert.match(notice.name.split('/').at(-1), /^(?:licen[cs]e|notice|copyright|copying|attribution|third[_. -]party)(?:[. _-]|$)/i);
       assert.match(notice.sha256, /^[a-f0-9]{64}$/);
     }
     licenses[p.license] = (licenses[p.license] ?? 0) + 1;
@@ -171,6 +199,35 @@ export function checkResolution(deps) {
   return checkConsumerTree(inventory, lock);
 }
 
+// Consumers resolve transitive ranges independently of the source lock.
+// A new resolution remains visible in regular CI and blocks release review.
+export function reviewConsumer(deps, platform) {
+  const bytes = readFileSync('docs/evidence/v01-consumer-notices.json');
+  const catalog = decodeJson(bytes, 'consumer notice inventory', false);
+  const lock = readFileSync('package-lock.json');
+  assert.equal(catalog.lock_sha256, sha(lock));
+  assert.deepEqual(Object.keys(catalog.packages), catalog.differences.map(pin => pin.path));
+  for (const files of Object.values(catalog.packages)) {
+    assert.ok(files.length > 0 && new Set(files.map(f => f.name)).size === files.length);
+    for (const row of files) {
+      assert.ok(row.name.split('/').every(p => p && p !== '.' && p !== '..' && !p.includes('\\')));
+      assert.match(row.sha256, /^[0-9a-f]{64}$/);
+    }
+  }
+  const same = isDeepStrictEqual(catalog.sourceOnly, deps.sourceOnly) &&
+    isDeepStrictEqual(catalog.differences, deps.differences);
+  if (same) {
+    assert.ok(['win32-x64', 'linux-x64', 'linux-arm64'].includes(platform));
+    const [os, cpu] = platform.split('-');
+    const omitted = Object.entries(JSON.parse(lock).packages).filter(([, pin]) =>
+      (pin.os && !pin.os.includes(os)) || (pin.cpu && !pin.cpu.includes(cpu)) ||
+      (pin.libc && (os !== 'linux' || !pin.libc.includes('glibc')))).map(([path]) => path).sort();
+    assert.deepEqual(deps.omitted, omitted, 'Different optional platform packages');
+  }
+  return { status: same ? 'PASS' : 'BLOCKED', platform, checkedAgainst: sha(bytes), installed: deps.installed,
+    tree: deps.sha256, differences: deps.differences.length };
+}
+
 export function checkArchitecture(r, files) {
   assert.equal(r.baseline, policy.rf4);
   assert.equal(r.schemas, policy.schemas);
@@ -193,7 +250,7 @@ export function checkPack(pack, cwd = process.cwd()) {
   assert.deepEqual(pack, JSON.parse(output), 'Package does not match this checkout and build');
 }
 
-export function verify(dir, head, run, attempt) {
+export function verify(dir, head, run, attempt, stability = false) {
   const read = name => decodeText(readFileSync(join(dir, name)));
   const json = name => decodeJson(readFileSync(join(dir, name + '.json')), name, false);
   const recorded = (file, validate) => outputs => {
@@ -288,7 +345,8 @@ export function verify(dir, head, run, attempt) {
       checkLayout(report, pkg);
       const deps = report.consumerDependencies;
       const directDependencies = checkResolution(deps);
-      return { ...evidence, directDependencies, dependencyDifferences: deps.differences.length };
+      return { ...evidence, directDependencies, dependencyDifferences: deps.differences.length,
+        review: reviewConsumer(deps, 'linux-x64'), candidate: candidate(pkg) };
     }),
     browsers: recorded('browsers/browsers.json', report => {
       const evidence = verifyBrowsers(report, join(dir, 'browsers'), head, run, attempt);
@@ -298,24 +356,38 @@ export function verify(dir, head, run, attempt) {
       assert.equal(pack[0].filename, filename);
       const consumer = checkBrowserConsumer(report.consumer, readFileSync(join(dir, filename)),
         { probes: evidence.probes, pkg: pack[0] });
-      return { ...evidence, consumer };
+      return { ...evidence, consumer, review: reviewConsumer(report.consumer.consumerDependencies, 'linux-x64') };
     }),
-    windows: recorded('windows/windows.json', report => verifyWindows(report, dir, head, run, attempt)),
+    ...(stability ? { stability: recorded('stability/stability.json', receipt => {
+      const bytes = execFileSync(process.execPath, ['.github/ci/stability.mjs', '--verify', dir, head, run, attempt],
+        { input: JSON.stringify(receipt), maxBuffer: 1048576 });
+      return decodeJson(bytes, 'A29 replay', false);
+    }) } : {}),
+    windows: recorded('windows/windows.json', report => {
+      const native = verifyWindows(report, dir, head, run, attempt);
+      const directDependencies = checkResolution(report.consumerDependencies);
+      return { ...native, directDependencies, review: reviewConsumer(report.consumerDependencies, 'win32-x64') };
+    }),
     network: recorded('browsers/network.json', report =>
       verifyNetwork(report, join(dir, 'browsers'), head, run, attempt)),
     core() {
       const groups = Array.from({ length: shards }, (_, i) => 'core-' + (i + 1));
       assert.deepEqual(readdirSync(join(dir, 'shards')).sort(), groups.sort());
-      return checkCore(coreFiles(), i => ({
+      const index = new Map();
+      const result = checkCore(coreFiles(), i => ({
         manifest: json('shards/core-' + i + '/files'),
         tap: read('shards/core-' + i + '/results.tap'),
         cases: read('shards/core-' + i + '/cases.ndjson'),
-      }), { head, run, attempt, build: buildDigest(), testsSha256: testsDigest() });
+      }), { head, run, attempt, build: buildDigest(), testsSha256: testsDigest() }, (file, entries) => {
+        assert.ok(!index.has(file), file);
+        index.set(file, labels(entries));
+      });
+      return { ...result, trace: trace(index) };
     },
   };
 }
-export function evaluate(steps, validators) {
-  const checks = required.map(id => {
+export function evaluate(steps, validators, stability = false) {
+  const checks = (stability ? [...required, 'stability'] : required).map(id => {
     const outcome = steps[id]?.outcome;
     if (outcome === 'failure') return { id, status: 'FAIL' };
     if (outcome === 'cancelled') return { id, status: 'BLOCKED' };
@@ -341,13 +413,33 @@ export function evaluate(steps, validators) {
     { id: 'Windows x86_64 locked builds and native acceptance', status: windows === 'PASS'
       ? aggregate(checks.filter(c => ['windows', 'consumer', 'inputs'].includes(c.id)))
       : windows },
+    { id: 'A29 two-hour stability on candidate', status: !stability ? 'NOT_RUN'
+      : checks.find(c => c.id === 'stability').status === 'PASS'
+        ? aggregate(checks.filter(c => ['stability', 'core', 'browsers', 'consumer', 'inputs'].includes(c.id)))
+        : checks.find(c => c.id === 'stability').status },
+    { id: 'Consumer dependencies matched reviewed archives',
+      status: aggregate(checks.filter(c => ['inventory', 'consumer', 'browsers', 'windows'].includes(c.id))
+        .map(c => c.id === 'inventory' || c.status !== 'PASS' ? c : { status: c.evidence?.review?.status })) },
     ...external.map(([id, status]) => ({ id, status })),
   ];
+  const proof = checks.find(row => row.id === 'core').evidence?.trace;
+  const matrix = proof && coverage(proof, checks, releaseChecks);
+  const pkg = checks.find(row => row.id === 'consumer').evidence?.candidate;
+  releaseChecks.push({ id: 'G12 candidate, reviewed materials and final acceptance',
+    status: aggregate([...checks, ...releaseChecks, { status: pkg && complete(matrix) ? 'PASS' : 'BLOCKED' }]) });
   return { ci: aggregate(checks), release: aggregate([...checks, ...releaseChecks]), checks, releaseChecks,
+    ...(matrix ? { coverage: matrix } : {}),
     optional: [{ id: 'GX10 ARM64 browser qualification (P1)', status: 'NOT_RUN' }] };
 }
 export function accepts(result, requireRelease) {
-  return result.ci === 'PASS' && (!requireRelease || result.release === 'PASS');
+  if (result.ci !== 'PASS') return false;
+  if (!requireRelease) return true;
+  return result.release === 'PASS' && result.requireRelease === true &&
+    required.every(id => result.checks?.some(c => c.id === id && c.status === 'PASS')) &&
+    result.releaseChecks?.some(c => c.id.startsWith('G12 ') && c.status === 'PASS') === true &&
+    result.releaseChecks.every(c => c.status === 'PASS') &&
+    result.checks.some(c => c.id === 'consumer' && c.evidence?.candidate) &&
+    complete(result.coverage);
 }
 export function renderSummary(result) {
   const core = result.checks.find(c => c.id === 'core').evidence;
@@ -374,7 +466,10 @@ export function renderSummary(result) {
       + network.packets + ' loopback packets. No off-loopback packets during the isolated workload.', ''] : []),
     '| Check | Status |', '| --- | --- |',
     ...rows.map(c => '| ' + c.id + ' | ' + c.status + ' |'), '',
-    'Browser, authorized-source and platform evidence must match this candidate.', ''
+    'Browser, authorized-source and platform evidence must match this candidate.', '',
+    ...(result.coverage ? ['### Requirements and acceptance', '',
+      ...Object.values(result.coverage).map(group => Object.entries(group).map(([id, state]) => id + ' ' + state).join(' · ')), '',
+      'See the core trace in result.json for requirements, source files, test names and evidence dependencies.', ''] : [])
   ].join('\n');
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -387,12 +482,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // A successful download cannot turn a failed test process into a pass.
   if (steps.core?.outcome !== 'failure' && process.env.CORE_OUTCOME !== 'success')
     steps.core = { outcome: process.env.CORE_OUTCOME };
+  const stability = REQUIRE_RELEASE === 'true' || process.env.INCLUDE_STABILITY === 'true';
+  if (stability) steps.stability = browserStep(steps.stability, process.env.STABILITY_OUTCOME, process.env.STABILITY_SHA256);
   steps.windows = browserStep(steps.windows, process.env.WINDOWS_OUTCOME, process.env.WINDOWS_SHA256);
-  steps.network = browserStep(steps.browsers, process.env.BROWSER_OUTCOME, process.env.NETWORK_SHA256);
-  steps.browsers = browserStep(steps.browsers, process.env.BROWSER_OUTCOME, process.env.BROWSER_SHA256);
+  Object.assign(steps, browserOutcomes(steps.browsers, process.env));
   const result = {
     head, run, attempt, event: process.env.GITHUB_EVENT_NAME, baseline: policy.baseline,
-    rf4: policy.rf4, requireRelease: REQUIRE_RELEASE === 'true', ...evaluate(steps, verify(dir, head, run, attempt)),
+    rf4: policy.rf4, requireRelease: REQUIRE_RELEASE === 'true', ...evaluate(steps, verify(dir, head, run, attempt, stability), stability),
   };
   const json = JSON.stringify(result, null, 2) + '\n';
   const markdown = renderSummary(result);

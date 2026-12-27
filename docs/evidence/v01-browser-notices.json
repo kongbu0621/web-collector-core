@@ -1,0 +1,62 @@
+[
+  {
+    "platform": "linux-x64",
+    "build": "chromium-full",
+    "sha256": "ae8736ac28bc69278551500f219fc749575648263c43ec5990749eff43b9fcf8",
+    "notices": {
+      "chrome-linux64/WidevineCdm/LICENSE": "20de375707692099b3132084695377ce5fec0aec05813dedcce094b8eda44386"
+    }
+  },
+  {
+    "platform": "linux-x64",
+    "build": "chromium-headless",
+    "sha256": "3cfc2bd00d1bafcf8a68dc74c9c92bb7150ddc8d26ade948a776316e1cec4f14",
+    "notices": {
+      "chrome-headless-shell-linux64/LICENSE.headless_shell": "334f3e2d8a58954bc7152a8150bdd3e7f35e0d9bcf30dd323d4edcb7df5f36d5"
+    }
+  },
+  {
+    "platform": "linux-x64",
+    "build": "camoufox",
+    "sha256": "5720d45b894ce1770543de024c6f10d514b38be560fa2dc3226b3d8586caf672",
+    "notices": {}
+  },
+  {
+    "platform": "win32-x64",
+    "build": "chromium-full",
+    "sha256": "045621e45a9dd27002c7fc1d8e10fe9f5f71f4cadbf44ec6f397f56f0179725c",
+    "notices": {}
+  },
+  {
+    "platform": "win32-x64",
+    "build": "chromium-headless",
+    "sha256": "46cc69ef55ba29268ffe32dda4192a9d2165be42c3f4e923241153d519493aea",
+    "notices": {
+      "chrome-headless-shell-win64/LICENSE.headless_shell": "c15f28d6f2902b7f3347668609bc35e6b81158b71463c24fdd47d83918ca9242"
+    }
+  },
+  {
+    "platform": "win32-x64",
+    "build": "camoufox",
+    "sha256": "ea52a02fb1cfb1813ef6a326bea03fb2b650c9774143d953a94a27bfc8f10072",
+    "notices": {}
+  },
+  {
+    "platform": "linux-arm64",
+    "build": "chromium-full",
+    "sha256": "b5ad7d8fe70f230b34198ddb5626d717c016db2f627cb44b922babbcaf3479b9",
+    "notices": {}
+  },
+  {
+    "platform": "linux-arm64",
+    "build": "chromium-headless",
+    "sha256": "b03443e1e1a60d06e07b6cdfe650b8c2bfcbb3db497d2b652f73dc6912f4ae15",
+    "notices": {}
+  },
+  {
+    "platform": "linux-arm64",
+    "build": "camoufox",
+    "sha256": "60447260af8bebdb0ec3f2aa72f687b879e5598367303de2e3fdbc7a5be8c124",
+    "notices": {}
+  }
+]

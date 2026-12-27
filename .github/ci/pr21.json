@@ -120,7 +120,7 @@
       "Camoufox worker rejoins numbered fragments and preserves saved preferences"
     ]
   },
-  "browserTests": 102,
+  "browserTests": 107,
   "browserFiles": {
     "tests/browser/storage-restore.test.mjs": [
       "Camoufox restores two isolated origins after guard startup without upstream requests"
@@ -145,7 +145,11 @@
       "browser rejects invalid session capture and reopens the last good snapshot",
       "browser preserves distinct cookie scopes and rejects a conflicting snapshot",
       "stealth rejects invalid session capture and reopens the last good snapshot",
-      "stealth preserves distinct cookie scopes and rejects a conflicting snapshot"
+      "stealth preserves distinct cookie scopes and rejects a conflicting snapshot",
+      "browser rejects a late GET before ownership without masking a cookie conflict",
+      "browser keeps CONNECT closed until the first page is bound",
+      "stealth rejects a late GET before ownership without masking a cookie conflict",
+      "stealth keeps CONNECT closed until the first page is bound"
     ],
     "tests/browser/guard-binding.test.mjs": [
       "Camoufox waits for observed ownership after two missed local bind probes",
@@ -248,6 +252,9 @@
       "stealth RF2b generation ownership: close-active",
       "stealth RF2b generation ownership: late-context"
     ],
+    "tests/browser/stability.test.mjs": [
+      "A29 replays twelve live pages and rejects contradictory journals and schedules"
+    ],
     "tests/browser/asset-scope.test.mjs": [
       "browser only omits direct external assets with explicit opt-in",
       "stealth only omits direct external assets with explicit opt-in"
@@ -268,6 +275,7 @@
     "A07 compares ordered controls, repeats and refusal stops without accepting transport errors",
     "A07 checks every journal event and record against the same SQLite snapshot",
     "A07 offline replay never performs live access on malformed evidence",
+    "Installed licence notices exactly match pinned archives including nested terms and optional binaries",
     "GX10 P1 archives and executables are distinct from both release platforms",
     "Windows Camoufox revalidates only unchanged private helper bytes after launch",
     "Windows inventories reject ambiguous paths, duplicate aliases and missing native libraries",
@@ -276,6 +284,7 @@
     "Windows browser builds must be packaged, pinned and platform specific",
     "A28 retains the observed workload and each sample without child environment or page data",
     "A28 cannot pass on a browser report alone or when the audit was skipped",
+    "separate browser and A28 outcomes never promote skipped or unverified work",
     "A28 follows tasks without a file table to exit and rejects live or ambiguous snapshots",
     "A28 counts a kernel exit in progress only after terminal confirmation in the same window",
     "A28 rejects broken controls, off-loopback packets and inconsistent socket samples",
@@ -311,7 +320,18 @@
     "consumer evidence must resolve required children and preserve locked package identities",
     "exact child versions resolve from the importing package during installation and replay",
     "a prior package with the same version and file sizes cannot replace this build",
-    "a group must execute the committed inputs and leave them unchanged"
+    "Consumer review distinguishes new resolutions and checks the correct native optional tree",
+    "a group must execute the committed inputs and leave them unchanged",
+    "A29 requires the job, receipt and same candidate with no automatic short-run credit",
+    "A29 replays PID identities, CPU, descriptors, windows, tail and post-exit totals",
+    "A29 requires overlapping source requests and both retries to finish",
+    "A29 supervises descendants that outlive their parent between PID samples",
+    "full core identity retains file, label, count, type and nesting independent of TAP ordinal",
+    "G12 rejects disconnected requirements, shifted tests and missing implementation",
+    "G12 leaves unexecuted and private requirements open and propagates failed evidence",
+    "candidate binds required package files, source lock and reviewed browser archives",
+    "strict release denies green labels with absent or inconsistent proof",
+    "replay binds the external digest, run, attempt, candidate, event and mode"
   ],
   "architecture": [
     "dependency-and-browser-locks",
@@ -375,6 +395,8 @@
     "relocated-python-terminal-error",
     "relocated-python-backend-order",
     "relocated-python-retry-eligibility",
-    "relocated-rf4-sdk-types"
+    "relocated-rf4-sdk-types",
+    "uninstall-preserves-run",
+    "offline-reinstall-inspect"
   ]
 }

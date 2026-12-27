@@ -7,6 +7,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      include_stability:
+        description: Run A29 for at least two hours and 200 pages on this candidate
+        type: boolean
+        default: false
       require_release:
         description: Fail unless every required release check has passed
         type: boolean
@@ -183,6 +187,8 @@ jobs:
     outputs:
       sha256: ${{ steps.regression.outputs.sha256 }}
       network: ${{ steps.network.outputs.sha256 }}
+      regression_outcome: ${{ steps.regression.outcome }}
+      network_outcome: ${{ steps.network.outcome }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -233,9 +239,58 @@ jobs:
           retention-days: 21
           if-no-files-found: error
 
+  stability:
+    name: Linux x64 / two-hour stability (A29)
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.include_stability || inputs.require_release) }}
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 195
+    outputs:
+      sha256: ${{ steps.soak.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - *setup-node
+      - *setup-python
+      - *environment
+      - *build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: native-package
+          path: artifacts/package
+
+      - name: Install verified Headless Shell and Camoufox outside the checkout
+        id: install
+        run: |
+          if ! /usr/bin/python3 -I -c 'import psutil'; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends python3-psutil
+          fi
+          npm rebuild better-sqlite3 --no-audit --no-fund
+          cache="$(mktemp -d "$RUNNER_TEMP/collector-browsers.XXXXXXXX")"
+          node scripts/install-browsers.mjs --cache-dir "$cache"
+          echo "COLLECTOR_TEST_BROWSER_MANIFEST=$cache/manifest.json" >> "$GITHUB_ENV"
+
+      - name: Verify scheduling, recovery, resource samples and persisted fixture results
+        id: soak
+        timeout-minutes: 170
+        run: |
+          node .github/ci/record.mjs stability.json .github/ci/stability.mjs
+          mv artifacts/ci/stability.json artifacts/ci/stability/stability.json
+      - name: Preserve fixture observations even on failure
+        if: ${{ always() && steps.environment.outcome == 'success' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: stability
+          path: artifacts/ci/stability
+          overwrite: true
+          retention-days: 21
+          if-no-files-found: error
+
   acceptance:
     name: Linux x64 / acceptance
-    needs: [core, browsers, package, windows]
+    needs: [core, browsers, package, windows, stability]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -327,6 +382,14 @@ jobs:
           name: windows
           path: artifacts/ci/windows
 
+      - name: Collect observations from the same run
+        id: stability
+        if: ${{ !cancelled() && steps.environment.outcome == 'success' && needs.stability.result == 'success' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: stability
+          path: artifacts/ci/stability
+
       - name: Recheck candidate inputs after acceptance
         id: inputs
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
@@ -342,7 +405,12 @@ jobs:
           BROWSER_SHA256: ${{ needs.browsers.outputs.sha256 }}
           WINDOWS_OUTCOME: ${{ needs.package.result == 'success' && needs.windows.result || needs.package.result }}
           WINDOWS_SHA256: ${{ needs.windows.outputs.sha256 }}
+          REGRESSION_OUTCOME: ${{ needs.browsers.outputs.regression_outcome }}
+          NETWORK_OUTCOME: ${{ needs.browsers.outputs.network_outcome }}
           NETWORK_SHA256: ${{ needs.browsers.outputs.network }}
+          INCLUDE_STABILITY: ${{ inputs.include_stability || inputs.require_release || false }}
+          STABILITY_OUTCOME: ${{ needs.stability.result }}
+          STABILITY_SHA256: ${{ needs.stability.outputs.sha256 }}
           REQUIRE_RELEASE: ${{ inputs.require_release || false }}
         run: node .github/ci/report.mjs
 
@@ -373,6 +441,7 @@ jobs:
             artifacts/ci/browsers/browsers.json
             artifacts/ci/browsers/network.json
             artifacts/ci/windows/windows.json
+            artifacts/ci/stability/
             artifacts/ci/browsers/cases.ndjson
             artifacts/ci/browsers/results.tap
             dist/

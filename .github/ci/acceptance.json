@@ -1,0 +1,504 @@
+{
+  "A01": {
+    "tests": {
+      "tests/cli.test.mjs": [
+        "CLI success, strict NDJSON, inspect and doctor"
+      ]
+    },
+    "checks": [
+      "core",
+      "consumer"
+    ]
+  },
+  "A02": {
+    "tests": {
+      "tests/browser/doctor-paths.test.mjs": [
+        "A02 CLI returns resolved module and verified executable paths with versions",
+        "A02 malformed path never enters doctor output"
+      ],
+      "tests/browser/integration.test.mjs": [
+        "doctor actually launches both pinned engines; no browser substitution",
+        "wrong or missing pinned browser files fail without silently switching engines"
+      ]
+    },
+    "checks": [
+      "core",
+      "browsers",
+      "windows"
+    ]
+  },
+  "A03": {
+    "tests": {
+      "tests/collector.test.mjs": [
+        "429 Retry-After, 401, 403 and 500 do not trigger hidden retries",
+        "redirect success, redirect cap, host scope and secret redirect",
+        "response size is bounded after gzip decoding and encoding is honored"
+      ],
+      "tests/http-spec.test.mjs": [
+        "HEAD uses anonymous robots GET and whitelisted metadata only, including large content-length"
+      ]
+    },
+    "checks": [
+      "core"
+    ]
+  },
+  "A04": {
+    "tests": {
+      "tests/http-spec.test.mjs": [
+        "A04 local HTTP observation matches both selected profiles, independent of response payload"
+      ],
+      "tests/release-policy.test.mjs": [
+        "A04/A25 chrome GET rejects an untrusted TLS peer before HTTP dispatch",
+        "A04/A25 firefox GET rejects an untrusted TLS peer before HTTP dispatch"
+      ]
+    },
+    "checks": [
+      "core"
+    ]
+  },
+  "A05": {
+    "tests": {
+      "tests/browser/integration.test.mjs": [
+        "browser: real JavaScript rendering and genuine engine features",
+        "read-only click and selector wait complete before extraction"
+      ]
+    },
+    "checks": [
+      "core",
+      "browsers",
+      "consumer"
+    ]
+  },
+  "A06": {
+    "tests": {
+      "tests/browser/integration.test.mjs": [
+        "stealth: real JavaScript rendering and genuine engine features"
+      ],
+      "tests/browser/https-policy.test.mjs": [
+        "Camoufox frozen fingerprint excludes temporary guard path and nonce"
+      ]
+    },
+    "checks": [
+      "core",
+      "browsers"
+    ]
+  },
+  "A07": {
+    "tests": {
+      "tests/browser/integration.test.mjs": [
+        "browser: real JavaScript rendering and genuine engine features",
+        "stealth: real JavaScript rendering and genuine engine features",
+        "stealth: bounded challenge handling, auth marker and status classification"
+      ]
+    },
+    "checks": [
+      "core",
+      "browsers",
+      "A07"
+    ]
+  },
+  "A08": {
+    "tests": {
+      "tests/collector.test.mjs": [
+        "JSON empty array is successful work; missing paths and malformed JSON fail",
+        "200 challenge, missing fields and ordinary CAPTCHA article are distinguished",
+        "HTML list, explicit empty marker and whole-page field validation"
+      ]
+    },
+    "checks": [
+      "core"
+    ]
+  },
+  "A09": {
+    "tests": {
+      "tests/collector.test.mjs": [
+        "429 Retry-After, 401, 403 and 500 do not trigger hidden retries",
+        "rate limit stops pending work rather than ignoring Retry-After"
+      ],
+      "tests/recovery.test.mjs": [
+        "429 pauses the request; early resume sends nothing and later resume honors cooldown"
+      ],
+      "tests/browser/integration.test.mjs": [
+        "auto does not escalate 429, 401, permission denial or robots denial"
+      ]
+    },
+    "checks": [
+      "core",
+      "browsers"
+    ]
+  },
+  "A10": {
+    "tests": {
+      "tests/browser/integration.test.mjs": [
+        "auto performs HTTP -> Chromium -> real Camoufox with one shared attempt budget",
+        "total run attempt budget stops pending work"
+      ]
+    },
+    "checks": [
+      "core",
+      "browsers"
+    ]
+  },
+  "A11": {
+    "tests": {
+      "tests/browser/integration.test.mjs": [
+        "browser: private cookie/localStorage reuse, backend and source isolation",
+        "stealth: private cookie/localStorage reuse, backend and source isolation",
+        "HTTP session reuse stays separate from browser contexts",
+        "incompatible session bindings and concurrent writers are refused"
+      ],
+      "tests/browser/evidence.test.mjs": [
+        "browser login invalidation clears cookies and domain storage before same-run reuse",
+        "stealth login invalidation clears cookies and domain storage before same-run reuse",
+        "browser rejects a late GET before ownership without masking a cookie conflict",
+        "stealth rejects a late GET before ownership without masking a cookie conflict"
+      ],
+      "tests/http-spec.test.mjs": [
+        "grant is separate, scoped and never forwarded to robots, redirect, session or event"
+      ]
+    },
+    "checks": [
+      "core",
+      "browsers"
+    ]
+  },
+  "A12": {
+    "tests": {
+      "tests/discovery.test.mjs": [
+        "HTML next pages preserve business queries and stay at their original discovery depth",
+        "pagination loop stops with capped partial coverage, while unique infinite pages obey max_pages",
+        "depth, per-page discovery and global queue ceilings are independently enforced",
+        "JSON cursor zero, null termination, repeated cursors and next URL are distinct",
+        "a rejected next-page target cannot silently report complete pagination"
+      ]
+    },
+    "checks": [
+      "core"
+    ]
+  },
+  "A13": {
+    "tests": {
+      "tests/collector.test.mjs": [
+        "real Impit HTTP → HTML → durable records/events → readRun",
+        "JSON empty array is successful work; missing paths and malformed JSON fail",
+        "HTML list, explicit empty marker and whole-page field validation"
+      ],
+      "tests/feed.test.mjs": [
+        "RSS 2.0 maps IDs, Unicode, namespaces, content, dates and relative links through real HTTP",
+        "Atom namespaces and inherited xml:base resolve alternate links, author and XHTML body",
+        "malformed XML, wrong media/root/namespace, duplicate IDs and incomplete items fail atomically"
+      ]
+    },
+    "checks": [
+      "core",
+      "consumer"
+    ]
+  },
+  "A14": {
+    "tests": {
+      "tests/collector.test.mjs": [
+        "URL dedup preserves distinct query values; max_pages produces capped partial result",
+        "record cap is reported as capped coverage; changed content changes hash"
+      ],
+      "tests/http-spec.test.mjs": [
+        "read-only POST preserves canonical bytes on retry and scopes queue and records by body"
+      ],
+      "tests/discovery.test.mjs": [
+        "HTML next pages preserve business queries and stay at their original discovery depth"
+      ],
+      "tests/feed.test.mjs": [
+        "stable feed IDs preserve keys while changed content produces a new hash"
+      ]
+    },
+    "checks": [
+      "core"
+    ]
+  },
+  "A15": {
+    "tests": {
+      "tests/batch.test.mjs": [
+        "A15 global and shared host capacity measured by local server, FIFO across pages",
+        "A15 pacing shared across jobs using the most conservative origin interval",
+        "A15 one slot released during retry backoff, different host finishes before retry",
+        "A15 shared 429 prevents sibling dispatch and survives immediate resume, unrelated origin proceeds"
+      ],
+      "tests/browser/batch.test.mjs": [
+        "A15 real browsers share one reservation through shutdown, no live engine after batch"
+      ]
+    },
+    "checks": [
+      "core",
+      "browsers"
+    ]
+  },
+  "A16": {
+    "tests": {
+      "tests/cli.test.mjs": [
+        "CLI SIGTERM cancels; SIGINT pauses with exit 5 and a resumable result"
+      ],
+      "tests/recovery.test.mjs": [
+        "pause/resume keeps run ID, durable sequence, records, budgets and prior queues"
+      ]
+    },
+    "checks": [
+      "core",
+      "consumer"
+    ]
+  },
+  "A17": {
+    "tests": {
+      "tests/recovery.test.mjs": [
+        "SIGKILL after committed output resumes without re-fetching that page or duplicating records",
+        "crash before fetch consumes an attempt; resume cannot obtain a free attempt",
+        "crash window after page commit and before output acknowledgement recovers without a new attempt"
+      ],
+      "tests/browser/integration.test.mjs": [
+        "browser: persisted browser session and queue resume after SIGKILL",
+        "stealth: persisted browser session and queue resume after SIGKILL"
+      ]
+    },
+    "checks": [
+      "core",
+      "browsers",
+      "windows"
+    ]
+  },
+  "A18": {
+    "tests": {
+      "tests/recovery.test.mjs": [
+        "writer lock rejects another process while owned, and is released on process death",
+        "simultaneous resume cannot steal the run lock",
+        "source drift and journal binding drift refuse resume; damaged derived files are reconstructible"
+      ],
+      "tests/plugins.test.mjs": [
+        "resume binds exact selected code, version and seeds; relocation preserves valid resumes without re-fetch"
+      ],
+      "tests/export.test.mjs": [
+        "older journal formats are refused explicitly by inspect, export and resume"
+      ]
+    },
+    "checks": [
+      "core",
+      "compatibility"
+    ]
+  },
+  "A19": {
+    "tests": {
+      "tests/cli.test.mjs": [
+        "CLI distinguishes partial=3, failure=4, missing capability/config=2",
+        "CLI SIGTERM cancels; SIGINT pauses with exit 5 and a resumable result"
+      ],
+      "tests/collector.test.mjs": [
+        "JSON empty array is successful work; missing paths and malformed JSON fail",
+        "URL dedup preserves distinct query values; max_pages produces capped partial result",
+        "abort during request returns cancelled and preserves prior committed records",
+        "whole-run deadline produces capped failure, not success"
+      ],
+      "tests/review-lifecycle.test.mjs": [
+        "cancellation supersedes an earlier pause before final publication at record"
+      ]
+    },
+    "checks": [
+      "core"
+    ]
+  },
+  "A20": {
+    "tests": {
+      "tests/export.test.mjs": [
+        "JSONL and streamed JSON preserve every committed field and hash without changing run state",
+        "CSV quotes separators/newlines, escapes formula-leading metadata and keeps a lossless record_json column",
+        "export reads SQLite even if derived JSONL is damaged; corrupt committed payload fails hash validation"
+      ],
+      "tests/http-spec.test.mjs": [
+        "grant is separate, scoped and never forwarded to robots, redirect, session or event"
+      ]
+    },
+    "checks": [
+      "core",
+      "consumer"
+    ]
+  },
+  "A21": {
+    "tests": {
+      "tests/release-policy.test.mjs": [
+        "A21 EROFS on second artifact preserves first page and recovers without duplicate records",
+        "A21 ENOSPC on second artifact preserves first page and recovers without duplicate records"
+      ],
+      "tests/collector.test.mjs": [
+        "injected disk failure never emits record acknowledgement or successful terminal result"
+      ],
+      "tests/review-s56-export.test.mjs": [
+        "A21 export verification leaves the interrupted page resumable"
+      ]
+    },
+    "checks": [
+      "core",
+      "readonly"
+    ]
+  },
+  "A22": {
+    "tests": {
+      "tests/cli.test.mjs": [
+        "Python subprocess example consumes the same records and terminal result",
+        "Python can resume the CLI run with a nonzero starting event sequence"
+      ]
+    },
+    "checks": [
+      "core",
+      "consumer",
+      "compatibility"
+    ]
+  },
+  "A23": {
+    "tests": {
+      "tests/cli.test.mjs": [
+        "CLI success, strict NDJSON, inspect and doctor",
+        "CLI distinguishes partial=3, failure=4, missing capability/config=2",
+        "CLI SIGTERM cancels; SIGINT pauses with exit 5 and a resumable result",
+        "CLI handles slow consumers and a closed output pipe"
+      ],
+      "tests/http-spec.test.mjs": [
+        "CLI explicit local grant works without exposing the credential to NDJSON or stderr"
+      ]
+    },
+    "checks": [
+      "core",
+      "consumer"
+    ]
+  },
+  "A24": {
+    "tests": {
+      "tests/http-spec.test.mjs": [
+        "grant is separate, scoped and never forwarded to robots, redirect, session or event",
+        "CLI explicit local grant works without exposing the credential to NDJSON or stderr"
+      ],
+      "tests/evidence.test.mjs": [
+        "capture default off and invalid, credentialed or session capture fails closed"
+      ],
+      "tests/plugins.test.mjs": [
+        "metadata mismatch and raw plugin exceptions are sanitized; stdout cannot corrupt NDJSON",
+        "worker does not inherit environment values, and excessive plugin logging is bounded"
+      ],
+      "tests/browser/https-policy.test.mjs": [
+        "browser: HTTPS credential redirect is blocked without logging credentials",
+        "stealth: HTTPS credential redirect is blocked without logging credentials"
+      ]
+    },
+    "checks": [
+      "core",
+      "browsers"
+    ]
+  },
+  "A25": {
+    "tests": {
+      "tests/collector.test.mjs": [
+        "redirect success, redirect cap, host scope and secret redirect",
+        "private IPv4/IPv6 and DNS answers need exact exceptions"
+      ],
+      "tests/tls.test.mjs": [
+        "HTTPS CONNECT preserves TLS verification; self-signed fixture is rejected"
+      ],
+      "tests/browser/integration.test.mjs": [
+        "browser robots, redirect and credential URL policies hold before outgoing requests",
+        "resource hosts need explicit scope and exact private-address exceptions",
+        "both browsers keep TLS validation enabled",
+        "browser: HTTP redirect robots denial prevents the redirected request",
+        "stealth: HTTP redirect robots denial prevents the redirected request",
+        "HTTP document redirect cannot borrow the wider resource host scope"
+      ],
+      "tests/browser/evidence.test.mjs": [
+        "browser rejects a late GET before ownership without masking a cookie conflict",
+        "browser keeps CONNECT closed until the first page is bound",
+        "stealth rejects a late GET before ownership without masking a cookie conflict",
+        "stealth keeps CONNECT closed until the first page is bound"
+      ]
+    },
+    "checks": [
+      "core",
+      "browsers"
+    ]
+  },
+  "A26": {
+    "tests": {
+      "tests/cleanup.test.mjs": [
+        "active writer and paused run are protected, and preview does not prevent later resume"
+      ],
+      "tests/cleanup-execute.test.mjs": [
+        "apply removes an expired terminal run and all its exports; receipt is durable and repeated apply is idempotent",
+        "paused and active runs stay intact even with source_max_days zero; later resume works",
+        "unknown files, symlinks and hardlinks protect an entire candidate without touching their targets"
+      ],
+      "tests/cache-safety.test.mjs": [
+        "installer rejects dot-prefixed descendants and symlinked ancestors before cache creation"
+      ]
+    },
+    "checks": [
+      "core",
+      "consumer"
+    ]
+  },
+  "A27": {
+    "tests": {
+      "tests/plugins.test.mjs": [
+        "plugin parses mixed JSON listings and HTML details with seeds, pagination, atomic core records and export",
+        "resume binds exact selected code, version and seeds; relocation preserves valid resumes without re-fetch",
+        "CLI validates manifest without execution and discards plugin stdout/stderr in collect"
+      ]
+    },
+    "checks": [
+      "core",
+      "consumer"
+    ]
+  },
+  "A28": {
+    "tests": {
+      "tests/collector.test.mjs": [
+        "real Impit HTTP → HTML → durable records/events → readRun"
+      ],
+      "tests/browser/integration.test.mjs": [
+        "browser: real JavaScript rendering and genuine engine features",
+        "stealth: real JavaScript rendering and genuine engine features"
+      ]
+    },
+    "checks": [
+      "core",
+      "browsers",
+      "network",
+      "consumer"
+    ]
+  },
+  "A29": {
+    "tests": {
+      "tests/batch.test.mjs": [
+        "A15 global and shared host capacity measured by local server, FIFO across pages",
+        "A15 pacing shared across jobs using the most conservative origin interval",
+        "A15 one slot released during retry backoff, different host finishes before retry"
+      ],
+      "tests/recovery.test.mjs": [
+        "pause/resume keeps run ID, durable sequence, records, budgets and prior queues",
+        "SIGKILL after committed output resumes without re-fetching that page or duplicating records"
+      ]
+    },
+    "checks": [
+      "core",
+      "A29"
+    ]
+  },
+  "A30": {
+    "tests": {
+      "tests/cli.test.mjs": [
+        "CLI success, strict NDJSON, inspect and doctor"
+      ]
+    },
+    "checks": [
+      "core",
+      "inventory",
+      "architecture",
+      "compatibility",
+      "schemas",
+      "consumer",
+      "windows",
+      "archives"
+    ]
+  }
+}
