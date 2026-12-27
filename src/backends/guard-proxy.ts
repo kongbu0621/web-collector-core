@@ -245,6 +245,9 @@ export class GuardProxy {
       }
     }); });
     this.server.on('connect', (req, client, head) => {
+      // Node hands CONNECT sockets to us without the HTTP parser's error
+      // listener. A browser can disconnect even during a 407 or DNS lookup.
+      client.on('error', () => client.destroy());
       if (this.stopped) { client.destroy(); return; }
       this.callbacks.task('connect', async () => {
       if (this.localHandler?.localOnly) { client.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
@@ -276,7 +279,7 @@ export class GuardProxy {
         });
         upstream.on('error', () => client.destroy());
         upstream.on('close', () => { owner.pending.delete(cancel); client.destroy(); });
-        client.on('error', () => upstream.destroy()); client.on('close', () => upstream.destroy());
+        client.on('close', () => upstream.destroy());
       } catch (error) {
         owner.pending.delete(cancel);
         if (owner.closed) { client.destroy(); return; }

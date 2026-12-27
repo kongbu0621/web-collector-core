@@ -426,3 +426,32 @@ test('Full Chromium rejects background HTTP and CONNECT without charging the act
     assert.deepEqual(observed.splice(0), [403, 403, 403, 403, 403, 0, null, 200, 403, 200, 403, null]);
   }
 });
+
+test('Chromium CONNECT resets during rejection and DNS stay local to the socket', { timeout: 10000 }, async t => {
+  const { proxy, send, target, connections, next } = await fixture(t);
+  const { entered, release } = pauseLookup(t);
+  const reset = client => {
+    // Node has detached its HTTP parser by the time CONNECT is emitted.
+    assert.doesNotThrow(() => client.emit('error', Object.assign(new Error('reset'), { code: 'ECONNRESET' })));
+    assert.equal(client.destroyed, true);
+  };
+  const rejected = once(proxy.server, 'connect');
+  const url = new URL(proxy.url);
+  const request = http.request({ hostname: host, port: url.port, method: 'CONNECT',
+    path: host + ':' + target.address().port, agent: false });
+  request.on('error', () => {});
+  request.on('connect', (_response, socket) => socket.destroy());
+  request.end();
+  reset((await rejected)[1]);
+  const waiting = once(proxy.server, 'connect');
+  const pending = send('CONNECT', 'fixture.invalid');
+  const client = (await waiting)[1];
+  await entered;
+  reset(client);
+  release.resolve();
+  assert.equal(await pending, 'closed');
+  assert.equal(connections.length, 0);
+  assert.equal(proxy.last_error, null);
+  next();
+  assert.equal(await send('CONNECT'), 200);
+});

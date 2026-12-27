@@ -124,7 +124,8 @@
       "Camoufox worker rejoins numbered fragments and preserves saved preferences"
     ],
     "tests/review-rf2b-proxy-pages.test.mjs": [
-      "Full Chromium rejects background HTTP and CONNECT without charging the active page"
+      "Full Chromium rejects background HTTP and CONNECT without charging the active page",
+      "Chromium CONNECT resets during rejection and DNS stay local to the socket"
     ],
     "tests/client-identification.test.mjs": [
       "collector identity requires an explicit boolean and preserves omitted configuration",
