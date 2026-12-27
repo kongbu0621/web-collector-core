@@ -1,0 +1,199 @@
+// Recompute the reduced receipt locally. Never export raw pages or records.
+import assert from 'node:assert/strict';
+import { lstatSync, readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { join } from 'node:path';
+import { eventSchema, hash, readRun } from '../dist/index.js';
+import { decodeJson } from './install-browsers.mjs';
+import { configuration, content, digest, modes, plan, targets } from './practice-source.mjs';
+
+export function stop(row) {
+  return row.http !== 200 || ![null, 'CONTENT_INVALID', 'HUMAN_REQUIRED', 'BLOCKED'].includes(row.code);
+}
+
+const validContent = row => row.valid_content === true && row.code === null && !row.partial && row.http === 200;
+
+export function evaluateSamples(samples) {
+  assert.ok(samples.length <= plan.length);
+  const seen = new Set();
+  for (const [index, sample] of samples.entries()) {
+    const { kind, mode, repeat, run_id } = sample;
+    assert.deepEqual({ kind, mode, repeat }, plan[index]);
+    assert.equal(sample.backend, modes[mode]);
+    assert.ok(!seen.has(run_id));
+    seen.add(run_id);
+    if (index) assert.ok(!stop(samples[index - 1]));
+  }
+  const aggregate = [];
+  for (const kind of Object.keys(targets)) for (const mode of Object.keys(modes)) {
+    const match = row => row.kind === kind && row.mode === mode;
+    const expected = plan.filter(match).length;
+    if (!expected) continue;
+    const rows = samples.filter(match);
+    const count = code => rows.filter(row => row.code === code).length;
+    aggregate.push({ kind, mode, expected, trials: rows.length, not_run: expected - rows.length,
+      valid: rows.filter(validContent).length, partial: rows.filter(row => row.partial).length,
+      blocked: count('BLOCKED'), rate_limited: count('RATE_LIMITED'), human_required: count('HUMAN_REQUIRED'), network_error: count('NETWORK_ERROR'),
+      elapsed_ms: rows.reduce((n, row) => n + row.duration_ms, 0) });
+  }
+  // Retain the original, stricter all-trials result alongside requirement 6.4.
+  const complete = samples.length === plan.length;
+  const controls = complete && samples.every(row => !stop(row) && (row.mode === 'http' || !!row.version));
+  const all = controls && samples.every(validContent);
+  const valid = controls && samples.slice(0, 3).every(validContent) &&
+    samples.some(row => row.kind === 'antibot' && row.mode === 'stealth' && validContent(row));
+  return { aggregate, acceptance: all ? 'PASS' : controls ? 'FAIL' : 'BLOCKED',
+    a07: valid ? 'PASS' : controls ? 'FAIL' : 'BLOCKED' };
+}
+
+function rows(bytes) {
+  if (!bytes.length) return [];
+  const lines = new TextDecoder('utf-8', { fatal: true }).decode(bytes).split('\n');
+  assert.equal(lines.pop(), '');
+  return lines.map(line => decodeJson(Buffer.from(line), 'journal', false));
+}
+
+export function checkRateLimit(events, records) {
+  assert.deepEqual(events.map(event => event.type), ['run_started', 'attempt_started', 'attempt_result', 'run_paused']);
+  assert.deepEqual(records, []);
+  const [start, first, attempt, pause] = events.map(event => eventSchema.parse(event).data);
+  assert.equal(start.status, null);
+  assert.equal(first.request_id, attempt.request_id);
+  assert.equal(first.attempt_count, 1);
+  assert.equal(attempt.attempt_count, 1);
+  assert.equal(first.backend, attempt.backend);
+  assert.equal(attempt.error?.code, 'RATE_LIMITED');
+  assert.equal(attempt.outcome, 'failed');
+  assert.ok(attempt.not_before);
+  assert.equal(pause.not_before, attempt.not_before);
+  assert.equal(pause.stop_reason, 'rate_limited');
+  assert.equal(pause.seq, 4);
+  assert.ok(pause.counts.network_requests > 0);
+  assert.deepEqual(pause.counts, { attempts: 1, requested_pages: 1, unique_pages: 1, pending_pages: 1,
+    succeeded_pages: 0, failed_pages: 0, records: 0, network_requests: pause.counts.network_requests });
+  return { http: null, code: attempt.error.code, stage: attempt.error.stage, retry_after_ms: attempt.error.retry_after_ms,
+    records: 0, partial: false, valid_content: false, network_requests: pause.counts.network_requests };
+}
+
+export function inspectSample(spec, interval, runtime, config, events, records) {
+  const { source, request } = configuration(spec, interval);
+  const url = request.seed_urls[0];
+  const core = { source, request, source_adapter: null };
+  const config_hash = hash(core);
+  const binding = hash({ adapter: 's54.2', versions: runtime.versions,
+    browser_lock: runtime[spec.mode === 'http' ? 'http' : 'browser'] });
+  assert.deepEqual(config, { ...core, config_hash, binding });
+  const paused = events.at(-1)?.type === 'run_paused';
+  if (!paused) assert.deepEqual(events.map(event => event.type), [
+    'run_started', 'attempt_started', 'attempt_result', ...records.map(() => 'record_committed'), 'page_result', 'run_finished',
+  ]);
+  const { run_id, timestamp } = events[0];
+  for (const [i, event] of events.entries()) {
+    eventSchema.parse(event);
+    assert.equal(event.run_id, run_id);
+    assert.equal(event.seq, i + 1);
+    if (i) assert.ok(event.timestamp >= events[i - 1].timestamp);
+  }
+  const [start, first, attempt] = events.map(e => e.data);
+  const page = events.at(-2).data, summary = events.at(-1).data;
+  assert.equal(start.config_hash, config_hash);
+  assert.deepEqual(start.versions, runtime.versions);
+  const backend = modes[spec.mode];
+  for (const row of paused ? [first, attempt] : [first, attempt, page]) {
+    assert.equal(row.request_id, first.request_id);
+    assert.equal(row.backend, backend);
+    assert.equal(row.attempt_count, 1);
+  }
+  const name = spec.mode === 'browser' ? 'chromium-headless' : 'camoufox';
+  const version = backend === 'impit' ? null : JSON.parse(runtime.browser).builds[name].version;
+  if (paused) {
+    const terminal = checkRateLimit(events, records);
+    if (attempt.browser_version !== null) assert.equal(attempt.browser_version, version);
+    return { ...spec, run_id, started_at: timestamp, finished_at: events.at(-1).timestamp,
+      duration_ms: summary.elapsed_ms, backend, version: attempt.browser_version, ...terminal };
+  }
+  if (attempt.outcome === 'valid' || attempt.browser_version !== null) assert.equal(attempt.browser_version, version);
+  assert.equal(page.url, url);
+  assert.ok(page.final_url === null || page.final_url === url);
+  assert.equal(page.record_count, records.length);
+  const success = page.page_status === 'success';
+  assert.equal(attempt.outcome, success ? 'valid' : 'failed');
+  assert.equal(page.error === null, success);
+  assert.equal(attempt.error?.code, page.error?.code);
+  assert.equal(summary.status, success ? 'success' : 'failed');
+  if (success) {
+    assert.equal(summary.lifecycle_state, 'completed');
+    assert.equal(summary.stop_reason, 'queue_exhausted');
+  }
+  assert.equal(summary.seq, events.length);
+  const network_requests = summary.counts.network_requests;
+  assert.ok(network_requests >= (success ? 2 : 0));
+  assert.deepEqual(summary.counts, { attempts: 1, requested_pages: 1, unique_pages: 1, pending_pages: 0,
+    succeeded_pages: Number(success), failed_pages: Number(!success), records: records.length, network_requests });
+  if (!success) assert.equal(records.length, 0);
+  const values = records.map((record, i) => {
+    assert.deepEqual(record, events[i + 3].data);
+    assert.equal(record.run_id, run_id);
+    assert.equal(record.source_id, source.source_id);
+    assert.equal(record.url, url);
+    assert.equal(record.record_key, hash([source.source_id, 'url-position', url, i]));
+    assert.equal(record.content_hash, hash(record.payload));
+    assert.deepEqual(Object.keys(record.payload), ['text']);
+    assert.equal(typeof record.payload.text, 'string');
+    return record.payload.text;
+  });
+  const { matched, contentSha256 } = content(spec.kind, values);
+  const valid_content = success && matched && page.http_status === 200 && page.validation === 'valid' &&
+    page.final_url === url && summary.coverage === 'complete' && !Object.keys(summary.errors).length;
+  return { ...spec, run_id, started_at: timestamp, finished_at: events.at(-1).timestamp, duration_ms: summary.elapsed_ms,
+    backend, version: attempt.browser_version, http: page.http_status, records: records.length, network_requests, code: page.error?.code ?? null,
+    stage: page.error?.stage ?? null, partial: records.length > 0 && !valid_content, valid_content, contentSha256 };
+}
+
+// readRun verifies the authoritative run, but it does not promise that
+// separately copied files still describe exactly that transaction history.
+export function compareJournal(dir, config, events, records) {
+  const file = join(dir, 'run.sqlite');
+  assert.ok(lstatSync(file).isFile());
+  const db = new DatabaseSync(file, { readOnly: true });
+  try {
+    db.exec('PRAGMA trusted_schema=OFF; BEGIN;');
+    const parse = text => decodeJson(Buffer.from(text), 'saved data', false);
+    assert.deepEqual(parse(db.prepare("SELECT value FROM meta WHERE key='config'").get().value), config);
+    const saved = db.prepare('SELECT seq, json FROM events ORDER BY seq').all();
+    assert.equal(saved.length, events.length);
+    for (const [i, row] of saved.entries()) {
+      assert.equal(row.seq, i + 1);
+      assert.deepEqual(parse(row.json), events[i]);
+    }
+    const items = db.prepare('SELECT record_key, content_hash, acknowledged, json FROM records ORDER BY id').all();
+    assert.equal(items.length, records.length);
+    for (const [i, row] of items.entries()) {
+      assert.equal(row.acknowledged, 1);
+      assert.equal(row.record_key, records[i].record_key);
+      assert.equal(row.content_hash, records[i].content_hash);
+      assert.deepEqual(parse(row.json), records[i]);
+    }
+  } finally { db.close(); }
+}
+
+export async function replaySample(data_dir, run_id, spec, interval, runtime, stream) {
+  assert.match(run_id, /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/);
+  const dir = join(data_dir, 'runs', run_id);
+  assert.ok(lstatSync(dir).isDirectory());
+  const read = name => {
+    const file = join(dir, name);
+    assert.ok(lstatSync(file).isFile());
+    return readFileSync(file);
+  };
+  const log = read('events.jsonl'), payload = read('records.jsonl'), input = read('config.json');
+  const events = rows(log);
+  if (stream) assert.deepEqual(events, stream);
+  assert.equal(events[0].run_id, run_id);
+  const config = decodeJson(input, 'config', false), records = rows(payload);
+  const sample = inspectSample(spec, interval, runtime, config, events, records);
+  compareJournal(dir, config, events, records);
+  assert.deepEqual(decodeJson(read('state.json'), 'state', false), events.at(-1).data);
+  assert.deepEqual(await readRun(run_id, { data_dir }), events.at(-1).data);
+  return { ...sample, eventsSha256: digest(log), recordsSha256: digest(payload), configSha256: digest(input) };
+}

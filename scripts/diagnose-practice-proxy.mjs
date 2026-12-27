@@ -168,7 +168,7 @@ function mediaType(value) {
   return quoted ? '' : value.split(';', 1)[0].trim().toLowerCase();
 }
 
-function homeOutcome(html) {
+export function homeOutcome(html) {
   const $ = load(html);
   $('script, style, template, noscript').remove();
   if (isChallenge($.html(), 'text/html')) return 'CHALLENGE';

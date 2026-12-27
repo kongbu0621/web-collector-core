@@ -74,6 +74,7 @@ export const sourceSchema = declaredObject({
   allowed_private_addresses: z.array(z.string().min(1).max(45)).max(32).default([]),
   mode: z.enum(['http', 'browser', 'stealth', 'auto']).default('http'),
   resource_hosts: z.array(z.string().min(1).max(253)).max(100).default([]),
+  identify_collector: z.boolean().optional(),
   allowed_backends: z.array(backendSchema).min(1).max(3).default(['impit', 'chromium', 'camoufox']),
   session_ref: identifier.optional(),
   session_clear_on_auth_failure: z.boolean().optional(),
@@ -89,6 +90,7 @@ export const sourceSchema = declaredObject({
   read_only_post_endpoints: z.array(z.strictObject({ host: z.string().min(1).max(253), path_prefix: z.string().regex(/^\/[^?#]+$/).max(500) })).max(20).default([]),
   browser: z.strictObject({
     headless: z.boolean().default(true),
+    omit_assets: z.array(z.enum(['external', 'images'])).min(1).max(2).optional(),
     wait_selector: z.string().min(1).max(500).optional(),
     auth_selector: z.string().min(1).max(500).optional(),
     challenge_selector: z.string().min(1).max(500).optional(),

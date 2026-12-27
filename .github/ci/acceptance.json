@@ -89,6 +89,15 @@
         "browser: real JavaScript rendering and genuine engine features",
         "stealth: real JavaScript rendering and genuine engine features",
         "stealth: bounded challenge handling, auth marker and status classification"
+      ],
+      "tests/browser/client-identification.test.mjs": [
+        "browser discloses the collector on robots, document and subresource only when requested",
+        "stealth discloses the collector on robots, document and subresource only when requested"
+      ],
+      "tests/client-identification.test.mjs": [
+        "collector identity requires an explicit boolean and preserves omitted configuration",
+        "identified HTTP discloses the same project on robots and every redirect hop",
+        "browser identification is offline, cancellable and releases failed contexts"
       ]
     },
     "checks": [
@@ -155,6 +164,9 @@
       ],
       "tests/http-spec.test.mjs": [
         "grant is separate, scoped and never forwarded to robots, redirect, session or event"
+      ],
+      "tests/client-identification.test.mjs": [
+        "session reuse binds the project identity without invalidating legacy sessions"
       ]
     },
     "checks": [

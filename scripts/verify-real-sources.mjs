@@ -1,37 +1,126 @@
-// Explicit opt-in integration test against the site's advertised scraping playground.
-import { collect, versions } from '../dist/index.js';
+// Opt-in, local only. Never run live site access in a public workflow.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { isAbsolute, join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join, isAbsolute } from 'node:path';
-const {values}=parseArgs({options:{'browser-manifest':{type:'string'},'data-dir':{type:'string'},'report':{type:'string'}}});
-if(!values['browser-manifest'] || !isAbsolute(values['data-dir']??'') || !isAbsolute(values.report??'')) throw new Error('Provide --browser-manifest FILE --data-dir ABS --report ABS.');
-const startedAt=new Date().toISOString();
-const samples=[];
-const targets=[{kind:'static',path:'/',selector:'h1',modes:['http'],repeats:1},{kind:'dynamic',path:'/javascript-rendering',selector:'.product-name',modes:['browser','stealth'],repeats:1},{kind:'antibot',path:'/antibot-challenge',selector:'h2',modes:['browser','stealth'],repeats:3}];
-for(const target of targets)for(let repeat=1;repeat<=target.repeats;repeat++)for(const mode of target.modes){
- const source={schema_version:'2',source_id:'scrapingcourse-validation',allowed_hosts:['www.scrapingcourse.com','scrapingcourse.com'],mode,
-  resource_hosts:target.kind==='antibot'?['challenges.cloudflare.com']:[],
-  read_only_post_endpoints:target.kind==='antibot'?[{host:'www.scrapingcourse.com',path_prefix:'/cdn-cgi/challenge-platform/'},{host:'challenges.cloudflare.com',path_prefix:'/cdn-cgi/challenge-platform/'}]:[],
-  browser:{wait_selector:target.selector},limits:{min_interval_ms:1500,http_timeout_ms:10000,browser_timeout_ms:45000,run_timeout_ms:60000,challenge_wait_ms:15000},
-  extraction:{adapter:'html',item_selector:target.selector,fields:{text:{selector:':scope'}},required_fields:['text']}};
- const start=Date.now(),events=[];
- try{for await(const event of collect({schema_version:'2',source_id:source.source_id,seed_urls:['https://www.scrapingcourse.com'+target.path]},{source,data_dir:values['data-dir'],browser_manifest:values['browser-manifest']}))events.push(event);
-  const records=events.filter(e=>e.type==='record_committed').map(e=>e.data.payload.text);
-  const verified=events.at(-1)?.data.status==='success' && records.length>0 && (target.kind!=='antibot'||records.some(t=>/bypassed.*antibot challenge/i.test(t)));
-  samples.push({kind:target.kind,mode,repeat,started_at:new Date(start).toISOString(),duration_ms:Date.now()-start,valid_content:verified,records:records.length,
-   attempts:events.filter(e=>e.type==='attempt_result').map(e=>e.data),pages:events.filter(e=>e.type==='page_result').map(e=>e.data),summary:events.at(-1)?.data});
- }catch(e){samples.push({kind:target.kind,mode,repeat,duration_ms:Date.now()-start,valid_content:false,error:e.code??'UNKNOWN'});}
- process.stderr.write(`${target.kind} ${mode} ${repeat}: ${samples.at(-1).valid_content?'valid content':'not passed'}\n`);
+import { buildDigest, testsDigest } from '../.github/ci/core.mjs';
+import { verifyCheckout } from '../.github/ci/checkout.mjs';
+import { collect, versions } from '../dist/index.js';
+import { decodeJson } from './install-browsers.mjs';
+import { evaluateSamples, replaySample, stop } from './practice-evidence.mjs';
+import { permission } from './practice-permission.mjs';
+import { configuration, digest, plan } from './practice-source.mjs';
+import { verifyPackagedBuild } from './architecture.mjs';
+
+function argumentsForRun() {
+  const { values, tokens } = parseArgs({ tokens: true, options: {
+    'browser-manifest': { type: 'string' }, 'data-dir': { type: 'string' },
+    report: { type: 'string' }, 'check-sha256': { type: 'string' }, live: { type: 'boolean' },
+  } });
+  assert.equal(tokens.length, Object.keys(values).length);
+  assert.equal(values.live === true, values['check-sha256'] === undefined);
+  if (!values.live) assert.match(values['check-sha256'], /^[a-f0-9]{64}$/);
+  return values;
 }
-const aggregate = [];
-for (const target of targets) for (const mode of target.modes) {
-  const rows = samples.filter(s => s.kind === target.kind && s.mode === mode);
-  const classified = code => rows.filter(s => s.pages?.some(p => p.error?.code === code)).length;
-  aggregate.push({ kind:target.kind, mode, trials:rows.length, valid:rows.filter(s => s.valid_content).length,
-    partial:rows.filter(s => s.summary?.status === 'partial').length, blocked:classified('BLOCKED'),
-    human_required:classified('HUMAN_REQUIRED'), network_error:classified('NETWORK_ERROR'),
-    elapsed_ms:rows.reduce((n,s) => n + s.duration_ms,0) });
+const git = name => execFileSync('git', ['rev-parse', name], { encoding: 'utf8' }).trim();
+const iso = text => {
+  assert.equal(new Date(text).toISOString(), text);
+  return Date.parse(text);
+};
+const receipt = bytes => decodeJson(bytes, 'private practice report', false);
+
+function packageIdentity() {
+  const npm = process.env.npm_execpath;
+  const args = ['pack', '--ignore-scripts', '--offline', '--dry-run', '--json'];
+  const packed = receipt(execFileSync(npm ? process.execPath : 'npm', npm ? [npm, ...args] : args,
+    { maxBuffer: 4 * 1024 * 1024, timeout: 120000 }));
+  assert.equal(packed.length, 1);
+  const [{ name, version, integrity, files }] = packed;
+  assert.equal(name, 'web-collector-core');
+  assert.match(integrity, /^sha512-[A-Za-z0-9+/]{86}==$/);
+  verifyPackagedBuild(process.cwd(), files, process.cwd());
+  return { name, version, integrity, files: files.length };
 }
-await writeFile(values.report,JSON.stringify({date:startedAt.slice(0,10),started_at:startedAt,finished_at:new Date().toISOString(),platform:process.platform,architecture:process.arch,permission_source:'https://www.scrapingcourse.com/',robots_respected:true,versions:versions(),aggregate,samples,
- acceptance:samples.every(s=>s.valid_content)?'PASS':'NOT_PASSED',note:'A failed transport or preflight is not evidence of browser anti-bot effectiveness. No cloud service or proxy fallback was used.'},null,2)+'\n',{flag:'wx',mode:0o600});
-if (!samples.every(s => s.valid_content)) process.exitCode = 1;
+
+let stage = 'setup';
+async function main() {
+  const { 'data-dir': data_dir, 'browser-manifest': browser_manifest, report, 'check-sha256': expected } = argumentsForRun();
+  assert.ok([data_dir, browser_manifest, report].every(path => path && isAbsolute(path)));
+  const head = git('HEAD');
+  verifyCheckout(head);
+  const platform = process.platform + '-' + process.arch;
+  assert.ok(['linux-arm64', 'linux-x64', 'win32-x64'].includes(platform));
+  const http = readFileSync('browsers.lock.json', 'utf8');
+  const browser = platform === 'linux-x64' ? http : readFileSync('browser-locks/' + platform + '.json', 'utf8');
+  assert.equal(JSON.parse(browser).platform, platform);
+  const runtime = { http, browser, versions: versions() };
+  function inputs() {
+    return { head, tree: git('HEAD^{tree}'), build: buildDigest(), tests: testsDigest(), platform, versions: versions(),
+      package: packageIdentity(),
+      dependencies: digest(readFileSync('package-lock.json')), manifest: digest(readFileSync(browser_manifest)),
+      browser: digest(browser), http: digest(http) };
+  }
+  let document, sha256;
+  if (expected !== undefined) {
+    const bytes = readFileSync(report);
+    sha256 = digest(bytes);
+    assert.equal(sha256, expected);
+    document = receipt(bytes);
+    assert.ok(document?.permission && Array.isArray(document.permission.entries) && Array.isArray(document.samples));
+  } else {
+    assert.ok(!process.env.CI && !process.env.GITHUB_ACTIONS && !existsSync(report));
+    assert.ok(!process.env.NODE_TLS_REJECT_UNAUTHORIZED && !process.env.NODE_USE_ENV_PROXY);
+    assert.ok(!Object.keys(process.env).some(name => /^(?:https?|all)_proxy$/i.test(name)));
+    if (!existsSync(data_dir)) mkdirSync(data_dir, { mode: 0o700 });
+    const info = lstatSync(data_dir);
+    assert.ok(info.isDirectory() && readdirSync(data_dir).length === 0);
+    if (process.platform !== 'win32') assert.ok(info.uid === process.getuid() && (info.mode & 0o077) === 0);
+  }
+  stage = 'build';
+  const before = inputs();
+  if (document) assert.deepEqual(document.inputs, before);
+  stage = 'permission';
+  const policy = await permission(data_dir, expected === undefined ? { live: true } : { saved: document.permission });
+  assert.ok(Number.isInteger(policy.interval) && policy.interval >= 3000 && policy.interval <= 10000);
+  assert.ok(iso(policy.checked) >= iso(policy.started) + policy.interval);
+  const samples = [];
+  for (const spec of plan) {
+    stage = 'trial ' + (samples.length + 1);
+    let id, stream;
+    if (expected !== undefined) {
+      id = document.samples[samples.length].run_id;
+    } else {
+      await sleep(policy.interval + 100);
+      const { source, request } = configuration(spec, policy.interval);
+      stream = await Array.fromAsync(collect(request, { source, data_dir, browser_manifest }));
+      id = stream[0].run_id;
+    }
+    const row = await replaySample(data_dir, id, spec, policy.interval, runtime, stream);
+    assert.ok(iso(row.started_at) >= iso(samples.at(-1)?.finished_at ?? policy.checked) + policy.interval);
+    assert.ok(iso(row.finished_at) - iso(policy.started) <= 30 * 60 * 1000);
+    samples.push(row);
+    console.error(row.kind, row.mode, row.repeat, row.valid_content ? 'CONTENT' : row.code ?? 'INVALID', row.http);
+    if (stop(row) || row.code === 'BLOCKED' || row.code === 'HUMAN_REQUIRED') break;
+  }
+  stage = 'evidence';
+  assert.deepEqual(readdirSync(join(data_dir, 'runs')).sort(), samples.map(s => s.run_id).sort());
+  verifyCheckout(head);
+  assert.deepEqual(inputs(), before);
+  const result = { inputs: before, permission: policy, samples, ...evaluateSamples(samples) };
+  if (expected !== undefined) assert.deepEqual(document, result);
+  else {
+    const bytes = JSON.stringify(result, null, 2) + '\n';
+    writeFileSync(report, bytes, { flag: 'wx', mode: 0o600 });
+    sha256 = digest(bytes);
+  }
+  console.log(JSON.stringify({ sha256, head, a07: result.a07, acceptance: result.acceptance, aggregate: result.aggregate }));
+  return result.acceptance === 'PASS' ? 0 : 1;
+}
+
+// Do not dump assertion operands, local paths, environment or untrusted content.
+process.exitCode = 2;
+main().then(code => { process.exitCode = code; }, () => {
+  console.error('Practice verification failed at ' + stage + '. No pass. Keep the local journals for review.');
+});

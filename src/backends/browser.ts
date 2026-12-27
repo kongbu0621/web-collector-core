@@ -47,7 +47,7 @@ export class BrowserBackend {
   private get context() { return this.generation.context; }
   private get proxy() { return this.generation.proxy; }
   private get gate() { return this.generation.gate; }
-  private authorizeRequest?: (request:BrowserDispatch)=>Promise<void>;
+  private authorizeRequest?: (request:BrowserDispatch)=>Promise<void | 'omit'>;
   private guardFailure?: (error:CollectorError)=>void;
   private readonly session = new SessionStore();
   private readonly scope: SourceConfig;
@@ -74,7 +74,7 @@ export class BrowserBackend {
   private createGate():BrowserRequestGate {
     return new BrowserRequestGate(this.files.backend, async request=>{
       if(!this.authorizeRequest)throw new CollectorError('POLICY_DENIED','browser_guard','No active page owns this request.');
-      await this.authorizeRequest(request);
+      return this.authorizeRequest(request);
     },error=>this.guardFailure?.(error));
   }
   private createProxy(gate: BrowserRequestGate): GuardProxy {
@@ -330,6 +330,22 @@ export class BrowserBackend {
         const work=dispatch.then(async()=>{
           checkAbort(dispatchSignal);
           const document=['Document','main_frame','sub_frame'].includes(request.type);
+          // Cancel explicitly unwanted assets at the native pause point, before
+          // DNS, robots or proxy dispatch. Count the work even when no bytes
+          // leave the browser. Redirects, frames and API calls remain strict.
+          const omit = this.source.browser.omit_assets;
+          if (omit && !request.main_document &&
+              request.method === 'GET' && request.body_bytes === 0 && request.redirect_count === 0 &&
+              ['Image','Font','Stylesheet','Script','Media','image','font','stylesheet','script','media'].includes(request.type)) {
+            const asset = URL.parse(request.url);
+            if (asset && !asset.username && !asset.password && ['http:', 'https:'].includes(asset.protocol)
+                && ((omit.includes('images') && request.type.toLowerCase() === 'image') ||
+                    (omit.includes('external') && !this.scope.allowed_hosts.includes(asset.hostname)))) {
+              if (++requestCount > this.source.limits.max_browser_requests)
+                throw new CollectorError('BUDGET_EXCEEDED','browser_guard','Browser request budget reached.');
+              return 'omit' as const;
+            }
+          }
           const url=checkedUrl(request.url,document?this.source:this.scope);
           if(!allowedMethod(request.method,url,this.source))throw new CollectorError('POLICY_DENIED','browser_guard','Request method is outside configured read-only endpoints.');
           if(request.body_bytes<0||request.body_bytes>65536)throw new CollectorError('BUDGET_EXCEEDED','browser_guard','Request body is unavailable or exceeds 64 KiB.');
@@ -345,7 +361,7 @@ export class BrowserBackend {
           }
           checkAbort(dispatchSignal);this.onRequest();this.network_requests++;
         });
-        dispatch = work.catch(observeDispatch);
+        dispatch = work.then(() => {}, observeDispatch);
         return work;
       };
       await this.gate.bind(page,signal); checkPage();

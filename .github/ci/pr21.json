@@ -118,15 +118,26 @@
       "RF2b rejects invalid configuration before launch: env value",
       "RF2b rejects invalid configuration before launch: pref value",
       "Camoufox worker rejoins numbered fragments and preserves saved preferences"
+    ],
+    "tests/client-identification.test.mjs": [
+      "collector identity requires an explicit boolean and preserves omitted configuration",
+      "identified HTTP discloses the same project on robots and every redirect hop",
+      "session reuse binds the project identity without invalidating legacy sessions",
+      "browser identification is offline, cancellable and releases failed contexts"
     ]
   },
-  "browserTests": 105,
+  "browserTests": 109,
   "browserFiles": {
-    "tests/browser/storage-restore.test.mjs": [
-      "Camoufox restores two isolated origins after guard startup without upstream requests"
+    "tests/browser/asset-scope.test.mjs": [
+      "browser only omits direct external assets with explicit opt-in",
+      "stealth only omits direct external assets with explicit opt-in"
     ],
     "tests/browser/batch.test.mjs": [
       "A15 real browsers share one reservation through shutdown, no live engine after batch"
+    ],
+    "tests/browser/client-identification.test.mjs": [
+      "browser discloses the collector on robots, document and subresource only when requested",
+      "stealth discloses the collector on robots, document and subresource only when requested"
     ],
     "tests/browser/discovery.test.mjs": [
       "browser: rendered next links survive pause/resume and export the complete result",
@@ -254,6 +265,9 @@
     ],
     "tests/browser/stability.test.mjs": [
       "A29 replays twelve live pages and rejects contradictory journals and schedules"
+    ],
+    "tests/browser/storage-restore.test.mjs": [
+      "Camoufox restores two isolated origins after guard startup without upstream requests"
     ]
   },
   "browserConsumer": [
@@ -265,6 +279,17 @@
   ],
   "schemas": 11,
   "rules": [
+    "A07 keeps the rate-limit pause without inventing a page response or resuming",
+    "A07 policy requires both advertised exercises and the product endpoint",
+    "A07 checks target content separately from the title or status",
+    "A07 compares ordered controls, repeats and refusal stops without accepting transport errors",
+    "A07 checks every journal event and record against the same SQLite snapshot",
+    "A07 offline replay never performs live access on malformed evidence",
+    "A07 pins the identified client and single-attempt scope for every public exercise",
+    "A07 rejects missing exercise rules, excessive delays and unexpected control responses",
+    "A07 requires advertised paths, an unrendered control and ordered content",
+    "A07 rejects inconsistent content flags and incomplete browser comparisons",
+    "A07 requires exactly one explicit live or offline mode and rejects duplicate options",
     "Installed licence notices exactly match pinned archives including nested terms and optional binaries",
     "GX10 P1 archives and executables are distinct from both release platforms",
     "Windows Camoufox revalidates only unchanged private helper bytes after launch",
