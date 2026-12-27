@@ -49,8 +49,17 @@ export function checkNativeTraffic({ base, mode, operation, events, paths, phase
     checkFixtureRequests(base, hits, [path]);
     assert.equal(hits[1]?.url, path);
     if (mode === 'http') assert.equal(hits.length, 2);
-    const session = (hits[1].headers.cookie ?? '').split(/;\s*/).includes('fixture_session=private-fixture');
-    assert.equal(session, operation === 'session-restore');
+    for (const [index, { headers }] of hits.entries()) {
+      const expected = 'fixture_session=private-fixture';
+      // Policy requests are anonymous. An icon may be requested before or
+      // after the browser processes Set-Cookie on the session fixture.
+      const restore = operation === 'session-restore';
+      const icon = index > 1 && (restore || operation === 'session-save');
+      assert.ok(headers.authorization === undefined && headers['proxy-authorization'] === undefined,
+        'Unexpected authorization on fixture request');
+      assert.ok(index === 1 && restore ? headers.cookie === expected
+        : headers.cookie === undefined || (icon && headers.cookie === expected), 'Unexpected fixture session scope');
+    }
     const url = base + path, retry = crash && i === 1;
     const request_id = createHash('sha256').update(JSON.stringify(['fixture', 'GET', url])).digest('hex');
     assert.deepEqual(starts[i], { request_id, backend, attempt_count: 1 });
@@ -68,6 +77,37 @@ export function checkNativeTraffic({ base, mode, operation, events, paths, phase
     assert.equal(pages[i].final_url, url);
     assert.equal(records[i].source_id, 'fixture');
     assert.equal(records[i].url, url);
+  }
+}
+
+// Return only the binding. Never include a private storage snapshot or a
+// cookie diff in the native receipt or the CI failure message.
+export function checkNativeSession(bytes, backend, base) {
+  try {
+    const { schema_version, binding, state } = decodeJson(bytes, 'native session', false);
+    assert.equal(schema_version, '1');
+    assert.match(binding, /^[a-f0-9]{64}$/);
+    const http = backend === 'impit';
+    const { cookies, origins } = http ? state.cookies : state.browser_state;
+    assert.equal(cookies.length, 1);
+    const [cookie] = cookies;
+    assert.equal(http ? cookie.key : cookie.name, 'fixture_session');
+    assert.ok(cookie.value === 'private-fixture');
+    assert.equal(cookie.domain, new URL(base).hostname);
+    assert.equal(cookie.path, '/');
+    assert.equal(cookie.httpOnly, true);
+    assert.equal(cookie.sameSite, http ? 'lax' : 'Lax');
+    if (http) assert.equal(cookie.hostOnly, true);
+    else {
+      assert.equal(origins.length, 1);
+      assert.equal(origins[0].origin, base);
+      const items = origins[0].localStorage;
+      assert.ok(items.length === 1 && items[0].name === 'fixture_state' && items[0].value === 'saved');
+      if (backend === 'camoufox') assert.ok(state.config && state.prefs);
+    }
+    return binding;
+  } catch {
+    throw new Error('Invalid native fixture session');
   }
 }
 
@@ -176,6 +216,7 @@ export async function exercise(installed, root, browser_manifest, python) {
     await writeFile(requestPath, JSON.stringify(request(pair)));
     save('http', 'crash', await interrupted(sdk, cli, root, args, options, markResume), pair);
 
+    const bindings = new Set();
     for (const mode of ['http', 'browser', 'stealth']) {
       const http = mode === 'http';
       const paths = http ? pair : ['/dynamic?a', '/dynamic?b'];
@@ -224,6 +265,8 @@ export async function exercise(installed, root, browser_manifest, python) {
       rows.at(-1).duration_ms = attempt.duration_ms;
       assert.ok(attempt.duration_ms >= (http ? 1800 : 15000) - 1 && attempt.duration_ms < 45000);
 
+      const backend = http ? 'impit' : mode === 'browser' ? 'chromium' : 'camoufox';
+      let savedBinding;
       for (const [url, expected] of [['/set-session', 'Saved'], http
         ? ['/read-http-session', 'cookie:yes'] : ['/read-session', 'cookie:yes/storage:saved']]) {
         const session = await Array.fromAsync(sdk.collect(request([url]), {
@@ -242,15 +285,13 @@ export async function exercise(installed, root, browser_manifest, python) {
           }
         }
         assert.equal(data(session, 'record_committed')[0]?.payload.title, expected);
-        if (saving && !http) {
-          const backend = mode === 'browser' ? 'chromium' : 'camoufox';
-          const { state } = JSON.parse(await readFile(join(data_dir, 'sessions', 'fixture', backend, 'native', 'state.json')));
-          const { origins, cookies } = state.browser_state;
-          assert.ok(cookies.some(c => c.name === 'fixture_session' && c.value === 'private-fixture'));
-          assert.ok(origins.some(o => o.origin === site.base && o.localStorage.some(item =>
-            item.name === 'fixture_state' && item.value === 'saved')));
-          if (mode === 'stealth') assert.ok(state.config && state.prefs);
-        }
+        const bytes = await readFile(join(data_dir, 'sessions', 'fixture', backend, 'native', 'state.json'));
+        const binding = checkNativeSession(bytes, backend, site.base);
+        if (saving) {
+          assert.ok(!bindings.has(binding), 'Shared session binding across backends');
+          bindings.add(binding);
+          savedBinding = binding;
+        } else assert.ok(binding === savedBinding, 'Session binding changed on restore');
       }
     }
     return rows;

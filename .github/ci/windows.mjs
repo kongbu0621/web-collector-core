@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { machine, release, type } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -9,6 +9,7 @@ import { consumerReport, json, verifyTree } from '../../scripts/dependency-inven
 import { buildDigest } from './core.mjs';
 import { probeEvidence } from '../../scripts/browser-acceptance.mjs';
 import { verifyCheckout } from './checkout.mjs';
+import { checkCacheReuse, checkLockIsolation } from './native-cache.mjs';
 import { installedDigest, nativeInputs, checkNative } from './native-report.mjs';
 
 const { GITHUB_SHA: head, GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt, RUNNER_TEMP,
@@ -62,32 +63,12 @@ try {
   assert.deepEqual(lockBytes, readFileSync(file));
   const inputs = nativeInputs(head, run, bytes, platform, installedDigest(installed), lockBytes, native);
   assert.equal(inputs.build, buildDigest(), 'Native TypeScript build differs from the packed build');
-  // Check both failure directions in a disposable copy. Keep the package
-  // that runs the real collection cases unchanged.
-  const copy = join(root, 'diagnostic');
-  cpSync(join(installed, 'dist'), join(copy, 'dist'), { recursive: true });
-  cpSync(join(installed, 'package.json'), join(copy, 'package.json'));
-  mkdirSync(join(copy, 'browser-locks'));
-  cpSync(join(installed, 'browsers.lock.json'), join(copy, 'browsers.lock.json'));
-  const diagnostic = [join(copy, 'dist/cli/index.js'), 'doctor'];
-  assert.equal(JSON.parse(node(diagnostic)).backends.impit.available, true);
-  cpSync(join(installed, file), join(copy, file));
-  writeFileSync(join(copy, 'browsers.lock.json'), Buffer.from([0xff]));
-  assert.throws(() => node(diagnostic), error => {
-    assert.equal(error.status, 2);
-    const { impit } = JSON.parse(error.stdout).backends;
-    assert.equal(impit.available, false);
-    assert.match(impit.reason, /lock is unavailable/);
-    return true;
-  });
-  console.error('Independent HTTP and native browser lock diagnostics passed');
   const cache = join(root, 'browser cache');
   const installer = join(installed, 'scripts/install-browsers.mjs');
   const path = join(cache, 'manifest.json');
   node([installer, '--cache-dir', cache]);
-  const manifest = readFileSync(path);
-  node([installer, '--cache-dir', cache]);
-  assert.deepEqual(readFileSync(path), manifest);
+  const manifest = checkCacheReuse(node, installer, cache, lock);
+  console.error('Offline reuse preserved the pinned browser files');
   const { directory, build } = JSON.parse(manifest).camoufox;
   const inventory = [...Object.keys(lock.builds[build].files), 'version.json'];
   const baseline = inventory.map(name => lstatSync(join(directory, name), { bigint: true }));
@@ -126,6 +107,8 @@ try {
     throw error;
   }
   const probes = probeEvidence(doctor, JSON.parse(manifest), lock, 'chromium-headless', platform);
+  checkLockIsolation(installed, root, path, doctor);
+  console.error('Independent HTTP and native browser lock diagnostics passed with installed manifest');
   // Windows keeps loaded native libraries locked until their process exits.
   const outcome = JSON.parse(node([resolve('.github/ci/native-cases.mjs'), installed, root, path]));
   const { rows } = outcome;

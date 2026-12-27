@@ -116,9 +116,22 @@ async function checkBrowserFiles(inputs: ReturnType<typeof readBrowserInputs>, b
             /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(part))))
         throw new Error('Invalid Windows browser inventory.');
     }
-    const directory = await realpath(selected.directory);
+    // Check the manifest location before resolving it. A linked build or
+    // resource directory can preserve every pinned file's identity and hash.
+    const root = join(selected.directory, '.');
+    const initial = await lstat(root, { bigint: true });
+    if (!initial.isDirectory()) throw new Error();
+    const directory = await realpath(root);
+    const directories = new Map([[root, initial], [directory, initial]]);
     const revisions = new Map<string, BigIntStats>();
     for (const [name, expected] of Object.entries(build.files)) {
+      for (let end = name.indexOf('/'); end >= 0; end = name.indexOf('/', end + 1)) {
+        const parent = join(directory, name.slice(0, end));
+        if (directories.has(parent)) continue;
+        const info = await lstat(parent, { bigint: true });
+        if (!info.isDirectory()) throw new Error();
+        directories.set(parent, info);
+      }
       const path = join(directory, name);
       const info = await lstat(path, { bigint: true });
       if (!info.isFile()) throw new Error();
@@ -148,6 +161,11 @@ async function checkBrowserFiles(inputs: ReturnType<typeof readBrowserInputs>, b
     // An earlier file may have changed while a later one was being hashed.
     // Recheck the same inventory without yielding or rereading large binaries.
     const recheck = (phase?: 'after-launch') => {
+      for (const [path, before] of directories) {
+        const now = lstatSync(path, { bigint: true });
+        if (!now.isDirectory() || before.dev !== now.dev || before.ino !== now.ino)
+          throw new Error('Browser directory changed.');
+      }
       let index = 0;
       for (const [path, info] of revisions) {
         let current: BigIntStats;

@@ -112,9 +112,20 @@ function camoufoxRelease(version) {
 }
 
 async function verifyBuild(directory, entry, release) {
-  if (!lstatSync(directory).isDirectory()) throw new Error('Unsafe browser cache entry.');
+  // lstat on a leaf follows links in all its parent components. Pin those
+  // directories too, using relative names so the staged build can be moved.
+  const directories = new Map();
+  function rememberDirectory(name) {
+    if (directories.has(name)) return;
+    const info = lstatSync(join(directory, name), { bigint: true });
+    if (!info.isDirectory()) throw new Error('Unsafe browser cache entry.');
+    directories.set(name, info);
+  }
+  rememberDirectory('');
   const revisions = new Map();
   for (const [file, expected] of Object.entries(entry.files)) {
+    for (let end = file.indexOf('/'); end >= 0; end = file.indexOf('/', end + 1))
+      rememberDirectory(file.slice(0, end));
     const path = join(directory, file);
     const info = lstatSync(path, { bigint: true });
     if (!info.isFile() || await sha(path) !== expected) throw new Error('Installed browser file checksum mismatch.');
@@ -133,7 +144,11 @@ async function verifyBuild(directory, entry, release) {
   // A later hash or the other browser's download can take minutes. Recheck
   // the same files immediately before each rename, including after a move.
   return location => {
-    if (!lstatSync(location).isDirectory()) throw new Error('Unsafe browser cache entry.');
+    for (const [name, before] of directories) {
+      const now = lstatSync(join(location, name), { bigint: true });
+      if (!now.isDirectory() || before.dev !== now.dev || before.ino !== now.ino)
+        throw new Error('Unsafe browser cache entry.');
+    }
     for (const [file, before] of revisions) {
       const now = lstatSync(join(location, file), { bigint: true });
       if (!unchanged(before, now))

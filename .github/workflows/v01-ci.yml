@@ -171,6 +171,8 @@ jobs:
           node $npm ci --ignore-scripts --no-audit --no-fund
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node node_modules/typescript/bin/tsc -p tsconfig.json --newLine lf
+      - name: Verify browser cache identity and junction handling on NTFS
+        run: node --test --test-reporter=tap .github/ci/native-cache.test.mjs
       - name: Install, probe, collect and recover on Windows x64
         id: native
         run: node .github/ci/record.mjs windows.json .github/ci/windows.mjs
