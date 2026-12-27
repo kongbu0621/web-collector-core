@@ -39,8 +39,9 @@ export function verifiedSummary(dir, env) {
   if (network.status === 'PASS') {
     assert.ok([env.BROWSER_OUTCOME, env.REGRESSION_OUTCOME, env.NETWORK_OUTCOME].every(s => s === 'success'),
       'Missing or unsuccessful A28 producer');
-    const proof = verify(dir, result.head, result.run, result.attempt).network({ sha256: env.NETWORK_SHA256 });
-    assert.equal(proof.inputs.browserReport, env.BROWSER_SHA256, 'A28 browser report differs from job output');
+    const proof = verify(dir, result.head, result.run, result.attempt).network({
+      sha256: env.NETWORK_SHA256, browserSha256: env.BROWSER_SHA256,
+    });
     assert.deepEqual(proof, network.evidence, 'A28 evidence differs from the measured workload');
   }
   const markdown = renderSummary(result);

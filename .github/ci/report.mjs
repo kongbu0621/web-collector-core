@@ -13,7 +13,7 @@ import { verifyBrowsers } from './browsers.mjs';
 import { verifyWindows } from './native-report.mjs';
 import { candidate } from './candidate.mjs';
 import { practiceCheck, receiptFrom } from './a07.mjs';
-import { labels, trace, coverage, complete } from './trace.mjs';
+import { labels, trace, coverage, complete, a28Status } from './trace.mjs';
 import { checkNetworkEvidence, verifyNetwork } from './network.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
@@ -84,7 +84,11 @@ export function browserOutcomes(download, env) {
     if (job === 'success' && outcome !== 'success') return { outcome: 'failure' };
     return browserStep(download, job, pin);
   };
-  return { browsers: step(test, env.BROWSER_SHA256), network: step(audit, env.NETWORK_SHA256) };
+  const browsers = step(test, env.BROWSER_SHA256);
+  const network = step(audit, env.NETWORK_SHA256);
+  // The audit consumes the report written by the preceding regression step.
+  if (network.outcome === 'success' && test !== 'success') return { browsers, network: { outcome: 'failure' } };
+  return { browsers, network };
 }
 
 export function checkInventory(r) {
@@ -370,7 +374,9 @@ export function verify(dir, head, run, attempt, stability = false) {
     }),
     network(outputs) {
       try {
-        return network(outputs);
+        const proof = network(outputs);
+        assert.equal(proof.inputs.browserReport, outputs.browserSha256);
+        return proof;
       } catch {
         // Do not copy parser excerpts or assertion diffs into public diagnostics.
         throw new Error('A28 network evidence is missing, malformed or inconsistent with the job');
@@ -401,7 +407,10 @@ export function evaluate(steps, validators, stability = false, receipt = '') {
     try {
       if (stepOnly.has(id)) return { id, status: 'PASS' };
       assert.equal(typeof validators[id], 'function', 'Missing validator: ' + id);
-      return { id, status: 'PASS', evidence: validators[id](steps[id].outputs) };
+      const outputs = steps[id].outputs;
+      const evidence = validators[id](id === 'network'
+        ? { ...outputs, browserSha256: steps.browsers?.outputs?.sha256 } : outputs);
+      return { id, status: 'PASS', evidence };
     } catch (error) {
       return { id, status: 'FAIL', reason: error.message.slice(0, 300) };
     }
@@ -413,13 +422,10 @@ function summarize(checks, stability, receipt) {
   const aggregate = items => items.some(c => c.status === 'FAIL') ? 'FAIL'
     : items.every(c => c.status === 'PASS') ? 'PASS' : 'BLOCKED';
   const windows = checks.find(c => c.id === 'windows').status;
-  const network = checks.find(c => c.id === 'network').status;
   const releaseChecks = [
     { id: 'Linux x64 locked browsers and relocated npm package',
       status: aggregate(checks.filter(c => c.id === 'browsers' || c.id === 'consumer')) },
-    { id: 'A28 cloud independence audit', status: network === 'PASS'
-      ? aggregate(checks.filter(c => ['network', 'browsers', 'consumer', 'inputs'].includes(c.id)))
-      : network },
+    { id: 'A28 cloud independence audit', status: a28Status(checks) },
     { id: 'Windows x86_64 locked builds and native acceptance', status: windows === 'PASS'
       ? aggregate(checks.filter(c => ['windows', 'consumer', 'inputs'].includes(c.id)))
       : windows },
@@ -441,6 +447,15 @@ function summarize(checks, stability, receipt) {
     ...(matrix ? { coverage: matrix } : {}),
     optional: [{ id: 'GX10 ARM64 browser qualification (P1)', status: 'NOT_RUN' }] };
 }
+function checkCandidateInputs(inputs, head, run, core, consumer) {
+  assert.equal(inputs.head, head);
+  assert.equal(inputs.run, run);
+  assert.equal(inputs.dependencies, consumer.candidate.lock);
+  assert.equal(inputs.build, core.build);
+  assert.equal(inputs.tests, core.testsSha256);
+  assert.equal(inputs.packageSha256, consumer.sha256);
+}
+
 // Reconcile the independently reported inputs in a successful workflow.
 // Raw artifact validation remains the responsibility of verify() and replay().
 function sameCandidate({ head, run, attempt, checks }) {
@@ -448,36 +463,26 @@ function sameCandidate({ head, run, attempt, checks }) {
   assert.match(run, /^[1-9]\d*$/);
   assert.match(attempt, /^[1-9]\d*$/);
   const evidence = Object.fromEntries(checks.map(c => [c.id, c.evidence]));
-  const { baseline, consumer, core, browsers, network, windows, stability } = evidence;
+  const { baseline, consumer, core, browsers, windows, stability } = evidence;
   for (const { id, evidence: row } of checks)
     if (!stepOnly.has(id) && id !== 'core') assert.match(row.reportSha256, /^[a-f0-9]{64}$/, id);
   assert.equal(baseline.head, head);
-  assert.ok(core.trace);
   const dependencies = baseline.sha256['package-lock.json'];
   for (const hash of [dependencies, core.build, core.testsSha256, consumer.sha256])
     assert.match(hash, /^[a-f0-9]{64}$/);
   assert.equal(consumer.candidate.lock, dependencies);
-  assert.equal(browsers.consumer.sha256, consumer.sha256);
-  assert.equal(browsers.build, core.build);
   assert.equal(baseline.testsSha256, core.testsSha256);
-  assert.equal(browsers.testsSha256, core.testsSha256);
   // A29 must run on this attempt. Native jobs can be reused in the same run.
   for (const job of [browsers, windows]) {
     assert.match(job.attempt, /^[1-9]\d*$/);
     assert.ok(BigInt(job.attempt) <= BigInt(attempt));
   }
   if (stability) assert.equal(stability.attempt, attempt);
-  for (const { inputs } of stability ? [network, windows, stability] : [network, windows]) {
-    assert.equal(inputs.head, head);
-    assert.equal(inputs.run, run);
-    assert.equal(inputs.dependencies, dependencies);
-    assert.equal(inputs.build, core.build);
-    assert.equal(inputs.tests, core.testsSha256);
-    assert.equal(inputs.packageSha256, consumer.sha256);
-  }
+  checkCandidateInputs(windows.inputs, head, run, core, consumer);
+  if (stability) checkCandidateInputs(stability.inputs, head, run, core, consumer);
 }
 
-function networkSummary(checks) {
+function networkSummary({ checks, head, run }) {
   const { status, evidence } = checks.find(c => c.id === 'network');
   if (status !== 'PASS') {
     assert.equal(evidence, undefined, 'Unexpected A28 evidence for an unsuccessful step');
@@ -495,6 +500,15 @@ function networkSummary(checks) {
     assert.equal(evidence.inputs.attempt, browsers.evidence.attempt);
     assert.equal(evidence.inputs.lock, browsers.evidence.lock);
   }
+  if (a28Status(checks) !== 'PASS') return;
+  // Diagnostics may still claim an A28 pass when another CI job failed.
+  const core = checks.find(c => c.id === 'core').evidence;
+  const consumer = checks.find(c => c.id === 'consumer').evidence;
+  assert.ok(core.trace);
+  checkCandidateInputs(evidence.inputs, head, run, core, consumer);
+  assert.equal(browsers.evidence.consumer.sha256, consumer.sha256);
+  assert.equal(browsers.evidence.build, core.build);
+  assert.equal(browsers.evidence.testsSha256, core.testsSha256);
   return evidence;
 }
 
@@ -518,7 +532,7 @@ export function checkedOutcome(result, requireRelease, stability) {
   if (requireRelease || 'requireRelease' in result) {
     assert.equal(result.requireRelease, requireRelease);
     if (stability) assert.equal(result.event, 'workflow_dispatch');
-    networkSummary(checks);
+    networkSummary(result);
     if (ci === 'PASS') sameCandidate(result);
   }
   return ci === 'PASS' && receipt !== 'invalid' && (!requireRelease || (release === 'PASS' && complete(matrix)));
@@ -536,7 +550,7 @@ export function renderSummary(result) {
   const consumer = result.checks.find(c => c.id === 'consumer').evidence;
   const browsers = result.checks.find(c => c.id === 'browsers')?.evidence;
   const windows = result.checks.find(c => c.id === 'windows')?.evidence;
-  const network = networkSummary(result.checks);
+  const network = networkSummary(result);
   const source = result.releaseChecks.find(c => c.id.startsWith('A07 '));
   const rows = [...result.checks, ...result.releaseChecks, ...result.optional];
   return [

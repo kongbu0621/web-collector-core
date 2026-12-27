@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { complete, coverage, digest, labels, link, trace } from './trace.mjs';
+import { complete, coverage, digest, labels, link, reviewedCoreSha256, trace } from './trace.mjs';
 import { candidate, materials } from './candidate.mjs';
 import { accepts, evaluate } from './report.mjs';
 import { readResult } from './replay.mjs';
@@ -45,9 +45,10 @@ test('G12 rejects disconnected requirements, shifted tests and missing implement
 });
 
 test('G12 leaves unexecuted and private requirements open and propagates failed evidence', () => {
-  const proof = link(examples());
+  const proof = { coreSha256: reviewedCoreSha256, ...link(examples()) };
   const checks = [...new Set(Object.values(anchors).flatMap(a => a.checks))].filter(id => !id.startsWith('A') && id !== 'archives')
     .map(id => ({ id, status: 'PASS' }));
+  checks.push({ id: 'inputs', status: 'PASS' });
   const release = [{ id: 'A07 private', status: 'BLOCKED' }, { id: 'A29 long', status: 'NOT_RUN' },
     { id: 'Consumer dependencies matched reviewed archives', status: 'PASS' }];
   const result = coverage(proof, checks, release);

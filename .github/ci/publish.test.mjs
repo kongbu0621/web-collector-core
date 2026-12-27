@@ -9,10 +9,10 @@ import { sha } from './evidence.mjs';
 import { buildDigest, testsDigest } from './core.mjs';
 import { fixture } from './network-fixture.mjs';
 import { verifiedSummary } from './publish.mjs';
-import { accepts, evaluate, renderSummary, verify } from './report.mjs';
+import { accepts, browserOutcomes, checkedOutcome, evaluate, renderSummary, verify } from './report.mjs';
 import policy from './pr21.json' with { type: 'json' };
 import anchors from './acceptance.json' with { type: 'json' };
-import { complete, link } from './trace.mjs';
+import { complete, link, reviewedCoreSha256 } from './trace.mjs';
 
 // A completed browser job from attempt 1 is still valid on attempt 2.
 const build = buildDigest(), tests = testsDigest(), packageSha256 = sha('pkg');
@@ -40,7 +40,7 @@ function temporary(t) {
 }
 
 // Synthetic step outputs with raw A28 evidence, no release pass.
-function report(stability = false, strict = false, receipt = '') {
+function report(stability = false, strict = false, receipt = '', outcomes = {}) {
   const head = env.GITHUB_SHA, run = env.GITHUB_RUN_ID;
   const index = new Map();
   for (const row of Object.values(anchors)) for (const [file, names] of Object.entries(row.tests))
@@ -49,7 +49,7 @@ function report(stability = false, strict = false, receipt = '') {
   const data = {
     baseline: { head, testsSha256: tests, node: process.version,
       sha256: { 'package-lock.json': dependencies, 'browsers.lock.json': lock } },
-    core: { build, testsSha256: tests, trace: link(index), files: 1, pass: 1 },
+    core: { build, testsSha256: tests, trace: { coreSha256: reviewedCoreSha256, ...link(index) }, files: 1, pass: 1 },
     consumer: { sha256: packageSha256, review, candidate: { lock: dependencies }, checks: 1 },
     browsers: { attempt: '1', reportSha256: sha(browserBytes), lock, build, testsSha256: tests,
       consumer: { sha256: packageSha256, checks: 1 }, review,
@@ -59,7 +59,7 @@ function report(stability = false, strict = false, receipt = '') {
       samples: 2, packets: 40, processes: 5, loopbackObservations: 10, externalObservations: 0, offLoopbackPackets: 0 },
     stability: { attempt: '2', inputs: { ...inputs } },
   };
-  const steps = Object.fromEntries(evaluate({}, {}, stability).checks.map(({ id }) => [id, { outcome: 'success' }]));
+  const steps = Object.fromEntries(evaluate({}, {}, stability).checks.map(({ id }) => [id, { outcome: outcomes[id] ?? 'success' }]));
   const validators = Object.fromEntries(Object.keys(steps).map(id => [id, () => ({ reportSha256: sha(id), ...data[id] })]));
   return { head, run, attempt: '2', event: stability ? 'workflow_dispatch' : 'pull_request',
     baseline: policy.baseline, rf4: policy.rf4, requireRelease: strict, ...evaluate(steps, validators, stability, receipt) };
@@ -248,12 +248,93 @@ test('A28 publication replays the original job files and fails closed on missing
   assert.match(publish(), /No off-loopback packets/);
 });
 
+test('A28 release, matrix and summary agree when prerequisites fail or the audit does not run', t => {
+  const dir = temporary(t);
+  for (const [outcomes, expected] of [
+    [{}, 'PASS'], [{ inputs: 'failure' }, 'FAIL'], [{ inputs: 'cancelled' }, 'BLOCKED'],
+    [{ inputs: 'skipped' }, 'BLOCKED'], [{ core: 'failure' }, 'FAIL'], [{ core: 'skipped' }, 'BLOCKED'],
+    [{ consumer: 'failure' }, 'FAIL'], [{ consumer: 'skipped' }, 'BLOCKED'], [{ browsers: 'cancelled' }, 'BLOCKED'],
+    [{ network: 'skipped', browsers: 'failure' }, 'NOT_RUN'], [{ network: 'failure' }, 'FAIL'],
+    [{ network: 'cancelled', consumer: 'failure' }, 'BLOCKED'],
+  ]) {
+    const r = report(false, false, '', outcomes);
+    const label = JSON.stringify(outcomes);
+    assert.equal(r.releaseChecks.find(c => c.id.startsWith('A28 ')).status, expected, label);
+    if (outcomes.core) assert.equal(r.coverage, undefined);
+    else assert.equal(r.coverage.acceptance.A28, expected, label);
+    const bytes = JSON.stringify(r);
+    writeFileSync(join(dir, 'result.json'), bytes);
+    writeFileSync(join(dir, 'summary.md'), renderSummary(r));
+    const summary = verifiedSummary(dir, { ...env, REPORT_SHA256: sha(bytes),
+      REPORT_OUTCOME: expected === 'PASS' ? 'success' : 'failure' });
+    assert.equal(summary.includes('A28 verified'), expected === 'PASS', label);
+    assert.ok(summary.includes('| A28 cloud independence audit | ' + expected + ' |'), label);
+  }
+});
+
+test('A28 rejects inconsistent browser producer results and pins before publication', t => {
+  const dir = temporary(t);
+  const validators = verify(dir, inputs.head, inputs.run, '2');
+  for (const overrides of [{ BROWSER_SHA256: undefined }, { BROWSER_SHA256: sha('another job') },
+    ...[undefined, '', 'failure', 'skipped', 'cancelled'].map(REGRESSION_OUTCOME => ({ REGRESSION_OUTCOME }))]) {
+    const job = { ...env, ...overrides };
+    const pair = browserOutcomes({ outcome: 'success' }, job);
+    const r = { head: inputs.head, run: inputs.run, attempt: '2', event: env.GITHUB_EVENT_NAME,
+      baseline: policy.baseline, rf4: policy.rf4, requireRelease: false, ...evaluate(pair, validators) };
+    const network = r.checks.find(c => c.id === 'network');
+    assert.equal(network.status, 'FAIL', JSON.stringify(overrides));
+    assert.equal(network.evidence, undefined);
+    const bytes = JSON.stringify(r);
+    writeFileSync(join(dir, 'result.json'), bytes);
+    writeFileSync(join(dir, 'summary.md'), renderSummary(r));
+    const summary = verifiedSummary(dir, { ...job, REPORT_SHA256: sha(bytes), REPORT_OUTCOME: 'failure' });
+    assert.match(summary, /CI FAIL · Release FAIL/);
+    assert.doesNotMatch(summary, /A28 verified/);
+  }
+});
+
+test('G12 rechecks the source matrix when both directions of an A28 link are rewritten', () => {
+  for (const outcomes of [{}, { inputs: 'failure' }]) {
+    const r = report(false, false, '', outcomes);
+    assert.equal(checkedOutcome(r, false, false), !outcomes.inputs);
+    const proof = r.checks.find(c => c.id === 'core').evidence.trace;
+    proof.acceptance.A28.related = proof.acceptance.A28.related.filter(id => id !== 'F20');
+    proof.functions.F20.related = proof.functions.F20.related.filter(id => id !== 'A28');
+    r.coverage.functions.F20 = r.coverage.acceptance.A30;
+    assert.throws(() => checkedOutcome(r, false, false), /trace|links/i);
+  }
+});
+
+test('A28 still binds the candidate and trace when an unrelated job fails', () => {
+  const original = report(false, false, '', { windows: 'failure' });
+  assert.equal(checkedOutcome(original, false, false), false);
+  assert.match(renderSummary(original), /A28 verified/);
+  for (const change of [
+    e => e.core.build = sha('another build'),
+    e => e.core.testsSha256 = sha('other tests'),
+    e => e.core.trace.coreSha256 = sha('other labels'),
+    e => delete e.core.trace.coreSha256,
+    (e, r) => { delete e.core.trace; delete r.coverage; },
+    e => e.consumer.candidate.lock = sha('other lock'),
+    e => e.consumer.sha256 = sha('other package'),
+    e => e.browsers.consumer.sha256 = sha('other package'),
+    e => e.browsers.testsSha256 = sha('other tests'),
+    e => e.browsers.build = sha('another build'),
+    e => e.network.inputs.run = '41',
+    e => e.network.inputs.head = 'b'.repeat(40),
+  ]) {
+    const r = structuredClone(original);
+    change(Object.fromEntries(r.checks.map(c => [c.id, c.evidence])), r);
+    assert.throws(() => checkedOutcome(r, false, false), undefined, String(change));
+  }
+});
+
 test('A28 validation reports malformed input without quoting observer data', t => {
   const dir = temporary(t);
   const validators = verify(dir, inputs.head, inputs.run, '2');
   const check = bytes => {
     writeFileSync(join(dir, 'browsers/network.json'), bytes);
-    return evaluate({ network: { outcome: 'success', outputs: { sha256: sha(bytes) } } }, validators)
+    return evaluate(browserOutcomes({ outcome: 'success' }, { ...env, NETWORK_SHA256: sha(bytes) }), validators)
       .checks.find(c => c.id === 'network');
   };
   assert.equal(check(networkBytes).status, 'PASS');
