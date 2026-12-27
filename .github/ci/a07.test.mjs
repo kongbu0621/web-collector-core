@@ -52,6 +52,29 @@ test('A07 receipt projects only approved fields and validates the ordered public
   }
 });
 
+test('A07 binds the public preflight duration to the final interval and the full exercise window', () => {
+  for (const interval of [3000, 3001, 4500, 10000]) {
+    const proof = card(), minimum = 4 * 3000 + 3 * interval;
+    proof.interval = interval;
+    proof.checked = time(minimum);
+    for (const [i, sample] of proof.samples.entries()) {
+      const start = minimum + interval + i * (1500 + interval);
+      sample.started_at = time(start);
+      sample.finished_at = time(start + 1500);
+    }
+    assert.deepEqual(check(signed(proof)), proof);
+    proof.checked = time(minimum - 1);
+    assert.throws(() => check(signed(proof)));
+  }
+  const proof = card(), last = proof.samples.at(-1);
+  last.started_at = time(1798500);
+  last.finished_at = time(1800000);
+  assert.deepEqual(check(signed(proof)), proof);
+  last.started_at = last.finished_at;
+  last.duration_ms = 0;
+  assert.throws(() => check(signed(proof)));
+});
+
 test('A07 rejects altered signatures, unknown authorities, noncanonical fields and extra data', () => {
   const proof = card(), token = signed(proof);
   assert.deepEqual(check(token), proof);

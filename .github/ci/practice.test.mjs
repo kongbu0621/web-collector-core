@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { setImmediate as turn } from 'node:timers/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { load } from 'cheerio';
@@ -38,6 +39,111 @@ test('A07 stops after one refused preflight and logs only bounded diagnostics', 
     assert.deepEqual(log.mock.calls.map(call => call.arguments.join(' ')), ['preflight catalog-rules ' + reason]);
     assert.equal(request.mock.calls[0].arguments[1].redirect, 'manual');
     if (response instanceof Response) assert.equal(response.bodyUsed, true);
+  }
+});
+
+test('A07 bounds stalled preflight headers, bodies and cancellation with one deadline', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'practice-deadline-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const log = t.mock.method(console, 'error', () => {});
+  const request = t.mock.method(globalThis, 'fetch', () => { throw Error('unexpected follow-up'); });
+  const pending = new Promise(() => {});
+  for (const stage of ['headers', 'body', 'refusal']) {
+    let cancelled = false, outcome;
+    request.mock.resetCalls();
+    request.mock.mockImplementationOnce(async () => {
+      if (stage === 'headers') return pending;
+      t.mock.timers.tick(15000);
+      return new Response(new ReadableStream({
+        pull() { return pending; },
+        cancel() { cancelled = true; return pending; },
+      }), { status: stage === 'refusal' ? 403 : 404 });
+    });
+    const attempt = permission(mkdtempSync(join(root, 'attempt-')), { live: true })
+      .catch(error => { outcome = error; });
+    await turn();
+    if (stage !== 'refusal') {
+      t.mock.timers.tick(stage === 'headers' ? 19999 : 4999);
+      await turn();
+      assert.equal(outcome, undefined);
+      t.mock.timers.tick(1);
+    }
+    await turn();
+    assert.equal(outcome?.name, stage === 'refusal' ? 'AssertionError' : 'TimeoutError');
+    await attempt;
+    assert.equal(request.mock.callCount(), 1);
+    assert.ok(request.mock.calls[0].arguments[1].signal.aborted);
+    assert.equal(cancelled, stage !== 'headers');
+  }
+  assert.equal(log.mock.calls.filter(call => call.arguments.at(-1) === 'timeout').length, 2);
+});
+
+test('A07 refuses late preflight completions even before an overdue timer runs', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'practice-late-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  t.mock.method(console, 'error', () => {});
+  let clock = 0;
+  t.mock.method(performance, 'now', () => clock);
+  const request = t.mock.method(globalThis, 'fetch', () => { throw Error('unexpected follow-up'); });
+  for (const stage of ['headers', 'last byte']) {
+    request.mock.resetCalls();
+    request.mock.mockImplementationOnce(async () => {
+      if (stage === 'headers') { clock += 20000; return new Response('missing', { status: 404 }); }
+      clock += 15000;
+      return new Response(new ReadableStream({
+        pull(stream) {
+          clock += 5000;
+          stream.enqueue(Buffer.from('missing'));
+          stream.close();
+        },
+      }), { status: 404 });
+    });
+    await assert.rejects(permission(mkdtempSync(join(root, 'case-')), { live: true }), { name: 'TimeoutError' });
+    assert.equal(request.mock.callCount(), 1);
+  }
+});
+
+test('A07 checks elapsed time on saved preflight responses without a network fallback', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'practice-saved-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const request = t.mock.method(globalThis, 'fetch', () => { throw Error('unexpected request'); });
+  const dir = join(root, 'practice-policy');
+  mkdirSync(dir);
+  writeFileSync(join(dir, 'catalog-rules'), 'missing');
+  const started = new Date(0).toISOString();
+  for (const ms of [-1, 0, 19999, 20000, 20001, 30000]) {
+    const entries = Array.from({ length: 8 }, () => ({ status: 404, started, finished: new Date(ms).toISOString() }));
+    const replay = permission(root, { saved: { entries } });
+    // Only an admissible first response should reach the absent second file.
+    if (ms < 0 || ms > 20000) await assert.rejects(replay, assert.AssertionError);
+    else await assert.rejects(replay, { code: 'ENOENT', path: join(dir, 'catalog') });
+  }
+  assert.equal(request.mock.callCount(), 0);
+});
+
+test('A07 rechecks live policy files and time before sending a follow-up', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'practice-followup-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1700000000000 });
+  t.mock.method(console, 'error', () => {});
+  const request = t.mock.method(globalThis, 'fetch', () => { throw Error('unexpected follow-up'); });
+  for (const reason of ['replaced', 'expired', 'clock rollback', 'control']) {
+    const dir = mkdtempSync(join(root, 'attempt-'));
+    request.mock.resetCalls();
+    request.mock.mockImplementationOnce(async () => new Response('missing', { status: 404 }));
+    request.mock.mockImplementationOnce(async () => new Response('refused', { status: 403 }), 1);
+    const attempt = assert.rejects(permission(dir, { live: true }), assert.AssertionError);
+    await turn();
+    const file = join(dir, 'practice-policy', 'catalog-rules');
+    if (reason === 'replaced') {
+      renameSync(file, file + '.old');
+      writeFileSync(file, 'missing');
+    }
+    t.mock.timers.tick(reason === 'expired' ? 1800000 : 3100);
+    if (reason === 'clock rollback') t.mock.timers.setTime(Date.now() - 1000);
+    await attempt;
+    assert.equal(request.mock.callCount(), reason === 'control' ? 2 : 1, reason);
   }
 });
 

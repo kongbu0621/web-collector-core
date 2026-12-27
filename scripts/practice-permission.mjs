@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { setTimeout as sleep } from 'node:timers/promises';
+import timers from 'node:timers/promises';
 import { load } from 'cheerio';
 import robotsParser from 'robots-parser';
 import ts from 'typescript';
@@ -10,8 +10,9 @@ import { isChallenge } from '../dist/backends/impit.js';
 import { join } from 'node:path';
 import { lstatSync, mkdirSync, writeFileSync } from 'node:fs';
 import { PracticeFiles } from './practice-files.mjs';
-import { negativeDigest } from './practice-plan.mjs';
-import { content, digest, legacyOrigin as origin, legacyTargets, quotes, sandbox, targets } from './practice-source.mjs';
+import { maximumIntervalMs, minimumIntervalMs as minimum, negativeDigest, practiceWindowMs,
+  preflight, preflightTimeoutMs, targets } from './practice-plan.mjs';
+import { content, digest, legacyOrigin as origin, legacyTargets } from './practice-source.mjs';
 
 const agent = 'web-collector-core';
 const robotsUrl = origin + '/robots.txt';
@@ -38,20 +39,8 @@ export function checkExercises(html) {
   for (const { path } of [legacyTargets.dynamic, legacyTargets.antibot]) assert.ok(links.includes(origin + path));
 }
 
-const directory = 'https://toscrape.com';
 const headerPath = targets.antibot.path;
 const limit = 524288;
-const minimum = 3000;
-const checks = [
-  ['catalog-rules', directory + '/robots.txt', ['/']],
-  ['catalog', directory + '/'],
-  ['quote-rules', quotes + '/robots.txt', ['/', '/js/', '/static/jquery.js']],
-  ['unrendered', quotes + '/js/'],
-  ['exercise-rules', sandbox + '/robots.txt', ['/pages/', '/pages/advanced/', headerPath]],
-  ['exercises', sandbox + '/pages/'],
-  ['advanced', sandbox + '/pages/advanced/'],
-  ['negative', sandbox + headerPath],
-];
 
 export function permittedInterval(url, paths, text) {
   // A label followed only by a comment or a newline is not an agent.
@@ -60,7 +49,7 @@ export function permittedInterval(url, paths, text) {
   assert.ok(agents.length && agents.every(line => /^user-agent\s*:\s*\S/i.test(line)));
   const rules = robotsParser(url, text);
   const interval = Math.max(minimum, crawlInterval(text));
-  assert.ok(interval <= 10000 && (rules.getCrawlDelay(agent) ?? 0) * 1000 <= interval);
+  assert.ok(interval <= maximumIntervalMs && (rules.getCrawlDelay(agent) ?? 0) * 1000 <= interval);
   for (const path of paths) assert.equal(rules.isAllowed(new URL(path, url).href, agent), true);
   return interval;
 }
@@ -128,40 +117,63 @@ export function advertised(key, html) {
 const networkErrors = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNRESET', 'ETIMEDOUT', 'ECONNREFUSED',
   'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'CERT_HAS_EXPIRED']);
 
-async function get(key, url) {
-  let response;
+async function get(key, url, budget) {
+  const controller = new AbortController();
+  const deadline = performance.now() + budget;
+  const timeout = new DOMException('Preflight expired', 'TimeoutError');
+  const check = () => {
+    if (controller.signal.aborted || performance.now() >= deadline) throw timeout;
+  };
+  // Keep one referenced timer across both headers and body. A transport
+  // can ignore cancellation, or finish a microtask ahead of an overdue timer.
+  let timer, response, reader;
+  const alarm = new Promise((_, reject) => { timer = setTimeout(() => reject(timeout), budget); });
   try {
-    response = await fetch(url, { redirect: 'manual', credentials: 'omit',
-      headers: { 'user-agent': collectorIdentity }, signal: AbortSignal.timeout(20000) });
+    response = await Promise.race([alarm, fetch(url, { redirect: 'manual', credentials: 'omit',
+      headers: { 'user-agent': collectorIdentity }, signal: controller.signal })]);
+    check();
+    const challenge = response.headers.has('cf-mitigated');
+    console.error('preflight', key, 'HTTP ' + response.status + (challenge ? ' challenge' : ''));
+    if (challenge || (response.status >= 300 && response.status < 400) || [401, 403, 429].includes(response.status))
+      assert.fail('Preflight stopped');
+    const header = response.headers.get('content-type');
+    const type = header ? mediaType(header) : undefined;
+    assert.notEqual(type, '', 'Ambiguous preflight media type');
+    reader = response.body?.getReader();
+    const read = async () => {
+      const chunks = [];
+      let size = 0;
+      while (reader) {
+        check();
+        const { done, value } = await reader.read();
+        check();
+        if (done) break;
+        size += value.byteLength;
+        assert.ok(size <= limit);
+        chunks.push(value);
+      }
+      return Buffer.concat(chunks);
+    };
+    const bytes = await Promise.race([alarm, read()]);
+    check();
+    return { status: response.status, type, bytes };
   } catch (error) {
-    const code = error?.cause?.code;
-    console.error('preflight', key, error?.name === 'TimeoutError' ? 'timeout' : networkErrors.has(code) ? code : 'transport');
+    if (!response || error === timeout) {
+      const code = error?.cause?.code;
+      console.error('preflight', key, error?.name === 'TimeoutError' ? 'timeout' : networkErrors.has(code) ? code : 'transport');
+    }
+    // Do not let a stalled cancellation postpone a refusal or a deadline.
+    void (reader ?? response?.body)?.cancel().catch(() => {});
     throw error;
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
+    reader?.releaseLock();
   }
-  const challenge = response.headers.has('cf-mitigated');
-  console.error('preflight', key, 'HTTP ' + response.status + (challenge ? ' challenge' : ''));
-  if (challenge || (response.status >= 300 && response.status < 400) || [401, 403, 429].includes(response.status)) {
-    await response.body?.cancel();
-    assert.fail('Preflight stopped');
-  }
-  const header = response.headers.get('content-type');
-  const type = header ? mediaType(header) : undefined;
-  if (type === '') {
-    await response.body?.cancel();
-    assert.fail('Ambiguous preflight media type');
-  }
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of response.body ?? []) {
-    size += chunk.byteLength;
-    assert.ok(size <= limit);
-    chunks.push(chunk);
-  }
-  return { status: response.status, type, bytes: Buffer.concat(chunks) };
 }
 
 export function verifyResponse(key, status, type, bytes) {
-  const [, url, paths] = checks.find(([id]) => id === key);
+  const [, url, paths] = preflight.find(([id]) => id === key);
   assert.ok(bytes.length <= limit);
   if (type !== undefined) {
     assert.equal(typeof type, 'string');
@@ -200,36 +212,54 @@ export function policyEntry(key, url, { started, finished, status, type }, bytes
   return { key, url, started, finished, status, ...(type === undefined ? {} : { type }), sha256: digest(bytes) };
 }
 
+export function remainingWindow(started, previous, interval, now) {
+  assert.ok(now >= Date.parse(previous) + interval);
+  const remaining = practiceWindowMs - (now - Date.parse(started));
+  assert.ok(remaining > 0);
+  return remaining;
+}
+
 // Re-parse the same bounded, private responses on replay. No URL, filename
 // or network-mode decision can come from data in the supplied report.
 export async function permission(dataDir, { live = false, saved }, files = new PracticeFiles()) {
   assert.equal(typeof live, 'boolean');
-  assert.ok(live ? saved === undefined : Array.isArray(saved?.entries) && saved.entries.length === checks.length);
+  assert.ok(live ? saved === undefined : Array.isArray(saved?.entries) && saved.entries.length === preflight.length);
   const dir = join(dataDir, 'practice-policy');
   if (live) mkdirSync(dir, { mode: 0o700 });
   assert.ok(lstatSync(dir).isDirectory());
   let interval = minimum;
   const entries = [];
-  for (const [key, url] of checks) {
+  for (const [key, url] of preflight) {
     const file = join(dir, key);
     let row, bytes;
     if (live) {
-      if (entries.length) await sleep(interval + 100);
+      if (entries.length) await timers.setTimeout(interval + 100);
+      files.recheck();
       const started = new Date().toISOString();
-      const response = await get(key, url);
+      const remaining = entries.length
+        ? remainingWindow(entries[0].started, entries.at(-1).finished, interval, Date.parse(started))
+        : practiceWindowMs;
+      const response = await get(key, url, Math.min(remaining, preflightTimeoutMs));
       bytes = response.bytes;
       row = policyEntry(key, url, { ...response, started, finished: new Date().toISOString() }, bytes);
       writeFileSync(file, bytes, { flag: 'wx', mode: 0o600 });
+      assert.ok(files.read(file, limit).equals(bytes));
     } else {
       bytes = files.read(file, limit);
       row = policyEntry(key, url, saved.entries[entries.length], bytes);
     }
     for (const time of [row.started, row.finished]) assert.equal(new Date(time).toISOString(), time);
-    assert.ok(Date.parse(row.started) <= Date.parse(row.finished));
-    if (entries.length) assert.ok(Date.parse(row.started) - Date.parse(entries.at(-1).finished) >= interval);
+    const from = Date.parse(row.started), to = Date.parse(row.finished);
+    // Millisecond wall timestamps may round a sub-deadline read up to 20 s.
+    assert.ok(to >= from && to - from <= preflightTimeoutMs);
+    if (entries.length) {
+      const remaining = remainingWindow(entries[0].started, entries.at(-1).finished, interval, from);
+      assert.ok(to - from <= remaining);
+    }
     interval = Math.max(interval, verifyResponse(key, row.status, row.type, bytes));
     entries.push(row);
   }
+  files.recheck();
   const policy = { started: entries[0].started, checked: entries.at(-1).finished, client: collectorIdentity, interval, entries };
   if (!live) assert.deepEqual(saved, policy);
   return policy;

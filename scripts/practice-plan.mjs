@@ -2,6 +2,10 @@
 export const quotes = 'https://quotes.toscrape.com';
 export const sandbox = 'https://www.scrapethissite.com';
 export const runTimeoutMs = 110000;
+export const preflightTimeoutMs = 20000;
+export const practiceWindowMs = 30 * 60 * 1000;
+export const minimumIntervalMs = 3000;
+export const maximumIntervalMs = 10000;
 const authors = { origin: quotes, selector: '.quote .author', count: 10,
   digest: '0de786036d0ee5aad5b9308a590389aa1187ad1cb1b4607a57fbb343d3f65e65' };
 export const targets = {
@@ -18,3 +22,24 @@ for (const kind of ['dynamic', 'antibot'])
     for (const mode of ['browser', 'stealth']) plan.push({ kind, mode, repeat });
 
 export const negativeDigest = '5d8ed51245f08ae41f7be02dfbf5f35e975d2bdc5e94494dabb568cd86131be8';
+
+const directory = 'https://toscrape.com';
+const headerPath = targets.antibot.path;
+export const preflight = [
+  ['catalog-rules', directory + '/robots.txt', ['/']],
+  ['catalog', directory + '/'],
+  ['quote-rules', quotes + '/robots.txt', ['/', '/js/', '/static/jquery.js']],
+  ['unrendered', quotes + '/js/'],
+  ['exercise-rules', sandbox + '/robots.txt', ['/pages/', '/pages/advanced/', headerPath]],
+  ['exercises', sandbox + '/pages/'],
+  ['advanced', sandbox + '/pages/advanced/'],
+  ['negative', sandbox + headerPath],
+];
+
+// The public receipt does not disclose individual policy responses.
+// By the last robots check the final interval is known and applies to
+// every remaining gap. Earlier gaps are bounded by the common minimum.
+const lastRules = preflight.findLastIndex(([, , paths]) => paths);
+export function minimumPreflightMs(interval) {
+  return lastRules * minimumIntervalMs + (preflight.length - 1 - lastRules) * interval;
+}

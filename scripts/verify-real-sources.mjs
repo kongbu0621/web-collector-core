@@ -14,7 +14,8 @@ import { collect, versions } from '../dist/index.js';
 import { decodeJson } from './install-browsers.mjs';
 import { evaluateSamples, replaySample, stop } from './practice-evidence.mjs';
 import { PracticeFiles } from './practice-files.mjs';
-import { permission } from './practice-permission.mjs';
+import { permission, remainingWindow } from './practice-permission.mjs';
+import { maximumIntervalMs, minimumIntervalMs, minimumPreflightMs } from './practice-plan.mjs';
 import { configuration, digest, plan } from './practice-source.mjs';
 import { verifyPackagedBuild } from './architecture.mjs';
 
@@ -118,23 +119,27 @@ async function main() {
   if (document) assert.deepEqual(document.inputs, before);
   stage = 'permission';
   const policy = await permission(data_dir, expected === undefined ? { live: true } : { saved: document.permission }, files);
-  assert.ok(Number.isInteger(policy.interval) && policy.interval >= 3000 && policy.interval <= 10000);
-  assert.ok(iso(policy.checked) >= iso(policy.started) + policy.interval);
+  assert.ok(Number.isInteger(policy.interval) && policy.interval >= minimumIntervalMs && policy.interval <= maximumIntervalMs);
+  assert.ok(iso(policy.checked) - iso(policy.started) >= minimumPreflightMs(policy.interval));
   const samples = [];
   for (const spec of plan) {
     stage = 'trial ' + (samples.length + 1);
+    const previous = samples.at(-1)?.finished_at ?? policy.checked;
     let id, stream;
     if (expected !== undefined) {
       id = document.samples[samples.length].run_id;
     } else {
       await sleep(policy.interval + 100);
       const { source, request } = configuration(spec, policy.interval);
-      stream = await Array.fromAsync(collect(request, { source, data_dir, browser_manifest }));
+      files.recheck();
+      const remaining = remainingWindow(policy.started, previous, policy.interval, Date.now());
+      stream = await Array.fromAsync(collect(request, { source, data_dir, browser_manifest,
+        signal: AbortSignal.timeout(remaining) }));
       id = stream[0].run_id;
     }
     const row = await replaySample(data_dir, id, spec, policy.interval, runtime, stream, files);
-    assert.ok(iso(row.started_at) >= iso(samples.at(-1)?.finished_at ?? policy.checked) + policy.interval);
-    assert.ok(iso(row.finished_at) - iso(policy.started) <= 30 * 60 * 1000);
+    const remaining = remainingWindow(policy.started, previous, policy.interval, iso(row.started_at));
+    assert.ok(iso(row.finished_at) - iso(row.started_at) <= remaining);
     samples.push(row);
     console.error(row.kind, row.mode, row.repeat, row.valid_content ? 'CONTENT' : row.code ?? 'INVALID', row.http);
     if (stop(row)) break;

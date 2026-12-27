@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { createPublicKey, verify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { modes, negativeDigest, plan, runTimeoutMs, targets } from '../../scripts/practice-plan.mjs';
+import { maximumIntervalMs, minimumIntervalMs, minimumPreflightMs, modes, negativeDigest,
+  plan, practiceWindowMs, preflight, runTimeoutMs, targets } from '../../scripts/practice-plan.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import { sha } from './evidence.mjs';
 
@@ -19,7 +20,7 @@ export function publicReceipt(result, report) {
   const { inputs, samples, permission } = result;
   assert.equal(result.acceptance, 'PASS');
   assert.equal(result.a07, 'PASS');
-  assert.equal(permission.entries.length, 8);
+  assert.equal(permission.entries.length, preflight.length);
   const { key, status, sha256 } = permission.entries.at(-1);
   assert.equal(key, 'negative');
   const { head, tree, build, tests, dependencies, http, browser, platform } = inputs;
@@ -51,14 +52,15 @@ function validate(card, expected) {
   const versions = { http: null, browser: builds['chromium-headless'].version, stealth: builds.camoufox.version };
   const start = timestamp(started), assessed = timestamp(checkedAt);
   let previous = timestamp(checked);
-  assert.ok(Number.isSafeInteger(interval) && interval >= 3000 && interval <= 10000);
-  assert.ok(previous - start >= 7 * 3000 && assessed - start <= 86400000);
+  assert.ok(Number.isSafeInteger(interval) && interval >= minimumIntervalMs && interval <= maximumIntervalMs);
+  assert.ok(previous - start >= minimumPreflightMs(interval) && assessed - start <= 86400000);
   assert.ok(Array.isArray(samples) && samples.length === plan.length);
   const seen = new Set();
   const rows = plan.map(({ kind, mode, repeat }, i) => {
     const { started_at, finished_at, duration_ms, eventsSha256 } = samples[i];
     const from = timestamp(started_at), to = timestamp(finished_at);
-    assert.ok(from - previous >= interval && to >= from && to <= assessed && to - start <= 1800000);
+    assert.ok(from - previous >= interval && from - start < practiceWindowMs &&
+      to >= from && to <= assessed && to - start <= practiceWindowMs);
     assert.ok(Number.isSafeInteger(duration_ms) && duration_ms >= 0 &&
       duration_ms <= runTimeoutMs && duration_ms <= to - from + 1);
     assert.match(eventsSha256, hash);
