@@ -21,8 +21,13 @@ const checkSchema=decisionSchema.extend({binding_id:bindingIdSchema});
 export type BrowserDispatch = z.infer<typeof decisionSchema> & {main_document:boolean};
 // Chromium documents can lose their frame during asynchronous policy checks.
 // In that case do not commit the request count or the proxy grant.
-export type BrowserAuthorization = (request: BrowserDispatch, checkFrame?: () => void) => Promise<void | 'omit'>;
-type FrameCheck = () => boolean;
+type FrameCheck = () => void | Promise<void>;
+export type BrowserAuthorization = (request: BrowserDispatch, checkFrame?: FrameCheck) => Promise<void | 'omit'>;
+interface FrameProof {
+  valid(): boolean;
+  path: string[];
+  revision: number;
+}
 export interface LocalProxyHandler { readonly localOnly?: boolean; accepts(url:string):boolean; handle(req:http.IncomingMessage,res:http.ServerResponse):Promise<void> }
 
 // Browser-native pause points. TLS remains end-to-end; no response refetch or local CA.
@@ -46,6 +51,7 @@ export class BrowserRequestGate implements LocalProxyHandler {
   // A child seen only in an isolated renderer has no attachment in the
   // top page's map. Keep removals only for the lifetime of each lookup.
   private readonly frameProbes = new Set<Set<string>>();
+  private detachRevision = 0;
   private readonly pending=new Set<string>();
   private readonly owner = new ResourceScope();
   private readonly cdp = new ResourceScope();
@@ -214,12 +220,13 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
   // A site-isolated iframe has its own renderer. Its nested documents
   // need not appear in the top page's Page.frameAttached events. Check
   // the live subtree for this request only, without caching child IDs.
-  private async nestedDocument(page: Page, id: string, signal: AbortSignal, removed: ReadonlySet<string>): Promise<FrameCheck | undefined> {
+  private async nestedDocument(page: Page, id: string, signal: AbortSignal, removed: ReadonlySet<string>): Promise<FrameProof | undefined> {
     if (!id || typeof id !== 'string') return;
     // A chain can span several renderer sessions, in either discovery
     // order. Every link must lead back to the current page after detach.
     const known = new Map(this.ownedFrames);
     const links = new Map<string, { parent: string; frame: Frame }>();
+    const revision = this.detachRevision;
     for (const frame of page.frames()) {
       checkAbort(signal);
       if (frame.page() !== page || frame.isDetached() || !frame.parentFrame()) continue;
@@ -263,7 +270,7 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       const anchor = this.ownedFrames.get(current);
       if (!anchor) continue;
       if (known.has(current) && known.get(current) !== anchor) return;
-      return () => {
+      const valid = () => {
         if (page.isClosed() || removed.has(current) || this.ownedFrames.get(current) !== anchor) return false;
         for (const child of seen) {
           // The page's detach event can precede Playwright's isDetached().
@@ -274,7 +281,29 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
         }
         return true;
       };
+      return { valid, path: [...seen, current], revision };
     }
+  }
+  private async documentCheck(page: Page, id: string, signal: AbortSignal, removed: ReadonlySet<string>): Promise<FrameCheck> {
+    const denied = () => new CollectorError('POLICY_DENIED', 'browser_guard', 'Navigation is outside the owned page.');
+    let proof = await this.nestedDocument(page, id, signal, removed);
+    return () => {
+      checkAbort(signal);
+      if (!proof?.valid()) throw denied();
+      // The page CDP session misses removals inside another renderer.
+      // Playwright sees them, but its Frame objects carry no public CDP ID.
+      // Re-read the path on a detach so losing a sibling alone is harmless.
+      if (proof.revision !== this.detachRevision) {
+        const previous = proof;
+        return this.nestedDocument(page, id, signal, removed).then(next => {
+          checkAbort(signal);
+          if (!previous.valid() || !next?.valid() || next.revision !== this.detachRevision ||
+              next.path.length !== previous.path.length || next.path.some((part, i) => part !== previous.path[i]))
+            throw denied();
+          proof = next;
+        });
+      }
+    };
   }
   private async dispatchChromium(event:any, owner: AbortSignal | undefined):Promise<void>{
     const session=this.session;if(!session || this.disconnected.signal.aborted)return;
@@ -288,21 +317,22 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       if(!this.page||!this.ownerSession)throw new CollectorError('POLICY_DENIED','browser_guard','No page owns this browser request.');
       const count=event.redirectedRequestId ? (this.redirects.get(event.redirectedRequestId)??0)+1 : 0;
       this.redirects.set(event.requestId,count);
-      let main=false, checkFrame: (() => void) | undefined;
+      let main=false, checkFrame: FrameCheck | undefined;
       if(event.resourceType==='Document'){
         const id = event.frameId, attachment = this.ownedFrames.get(id);
-        let valid: FrameCheck | undefined;
-        if (attachment) valid = () => this.ownedFrames.get(id) === attachment;
-        else {
+        if (attachment) {
+          checkFrame = () => {
+            checkAbort(owner);
+            if (this.ownedFrames.get(id) !== attachment)
+              throw new CollectorError('POLICY_DENIED','browser_guard','Navigation is outside the owned page.');
+          };
+        } else {
           removed = new Set<string>();
           this.frameProbes.add(removed);
-          valid = await this.nestedDocument(this.page, id, owner, removed);
+          checkFrame = await this.documentCheck(this.page, id, owner, removed);
         }
-        checkFrame = () => {
-          checkAbort(owner);
-          if (!valid?.()) throw new CollectorError('POLICY_DENIED','browser_guard','Navigation is outside the owned page.');
-        };
-        checkFrame();
+        const refresh = checkFrame();
+        if (refresh) { await refresh; checkAbort(owner); }
         main=this.mainFrame===event.frameId;
       }
       const body=event.request.postDataEntries;
@@ -310,7 +340,8 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
         typeof event.request.postData==='string' ? Buffer.byteLength(event.request.postData) : event.request.hasPostData ? -1 : 0;
       const decision = await this.authorize({...decisionSchema.parse({url:event.request.url,method:event.request.method,type:event.resourceType,redirect_count:count,body_bytes}),main_document:main}, checkFrame);
       checkAbort(owner);
-      checkFrame?.();
+      const refresh = checkFrame?.();
+      if (refresh) { await refresh; checkAbort(owner); }
       if (!this.pending.delete(event.requestId)) return;
       if (decision === 'omit')
         await this.command(() => session.send('Fetch.failRequest', { requestId: event.requestId, errorReason: 'BlockedByClient' }));
@@ -382,6 +413,9 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
         return this.detachSession(session, () => !page.isClosed() && !!page.context().browser()?.isConnected());
       },10);
       checkAbort(signal); this.ownerSession=session;
+      const invalidate = () => { if (!signal.aborted) this.detachRevision++; };
+      owner.defer('playwright-frame-detached', () => { page.off?.('framedetached', invalidate); }, 0);
+      page.on?.('framedetached', invalidate);
       const attach = (id: string, parent: string) => {
         if (!this.ownedFrames.has(parent) || this.ownedFrames.has(id)) return;
         this.ownedFrames.set(id, { parent });

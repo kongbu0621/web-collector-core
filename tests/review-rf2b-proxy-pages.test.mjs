@@ -490,7 +490,9 @@ for (const method of ['GET', 'CONNECT']) for (const denied of [false, true]) {
   });
 }
 
-for (const stage of ['robots', 'pacing']) test('Full Chromium never grants a tunnel for a document removed during ' + stage, { timeout: 5000 }, async t => {
+for (const isolated of [false, true]) for (const stage of ['robots', 'pacing'])
+test('Full Chromium never grants a tunnel for ' + (isolated ? 'an isolated descendant' : 'a document') +
+  ' removed during ' + stage, { timeout: 5000 }, async t => {
   const noop = async () => {};
   const pageUrl = 'http://' + host + '/page';
   const child = new URL('https://' + host + '/nested');
@@ -504,26 +506,42 @@ for (const stage of ['robots', 'pacing']) test('Full Chromium never grants a tun
     detach: noop,
   });
   const protocol = session(), cdp = session();
+  let activePage, detached;
+  const renderer = {
+    page: () => activePage, parentFrame: () => ({}), isDetached: () => false, url: () => 'about:blank',
+  };
+  const probe = {
+    send: async () => ({ frameTree: { frame: { id: 'outer', parentId: 'main' },
+      childFrames: detached ? [] : [{ frame: { id: 'nested', parentId: 'outer' } }] } }),
+    detach: noop,
+  };
   const browser = Object.assign(new EventEmitter(), { isConnected: () => true, newBrowserCDPSession: async () => protocol });
   const policy = at => async url => {
     if (url.href !== child.href) return;
     if (at === 'pacing') paced++;
     await turn();
-    if (removed && at === stage) cdp.emit('Page.frameDetached', { frameId: 'nested', reason: 'remove' });
+    if (!removed || at !== stage) return;
+    if (isolated) {
+      detached = true;
+      activePage.emit('framedetached', { parentFrame: () => renderer, isDetached: () => true });
+    } else cdp.emit('Page.frameDetached', { frameId: 'nested', reason: 'remove' });
   };
   const backend = new BrowserBackend(config, { backend: 'chromium', build: 'chromium-full', version: 'fixture' }, {
     ensureRobots: policy('robots'), pace: policy('pacing'),
   }, '', () => { charged++; });
   t.after(() => backend.close());
   const context = Object.assign(new EventEmitter(), {
-    browser: () => browser, newCDPSession: async () => cdp, cookies: async () => [], isClosed: () => false, unrouteAll: noop,
+    browser: () => browser, newCDPSession: async target => target === renderer ? probe : cdp,
+    cookies: async () => [], isClosed: () => false, unrouteAll: noop,
     newPage: async () => Object.assign(new EventEmitter(), {
-      context: () => context, url: () => pageUrl, isClosed: () => false, frames: () => [],
+      context: () => context, url: () => pageUrl, isClosed: () => false, frames: () => isolated ? [renderer] : [],
       content: async () => '<h1>page</h1>', close: noop,
-      goto: async () => {
+      async goto() {
+        activePage = this;
+        detached = false;
         const g = backend.generation;
         grants.push(g.proxy.page.requests);
-        cdp.emit('Page.frameAttached', { frameId: 'nested', parentFrameId: 'main' });
+        cdp.emit('Page.frameAttached', { frameId: isolated ? 'outer' : 'nested', parentFrameId: 'main' });
         protocol.emit('Fetch.requestPaused', { requestId: 'one', frameId: 'nested', resourceType: 'Document',
           request: { method: 'GET', url: child.href } });
         await g.gate.idle();

@@ -330,7 +330,8 @@ export class BrowserBackend {
       this.authorizeRequest=(request, checkFrame)=>{
         const work=dispatch.then(async()=>{
           checkAbort(dispatchSignal);
-          checkFrame?.();
+          const queued = checkFrame?.();
+          if (queued) { await queued; checkAbort(dispatchSignal); }
           const document=['Document','main_frame','sub_frame'].includes(request.type);
           // Cancel explicitly unwanted assets at the native pause point, before
           // DNS, robots or proxy dispatch. Count the work even when no bytes
@@ -357,13 +358,15 @@ export class BrowserBackend {
           if(url.protocol==='https:'){
             await this.policy.ensureRobots(url,signal,dispatchSignal);
             checkAbort(dispatchSignal);
-            checkFrame?.();
+            const checked = checkFrame?.();
+            if (checked) { await checked; checkAbort(dispatchSignal); }
             // A native redirect pause proves the previous response arrived.
             // Journal work before dispatch must not consume the next interval.
             await this.policy.pace(url,dispatchSignal,request.redirect_count>0?Date.now():0);
           }
           checkAbort(dispatchSignal);
-          checkFrame?.();
+          const ready = checkFrame?.();
+          if (ready) { await ready; checkAbort(dispatchSignal); }
           this.onRequest();
           this.network_requests++;
           requests?.add(request.method, url);

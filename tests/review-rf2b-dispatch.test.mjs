@@ -49,13 +49,13 @@ async function fixture(t, backend, authorize = async () => {}, send = async () =
     });
     const context = { browser: () => browser, newCDPSession: async () => cdp };
     let id;
-    const page = {
+    const page = Object.assign(new EventEmitter(), {
       isClosed: () => false, context: () => context,
       async evaluate(_fn, endpoint) {
         id = endpoint.split('/').at(-1);
         assert.deepEqual(await local(gate, '/bound', { binding_id: id, tab_id: 1 }), { allow: true });
       },
-    };
+    });
     await gate.bind(page, signal);
     return {
       cdp,
@@ -767,3 +767,48 @@ test('Chromium revokes a probed child even while its isolated parent survives', 
   assert.deepEqual(failures.map(e => e.code), ['POLICY_DENIED', 'POLICY_DENIED']);
   await gate.close();
 });
+
+for (const change of ['leaf', 'ancestor', 'sibling', 'reparent', 'cleanup', 'second detach']) {
+  test('Chromium rechecks isolated descendants after a renderer-only detach of ' + change, async t => {
+    let lost = false, opened = 0, closed = 0;
+    const { gate, bind, calls, failures, protocol } = await fixture(t, 'chromium', async () => {
+      await tick();
+      lost = true;
+      page.emit('framedetached', child);
+    });
+    await bind();
+    const page = gate.page;
+    const outer = { page: () => page, parentFrame: () => ({}), isDetached: () => false };
+    const child = { ...outer, parentFrame: () => outer, isDetached: () => lost };
+    page.frames = () => lost ? [outer] : [outer, child];
+    page.context().newCDPSession = async frame => {
+      assert.equal(frame, outer);
+      opened++;
+      const parent = lost && change === 'reparent' ? 'other' : 'inner';
+      const leaf = { frame: { id: 'leaf', parentId: parent } };
+      const subtree = { frame: { id: parent, parentId: 'outer' },
+        childFrames: lost && change === 'leaf' ? [] : [leaf] };
+      return {
+        send: async () => ({ frameTree: { frame: { id: 'outer', parentId: 'main' },
+          childFrames: lost && change === 'ancestor' ? [] : [subtree] } }),
+        detach: async () => {
+          closed++;
+          if (lost && change === 'second detach') page.emit('framedetached', child);
+          if (lost && change === 'cleanup') throw new CollectorError('STORAGE_ERROR', 'journal', 'Release failed.');
+        },
+      };
+    };
+    // Only the renderer and Playwright see this detach. The top CDP session stays silent.
+    protocol.emit(paused, { ...event('old'), frameId: 'leaf' });
+    await gate.idle();
+    assert.equal(calls.at(-1), change === 'sibling' ? 'Fetch.continueRequest' : 'Fetch.failRequest');
+    assert.deepEqual(failures.map(e => e.code), change === 'sibling' ? [] :
+      [change === 'cleanup' ? 'STORAGE_ERROR' : 'POLICY_DENIED']);
+    assert.equal(opened, 2);
+    assert.equal(closed, opened);
+    assert.equal(gate.frameProbes.size, 0);
+    assert.equal(gate.pending.size, 0);
+    await gate.close();
+    assert.equal(page.listenerCount('framedetached'), 0);
+  });
+}

@@ -86,7 +86,13 @@
       "Chromium rechecks document ownership after authorization on isolated",
       "Chromium rejects an isolated root that contradicts its recorded parent",
       "Chromium preserves an isolated session cleanup failure after page replacement",
-      "Chromium revokes a probed child even while its isolated parent survives"
+      "Chromium revokes a probed child even while its isolated parent survives",
+      "Chromium rechecks isolated descendants after a renderer-only detach of leaf",
+      "Chromium rechecks isolated descendants after a renderer-only detach of ancestor",
+      "Chromium rechecks isolated descendants after a renderer-only detach of sibling",
+      "Chromium rechecks isolated descendants after a renderer-only detach of reparent",
+      "Chromium rechecks isolated descendants after a renderer-only detach of cleanup",
+      "Chromium rechecks isolated descendants after a renderer-only detach of second detach"
     ],
     "tests/review-rf2b-launch.test.mjs": [
       "HTTPS setup isolates Camoufox options from CI, noisy reply false",
@@ -142,7 +148,9 @@
       "Chromium ignores a failed CONNECT lookup after the client disconnected",
       "Chromium keeps a denied CONNECT lookup after the client disconnected",
       "Full Chromium never grants a tunnel for a document removed during robots",
-      "Full Chromium never grants a tunnel for a document removed during pacing"
+      "Full Chromium never grants a tunnel for a document removed during pacing",
+      "Full Chromium never grants a tunnel for an isolated descendant removed during robots",
+      "Full Chromium never grants a tunnel for an isolated descendant removed during pacing"
     ],
     "tests/client-identification.test.mjs": [
       "collector identity requires an explicit boolean and preserves omitted configuration",
