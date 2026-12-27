@@ -385,3 +385,44 @@ for (const method of ['GET', 'CONNECT']) for (const timing of ['after close', 'o
     assert.equal(visits, 2);
   });
 }
+
+test('Full Chromium rejects background HTTP and CONNECT without charging the active page', { timeout: 10000 }, async t => {
+  const noop = async () => {};
+  const backend = new BrowserBackend(config, { backend: 'chromium', build: 'chromium-full', version: 'fixture' },
+    { ensureRobots: noop, pace: noop }, '');
+  const g = backend.generation;
+  const { send, target, connections, proxy } = await fixture(t, undefined, g.proxy);
+  t.after(() => backend.close());
+  const url = 'http://' + host + ':' + target.address().port + '/page';
+  const allow = (url, method = 'GET') => backend.authorizeRequest({
+    url, method, body_bytes: 0, redirect_count: 0, type: 'Script', main_document: false,
+  });
+  const observed = [];
+  const newPage = async () => Object.assign(new EventEmitter(), {
+    url: () => url, content: async () => '<h1>page</h1>', frames: () => [], close: noop,
+    goto: async () => {
+      // The previous page's grants cannot be used by this page.
+      const before = connections.length;
+      for (const method of ['GET', 'CONNECT']) {
+        observed.push(await send(method), await send(method, 'outside.invalid'));
+      }
+      await allow(url + '?');
+      await allow(url, 'HEAD');
+      observed.push(await send(), connections.length - before, proxy.last_error);
+      await allow(url);
+      observed.push(await send(), await send('CONNECT'));
+      await allow(url.replace('http:', 'https:'));
+      observed.push(await send('CONNECT'));
+      await assert.rejects(allow('http://outside.invalid/page'), { code: 'POLICY_DENIED' });
+      observed.push(await send('GET', 'outside.invalid'), proxy.last_error);
+    },
+  });
+  Object.assign(g, { start: noop, ready: true, browser: { isConnected: () => true },
+    context: { newPage, isClosed: () => false, cookies: async () => [], unrouteAll: noop } });
+  Object.assign(g.gate, { bind: noop, unbind: noop, idle: noop });
+  g.session.save = noop;
+  for (let i = 0; i < 2; i++) {
+    assert.equal((await backend.fetch(url, t.signal)).status, 200);
+    assert.deepEqual(observed.splice(0), [403, 403, 403, 403, 403, 0, null, 200, 403, 200, 403, null]);
+  }
+});

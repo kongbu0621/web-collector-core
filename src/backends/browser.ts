@@ -4,7 +4,7 @@ import type { SourceConfig } from '../contracts/schemas.js';
 import { checkedUrl, allowedMethod } from '../config/index.js';
 import { CollectorError, abortError, checkAbort } from '../contracts/errors.js';
 import { BrowserRequestGate, type BrowserDispatch } from './request-gate.js';
-import { GuardProxy } from './guard-proxy.js';
+import { ChromiumPageRequests, GuardProxy } from './guard-proxy.js';
 import { ImpitBackend, isChallenge, statusError, type HttpPage } from './impit.js';
 import type { BrowserFiles } from './browser-files.js';
 import { SessionStore } from '../storage/session-store.js';
@@ -324,6 +324,7 @@ export class BrowserBackend {
       this.guardFailure=fail;
       const dispatchSignal = AbortSignal.any([signal, stopDispatch.signal]);
       this.dispatchSignal = dispatchSignal;
+      const requests = this.files.build === 'chromium-full' ? new ChromiumPageRequests() : undefined;
       let dispatch=Promise.resolve();
       owner.defer('gate-dispatch', () => dispatch, 40);
       this.authorizeRequest=request=>{
@@ -360,6 +361,7 @@ export class BrowserBackend {
             await this.policy.pace(url,dispatchSignal,request.redirect_count>0?Date.now():0);
           }
           checkAbort(dispatchSignal);this.onRequest();this.network_requests++;
+          requests?.add(request.method, url);
         });
         dispatch = work.then(() => {}, observeDispatch);
         return work;
@@ -368,7 +370,7 @@ export class BrowserBackend {
       // Keep the retired transfer group closed throughout page creation and
       // binding. Late traffic cannot acquire the next page's error slot.
       activeProxy = this.proxy;
-      activeProxy.beginByteBudget(this.source.limits.max_response_bytes);
+      activeProxy.beginByteBudget(this.source.limits.max_response_bytes, requests);
       // The response and the frame commit can straddle a DOM read. A reload
       // can replace the document without changing either its URL or status.
       let mainRevision = 0;

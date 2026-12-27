@@ -123,6 +123,9 @@
       "RF2b rejects invalid configuration before launch: pref value",
       "Camoufox worker rejoins numbered fragments and preserves saved preferences"
     ],
+    "tests/review-rf2b-proxy-pages.test.mjs": [
+      "Full Chromium rejects background HTTP and CONNECT without charging the active page"
+    ],
     "tests/client-identification.test.mjs": [
       "collector identity requires an explicit boolean and preserves omitted configuration",
       "identified HTTP discloses the same project on robots and every redirect hop",

@@ -29,10 +29,27 @@ export async function resolveTarget(url: URL, source: SourceConfig,
   return addresses[0]!.address;
 }
 
+// Full Chromium also uses the authenticated proxy for background traffic
+// (search preconnects, connectivity checks after a certificate error, ...).
+// Only the native page gate can register a destination. CONNECT sees just
+// the origin, so HTTPS paths and methods remain enforced at the native gate.
+export class ChromiumPageRequests {
+  private readonly approved = new Set<string>();
+  add(method: string, url: URL): void {
+    this.approved.add(url.protocol === 'https:' ? 'CONNECT ' + url.origin : method + ' ' + url.href);
+  }
+  owns(method: string, target: string): boolean {
+    const tunnel = method === 'CONNECT';
+    const url = URL.parse(tunnel ? 'https://' + target + '/' : target);
+    return !!url && this.approved.has(method + ' ' + (tunnel ? url.origin : url.href));
+  }
+}
+
 // The proxy outlives individual pages and HTTP exchanges. Retire their
 // pending requests before allowing delayed DNS, timeout or body callbacks
 // to affect another owner. Established tunnels belong to the proxy.
 class Transfers {
+  constructor(readonly requests?: ChromiumPageRequests) {}
   error: CollectorError | null = null;
   readonly pending = new Set<() => void>();
   private readonly failures: CleanupFailure[] = [];
@@ -77,9 +94,9 @@ export class GuardProxy {
   set last_error(error: CollectorError | null) { this.page.error = error; }
   url = '';
   private remainingBytes = Infinity;
-  beginByteBudget(bytes: number): void {
+  beginByteBudget(bytes: number, requests?: ChromiumPageRequests): void {
     this.page.close();
-    this.page = new Transfers();
+    this.page = new Transfers(requests);
     this.remainingBytes = bytes;
   }
   endByteBudget(): void {
@@ -155,6 +172,7 @@ export class GuardProxy {
       if (this.localHandler?.localOnly) { res.writeHead(403).end(); return; }
       if (req.headers['proxy-authorization'] !== this.authorization) { res.writeHead(407, { 'Proxy-Authenticate': 'Basic realm="collector"' }).end(); return; }
       let owner = this.page;
+      if (owner.requests && !owner.requests.owns(req.method ?? '', req.url ?? '')) { res.writeHead(403).end(); return; }
       const requestOwner = new ResourceScope();
       // Interrupt both ends now. The callback's finally still joins the
       // same release and reports any cleanup failure to the proxy owner.
@@ -232,6 +250,7 @@ export class GuardProxy {
       if (this.localHandler?.localOnly) { client.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
       if (req.headers['proxy-authorization'] !== this.authorization) { client.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="collector"\r\n\r\n'); return; }
       let owner = this.page;
+      if (owner.requests && !owner.requests.owns('CONNECT', req.url ?? '')) { client.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
       const cancel = () => client.destroy();
       try {
         const url = checkedUrl('https://' + req.url + '/', this.source);

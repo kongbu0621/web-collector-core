@@ -464,6 +464,9 @@
   },
   "A28": {
     "tests": {
+      "tests/review-rf2b-proxy-pages.test.mjs": [
+        "Full Chromium rejects background HTTP and CONNECT without charging the active page"
+      ],
       "tests/collector.test.mjs": [
         "real Impit HTTP → HTML → durable records/events → readRun"
       ],
