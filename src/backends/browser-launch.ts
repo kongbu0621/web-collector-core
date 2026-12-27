@@ -31,6 +31,17 @@ function workerInput(files: BrowserFiles, headless: boolean, saved?: CamoufoxPro
   return JSON.stringify({ executable: files.executable, headless, config: saved?.config, prefs: saved?.prefs });
 }
 
+// A spread of process.env loses Windows' case-insensitive lookup. Remove
+// stale slices before merging either environment, including any extra tail.
+function clearCamoufoxOverrides(env: NodeJS.ProcessEnv, worker = false): void {
+  for (const key of Object.keys(env)) {
+    const name = process.platform === 'win32' ? key.toUpperCase() : key;
+    if (name.startsWith('CAMOU_CONFIG_') ||
+        (worker && (name === 'PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD' || name === 'CAMOUFOX_INSTALL_DIR')))
+      delete env[key];
+  }
+}
+
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -128,7 +139,7 @@ export async function launchBrowser(files: BrowserFiles, headless: boolean, sign
     config = generated.config;
     options = generated.options;
     const inherited = { ...process.env };
-    for (const key of Object.keys(inherited)) if (/^CAMOU_CONFIG_/.test(key)) delete inherited[key];
+    clearCamoufoxOverrides(inherited);
     options.env = { ...inherited, ...options.env } as Record<string, string>;
     prefs = options.firefoxUserPrefs;
   }
@@ -158,7 +169,7 @@ function configureEnvironment({ options, config }: GeneratedOptions, guardAddon?
   // Keep the temporary addon out of the persisted session. The OS encodes
   // each value independently, so never split a UTF-16 surrogate pair.
   const text = JSON.stringify(guardAddon ? { ...config, addons: [guardAddon] } : config);
-  for (const key of Object.keys(options.env)) if (key.startsWith('CAMOU_CONFIG_')) delete options.env[key];
+  clearCamoufoxOverrides(options.env);
   for (let start = 0, index = 1; start < text.length; index++) {
     let end = Math.min(start + 2047, text.length);
     if (text.codePointAt(end - 1)! > 0xffff) end--;
@@ -175,8 +186,9 @@ export async function camoufoxOptions(files: BrowserFiles, headless: boolean, si
     const input = workerInput(files, headless, saved);
     if (Buffer.byteLength(input) > maxMessageBytes) throw new Error();
     // camoufox-js logs the download skip to stdout, which carries a single JSON reply.
-    const env = { ...process.env, CAMOUFOX_INSTALL_DIR: files.directory };
-    for (const key of Object.keys(env)) if (/^CAMOU_CONFIG_|^PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD$/.test(key)) delete env[key as keyof typeof env];
+    const env = { ...process.env };
+    clearCamoufoxOverrides(env, true);
+    env.CAMOUFOX_INSTALL_DIR = files.directory;
     checkAbort(signal);
     const timeout = 15000, started = performance.now();
     const child = spawn(process.execPath, [optionsWorker], { env, stdio: ['pipe', 'pipe', 'pipe'] });

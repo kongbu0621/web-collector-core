@@ -697,3 +697,46 @@ for (const extra of [0, 1]) test('RF2b worker input byte boundary + ' + extra, (
   if (extra) assert.equal(result.stdout.length, 0);
   else assert.equal(JSON.parse(result.stdout).config.label, '界');
 });
+
+test('Camoufox worker ignores Windows aliases for inherited configuration and install settings', async t => {
+  const { controller, child, spawn, released } = helper(t);
+  const parent = { Playwright_Skip_Browser_Download: '1', camoufox_install_dir: 'previous',
+    camou_config_1: 'old', Camou_Config_9: 'tail', CAMOU_CONFIG: 'keep', PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD_OTHER: 'keep' };
+  t.mock.property(process, 'platform', 'win32');
+  t.mock.property(process, 'env', { ...parent });
+  const pending = camoufoxOptions(files, true, controller.signal);
+  child.stdout.write(reply());
+  child.emit('close', 0);
+  await pending;
+  assert.deepEqual(spawn.mock.calls[0].arguments[2].env, {
+    CAMOUFOX_INSTALL_DIR: files.directory, CAMOU_CONFIG: 'keep', PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD_OTHER: 'keep',
+  });
+  assert.deepEqual(process.env, parent);
+  released();
+});
+
+for (const platform of ['win32', 'linux']) test('Camoufox configuration slices follow environment casing on ' + platform, async t => {
+  const { child, launch, spawn, start, released } = helper(t);
+  const parent = { CAMOU_CONFIG_1: 'old', camou_config_2: 'old tail', Camou_Config_3: 'old tail',
+    X_CAMOU_CONFIG_1: 'keep', playwright_skip_browser_download: '1', camoufox_install_dir: 'old directory' };
+  t.mock.property(process, 'platform', platform);
+  t.mock.property(process, 'env', { ...parent });
+  const config = { label: '恢复🌍' };
+  const pending = start({ config });
+  const env = { CAMOU_CONFIG_4: 'old', cAmOu_cOnFiG_5: 'old tail', FONTCONFIG_PATH: '/fixture/fonts' };
+  child.stdout.write(JSON.stringify({ options: { ...options, env }, config }));
+  child.emit('close', 0);
+  assert.deepEqual((await pending).config, config);
+  const actual = launch.mock.calls[0].arguments[0].env;
+  const worker = spawn.mock.calls[0].arguments[2].env;
+  assert.equal(actual.CAMOU_CONFIG_1, JSON.stringify(config));
+  assert.ok(!Object.hasOwn(actual, 'CAMOU_CONFIG_4'));
+  for (const key of ['camou_config_2', 'Camou_Config_3', 'cAmOu_cOnFiG_5'])
+    assert.equal(actual[key], platform === 'win32' ? undefined : 'old tail');
+  for (const key of ['camou_config_2', 'Camou_Config_3', 'playwright_skip_browser_download', 'camoufox_install_dir'])
+    assert.equal(worker[key], platform === 'win32' ? undefined : parent[key]);
+  assert.equal(actual.FONTCONFIG_PATH, env.FONTCONFIG_PATH);
+  assert.equal(actual.X_CAMOU_CONFIG_1, 'keep');
+  assert.deepEqual(process.env, parent);
+  released();
+});

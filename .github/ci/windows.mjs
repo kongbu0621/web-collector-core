@@ -73,11 +73,24 @@ try {
   const inventory = [...Object.keys(lock.builds[build].files), 'version.json'];
   const baseline = inventory.map(name => lstatSync(join(directory, name), { bigint: true }));
   const version = readFileSync(join(directory, 'version.json'));
+  // Windows looks up environment names without regard to case. Remove any
+  // existing spellings first so Node cannot select a different duplicate.
+  const nativeEnv = { ...process.env };
+  for (const key of Object.keys(nativeEnv)) {
+    if (/^CAMOU_CONFIG_|^(CAMOUFOX_INSTALL_DIR|PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD)$/i.test(key)) delete nativeEnv[key];
+  }
+  Object.assign(nativeEnv, { Playwright_Skip_Browser_Download: '1', camoufox_install_dir: 'unused',
+    camou_config_1: 'stale', Camou_Config_2: 'tail' });
+  command(process.execPath, ['-e', `
+    const env = process.env;
+    if (env.PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD !== '1' || env.CAMOUFOX_INSTALL_DIR !== 'unused' ||
+        env.CAMOU_CONFIG_1 !== 'stale' || env.CAMOU_CONFIG_2 !== 'tail') process.exit(1);
+  `], false, nativeEnv);
   let doctor;
   try {
     doctor = JSON.parse(command(process.execPath,
       [join(installed, 'dist/cli/index.js'), 'doctor', '--browser-manifest', path],
-      false, { ...process.env, NODE_DEBUG: 'collector-doctor' }));
+      false, { ...nativeEnv, NODE_DEBUG: 'collector-doctor' }));
   } catch (error) {
     if (error.status === 2) {
       const failed = JSON.parse(error.stdout);
@@ -110,7 +123,9 @@ try {
   checkLockIsolation(installed, root, path, doctor);
   console.error('Independent HTTP and native browser lock diagnostics passed with installed manifest');
   // Windows keeps loaded native libraries locked until their process exits.
-  const outcome = JSON.parse(node([resolve('.github/ci/native-cases.mjs'), installed, root, path]));
+  const outcome = JSON.parse(command(process.execPath,
+    [resolve('.github/ci/native-cases.mjs'), installed, root, path], false, nativeEnv));
+  console.error('Windows mixed-case environment verified for installed doctor and native cases');
   const { rows } = outcome;
   env.sqlite = outcome.sqlite;
   assert.deepEqual(readFileSync(path), manifest);

@@ -80,6 +80,9 @@
       "RF2b Chromium disconnect keeps a simultaneous detach storage error"
     ],
     "tests/review-rf2b-launch.test.mjs": [
+      "Camoufox worker ignores Windows aliases for inherited configuration and install settings",
+      "Camoufox configuration slices follow environment casing on win32",
+      "Camoufox configuration slices follow environment casing on linux",
       "HTTPS setup isolates Camoufox options from CI, noisy reply false",
       "HTTPS setup isolates Camoufox options from CI, noisy reply true",
       "HTTPS provisioning failure removes partially written private material",

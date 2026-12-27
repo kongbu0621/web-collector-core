@@ -150,6 +150,11 @@
   },
   "A11": {
     "tests": {
+      "tests/review-rf2b-launch.test.mjs": [
+        "Camoufox worker ignores Windows aliases for inherited configuration and install settings",
+        "Camoufox configuration slices follow environment casing on win32",
+        "Camoufox configuration slices follow environment casing on linux"
+      ],
       "tests/browser-restore-gate.test.mjs": [
         "Camoufox storage navigation is single use, scoped to one tab and cancellable",
         "Camoufox restore blocks authenticated HTTP and CONNECT at the proxy",
