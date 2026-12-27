@@ -313,6 +313,7 @@
     "A28 counts a kernel exit in progress only after terminal confirmation in the same window",
     "A28 does not waive a denial on a reused PID or invalid kernel identity",
     "A28 distinguishes reaped zombies from reused PIDs during all exit confirmations",
+    "A28 preserves terminal order across repeated snapshots and PID reuse",
     "A28 requires the full sampling interval including the last exit confirmation",
     "A28 requires canonical namespace identities and only the recorded observer fields",
     "A28 publication rejects contradictory measurements even with a matching report digest",

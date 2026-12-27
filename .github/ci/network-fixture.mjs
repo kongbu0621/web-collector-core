@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 
-export const sample = (name = 'normal') => JSON.parse(execFileSync(process.platform === 'win32' ? 'python' : 'python3',
-  ['-B', 'tests/diagnostics/network-audit.py', name, '{"detail":true}'], { encoding: 'utf8' })).report;
+export const sample = (name = 'normal', options = {}) => JSON.parse(execFileSync(process.platform === 'win32' ? 'python' : 'python3',
+  ['-B', 'tests/diagnostics/network-audit.py', name, JSON.stringify({ ...options, detail: true })], { encoding: 'utf8' })).report;
 
 export function fixture() {
   const result = sample();

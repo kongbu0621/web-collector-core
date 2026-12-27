@@ -134,6 +134,32 @@ test('A28 follows tasks without a file table to exit and rejects live or ambiguo
     assert.equal(sample(name).status, 'NOT_PASSED', name);
 });
 
+test('A28 preserves terminal order across repeated snapshots and PID reuse', () => {
+  const data = fixture();
+  for (const [births, terminals, valid] of [
+    [[90, 90], ['zombie', 'zombie'], true], [[90, 90], ['zombie', 'gone'], true],
+    [[90, 90], ['gone', 'gone'], true], [[90, 90], ['gone', 'zombie'], false],
+    [[90, 91], ['gone', 'zombie'], true], [[90, 91], ['gone', 'gone'], true],
+    [[90, 91], ['zombie', 'gone'], false], [[91, 90], ['gone', 'gone'], false],
+    [[90, 90, 91], ['zombie', 'gone', 'gone'], false],
+    [[90, 91, 91], ['gone', 'zombie', 'gone'], true],
+  ]) {
+    const obs = sample('files-sequence', { births, terminals });
+    const rows = obs.detail.samples.map(s => s.retired[0]);
+    assert.deepEqual(rows.map(t => t.birth), births);
+    assert.deepEqual(rows.map(t => t.terminal), terminals);
+    assert.equal(obs.status, valid ? 'PASS_SAMPLE' : 'NOT_PASSED', JSON.stringify({ births, terminals }));
+    assert.equal(obs.denied_live, valid ? 0 : 1);
+    // Recheck the sequence even when someone relabels a failed observation.
+    obs.platform = JSON.parse(data.observer).platform;
+    obs.status = 'PASS_SAMPLE';
+    obs.denied_live = 0;
+    const verify = () => checkObservation({ ...data, elapsed_ns: obs.detail.observed_ns, observer: JSON.stringify(obs) + '\n' });
+    if (valid) assert.equal(verify().samples, births.length);
+    else assert.throws(verify, /terminal order/);
+  }
+});
+
 test('A28 requires the full sampling interval including the last exit confirmation', () => {
   const data = fixture();
   const obs = sample('exiting');

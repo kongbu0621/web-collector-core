@@ -120,6 +120,7 @@ export function checkObservation(data) {
   assert.notEqual(obs.detail.workload, null, 'Missing A28 workload');
   assert.ok(samples.length > 0);
   const pids = new Set();
+  const lastRetired = new Map(), zombiePids = new Set();
   let local = 0, exited = 0, earliest = 0;
   for (const row of samples) {
     earliest = integer(row.ns, earliest) + intervalNs;
@@ -143,6 +144,17 @@ export function checkObservation(data) {
       assert.equal(task.threads, 1);
       assert.equal(task.fds, 0);
       assert.ok(['gone', 'zombie'].includes(task.terminal));
+      // A zombie seen after sampling still owned the PID at the last sample,
+      // even if another confirmation then saw it reaped.
+      const prior = lastRetired.get(pid);
+      if (prior) {
+        const consistent = prior.birth === task.birth
+          ? prior.terminal !== 'gone' || task.terminal === 'gone'
+          : prior.birth < task.birth && !zombiePids.has(pid);
+        assert.ok(consistent, 'Inconsistent A28 terminal order');
+      }
+      if (task.terminal === 'zombie') zombiePids.add(pid);
+      lastRetired.set(pid, task);
     }
     if (row.local) assert.ok(row.pids.length);
     local += row.local;

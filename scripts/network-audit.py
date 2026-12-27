@@ -65,6 +65,14 @@ def terminal_state(proc):
     return None
 
 
+def consistent_terminal(previous, current, saw_zombie):
+    # All confirmations run in sample order after the workload. A reaped
+    # task cannot return, and a zombie still owns its PID until it is reaped.
+    if previous['birth'] == current['birth']:
+        return previous['terminal'] != 'gone' or current['terminal'] == 'gone'
+    return previous['birth'] < current['birth'] and not saw_zombie
+
+
 if sys.argv[1:]:
     raise SystemExit('Usage: python scripts/network-audit.py')
 
@@ -166,13 +174,18 @@ with tempfile.TemporaryDirectory() as tmp:
     observed_ns = time.monotonic_ns() - started
     # No grace period or extra socket samples. The workload has ended.
     # All pre-observed file-table releases also require terminal proof.
+    last_retired, zombie_pids = {}, set()
     for proc, snapshot in retired_tasks:
         try:
             snapshot['terminal'] = terminal_state(proc)
         except psutil.AccessDenied:
             pass
-        if not snapshot['terminal']:
+        previous = last_retired.get(proc.pid)
+        if not snapshot['terminal'] or (previous and not consistent_terminal(previous, snapshot, proc.pid in zombie_pids)):
             blocked += 1
+        if snapshot['terminal'] == 'zombie':
+            zombie_pids.add(proc.pid)
+        last_retired[proc.pid] = snapshot
     log = WorkloadLog(stdout)
     try:
         rows = log.read(final=True)

@@ -85,7 +85,8 @@ def workload_bytes(path):
         flags = 4194304 if case == 'files-unmarked' else 4194316
         if case == 'files-invalid-flags':
             flags = -1
-        return f'14 (a ) tricky) R 1 1 1 0 -1 {flags} 0 0 0 0 0 0 0 0 0 0 1 0 9001 0 0'.encode()
+        birth = control['births'][now // tick_ns] if case == 'files-sequence' else 9001
+        return f'14 (a ) tricky) R 1 1 1 0 -1 {flags} 0 0 0 0 0 0 0 0 0 0 1 0 {birth} 0 0'.encode()
     if path.as_posix().startswith('/proc/'):
         if case == 'stat-error':
             raise PermissionError()
@@ -111,13 +112,15 @@ def lock_text(path, *args, **kwargs):
 
 actions = []
 now = 0
+tick_ns = 250_000_000
+rounds = len(control['births']) if case == 'files-sequence' else 2
 
 
 def sleep(seconds):
     global now
     assert seconds == 0.025
     # Two delayed samples, independent of the child's reported duration.
-    now += 250_000_000
+    now += tick_ns
 
 
 def monotonic_ns():
@@ -140,7 +143,7 @@ class Child:
 
     def poll(self):
         self.ticks += 1
-        if self.ticks > 2:
+        if self.ticks > rounds:
             self.returncode = 7 if case == 'nonzero' else 0
         return self.returncode
 
@@ -164,6 +167,8 @@ class Process:
         self.denied_at = None
         self.after_read = False
         self.transition = control['transition'] if case == 'snapshot' and pid == 13 else None
+        if case == 'files-sequence' and pid == 14:
+            self.terminal = control['terminals'][now // tick_ns]
         if case == 'init-error':
             raise OSError('simulated process initialization error')
         if case == 'legacy':
@@ -190,6 +195,10 @@ class Process:
             if self.transition == 'denied':
                 raise PermissionError()
         if self.pid == 14:
+            if case == 'files-sequence' and now >= rounds * tick_ns:
+                if self.terminal == 'gone':
+                    raise ProcessLookupError()
+                return self.terminal
             if now >= 500_000_000 and case in ('files-dropped', 'files-invalid-flags', 'files-reaped', 'files-reused'):
                 return 'zombie'
             if self.denied_at is not None and now > self.denied_at:
