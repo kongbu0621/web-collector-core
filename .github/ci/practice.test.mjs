@@ -11,6 +11,34 @@ import { compareJournal, checkRateLimit, evaluateSamples, stop } from '../../scr
 import { configuration, content as orderedContent, legacyConfiguration, legacyContent as content,
   modes, plan, targets } from '../../scripts/practice-source.mjs';
 
+test('A07 stops after one refused preflight and logs only bounded diagnostics', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'practice-stop-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const log = t.mock.method(console, 'error', () => {});
+  const request = t.mock.method(globalThis, 'fetch', () => { throw Error('unexpected request'); });
+  const headers = { location: 'https://private.invalid', 'content-type': 'text/plain' };
+  for (const [response, reason] of [
+    ...[301, 307, 401, 403, 429].map(status => [new Response('private', { status, headers }), 'HTTP ' + status]),
+    [new Response('private', { headers: { 'cf-mitigated': 'private' } }), 'HTTP 200 challenge'],
+    [new Error('private', { cause: { code: 'ECONNRESET' } }), 'ECONNRESET'],
+    [new Error('private', { cause: { code: 'PRIVATE' } }), 'transport'],
+    [new DOMException('private', 'TimeoutError'), 'timeout'],
+  ]) {
+    request.mock.resetCalls();
+    log.mock.resetCalls();
+    request.mock.mockImplementationOnce(async () => {
+      if (response instanceof Response) return response;
+      throw response;
+    });
+    const dir = mkdtempSync(join(root, 'attempt-'));
+    await assert.rejects(permission(dir, { live: true }));
+    assert.equal(request.mock.callCount(), 1);
+    assert.deepEqual(log.mock.calls.map(call => call.arguments.join(' ')), ['preflight catalog-rules ' + reason]);
+    assert.equal(request.mock.calls[0].arguments[1].redirect, 'manual');
+    if (response instanceof Response) assert.equal(response.bodyUsed, true);
+  }
+});
+
 test('A07 policy requires both advertised exercises and the product endpoint', () => {
   const home = '<h1>Scraping demo pages</h1><a href="/javascript-rendering">A</a><a href="/antibot-challenge">B</a>';
   checkExercises(home);

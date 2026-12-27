@@ -279,6 +279,7 @@
   ],
   "schemas": 11,
   "rules": [
+    "A07 stops after one refused preflight and logs only bounded diagnostics",
     "A07 keeps the rate-limit pause without inventing a page response or resuming",
     "A07 policy requires both advertised exercises and the product endpoint",
     "A07 checks target content separately from the title or status",

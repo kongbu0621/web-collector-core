@@ -94,10 +94,25 @@ export function advertised(key, html) {
   }
 }
 
-async function get(url) {
-  const response = await fetch(url, { redirect: 'error', credentials: 'omit',
-    headers: { 'user-agent': collectorIdentity }, signal: AbortSignal.timeout(20000) });
-  assert.equal(response.headers.get('cf-mitigated'), null);
+const networkErrors = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNRESET', 'ETIMEDOUT', 'ECONNREFUSED',
+  'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'CERT_HAS_EXPIRED']);
+
+async function get(key, url) {
+  let response;
+  try {
+    response = await fetch(url, { redirect: 'manual', credentials: 'omit',
+      headers: { 'user-agent': collectorIdentity }, signal: AbortSignal.timeout(20000) });
+  } catch (error) {
+    const code = error?.cause?.code;
+    console.error('preflight', key, error?.name === 'TimeoutError' ? 'timeout' : networkErrors.has(code) ? code : 'transport');
+    throw error;
+  }
+  const challenge = response.headers.has('cf-mitigated');
+  console.error('preflight', key, 'HTTP ' + response.status + (challenge ? ' challenge' : ''));
+  if (challenge || (response.status >= 300 && response.status < 400) || [401, 403, 429].includes(response.status)) {
+    await response.body?.cancel();
+    assert.fail('Preflight stopped');
+  }
   const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
   const chunks = [];
   let size = 0;
@@ -152,7 +167,7 @@ export async function permission(dataDir, { live = false, saved }) {
     if (live) {
       if (entries.length) await sleep(interval + 100);
       const started = new Date().toISOString();
-      const response = await get(url);
+      const response = await get(key, url);
       bytes = response.bytes;
       row = { key, url, started, finished: new Date().toISOString(), status: response.status, type: response.type, sha256: digest(bytes) };
       writeFileSync(file, bytes, { flag: 'wx', mode: 0o600 });
