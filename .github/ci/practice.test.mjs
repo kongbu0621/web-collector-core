@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { setImmediate as turn } from 'node:timers/promises';
 import { join } from 'node:path';
@@ -253,6 +254,62 @@ test('A07 checks every journal event and record against the same SQLite snapshot
   check();
 });
 
+// Mutate a single SQLite projection, leaving all exported files and events
+// unchanged. Each case starts from an independent copy of a completed write.
+async function journalCase(t, path, outcome) {
+  const data_dir = mkdtempSync(join(tmpdir(), 'practice-job-'));
+  t.after(() => rmSync(data_dir, { recursive: true, force: true }));
+  const site = await fixture();
+  t.after(() => site.close());
+  const request = { schema_version: '4', source_id: 'fixture', seed_urls: [site.base + path] };
+  const events = await Array.fromAsync(collect(request, { data_dir, source: source({
+    limits: { min_interval_ms: 0, http_timeout_ms: 5000, max_attempts_per_request: 1, max_total_attempts: 1 },
+  }) }));
+  const dir = join(data_dir, 'runs', events[0].run_id);
+  const config = JSON.parse(readFileSync(join(dir, 'config.json')));
+  const records = events.filter(e => e.type === 'record_committed').map(e => e.data);
+  assert.equal(events.at(-1).data.lifecycle_state === 'paused' ? 'paused' : events.at(-2).data.page_status, outcome);
+  const file = join(dir, 'run.sqlite'), original = readFileSync(file);
+  const check = () => compareJournal(dir, config, events, records);
+  check();
+  return sql => {
+    const db = new DatabaseSync(file);
+    try { assert.equal(db.prepare(sql).run().changes, 1); }
+    finally { db.close(); }
+    assert.throws(check, undefined, sql);
+    writeFileSync(file, original);
+    check();
+  };
+}
+
+test('A07 compares the complete SQLite attempt with the corresponding event', async t => {
+  const reject = await journalCase(t, '/ok', 'success');
+  for (const change of ["'$.data.duration_ms',999999", "'$.seq',4", "'$.data.browser_version','unexpected'",
+    "'$.timestamp','2000-01-01T00:00:00.000Z'"])
+    reject('UPDATE jobs SET last_attempt=json_set(last_attempt,' + change + ')');
+  reject("UPDATE jobs SET last_attempt='{\"seq\":4,' || substr(last_attempt,2)");
+  reject("UPDATE jobs SET last_attempt=NULL");
+});
+
+test('A07 binds the single SQLite task and delivered records to the current run', async t => {
+  const reject = await journalCase(t, '/ok', 'success');
+  for (const sql of ["DELETE FROM meta WHERE key='run_id'", "UPDATE meta SET value=json_quote('other') WHERE key='run_id'",
+    'UPDATE jobs SET position=1', 'UPDATE jobs SET depth=1', "UPDATE jobs SET pagination_chain='[]'",
+    'UPDATE jobs SET reported=0', 'UPDATE jobs SET attempts=2', 'UPDATE records SET id=2',
+    "INSERT INTO jobs(id,url,position,pagination_chain) VALUES ('other','other',1,'[]')",
+    "UPDATE jobs SET result=json_set(result,'$.http_status',201)", 'UPDATE jobs SET result=NULL']) reject(sql);
+});
+
+test('A07 distinguishes a failed SQLite page from a pending rate limit', async t => {
+  const failed = await journalCase(t, '/status/404', 'failed');
+  failed("UPDATE jobs SET result=json_set(result,'$.http_status',200)");
+  failed("UPDATE jobs SET status='success'");
+  const paused = await journalCase(t, '/status/429', 'paused');
+  paused("UPDATE jobs SET result='null'");
+  paused("UPDATE jobs SET status='failed'");
+  paused("UPDATE jobs SET last_attempt=json_set(last_attempt,'$.data.not_before',NULL)");
+});
+
 test('A07 offline replay never performs live access on malformed evidence', t => {
   const dir = mkdtempSync(join(tmpdir(), 'offline-replay-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -387,6 +444,28 @@ test('A07 preserves missing robots headers on replay and refuses ambiguous media
   }
 });
 
+test('A07 distinguishes missing robots media types from empty or malformed headers', async t => {
+  const bytes = Buffer.from('missing');
+  const root = mkdtempSync(join(tmpdir(), 'practice-media-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  t.mock.method(console, 'error', () => {});
+  const request = t.mock.method(globalThis, 'fetch', () => { throw Error('unexpected follow-up'); });
+  for (const status of [404, 410]) {
+    for (const key of ['catalog-rules', 'quote-rules']) {
+      for (const type of [undefined, 'text/html', 'application/problem+json'])
+        assert.equal(verifyResponse(key, status, type, bytes), 3000);
+    }
+    for (const type of ['', '  ', 'text', 'text/', '/plain', 'text /plain', 'a/b/c', '*/*', 'text/*']) {
+      request.mock.resetCalls();
+      request.mock.mockImplementationOnce(async () => new Response(bytes, { status, headers: { 'content-type': type } }));
+      await assert.rejects(permission(mkdtempSync(join(root, 'case-')), { live: true }), /Ambiguous preflight/);
+      assert.equal(request.mock.callCount(), 1);
+      for (const key of ['catalog-rules', 'quote-rules'])
+        assert.throws(() => verifyResponse(key, status, type, bytes));
+    }
+  }
+});
+
 test('A07 requires an individual exercise heading instead of concatenated or unrelated text', () => {
   const link = '<a href="/pages/advanced/">Advanced topics</a>';
   const page = title => verifyResponse('exercises', 200, 'text/html', Buffer.from(title + link));
@@ -454,6 +533,7 @@ test('A07 binds practice records and attempt timing to the configured run', asyn
   for (const mutate of [
     e => e[0].data.adapter_version = 's52', e => e[0].data.source_version = 'other',
     e => e[2].data.duration_ms = 22, e => e[2].timestamp = time(25).replace('Z', '0Z'),
+    e => e[2].data.not_before = time(35), e => e[5].data.not_before = time(35),
     e => e[3].data.source_record_id = 'unexpected', e => e[3].data.collected_at = time(4),
     e => e[3].data.collected_at = time(26), e => e[5].data.finished_at = time(33),
     e => e[5].data.elapsed_ms = 23, e => e[5].data.elapsed_ms = 34,

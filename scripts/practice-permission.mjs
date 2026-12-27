@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import timers from 'node:timers/promises';
+import { MIMEType } from 'node:util';
 import { load } from 'cheerio';
 import robotsParser from 'robots-parser';
 import ts from 'typescript';
@@ -117,6 +118,19 @@ export function advertised(key, html) {
 const networkErrors = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNRESET', 'ETIMEDOUT', 'ECONNREFUSED',
   'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'CERT_HAS_EXPIRED']);
 
+// Only an absent header is optional on a missing robots response. A present
+// header must identify a concrete type, both on the wire and in saved data.
+function preflightType(header) {
+  assert.equal(typeof header, 'string');
+  const type = mediaType(header);
+  let parsed;
+  try { parsed = new MIMEType(type); }
+  catch { assert.fail('Ambiguous preflight media type'); }
+  assert.ok(parsed.essence === type && parsed.type !== '*' && parsed.subtype !== '*',
+    'Ambiguous preflight media type');
+  return type;
+}
+
 async function get(key, url, budget) {
   const controller = new AbortController();
   const deadline = performance.now() + budget;
@@ -137,8 +151,7 @@ async function get(key, url, budget) {
     if (challenge || (response.status >= 300 && response.status < 400) || [401, 403, 429].includes(response.status))
       assert.fail('Preflight stopped');
     const header = response.headers.get('content-type');
-    const type = header ? mediaType(header) : undefined;
-    assert.notEqual(type, '', 'Ambiguous preflight media type');
+    const type = header === null ? undefined : preflightType(header);
     reader = response.body?.getReader();
     const read = async () => {
       const chunks = [];
@@ -175,10 +188,7 @@ async function get(key, url, budget) {
 export function verifyResponse(key, status, type, bytes) {
   const [, url, paths] = preflight.find(([id]) => id === key);
   assert.ok(bytes.length <= limit);
-  if (type !== undefined) {
-    assert.equal(typeof type, 'string');
-    assert.equal(type, mediaType(type));
-  }
+  if (type !== undefined) assert.equal(type, preflightType(type));
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   if (paths) {
     if (status === 404 || status === 410) {

@@ -155,6 +155,8 @@ export function inspectSample(spec, interval, runtime, config, events, records) 
   const finished = instant(summary.finished_at);
   assert.ok(finished >= times.at(-2) && finished <= times.at(-1));
   if (success) {
+    assert.equal(attempt.not_before, null);
+    assert.equal(summary.not_before, null);
     // Only the active portion is timed. Setup and finalization can fall
     // outside the budget, but a successful page is committed inside it.
     assert.ok(times.at(-2) - times[1] <= summary.elapsed_ms + 1);
@@ -189,25 +191,56 @@ export function inspectSample(spec, interval, runtime, config, events, records) 
     stage: page.error?.stage ?? null, partial: records.length > 0 && !valid_content, valid_content, contentSha256 };
 }
 
-// readRun verifies the authoritative run, but it does not promise that
-// separately copied files still describe exactly that transaction history.
+// readRun reconstructs a summary. A07 also needs the task's exact attempt
+// and page, including fields such as timing that do not affect the counts.
+function compareJob(db, parse, config, events) {
+  const [start, first, attempt] = events;
+  const paused = events.at(-1).type === 'run_paused';
+  const page = paused ? null : events.at(-2);
+  assert.equal(first.type, 'attempt_started');
+  assert.equal(attempt.type, 'attempt_result');
+  if (page) assert.equal(page.type, 'page_result');
+  const { request_id, backend } = first.data;
+  const rows = db.prepare(`SELECT id, url, position, depth, pagination_chain, status,
+    attempts, backend, last_attempt, result, reported FROM jobs LIMIT 2`).all();
+  assert.equal(rows.length, 1);
+  const { pagination_chain, last_attempt, result, ...job } = rows[0];
+  assert.equal(config.request.seed_urls.length, 1);
+  assert.deepEqual(job, { id: request_id, url: config.request.seed_urls[0], position: 0, depth: 0,
+    status: paused ? 'pending' : page.data.page_status === 'success' ? 'success' : 'failed',
+    attempts: 1, backend, reported: paused ? 0 : 1 });
+  assert.deepEqual(parse(pagination_chain), [request_id]);
+  assert.deepEqual(parse(last_attempt), attempt);
+  if (paused) assert.equal(result, null);
+  else assert.deepEqual(parse(result), page.data);
+  const identity = db.prepare("SELECT value FROM meta WHERE key='run_id'").get();
+  assert.ok(identity);
+  assert.equal(parse(identity.value), start.run_id);
+}
+
+// Compare the task, exports and journal in one read-only transaction.
 export function compareJournal(dir, config, events, records, files = new PracticeFiles()) {
   const file = join(dir, 'run.sqlite');
   files.track(file);
   const db = new DatabaseSync(file, { readOnly: true });
   try {
     db.exec('PRAGMA trusted_schema=OFF; BEGIN;');
-    const parse = text => decodeJson(Buffer.from(text), 'saved data', false);
+    const parse = text => {
+      assert.equal(typeof text, 'string');
+      return decodeJson(Buffer.from(text), 'saved data', false);
+    };
     assert.deepEqual(parse(db.prepare("SELECT value FROM meta WHERE key='config'").get().value), config);
+    compareJob(db, parse, config, events);
     const saved = db.prepare('SELECT seq, json FROM events ORDER BY seq').all();
     assert.equal(saved.length, events.length);
     for (const [i, row] of saved.entries()) {
       assert.equal(row.seq, i + 1);
       assert.deepEqual(parse(row.json), events[i]);
     }
-    const items = db.prepare('SELECT record_key, content_hash, acknowledged, json FROM records ORDER BY id').all();
+    const items = db.prepare('SELECT id, record_key, content_hash, acknowledged, json FROM records ORDER BY id').all();
     assert.equal(items.length, records.length);
     for (const [i, row] of items.entries()) {
+      assert.equal(row.id, i + 1);
       assert.equal(row.acknowledged, 1);
       assert.equal(row.record_key, records[i].record_key);
       assert.equal(row.content_hash, records[i].content_hash);
