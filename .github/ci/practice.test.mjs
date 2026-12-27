@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fixture, source } from '../../tests/fixture.mjs';
-import { collect } from '../../dist/index.js';
+import { collect, hash } from '../../dist/index.js';
 import { checkRules, checkExercises, permission, verifyResponse } from '../../scripts/practice-permission.mjs';
-import { compareJournal, checkRateLimit, evaluateSamples, stop } from '../../scripts/practice-evidence.mjs';
+import { compareJournal, checkRateLimit, evaluateSamples, inspectSample, stop } from '../../scripts/practice-evidence.mjs';
+import { PracticeFiles } from '../../scripts/practice-files.mjs';
 import { configuration, content as orderedContent, legacyConfiguration, legacyContent as content,
   modes, plan, targets } from '../../scripts/practice-source.mjs';
 
@@ -234,6 +235,96 @@ test('A07 rejects inconsistent content flags and incomplete browser comparisons'
       assert.notEqual(check().acceptance, 'PASS');
       assert.notEqual(check().a07, 'PASS');
     }
+  }
+});
+
+test('A07 rejects empty agent groups and disguised challenges before another request', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'practice-response-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  t.mock.method(console, 'error', () => {});
+  const request = t.mock.method(globalThis, 'fetch', () => { throw Error('unexpected follow-up'); });
+  for (const [status, body] of [
+    [200, 'User-agent: \nDisallow: /'], [200, 'User-agent: # missing\nDisallow: /'],
+    [200, 'User-agent: *\nAllow: /\nUser-agent:\nDisallow: /'],
+    [404, '<title>Just a moment...</title>'], [410, '<form><input type="password"></form>'],
+  ]) {
+    request.mock.resetCalls();
+    request.mock.mockImplementationOnce(async () => new Response(body, { status }));
+    await assert.rejects(permission(mkdtempSync(join(root, 'case-')), { live: true }), assert.AssertionError);
+    assert.equal(request.mock.callCount(), 1);
+  }
+  assert.equal(verifyResponse('quote-rules', 404, 'text/plain', Buffer.from('Not found')), 3000);
+});
+
+test('A07 binds practice records and attempt timing to the configured run', async t => {
+  const data_dir = mkdtempSync(join(tmpdir(), 'practice-times-'));
+  t.after(() => rmSync(data_dir, { recursive: true, force: true }));
+  const site = await fixture();
+  t.after(() => site.close());
+  // Use only a loopback run to supply real event shapes. The fixture
+  // payload must never count as a successful exercise.
+  const events = await Array.fromAsync(collect({ schema_version: '4', source_id: 'fixture',
+    seed_urls: [site.base + '/ok'] }, { source: source(), data_dir }));
+  assert.equal(events.length, 6);
+  const spec = plan[0], config = { ...configuration(spec, 3000), source_adapter: null };
+  const { source_id, source_version } = config.source;
+  const url = config.request.seed_urls[0], config_hash = hash(config);
+  const versions = events[0].data.versions, http = 'fixture';
+  const binding = hash({ adapter: 's54.2', versions, browser_lock: http });
+  const time = ms => new Date(1700000000000 + ms).toISOString();
+  events.forEach((event, i) => { event.timestamp = time([0, 5, 25, 29, 30, 32][i]); });
+  Object.assign(events[0].data, { source_id, source_version, config_hash });
+  for (const index of [1, 2, 4]) events[index].data.request_id = hash([source_id, 'GET', url]);
+  events[2].data.duration_ms = 20;
+  const payload = { text: 'fixture' };
+  Object.assign(events[3].data, { source_id, url, collected_at: time(25), payload, content_hash: hash(payload),
+    record_key: hash([source_id, 'url-position', url, 0]) });
+  Object.assign(events[4].data, { url, final_url: url });
+  Object.assign(events[5].data, { elapsed_ms: 28, finished_at: time(31) });
+  const check = rows => inspectSample(spec, 3000, { versions, http },
+    { ...config, config_hash, binding }, rows, [rows[3].data]);
+  assert.equal(check(events).valid_content, false);
+  for (const mutate of [
+    e => e[0].data.adapter_version = 's52', e => e[0].data.source_version = 'other',
+    e => e[2].data.duration_ms = 22, e => e[2].timestamp = time(25).replace('Z', '0Z'),
+    e => e[3].data.source_record_id = 'unexpected', e => e[3].data.collected_at = time(4),
+    e => e[3].data.collected_at = time(26), e => e[5].data.finished_at = time(33),
+    e => e[5].data.elapsed_ms = 23, e => e[5].data.elapsed_ms = 34,
+  ]) {
+    const copy = structuredClone(events);
+    mutate(copy);
+    assert.throws(() => check(copy), assert.AssertionError, String(mutate));
+  }
+  events[3].data.collected_at = time(5);
+  events[2].data.duration_ms = 21;
+  assert.equal(check(events).valid_content, false);
+});
+
+test('A07 rechecks earlier evidence and refuses special files without waiting', t => {
+  const root = mkdtempSync(join(tmpdir(), 'practice-files-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const file = join(root, 'report'), old = join(root, 'old'), files = new PracticeFiles();
+  writeFileSync(file, 'same');
+  assert.deepEqual(files.read(file, 4), Buffer.from('same'));
+  files.recheck();
+  renameSync(file, old);
+  writeFileSync(file, 'same');
+  assert.throws(() => files.recheck());
+  assert.throws(() => files.read(file));
+  assert.throws(() => new PracticeFiles().read(file, 3));
+  assert.throws(() => new PracticeFiles().read(root));
+  if (process.platform !== 'win32') {
+    const link = join(root, 'link'), fifo = join(root, 'pipe');
+    symlinkSync(file, link);
+    assert.throws(() => new PracticeFiles().read(link));
+    assert.equal(spawnSync('mkfifo', [fifo]).status, 0);
+    const child = spawnSync(process.execPath, ['scripts/verify-real-sources.mjs', '--data-dir', root,
+      '--browser-manifest', file, '--report', fifo, '--check-sha256', '0'.repeat(64)],
+    { timeout: 10000, encoding: 'utf8' });
+    assert.equal(child.status, 2);
+    assert.match(child.stderr, /failed at setup/);
+    assert.equal(child.stdout, '');
+    assert.ok(!child.stderr.includes(root));
   }
 });
 

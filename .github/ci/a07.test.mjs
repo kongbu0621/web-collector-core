@@ -95,6 +95,15 @@ test('A07 independently rejects re-signed incomplete, stale and contradictory co
   }
 });
 
+test('A07 enforces the single-run budget even inside the total receipt window', () => {
+  const proof = card(), last = proof.samples.at(-1);
+  last.finished_at = time(190000);
+  last.duration_ms = 110000;
+  assert.deepEqual(check(signed(proof)), proof);
+  last.duration_ms++;
+  assert.throws(() => check(signed(proof)));
+});
+
 test('A07 never accepts a flag, leaks unverified input or supplies a release pass on missing proof', () => {
   const absent = practiceCheck([], '');
   assert.equal(absent.status, 'BLOCKED');

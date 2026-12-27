@@ -6,7 +6,8 @@ import { crawlInterval, homeOutcome } from './diagnose-practice-proxy.mjs';
 import { collectorIdentity } from '../dist/contracts/client-identity.js';
 import { isChallenge } from '../dist/backends/impit.js';
 import { join } from 'node:path';
-import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, writeFileSync } from 'node:fs';
+import { PracticeFiles } from './practice-files.mjs';
 import { negativeDigest } from './practice-plan.mjs';
 import { content, digest, legacyOrigin as origin, legacyTargets, quotes, sandbox, targets } from './practice-source.mjs';
 
@@ -51,7 +52,10 @@ const checks = [
 ];
 
 export function permittedInterval(url, paths, text) {
-  assert.ok(/^\s*user-agent\s*:/im.test(text));
+  // A label followed only by a comment or a newline is not an agent.
+  const agents = text.split(/[\r\n]/).map(line => line.split('#', 1)[0].trim())
+    .filter(line => /^user-agent\s*:/i.test(line));
+  assert.ok(agents.length && agents.every(line => /^user-agent\s*:\s*\S/i.test(line)));
   const rules = robotsParser(url, text);
   const interval = Math.max(minimum, crawlInterval(text));
   assert.ok(interval <= 10000 && (rules.getCrawlDelay(agent) ?? 0) * 1000 <= interval);
@@ -62,8 +66,11 @@ export function permittedInterval(url, paths, text) {
 export function advertised(key, html) {
   assert.ok(!isChallenge(html, 'text/html'));
   const $ = load(html);
-  const scripts = $('script:not([src])').toArray();
-  $('script, style, template, noscript').remove();
+  $('template, noscript').remove();
+  const scripts = $('script:not([src])').toArray().filter(e =>
+    e.namespace === 'http://www.w3.org/1999/xhtml' &&
+    /^(?:(?:text|application)\/(?:java|ecma)script|module)?$/i.test((e.attribs.type ?? '').trim()));
+  $('script, style').remove();
   assert.equal($('base[href],input[type="password"]').length, 0);
   const links = $('a[href]').toArray().filter(e => e.namespace === 'http://www.w3.org/1999/xhtml');
   function linked(path, label) {
@@ -131,7 +138,10 @@ export function verifyResponse(key, status, type, bytes) {
   if (paths) {
     if (status === 404 || status === 410) {
       assert.notEqual(key, 'exercise-rules');
-      assert.ok(!isChallenge(text, type));
+      // A gateway may label a challenge page as plain text or omit its
+      // media type. Only genuine missing-policy responses are acceptable.
+      assert.ok(!isChallenge(text, 'text/html'));
+      assert.equal(load(text)('input[type="password"]').length, 0);
       return minimum;
     }
     assert.equal(status, 200);
@@ -153,7 +163,7 @@ export function verifyResponse(key, status, type, bytes) {
 
 // Re-parse the same bounded, private responses on replay. No URL, filename
 // or network-mode decision can come from data in the supplied report.
-export async function permission(dataDir, { live = false, saved }) {
+export async function permission(dataDir, { live = false, saved }, files = new PracticeFiles()) {
   assert.equal(typeof live, 'boolean');
   assert.ok(live ? saved === undefined : Array.isArray(saved?.entries) && saved.entries.length === checks.length);
   const dir = join(dataDir, 'practice-policy');
@@ -172,9 +182,7 @@ export async function permission(dataDir, { live = false, saved }) {
       row = { key, url, started, finished: new Date().toISOString(), status: response.status, type: response.type, sha256: digest(bytes) };
       writeFileSync(file, bytes, { flag: 'wx', mode: 0o600 });
     } else {
-      const stat = lstatSync(file);
-      assert.ok(stat.isFile() && stat.size <= limit);
-      bytes = readFileSync(file);
+      bytes = files.read(file, limit);
       const { started, finished, status, type } = saved.entries[entries.length];
       row = { key, url, started, finished, status, type, sha256: digest(bytes) };
     }

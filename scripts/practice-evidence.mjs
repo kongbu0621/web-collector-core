@@ -1,11 +1,20 @@
 // Recompute the reduced receipt locally. Never export raw pages or records.
 import assert from 'node:assert/strict';
-import { lstatSync, readFileSync } from 'node:fs';
+import { lstatSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { eventSchema, hash, readRun } from '../dist/index.js';
 import { decodeJson } from './install-browsers.mjs';
+import { PracticeFiles } from './practice-files.mjs';
 import { configuration, content, digest, modes, plan, targets } from './practice-source.mjs';
+
+const adapter = 's54.2';
+
+function instant(text) {
+  const ms = Date.parse(text);
+  assert.equal(new Date(ms).toISOString(), text);
+  return ms;
+}
 
 export function stop(row) {
   return row.http !== 200 || ![null, 'CONTENT_INVALID', 'HUMAN_REQUIRED', 'BLOCKED'].includes(row.code);
@@ -80,7 +89,7 @@ export function inspectSample(spec, interval, runtime, config, events, records) 
   const url = request.seed_urls[0];
   const core = { source, request, source_adapter: null };
   const config_hash = hash(core);
-  const binding = hash({ adapter: 's54.2', versions: runtime.versions,
+  const binding = hash({ adapter, versions: runtime.versions,
     browser_lock: runtime[spec.mode === 'http' ? 'http' : 'browser'] });
   assert.deepEqual(config, { ...core, config_hash, binding });
   const paused = events.at(-1)?.type === 'run_paused';
@@ -88,16 +97,29 @@ export function inspectSample(spec, interval, runtime, config, events, records) 
     'run_started', 'attempt_started', 'attempt_result', ...records.map(() => 'record_committed'), 'page_result', 'run_finished',
   ]);
   const { run_id, timestamp } = events[0];
+  const times = events.map(event => instant(event.timestamp));
   for (const [i, event] of events.entries()) {
     eventSchema.parse(event);
     assert.equal(event.run_id, run_id);
     assert.equal(event.seq, i + 1);
-    if (i) assert.ok(event.timestamp >= events[i - 1].timestamp);
+    if (i) assert.ok(times[i] >= times[i - 1]);
   }
   const [start, first, attempt] = events.map(e => e.data);
   const page = events.at(-2).data, summary = events.at(-1).data;
   assert.equal(start.config_hash, config_hash);
+  assert.equal(start.source_id, source.source_id);
+  assert.equal(start.source_version, source.source_version);
+  assert.equal(start.source_adapter, core.source_adapter);
+  assert.equal(start.adapter_version, adapter);
   assert.deepEqual(start.versions, runtime.versions);
+  assert.equal(first.request_id, hash([source.source_id, 'GET', url]));
+  assert.equal(summary.run_id, run_id);
+  assert.equal(summary.paused_ms, 0);
+  // The one attempt starts after attempt_started and ends before its
+  // result is emitted. The run clock rounds up to whole milliseconds.
+  assert.ok(attempt.duration_ms <= times[2] - times[1] + 1);
+  assert.ok(summary.elapsed_ms <= times.at(-1) - times[0] + 1);
+  assert.ok(summary.elapsed_ms <= source.limits.run_timeout_ms);
   const backend = modes[spec.mode];
   for (const row of paused ? [first, attempt] : [first, attempt, page]) {
     assert.equal(row.request_id, first.request_id);
@@ -121,7 +143,13 @@ export function inspectSample(spec, interval, runtime, config, events, records) 
   assert.equal(page.error === null, success);
   assert.equal(attempt.error?.code, page.error?.code);
   assert.equal(summary.status, success ? 'success' : 'failed');
+  const finished = instant(summary.finished_at);
+  assert.ok(finished >= times.at(-2) && finished <= times.at(-1));
   if (success) {
+    // Only the active portion is timed. Setup and finalization can fall
+    // outside the budget, but a successful page is committed inside it.
+    assert.ok(times.at(-2) - times[1] <= summary.elapsed_ms + 1);
+    assert.ok(attempt.duration_ms <= summary.elapsed_ms);
     assert.equal(summary.lifecycle_state, 'completed');
     assert.equal(summary.stop_reason, 'queue_exhausted');
   }
@@ -135,6 +163,9 @@ export function inspectSample(spec, interval, runtime, config, events, records) 
     assert.deepEqual(record, events[i + 3].data);
     assert.equal(record.run_id, run_id);
     assert.equal(record.source_id, source.source_id);
+    assert.equal(record.source_record_id, null);
+    const collected = instant(record.collected_at);
+    assert.ok(collected >= times[1] && collected <= times[2]);
     assert.equal(record.url, url);
     assert.equal(record.record_key, hash([source.source_id, 'url-position', url, i]));
     assert.equal(record.content_hash, hash(record.payload));
@@ -152,9 +183,9 @@ export function inspectSample(spec, interval, runtime, config, events, records) 
 
 // readRun verifies the authoritative run, but it does not promise that
 // separately copied files still describe exactly that transaction history.
-export function compareJournal(dir, config, events, records) {
+export function compareJournal(dir, config, events, records, files = new PracticeFiles()) {
   const file = join(dir, 'run.sqlite');
-  assert.ok(lstatSync(file).isFile());
+  files.track(file);
   const db = new DatabaseSync(file, { readOnly: true });
   try {
     db.exec('PRAGMA trusted_schema=OFF; BEGIN;');
@@ -175,25 +206,24 @@ export function compareJournal(dir, config, events, records) {
       assert.deepEqual(parse(row.json), records[i]);
     }
   } finally { db.close(); }
+  files.track(file);
 }
 
-export async function replaySample(data_dir, run_id, spec, interval, runtime, stream) {
+export async function replaySample(data_dir, run_id, spec, interval, runtime, stream, files = new PracticeFiles()) {
   assert.match(run_id, /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/);
+  assert.ok(lstatSync(join(data_dir, 'runs')).isDirectory());
   const dir = join(data_dir, 'runs', run_id);
   assert.ok(lstatSync(dir).isDirectory());
-  const read = name => {
-    const file = join(dir, name);
-    assert.ok(lstatSync(file).isFile());
-    return readFileSync(file);
-  };
+  const read = name => files.read(join(dir, name));
   const log = read('events.jsonl'), payload = read('records.jsonl'), input = read('config.json');
   const events = rows(log);
   if (stream) assert.deepEqual(events, stream);
   assert.equal(events[0].run_id, run_id);
   const config = decodeJson(input, 'config', false), records = rows(payload);
   const sample = inspectSample(spec, interval, runtime, config, events, records);
-  compareJournal(dir, config, events, records);
+  compareJournal(dir, config, events, records, files);
   assert.deepEqual(decodeJson(read('state.json'), 'state', false), events.at(-1).data);
   assert.deepEqual(await readRun(run_id, { data_dir }), events.at(-1).data);
+  files.recheck();
   return { ...sample, eventsSha256: digest(log), recordsSha256: digest(payload), configSha256: digest(input) };
 }

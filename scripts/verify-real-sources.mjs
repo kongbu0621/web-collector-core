@@ -13,6 +13,7 @@ import { publicReceipt, verifyReceipt } from '../.github/ci/a07.mjs';
 import { collect, versions } from '../dist/index.js';
 import { decodeJson } from './install-browsers.mjs';
 import { evaluateSamples, replaySample, stop } from './practice-evidence.mjs';
+import { PracticeFiles } from './practice-files.mjs';
 import { permission } from './practice-permission.mjs';
 import { configuration, digest, plan } from './practice-source.mjs';
 import { verifyPackagedBuild } from './architecture.mjs';
@@ -89,15 +90,16 @@ async function main() {
   const browser = platform === 'linux-x64' ? http : readFileSync('browser-locks/' + platform + '.json', 'utf8');
   assert.equal(JSON.parse(browser).platform, platform);
   const runtime = { http, browser, versions: versions() };
+  const files = new PracticeFiles();
   function inputs() {
     return { head, tree: git('HEAD^{tree}'), build: buildDigest(), tests: testsDigest(), platform, versions: versions(),
       package: packageIdentity(),
-      dependencies: digest(readFileSync('package-lock.json')), manifest: digest(readFileSync(browser_manifest)),
+      dependencies: digest(readFileSync('package-lock.json')), manifest: digest(files.read(browser_manifest, 1048576)),
       browser: digest(browser), http: digest(http) };
   }
   let document, sha256;
   if (expected !== undefined) {
-    const bytes = readFileSync(report);
+    const bytes = files.read(report, 1048576);
     sha256 = digest(bytes);
     assert.equal(sha256, expected);
     document = receipt(bytes);
@@ -115,7 +117,7 @@ async function main() {
   const before = inputs();
   if (document) assert.deepEqual(document.inputs, before);
   stage = 'permission';
-  const policy = await permission(data_dir, expected === undefined ? { live: true } : { saved: document.permission });
+  const policy = await permission(data_dir, expected === undefined ? { live: true } : { saved: document.permission }, files);
   assert.ok(Number.isInteger(policy.interval) && policy.interval >= 3000 && policy.interval <= 10000);
   assert.ok(iso(policy.checked) >= iso(policy.started) + policy.interval);
   const samples = [];
@@ -130,7 +132,7 @@ async function main() {
       stream = await Array.fromAsync(collect(request, { source, data_dir, browser_manifest }));
       id = stream[0].run_id;
     }
-    const row = await replaySample(data_dir, id, spec, policy.interval, runtime, stream);
+    const row = await replaySample(data_dir, id, spec, policy.interval, runtime, stream, files);
     assert.ok(iso(row.started_at) >= iso(samples.at(-1)?.finished_at ?? policy.checked) + policy.interval);
     assert.ok(iso(row.finished_at) - iso(policy.started) <= 30 * 60 * 1000);
     samples.push(row);
@@ -141,6 +143,7 @@ async function main() {
   assert.deepEqual(readdirSync(join(data_dir, 'runs')).sort(), samples.map(s => s.run_id).sort());
   verifyCheckout(head);
   assert.deepEqual(inputs(), before);
+  files.recheck();
   const result = { inputs: before, permission: policy, samples, ...evaluateSamples(samples) };
   if (expected !== undefined) assert.deepEqual(document, result);
   else {
@@ -150,7 +153,8 @@ async function main() {
   }
   if (output) {
     stage = 'attestation';
-    assert.equal(digest(readFileSync(report)), expected);
+    assert.equal(digest(files.read(report, 1048576)), expected);
+    files.recheck();
     issue(result, expected, keyPath, output);
   }
   console.log(JSON.stringify({ sha256, head, a07: result.a07, acceptance: result.acceptance, aggregate: result.aggregate }));

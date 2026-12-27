@@ -1,6 +1,7 @@
 // Shared by the private runner and the independent public receipt verifier.
 export const quotes = 'https://quotes.toscrape.com';
 export const sandbox = 'https://www.scrapethissite.com';
+export const runTimeoutMs = 110000;
 const authors = { origin: quotes, selector: '.quote .author', count: 10,
   digest: '0de786036d0ee5aad5b9308a590389aa1187ad1cb1b4607a57fbb343d3f65e65' };
 export const targets = {
