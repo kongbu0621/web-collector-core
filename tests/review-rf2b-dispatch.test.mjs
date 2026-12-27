@@ -299,11 +299,11 @@ for (const name of ['Page.frameAttached', 'Page.frameDetached']) {
     const next = await bind();
     next.cdp.emit('Page.frameAttached', { parentFrameId: 'main', frameId: 'child' });
     callback({ parentFrameId: 'main', frameId: name === 'Page.frameAttached' ? 'old' : 'child' });
-    assert.deepEqual([...gate.ownedFrames], ['main', 'child']);
+    assert.deepEqual([...gate.ownedFrames.keys()], ['main', 'child']);
     next.cdp.emit('Page.frameDetached', { frameId: 'child', reason: 'swap' });
     assert.ok(gate.ownedFrames.has('child'));
     next.cdp.emit('Page.frameDetached', { frameId: 'child', reason: 'remove' });
-    assert.deepEqual([...gate.ownedFrames], ['main']);
+    assert.deepEqual([...gate.ownedFrames.keys()], ['main']);
     await gate.close();
   });
 }
@@ -648,5 +648,122 @@ test('Chromium joins overlapping renderer trees in either order and rejects conf
   assert.equal(allowed.length, 2);
   assert.deepEqual(failures.map(e => e.code), ['POLICY_DENIED', 'POLICY_DENIED']);
   assert.equal(closed, 7);
+  await gate.close();
+});
+
+for (const change of ['remove', 'reuse', 'isolated']) {
+  test('Chromium rechecks document ownership after authorization on ' + change, { timeout: 5000 }, async t => {
+    const entered = Promise.withResolvers(), release = Promise.withResolvers();
+    const { gate, bind, calls, failures, protocol } = await fixture(t, 'chromium', async () => {
+      entered.resolve();
+      await release.promise;
+    });
+    const { cdp } = await bind();
+    const page = gate.page;
+    let detached = false;
+    const frame = { page: () => page, parentFrame: () => ({}), isDetached: () => detached };
+    page.frames = () => [frame];
+    page.context().newCDPSession = async () => ({
+      send: async () => ({ frameTree: { frame: { id: 'outer', parentId: 'main' },
+        childFrames: [{ frame: { id: 'leaf', parentId: 'outer' } }] } }),
+      detach: async () => {},
+    });
+    const attach = () => {
+      cdp.emit('Page.frameAttached', { frameId: 'outer', parentFrameId: 'main' });
+      if (change !== 'isolated') cdp.emit('Page.frameAttached', { frameId: 'leaf', parentFrameId: 'outer' });
+    };
+    attach();
+    protocol.emit(paused, { ...event('delayed'), frameId: 'leaf' });
+    await entered.promise;
+    if (change === 'isolated') detached = true;
+    else cdp.emit('Page.frameDetached', { frameId: 'outer', reason: 'remove' });
+    if (change === 'reuse') attach();
+    release.resolve();
+    await gate.idle();
+    assert.equal(calls.at(-1), 'Fetch.failRequest');
+    assert.deepEqual(failures.map(e => e.code), ['POLICY_DENIED']);
+    assert.equal(gate.pending.size, 0);
+    detached = false;
+    if (change === 'remove') attach();
+    protocol.emit(paused, { ...event('fresh'), frameId: 'leaf' });
+    await gate.idle();
+    assert.equal(calls.at(-1), 'Fetch.continueRequest');
+    await gate.close();
+  });
+}
+
+test('Chromium rejects an isolated root that contradicts its recorded parent', async t => {
+  const allowed = [];
+  const { gate, bind, calls, failures, protocol } = await fixture(t, 'chromium', async r => { allowed.push(r); });
+  const { cdp } = await bind();
+  const page = gate.page;
+  for (const frameId of ['left', 'right'])
+    cdp.emit('Page.frameAttached', { frameId, parentFrameId: 'main' });
+  cdp.emit('Page.frameAttached', { frameId: 'outer', parentFrameId: 'left' });
+  page.frames = () => [{ page: () => page, parentFrame: () => ({}), isDetached: () => false }];
+  let parentId = 'right';
+  page.context().newCDPSession = async () => ({
+    send: async () => ({ frameTree: { frame: { id: 'outer', parentId },
+      childFrames: [{ frame: { id: 'leaf', parentId: 'outer' } }] } }),
+    detach: async () => {},
+  });
+  for (parentId of ['right', 'left']) {
+    protocol.emit(paused, { ...event(parentId), frameId: 'leaf' });
+    await gate.idle();
+    assert.equal(calls.at(-1), parentId === 'left' ? 'Fetch.continueRequest' : 'Fetch.failRequest');
+  }
+  assert.equal(allowed.length, 1);
+  assert.deepEqual(failures.map(e => e.code), ['POLICY_DENIED']);
+  await gate.close();
+});
+
+test('Chromium preserves an isolated session cleanup failure after page replacement', { timeout: 5000 }, async t => {
+  const entered = Promise.withResolvers(), release = Promise.withResolvers();
+  const { gate, bind, calls, failures, protocol } = await fixture(t, 'chromium');
+  await bind();
+  const page = gate.page;
+  page.frames = () => [{ page: () => page, parentFrame: () => ({}), isDetached: () => false }];
+  page.context().newCDPSession = async () => ({
+    send: async () => ({ frameTree: { frame: { id: 'outer', parentId: 'main' } } }),
+    detach: async () => {
+      entered.resolve();
+      await release.promise;
+      throw new CollectorError('STORAGE_ERROR', 'journal', 'Failed detach write.');
+    },
+  });
+  protocol.emit(paused, { ...event('old'), frameId: 'outer' });
+  await entered.promise;
+  try { await bind(); } finally { release.resolve(); }
+  await gate.idle();
+  protocol.emit(paused, event('old'));
+  await gate.idle();
+  assert.equal(calls.at(-1), 'Fetch.continueRequest');
+  assert.deepEqual(failures, []);
+  await assert.rejects(gate.close(), { code: 'STORAGE_ERROR', stage: 'journal' });
+});
+
+test('Chromium revokes a probed child even while its isolated parent survives', async t => {
+  let remove;
+  const { gate, bind, calls, failures, protocol } = await fixture(t, 'chromium', async () => {
+    await tick();
+    if (remove) remove();
+  });
+  const { cdp } = await bind();
+  const page = gate.page;
+  page.frames = () => [{ page: () => page, parentFrame: () => ({}), isDetached: () => false }];
+  page.context().newCDPSession = async () => ({
+    send: async () => ({ frameTree: { frame: { id: 'outer', parentId: 'main' },
+      childFrames: [{ frame: { id: 'inner', parentId: 'outer' },
+        childFrames: [{ frame: { id: 'leaf', parentId: 'inner' } }] }] } }),
+    detach: async () => {},
+  });
+  for (const frameId of ['inner', 'leaf', 'sibling']) {
+    remove = () => cdp.emit('Page.frameDetached', { frameId, reason: 'remove' });
+    protocol.emit(paused, { ...event(frameId), frameId: 'leaf' });
+    await gate.idle();
+    assert.equal(calls.at(-1), frameId === 'sibling' ? 'Fetch.continueRequest' : 'Fetch.failRequest', frameId);
+    assert.equal(gate.frameProbes.size, 0);
+  }
+  assert.deepEqual(failures.map(e => e.code), ['POLICY_DENIED', 'POLICY_DENIED']);
   await gate.close();
 });

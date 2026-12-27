@@ -63,7 +63,13 @@
         "Chromium releases late frame probes without authorizing a replacement page",
         "Chromium drops a detached subtree while keeping live siblings and swaps",
         "Chromium checks the ancestry of an isolated root through probe cleanup",
-        "Chromium joins overlapping renderer trees in either order and rejects conflicting roots"
+        "Chromium joins overlapping renderer trees in either order and rejects conflicting roots",
+        "Chromium rechecks document ownership after authorization on remove",
+        "Chromium rechecks document ownership after authorization on reuse",
+        "Chromium rechecks document ownership after authorization on isolated",
+        "Chromium rejects an isolated root that contradicts its recorded parent",
+        "Chromium preserves an isolated session cleanup failure after page replacement",
+        "Chromium revokes a probed child even while its isolated parent survives"
       ],
       "tests/browser/https-policy.test.mjs": [
         "browser: explicitly allowed cross-origin nested HTTPS frames remain usable"
@@ -480,7 +486,9 @@
         "Chromium ignores a failed GET lookup after the client disconnected",
         "Chromium keeps a denied GET lookup after the client disconnected",
         "Chromium ignores a failed CONNECT lookup after the client disconnected",
-        "Chromium keeps a denied CONNECT lookup after the client disconnected"
+        "Chromium keeps a denied CONNECT lookup after the client disconnected",
+        "Full Chromium never grants a tunnel for a document removed during robots",
+        "Full Chromium never grants a tunnel for a document removed during pacing"
       ],
       "tests/collector.test.mjs": [
         "real Impit HTTP → HTML → durable records/events → readRun"

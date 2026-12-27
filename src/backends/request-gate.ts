@@ -19,6 +19,10 @@ const acknowledgementSchema=z.strictObject({binding_id:bindingIdSchema,tab_id:z.
 const restoreSchema=z.strictObject({url:z.string().max(8192),tab_id:z.number().int().min(0).max(2147483647)});
 const checkSchema=decisionSchema.extend({binding_id:bindingIdSchema});
 export type BrowserDispatch = z.infer<typeof decisionSchema> & {main_document:boolean};
+// Chromium documents can lose their frame during asynchronous policy checks.
+// In that case do not commit the request count or the proxy grant.
+export type BrowserAuthorization = (request: BrowserDispatch, checkFrame?: () => void) => Promise<void | 'omit'>;
+type FrameCheck = () => boolean;
 export interface LocalProxyHandler { readonly localOnly?: boolean; accepts(url:string):boolean; handle(req:http.IncomingMessage,res:http.ServerResponse):Promise<void> }
 
 // Browser-native pause points. TLS remains end-to-end; no response refetch or local CA.
@@ -37,7 +41,11 @@ export class BrowserRequestGate implements LocalProxyHandler {
   private pageSignal?: AbortSignal;
   private mainFrame = '';
   private binding?:{id:string;url:string;acknowledged:boolean;tabId:number|null;ready:Promise<void>;resolve:()=>void};
-  private readonly ownedFrames=new Set<string>();
+  // Each attachment has a distinct identity even if a renderer reuses an ID.
+  private readonly ownedFrames = new Map<string, { parent?: string }>();
+  // A child seen only in an isolated renderer has no attachment in the
+  // top page's map. Keep removals only for the lifetime of each lookup.
+  private readonly frameProbes = new Set<Set<string>>();
   private readonly pending=new Set<string>();
   private readonly owner = new ResourceScope();
   private readonly cdp = new ResourceScope();
@@ -57,7 +65,7 @@ export class BrowserRequestGate implements LocalProxyHandler {
   private readyResolve!: () => void;
   private readonly ready = new Promise<void>(resolve => {this.readyResolve=resolve;});
   constructor(private readonly backend:'chromium'|'camoufox',
-    private readonly authorize:(request:BrowserDispatch)=>Promise<void | 'omit'>,
+    private readonly authorize: BrowserAuthorization,
     private readonly fail:(error:CollectorError)=>void) {
     this.owner.defer('stop', () => { this.initialization.stop(); this.stopped.abort(new CollectorError('CANCELLED', 'browser_guard', 'The request gate is closing.')); }, 0);
     this.owner.defer('binding', () => this.unbind(), 10);
@@ -206,11 +214,11 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
   // A site-isolated iframe has its own renderer. Its nested documents
   // need not appear in the top page's Page.frameAttached events. Check
   // the live subtree for this request only, without caching child IDs.
-  private async ownsNestedDocument(page: Page, id: string, signal: AbortSignal): Promise<boolean> {
-    if (!id || typeof id !== 'string') return false;
+  private async nestedDocument(page: Page, id: string, signal: AbortSignal, removed: ReadonlySet<string>): Promise<FrameCheck | undefined> {
+    if (!id || typeof id !== 'string') return;
     // A chain can span several renderer sessions, in either discovery
     // order. Every link must lead back to the current page after detach.
-    const known = new Set(this.ownedFrames);
+    const known = new Map(this.ownedFrames);
     const links = new Map<string, { parent: string; frame: Frame }>();
     for (const frame of page.frames()) {
       checkAbort(signal);
@@ -230,11 +238,12 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
         while (stack.length) {
           const node = stack.pop()!;
           const { id: childId, parentId } = node.frame;
-          if (!childId || !parentId || childId === this.mainFrame) return false;
+          if (!childId || !parentId || childId === this.mainFrame) return;
           // An iframe can appear as a leaf in its parent's tree and as
           // the root of its own renderer. Inspect both sets of children.
           const previous = links.get(childId);
-          if (previous && previous.parent !== parentId) return false;
+          if (previous && previous.parent !== parentId) return;
+          if (known.has(childId) && known.get(childId)?.parent !== parentId) return;
           links.set(childId, { parent: parentId, frame });
           for (const child of node.childFrames ?? [])
             if (child.frame.parentId === node.frame.id) stack.push(child);
@@ -243,20 +252,29 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
         await this.detachSession(session, () => !page.isClosed() && !!page.context().browser()?.isConnected());
       }
       checkAbort(signal);
-      if (page.isClosed()) return false;
+      if (page.isClosed()) return;
       const seen = new Set<string>();
       let current = id;
       while (links.has(current)) {
-        // The page's detach event can precede Playwright's isDetached().
-        if (seen.has(current) || (known.has(current) && !this.ownedFrames.has(current))) return false;
+        if (seen.has(current)) return;
         seen.add(current);
-        const link = links.get(current)!;
-        if (link.frame.isDetached() || link.frame.page() !== page || !link.frame.parentFrame()) return false;
-        current = link.parent;
+        current = links.get(current)!.parent;
       }
-      if (this.ownedFrames.has(current)) return true;
+      const anchor = this.ownedFrames.get(current);
+      if (!anchor) continue;
+      if (known.has(current) && known.get(current) !== anchor) return;
+      return () => {
+        if (page.isClosed() || removed.has(current) || this.ownedFrames.get(current) !== anchor) return false;
+        for (const child of seen) {
+          // The page's detach event can precede Playwright's isDetached().
+          if (removed.has(child) || (known.has(child) && this.ownedFrames.get(child) !== known.get(child))) return false;
+          const { frame, parent } = links.get(child)!;
+          if (this.ownedFrames.has(child) && this.ownedFrames.get(child)?.parent !== parent) return false;
+          if (frame.isDetached() || frame.page() !== page || !frame.parentFrame()) return false;
+        }
+        return true;
+      };
     }
-    return false;
   }
   private async dispatchChromium(event:any, owner: AbortSignal | undefined):Promise<void>{
     const session=this.session;if(!session || this.disconnected.signal.aborted)return;
@@ -264,23 +282,35 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       await this.cancelPausedRequest(session, event.requestId, owner ? 'Aborted' : 'BlockedByClient');
       return;
     }
+    let removed: Set<string> | undefined;
     this.pending.add(event.requestId);
     try{
       if(!this.page||!this.ownerSession)throw new CollectorError('POLICY_DENIED','browser_guard','No page owns this browser request.');
       const count=event.redirectedRequestId ? (this.redirects.get(event.redirectedRequestId)??0)+1 : 0;
       this.redirects.set(event.requestId,count);
-      let main=false;
+      let main=false, checkFrame: (() => void) | undefined;
       if(event.resourceType==='Document'){
-        if (!this.ownedFrames.has(event.frameId) && !await this.ownsNestedDocument(this.page, event.frameId, owner))
-          throw new CollectorError('POLICY_DENIED','browser_guard','Navigation is outside the owned page.');
-        checkAbort(owner);
+        const id = event.frameId, attachment = this.ownedFrames.get(id);
+        let valid: FrameCheck | undefined;
+        if (attachment) valid = () => this.ownedFrames.get(id) === attachment;
+        else {
+          removed = new Set<string>();
+          this.frameProbes.add(removed);
+          valid = await this.nestedDocument(this.page, id, owner, removed);
+        }
+        checkFrame = () => {
+          checkAbort(owner);
+          if (!valid?.()) throw new CollectorError('POLICY_DENIED','browser_guard','Navigation is outside the owned page.');
+        };
+        checkFrame();
         main=this.mainFrame===event.frameId;
       }
       const body=event.request.postDataEntries;
       const body_bytes=body?.every((part:any)=>typeof part.bytes==='string') ? body.reduce((n:number,part:any)=>n+Buffer.from(part.bytes,'base64').length,0) :
         typeof event.request.postData==='string' ? Buffer.byteLength(event.request.postData) : event.request.hasPostData ? -1 : 0;
-      const decision = await this.authorize({...decisionSchema.parse({url:event.request.url,method:event.request.method,type:event.resourceType,redirect_count:count,body_bytes}),main_document:main});
+      const decision = await this.authorize({...decisionSchema.parse({url:event.request.url,method:event.request.method,type:event.resourceType,redirect_count:count,body_bytes}),main_document:main}, checkFrame);
       checkAbort(owner);
+      checkFrame?.();
       if (!this.pending.delete(event.requestId)) return;
       if (decision === 'omit')
         await this.command(() => session.send('Fetch.failRequest', { requestId: event.requestId, errorReason: 'BlockedByClient' }));
@@ -288,10 +318,15 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
     }catch(error){
       // Unbind already took the old pending ids. A new page can use the same
       // id while an earlier authorization or protocol reply is still pending.
-      if (owner !== this.pageSignal) return;
       const failure=error instanceof CollectorError?error:new CollectorError('POLICY_DENIED','browser_guard','Browser request guard could not validate a request.');
-      if (this.pending.delete(event.requestId)) await this.cancelPausedRequest(session, event.requestId, owner.aborted ? 'Aborted' : 'BlockedByClient');
-      if(!owner.aborted)this.fail(failure);
+      if (owner === this.pageSignal && this.pending.delete(event.requestId))
+        await this.cancelPausedRequest(session, event.requestId, owner.aborted ? 'Aborted' : 'BlockedByClient');
+      if (owner === this.pageSignal && !owner.aborted) this.fail(failure);
+      // A retired binding cannot report to the next page. Its callback
+      // owner still needs to join a failed temporary session release.
+      else if (failure !== owner.reason && (failure.code === 'STORAGE_ERROR' || failure.code === 'INTERNAL_ERROR')) throw failure;
+    } finally {
+      if (removed) this.frameProbes.delete(removed);
     }
   }
   bind(page: Page, signal: AbortSignal): Promise<void> {
@@ -313,6 +348,7 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       let pending: string[] = [];
       scope.defer('clear-page', () => {
         this.pageSignal = undefined;
+        this.frameProbes.clear();
         this.page=undefined;this.binding=undefined;this.mainFrame='';this.redirects.clear();this.ownedFrames.clear();
         pending=[...this.pending];this.pending.clear();
       }, 0);
@@ -346,21 +382,18 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
         return this.detachSession(session, () => !page.isClosed() && !!page.context().browser()?.isConnected());
       },10);
       checkAbort(signal); this.ownerSession=session;
-      const parents = new Map<string, string>();
       const attach = (id: string, parent: string) => {
         if (!this.ownedFrames.has(parent) || this.ownedFrames.has(id)) return;
-        parents.set(id, parent);
-        this.ownedFrames.add(id);
+        this.ownedFrames.set(id, { parent });
       };
       const attached=(event:any)=>{if(!signal.aborted)attach(event.frameId,event.parentFrameId);};
       const detached=(event:any)=>{
         if (signal.aborted || event.reason === 'swap') return;
+        for (const probe of this.frameProbes) probe.add(event.frameId);
         this.ownedFrames.delete(event.frameId);
-        parents.delete(event.frameId);
         // A parent always enters before its children. A single pass in
         // insertion order drops all descendants even without child events.
-        for (const [id, parent] of parents) if (!this.ownedFrames.has(parent)) {
-          parents.delete(id);
+        for (const [id, { parent }] of this.ownedFrames) if (parent && !this.ownedFrames.has(parent)) {
           this.ownedFrames.delete(id);
         }
       };
@@ -372,7 +405,7 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       await this.command(() => session.send('Page.enable')); checkAbort(signal);
       const {frameTree}=await this.command(() => session.send('Page.getFrameTree')); checkAbort(signal);
       this.mainFrame=frameTree.frame.id;
-      this.ownedFrames.add(this.mainFrame);
+      this.ownedFrames.set(this.mainFrame, {});
       const remember=(tree:typeof frameTree)=>{
         for(const child of tree.childFrames??[]) {
           attach(child.frame.id, tree.frame.id);

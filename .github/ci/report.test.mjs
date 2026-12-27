@@ -490,6 +490,29 @@ test('invalid groups fail at the producer and retain diagnostics for retry', t =
   assert.equal(JSON.parse(readFileSync(join(dir, 'cases.ndjson'))).counts.passed, 1);
 });
 
+test('file summaries and TAP reject contradictory fields and noncanonical counters', () => {
+  const { manifest, cases, tap } = sampleShard(['test.mjs'], 1, 2, {});
+  const check = (data = cases, output = tap) => checkFiles(manifest.files, data, output);
+  assert.equal(check().pass, 2);
+  for (const extra of [{ status: 'FAIL' }, { platform: 'linux-x64' }])
+    assert.throws(() => check(JSON.stringify({ ...JSON.parse(cases), ...extra })));
+  for (const extra of [{ status: 'FAIL' }, { errors: 1 }]) {
+    const row = JSON.parse(cases);
+    Object.assign(row.counts, extra);
+    assert.throws(() => check(JSON.stringify(row)));
+  }
+  for (const [key, value] of [['tests', '2.0'], ['passed', '2e0'], ['failed', '-0'], ['todo', '0.0']]) {
+    const edited = cases.replace(new RegExp('"' + key + '":\\d+'), '"' + key + '":' + value);
+    assert.notEqual(edited, cases);
+    assert.throws(() => check(edited));
+  }
+  for (const [from, to] of [['# tests 2', '# tests 02'], ['# fail 0', '# fail 00'], ['ok 1 -', 'ok 01 -']]) {
+    const edited = tap.replace(from, to);
+    assert.notEqual(edited, tap);
+    assert.throws(() => totals(edited));
+  }
+});
+
 test('file summaries agree with ordered TAP even when group totals match', t => {
   const dir = mkdtempSync(join(tmpdir(), 'report-files-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -594,7 +617,7 @@ test('every root test file runs once and all shards must match this run and comm
   });
   items[1].manifest.attempt = '2';
   const retried = verifyParts();
-  assert.equal(retried.pass, 10171);
+  assert.equal(retried.pass, 10179);
   assert.deepEqual(retried.parts.slice(0, 2).map(p => p.attempt), ['1', '2']);
   for (const [file, names] of Object.entries(policy.coreRegressions)) {
     const i = items.findIndex(item => item.manifest.files.includes(file));

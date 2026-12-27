@@ -489,3 +489,71 @@ for (const method of ['GET', 'CONNECT']) for (const denied of [false, true]) {
     assert.equal(await send(method), 200);
   });
 }
+
+for (const stage of ['robots', 'pacing']) test('Full Chromium never grants a tunnel for a document removed during ' + stage, { timeout: 5000 }, async t => {
+  const noop = async () => {};
+  const pageUrl = 'http://' + host + '/page';
+  const child = new URL('https://' + host + '/nested');
+  const calls = [], grants = [];
+  let removed = true, charged = 0, paced = 0;
+  const session = () => Object.assign(new EventEmitter(), {
+    async send(method, params) {
+      if (method === 'Page.getFrameTree') return { frameTree: { frame: { id: 'main' } } };
+      if (method === 'Fetch.continueRequest' || method === 'Fetch.failRequest') calls.push([params.requestId, method]);
+    },
+    detach: noop,
+  });
+  const protocol = session(), cdp = session();
+  const browser = Object.assign(new EventEmitter(), { isConnected: () => true, newBrowserCDPSession: async () => protocol });
+  const policy = at => async url => {
+    if (url.href !== child.href) return;
+    if (at === 'pacing') paced++;
+    await turn();
+    if (removed && at === stage) cdp.emit('Page.frameDetached', { frameId: 'nested', reason: 'remove' });
+  };
+  const backend = new BrowserBackend(config, { backend: 'chromium', build: 'chromium-full', version: 'fixture' }, {
+    ensureRobots: policy('robots'), pace: policy('pacing'),
+  }, '', () => { charged++; });
+  t.after(() => backend.close());
+  const context = Object.assign(new EventEmitter(), {
+    browser: () => browser, newCDPSession: async () => cdp, cookies: async () => [], isClosed: () => false, unrouteAll: noop,
+    newPage: async () => Object.assign(new EventEmitter(), {
+      context: () => context, url: () => pageUrl, isClosed: () => false, frames: () => [],
+      content: async () => '<h1>page</h1>', close: noop,
+      goto: async () => {
+        const g = backend.generation;
+        grants.push(g.proxy.page.requests);
+        cdp.emit('Page.frameAttached', { frameId: 'nested', parentFrameId: 'main' });
+        protocol.emit('Fetch.requestPaused', { requestId: 'one', frameId: 'nested', resourceType: 'Document',
+          request: { method: 'GET', url: child.href } });
+        await g.gate.idle();
+      },
+    }),
+  });
+  // The first denial interrupts its generation. Let the real backend
+  // retire it and supply a new gate and proxy for the positive control.
+  const start = async () => {
+    const g = backend.generation;
+    Object.assign(g, { started: true, ready: true, browser, context });
+    await g.gate.attach(browser);
+    g.session.save = noop;
+  };
+  const create = backend.createGeneration.bind(backend);
+  backend.createGeneration = () => Object.assign(create(), { start });
+  const first = backend.generation;
+  first.start = start;
+  const fetch = () => backend.fetch(pageUrl, t.signal);
+  await assert.rejects(fetch(), { code: 'POLICY_DENIED', stage: 'browser_guard' });
+  assert.equal(grants[0].owns('CONNECT', host + ':443'), false);
+  assert.equal(paced, stage === 'robots' ? 0 : 1);
+  assert.equal(charged, 0);
+  assert.equal(backend.network_requests, 0);
+  removed = false;
+  assert.equal((await fetch()).status, 200);
+  assert.notEqual(backend.generation, first);
+  assert.equal(grants[1].owns('CONNECT', host + ':443'), true);
+  assert.equal(charged, 1);
+  assert.equal(backend.network_requests, 1);
+  assert.deepEqual(calls, [['one', 'Fetch.failRequest'], ['one', 'Fetch.continueRequest']]);
+  await backend.close();
+});

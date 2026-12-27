@@ -3,7 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { SourceConfig } from '../contracts/schemas.js';
 import { checkedUrl, allowedMethod } from '../config/index.js';
 import { CollectorError, abortError, checkAbort } from '../contracts/errors.js';
-import { BrowserRequestGate, type BrowserDispatch } from './request-gate.js';
+import { BrowserRequestGate, type BrowserAuthorization } from './request-gate.js';
 import { ChromiumPageRequests, GuardProxy } from './guard-proxy.js';
 import { ImpitBackend, isChallenge, statusError, type HttpPage } from './impit.js';
 import type { BrowserFiles } from './browser-files.js';
@@ -47,7 +47,7 @@ export class BrowserBackend {
   private get context() { return this.generation.context; }
   private get proxy() { return this.generation.proxy; }
   private get gate() { return this.generation.gate; }
-  private authorizeRequest?: (request:BrowserDispatch)=>Promise<void | 'omit'>;
+  private authorizeRequest?: BrowserAuthorization;
   private guardFailure?: (error:CollectorError)=>void;
   private readonly session = new SessionStore();
   private readonly scope: SourceConfig;
@@ -72,9 +72,9 @@ export class BrowserBackend {
     return new BrowserResources(this.source, this.files, gate, this.createProxy(gate), this.session, this.dataDir);
   }
   private createGate():BrowserRequestGate {
-    return new BrowserRequestGate(this.files.backend, async request=>{
+    return new BrowserRequestGate(this.files.backend, async (request, checkFrame)=>{
       if(!this.authorizeRequest)throw new CollectorError('POLICY_DENIED','browser_guard','No active page owns this request.');
-      return this.authorizeRequest(request);
+      return this.authorizeRequest(request, checkFrame);
     },error=>this.guardFailure?.(error));
   }
   private createProxy(gate: BrowserRequestGate): GuardProxy {
@@ -327,9 +327,10 @@ export class BrowserBackend {
       const requests = this.files.build === 'chromium-full' ? new ChromiumPageRequests() : undefined;
       let dispatch=Promise.resolve();
       owner.defer('gate-dispatch', () => dispatch, 40);
-      this.authorizeRequest=request=>{
+      this.authorizeRequest=(request, checkFrame)=>{
         const work=dispatch.then(async()=>{
           checkAbort(dispatchSignal);
+          checkFrame?.();
           const document=['Document','main_frame','sub_frame'].includes(request.type);
           // Cancel explicitly unwanted assets at the native pause point, before
           // DNS, robots or proxy dispatch. Count the work even when no bytes
@@ -356,11 +357,15 @@ export class BrowserBackend {
           if(url.protocol==='https:'){
             await this.policy.ensureRobots(url,signal,dispatchSignal);
             checkAbort(dispatchSignal);
+            checkFrame?.();
             // A native redirect pause proves the previous response arrived.
             // Journal work before dispatch must not consume the next interval.
             await this.policy.pace(url,dispatchSignal,request.redirect_count>0?Date.now():0);
           }
-          checkAbort(dispatchSignal);this.onRequest();this.network_requests++;
+          checkAbort(dispatchSignal);
+          checkFrame?.();
+          this.onRequest();
+          this.network_requests++;
           requests?.add(request.method, url);
         });
         dispatch = work.then(() => {}, observeDispatch);

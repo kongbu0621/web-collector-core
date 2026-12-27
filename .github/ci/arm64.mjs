@@ -8,7 +8,7 @@ import { isAbsolute, join } from 'node:path';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import { verifyCheckout } from './checkout.mjs';
 import { readBrowserEvidence, runBrowserChecks, verifyBrowsers } from './browsers.mjs';
-import { sha } from './core.mjs';
+import { checkCount, sha } from './evidence.mjs';
 import { checkBrowserConsumer, checkPack, reviewConsumer } from './report.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
@@ -19,9 +19,7 @@ const npm = (...args) => execFileSync('npm', args, { maxBuffer: 4 * 1024 * 1024,
 // The digest authenticates the selected bytes only relative to the saved
 // pin. Also reject contradictory fields and another platform's installation.
 export function readArm64(bytes, tools) {
-  const receipt = decodeJson(bytes, 'P1 ARM64 receipt', false, (_, token) => {
-    assert.ok(/^(0|[1-9]\d*)$/.test(token) && Number.isSafeInteger(Number(token)), 'Expected integer count or size');
-  });
+  const receipt = decodeJson(bytes, 'P1 ARM64 receipt', false, checkCount);
   const { environment, browsers, pack } = receipt;
   assert.deepEqual(receipt, { environment, browsers, pack });
   assert.deepEqual(environment, { ...tools, machine: 'aarch64', lock: sha(readFileSync('package-lock.json')),
