@@ -75,7 +75,18 @@
         "Chromium rechecks isolated descendants after a renderer-only detach of sibling",
         "Chromium rechecks isolated descendants after a renderer-only detach of reparent",
         "Chromium rechecks isolated descendants after a renderer-only detach of cleanup",
-        "Chromium rechecks isolated descendants after a renderer-only detach of second detach"
+        "Chromium rechecks isolated descendants after a renderer-only detach of second detach",
+        "Chromium handles an isolated frame probe during open",
+        "Chromium handles an isolated frame probe during read",
+        "Chromium handles an isolated frame probe during detach",
+        "Chromium handles an isolated frame probe during missing",
+        "Chromium handles an isolated frame probe during live",
+        "Chromium handles an isolated frame probe during storage",
+        "Chromium handles an isolated frame probe during unexpected",
+        "Chromium reconciles the initial frame snapshot on attach",
+        "Chromium reconciles the initial frame snapshot on remove",
+        "Chromium reconciles the initial frame snapshot on reuse",
+        "Chromium reconciles the initial frame snapshot on conflict"
       ],
       "tests/browser/https-policy.test.mjs": [
         "browser: explicitly allowed cross-origin nested HTTPS frames remain usable"

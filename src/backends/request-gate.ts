@@ -28,6 +28,13 @@ interface FrameProof {
   path: string[];
   revision: number;
 }
+// A renderer can close between enumerating page.frames() and releasing
+// its temporary session. The protocol error alone also describes a crash.
+function closedProbe(error: unknown, frame: Frame): boolean {
+  return error instanceof Error && !(error instanceof CollectorError) &&
+    /^(?:browserContext\.newCDPSession|cdpSession\.(?:send|detach)): Target page, context or browser has been closed$/.test(error.message) &&
+    frame.isDetached();
+}
 export interface LocalProxyHandler { readonly localOnly?: boolean; accepts(url:string):boolean; handle(req:http.IncomingMessage,res:http.ServerResponse):Promise<void> }
 
 // Browser-native pause points. TLS remains end-to-end; no response refetch or local CA.
@@ -163,7 +170,7 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       signal.removeEventListener('abort', disconnect);
     }
   }
-  private async detachSession(session: CDPSession, connected: () => boolean): Promise<void> {
+  private async detachSession(session: CDPSession, connected: () => boolean, probe?: Frame): Promise<void> {
     const failures: CleanupFailure[] = [];
     const disconnected = () => {
       if (this.disconnected.signal.aborted) return true;
@@ -175,7 +182,8 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
     try { await this.command(() => session.detach()); }
     catch (error) {
       // A disconnect can explain a native protocol error, never a failed write.
-      if ((error instanceof CollectorError && error.code === 'STORAGE_ERROR') || !disconnected())
+      if ((error instanceof CollectorError && error.code === 'STORAGE_ERROR') ||
+          (!disconnected() && !(probe && closedProbe(error, probe))))
         failures.unshift({ resource: 'detach', error });
     }
     if (failures.length) throw decideCleanup(undefined, failures);
@@ -227,6 +235,7 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
     const known = new Map(this.ownedFrames);
     const links = new Map<string, { parent: string; frame: Frame }>();
     const revision = this.detachRevision;
+    const connected = () => !page.isClosed() && !!page.context().browser()?.isConnected();
     for (const frame of page.frames()) {
       checkAbort(signal);
       if (frame.page() !== page || frame.isDetached() || !frame.parentFrame()) continue;
@@ -234,32 +243,40 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       try { session = await this.command(() => page.context().newCDPSession(frame)); }
       catch (error) {
         // Same-process frames share the parent's session.
-        if (error instanceof Error && error.message.includes('This frame does not have a separate CDP session')) continue;
+        if (error instanceof Error && !(error instanceof CollectorError) &&
+            error.message.includes('This frame does not have a separate CDP session')) continue;
+        if (closedProbe(error, frame) && connected()) continue;
         throw error;
       }
+      let result;
       try {
         checkAbort(signal);
-        const { frameTree } = await this.command(() => session.send('Page.getFrameTree'));
-        if (!frameTree.frame.parentId || frameTree.frame.id === this.mainFrame) continue;
-        const stack = [frameTree];
-        while (stack.length) {
-          const node = stack.pop()!;
-          const { id: childId, parentId } = node.frame;
-          if (!childId || !parentId || childId === this.mainFrame) return;
-          // An iframe can appear as a leaf in its parent's tree and as
-          // the root of its own renderer. Inspect both sets of children.
-          const previous = links.get(childId);
-          if (previous && previous.parent !== parentId) return;
-          if (known.has(childId) && known.get(childId)?.parent !== parentId) return;
-          links.set(childId, { parent: parentId, frame });
-          for (const child of node.childFrames ?? [])
-            if (child.frame.parentId === node.frame.id) stack.push(child);
-        }
+        result = await this.command(() => session.send('Page.getFrameTree'));
+      } catch (error) {
+        if (closedProbe(error, frame) && connected()) continue;
+        throw error;
       } finally {
-        await this.detachSession(session, () => !page.isClosed() && !!page.context().browser()?.isConnected());
+        await this.detachSession(session, connected, frame);
       }
       checkAbort(signal);
-      if (page.isClosed()) return;
+      if (!connected()) return;
+      if (frame.isDetached()) continue;
+      const { frameTree } = result;
+      if (!frameTree.frame.parentId || frameTree.frame.id === this.mainFrame) continue;
+      const stack = [frameTree];
+      while (stack.length) {
+        const node = stack.pop()!;
+        const { id: childId, parentId } = node.frame;
+        if (!childId || !parentId || childId === this.mainFrame) return;
+        // An iframe can appear as a leaf in its parent's tree and as
+        // the root of its own renderer. Inspect both sets of children.
+        const previous = links.get(childId);
+        if (previous && previous.parent !== parentId) return;
+        if (known.has(childId) && known.get(childId)?.parent !== parentId) return;
+        links.set(childId, { parent: parentId, frame });
+        for (const child of node.childFrames ?? [])
+          if (child.frame.parentId === node.frame.id) stack.push(child);
+      }
       const seen = new Set<string>();
       let current = id;
       while (links.has(current)) {
@@ -417,19 +434,31 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       owner.defer('playwright-frame-detached', () => { page.off?.('framedetached', invalidate); }, 0);
       page.on?.('framedetached', invalidate);
       const attach = (id: string, parent: string) => {
-        if (!this.ownedFrames.has(parent) || this.ownedFrames.has(id)) return;
+        if (!id || !this.ownedFrames.has(parent) || this.ownedFrames.has(id)) return false;
         this.ownedFrames.set(id, { parent });
+        return true;
       };
-      const attached=(event:any)=>{if(!signal.aborted)attach(event.frameId,event.parentFrameId);};
-      const detached=(event:any)=>{
-        if (signal.aborted || event.reason === 'swap') return;
-        for (const probe of this.frameProbes) probe.add(event.frameId);
-        this.ownedFrames.delete(event.frameId);
+      const remove = (frameId: string) => {
+        for (const probe of this.frameProbes) probe.add(frameId);
+        this.ownedFrames.delete(frameId);
         // A parent always enters before its children. A single pass in
         // insertion order drops all descendants even without child events.
         for (const [id, { parent }] of this.ownedFrames) if (parent && !this.ownedFrames.has(parent)) {
           this.ownedFrames.delete(id);
         }
+      };
+      // Events can arrive before the initial tree reply is consumed.
+      // Replay in order so a stale snapshot cannot restore a removed subtree.
+      let changes: Array<() => void> | undefined;
+      const attached = ({frameId, parentFrameId}: {frameId: string; parentFrameId: string}) => {
+        if (signal.aborted) return;
+        if (changes) changes.push(() => attach(frameId, parentFrameId));
+        else attach(frameId, parentFrameId);
+      };
+      const detached = ({frameId, reason}: {frameId: string; reason: string}) => {
+        if (signal.aborted || reason === 'swap') return;
+        if (changes) changes.push(() => remove(frameId));
+        else remove(frameId);
       };
       owner.defer('frame-attached-listener',()=>{session.off('Page.frameAttached',attached);},0);
       session.on('Page.frameAttached',attached);
@@ -437,16 +466,19 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       session.on('Page.frameDetached',detached);
       checkAbort(signal);
       await this.command(() => session.send('Page.enable')); checkAbort(signal);
+      changes = [];
       const {frameTree}=await this.command(() => session.send('Page.getFrameTree')); checkAbort(signal);
       this.mainFrame=frameTree.frame.id;
       this.ownedFrames.set(this.mainFrame, {});
-      const remember=(tree:typeof frameTree)=>{
-        for(const child of tree.childFrames??[]) {
-          attach(child.frame.id, tree.frame.id);
-          remember(child);
+      const trees = [frameTree];
+      for (const tree of trees) {
+        for (const child of tree.childFrames ?? []) {
+          if (child.frame.parentId !== undefined && child.frame.parentId !== tree.frame.id) continue;
+          if (attach(child.frame.id, tree.frame.id)) trees.push(child);
         }
-      };
-      remember(frameTree);
+      }
+      for (const change of changes) change();
+      changes = undefined;
       await this.command(() => session.send('Network.setCacheDisabled',{cacheDisabled:true}));checkAbort(signal);return;
     }
     let timeout:ReturnType<typeof setTimeout>|undefined;let aborted:()=>void=()=>{};

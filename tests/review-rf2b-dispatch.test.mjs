@@ -39,11 +39,11 @@ async function fixture(t, backend, authorize = async () => {}, send = async () =
   t.after(() => gate.close().catch(() => {}));
   await gate.attach(browser);
   if (backend === 'camoufox') await local(gate, '/ready');
-  async function bind(signal = t.signal, onSend) {
+  async function bind(signal = t.signal, onSend, frameTree = { frame: { id: 'main' } }) {
     const cdp = Object.assign(new EventEmitter(), {
       async send(method) {
         if (onSend) await onSend(method);
-        return { frameTree: { frame: { id: 'main' } } };
+        return { frameTree };
       },
       async detach() {},
     });
@@ -810,5 +810,87 @@ for (const change of ['leaf', 'ancestor', 'sibling', 'reparent', 'cleanup', 'sec
     assert.equal(gate.pending.size, 0);
     await gate.close();
     assert.equal(page.listenerCount('framedetached'), 0);
+  });
+}
+
+for (const stage of ['open', 'read', 'detach', 'missing', 'live', 'storage', 'unexpected']) {
+  test('Chromium handles an isolated frame probe during ' + stage, async t => {
+    const authorize = t.mock.fn(async () => {});
+    const { gate, bind, protocol, calls, failures } = await fixture(t, 'chromium', authorize);
+    await bind();
+    const page = gate.page;
+    let gone = false, opened = 0, released = 0, reads = 0;
+    const target = { page: () => page, parentFrame: () => ({}), isDetached: () => false };
+    const other = { ...target, isDetached: () => gone };
+    page.frames = () => [other, target];
+    const closed = method => {
+      if (!gone && stage !== 'live') {
+        gone = true;
+        page.emit('framedetached', other);
+      }
+      return new Error(method + ': Target page, context or browser has been closed');
+    };
+    page.context().newCDPSession = async frame => {
+      if (frame === other && stage === 'open') throw closed('browserContext.newCDPSession');
+      opened++;
+      return {
+        async send() {
+          if (frame === other && !['detach', 'missing'].includes(stage)) throw closed('cdpSession.send');
+          if (frame === target) reads++;
+          const id = frame === other ? 'other' : 'target';
+          const hasLeaf = (frame === other) === (stage === 'missing');
+          return { frameTree: { frame: { id, parentId: 'main' },
+            childFrames: hasLeaf ? [{ frame: { id: 'leaf', parentId: id } }] : [] } };
+        },
+        async detach() {
+          released++;
+          if (frame !== other || stage === 'live') return;
+          if (stage === 'storage') throw new CollectorError('STORAGE_ERROR', 'journal', 'Release failed.');
+          if (stage === 'unexpected') throw new Error('Unexpected release failure.');
+          throw closed('cdpSession.detach');
+        },
+      };
+    };
+    protocol.emit(paused, { ...event(), frameId: 'leaf' });
+    await gate.idle();
+    const error = { missing: 'POLICY_DENIED', live: 'POLICY_DENIED', storage: 'STORAGE_ERROR', unexpected: 'INTERNAL_ERROR' }[stage];
+    assert.deepEqual(calls, ['Fetch.enable', error ? 'Fetch.failRequest' : 'Fetch.continueRequest']);
+    assert.deepEqual(failures.map(e => e.code), error ? [error] : []);
+    assert.equal(authorize.mock.callCount(), error ? 0 : 1);
+    assert.equal(reads, error ? Number(stage === 'missing') : 2);
+    assert.equal(released, opened);
+    assert.equal(gate.frameProbes.size + gate.pending.size, 0);
+    await gate.close();
+  });
+}
+
+for (const change of ['attach', 'remove', 'reuse', 'conflict']) {
+  test('Chromium reconciles the initial frame snapshot on ' + change, async t => {
+    const authorize = t.mock.fn(async () => {});
+    const { gate, bind, protocol, calls, failures } = await fixture(t, 'chromium', authorize);
+    const old = { frame: { id: 'outer', parentId: change === 'conflict' ? 'foreign' : 'main' },
+      childFrames: [{ frame: { id: 'old', parentId: 'outer' } }] };
+    await bind(t.signal, method => {
+      if (method !== 'Page.getFrameTree') return;
+      const cdp = gate.ownerSession;
+      if (change === 'remove' || change === 'reuse')
+        cdp.emit('Page.frameDetached', { frameId: 'outer', reason: 'remove' });
+      if (change === 'attach' || change === 'reuse') {
+        cdp.emit('Page.frameAttached', { frameId: 'outer', parentFrameId: 'main' });
+        cdp.emit('Page.frameDetached', { frameId: 'outer', reason: 'swap' });
+        cdp.emit('Page.frameAttached', { frameId: 'fresh', parentFrameId: 'outer' });
+      }
+    }, { frame: { id: 'main' }, childFrames: change === 'attach' ? [] : [old] });
+    gate.page.frames = () => [];
+    const active = change === 'attach' || change === 'reuse';
+    for (const frameId of ['old', 'outer', 'fresh', 'main']) {
+      const allowed = frameId === 'main' || (frameId !== 'old' && active);
+      protocol.emit(paused, { ...event(frameId), frameId });
+      await gate.idle();
+      assert.equal(calls.at(-1), allowed ? 'Fetch.continueRequest' : 'Fetch.failRequest', frameId);
+    }
+    assert.deepEqual(authorize.mock.calls.map(c => c.arguments[0].main_document), active ? [false, false, true] : [true]);
+    assert.deepEqual(failures.map(e => e.code), Array(active ? 1 : 3).fill('POLICY_DENIED'));
+    await gate.close();
   });
 }

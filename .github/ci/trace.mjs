@@ -26,7 +26,7 @@ function table(text, prefix, expected) {
 
 export function trace(index) {
   const coreSha256 = digest(index);
-  assert.equal(coreSha256, '91a6ec9d2e8890b4589b908ef4dcd1c27adabfac846b7b812529867a0185adf7',
+  assert.equal(coreSha256, '043f33c4fca188c08fcbf02bf0eafa30ca53257e3ce3a26bd10db8bd35efdea4',
     'Review per-file test names and counts against the previous accepted archive');
   return { coreSha256, ...link(index) };
 }
