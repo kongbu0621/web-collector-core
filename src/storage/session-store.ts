@@ -10,6 +10,7 @@ import { safeDirectory, noSymlink } from './run-store.js';
 import { CollectorError } from '../contracts/errors.js';
 import { LocalLock } from './local-lock.js';
 import { hash } from '../contracts/hash.js';
+import { collectorIdentity } from '../contracts/client-identity.js';
 import type { BackendName, SourceConfig } from '../contracts/schemas.js';
 import { assertFileRevision, singleFileState, unchanged, writeAtomicFile, type FileRevision } from './file-resources.js';
 import { assertDirectory, classifyStorage, holdDirectoryForSync, StorageOwner, storageFailure } from './storage-owner.js';
@@ -43,6 +44,7 @@ export class SessionStore {
     this.opening = true;
     try { await owner.run(async () => {
       this.binding = hash({ source_id: source.source_id, source_version: source.source_version,
+        ...(source.identify_collector ? { client: collectorIdentity } : {}),
         hosts: source.allowed_hosts, resources: source.resource_hosts, private_addresses: source.allowed_private_addresses,
         backend, version, post_endpoints: source.read_only_post_endpoints, http: source.http, browser: source.browser });
       const root = await safeDirectory(dataDir, true);

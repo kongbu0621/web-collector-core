@@ -3,6 +3,7 @@ import { getPublicSuffix } from 'tough-cookie';
 import { z } from 'zod';
 import type { SourceConfig } from '../contracts/schemas.js';
 import { CollectorError, abortError, checkAbort } from '../contracts/errors.js';
+import { collectorIdentity } from '../contracts/client-identity.js';
 import { ResourceScope, type CleanupReport } from '../core/resource-scope.js';
 import { decideCleanup } from '../core/cleanup-decision.js';
 import { decideOperationFailure } from '../core/run-decision.js';
@@ -104,6 +105,32 @@ export function checkedBrowserStorage(state: unknown, source: SourceConfig, back
     }
   }
   return state as Exclude<BrowserContextOptions['storageState'], string | undefined>;
+}
+
+// Discover this launch's native agent without a destination, session state
+// or network access. Finish releasing the probe before restoring any origins.
+export async function identifiedUserAgent(browser: Browser, signal: AbortSignal): Promise<string> {
+  checkAbort(signal);
+  const probe = new ResourceScope();
+  let primary: CollectorError | undefined, agent = '';
+  try {
+    const context = await probe.acquire('identity-probe', () => browser.newContext({
+      offline: true, serviceWorkers: 'block',
+    }), value => value.close());
+    checkAbort(signal);
+    const page = await context.newPage();
+    checkAbort(signal);
+    if (page.url() !== 'about:blank') throw new Error('Expected a blank identity probe.');
+    agent = await page.evaluate(() => navigator.userAgent);
+    if (typeof agent !== 'string' || !agent.trim() || /[^\x20-\x7e]/.test(agent))
+      throw new CollectorError('CAPABILITY_UNAVAILABLE', 'browser_launch', 'Native browser identification unavailable.');
+  } catch (error) {
+    primary = browserError(error, isConnected(browser));
+  }
+  const failures = await probe.close();
+  const failure = decideCleanup(signal.aborted ? abortError(signal) : primary, failures);
+  if (failure) throw failure;
+  return agent + ' ' + collectorIdentity;
 }
 
 // A context can be closing before its close event reaches the listener.
@@ -211,6 +238,9 @@ export class BrowserResources {
         saved, this.gate.addonDirectory);
       this.browser = launched.browser; this.version = this.browser.version(); checkAbort(signal);
       checkConnection();
+      const userAgent = this.source.identify_collector ? await identifiedUserAgent(this.browser, signal) : undefined;
+      checkAbort(signal);
+      checkConnection();
       const restoration = new AbortController();
       await this.gate.attach(this.browser, storageState?.origins?.length ? {
         origins: storageState.origins.map(site => site.origin),
@@ -221,6 +251,7 @@ export class BrowserResources {
       if (this.files.backend === 'camoufox') { this.session.state.config = launched.config; this.session.state.prefs = launched.prefs; }
       try {
         this.context = await this.contexts.acquire('context', () => this.browser!.newContext({
+          ...(userAgent ? { userAgent } : {}),
           serviceWorkers: 'block', acceptDownloads: false, ignoreHTTPSErrors: false,
           viewport: this.files.backend === 'camoufox' ? null : { width: 1280, height: 720 },
           storageState,

@@ -47,6 +47,8 @@ for (const name of schemas) {
   }
   if (name === 'page.schema.json') optional(after, 'evidence');
   if (name === 'source.schema.json') {
+    assert.deepEqual(after.properties.identify_collector, { type: 'boolean' });
+    optional(after, 'identify_collector');
     const browser = after.properties.browser;
     assert.deepEqual(browser.properties.omit_assets, { type: 'array', minItems: 1, maxItems: 2,
       items: { type: 'string', enum: ['external', 'images'] } });

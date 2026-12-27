@@ -74,6 +74,7 @@ export const sourceSchema = declaredObject({
   allowed_private_addresses: z.array(z.string().min(1).max(45)).max(32).default([]),
   mode: z.enum(['http', 'browser', 'stealth', 'auto']).default('http'),
   resource_hosts: z.array(z.string().min(1).max(253)).max(100).default([]),
+  identify_collector: z.boolean().optional(),
   allowed_backends: z.array(backendSchema).min(1).max(3).default(['impit', 'chromium', 'camoufox']),
   session_ref: identifier.optional(),
   session_clear_on_auth_failure: z.boolean().optional(),

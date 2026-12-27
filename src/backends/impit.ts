@@ -3,6 +3,7 @@ import { rejectReflection } from '../config/credentials.js';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { MIMEType } from 'node:util';
 import { CookieJar } from 'tough-cookie';
+import { collectorIdentity } from '../contracts/client-identity.js';
 import robotsParser from 'robots-parser';
 import { load } from 'cheerio';
 import { clearTemplateContents } from '../adapters/html.js';
@@ -282,6 +283,7 @@ export class ImpitBackend {
         }
         const markDispatched = this.paceState?.dispatched;
         const headers: Record<string, string> = {};
+        if (this.source.identify_collector) headers['user-agent'] = collectorIdentity;
         const prepare = async () => {
           await this.pace(url, admission, 0, { beforeWait: suspend, prepareOnly: !!markDispatched });
           if (activeSince === undefined) {

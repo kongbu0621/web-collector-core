@@ -8,9 +8,10 @@ import { decodeJson } from './install-browsers.mjs';
 import { configuration, content, digest, modes, plan, targets } from './practice-source.mjs';
 
 export function stop(row) {
-  return [401, 403, 407, 429].includes(row.http) || row.http >= 500 ||
-    ['RATE_LIMITED', 'AUTH_REQUIRED', 'POLICY_DENIED', 'CANCELLED', 'STORAGE_ERROR', 'NETWORK_ERROR'].includes(row.code);
+  return row.http !== 200 || ![null, 'CONTENT_INVALID', 'HUMAN_REQUIRED', 'BLOCKED'].includes(row.code);
 }
+
+const validContent = row => row.valid_content === true && row.code === null && !row.partial && row.http === 200;
 
 export function evaluateSamples(samples) {
   assert.ok(samples.length <= plan.length);
@@ -31,18 +32,16 @@ export function evaluateSamples(samples) {
     const rows = samples.filter(match);
     const count = code => rows.filter(row => row.code === code).length;
     aggregate.push({ kind, mode, expected, trials: rows.length, not_run: expected - rows.length,
-      valid: rows.filter(row => row.valid_content).length, partial: rows.filter(row => row.partial).length,
+      valid: rows.filter(validContent).length, partial: rows.filter(row => row.partial).length,
       blocked: count('BLOCKED'), rate_limited: count('RATE_LIMITED'), human_required: count('HUMAN_REQUIRED'), network_error: count('NETWORK_ERROR'),
       elapsed_ms: rows.reduce((n, row) => n + row.duration_ms, 0) });
   }
   // Retain the original, stricter all-trials result alongside requirement 6.4.
   const complete = samples.length === plan.length;
-  const all = complete && !samples.some(stop) && samples.every(row => row.valid_content);
-  const reached = row => row.http === 200 && (row.mode === 'http' || !!row.version) &&
-    [null, 'CONTENT_INVALID', 'HUMAN_REQUIRED', 'BLOCKED'].includes(row.code);
-  const controls = complete && samples.every(reached) && !samples.some(stop);
-  const valid = controls && samples.slice(0, 3).every(row => row.valid_content) &&
-    samples.some(row => row.kind === 'antibot' && row.mode === 'stealth' && row.valid_content);
+  const controls = complete && samples.every(row => !stop(row) && (row.mode === 'http' || !!row.version));
+  const all = controls && samples.every(validContent);
+  const valid = controls && samples.slice(0, 3).every(validContent) &&
+    samples.some(row => row.kind === 'antibot' && row.mode === 'stealth' && validContent(row));
   return { aggregate, acceptance: all ? 'PASS' : controls ? 'FAIL' : 'BLOCKED',
     a07: valid ? 'PASS' : controls ? 'FAIL' : 'BLOCKED' };
 }
@@ -178,7 +177,7 @@ export function compareJournal(dir, config, events, records) {
   } finally { db.close(); }
 }
 
-export async function replaySample(data_dir, run_id, spec, interval, runtime) {
+export async function replaySample(data_dir, run_id, spec, interval, runtime, stream) {
   assert.match(run_id, /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/);
   const dir = join(data_dir, 'runs', run_id);
   assert.ok(lstatSync(dir).isDirectory());
@@ -189,6 +188,7 @@ export async function replaySample(data_dir, run_id, spec, interval, runtime) {
   };
   const log = read('events.jsonl'), payload = read('records.jsonl'), input = read('config.json');
   const events = rows(log);
+  if (stream) assert.deepEqual(events, stream);
   assert.equal(events[0].run_id, run_id);
   const config = decodeJson(input, 'config', false), records = rows(payload);
   const sample = inspectSample(spec, interval, runtime, config, events, records);

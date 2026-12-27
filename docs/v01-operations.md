@@ -613,25 +613,37 @@ node /absolute/current/tests/diagnostics/stability.mjs docs/evidence/s57-stabili
 
 ## 真实来源
 
-最近一次[获准来源复核](v01-validation.md#获准来源复核)收到 403 后停止。以下为历史命令，当前不要重试。取得新的明确授权、样本及范围后再准备相应的验收运行。
+仅在两站继续开放相应练习、使用范围明确获准时，才在隔离的本机环境实测。静态和动态对照使用 [ToScrape 练习目录](https://toscrape.com/)列出的 Quotes 首页和 JavaScript 页。请求头检查使用 [Scrape This Site 高级练习](https://www.scrapethissite.com/pages/advanced/)的指定题目，遵守[站点说明](https://www.scrapethissite.com/faq/)中的标识、频率和 robots 约束。此前[收到 403 的来源](v01-validation.md#获准来源复核)不在当前实测范围内，不重试。
 
-仅在确认练习站持续允许测试、所在地及使用范围获准时运行，保留 robots、TLS、预算和来源边界。报告路径必须是未使用的私有文件路径。完整报告留在本机，入库前只摘录脱敏统计。脚本任何样本未通过都会返回非零，须同时查看传输、权限和内容判定。真实场景按照[需求第 6.4 节](requirements-v0.1.md)单独核对。
+### 客户端标识
 
-```bash
-node scripts/verify-real-sources.mjs --data-dir /absolute/real-data --browser-manifest "$COLLECTOR_TEST_BROWSER_MANIFEST" --report /absolute/new-report.json
-```
+来源配置顶层可选布尔字段 `identify_collector` 默认为关闭。开启时 HTTP 客户端在 User-Agent 中声明 `web-collector-core/0.1 (+https://github.com/kongbu0621/web-collector-core)`，浏览器在自身标识后追加同一声明。生效范围包括 robots、重定向和允许的子资源。浏览器先通过独立的离线上下文读取自身标识，再关闭该上下文并启动采集。此字段不接受自定义头值。已有会话保持原配置可继续使用，切换标识时请使用独立的 `session_ref`。
 
-运行时选择独立、无代理或凭据的本机环境和未使用的数据目录。在 POSIX 系统上已有的空目录须为当前用户私有。仅显式执行上面的命令才访问练习站。命令检查当前提交、编译目录、依赖锁和平台锁，先用 TLS 获取 robots 和首页，确认两项练习仍有链接，动态商品接口也在许可范围内。不接受任意目标、跨站请求、重定向和 POST。任务只用 GET，单次尝试，每次至少间隔 2.2 秒，遇到更长的抓取间隔按站点规则等待，超过 10 秒时停止。出现权限拒绝、认证、限流或网络错误后停止后续试验。未执行的样本单独列入 `not_run`。
+### 运行与复核
 
-静态首页的标题和动态页的 12 个商品名分别按去除首尾空白、折叠连续空白、排序后 JSON 的 SHA-256 核对。练习数据变化时先重新核实来源和字段。挑战场景交替使用 Chromium 和 Camoufox 各三次，保留失败，只有目标页实际提交了预期成功标记才记为有效。所有样本通过时 `acceptance` 才是 PASS，脚本退出 0。存在未通过的样本时退出 1，`a07` 单独按第 6.4 节核对普通浏览器对照、重复次数与至少一次有效的 Camoufox 目标内容。环境、许可、日志或摘要无效时退出 2，不计通过。
-
-保存输出的 SHA-256，使用原提交和同一构建离线复核，复核时不发出网络请求。复核器在同一 SQLite 只读事务内逐项对照配置、事件和已确认记录，并要求本地状态文件、终态事件与 SDK 回读结果相符。
+先编译干净的源码检出，使用已校验的本机浏览器清单。选择独立、无代理或凭据的环境。下面的 POSIX 示例创建私有目录。只有显式指定 `--live` 才能发起实测。在线和离线参数互斥，不允许在公共 CI 实测。
 
 ```bash
-node scripts/verify-real-sources.mjs --data-dir /absolute/real-data --browser-manifest "$COLLECTOR_TEST_BROWSER_MANIFEST" --report /absolute/new-report.json --check-sha256 "$PRACTICE_SHA256"
+work=$(mktemp -d)
+node scripts/verify-real-sources.mjs --live --data-dir "$work/data" \
+  --browser-manifest "$COLLECTOR_TEST_BROWSER_MANIFEST" --report "$work/report.json"
 ```
 
-程序逐个比对来源配置、后端、版本、时间、记录键、内容、事件、落盘记录和完成状态。摘要只能核实保管后的文件完整性，不能证明外部链接仍有效或网络出口未变。保持同机、同出口和同一轮次。不要将这些数据或报告上传至公共工作流。
+脚本只访问固定的 HTTPS 目标。先复查 robots、练习目录、未渲染页面和请求头对照。目录站和 Quotes 的 robots 允许明确的 404 或 410，高级练习站须取得有效规则。普通自报身份的 HTTP 探针应收到题目特定的 400 和已核对的正文摘要，任何其他错误均不计入有效对照。仅使用 GET，禁用重定向、跨站资源和登录，每个采集任务只允许一次尝试。间隔至少 3 秒，服从更长的抓取间隔，超过 10 秒时停止。遇到拒绝、认证、人工处理、限流或网络错误即停止后续试验，并保留已完成结果。未执行数单列在 `not_run`。
+
+静态和动态页面分别核对 10 个作者名，折叠空白后按页面顺序计算 JSON 数组的 SHA-256，保留重复值。动态页面还须确认渲染前没有目标元素且内嵌数据匹配。请求头练习交替运行 Chromium 和 Camoufox 各三次，逐次核对成功内容的固定摘要。此场景只验证该练习的请求头判定。站点内容变化时先复核适用范围及数据，不能直接以实测响应重设通过条件。
+
+所有 9 次均有效时 `acceptance` 为 PASS，退出 0。其余已生成报告的试验退出 1。`a07` 按[需求第 6.4 节](requirements-v0.1.md)另行核对完整的对照与重复次数，并要求 Camoufox 至少一次取得有效的练习内容。环境、许可、日志或摘要无效时退出 2，不计通过。
+
+单独保存输出中的 `sha256` 为 `PRACTICE_SHA256`。使用原提交及同一构建离线复核，复核时不向站点发起请求。
+
+```bash
+node scripts/verify-real-sources.mjs --data-dir "$work/data" \
+  --browser-manifest "$COLLECTOR_TEST_BROWSER_MANIFEST" --report "$work/report.json" \
+  --check-sha256 "$PRACTICE_SHA256"
+```
+
+复核器重读私有的预检响应，核对提交与文件树、构建、测试输入、依赖与浏览器锁、清单和 npm 包完整性。在单个运行的 SQLite 只读事务内逐项对照配置、事件和已确认记录，并要求状态文件、终态事件和 SDK 回读一致。摘要只能核实保管后的文件完整性，不能证明网络出口未变。保持同机、同出口和同一轮次。原始响应、记录和详细报告只留本机，不上传公共 CI 或代码仓库。公共 CI 缺少独立私有证据时 A07 保持 BLOCKED。
 
 ### 可选的浏览器资源过滤
 
@@ -639,7 +651,7 @@ node scripts/verify-real-sources.mjs --data-dir /absolute/real-data --browser-ma
 
 ### 本机代理对照诊断
 
-若上述命令在 dns 阶段失败，可从已编译的 Linux x64 源码检出目录做独立对照。仅在练习站仍明确允许测试且本机代理受信任时使用。诊断脚本只认显式开关和环境中的 HTTPS_PROXY，接受无凭据的 `http://127.0.0.1:端口`。没有通用目标参数。不会修改系统证书库或复用个人浏览器配置。
+以下为旧来源的历史诊断命令，收到 403 后已停用。当前两站不适用，请勿执行。仅在练习站仍明确允许测试且本机代理受信任时使用。诊断脚本只认显式开关和环境中的 HTTPS_PROXY，接受无凭据的 `http://127.0.0.1:端口`。没有通用目标参数。不会修改系统证书库或复用个人浏览器配置。
 
 ```bash
 node scripts/diagnose-practice-proxy.mjs --use-https-proxy \

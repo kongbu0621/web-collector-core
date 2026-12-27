@@ -130,10 +130,9 @@ S2 接受 v1/v2 来源和请求输入，规范化为 v2；输出统一 `schema_v
 npm run check
 COLLECTOR_TEST_BROWSER_MANIFEST=/absolute/collector-browsers/manifest.json npm run test:browsers
 COLLECTOR_TEST_BROWSER_MANIFEST=/absolute/collector-browsers/manifest.json npm run verify:package
-node scripts/verify-real-sources.mjs --browser-manifest /absolute/collector-browsers/manifest.json --data-dir /absolute/real-source-data --report /absolute/real-source-report.json
 ```
 
-浏览器专项缺少 manifest 会直接失败，不能静默跳过并算通过。真实来源脚本显式运行，按同一环境记录静态、动态及三组普通浏览器/Camoufox 对照。网络失败不计为反爬有效性样本。
+浏览器专项缺少 manifest 会直接失败，不能静默跳过并算通过。真实来源脚本须按[当前操作手册](v01-operations.md#真实来源)显式运行，按同一环境记录静态、动态及三组普通浏览器/Camoufox 对照。网络失败不计为反爬有效性样本。
 
 升级依赖和浏览器锁后必须重跑这些检查；不要修改锁文件伪装旧会话兼容。卸载可删除项目依赖/构建目录和指定浏览器缓存；采集数据与会话单独保留，由用户明确决定何时删除。
 

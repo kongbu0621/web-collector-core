@@ -5,19 +5,25 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileS
 import { isAbsolute, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
-import { buildDigest } from '../.github/ci/core.mjs';
+import { buildDigest, testsDigest } from '../.github/ci/core.mjs';
 import { verifyCheckout } from '../.github/ci/checkout.mjs';
 import { collect, versions } from '../dist/index.js';
 import { decodeJson } from './install-browsers.mjs';
 import { evaluateSamples, replaySample, stop } from './practice-evidence.mjs';
 import { permission } from './practice-permission.mjs';
-import { configuration, digest, origin, plan } from './practice-source.mjs';
+import { configuration, digest, plan } from './practice-source.mjs';
+import { verifyPackagedBuild } from './architecture.mjs';
 
-const { values } = parseArgs({ options: {
-  'browser-manifest': { type: 'string' }, 'data-dir': { type: 'string' },
-  report: { type: 'string' }, 'check-sha256': { type: 'string' },
-} });
-const { 'data-dir': data_dir, 'browser-manifest': browser_manifest, report, 'check-sha256': expected } = values;
+function argumentsForRun() {
+  const { values, tokens } = parseArgs({ tokens: true, options: {
+    'browser-manifest': { type: 'string' }, 'data-dir': { type: 'string' },
+    report: { type: 'string' }, 'check-sha256': { type: 'string' }, live: { type: 'boolean' },
+  } });
+  assert.equal(tokens.length, Object.keys(values).length);
+  assert.equal(values.live === true, values['check-sha256'] === undefined);
+  if (!values.live) assert.match(values['check-sha256'], /^[a-f0-9]{64}$/);
+  return values;
+}
 const git = name => execFileSync('git', ['rev-parse', name], { encoding: 'utf8' }).trim();
 const iso = text => {
   assert.equal(new Date(text).toISOString(), text);
@@ -25,7 +31,22 @@ const iso = text => {
 };
 const receipt = bytes => decodeJson(bytes, 'private practice report', false);
 
+function packageIdentity() {
+  const npm = process.env.npm_execpath;
+  const args = ['pack', '--ignore-scripts', '--offline', '--dry-run', '--json'];
+  const packed = receipt(execFileSync(npm ? process.execPath : 'npm', npm ? [npm, ...args] : args,
+    { maxBuffer: 4 * 1024 * 1024, timeout: 120000 }));
+  assert.equal(packed.length, 1);
+  const [{ name, version, integrity, files }] = packed;
+  assert.equal(name, 'web-collector-core');
+  assert.match(integrity, /^sha512-[A-Za-z0-9+/]{86}==$/);
+  verifyPackagedBuild(process.cwd(), files, process.cwd());
+  return { name, version, integrity, files: files.length };
+}
+
+let stage = 'setup';
 async function main() {
+  const { 'data-dir': data_dir, 'browser-manifest': browser_manifest, report, 'check-sha256': expected } = argumentsForRun();
   assert.ok([data_dir, browser_manifest, report].every(path => path && isAbsolute(path)));
   const head = git('HEAD');
   verifyCheckout(head);
@@ -36,18 +57,18 @@ async function main() {
   assert.equal(JSON.parse(browser).platform, platform);
   const runtime = { http, browser, versions: versions() };
   function inputs() {
-    return { head, tree: git('HEAD^{tree}'), build: buildDigest(), platform, versions: versions(),
+    return { head, tree: git('HEAD^{tree}'), build: buildDigest(), tests: testsDigest(), platform, versions: versions(),
+      package: packageIdentity(),
       dependencies: digest(readFileSync('package-lock.json')), manifest: digest(readFileSync(browser_manifest)),
       browser: digest(browser), http: digest(http) };
   }
-  const before = inputs();
   let document, sha256;
   if (expected !== undefined) {
     const bytes = readFileSync(report);
     sha256 = digest(bytes);
     assert.equal(sha256, expected);
     document = receipt(bytes);
-    assert.deepEqual(document.inputs, before);
+    assert.ok(document?.permission && Array.isArray(document.permission.entries) && Array.isArray(document.samples));
   } else {
     assert.ok(!process.env.CI && !process.env.GITHUB_ACTIONS && !existsSync(report));
     assert.ok(!process.env.NODE_TLS_REJECT_UNAUTHORIZED && !process.env.NODE_USE_ENV_PROXY);
@@ -57,28 +78,33 @@ async function main() {
     assert.ok(info.isDirectory() && readdirSync(data_dir).length === 0);
     if (process.platform !== 'win32') assert.ok(info.uid === process.getuid() && (info.mode & 0o077) === 0);
   }
-  const policy = expected === undefined ? await permission() : document.permission;
-  assert.equal(policy.origin, origin);
-  assert.ok(Number.isInteger(policy.interval) && policy.interval >= 2200 && policy.interval <= 10000);
-  for (const key of ['robots', 'home']) assert.match(policy[key], /^[a-f0-9]{64}$/);
+  stage = 'build';
+  const before = inputs();
+  if (document) assert.deepEqual(document.inputs, before);
+  stage = 'permission';
+  const policy = await permission(data_dir, expected === undefined ? { live: true } : { saved: document.permission });
+  assert.ok(Number.isInteger(policy.interval) && policy.interval >= 3000 && policy.interval <= 10000);
   assert.ok(iso(policy.checked) >= iso(policy.started) + policy.interval);
   const samples = [];
   for (const spec of plan) {
-    let id;
+    stage = 'trial ' + (samples.length + 1);
+    let id, stream;
     if (expected !== undefined) {
       id = document.samples[samples.length].run_id;
     } else {
       await sleep(policy.interval + 100);
       const { source, request } = configuration(spec, policy.interval);
-      for await (const event of collect(request, { source, data_dir, browser_manifest })) id ??= event.run_id;
+      stream = await Array.fromAsync(collect(request, { source, data_dir, browser_manifest }));
+      id = stream[0].run_id;
     }
-    const row = await replaySample(data_dir, id, spec, policy.interval, runtime);
+    const row = await replaySample(data_dir, id, spec, policy.interval, runtime, stream);
     assert.ok(iso(row.started_at) >= iso(samples.at(-1)?.finished_at ?? policy.checked) + policy.interval);
     assert.ok(iso(row.finished_at) - iso(policy.started) <= 30 * 60 * 1000);
     samples.push(row);
     console.error(row.kind, row.mode, row.repeat, row.valid_content ? 'CONTENT' : row.code ?? 'INVALID', row.http);
-    if (stop(row)) break;
+    if (stop(row) || row.code === 'BLOCKED' || row.code === 'HUMAN_REQUIRED') break;
   }
+  stage = 'evidence';
   assert.deepEqual(readdirSync(join(data_dir, 'runs')).sort(), samples.map(s => s.run_id).sort());
   verifyCheckout(head);
   assert.deepEqual(inputs(), before);
@@ -96,5 +122,5 @@ async function main() {
 // Do not dump assertion operands, local paths, environment or untrusted content.
 process.exitCode = 2;
 main().then(code => { process.exitCode = code; }, () => {
-  console.error('Invalid practice setup, permission, trial or evidence. No pass. Keep the local journals for review.');
+  console.error('Practice verification failed at ' + stage + '. No pass. Keep the local journals for review.');
 });

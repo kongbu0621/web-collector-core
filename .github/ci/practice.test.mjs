@@ -6,9 +6,10 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fixture, source } from '../../tests/fixture.mjs';
 import { collect } from '../../dist/index.js';
-import { checkRules, checkExercises } from '../../scripts/practice-permission.mjs';
+import { checkRules, checkExercises, permission, verifyResponse } from '../../scripts/practice-permission.mjs';
 import { compareJournal, checkRateLimit, evaluateSamples, stop } from '../../scripts/practice-evidence.mjs';
-import { configuration, content, modes, plan } from '../../scripts/practice-source.mjs';
+import { configuration, content as orderedContent, legacyConfiguration, legacyContent as content,
+  modes, plan, targets } from '../../scripts/practice-source.mjs';
 
 test('A07 policy requires both advertised exercises and the product endpoint', () => {
   const home = '<h1>Scraping demo pages</h1><a href="/javascript-rendering">A</a><a href="/antibot-challenge">B</a>';
@@ -23,7 +24,7 @@ test('A07 policy requires both advertised exercises and the product endpoint', (
     'Disallow: /ajax/products/json', 'Disallow: /antibot-challenge'].map(v => policy + v)])
     assert.throws(() => checkRules(value));
   for (const spec of plan) {
-    const { source } = configuration(spec, 2400);
+    const { source } = legacyConfiguration(spec, 2400);
     assert.equal(source.respect_robots_txt, true);
     assert.deepEqual(source.allowed_hosts, ['www.scrapingcourse.com']);
     assert.deepEqual(source.resource_hosts, []);
@@ -127,4 +128,101 @@ test('A07 offline replay never performs live access on malformed evidence', t =>
     '74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b'], { timeout: 30000, encoding: 'utf8' });
   assert.equal(child.status, 2);
   assert.doesNotMatch(child.stderr, /AssertionError|ENOENT|https?:/);
+});
+
+test('A07 pins the identified client and single-attempt scope for every public exercise', () => {
+  const urls = {
+    static: 'https://quotes.toscrape.com/',
+    dynamic: 'https://quotes.toscrape.com/js/',
+    antibot: 'https://www.scrapethissite.com/pages/advanced/?gotcha=headers',
+  };
+  for (const spec of plan) {
+    const { source, request } = configuration(spec, 4000);
+    const url = urls[spec.kind];
+    assert.deepEqual(request.seed_urls, [url]);
+    assert.deepEqual(source.allowed_hosts, [new URL(url).hostname]);
+    assert.deepEqual(source.resource_hosts, []);
+    assert.deepEqual(source.read_only_post_endpoints, []);
+    assert.equal(source.respect_robots_txt, true);
+    assert.equal(source.identify_collector, true);
+    assert.equal(source.mode, spec.mode);
+    assert.deepEqual(source.browser.omit_assets, ['external', 'images']);
+    assert.equal(source.limits.max_total_attempts, 1);
+    assert.equal(source.limits.max_redirects, 0);
+    assert.equal(source.limits.challenge_wait_ms, 0);
+    assert.equal(source.limits.min_interval_ms, 4000);
+  }
+});
+
+test('A07 rejects missing exercise rules, excessive delays and unexpected control responses', () => {
+  const rules = (key, status, body) => verifyResponse(key, status, 'text/plain', Buffer.from(body));
+  const agent = 'User-agent: *\n';
+  assert.equal(rules('quote-rules', 404, ''), 3000);
+  assert.equal(rules('catalog-rules', 410, ''), 3000);
+  assert.equal(rules('exercise-rules', 200, agent + 'Crawl-delay: 5\nCrawl-delay: 1'), 5000);
+  for (const status of [401, 403, 404, 410, 429, 500])
+    assert.throws(() => rules('exercise-rules', status, agent));
+  for (const [key, directive] of [['quote-rules', 'Disallow: /js/'], ['quote-rules', 'Disallow: /static/'],
+    ['catalog-rules', 'Disallow: /'], ['exercise-rules', 'Disallow: /pages/advanced/?gotcha=headers'],
+    ['exercise-rules', 'Crawl-delay: 11']]) assert.throws(() => rules(key, 200, agent + directive));
+  for (const status of [200, 400, 403, 429])
+    assert.throws(() => verifyResponse('negative', status, 'text/html', Buffer.from('unexpected error')));
+  assert.throws(() => verifyResponse('quote-rules', 200, 'text/html', Buffer.from(agent)));
+  assert.throws(() => verifyResponse('quote-rules', 404, 'text/plain', Buffer.alloc(524289)));
+});
+
+test('A07 requires advertised paths, an unrendered control and ordered content', () => {
+  const catalog = '<h1>Web scraping sandbox</h1><a href="http://quotes.toscrape.com/">Default</a>' +
+    '<a href="http://quotes.toscrape.com/js">JavaScript</a>';
+  const exercise = '<a href="/pages/advanced/?gotcha=headers">Spoofing headers</a>';
+  const page = (key, html) => verifyResponse(key, 200, 'text/html', Buffer.from(html));
+  page('catalog', catalog);
+  page('advanced', exercise);
+  for (const bad of [catalog.replace('JavaScript', 'Other'), catalog.replace('/js"', '/"'),
+    '<base href="/">' + catalog, '<input type=password>' + catalog]) assert.throws(() => page('catalog', bad));
+  assert.throws(() => page('advanced', '<template>' + exercise + '</template>'));
+  assert.throws(() => page('advanced', exercise.replace('headers"', 'other"')));
+  assert.throws(() => page('unrendered', '<script>var data = [];</script>'));
+  assert.throws(() => page('unrendered', '<div class="quote"><b class="author">X</b></div>'));
+  assert.equal(targets.static.digest, targets.dynamic.digest);
+  assert.equal(targets.dynamic.count, 10);
+  const ordered = values => orderedContent('static', values).contentSha256;
+  assert.equal(ordered(['a  b', ' c ']), ordered(['a b', 'c']));
+  assert.notEqual(ordered(['a', 'b']), ordered(['b', 'a']));
+  assert.notEqual(ordered(['a', 'b']), ordered(['a', 'b', 'b']));
+  assert.equal(orderedContent('antibot', ['Success']).matched, false);
+});
+
+test('A07 rejects inconsistent content flags and incomplete browser comparisons', () => {
+  const rows = plan.map((item, i) => ({ ...item, backend: modes[item.mode], run_id: String(i),
+    code: null, http: 200, version: 'test', duration_ms: 1, valid_content: true, partial: false }));
+  for (const patch of [{ partial: true }, { code: 'CONTENT_INVALID' }, { valid_content: 'yes' },
+    { version: null }, { http: 403 }]) {
+    const copy = structuredClone(rows);
+    for (const row of copy.filter(r => r.kind === 'antibot' && r.mode === 'stealth')) Object.assign(row, patch);
+    const check = () => evaluateSamples(copy);
+    if (patch.http) assert.throws(check);
+    else {
+      assert.notEqual(check().acceptance, 'PASS');
+      assert.notEqual(check().a07, 'PASS');
+    }
+  }
+});
+
+test('A07 requires exactly one explicit live or offline mode and rejects duplicate options', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'practice-mode-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const invalid of [{}, { live: 'false', saved: { entries: [] } }, { live: true, saved: {} }])
+    await assert.rejects(permission(dir, invalid), assert.AssertionError);
+  const block = join(dir, 'block.mjs');
+  writeFileSync(block, 'globalThis.fetch = () => process.exit(88);');
+  const check = ['--check-sha256', '1'.repeat(64)];
+  for (const flags of [[], ['--live', ...check], ['--live', '--live'], [...check, ...check]]) {
+    const child = spawnSync(process.execPath, ['--import', block, 'scripts/verify-real-sources.mjs',
+      '--report', join(dir, 'new.json'), '--browser-manifest', block, '--data-dir', join(dir, 'data'), ...flags],
+    { timeout: 30000, encoding: 'utf8' });
+    assert.equal(child.status, 2);
+    assert.match(child.stderr, /failed at setup/);
+    assert.doesNotMatch(child.stderr, /AssertionError|ENOENT|https?:/);
+  }
 });

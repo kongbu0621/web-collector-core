@@ -77,6 +77,9 @@
         "maxLength": 253
       }
     },
+    "identify_collector": {
+      "type": "boolean"
+    },
     "allowed_backends": {
       "default": [
         "impit",
