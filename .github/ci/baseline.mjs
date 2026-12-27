@@ -24,7 +24,8 @@ const npm = process.env.npm_execpath
   ? execFileSync(process.execPath, [process.env.npm_execpath, '--version'])
   : execFileSync('npm', ['--version']);
 console.log(JSON.stringify({
-  baseline, head, version: JSON.parse(readFileSync('package.json', 'utf8')).version,
+  baseline, head, tree: git('rev-parse', 'HEAD^{tree}'), checkedAt: new Date().toISOString(),
+  version: JSON.parse(readFileSync('package.json', 'utf8')).version,
   node: process.version, npm: npm.toString().trim(),
   python: execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['--version']).toString().trim(),
   platform: process.platform, arch: process.arch, testFiles: current.length, testsSha256: testsDigest(),

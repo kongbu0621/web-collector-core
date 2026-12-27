@@ -15,6 +15,10 @@ on:
         description: Fail unless every required release check has passed
         type: boolean
         default: false
+      a07_receipt:
+        description: Signed public A07 receipt from private replay. Never enter private data.
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -400,6 +404,7 @@ jobs:
         if: ${{ always() && steps.checkout.outcome == 'success' }}
         env:
           STEP_RESULTS: ${{ toJSON(steps) }}
+          A07_RECEIPT: ${{ inputs.a07_receipt }}
           CORE_OUTCOME: ${{ needs.core.result }}
           BROWSER_OUTCOME: ${{ needs.browsers.result }}
           BROWSER_SHA256: ${{ needs.browsers.outputs.sha256 }}
@@ -451,6 +456,7 @@ jobs:
         if: ${{ always() && steps.checkout.outcome == 'success' }}
         env:
           REPORT_OUTCOME: ${{ steps.report.outcome }}
+          A07_RECEIPT: ${{ inputs.a07_receipt }}
           REPORT_SHA256: ${{ steps.report.outputs.sha256 }}
           REQUIRE_RELEASE: ${{ inputs.require_release || false }}
           INCLUDE_STABILITY: ${{ inputs.include_stability || inputs.require_release || false }}

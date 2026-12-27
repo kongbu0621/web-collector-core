@@ -26,7 +26,7 @@ function temporary(t) {
 
 // Synthetic step outputs exercise the summary only. No raw archive or release
 // pass is supplied by this fixture.
-function report(stability = false, strict = false) {
+function report(stability = false, strict = false, receipt = '') {
   const head = env.GITHUB_SHA, run = env.GITHUB_RUN_ID;
   const build = sha('dist'), tests = sha('tests'), dependencies = sha('dependencies'), packageSha256 = sha('pkg');
   const inputs = { head, run, build, tests, dependencies, packageSha256 };
@@ -47,8 +47,33 @@ function report(stability = false, strict = false) {
   const steps = Object.fromEntries(evaluate({}, {}, stability).checks.map(({ id }) => [id, { outcome: 'success' }]));
   const validators = Object.fromEntries(Object.keys(steps).map(id => [id, () => ({ reportSha256: sha(id), ...data[id] })]));
   return { head, run, attempt: '2', event: stability ? 'workflow_dispatch' : 'pull_request',
-    baseline: policy.baseline, rf4: policy.rf4, requireRelease: strict, ...evaluate(steps, validators, stability) };
+    baseline: policy.baseline, rf4: policy.rf4, requireRelease: strict, ...evaluate(steps, validators, stability, receipt) };
 }
+
+test('A07 publication binds the dispatch input and preserves only a sanitized failure', t => {
+  const dir = temporary(t);
+  function publish(result, token, outcome) {
+    const text = JSON.stringify(result);
+    assert.doesNotMatch(text, /private fixture/);
+    writeFileSync(join(dir, 'result.json'), text);
+    writeFileSync(join(dir, 'summary.md'), renderSummary(result));
+    return verifiedSummary(dir, { ...env, REPORT_OUTCOME: outcome, REPORT_SHA256: sha(text),
+      GITHUB_EVENT_NAME: 'workflow_dispatch', INCLUDE_STABILITY: 'true', A07_RECEIPT: token });
+  }
+  const input = 'private fixture';
+  const missing = report(true);
+  assert.match(publish(missing, '', 'success'), /Release BLOCKED/);
+  assert.throws(() => publish(missing, input, 'success'), /A07 workflow input/);
+  const invalid = report(true, false, input);
+  assert.equal(invalid.ci, 'PASS');
+  assert.equal(invalid.release, 'FAIL');
+  assert.equal(accepts(invalid, false, true), false);
+  assert.doesNotMatch(publish(invalid, input, 'failure'), /private fixture/);
+  assert.throws(() => publish(invalid, '', 'failure'), /A07 workflow input/);
+  assert.throws(() => publish(invalid, input, 'success'), /step outcome/);
+  invalid.event = 'pull_request';
+  assert.equal(accepts(invalid, false, true), false);
+});
 
 test("only this attempt's verified result and matching summary may be published", t => {
   const dir = temporary(t);

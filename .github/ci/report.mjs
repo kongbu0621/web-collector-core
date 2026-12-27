@@ -12,6 +12,7 @@ import { checkCore, checkNames, checkTopLevelTests, decodeText, totals } from '.
 import { verifyBrowsers } from './browsers.mjs';
 import { verifyWindows } from './native-report.mjs';
 import { candidate } from './candidate.mjs';
+import { practiceCheck, receiptFrom } from './a07.mjs';
 import { labels, trace, coverage, complete } from './trace.mjs';
 import { verifyNetwork } from './network.mjs';
 import policy from './pr21.json' with { type: 'json' };
@@ -20,12 +21,6 @@ const required = ['checkout', 'node', 'python', 'environment', 'rules', 'baselin
   'schemas', 'inventory', 'rf4', 'architecture', 'compatibility', 'readonly', 'consumer', 'core', 'browsers', 'network', 'windows', 'inputs'];
 const checkIds = stability => stability ? [...required, 'stability'] : required;
 const stepOnly = new Set(['checkout', 'node', 'python', 'environment', 'build', 'rf4', 'inputs']);
-
-// This workflow has no producers for the remaining release checks. Never promote
-// an earlier build's reports or user-supplied booleans into release passes.
-const external = [
-  ['A07 authorized source and applicable sample', 'BLOCKED'],
-];
 
 function checkList(report, names) {
   assert.equal(report.status, 'PASS');
@@ -272,6 +267,8 @@ export function verify(dir, head, run, attempt, stability = false) {
       assert.equal(info.baseline, policy.baseline);
       assert.match(head, /^[a-f0-9]{40}$/);
       assert.equal(info.head, head);
+      assert.equal(info.tree, execFileSync('git', ['rev-parse', 'HEAD^{tree}'], { encoding: 'utf8' }).trim());
+      assert.equal(new Date(info.checkedAt).toISOString(), info.checkedAt);
       assert.equal(info.node, 'v' + readFileSync('.nvmrc', 'utf8').trim());
       assert.match(info.python, /^Python 3\.11\.\d+$/);
       assert.match(info.npm, /^\d+\.\d+\.\d+$/);
@@ -346,7 +343,7 @@ export function verify(dir, head, run, attempt, stability = false) {
       checkLayout(report, pkg);
       const deps = report.consumerDependencies;
       const directDependencies = checkResolution(deps);
-      return { ...evidence, directDependencies, dependencyDifferences: deps.differences.length,
+      return { ...evidence, integrity: pkg.integrity, directDependencies, dependencyDifferences: deps.differences.length,
         review: reviewConsumer(deps, 'linux-x64'), candidate: candidate(pkg) };
     }),
     browsers: recorded('browsers/browsers.json', report => {
@@ -387,7 +384,7 @@ export function verify(dir, head, run, attempt, stability = false) {
     },
   };
 }
-export function evaluate(steps, validators, stability = false) {
+export function evaluate(steps, validators, stability = false, receipt = '') {
   const checks = checkIds(stability).map(id => {
     const outcome = steps[id]?.outcome;
     if (outcome === 'failure') return { id, status: 'FAIL' };
@@ -401,10 +398,10 @@ export function evaluate(steps, validators, stability = false) {
       return { id, status: 'FAIL', reason: error.message.slice(0, 300) };
     }
   });
-  return summarize(checks, stability);
+  return summarize(checks, stability, receipt);
 }
 
-function summarize(checks, stability) {
+function summarize(checks, stability, receipt) {
   const aggregate = items => items.some(c => c.status === 'FAIL') ? 'FAIL'
     : items.every(c => c.status === 'PASS') ? 'PASS' : 'BLOCKED';
   const windows = checks.find(c => c.id === 'windows').status;
@@ -425,7 +422,7 @@ function summarize(checks, stability) {
     { id: 'Consumer dependencies matched reviewed archives',
       status: aggregate(checks.filter(c => ['inventory', 'consumer', 'browsers', 'windows'].includes(c.id))
         .map(c => c.id === 'inventory' || c.status !== 'PASS' ? c : { status: c.evidence?.review?.status })) },
-    ...external.map(([id, status]) => ({ id, status })),
+    practiceCheck(checks, receipt),
   ];
   const proof = checks.find(row => row.id === 'core').evidence?.trace;
   const matrix = proof && coverage(proof, checks, releaseChecks);
@@ -483,7 +480,9 @@ export function checkedOutcome(result, requireRelease, stability) {
   const { checks, ci, release, releaseChecks, coverage: matrix, optional } = result;
   assert.deepEqual(checks.map(c => c.id), checkIds(stability), 'Unexpected CI checks');
   assert.ok(checks.every(c => ['PASS', 'FAIL', 'BLOCKED', 'NOT_RUN'].includes(c.status)));
-  const expected = summarize(checks, stability);
+  const receipt = receiptFrom(result);
+  if (receipt) assert.equal(result.event, 'workflow_dispatch');
+  const expected = summarize(checks, stability, receipt);
   assert.equal(ci, expected.ci);
   assert.equal(release, expected.release);
   assert.deepEqual(releaseChecks, expected.releaseChecks);
@@ -494,7 +493,7 @@ export function checkedOutcome(result, requireRelease, stability) {
     if (stability) assert.equal(result.event, 'workflow_dispatch');
     if (ci === 'PASS') sameCandidate(result);
   }
-  return ci === 'PASS' && (!requireRelease || (release === 'PASS' && complete(matrix)));
+  return ci === 'PASS' && receipt !== 'invalid' && (!requireRelease || (release === 'PASS' && complete(matrix)));
 }
 
 export function accepts(result, requireRelease, stability = requireRelease) {
@@ -510,11 +509,14 @@ export function renderSummary(result) {
   const browsers = result.checks.find(c => c.id === 'browsers')?.evidence;
   const windows = result.checks.find(c => c.id === 'windows')?.evidence;
   const network = result.checks.find(c => c.id === 'network')?.evidence;
+  const source = result.releaseChecks.find(c => c.id.startsWith('A07 '));
   const rows = [...result.checks, ...result.releaseChecks, ...result.optional];
   return [
     '## v0.1 · ' + result.head,
     '**CI ' + result.ci + ' · Release ' + result.release + '**', '',
     ...(result.requireRelease ? ['Strict mode requires Release PASS.', ''] : []),
+    ...(source?.status === 'PASS' ? ['A07 verified 9 trials against the signed private report '
+      + source.reportSha256 + '.', ''] : []),
     ...(core ? [core.pass + ' core tests passed across ' + core.files + ' files.', ''] : []),
     ...(browsers ? [browsers.pass + ' browser tests passed across ' + browsers.files + ' files. '
       + 'Chromium ' + browsers.probes.chromium.version + ', Camoufox ' + browsers.probes.camoufox.version
@@ -551,7 +553,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   Object.assign(steps, browserOutcomes(steps.browsers, process.env));
   const result = {
     head, run, attempt, event: process.env.GITHUB_EVENT_NAME, baseline: policy.baseline,
-    rf4: policy.rf4, requireRelease: REQUIRE_RELEASE === 'true', ...evaluate(steps, verify(dir, head, run, attempt, stability), stability),
+    rf4: policy.rf4, requireRelease: REQUIRE_RELEASE === 'true',
+    ...evaluate(steps, verify(dir, head, run, attempt, stability), stability, process.env.A07_RECEIPT),
   };
   const json = JSON.stringify(result, null, 2) + '\n';
   const markdown = renderSummary(result);

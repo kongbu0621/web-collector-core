@@ -1,12 +1,15 @@
 // Opt-in, local only. Never run live site access in a public workflow.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { createPrivateKey, sign } from 'node:crypto';
+import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync,
+  readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { isAbsolute, join, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { buildDigest, testsDigest } from '../.github/ci/core.mjs';
 import { verifyCheckout } from '../.github/ci/checkout.mjs';
+import { publicReceipt, verifyReceipt } from '../.github/ci/a07.mjs';
 import { collect, versions } from '../dist/index.js';
 import { decodeJson } from './install-browsers.mjs';
 import { evaluateSamples, replaySample, stop } from './practice-evidence.mjs';
@@ -18,10 +21,16 @@ function argumentsForRun() {
   const { values, tokens } = parseArgs({ tokens: true, options: {
     'browser-manifest': { type: 'string' }, 'data-dir': { type: 'string' },
     report: { type: 'string' }, 'check-sha256': { type: 'string' }, live: { type: 'boolean' },
+    'signing-key': { type: 'string' }, 'public-receipt': { type: 'string' },
   } });
   assert.equal(tokens.length, Object.keys(values).length);
   assert.equal(values.live === true, values['check-sha256'] === undefined);
   if (!values.live) assert.match(values['check-sha256'], /^[a-f0-9]{64}$/);
+  const key = values['signing-key'], output = values['public-receipt'];
+  if (key !== undefined || output !== undefined) {
+    assert.ok(!values.live && !process.env.CI && !process.env.GITHUB_ACTIONS);
+    assert.ok(isAbsolute(key) && isAbsolute(output) && !existsSync(output));
+  }
   return values;
 }
 const git = name => execFileSync('git', ['rev-parse', name], { encoding: 'utf8' }).trim();
@@ -44,9 +53,33 @@ function packageIdentity() {
   return { name, version, integrity, files: files.length };
 }
 
+// Read the local review key only after an externally pinned offline replay.
+// The fixed public key also checks that the operator chose the correct key.
+function issue(result, pin, keyPath, output) {
+  const card = publicReceipt(result, pin);
+  const body = Buffer.from(JSON.stringify(card));
+  assert.equal(process.platform, 'linux');
+  assert.ok(!realpathSync(keyPath).startsWith(realpathSync('.') + sep));
+  const fd = openSync(keyPath, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  let signature;
+  try {
+    const info = fstatSync(fd);
+    assert.ok(info.isFile() && info.uid === process.getuid() && info.nlink === 1 &&
+      (info.mode & 0o077) === 0 && info.size > 0 && info.size < 4096);
+    const key = createPrivateKey(readFileSync(fd));
+    assert.equal(key.asymmetricKeyType, 'ed25519');
+    signature = sign(null, body, key);
+  } finally { closeSync(fd); }
+  const token = body.toString('base64url') + '.' + signature.toString('base64url');
+  verifyReceipt(token, { ...result.inputs, integrity: result.inputs.package.integrity, checkedAt: new Date().toISOString() });
+  verifyCheckout(result.inputs.head);
+  writeFileSync(output, token + '\n', { flag: 'wx', mode: 0o600 });
+}
+
 let stage = 'setup';
 async function main() {
-  const { 'data-dir': data_dir, 'browser-manifest': browser_manifest, report, 'check-sha256': expected } = argumentsForRun();
+  const { 'data-dir': data_dir, 'browser-manifest': browser_manifest, report, 'check-sha256': expected,
+    'signing-key': keyPath, 'public-receipt': output } = argumentsForRun();
   assert.ok([data_dir, browser_manifest, report].every(path => path && isAbsolute(path)));
   const head = git('HEAD');
   verifyCheckout(head);
@@ -114,6 +147,11 @@ async function main() {
     const bytes = JSON.stringify(result, null, 2) + '\n';
     writeFileSync(report, bytes, { flag: 'wx', mode: 0o600 });
     sha256 = digest(bytes);
+  }
+  if (output) {
+    stage = 'attestation';
+    assert.equal(digest(readFileSync(report)), expected);
+    issue(result, expected, keyPath, output);
   }
   console.log(JSON.stringify({ sha256, head, a07: result.a07, acceptance: result.acceptance, aggregate: result.aggregate }));
   return result.acceptance === 'PASS' ? 0 : 1;

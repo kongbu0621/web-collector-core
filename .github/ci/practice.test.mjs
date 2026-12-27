@@ -209,6 +209,29 @@ test('A07 rejects inconsistent content flags and incomplete browser comparisons'
   }
 });
 
+test('A07 signing requires private offline replay, both explicit paths and an unused destination', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'practice-issue-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const key = join(dir, 'key'), issued = join(dir, 'issued'), used = join(dir, 'used');
+  writeFileSync(used, 'preserve');
+  const offline = ['--check-sha256', '1'.repeat(64)], signing = ['--signing-key', key, '--public-receipt', issued];
+  for (const [ci, flags] of [
+    ['', ['--live', ...signing]], ['', [...offline, '--signing-key', key]],
+    ['', [...offline, '--public-receipt', issued]], ['', [...offline, '--signing-key', key, '--public-receipt', used]],
+    ['true', [...offline, ...signing]], ['', [...offline, ...signing, ...signing]],
+  ]) {
+    const child = spawnSync(process.execPath, ['scripts/verify-real-sources.mjs', '--report', used,
+      '--data-dir', dir, '--browser-manifest', used, ...flags],
+    { env: { ...process.env, CI: ci, GITHUB_ACTIONS: ci }, timeout: 30000, encoding: 'utf8' });
+    assert.equal(child.status, 2);
+    assert.match(child.stderr, /failed at setup/);
+    assert.equal(child.stdout, '');
+    assert.ok(!child.stderr.includes(dir));
+  }
+  assert.equal(readFileSync(used, 'utf8'), 'preserve');
+  assert.throws(() => readFileSync(issued), { code: 'ENOENT' });
+});
+
 test('A07 requires exactly one explicit live or offline mode and rejects duplicate options', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'practice-mode-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

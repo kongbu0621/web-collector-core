@@ -7,6 +7,7 @@ import { collectorIdentity } from '../dist/contracts/client-identity.js';
 import { isChallenge } from '../dist/backends/impit.js';
 import { join } from 'node:path';
 import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { negativeDigest } from './practice-plan.mjs';
 import { content, digest, legacyOrigin as origin, legacyTargets, quotes, sandbox, targets } from './practice-source.mjs';
 
 const agent = 'web-collector-core';
@@ -127,7 +128,7 @@ export function verifyResponse(key, status, type, bytes) {
     // A normal identified HTTP client must receive this exercise's specific
     // 400 response. An arbitrary error or an unconditional success is invalid.
     assert.equal(status, 400);
-    assert.equal(digest(bytes), '5d8ed51245f08ae41f7be02dfbf5f35e975d2bdc5e94494dabb568cd86131be8');
+    assert.equal(digest(bytes), negativeDigest);
   } else {
     assert.equal(status, 200);
     advertised(key, text);
