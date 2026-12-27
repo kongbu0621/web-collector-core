@@ -103,7 +103,7 @@ node examples/local-browser-demo.mjs /absolute/collector-browsers/manifest.json
 | --- | --- |
 | 需求和组件边界 | 已整理入库 |
 | 开发计划 | 已整理入库 |
-| 内部职责重构 RF0–RF4 | RF0 至 RF4 验收通过，产品 G12 仍待验证。见[RF4 · 整体验收与架构收敛](docs/rf4-validation.md) |
+| 内部职责重构 RF0–RF4 | [RF0 至 RF4 验收通过](docs/rf4-validation.md)。产品 G12 以同一候选的[严格验收](docs/v01-ci.md)为准 |
 | 源码、包配置、CLI、Schema | 开发包 0.1.0-s54.2，保留 SQLite v4 及运行绑定检查 |
 | HTTP | [GET、HEAD、显式只读 POST 与凭据引用](docs/v01-http.md) 通过本地验证 |
 | 多来源调度 | [collectMany 与 batch](docs/v01-batch.md) 支持来源间共享并发、限速、浏览器和尝试预算 |
@@ -117,8 +117,8 @@ node examples/local-browser-demo.mjs /absolute/collector-browsers/manifest.json
 | 编译、单元与集成测试 | [双平台验收](docs/v01-ci.md)随提交重跑。#26 主干 Linux x64 核心 10,152 项，双浏览器 100 项，Schema 11 份。原 s54 结果见[历史记录](docs/evidence/s58.json) |
 | GX10 ARM64 | [P1 本机验收](docs/v01-operations.md#gx10-arm64-浏览器复验)单列。#26 主干原生核心 10,152 项，双浏览器 100 项，独立包 42 项 |
 | Windows x86_64 / macOS | Windows 使用[独立构建锁](browser-locks/win32-x64.json)，按当前提交的 [Windows 实机记录](docs/v01-ci.md#windows-x64-原生验收)判定。macOS NOT_RUN |
-| 真实来源反爬验收 | [获准来源复核](docs/v01-validation.md#获准来源复核)为 BLOCKED，静态和动态对照通过，指定练习返回 307 和 403，停止后续试验 |
-| 两小时稳定性验收 | [s54 的 A29 记录](docs/v01-validation.md)覆盖 7,359.909 秒、420 页。s54.2 需要重新计时 |
+| 真实来源反爬验收 | [#27 主干实测](docs/v01-validation.md#获准来源复核)在静态、动态及公开请求头练习取得 9/9 有效内容。新候选须重新实测并验证[签名回执](docs/v01-ci.md#a07-私有验收与签名回执)，缺少回执时 A07 保持 BLOCKED |
+| 两小时稳定性验收 | [s54 的 A29 记录](docs/v01-validation.md)覆盖 7,359.909 秒、420 页。每个新候选按[本次 Linux x64 长测](docs/v01-ci.md)判定，常规 CI 不执行 A29 |
 | npm 发布 | 未发布 |
 
 需求文档描述完整目标；当前命令见 [v0.1 使用说明](docs/v01-operations.md) 及 S4.3 / S4.2 / S4.1 / S4.0 使用说明；JSON 结构上限见 S4.3.1 报告，状态语义见 S4.3.2 报告，输入边界和输出堵塞退出见 S4.3.3 报告；资源收尾和导出取消见 S4.3.4 报告；停止优先级、终态提交和 doctor 行为见 S4.3.5 复查报告；历史失败页面恢复和浏览器采集清理见 S4.3.6 复查报告；资源所有权见 RF2a 至 RF2f 报告；RF2a 错误优先级修正继续保留。正常输出下 Ctrl+C 暂停并保留 run_id，resume 接续事件序号、队列、预算和输出；终态任务不恢复。输出堵塞时收到停止信号则清理后退出 130，需 inspect 确认持久状态。反反爬的本地后端已实现，真实来源效果仍是完整 v0.1 的必需验收内容。package.json 的 private 用于阻止误发布 npm，不改变本仓库 Public 属性。

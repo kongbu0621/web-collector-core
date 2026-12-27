@@ -3,6 +3,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sha } from './evidence.mjs';
 import { checkedOutcome, renderSummary } from './report.mjs';
+import { practiceCheck, receiptFrom } from './a07.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
@@ -27,6 +28,8 @@ export function verifiedSummary(dir, env) {
   assert.ok(['true', 'false'].includes(env.REQUIRE_RELEASE));
   assert.ok(['true', 'false'].includes(env.INCLUDE_STABILITY));
   assert.equal(result.requireRelease, env.REQUIRE_RELEASE === 'true');
+  const source = practiceCheck(result.checks, env.A07_RECEIPT ?? '');
+  assert.ok(receiptFrom(result) === (source.receipt ?? ''), 'A07 workflow input differs from the report');
   const accepted = checkedOutcome(result, result.requireRelease, env.INCLUDE_STABILITY === 'true');
   assert.equal(env.REPORT_OUTCOME, accepted ? 'success' : 'failure',
     'Unexpected report step outcome');

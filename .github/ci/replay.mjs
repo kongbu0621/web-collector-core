@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { verifyCheckout } from './checkout.mjs';
+import { receiptFrom } from './a07.mjs';
 import { sha } from './evidence.mjs';
 import { checkedOutcome, evaluate, renderSummary, verify } from './report.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
@@ -37,7 +38,7 @@ export function replay(dir, expected) {
   const steps = Object.fromEntries(result.checks.map(({ id, evidence }) =>
     [id, { outcome: 'success', outputs: { sha256: evidence?.reportSha256 } }]));
   const stability = expected.mode !== 'ci';
-  const checked = evaluate(steps, verify(dir, head, run, attempt, stability), stability);
+  const checked = evaluate(steps, verify(dir, head, run, attempt, stability), stability, receiptFrom(result));
   const invalid = checked.checks.filter(row => row.status !== 'PASS').map(row => row.id);
   assert.equal(checked.ci, 'PASS', 'Raw evidence failed validation for ' + invalid.join(', '));
   const { ci, release, checks, releaseChecks, optional, coverage } = result;
