@@ -247,6 +247,21 @@ export function checkPack(pack, cwd = process.cwd()) {
 }
 
 export function verify(dir, head, run, attempt, stability = false) {
+  function recordedWindows(validate) {
+    return outputs => {
+      try {
+        return recorded('windows/windows.json', report => {
+          // windows.mjs emits one JSON.stringify line. Reject aliases such as
+          // 1.8e3 for a duration even when the archive digest was recomputed.
+          assert.equal(sha(JSON.stringify(report) + '\n'), outputs.sha256);
+          return validate(report);
+        })(outputs);
+      } catch {
+        // Assertion diffs and JSON errors can quote unverified receipt data.
+        throw new Error('Invalid Windows native evidence');
+      }
+    };
+  }
   const read = name => decodeText(readFileSync(join(dir, name)));
   const json = name => decodeJson(readFileSync(join(dir, name + '.json')), name, false);
   const recorded = (file, validate) => outputs => {
@@ -361,21 +376,11 @@ export function verify(dir, head, run, attempt, stability = false) {
         { input: JSON.stringify(receipt), maxBuffer: 1048576 });
       return decodeJson(bytes, 'A29 replay', false);
     }) } : {}),
-    windows(outputs) {
-      try {
-        return recorded('windows/windows.json', report => {
-          // windows.mjs emits one JSON.stringify line. Reject aliases such as
-          // 1.8e3 for a duration even when the archive digest was recomputed.
-          assert.equal(sha(JSON.stringify(report) + '\n'), outputs.sha256);
-          const native = verifyWindows(report, dir, head, run, attempt);
-          const directDependencies = checkResolution(report.consumerDependencies);
-          return { ...native, directDependencies, review: reviewConsumer(report.consumerDependencies, 'win32-x64') };
-        })(outputs);
-      } catch {
-        // Assertion diffs and JSON errors can quote unverified receipt data.
-        throw new Error('Invalid Windows native evidence');
-      }
-    },
+    windows: recordedWindows(report => {
+      const native = verifyWindows(report, dir, head, run, attempt);
+      const directDependencies = checkResolution(report.consumerDependencies);
+      return { ...native, directDependencies, review: reviewConsumer(report.consumerDependencies, 'win32-x64') };
+    }),
     network: recorded('browsers/network.json', report =>
       verifyNetwork(report, join(dir, 'browsers'), head, run, attempt)),
     core() {
