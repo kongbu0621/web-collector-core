@@ -40,6 +40,7 @@ export function checkConsumer(report, filename, bytes) {
   // that a fresh install works without an explicit browser manifest.
   assert.ok(!Object.hasOwn(report, 'browserProbes') &&
     !policy.browserConsumer.some(name => report.checks.includes(name)), 'Unexpected browser evidence in non-browser report');
+  assert.equal(evidence.checks, policy.consumer.length, 'Unexpected consumer checks');
   return evidence;
 }
 
@@ -59,6 +60,7 @@ export function checkBrowserConsumer(report, bytes, { probes, pkg, built }) {
   const evidence = checkPackage(report, pkg.filename, bytes);
   checkLayout(report, pkg, built);
   checkNames(report.checks, policy.browserConsumer);
+  assert.equal(evidence.checks, policy.consumer.length + policy.browserConsumer.length, 'Unexpected browser consumer checks');
   assert.ok(probes);
   assert.deepEqual(report.browserProbes, probes, 'Installed CLI and SDK probes differ');
   const directDependencies = checkResolution(report.consumerDependencies);

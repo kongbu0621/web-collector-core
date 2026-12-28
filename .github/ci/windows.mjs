@@ -5,7 +5,7 @@ import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, re
 import { machine, release, type } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { inspectConsumer, json } from '../../scripts/dependency-inventory.mjs';
+import { checkUninstalled, consumerVerifier, dataDigest } from '../../scripts/consumer-lifecycle.mjs';
 import { buildDigest } from './core.mjs';
 import { probeEvidence } from '../../scripts/browser-acceptance.mjs';
 import { verifyCheckout } from './checkout.mjs';
@@ -48,7 +48,7 @@ try {
   writeFileSync(join(root, 'package.json'), '{"private":true,"type":"module"}\n');
   npm('install', '--ignore-scripts', '--no-audit', '--no-fund', archive);
   npm('rebuild', 'better-sqlite3', '--no-audit', '--no-fund');
-  const inspect = () => inspectConsumer(root, json(join(root, 'package-lock.json')), pkg, bytes, json('package-lock.json'));
+  const inspect = consumerVerifier(root, archive, bytes);
   const installation = inspect();
   const modules = join(root, 'node_modules');
   const installed = join(modules, pkg.name);
@@ -144,16 +144,16 @@ try {
       ($_.Name -eq 'node.exe' -and $_.CommandLine -and $_.CommandLine.Contains($prefix))
     }).Count
   `]));
-  const runs = join(root, '采集 data', 'runs');
-  const state = () => readdirSync(runs).sort().map(id => [id, readFileSync(join(runs, id, 'events.jsonl'))]);
-  const journals = state();
+  const data = join(root, '采集 data');
+  const runs = readdirSync(join(data, 'runs'));
+  assert.ok(runs.length > 0);
+  for (const id of runs) assert.ok(lstatSync(join(data, 'runs', id, 'events.jsonl')).isFile());
+  const saved = dataDigest(data);
   assert.deepEqual(inspect(), installation);
-  assert.ok(journals.length > 0);
   npm('uninstall', '--ignore-scripts', '--offline', '--no-audit', '--no-fund', pkg.name);
-  for (const entry of [installed, ...['', '.cmd', '.ps1'].map(ext => join(modules, '.bin/web-collector' + ext))])
-    assert.equal(lstatSync(entry, { throwIfNoEntry: false }), undefined);
+  checkUninstalled(root);
   assert.deepEqual(readFileSync(path), manifest);
-  assert.deepEqual(state(), journals);
+  assert.equal(dataDigest(data), saved, 'Uninstall changed consumer data');
   report = { inputs, host: env, probes, rows, attempt, ...installation, cleanup: { remainingProcesses, uninstalled: true } };
 } finally {
   rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });

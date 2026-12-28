@@ -298,6 +298,11 @@
     "A07 never accepts a flag, leaks unverified input or supplies a release pass on missing proof",
     "A07 publication binds the dispatch input and preserves only a sanitized failure",
     "A07 signing requires private offline replay, both explicit paths and an unused destination",
+    "Uninstall permits empty npm scaffolding but rejects residual packages, shims and linked scopes",
+    "Uninstall checks the complete application manifest and both dependency locks",
+    "Installed consumer binds archive, root declaration and only physically installed lock entries",
+    "Reinstalled CLI must have a usable npm command pointing to the installed entry",
+    "Uninstall and reinstall preserve every run, projection, session and cleanup artifact",
     "Installed licence notices exactly match pinned archives including nested terms and optional binaries",
     "GX10 P1 archives and executables are distinct from both release platforms",
     "Windows Camoufox revalidates only unchanged private helper bytes after launch",
@@ -431,6 +436,9 @@
     "relocated-python-retry-eligibility",
     "relocated-rf4-sdk-types",
     "uninstall-preserves-run",
-    "offline-reinstall-inspect"
+    "offline-reinstall-inspect",
+    "consumer-lock-consistency",
+    "uninstall-clears-dependencies",
+    "consumer-data-preserved"
   ]
 }

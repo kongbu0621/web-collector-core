@@ -158,7 +158,8 @@ test('browser package checks require the same tarball and both HTTPS policies', 
     files: files.length, buildFiles: built.length, assets: assets.length,
     checks: [...policy.consumer, ...policy.browserConsumer], consumerDependencies: consumerReport(rows, lock) };
   const check = r => checkBrowserConsumer(r, bytes, { probes, pkg, built });
-  assert.equal(check(report).checks, 44);
+  assert.equal(check(report).checks, 47);
+  assert.throws(() => check({ ...report, checks: [...report.checks, 'extra'] }), /Unexpected browser consumer/);
   assert.throws(() => checkConsumer(report, pkg.filename, bytes), /browser/i);
   assert.throws(() => check({ ...report, sha256: sha('previous archive') }));
   assert.throws(() => check({ ...report, checks: policy.consumer }));
@@ -168,7 +169,7 @@ test('browser package checks require the same tarball and both HTTPS policies', 
   }
   assert.throws(() => check({ ...report, browserProbes: undefined }));
   assert.throws(() => check({ ...report, browserProbes: { ...probes, camoufox: { version: 'stale' } } }));
-  for (const name of [...policy.browserConsumer, 'relocated-batch-python']) {
+  for (const name of report.checks) {
     assert.throws(() => check({ ...report, checks: report.checks.map(item => item === name ? 'other' : item) }));
   }
 });
@@ -732,7 +733,11 @@ test('archive must match bytes and cross-language checks from fresh consumer', (
   const checks = [...policy.consumer];
   const report = { status: 'PASS', package: 'verified.tgz', checks,
     sha256: createHash('sha256').update(bytes).digest('hex') };
-  assert.equal(checkConsumer(report, report.package, bytes).checks, 39);
+  assert.equal(checkConsumer(report, report.package, bytes).checks, 42);
+  assert.throws(() => checkConsumer({ ...report, checks: [...checks, 'extra'] }, report.package, bytes),
+    /Unexpected consumer/);
+  for (const name of checks)
+    assert.throws(() => checkConsumer({ ...report, checks: checks.filter(x => x !== name) }, report.package, bytes));
   for (const browserProbes of [{}, null, false])
     assert.throws(() => checkConsumer({ ...report, browserProbes }, report.package, bytes), /browser/i);
   for (const name of policy.browserConsumer)

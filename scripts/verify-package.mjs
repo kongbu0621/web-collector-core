@@ -1,7 +1,7 @@
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { access, lstat, copyFile, mkdtemp, mkdir, writeFile, readFile, readdir, realpath, rm } from 'node:fs/promises';
+import { copyFile, mkdtemp, mkdir, writeFile, readFile, readdir, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -11,7 +11,8 @@ import { feedFixture, feedSource } from '../tests/feed-fixture.mjs';
 import { discoveryFixture, discoverySource } from '../tests/discovery-fixture.mjs';
 import { fixture, source } from '../tests/fixture.mjs';
 import { trustedFixture } from '../tests/tls/trusted-fixture.mjs';
-import { browserInventory, inspectConsumer, json } from './dependency-inventory.mjs';
+import { browserInventory, json } from './dependency-inventory.mjs';
+import { checkUninstalled, consumerVerifier, dataDigest } from './consumer-lifecycle.mjs';
 import { checkDelivery, pauseAfterRecord } from './cli-delivery.mjs';
 import { checkBrowserRun, probeEvidence } from './browser-acceptance.mjs';
 import { decodeJson } from './install-browsers.mjs';
@@ -39,8 +40,7 @@ const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'np
   const tarball = await readFile(join(temporary, pack.filename));
   await npm(['install', '--prefix', consumer, '--package-lock=true', '--lockfile-version=3', '--ignore-scripts', '--no-audit', '--no-fund', join(temporary, pack.filename)]);
   const installed = join(consumer, 'node_modules', 'web-collector-core');
-  const inspect = () => inspectConsumer(consumer, json(join(consumer, 'package-lock.json')),
-    json('package.json'), tarball, json('package-lock.json'));
+  const inspect = consumerVerifier(consumer, join(temporary, pack.filename), tarball);
   const installation = inspect();
   await browserInventory(join(installed, 'browsers.lock.json'));
   await browserInventory(join(installed, 'browser-locks/win32-x64.json'), 'win32-x64');
@@ -49,9 +49,6 @@ const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'np
   const bin = JSON.parse(await readFile(join(installed, 'package.json'), 'utf8')).bin;
   assert.equal(bin?.['web-collector'], 'dist/cli/index.js', 'Missing or incorrect web-collector command');
   const command = join(consumer, 'node_modules', '.bin', 'web-collector');
-  // On Windows npm writes a batch shim. Avoid a shell for the invocation.
-  if (process.platform === 'win32') await access(command + '.cmd');
-  else assert.equal(await realpath(command), await realpath(cli));
   // A path allowlist alone also accepts an archive missing the installer
   // or a public contract. Check the bytes the new consumer actually got.
   const assets = ['scripts/install-browsers.mjs', 'browsers.lock.json', 'browser-locks/win32-x64.json', 'browser-locks/linux-arm64.json', 'examples/python-consumer.py',
@@ -358,26 +355,28 @@ const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'np
   }
   // Only operate on the disposable consumer. Keep the original run and
   // package outside it. Inspect with a fresh process after the reinstall.
-  const journal = join(data_dir, 'runs', record.run_id, 'events.jsonl');
-  const savedJournal = await readFile(journal);
+  const saved = dataDigest(data_dir);
   assert.deepEqual(inspect(), installation);
   const options = ['--prefix', consumer, '--ignore-scripts', '--offline', '--no-audit', '--no-fund'];
   await npm(['uninstall', ...options, 'web-collector-core']);
-  for (const path of [installed, command, command + '.cmd', command + '.ps1'])
-    await assert.rejects(lstat(path), { code: 'ENOENT' });
-  assert.equal(json(join(consumer, 'package.json')).dependencies?.['web-collector-core'], undefined);
-  assert.deepEqual(await readFile(journal), savedJournal);
+  checkUninstalled(consumer);
+  assert.equal(dataDigest(data_dir), saved, 'Uninstall changed consumer data');
   await npm(['install', ...options, '--package-lock=true', '--lockfile-version=3', join(temporary, pack.filename)]);
   assert.deepEqual(inspect(), installation);
+  assert.equal(dataDigest(data_dir), saved, 'Offline reinstall changed consumer data');
   verifyPackagedBuild(process.cwd(), pack.files, installed);
-  const inspected = await exec(process.execPath, [cli, 'inspect', '--run-id', record.run_id, '--data-dir', data_dir],
+  // Run through the reinstalled command. On Windows avoid invoking a batch shim through a shell.
+  const args = ['inspect', '--run-id', record.run_id, '--data-dir', data_dir];
+  const reinstalled = process.platform === 'win32' ? [process.execPath, [cli, ...args]] : [command, args];
+  const inspected = await exec(...reinstalled,
     { cwd: consumer, encoding: 'utf8', timeout: 15000 });
   assert.deepEqual(JSON.parse(inspected.stdout), events.at(-1).data);
-  assert.deepEqual(await readFile(journal), savedJournal);
+  assert.equal(dataDigest(data_dir), saved, 'Inspect changed consumer data');
   console.log(JSON.stringify({ status: 'PASS', package: pack.filename, sha256: createHash('sha256').update(tarball).digest('hex'), browserProbes,
     ...installation, files: pack.files.length, buildFiles, assets: assets.length, checks: ['package-allowlist', 'fresh-consumer-install', 'installed-dependency-inventory', 'installed-browser-lock', 'installed-assets-match-source', 'installed-dist-matches-build', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-rss-atom', 'relocated-cleanup-preview','relocated-cleanup-apply','relocated-cleanup-sdk', 'relocated-plugin-cli', 'relocated-plugin-sdk-equivalence', 'relocated-plugin-python-equivalence', 'relocated-plugin-python-error', 'relocated-plugin-types',
       'generated-schema-contracts','installed-cli-entry','redirected-head-identity','relocated-batch-js','relocated-batch-typescript-runtime','relocated-batch-cli',
       'relocated-batch-python','relocated-batch-python-error','relocated-python-version-dedup','relocated-python-number-precision',
       'relocated-python-record-envelope','relocated-python-terminal-error','relocated-python-backend-order',
-      'relocated-python-retry-eligibility','relocated-rf4-sdk-types', 'uninstall-preserves-run', 'offline-reinstall-inspect', ...browserChecks] }));
+      'relocated-python-retry-eligibility','relocated-rf4-sdk-types', 'uninstall-preserves-run', 'offline-reinstall-inspect',
+      'consumer-lock-consistency', 'uninstall-clears-dependencies', 'consumer-data-preserved', ...browserChecks] }));
 }
