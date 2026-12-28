@@ -20,7 +20,7 @@ export function noticesFor(root) {
       const path = prefix + entry.name;
       assert.ok(!entry.isSymbolicLink(), 'Linked installed entry: ' + path);
       if (entry.isDirectory()) {
-        if (entry.name !== 'node_modules') walk(path + '/');
+        if (path !== 'node_modules') walk(path + '/');
       } else if (noticeName.test(entry.name)) {
         assert.ok(entry.isFile() && !path.includes('\\'), 'Invalid installed notice');
         const size = lstatSync(join(root, path)).size;
@@ -46,7 +46,12 @@ function installedPaths(directory, packages, consumer) {
     // A source checkout can share its top-level node_modules via a junction.
     // A fresh consumer must own that directory and all nested installations.
     if (consumer || path !== 'node_modules') assert.ok(lstatSync(join(directory, path)).isDirectory(), path);
-    return readdirSync(join(directory, path)).filter(name => !name.startsWith('.'));
+    return readdirSync(join(directory, path), { withFileTypes: true }).filter(entry => {
+      if (!consumer) return !entry.name.startsWith('.');
+      // npm creates shims and a hidden lock, but no other hidden packages.
+      return !(path.split('/').at(-1) === 'node_modules' && ((entry.name === '.bin' && entry.isDirectory()) ||
+        (entry.name === '.package-lock.json' && entry.isFile())));
+    }).map(entry => entry.name);
   };
   function visit(prefix) {
     const modules = prefix + 'node_modules';
@@ -159,10 +164,42 @@ export function consumerReport(inventory, source) {
     sha256: digest('sha256', JSON.stringify(sorted)).toString('hex'), differences, sourceOnly };
 }
 
+// This project's "files" entries are literal paths. Only the dependency
+// tree directly under the installed project has its own inventory.
+function projectFiles(root, paths) {
+  const files = [];
+  function visit(path) {
+    const entry = lstatSync(join(root, path));
+    if (entry.isDirectory()) {
+      for (const name of readdirSync(join(root, path))) visit(path + '/' + name);
+    } else {
+      assert.ok(entry.isFile(), 'Installed project entry: ' + path);
+      files.push(path);
+    }
+  }
+  for (const path of paths) {
+    assert.ok(path.split('/').every(part => part && part !== '.' && part !== '..' && !part.includes('\\')),
+      'Invalid project path');
+    visit(path);
+  }
+  return files.sort();
+}
+
+function checkInstalledProject(checkout, installed, project) {
+  const expected = projectFiles(checkout, ['package.json', ...project.files]);
+  const actual = projectFiles(installed, readdirSync(installed).filter(name => name !== 'node_modules'));
+  assert.deepEqual(actual, expected, 'Installed project files');
+  for (const path of expected) {
+    assert.ok(readFileSync(join(installed, path)).equals(readFileSync(join(checkout, path))),
+      'Installed project file differs: ' + path);
+  }
+}
+
 // The compact resolution report does not include resolved URLs or files.
 // Check registry origins before projecting it and retain the observed files.
-export function inspectConsumer(directory, lock, project, tarball, source) {
+export function inspectConsumer(directory, lock, project, tarball, source, checkout = '.') {
   const inventory = verifyTree(directory, lock, project, tarball);
+  checkInstalledProject(checkout, join(directory, 'node_modules', project.name), project);
   const consumerNotices = { platform: process.platform + '-' + process.arch, packages: {} };
   for (const { path, version, installed } of inventory) {
     const name = packageName(path);

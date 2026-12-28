@@ -5,8 +5,8 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { consumerReport } from '../../scripts/dependency-inventory.mjs';
-import { checkInventory, reviewConsumer } from './report.mjs';
+import { consumerReport, inspectConsumer } from '../../scripts/dependency-inventory.mjs';
+import { checkInventory, checkResolution, reviewConsumer } from './report.mjs';
 
 test('Installed licence notices exactly match pinned archives including nested terms and optional binaries', () => {
   const data = JSON.parse(execFileSync(process.execPath, ['scripts/verify-dependencies.mjs']));
@@ -38,7 +38,8 @@ test('Installed licence notices exactly match pinned archives including nested t
 
 const read = path => JSON.parse(readFileSync(path));
 const catalog = read('docs/evidence/v01-consumer-notices.json');
-const packages = Object.entries(read('package-lock.json').packages);
+const lock = read('package-lock.json');
+const packages = Object.entries(lock.packages);
 const platforms = ['linux-x64', 'linux-arm64', 'win32-x64'];
 
 function resolution(platform) {
@@ -108,8 +109,39 @@ test('Unreviewed consumer resolutions cannot hide changed notices in other insta
   assert.throws(check);
 });
 
+test('Resolution drift cannot hide omitted native packages or altered notices on relocated known archives', () => {
+  for (const platform of platforms) {
+    const deps = resolution(platform);
+    const base = observed(deps);
+    const resolved = new Map(packages.filter(([path]) => path && !deps.sourceOnly.includes(path)));
+    for (const row of deps.differences) resolved.set(row.path, row);
+    const rows = Array.from(resolved, ([path, { version, license, integrity }]) =>
+      ({ path, version, license, integrity, installed: !deps.omitted.includes(path) }));
+    const check = (items, files) => {
+      const report = consumerReport(items, lock);
+      checkResolution(report);
+      return reviewConsumer(report, platform, { platform, packages: files }).status;
+    };
+    assert.equal(check(rows, base), 'PASS');
+    const native = rows.find(r => r.path.startsWith('node_modules/impit-') && r.installed);
+    const drift = rows.map(r => r.path === 'node_modules/minimatch'
+      ? { ...r, version: '11.0.29', integrity: 'sha512-' + Buffer.alloc(64, 1).toString('base64') } : r);
+    assert.equal(check(drift, base), 'BLOCKED');
+    const missing = { ...base };
+    delete missing[native.path];
+    assert.throws(() => check(drift.map(r => r === native ? { ...r, installed: false } : r), missing),
+      /optional platform packages/);
+    for (const name of ['type-fest', '@tokenizer/token']) {
+      const old = rows.find(r => r.path === 'node_modules/' + name);
+      const path = 'node_modules/' + lock.name + '/' + old.path;
+      const nested = [...rows, { ...old, path }];
+      assert.equal(check(nested, { ...base, [path]: base[old.path] }), 'BLOCKED');
+      assert.throws(() => check(nested, { ...base, [path]: [] }), /Installed notices/);
+    }
+  }
+});
+
 test('Offline notice review rejects platform swaps and rehashed omissions of installed binaries', t => {
-  const lock = read('package-lock.json');
   const reports = [];
   for (const platform of platforms) {
     const deps = resolution(platform);
@@ -128,6 +160,24 @@ test('Offline notice review rejects platform swaps and rehashed omissions of ins
     const native = packages.find(([path]) => path.startsWith('node_modules/impit-') && !deps.omitted.includes(path));
     reports.push(fixture(deps.omitted), fixture(deps.omitted, wrong), fixture([...deps.omitted, native[0]]));
   }
+  assert.deepEqual(replay(t, reports), platforms.flatMap(() => ['OK', 'consumer omissions', 'consumer omissions']));
+});
+
+test('Offline inventory generation requires direct and transitive dependencies even after recomputing all totals', t => {
+  const platform = 'linux-x64', { omitted } = resolution(platform);
+  const reports = [null, 'node_modules/impit', 'node_modules/@apify/consts',
+    'node_modules/playwright/node_modules/playwright-core'].map(exclude => {
+    const rows = packages.filter(([path]) => path && path !== exclude).map(([path, { version, license, integrity }]) =>
+      ({ path, version, license, integrity, installed: !omitted.includes(path) }));
+    const consumerDependencies = consumerReport(rows, lock);
+    return { status: 'PASS', consumerDependencies,
+      consumerNotices: { platform, packages: observed(consumerDependencies) } };
+  });
+  assert.deepEqual(replay(t, reports), ['OK', 'consumer direct dependency: impit',
+    'consumer dependency: @apify/consts', 'consumer exact dependency: playwright-core']);
+});
+
+function replay(t, reports) {
   const dir = mkdtempSync(join(tmpdir(), 'notice-replay-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   reports.forEach((doc, i) => writeFileSync(join(dir, i + '.json'), JSON.stringify(doc)));
@@ -144,32 +194,76 @@ for i in range(int(sys.argv[2])):
     except ValueError as e:
         print(e)
 `, dir, String(reports.length)], { encoding: 'utf8', timeout: 15000 });
-  assert.deepEqual(result.trim().split(/\r?\n/), platforms.flatMap(() => ['OK', 'consumer omissions', 'consumer omissions']));
-});
+  return result.trim().split(/\r?\n/);
+}
 
-test('Consumer installation reads nested notices from disk and verifies the registry before reporting', async t => {
-  const { inspectConsumer } = await import('../../scripts/dependency-inventory.mjs');
+function installedFixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'notice-consumer-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const tar = Buffer.from('fixture');
   const integrity = 'sha512-' + createHash('sha512').update(tar).digest('base64');
-  const pkg = { name: 'fixture', version: '1.0.0', license: 'MIT', dependencies: { '@scope/leaf': '1.0.0' } };
+  const pkg = { name: 'fixture', version: '1.0.0', license: 'MIT', files: ['LICENSE', 'docs'],
+    dependencies: { '@scope/leaf': '1.0.0' } };
   const root = 'node_modules/fixture', path = root + '/node_modules/@scope/leaf';
   const leaf = { name: '@scope/leaf', version: '1.0.0', license: 'MIT', integrity,
     resolved: 'https://registry.npmjs.org/@scope/leaf/-/leaf-1.0.0.tgz' };
   const lock = { lockfileVersion: 3, packages: { [root]: { ...pkg, integrity }, [path]: leaf } };
   mkdirSync(join(dir, path, 'doc'), { recursive: true });
-  writeFileSync(join(dir, root, 'package.json'), JSON.stringify(pkg));
+  const source = join(dir, 'checkout');
+  for (const folder of [source, join(dir, root)]) {
+    mkdirSync(join(folder, 'docs'), { recursive: true });
+    writeFileSync(join(folder, 'package.json'), JSON.stringify(pkg));
+    writeFileSync(join(folder, 'LICENSE'), 'MIT');
+    writeFileSync(join(folder, 'docs/NOTICE'), 'abc');
+  }
   writeFileSync(join(dir, path, 'package.json'), JSON.stringify(leaf));
   const file = join(dir, path, 'doc/LICENSE.md');
   writeFileSync(file, 'abc');
-  const check = () => inspectConsumer(dir, lock, pkg, tar, { packages: {} });
+  const check = (base = dir) => inspectConsumer(base, lock, pkg, tar, { packages: {} }, source);
+  return { check, dir, root: join(dir, root), path, file, leaf };
+}
+
+test('Consumer installation compares the complete project file set and bytes at every inspection', t => {
+  const { check, root } = installedFixture(t);
+  const original = check();
+  const file = join(root, 'docs/NOTICE');
+  writeFileSync(file, 'xyz');
+  assert.throws(check, /Installed project/);
+  writeFileSync(file, 'abc');
+  writeFileSync(join(root, 'extra'), 'extra');
+  assert.throws(check, /Installed project/);
+  unlinkSync(join(root, 'extra'));
+  unlinkSync(join(root, 'LICENSE'));
+  assert.throws(check, /Installed project/);
+  writeFileSync(join(root, 'LICENSE'), 'MIT');
+  if (process.platform !== 'win32') {
+    unlinkSync(file);
+    symlinkSync(join(root, '../../checkout/docs/NOTICE'), file);
+    assert.throws(check, /Installed project/);
+    unlinkSync(file);
+    writeFileSync(file, 'abc');
+  }
+  assert.deepEqual(check(), original);
+});
+
+test('Consumer notice traversal only skips separately inventoried dependency roots', t => {
+  const { check, dir, path } = installedFixture(t);
+  mkdirSync(join(dir, path, 'doc/node_modules'));
+  writeFileSync(join(dir, path, 'doc/node_modules/NOTICE'), 'extra');
+  assert.deepEqual(check().consumerNotices.packages[path].map(row => row.name),
+    ['doc/LICENSE.md', 'doc/node_modules/NOTICE']);
+  mkdirSync(join(dir, path, 'node_modules/.hidden'), { recursive: true });
+  assert.throws(check, /Unlisted installation/);
+});
+
+test('Consumer installation reads nested notices from disk and verifies the registry before reporting', t => {
+  const { check, dir, path, file, leaf } = installedFixture(t);
   const first = check();
   assert.equal(first.consumerNotices.platform, process.platform + '-' + process.arch);
   const linked = join(dir, 'linked');
   mkdirSync(linked);
   symlinkSync(join(dir, 'node_modules'), join(linked, 'node_modules'), 'junction');
-  assert.throws(() => inspectConsumer(linked, lock, pkg, tar, { packages: {} }), /node_modules/);
+  assert.throws(() => check(linked), /node_modules/);
   assert.deepEqual(first.consumerNotices.packages, { [path]: [
     { name: 'doc/LICENSE.md', sha256: createHash('sha256').update('abc').digest('hex') },
   ] });

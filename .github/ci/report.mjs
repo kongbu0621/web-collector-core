@@ -90,7 +90,9 @@ export function browserOutcomes(download, env) {
 function checkNotices(files) {
   assert.ok(Array.isArray(files));
   assert.equal(new Set(files.map(f => f.name)).size, files.length);
-  for (const { name, sha256 } of files) {
+  for (const file of files) {
+    assert.deepEqual(Object.keys(file).sort(), ['name', 'sha256']);
+    const { name, sha256 } = file;
     assert.ok(name.split('/').every(part => part && part !== '.' && part !== '..' && !part.includes('\\')));
     assert.match(name.split('/').at(-1), /^(?:licen[cs]e|notice|copyright|copying|attribution|third[_. -]party)(?:[. _-]|$)/i);
     assert.match(sha256, /^[a-f0-9]{64}$/);
@@ -102,6 +104,12 @@ function sourceNotices(lock) {
   assert.equal(archive.lock_sha256, sha(lock));
   assert.deepEqual(Object.keys(archive.packages).sort(), Object.keys(JSON.parse(lock).packages).filter(Boolean).sort());
   return archive;
+}
+
+// The qualified Linux hosts use glibc. Windows cannot use a libc-specific build.
+function appliesTo(pin, os, cpu) {
+  return (!pin.os || pin.os.includes(os)) && (!pin.cpu || pin.cpu.includes(cpu)) &&
+    (!pin.libc || (os === 'linux' && pin.libc.includes('glibc')));
 }
 
 export function checkInventory(r) {
@@ -123,11 +131,7 @@ export function checkInventory(r) {
     assert.equal(p.license, lock[p.path].license);
     assert.equal(typeof p.installed, 'boolean');
     assert.ok(p.installed || lock[p.path].optional === true);
-    const pin = lock[p.path];
-    // Both qualification hosts use glibc. Optional binaries for the other
-    // platforms are reviewed from the archive, never from node_modules.
-    const applies = (list, value) => list === undefined || list.includes(value);
-    assert.equal(p.installed, applies(pin.os, r.platform) && applies(pin.cpu, r.architecture) && applies(pin.libc, 'glibc'));
+    assert.equal(p.installed, appliesTo(lock[p.path], r.platform, r.architecture));
     checkNotices(p.notices);
     assert.deepEqual(p.notices, p.installed ? archive.packages[p.path] : [], p.path);
     licenses[p.license] = (licenses[p.license] ?? 0) + 1;
@@ -188,14 +192,19 @@ function checkConsumerTree(inventory, lock) {
   return direct.length;
 }
 
-// Replay the consumer's delta against the checkout lock. An empty or edited
-// differences list must not hide a different installation behind the same hash.
-export function checkResolution(deps) {
-  const lock = JSON.parse(readFileSync('package-lock.json'));
+function consumerPins(deps, lock) {
   const pins = new Map(Object.entries(lock.packages));
   pins.delete('');
   for (const path of deps.sourceOnly) pins.delete(path);
   for (const pin of deps.differences) pins.set(pin.path, pin);
+  return pins;
+}
+
+// Replay the consumer's delta against the checkout lock. An empty or edited
+// differences list must not hide a different installation behind the same hash.
+export function checkResolution(deps) {
+  const lock = JSON.parse(readFileSync('package-lock.json'));
+  const pins = consumerPins(deps, lock);
   const omitted = new Set(deps.omitted);
   const inventory = Array.from(pins, ([path, { version, license, integrity }]) =>
     ({ path, version, license, integrity, installed: !omitted.has(path) }));
@@ -221,30 +230,34 @@ export function reviewConsumer(deps, platform, observed) {
   }
   const same = isDeepStrictEqual(catalog.sourceOnly, deps.sourceOnly) &&
     isDeepStrictEqual(catalog.differences, deps.differences);
-  if (same) {
-    const [os, cpu] = platform.split('-');
-    const omitted = Object.entries(JSON.parse(lock).packages).filter(([, pin]) =>
-      (pin.os && !pin.os.includes(os)) || (pin.cpu && !pin.cpu.includes(cpu)) ||
-      (pin.libc && (os !== 'linux' || !pin.libc.includes('glibc')))).map(([path]) => path).sort();
-    assert.deepEqual(deps.omitted, omitted, 'Different optional platform packages');
+  // npm may hoist or nest the same archive at another path. Match reviewed
+  // bytes by integrity, but require each installed copy to have its own row.
+  const source = sourceNotices(lock).packages;
+  const project = JSON.parse(lock);
+  const known = new Map();
+  for (const [path, pin] of Object.entries(project.packages)) {
+    if (path) known.set(pin.integrity, { selectors: pin, files: source[path] });
   }
-
-  // Never infer the files installed by npm from the resolution alone.
-  // An unreviewed resolution blocks release, but it must not mask changes
-  // to a different package whose archive we already reviewed.
-  const expected = sourceNotices(lock).packages;
-  for (const path of deps.sourceOnly) delete expected[path];
-  for (const row of deps.differences) {
-    const reviewed = catalog.differences.find(pin => pin.path === row.path);
-    expected[row.path] = isDeepStrictEqual(row, reviewed) ? catalog.packages[row.path] : null;
+  for (const row of catalog.differences) known.set(row.integrity, {
+    selectors: catalog.selectors?.[row.path] ?? {}, files: catalog.packages[row.path],
+  });
+  const pins = consumerPins(deps, project);
+  const [os, cpu] = platform.split('-');
+  const omitted = new Set(deps.omitted);
+  assert.deepEqual(deps.omitted, [...omitted].filter(path => pins.has(path)).sort(), 'Invalid consumer omissions');
+  const expected = new Map();
+  for (const [path, pin] of pins) {
+    const reviewed = known.get(pin.integrity);
+    if (reviewed) assert.equal(!omitted.has(path), appliesTo(reviewed.selectors, os, cpu),
+      'Different optional platform packages: ' + path);
+    if (!omitted.has(path)) expected.set(path, reviewed?.files);
   }
-  for (const path of deps.omitted) delete expected[path];
   assert.ok(notices && typeof notices === 'object' && !Array.isArray(notices), 'Missing consumer notices');
-  assert.deepEqual(Object.keys(notices).sort(), Object.keys(expected).sort(), 'Installed notice owners');
+  assert.deepEqual(Object.keys(notices).sort(), [...expected.keys()].sort(), 'Installed notice owners');
   let noticeFiles = 0;
-  for (const [path, files] of Object.entries(expected)) {
+  for (const [path, files] of expected) {
     checkNotices(notices[path]);
-    if (files !== null) assert.deepEqual(notices[path], files, 'Installed notices: ' + path);
+    if (files !== undefined) assert.deepEqual(notices[path], files, 'Installed notices: ' + path);
     noticeFiles += notices[path].length;
   }
   return { status: same ? 'PASS' : 'BLOCKED', platform, checkedAgainst: sha(bytes), installed: deps.installed,

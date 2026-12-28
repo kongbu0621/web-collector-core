@@ -12,6 +12,7 @@ import tarfile
 
 NOTICE = re.compile(r'^(?:licen[cs]e|notice|copyright|copying|attribution|third[_. -]party)(?:[. _-]|$)', re.I)
 MAXIMUM = 128 * 1024 * 1024
+SELECTORS = ('os', 'cpu', 'libc')
 
 
 def require(condition, field):
@@ -31,7 +32,7 @@ def parse(raw):
 
 def get(raw, args, name):
     digest = base64.b64decode(raw['integrity'].removeprefix('sha512-'), validate=True)
-    require(len(digest) == 64 and raw['integrity'].startswith('sha512-'), name)
+    require(len(digest) == 64 and raw['integrity'] == 'sha512-' + base64.b64encode(digest).decode('ascii'), name)
     key = digest.hex()
     filename = name.split('/')[-1] + '-' + raw['version'] + '.tgz'
     endpoint = '/' + name + '/-/' + filename
@@ -86,6 +87,38 @@ def inspect(name, pin, data):
     return sorted(notes, key=lambda row: row['name']), manifest
 
 
+def check_dependencies(packages, installed):
+    """A new catalogue must still resolve every required import from its importer."""
+    project = packages['']
+    root = 'node_modules/' + project['name']
+
+    def resolve(parent, name):
+        while True:
+            key = (parent + '/' if parent else '') + 'node_modules/' + name
+            if key in installed:
+                return installed[key]
+            if not parent:
+                return None
+            parent = parent.rpartition('/node_modules/')[0]
+
+    require(root not in installed, 'consumer includes project')
+    for name, version in project['dependencies'].items():
+        child = resolve(root, name)
+        pin = packages['node_modules/' + name]
+        require(child and child['version'] == version and child['integrity'] == pin['integrity'],
+                'consumer direct dependency: ' + name)
+    for path, pin in installed.items():
+        parent = path.rpartition('/node_modules/')[0]
+        require(not parent or parent == root or parent in installed, 'consumer parent: ' + path)
+        for name, spec in pin.get('dependencies', {}).items():
+            if name in pin.get('optionalDependencies', {}):
+                continue
+            child = resolve(path, name)
+            require(child, 'consumer dependency: ' + name)
+            if re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?', spec):
+                require(child['version'] == spec, 'consumer exact dependency: ' + name)
+
+
 def review_consumer(path, packages, source_notices, args):
     report = parse(path.read_bytes())
     deps = report['consumerDependencies']
@@ -95,7 +128,7 @@ def review_consumer(path, packages, source_notices, args):
     changes = deps['differences']
     paths = [row['path'] for row in changes]
     require(paths == sorted(set(paths)) and not set(paths).intersection(excluded), 'consumer paths')
-    results = {}
+    results, selectors = {}, {}
     effective = {p: v for p, v in packages.items() if p and p not in excluded}
     for row in changes:
         key = row['path']
@@ -111,9 +144,11 @@ def review_consumer(path, packages, source_notices, args):
         results[key], manifest = inspect(name, pin, get(pin, args, name))
         # Platform selectors belong to the resolved archive, which can
         # differ from (or be absent in) the checkout lock.
-        for field in ('os', 'cpu', 'libc'):
+        for field in (*SELECTORS, 'dependencies', 'optionalDependencies'):
             if field in manifest:
                 pin[field] = manifest[field]
+        if any(field in pin for field in SELECTORS):
+            selectors[key] = {field: pin[field] for field in SELECTORS if field in pin}
         effective[key] = pin
     omitted = deps['omitted']
     observed = report.get('consumerNotices')
@@ -125,7 +160,9 @@ def review_consumer(path, packages, source_notices, args):
         return (('os' in pin and system not in pin['os']) or ('cpu' in pin and cpu not in pin['cpu']) or
                 ('libc' in pin and (system != 'linux' or 'glibc' not in pin['libc'])))
     require(omitted == sorted(p for p, pin in effective.items() if incompatible(pin)), 'consumer omissions')
-    notices = {p: results[p] if p in results else source_notices[p] for p in effective if p not in omitted}
+    installed = {p: pin for p, pin in effective.items() if p not in omitted}
+    check_dependencies(packages, installed)
+    notices = {p: results[p] if p in results else source_notices[p] for p in installed}
     require(observed['packages'] == notices, 'installed consumer notices')
     inventory = [{'path': p, 'version': pin['version'], 'license': pin['license'],
                   'integrity': pin['integrity'], 'installed': p not in omitted}
@@ -133,7 +170,10 @@ def review_consumer(path, packages, source_notices, args):
     raw = json.dumps(inventory, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
     require(deps['sha256'] == hashlib.sha256(raw).hexdigest(), 'consumer tree')
     require(deps['locked'] == len(inventory) and deps['installed'] == len(inventory) - len(omitted), 'consumer totals')
-    return dict(packages=results, differences=changes, sourceOnly=excluded)
+    record = dict(packages=results, differences=changes, sourceOnly=excluded)
+    if selectors:
+        record['selectors'] = selectors
+    return record
 
 
 def main():
@@ -151,7 +191,11 @@ def main():
         if not path:
             continue
         name = path.split('node_modules/')[-1]
-        results[path], _ = inspect(name, pin, get(pin, args, name))
+        results[path], manifest = inspect(name, pin, get(pin, args, name))
+        for field in SELECTORS:
+            require(pin.get(field) == manifest.get(field), path + ' ' + field)
+        for field in ('dependencies', 'optionalDependencies'):
+            require(pin.get(field, {}) == manifest.get(field, {}), path + ' ' + field)
     record = {'lock_sha256': hashlib.sha256(lock).hexdigest(), 'packages': results}
     filename = 'v01-npm-notices.json'
     if args.consumer:
