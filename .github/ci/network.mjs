@@ -123,13 +123,16 @@ export function checkObservation(data) {
   const lastLive = new Map();
   const lastRetired = new Map(), zombiePids = new Set();
   let local = 0, exited = 0, earliest = 0;
-  for (const row of samples) {
+  for (const [index, row] of samples.entries()) {
     earliest = integer(row.ns, earliest) + intervalNs;
     assert.ok(earliest <= observed_ns, 'Incomplete A28 sampling interval');
     assert.equal(row.external, 0);
     assert.equal(row.denied, 0);
     assert.equal(row.closing, row.confirmed);
     assert.ok(row.confirmed + row.retired.length <= row.exited);
+    // Only a race with the workload's final exit can leave no process
+    // observations at all. An empty interval cannot precede another poll.
+    assert.ok(row.pids.length || row.exited || index + 1 === samples.length, 'Missing A28 process tree');
     let pid = 0;
     for (const id of row.pids) {
       pid = integer(id, pid + 1);
@@ -192,17 +195,21 @@ function inputs(head, run, browsers) {
     lock: expected.lock, dependencies: sha(readFileSync('package-lock.json')) };
 }
 
+function checkAttempt(producer, attempt) {
+  assert.match(producer, /^[1-9]\d*$/);
+  assert.match(attempt, /^[1-9]\d*$/);
+  assert.ok(BigInt(producer) <= BigInt(attempt), 'A28 evidence from a later attempt');
+}
+
 export function checkNetwork(report, expected, attempt) {
   fields(report, ['inputs', 'measurement']);
   assert.deepEqual(report.inputs, expected);
-  assert.match(expected.attempt, /^[1-9]\d*$/);
-  assert.match(attempt, /^[1-9]\d*$/);
-  assert.ok(BigInt(expected.attempt) <= BigInt(attempt));
+  checkAttempt(expected.attempt, attempt);
   return { ...checkObservation(report.measurement), inputs: expected };
 }
 
 // Publication sees a summary, not the raw samples. Verify each claim it uses.
-export function checkNetworkEvidence(evidence) {
+export function checkNetworkEvidence(evidence, attempt) {
   fields(evidence, ['pages', 'packets', 'samples', 'processes', 'loopbackObservations',
     'externalObservations', 'offLoopbackPackets', 'inputs', 'reportSha256']);
   fields(evidence.inputs, ['head', 'run', 'attempt', 'platform', 'node', 'build', 'tests',
@@ -218,7 +225,7 @@ export function checkNetworkEvidence(evidence) {
   assert.equal(evidence.inputs.node, process.version);
   assert.match(evidence.inputs.head, /^[a-f0-9]{40}$/);
   assert.match(evidence.inputs.run, /^[1-9]\d*$/);
-  assert.match(evidence.inputs.attempt, /^[1-9]\d*$/);
+  checkAttempt(evidence.inputs.attempt, attempt);
   assert.match(evidence.reportSha256, /^[a-f0-9]{64}$/);
   for (const key of ['lock', 'build', 'tests', 'browserReport', 'packageSha256', 'dependencies'])
     assert.match(evidence.inputs[key], /^[a-f0-9]{64}$/);
@@ -241,7 +248,7 @@ if (import.meta.main) {
   const output = execFileSync('sudo', ['-n', '/usr/bin/env', '-i', 'PATH=/usr/sbin:/usr/bin:/sbin:/bin',
     '/usr/bin/unshare', '--net', '--pid', '--fork', '--mount-proc', '--kill-child',
     '/usr/bin/python3', '-IB', '.github/ci/network-namespace.py', readlinkSync('/proc/self/ns/net'),
-    String(process.getuid()), String(process.getgid()), process.env.PATH, manifest],
+    String(process.getuid()), String(process.getgid()), process.env.PATH, manifest, process.version],
   { timeout: 600000, maxBuffer: 10 * 1024 * 1024, stdio: ['ignore', 'pipe', 'inherit'] });
   const report = { inputs: before, measurement: readMeasurement(output) };
   // Retain recognized measurements on failure. record.mjs emits a receipt only on success.

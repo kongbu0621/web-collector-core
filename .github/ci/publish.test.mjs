@@ -341,6 +341,30 @@ test('A28 still binds the candidate and trace when an unrelated job fails', () =
   }
 });
 
+test('A28 diagnostic summaries bind each available input and reject future attempts', () => {
+  for (const failed of ['windows', 'inputs', 'core', 'browsers', 'consumer', 'baseline']) {
+    const original = report(false, false, '', { [failed]: 'failure' });
+    assert.equal(checkedOutcome(original, false, false), false);
+    assert.equal(renderSummary(original).includes('A28 verified'), ['windows', 'baseline'].includes(failed));
+    for (const change of [
+      e => { e.network.inputs.attempt = '3'; if (e.browsers) e.browsers.attempt = '3'; },
+      e => e.network.inputs.head = 'b'.repeat(40),
+      e => e.network.inputs.run = '43',
+      ...['dependencies', 'build', 'tests', 'packageSha256'].map(key => e => e.network.inputs[key] = sha('other')),
+      ...(failed === 'baseline' ? [] : [
+        e => e.baseline.head = 'b'.repeat(40),
+        e => e.baseline.testsSha256 = sha('other'),
+        e => e.baseline.sha256['package-lock.json'] = sha('other'),
+      ]),
+    ]) {
+      const r = structuredClone(original);
+      change(Object.fromEntries(r.checks.map(c => [c.id, c.evidence])));
+      assert.throws(() => checkedOutcome(r, false, false), undefined, failed + ': ' + change);
+      assert.throws(() => renderSummary(r), undefined, failed + ': ' + change);
+    }
+  }
+});
+
 test('publication requires raw files for each displayed pass even in a failed workflow', t => {
   const dir = temporary(t);
   const ids = Object.keys(verify(dir, inputs.head, inputs.run, '2', true));

@@ -100,6 +100,10 @@ with tempfile.TemporaryDirectory() as tmp:
             try:
                 processes = [parent] + parent.children(recursive=True)
             except psutil.NoSuchProcess:
+                # The root can exit after the loop's poll. If it is still
+                # running, losing the entire tree is an observation gap.
+                if child.poll() is None:
+                    blocked += 1
                 processes = []
             except psutil.AccessDenied:
                 # A missing subtree cannot count as a clean observation.
@@ -198,6 +202,14 @@ with tempfile.TemporaryDirectory() as tmp:
     except (OSError, ValueError, RecursionError):
         rows = []
     complete = complete_workload(rows, smoke=True, observed_ns=observed_ns)
+    # The isolated CI run is replayed as Linux x64 with LF records and the
+    # invoking Node version. Keep local smoke probes portable. On mismatch
+    # retain counters, without copying a stream the verifier cannot read.
+    if complete and 'COLLECTOR_AUDIT_NODE' in os.environ:
+        start = rows[0]
+        complete = (start['platform'] == 'linux' and start['arch'] == 'x64' and
+                    start['versions']['node'] == os.environ['COLLECTOR_AUDIT_NODE'] and
+                    b'\r' not in log.snapshot)
     pages = rows[1]['counts'] if complete else {}
     ok = (child.returncode == 0 and complete and
           local > 0 and external == blocked == 0 and len(last_live) > 3)

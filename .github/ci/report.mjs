@@ -499,30 +499,44 @@ function checkEvidenceStatus(checks) {
   }
 }
 
-function networkSummary({ checks, head, run }) {
+function networkSummary({ checks, head, run, attempt }) {
   const { status, evidence } = checks.find(c => c.id === 'network');
   if (status !== 'PASS') return;
-  checkNetworkEvidence(evidence);
+  checkNetworkEvidence(evidence, attempt);
+  // A failed prerequisite can suppress the A28 headline. It does not
+  // invalidate the identity checks on the measurements we still show.
+  const { inputs } = evidence;
+  assert.equal(inputs.head, head);
+  assert.equal(inputs.run, run);
   const baseline = checks.find(c => c.id === 'baseline');
   if (baseline.status === 'PASS') {
-    assert.equal(evidence.inputs.node, baseline.evidence.node);
-    assert.equal(evidence.inputs.lock, baseline.evidence.sha256['browsers.lock.json']);
+    assert.equal(inputs.head, baseline.evidence.head);
+    assert.equal(inputs.node, baseline.evidence.node);
+    assert.equal(inputs.tests, baseline.evidence.testsSha256);
+    assert.equal(inputs.lock, baseline.evidence.sha256['browsers.lock.json']);
+    assert.equal(inputs.dependencies, baseline.evidence.sha256['package-lock.json']);
   }
   const browsers = checks.find(c => c.id === 'browsers');
   if (browsers.status === 'PASS') {
-    assert.equal(evidence.inputs.browserReport, browsers.evidence.reportSha256);
-    assert.equal(evidence.inputs.attempt, browsers.evidence.attempt);
-    assert.equal(evidence.inputs.lock, browsers.evidence.lock);
+    assert.equal(inputs.browserReport, browsers.evidence.reportSha256);
+    assert.equal(inputs.attempt, browsers.evidence.attempt);
+    assert.equal(inputs.lock, browsers.evidence.lock);
+    assert.equal(inputs.build, browsers.evidence.build);
+    assert.equal(inputs.tests, browsers.evidence.testsSha256);
+    assert.equal(inputs.packageSha256, browsers.evidence.consumer.sha256);
+  }
+  const core = checks.find(c => c.id === 'core');
+  if (core.status === 'PASS') {
+    assert.equal(inputs.build, core.evidence.build);
+    assert.equal(inputs.tests, core.evidence.testsSha256);
+  }
+  const consumer = checks.find(c => c.id === 'consumer');
+  if (consumer.status === 'PASS') {
+    assert.equal(inputs.dependencies, consumer.evidence.candidate.lock);
+    assert.equal(inputs.packageSha256, consumer.evidence.sha256);
   }
   if (a28Status(checks) !== 'PASS') return;
-  // Diagnostics may still claim an A28 pass when another CI job failed.
-  const core = checks.find(c => c.id === 'core').evidence;
-  const consumer = checks.find(c => c.id === 'consumer').evidence;
-  assert.ok(core.trace);
-  checkCandidateInputs(evidence.inputs, head, run, core, consumer);
-  assert.equal(browsers.evidence.consumer.sha256, consumer.sha256);
-  assert.equal(browsers.evidence.build, core.build);
-  assert.equal(browsers.evidence.testsSha256, core.testsSha256);
+  assert.ok(core.evidence.trace);
   return evidence;
 }
 

@@ -43,6 +43,51 @@ test('A28 retains safe failure diagnostics without archiving unexpected text', (
   assert.throws(() => readMeasurement(Buffer.from(marker)), { message: 'Malformed A28 diagnostics' });
 });
 
+test('A28 isolated workload failures retain counters without an unreplayable stream', () => {
+  const data = fixture();
+  const options = { audit_node: process.version };
+  const valid = sample('normal', options);
+  assert.equal(valid.status, 'PASS_SAMPLE');
+  const { versions } = JSON.parse(valid.detail.workload.split('\n')[0]);
+  assert.equal(sample('crlf').status, 'PASS_SAMPLE'); // portable local probe
+  for (const obs of [
+    sample('crlf', options),
+    sample('normal', { ...options, start: { versions: { ...versions, node: 'v24.0.0' } } }),
+    sample('normal', { ...options, start: { arch: 'arm64' } }),
+  ]) {
+    assert.equal(obs.status, 'NOT_PASSED');
+    assert.deepEqual(obs.pages, {});
+    assert.equal(obs.detail.workload, null);
+    assert.equal(obs.loopback_observations, valid.loopback_observations);
+    obs.platform = JSON.parse(data.observer).platform;
+    const failed = { ...data, status: 1, observer: JSON.stringify(obs) + '\n' };
+    assert.deepEqual(readMeasurement(Buffer.from(JSON.stringify(failed))), failed);
+    assert.throws(() => checkObservation(failed));
+  }
+});
+
+test('A28 permits a missing tree only when the workload has exited at the last poll', () => {
+  const data = fixture();
+  for (const [name, index, exited] of [['tree-gap', 0, false], ['tree-exit', 1, true]]) {
+    const obs = sample(name);
+    const gap = obs.detail.samples[index];
+    assert.equal(obs.sample_count, 2);
+    assert.deepEqual(gap.pids, []);
+    assert.equal(gap.exited, 0);
+    assert.equal(obs.loopback_observations, 5);
+    assert.equal(obs.status, exited ? 'PASS_SAMPLE' : 'NOT_PASSED');
+    assert.equal(obs.denied_live, exited ? 0 : 1);
+    assert.equal(gap.denied, obs.denied_live);
+    // Relabelling a gap and its aggregate counters cannot make it a sample.
+    obs.platform = JSON.parse(data.observer).platform;
+    obs.status = 'PASS_SAMPLE';
+    obs.denied_live = gap.denied = 0;
+    const verify = () => checkObservation({ ...data, observer: JSON.stringify(obs) + '\n' });
+    if (exited) assert.equal(verify().samples, 2);
+    else assert.throws(verify, /Missing A28 process tree/);
+  }
+});
+
 test('A28 kernel counters and observer metadata require integer JSON tokens', () => {
   const m = fixture();
   const original = JSON.stringify(m);

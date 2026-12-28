@@ -113,6 +113,7 @@ def lock_text(path, *args, **kwargs):
 
 
 actions = []
+tree_missing = False
 now = 0
 tick_ns = 250_000_000
 rounds = len(control['births']) if case == 'files-sequence' else 2
@@ -144,6 +145,11 @@ class Child:
         self.ticks = 0
 
     def poll(self):
+        if case in ('tree-gap', 'tree-exit'):
+            # A second poll during enumeration sees the same clock tick.
+            if now >= 2 * tick_ns or (case == 'tree-exit' and tree_missing):
+                self.returncode = 0
+            return self.returncode
         self.ticks += 1
         if self.ticks > rounds:
             self.returncode = 7 if case == 'nonzero' else 0
@@ -179,7 +185,11 @@ class Process:
             self.net_connections = self.read
 
     def children(self, recursive):
+        global tree_missing
         assert recursive
+        if (case == 'tree-gap' and now == 0) or (case == 'tree-exit' and now == tick_ns):
+            tree_missing = True
+            raise ProcessLookupError()
         if case == 'snapshot':
             return [Process(i) for i in range(11, 15 if control.get('extra') else 14)]
         if case in ('interrupt', 'timeout'):
@@ -265,6 +275,8 @@ psutil = SimpleNamespace(Process=Process, pid_exists=pid_exists, STATUS_ZOMBIE='
 env = dict(COLLECTOR_TEST_BROWSER_MANIFEST='test-only', HTTPS_PROXY='unused', TEST_UNUSED='unused')
 if control.get('detail'):
     env['COLLECTOR_AUDIT_DETAIL'] = '1'
+if 'audit_node' in control:
+    env['COLLECTOR_AUDIT_NODE'] = control['audit_node']
 if case == 'empty-manifest':
     env['COLLECTOR_TEST_BROWSER_MANIFEST'] = ''
 if case == 'no-manifest':
