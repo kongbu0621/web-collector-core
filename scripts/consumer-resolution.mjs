@@ -1,0 +1,143 @@
+// Shared by the installed package checks, archive review and CI replay.
+// Archive manifests are data. No installed package is loaded by this module.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { checkRequiredChildren, consumerReport } from './dependency-inventory.mjs';
+
+export const consumerPlatforms = Object.freeze(['linux-x64', 'linux-arm64', 'win32-x64']);
+
+export function resolutionContext(lock, { differences, manifests }) {
+  assert.deepEqual(Object.keys(manifests).sort(), differences.map(d => d.path).sort());
+  const known = new Map();
+  for (const [path, pin] of Object.entries(lock.packages)) {
+    if (path) known.set(pin.integrity, { ...pin, name: path.split('node_modules/').at(-1) });
+  }
+  for (const pin of differences) {
+    const { dependencies, optionalDependencies, os, cpu, libc } = manifests[pin.path];
+    if (!known.has(pin.integrity)) known.set(pin.integrity, {
+      ...pin, dependencies, optionalDependencies, os, cpu, libc, name: pin.path.split('node_modules/').at(-1),
+    });
+  }
+  return { lock, known, identities: new Map() };
+}
+
+export function appliesTo(pin, platform) {
+  const [os, cpu] = platform.split('-');
+  return (!pin.os || pin.os.includes(os)) && (!pin.cpu || pin.cpu.includes(cpu)) &&
+    (!pin.libc || (os === 'linux' && pin.libc.includes('glibc')));
+}
+
+const parentPackage = path => path.slice(0, Math.max(0, path.lastIndexOf('/node_modules/')));
+
+// Resolve the installed copy, including a scoped package nested under the
+// consumer. A lock entry omitted on this platform cannot satisfy an import.
+function resolveInstalled(installed, parent, name) {
+  for (;;) {
+    const path = (parent ? parent + '/' : '') + 'node_modules/' + name;
+    if (installed.has(path)) return installed.get(path);
+    if (!parent) return;
+    parent = parentPackage(parent);
+  }
+}
+
+// A platform binary can be relocated by npm. Resolve from the actual loader,
+// including a nearer copy that might shadow the correct top-level version.
+function checkPlatformChildren(installed, path, pin, lock, platform) {
+  for (const [name, version] of Object.entries(pin?.optionalDependencies ?? {})) {
+    const binary = lock.packages['node_modules/' + name];
+    if (!binary || binary.version !== version || !(binary.os || binary.cpu || binary.libc)) continue;
+    if (!appliesTo(binary, platform)) continue;
+    const actual = resolveInstalled(installed, path, name);
+    assert.ok(actual && actual.version === version, 'Missing or changed native dependency: ' + name + ' of ' + path);
+  }
+}
+
+function checkConsumerTree(inventory, { lock, known, identities, live }, platform) {
+  const root = 'node_modules/' + lock.name;
+  const installed = new Map(inventory.filter(row => row.installed).map(row => [row.path, row]));
+  const direct = Object.entries(lock.packages[''].dependencies);
+  for (const [name, version] of direct) {
+    const actual = resolveInstalled(installed, root, name);
+    const pin = lock.packages['node_modules/' + name];
+    assert.ok(actual && actual.version === version && actual.integrity === pin.integrity &&
+      actual.license === pin.license, 'Missing or changed direct dependency: ' + name);
+  }
+
+  // For identical tarballs we know which imports must be resolvable even
+  // after npm relocates a package. Only the live installer has the complete
+  // dependency graph of newly resolved transitive versions.
+  for (const { path, version, license, integrity, installed: present } of inventory) {
+    assert.notEqual(path, root, 'Consumer inventory includes the project itself');
+    assert.match(path, /^node_modules\//);
+    const names = path.slice('node_modules/'.length).split('/node_modules/');
+    for (const name of names) assert.match(name, /^(?:@[\w-][\w.-]*\/)?[\w-][\w.-]*$/, path);
+    assert.ok([version, license].every(s => typeof s === 'string' && s.trim()), path);
+    assert.match(integrity, /^sha512-[A-Za-z0-9+/]{86}==$/, path);
+    assert.equal('sha512-' + Buffer.from(integrity.slice(7), 'base64').toString('base64'), integrity, path);
+    const pin = known.get(integrity);
+    if (pin) assert.ok(pin.name === names.at(-1) && pin.version === version && pin.license === license,
+      'Inconsistent metadata for locked tarball: ' + path);
+    if (!pin) {
+      // Unknown bytes still have a single package identity across all jobs.
+      const identity = { name: names.at(-1), version, license };
+      if (identities.has(integrity)) assert.deepEqual(identity, identities.get(integrity), 'Conflicting archive identity');
+      else identities.set(integrity, identity);
+    }
+    if (platform && pin) assert.equal(present, appliesTo(pin, platform), 'Different optional platform packages: ' + path);
+    if (!present) continue;
+    const parent = parentPackage(path);
+    assert.ok(!parent || parent === root || installed.has(parent), 'Missing consumer parent: ' + parent);
+  }
+  for (const [path, row] of installed) {
+    const pin = known.get(row.integrity);
+    checkRequiredChildren(path, pin, name => resolveInstalled(installed, path, name), { reviewed: !live });
+    if (platform) checkPlatformChildren(installed, path, pin, lock, platform);
+  }
+  return direct.length;
+}
+
+export function consumerPins(deps, lock) {
+  const pins = new Map(Object.entries(lock.packages));
+  pins.delete('');
+  for (const path of deps.sourceOnly) pins.delete(path);
+  for (const pin of deps.differences) pins.set(pin.path, pin);
+  return pins;
+}
+
+export function consumerInventory(deps, lock) {
+  const pins = consumerPins(deps, lock);
+  const omitted = new Set(deps.omitted);
+  return Array.from(pins, ([path, { version, license, integrity }]) =>
+    ({ path, version, license, integrity, installed: !omitted.has(path) }));
+}
+
+// Replay the consumer's delta against the checkout lock. An empty or edited
+// differences list must not hide a different installation behind the same hash.
+export function verifyResolution(deps, platform, context) {
+  if (platform !== undefined) assert.ok(consumerPlatforms.includes(platform), 'Unsupported consumer platform');
+  const { lock } = context;
+  const inventory = consumerInventory(deps, lock);
+  assert.deepEqual(deps, consumerReport(inventory, lock));
+  return checkConsumerTree(inventory, context, platform);
+}
+
+// The installer has the actual lock, including the dependencies of new
+// tarballs. Only a reviewed catalogue can approve those bytes for release.
+export function installedConsumerReport(inventory, source, packages, platform) {
+  assert.ok(consumerPlatforms.includes(platform), 'Unsupported consumer platform');
+  const deps = consumerReport(inventory, source);
+  const manifests = Object.fromEntries(deps.differences.map(({ path }) => [path, packages[path]]));
+  const context = resolutionContext(source, { differences: deps.differences, manifests });
+  verifyResolution(deps, platform, { ...context, live: true });
+  return deps;
+}
+
+// review-archives.py supplies only metadata from integrity-checked archives.
+// Require an explicit result so that a skipped validation cannot write a catalogue.
+if (import.meta.main) {
+  const { lock, deps, manifests, platform } = JSON.parse(readFileSync(0, 'utf8'));
+  assert.ok(consumerPlatforms.includes(platform));
+  const context = resolutionContext(lock, { differences: deps.differences, manifests });
+  verifyResolution(deps, platform, context);
+  process.stdout.write('OK');
+}

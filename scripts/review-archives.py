@@ -7,6 +7,7 @@ import io
 import json
 from pathlib import Path
 import re
+import subprocess
 import tarfile
 
 
@@ -31,7 +32,7 @@ def parse(raw):
 
 def get(raw, args, name):
     digest = base64.b64decode(raw['integrity'].removeprefix('sha512-'), validate=True)
-    require(len(digest) == 64 and raw['integrity'].startswith('sha512-'), name)
+    require(len(digest) == 64 and raw['integrity'] == 'sha512-' + base64.b64encode(digest).decode('ascii'), name)
     key = digest.hex()
     filename = name.split('/')[-1] + '-' + raw['version'] + '.tgz'
     endpoint = '/' + name + '/-/' + filename
@@ -102,7 +103,8 @@ def inspect(name, pin, data):
     return sorted(notes, key=lambda row: row['name']), resolution_fields(manifest)
 
 
-def review_consumer(path, packages, args):
+def review_consumer(path, lock, args):
+    packages = lock['packages']
     report = parse(path.read_bytes())
     deps = report['consumerDependencies']
     require(report['status'] == 'PASS', 'unverified consumer')
@@ -134,6 +136,12 @@ def review_consumer(path, packages, args):
     raw = json.dumps(inventory, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
     require(deps['sha256'] == hashlib.sha256(raw).hexdigest(), 'consumer tree')
     require(deps['locked'] == len(inventory) and deps['installed'] == len(inventory) - len(omitted), 'consumer totals')
+    # Validate the observed installation before comparing or writing a catalogue.
+    # Omitted paths and the platform do not appear in the portable output.
+    payload = dict(lock=lock, deps=deps, manifests=manifests, platform=args.platform)
+    result = subprocess.run(['node', str(Path(__file__).with_name('consumer-resolution.mjs'))],
+                            input=json.dumps(payload).encode(), stdout=subprocess.PIPE, check=True)
+    require(result.stdout == b'OK', 'consumer resolution was not verified')
     return dict(packages=results, differences=changes, sourceOnly=excluded, manifests=manifests)
 
 
@@ -143,10 +151,16 @@ def main():
     parser.add_argument('--archives', type=Path, required=True)
     parser.add_argument('--download-missing', action='store_true')
     parser.add_argument('--consumer', type=Path, help='Also verify the transitive delta recorded in consumer.json')
+    parser.add_argument('--platform', choices=('linux-x64', 'linux-arm64', 'win32-x64'),
+                        help='Expected consumer platform (default: linux-x64, the CI consumer job)')
     parser.add_argument('--output', type=Path, help='Write a new inventory instead of comparing to the committed one')
     args = parser.parse_args()
+    if args.platform and not args.consumer:
+        parser.error('--platform requires --consumer')
+    args.platform = args.platform or 'linux-x64'
     lock = Path('package-lock.json').read_bytes()
-    packages = parse(lock)['packages']
+    project = parse(lock)
+    packages = project['packages']
     results = {}
     for path, pin in sorted(packages.items()):
         if not path:
@@ -159,7 +173,7 @@ def main():
     if args.consumer:
         require(record == parse(Path('docs/evidence', filename).read_bytes()), 'source notice inventory mismatch')
         filename = 'v01-consumer-notices.json'
-        record = dict(lock_sha256=record['lock_sha256'], **review_consumer(args.consumer, packages, args))
+        record = dict(lock_sha256=record['lock_sha256'], **review_consumer(args.consumer, project, args))
         results = record['packages']
     if args.output:
         with args.output.open('x', encoding='utf-8', newline='\n') as file:

@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { json, verifyTree } from '../../scripts/dependency-inventory.mjs';
+import { installedConsumerReport } from '../../scripts/consumer-resolution.mjs';
+import { installation } from './consumer-fixture.mjs';
+import { reviewConsumer } from './report.mjs';
+
+test('archive review validates the observed installation before writing portable notices', () => {
+  execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['-IB', '.github/ci/test-consumer-archives.py']);
+});
+
+test('native installs and replay agree on consumer platform and required imports', () => {
+  const source = json('package-lock.json');
+  const catalog = json('docs/evidence/v01-consumer-notices.json');
+  const packages = { ...source.packages };
+  for (const pin of catalog.differences) packages[pin.path] = { ...pin, ...catalog.manifests[pin.path] };
+  for (const platform of ['linux-x64', 'linux-arm64', 'win32-x64']) {
+    let inventory;
+    const deps = installation(platform, rows => { inventory = rows; });
+    const inspect = (rows, target) => installedConsumerReport(rows, source, packages, target);
+    assert.deepEqual(inspect(inventory, platform), deps);
+    assert.equal(reviewConsumer(deps, platform).status, 'PASS');
+    const other = platform === 'win32-x64' ? 'linux-x64' : 'win32-x64';
+    assert.throws(() => inspect(inventory, other), /platform packages/);
+    assert.throws(() => reviewConsumer(deps, other), /platform packages/);
+    assert.throws(() => inspect(inventory), /Unsupported consumer platform/);
+    for (const [name, error] of [
+      ['playwright', /direct dependency/], ['@isaacs/nonrecursive-glob-match', /Missing dependency/],
+      ['minimatch', /Missing dependency/],
+    ]) {
+      const invalid = installation(platform, rows => {
+        const index = rows.findIndex(row => row.path === 'node_modules/' + name);
+        assert.ok(index >= 0);
+        rows.splice(index, 1);
+        inventory = rows;
+      });
+      assert.throws(() => inspect(inventory, platform), error);
+      assert.throws(() => reviewConsumer(invalid, platform), error);
+    }
+  }
+});
+
+test('installed package platform selectors must agree with the consumer lock', t => {
+  const root = mkdtempSync(join(tmpdir(), 'collector-selectors-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const path = 'node_modules/native';
+  mkdirSync(join(root, path), { recursive: true });
+  const project = { name: 'sample', version: '1.0.0', license: 'MIT', dependencies: { native: '1.0.0' }, devDependencies: {} };
+  const pin = { name: 'native', version: '1.0.0', license: 'MIT', os: ['linux'], cpu: ['x64'], libc: ['glibc'],
+    resolved: 'https://registry.npmjs.org/native/-/native-1.0.0.tgz', integrity: 'sha512-' + Buffer.alloc(64).toString('base64') };
+  const lock = { lockfileVersion: 3, name: project.name, version: project.version, packages: { '': project, [path]: pin } };
+  const inspect = local => {
+    writeFileSync(join(root, path, 'package.json'), JSON.stringify(local));
+    return verifyTree(root, lock, project);
+  };
+  assert.equal(inspect(pin).length, 1);
+  for (const key of ['os', 'cpu', 'libc']) {
+    for (const changed of [undefined, ['other']]) assert.throws(() => inspect({ ...pin, [key]: changed }), new RegExp(path + ' ' + key));
+  }
+});

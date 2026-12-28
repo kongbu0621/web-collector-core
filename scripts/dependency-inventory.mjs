@@ -144,6 +144,7 @@ export function verifyTree(directory, lock, project, tarball) {
       for (const key of ['dependencies', 'optionalDependencies']) {
         assert.deepEqual(local[key] ?? {}, pin[key] ?? {}, path + ' ' + key);
       }
+      for (const key of ['os', 'cpu', 'libc']) assert.deepEqual(local[key], pin[key], path + ' ' + key);
       checkRequiredChildren(path, pin, child => packages[dependencyPath(installed, path, child)]);
     } else assert.equal(pin.optional, true, 'Missing non-optional ' + path);
     inventory.push({ path, version, license, integrity, installed: installed.has(path) });

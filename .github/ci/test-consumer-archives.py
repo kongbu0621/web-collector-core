@@ -1,0 +1,61 @@
+"""Offline CLI regression with tiny real npm tarballs and recomputed tree digests."""
+import base64
+import hashlib
+import io
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+
+def package(root, name, **fields):
+    raw = json.dumps(dict(name=name, version='1.0.0', license='MIT', **fields)).encode()
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode='w:gz') as archive:
+        entry = tarfile.TarInfo('package/package.json')
+        entry.size = len(raw)
+        archive.addfile(entry, io.BytesIO(raw))
+    digest = hashlib.sha512(buf.getvalue())
+    (root / (digest.hexdigest() + '.tgz')).write_bytes(buf.getvalue())
+    return dict(version='1.0.0', license='MIT', **fields,
+                resolved=f'https://registry.npmjs.org/{name}/-/{name}-1.0.0.tgz',
+                integrity='sha512-' + base64.b64encode(digest.digest()).decode())
+
+
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory)
+    command = [sys.executable, '-IB', str(Path('scripts/review-archives.py').resolve()),
+               '--cache', 'empty', '--archives', '.']
+    loader, child, binary = ('node_modules/' + name for name in ('loader', 'child', 'binary'))
+    packages = {'': dict(dependencies={'loader': '1.0.0'}),
+                loader: package(root, 'loader', dependencies={'child': '^1.0.0'}, optionalDependencies={'binary': '1.0.0'}),
+                child: package(root, 'child'), binary: package(root, 'binary', os=['linux'], cpu=['x64'])}
+    lock = dict(name='example', packages=packages)
+    (root / 'package-lock.json').write_text(json.dumps(lock))
+    docs = root / 'docs/evidence'
+    docs.mkdir(parents=True)
+    subprocess.run([*command, '--output', 'docs/evidence/v01-npm-notices.json'], cwd=root, check=True)
+
+    def check(omitted=(), excluded=(), options=(), error=None):
+        rows = [dict(path=p, version=v['version'], license=v['license'], integrity=v['integrity'], installed=p not in omitted)
+                for p, v in sorted(packages.items()) if p and p not in excluded]
+        digest = hashlib.sha256(json.dumps(rows, separators=(',', ':')).encode()).hexdigest()
+        deps = dict(locked=len(rows), installed=len(rows) - len(omitted), sha256=digest,
+                    sourceOnly=excluded, omitted=omitted, differences=[])
+        (root / 'consumer.json').write_text(json.dumps(dict(status='PASS', consumerDependencies=deps)))
+        result = subprocess.run([*command, '--consumer', 'consumer.json', *options], cwd=root, capture_output=True, text=True)
+        if error:
+            assert result.returncode and error in result.stderr, result
+            assert not (root / 'invalid.json').exists()
+        else:
+            result.check_returncode()
+
+    check(options=['--output', 'docs/evidence/v01-consumer-notices.json'])
+    check()
+    check(omitted=[binary], options=['--platform', 'win32-x64'])
+    check(omitted=[binary], error='platform packages')
+    check(omitted=[child], error='platform packages')
+    for path, error in [(child, 'Missing dependency'), (binary, 'native dependency'), (loader, 'direct dependency')]:
+        check(excluded=[path], options=['--output', 'invalid.json'], error=error)

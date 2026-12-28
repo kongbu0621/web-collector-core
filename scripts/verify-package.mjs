@@ -11,7 +11,8 @@ import { feedFixture, feedSource } from '../tests/feed-fixture.mjs';
 import { discoveryFixture, discoverySource } from '../tests/discovery-fixture.mjs';
 import { fixture, source } from '../tests/fixture.mjs';
 import { trustedFixture } from '../tests/tls/trusted-fixture.mjs';
-import { browserInventory, consumerReport, json, verifyTree } from './dependency-inventory.mjs';
+import { browserInventory, json, verifyTree } from './dependency-inventory.mjs';
+import { installedConsumerReport } from './consumer-resolution.mjs';
 import { checkDelivery, pauseAfterRecord } from './cli-delivery.mjs';
 import { checkBrowserRun, probeEvidence } from './browser-acceptance.mjs';
 import { decodeJson } from './install-browsers.mjs';
@@ -39,8 +40,15 @@ const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'np
   const tarball = await readFile(join(temporary, pack.filename));
   await npm(['install', '--prefix', consumer, '--package-lock=true', '--lockfile-version=3', '--ignore-scripts', '--no-audit', '--no-fund', join(temporary, pack.filename)]);
   const installed = join(consumer, 'node_modules', 'web-collector-core');
-  const inventory = verifyTree(consumer, json(join(consumer, 'package-lock.json')), json('package.json'), tarball);
-  const consumerDependencies = consumerReport(inventory, json('package-lock.json'));
+  const inspect = () => {
+    const lock = json(join(consumer, 'package-lock.json'));
+    const inventory = verifyTree(consumer, lock, json('package.json'), tarball);
+    const dependencies = installedConsumerReport(inventory, json('package-lock.json'), lock.packages,
+      process.platform + '-' + process.arch);
+    return { inventory, dependencies };
+  };
+  const first = inspect();
+  const consumerDependencies = first.dependencies;
   await browserInventory(join(installed, 'browsers.lock.json'));
   await browserInventory(join(installed, 'browser-locks/win32-x64.json'), 'win32-x64');
   await browserInventory(join(installed, 'browser-locks/linux-arm64.json'), 'linux-arm64');
@@ -366,7 +374,7 @@ const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'np
   assert.equal(json(join(consumer, 'package.json')).dependencies?.['web-collector-core'], undefined);
   assert.deepEqual(await readFile(journal), savedJournal);
   await npm(['install', ...options, '--package-lock=true', '--lockfile-version=3', join(temporary, pack.filename)]);
-  assert.deepEqual(verifyTree(consumer, json(join(consumer, 'package-lock.json')), json('package.json'), tarball), inventory);
+  assert.deepEqual(inspect(), first);
   verifyPackagedBuild(process.cwd(), pack.files, installed);
   const inspected = await exec(process.execPath, [cli, 'inspect', '--run-id', record.run_id, '--data-dir', data_dir],
     { cwd: consumer, encoding: 'utf8', timeout: 15000 });

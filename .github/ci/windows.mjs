@@ -5,7 +5,8 @@ import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, re
 import { machine, release, type } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { consumerReport, json, verifyTree } from '../../scripts/dependency-inventory.mjs';
+import { json, verifyTree } from '../../scripts/dependency-inventory.mjs';
+import { installedConsumerReport } from '../../scripts/consumer-resolution.mjs';
 import { buildDigest } from './core.mjs';
 import { probeEvidence } from '../../scripts/browser-acceptance.mjs';
 import { verifyCheckout } from './checkout.mjs';
@@ -48,8 +49,9 @@ try {
   writeFileSync(join(root, 'package.json'), '{"private":true,"type":"module"}\n');
   npm('install', '--ignore-scripts', '--no-audit', '--no-fund', archive);
   npm('rebuild', 'better-sqlite3', '--no-audit', '--no-fund');
-  const installation = verifyTree(root, json(join(root, 'package-lock.json')), pkg, bytes);
-  const consumerDependencies = consumerReport(installation, json('package-lock.json'));
+  const consumerLock = json(join(root, 'package-lock.json'));
+  const installation = verifyTree(root, consumerLock, pkg, bytes);
+  const consumerDependencies = installedConsumerReport(installation, json('package-lock.json'), consumerLock.packages, platform);
   const modules = join(root, 'node_modules');
   const installed = join(modules, pkg.name);
   assert.ok(existsSync(join(modules, '.bin/web-collector.cmd')));
