@@ -11,7 +11,7 @@ import { buildDigest, buildFiles, coreFiles, sha, shards, testsDigest } from './
 import { checkCore, checkNames, checkTopLevelTests, decodeText, totals } from './evidence.mjs';
 import { verifyBrowsers } from './browsers.mjs';
 import { verifyWindows } from './native-report.mjs';
-import { candidate } from './candidate.mjs';
+import { candidate, checkoutCandidate } from './candidate.mjs';
 import { practiceCheck, receiptFrom } from './a07.mjs';
 import { labels, trace, coverage, complete } from './trace.mjs';
 import { verifyNetwork } from './network.mjs';
@@ -491,6 +491,9 @@ export function checkedOutcome(result, requireRelease, stability) {
   if (requireRelease || 'requireRelease' in result) {
     assert.equal(result.requireRelease, requireRelease);
     if (stability) assert.equal(result.event, 'workflow_dispatch');
+    const consumer = checks.find(row => row.id === 'consumer');
+    if (consumer.status === 'PASS')
+      assert.deepEqual(consumer.evidence.candidate, checkoutCandidate(), 'Candidate differs from the checkout');
     if (ci === 'PASS') sameCandidate(result);
   }
   return ci === 'PASS' && receipt !== 'invalid' && (!requireRelease || (release === 'PASS' && complete(matrix)));

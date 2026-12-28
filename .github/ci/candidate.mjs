@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { sha } from './evidence.mjs';
-import { decodeJson } from '../../scripts/install-browsers.mjs';
+import { decodeJson, validateBuild } from '../../scripts/install-browsers.mjs';
 
 // Recompute from the original downloads with both review-archives.py and
 // review-browser-archives.py before changing these reviewed catalogues.
 const reviewed = {
   'v01-npm-notices.json': '333323bba6eb0382e0758baac813d2916328815dfc4fdffe93a4fb94d443f111',
   'v01-consumer-notices.json': '084d588e208e8108b60461bed08a6e2a53e9735f4a0d6dca278ef3be158fb611',
-  'v01-browser-notices.json': 'a487b0072e2502b2b77dab3c64fa270347e5ef831d9ef9b64b934dc067844efe',
+  'v01-browser-notices.json': '0a5cbdc8a082128cc7738fe21e4f3e22f13dada10d9b76bd9fdb197ca2bf71b8',
 };
 
 export const materials = [
@@ -27,10 +27,19 @@ export const materials = [
 export function candidate(pkg, read = readFileSync) {
   const files = new Map(pkg.files.map(f => [f.path, f.size]));
   assert.equal(files.size, pkg.files.length);
+  const result = checkoutCandidate(read, files);
+  assert.equal(pkg.name, result.name);
+  assert.equal(pkg.version, result.version);
+  return result;
+}
+
+// Summary validation can re-read the checkout independently of pack.json.
+export function checkoutCandidate(read = readFileSync, files) {
   const content = new Map(), hashes = {};
   for (const file of materials) {
     const data = read(file);
-    assert.ok(data.length > 0 && files.get(file) === data.length, 'Required package file ' + file);
+    assert.ok(data.length > 0, 'Empty package file ' + file);
+    if (files) assert.equal(files.get(file), data.length, 'Required package file ' + file);
     hashes[file] = sha(data);
     content.set(file, data);
   }
@@ -41,8 +50,6 @@ export function candidate(pkg, read = readFileSync) {
   assert.equal(project.name, 'web-collector-core');
   assert.equal(project.private, true);
   assert.equal(project.license, 'MIT');
-  assert.equal(pkg.name, project.name);
-  assert.equal(pkg.version, project.version);
   for (const field of ['name', 'version', 'license', 'dependencies', 'engines', 'bin'])
     assert.deepEqual(lock.packages[''][field], project[field], field);
   assert.equal(lock.version, project.version);
@@ -54,12 +61,15 @@ export function candidate(pkg, read = readFileSync) {
   const inventory = json('docs/evidence/v01-browser-notices.json');
   const browsers = [];
   for (const platform of ['linux-x64', 'win32-x64', 'linux-arm64']) {
-    const pin = json(platform === 'linux-x64' ? 'browsers.lock.json' : 'browser-locks/' + platform + '.json');
+    const file = platform === 'linux-x64' ? 'browsers.lock.json' : 'browser-locks/' + platform + '.json';
+    const pin = json(file);
     assert.equal(pin.platform, platform);
     assert.deepEqual(Object.keys(pin.builds).sort(), ['camoufox', 'chromium-full', 'chromium-headless']);
     for (const [build, entry] of Object.entries(pin.builds)) {
       const rows = inventory.filter(r => r.build === build && r.platform === platform);
       assert.equal(rows.length, 1);
+      assert.equal(rows[0].lock_sha256, hashes[file], 'Review browser lock ' + platform);
+      validateBuild(pin, build);
       const { sha256, notices } = rows[0];
       assert.equal(entry.archive_sha256, sha256, platform + '/' + build);
       browsers.push({ platform, build, version: entry.version, sha256, noticeFiles: Object.keys(notices).length });

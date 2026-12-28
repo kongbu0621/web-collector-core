@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { sha } from './evidence.mjs';
+import { checkoutCandidate } from './candidate.mjs';
 import { verifiedSummary } from './publish.mjs';
 import { accepts, evaluate, renderSummary } from './report.mjs';
 import policy from './pr21.json' with { type: 'json' };
@@ -28,7 +29,7 @@ function temporary(t) {
 // pass is supplied by this fixture.
 function report(stability = false, strict = false, receipt = '') {
   const head = env.GITHUB_SHA, run = env.GITHUB_RUN_ID;
-  const build = sha('dist'), tests = sha('tests'), dependencies = sha('dependencies'), packageSha256 = sha('pkg');
+  const build = sha('dist'), tests = sha('tests'), dependencies = sha(readFileSync('package-lock.json')), packageSha256 = sha('pkg');
   const inputs = { head, run, build, tests, dependencies, packageSha256 };
   const index = new Map();
   for (const row of Object.values(anchors)) for (const [file, names] of Object.entries(row.tests))
@@ -37,7 +38,7 @@ function report(stability = false, strict = false, receipt = '') {
   const data = {
     baseline: { head, testsSha256: tests, sha256: { 'package-lock.json': dependencies } },
     core: { build, testsSha256: tests, trace: link(index), files: 1, pass: 1 },
-    consumer: { sha256: packageSha256, review, candidate: { lock: dependencies }, checks: 1 },
+    consumer: { sha256: packageSha256, review, candidate: checkoutCandidate(), checks: 1 },
     browsers: { attempt: '1', build, testsSha256: tests, consumer: { sha256: packageSha256, checks: 1 }, review,
       probes: { chromium: { version: '1' }, camoufox: { version: '2' } }, files: 1, pass: 1 },
     windows: { attempt: '2', inputs: { ...inputs }, host: { release: '10' }, cases: 1, review },
@@ -104,6 +105,24 @@ test("only this attempt's verified result and matching summary may be published"
   const strict = { REQUIRE_RELEASE: 'true', INCLUDE_STABILITY: 'true', GITHUB_EVENT_NAME: 'workflow_dispatch' };
   assert.throws(() => publish(strict), /step outcome/);
   assert.match(publish({ ...strict, REPORT_OUTCOME: 'failure' }), /CI PASS · Release BLOCKED/);
+});
+
+test('summary rechecks all candidate materials and browser identities against the checkout', () => {
+  const source = report();
+  assert.ok(accepts(source, false));
+  for (const change of [
+    c => delete c.hashes['LICENSE'],
+    c => c.hashes['docs/v01-matrix.md'] = sha('other'),
+    c => c.browsers.pop(),
+    c => c.browsers[0].sha256 = c.browsers[1].sha256,
+    c => c.browsers[2].version = '0',
+    c => c.private = false,
+    c => c.version = '0.0.0',
+  ]) {
+    const result = structuredClone(source);
+    change(result.checks.find(row => row.id === 'consumer').evidence.candidate);
+    assert.equal(accepts(result, false), false);
+  }
 });
 
 test('strict decisions recompute every release check even with all fifty labels green', () => {

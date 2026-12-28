@@ -17,9 +17,21 @@ export function digest(index) {
 const ids = (prefix, n) => Array.from({ length: n }, (_, i) => prefix + String(i + 1).padStart(2, '0'));
 const features = ids('F', 20), cases = ids('A', 30);
 
-function table(text, prefix, expected) {
-  const rows = text.split(/\r?\n/).filter(line => line.startsWith('| ' + prefix) && /^\| [AF]\d\d\b/.test(line))
-    .map(line => line.split('|').slice(1, -1).map(cell => cell.trim()));
+function table(text, expected, width) {
+  // Read the entire table. Filtering for a particular amount of padding
+  // around an ID silently dropped duplicate and malformed Markdown rows.
+  const lines = text.split(/\r?\n/).map(line => line.trim());
+  const cells = line => line.replace(/^\||\|$/g, '').split('|').map(cell => cell.trim());
+  const prefix = new RegExp('^\\|?\\s*' + expected[0][0] + '\\d');
+  const matches = line => line.includes('|') && prefix.test(line);
+  const start = lines.findIndex(matches);
+  assert.ok(start >= 2 && cells(lines[start - 2]).length === width &&
+    cells(lines[start - 1]).length === width && cells(lines[start - 1]).every(c => /^:?-{3,}:?$/.test(c)),
+    'Missing matrix header for ' + expected[0]);
+  const end = start + expected.length;
+  const rows = lines.slice(start, end).map(cells);
+  assert.ok(!lines[end]?.includes('|') && !lines.slice(end).some(matches), 'Extra matrix row for ' + expected[0]);
+  assert.ok(rows.every(row => row.length === width && row.every(Boolean)), 'Invalid matrix columns for ' + expected[0]);
   assert.deepEqual(rows.map(row => row[0].slice(0, 3)), expected, 'Missing, duplicate or unordered matrix ID');
   return Object.fromEntries(rows.map(row => [row[0].slice(0, 3), row]));
 }
@@ -34,15 +46,15 @@ export function trace(index) {
 export function link(index, read = path => readFileSync(path, 'utf8')) {
   const requirements = read('docs/requirements-v0.1.md');
   const matrix = read('docs/v01-matrix.md');
-  const source = table(requirements, 'F', features), target = table(requirements, 'A', cases);
-  const code = table(matrix, 'F', features), reverse = table(matrix, 'A', cases);
+  const source = table(requirements, features, 3), target = table(requirements, cases, 3);
+  const code = table(matrix, features, 4), reverse = table(matrix, cases, 5);
   const functions = {}, acceptance = {};
   assert.deepEqual(Object.keys(anchors), cases);
   for (const id of cases) {
     const [key, links, criterion] = target[id];
     assert.equal(key, id);
     assert.ok(criterion);
-    assert.equal(reverse[id][1], links);
+    assert.deepEqual(reverse[id].slice(0, 3), target[id], 'Inconsistent acceptance criterion for ' + id);
     const related = links.split(',');
     assert.ok(related.every(name => features.includes(name)) && new Set(related).size === related.length);
     const { tests, checks } = anchors[id];
@@ -61,12 +73,14 @@ export function link(index, read = path => readFileSync(path, 'utf8')) {
     const [key, name, requirement] = source[id];
     assert.equal(key, id);
     assert.equal(code[id][0], id + ' ' + name);
-    const implementation = code[id][1].match(/^\[[^\]]+\]\(\.\.\/(src\/[a-z0-9/-]+\.ts)\)$/)?.[1];
+    const implementation = code[id][1].match(/^\[([a-z0-9/-]+)\]\(\.\.\/(src\/\1\.ts)\)$/)?.[2];
     assert.ok(requirement && implementation);
     const related = cases.filter(item => acceptance[item].related.includes(id));
     assert.ok(related.length);
     assert.deepEqual(code[id][2].split('、'), related, 'Inconsistent links for ' + id);
-    functions[id] = { name, requirement, implementation, sha256: sha(read(implementation)), related };
+    const body = read(implementation);
+    assert.ok(body.trim(), 'Empty implementation for ' + id);
+    functions[id] = { name, requirement, implementation, sha256: sha(body), related };
   }
   return { requirementsSha256: sha(requirements), matrixSha256: sha(matrix), functions, acceptance };
 }

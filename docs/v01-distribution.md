@@ -46,8 +46,8 @@ python3 scripts/review-archives.py --cache "$(npm config get cache)" --archives 
 
 浏览器可执行文件及其附带组件不在 npm 安装包内。三个平台各有完整 Chromium 或 Chrome、无界面构建和 Camoufox 的锁定条目。下载时验证归档摘要，运行前验证所选文件。完整构建、无界面构建和不同平台的条款与随附文件应分别检查。参阅 [Chrome 附加条款](https://www.google.com/chrome/terms/)、[Camoufox 上游](https://github.com/daijro/camoufox)和 [Mozilla 软件分发政策](https://www.mozilla.org/en-US/foundation/trademarks/distribution-policy/)。
 
-[九个原始归档的复核摘要](evidence/v01-browser-notices.json)记录各自的平台、构建名、ZIP 摘要和按文件名找到的单列声明。Linux 与 Windows x64 的无界面构建各有 LICENSE.headless_shell，Linux x64 完整 Chrome 还提供 WidevineCdm/LICENSE。其他六个包未匹配单列名称。该检查没有遍历二进制中的内置声明或每一份嵌套资源包。
+[九个原始归档的复核摘要](evidence/v01-browser-notices.json)记录各自的平台、构建名、对应平台的完整锁文件摘要、ZIP 摘要和按文件名找到的单列声明。Linux 与 Windows x64 的无界面构建各有 LICENSE.headless_shell，Linux x64 完整 Chrome 还提供 WidevineCdm/LICENSE。其他六个包未匹配单列名称。该检查没有遍历二进制中的内置声明或每一份嵌套资源包。
 
-在对应源码根目录运行 `python3 scripts/review-browser-archives.py --archives /absolute/browser-archives`，目录内按 SHA-256 小写十六进制摘要加 .zip 命名。程序只读取本地归档，复核完整摘要和单列声明，缺失或不一致即失败。参见[候选包复核](v01-candidate.md)。
+在对应源码根目录运行 `python3 scripts/review-browser-archives.py --archives /absolute/browser-archives`，目录内按 SHA-256 小写十六进制摘要加 .zip 命名。程序只读取本地归档，按安装器使用的目录核对 9 份 ZIP 中全部 111 个锁定文件的路径和摘要，并复核完整归档与单列声明。锁定文件缺失、重名、类型或内容不符时均会失败。即使 ZIP 没变，修改版本、下载地址或文件清单也须重新复核平台锁，更新清单和候选检查中的清单摘要。参见[候选包复核](v01-candidate.md)。
 
 工程清点覆盖本仓库的依赖解析和实际包边界。报告保留 `redistribution_clearance = NOT_ASSESSED`。本次没有批准或实施第三方二进制再分发。若交付范围扩大至离线镜像、浏览器缓存、原生模块合集或对外服务，先按具体用途核对许可、源代码、声明、商标及相关组件。

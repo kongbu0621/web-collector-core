@@ -354,6 +354,10 @@
     "full core identity retains file, label, count, type and nesting independent of TAP ordinal",
     "G12 rejects disconnected requirements, shifted tests and missing implementation",
     "G12 leaves unexecuted and private requirements open and propagates failed evidence",
+    "G12 binds full matrix IDs, criteria and implementation labels to the formal tables",
+    "candidate binds version, origin and installed file digests even when the ZIP is unchanged",
+    "offline browser review verifies locked members inside the original ZIP",
+    "summary rechecks all candidate materials and browser identities against the checkout",
     "candidate binds required package files, source lock and reviewed browser archives",
     "strict release denies green labels with absent or inconsistent proof",
     "replay binds the external digest, run, attempt, candidate, event and mode"

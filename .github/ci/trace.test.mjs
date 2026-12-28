@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { complete, coverage, digest, labels, link, trace } from './trace.mjs';
@@ -67,6 +68,51 @@ test('G12 leaves unexecuted and private requirements open and propagates failed 
   assert.equal(coverage(proof, checks, release).acceptance.A28, 'FAIL');
   checks.find(c => c.id === 'network').status = 'NOT_RUN';
   assert.equal(coverage(proof, checks, release).acceptance.A28, 'NOT_RUN');
+});
+
+test('G12 binds full matrix IDs, criteria and implementation labels to the formal tables', () => {
+  const index = examples();
+  const matrix = 'docs/v01-matrix.md', spec = 'docs/requirements-v0.1.md';
+  function edit(file, from, to) {
+    const original = readFileSync(file, 'utf8');
+    const changed = original.replace(from, to);
+    assert.notEqual(changed, original);
+    return () => link(index, path => path === file ? changed : readFileSync(path, 'utf8'));
+  }
+  for (const file of [matrix, spec]) {
+    for (const [from, to] of [
+      ['至少 200 个', '至少 2 个'], ['| A07 |', '| A07 disabled |'],
+      ['| A30 |', '|A30| F20 | extra | - | - |\n| A30 |'],
+      ['| A01 |', '  |  A01 | F01 | extra |\n| A01 |'],
+      ['| A29 |', '| A29 | F12,F13,F17 | extra |'],
+    ]) assert.throws(edit(file, from, to), file + ' ' + from);
+  }
+  assert.throws(edit(matrix, '../src/index.ts', '../src/core/collect.ts'));
+  assert.throws(edit(matrix, '[index](../src/index.ts)', '[foreign](../src/index.ts)'));
+  assert.throws(edit('src/index.ts', /^[\s\S]+$/, '  '));
+  assert.deepEqual(edit(matrix, '| A01 |', '|A01|')().acceptance, link(index).acceptance);
+});
+
+test('candidate binds version, origin and installed file digests even when the ZIP is unchanged', () => {
+  const { name, version } = JSON.parse(readFileSync('package.json'));
+  const files = materials.map(path => ({ path, size: readFileSync(path).length }));
+  for (const file of ['browsers.lock.json', 'browser-locks/linux-arm64.json', 'browser-locks/win32-x64.json']) {
+    const source = readFileSync(file, 'utf8');
+    for (const [build, pin] of Object.entries(JSON.parse(source).builds)) {
+      const start = source.indexOf('"' + build + '"');
+      for (const field of [pin.version, pin.url, pin.files[pin.executable]]) {
+        const other = Buffer.from(source.slice(0, start) + source.slice(start).replace(field, '0'.repeat(field.length)));
+        assert.equal(other.length, Buffer.byteLength(source));
+        assert.notEqual(other.toString(), source);
+        assert.throws(() => candidate({ name, version, files }, path => path === file ? other : readFileSync(path)),
+          /browser lock/);
+      }
+    }
+  }
+});
+
+test('offline browser review verifies locked members inside the original ZIP', () => {
+  execFileSync('python3', ['.github/ci/test-browser-archives.py']);
 });
 
 test('candidate binds required package files, source lock and reviewed browser archives', () => {
