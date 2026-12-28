@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import timers from 'node:timers/promises';
 import { MIMEType } from 'node:util';
+import { Script } from 'node:vm';
 import { load } from 'cheerio';
 import robotsParser from 'robots-parser';
 import ts from 'typescript';
@@ -83,6 +85,22 @@ export function permittedInterval(url, paths, text) {
   return interval;
 }
 
+// The TypeScript parser accepts type annotations in JS and misses some
+// early errors. Check the whole declaring script with the actual JS grammar.
+// Compile classic scripts without a CommonJS wrapper. For modules use Node's
+// syntax-only mode: no evaluation or import resolution, even for remote URLs.
+function checkScript(source, module) {
+  if (module) {
+    const result = spawnSync(process.execPath, ['--check', '--input-type=module'], {
+      input: source, stdio: ['pipe', 'ignore', 'ignore'], timeout: 5000,
+    });
+    assert.ok(!result.error && result.status === 0, 'Invalid exercise module');
+  } else {
+    try { new Script(source); }
+    catch { assert.fail('Invalid exercise script'); }
+  }
+}
+
 // Read only a top-level declaration in the fixed exercise. Never evaluate
 // the script, including any expressions embedded in its data initializer.
 export function unrenderedAuthors($) {
@@ -91,9 +109,11 @@ export function unrenderedAuthors($) {
   for (const element of $('script:not([src]):not([nomodule])').toArray()) {
     const { type, language } = element.attribs;
     const mime = type ?? (language ? 'text/' + language : '');
-    if (element.namespace !== 'http://www.w3.org/1999/xhtml' ||
-        !/^(?:(?:text|application)\/(?:java|ecma)script|module)?$/i.test(mime.trim())) continue;
-    const script = ts.createSourceFile('exercise.js', $(element).text(), ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
+    // Only HTML ASCII whitespace may surround the script type.
+    const match = /^(?:[\t\n\f\r ]*((?:text|application)\/(?:java|ecma)script|module)[\t\n\f\r ]*)?$/i.exec(mime);
+    if (element.namespace !== 'http://www.w3.org/1999/xhtml' || !match) continue;
+    const source = $(element).text();
+    const script = ts.createSourceFile('exercise.js', source, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
     assert.equal(script.parseDiagnostics.length, 0);
     for (const statement of script.statements) {
       if (!ts.isVariableStatement(statement)) continue;
@@ -101,12 +121,14 @@ export function unrenderedAuthors($) {
         if (!ts.isIdentifier(declaration.name) || declaration.name.text !== 'data') continue;
         assert.equal(statement.declarationList.flags & ts.NodeFlags.BlockScoped, 0);
         assert.ok(declaration.initializer && ts.isArrayLiteralExpression(declaration.initializer));
-        declarations.push(declaration.initializer.getText(script));
+        declarations.push({ source, module: match[1]?.toLowerCase() === 'module', data: declaration.initializer.getText(script) });
       }
     }
   }
   assert.equal(declarations.length, 1);
-  const entries = decodeJson(Buffer.from(declarations[0]), 'exercise data', false);
+  const [{ source, module, data }] = declarations;
+  checkScript(source, module);
+  const entries = decodeJson(Buffer.from(data), 'exercise data', false);
   return entries.map(entry => entry.author.name);
 }
 

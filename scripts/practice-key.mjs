@@ -6,9 +6,10 @@ import { authority, publicReceipt, validateReceipt, verifyReceipt } from '../.gi
 
 // Called after offline replay. Validate the projection before opening the key,
 // then recheck the actual token with a fresh clock and the pinned public key.
-export function signReceipt(result, pin, keyPath) {
+export function signReceipt(result, pin, keyPath, recheck) {
   const card = publicReceipt(result, pin);
   const expected = () => ({ ...result.inputs, integrity: result.inputs.package.integrity, checkedAt: new Date().toISOString() });
+  recheck();
   validateReceipt(card, expected());
   const body = Buffer.from(JSON.stringify(card));
   const reviewer = authority();
@@ -16,6 +17,8 @@ export function signReceipt(result, pin, keyPath) {
   assert.ok(createPublicKey(key).equals(reviewer));
   const signature = sign(null, body, key);
   const token = body.toString('base64url') + '.' + signature.toString('base64url');
+  // Include the final candidate and evidence checks in the freshness window.
+  recheck();
   verifyReceipt(token, expected());
   return token;
 }

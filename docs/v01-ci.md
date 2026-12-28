@@ -154,7 +154,7 @@ node scripts/verify-real-sources.mjs --data-dir "$work/data" --report "$work/rep
   --signing-key "$A07_SIGNING_KEY" --public-receipt "$work/a07.txt"
 ```
 
-签发使用[仓库外未占用的输出路径](v01-operations.md#运行与复核)。脚本先核对公开字段、预检间隔、各次采集时长和证据时效，再读私钥。只有对应公钥与仓库公钥一致时才签名。写出前重新验签、检查时效并复核检出及输出位置。只在退出 0 后使用本次输出。核对主干提交与本地提交相同，再将该单行回执交给严格验收。输入内容可被看到，Base64URL 编码不提供保密性。
+签发使用[仓库外未占用的输出路径](v01-operations.md#运行与复核)。脚本先核对公开字段、预检间隔、各次采集时长和证据时效，再读私钥。只有对应公钥与仓库公钥一致时才签名。读私钥前、签名后分别复核检出、构建摘要、SDK 报告的版本、已读证据文件和输出位置。最后一次复查结束后再验签并核对时效，检查失败不写出回执。只在退出 0 后使用本次输出。核对主干提交与本地提交相同，再将该单行回执交给严格验收。输入内容可被看到，Base64URL 编码不提供保密性。
 
 ```bash
 gh workflow run v01-ci.yml --ref main -f require_release=true -f a07_receipt="$(cat "$work/a07.txt")"

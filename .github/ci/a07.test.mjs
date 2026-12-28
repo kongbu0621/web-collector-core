@@ -330,7 +330,8 @@ test('A07 validates the projection before reading a key and matches the reviewer
   syncBuiltinESMExports();
   t.after(() => { open.mock.restore(); signing.mock.restore(); syncBuiltinESMExports(); });
   const reads = () => open.mock.calls.filter(call => [wrong, path].includes(call.arguments[0])).length;
-  const issue = (result = example()) => signReceipt(result, digest('private report'), path);
+  const recheck = t.mock.fn();
+  const issue = (result = example()) => signReceipt(result, digest('private report'), path, recheck);
   const clock = ms => t.mock.timers.setTime(Date.parse(time(ms)));
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse(time(0)) });
   for (const ms of [0, 86400001]) {
@@ -345,7 +346,7 @@ test('A07 validates the projection before reading a key and matches the reviewer
     assert.throws(() => issue(result));
   }
   assert.equal(reads(), 0);
-  assert.throws(() => signReceipt(example(), digest('private report'), wrong));
+  assert.throws(() => signReceipt(example(), digest('private report'), wrong, recheck));
   assert.equal(reads(), 1);
   assert.equal(signing.mock.callCount(), 0);
   assert.deepEqual(check(issue()), card());
@@ -359,6 +360,37 @@ test('A07 validates the projection before reading a key and matches the reviewer
   });
   assert.throws(() => issue());
   assert.equal(signing.mock.callCount(), 3);
+});
+
+test('A07 rechecks the candidate before key access and after signing before the final clock check', t => {
+  if (process.platform !== 'linux') return;
+  mockAuthority(t);
+  const dir = fs.mkdtempSync(join(fs.realpathSync(tmpdir()), 'practice-final-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const key = join(dir, 'key');
+  fs.writeFileSync(key, privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
+  const open = t.mock.method(fs, 'openSync');
+  const signing = t.mock.method(crypto, 'sign');
+  t.after(() => { open.mock.restore(); signing.mock.restore(); syncBuiltinESMExports(); });
+  syncBuiltinESMExports();
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse(time(86400000)) });
+  for (const mode of ['before', 'after', 'expired', 'control']) {
+    t.mock.timers.setTime(Date.parse(time(86400000)));
+    open.mock.resetCalls();
+    signing.mock.resetCalls();
+    let checks = 0;
+    const run = () => signReceipt(example(), digest('private report'), key, () => {
+      checks++;
+      assert.equal(signing.mock.callCount(), checks - 1);
+      if (mode === (checks === 1 ? 'before' : 'after')) throw Error('changed evidence');
+      if (checks === 2 && mode === 'expired') t.mock.timers.setTime(Date.parse(time(86400001)));
+    });
+    if (mode === 'control') assert.deepEqual(check(run()), card());
+    else assert.throws(run, mode === 'expired' ? assert.AssertionError : /changed evidence/);
+    assert.equal(checks, mode === 'before' ? 1 : 2);
+    assert.equal(open.mock.calls.filter(c => c.arguments[0] === key).length, Number(mode !== 'before'));
+    assert.equal(signing.mock.callCount(), Number(mode !== 'before'));
+  }
 });
 
 test('A07 keeps new practice files outside the checkout and out of evidence trees', t => {

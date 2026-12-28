@@ -498,6 +498,24 @@ test('A07 reads one top-level data array without executing inline JavaScript', (
     assert.throws(() => authors(data, attr));
 });
 
+test('A07 checks the entire declaring script with the correct JavaScript grammar without running it', () => {
+  const data = 'var data = [{"author":{"name":"fixture"}}];';
+  const authors = (code, type) => unrenderedAuthors(load('<script type="' + type + '">' + code + '</script>'));
+  for (const type of ['', 'text/javascript', 'module']) {
+    assert.deepEqual(authors(data + 'throw Error("never execute");', type), ['fixture']);
+    for (const code of ['declare ' + data, data.replace('data =', 'data: any[] ='), 'return; ' + data,
+      'break; ' + data, 'const x = 1; var x; ' + data, data + 'continue;'])
+      assert.throws(() => authors(code, type));
+  }
+  for (const code of ['export ' + data, 'import "unresolved-fixture";' + data, data + 'void import.meta.url;']) {
+    assert.throws(() => authors(code, 'text/javascript'));
+    assert.deepEqual(authors(code, ' MoDuLe '), ['fixture']);
+  }
+  assert.throws(() => authors(data, '&nbsp;module'));
+  assert.throws(() => authors(data, 'application/javascript&nbsp;'));
+  assert.throws(() => authors(data + 'with ({}) {}', 'module'));
+});
+
 test('A07 stops collection on a refusal even with HTTP 200 and keeps its comparison outcome', () => {
   for (const code of ['BLOCKED', 'HUMAN_REQUIRED', 'AUTH_REQUIRED', 'RATE_LIMITED', 'NETWORK_ERROR']) {
     const row = { ...plan[0], backend: 'impit', run_id: 'fixture', code, http: 200,

@@ -54,12 +54,20 @@ function packageIdentity() {
   return { name, version, integrity, files: files.length };
 }
 
-// Read the local review key only after an externally pinned offline replay.
-// The fixed public key also checks that the operator chose the correct key.
-function issue(result, pin, keyPath, output) {
-  output.check();
-  const token = signReceipt(result, pin, keyPath);
-  verifyCheckout(result.inputs.head);
+// Git does not track dist or node_modules. Keep checking both against the
+// original snapshot through the final package verification and signing.
+function verifyCandidate(inputs) {
+  verifyCheckout(inputs.head);
+  assert.equal(buildDigest(), inputs.build);
+  assert.deepEqual(versions(), inputs.versions);
+}
+
+function issue(result, pin, keyPath, output, files) {
+  const token = signReceipt(result, pin, keyPath, () => {
+    verifyCandidate(result.inputs);
+    files.recheck();
+    output.check();
+  });
   output.write(token + '\n');
 }
 
@@ -103,13 +111,7 @@ async function main() {
   stage = 'build';
   const before = inputs();
   const runtime = { http, browser, versions: before.versions };
-  // Git does not track dist or node_modules. Check both again after the
-  // launches and each wait, before spending another live request.
-  function checkCandidate() {
-    verifyCheckout(head);
-    assert.equal(buildDigest(), before.build);
-    assert.deepEqual(versions(), before.versions);
-  }
+  const checkCandidate = () => verifyCandidate(before);
   if (document) assert.deepEqual(document.inputs, before);
   else {
     // Finish all local diagnostics before spending the first live request.
@@ -159,6 +161,7 @@ async function main() {
   assert.deepEqual(readdirSync(join(data_dir, 'runs')).sort(), samples.map(s => s.run_id).sort());
   verifyCheckout(head);
   assert.deepEqual(inputs(), before);
+  checkCandidate();
   files.recheck();
   const result = { inputs: before, permission: policy, samples, ...evaluateSamples(samples) };
   if (expected !== undefined) assert.deepEqual(document, result);
@@ -170,8 +173,7 @@ async function main() {
   if (output) {
     stage = 'attestation';
     assert.equal(digest(files.read(report, 1048576)), expected);
-    files.recheck();
-    issue(result, expected, keyPath, destination);
+    issue(result, expected, keyPath, destination, files);
   }
   console.log(JSON.stringify({ sha256, head, a07: result.a07, acceptance: result.acceptance, aggregate: result.aggregate }));
   return result.acceptance === 'PASS' ? 0 : 1;
