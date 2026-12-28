@@ -8,10 +8,10 @@ import { fileURLToPath } from 'node:url';
 import { sha } from './evidence.mjs';
 import { checkoutCandidate } from './candidate.mjs';
 import { verifiedSummary } from './publish.mjs';
-import { accepts, evaluate, renderSummary } from './report.mjs';
+import { accepts, checkedOutcome, evaluate, renderSummary } from './report.mjs';
 import policy from './pr21.json' with { type: 'json' };
 import anchors from './acceptance.json' with { type: 'json' };
-import { complete, link } from './trace.mjs';
+import { complete, link, reviewedCoreSha256 } from './trace.mjs';
 
 const env = {
   GITHUB_SERVER_URL: 'https://github.com', GITHUB_REPOSITORY: 'example/project',
@@ -37,7 +37,7 @@ function report(stability = false, strict = false, receipt = '') {
   const review = { status: 'PASS' };
   const data = {
     baseline: { head, testsSha256: tests, sha256: { 'package-lock.json': dependencies } },
-    core: { build, testsSha256: tests, trace: link(index), files: 1, pass: 1 },
+    core: { build, testsSha256: tests, trace: { coreSha256: reviewedCoreSha256, ...link(index) }, files: 1, pass: 1 },
     consumer: { sha256: packageSha256, review, candidate: checkoutCandidate(), checks: 1 },
     browsers: { attempt: '1', build, testsSha256: tests, consumer: { sha256: packageSha256, checks: 1 }, review,
       probes: { chromium: { version: '1' }, camoufox: { version: '2' } }, files: 1, pass: 1 },
@@ -122,6 +122,59 @@ test('summary rechecks all candidate materials and browser identities against th
     const result = structuredClone(source);
     change(result.checks.find(row => row.id === 'consumer').evidence.candidate);
     assert.equal(accepts(result, false), false);
+  }
+});
+
+test('summary rejects coordinated trace edits even when regenerated coverage agrees', () => {
+  const original = report();
+  assert.ok(accepts(original, false));
+  for (const change of [
+    (trace, result) => {
+      trace.functions.F05.related = trace.functions.F05.related.filter(id => id !== 'A07');
+      trace.acceptance.A07.related = ['F06'];
+      result.coverage.functions.F05 = 'PASS';
+    },
+    trace => trace.functions.F01.sha256 = sha('another implementation'),
+    trace => trace.acceptance.A29.criterion = '2 pages',
+    trace => trace.acceptance.A07.tests = {},
+    trace => trace.coreSha256 = sha('different set'),
+    trace => delete trace.requirementsSha256,
+    trace => trace.matrixSha256 = sha('different table'),
+    trace => trace.acceptance.A31 = trace.acceptance.A30,
+  ]) {
+    const altered = structuredClone(original);
+    change(altered.checks.find(c => c.id === 'core').evidence.trace, altered);
+    assert.equal(accepts(altered, false), false, String(change));
+  }
+});
+
+test('a failed job cannot hide a missing trace from a successful core run', () => {
+  const original = report();
+  const validators = Object.fromEntries(original.checks.map(c => [c.id, () => c.evidence]));
+  const steps = Object.fromEntries(original.checks.map(({ id }) =>
+    [id, { outcome: id === 'schemas' ? 'failure' : 'success' }]));
+  const failure = { ...original, ...evaluate(steps, validators) };
+  assert.equal(checkedOutcome(failure, false, false), false);
+  delete failure.checks.find(c => c.id === 'core').evidence.trace;
+  delete failure.coverage;
+  assert.throws(() => checkedOutcome(failure, false, false), /trace/i);
+});
+
+test('A28 coverage, release and summary agree when the checkout or audit is incomplete', () => {
+  const original = report();
+  const validators = Object.fromEntries(original.checks.map(c => [c.id, () => c.evidence]));
+  for (const [outcomes, expected] of [
+    [{}, 'PASS'], [{ inputs: 'failure' }, 'FAIL'], [{ inputs: 'skipped' }, 'BLOCKED'],
+    [{ inputs: 'cancelled' }, 'BLOCKED'], [{ core: 'failure' }, 'FAIL'],
+    [{ network: 'skipped', browsers: 'failure' }, 'NOT_RUN'],
+    [{ network: 'cancelled', consumer: 'failure' }, 'BLOCKED'],
+  ]) {
+    const steps = Object.fromEntries(original.checks.map(({ id }) => [id, { outcome: outcomes[id] ?? 'success' }]));
+    const r = evaluate(steps, validators);
+    assert.equal(r.releaseChecks.find(c => c.id.startsWith('A28 ')).status, expected);
+    if (outcomes.core) assert.equal(r.coverage, undefined);
+    else assert.equal(r.coverage.acceptance.A28, expected);
+    assert.equal(renderSummary(r).includes('A28 verified'), expected === 'PASS');
   }
 });
 

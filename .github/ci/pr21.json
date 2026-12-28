@@ -358,6 +358,11 @@
     "candidate binds version, origin and installed file digests even when the ZIP is unchanged",
     "offline browser review verifies locked members inside the original ZIP",
     "summary rechecks all candidate materials and browser identities against the checkout",
+    "G12 detects matching edits to both tables and changes to reviewed evidence requirements",
+    "returned trace data cannot change the evidence rules for another verification",
+    "summary rejects coordinated trace edits even when regenerated coverage agrees",
+    "a failed job cannot hide a missing trace from a successful core run",
+    "A28 coverage, release and summary agree when the checkout or audit is incomplete",
     "candidate binds required package files, source lock and reviewed browser archives",
     "strict release denies green labels with absent or inconsistent proof",
     "replay binds the external digest, run, attempt, candidate, event and mode"

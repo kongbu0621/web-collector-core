@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { complete, coverage, digest, labels, link, trace } from './trace.mjs';
+import { complete, coverage, digest, labels, link, reviewedCoreSha256, trace } from './trace.mjs';
 import { candidate, materials } from './candidate.mjs';
 import { accepts, evaluate } from './report.mjs';
 import { readResult } from './replay.mjs';
@@ -46,9 +46,10 @@ test('G12 rejects disconnected requirements, shifted tests and missing implement
 });
 
 test('G12 leaves unexecuted and private requirements open and propagates failed evidence', () => {
-  const proof = link(examples());
+  const proof = { coreSha256: reviewedCoreSha256, ...link(examples()) };
   const checks = [...new Set(Object.values(anchors).flatMap(a => a.checks))].filter(id => !id.startsWith('A') && id !== 'archives')
     .map(id => ({ id, status: 'PASS' }));
+  checks.push({ id: 'inputs', status: 'PASS' });
   const release = [{ id: 'A07 private', status: 'BLOCKED' }, { id: 'A29 long', status: 'NOT_RUN' },
     { id: 'Consumer dependencies matched reviewed archives', status: 'PASS' }];
   const result = coverage(proof, checks, release);
@@ -109,6 +110,47 @@ test('candidate binds version, origin and installed file digests even when the Z
       }
     }
   }
+});
+
+test('G12 detects matching edits to both tables and changes to reviewed evidence requirements', () => {
+  const index = examples();
+  const edited = transform => link(index, file => transform(readFileSync(file, 'utf8'), file));
+  assert.throws(() => edited(text => text.replace('至少 200 个 fixture', '至少 2 个 fixture')), /reviewed mapping/i);
+  assert.throws(() => edited(text => text.replace('| A07 | F05,F06 |', '| A07 | F06 |')
+    .replace(/^(\| F05 .*?)、A07、/m, '$1、')), /reviewed mapping/i);
+  assert.throws(() => edited(text => text.replace('[index](../src/index.ts)',
+    '[core/collect](../src/core/collect.ts)')), /reviewed mapping/i);
+  for (const change of [
+    rows => rows.A07.checks.pop(),
+    rows => rows.A29.checks.pop(),
+    rows => rows.A21.checks.splice(1, 1),
+    rows => rows.A30.tests = rows.A03.tests,
+  ]) {
+    assert.throws(() => edited((text, file) => {
+      if (file !== '.github/ci/acceptance.json') return text;
+      const rows = JSON.parse(text);
+      change(rows);
+      return JSON.stringify(rows);
+    }), /reviewed mapping/i);
+  }
+  assert.throws(() => edited((text, file) => file.endsWith('acceptance.json')
+    ? text.replace('"A07":', '"A07": {}, "A07":') : text), /duplicate/i);
+  assert.throws(() => edited((text, file) => file.endsWith('acceptance.json')
+    ? text.replace('"A07": {', '"A07": {"optional": true,') : text), /evidence fields/);
+  const cosmetic = edited(text => text.replaceAll('\n', '\r\n'));
+  assert.deepEqual(cosmetic.acceptance, link(index).acceptance);
+});
+
+test('returned trace data cannot change the evidence rules for another verification', () => {
+  const index = examples();
+  const first = link(index), next = link(index);
+  for (const id of Object.keys(anchors)) {
+    assert.notEqual(first.acceptance[id].checks, next.acceptance[id].checks);
+    assert.notEqual(first.acceptance[id].tests, next.acceptance[id].tests);
+  }
+  first.acceptance.A07.checks.pop();
+  first.acceptance.A29.tests = {};
+  assert.deepEqual(link(index), next);
 });
 
 test('offline browser review verifies locked members inside the original ZIP', () => {
