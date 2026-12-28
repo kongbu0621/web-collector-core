@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { sha } from './evidence.mjs';
+import { partition, sha } from './evidence.mjs';
+import { buildDigest, coreFiles, testsDigest } from './core.mjs';
 import { candidate, materials } from './candidate.mjs';
 import { consumerReport } from '../../scripts/dependency-inventory.mjs';
 import { reportContext } from './workflow-receipt.mjs';
@@ -14,7 +15,7 @@ import { verifiedSummary } from './publish.mjs';
 import { accepts, checkWorkflowChecks, evaluate, renderSummary, workflowSteps } from './report.mjs';
 import policy from './pr21.json' with { type: 'json' };
 import anchors from './acceptance.json' with { type: 'json' };
-import { complete, link } from './trace.mjs';
+import { complete, link, reviewedCoreSha256 } from './trace.mjs';
 
 const env = {
   GITHUB_SERVER_URL: 'https://github.com', GITHUB_REPOSITORY: 'example/project',
@@ -66,7 +67,7 @@ function temporary(t) {
 function report(stability = false, strict = false, receipt = '', drift = false) {
   const head = env.GITHUB_SHA, run = env.GITHUB_RUN_ID;
   const digest = path => sha(readFileSync(path));
-  const build = sha('dist'), tests = sha('tests'), packageSha256 = sha('pkg');
+  const build = buildDigest(), tests = testsDigest(), packageSha256 = sha('pkg');
   const dependencies = digest('package-lock.json'), linux = digest('browsers.lock.json');
   const windows = digest('browser-locks/win32-x64.json');
   const inputs = { head, run, build, tests, dependencies, packageSha256, node: process.version };
@@ -81,7 +82,12 @@ function report(stability = false, strict = false, receipt = '', drift = false) 
   };
   const counts = (id, files, tests) => ({ files, tests, pass: tests, suites: 0, topLevel: tests,
     fail: 0, cancelled: 0, skipped: 0, todo: 0, hashes: { tap: sha(id + 'tap'), cases: sha(id + 'cases') } });
-  const parts = Array.from({ length: 8 }, (_, i) => ({ index: i + 1, attempt: '2', ...counts(i, 29, 1300) }));
+  const files = coreFiles();
+  const parts = policy.reviewedCoreParts.map(({ tests, suites, topLevel, cases }, i) => ({
+    index: i + 1, attempt: '2', ...counts(i, partition(files, i + 1).length, tests),
+    suites, topLevel, hashes: { tap: sha(i + 'tap'), cases },
+  }));
+  const total = parts.reduce((n, part) => n + part.tests, 0);
   const index = new Map();
   for (const row of Object.values(anchors)) for (const [file, names] of Object.entries(row.tests))
     index.set(file, [...(index.get(file) ?? []), ...names.map(name => [name, 'test'])]);
@@ -121,8 +127,9 @@ function report(stability = false, strict = false, receipt = '', drift = false) 
     compatibility: { checks: policy.compatibility.length },
     baseline: { baseline: policy.baseline, head, testsSha256: tests, node: process.version,
       tree: '1'.repeat(40), checkedAt: new Date(0).toISOString(), python: 'Python 3.11.0', npm: '11.21.3', changedTests: [],
-      platform: 'linux', arch: 'x64', testFiles: 232, version, sha256: { ...hashes, 'package-lock.json': dependencies } },
-    core: { build, testsSha256: tests, trace: link(index), files: 232, tests: 10400, pass: 10400, parts },
+      platform: 'linux', arch: 'x64', testFiles: files.length, version, sha256: { ...hashes, 'package-lock.json': dependencies } },
+    core: { build, testsSha256: tests, trace: { coreSha256: reviewedCoreSha256, ...link(index) },
+      files: files.length, tests: total, pass: total, parts },
     consumer: { ...pkg, review: review('linux-x64'), candidate: material,
       integrity: 'sha512-' + createHash('sha512').update('pkg').digest('base64'),
       directDependencies, dependencyDifferences, checks: policy.consumer.length },
@@ -638,4 +645,96 @@ test('publication preserves workflow identity and pre-upload outcomes even for f
     other.archive.outputs['artifact-url'] = link;
     assert.throws(() => show(other, { ARCHIVE_URL: link, GITHUB_REPOSITORY: repo, GITHUB_SERVER_URL: server }));
   }
+});
+
+test('summary rejects coordinated trace edits even when regenerated coverage agrees', () => {
+  const original = report();
+  assert.ok(accepts(original, false));
+  for (const change of [
+    (trace, result) => {
+      trace.functions.F05.related = trace.functions.F05.related.filter(id => id !== 'A07');
+      trace.acceptance.A07.related = ['F06'];
+      result.coverage.functions.F05 = 'PASS';
+    },
+    trace => trace.functions.F01.sha256 = sha('another implementation'),
+    trace => trace.acceptance.A29.criterion = '2 pages',
+    trace => trace.acceptance.A07.tests = {},
+    trace => trace.coreSha256 = sha('different set'),
+    trace => delete trace.requirementsSha256,
+    trace => trace.matrixSha256 = sha('different table'),
+    trace => trace.acceptance.A31 = trace.acceptance.A30,
+  ]) {
+    const altered = structuredClone(original);
+    change(altered.checks.find(c => c.id === 'core').evidence.trace, altered);
+    assert.equal(accepts(altered, false), false, String(change));
+  }
+});
+
+test('A28 coverage, release and summary agree when the checkout or audit is incomplete', () => {
+  const original = report();
+  const validators = Object.fromEntries(original.checks.map(c => [c.id, () => c.evidence]));
+  for (const [outcomes, expected] of [
+    [{}, 'PASS'], [{ inputs: 'failure' }, 'FAIL'], [{ inputs: 'skipped' }, 'BLOCKED'],
+    [{ inputs: 'cancelled' }, 'BLOCKED'], [{ core: 'failure' }, 'FAIL'],
+    [{ network: 'skipped', browsers: 'failure' }, 'NOT_RUN'],
+    [{ network: 'cancelled', consumer: 'failure' }, 'BLOCKED'],
+  ]) {
+    const steps = Object.fromEntries(original.checks.map(({ id }) => [id, { outcome: outcomes[id] ?? 'success' }]));
+    const r = evaluate(steps, validators);
+    assert.equal(r.releaseChecks.find(c => c.id.startsWith('A28 ')).status, expected);
+    if (outcomes.core) assert.equal(r.coverage, undefined);
+    else assert.equal(r.coverage.acceptance.A28, expected);
+    assert.equal(renderSummary(r).includes('A28 verified'), expected === 'PASS');
+  }
+});
+
+test('G12 compares coordinated build and test digests with the local checkout', t => {
+  const dir = temporary(t);
+  const foreign = sha('other checkout');
+  for (const diagnostic of [false, true]) {
+    const original = report(true);
+    const input = { ...workflow(), GITHUB_EVENT_NAME: 'workflow_dispatch', INCLUDE_STABILITY: 'true' };
+    const steps = JSON.parse(input.STEP_RESULTS);
+    if (diagnostic) {
+      steps.baseline.outcome = steps.rules.outcome = 'failure';
+      input.STEP_RESULTS = JSON.stringify(steps);
+      const validators = Object.fromEntries(original.checks.map(c => [c.id, () => c.evidence]));
+      Object.assign(original, evaluate(workflowSteps(input, true), validators, true));
+    }
+    const publish = result => {
+      const bytes = JSON.stringify(result);
+      writeFileSync(join(dir, 'result.json'), bytes);
+      writeFileSync(join(dir, 'summary.md'), renderSummary(result));
+      return publishReport(dir, { ...input, REPORT_OUTCOME: diagnostic ? 'failure' : 'success', REPORT_SHA256: sha(bytes) });
+    };
+    assert.match(publish(original), diagnostic ? /CI FAIL/ : /CI PASS/);
+    for (const change of [
+      e => {
+        e.core.build = e.browsers.build = foreign;
+        e.network.inputs.build = e.windows.inputs.build = e.stability.inputs.build = foreign;
+      },
+      e => {
+        if (e.baseline) e.baseline.testsSha256 = foreign;
+        e.core.testsSha256 = e.browsers.testsSha256 = foreign;
+        e.network.inputs.tests = e.windows.inputs.tests = e.stability.inputs.tests = foreign;
+      },
+      e => e.browsers.files++,
+      e => {
+        if (e.baseline) e.baseline.testFiles += 8;
+        e.core.files += 8;
+        for (const part of e.core.parts) part.files++;
+      },
+    ]) assert.throws(() => publish(altered(original, change)), undefined, String(change));
+  }
+});
+
+test('G12 ties each shard to its reviewed counts and per-file case digest', () => {
+  const original = report();
+  assert.ok(accepts(original, false));
+  for (const change of [
+    ([a, b]) => { [a.hashes.cases, b.hashes.cases] = [b.hashes.cases, a.hashes.cases]; },
+    ([a, b]) => { for (const key of ['tests', 'pass', 'topLevel']) { a[key]++; b[key]--; } },
+    ([a]) => a.suites++,
+    ([a]) => a.topLevel--,
+  ]) assert.equal(accepts(altered(original, e => change(e.core.parts)), false), false, String(change));
 });

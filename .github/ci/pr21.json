@@ -370,7 +370,14 @@
     "G12 leaves unexecuted and private requirements open and propagates failed evidence",
     "candidate binds required package files, source lock and reviewed browser archives",
     "strict release denies green labels with absent or inconsistent proof",
-    "replay binds the external digest, run, attempt, candidate, event and mode"
+    "replay binds the external digest, run, attempt, candidate, event and mode",
+    "G12 binds full matrix IDs, criteria and implementation labels to the formal tables",
+    "G12 detects matching edits to both tables and changes to reviewed evidence requirements",
+    "returned trace data cannot change the evidence rules for another verification",
+    "summary rejects coordinated trace edits even when regenerated coverage agrees",
+    "A28 coverage, release and summary agree when the checkout or audit is incomplete",
+    "G12 compares coordinated build and test digests with the local checkout",
+    "G12 ties each shard to its reviewed counts and per-file case digest"
   ],
   "architecture": [
     "dependency-and-browser-locks",
@@ -437,5 +444,55 @@
     "relocated-rf4-sdk-types",
     "uninstall-preserves-run",
     "offline-reinstall-inspect"
+  ],
+  "reviewedCoreParts": [
+    {
+      "tests": 1067,
+      "suites": 0,
+      "topLevel": 1067,
+      "cases": "95347c0d0b091a34c8f175cb54320a02c8778087d3b06b6182bcbb0e1edd24cd"
+    },
+    {
+      "tests": 1332,
+      "suites": 0,
+      "topLevel": 1332,
+      "cases": "d0ed15ad8441a3ed14b7bf9e41bdd415dc6e162d2010726e99ca64198cfbca0b"
+    },
+    {
+      "tests": 1670,
+      "suites": 0,
+      "topLevel": 1634,
+      "cases": "13ae6966b7a07ac33f0fc5283186ef4da3b659e38edb5a9df1b0221442a32dbe"
+    },
+    {
+      "tests": 1390,
+      "suites": 0,
+      "topLevel": 1297,
+      "cases": "799aed714dc2517fae72630f6ce6a1c63b9e0d7a033d555ad244929d684375f2"
+    },
+    {
+      "tests": 1327,
+      "suites": 0,
+      "topLevel": 1314,
+      "cases": "94a9f52b08642aace9458ab0e114d5621a3be8acdf40870d0389aa51d6746daf"
+    },
+    {
+      "tests": 916,
+      "suites": 0,
+      "topLevel": 902,
+      "cases": "e62ca40c2959c2b688229b67da64f82887b4b286421773fb8afe60090f007db3"
+    },
+    {
+      "tests": 994,
+      "suites": 0,
+      "topLevel": 994,
+      "cases": "028fe7364a36f209153d736cbf9b1d3d894f2d1ff5d9d66ddb4d31f2db902f1f"
+    },
+    {
+      "tests": 1460,
+      "suites": 0,
+      "topLevel": 1422,
+      "cases": "a76691ea3b7c9992e57502ab3d4196b2fa9a179b74869d7dfd19ab005fbd27f4"
+    }
   ]
 }

@@ -16,12 +16,16 @@ function inventory(platform) {
   return readFileSync(platform === 'linux-arm64' ? 'browser-locks/linux-arm64.json' : 'browsers.lock.json');
 }
 
-function inputs(head, run, platform) {
+export function browserFiles() {
   const files = readdirSync('tests/browser', { withFileTypes: true })
     .filter(e => e.isFile() && e.name.endsWith('.test.mjs'))
     .map(e => 'tests/browser/' + e.name).sort();
   for (const file of Object.keys(policy.browserFiles)) assert.ok(files.includes(file), 'Missing ' + file);
-  return { head, run, node: process.version, platform, files,
+  return files;
+}
+
+function inputs(head, run, platform) {
+  return { head, run, node: process.version, platform, files: browserFiles(),
     build: buildDigest(), testsSha256: testsDigest(), lock: sha(inventory(platform)) };
 }
 

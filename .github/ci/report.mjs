@@ -13,8 +13,8 @@ import { verifyBrowsers } from './browsers.mjs';
 import { verifyWindows } from './native-report.mjs';
 import { candidate } from './candidate.mjs';
 import { practiceCheck, receiptFrom } from './a07.mjs';
-import { labels, trace, coverage, complete } from './trace.mjs';
-import { checkBaselineMetadata, checkSchemas, sameCandidate } from './summary-evidence.mjs';
+import { labels, trace, coverage, complete, a28Status } from './trace.mjs';
+import { checkBaselineMetadata, checkParts, checkSchemas, sameCandidate } from './summary-evidence.mjs';
 import { readSteps, reportContext } from './workflow-receipt.mjs';
 import { verifyNetwork } from './network.mjs';
 import policy from './pr21.json' with { type: 'json' };
@@ -431,7 +431,9 @@ export function verify(dir, head, run, attempt, stability = false) {
         assert.ok(!index.has(file), file);
         index.set(file, labels(entries));
       });
-      return { ...result, trace: trace(index) };
+      const evidence = { ...result, trace: trace(index) };
+      checkParts(evidence, attempt);
+      return evidence;
     },
   };
 }
@@ -500,13 +502,10 @@ function summarize(checks, stability, receipt) {
   const aggregate = items => items.some(c => c.status === 'FAIL') ? 'FAIL'
     : items.every(c => c.status === 'PASS') ? 'PASS' : 'BLOCKED';
   const windows = checks.find(c => c.id === 'windows').status;
-  const network = checks.find(c => c.id === 'network').status;
   const releaseChecks = [
     { id: 'Linux x64 locked browsers and relocated npm package',
       status: aggregate(checks.filter(c => c.id === 'browsers' || c.id === 'consumer')) },
-    { id: 'A28 cloud independence audit', status: network === 'PASS'
-      ? aggregate(checks.filter(c => ['network', 'browsers', 'consumer', 'inputs'].includes(c.id)))
-      : network },
+    { id: 'A28 cloud independence audit', status: a28Status(checks) },
     { id: 'Windows x86_64 locked builds and native acceptance', status: windows === 'PASS'
       ? aggregate(checks.filter(c => ['windows', 'consumer', 'inputs'].includes(c.id)))
       : windows },
@@ -574,7 +573,8 @@ export function renderSummary(result) {
   const consumer = result.checks.find(c => c.id === 'consumer').evidence;
   const browsers = result.checks.find(c => c.id === 'browsers')?.evidence;
   const windows = result.checks.find(c => c.id === 'windows')?.evidence;
-  const network = result.checks.find(c => c.id === 'network')?.evidence;
+  const network = a28Status(result.checks) === 'PASS'
+    ? result.checks.find(c => c.id === 'network').evidence : undefined;
   const source = result.releaseChecks.find(c => c.id.startsWith('A07 '));
   const rows = [...result.checks, ...result.releaseChecks, ...result.optional];
   return [

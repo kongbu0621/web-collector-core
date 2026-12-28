@@ -2,6 +2,8 @@
 // unrelated job failed. Replaying TAP, logs and packages still needs the archive.
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { browserFiles } from './browsers.mjs';
+import { buildDigest, coreFiles, testsDigest } from './core.mjs';
 import { checkoutCandidate } from './candidate.mjs';
 import { minimumCoreTests, sha, shards } from './evidence.mjs';
 import { checkTrends } from './stability-samples.mjs';
@@ -54,9 +56,11 @@ function checkPassedTests(row, minimum = 1) {
   for (const key of ['tap', 'cases']) assert.match(row.hashes[key], digest);
 }
 
-function checkParts(core, attempt) {
+export function checkParts(core, attempt) {
   assert.ok(core.trace);
   count(core.files, policy.testFiles);
+  assert.equal(core.files, coreFiles().length, 'Unexpected core file count');
+  assert.equal(policy.reviewedCoreParts.length, shards);
   count(core.tests);
   assert.ok(core.tests >= minimumCoreTests, 'Cannot reproduce core test count');
   assert.equal(core.pass, core.tests, 'Cannot reproduce core pass count');
@@ -68,6 +72,11 @@ function checkParts(core, attempt) {
     checkPassedTests(part);
     // partition() assigns the remainder to the first shards, in order.
     assert.equal(part.files, Math.floor(core.files / shards) + Number(i < core.files % shards), 'Cannot reproduce core file counts');
+    // Per-file case records have no timings or attempt numbers. A new TAP
+    // duration is valid, but moving passes or case digests between shards is not.
+    const { tests, suites, topLevel, hashes } = part;
+    assert.deepEqual({ tests, suites, topLevel, cases: hashes.cases }, policy.reviewedCoreParts[i],
+      'Changed reviewed core partition ' + part.index);
     total += part.tests;
   }
   assert.equal(total, core.tests);
@@ -149,6 +158,11 @@ export function sameCandidate({ head, run, attempt, checks }) {
   // Compare every available source. Losing a reference job must not disable
   // the comparison between the remaining producers.
   const pins = new Map(pinnedInputs);
+  // Agreement between producers alone cannot identify the checkout. Read
+  // only inputs used by successful jobs so a failed build can still report.
+  const hasBuild = core || browsers || network || windows || stability;
+  if (baseline || hasBuild) pins.set('tests', testsDigest());
+  if (hasBuild) pins.set('build', buildDigest());
   function match(name, value) {
     assert.match(value, digest, name);
     if (pins.has(name)) assert.equal(value, pins.get(name), name);
@@ -168,6 +182,7 @@ export function sameCandidate({ head, run, attempt, checks }) {
     assert.equal(baseline.node, process.version);
     assert.equal(baseline.version, version);
     count(baseline.testFiles, policy.testFiles);
+    assert.equal(baseline.testFiles, coreFiles().length);
     match('tests', baseline.testsSha256);
     match('dependencies', baseline.sha256['package-lock.json']);
     match('package.json', baseline.sha256['package.json']);
@@ -189,7 +204,7 @@ export function sameCandidate({ head, run, attempt, checks }) {
     match('dependencies', candidate.lock);
   }
   if (browsers) {
-    count(browsers.files, Object.keys(policy.browserFiles).length);
+    assert.equal(browsers.files, browserFiles().length, 'Unexpected browser file count');
     checkPassedTests(browsers, Object.values(policy.browserFiles).flat().length);
     count(browsers.tests, policy.browserTests);
     count(browsers.consumer.checks, new Set([...policy.consumer, ...policy.browserConsumer]).size);
