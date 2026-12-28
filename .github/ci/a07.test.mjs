@@ -5,9 +5,11 @@ import fs, { readFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
+import { setImmediate as turn } from 'node:timers/promises';
+import { versions as installedVersions } from '../../dist/index.js';
 import { readReviewKey, signReceipt } from '../../scripts/practice-key.mjs';
 import { prepareLive, prepareOutput } from '../../scripts/practice-output.mjs';
-import { checkPracticeRuntime, permission } from '../../scripts/practice-permission.mjs';
+import { checkPracticeRuntime, checkPracticeVersions, permission } from '../../scripts/practice-permission.mjs';
 import { checkedOutcome, evaluate, renderSummary } from './report.mjs';
 import { link, reviewedCoreSha256 } from './trace.mjs';
 import anchors from './acceptance.json' with { type: 'json' };
@@ -439,6 +441,46 @@ test('A07 stops before a preflight with a lost destination and before writing in
   assert.equal(fetch.mock.callCount(), 1);
   assert.deepEqual(fs.readdirSync(policy), []);
   assert.equal(fs.readFileSync(report, 'utf8'), 'occupied');
+});
+
+test('A07 checks every SDK runtime version against the source lock before live or offline use', () => {
+  const { packages } = JSON.parse(readFileSync('package-lock.json'));
+  const installed = installedVersions();
+  checkPracticeVersions(installed, packages);
+  assert.equal(Object.keys(installed).length, 12);
+  for (const name of Object.keys(installed)) {
+    const missing = { ...installed };
+    delete missing[name];
+    assert.throws(() => checkPracticeVersions(missing, packages), name);
+    for (const value of ['unavailable', '0.0.0-test', null])
+      assert.throws(() => checkPracticeVersions({ ...installed, [name]: value }, packages), name);
+    if (name !== 'node') {
+      const path = 'node_modules/' + name;
+      assert.throws(() => checkPracticeVersions(installed, { ...packages, [path]: { version: '0.0.0' } }), path);
+    }
+  }
+  assert.throws(() => checkPracticeVersions({ ...installed, other: '1.0.0' }, packages));
+});
+
+test('A07 rechecks the live candidate after waiting and before each preflight request', async t => {
+  const dir = fs.mkdtempSync(join(tmpdir(), 'practice-wait-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1700000000000 });
+  t.mock.method(console, 'error', () => {});
+  const request = t.mock.method(globalThis, 'fetch', async () => new Response('missing', { status: 404 }));
+  const times = [];
+  const checkCandidate = () => {
+    times.push(Date.now());
+    if (times.length > 1) throw Error('candidate changed');
+  };
+  const stopped = assert.rejects(permission(dir, { live: true, checkCandidate }), /candidate changed/);
+  await turn();
+  assert.deepEqual(times, [1700000000000]);
+  t.mock.timers.tick(3100);
+  await stopped;
+  assert.deepEqual(times, [1700000000000, 1700000003100]);
+  assert.equal(request.mock.callCount(), 1);
+  assert.deepEqual(fs.readdirSync(join(dir, 'practice-policy')), ['catalog-rules']);
 });
 
 test('A07 requires local storage, the HTTP client and both verified browser launches before live access', () => {

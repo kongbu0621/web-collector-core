@@ -13,7 +13,7 @@ import { signReceipt } from './practice-key.mjs';
 import { prepareLive, prepareOutput } from './practice-output.mjs';
 import { evaluateSamples, replaySample, stop } from './practice-evidence.mjs';
 import { PracticeFiles } from './practice-files.mjs';
-import { checkPracticeRuntime, permission, remainingWindow } from './practice-permission.mjs';
+import { checkPracticeRuntime, checkPracticeVersions, permission, remainingWindow } from './practice-permission.mjs';
 import { maximumIntervalMs, minimumIntervalMs, minimumPreflightMs } from './practice-plan.mjs';
 import { configuration, digest, plan } from './practice-source.mjs';
 import { verifyPackagedBuild } from './architecture.mjs';
@@ -77,12 +77,14 @@ async function main() {
   const browser = platform === 'linux-x64' ? http : readFileSync('browser-locks/' + platform + '.json', 'utf8');
   const lock = JSON.parse(browser);
   assert.equal(lock.platform, platform);
-  const runtime = { http, browser, versions: versions() };
   const files = new PracticeFiles();
   function inputs() {
-    return { head, tree: git('HEAD^{tree}'), build: buildDigest(), tests: testsDigest(), platform, versions: versions(),
+    const dependencies = readFileSync('package-lock.json');
+    const installed = versions();
+    checkPracticeVersions(installed, decodeJson(dependencies, 'package lock').packages);
+    return { head, tree: git('HEAD^{tree}'), build: buildDigest(), tests: testsDigest(), platform, versions: installed,
       package: packageIdentity(),
-      dependencies: digest(readFileSync('package-lock.json')), manifest: digest(files.read(browser_manifest, 1048576)),
+      dependencies: digest(dependencies), manifest: digest(files.read(browser_manifest, 1048576)),
       browser: digest(browser), http: digest(http) };
   }
   let document, sha256, reportFile;
@@ -100,6 +102,14 @@ async function main() {
   }
   stage = 'build';
   const before = inputs();
+  const runtime = { http, browser, versions: before.versions };
+  // Git does not track dist or node_modules. Check both again after the
+  // launches and each wait, before spending another live request.
+  function checkCandidate() {
+    verifyCheckout(head);
+    assert.equal(buildDigest(), before.build);
+    assert.deepEqual(versions(), before.versions);
+  }
   if (document) assert.deepEqual(document.inputs, before);
   else {
     // Finish all local diagnostics before spending the first live request.
@@ -110,14 +120,14 @@ async function main() {
     assert.ok(manifest?.chromium && manifest.camoufox);
     const doctor = await capabilities({ browser_manifest, data_dir });
     checkPracticeRuntime(doctor, manifest, lock, before);
+    checkCandidate();
     files.recheck();
-    verifyCheckout(head);
     reportFile.check();
     assert.equal(readdirSync(data_dir).length, 0);
   }
   stage = 'permission';
   const policy = await permission(data_dir, expected === undefined
-    ? { live: true, checkOutput: reportFile.check } : { saved: document.permission }, files);
+    ? { live: true, checkCandidate, checkOutput: reportFile.check } : { saved: document.permission }, files);
   assert.ok(Number.isInteger(policy.interval) && policy.interval >= minimumIntervalMs && policy.interval <= maximumIntervalMs);
   assert.ok(iso(policy.checked) - iso(policy.started) >= minimumPreflightMs(policy.interval));
   const samples = [];
@@ -129,6 +139,7 @@ async function main() {
       id = document.samples[samples.length].run_id;
     } else {
       await sleep(policy.interval + 100);
+      checkCandidate();
       reportFile.check();
       const { source, request } = configuration(spec, policy.interval);
       files.recheck();

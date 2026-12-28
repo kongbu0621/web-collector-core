@@ -19,6 +19,20 @@ import { content, digest, legacyOrigin as origin, legacyTargets } from './practi
 const agent = 'web-collector-core';
 const robotsUrl = origin + '/robots.txt';
 
+// Match the SDK's run_started fields, including the two transitive packages
+// checked by A28 and A29. The doctor and collector share a local installation,
+// so agreement between those two observations alone cannot establish the pin.
+export function checkPracticeVersions(installed, packages) {
+  const expected = { node: process.version };
+  for (const name of ['@crawlee/basic', '@crawlee/fs-storage', '@crawlee/fs-storage-native', 'impit', 'cheerio',
+    'zod', 'playwright', 'camoufox-js', 'better-sqlite3', 'tough-cookie', 'sax']) {
+    const version = packages['node_modules/' + name].version;
+    assert.ok(typeof version === 'string' && version.length > 0);
+    expected[name] = version;
+  }
+  assert.deepEqual(installed, expected);
+}
+
 // A07 uses all three backends. A manifest digest alone does not establish
 // that either browser can launch or enforce the request guard.
 export function checkPracticeRuntime(doctor, manifest, lock, inputs) {
@@ -245,7 +259,7 @@ export function remainingWindow(started, previous, interval, now) {
 
 // Re-parse the same bounded, private responses on replay. No URL, filename
 // or network-mode decision can come from data in the supplied report.
-export async function permission(dataDir, { live = false, saved, checkOutput }, files = new PracticeFiles()) {
+export async function permission(dataDir, { live = false, saved, checkCandidate, checkOutput }, files = new PracticeFiles()) {
   assert.equal(typeof live, 'boolean');
   assert.ok(live ? saved === undefined : Array.isArray(saved?.entries) && saved.entries.length === preflight.length);
   const dir = join(dataDir, 'practice-policy');
@@ -263,6 +277,7 @@ export async function permission(dataDir, { live = false, saved, checkOutput }, 
     let row, bytes;
     if (live) {
       if (entries.length) await timers.setTimeout(interval + 100);
+      checkCandidate?.();
       files.recheck();
       checkOutput?.();
       checkDirectory();

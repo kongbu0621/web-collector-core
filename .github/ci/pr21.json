@@ -307,6 +307,8 @@
     "A07 keeps new practice files outside the checkout and out of evidence trees",
     "A07 refuses dangling links, replaced directories and occupied outputs before writing",
     "A07 stops before a preflight with a lost destination and before writing into a replaced directory",
+    "A07 checks every SDK runtime version against the source lock before live or offline use",
+    "A07 rechecks the live candidate after waiting and before each preflight request",
     "A07 requires local storage, the HTTP client and both verified browser launches before live access",
     "A07 publication binds the dispatch input and preserves only a sanitized failure",
     "A07 signing requires private offline replay, both explicit paths and an unused destination",
