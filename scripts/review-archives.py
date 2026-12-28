@@ -83,7 +83,7 @@ def inspect(name, pin, data):
                 notes.append({'name': path, 'sha256': hashlib.sha256(value).hexdigest()})
     require(manifest and manifest['name'] == name and manifest['version'] == pin['version'], name)
     require(manifest['license'] == pin['license'], name)
-    return sorted(notes, key=lambda row: row['name'])
+    return sorted(notes, key=lambda row: row['name']), manifest
 
 
 def review_consumer(path, packages, source_notices, args):
@@ -108,15 +108,25 @@ def review_consumer(path, packages, source_notices, args):
         require(any(packages.get(key, {}).get(k) != row[k] for k in ('version', 'license', 'integrity')), key)
         filename = name.rsplit('/', 1)[-1] + '-' + row['version'] + '.tgz'
         pin = dict(row, resolved='https://registry.npmjs.org/' + name + '/-/' + filename)
-        results[key] = inspect(name, pin, get(pin, args, name))
+        results[key], manifest = inspect(name, pin, get(pin, args, name))
+        # Platform selectors belong to the resolved archive, which can
+        # differ from (or be absent in) the checkout lock.
+        for field in ('os', 'cpu', 'libc'):
+            if field in manifest:
+                pin[field] = manifest[field]
         effective[key] = pin
     omitted = deps['omitted']
-    require(omitted == sorted(set(omitted)) and set(omitted) <= set(effective), 'consumer omissions')
-    # The compact delta has no optional flag for newly resolved archives.
-    # Unchanged mandatory pins can never be skipped, even with a new tree hash.
-    require(all(p in results or packages[p].get('optional') is True for p in omitted), 'required consumer package')
+    observed = report.get('consumerNotices')
+    require(isinstance(observed, dict) and set(observed) == {'platform', 'packages'}, 'installed consumer notices')
+    platform = observed['platform']
+    require(platform in ('linux-x64', 'linux-arm64', 'win32-x64'), 'consumer platform')
+    system, cpu = platform.split('-')
+    def incompatible(pin):
+        return (('os' in pin and system not in pin['os']) or ('cpu' in pin and cpu not in pin['cpu']) or
+                ('libc' in pin and (system != 'linux' or 'glibc' not in pin['libc'])))
+    require(omitted == sorted(p for p, pin in effective.items() if incompatible(pin)), 'consumer omissions')
     notices = {p: results[p] if p in results else source_notices[p] for p in effective if p not in omitted}
-    require(report.get('consumerNotices') == notices, 'installed consumer notices')
+    require(observed['packages'] == notices, 'installed consumer notices')
     inventory = [{'path': p, 'version': pin['version'], 'license': pin['license'],
                   'integrity': pin['integrity'], 'installed': p not in omitted}
                  for p, pin in sorted(effective.items())]
@@ -141,7 +151,7 @@ def main():
         if not path:
             continue
         name = path.split('node_modules/')[-1]
-        results[path] = inspect(name, pin, get(pin, args, name))
+        results[path], _ = inspect(name, pin, get(pin, args, name))
     record = {'lock_sha256': hashlib.sha256(lock).hexdigest(), 'packages': results}
     filename = 'v01-npm-notices.json'
     if args.consumer:

@@ -161,13 +161,13 @@ export function consumerReport(inventory, source) {
 // Check registry origins before projecting it and retain the observed files.
 export function inspectConsumer(directory, lock, project, tarball, source) {
   const inventory = verifyTree(directory, lock, project, tarball);
-  const consumerNotices = {};
+  const consumerNotices = { platform: process.platform + '-' + process.arch, packages: {} };
   for (const { path, version, installed } of inventory) {
     const name = packageName(path);
     const filename = name.split('/').at(-1) + '-' + version + '.tgz';
     assert.equal(lock.packages[path].resolved, 'https://registry.npmjs.org/' + name + '/-/' + filename,
       'Unexpected registry source: ' + path);
-    if (installed) consumerNotices[path] = noticesFor(join(directory, path));
+    if (installed) consumerNotices.packages[path] = noticesFor(join(directory, path));
   }
   return { consumerDependencies: consumerReport(inventory, source), consumerNotices };
 }

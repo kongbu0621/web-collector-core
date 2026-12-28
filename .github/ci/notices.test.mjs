@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { consumerReport } from '../../scripts/dependency-inventory.mjs';
 import { checkInventory, reviewConsumer } from './report.mjs';
 
 test('Installed licence notices exactly match pinned archives including nested terms and optional binaries', () => {
@@ -57,13 +58,13 @@ function observed(deps) {
 test('Consumer review distinguishes new resolutions and checks the correct native optional tree', () => {
   for (const platform of platforms) {
     const deps = resolution(platform);
-    const check = () => reviewConsumer(deps, platform, observed(deps));
+    const check = () => reviewConsumer(deps, platform, { platform, packages: observed(deps) });
     assert.equal(check().status, 'PASS');
     for (const change of [d => d.differences[0].version += '-new', d => d.differences[0].license += '-changed',
       d => d.differences[0].integrity += 'x', d => d.sourceOnly.pop(), d => d.differences.pop()]) {
       const altered = structuredClone(deps);
       change(altered);
-      assert.equal(reviewConsumer(altered, platform, observed(altered)).status, 'BLOCKED');
+      assert.equal(reviewConsumer(altered, platform, { platform, packages: observed(altered) }).status, 'BLOCKED');
     }
     deps.omitted.pop();
     assert.throws(check, /optional platform packages/);
@@ -73,7 +74,7 @@ test('Consumer review distinguishes new resolutions and checks the correct nativ
 test('Consumer notices bind every installed owner and reject another platform even with empty licence lists', () => {
   for (const platform of platforms) {
     const deps = resolution(platform), files = observed(deps);
-    const check = notices => reviewConsumer(deps, platform, notices);
+    const check = notices => reviewConsumer(deps, platform, { platform, packages: notices });
     for (const other of platforms) if (other !== platform) assert.throws(() => check(observed(resolution(other))));
     for (const value of [undefined, {}, [], { ...files, [deps.omitted[0]]: [] }, { ...files, [deps.sourceOnly[0]]: [] }])
       assert.throws(() => check(value));
@@ -85,7 +86,7 @@ test('Consumer notices bind every installed owner and reject another platform ev
 
 test('Consumer notices compare content, path and multiplicity for source and independently resolved packages', () => {
   const deps = resolution('linux-x64');
-  const check = files => reviewConsumer(deps, 'linux-x64', files);
+  const check = files => reviewConsumer(deps, 'linux-x64', { platform: 'linux-x64', packages: files });
   const original = observed(deps);
   for (const path of ['node_modules/type-fest', 'node_modules/ua-parser-js', 'node_modules/@tokenizer/token']) {
     for (const mutate of [rows => rows.pop(), rows => rows.push(rows[0]),
@@ -101,10 +102,49 @@ test('Consumer notices compare content, path and multiplicity for source and ind
 test('Unreviewed consumer resolutions cannot hide changed notices in other installed dependencies', () => {
   const deps = resolution('win32-x64'), files = observed(deps);
   deps.differences[0].version += '-new';
-  const check = () => reviewConsumer(deps, 'win32-x64', files);
+  const check = () => reviewConsumer(deps, 'win32-x64', { platform: 'win32-x64', packages: files });
   assert.equal(check().status, 'BLOCKED');
   files['node_modules/undici'].pop();
   assert.throws(check);
+});
+
+test('Offline notice review rejects platform swaps and rehashed omissions of installed binaries', t => {
+  const lock = read('package-lock.json');
+  const reports = [];
+  for (const platform of platforms) {
+    const deps = resolution(platform);
+    const wrong = platforms.find(name => name !== platform);
+    assert.throws(() => reviewConsumer(deps, platform, { platform: wrong, packages: observed(deps) }),
+      /notice platform/);
+    // A source lock fixture needs no network, npm cache or tarballs. Supply
+    // matching totals, files and tree digest even for the incorrect omissions.
+    const fixture = (omitted, host = platform) => {
+      const rows = packages.filter(([path]) => path).map(([path, { version, license, integrity }]) =>
+        ({ path, version, license, integrity, installed: !omitted.includes(path) }));
+      const consumerDependencies = consumerReport(rows, lock);
+      return { status: 'PASS', consumerDependencies,
+        consumerNotices: { platform: host, packages: observed(consumerDependencies) } };
+    };
+    const native = packages.find(([path]) => path.startsWith('node_modules/impit-') && !deps.omitted.includes(path));
+    reports.push(fixture(deps.omitted), fixture(deps.omitted, wrong), fixture([...deps.omitted, native[0]]));
+  }
+  const dir = mkdtempSync(join(tmpdir(), 'notice-replay-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  reports.forEach((doc, i) => writeFileSync(join(dir, i + '.json'), JSON.stringify(doc)));
+  const result = execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['-IB', '-c', `
+import json, runpy, sys
+from pathlib import Path
+review = runpy.run_path('scripts/review-archives.py')['review_consumer']
+packages = json.loads(Path('package-lock.json').read_bytes())['packages']
+notices = json.loads(Path('docs/evidence/v01-npm-notices.json').read_bytes())['packages']
+for i in range(int(sys.argv[2])):
+    try:
+        review(Path(sys.argv[1]) / f'{i}.json', packages, notices, None)
+        print('OK')
+    except ValueError as e:
+        print(e)
+`, dir, String(reports.length)], { encoding: 'utf8', timeout: 15000 });
+  assert.deepEqual(result.trim().split(/\r?\n/), platforms.flatMap(() => ['OK', 'consumer omissions', 'consumer omissions']));
 });
 
 test('Consumer installation reads nested notices from disk and verifies the registry before reporting', async t => {
@@ -125,7 +165,8 @@ test('Consumer installation reads nested notices from disk and verifies the regi
   writeFileSync(file, 'abc');
   const check = () => inspectConsumer(dir, lock, pkg, tar, { packages: {} });
   const first = check();
-  assert.deepEqual(first.consumerNotices, { [path]: [
+  assert.equal(first.consumerNotices.platform, process.platform + '-' + process.arch);
+  assert.deepEqual(first.consumerNotices.packages, { [path]: [
     { name: 'doc/LICENSE.md', sha256: createHash('sha256').update('abc').digest('hex') },
   ] });
   writeFileSync(file, 'xyz');

@@ -349,6 +349,7 @@
     "Consumer notices bind every installed owner and reject another platform even with empty licence lists",
     "Consumer notices compare content, path and multiplicity for source and independently resolved packages",
     "Unreviewed consumer resolutions cannot hide changed notices in other installed dependencies",
+    "Offline notice review rejects platform swaps and rehashed omissions of installed binaries",
     "Consumer installation reads nested notices from disk and verifies the registry before reporting",
     "a group must execute the committed inputs and leave them unchanged",
     "A29 requires the job, receipt and same candidate with no automatic short-run credit",

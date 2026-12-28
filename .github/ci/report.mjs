@@ -205,8 +205,11 @@ export function checkResolution(deps) {
 
 // Consumers resolve transitive ranges independently of the source lock.
 // A new resolution remains visible in regular CI and blocks release review.
-export function reviewConsumer(deps, platform, notices) {
+export function reviewConsumer(deps, platform, observed) {
   assert.ok(['win32-x64', 'linux-x64', 'linux-arm64'].includes(platform));
+  assert.equal(observed?.platform, platform, 'Consumer notice platform');
+  assert.deepEqual(Object.keys(observed).sort(), ['packages', 'platform']);
+  const notices = observed.packages;
   const bytes = readFileSync('docs/evidence/v01-consumer-notices.json');
   const catalog = decodeJson(bytes, 'consumer notice inventory', false);
   const lock = readFileSync('package-lock.json');
