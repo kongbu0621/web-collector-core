@@ -7,7 +7,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { sha } from './evidence.mjs';
 import { verifiedSummary } from './publish.mjs';
-import { accepts, evaluate, renderSummary } from './report.mjs';
+import { accepts, checkedOutcome, evaluate, renderSummary } from './report.mjs';
+import { consumerReport } from '../../scripts/dependency-inventory.mjs';
 import policy from './pr21.json' with { type: 'json' };
 import anchors from './acceptance.json' with { type: 'json' };
 import { complete, link } from './trace.mjs';
@@ -24,31 +25,108 @@ function temporary(t) {
   return dir;
 }
 
+const notices = 'docs/evidence/v01-consumer-notices.json';
+const bytes = readFileSync(notices);
+const catalog = JSON.parse(bytes);
+const lock = JSON.parse(readFileSync('package-lock.json'));
+function review(platform) {
+  const [os, cpu] = platform.split('-');
+  const pins = { ...lock.packages };
+  delete pins[''];
+  for (const path of catalog.sourceOnly) delete pins[path];
+  for (const delta of catalog.differences) pins[delta.path] = delta;
+  const rows = Object.entries(pins).map(([path, pin]) => ({
+    path, version: pin.version, license: pin.license, integrity: pin.integrity,
+    installed: (!pin.os || pin.os.includes(os)) && (!pin.cpu || pin.cpu.includes(cpu)) &&
+      (!pin.libc || (os === 'linux' && pin.libc.includes('glibc'))),
+  }));
+  const deps = consumerReport(rows, lock);
+  return { status: 'PASS', platform, checkedAgainst: sha(bytes), tree: deps.sha256,
+    installed: deps.installed, differences: deps.differences.length };
+}
+
 // Synthetic step outputs exercise the summary only. No raw archive or release
 // pass is supplied by this fixture.
-function report(stability = false, strict = false, receipt = '') {
+function report(stability = false, strict = false, receipt = '', change = () => {}) {
   const head = env.GITHUB_SHA, run = env.GITHUB_RUN_ID;
-  const build = sha('dist'), tests = sha('tests'), dependencies = sha('dependencies'), packageSha256 = sha('pkg');
+  const build = sha('dist'), tests = sha('tests'), dependencies = catalog.lock_sha256, packageSha256 = sha('pkg');
   const inputs = { head, run, build, tests, dependencies, packageSha256 };
   const index = new Map();
   for (const row of Object.values(anchors)) for (const [file, names] of Object.entries(row.tests))
     index.set(file, [...(index.get(file) ?? []), ...names.map(name => [name, 'test'])]);
-  const review = { status: 'PASS' };
+  const dependencyDifferences = catalog.differences.length;
   const data = {
     baseline: { head, testsSha256: tests, sha256: { 'package-lock.json': dependencies } },
     core: { build, testsSha256: tests, trace: link(index), files: 1, pass: 1 },
-    consumer: { sha256: packageSha256, review, candidate: { lock: dependencies }, checks: 1 },
-    browsers: { attempt: '1', build, testsSha256: tests, consumer: { sha256: packageSha256, checks: 1 }, review,
+    consumer: { sha256: packageSha256, review: review('linux-x64'), dependencyDifferences,
+      candidate: { lock: dependencies, hashes: { [notices]: sha(bytes) } }, checks: 1 },
+    browsers: { attempt: '1', build, testsSha256: tests, consumer: { sha256: packageSha256, checks: 1, dependencyDifferences },
+      review: review('linux-x64'),
       probes: { chromium: { version: '1' }, camoufox: { version: '2' } }, files: 1, pass: 1 },
-    windows: { attempt: '2', inputs: { ...inputs }, host: { release: '10' }, cases: 1, review },
+    windows: { attempt: '2', inputs: { ...inputs }, host: { release: '10' }, cases: 1, review: review('win32-x64') },
     network: { inputs: { ...inputs, attempt: '1', browserReport: sha('browsers') }, samples: 1, packets: 1 },
     stability: { attempt: '2', inputs: { ...inputs } },
   };
+  change(data);
   const steps = Object.fromEntries(evaluate({}, {}, stability).checks.map(({ id }) => [id, { outcome: 'success' }]));
   const validators = Object.fromEntries(Object.keys(steps).map(id => [id, () => ({ reportSha256: sha(id), ...data[id] })]));
   return { head, run, attempt: '2', event: stability ? 'workflow_dispatch' : 'pull_request',
     baseline: policy.baseline, rf4: policy.rf4, requireRelease: strict, ...evaluate(steps, validators, stability, receipt) };
 }
+
+test('A30 rechecks each reviewed platform tree and its counts before publishing a new digest', t => {
+  const dir = temporary(t);
+  const jobs = ['consumer', 'browsers', 'windows'];
+  const changes = [
+    e => e.consumer.review.tree = e.browsers.review.tree = sha('old Linux tree'),
+    e => e.windows.review.tree = e.consumer.review.tree,
+    e => e.consumer.dependencyDifferences++,
+    e => e.browsers.consumer.dependencyDifferences--,
+    e => delete e.consumer.candidate.hashes[notices],
+    e => {
+      for (const id of jobs) e[id].review.checkedAgainst = sha('old catalog');
+      e.consumer.candidate.hashes[notices] = sha('old catalog');
+    },
+  ];
+  for (const id of jobs) changes.push(
+    e => e[id].review.tree = sha('previous tree'),
+    e => e[id].review.installed++,
+    e => e[id].review.differences--,
+    e => e[id].review.platform = 'linux-arm64',
+    e => delete e[id].review.checkedAgainst,
+    e => e[id].review = { status: 'PASS' },
+  );
+  for (const change of changes) {
+    const result = report(false, false, '', change);
+    const text = JSON.stringify(result);
+    writeFileSync(join(dir, 'result.json'), text);
+    writeFileSync(join(dir, 'summary.md'), renderSummary(result));
+    assert.throws(() => verifiedSummary(dir, { ...env, REPORT_OUTCOME: 'success', REPORT_SHA256: sha(text) }));
+    assert.throws(() => checkedOutcome(report(true, true, '', change), true, true));
+  }
+});
+
+test('A30 preserves unreviewed resolutions as BLOCKED and rejects contradictory diagnostics', () => {
+  const jobs = ['consumer', 'browsers', 'windows'];
+  for (const strict of [false, true]) for (let mask = 0; mask < 8; mask++) {
+    const result = report(strict, strict, '', e => jobs.forEach((id, i) => {
+      if (mask & (1 << i)) Object.assign(e[id].review, { status: 'BLOCKED', tree: sha('new ' + e[id].review.platform) });
+    }));
+    assert.equal(result.ci, 'PASS');
+    assert.equal(result.coverage.acceptance.A30, mask ? 'BLOCKED' : 'PASS');
+    assert.equal(checkedOutcome(result, strict, strict), !strict); // fixture lacks A07
+  }
+  for (const delta of [
+    { status: 'BLOCKED' }, { status: 'UNKNOWN' }, { status: 'BLOCKED', tree: '' },
+    { status: 'BLOCKED', tree: sha('other'), installed: 1.5 },
+    { status: 'BLOCKED', tree: sha('other'), differences: -1 },
+    { status: 'BLOCKED', tree: sha('other'), checkedAgainst: sha('other catalog') },
+  ]) assert.throws(() => checkedOutcome(report(false, false, '', e => Object.assign(e.windows.review, delta)), false, false));
+  assert.throws(() => checkedOutcome(report(false, false, '', e => {
+    for (const id of jobs.slice(0, 2)) Object.assign(e[id].review, { status: 'BLOCKED', tree: sha('same') });
+    e.browsers.review.installed++;
+  }), false, false));
+});
 
 test('A07 publication binds the dispatch input and preserves only a sanitized failure', t => {
   const dir = temporary(t);

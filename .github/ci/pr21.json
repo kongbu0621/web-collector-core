@@ -298,6 +298,8 @@
     "A07 never accepts a flag, leaks unverified input or supplies a release pass on missing proof",
     "A07 publication binds the dispatch input and preserves only a sanitized failure",
     "A07 signing requires private offline replay, both explicit paths and an unused destination",
+    "A30 rechecks each reviewed platform tree and its counts before publishing a new digest",
+    "A30 preserves unreviewed resolutions as BLOCKED and rejects contradictory diagnostics",
     "Installed licence notices exactly match pinned archives including nested terms and optional binaries",
     "GX10 P1 archives and executables are distinct from both release platforms",
     "Windows Camoufox revalidates only unchanged private helper bytes after launch",
