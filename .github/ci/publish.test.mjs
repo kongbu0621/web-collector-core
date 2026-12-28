@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { sha } from './evidence.mjs';
 import { verifiedSummary } from './publish.mjs';
 import { accepts, checkedOutcome, evaluate, renderSummary } from './report.mjs';
-import { consumerReport } from '../../scripts/dependency-inventory.mjs';
+import { changeMinimatch, installation } from './consumer-fixture.mjs';
 import policy from './pr21.json' with { type: 'json' };
 import anchors from './acceptance.json' with { type: 'json' };
 import { complete, link } from './trace.mjs';
@@ -29,20 +29,11 @@ const notices = 'docs/evidence/v01-consumer-notices.json';
 const bytes = readFileSync(notices);
 const catalog = JSON.parse(bytes);
 const lock = JSON.parse(readFileSync('package-lock.json'));
-function review(platform) {
-  const [os, cpu] = platform.split('-');
-  const pins = { ...lock.packages };
-  delete pins[''];
-  for (const path of catalog.sourceOnly) delete pins[path];
-  for (const delta of catalog.differences) pins[delta.path] = delta;
-  const rows = Object.entries(pins).map(([path, pin]) => ({
-    path, version: pin.version, license: pin.license, integrity: pin.integrity,
-    installed: (!pin.os || pin.os.includes(os)) && (!pin.cpu || pin.cpu.includes(cpu)) &&
-      (!pin.libc || (os === 'linux' && pin.libc.includes('glibc'))),
-  }));
-  const deps = consumerReport(rows, lock);
-  return { status: 'PASS', platform, checkedAgainst: sha(bytes), tree: deps.sha256,
-    installed: deps.installed, differences: deps.differences.length };
+function review(platform, drift = false) {
+  const deps = installation(platform, drift ? changeMinimatch : undefined);
+  const { sourceOnly, differences, omitted } = deps;
+  return { status: drift ? 'BLOCKED' : 'PASS', platform, checkedAgainst: sha(bytes), tree: deps.sha256,
+    installed: deps.installed, differences: differences.length, ...(drift ? { delta: { sourceOnly, differences, omitted } } : {}) };
 }
 
 // Synthetic step outputs exercise the summary only. No raw archive or release
@@ -55,15 +46,17 @@ function report(stability = false, strict = false, receipt = '', change = () => 
   for (const row of Object.values(anchors)) for (const [file, names] of Object.entries(row.tests))
     index.set(file, [...(index.get(file) ?? []), ...names.map(name => [name, 'test'])]);
   const dependencyDifferences = catalog.differences.length;
+  const directDependencies = Object.keys(lock.packages[''].dependencies).length;
   const data = {
     baseline: { head, testsSha256: tests, sha256: { 'package-lock.json': dependencies } },
     core: { build, testsSha256: tests, trace: link(index), files: 1, pass: 1 },
-    consumer: { sha256: packageSha256, review: review('linux-x64'), dependencyDifferences,
+    consumer: { sha256: packageSha256, review: review('linux-x64'), directDependencies, dependencyDifferences,
       candidate: { lock: dependencies, hashes: { [notices]: sha(bytes) } }, checks: 1 },
-    browsers: { attempt: '1', build, testsSha256: tests, consumer: { sha256: packageSha256, checks: 1, dependencyDifferences },
+    browsers: { attempt: '1', build, testsSha256: tests,
+      consumer: { sha256: packageSha256, checks: 1, directDependencies, dependencyDifferences },
       review: review('linux-x64'),
       probes: { chromium: { version: '1' }, camoufox: { version: '2' } }, files: 1, pass: 1 },
-    windows: { attempt: '2', inputs: { ...inputs }, host: { release: '10' }, cases: 1, review: review('win32-x64') },
+    windows: { attempt: '2', inputs: { ...inputs }, host: { release: '10' }, cases: 1, directDependencies, review: review('win32-x64') },
     network: { inputs: { ...inputs, attempt: '1', browserReport: sha('browsers') }, samples: 1, packets: 1 },
     stability: { attempt: '2', inputs: { ...inputs } },
   };
@@ -110,7 +103,7 @@ test('A30 preserves unreviewed resolutions as BLOCKED and rejects contradictory 
   const jobs = ['consumer', 'browsers', 'windows'];
   for (const strict of [false, true]) for (let mask = 0; mask < 8; mask++) {
     const result = report(strict, strict, '', e => jobs.forEach((id, i) => {
-      if (mask & (1 << i)) Object.assign(e[id].review, { status: 'BLOCKED', tree: sha('new ' + e[id].review.platform) });
+      if (mask & (1 << i)) e[id].review = review(e[id].review.platform, true);
     }));
     assert.equal(result.ci, 'PASS');
     assert.equal(result.coverage.acceptance.A30, mask ? 'BLOCKED' : 'PASS');
@@ -123,9 +116,38 @@ test('A30 preserves unreviewed resolutions as BLOCKED and rejects contradictory 
     { status: 'BLOCKED', tree: sha('other'), checkedAgainst: sha('other catalog') },
   ]) assert.throws(() => checkedOutcome(report(false, false, '', e => Object.assign(e.windows.review, delta)), false, false));
   assert.throws(() => checkedOutcome(report(false, false, '', e => {
-    for (const id of jobs.slice(0, 2)) Object.assign(e[id].review, { status: 'BLOCKED', tree: sha('same') });
+    for (const id of jobs.slice(0, 2)) e[id].review = review('linux-x64', true);
     e.browsers.review.installed++;
   }), false, false));
+});
+
+test('A30 checks direct dependency counts even for a blocked installation', () => {
+  for (const id of ['consumer', 'browsers', 'windows']) for (const drift of [false, true]) {
+    for (const value of [undefined, 0, 13, '12', 1.5]) {
+      const result = report(false, false, '', e => {
+        if (drift) e[id].review = review(e[id].review.platform, true);
+        (id === 'browsers' ? e.browsers.consumer : e[id]).directDependencies = value;
+      });
+      assert.throws(() => checkedOutcome(result, false, false), /direct dependencies/);
+    }
+  }
+});
+
+test('A30 replays blocked deltas and rejects missing, redundant or contradictory rows', () => {
+  for (const change of [
+    r => delete r.delta, r => r.delta.omitted.reverse(), r => r.delta.sourceOnly.push('missing'),
+    r => r.delta.differences.push(r.delta.differences[0]), r => r.delta.differences[0].sourceVersion = 'wrong',
+    r => r.delta.differences[0].extra = true, r => r.delta.extra = true,
+    r => r.tree = sha('different'), r => r.installed++, r => r.differences++,
+    r => r.status = 'PASS', r => Object.assign(r, review('win32-x64', true), { platform: 'linux-x64' }),
+  ]) {
+    const result = report(false, false, '', e => {
+      const r = e.consumer.review = review('linux-x64', true);
+      change(r);
+      e.consumer.dependencyDifferences = r.differences;
+    });
+    assert.throws(() => checkedOutcome(result, false, false), undefined, String(change));
+  }
 });
 
 test('A07 publication binds the dispatch input and preserves only a sanitized failure', t => {

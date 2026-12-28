@@ -55,14 +55,14 @@ function checkLayout(report, pkg, built = buildFiles()) {
   for (const name of ['package.json', 'dist/cli/index.js', ...built, ...assets]) assert.ok(paths.has(name), name);
 }
 
-export function checkBrowserConsumer(report, bytes, { probes, pkg, built }) {
+export function checkBrowserConsumer(report, bytes, { probes, pkg, built, platform = 'linux-x64' }) {
   const evidence = checkPackage(report, pkg.filename, bytes);
   checkLayout(report, pkg, built);
   checkNames(report.checks, policy.browserConsumer);
   assert.ok(probes);
   assert.deepEqual(report.browserProbes, probes, 'Installed CLI and SDK probes differ');
-  const directDependencies = checkResolution(report.consumerDependencies);
-  return { ...evidence, directDependencies, dependencyDifferences: report.consumerDependencies.differences.length };
+  const { directDependencies, review } = reviewResolution(report.consumerDependencies, platform);
+  return { ...evidence, directDependencies, dependencyDifferences: review.differences, review };
 }
 
 // A downloaded artifact alone is not evidence that the producer succeeded.
@@ -143,7 +143,7 @@ function resolveInstalled(installed, parent, name) {
   }
 }
 
-function checkConsumerTree(inventory, lock) {
+function checkConsumerTree(inventory, lock, known, platform) {
   const root = 'node_modules/' + lock.name;
   const installed = new Map(inventory.filter(row => row.installed).map(row => [row.path, row]));
   const direct = Object.entries(lock.packages[''].dependencies);
@@ -157,10 +157,6 @@ function checkConsumerTree(inventory, lock) {
   // For identical tarballs we know which imports must be resolvable even
   // after npm relocates a package. Only the live installer has the complete
   // dependency graph of newly resolved transitive versions.
-  const known = new Map();
-  for (const [path, pin] of Object.entries(lock.packages)) {
-    if (path) known.set(pin.integrity, { ...pin, name: path.split('node_modules/').at(-1) });
-  }
   for (const { path, version, license, integrity, installed: present } of inventory) {
     assert.notEqual(path, root, 'Consumer inventory includes the project itself');
     assert.match(path, /^node_modules\//);
@@ -172,6 +168,7 @@ function checkConsumerTree(inventory, lock) {
     const pin = known.get(integrity);
     if (pin) assert.ok(pin.name === names.at(-1) && pin.version === version && pin.license === license,
       'Inconsistent metadata for locked tarball: ' + path);
+    if (platform && pin) assert.equal(present, appliesTo(pin, platform), 'Different optional platform packages: ' + path);
     if (!present) continue;
     const parent = parentPackage(path);
     assert.ok(!parent || parent === root || installed.has(parent), 'Missing consumer parent: ' + parent);
@@ -180,11 +177,16 @@ function checkConsumerTree(inventory, lock) {
   return direct.length;
 }
 
-function consumerInventory(deps, lock) {
+function consumerPins(deps, lock) {
   const pins = new Map(Object.entries(lock.packages));
   pins.delete('');
   for (const path of deps.sourceOnly) pins.delete(path);
   for (const pin of deps.differences) pins.set(pin.path, pin);
+  return pins;
+}
+
+function consumerInventory(deps, lock) {
+  const pins = consumerPins(deps, lock);
   const omitted = new Set(deps.omitted);
   return Array.from(pins, ([path, { version, license, integrity }]) =>
     ({ path, version, license, integrity, installed: !omitted.has(path) }));
@@ -192,11 +194,10 @@ function consumerInventory(deps, lock) {
 
 // Replay the consumer's delta against the checkout lock. An empty or edited
 // differences list must not hide a different installation behind the same hash.
-export function checkResolution(deps) {
-  const lock = JSON.parse(readFileSync('package-lock.json'));
+export function checkResolution(deps, platform, { lock, known } = consumerCatalog()) {
   const inventory = consumerInventory(deps, lock);
   assert.deepEqual(deps, consumerReport(inventory, lock));
-  return checkConsumerTree(inventory, lock);
+  return checkConsumerTree(inventory, lock, known, platform);
 }
 
 const consumerNotices = 'docs/evidence/v01-consumer-notices.json';
@@ -206,8 +207,8 @@ function consumerCatalog() {
   const checkedAgainst = sha(bytes);
   assert.equal(checkedAgainst, reviewed[basename(consumerNotices)]);
   const catalog = decodeJson(bytes, 'consumer notice inventory', false);
-  const lock = readFileSync('package-lock.json');
-  assert.equal(catalog.lock_sha256, sha(lock));
+  const source = readFileSync('package-lock.json');
+  assert.equal(catalog.lock_sha256, sha(source));
   assert.deepEqual(Object.keys(catalog.packages), catalog.differences.map(pin => pin.path));
   for (const files of Object.values(catalog.packages)) {
     assert.ok(files.length > 0 && new Set(files.map(f => f.name)).size === files.length);
@@ -216,60 +217,66 @@ function consumerCatalog() {
       assert.match(row.sha256, /^[0-9a-f]{64}$/);
     }
   }
-  return { catalog, lock: JSON.parse(lock), checkedAgainst };
+  const lock = JSON.parse(source);
+  const known = new Map();
+  for (const [path, pin] of Object.entries(lock.packages)) {
+    if (path) known.set(pin.integrity, { ...pin, name: path.split('node_modules/').at(-1) });
+  }
+  for (const pin of catalog.differences) {
+    if (!known.has(pin.integrity)) known.set(pin.integrity, {
+      ...pin, ...catalog.selectors?.[pin.path], name: pin.path.split('node_modules/').at(-1),
+    });
+  }
+  return { catalog, lock, checkedAgainst, known };
 }
 
-function platformOmissions(lock, platform) {
-  assert.ok(['win32-x64', 'linux-x64', 'linux-arm64'].includes(platform));
+function appliesTo(pin, platform) {
   const [os, cpu] = platform.split('-');
-  return Object.entries(lock.packages).filter(([, pin]) =>
-    (pin.os && !pin.os.includes(os)) || (pin.cpu && !pin.cpu.includes(cpu)) ||
-    (pin.libc && (os !== 'linux' || !pin.libc.includes('glibc')))).map(([path]) => path).sort();
+  return (!pin.os || pin.os.includes(os)) && (!pin.cpu || pin.cpu.includes(cpu)) &&
+    (!pin.libc || (os === 'linux' && pin.libc.includes('glibc')));
 }
 
-// Consumers resolve transitive ranges independently of the source lock.
-// A new resolution remains visible in regular CI and blocks release review.
+// A new resolution blocks release. Retain its delta so the summary can
+// independently reconstruct the tree and verify the diagnostic counts.
+function reviewResolution(deps, platform, context = consumerCatalog()) {
+  assert.ok(['win32-x64', 'linux-x64', 'linux-arm64'].includes(platform));
+  const directDependencies = checkResolution(deps, platform, context);
+  const { catalog, checkedAgainst } = context;
+  const { sourceOnly, differences, omitted } = deps;
+  const same = isDeepStrictEqual(catalog.sourceOnly, sourceOnly) && isDeepStrictEqual(catalog.differences, differences);
+  const review = { status: same ? 'PASS' : 'BLOCKED', platform, checkedAgainst, installed: deps.installed,
+    tree: deps.sha256, differences: differences.length };
+  if (!same) review.delta = { sourceOnly, differences, omitted };
+  return { directDependencies, review };
+}
+
 export function reviewConsumer(deps, platform) {
-  const { catalog, lock, checkedAgainst } = consumerCatalog();
-  const omitted = platformOmissions(lock, platform);
-  const same = isDeepStrictEqual(catalog.sourceOnly, deps.sourceOnly) &&
-    isDeepStrictEqual(catalog.differences, deps.differences);
-  if (same) assert.deepEqual(deps.omitted, omitted, 'Different optional platform packages');
-  return { status: same ? 'PASS' : 'BLOCKED', platform, checkedAgainst, installed: deps.installed,
-    tree: deps.sha256, differences: deps.differences.length };
+  return reviewResolution(deps, platform).review;
 }
 
-// Rebuild the reviewed trees independently of the three jobs' PASS labels.
-// A genuinely new tree has no approved counts yet. Its raw delta is checked
-// by checkResolution and remains available for review as a BLOCKED result.
+// An approved tree comes from the pinned catalogue. A blocked tree must
+// supply a canonical, independently replayable delta against the same lock.
 function checkConsumerReviews(checks) {
   const jobs = checks.filter(c => c.status === 'PASS' && ['consumer', 'browsers', 'windows'].includes(c.id));
   if (!jobs.length) return;
-  const { catalog, lock, checkedAgainst } = consumerCatalog();
-  const counts = new Map();
+  const context = consumerCatalog();
+  const { catalog, lock, checkedAgainst, known } = context;
+  const approved = consumerPins(catalog, lock);
   for (const { id, evidence } of jobs) {
     const platform = id === 'windows' ? 'win32-x64' : 'linux-x64';
-    const omitted = platformOmissions(lock, platform);
-    const expected = consumerReport(consumerInventory({ ...catalog, omitted }, lock), lock);
-    const { tree, installed, differences } = evidence.review;
-    assert.match(tree, /^[a-f0-9]{64}$/);
-    assert.ok(Number.isSafeInteger(installed) && installed > 0);
-    assert.ok(Number.isSafeInteger(differences) && differences >= 0);
-    const matched = tree === expected.sha256;
-    if (matched) {
-      assert.equal(installed, expected.installed);
-      assert.equal(differences, expected.differences.length);
-    }
-    assert.deepEqual(evidence.review, { status: matched ? 'PASS' : 'BLOCKED',
-      platform, checkedAgainst, installed, tree, differences }, id + ' consumer review');
-    if (counts.has(tree)) assert.deepEqual(counts.get(tree), { installed, differences });
-    counts.set(tree, { installed, differences });
+    const omitted = [...approved].filter(([, pin]) => !appliesTo(known.get(pin.integrity), platform))
+      .map(([path]) => path);
+    const delta = evidence.review.delta ?? { ...catalog, omitted };
+    const deps = consumerReport(consumerInventory(delta, lock), lock);
+    const { directDependencies, review } = reviewResolution(deps, platform, context);
+    assert.deepEqual(evidence.review, review, id + ' consumer review');
+    const install = id === 'browsers' ? evidence.consumer : evidence;
+    assert.equal(install.directDependencies, directDependencies, id + ' direct dependencies');
+    if (id !== 'windows') assert.equal(install.dependencyDifferences, review.differences);
     if (id === 'consumer') {
       assert.equal(evidence.candidate.lock, catalog.lock_sha256);
       assert.equal(evidence.candidate.hashes[consumerNotices], checkedAgainst);
-      assert.equal(evidence.dependencyDifferences, differences);
     }
-    if (id === 'browsers') assert.equal(evidence.consumer.dependencyDifferences, differences);
   }
 }
 
@@ -391,9 +398,8 @@ export function verify(dir, head, run, attempt, stability = false) {
       assert.equal(pkg.integrity, 'sha512-' + createHash('sha512').update(bytes).digest('base64'));
       checkLayout(report, pkg);
       const deps = report.consumerDependencies;
-      const directDependencies = checkResolution(deps);
-      return { ...evidence, integrity: pkg.integrity, directDependencies, dependencyDifferences: deps.differences.length,
-        review: reviewConsumer(deps, 'linux-x64'), candidate: candidate(pkg) };
+      return { ...evidence, integrity: pkg.integrity, ...reviewResolution(deps, 'linux-x64'),
+        dependencyDifferences: deps.differences.length, candidate: candidate(pkg) };
     }),
     browsers: recorded('browsers/browsers.json', report => {
       const evidence = verifyBrowsers(report, join(dir, 'browsers'), head, run, attempt);
@@ -401,9 +407,9 @@ export function verify(dir, head, run, attempt, stability = false) {
       const pack = json('pack');
       assert.equal(pack.length, 1);
       assert.equal(pack[0].filename, filename);
-      const consumer = checkBrowserConsumer(report.consumer, readFileSync(join(dir, filename)),
+      const { review, ...consumer } = checkBrowserConsumer(report.consumer, readFileSync(join(dir, filename)),
         { probes: evidence.probes, pkg: pack[0] });
-      return { ...evidence, consumer, review: reviewConsumer(report.consumer.consumerDependencies, 'linux-x64') };
+      return { ...evidence, consumer, review };
     }),
     ...(stability ? { stability: recorded('stability/stability.json', receipt => {
       const bytes = execFileSync(process.execPath, ['.github/ci/stability.mjs', '--verify', dir, head, run, attempt],
@@ -412,8 +418,7 @@ export function verify(dir, head, run, attempt, stability = false) {
     }) } : {}),
     windows: recorded('windows/windows.json', report => {
       const native = verifyWindows(report, dir, head, run, attempt);
-      const directDependencies = checkResolution(report.consumerDependencies);
-      return { ...native, directDependencies, review: reviewConsumer(report.consumerDependencies, 'win32-x64') };
+      return { ...native, ...reviewResolution(report.consumerDependencies, 'win32-x64') };
     }),
     network: recorded('browsers/network.json', report =>
       verifyNetwork(report, join(dir, 'browsers'), head, run, attempt)),

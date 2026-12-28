@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { changeMinimatch, installation } from './consumer-fixture.mjs';
 import { checkInventory, reviewConsumer } from './report.mjs';
 
 test('Installed licence notices exactly match pinned archives including nested terms and optional binaries', () => {
@@ -33,22 +33,34 @@ test('Installed licence notices exactly match pinned archives including nested t
 });
 
 test('Consumer review distinguishes new resolutions and checks the correct native optional tree', () => {
-  const { sourceOnly, differences } = JSON.parse(readFileSync('docs/evidence/v01-consumer-notices.json'));
-  const packages = Object.entries(JSON.parse(readFileSync('package-lock.json')).packages);
   for (const platform of ['linux-x64', 'linux-arm64', 'win32-x64']) {
-    const [os, cpu] = platform.split('-');
-    const omitted = packages.filter(([, p]) => p.os?.[0] && (p.os[0] !== os ||
-      p.cpu?.[0] !== cpu || p.libc?.[0] === 'musl')).map(([key]) => key).sort();
-    const deps = { sourceOnly, differences, omitted };
+    const deps = installation(platform);
     const check = () => reviewConsumer(deps, platform);
     assert.equal(check().status, 'PASS');
+    assert.equal(reviewConsumer(installation(platform, changeMinimatch), platform).status, 'BLOCKED');
     for (const change of [d => d.differences[0].version += '-new', d => d.differences[0].license += '-changed',
       d => d.differences[0].integrity += 'x', d => d.sourceOnly.pop(), d => d.differences.pop()]) {
       const altered = structuredClone(deps);
       change(altered);
-      assert.equal(reviewConsumer(altered, platform).status, 'BLOCKED');
+      assert.throws(() => reviewConsumer(altered, platform));
     }
-    omitted.pop();
-    assert.throws(check, /optional platform packages/);
+    deps.omitted.pop();
+    assert.throws(check);
+  }
+});
+
+test('A30 keeps native platform and reviewed archive identities binding during transitive drift', () => {
+  const platforms = ['linux-x64', 'linux-arm64', 'win32-x64'];
+  for (const platform of platforms) {
+    const deps = installation(platform, changeMinimatch);
+    for (const other of platforms.filter(p => p !== platform))
+      assert.throws(() => reviewConsumer(deps, other), /optional platform packages/);
+    for (const field of ['version', 'license']) {
+      const changed = installation(platform, rows => {
+        changeMinimatch(rows);
+        rows.find(r => r.path === 'node_modules/@borewit/text-codec')[field] += '-changed';
+      });
+      assert.throws(() => reviewConsumer(changed, platform), /Inconsistent metadata/);
+    }
   }
 });

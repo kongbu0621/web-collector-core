@@ -38,7 +38,7 @@ function replay(bytes) {
   const tar = read(pkg.filename);
   assert.equal(tar.length, pkg.size);
   assert.equal(pkg.integrity, 'sha512-' + createHash('sha512').update(tar).digest('base64'));
-  const consumer = checkBrowserConsumer(browsers.consumer, tar, { probes: summary.probes, pkg });
+  const consumer = checkBrowserConsumer(browsers.consumer, tar, { probes: summary.probes, pkg, platform });
   verifyCheckout(head);
   console.log(JSON.stringify({ platform, head, environment, summary, consumer, sha256: sha(bytes), status: 'PASS' }));
 }

@@ -5,6 +5,7 @@ import { EventEmitter } from 'node:events';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { consumerReport, verifyTree } from '../../scripts/dependency-inventory.mjs';
+import { installation } from './consumer-fixture.mjs';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -145,7 +146,6 @@ test('browser evidence requires both pinned launches and the current test run', 
 });
 
 test('browser package checks require the same tarball and both HTTPS policies', () => {
-  const { rows, lock } = consumerFixture();
   const bytes = Buffer.from('current archive');
   // Reporting rules run before compilation in a clean checkout.
   const built = ['dist/cli/index.js', 'dist/index.js', 'dist/index.d.ts'];
@@ -156,9 +156,12 @@ test('browser package checks require the same tarball and both HTTPS policies', 
   const probes = { chromium: { version: 'locked' }, camoufox: { version: 'locked' } };
   const report = { package: pkg.filename, sha256: sha(bytes), status: 'PASS', browserProbes: probes,
     files: files.length, buildFiles: built.length, assets: assets.length,
-    checks: [...policy.consumer, ...policy.browserConsumer], consumerDependencies: consumerReport(rows, lock) };
+    checks: [...policy.consumer, ...policy.browserConsumer], consumerDependencies: installation('linux-x64') };
   const check = r => checkBrowserConsumer(r, bytes, { probes, pkg, built });
   assert.equal(check(report).checks, 44);
+  const arm = { ...report, consumerDependencies: installation('linux-arm64') };
+  assert.throws(() => check(arm), /optional platform packages/);
+  assert.equal(checkBrowserConsumer(arm, bytes, { probes, pkg, built, platform: 'linux-arm64' }).review.status, 'PASS');
   assert.throws(() => checkConsumer(report, pkg.filename, bytes), /browser/i);
   assert.throws(() => check({ ...report, sha256: sha('previous archive') }));
   assert.throws(() => check({ ...report, checks: policy.consumer }));
