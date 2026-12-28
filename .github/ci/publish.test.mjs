@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { sha } from './evidence.mjs';
 import { verifiedSummary } from './publish.mjs';
-import { accepts, checkedOutcome, evaluate, renderSummary } from './report.mjs';
+import { accepts, checkedOutcome, evaluate, renderSummary, reviewConsumer } from './report.mjs';
 import { changeMinimatch, installation } from './consumer-fixture.mjs';
 import policy from './pr21.json' with { type: 'json' };
 import anchors from './acceptance.json' with { type: 'json' };
@@ -96,6 +96,21 @@ test('A30 rechecks each reviewed platform tree and its counts before publishing 
     writeFileSync(join(dir, 'summary.md'), renderSummary(result));
     assert.throws(() => verifiedSummary(dir, { ...env, REPORT_OUTCOME: 'success', REPORT_SHA256: sha(text) }));
     assert.throws(() => checkedOutcome(report(true, true, '', change), true, true));
+  }
+});
+
+test('A30 requires consistent identities for unreviewed archives shared by independent jobs', () => {
+  for (const id of ['browsers', 'windows']) {
+    const result = report(false, false, '', e => {
+      e.consumer.review = review('linux-x64', true);
+      const platform = e[id].review.platform;
+      const deps = installation(platform, rows => {
+        changeMinimatch(rows);
+        rows.find(r => r.path === 'node_modules/minimatch').version += '-other';
+      });
+      e[id].review = reviewConsumer(deps, platform);
+    });
+    assert.throws(() => checkedOutcome(result, false, false), /Conflicting archive identity/);
   }
 });
 

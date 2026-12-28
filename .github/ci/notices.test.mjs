@@ -1,8 +1,40 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { changeMinimatch, installation } from './consumer-fixture.mjs';
 import { checkInventory, reviewConsumer } from './report.mjs';
+
+test('A30 resolves each platform binary from its installed loader during drift', () => {
+  const lock = JSON.parse(readFileSync('package-lock.json'));
+  for (const platform of ['linux-x64', 'linux-arm64', 'win32-x64']) {
+    for (const loader of ['impit', '@crawlee/fs-storage-native']) {
+      const parent = 'node_modules/' + loader;
+      const targets = Object.keys(lock.packages[parent].optionalDependencies).map(name => 'node_modules/' + name);
+      const review = action => reviewConsumer(installation(platform, rows => {
+        changeMinimatch(rows);
+        const binary = rows.find(r => r.installed && targets.includes(r.path));
+        action(rows, binary, parent + '/' + binary.path);
+      }), platform);
+      assert.equal(review((_, binary, nested) => binary.path = nested).status, 'BLOCKED');
+      assert.throws(() => review((rows, binary) => rows.splice(rows.indexOf(binary), 1)), /native dependency/);
+      assert.throws(() => review((rows, binary, nested) => rows.push({
+        ...binary, path: nested, version: '0.0.0', integrity: 'sha512-' + Buffer.alloc(64, 98).toString('base64'),
+      })), /native dependency/);
+    }
+  }
+});
+
+test('A30 matches unknown archive identities across nested copies', () => {
+  const review = change => reviewConsumer(installation('linux-x64', rows => {
+    changeMinimatch(rows);
+    const pin = rows.find(r => r.path === 'node_modules/minimatch');
+    rows.push({ ...pin, path: 'node_modules/web-collector-core/' + pin.path, ...change });
+  }), 'linux-x64');
+  assert.equal(review({}).status, 'BLOCKED');
+  for (const change of [{ version: '0.0.0' }, { license: 'unknown' }, { path: 'node_modules/another' }])
+    assert.throws(() => review(change), /Conflicting archive identity/);
+});
 
 test('Installed licence notices exactly match pinned archives including nested terms and optional binaries', () => {
   const data = JSON.parse(execFileSync(process.execPath, ['scripts/verify-dependencies.mjs']));

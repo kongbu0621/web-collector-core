@@ -12,6 +12,7 @@ import { checkCore, checkNames, checkTopLevelTests, decodeText, totals } from '.
 import { verifyBrowsers } from './browsers.mjs';
 import { verifyWindows } from './native-report.mjs';
 import { candidate, reviewed } from './candidate.mjs';
+import { checkSessionEvidence } from './rf4-session.mjs';
 import { practiceCheck, receiptFrom } from './a07.mjs';
 import { labels, trace, coverage, complete } from './trace.mjs';
 import { verifyNetwork } from './network.mjs';
@@ -143,7 +144,19 @@ function resolveInstalled(installed, parent, name) {
   }
 }
 
-function checkConsumerTree(inventory, lock, known, platform) {
+// A platform binary can be relocated by npm. Resolve from the actual loader,
+// including a nearer copy that might shadow the correct top-level version.
+function checkPlatformChildren(installed, path, pin, lock, platform) {
+  for (const [name, version] of Object.entries(pin?.optionalDependencies ?? {})) {
+    const binary = lock.packages['node_modules/' + name];
+    if (!binary || binary.version !== version || !(binary.os || binary.cpu || binary.libc)) continue;
+    if (!appliesTo(binary, platform)) continue;
+    const actual = resolveInstalled(installed, path, name);
+    assert.ok(actual && actual.version === version, 'Missing or changed native dependency: ' + name + ' of ' + path);
+  }
+}
+
+function checkConsumerTree(inventory, { lock, known, identities }, platform) {
   const root = 'node_modules/' + lock.name;
   const installed = new Map(inventory.filter(row => row.installed).map(row => [row.path, row]));
   const direct = Object.entries(lock.packages[''].dependencies);
@@ -168,11 +181,21 @@ function checkConsumerTree(inventory, lock, known, platform) {
     const pin = known.get(integrity);
     if (pin) assert.ok(pin.name === names.at(-1) && pin.version === version && pin.license === license,
       'Inconsistent metadata for locked tarball: ' + path);
+    if (!pin) {
+      // Unknown bytes still have a single package identity across all jobs.
+      const identity = { name: names.at(-1), version, license };
+      if (identities.has(integrity)) assert.deepEqual(identity, identities.get(integrity), 'Conflicting archive identity');
+      else identities.set(integrity, identity);
+    }
     if (platform && pin) assert.equal(present, appliesTo(pin, platform), 'Different optional platform packages: ' + path);
     if (!present) continue;
     const parent = parentPackage(path);
     assert.ok(!parent || parent === root || installed.has(parent), 'Missing consumer parent: ' + parent);
     checkRequiredChildren(path, pin, name => resolveInstalled(installed, path, name));
+  }
+  if (platform) {
+    for (const [path, row] of installed)
+      checkPlatformChildren(installed, path, known.get(row.integrity), lock, platform);
   }
   return direct.length;
 }
@@ -194,10 +217,11 @@ function consumerInventory(deps, lock) {
 
 // Replay the consumer's delta against the checkout lock. An empty or edited
 // differences list must not hide a different installation behind the same hash.
-export function checkResolution(deps, platform, { lock, known } = consumerCatalog()) {
+export function checkResolution(deps, platform, context = consumerCatalog()) {
+  const { lock } = context;
   const inventory = consumerInventory(deps, lock);
   assert.deepEqual(deps, consumerReport(inventory, lock));
-  return checkConsumerTree(inventory, lock, known, platform);
+  return checkConsumerTree(inventory, context, platform);
 }
 
 const consumerNotices = 'docs/evidence/v01-consumer-notices.json';
@@ -227,7 +251,7 @@ function consumerCatalog() {
       ...pin, ...catalog.selectors?.[pin.path], name: pin.path.split('node_modules/').at(-1),
     });
   }
-  return { catalog, lock, checkedAgainst, known };
+  return { catalog, lock, checkedAgainst, known, identities: new Map() };
 }
 
 function appliesTo(pin, platform) {
@@ -363,6 +387,7 @@ export function verify(dir, head, run, attempt, stability = false) {
       assert.equal(r.journal_format, 4);
       assert.equal(r.current_runtime, json('baseline').version.split('-').at(-1));
       assert.equal(r.previous_runtime, 'rf3');
+      checkSessionEvidence(r.sessions, r.previous_runtime, r.current_runtime);
       for (const run of ['terminal', 'paused']) {
         const hashes = r[run + '_content_sha256'];
         assert.deepEqual(Object.keys(hashes).sort(), ['config.json', 'events.jsonl', 'records.jsonl', 'run.sqlite', 'state.json']);

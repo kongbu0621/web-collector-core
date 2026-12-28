@@ -709,10 +709,24 @@ test('RF4 inspection must preserve both original runs from the first read', t =>
   const terminal = hashes('terminal'), paused = hashes('paused');
   const valid = { status: 'PASS', checks: policy.compatibility, previous_commit: policy.rf4,
     previous_runtime: 'rf3', current_runtime: 'current', journal_format: 4,
+    sessions: [
+      { phase: 'save', runtime: 'rf3', requests: 1, records: 1, cookieSent: false, cookieStored: true },
+      { phase: 'reuse', runtime: 'current', requests: 1, records: 1, cookieSent: true, cookieStored: true },
+      { phase: 'reopen', runtime: 'current', requests: 1, records: 1, cookieSent: true, cookieStored: true },
+    ],
     terminal_content_sha256: terminal, terminal_after_inspect_sha256: terminal,
     paused_content_sha256: paused, paused_after_inspect_sha256: paused };
   const check = change => compatibility(writeEvidence(dir, 'compatibility.json', { ...valid, ...change }));
   assert.equal(check({}).checks, 10);
+  for (const sessions of [undefined, valid.sessions.slice(0, 2), valid.sessions.toReversed()])
+    assert.throws(() => check({ sessions }), /Invalid RF4 session evidence/);
+  for (const [i, row] of valid.sessions.entries()) {
+    for (const change of [{ runtime: 'other' }, { requests: 2 }, { records: 0 },
+      { cookieSent: !row.cookieSent }, { cookieStored: false }, { cookie: 'unexpected' }]) {
+      const sessions = valid.sessions.with(i, { ...row, ...change });
+      assert.throws(() => check({ sessions }), /Invalid RF4 session evidence/);
+    }
+  }
   for (const change of [{ previous_runtime: 'unknown' }, { terminal_content_sha256: null },
     { checks: valid.checks.slice(1) }, { paused_content_sha256: terminal, paused_after_inspect_sha256: terminal }]) {
     assert.throws(() => check(change));
