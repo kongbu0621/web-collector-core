@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { modes, negativeDigest, plan, targets } from '../../scripts/practice-plan.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import { sha } from './evidence.mjs';
+import { reviewedCoreSha256 } from './trace.mjs';
 
 const schema = 'web-collector-core/a07/v1';
 const id = 'A07 authorized source and applicable sample';
@@ -110,7 +111,8 @@ export function practiceCheck(checks, token) {
     const { reportSha256, ...baseline } = evidence('baseline');
     assert.equal(sha(JSON.stringify(baseline, null, 2) + '\n'), reportSha256);
     const { head, tree, checkedAt, sha256 } = baseline;
-    const { build, testsSha256 } = evidence('core');
+    const { build, testsSha256, trace } = evidence('core');
+    assert.equal(trace?.coreSha256, reviewedCoreSha256);
     const consumer = evidence('consumer');
     const { integrity } = consumer;
     assert.equal(baseline.testsSha256, testsSha256);

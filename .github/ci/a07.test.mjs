@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readReviewKey } from '../../scripts/practice-key.mjs';
 import { checkedOutcome, evaluate, renderSummary } from './report.mjs';
-import { link } from './trace.mjs';
+import { link, reviewedCoreSha256 } from './trace.mjs';
 import anchors from './acceptance.json' with { type: 'json' };
 import policy from './pr21.json' with { type: 'json' };
 import { modes, plan, targets } from '../../scripts/practice-source.mjs';
@@ -136,13 +136,14 @@ function workflow(t) {
     sha256: { 'package-lock.json': dependencies, 'browsers.lock.json': inputs.http } };
   const data = {
     baseline: { ...baseline, reportSha256: digest(JSON.stringify(baseline, null, 2) + '\n') },
-    core: { trace: link(index), build, testsSha256 },
+    core: { trace: { coreSha256: reviewedCoreSha256, ...link(index) }, build, testsSha256 },
     consumer: { integrity, candidate: { lock: dependencies }, sha256 },
     browsers: { build, testsSha256, lock: inputs.http, consumer: { sha256 },
       probes: { chromium: {}, camoufox: {} } },
   };
-  const steps = Object.fromEntries(evaluate({}, {}).checks.map(c => [c.id, { outcome: 'success' }]));
-  const validators = Object.fromEntries(Object.keys(steps).map(id => [id, () => data[id]]));
+  const steps = Object.fromEntries([...Object.keys(data), 'inputs'].map(id => [id, { outcome: 'success' }]));
+  const validators = Object.fromEntries(Object.entries(data).map(([id, evidence]) =>
+    [id, () => ({ reportSha256: digest(id), ...evidence })]));
   return (changes, input = token) => {
     const outcomes = Object.fromEntries(Object.entries(changes).map(([id, outcome]) => [id, { outcome }]));
     return { head, run: '1', attempt: '1', baseline: policy.baseline, rf4: policy.rf4,
@@ -179,6 +180,9 @@ test('A07 rejects a different workflow commit even when another job failed', t =
 test('A07 fails closed on contradictory candidate metadata in a partial report', t => {
   const run = workflow(t);
   for (const change of [
+    e => delete e.core.trace,
+    e => delete e.core.trace.coreSha256,
+    e => e.core.trace.coreSha256 = digest('other case names'),
     e => e.baseline.checkedAt = time(18000001),
     e => e.baseline.reportSha256 = digest('different time'),
     e => e.baseline.testsSha256 = digest('other tests'),

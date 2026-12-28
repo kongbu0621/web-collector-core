@@ -24,9 +24,11 @@ function table(text, prefix, expected) {
   return Object.fromEntries(rows.map(row => [row[0].slice(0, 3), row]));
 }
 
+export const reviewedCoreSha256 = 'f277812a4bbe2bfdb1396bd53a50877f80e939fe810d31f96980f565b124d36f';
+
 export function trace(index) {
   const coreSha256 = digest(index);
-  assert.equal(coreSha256, 'f277812a4bbe2bfdb1396bd53a50877f80e939fe810d31f96980f565b124d36f',
+  assert.equal(coreSha256, reviewedCoreSha256,
     'Review per-file test names and counts against the previous accepted archive');
   return { coreSha256, ...link(index) };
 }
