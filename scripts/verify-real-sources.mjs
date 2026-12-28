@@ -7,13 +7,15 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { buildDigest, testsDigest } from '../.github/ci/core.mjs';
 import { verifyCheckout } from '../.github/ci/checkout.mjs';
+import { publicReceipt, verifyReceipt } from '../.github/ci/a07.mjs';
 import { collect, versions } from '../dist/index.js';
 import { decodeJson } from './install-browsers.mjs';
 import { signReceipt } from './practice-key.mjs';
 import { prepareLive, prepareOutput } from './practice-output.mjs';
 import { evaluateSamples, replaySample, stop } from './practice-evidence.mjs';
-import { permission } from './practice-permission.mjs';
-import { maximumIntervalMs, minimumIntervalMs, minimumPreflightMs, practiceWindowMs } from './practice-plan.mjs';
+import { PracticeFiles } from './practice-files.mjs';
+import { permission, remainingWindow } from './practice-permission.mjs';
+import { maximumIntervalMs, minimumIntervalMs, minimumPreflightMs } from './practice-plan.mjs';
 import { configuration, digest, plan } from './practice-source.mjs';
 import { verifyPackagedBuild } from './architecture.mjs';
 
@@ -76,15 +78,16 @@ async function main() {
   const browser = platform === 'linux-x64' ? http : readFileSync('browser-locks/' + platform + '.json', 'utf8');
   assert.equal(JSON.parse(browser).platform, platform);
   const runtime = { http, browser, versions: versions() };
+  const files = new PracticeFiles();
   function inputs() {
     return { head, tree: git('HEAD^{tree}'), build: buildDigest(), tests: testsDigest(), platform, versions: versions(),
       package: packageIdentity(),
-      dependencies: digest(readFileSync('package-lock.json')), manifest: digest(readFileSync(browser_manifest)),
+      dependencies: digest(readFileSync('package-lock.json')), manifest: digest(files.read(browser_manifest, 1048576)),
       browser: digest(browser), http: digest(http) };
   }
   let document, sha256, reportFile;
   if (expected !== undefined) {
-    const bytes = readFileSync(report);
+    const bytes = files.read(report, 1048576);
     sha256 = digest(bytes);
     assert.equal(sha256, expected);
     document = receipt(bytes);
@@ -101,12 +104,13 @@ async function main() {
   stage = 'permission';
   reportFile?.check();
   const policy = await permission(data_dir, expected === undefined
-    ? { live: true, checkOutput: reportFile.check } : { saved: document.permission });
+    ? { live: true, checkOutput: reportFile.check } : { saved: document.permission }, files);
   assert.ok(Number.isInteger(policy.interval) && policy.interval >= minimumIntervalMs && policy.interval <= maximumIntervalMs);
   assert.ok(iso(policy.checked) - iso(policy.started) >= minimumPreflightMs(policy.interval));
   const samples = [];
   for (const spec of plan) {
     stage = 'trial ' + (samples.length + 1);
+    const previous = samples.at(-1)?.finished_at ?? policy.checked;
     let id, stream;
     if (expected !== undefined) {
       id = document.samples[samples.length].run_id;
@@ -114,20 +118,24 @@ async function main() {
       await sleep(policy.interval + 100);
       reportFile.check();
       const { source, request } = configuration(spec, policy.interval);
-      stream = await Array.fromAsync(collect(request, { source, data_dir, browser_manifest }));
+      files.recheck();
+      const remaining = remainingWindow(policy.started, previous, policy.interval, Date.now());
+      stream = await Array.fromAsync(collect(request, { source, data_dir, browser_manifest,
+        signal: AbortSignal.timeout(remaining) }));
       id = stream[0].run_id;
     }
-    const row = await replaySample(data_dir, id, spec, policy.interval, runtime, stream);
-    assert.ok(iso(row.started_at) >= iso(samples.at(-1)?.finished_at ?? policy.checked) + policy.interval);
-    assert.ok(iso(row.finished_at) - iso(policy.started) <= practiceWindowMs);
+    const row = await replaySample(data_dir, id, spec, policy.interval, runtime, stream, files);
+    const remaining = remainingWindow(policy.started, previous, policy.interval, iso(row.started_at));
+    assert.ok(iso(row.finished_at) - iso(row.started_at) <= remaining);
     samples.push(row);
     console.error(row.kind, row.mode, row.repeat, row.valid_content ? 'CONTENT' : row.code ?? 'INVALID', row.http);
-    if (stop(row) || row.code === 'BLOCKED' || row.code === 'HUMAN_REQUIRED') break;
+    if (stop(row)) break;
   }
   stage = 'evidence';
   assert.deepEqual(readdirSync(join(data_dir, 'runs')).sort(), samples.map(s => s.run_id).sort());
   verifyCheckout(head);
   assert.deepEqual(inputs(), before);
+  files.recheck();
   const result = { inputs: before, permission: policy, samples, ...evaluateSamples(samples) };
   if (expected !== undefined) assert.deepEqual(document, result);
   else {
@@ -137,7 +145,8 @@ async function main() {
   }
   if (output) {
     stage = 'attestation';
-    assert.equal(digest(readFileSync(report)), expected);
+    assert.equal(digest(files.read(report, 1048576)), expected);
+    files.recheck();
     issue(result, expected, keyPath, destination);
   }
   console.log(JSON.stringify({ sha256, head, a07: result.a07, acceptance: result.acceptance, aggregate: result.aggregate }));

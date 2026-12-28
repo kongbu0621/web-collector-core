@@ -1,16 +1,29 @@
 // Recompute the reduced receipt locally. Never export raw pages or records.
 import assert from 'node:assert/strict';
-import { lstatSync, readFileSync } from 'node:fs';
+import { lstatSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { eventSchema, hash, readRun } from '../dist/index.js';
 import { decodeJson } from './install-browsers.mjs';
+import { PracticeFiles } from './practice-files.mjs';
+import { maximumIntervalMs, validRunDuration } from './practice-plan.mjs';
 import { configuration, content, digest, modes, plan, targets } from './practice-source.mjs';
 
-export function stop(row) {
-  return row.http !== 200 || ![null, 'CONTENT_INVALID', 'HUMAN_REQUIRED', 'BLOCKED'].includes(row.code);
+const adapter = 's54.2';
+
+function instant(text) {
+  const ms = Date.parse(text);
+  assert.equal(new Date(ms).toISOString(), text);
+  return ms;
 }
 
+export function stop(row) {
+  return row.http !== 200 || ![null, 'CONTENT_INVALID'].includes(row.code);
+}
+
+// Section 6.4 counts recorded blocks and human intervention as comparison
+// outcomes. They never authorize another request in the live runner.
+const comparable = row => row.http === 200 && [null, 'CONTENT_INVALID', 'HUMAN_REQUIRED', 'BLOCKED'].includes(row.code);
 const validContent = row => row.valid_content === true && row.code === null && !row.partial && row.http === 200;
 
 export function evaluateSamples(samples) {
@@ -22,7 +35,7 @@ export function evaluateSamples(samples) {
     assert.equal(sample.backend, modes[mode]);
     assert.ok(!seen.has(run_id));
     seen.add(run_id);
-    if (index) assert.ok(!stop(samples[index - 1]));
+    if (index) assert.ok(comparable(samples[index - 1]));
   }
   const aggregate = [];
   for (const kind of Object.keys(targets)) for (const mode of Object.keys(modes)) {
@@ -38,7 +51,7 @@ export function evaluateSamples(samples) {
   }
   // Retain the original, stricter all-trials result alongside requirement 6.4.
   const complete = samples.length === plan.length;
-  const controls = complete && samples.every(row => !stop(row) && (row.mode === 'http' || !!row.version));
+  const controls = complete && samples.every(row => comparable(row) && (row.mode === 'http' || !!row.version));
   const all = controls && samples.every(validContent);
   const valid = controls && samples.slice(0, 3).every(validContent) &&
     samples.some(row => row.kind === 'antibot' && row.mode === 'stealth' && validContent(row));
@@ -80,7 +93,7 @@ export function inspectSample(spec, interval, runtime, config, events, records) 
   const url = request.seed_urls[0];
   const core = { source, request, source_adapter: null };
   const config_hash = hash(core);
-  const binding = hash({ adapter: 's54.2', versions: runtime.versions,
+  const binding = hash({ adapter, versions: runtime.versions,
     browser_lock: runtime[spec.mode === 'http' ? 'http' : 'browser'] });
   assert.deepEqual(config, { ...core, config_hash, binding });
   const paused = events.at(-1)?.type === 'run_paused';
@@ -88,16 +101,36 @@ export function inspectSample(spec, interval, runtime, config, events, records) 
     'run_started', 'attempt_started', 'attempt_result', ...records.map(() => 'record_committed'), 'page_result', 'run_finished',
   ]);
   const { run_id, timestamp } = events[0];
+  const times = events.map(event => instant(event.timestamp));
   for (const [i, event] of events.entries()) {
     eventSchema.parse(event);
     assert.equal(event.run_id, run_id);
     assert.equal(event.seq, i + 1);
-    if (i) assert.ok(event.timestamp >= events[i - 1].timestamp);
+    if (i) assert.ok(times[i] >= times[i - 1]);
   }
   const [start, first, attempt] = events.map(e => e.data);
   const page = events.at(-2).data, summary = events.at(-1).data;
   assert.equal(start.config_hash, config_hash);
+  assert.equal(start.source_id, source.source_id);
+  assert.equal(start.source_version, source.source_version);
+  assert.equal(start.source_adapter, core.source_adapter);
+  assert.equal(start.adapter_version, adapter);
   assert.deepEqual(start.versions, runtime.versions);
+  assert.equal(first.request_id, hash([source.source_id, 'GET', url]));
+  assert.equal(summary.run_id, run_id);
+  assert.equal(summary.paused_ms, 0);
+  // The one attempt starts after attempt_started and ends before its
+  // result is emitted. The run clock rounds up to whole milliseconds.
+  assert.ok(attempt.duration_ms <= times[2] - times[1] + 1);
+  // Failures and pauses can occur on robots.txt itself.
+  assert.ok(validRunDuration(summary.elapsed_ms, times.at(-1) - times[0],
+    attempt.outcome === 'valid' ? interval : 0));
+  // Each exercise starts cold and allows one attempt and no redirects.
+  // HTTP can send only robots and the seed. A browser can also check a
+  // fresh origin's robots once per admitted request, after the seed policy.
+  const network_requests = summary.counts.network_requests;
+  const maximum = spec.mode === 'http' ? 2 : 1 + 2 * source.limits.max_browser_requests;
+  assert.ok(network_requests <= maximum);
   const backend = modes[spec.mode];
   for (const row of paused ? [first, attempt] : [first, attempt, page]) {
     assert.equal(row.request_id, first.request_id);
@@ -121,20 +154,35 @@ export function inspectSample(spec, interval, runtime, config, events, records) 
   assert.equal(page.error === null, success);
   assert.equal(attempt.error?.code, page.error?.code);
   assert.equal(summary.status, success ? 'success' : 'failed');
+  const finished = instant(summary.finished_at);
+  assert.ok(finished >= times.at(-2) && finished <= times.at(-1));
   if (success) {
+    assert.equal(attempt.not_before, null);
+    assert.equal(summary.not_before, null);
+    assert.ok(times[2] - times[1] >= interval);
+    // Unlike the run clock, the SDK floors the monotonic attempt duration.
+    assert.ok(attempt.duration_ms >= interval - 1);
+    // Only the active portion is timed. Setup and finalization can fall
+    // outside the budget, but a successful page is committed inside it.
+    assert.ok(times.at(-2) - times[1] <= summary.elapsed_ms + 1);
+    assert.ok(attempt.duration_ms <= summary.elapsed_ms);
     assert.equal(summary.lifecycle_state, 'completed');
     assert.equal(summary.stop_reason, 'queue_exhausted');
   }
   assert.equal(summary.seq, events.length);
-  const network_requests = summary.counts.network_requests;
   assert.ok(network_requests >= (success ? 2 : 0));
   assert.deepEqual(summary.counts, { attempts: 1, requested_pages: 1, unique_pages: 1, pending_pages: 0,
     succeeded_pages: Number(success), failed_pages: Number(!success), records: records.length, network_requests });
   if (!success) assert.equal(records.length, 0);
+  let earliest = times[1] + interval;
   const values = records.map((record, i) => {
     assert.deepEqual(record, events[i + 3].data);
     assert.equal(record.run_id, run_id);
     assert.equal(record.source_id, source.source_id);
+    assert.equal(record.source_record_id, null);
+    const collected = instant(record.collected_at);
+    assert.ok(collected >= earliest && collected <= times[2]);
+    earliest = collected;
     assert.equal(record.url, url);
     assert.equal(record.record_key, hash([source.source_id, 'url-position', url, i]));
     assert.equal(record.content_hash, hash(record.payload));
@@ -150,50 +198,102 @@ export function inspectSample(spec, interval, runtime, config, events, records) 
     stage: page.error?.stage ?? null, partial: records.length > 0 && !valid_content, valid_content, contentSha256 };
 }
 
-// readRun verifies the authoritative run, but it does not promise that
-// separately copied files still describe exactly that transaction history.
-export function compareJournal(dir, config, events, records) {
+// SQLite keeps the latest pacing mark per origin, not a request history.
+// For a successful seed the mark must follow the mandatory robots gap.
+function comparePace(db, parse, origin, interval, events) {
+  const [, first, attempt, next] = events;
+  const read = db.prepare('SELECT value FROM meta WHERE key=?');
+  const pace = read.get('pace:' + origin);
+  assert.ok(pace);
+  const marked = parse(pace.value);
+  const policy = read.get('crawl_delay:' + origin);
+  const delay = policy ? parse(policy.value) : 0;
+  assert.ok(Number.isSafeInteger(delay) && delay >= 0 && delay <= maximumIntervalMs);
+  const gap = Math.max(interval, delay);
+  assert.ok(Number.isSafeInteger(marked) && marked - instant(first.timestamp) >= gap &&
+    marked <= instant(attempt.timestamp));
+  // The page backend finishes before extraction. A policy read by the
+  // backend may require a longer wait than the earlier preflight.
+  if (next.type === 'record_committed') assert.ok(marked <= instant(next.data.collected_at));
+  assert.ok(attempt.data.duration_ms >= gap - 1 && events.at(-1).data.elapsed_ms >= gap);
+}
+
+// readRun reconstructs a summary. A07 also needs the task's exact attempt
+// and page, including fields such as timing that do not affect the counts.
+function compareJob(db, parse, config, events) {
+  const [start, first, attempt] = events;
+  const paused = events.at(-1).type === 'run_paused';
+  const page = paused ? null : events.at(-2);
+  assert.equal(first.type, 'attempt_started');
+  assert.equal(attempt.type, 'attempt_result');
+  if (page) assert.equal(page.type, 'page_result');
+  const { request_id, backend } = first.data;
+  const rows = db.prepare(`SELECT id, url, position, depth, pagination_chain, status,
+    attempts, backend, last_attempt, result, reported FROM jobs LIMIT 2`).all();
+  assert.equal(rows.length, 1);
+  const { pagination_chain, last_attempt, result, ...job } = rows[0];
+  assert.equal(config.request.seed_urls.length, 1);
+  assert.deepEqual(job, { id: request_id, url: config.request.seed_urls[0], position: 0, depth: 0,
+    status: paused ? 'pending' : page.data.page_status === 'success' ? 'success' : 'failed',
+    attempts: 1, backend, reported: paused ? 0 : 1 });
+  assert.deepEqual(parse(pagination_chain), [request_id]);
+  assert.deepEqual(parse(last_attempt), attempt);
+  if (paused) assert.equal(result, null);
+  else assert.deepEqual(parse(result), page.data);
+  if (page?.data.page_status === 'success' && config.source.respect_robots_txt)
+    comparePace(db, parse, new URL(job.url).origin, config.source.limits.min_interval_ms, events);
+  const identity = db.prepare("SELECT value FROM meta WHERE key='run_id'").get();
+  assert.ok(identity);
+  assert.equal(parse(identity.value), start.run_id);
+}
+
+// Compare the task, exports and journal in one read-only transaction.
+export function compareJournal(dir, config, events, records, files = new PracticeFiles()) {
   const file = join(dir, 'run.sqlite');
-  assert.ok(lstatSync(file).isFile());
+  files.track(file);
   const db = new DatabaseSync(file, { readOnly: true });
   try {
     db.exec('PRAGMA trusted_schema=OFF; BEGIN;');
-    const parse = text => decodeJson(Buffer.from(text), 'saved data', false);
+    const parse = text => {
+      assert.equal(typeof text, 'string');
+      return decodeJson(Buffer.from(text), 'saved data', false);
+    };
     assert.deepEqual(parse(db.prepare("SELECT value FROM meta WHERE key='config'").get().value), config);
+    compareJob(db, parse, config, events);
     const saved = db.prepare('SELECT seq, json FROM events ORDER BY seq').all();
     assert.equal(saved.length, events.length);
     for (const [i, row] of saved.entries()) {
       assert.equal(row.seq, i + 1);
       assert.deepEqual(parse(row.json), events[i]);
     }
-    const items = db.prepare('SELECT record_key, content_hash, acknowledged, json FROM records ORDER BY id').all();
+    const items = db.prepare('SELECT id, record_key, content_hash, acknowledged, json FROM records ORDER BY id').all();
     assert.equal(items.length, records.length);
     for (const [i, row] of items.entries()) {
+      assert.equal(row.id, i + 1);
       assert.equal(row.acknowledged, 1);
       assert.equal(row.record_key, records[i].record_key);
       assert.equal(row.content_hash, records[i].content_hash);
       assert.deepEqual(parse(row.json), records[i]);
     }
   } finally { db.close(); }
+  files.track(file);
 }
 
-export async function replaySample(data_dir, run_id, spec, interval, runtime, stream) {
+export async function replaySample(data_dir, run_id, spec, interval, runtime, stream, files = new PracticeFiles()) {
   assert.match(run_id, /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/);
+  assert.ok(lstatSync(join(data_dir, 'runs')).isDirectory());
   const dir = join(data_dir, 'runs', run_id);
   assert.ok(lstatSync(dir).isDirectory());
-  const read = name => {
-    const file = join(dir, name);
-    assert.ok(lstatSync(file).isFile());
-    return readFileSync(file);
-  };
+  const read = name => files.read(join(dir, name));
   const log = read('events.jsonl'), payload = read('records.jsonl'), input = read('config.json');
   const events = rows(log);
   if (stream) assert.deepEqual(events, stream);
   assert.equal(events[0].run_id, run_id);
   const config = decodeJson(input, 'config', false), records = rows(payload);
   const sample = inspectSample(spec, interval, runtime, config, events, records);
-  compareJournal(dir, config, events, records);
+  compareJournal(dir, config, events, records, files);
   assert.deepEqual(decodeJson(read('state.json'), 'state', false), events.at(-1).data);
   assert.deepEqual(await readRun(run_id, { data_dir }), events.at(-1).data);
+  files.recheck();
   return { ...sample, eventsSha256: digest(log), recordsSha256: digest(payload), configSha256: digest(input) };
 }
