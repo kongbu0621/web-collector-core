@@ -9,7 +9,7 @@ import { expectedRows } from './native-report.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import { parseObserver, verifyArchive } from '../../scripts/verify-stability.mjs';
 import { replayRound } from './stability-pages.mjs';
-import { replayChildren, replaySamples } from './stability-samples.mjs';
+import { checkTrends, replayChildren, replaySamples } from './stability-samples.mjs';
 import { replayParallel } from './stability-parallel.mjs';
 
 const pkg = 'web-collector-core-' + JSON.parse(readFileSync('package.json')).version + '.tgz';
@@ -68,15 +68,7 @@ function inspect(dir) {
   const overlap = replayParallel(json('parallel.json'));
   const nativeCases = lifecycle(json('lifecycle.json'));
   assert.deepEqual(readdirSync(dir).sort(), Object.keys(hashes).sort());
-  // Flag material sustained changes for investigation. These review triggers
-  // are additional to process exit, file removal and per-page checks.
-  for (const [name, values, allowance] of [
-    ['workload RSS', report.node_rss, 64 * 1024 * 1024],
-    ['tree RSS', report.window_rss, 256 * 1024 * 1024],
-    ['tree processes', report.window_processes, 2],
-    ['workload descriptors', samples.root_fds, 4],
-    ['tree descriptors', samples.tree_fds, 64],
-  ]) assert.ok(values.last_median - values.first_median <= allowance, 'Review growth in ' + name);
+  checkTrends(report, samples);
   return { hashes, report, samples, overlap, nativeCases, children };
 }
 

@@ -38,21 +38,55 @@ function temporary(t) {
 // pass is supplied by this fixture.
 function report(stability = false, strict = false, receipt = '') {
   const head = env.GITHUB_SHA, run = env.GITHUB_RUN_ID;
-  const build = sha('dist'), tests = sha('tests'), dependencies = sha('dependencies'), packageSha256 = sha('pkg');
-  const inputs = { head, run, build, tests, dependencies, packageSha256 };
+  const digest = path => sha(readFileSync(path));
+  const build = sha('dist'), tests = sha('tests'), packageSha256 = sha('pkg');
+  const dependencies = digest('package-lock.json'), linux = digest('browsers.lock.json');
+  const windows = digest('browser-locks/win32-x64.json');
+  const inputs = { head, run, build, tests, dependencies, packageSha256, node: process.version };
+  const linuxInputs = { ...inputs, platform: 'linux-x64' };
+  const hashes = { 'package.json': digest('package.json'), 'browsers.lock.json': linux,
+    'browser-locks/win32-x64.json': windows };
+  const probes = path => {
+    const { builds } = JSON.parse(readFileSync(path));
+    const probe = build => ({ build, version: builds[build].version, archive: builds[build].archive_sha256,
+      launch: true, guard: true });
+    return { chromium: probe('chromium-headless'), camoufox: probe('camoufox') };
+  };
+  const counts = (id, files, tests) => ({ files, tests, pass: tests, suites: 0, topLevel: tests,
+    fail: 0, cancelled: 0, skipped: 0, todo: 0, hashes: { tap: sha(id + 'tap'), cases: sha(id + 'cases') } });
+  const parts = Array.from({ length: 8 }, (_, i) => ({ index: i + 1, attempt: '2', ...counts(i, 29, 1300) }));
   const index = new Map();
   for (const row of Object.values(anchors)) for (const [file, names] of Object.entries(row.tests))
     index.set(file, [...(index.get(file) ?? []), ...names.map(name => [name, 'test'])]);
   const review = { status: 'PASS' };
+  const version = JSON.parse(readFileSync('package.json')).version;
+  const pkg = { package: 'web-collector-core-' + version + '.tgz', sha256: packageSha256 };
+  const trend = quarter_samples => ({ quarter_samples, first_median: 1, last_median: 1 });
   const data = {
-    baseline: { head, testsSha256: tests, sha256: { 'package-lock.json': dependencies } },
-    core: { build, testsSha256: tests, trace: link(index), files: 1, pass: 1 },
-    consumer: { sha256: packageSha256, review, candidate: { lock: dependencies }, checks: 1 },
-    browsers: { attempt: '1', build, testsSha256: tests, consumer: { sha256: packageSha256, checks: 1 }, review,
-      probes: { chromium: { version: '1' }, camoufox: { version: '2' } }, files: 1, pass: 1 },
-    windows: { attempt: '2', inputs: { ...inputs }, host: { release: '10' }, cases: 1, review },
-    network: { inputs: { ...inputs, attempt: '1', browserReport: sha('browsers') }, samples: 1, packets: 1 },
-    stability: { attempt: '2', inputs: { ...inputs } },
+    baseline: { baseline: policy.baseline, head, testsSha256: tests, node: process.version,
+      platform: 'linux', arch: 'x64', testFiles: 232, version, sha256: { ...hashes, 'package-lock.json': dependencies } },
+    core: { build, testsSha256: tests, trace: link(index), files: 232, tests: 10400, pass: 10400, parts },
+    consumer: { ...pkg, review, candidate: { name: 'web-collector-core', version, private: true,
+      lock: dependencies, hashes }, checks: 39 },
+    browsers: { ...counts('browser', 16, 109), attempt: '1', build, testsSha256: tests, lock: linux,
+      consumer: { ...pkg, checks: 44 }, review, probes: probes('browsers.lock.json') },
+    windows: { attempt: '2', inputs: { ...inputs, platform: 'win32-x64', lock: windows },
+      host: { os: 'Windows_NT', release: '10.0.26100', machine: 'x86_64', runner: 'Windows-X64', cpu: 'AMD64' },
+      probes: probes('browser-locks/win32-x64.json'), cases: 18, review },
+    network: { inputs: { ...linuxInputs, attempt: '1', browserReport: sha('browsers'), lock: linux },
+      pages: { http: 4, browser: 4, stealth: 4 }, samples: 1, packets: 1, processes: 4,
+      loopbackObservations: 1, externalObservations: 0, offLoopbackPackets: 0 },
+    stability: { attempt: '2', inputs: { ...linuxInputs, browserLock: linux },
+      hashes: Object.fromEntries(['observer.ndjson', 'samples.ndjson', 'children.json', 'parallel.json',
+        'lifecycle.json', ...Array.from({ length: 17 }, (_, i) => 'round-' + i + '.json')].map(f => [f, sha(f)])),
+      report: { structural_checks: 'PASS', rounds: 17, pages: 204, per_backend: 68, elapsed_ms: 7_200_000,
+        node_rss: trend(4), window_rss: trend(30), window_processes: trend(30),
+        resources: { peak_rss: 1000, peak_processes: 2, peak_cpu_pct: 20, observed_processes: 3,
+          type: 'resources', elapsed_s: 7200, samples: 14400, smoke: false, checks_ok: true,
+          duration_and_pages_met: true, inputs_unchanged: true, exit_code: 0, surviving: 0, zombies: 0 } },
+      samples: { observed_ns: 7_200_000_000_000, peak_fds: 3, root_fds: trend(3600), tree_fds: trend(3600) },
+      children: { worker_ns: 7_200_000_000_000, checked_ns: 7_200_000_000_000, empty: true },
+      nativeCases: 18, overlap: { peak: 2, sources: 2, pages: 4, retries: 2 } },
   };
   const steps = Object.fromEntries(evaluate({}, {}, stability).checks.map(({ id }) => [id, { outcome: 'success' }]));
   const validators = Object.fromEntries(Object.keys(steps).map(id =>
@@ -182,10 +216,10 @@ test('completed failure reports survive publication but interrupted reports do n
   const cwd = temporary(t);
   const output = join(cwd, 'output');
   const script = fileURLToPath(new URL('./report.mjs', import.meta.url));
-  const run = steps => {
+  const run = (steps, overrides = {}) => {
     writeFileSync(output, '');
     const cmd = spawnSync(process.execPath, [script], { cwd, encoding: 'utf8',
-      env: { ...process.env, ...env, CORE_OUTCOME: 'failure', STEP_RESULTS: steps, GITHUB_OUTPUT: output } });
+      env: { ...process.env, ...env, CORE_OUTCOME: 'failure', STEP_RESULTS: steps, GITHUB_OUTPUT: output, ...overrides } });
     assert.equal(cmd.status, 1, cmd.stderr);
     return readFileSync(output, 'utf8');
   };
@@ -195,6 +229,9 @@ test('completed failure reports survive publication but interrupted reports do n
   assert.equal(receipt, 'sha256=' + digest + '\n');
   const failed = { ...env, REPORT_OUTCOME: 'failure', CORE_OUTCOME: 'failure', STEP_RESULTS: '{}' };
   assert.match(verifiedSummary(dir, { ...failed, REPORT_SHA256: digest }), /CI FAIL · Release FAIL/);
+  assert.equal(run('{}', { GITHUB_RUN_ATTEMPT: '0' }), '');
+  assert.equal(run('{}', { GITHUB_EVENT_NAME: 'unknown' }), '');
+  assert.equal(sha(readFileSync(join(dir, 'result.json'))), digest);
   assert.equal(run('{'), '');
   assert.throws(() => verifiedSummary(dir, failed), /report output/);
 });
@@ -284,4 +321,81 @@ test('summary publication receives the same step and producer inputs as evaluati
     'NETWORK_SHA256', 'WINDOWS_OUTCOME', 'WINDOWS_SHA256', 'STABILITY_OUTCOME', 'STABILITY_SHA256'])
     assert.ok(source[key]?.includes('needs.'), key);
   for (const [key, value] of Object.entries(source)) assert.equal(summary[key], value, key);
+});
+
+test('G12 reconciles all core shard attempts, partitions and counters including partial retries', () => {
+  const result = report();
+  const core = result.checks.find(c => c.id === 'core').evidence;
+  core.parts[0].attempt = '1';
+  assert.ok(accepts(result, false));
+  for (const alter of [
+    c => delete c.parts, c => c.parts.pop(), c => c.parts.reverse(), c => c.parts[0].attempt = '3',
+    c => c.parts[1].index = 1, c => c.parts[2].hashes.tap = '', c => c.parts[3].tests++,
+    c => c.parts[4].fail++, c => c.parts[5].skipped++, c => c.parts[6].files--,
+    c => c.parts[7].topLevel = 0, c => c.files++, c => c.pass = 0, c => c.tests++,
+  ]) {
+    const copy = structuredClone(result);
+    alter(copy.checks.find(c => c.id === 'core').evidence);
+    assert.equal(accepts(copy, false), false, String(alter));
+  }
+});
+
+test('G12 rejects inconsistent platform, lock, network and browser evidence even in diagnostics', t => {
+  const dir = temporary(t);
+  for (const failure of [false, true]) {
+    const result = report();
+    const steps = JSON.parse(workflow().STEP_RESULTS);
+    if (failure) {
+      steps.rules.outcome = 'failure';
+      const validators = Object.fromEntries(result.checks.map(c => [c.id, () => c.evidence]));
+      Object.assign(result, evaluate(workflowSteps({ ...workflow(), STEP_RESULTS: JSON.stringify(steps) }, false), validators));
+    }
+    const publish = change => {
+      const copy = structuredClone(result);
+      change(Object.fromEntries(copy.checks.map(c => [c.id, c.evidence])));
+      const bytes = JSON.stringify(copy);
+      writeFileSync(join(dir, 'result.json'), bytes);
+      writeFileSync(join(dir, 'summary.md'), renderSummary(copy));
+      return verifiedSummary(dir, { ...workflow(), STEP_RESULTS: JSON.stringify(steps),
+        REPORT_OUTCOME: failure ? 'failure' : 'success', REPORT_SHA256: sha(bytes) });
+    };
+    assert.ok(publish(() => {}).includes(failure ? 'CI FAIL' : 'CI PASS'));
+    for (const change of [
+      e => e.baseline.testFiles++, e => e.windows.inputs.run = '41', e => e.network.inputs.node = 'v24.0.0',
+      e => e.windows.inputs.platform = 'linux-x64', e => e.windows.inputs.lock = e.browsers.lock,
+      e => e.browsers.lock = sha('other'), e => e.network.inputs.lock = sha('other'),
+      e => e.windows.host.machine = 'arm64', e => e.windows.cases--, e => e.browsers.pass--,
+      e => e.browsers.probes.chromium.guard = false, e => e.network.pages.http--,
+      e => e.network.offLoopbackPackets++, e => e.network.externalObservations++, e => e.core.parts.pop(),
+      e => e.consumer.candidate.hashes['browsers.lock.json'] = sha('other'),
+      e => {
+        const foreign = sha('foreign');
+        e.consumer.candidate.lock = e.baseline.sha256['package-lock.json'] = foreign;
+        e.network.inputs.dependencies = e.windows.inputs.dependencies = foreign;
+      },
+    ]) assert.throws(() => publish(change), undefined, String(change));
+  }
+});
+
+test('G12 requires a complete two-hour A29 measurement on the current attempt', () => {
+  const source = report(true);
+  assert.ok(accepts(source, false, true));
+  for (const alter of [
+    s => delete s.report, s => s.inputs.browserLock = sha('wrong'), s => s.attempt = '1',
+    s => s.report.elapsed_ms--, s => s.report.resources.elapsed_s--, s => s.samples.observed_ns--,
+    s => s.report.structural_checks = 'FAIL', s => s.report.resources.smoke = true,
+    s => s.report.resources.checks_ok = false, s => s.report.resources.inputs_unchanged = false,
+    s => s.report.resources.duration_and_pages_met = false, s => s.report.resources.exit_code++,
+    s => s.report.resources.zombies++, s => s.report.resources.surviving++, s => s.children.empty = false,
+    s => s.report.per_backend--, s => s.report.rounds--, s => s.report.pages--,
+    s => Object.assign(s.report, { rounds: 16, pages: 192, per_backend: 64 }),
+    s => s.report.elapsed_ms += 6, s => s.report.resources.samples++,
+    s => s.samples.root_fds.last_median += 5, s => s.report.window_processes.last_median += 3,
+    s => s.children.worker_ns--, s => s.children.checked_ns--, s => s.report.resources.peak_rss = 0,
+    s => s.overlap.peak--, s => s.nativeCases--, s => delete s.hashes['round-0.json'],
+  ]) {
+    const copy = structuredClone(source);
+    alter(copy.checks.find(c => c.id === 'stability').evidence);
+    assert.equal(accepts(copy, false, true), false, String(alter));
+  }
 });

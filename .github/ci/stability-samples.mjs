@@ -18,6 +18,22 @@ function trend(values) {
   return { quarter_samples: n, first_median: median(values.slice(0, n)), last_median: median(values.slice(-n)) };
 }
 
+export function checkTrends(report, samples) {
+  // Flag material sustained changes for investigation. These review triggers
+  // are additional to process exit, file removal and per-page checks.
+  for (const [name, values, allowance] of [
+    ['workload RSS', report.node_rss, 64 * 1024 * 1024],
+    ['tree RSS', report.window_rss, 256 * 1024 * 1024],
+    ['tree processes', report.window_processes, 2],
+    ['workload descriptors', samples.root_fds, 4],
+    ['tree descriptors', samples.tree_fds, 64],
+  ]) {
+    assert.ok(Number.isSafeInteger(values.quarter_samples) && values.quarter_samples > 0);
+    for (const n of [values.first_median, values.last_median]) assert.ok(Number.isFinite(n) && n >= 0);
+    assert.ok(values.last_median - values.first_median <= allowance, 'Review growth in ' + name);
+  }
+}
+
 export function replaySamples(data, windows, stats) {
   assert.equal(data.length, stats.samples + 1);
   const newPeak = () => ({ rss: 0, processes: 0, cpu: 0, descriptors: 0 });

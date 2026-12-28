@@ -14,6 +14,7 @@ import { verifyWindows } from './native-report.mjs';
 import { candidate } from './candidate.mjs';
 import { practiceCheck, receiptFrom } from './a07.mjs';
 import { labels, trace, coverage, complete } from './trace.mjs';
+import { sameCandidate } from './summary-evidence.mjs';
 import { verifyNetwork } from './network.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
@@ -403,27 +404,30 @@ function stepStatus(outcome) {
   return outcome === 'success' ? 'PASS' : 'NOT_RUN';
 }
 
-// A successful command may still have produced invalid evidence. Preserve
-// that diagnostic separately from an actual command or download failure.
+// With no Actions snapshot (offline decisions), a validator diagnostic
+// still has a distinct shape from a failed, cancelled or skipped command.
+function checkRow(row, outcome) {
+  const { id, status, evidence, reason } = row;
+  const diagnostic = status === 'FAIL' && !stepOnly.has(id) && typeof reason === 'string';
+  if (outcome !== undefined) assert.equal(diagnostic ? 'PASS' : status, outcome, 'Workflow step outcome differs: ' + id);
+  if (status === 'PASS' && !stepOnly.has(id)) {
+    assert.ok(evidence && typeof evidence === 'object' && !Array.isArray(evidence), 'Missing evidence: ' + id);
+    if (id !== 'core') assert.match(evidence.reportSha256, /^[a-f0-9]{64}$/, id);
+    assert.deepEqual(row, { id, status, evidence });
+  } else if (diagnostic) {
+    assert.ok(reason.length <= 300);
+    assert.deepEqual(row, { id, status, reason });
+  } else assert.deepEqual(row, { id, status });
+}
+
 export function checkWorkflowChecks(checks, env, stability) {
   const steps = workflowSteps(env, stability);
   assert.deepEqual(checks.map(c => c.id), checkIds(stability));
   for (const row of checks) {
-    const { id, evidence, reason } = row;
-    const status = stepStatus(steps[id]?.outcome);
-    if (status !== 'PASS' || stepOnly.has(id)) {
-      assert.deepEqual(row, { id, status }, 'Workflow step outcome differs: ' + id);
-    } else if (row.status === 'FAIL') {
-      assert.ok(typeof reason === 'string' && reason.length <= 300, 'Missing validation diagnostic: ' + id);
-      assert.deepEqual(row, { id, status: 'FAIL', reason }, 'Unexpected failure fields: ' + id);
-    } else {
-      assert.ok(evidence && typeof evidence === 'object' && !Array.isArray(evidence), 'Missing evidence: ' + id);
-      assert.deepEqual(row, { id, status, evidence }, 'Workflow step outcome differs: ' + id);
-      if (id !== 'core') {
-        const digest = steps[id].outputs?.sha256;
-        assert.match(digest, /^[a-f0-9]{64}$/, 'Missing step digest: ' + id);
-        assert.equal(evidence.reportSha256, digest, 'Workflow step digest differs: ' + id);
-      }
+    const { id, evidence } = row;
+    checkRow(row, stepStatus(steps[id]?.outcome));
+    if (evidence && id !== 'core') {
+      assert.equal(evidence.reportSha256, steps[id].outputs?.sha256, 'Workflow step digest differs: ' + id);
     }
   }
 }
@@ -475,40 +479,6 @@ function summarize(checks, stability, receipt) {
     ...(matrix ? { coverage: matrix } : {}),
     optional: [{ id: 'GX10 ARM64 browser qualification (P1)', status: 'NOT_RUN' }] };
 }
-// Reconcile the independently reported inputs in a successful workflow.
-// Raw artifact validation remains the responsibility of verify() and replay().
-function sameCandidate({ head, run, attempt, checks }) {
-  const evidence = Object.fromEntries(checks.map(c => [c.id, c.evidence]));
-  const { baseline, consumer, core, browsers, network, windows, stability } = evidence;
-  for (const { id, evidence: row } of checks)
-    if (!stepOnly.has(id) && id !== 'core') assert.match(row.reportSha256, /^[a-f0-9]{64}$/, id);
-  assert.equal(baseline.head, head);
-  assert.ok(core.trace);
-  const dependencies = baseline.sha256['package-lock.json'];
-  for (const hash of [dependencies, core.build, core.testsSha256, consumer.sha256])
-    assert.match(hash, /^[a-f0-9]{64}$/);
-  assert.equal(consumer.candidate.lock, dependencies);
-  assert.equal(browsers.consumer.sha256, consumer.sha256);
-  assert.equal(browsers.build, core.build);
-  assert.equal(baseline.testsSha256, core.testsSha256);
-  assert.equal(browsers.testsSha256, core.testsSha256);
-  assert.equal(network.inputs.browserReport, browsers.reportSha256);
-  assert.equal(network.inputs.attempt, browsers.attempt);
-  // A29 must run on this attempt. Native jobs can be reused in the same run.
-  for (const job of [browsers, windows]) {
-    assert.match(job.attempt, /^[1-9]\d*$/);
-    assert.ok(BigInt(job.attempt) <= BigInt(attempt));
-  }
-  if (stability) assert.equal(stability.attempt, attempt);
-  for (const { inputs } of stability ? [network, windows, stability] : [network, windows]) {
-    assert.equal(inputs.head, head);
-    assert.equal(inputs.run, run);
-    assert.equal(inputs.dependencies, dependencies);
-    assert.equal(inputs.build, core.build);
-    assert.equal(inputs.tests, core.testsSha256);
-    assert.equal(inputs.packageSha256, consumer.sha256);
-  }
-}
 
 // A consistent failure may be published as a diagnostic. An inconsistent
 // report must never be published, even when the reporting step failed.
@@ -529,6 +499,7 @@ export function checkedOutcome(result, requireRelease, stability) {
     'Invalid workflow identity or mode');
   assert.deepEqual(checks.map(c => c.id), checkIds(stability), 'Unexpected CI checks');
   assert.ok(checks.every(c => ['PASS', 'FAIL', 'BLOCKED', 'NOT_RUN'].includes(c.status)));
+  for (const row of checks) checkRow(row);
   const receipt = receiptFrom(result);
   if (receipt) assert.equal(result.event, 'workflow_dispatch');
   const expected = summarize(checks, stability, receipt);
@@ -537,7 +508,7 @@ export function checkedOutcome(result, requireRelease, stability) {
   assert.deepEqual(releaseChecks, expected.releaseChecks);
   assert.deepEqual(matrix, expected.coverage);
   assert.deepEqual(optional, expected.optional);
-  if (ci === 'PASS') sameCandidate(result);
+  sameCandidate(result);
   return ci === 'PASS' && receipt !== 'invalid' && (!requireRelease || (release === 'PASS' && complete(matrix)));
 }
 
@@ -595,6 +566,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     rf4: policy.rf4, requireRelease: REQUIRE_RELEASE === 'true',
     ...evaluate(steps, verify(dir, head, run, attempt, stability), stability, process.env.A07_RECEIPT),
   };
+  // Never emit an upload receipt for an inconsistent decision. A completed
+  // failure still returns false and writes its verified diagnostics below.
+  const accepted = checkedOutcome(result, result.requireRelease, stability);
   const json = JSON.stringify(result, null, 2) + '\n';
   const markdown = renderSummary(result);
   writeFileSync(join(dir, 'result.json'), json);
@@ -604,5 +578,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // A completed FAIL or BLOCKED report is useful evidence too. A crash before
   // both writes must never authorize publication of an existing summary.
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'sha256=' + sha(json) + '\n');
-  if (!accepts(result, result.requireRelease, stability)) process.exitCode = 1;
+  if (!accepted) process.exitCode = 1;
 }
