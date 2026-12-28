@@ -28,6 +28,15 @@ test('native installs and replay agree on consumer platform and required imports
     assert.throws(() => inspect(inventory, other), /platform packages/);
     assert.throws(() => reviewConsumer(deps, other), /platform packages/);
     assert.throws(() => inspect(inventory), /Unsupported consumer platform/);
+    // Simulate the same edit in the installed manifest and its own lock.
+    for (const [path, key, changed] of [
+      ['node_modules/impit-linux-arm64-gnu', 'cpu', ['x64']],
+      ['node_modules/impit', 'optionalDependencies', {}],
+      ['node_modules/minimatch', 'dependencies', {}],
+    ]) {
+      const altered = { ...packages, [path]: { ...packages[path], [key]: changed } };
+      assert.throws(() => installedConsumerReport(inventory, source, altered, platform), new RegExp(path + ' ' + key));
+    }
     for (const [name, error] of [
       ['playwright', /direct dependency/], ['@isaacs/nonrecursive-glob-match', /Missing dependency/],
       ['minimatch', /Missing dependency/],

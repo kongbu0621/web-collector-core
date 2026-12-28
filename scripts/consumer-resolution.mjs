@@ -2,7 +2,7 @@
 // Archive manifests are data. No installed package is loaded by this module.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { checkRequiredChildren, consumerReport } from './dependency-inventory.mjs';
+import { checkManifest, checkRequiredChildren, consumerReport, json } from './dependency-inventory.mjs';
 
 export const consumerPlatforms = Object.freeze(['linux-x64', 'linux-arm64', 'win32-x64']);
 
@@ -126,8 +126,17 @@ export function verifyResolution(deps, platform, context) {
 export function installedConsumerReport(inventory, source, packages, platform) {
   assert.ok(consumerPlatforms.includes(platform), 'Unsupported consumer platform');
   const deps = consumerReport(inventory, source);
-  const manifests = Object.fromEntries(deps.differences.map(({ path }) => [path, packages[path]]));
-  const context = resolutionContext(source, { differences: deps.differences, manifests });
+  const catalog = json(new URL('../docs/evidence/v01-consumer-notices.json', import.meta.url));
+  const context = resolutionContext(source, catalog);
+  // A consumer lock and its on-disk manifest can agree with one another
+  // while contradicting the reviewed archive, even after npm relocates it.
+  for (const { path, integrity } of inventory) {
+    const pin = packages[path];
+    assert.equal(pin?.integrity, integrity, path);
+    const reference = context.known.get(integrity);
+    if (reference) checkManifest(path, pin, reference);
+    else context.known.set(integrity, { ...pin, name: path.split('node_modules/').at(-1) });
+  }
   verifyResolution(deps, platform, { ...context, live: true });
   return deps;
 }

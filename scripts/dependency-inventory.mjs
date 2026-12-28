@@ -97,6 +97,13 @@ export function checkRequiredChildren(path, pin, resolve, { reviewed = false } =
   }
 }
 
+export function checkManifest(path, observed, expected) {
+  for (const key of ['dependencies', 'optionalDependencies']) {
+    assert.deepEqual(observed[key] ?? {}, expected[key] ?? {}, path + ' ' + key);
+  }
+  for (const key of ['os', 'cpu', 'libc']) assert.deepEqual(observed[key], expected[key], path + ' ' + key);
+}
+
 export function verifyTree(directory, lock, project, tarball) {
   assert.equal(lock.lockfileVersion, 3);
   assert.ok([project.name, project.version, project.license].every(nonempty), 'Incomplete project identity');
@@ -141,10 +148,7 @@ export function verifyTree(directory, lock, project, tarball) {
       assert.equal(local.name, name, path);
       assert.equal(local.version, version, path);
       assert.equal(local.license, license, path);
-      for (const key of ['dependencies', 'optionalDependencies']) {
-        assert.deepEqual(local[key] ?? {}, pin[key] ?? {}, path + ' ' + key);
-      }
-      for (const key of ['os', 'cpu', 'libc']) assert.deepEqual(local[key], pin[key], path + ' ' + key);
+      checkManifest(path, local, pin);
       checkRequiredChildren(path, pin, child => packages[dependencyPath(installed, path, child)]);
     } else assert.equal(pin.optional, true, 'Missing non-optional ' + path);
     inventory.push({ path, version, license, integrity, installed: installed.has(path) });
