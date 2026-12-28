@@ -128,7 +128,7 @@ try {
   const probes = probeEvidence(doctor, JSON.parse(manifest), lock, 'chromium-headless', platform);
   // Windows keeps loaded native libraries locked until their process exits.
   const outcome = JSON.parse(node([resolve('.github/ci/native-cases.mjs'), installed, root, path]));
-  const { rows, ids } = outcome;
+  const { rows, history } = outcome;
   env.sqlite = outcome.sqlite;
   assert.deepEqual(readFileSync(path), manifest);
   assert.deepEqual(readFileSync(archive), bytes);
@@ -150,14 +150,14 @@ try {
   const offline = ['--ignore-scripts', '--offline', '--no-audit', '--no-fund'];
   function readAndUninstall() {
     assert.deepEqual(inspect(), installation);
-    const count = checkWindowsHistory(data, ids, rows);
+    const counts = checkWindowsHistory(data, history, rows);
     assert.equal(dataDigest(data), saved, 'Inspect changed consumer data');
     assert.deepEqual(inspect(), installation);
     npm('uninstall', ...offline, pkg.name);
     checkUninstalled(root);
     assert.deepEqual(readFileSync(path), manifest);
     assert.equal(dataDigest(data), saved, 'Uninstall changed consumer data');
-    return count;
+    return counts;
   }
   const initial = readAndUninstall();
   npm('install', ...offline, archive);

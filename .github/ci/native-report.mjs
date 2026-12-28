@@ -49,6 +49,7 @@ export function checkNative(report, expected, attempt, lock) {
   const { inputs, host, probes, rows } = report;
   assert.deepEqual(Object.keys(report).sort(),
     ['attempt', 'cleanup', 'consumerDependencies', 'consumerNotices', 'host', 'inputs', 'probes', 'rows']);
+  assert.deepEqual(Object.keys(host).sort(), ['cpu', 'machine', 'npm', 'os', 'python', 'release', 'runner', 'sqlite']);
   assert.deepEqual(inputs, expected);
   assert.match(report.attempt, /^[1-9]\d*$/);
   assert.ok(BigInt(report.attempt) <= BigInt(attempt));
@@ -79,7 +80,8 @@ export function checkNative(report, expected, attempt, lock) {
     return outcome;
   });
   assert.deepEqual(outcomes, expectedRows(builds));
-  const inspected = { initial: rows.length, reinstalled: rows.length };
+  const counts = { cmd: rows.length, powershell: rows.length, sh: rows.length };
+  const inspected = { initial: counts, reinstalled: { ...counts } };
   assert.deepEqual(report.cleanup, { remainingProcesses: 0, removed: true, uninstalled: true, inspected });
   return { inputs, attempt: report.attempt, host, probes, cases: rows.length, timeouts, inspected };
 }

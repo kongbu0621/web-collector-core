@@ -41,7 +41,7 @@ export async function pauseAfterRecord(task) {
   throw failure ?? new Error('Expected a pause after the first committed record');
 }
 
-function jsonLines(bytes, label) {
+export function jsonLines(bytes, label) {
   const rows = [];
   for (let start = 0; start < bytes.length;) {
     const end = bytes.indexOf(10, start);
@@ -68,7 +68,7 @@ export function checkRun(events, terminal = 'run_finished') {
 // readRun validates the journal and returns the summary. Compare individual
 // deliveries too, since the CLI and both JSONL projections can agree on an
 // incorrect event without changing the final counts.
-function checkJournal(dir, events, records) {
+export function checkJournal(dir, events, records) {
   const db = new DatabaseSync(join(dir, 'run.sqlite'), { readOnly: true });
   try {
     const rows = db.prepare('SELECT seq, CAST(json AS BLOB) AS body FROM events ORDER BY seq').all();

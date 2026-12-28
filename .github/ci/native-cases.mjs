@@ -8,6 +8,7 @@ import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
 import { fixture, source } from '../../tests/fixture.mjs';
 import { checkDelivery } from '../../scripts/cli-delivery.mjs';
+import { nativeRun } from './windows-consumer.mjs';
 
 const exec = promisify(execFile);
 const lines = events => Buffer.from(events.map(event => JSON.stringify(event) + '\n').join(''));
@@ -86,7 +87,7 @@ export async function exercise(installed, root, browser_manifest, python, onRun)
       const row = { mode, operation, ...observation(events, site.hits.slice(start)) };
       start = site.hits.length;
       rows.push(row);
-      onRun?.(events.at(-1).data.run_id);
+      onRun?.(nativeRun(row, events));
       console.error(JSON.stringify(row));
     }
     const limits = { min_interval_ms: 0, run_timeout_ms: 120000, max_attempts_per_request: 1 };
@@ -201,8 +202,8 @@ if (import.meta.main) {
   try { sqlite = db.prepare('SELECT sqlite_version() AS v').get().v; } finally { db.close(); }
   require('impit-win32-x64-msvc');
   require('@crawlee/fs-storage-native-win32-x64-msvc');
-  // Only the parent process needs these IDs. Keep them out of the public rows.
-  const ids = [];
-  const rows = await exercise(installed, root, path, 'python', id => ids.push(id));
-  console.log(JSON.stringify({ rows, sqlite, ids }));
+  // These references travel only through the private pipe to the parent.
+  const history = [];
+  const rows = await exercise(installed, root, path, 'python', run => history.push(run));
+  console.log(JSON.stringify({ rows, sqlite, history }));
 }

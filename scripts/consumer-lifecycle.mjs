@@ -32,9 +32,11 @@ export function windowsLaunchers(bin) {
     const bytes = readFileSync(path);
     const base = ext === '.cmd' ? '%dp0%' : '$basedir';
     const text = bytes.toString('utf8').replaceAll('\\', '/');
-    const targets = [...text.matchAll(/"(%dp0%|\$basedir)\/\.\.\/([^"\r\n]+)"/g)];
-    assert.ok(targets.length && targets.every(([, dir, target]) =>
-      dir === base && target === 'web-collector-core/dist/cli/index.js'), 'Invalid Windows command target');
+    const args = ext === '.cmd' ? '%*' : ext === '.ps1' ? '$args' : '"$@"';
+    const targets = [...text.matchAll(/"(%dp0%|\$basedir)\/\.\.\/([^"\r\n]+)"([^\r\n]*)/g)];
+    assert.ok(targets.length && targets.every(([, dir, target, tail]) =>
+      dir === base && target === 'web-collector-core/dist/cli/index.js' && tail.trim() === args),
+      'Invalid Windows command target or arguments');
     hash.update(createHash('sha256').update(bytes).digest());
   }
   return hash.digest('hex');
