@@ -27,33 +27,37 @@ function plan(origin, mode, round, interval) {
       max_attempts_per_request: 1, max_total_attempts: 4, browser_timeout_ms: 90000 } });
   const path = mode === 'http' ? '/ok' : '/dynamic';
   const seed_urls = Array.from({ length: 4 }, (_, i) => origin + path + '?mode=' + mode + '&round=' + round + '&i=' + i);
+  return fixturePlan(source, seed_urls);
+}
+
+export function fixturePlan(source, seed_urls) {
+  const { source_id } = source;
   const request = validateRequest({ schema_version: '4', source_id, seed_urls }, source);
   return { source_id, seed_urls, config: digest({ source, request, source_adapter: null }) };
 }
 
-function stream(row, expected, mode, versions, runs) {
-  keys(row, 'events log rows state sqlite');
-  const { events, log, rows, state, sqlite } = row;
-  const { source_id, seed_urls, config } = expected;
-  const backend = modes[mode];
-  const browser_version = mode === 'http' ? null : builds[mode === 'browser' ? 'chromium-headless' : 'camoufox'].version;
-  keys(sqlite, 'events records jobs integrity');
-  assert.deepEqual(sqlite.integrity, [{ integrity_check: 'ok' }]);
-  assert.equal(events.length, 18);
-  assert.equal(sqlite.events.length, 18);
-  assert.deepEqual(log, events);
+// The same event contract applies to the parallel retry probe and all
+// mixed rounds. Only compare wall times within a source, never across hosts.
+export function eventTime(value) {
+  const time = Date.parse(value);
+  assert.equal(new Date(time).toISOString(), value);
+  return time;
+}
+
+export function verifyRun(events, { source_id, config }, versions, runs) {
+  const state = events.at(-1).data;
   const { run_id } = state;
-  assert.ok(!runs.has(run_id));
+  assert.ok(!runs.has(run_id), 'Reused workload run ID');
   runs.add(run_id);
+  let previous = -Infinity;
   for (const [i, event] of events.entries()) {
     eventSchema.parse(event);
     assert.equal(event.seq, i + 1);
     assert.equal(event.run_id, run_id);
     assert.equal(event.schema_version, '4');
-    const entry = sqlite.events[i];
-    keys(entry, 'seq json');
-    assert.equal(entry.seq, event.seq);
-    assert.deepEqual(parseUniqueJson(entry.json), event);
+    const time = eventTime(event.timestamp);
+    assert.ok(time >= previous, 'Event timestamps out of order');
+    previous = time;
   }
   assert.equal(events[0].type, 'run_started');
   const first = events[0].data;
@@ -64,8 +68,10 @@ function stream(row, expected, mode, versions, runs) {
   assert.equal(first.adapter_version, version);
   assert.deepEqual(first.versions, versions);
   assert.equal(events.at(-1).type, 'run_finished');
-  assert.deepEqual(events.at(-1).data, state);
-  assert.equal(state.seq, 18);
+  assert.equal(state.seq, events.length);
+  const finished = eventTime(state.finished_at);
+  assert.ok(eventTime(events.at(-2).timestamp) <= finished && finished <= previous,
+    'Completion outside terminal event interval');
   assert.equal(state.status, 'success');
   assert.equal(state.lifecycle_state, 'completed');
   assert.equal(state.coverage, 'complete');
@@ -73,8 +79,49 @@ function stream(row, expected, mode, versions, runs) {
   assert.deepEqual(state.errors, {});
   assert.equal(state.paused_ms, 0);
   assert.equal(state.not_before, null);
-  assert.ok(state.elapsed_ms <= 480000);
+  assert.ok(Object.values(state.discovery).every(n => n === 0));
   assert.deepEqual(state.output, { records: 'runs/' + run_id + '/records.jsonl', events: 'runs/' + run_id + '/events.jsonl' });
+  return state;
+}
+
+export function verifySuccess(group, state, { source_id, url, backend, browser_version, attempt_count, title }) {
+  assert.deepEqual(group.map(e => e.type), ['attempt_started', 'attempt_result', 'record_committed', 'page_result']);
+  const [start, attempt, record, page] = group.map(e => e.data);
+  const request_id = digest([source_id, 'GET', url]);
+  assert.deepEqual(start, { request_id, backend, attempt_count });
+  natural(attempt.duration_ms);
+  assert.deepEqual(attempt, { ...start, browser_version, outcome: 'valid',
+    duration_ms: attempt.duration_ms, error: null, not_before: null });
+  assert.deepEqual(page, { ...start, url, final_url: url, page_status: 'success', http_status: 200,
+    validation: 'valid', record_count: 1, error: null, depth: 0, discovery: state.discovery });
+  const collected = eventTime(record.collected_at);
+  assert.ok(eventTime(group[0].timestamp) <= collected && collected <= eventTime(group[1].timestamp),
+    'Collection outside successful attempt');
+  const payload = { title };
+  const record_key = digest([source_id, 'url-position', url, 0]), content_hash = digest(payload);
+  assert.deepEqual(record, { schema_version: '4', run_id: state.run_id, source_id, record_key, content_hash, url,
+    source_record_id: null, published_at: null, collected_at: record.collected_at, payload });
+}
+
+function stream(row, expected, mode, versions, runs) {
+  keys(row, 'events log rows state sqlite');
+  const { events, log, rows, state, sqlite } = row;
+  const { source_id, seed_urls } = expected;
+  const backend = modes[mode];
+  const browser_version = mode === 'http' ? null : builds[mode === 'browser' ? 'chromium-headless' : 'camoufox'].version;
+  keys(sqlite, 'events records jobs integrity');
+  assert.deepEqual(sqlite.integrity, [{ integrity_check: 'ok' }]);
+  assert.equal(events.length, 18);
+  assert.equal(sqlite.events.length, 18);
+  assert.deepEqual(log, events);
+  assert.deepEqual(verifyRun(events, expected, versions, runs), state);
+  assert.ok(state.elapsed_ms <= 480000);
+  for (const [i, event] of events.entries()) {
+    const entry = sqlite.events[i];
+    keys(entry, 'seq json');
+    assert.equal(entry.seq, event.seq);
+    assert.deepEqual(parseUniqueJson(entry.json), event);
+  }
   const { network_requests, ...counts } = state.counts;
   assert.ok(mode === 'http' ? network_requests === 4 : network_requests >= 4);
   assert.deepEqual(counts, { requested_pages: 4, unique_pages: 4, succeeded_pages: 4,
@@ -84,24 +131,14 @@ function stream(row, expected, mode, versions, runs) {
   let attemptMs = 0;
   for (let i = 0; i < 4; i++) {
     const group = events.slice(1 + 4 * i, 5 + 4 * i);
-    assert.deepEqual(group.map(e => e.type), ['attempt_started', 'attempt_result', 'record_committed', 'page_result']);
-    const [start, attempt, record, page] = group.map(e => e.data);
-    const url = page.url;
+    const [, attempt, record, page] = group.map(e => e.data);
+    const { url, request_id } = page;
     assert.ok(unseen.delete(url));
     const position = seed_urls.indexOf(url);
-    const request_id = digest([source_id, 'GET', url]);
-    assert.deepEqual(start, { request_id, backend, attempt_count: 1 });
-    natural(attempt.duration_ms);
+    verifySuccess(group, state, { source_id, url, backend, browser_version, attempt_count: 1,
+      title: mode === 'http' ? '测试项目 Café' : 'Rendered by JavaScript' });
     attemptMs += attempt.duration_ms;
-    assert.deepEqual(attempt, { ...start, browser_version, outcome: 'valid',
-      duration_ms: attempt.duration_ms, error: null, not_before: null });
-    assert.deepEqual(page, { ...start, url, final_url: url, page_status: 'success', http_status: 200,
-      validation: 'valid', record_count: 1, error: null, depth: 0, discovery: state.discovery });
-    assert.ok(Object.values(page.discovery).every(n => n === 0));
-    const payload = { title: mode === 'http' ? '测试项目 Café' : 'Rendered by JavaScript' };
-    const record_key = digest([source_id, 'url-position', url, 0]), content_hash = digest(payload);
-    assert.deepEqual(record, { schema_version: '4', run_id, source_id, record_key, content_hash, url,
-      source_record_id: null, published_at: null, collected_at: record.collected_at, payload });
+    const { record_key, content_hash } = record;
     assert.deepEqual(record, rows[i]);
     const saved = sqlite.records[i];
     assert.deepEqual(saved, { record_key, content_hash, json: saved.json });

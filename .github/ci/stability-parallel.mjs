@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { source } from '../../tests/fixture.mjs';
 import { checkDelivery } from '../../scripts/cli-delivery.mjs';
+import { eventTime, fixturePlan, verifyRun, verifySuccess } from './stability-pages.mjs';
 import * as sdk from '../../dist/index.js';
 
 export async function parallel(root) {
@@ -53,68 +54,72 @@ export async function parallel(root) {
   return { limits, trace, streams: Object.fromEntries(streams), hits };
 }
 
-export function replayParallel({ hits, trace, streams, limits }, availableNs = Infinity) {
+// Reconstruct the expected probe without trusting the recorded hash or
+// deriving the retry policy from the events under review.
+function plan(source_id, host, origin) {
+  const source = sdk.validateConfig({ schema_version: '1', source_id, mode: 'http',
+    allowed_hosts: [host], allowed_private_addresses: [host], respect_robots_txt: false,
+    extraction: { adapter: 'html', fields: { title: { selector: 'h1' } }, required_fields: ['title'] },
+    limits: { retry_transient_errors: true, http_timeout_ms: 10000, run_timeout_ms: 60000,
+      min_interval_ms: 200, max_attempts_per_request: 2, max_total_attempts: 3, retry_base_ms: 500 } });
+  return fixturePlan(source, [origin + '/slow', origin + '/retry-once']);
+}
+
+function verifyRetry(events) {
+  const start = events[5].data, result = events[6].data;
+  assert.deepEqual(start, { request_id: events[7].data.request_id, backend: 'impit', attempt_count: 1 });
+  assert.deepEqual(result, { ...start, duration_ms: result.duration_ms, outcome: 'failed', browser_version: null,
+    error: { code: 'HTTP_ERROR', stage: 'http', retryable: true, backend: 'impit', attempt_count: 1,
+      message: 'Source returned an unsuccessful HTTP status.', retry_after_ms: null },
+    not_before: result.not_before });
+  // The deadline is computed after the 503 and before emitting the result.
+  // Emitting that result may itself take time.
+  const due = eventTime(result.not_before);
+  const decision = due - 500;
+  assert.ok(eventTime(events[5].timestamp) <= decision && decision <= eventTime(events[6].timestamp),
+    'Retry deadline outside failed attempt');
+  assert.ok(eventTime(events[7].timestamp) >= due, 'Early retry');
+}
+
+export function replayParallel(raw, availableNs = Infinity, { versions = sdk.versions(), runs = new Set() } = {}) {
+  const { hits, trace, streams, limits } = raw;
+  assert.deepEqual(Object.keys(raw).sort(), ['hits', 'limits', 'streams', 'trace']);
   assert.deepEqual(limits, { concurrency: 2, per_origin_concurrency: 1, max_browsers: 1, max_total_attempts: 6 });
   const names = ['first', 'second'];
   assert.deepEqual(Object.keys(streams).sort(), names);
-  assert.equal(hits.length, 2);
-  const ids = new Set();
+  assert.ok(Array.isArray(hits) && hits.length === 2);
   for (const [i, name] of names.entries()) {
     const events = streams[name];
-    const run = events[0].run_id;
-    assert.ok(!ids.has(run));
-    ids.add(run);
-    assert.deepEqual(events.map(e => e.type), ['run_started', 'attempt_started', 'attempt_result', 'record_committed',
-      'page_result', 'attempt_started', 'attempt_result', 'attempt_started', 'attempt_result', 'record_committed',
-      'page_result', 'run_finished']);
-    for (const [index, event] of events.entries()) {
-      sdk.eventSchema.parse(event);
-      assert.equal(event.run_id, run);
-      assert.equal(event.seq, index + 1);
+    assert.equal(events.length, 12);
+    assert.deepEqual(events.slice(5, 7).map(e => e.type), ['attempt_started', 'attempt_result']);
+    const base = new URL(events[4].data.url);
+    assert.equal(base.hostname, '127.0.0.' + (i + 1));
+    assert.ok(base.protocol === 'http:' && Number(base.port) > 0);
+    const expected = plan(name, base.hostname, base.origin);
+    const end = verifyRun(events, expected, versions, runs);
+    for (const [at, path, count] of [[1, '/slow', 1], [7, '/retry-once', 2]]) {
+      verifySuccess(events.slice(at, at + 4), end, { source_id: name, url: base.origin + path,
+        backend: 'impit', browser_version: null, attempt_count: count, title: name + path });
     }
-    assert.equal(events[0].data.source_id, name);
-    const end = events.at(-1).data;
-    assert.equal(end.status, 'success');
+    verifyRetry(events);
     assert.deepEqual(end.counts, { requested_pages: 2, unique_pages: 2, succeeded_pages: 2, failed_pages: 0,
       pending_pages: 0, records: 2, attempts: 3, network_requests: 3 });
     const results = [events[2].data, events[6].data, events[8].data];
     assert.ok(end.elapsed_ms <= 60000, 'Parallel run exceeds timeout');
     assert.ok(results.reduce((sum, r) => sum + r.duration_ms, 0) <= end.elapsed_ms,
       'Parallel attempts exceed source duration');
-    assert.deepEqual(results.map(a => [a.backend, a.outcome, a.attempt_count, a.error?.code ?? null]),
-      [['impit','valid',1,null], ['impit','failed',1,'HTTP_ERROR'], ['impit','valid',2,null]]);
-    assert.equal(results[1].error.retryable, true);
-    assert.ok(Date.parse(events[7].timestamp) >= Date.parse(results[1].not_before));
-    assert.equal(results[1].request_id, results[2].request_id);
-    const base = new URL(events[4].data.url);
-    assert.equal(base.hostname, '127.0.0.' + (i + 1));
-    assert.equal(base.protocol, 'http:');
-    for (const [nr, path] of [[4,'/slow'], [10,'/retry-once']]) {
-      const page = events[nr].data;
-      assert.equal(page.url, base.origin + path);
-      assert.equal(page.final_url, page.url);
-      assert.equal(page.page_status, 'success');
-      assert.equal(page.http_status, 200);
-      assert.equal(page.request_id, sdk.hash([name, 'GET', page.url]));
-      const record = events[nr - 1].data;
-      assert.equal(record.url, page.url);
-      assert.deepEqual(record.payload, { title: name + path });
-      assert.equal(record.content_hash, sdk.hash(record.payload));
-    }
-    for (const [at, result] of [[1, 0], [5, 1], [7, 2]]) {
-      const start = events[at].data;
-      assert.equal(results[result].request_id, events[at === 1 ? 4 : 10].data.request_id);
-      assert.equal(start.request_id, results[result].request_id);
-      assert.equal(start.attempt_count, results[result].attempt_count);
-    }
     const log = hits[i];
     assert.deepEqual(log.map(row => row.slice(0, 3)), [['GET', '/slow', 200], ['GET', '/retry-once', 503],
       ['GET', '/retry-once', 200]]);
     let previous = 0;
-    for (const row of log) {
+    for (const [index, row] of log.entries()) {
       assert.equal(row.length, 5);
       assert.ok([row[3],row[4]].every(Number.isSafeInteger));
       assert.ok(previous < row[3] && row[3] <= row[4]);
+      // The server sees only part of the attempt. Its two readings are
+      // floored to us while the attempt duration is floored to ms.
+      assert.ok(row[4] - row[3] <= (results[index].duration_ms + 1) * 1000,
+        'Response longer than attempt');
       previous = row[4];
     }
     assert.ok(log[2][3] - log[1][4] >= 500000);
@@ -124,7 +129,10 @@ export function replayParallel({ hits, trace, streams, limits }, availableNs = I
   assert.ok(Math.max(...hits.map(h => h[0][3])) <= Math.min(...hits.map(h => h[0][4])));
   const active = new Set(), positions = { first: 0, second: 0 };
   let peak = 0;
-  for (const [name, seq] of trace) {
+  assert.ok(Array.isArray(trace));
+  for (const entry of trace) {
+    assert.ok(Array.isArray(entry) && entry.length === 2);
+    const [name, seq] = entry;
     assert.ok(names.includes(name));
     assert.equal(seq, ++positions[name]);
     const event = streams[name][seq - 1];
@@ -132,7 +140,11 @@ export function replayParallel({ hits, trace, streams, limits }, availableNs = I
       assert.ok(!active.has(name));
       active.add(name);
       peak = Math.max(peak, active.size);
-    } else if (event.type === 'attempt_result') assert.ok(active.delete(name));
+    } else if (event.type === 'attempt_result') {
+      // Neither /slow response is released until both GETs have arrived.
+      if (seq === 3) assert.ok(names.every(n => positions[n] >= 2), 'Missing peer at first response');
+      assert.ok(active.delete(name));
+    }
   }
   assert.deepEqual(positions, { first: 12, second: 12 });
   assert.equal(active.size, 0);

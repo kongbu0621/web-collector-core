@@ -131,6 +131,50 @@ test('A29 requires overlapping source requests and both retries to finish', { ti
   }
 });
 
+test('A29 binds the parallel probe to its jobs, retry deadlines and delivered records', { timeout: 60000 }, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'retry-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const actual = await parallel(root);
+  const { first, second } = actual.streams;
+  const runs = new Set([second[0].run_id]);
+  assert.throws(() => replayParallel(actual, Infinity, { runs }), /Reused workload run ID/);
+  // A delayed failed-result event may be emitted exactly when the retry is due.
+  const delayed = structuredClone(actual);
+  const events = delayed.streams.first;
+  events[6].timestamp = events[7].timestamp = events[6].data.not_before;
+  assert.equal(replayParallel(delayed).retries, 2);
+  const shift = (stamp, ms) => new Date(Date.parse(stamp) + ms).toISOString();
+  for (const change of [
+    e => e[0].data.config_hash = '0'.repeat(64),
+    e => e[0].data.versions.node = 'v24.0.0-test',
+    e => e[1].data.backend = 'chromium',
+    e => e[2].data.not_before = e[2].timestamp,
+    e => e[3].data.collected_at = shift(e[2].timestamp, 1),
+    e => e[4].data.discovery.enqueued++,
+    e => e[5].timestamp = shift(e[4].timestamp, -1),
+    e => e[6].data.not_before = shift(e[5].timestamp, 499),
+    e => e[6].data.not_before = shift(e[6].timestamp, 501),
+    e => e[6].data.error.attempt_count++,
+    e => e[7].timestamp = shift(e[6].data.not_before, -1),
+    e => e[8].data.browser_version = '1',
+    e => e[9].data.run_id = second[0].run_id,
+    e => e[9].data.record_key = first[3].data.record_key,
+    e => e[10].data.attempt_count = 1,
+    e => e[10].data.record_count = 0,
+    e => e[11].data.lifecycle_state = 'failed',
+    e => e[11].data.finished_at = shift(e[10].timestamp, -1),
+    e => e[11].data.output = second[11].data.output,
+    (_, r) => r.trace[1].push(0),
+    (_, r) => r.trace = [['first', 1], ['first', 2], ['first', 3],
+      ...r.trace.filter(([name, seq]) => name !== 'first' || seq > 3)],
+    (_, r) => r.hits[0][2][4] = r.hits[0][2][3] + (first[8].data.duration_ms + 1) * 1000 + 1,
+  ]) {
+    const copy = structuredClone(actual);
+    change(copy.streams.first, copy);
+    assert.throws(() => replayParallel(copy));
+  }
+});
+
 test('A29 supervises descendants that outlive their parent between PID samples', { timeout: 30000 }, () => {
   const probe = grace => JSON.parse(execFileSync('/usr/bin/python3', ['-IB', '-c', `
 import json,os,runpy,sys

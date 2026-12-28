@@ -70,7 +70,8 @@ function inspect(dir) {
   // The worker runs the parallel fixture, then three serial timeout cases,
   // then the observer. None of those time spans can overlap.
   const { nativeCases, timeoutMs } = lifecycle(json('lifecycle.json'));
-  const overlap = replayParallel(json('parallel.json'), setupNs - timeoutMs * 1_000_000);
+  const overlap = replayParallel(json('parallel.json'), setupNs - timeoutMs * 1_000_000,
+    { runs, versions: start.versions });
   assert.deepEqual(readdirSync(dir).sort(), Object.keys(hashes).sort());
   // Flag material sustained changes for investigation. These review triggers
   // are additional to process exit, file removal and per-page checks.

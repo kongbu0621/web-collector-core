@@ -51,6 +51,21 @@ test('A29 replays twelve live pages and rejects contradictory journals and sched
     r => r.sources[2].sqlite.records[2].content_hash = '0'.repeat(64),
     r => r.sources[1].state.output.records = 'baseline.jsonl',
     r => r.sources[0].rows[1].payload.title = 'wrong',
+    r => {
+      const s = r.sources[1], record = s.events[3].data;
+      record.collected_at = new Date(Date.parse(s.events[1].timestamp) - 1).toISOString();
+      s.rows[0] = record;
+      s.sqlite.records[0].json = JSON.stringify(record);
+      s.log[3] = s.events[3];
+      s.sqlite.events[3].json = JSON.stringify(s.events[3]);
+    },
+    r => {
+      const s = r.sources[2];
+      s.state.finished_at = new Date(Date.parse(s.events[17].timestamp) + 1).toISOString();
+      s.events[17].data = s.state;
+      s.log[17] = s.events[17];
+      s.sqlite.events[17].json = JSON.stringify(s.events[17]);
+    },
     r => r.sources[2].sqlite.integrity[0].integrity_check = 'bad',
     r => r.sources[1].events.splice(8, 4),
     r => r.base = 'http://127.0.0.2:4444',

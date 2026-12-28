@@ -352,6 +352,7 @@
     "A29 bounds fixture timestamps across rounds with one monotonic clock offset",
     "A29 bounds the final observation gap and validates empty PID lists",
     "A29 requires overlapping source requests and both retries to finish",
+    "A29 binds the parallel probe to its jobs, retry deadlines and delivered records",
     "A29 supervises descendants that outlive their parent between PID samples",
     "full core identity retains file, label, count, type and nesting independent of TAP ordinal",
     "G12 rejects disconnected requirements, shifted tests and missing implementation",
