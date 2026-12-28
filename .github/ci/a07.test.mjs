@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { readReviewKey, signReceipt } from '../../scripts/practice-key.mjs';
 import { prepareLive, prepareOutput } from '../../scripts/practice-output.mjs';
-import { permission } from '../../scripts/practice-permission.mjs';
+import { checkPracticeRuntime, permission } from '../../scripts/practice-permission.mjs';
 import { checkedOutcome, evaluate, renderSummary } from './report.mjs';
 import { link, reviewedCoreSha256 } from './trace.mjs';
 import anchors from './acceptance.json' with { type: 'json' };
@@ -439,4 +439,44 @@ test('A07 stops before a preflight with a lost destination and before writing in
   assert.equal(fetch.mock.callCount(), 1);
   assert.deepEqual(fs.readdirSync(policy), []);
   assert.equal(fs.readFileSync(report, 'utf8'), 'occupied');
+});
+
+test('A07 requires local storage, the HTTP client and both verified browser launches before live access', () => {
+  for (const platform of ['linux-x64', 'linux-arm64', 'win32-x64']) {
+    const lock = JSON.parse(readFileSync(platform === 'linux-x64' ? 'browsers.lock.json' : 'browser-locks/' + platform + '.json'));
+    const [os, architecture] = platform.split('-');
+    const inputs = { platform, versions: { impit: 'pinned' } };
+    for (const chromium of ['chromium-headless', 'chromium-full']) {
+      const manifest = {};
+      const doctor = { platform: os, architecture, node_supported: true, storage_available: true,
+        versions: { ...inputs.versions }, data_directory: { checked: true, writable: true },
+        backends: { impit: { available: true } } };
+      for (const [name, build] of [['chromium', chromium], ['camoufox', 'camoufox']]) {
+        const directory = join(tmpdir(), build);
+        manifest[name] = { build, directory };
+        doctor.backends[name] = { available: true, launch_verified: true, request_guard_verified: true,
+          path: join(directory, lock.builds[build].executable), version: lock.builds[build].version };
+      }
+      const sample = { doctor, manifest, lock };
+      checkPracticeRuntime(doctor, manifest, lock, inputs);
+      const reject = change => {
+        const row = structuredClone(sample);
+        change(row);
+        assert.throws(() => checkPracticeRuntime(row.doctor, row.manifest, row.lock, inputs), String(change));
+      };
+      for (const change of [
+        s => s.doctor.node_supported = false, s => s.doctor.storage_available = false,
+        s => s.doctor.data_directory.checked = false, s => s.doctor.data_directory.writable = null,
+        s => s.doctor.backends.impit.available = false, s => s.doctor.versions.impit = 'changed',
+        s => s.lock.platform = 'other', s => s.doctor.architecture = 'other',
+        s => s.lock.builds['chromium-headless'].version = 'different-from-receipt',
+      ]) reject(change);
+      for (const name of ['chromium', 'camoufox']) {
+        reject(s => delete s.manifest[name]);
+        reject(s => s.manifest[name].build = 'wrong');
+        for (const field of ['available', 'launch_verified', 'request_guard_verified', 'version', 'path'])
+          reject(s => delete s.doctor.backends[name][field]);
+      }
+    }
+  }
 });

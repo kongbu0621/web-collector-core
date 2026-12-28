@@ -7,14 +7,13 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { buildDigest, testsDigest } from '../.github/ci/core.mjs';
 import { verifyCheckout } from '../.github/ci/checkout.mjs';
-import { publicReceipt, verifyReceipt } from '../.github/ci/a07.mjs';
-import { collect, versions } from '../dist/index.js';
+import { capabilities, collect, versions } from '../dist/index.js';
 import { decodeJson } from './install-browsers.mjs';
 import { signReceipt } from './practice-key.mjs';
 import { prepareLive, prepareOutput } from './practice-output.mjs';
 import { evaluateSamples, replaySample, stop } from './practice-evidence.mjs';
 import { PracticeFiles } from './practice-files.mjs';
-import { permission, remainingWindow } from './practice-permission.mjs';
+import { checkPracticeRuntime, permission, remainingWindow } from './practice-permission.mjs';
 import { maximumIntervalMs, minimumIntervalMs, minimumPreflightMs } from './practice-plan.mjs';
 import { configuration, digest, plan } from './practice-source.mjs';
 import { verifyPackagedBuild } from './architecture.mjs';
@@ -76,7 +75,8 @@ async function main() {
   assert.ok(['linux-arm64', 'linux-x64', 'win32-x64'].includes(platform));
   const http = readFileSync('browsers.lock.json', 'utf8');
   const browser = platform === 'linux-x64' ? http : readFileSync('browser-locks/' + platform + '.json', 'utf8');
-  assert.equal(JSON.parse(browser).platform, platform);
+  const lock = JSON.parse(browser);
+  assert.equal(lock.platform, platform);
   const runtime = { http, browser, versions: versions() };
   const files = new PracticeFiles();
   function inputs() {
@@ -101,8 +101,21 @@ async function main() {
   stage = 'build';
   const before = inputs();
   if (document) assert.deepEqual(document.inputs, before);
+  else {
+    // Finish all local diagnostics before spending the first live request.
+    // Archived evidence remains replayable without launching either browser.
+    stage = 'runtime';
+    reportFile.check();
+    const manifest = decodeJson(files.read(browser_manifest, 1048576), 'browser manifest');
+    assert.ok(manifest?.chromium && manifest.camoufox);
+    const doctor = await capabilities({ browser_manifest, data_dir });
+    checkPracticeRuntime(doctor, manifest, lock, before);
+    files.recheck();
+    verifyCheckout(head);
+    reportFile.check();
+    assert.equal(readdirSync(data_dir).length, 0);
+  }
   stage = 'permission';
-  reportFile?.check();
   const policy = await permission(data_dir, expected === undefined
     ? { live: true, checkOutput: reportFile.check } : { saved: document.permission }, files);
   assert.ok(Number.isInteger(policy.interval) && policy.interval >= minimumIntervalMs && policy.interval <= maximumIntervalMs);

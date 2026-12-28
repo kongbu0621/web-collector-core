@@ -6,6 +6,7 @@ import robotsParser from 'robots-parser';
 import ts from 'typescript';
 import { crawlInterval, homeOutcome, mediaType } from './diagnose-practice-proxy.mjs';
 import { decodeJson } from './install-browsers.mjs';
+import { probeEvidence } from './browser-acceptance.mjs';
 import { collectorIdentity } from '../dist/contracts/client-identity.js';
 import { isChallenge } from '../dist/backends/impit.js';
 import { join } from 'node:path';
@@ -17,6 +18,19 @@ import { content, digest, legacyOrigin as origin, legacyTargets } from './practi
 
 const agent = 'web-collector-core';
 const robotsUrl = origin + '/robots.txt';
+
+// A07 uses all three backends. A manifest digest alone does not establish
+// that either browser can launch or enforce the request guard.
+export function checkPracticeRuntime(doctor, manifest, lock, inputs) {
+  assert.equal(doctor.node_supported, true);
+  assert.equal(doctor.storage_available, true);
+  assert.equal(doctor.data_directory.checked, true);
+  assert.equal(doctor.data_directory.writable, true);
+  assert.deepEqual(doctor.versions, inputs.versions);
+  const probes = probeEvidence(doctor, manifest, lock, manifest.chromium.build, inputs.platform);
+  // The public receipt binds the Chromium version to the headless pin.
+  assert.equal(probes.chromium.version, lock.builds['chromium-headless'].version);
+}
 
 // Historical offline fixtures only. No request is dispatched to the former site.
 export function checkRules(text) {
