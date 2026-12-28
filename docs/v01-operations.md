@@ -623,6 +623,8 @@ node /absolute/current/tests/diagnostics/stability.mjs docs/evidence/s57-stabili
 
 先编译干净的源码检出，使用已校验的本机浏览器清单。选择独立、无代理或凭据的环境。下面的 POSIX 示例创建私有目录。只有显式指定 `--live` 才能发起实测。在线和离线参数互斥，不允许在公共 CI 实测。
 
+把新数据目录、报告和签名回执放在仓库外，使用规范的绝对路径，父目录不能经过符号链接。数据目录须为空，脚本可创建最后一级。报告和回执须使用未占用的文件名，父目录须存在且可写。保留数据目录下的 `practice-policy` 和 `runs` 给原始证据使用。脚本在预检前核对输出位置，运行中发现目录替换或文件名被占用时停止。只读复核无需移动旧归档。
+
 ```bash
 work=$(mktemp -d)
 node scripts/verify-real-sources.mjs --live --data-dir "$work/data" \

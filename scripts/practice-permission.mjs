@@ -7,8 +7,8 @@ import { collectorIdentity } from '../dist/contracts/client-identity.js';
 import { isChallenge } from '../dist/backends/impit.js';
 import { join } from 'node:path';
 import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { negativeDigest } from './practice-plan.mjs';
-import { content, digest, legacyOrigin as origin, legacyTargets, quotes, sandbox, targets } from './practice-source.mjs';
+import { maximumIntervalMs, minimumIntervalMs as minimum, negativeDigest, preflight, preflightTimeoutMs, targets } from './practice-plan.mjs';
+import { content, digest, legacyOrigin as origin, legacyTargets } from './practice-source.mjs';
 
 const agent = 'web-collector-core';
 const robotsUrl = origin + '/robots.txt';
@@ -35,26 +35,14 @@ export function checkExercises(html) {
   for (const { path } of [legacyTargets.dynamic, legacyTargets.antibot]) assert.ok(links.includes(origin + path));
 }
 
-const directory = 'https://toscrape.com';
 const headerPath = targets.antibot.path;
 const limit = 524288;
-const minimum = 3000;
-const checks = [
-  ['catalog-rules', directory + '/robots.txt', ['/']],
-  ['catalog', directory + '/'],
-  ['quote-rules', quotes + '/robots.txt', ['/', '/js/', '/static/jquery.js']],
-  ['unrendered', quotes + '/js/'],
-  ['exercise-rules', sandbox + '/robots.txt', ['/pages/', '/pages/advanced/', headerPath]],
-  ['exercises', sandbox + '/pages/'],
-  ['advanced', sandbox + '/pages/advanced/'],
-  ['negative', sandbox + headerPath],
-];
 
 export function permittedInterval(url, paths, text) {
   assert.ok(/^\s*user-agent\s*:/im.test(text));
   const rules = robotsParser(url, text);
   const interval = Math.max(minimum, crawlInterval(text));
-  assert.ok(interval <= 10000 && (rules.getCrawlDelay(agent) ?? 0) * 1000 <= interval);
+  assert.ok(interval <= maximumIntervalMs && (rules.getCrawlDelay(agent) ?? 0) * 1000 <= interval);
   for (const path of paths) assert.equal(rules.isAllowed(new URL(path, url).href, agent), true);
   return interval;
 }
@@ -101,7 +89,7 @@ async function get(key, url) {
   let response;
   try {
     response = await fetch(url, { redirect: 'manual', credentials: 'omit',
-      headers: { 'user-agent': collectorIdentity }, signal: AbortSignal.timeout(20000) });
+      headers: { 'user-agent': collectorIdentity }, signal: AbortSignal.timeout(preflightTimeoutMs) });
   } catch (error) {
     const code = error?.cause?.code;
     console.error('preflight', key, error?.name === 'TimeoutError' ? 'timeout' : networkErrors.has(code) ? code : 'transport');
@@ -125,7 +113,7 @@ async function get(key, url) {
 }
 
 export function verifyResponse(key, status, type, bytes) {
-  const [, url, paths] = checks.find(([id]) => id === key);
+  const [, url, paths] = preflight.find(([id]) => id === key);
   assert.ok(bytes.length <= limit);
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   if (paths) {
@@ -153,23 +141,31 @@ export function verifyResponse(key, status, type, bytes) {
 
 // Re-parse the same bounded, private responses on replay. No URL, filename
 // or network-mode decision can come from data in the supplied report.
-export async function permission(dataDir, { live = false, saved }) {
+export async function permission(dataDir, { live = false, saved, checkOutput }) {
   assert.equal(typeof live, 'boolean');
-  assert.ok(live ? saved === undefined : Array.isArray(saved?.entries) && saved.entries.length === checks.length);
+  assert.ok(live ? saved === undefined : Array.isArray(saved?.entries) && saved.entries.length === preflight.length);
   const dir = join(dataDir, 'practice-policy');
   if (live) mkdirSync(dir, { mode: 0o700 });
-  assert.ok(lstatSync(dir).isDirectory());
+  const original = lstatSync(dir, { bigint: true });
+  assert.ok(original.isDirectory());
+  const checkDirectory = () => {
+    const current = lstatSync(dir, { bigint: true });
+    assert.ok(current.isDirectory() && original.dev === current.dev && original.ino === current.ino);
+  };
   let interval = minimum;
   const entries = [];
-  for (const [key, url] of checks) {
+  for (const [key, url] of preflight) {
     const file = join(dir, key);
     let row, bytes;
     if (live) {
       if (entries.length) await sleep(interval + 100);
+      checkOutput?.();
+      checkDirectory();
       const started = new Date().toISOString();
       const response = await get(key, url);
       bytes = response.bytes;
       row = { key, url, started, finished: new Date().toISOString(), status: response.status, type: response.type, sha256: digest(bytes) };
+      checkDirectory();
       writeFileSync(file, bytes, { flag: 'wx', mode: 0o600 });
     } else {
       const stat = lstatSync(file);

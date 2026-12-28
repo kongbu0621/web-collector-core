@@ -148,7 +148,9 @@ node scripts/verify-real-sources.mjs --data-dir "$work/data" --report "$work/rep
   --signing-key "$A07_SIGNING_KEY" --public-receipt "$work/a07.txt"
 ```
 
-签发使用未占用的输出路径。只在退出 0 后使用本次输出。核对主干提交与本地提交相同，再将该单行回执交给严格验收。输入内容可被看到，Base64URL 编码不提供保密性。
+签发使用[仓库外未占用的输出路径](v01-operations.md#运行与复核)。脚本先核对公开字段、预检间隔、各次采集时长和证据时效，再读私钥。只有对应公钥与仓库公钥一致时才签名。写出前重新验签、检查时效并复核检出及输出位置。只在退出 0 后使用本次输出。核对主干提交与本地提交相同，再将该单行回执交给严格验收。输入内容可被看到，Base64URL 编码不提供保密性。
+
+预检共 7 个间隔。前 4 个至少各 3 秒，最后一次 robots 检查后的 3 个至少各达到最终间隔。每次成功采集都要给同源的 robots 请求与页面请求留出完整间隔，实际耗时和起止时间跨度均须满足这一条件。单次实际耗时最多 110 秒，向上取整最多可比时间跨度多 1 毫秒。
 
 ```bash
 gh workflow run v01-ci.yml --ref main -f require_release=true -f a07_receipt="$(cat "$work/a07.txt")"

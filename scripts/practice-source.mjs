@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { validateConfig, validateRequest } from '../dist/index.js';
 
-import { targets } from './practice-plan.mjs';
+import { runTimeoutMs, targets } from './practice-plan.mjs';
 export { modes, plan, quotes, sandbox, targets } from './practice-plan.mjs';
 
 export const legacyOrigin = 'https://www.scrapingcourse.com';
@@ -28,7 +28,7 @@ function build({ kind, mode }, interval, profile) {
       ...(current && { auth_selector: 'form input[type="password"]' }) },
     limits: { min_interval_ms: interval, max_pages: 1, max_redirects: 0, max_attempts_per_request: 1,
       max_total_attempts: 1, max_browser_requests: 45, http_timeout_ms: current ? 20000 : 14000,
-      browser_timeout_ms: 90000, run_timeout_ms: 110000, challenge_wait_ms: current ? 0 : kind === 'antibot' ? 15000 : 3000,
+      browser_timeout_ms: 90000, run_timeout_ms: runTimeoutMs, challenge_wait_ms: current ? 0 : kind === 'antibot' ? 15000 : 3000,
       ...(current && { max_depth: 0, max_response_bytes: 1048576 }) },
     extraction: { adapter: 'html', item_selector: selector, fields: { text: { selector: ':scope' } }, required_fields: ['text'] },
   });

@@ -1,7 +1,24 @@
 import assert from 'node:assert/strict';
-import { createPrivateKey } from 'node:crypto';
+import { createPrivateKey, createPublicKey, sign } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync } from 'node:fs';
 import { isAbsolute, resolve, sep } from 'node:path';
+import { authority, publicReceipt, validateReceipt, verifyReceipt } from '../.github/ci/a07.mjs';
+
+// Called after offline replay. Validate the projection before opening the key,
+// then recheck the actual token with a fresh clock and the pinned public key.
+export function signReceipt(result, pin, keyPath) {
+  const card = publicReceipt(result, pin);
+  const expected = () => ({ ...result.inputs, integrity: result.inputs.package.integrity, checkedAt: new Date().toISOString() });
+  validateReceipt(card, expected());
+  const body = Buffer.from(JSON.stringify(card));
+  const reviewer = authority();
+  const key = readReviewKey(keyPath);
+  assert.ok(createPublicKey(key).equals(reviewer));
+  const signature = sign(null, body, key);
+  const token = body.toString('base64url') + '.' + signature.toString('base64url');
+  verifyReceipt(token, expected());
+  return token;
+}
 
 // Called only after private replay. Check the opened file as well as the
 // supplied path. O_NOFOLLOW alone does not cover links in parent directories.
