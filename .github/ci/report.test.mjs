@@ -37,7 +37,7 @@ test('CI success never grants release without external validation', () => {
   const result = evaluate(success(), validators);
   assert.equal(result.ci, 'PASS');
   assert.equal(result.release, 'BLOCKED');
-  assert.ok(accepts(result, false));
+  assert.equal(accepts(result, false), false, 'An aggregate without workflow identity cannot authorize acceptance');
   assert.ok(!accepts(result, true));
   assert.equal(result.releaseChecks.find(c => c.id.startsWith('A07')).status, 'BLOCKED');
 });

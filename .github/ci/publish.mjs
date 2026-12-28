@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sha } from './evidence.mjs';
-import { checkedOutcome, renderSummary } from './report.mjs';
+import { checkedOutcome, checkWorkflowChecks, renderSummary } from './report.mjs';
 import { practiceCheck, receiptFrom } from './a07.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import policy from './pr21.json' with { type: 'json' };
@@ -33,6 +33,7 @@ export function verifiedSummary(dir, env) {
   const accepted = checkedOutcome(result, result.requireRelease, env.INCLUDE_STABILITY === 'true');
   assert.equal(env.REPORT_OUTCOME, accepted ? 'success' : 'failure',
     'Unexpected report step outcome');
+  checkWorkflowChecks(result.checks, env, env.INCLUDE_STABILITY === 'true');
   const markdown = renderSummary(result);
   assert.equal(readFileSync(join(dir, 'summary.md'), 'utf8'), markdown, 'Summary differs from report');
   return markdown + '[Download acceptance evidence](' + env.ARCHIVE_URL + ')\n';

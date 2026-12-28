@@ -384,12 +384,54 @@ export function verify(dir, head, run, attempt, stability = false) {
     },
   };
 }
+// Read a fresh Actions snapshot at evaluation and again after the upload.
+// A download step cannot override its producer's result or supply its digest.
+export function workflowSteps(env, stability) {
+  const steps = decodeJson(Buffer.from(env.STEP_RESULTS), 'workflow steps', false);
+  assert.ok(steps && typeof steps === 'object' && !Array.isArray(steps));
+  if (steps.core?.outcome !== 'failure' && env.CORE_OUTCOME !== 'success')
+    steps.core = { outcome: env.CORE_OUTCOME };
+  if (stability) steps.stability = browserStep(steps.stability, env.STABILITY_OUTCOME, env.STABILITY_SHA256);
+  steps.windows = browserStep(steps.windows, env.WINDOWS_OUTCOME, env.WINDOWS_SHA256);
+  Object.assign(steps, browserOutcomes(steps.browsers, env));
+  return steps;
+}
+
+function stepStatus(outcome) {
+  if (outcome === 'failure') return 'FAIL';
+  if (outcome === 'cancelled') return 'BLOCKED';
+  return outcome === 'success' ? 'PASS' : 'NOT_RUN';
+}
+
+// A successful command may still have produced invalid evidence. Preserve
+// that diagnostic separately from an actual command or download failure.
+export function checkWorkflowChecks(checks, env, stability) {
+  const steps = workflowSteps(env, stability);
+  assert.deepEqual(checks.map(c => c.id), checkIds(stability));
+  for (const row of checks) {
+    const { id, evidence, reason } = row;
+    const status = stepStatus(steps[id]?.outcome);
+    if (status !== 'PASS' || stepOnly.has(id)) {
+      assert.deepEqual(row, { id, status }, 'Workflow step outcome differs: ' + id);
+    } else if (row.status === 'FAIL') {
+      assert.ok(typeof reason === 'string' && reason.length <= 300, 'Missing validation diagnostic: ' + id);
+      assert.deepEqual(row, { id, status: 'FAIL', reason }, 'Unexpected failure fields: ' + id);
+    } else {
+      assert.ok(evidence && typeof evidence === 'object' && !Array.isArray(evidence), 'Missing evidence: ' + id);
+      assert.deepEqual(row, { id, status, evidence }, 'Workflow step outcome differs: ' + id);
+      if (id !== 'core') {
+        const digest = steps[id].outputs?.sha256;
+        assert.match(digest, /^[a-f0-9]{64}$/, 'Missing step digest: ' + id);
+        assert.equal(evidence.reportSha256, digest, 'Workflow step digest differs: ' + id);
+      }
+    }
+  }
+}
+
 export function evaluate(steps, validators, stability = false, receipt = '') {
   const checks = checkIds(stability).map(id => {
-    const outcome = steps[id]?.outcome;
-    if (outcome === 'failure') return { id, status: 'FAIL' };
-    if (outcome === 'cancelled') return { id, status: 'BLOCKED' };
-    if (outcome !== 'success') return { id, status: 'NOT_RUN' };
+    const status = stepStatus(steps[id]?.outcome);
+    if (status !== 'PASS') return { id, status };
     try {
       if (stepOnly.has(id)) return { id, status: 'PASS' };
       assert.equal(typeof validators[id], 'function', 'Missing validator: ' + id);
@@ -436,9 +478,6 @@ function summarize(checks, stability, receipt) {
 // Reconcile the independently reported inputs in a successful workflow.
 // Raw artifact validation remains the responsibility of verify() and replay().
 function sameCandidate({ head, run, attempt, checks }) {
-  assert.match(head, /^[a-f0-9]{40}$/);
-  assert.match(run, /^[1-9]\d*$/);
-  assert.match(attempt, /^[1-9]\d*$/);
   const evidence = Object.fromEntries(checks.map(c => [c.id, c.evidence]));
   const { baseline, consumer, core, browsers, network, windows, stability } = evidence;
   for (const { id, evidence: row } of checks)
@@ -477,7 +516,17 @@ export function checkedOutcome(result, requireRelease, stability) {
   assert.equal(typeof requireRelease, 'boolean');
   assert.equal(typeof stability, 'boolean');
   if (requireRelease) assert.ok(stability);
-  const { checks, ci, release, releaseChecks, coverage: matrix, optional } = result;
+  // evaluate() only computes the aggregate. A decision about a workflow
+  // always requires its identity, including on the diagnostic path.
+  const { checks, ci, release, releaseChecks, coverage: matrix, optional, ...identity } = result;
+  const { head, run, attempt, event } = identity;
+  assert.match(head, /^[a-f0-9]{40}$/);
+  assert.match(run, /^[1-9]\d*$/);
+  assert.match(attempt, /^[1-9]\d*$/);
+  assert.ok(['push', 'pull_request', 'workflow_dispatch'].includes(event));
+  if (stability) assert.equal(event, 'workflow_dispatch');
+  assert.deepEqual(identity, { head, run, attempt, event, baseline: policy.baseline, rf4: policy.rf4, requireRelease },
+    'Invalid workflow identity or mode');
   assert.deepEqual(checks.map(c => c.id), checkIds(stability), 'Unexpected CI checks');
   assert.ok(checks.every(c => ['PASS', 'FAIL', 'BLOCKED', 'NOT_RUN'].includes(c.status)));
   const receipt = receiptFrom(result);
@@ -488,11 +537,7 @@ export function checkedOutcome(result, requireRelease, stability) {
   assert.deepEqual(releaseChecks, expected.releaseChecks);
   assert.deepEqual(matrix, expected.coverage);
   assert.deepEqual(optional, expected.optional);
-  if (requireRelease || 'requireRelease' in result) {
-    assert.equal(result.requireRelease, requireRelease);
-    if (stability) assert.equal(result.event, 'workflow_dispatch');
-    if (ci === 'PASS') sameCandidate(result);
-  }
+  if (ci === 'PASS') sameCandidate(result);
   return ci === 'PASS' && receipt !== 'invalid' && (!requireRelease || (release === 'PASS' && complete(matrix)));
 }
 
@@ -540,17 +585,11 @@ export function renderSummary(result) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const dir = 'artifacts/ci';
   mkdirSync(dir, { recursive: true });
-  const { STEP_RESULTS, REQUIRE_RELEASE, GITHUB_SHA: head, GITHUB_RUN_ID: run,
+  const { REQUIRE_RELEASE, GITHUB_SHA: head, GITHUB_RUN_ID: run,
     GITHUB_RUN_ATTEMPT: attempt } = process.env;
   assert.ok(['true', 'false'].includes(REQUIRE_RELEASE), 'Expected explicit release mode');
-  const steps = JSON.parse(STEP_RESULTS);
-  // A successful download cannot turn a failed test process into a pass.
-  if (steps.core?.outcome !== 'failure' && process.env.CORE_OUTCOME !== 'success')
-    steps.core = { outcome: process.env.CORE_OUTCOME };
   const stability = REQUIRE_RELEASE === 'true' || process.env.INCLUDE_STABILITY === 'true';
-  if (stability) steps.stability = browserStep(steps.stability, process.env.STABILITY_OUTCOME, process.env.STABILITY_SHA256);
-  steps.windows = browserStep(steps.windows, process.env.WINDOWS_OUTCOME, process.env.WINDOWS_SHA256);
-  Object.assign(steps, browserOutcomes(steps.browsers, process.env));
+  const steps = workflowSteps(process.env, stability);
   const result = {
     head, run, attempt, event: process.env.GITHUB_EVENT_NAME, baseline: policy.baseline,
     rf4: policy.rf4, requireRelease: REQUIRE_RELEASE === 'true',
