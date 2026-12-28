@@ -363,6 +363,10 @@ test('A07 keeps new practice files outside the checkout and out of evidence tree
   const dir = fs.mkdtempSync(join(fs.realpathSync(tmpdir()), 'practice-output-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const data = join(dir, 'data'), path = join(dir, 'report');
+  for (const file of [join(dir, 'absent', 'report'), join(data, 'runs'), join(data, 'practice-policy')]) {
+    assert.throws(() => prepareLive(data, file));
+    assert.ok(!fs.existsSync(data));
+  }
   const report = prepareLive(data, path);
   for (const file of [resolve('docs', 'new.json'), resolve('dist', 'new.json'), data, path + sep,
     join(dir, 'missing', 'file'), join(data, 'runs'), join(data, 'practice-policy')]) {

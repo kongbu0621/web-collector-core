@@ -18,13 +18,17 @@ function directory(path) {
   return info;
 }
 
-// The parent can change during collection or replay. Recheck its identity
-// and keep exclusive creation as the final no-overwrite check.
-export function prepareOutput(path, dataDir, checkData) {
+function checkLocation(path, dataDir) {
   outsideCheckout(path);
   // Writing inside either tree could make the very next replay fail.
-  const rel = relative(realpathSync.native(dataDir), path);
-  assert.ok(rel && !['practice-policy', 'runs'].includes(rel.split(sep)[0].toLowerCase()));
+  const first = relative(dataDir, path).split(sep)[0];
+  assert.ok(first && !['practice-policy', 'runs'].includes(process.platform === 'win32' ? first.toLowerCase() : first));
+  assert.ok(!lstatSync(path, { throwIfNoEntry: false }));
+}
+
+// The parent can change during collection or replay. Recheck its identity
+// and keep exclusive creation as the final no-overwrite check.
+function writer(path, checkData) {
   const parent = dirname(path);
   const original = directory(parent);
   function check() {
@@ -40,18 +44,22 @@ export function prepareOutput(path, dataDir, checkData) {
   } };
 }
 
+export function prepareOutput(path, dataDir) {
+  checkLocation(path, realpathSync.native(dataDir));
+  return writer(path);
+}
+
 export function prepareLive(path, report) {
   outsideCheckout(path);
-  outsideCheckout(report);
-  assert.ok(relative(path, report));
-  assert.ok(!lstatSync(report, { throwIfNoEntry: false }));
+  checkLocation(report, path);
   if (!lstatSync(path, { throwIfNoEntry: false })) {
+    if (dirname(report) !== path) directory(dirname(report));
     directory(dirname(path));
     mkdirSync(path, { mode: 0o700 });
   }
   const original = directory(path);
   assert.equal(readdirSync(path).length, 0);
-  return prepareOutput(report, path, () => {
+  return writer(report, () => {
     const current = directory(path);
     assert.ok(current.dev === original.dev && current.ino === original.ino);
     if (process.platform !== 'win32')
