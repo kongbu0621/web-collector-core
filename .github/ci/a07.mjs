@@ -92,19 +92,41 @@ export function verifyReceipt(token, expected, key = authority()) {
 }
 
 export function practiceCheck(checks, token) {
-  if (token === '') return { id, status: 'BLOCKED' };
+  // The private trials do not replace the browser regressions or the final
+  // checkout check. Keep a verified receipt for replay even on a failed job.
+  const status = name => checks.find(c => c.id === name)?.status;
+  const required = ['baseline', 'core', 'consumer', 'browsers', 'inputs'].map(status);
+  const outcome = required.includes('FAIL') ? 'FAIL'
+    : token !== '' && required.every(s => s === 'PASS') ? 'PASS' : 'BLOCKED';
+  if (token === '') return { id, status: outcome };
   try {
     const evidence = name => {
       const row = checks.find(c => c.id === name);
       assert.equal(row.status, 'PASS');
       return row.evidence;
     };
-    const { head, tree, checkedAt, sha256 } = evidence('baseline');
+    // baseline.mjs emits the complete JSON object plus a newline. Bind the
+    // assessment clock to that producer even when another job failed.
+    const { reportSha256, ...baseline } = evidence('baseline');
+    assert.equal(sha(JSON.stringify(baseline, null, 2) + '\n'), reportSha256);
+    const { head, tree, checkedAt, sha256 } = baseline;
     const { build, testsSha256 } = evidence('core');
-    const { integrity } = evidence('consumer');
+    const consumer = evidence('consumer');
+    const { integrity } = consumer;
+    assert.equal(baseline.testsSha256, testsSha256);
+    assert.equal(consumer.candidate.lock, sha256['package-lock.json']);
     const card = verifyReceipt(token, { head, tree, checkedAt, build, tests: testsSha256,
       dependencies: sha256['package-lock.json'], integrity });
-    return { id, status: 'PASS', receipt: token, reportSha256: card.report };
+    assert.equal(baseline.sha256['browsers.lock.json'], card.http);
+    if (status('browsers') === 'PASS') {
+      const browsers = evidence('browsers');
+      assert.equal(browsers.lock, card.http);
+      assert.equal(browsers.build, build);
+      assert.equal(browsers.testsSha256, testsSha256);
+      assert.match(consumer.sha256, hash);
+      assert.equal(browsers.consumer.sha256, consumer.sha256);
+    }
+    return { id, status: outcome, receipt: token, reportSha256: card.report };
   } catch {
     // Invalid input can contain arbitrary text. Never log or archive it.
     return { id, status: 'FAIL', receipt: 'invalid' };

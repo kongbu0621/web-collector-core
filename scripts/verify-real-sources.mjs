@@ -1,10 +1,9 @@
 // Opt-in, local only. Never run live site access in a public workflow.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { createPrivateKey, sign } from 'node:crypto';
-import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync,
-  readdirSync, realpathSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join, sep } from 'node:path';
+import { sign } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { isAbsolute, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { buildDigest, testsDigest } from '../.github/ci/core.mjs';
@@ -13,6 +12,7 @@ import { publicReceipt, verifyReceipt } from '../.github/ci/a07.mjs';
 import { collect, versions } from '../dist/index.js';
 import { decodeJson } from './install-browsers.mjs';
 import { evaluateSamples, replaySample, stop } from './practice-evidence.mjs';
+import { readReviewKey } from './practice-key.mjs';
 import { permission } from './practice-permission.mjs';
 import { configuration, digest, plan } from './practice-source.mjs';
 import { verifyPackagedBuild } from './architecture.mjs';
@@ -58,18 +58,7 @@ function packageIdentity() {
 function issue(result, pin, keyPath, output) {
   const card = publicReceipt(result, pin);
   const body = Buffer.from(JSON.stringify(card));
-  assert.equal(process.platform, 'linux');
-  assert.ok(!realpathSync(keyPath).startsWith(realpathSync('.') + sep));
-  const fd = openSync(keyPath, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-  let signature;
-  try {
-    const info = fstatSync(fd);
-    assert.ok(info.isFile() && info.uid === process.getuid() && info.nlink === 1 &&
-      (info.mode & 0o077) === 0 && info.size > 0 && info.size < 4096);
-    const key = createPrivateKey(readFileSync(fd));
-    assert.equal(key.asymmetricKeyType, 'ed25519');
-    signature = sign(null, body, key);
-  } finally { closeSync(fd); }
+  const signature = sign(null, body, readReviewKey(keyPath));
   const token = body.toString('base64url') + '.' + signature.toString('base64url');
   verifyReceipt(token, { ...result.inputs, integrity: result.inputs.package.integrity, checkedAt: new Date().toISOString() });
   verifyCheckout(result.inputs.head);

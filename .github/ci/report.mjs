@@ -482,6 +482,10 @@ export function checkedOutcome(result, requireRelease, stability) {
   assert.ok(checks.every(c => ['PASS', 'FAIL', 'BLOCKED', 'NOT_RUN'].includes(c.status)));
   const receipt = receiptFrom(result);
   if (receipt) assert.equal(result.event, 'workflow_dispatch');
+  if (receipt && receipt !== 'invalid') {
+    assert.equal(checks.find(c => c.id === 'baseline').evidence?.head, result.head,
+      'A07 receipt belongs to a different workflow commit');
+  }
   const expected = summarize(checks, stability, receipt);
   assert.equal(ci, expected.ci);
   assert.equal(release, expected.release);
