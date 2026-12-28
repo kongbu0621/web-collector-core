@@ -209,9 +209,9 @@
     {
       "path": "node_modules/minimatch",
       "sourceVersion": "11.0.12",
-      "version": "11.0.29",
+      "version": "11.0.30",
       "license": "BlueOak-1.0.0",
-      "integrity": "sha512-sFRjYONExg+IASitKuTR1whjxXyMrAr2ikNo05t48VXeu0r+IkgWqu1Mhmf3JczxGnDcOnCIp1vc5RlsubdL5w=="
+      "integrity": "sha512-7jF/p7FDA/FuNluiP75H1ZBHTpJLQNAVOv4GLorK2Dua+jONERuMawbEJ3Za5UHmK4RxIe4Nth/44zpMQDD+uw=="
     },
     {
       "path": "node_modules/node-releases",

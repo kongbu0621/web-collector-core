@@ -7,7 +7,7 @@ import { decodeJson } from '../../scripts/install-browsers.mjs';
 // review-browser-archives.py before changing these reviewed catalogues.
 const reviewed = {
   'v01-npm-notices.json': '333323bba6eb0382e0758baac813d2916328815dfc4fdffe93a4fb94d443f111',
-  'v01-consumer-notices.json': 'f256e56bef4352195e03c51142c6d1fd3f43cec9b5d42cd601d1cf0b22da50a0',
+  'v01-consumer-notices.json': 'd8f61dd6ce7119ca53e2b4688e7b9a3063172c29b077fcada9d0889fd04bf683',
   'v01-browser-notices.json': 'a487b0072e2502b2b77dab3c64fa270347e5ef831d9ef9b64b934dc067844efe',
 };
 
