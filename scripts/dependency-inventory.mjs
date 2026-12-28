@@ -40,10 +40,12 @@ function packageName(path) {
   return names.at(-1);
 }
 
-function installedPaths(directory, packages) {
+function installedPaths(directory, packages, consumer) {
   const paths = new Set();
   const entries = path => {
-    assert.ok(lstatSync(join(directory, path)).isDirectory(), path);
+    // A source checkout can share its top-level node_modules via a junction.
+    // A fresh consumer must own that directory and all nested installations.
+    if (consumer || path !== 'node_modules') assert.ok(lstatSync(join(directory, path)).isDirectory(), path);
     return readdirSync(join(directory, path)).filter(name => !name.startsWith('.'));
   };
   function visit(prefix) {
@@ -92,7 +94,7 @@ export function verifyTree(directory, lock, project, tarball) {
   assert.equal(lock.lockfileVersion, 3);
   assert.ok([project.name, project.version, project.license].every(nonempty), 'Incomplete project identity');
   const { packages } = lock;
-  const installed = installedPaths(directory, packages);
+  const installed = installedPaths(directory, packages, Boolean(tarball));
   const root = tarball ? 'node_modules/' + project.name : '';
   const entry = packages[root];
   assert.ok(entry, 'Missing lock entry for ' + project.name);

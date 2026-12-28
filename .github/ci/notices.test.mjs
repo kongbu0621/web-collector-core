@@ -166,6 +166,10 @@ test('Consumer installation reads nested notices from disk and verifies the regi
   const check = () => inspectConsumer(dir, lock, pkg, tar, { packages: {} });
   const first = check();
   assert.equal(first.consumerNotices.platform, process.platform + '-' + process.arch);
+  const linked = join(dir, 'linked');
+  mkdirSync(linked);
+  symlinkSync(join(dir, 'node_modules'), join(linked, 'node_modules'), 'junction');
+  assert.throws(() => inspectConsumer(linked, lock, pkg, tar, { packages: {} }), /node_modules/);
   assert.deepEqual(first.consumerNotices.packages, { [path]: [
     { name: 'doc/LICENSE.md', sha256: createHash('sha256').update('abc').digest('hex') },
   ] });
