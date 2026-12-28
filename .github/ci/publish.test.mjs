@@ -39,7 +39,7 @@ function temporary(t) {
 
 // Synthetic step outputs exercise the summary only. No raw archive or release
 // pass is supplied by this fixture.
-function report(stability = false, strict = false, receipt = '') {
+function report(stability = false, strict = false, receipt = '', drift = false) {
   const head = env.GITHUB_SHA, run = env.GITHUB_RUN_ID;
   const digest = path => sha(readFileSync(path));
   const build = sha('dist'), tests = sha('tests'), packageSha256 = sha('pkg');
@@ -65,20 +65,22 @@ function report(stability = false, strict = false, receipt = '') {
   const notices = 'docs/evidence/v01-consumer-notices.json';
   const catalog = JSON.parse(readFileSync(notices));
   const directDependencies = Object.keys(lock.packages[''].dependencies).length;
-  const dependencyDifferences = catalog.differences.length;
+  // A valid install may still resolve the source versions instead of the reviewed updates.
+  const differences = drift ? [] : catalog.differences;
+  const dependencyDifferences = differences.length;
   function review(platform) {
     const [os, cpu] = platform.split('-');
     const pins = new Map(Object.entries(lock.packages).filter(([path]) => path && !catalog.sourceOnly.includes(path)));
-    for (const item of catalog.differences) pins.set(item.path, item);
+    for (const item of differences) pins.set(item.path, item);
     const inventory = Array.from(pins, ([path, { version, license, integrity }]) => {
       const pin = lock.packages[path];
       const installed = (!pin?.cpu || pin.cpu.includes(cpu)) && (!pin?.os || pin.os.includes(os)) &&
         (!pin?.libc || (os === 'linux' && pin.libc.includes('glibc')));
       return { path, version, license, integrity, installed };
     });
-    const { installed, sha256 } = consumerReport(inventory, lock);
-    return { status: 'PASS', platform, installed, checkedAgainst: digest(notices), tree: sha256,
-      differences: dependencyDifferences };
+    const { installed, sha256, omitted, sourceOnly } = consumerReport(inventory, lock);
+    return { status: drift ? 'BLOCKED' : 'PASS', platform, installed, checkedAgainst: digest(notices), tree: sha256,
+      differences: dependencyDifferences, ...(drift ? { delta: { sourceOnly, differences, omitted } } : {}) };
   }
   const version = lock.version;
   const material = candidate({ name: lock.name, version,
@@ -474,12 +476,6 @@ test('G12 checks package counts, reviewed platform trees and delivery materials 
     return verifiedSummary(dir, { ...workflow(), REPORT_OUTCOME: 'success', REPORT_SHA256: sha(bytes) });
   }
   assert.match(publish(original), /package checks passed/);
-  const drift = altered(original, e => Object.assign(e.consumer.review, { status: 'BLOCKED', tree: sha('unreviewed') }));
-  const steps = Object.fromEntries(drift.checks.map(c => [c.id, { outcome: 'success' }]));
-  const validators = Object.fromEntries(drift.checks.map(c => [c.id, () => c.evidence]));
-  Object.assign(drift, evaluate(steps, validators));
-  assert.ok(accepts(drift, false));
-  assert.equal(drift.releaseChecks.find(c => c.id.startsWith('Consumer dependencies')).status, 'BLOCKED');
   for (const change of [
     e => delete e.consumer.integrity, e => e.consumer.integrity = 'sha512-' + sha('bad'),
     e => e.consumer.checks--, e => e.consumer.checks = '39\\n**unexpected**',
@@ -496,6 +492,21 @@ test('G12 checks package counts, reviewed platform trees and delivery materials 
     assert.equal(accepts(copy, false), false, String(change));
     assert.throws(() => publish(copy), undefined, String(change));
   }
+});
+
+test('G12 independently reconstructs blocked consumer resolutions without treating drift as approval', () => {
+  const drift = report(false, false, '', true);
+  assert.ok(accepts(drift, false));
+  assert.equal(drift.releaseChecks.find(c => c.id.startsWith('Consumer dependencies')).status, 'BLOCKED');
+  for (const change of [
+    e => e.browsers.review.tree = e.consumer.review.tree = sha('other'),
+    e => { e.consumer.review.differences++; e.consumer.dependencyDifferences++; },
+    e => e.windows.review.installed++, e => delete e.consumer.review.delta,
+    e => e.browsers.review.delta.omitted.pop(), e => e.windows.review.delta.sourceOnly.push('unknown'),
+    e => e.consumer.review.delta.differences.push({ path: 'node_modules/unknown' }),
+  ]) assert.equal(accepts(altered(drift, change), false), false, String(change));
+  const approved = report();
+  assert.equal(accepts(altered(approved, e => e.consumer.review.delta = {}), false), false);
 });
 
 test('G12 checks Windows native versions and timeout bounds from the original workload', () => {

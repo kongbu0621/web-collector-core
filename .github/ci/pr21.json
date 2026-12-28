@@ -332,6 +332,7 @@
     "G12 requires a complete two-hour A29 measurement on the current attempt",
     "G12 validates coordinated totals against the required tests and supporting checks",
     "G12 checks package counts, reviewed platform trees and delivery materials before display",
+    "G12 independently reconstructs blocked consumer resolutions without treating drift as approval",
     "G12 checks Windows native versions and timeout bounds from the original workload",
     "G12 reconciles A29 trend populations and child exits including a missing final root",
     "completed failure reports survive publication but interrupted reports do not",

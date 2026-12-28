@@ -230,11 +230,12 @@ export function reviewConsumer(deps, platform) {
     assert.deepEqual(deps.omitted, omitted, 'Different optional platform packages');
   }
   return { status: same ? 'PASS' : 'BLOCKED', platform, checkedAgainst: sha(bytes), installed: deps.installed,
-    tree: deps.sha256, differences: deps.differences.length };
+    tree: deps.sha256, differences: deps.differences.length,
+    ...(same ? {} : { delta: { sourceOnly: deps.sourceOnly, differences: deps.differences, omitted: deps.omitted } }) };
 }
 
 // A reviewed tree is reproducible from the notice catalogue and platform
-// omissions. A new (blocked) resolution needs the original installation log.
+// omissions. A blocked review carries the delta needed for the same replay.
 function checkConsumerReviews(checks) {
   const rows = checks.filter(c => c.status === 'PASS' && ['inventory', 'consumer', 'browsers', 'windows'].includes(c.id));
   if (!rows.length) return;
@@ -260,8 +261,14 @@ function checkConsumerReviews(checks) {
     assert.ok(Number.isSafeInteger(review.differences) && review.differences >= 0);
     if (id !== 'windows') assert.equal(install.dependencyDifferences, review.differences);
     assert.match(review.tree, /^[a-f0-9]{64}$/);
-    if (review.status === 'BLOCKED') continue;
+    if (review.status === 'BLOCKED') {
+      const deps = consumerReport(consumerInventory(review.delta, lock), lock);
+      assert.equal(checkResolution(deps), direct);
+      assert.deepEqual(review, reviewConsumer(deps, platform), id + ' unreviewed resolution');
+      continue;
+    }
     assert.equal(review.status, 'PASS');
+    assert.ok(!Object.hasOwn(review, 'delta'), 'Unexpected reviewed delta');
     if (!reviewed.has(platform)) {
       const catalog = decodeJson(bytes, 'consumer notice inventory', false);
       const deps = { ...catalog, omitted: platformOmissions(lock, platform) };

@@ -155,7 +155,7 @@ export function sameCandidate({ head, run, attempt, checks }) {
     else pins.set(name, value);
   }
   if (rules) checkCounts(rules, policy.rules.length);
-  if (schemas) assert.equal(schemas.schemas, policy.schemas);
+  if (schemas) assert.equal(schemas.schemas, policy.schemas, 'Cannot reproduce schemas evidence');
   if (architecture) count(architecture.checks, policy.architecture.length);
   if (compatibility) count(compatibility.checks, policy.compatibility.length);
   if (baseline) {
