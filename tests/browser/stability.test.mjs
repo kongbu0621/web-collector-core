@@ -24,7 +24,18 @@ test('A29 replays twelve live pages and rejects contradictory journals and sched
   const sample = decodeJson(await readFile(join(raw, 'round-0.json')), 'short workload', false);
   const run = value => replayRound(value, round, 0, start, new Set());
   run(sample);
+  const indexed = items => ({ ...items, length: items.length, [items.length]: { status: 'failure' } });
   for (const change of [
+    r => r.sources = indexed(r.sources),
+    r => r.requests = indexed(r.requests),
+    r => r.sources[1].rows = indexed(r.sources[1].rows),
+    ...['events', 'records', 'jobs'].map(table => r => {
+      const { sqlite } = r.sources[2];
+      sqlite[table] = indexed(sqlite[table]);
+    }),
+    r => r.sources[0].sqlite.events[0].json += '\n',
+    r => r.sources[1].sqlite.records[0].json += ' ',
+    r => r.sources[2].sqlite.jobs[0].result += '\r',
     r => r.trace.pop(),
     r => r.requests.reverse(),
     r => r.requests[1] = r.requests[0],

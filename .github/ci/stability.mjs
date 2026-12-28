@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { buildDigest, testsDigest, sha } from './core.mjs';
 import { verifyCheckout } from './checkout.mjs';
 import { expectedRows } from './native-report.mjs';
-import { decodeJson } from '../../scripts/install-browsers.mjs';
+import { decodeLine, rawDirectory, readReceipt, readRegular } from './stability-archive.mjs';
 import { parseObserver, verifyArchive } from '../../scripts/verify-stability.mjs';
 import { replayRound } from './stability-pages.mjs';
 import { replayObservation, replayProgress } from './stability-samples.mjs';
@@ -14,13 +14,8 @@ import { replayParallel } from './stability-parallel.mjs';
 
 const pkg = 'web-collector-core-' + JSON.parse(readFileSync('package.json')).version + '.tgz';
 const inputs = (head, run, tar) => ({ head, run, platform: 'linux-x64', node: process.version,
-  build: buildDigest(), tests: testsDigest(), packageSha256: sha(readFileSync(tar)),
+  build: buildDigest(), tests: testsDigest(), packageSha256: sha(readRegular(tar)),
   browserLock: sha(readFileSync('browsers.lock.json')), dependencies: sha(readFileSync('package-lock.json')) });
-const read = (dir, file) => {
-  const path = join(dir, file);
-  assert.ok(lstatSync(path).isFile());
-  return readFileSync(path);
-};
 
 function lifecycle(rows) {
   const { builds } = JSON.parse(readFileSync('browsers.lock.json'));
@@ -39,7 +34,7 @@ function lifecycle(rows) {
 }
 
 function inspect(dir) {
-  const stream = read(dir, 'observer.ndjson');
+  const stream = readRegular(join(dir, 'observer.ndjson'));
   const { rows, report } = verifyArchive(stream);
   const start = rows.find(r => r.type === 'start');
   const windows = rows.filter(r => r.type === 'window');
@@ -50,11 +45,11 @@ function inspect(dir) {
   assert.equal(start.smoke, false);
   const hashes = { 'observer.ndjson': sha(stream) };
   const raw = name => {
-    const bytes = read(dir, name);
+    const bytes = readRegular(join(dir, name));
     hashes[name] = sha(bytes);
     return bytes;
   };
-  const json = file => decodeJson(raw(file), file, false);
+  const json = file => decodeLine(raw(file), file);
   const data = parseObserver(raw('samples.ndjson'));
   const { samples, children, clock, setupNs } = replayObservation(data, windows, report, json('children.json'));
   assert.ok(samples.observed_ns >= 7200000000000);
@@ -87,13 +82,17 @@ function inspect(dir) {
   return { hashes, report, samples, overlap, nativeCases, children };
 }
 
-export function verifyStability(receipt, dir, head, run, attempt, tar = join(dir, pkg)) {
-  assert.deepEqual(receipt.inputs, inputs(head, run, tar));
+export function verifyStability(receipt, dir, head, run, attempt, tar) {
+  assert.match(head, /^[a-f0-9]{40}$/);
+  assert.match(run, /^[1-9]\d*$/);
+  assert.match(attempt, /^[1-9]\d*$/);
+  assert.deepEqual(Object.keys(receipt).sort(), ['attempt', 'inputs', 'npm', 'python', 'result', 'temporary']);
+  assert.deepEqual(receipt.inputs, inputs(head, run, tar ?? join(dir, pkg)));
   assert.equal(receipt.attempt, attempt);
   assert.match(receipt.python, /^Python 3\.\d+\.\d+$/);
   assert.match(receipt.npm, /^\d+\.\d+\.\d+$/);
   assert.deepEqual(receipt.temporary, { remaining: 0, removed: true });
-  const result = inspect(join(dir, 'stability', 'raw'));
+  const result = inspect(rawDirectory(dir, tar === undefined));
   assert.deepEqual(receipt.result, result);
   return { inputs: receipt.inputs, attempt, ...result };
 }
@@ -101,7 +100,9 @@ export function verifyStability(receipt, dir, head, run, attempt, tar = join(dir
 if (import.meta.main && process.argv[2] === '--verify') {
   assert.equal(process.argv.length, 7);
   const [dir, head, run, attempt] = process.argv.slice(3);
-  const receipt = decodeJson(readFileSync(0), 'stability receipt', false);
+  const bytes = readFileSync(0);
+  assert.ok(bytes.equals(readReceipt(dir)), 'A29 input differs from archived receipt');
+  const receipt = decodeLine(bytes, 'stability.json');
   console.log(JSON.stringify(verifyStability(receipt, dir, head, run, attempt)));
 } else if (import.meta.main) {
   assert.equal(process.argv.length, 2);

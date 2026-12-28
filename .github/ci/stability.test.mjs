@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rename, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { browserStep, evaluate, verify } from './report.mjs';
 import { execFileSync } from 'node:child_process';
+import { decodeLine, rawDirectory, readReceipt, readRegular } from './stability-archive.mjs';
+import { verifyStability } from './stability.mjs';
 import { replayChildren, replayObservation, replayProgress, replaySamples } from './stability-samples.mjs';
 import { checkHit } from './stability-pages.mjs';
 import { parallel, replayParallel } from './stability-parallel.mjs';
@@ -31,6 +33,55 @@ test('A29 requires the job, receipt and same candidate with no automatic short-r
   assert.equal(state(true), 'FAIL');
   checks.stability = () => { throw Error('Invalid original observations'); };
   assert.equal(state(true), 'FAIL');
+});
+
+test('A29 replays the exact compact JSON line emitted by each writer', () => {
+  const decode = text => decodeLine(Buffer.from(text), 'sample');
+  const data = { worker_ns: 7300123456789, reaped: [[42, 1000001, 0]], empty: true, seconds: 0.5 };
+  assert.deepEqual(decode(JSON.stringify(data) + '\n'), data);
+  for (const token of ['0.0', '0e0', '-0', '1e-500', '9007199254740993'])
+    assert.throws(() => decode('{"remaining":' + token + '}\n'));
+  for (const text of ['{}', '{}\r\n', '{}\n\n', '{} {}\n', '\uFEFF{}\n', '{"a":2,"a":1}\n', '{ "a":1}\n'])
+    assert.throws(() => decode(text));
+  assert.throws(() => decode(Buffer.from([0x22, 0xff, 0x22, 10])));
+});
+
+test('A29 checks the producer and archived layouts without following links', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'a29-archive-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const root = join(dir, 'stability'), raw = join(root, 'raw'), file = join(root, 'stability.json');
+  await mkdir(raw, { recursive: true });
+  assert.equal(rawDirectory(dir, false), raw);
+  assert.throws(() => readReceipt(dir));
+  const bytes = Buffer.from('{"attempt":"1"}\n');
+  await writeFile(file, bytes);
+  assert.deepEqual(readReceipt(dir), bytes);
+  assert.throws(() => rawDirectory(dir, false));
+  const other = join(root, 'other.json');
+  await writeFile(other, bytes);
+  assert.throws(() => readReceipt(dir));
+  await unlink(other);
+  const moved = join(dir, 'moved');
+  for (const path of [file, raw, root]) {
+    await rename(path, moved);
+    await symlink(moved, path, path === file ? 'file' : 'dir');
+    assert.throws(() => readReceipt(dir));
+    assert.throws(() => readRegular(path));
+    await unlink(path);
+    await rename(moved, path);
+    assert.deepEqual(readReceipt(dir), bytes);
+  }
+});
+
+test('A29 rejects malformed workflow identities and contradictory receipt fields before replay', () => {
+  const head = 'a'.repeat(40);
+  const receipt = { inputs: { head, run: '1' }, attempt: '1', npm: '11.0.0', python: 'Python 3.12.0',
+    temporary: { remaining: 0, removed: true }, result: {} };
+  for (const [sha, run, attempt] of [['ABC', '1', '1'], [head, '01', '1'], [head, '1', '0']]) {
+    const matching = { ...receipt, inputs: { head: sha, run }, attempt };
+    assert.throws(() => verifyStability(matching, 'unused', sha, run, attempt), assert.AssertionError);
+  }
+  assert.throws(() => verifyStability({ ...receipt, status: 'FAIL' }, 'unused', head, '1', '1'), assert.AssertionError);
 });
 
 test('A29 replays PID identities, CPU, descriptors, windows, tail and post-exit totals', () => {

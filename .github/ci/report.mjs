@@ -15,6 +15,7 @@ import { candidate } from './candidate.mjs';
 import { practiceCheck, receiptFrom } from './a07.mjs';
 import { labels, trace, coverage, complete } from './trace.mjs';
 import { verifyNetwork } from './network.mjs';
+import { readReceipt } from './stability-archive.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
 const required = ['checkout', 'node', 'python', 'environment', 'rules', 'baseline', 'build',
@@ -249,12 +250,14 @@ export function checkPack(pack, cwd = process.cwd()) {
 export function verify(dir, head, run, attempt, stability = false) {
   const read = name => decodeText(readFileSync(join(dir, name)));
   const json = name => decodeJson(readFileSync(join(dir, name + '.json')), name, false);
-  const recorded = (file, validate) => outputs => {
-    const bytes = readFileSync(join(dir, file));
+  const recordedBytes = (file, readBytes, validate) => outputs => {
+    const bytes = readBytes();
     const reportSha256 = sha(bytes);
     assert.equal(outputs?.sha256, reportSha256, 'Missing or mismatched step output: ' + file);
-    return { ...validate(file.endsWith('.json') ? decodeJson(bytes, file, false) : decodeText(bytes)), reportSha256 };
+    return { ...validate(bytes), reportSha256 };
   };
+  const recorded = (file, validate) => recordedBytes(file, () => readFileSync(join(dir, file)),
+    bytes => validate(file.endsWith('.json') ? decodeJson(bytes, file, false) : decodeText(bytes)));
   return {
     rules: recorded('report-tests.tap', tap => {
       const results = [];
@@ -356,9 +359,11 @@ export function verify(dir, head, run, attempt, stability = false) {
         { probes: evidence.probes, pkg: pack[0] });
       return { ...evidence, consumer, review: reviewConsumer(report.consumer.consumerDependencies, 'linux-x64') };
     }),
-    ...(stability ? { stability: recorded('stability/stability.json', receipt => {
+    ...(stability ? { stability: recordedBytes('stability/stability.json', () => readReceipt(dir), input => {
+      // Replay the bytes bound to the step digest. Re-encoding would hide
+      // a truncated line or a different numeric token in the receipt.
       const bytes = execFileSync(process.execPath, ['.github/ci/stability.mjs', '--verify', dir, head, run, attempt],
-        { input: JSON.stringify(receipt), maxBuffer: 1048576 });
+        { input, maxBuffer: 1048576, stdio: ['pipe', 'pipe', 'ignore'] });
       return decodeJson(bytes, 'A29 replay', false);
     }) } : {}),
     windows: recorded('windows/windows.json', report => {

@@ -17,6 +17,15 @@ const encoding = value => {
 const digest = value => createHash('sha256').update(encoding(value)).digest('hex');
 function natural(n) { assert.ok(Number.isSafeInteger(n) && n >= 0); }
 function keys(value, fields) { assert.deepEqual(Object.keys(value).sort(), fields.split(' ').sort()); }
+function list(value, length) { assert.ok(Array.isArray(value) && value.length === length); }
+
+function stored(text, expected) {
+  // SQLite stores compact JSON. The page event and the job result can
+  // legitimately serialize the same fields in different orders.
+  const value = parseUniqueJson(text);
+  assert.equal(text, JSON.stringify(value));
+  assert.deepEqual(value, expected);
+}
 
 function plan(origin, mode, round, interval) {
   const source_id = 'probe-' + mode;
@@ -111,8 +120,8 @@ function stream(row, expected, mode, versions, runs) {
   const browser_version = mode === 'http' ? null : builds[mode === 'browser' ? 'chromium-headless' : 'camoufox'].version;
   keys(sqlite, 'events records jobs integrity');
   assert.deepEqual(sqlite.integrity, [{ integrity_check: 'ok' }]);
-  assert.equal(events.length, 18);
-  assert.equal(sqlite.events.length, 18);
+  list(events, 18);
+  list(sqlite.events, 18);
   assert.deepEqual(log, events);
   assert.deepEqual(verifyRun(events, expected, versions, runs), state);
   assert.ok(state.elapsed_ms <= 480000);
@@ -120,13 +129,13 @@ function stream(row, expected, mode, versions, runs) {
     const entry = sqlite.events[i];
     keys(entry, 'seq json');
     assert.equal(entry.seq, event.seq);
-    assert.deepEqual(parseUniqueJson(entry.json), event);
+    stored(entry.json, event);
   }
   const { network_requests, ...counts } = state.counts;
   assert.ok(mode === 'http' ? network_requests === 4 : network_requests >= 4);
   assert.deepEqual(counts, { requested_pages: 4, unique_pages: 4, succeeded_pages: 4,
     failed_pages: 0, pending_pages: 0, records: 4, attempts: 4 });
-  for (const data of [rows, sqlite.records, sqlite.jobs]) assert.equal(data.length, 4);
+  for (const data of [rows, sqlite.records, sqlite.jobs]) list(data, 4);
   const unseen = new Set(seed_urls);
   let attemptMs = 0;
   for (let i = 0; i < 4; i++) {
@@ -142,10 +151,10 @@ function stream(row, expected, mode, versions, runs) {
     assert.deepEqual(record, rows[i]);
     const saved = sqlite.records[i];
     assert.deepEqual(saved, { record_key, content_hash, json: saved.json });
-    assert.deepEqual(parseUniqueJson(saved.json), record);
+    stored(saved.json, record);
     const job = sqlite.jobs[position];
     assert.deepEqual(job, { id: request_id, url, position, backend, attempts: 1, status: 'success', reported: 1, result: job.result });
-    assert.deepEqual(parseUniqueJson(job.result), page);
+    stored(job.result, page);
   }
   assert.ok(attemptMs <= state.elapsed_ms, 'Attempts exceed source duration');
 }
@@ -169,7 +178,9 @@ export function replayRound(raw, round, previous, start, runs, clock = {}) {
   assert.equal(raw.round, round.rounds - 1);
   assert.match(base, /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/);
   assert.equal(new URL(base).origin, base);
-  assert.equal(sources.length, 3);
+  list(sources, 3);
+  list(trace, 54);
+  list(requests, 12);
   const interval = start.smoke ? 50 : 14000;
   const streams = new Map();
   for (const [i, mode] of Object.keys(modes).entries()) {
@@ -180,10 +191,8 @@ export function replayRound(raw, round, previous, start, runs, clock = {}) {
     streams.set(expected.source_id, { queue: row.events.slice(), budget: row.state.elapsed_ms });
   }
   let active, elapsed = previous, pace = 0, hits = 0, total = 0;
-  assert.equal(trace.length, 54);
-  assert.equal(requests.length, 12);
   for (const entry of trace) {
-    assert.equal(entry.length, 4);
+    list(entry, 4);
     const [source, seq, time, at] = entry;
     natural(time);
     assert.ok(time >= elapsed && time <= round.elapsed_ms);
