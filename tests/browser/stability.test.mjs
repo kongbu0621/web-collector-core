@@ -29,6 +29,21 @@ test('A29 replays twelve live pages and rejects contradictory journals and sched
     r => r.requests.reverse(),
     r => r.requests[1] = r.requests[0],
     r => r.requests[1][0] = 'POST',
+    r => r.requests.forEach((hit, i) => hit[2] = i + 1),
+    r => r.requests.at(-1)[2] += 500000000,
+    r => r.trace.forEach(t => t[2] = 0),
+    r => {
+      const s = r.sources[0];
+      s.state.elapsed_ms = 0;
+      s.events[17].data = s.state;
+      s.log[17] = s.events[17];
+      s.sqlite.events[17].json = JSON.stringify(s.events[17]);
+    },
+    r => {
+      const point = r.trace.find(t => t[3]);
+      const source = r.sources.find(s => s.events[0].data.source_id === point[0]);
+      point[3] = Date.parse(source.events[1].timestamp) - 1;
+    },
     r => r.trace.filter(t => t[3])[1][3] = r.trace.filter(t => t[3])[0][3] + 49,
     r => r.sources[0].log[2].data.request_id = '0'.repeat(64),
     r => r.sources[1].sqlite.jobs[2].reported = 0,

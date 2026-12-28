@@ -9,7 +9,7 @@ import { expectedRows } from './native-report.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import { parseObserver, verifyArchive } from '../../scripts/verify-stability.mjs';
 import { replayRound } from './stability-pages.mjs';
-import { replayChildren, replaySamples } from './stability-samples.mjs';
+import { replayObservation } from './stability-samples.mjs';
 import { replayParallel } from './stability-parallel.mjs';
 
 const pkg = 'web-collector-core-' + JSON.parse(readFileSync('package.json')).version + '.tgz';
@@ -53,14 +53,13 @@ function inspect(dir) {
     return bytes;
   };
   const json = file => decodeJson(raw(file), file, false);
-  const samples = replaySamples(parseObserver(raw('samples.ndjson')), windows, report.resources);
+  const { samples, children } = replayObservation(parseObserver(raw('samples.ndjson')), windows, report, json('children.json'));
   assert.ok(samples.observed_ns >= 7200000000000);
-  const children = replayChildren(json('children.json'), samples.observed_ns);
-  const runs = new Set();
+  const runs = new Set(), clock = {};
   let origin;
   for (const [i, round] of rounds.entries()) {
     const detail = json('round-' + i + '.json');
-    replayRound(detail, round, rounds[i - 1]?.elapsed_ms ?? 0, start, runs);
+    replayRound(detail, round, rounds[i - 1]?.elapsed_ms ?? 0, start, runs, clock);
     origin ??= detail.base;
     assert.equal(detail.base, origin);
   }

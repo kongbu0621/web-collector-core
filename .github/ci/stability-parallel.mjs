@@ -78,6 +78,9 @@ export function replayParallel({ hits, trace, streams, limits }) {
     assert.deepEqual(end.counts, { requested_pages: 2, unique_pages: 2, succeeded_pages: 2, failed_pages: 0,
       pending_pages: 0, records: 2, attempts: 3, network_requests: 3 });
     const results = [events[2].data, events[6].data, events[8].data];
+    assert.ok(end.elapsed_ms <= 60000, 'Parallel run exceeds timeout');
+    assert.ok(results.reduce((sum, r) => sum + r.duration_ms, 0) <= end.elapsed_ms,
+      'Parallel attempts exceed source duration');
     assert.deepEqual(results.map(a => [a.backend, a.outcome, a.attempt_count, a.error?.code ?? null]),
       [['impit','valid',1,null], ['impit','failed',1,'HTTP_ERROR'], ['impit','valid',2,null]]);
     assert.equal(results[1].error.retryable, true);
@@ -115,6 +118,7 @@ export function replayParallel({ hits, trace, streams, limits }) {
       previous = row[4];
     }
     assert.ok(log[2][3] - log[1][4] >= 500000);
+    assert.ok(log[2][4] - log[0][3] <= end.elapsed_ms * 1000, 'Parallel requests exceed source duration');
   }
   assert.ok(Math.max(...hits.map(h => h[0][3])) <= Math.min(...hits.map(h => h[0][4])));
   const active = new Set(), positions = { first: 0, second: 0 };

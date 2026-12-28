@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { browserStep, evaluate, verify } from './report.mjs';
 import { execFileSync } from 'node:child_process';
-import { replayChildren, replaySamples } from './stability-samples.mjs';
+import { replayChildren, replayObservation, replaySamples } from './stability-samples.mjs';
+import { checkHit } from './stability-pages.mjs';
 import { parallel, replayParallel } from './stability-parallel.mjs';
 
 test('A29 requires the job, receipt and same candidate with no automatic short-run credit', () => {
@@ -59,6 +60,47 @@ test('A29 replays PID identities, CPU, descriptors, windows, tail and post-exit 
   assert.throws(() => replaySamples(rows, [{ ...windows[0], peak_rss: 1000 }], stats));
 });
 
+test('A29 bounds fixture timestamps across rounds with one monotonic clock offset', () => {
+  // Whole microseconds on the server and whole milliseconds in the trace.
+  const clock = {};
+  checkHit(clock, 10000, 0, 0);
+  checkHit(clock, 11999, 1, 1);
+  // Both times are rounded down. The offset is strictly between 9999
+  // and 10001 us, so a third hit at 13000 us is still possible.
+  checkHit({ ...clock }, 12000, 2, 2);
+  checkHit({ ...clock }, 12999, 2, 2);
+  checkHit({ ...clock }, 13000, 2, 2);
+  assert.throws(() => checkHit({ ...clock }, 13001, 2, 2), /cannot fit/);
+  assert.throws(() => checkHit({ ...clock }, 11999, 2, 2), /out of order/);
+  assert.throws(() => checkHit({ ...clock }, 20000, 3, 4), /cannot fit/);
+  assert.throws(() => checkHit({}, 999, 1, 2), /cannot fit/);
+});
+
+test('A29 bounds the final observation gap and validates empty PID lists', () => {
+  const data = Array.from({ length: 5 }, (_, index) => ({
+    index, at: (index + 1) * 500000000, root: 1, new: index ? [] : [[1,1],[2,2]],
+    processes: index === 4 ? [] : [[1,1,100,1,0],[2,2,200,2,0]],
+    rss: index === 4 ? 0 : 300, count: index === 4 ? 0 : 2, cpu: 0,
+  }));
+  const finish = { observed_ns: 7499999999, checked_ns: 9500000000, observed: 2, alive: 0, zombies: 0, exit_code: 0 };
+  const stats = { samples: 5, observed_processes: 2, peak_rss: 300, peak_processes: 2, peak_cpu_pct: 0, elapsed_s: 7.5 };
+  const replay = rows => replaySamples([...rows, finish], [], stats);
+  assert.equal(replay(data).peak_fds, 3);
+  const observe = (elapsed_ms, worker_ns) => replayObservation([...data, finish], [],
+    { resources: stats, elapsed_ms },
+    { subreaper: true, worker: 3, exit_code: 0, worker_ns, checked_ns: 9600000000, reaped: [], empty: true });
+  assert.ok(observe(7499, finish.checked_ns).children.empty);
+  assert.throws(() => observe(7500, finish.checked_ns), /complete workload/);
+  assert.throws(() => observe(7499, finish.checked_ns - 1));
+  for (const field of ['new', 'processes']) {
+    const rows = structuredClone(data);
+    rows.at(-1)[field] = '';
+    assert.throws(() => replay(rows), /PID lists/);
+  }
+  finish.observed_ns++;
+  assert.throws(() => replay(data), /observation gap/);
+});
+
 test('A29 requires overlapping source requests and both retries to finish', { timeout: 60000 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'parallel-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -71,6 +113,10 @@ test('A29 requires overlapping source requests and both retries to finish', { ti
     r => r.streams.second[6].data.error.retryable = false,
     r => r.streams.first[7].timestamp = r.streams.first[5].timestamp,
     r => r.streams.first[11].data.counts.attempts--,
+    r => r.streams.first[11].data.elapsed_ms = 0,
+    r => r.streams.second[11].data.elapsed_ms = 60001,
+    r => r.streams.first[2].data.duration_ms = 60001,
+    r => r.hits[1][2][4] += 60001000,
   ]) {
     const copy = structuredClone(actual);
     change(copy);

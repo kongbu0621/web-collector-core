@@ -7,6 +7,7 @@ function integer(n, minimum = 0) {
   return n;
 }
 function identity(pid, birth) { return integer(pid, 1) + '/' + integer(birth, 1); }
+const maxGapNs = 5_000_000_000;
 
 function trend(values) {
   const n = Math.floor(values.length / 4);
@@ -28,9 +29,10 @@ export function replaySamples(data, windows, stats) {
     assert.deepEqual(Object.keys(sample).sort(), ['at', 'count', 'cpu', 'index', 'new', 'processes', 'root', 'rss']);
     assert.equal(sample.index, i);
     const time = integer(sample.at, prior + 500000000);
-    assert.ok(time - prior < 5000000000, 'Resource observation gap');
+    assert.ok(time - prior < maxGapNs, 'Resource observation gap');
     root ??= integer(sample.root, 1);
     assert.equal(sample.root, root);
+    assert.ok(Array.isArray(sample.new) && Array.isArray(sample.processes), 'Expected PID lists');
     for (const pair of sample.new) {
       assert.equal(pair.length, 2);
       const key = identity(...pair);
@@ -88,17 +90,28 @@ export function replaySamples(data, windows, stats) {
   assert.equal(history.size > 1, true);
   const { observed_ns, checked_ns } = data.at(-1);
   integer(observed_ns, prior);
+  assert.ok(observed_ns - prior < maxGapNs, 'Resource observation gap at exit');
   integer(checked_ns, observed_ns + 2000000000);
   assert.ok(Math.abs(observed_ns / 1e9 - stats.elapsed_s) <= 0.005001);
   assert.deepEqual(data.at(-1), { observed_ns, checked_ns, observed: seen.size, alive: 0, zombies: 0, exit_code: 0 });
   return { peak_fds: all.descriptors, root_fds: trend(fds), tree_fds: trend(totals), observed_ns };
 }
 
-export function replayChildren(log, observedNs) {
+// These are nested durations. The rounded elapsed_s in the resource
+// summary cannot resolve a workload that exceeds observation by 1 ms.
+export function replayObservation(data, windows, report, log) {
+  const samples = replaySamples(data, windows, report.resources);
+  assert.ok(samples.observed_ns >= report.elapsed_ms * 1_000_000, 'Observation must cover the complete workload');
+  const children = replayChildren(log, data.at(-1).checked_ns);
+  return { samples, children };
+}
+
+export function replayChildren(log, observerCheckedNs) {
   const { worker, worker_ns, checked_ns, reaped } = log;
   assert.deepEqual(log, { subreaper: true, worker, exit_code: 0, worker_ns, checked_ns, reaped, empty: true });
   integer(worker, 1);
-  integer(worker_ns, integer(observedNs, 1));
+  // The worker waits for the observer, including its post-exit PID checks.
+  integer(worker_ns, integer(observerCheckedNs, 1));
   integer(checked_ns, worker_ns);
   assert.ok(Array.isArray(reaped));
   let prior = 0;

@@ -81,6 +81,7 @@ function stream(row, expected, mode, versions, runs) {
     failed_pages: 0, pending_pages: 0, records: 4, attempts: 4 });
   for (const data of [rows, sqlite.records, sqlite.jobs]) assert.equal(data.length, 4);
   const unseen = new Set(seed_urls);
+  let attemptMs = 0;
   for (let i = 0; i < 4; i++) {
     const group = events.slice(1 + 4 * i, 5 + 4 * i);
     assert.deepEqual(group.map(e => e.type), ['attempt_started', 'attempt_result', 'record_committed', 'page_result']);
@@ -91,6 +92,7 @@ function stream(row, expected, mode, versions, runs) {
     const request_id = digest([source_id, 'GET', url]);
     assert.deepEqual(start, { request_id, backend, attempt_count: 1 });
     natural(attempt.duration_ms);
+    attemptMs += attempt.duration_ms;
     assert.deepEqual(attempt, { ...start, browser_version, outcome: 'valid',
       duration_ms: attempt.duration_ms, error: null, not_before: null });
     assert.deepEqual(page, { ...start, url, final_url: url, page_status: 'success', http_status: 200,
@@ -108,10 +110,23 @@ function stream(row, expected, mode, versions, runs) {
     assert.deepEqual(job, { id: request_id, url, position, backend, attempts: 1, status: 'success', reported: 1, result: job.result });
     assert.deepEqual(parseUniqueJson(job.result), page);
   }
+  assert.ok(attemptMs <= state.elapsed_ms, 'Attempts exceed source duration');
+}
+
+// The server records performance.now() in whole microseconds. The trace
+// records elapsed hrtime in whole milliseconds from one later origin.
+// Every GET must admit the same offset, including across round boundaries.
+export function checkHit(clock, hit, earliestMs, latestMs) {
+  natural(hit);
+  assert.ok(hit > (clock.last ?? 0), 'Fixture requests out of order');
+  const lower = Math.max(clock.lower ?? 0, hit - (latestMs + 1) * 1000);
+  const upper = Math.min(clock.upper ?? Infinity, hit + 1 - earliestMs * 1000);
+  assert.ok(lower < upper, 'Fixture requests cannot fit the event trace');
+  Object.assign(clock, { last: hit, lower, upper });
 }
 
 // A short fixture may exercise this component but cannot satisfy verifyArchive.
-export function replayRound(raw, round, previous, start, runs) {
+export function replayRound(raw, round, previous, start, runs, clock = {}) {
   keys(raw, 'round base trace sources requests');
   const { base, trace, sources, requests } = raw;
   assert.equal(raw.round, round.rounds - 1);
@@ -125,9 +140,9 @@ export function replayRound(raw, round, previous, start, runs) {
     const row = sources[i];
     stream(row, expected, mode, start.versions, runs);
     assert.ok(row.state.elapsed_ms <= round.elapsed_ms - previous + 1);
-    streams.set(expected.source_id, row.events.slice());
+    streams.set(expected.source_id, { queue: row.events.slice(), budget: row.state.elapsed_ms });
   }
-  let active, elapsed = previous, pace = 0, received = 0, hits = 0, total = 0;
+  let active, elapsed = previous, pace = 0, hits = 0, total = 0;
   assert.equal(trace.length, 54);
   assert.equal(requests.length, 12);
   for (const entry of trace) {
@@ -136,28 +151,35 @@ export function replayRound(raw, round, previous, start, runs) {
     natural(time);
     assert.ok(time >= elapsed && time <= round.elapsed_ms);
     elapsed = time;
-    const event = streams.get(source).shift();
+    const current = streams.get(source);
+    const event = current.queue.shift();
     assert.equal(event.seq, seq);
+    // collectMany may buffer attempt_started. It cannot pull it until
+    // the consumer has observed this source's preceding event.
+    if (event.type === 'run_started' || event.type === 'page_result') current.ready = time;
     if (event.type === 'attempt_started') {
       assert.equal(active, undefined);
-      active = event.data.request_id;
+      active = event;
     }
     if (event.type !== 'attempt_result') { assert.equal(at, null); continue; }
-    assert.equal(active, event.data.request_id);
-    active = undefined;
+    assert.equal(active.data.request_id, event.data.request_id);
+    assert.ok(event.data.duration_ms <= time - current.ready, 'Attempt exceeds its trace interval');
     total += event.data.duration_ms;
+    assert.ok(total <= time - previous, 'Serial attempts exceed elapsed round time');
     natural(at);
+    assert.ok(Date.parse(active.timestamp) <= at && at <= Date.parse(event.timestamp),
+      'Dispatch outside attempt timestamps');
+    active = undefined;
     assert.ok(at >= pace + interval);
     pace = at;
     const hit = requests[hits++];
-    const page = streams.get(source)[1];
+    const page = current.queue[1];
     assert.deepEqual(hit, ['GET', page.data.url, hit[2]]);
-    natural(hit[2]);
-    assert.ok(hit[2] > received);
-    received = hit[2];
+    checkHit(clock, hit[2], current.ready, time);
+    current.firstHit ??= hit[2];
+    assert.ok(hit[2] - current.firstHit <= current.budget * 1000, 'Requests exceed source duration');
   }
-  assert.equal(total <= round.elapsed_ms - previous, true);
   assert.equal(hits, 12);
   assert.equal(active, undefined);
-  assert.ok([...streams.values()].every(queue => queue.length === 0));
+  assert.ok([...streams.values()].every(s => s.queue.length === 0));
 }
