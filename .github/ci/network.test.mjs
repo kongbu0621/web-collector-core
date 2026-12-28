@@ -88,6 +88,36 @@ test('A28 permits a missing tree only when the workload has exited at the last p
   }
 });
 
+test('A28 requires one possible workload parent across all fully identified samples', () => {
+  const data = fixture();
+  const check = (...rows) => {
+    const obs = JSON.parse(data.observer);
+    const model = obs.detail.samples[0];
+    obs.detail.samples = rows.map(({ pids = [], retired = [], exited = retired.length }, i) => ({
+      ...model, ns: i * 25_000_000, pids, retired, exited, local: pids.length,
+    }));
+    obs.sample_count = rows.length;
+    obs.process_count = new Set(obs.detail.samples.flatMap(row => row.pids)).size;
+    obs.loopback_observations = obs.detail.samples.reduce((n, row) => n + row.local, 0);
+    obs.exited_observations = obs.detail.samples.reduce((n, row) => n + row.exited, 0);
+    return checkObservation({ ...data, observer: JSON.stringify(obs) + '\n' });
+  };
+  const retire = (pid, birth = 17) => ({ retired: [{ pid, birth, flags: 4, threads: 1, fds: 0, terminal: 'gone' }] });
+  const a = { pids: [3, 4, 5] }, b = { pids: [5, 6] };
+  // Pairwise overlap is insufficient. PID 5 can be the parent only if
+  // every complete enumeration can refer to that same task.
+  assert.throws(() => check(a, b, { pids: [3, 6] }), /common A28 workload parent/);
+  assert.throws(() => check(a, b, retire(6)), /common A28 workload parent/);
+  assert.throws(() => check(a, b, retire(5), b), /common A28 workload parent/);
+  assert.throws(() => check(a, b, retire(5), retire(5, 18)), /common A28 workload parent/);
+  assert.throws(() => check(a, b, { pids: [1, 5] }));
+  assert.throws(() => check(a, b, { ...retire(1), pids: [5] }));
+  for (const last of [b, {}, { exited: 1 }, retire(5), { ...retire(6), exited: 2 }])
+    assert.equal(check(a, b, last).processes, 4);
+  assert.equal(check(a, b, retire(5), retire(5)).processes, 4);
+  assert.equal(check(a, b, { ...retire(6), pids: [5] }, b).processes, 4);
+});
+
 test('A28 kernel counters and observer metadata require integer JSON tokens', () => {
   const m = fixture();
   const original = JSON.stringify(m);
@@ -243,6 +273,23 @@ test('A28 never credits a live sample inside a confirmed retirement', () => {
     const verify = () => checkObservation({ ...data, elapsed_ns: obs.detail.observed_ns, observer: JSON.stringify(obs) + '\n' });
     if (valid) assert.equal(verify().samples, births.length);
     else assert.throws(verify, /live sample/);
+  }
+});
+
+test('A28 observer and replay agree on both sides of the sampling interval boundary', () => {
+  const data = fixture();
+  for (const field of ['extra_ns', 'tail_ns']) {
+    for (const delta of [-1, 0, 1]) {
+      const obs = sample('exiting', { [field]: -225_000_000 + delta });
+      assert.equal(obs.status, delta < 0 ? 'NOT_PASSED' : 'PASS_SAMPLE');
+      assert.equal(obs.denied_live, 0);
+      assert.equal(obs.detail.samples[1].confirmed, 1);
+      obs.platform = JSON.parse(data.observer).platform;
+      obs.status = 'PASS_SAMPLE';
+      const check = () => checkObservation({ ...data, observer: JSON.stringify(obs) + '\n' });
+      if (delta < 0) assert.throws(check);
+      else assert.equal(check().samples, 2);
+    }
   }
 });
 

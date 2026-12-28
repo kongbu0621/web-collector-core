@@ -122,6 +122,8 @@ export function checkObservation(data) {
   assert.ok(samples.length > 0);
   const lastLive = new Map();
   const lastRetired = new Map(), zombiePids = new Set();
+  const reused = new Set();
+  let possibleRoots;
   let local = 0, exited = 0, earliest = 0;
   for (const [index, row] of samples.entries()) {
     earliest = integer(row.ns, earliest) + intervalNs;
@@ -133,15 +135,17 @@ export function checkObservation(data) {
     // Only a race with the workload's final exit can leave no process
     // observations at all. An empty interval cannot precede another poll.
     assert.ok(row.pids.length || row.exited || index + 1 === samples.length, 'Missing A28 process tree');
-    let pid = 0;
+    // PID 1 runs network-namespace.py, outside the observed workload.
+    let pid = 1;
     for (const id of row.pids) {
       pid = integer(id, pid + 1);
       assert.ok(!zombiePids.has(pid), 'A28 live sample after confirmed retirement');
+      if (lastRetired.has(pid)) reused.add(pid);
       lastLive.set(pid, row.ns);
     }
     const retiring = new Set();
     for (const task of row.retired) {
-      const pid = integer(task.pid, 1);
+      const pid = integer(task.pid, 2);
       assert.ok(!retiring.has(pid) && !row.pids.includes(pid));
       retiring.add(pid);
       integer(task.birth, 1);
@@ -153,6 +157,7 @@ export function checkObservation(data) {
       // even if another confirmation then saw it reaped.
       const prior = lastRetired.get(pid);
       if (prior) {
+        if (prior.birth !== task.birth) reused.add(pid);
         if (prior.birth === task.birth)
           assert.equal(prior.liveBefore, lastLive.get(pid), 'A28 live sample between retirements of the same task');
         const consistent = prior.birth === task.birth
@@ -163,10 +168,18 @@ export function checkObservation(data) {
       if (task.terminal === 'zombie') zombiePids.add(pid);
       lastRetired.set(pid, { birth: task.birth, terminal: task.terminal, liveBefore: lastLive.get(pid) });
     }
+    // Every complete enumeration includes the same workload parent. An
+    // anonymous exit can account for that parent, as can a named retirement.
+    if (row.exited === retiring.size && (row.pids.length || retiring.size)) {
+      const named = new Set([...row.pids, ...retiring]);
+      possibleRoots = possibleRoots ? possibleRoots.intersection(named) : named;
+    }
     if (row.local) assert.ok(row.pids.length);
     local += row.local;
     exited += row.exited;
   }
+  // The parent is reaped by poll(), which also stops further sampling.
+  if (possibleRoots) assert.ok(possibleRoots.difference(reused).size, 'No common A28 workload parent');
   assert.equal(obs.denied_live, 0);
   assert.equal(obs.external_observations, 0);
   assert.equal(obs.sample_count, samples.length);

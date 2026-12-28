@@ -9,6 +9,7 @@ import { sha } from './evidence.mjs';
 import { buildDigest, testsDigest } from './core.mjs';
 import { fixture } from './network-fixture.mjs';
 import { checkPublication, verifiedSummary } from './publish.mjs';
+import { readResult } from './replay.mjs';
 import { accepts, browserOutcomes, checkedOutcome, evaluate, renderSummary, verify } from './report.mjs';
 import policy from './pr21.json' with { type: 'json' };
 import anchors from './acceptance.json' with { type: 'json' };
@@ -226,6 +227,30 @@ test('A28 publication rejects contradictory measurements even with a matching re
   assert.throws(() => renderSummary(failed), /Unexpected A28 evidence/);
   delete step.evidence;
   assert.doesNotMatch(renderSummary(failed), /No off-loopback packets/);
+});
+
+test('A28 summary and replay retain integer count syntax even with a recomputed digest', t => {
+  const dir = temporary(t);
+  const original = report();
+  const { head, run, attempt, event } = original;
+  writeFileSync(join(dir, 'summary.md'), renderSummary(original));
+  const check = text => {
+    const bytes = Buffer.from(text), digest = sha(bytes);
+    writeFileSync(join(dir, 'result.json'), bytes);
+    return [
+      () => readResult(bytes, { head, run, attempt, event, mode: 'ci', digest }),
+      () => publishFixture(dir, { ...env, REPORT_OUTCOME: 'success', REPORT_SHA256: digest }),
+    ];
+  };
+  const json = JSON.stringify(original);
+  for (const verify of check(json)) assert.doesNotThrow(verify);
+  for (const [field, token] of [['samples', '2.0'], ['packets', '4e1'], ['offLoopbackPackets', '0E0']]) {
+    const key = '"' + field + '":';
+    const changed = json.replace(key + Number(token), key + token);
+    assert.notEqual(changed, json);
+    assert.deepEqual(JSON.parse(changed), original);
+    for (const verify of check(changed)) assert.throws(verify, /number format in result.json/);
+  }
 });
 
 test('A28 publication replays the original job files and fails closed on missing or replaced evidence', t => {

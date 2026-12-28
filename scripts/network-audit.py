@@ -11,6 +11,8 @@ import psutil
 
 from fixture_workload import WorkloadLog, complete_workload, workload, write_stdout
 
+INTERVAL_NS = 25_000_000
+
 
 def exit_identity(proc):
     # Linux /proc/<pid>/stat fields 1, 9 (PF_EXITING) and 22 (start time).
@@ -90,6 +92,7 @@ with tempfile.TemporaryDirectory() as tmp:
     with workload(stdout, smoke=True, env=env) as child:
         parent = psutil.Process(child.pid)
         last_live, samples, blocked = {}, 0, 0
+        earliest_ns, intervals_ok = 0, True
         external = local = exited = 0
         retired_tasks = []
         while child.poll() is None:
@@ -156,7 +159,10 @@ with tempfile.TemporaryDirectory() as tmp:
                     except psutil.AccessDenied:
                         blocked += 1
             sampled_ns = time.monotonic_ns() - started
-            time.sleep(0.025)
+            # Match the archive verifier even when detail logging is off.
+            intervals_ok = intervals_ok and sampled_ns >= earliest_ns
+            earliest_ns = sampled_ns + INTERVAL_NS
+            time.sleep(INTERVAL_NS / 1_000_000_000)
             # A task can lose its file table during exit before becoming
             # a zombie. Never credit its sockets or extend the sample.
             confirmed = 0
@@ -211,7 +217,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     start['versions']['node'] == os.environ['COLLECTOR_AUDIT_NODE'] and
                     b'\r' not in log.snapshot)
     pages = rows[1]['counts'] if complete else {}
-    ok = (child.returncode == 0 and complete and
+    ok = (child.returncode == 0 and complete and intervals_ok and observed_ns >= earliest_ns and
           local > 0 and external == blocked == 0 and len(last_live) > 3)
     report = dict(status='PASS_SAMPLE' if ok else 'NOT_PASSED', platform=platform.platform(),
                   process_count=len(last_live), sample_count=samples, denied_live=blocked,

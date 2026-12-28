@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { sha } from './evidence.mjs';
+import { decodeResult, sha } from './evidence.mjs';
 import { checkedOutcome, renderSummary, requiresEvidence, verify } from './report.mjs';
 import { verifyCheckout } from './checkout.mjs';
 import { practiceCheck, receiptFrom } from './a07.mjs';
-import { decodeJson } from '../../scripts/install-browsers.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
 // The upload also runs on failure to retain partial diagnostics. Its success
@@ -25,7 +24,7 @@ export function checkPublication(dir, env, validators, recheck = verifyCheckout)
 
   const bytes = readFileSync(join(dir, 'result.json'));
   assert.equal(sha(bytes), env.REPORT_SHA256, 'Missing or mismatched report output');
-  const result = decodeJson(bytes, 'result.json', false);
+  const result = decodeResult(bytes);
   assert.equal(result.baseline, policy.baseline);
   assert.equal(result.rf4, policy.rf4);
   assert.equal(result.head, env.GITHUB_SHA);

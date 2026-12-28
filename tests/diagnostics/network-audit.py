@@ -127,7 +127,10 @@ def sleep(seconds):
 
 
 def monotonic_ns():
-    return 123_456_789_000 + now + (control.get('extra_ns', 0) if now else 0)
+    shift = control.get('extra_ns', 0) if now else 0
+    if now == rounds * tick_ns:
+        shift += control.get('tail_ns', 0)
+    return 123_456_789_000 + now + shift
 
 
 class Child:

@@ -12,6 +12,14 @@ export function partition(files, index) {
 export const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 export const decodeText = bytes => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
 
+// report.mjs writes JSON.stringify numbers. Check the spelling before JSON
+// parsing erases the distinction between an integer count and e.g. 4e0.
+export function decodeResult(bytes) {
+  return decodeJson(bytes, 'result.json', false, (_, token) => {
+    assert.ok(token === String(Number(token)), 'Unexpected number format in result.json');
+  });
+}
+
 function checkDuration(line, prefix) {
   assert.ok(line?.startsWith(prefix), 'Missing TAP duration');
   const value = line.slice(prefix.length);

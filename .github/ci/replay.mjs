@@ -5,9 +5,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { verifyCheckout } from './checkout.mjs';
 import { receiptFrom } from './a07.mjs';
-import { sha } from './evidence.mjs';
+import { decodeResult, sha } from './evidence.mjs';
 import { checkedOutcome, evaluate, renderSummary, verify } from './report.mjs';
-import { decodeJson } from '../../scripts/install-browsers.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
 export function readResult(bytes, { head, run, attempt, event, mode, digest }) {
@@ -18,7 +17,7 @@ export function readResult(bytes, { head, run, attempt, event, mode, digest }) {
   assert.ok(['ci', 'stability', 'strict'].includes(mode));
   if (mode !== 'ci') assert.equal(event, 'workflow_dispatch');
   assert.equal(sha(bytes), digest, 'Unexpected report digest');
-  const result = decodeJson(bytes, 'result.json', false);
+  const result = decodeResult(bytes);
   const { checks, releaseChecks, ci, release, optional, coverage, ...identity } = result;
   assert.deepEqual(identity, { head, run, attempt, event, baseline: policy.baseline, rf4: policy.rf4,
     requireRelease: mode === 'strict' });
