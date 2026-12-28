@@ -9,7 +9,7 @@ import { expectedRows } from './native-report.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import { parseObserver, verifyArchive } from '../../scripts/verify-stability.mjs';
 import { replayRound } from './stability-pages.mjs';
-import { replayObservation } from './stability-samples.mjs';
+import { replayObservation, replayProgress } from './stability-samples.mjs';
 import { replayParallel } from './stability-parallel.mjs';
 
 const pkg = 'web-collector-core-' + JSON.parse(readFileSync('package.json')).version + '.tgz';
@@ -55,18 +55,20 @@ function inspect(dir) {
     return bytes;
   };
   const json = file => decodeJson(raw(file), file, false);
-  const { samples, children, clock, setupNs } = replayObservation(
-    parseObserver(raw('samples.ndjson')), windows, report, json('children.json'));
+  const data = parseObserver(raw('samples.ndjson'));
+  const { samples, children, clock, setupNs } = replayObservation(data, windows, report, json('children.json'));
   assert.ok(samples.observed_ns >= 7200000000000);
-  const runs = new Set();
+  const runs = new Set(), timeline = [];
   let origin;
   for (const [i, round] of rounds.entries()) {
     const detail = json('round-' + i + '.json');
     replayRound(detail, round, rounds[i - 1]?.elapsed_ms ?? 0, start, runs, clock);
+    timeline.push({ first: detail.trace[0][2], end: round.elapsed_ms });
     origin ??= detail.base;
     assert.equal(detail.base, origin);
   }
   assert.equal(runs.size, rounds.length * 3);
+  replayProgress(data, windows, timeline, report.elapsed_ms, clock);
   // The worker runs the parallel fixture, then three serial timeout cases,
   // then the observer. None of those time spans can overlap.
   const { nativeCases, timeoutMs } = lifecycle(json('lifecycle.json'));

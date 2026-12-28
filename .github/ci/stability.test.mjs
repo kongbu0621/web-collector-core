@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { browserStep, evaluate, verify } from './report.mjs';
 import { execFileSync } from 'node:child_process';
-import { replayChildren, replayObservation, replaySamples } from './stability-samples.mjs';
+import { replayChildren, replayObservation, replayProgress, replaySamples } from './stability-samples.mjs';
 import { checkHit } from './stability-pages.mjs';
 import { parallel, replayParallel } from './stability-parallel.mjs';
 
@@ -103,6 +103,81 @@ test('A29 bounds the final observation gap and validates empty PID lists', () =>
   }
   finish.observed_ns++;
   assert.throws(() => replay(data), /observation gap/);
+});
+
+test('A29 distinguishes live, missing and reused PIDs in observer order', () => {
+  const rows = Array.from({ length: 5 }, (_, index) => ({ index, at: (index + 1) * 500000000,
+    root: 1, new: [], processes: [[1,10,1,1,0]], cpu: 0 }));
+  // PID 5 only appears at discovery. PID 2 is missing for one sample,
+  // returns with the same identity, then is reused by a different child.
+  rows[0].new = [[1,10],[2,10],[5,11],[3,11]];
+  rows[0].processes.push([2,10,1,1,0], [3,11,1,1,0]);
+  rows[2].processes.push([2,10,1,1,0]);
+  rows[3].new = [[2,12]];
+  rows[3].processes.push([2,12,1,1,0]);
+  rows[4].processes = [];
+  for (const row of rows) row.rss = row.count = row.processes.length;
+  rows.push({ observed_ns: 2500000000, checked_ns: 4500000000, observed: 5, alive: 0, zombies: 0, exit_code: 0 });
+  const stats = { samples: 5, observed_processes: 5, peak_rss: 3, peak_processes: 3, peak_cpu_pct: 0, elapsed_s: 2.5 };
+  const run = (d, worker = 4) => replaySamples(d, [], stats, worker);
+  assert.equal(run(rows).peak_fds, 3);
+  for (const pid of [1, 2, 5]) assert.throws(() => run(rows, pid), /Worker cannot/);
+  for (const change of [
+    d => d[0].new.reverse(),
+    d => d[0].new[2][1] = 9,
+    d => d[0].new[2][0] = 1,
+    d => d[0].new.splice(1, 3, ...d[0].new.slice(1).reverse()),
+    d => d[0].processes.reverse(),
+    d => d[3].processes[1][1] = 10,
+    d => d[3].new[0][1] = 10,
+    d => d[0].processes[2][3] = Number.MAX_SAFE_INTEGER,
+  ]) {
+    const copy = structuredClone(rows);
+    change(copy);
+    assert.throws(() => run(copy));
+  }
+});
+
+test('A29 matches Python round to hundredths at nanosecond boundaries', () => {
+  const rows = Array.from({ length: 120 }, (_, index) => ({ index, at: (index + 1) * 500000000,
+    root: 1, new: index ? [] : [[1,10],[2,10]], processes: [[1,10,1,1,0],[2,10,1,1,0]],
+    rss: 2, count: 2, cpu: 0 }));
+  const stats = { samples: 120, observed_processes: 2, peak_rss: 2, peak_processes: 2, peak_cpu_pct: 0 };
+  const window = { peak_rss: 2, peak_processes: 2, peak_cpu_pct: 0, elapsed_s: 60.12 };
+  rows.at(-1).at = 60125000000;
+  const replay = (observed_ns, elapsed_s) => replaySamples([...rows, {
+    observed_ns, checked_ns: observed_ns + 2000000000, observed: 2, alive: 0, zombies: 0, exit_code: 0,
+  }], [window], { ...stats, elapsed_s });
+  for (const [at, expected] of [[61005000000,61.01], [61125000000,61.12], [61375000000,61.38],
+    [61625000000,61.62], [61875000000,61.88]]) {
+    const down = Math.floor(at / 1e7) / 100, up = Math.ceil(at / 1e7) / 100;
+    for (const [ns, value] of [[at - 1, down], [at, expected], [at + 1, up]]) {
+      assert.equal(replay(ns, value).observed_ns, ns);
+      assert.throws(() => replay(ns, value === down ? up : down), /Observation timestamp/);
+    }
+  }
+  window.elapsed_s = 60.13;
+  assert.throws(() => replay(61000000000, 61), /Window timestamp/);
+});
+
+test('A29 requires one timeline for sample windows, visible rounds and fixture hits', () => {
+  const data = Array.from({ length: 260 }, (_, i) => ({ at: (i + 1) * 500000000 + 200000000 }));
+  data.push({ observed_ns: 130400000000 });
+  const rounds = [{ first: 10, end: 60000 }, { first: 60001, end: 120002 }, { first: 120003, end: 130000 }];
+  const replay = (counts, lower = 0) => replayProgress(data, counts.map(rounds_completed => ({ rounds_completed })),
+    rounds, 130000, { lower });
+  // A round is complete but its line may not yet be on disk. Windows
+  // [0, 1] and [1, 2] each admit a start, but [0, 2] misses by 1 ns.
+  replay([0, 1]);
+  replay([1, 2], 197999);
+  assert.throws(() => replay([1, 2], 198000), /Progress/);
+  assert.throws(() => replay([0, 2]), /Progress/);
+  for (const row of data.slice(240, 260)) row.at++;
+  replay([0, 2]);
+  // At an exact window boundary the read can finish before the exit
+  // observation, with no additional sample or sleep.
+  data.splice(240, 21, { observed_ns: 120200000001 });
+  replayProgress(data, [{ rounds_completed: 0 }, { rounds_completed: 2 }], rounds.slice(0, 2), 120002, { lower: 0 });
 });
 
 test('A29 requires overlapping source requests and both retries to finish', { timeout: 60000 }, async t => {

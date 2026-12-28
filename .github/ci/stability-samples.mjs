@@ -8,6 +8,16 @@ function integer(n, minimum = 0) {
 }
 function identity(pid, birth) { return integer(pid, 1) + '/' + integer(birth, 1); }
 const maxGapNs = 5_000_000_000;
+const sampleNs = 500_000_000;
+const windowSize = 120;
+
+// Match Python round(ns / 1e9, 2) on the same binary64 value. toFixed
+// rounds halfway up. The only exact halfway values needing a correction
+// are .125 and .625 seconds, where Python rounds down to an even digit.
+function seconds(ns) {
+  const value = ns / 1e9;
+  return value % 0.5 === 0.125 ? Math.floor(value * 100) / 100 : Number(value.toFixed(2));
+}
 
 function trend(values) {
   const n = Math.floor(values.length / 4);
@@ -19,33 +29,50 @@ function trend(values) {
   return { quarter_samples: n, first_median: median(values.slice(0, n)), last_median: median(values.slice(-n)) };
 }
 
-export function replaySamples(data, windows, stats) {
+export function replaySamples(data, windows, stats, worker) {
   assert.equal(data.length, stats.samples + 1);
   const newPeak = () => ({ rss: 0, processes: 0, cpu: 0, descriptors: 0 });
-  const all = newPeak(), seen = new Set(), history = new Map(), fds = [], totals = [];
-  let prior = 0, peak = newPeak(), root, rootKey;
+  const all = newPeak(), latest = new Map(), history = new Map(), fds = [], totals = [];
+  const root = integer(data[0].root, 1);
+  const [first, born] = data[0].new[0];
+  assert.equal(first, root, 'Root must be discovered first');
+  let prior = 0, peak = newPeak(), observed = 0;
   for (let i = 0; i < stats.samples; i++) {
     const sample = data[i];
     assert.deepEqual(Object.keys(sample).sort(), ['at', 'count', 'cpu', 'index', 'new', 'processes', 'root', 'rss']);
     assert.equal(sample.index, i);
-    const time = integer(sample.at, prior + 500000000);
+    const time = integer(sample.at, prior + sampleNs);
     assert.ok(time - prior < maxGapNs, 'Resource observation gap');
-    root ??= integer(sample.root, 1);
     assert.equal(sample.root, root);
     assert.ok(Array.isArray(sample.new) && Array.isArray(sample.processes), 'Expected PID lists');
+    const discovered = new Map();
     for (const pair of sample.new) {
-      assert.equal(pair.length, 2);
-      const key = identity(...pair);
-      assert.ok(!seen.has(key));
-      seen.add(key);
+      assert.ok(Array.isArray(pair) && pair.length === 2);
+      const [pid, birth] = pair;
+      const key = identity(pid, birth);
+      assert.notEqual(pid, worker, 'Worker cannot be a workload descendant');
+      assert.ok(birth >= born, 'Process predates workload root');
+      if (pid === root) assert.equal(birth, born, 'Workload root changed identity');
+      // A PID can be reused. Its old identity can never become live again.
+      assert.ok(birth > (latest.get(pid) ?? 0), 'Duplicate or stale PID identity');
+      latest.set(pid, birth);
+      discovered.set(key, observed++);
     }
-    let rss = 0, cpu = 0, descriptors = 0;
+    let rss = 0, cpu = 0, descriptors = 0, lastNew = -1;
     const active = new Set();
     for (const entry of sample.processes) {
-      assert.equal(entry.length, 5);
+      assert.ok(Array.isArray(entry) && entry.length === 5);
       const [pid, birth, bytes, handles, used] = entry;
       const key = identity(pid, birth);
-      assert.ok(seen.has(key) && !active.has(pid));
+      assert.ok(latest.get(pid) === birth && !active.has(pid), 'Unknown or stale live PID');
+      if (pid === root) assert.equal(active.size, 0, 'Root must be sampled first');
+      // The observer appends both lists in one pass. A zombie or an
+      // incomplete reading can appear only in the discovery list.
+      if (discovered.has(key)) {
+        const position = discovered.get(key);
+        assert.ok(position > lastNew, 'Process discovery order differs from sampling order');
+        lastNew = position;
+      }
       active.add(pid);
       rss += integer(bytes);
       descriptors += integer(handles);
@@ -53,15 +80,12 @@ export function replaySamples(data, windows, stats) {
       integer(used, previous);
       cpu += (used - previous) * 1000 / (time - then);
       history.set(key, [time, used]);
-      if (pid === root) {
-        rootKey ??= key;
-        assert.equal(key, rootKey);
-        fds.push(handles);
-      }
+      if (pid === root) fds.push(handles);
     }
     if (i !== stats.samples - 1) assert.ok(active.has(root), 'Workload process not observed');
     assert.equal(sample.count, active.size);
-    assert.equal(sample.rss, rss);
+    assert.equal(sample.rss, integer(rss));
+    integer(descriptors);
     // Python rounds the combined CPU percentage to 2 decimal places.
     assert.ok(Math.abs(integer(sample.cpu) - cpu * 10000) <= 0.500001);
     for (const summary of [all, peak]) {
@@ -71,36 +95,36 @@ export function replaySamples(data, windows, stats) {
       summary.descriptors = Math.max(summary.descriptors, descriptors);
     }
     totals.push(descriptors);
-    if ((i + 1) % 120 === 0) {
-      const window = windows[(i + 1) / 120 - 1];
+    if ((i + 1) % windowSize === 0) {
+      const window = windows[(i + 1) / windowSize - 1];
       assert.equal(window.peak_rss, peak.rss);
       assert.equal(window.peak_processes, peak.processes);
       assert.equal(window.peak_cpu_pct, peak.cpu / 100);
-      assert.ok(Math.abs(time / 1e9 - window.elapsed_s) <= 0.005001);
+      assert.equal(window.elapsed_s, seconds(time), 'Window timestamp mismatch');
       peak = newPeak();
     }
     prior = time;
   }
-  assert.equal(windows.length, Math.floor(stats.samples / 120));
+  assert.equal(windows.length, Math.floor(stats.samples / windowSize));
   assert.equal(stats.peak_rss, all.rss);
   assert.equal(stats.peak_processes, all.processes);
   assert.equal(stats.peak_cpu_pct, all.cpu / 100);
   assert.ok(all.descriptors > 0);
-  assert.equal(stats.observed_processes, seen.size);
+  assert.equal(stats.observed_processes, observed);
   assert.equal(history.size > 1, true);
   const { observed_ns, checked_ns } = data.at(-1);
   integer(observed_ns, prior);
   assert.ok(observed_ns - prior < maxGapNs, 'Resource observation gap at exit');
   integer(checked_ns, observed_ns + 2000000000);
-  assert.ok(Math.abs(observed_ns / 1e9 - stats.elapsed_s) <= 0.005001);
-  assert.deepEqual(data.at(-1), { observed_ns, checked_ns, observed: seen.size, alive: 0, zombies: 0, exit_code: 0 });
+  assert.equal(stats.elapsed_s, seconds(observed_ns), 'Observation timestamp mismatch');
+  assert.deepEqual(data.at(-1), { observed_ns, checked_ns, observed, alive: 0, zombies: 0, exit_code: 0 });
   return { peak_fds: all.descriptors, root_fds: trend(fds), tree_fds: trend(totals), observed_ns };
 }
 
 // These are nested durations. The rounded elapsed_s in the resource
 // summary cannot resolve a workload that exceeds observation by 1 ms.
 export function replayObservation(data, windows, report, log) {
-  const samples = replaySamples(data, windows, report.resources);
+  const samples = replaySamples(data, windows, report.resources, log.worker);
   const startupNs = samples.observed_ns - report.elapsed_ms * 1_000_000;
   assert.ok(startupNs >= 0, 'Observation must cover the complete workload');
   const children = replayChildren(log, data.at(-1).checked_ns);
@@ -109,6 +133,29 @@ export function replayObservation(data, windows, report, log) {
   const clock = { upper: startupNs / 1000 };
   const setupNs = children.worker_ns - data.at(-1).checked_ns;
   return { samples, children, clock, setupNs };
+}
+
+// A progress read occurs after the current sample and before the next
+// half-second sleep. All windows must admit one workload start time.
+export function replayProgress(data, windows, rounds, elapsedMs, clock) {
+  // The Node performance clock starts after observation begins. The
+  // fixture's lower bound in whole microseconds is exclusive.
+  let earliest = clock.lower * 1000 + 1;
+  let latest = data.at(-1).observed_ns - elapsedMs * 1_000_000;
+  for (const [i, window] of windows.entries()) {
+    const n = window.rounds_completed;
+    const next = (i + 1) * windowSize;
+    const after = data[next - 1].at;
+    const before = next === data.length - 1 ? data[next].observed_ns : data[next].at - sampleNs;
+    if (n > 0) latest = Math.min(latest, before - rounds[n - 1].end * 1_000_000);
+    if (n < rounds.length) {
+      // A completed round may still be awaiting its stdout write. That
+      // write precedes the next round's first event, or the end marker.
+      const deadline = rounds[n + 1]?.first ?? elapsedMs;
+      earliest = Math.max(earliest, after - (deadline + 1) * 1_000_000 + 1);
+    }
+    assert.ok(earliest <= latest, 'Progress contradicts sample times or event trace');
+  }
 }
 
 export function replayChildren(log, observerCheckedNs) {
