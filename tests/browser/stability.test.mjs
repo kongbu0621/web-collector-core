@@ -25,6 +25,21 @@ test('A29 replays twelve live pages and rejects contradictory journals and sched
   const run = value => replayRound(value, round, 0, start, new Set());
   run(sample);
   const indexed = items => ({ ...items, length: items.length, [items.length]: { status: 'failure' } });
+  function setElapsed(s, ms) {
+    s.state.elapsed_ms = ms;
+    s.events[17].data = s.state;
+    s.log[17] = s.events[17];
+    s.sqlite.events[17].json = JSON.stringify(s.events[17]);
+  }
+  for (const [i, source] of sample.sources.entries()) {
+    const times = sample.trace.filter(t => t[0] === source.events[0].data.source_id).map(t => t[2]);
+    const late = structuredClone(sample);
+    setElapsed(late.sources[i], times[17] + 2);
+    assert.throws(() => run(late), /terminal trace/);
+    const early = structuredClone(sample);
+    setElapsed(early.sources[i], times[15] - times[1] - 1);
+    assert.throws(() => run(early));
+  }
   for (const change of [
     r => r.sources = indexed(r.sources),
     r => r.requests = indexed(r.requests),
@@ -43,13 +58,7 @@ test('A29 replays twelve live pages and rejects contradictory journals and sched
     r => r.requests.forEach((hit, i) => hit[2] = i + 1),
     r => r.requests.at(-1)[2] += 500000000,
     r => r.trace.forEach(t => t[2] = 0),
-    r => {
-      const s = r.sources[0];
-      s.state.elapsed_ms = 0;
-      s.events[17].data = s.state;
-      s.log[17] = s.events[17];
-      s.sqlite.events[17].json = JSON.stringify(s.events[17]);
-    },
+    r => setElapsed(r.sources[0], 0),
     r => {
       const point = r.trace.find(t => t[3]);
       const source = r.sources.find(s => s.events[0].data.source_id === point[0]);

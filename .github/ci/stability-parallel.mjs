@@ -126,7 +126,7 @@ export function replayParallel(raw, availableNs = Infinity, { versions = sdk.ver
     assert.ok(log[2][4] - log[0][3] <= end.elapsed_ms * 1000, 'Parallel requests exceed source duration');
     assert.ok(log[2][4] * 1000 <= availableNs, 'Parallel requests exceed worker setup time');
   }
-  assert.ok(Math.max(...hits.map(h => h[0][3])) <= Math.min(...hits.map(h => h[0][4])));
+  checkSlowReplies(hits);
   const active = new Set(), positions = { first: 0, second: 0 };
   let peak = 0;
   assert.ok(Array.isArray(trace));
@@ -150,4 +150,15 @@ export function replayParallel(raw, availableNs = Infinity, { versions = sdk.ver
   assert.equal(active.size, 0);
   assert.equal(peak, 2);
   return { peak, sources: 2, pages: 4, retries: 2 };
+}
+
+// The second /slow handler drains pending synchronously in arrival order.
+// Equal microsecond readings do not distinguish two successive callbacks.
+export function checkSlowReplies(hits) {
+  const [a, b] = hits.map(log => log[0]);
+  assert.ok(Math.max(a[3], b[3]) <= Math.min(a[4], b[4]), 'Missing slow request overlap');
+  if (a[3] !== b[3])
+    assert.ok(a[3] < b[3] ? a[4] <= b[4] : b[4] <= a[4], 'Slow replies out of arrival order');
+  assert.ok(Math.max(a[4], b[4]) <= Math.min(...hits.map(log => log[1][3])),
+    'Retry request before both slow replies');
 }

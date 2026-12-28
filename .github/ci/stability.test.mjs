@@ -8,8 +8,8 @@ import { execFileSync } from 'node:child_process';
 import { decodeLine, rawDirectory, readReceipt, readRegular } from './stability-archive.mjs';
 import { verifyStability } from './stability.mjs';
 import { replayChildren, replayObservation, replayProgress, replaySamples } from './stability-samples.mjs';
-import { checkHit } from './stability-pages.mjs';
-import { parallel, replayParallel } from './stability-parallel.mjs';
+import { checkHit, checkSerial } from './stability-pages.mjs';
+import { checkSlowReplies, parallel, replayParallel } from './stability-parallel.mjs';
 
 test('A29 requires the job, receipt and same candidate with no automatic short-run credit', () => {
   const steps = Object.fromEntries(evaluate({}, {}, true).checks.map(c => [c.id, { outcome: 'success' }]));
@@ -127,6 +127,34 @@ test('A29 bounds fixture timestamps across rounds with one monotonic clock offse
   assert.throws(() => checkHit({}, 999, 1, 2), /cannot fit/);
 });
 
+test('A29 fits serial permits to both buffered events and successive deadlines', () => {
+  // The first attempt can already be running before its start event is
+  // delivered. Its permit cannot be reused before that delivery.
+  const first = { ready: 5, delivered: 8, result: 10, hit: 17000, duration: 5 };
+  const second = { ready: 0, delivered: 11, result: 13, hit: 21500, duration: 3 };
+  const run = (a, b) => checkSerial({ lower: 9999, upper: 10001 }, [a, b]);
+  run(first, second);
+  assert.throws(() => run(first, { ...second, result: 12 }), /Serial attempts/);
+  const buffered = { ...first, delivered: 10, duration: 1 };
+  run(buffered, second);
+  assert.throws(() => run(buffered, { ...second, result: 12 }), /Serial attempts/);
+  // The first GET must leave enough time for the next attempt, and the
+  // second GET cannot occur before the first attempt can finish.
+  assert.throws(() => run(first, { ...second, hit: 19998 }), /cannot fit/);
+  assert.throws(() => run({ ...first, result: 11, hit: 21001 }, second), /cannot fit/);
+});
+
+test('A29 accounts for every intervening attempt between fixture requests', () => {
+  const check = hit => checkSerial({ lower: 9999, upper: 10001 }, [
+    { ready: 0, delivered: 1, result: 2, hit: 12000, duration: 0 },
+    { ready: 0, delivered: 3, result: 5, hit: 12500, duration: 2 },
+    { ready: 0, delivered: 6, result: 8, hit, duration: 0 },
+  ]);
+  check(14000);
+  check(14001);
+  assert.throws(() => check(13999), /between requests/);
+});
+
 test('A29 bounds the final observation gap and validates empty PID lists', () => {
   const data = Array.from({ length: 5 }, (_, index) => ({
     index, at: (index + 1) * 500000000, root: 1, new: index ? [] : [[1,1],[2,2]],
@@ -229,6 +257,19 @@ test('A29 requires one timeline for sample windows, visible rounds and fixture h
   // observation, with no additional sample or sleep.
   data.splice(240, 21, { observed_ns: 120200000001 });
   replayProgress(data, [{ rounds_completed: 0 }, { rounds_completed: 2 }], rounds.slice(0, 2), 120002, { lower: 0 });
+});
+
+test('A29 drains slow replies in arrival order before either retry request', () => {
+  const log = (start, reply, retry) => [['GET', '/slow', 200, start, reply], ['GET', '/retry-once', 503, retry, retry]];
+  for (const reverse of [false, true]) {
+    const check = (a, b) => checkSlowReplies(reverse ? [b, a] : [a, b]);
+    check(log(1, 3, 5), log(2, 4, 6));
+    check(log(1, 3, 4), log(2, 3, 5));
+    check(log(1, 4, 6), log(1, 3, 4));
+    assert.throws(() => check(log(1, 4, 6), log(2, 3, 5)), /arrival order/);
+    assert.throws(() => check(log(1, 3, 4), log(2, 5, 6)), /before both/);
+    assert.throws(() => check(log(1, 2, 5), log(3, 4, 5)), /overlap/);
+  }
 });
 
 test('A29 requires overlapping source requests and both retries to finish', { timeout: 60000 }, async t => {

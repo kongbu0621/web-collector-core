@@ -171,6 +171,31 @@ export function checkHit(clock, hit, earliestMs, latestMs) {
   Object.assign(clock, { last: hit, lower, upper });
 }
 
+// All three sources share one origin permit. Propagate the time needed by
+// earlier and later attempts, including when their results were buffered.
+export function checkSerial(clock, attempts) {
+  const deadlines = [];
+  let latest = Infinity;
+  for (let i = attempts.length - 1; i >= 0; i--) {
+    const { result, duration } = attempts[i];
+    deadlines[i] = Math.min(result, latest);
+    latest = deadlines[i] - duration;
+  }
+  let available = 0, availableUs = 0;
+  for (const [i, { ready, delivered, hit, duration }] of attempts.entries()) {
+    const start = Math.max(available, ready);
+    assert.ok(start + duration <= deadlines[i], 'Serial attempts cannot fit the event trace');
+    checkHit(clock, hit, start, deadlines[i]);
+    // The permit cannot be released until the channel accepts the result,
+    // which requires the consumer to have read attempt_started.
+    available = Math.max(delivered, start + duration);
+    // On the fixture clock each GET falls inside its attempt. The entire
+    // duration of every intervening attempt must fit between two GETs.
+    assert.ok(hit >= availableUs, 'Serial attempts cannot fit between requests');
+    availableUs = Math.max(hit, availableUs + duration * 1000);
+  }
+}
+
 // A short fixture may exercise this component but cannot satisfy verifyArchive.
 export function replayRound(raw, round, previous, start, runs, clock = {}) {
   keys(raw, 'round base trace sources requests');
@@ -182,12 +207,11 @@ export function replayRound(raw, round, previous, start, runs, clock = {}) {
   list(trace, 54);
   list(requests, 12);
   const interval = start.smoke ? 50 : 14000;
-  const streams = new Map();
+  const streams = new Map(), attempts = [];
   for (const [i, mode] of Object.keys(modes).entries()) {
     const expected = plan(base, mode, raw.round, interval);
     const row = sources[i];
     stream(row, expected, mode, start.versions, runs);
-    assert.ok(row.state.elapsed_ms <= round.elapsed_ms - previous + 1);
     streams.set(expected.source_id, { queue: row.events.slice(), budget: row.state.elapsed_ms });
   }
   let active, elapsed = previous, pace = 0, hits = 0, total = 0;
@@ -206,12 +230,22 @@ export function replayRound(raw, round, previous, start, runs, clock = {}) {
     if (event.type === 'attempt_started') {
       assert.equal(active, undefined);
       active = event;
+      current.delivered = time;
+      current.firstAttempt ??= time;
+      current.beforeFirst ??= total;
+    }
+    // The timer starts before the first attempt. Acknowledging the last
+    // page requires reading its record first. The page itself may queue.
+    if (event.type === 'record_committed')
+      assert.ok(time - current.firstAttempt <= current.budget, 'Record outside source duration');
+    if (event.type === 'run_finished') {
+      // Source duration rounds up; both trace endpoints round down.
+      assert.ok(current.budget <= time - previous + 1, 'Source duration exceeds terminal trace');
     }
     if (event.type !== 'attempt_result') { assert.equal(at, null); continue; }
     assert.equal(active.data.request_id, event.data.request_id);
-    assert.ok(event.data.duration_ms <= time - current.ready, 'Attempt exceeds its trace interval');
     total += event.data.duration_ms;
-    assert.ok(total <= time - previous, 'Serial attempts exceed elapsed round time');
+    assert.ok(total - current.beforeFirst <= current.budget, 'Interleaved attempts exceed source duration');
     natural(at);
     assert.ok(Date.parse(active.timestamp) <= at && at <= Date.parse(event.timestamp),
       'Dispatch outside attempt timestamps');
@@ -221,11 +255,13 @@ export function replayRound(raw, round, previous, start, runs, clock = {}) {
     const hit = requests[hits++];
     const page = current.queue[1];
     assert.deepEqual(hit, ['GET', page.data.url, hit[2]]);
-    checkHit(clock, hit[2], current.ready, time);
+    attempts.push({ ready: current.ready, delivered: current.delivered, result: time,
+      hit: hit[2], duration: event.data.duration_ms });
     current.firstHit ??= hit[2];
     assert.ok(hit[2] - current.firstHit <= current.budget * 1000, 'Requests exceed source duration');
   }
   assert.equal(hits, 12);
   assert.equal(active, undefined);
   assert.ok([...streams.values()].every(s => s.queue.length === 0));
+  checkSerial(clock, attempts);
 }
