@@ -25,6 +25,12 @@
         "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
       }
     ],
+    "node_modules/adm-zip": [
+      {
+        "name": "LICENSE",
+        "sha256": "6bb5b2d4c07d793ca928daa63a8899c6914fafb5ac3aa04ec10cae07f3d57dca"
+      }
+    ],
     "node_modules/baseline-browser-mapping": [
       {
         "name": "LICENSE.txt",
@@ -150,6 +156,13 @@
       "version": "26.6.12",
       "license": "MIT",
       "integrity": "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="
+    },
+    {
+      "path": "node_modules/adm-zip",
+      "sourceVersion": "0.6.1",
+      "version": "0.6.3",
+      "license": "MIT",
+      "integrity": "sha512-f3vcU7RXMwe4j+wyQuFDukdS7intYeaFXfvMf5SfnxjwCmCt3QafEGvrsQvOcyK9SWPyJGXlib4NzxMPKNa1Bg=="
     },
     {
       "path": "node_modules/baseline-browser-mapping",
