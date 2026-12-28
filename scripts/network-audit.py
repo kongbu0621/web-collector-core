@@ -95,7 +95,8 @@ with tempfile.TemporaryDirectory() as tmp:
         earliest_ns, intervals_ok = 0, True
         external = local = exited = 0
         retired_tasks = []
-        while child.poll() is None:
+        running = child.poll() is None
+        while running:
             before = local, external, blocked, exited
             live = set()
             closing = []
@@ -175,6 +176,12 @@ with tempfile.TemporaryDirectory() as tmp:
                 except psutil.AccessDenied:
                     blocked += 1
             exited += confirmed
+            # A descendant can disappear during any read. Losing the parent
+            # without a named retirement is only consistent at the last poll.
+            running = child.poll() is None
+            if (running and blocked == before[2] and child.pid not in live
+                    and not any(task['pid'] == child.pid for task in retired)):
+                blocked += 1
             samples += 1
             if detail:
                 observations.append(dict(ns=sampled_ns, pids=sorted(live), retired=retired,
@@ -194,7 +201,13 @@ with tempfile.TemporaryDirectory() as tmp:
         # A matching pair of snapshots brackets the same retired task.
         # A confirmed zombie also retained its PID through the last sample.
         same_task = previous is not None and previous['birth'] == snapshot['birth']
+        # poll() has reaped this specific child before terminal checks.
+        # It cannot remain a zombie, resume work or change identity.
+        invalid_parent = proc is parent and (
+            snapshot['terminal'] != 'gone' or last_live.get(proc.pid) != live_before
+            or (previous is not None and not same_task))
         if (not snapshot['terminal']
+                or invalid_parent
                 or (previous and not consistent_terminal(previous, snapshot, proc.pid in zombie_pids))
                 or (same_task and prior_live != live_before)
                 or (snapshot['terminal'] == 'zombie' and last_live.get(proc.pid) != live_before)):
@@ -227,7 +240,7 @@ with tempfile.TemporaryDirectory() as tmp:
                   limitations='Connected sockets sampled per process. Short-lived connections and unconnected UDP may be missed.')
     if detail:
         # Never copy a malformed child stream into the public CI artifact.
-        report['detail'] = dict(observed_ns=observed_ns, samples=observations,
+        report['detail'] = dict(root_pid=child.pid, observed_ns=observed_ns, samples=observations,
                                 workload=log.snapshot.decode('utf-8') if complete else None)
     write_stdout((json.dumps(report) + '\n').encode('utf-8'))
     if not ok:

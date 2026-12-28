@@ -77,6 +77,12 @@ exit_cases = {'exiting', 'exiting-gone', 'stuck-exit', 'lost-exit', 'reused-exit
 
 
 def workload_bytes(path):
+    if (path.as_posix().startswith('/proc/10/') and case == 'parent-retired'
+            and now // tick_ns in control.get('at', [1])):
+        if path.name == 'status':
+            return b'Pid: 10\nTgid: 10\nThreads: 1\nFDSize: 0\n'
+        birth = control.get('births', [9001, 9001])[now // tick_ns]
+        return f'10 (node) R 1 1 1 0 -1 4 0 0 0 0 0 0 0 0 0 0 1 0 {birth} 0 0'.encode()
     if path.as_posix().startswith('/proc/14/') and case.startswith('files-'):
         if path.name == 'status':
             size = 64 if case == 'files-live' else 0
@@ -202,6 +208,16 @@ class Process:
         return [Process(i) for i in range(11, 13 if case == 'too-few' else 15)]
 
     def status(self):
+        if self.pid == Child.pid:
+            if case == 'parent-retired' and now >= rounds * tick_ns:
+                if control.get('terminal') == 'zombie':
+                    return 'zombie'
+                raise ProcessLookupError()
+            if case == 'parent-gap' and now // tick_ns == control['at']:
+                if control['state'] == 'zombie':
+                    return 'zombie'
+                if control['state'] == 'gone' or self.after_read:
+                    raise ProcessLookupError()
         if self.after_read:
             if self.transition == 'zombie':
                 return 'zombie'
@@ -242,6 +258,8 @@ class Process:
 
     def read(self, kind):
         assert kind == 'inet'
+        if self.pid == Child.pid and case == 'parent-gap' and now // tick_ns == control['at']:
+            self.after_read = True
         if self.transition == 'stale':
             raise AssertionError('Read after PID reuse')
         if case == 'snapshot':

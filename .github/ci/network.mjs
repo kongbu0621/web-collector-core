@@ -74,7 +74,8 @@ function observer(data) {
   assert.ok(Number.isSafeInteger(obs.code) && typeof obs.vendor_credentials_injected === 'boolean');
   assert.ok(obs.limitations === 'Connected sockets sampled per process. Short-lived connections and unconnected UDP may be missed.',
     'Missing or changed A28 sampling limitations');
-  fields(obs.detail, ['samples', 'workload'], ['observed_ns']);
+  fields(obs.detail, ['samples', 'workload'], ['root_pid', 'observed_ns']);
+  integer(obs.detail.root_pid, 2);
   assert.deepEqual(obs.pages, obs.detail.workload === null ? {} : workload(obs.detail.workload, obs.detail.observed_ns));
   assert.ok(Array.isArray(obs.detail.samples));
   for (const row of obs.detail.samples) {
@@ -116,14 +117,12 @@ export function checkObservation(data) {
   assert.equal(obs.status, 'PASS_SAMPLE');
   assert.equal(obs.vendor_credentials_injected, false);
   assert.equal(obs.code, 0);
-  const { observed_ns, samples } = obs.detail;
+  const { observed_ns, samples, root_pid: parent } = obs.detail;
   assert.ok(integer(observed_ns, 1) <= integer(data.elapsed_ns, 1));
   assert.notEqual(obs.detail.workload, null, 'Missing A28 workload');
   assert.ok(samples.length > 0);
   const lastLive = new Map();
   const lastRetired = new Map(), zombiePids = new Set();
-  const reused = new Set();
-  let possibleRoots;
   let local = 0, exited = 0, earliest = 0;
   for (const [index, row] of samples.entries()) {
     earliest = integer(row.ns, earliest) + intervalNs;
@@ -140,7 +139,7 @@ export function checkObservation(data) {
     for (const id of row.pids) {
       pid = integer(id, pid + 1);
       assert.ok(!zombiePids.has(pid), 'A28 live sample after confirmed retirement');
-      if (lastRetired.has(pid)) reused.add(pid);
+      if (pid === parent) assert.ok(!lastRetired.has(pid), 'A28 workload parent resumed after retirement');
       lastLive.set(pid, row.ns);
     }
     const retiring = new Set();
@@ -156,8 +155,13 @@ export function checkObservation(data) {
       // A zombie seen after sampling still owned the PID at the last sample,
       // even if another confirmation then saw it reaped.
       const prior = lastRetired.get(pid);
+      // poll() reaps the parent before terminal checks. A descendant may
+      // still be a zombie or reuse a PID, but the parent cannot do either.
+      if (pid === parent) {
+        assert.equal(task.terminal, 'gone', 'A28 workload parent was not reaped');
+        if (prior) assert.equal(prior.birth, task.birth, 'A28 workload parent identity changed');
+      }
       if (prior) {
-        if (prior.birth !== task.birth) reused.add(pid);
         if (prior.birth === task.birth)
           assert.equal(prior.liveBefore, lastLive.get(pid), 'A28 live sample between retirements of the same task');
         const consistent = prior.birth === task.birth
@@ -168,18 +172,17 @@ export function checkObservation(data) {
       if (task.terminal === 'zombie') zombiePids.add(pid);
       lastRetired.set(pid, { birth: task.birth, terminal: task.terminal, liveBefore: lastLive.get(pid) });
     }
-    // Every complete enumeration includes the same workload parent. An
-    // anonymous exit can account for that parent, as can a named retirement.
-    if (row.exited === retiring.size && (row.pids.length || retiring.size)) {
-      const named = new Set([...row.pids, ...retiring]);
-      possibleRoots = possibleRoots ? possibleRoots.intersection(named) : named;
-    }
+    // A later poll means the parent was still present after this interval.
+    // An anonymous exit can account for it only in the final sample.
+    const last = index + 1 === samples.length;
+    const anonymous = row.exited > retiring.size;
+    const empty = !row.pids.length && !row.exited;
+    assert.ok(row.pids.includes(parent) || retiring.has(parent) || (last && (anonymous || empty)),
+      'Missing A28 workload parent');
     if (row.local) assert.ok(row.pids.length);
     local += row.local;
     exited += row.exited;
   }
-  // The parent is reaped by poll(), which also stops further sampling.
-  if (possibleRoots) assert.ok(possibleRoots.difference(reused).size, 'No common A28 workload parent');
   assert.equal(obs.denied_live, 0);
   assert.equal(obs.external_observations, 0);
   assert.equal(obs.sample_count, samples.length);

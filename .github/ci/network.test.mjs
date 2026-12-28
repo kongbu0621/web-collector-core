@@ -10,6 +10,7 @@ test('A28 retains the observed workload and each sample without child environmen
   assert.deepEqual(result.detail.workload.trimEnd().split('\n').map(line => JSON.parse(line).type),
     ['start', 'round', 'end']);
   assert.equal(result.detail.samples.length, 2);
+  assert.equal(result.detail.root_pid, 10);
   assert.equal(result.detail.observed_ns, 500_000_000);
   assert.ok(!JSON.stringify(result).includes('unused'));
   assert.equal(sample('wrong-counts').detail.workload, null);
@@ -92,9 +93,10 @@ test('A28 requires one possible workload parent across all fully identified samp
   const data = fixture();
   const check = (...rows) => {
     const obs = JSON.parse(data.observer);
+    obs.detail.root_pid = 5;
     const model = obs.detail.samples[0];
-    obs.detail.samples = rows.map(({ pids = [], retired = [], exited = retired.length }, i) => ({
-      ...model, ns: i * 25_000_000, pids, retired, exited, local: pids.length,
+    obs.detail.samples = rows.map(({ pids = [], retired = [], exited = retired.length, closing = 0 }, i) => ({
+      ...model, ns: i * 25_000_000, pids, retired, exited, closing, confirmed: closing, local: pids.length,
     }));
     obs.sample_count = rows.length;
     obs.process_count = new Set(obs.detail.samples.flatMap(row => row.pids)).size;
@@ -106,16 +108,64 @@ test('A28 requires one possible workload parent across all fully identified samp
   const a = { pids: [3, 4, 5] }, b = { pids: [5, 6] };
   // Pairwise overlap is insufficient. PID 5 can be the parent only if
   // every complete enumeration can refer to that same task.
-  assert.throws(() => check(a, b, { pids: [3, 6] }), /common A28 workload parent/);
-  assert.throws(() => check(a, b, retire(6)), /common A28 workload parent/);
-  assert.throws(() => check(a, b, retire(5), b), /common A28 workload parent/);
-  assert.throws(() => check(a, b, retire(5), retire(5, 18)), /common A28 workload parent/);
+  assert.throws(() => check(a, b, { pids: [3, 6] }), /Missing A28 workload parent/);
+  assert.throws(() => check(a, b, retire(6)), /Missing A28 workload parent/);
+  assert.throws(() => check(a, b, retire(5), b), /parent resumed/);
+  assert.throws(() => check(a, b, retire(5), retire(5, 18)), /parent identity changed/);
+  assert.throws(() => check(a, { exited: 1, closing: 1 }, b), /Missing A28 workload parent/);
   assert.throws(() => check(a, b, { pids: [1, 5] }));
   assert.throws(() => check(a, b, { ...retire(1), pids: [5] }));
   for (const last of [b, {}, { exited: 1 }, retire(5), { ...retire(6), exited: 2 }])
     assert.equal(check(a, b, last).processes, 4);
   assert.equal(check(a, b, retire(5), retire(5)).processes, 4);
   assert.equal(check(a, b, { ...retire(6), pids: [5] }, b).processes, 4);
+});
+
+test('A28 never substitutes surviving descendants for an unobserved workload parent', () => {
+  const data = fixture();
+  const replay = obs => checkObservation({ ...data, observer: JSON.stringify(obs) + '\n' });
+  for (const at of [0, 1]) {
+    for (const state of ['gone', 'zombie', 'after-read']) {
+      const obs = sample('parent-gap', { at, state });
+      const gap = obs.detail.samples[at];
+      assert.equal(obs.detail.root_pid, 10);
+      assert.deepEqual(gap.pids, [11, 12, 13, 14]);
+      assert.equal(gap.exited, 1);
+      assert.equal(obs.status, at ? 'PASS_SAMPLE' : 'NOT_PASSED');
+      assert.equal(obs.denied_live, at ? 0 : 1);
+      assert.equal(gap.denied, obs.denied_live);
+      obs.platform = JSON.parse(data.observer).platform;
+      obs.status = 'PASS_SAMPLE';
+      obs.denied_live = gap.denied = 0;
+      if (at) assert.equal(replay(obs).processes, 5);
+      else assert.throws(() => replay(obs), /Missing A28 workload parent/);
+    }
+  }
+  for (const pid of [undefined, null, '10', 0, 1, 10.5, 99]) {
+    const obs = JSON.parse(data.observer);
+    obs.detail.root_pid = pid;
+    assert.throws(() => replay(obs));
+  }
+});
+
+test('A28 confirms the exact workload parent is reaped before inspecting retired tasks', () => {
+  const data = fixture();
+  for (const [at, terminal, births, valid] of [
+    [[1], 'gone', [17, 17], true], [[0, 1], 'gone', [17, 17], true],
+    [[0], 'gone', [17, 17], false], [[1], 'zombie', [17, 17], false],
+    [[0, 1], 'gone', [17, 18], false],
+  ]) {
+    const obs = sample('parent-retired', { at, terminal, births });
+    assert.equal(obs.status, valid ? 'PASS_SAMPLE' : 'NOT_PASSED');
+    assert.equal(obs.denied_live > 0, !valid);
+    for (const i of at) assert.equal(obs.detail.samples[i].retired[0].pid, obs.detail.root_pid);
+    obs.platform = JSON.parse(data.observer).platform;
+    obs.status = 'PASS_SAMPLE';
+    obs.denied_live = 0;
+    const replay = () => checkObservation({ ...data, observer: JSON.stringify(obs) + '\n' });
+    if (valid) assert.equal(replay().samples, 2);
+    else assert.throws(replay, /A28 workload parent/);
+  }
 });
 
 test('A28 kernel counters and observer metadata require integer JSON tokens', () => {
