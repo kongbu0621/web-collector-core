@@ -335,6 +335,8 @@
     "G12 independently reconstructs blocked consumer resolutions without treating drift as approval",
     "G12 checks Windows native versions and timeout bounds from the original workload",
     "G12 reconciles A29 trend populations and child exits including a missing final root",
+    "publication binds the archive URL, archive digest and report outputs to the actual steps",
+    "publication preserves workflow identity and pre-upload outcomes even for failed jobs",
     "completed failure reports survive publication but interrupted reports do not",
     "missing validators and dropped evidence never turn into a green CI",
     "CI success never grants release without external validation",

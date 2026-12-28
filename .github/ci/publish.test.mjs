@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { sha } from './evidence.mjs';
 import { candidate, materials } from './candidate.mjs';
 import { consumerReport } from '../../scripts/dependency-inventory.mjs';
+import { reportContext } from './workflow-receipt.mjs';
 import { verifiedSummary } from './publish.mjs';
 import { accepts, checkWorkflowChecks, evaluate, renderSummary, workflowSteps } from './report.mjs';
 import policy from './pr21.json' with { type: 'json' };
@@ -31,6 +32,29 @@ function workflow() {
     NETWORK_OUTCOME: 'success', NETWORK_SHA256: sha('network'),
     STABILITY_OUTCOME: 'success', STABILITY_SHA256: sha('stability') };
 }
+function uploaded(input) {
+  const before = JSON.parse(input.STEP_RESULTS);
+  for (const step of Object.values(before)) {
+    step.conclusion ??= step.outcome;
+    step.outputs ??= {};
+  }
+  before.checkout.outputs.commit ??= input.GITHUB_SHA;
+  const source = { ...input, STEP_RESULTS: JSON.stringify(before) };
+  const context = reportContext(source, input.REPORT_SHA256);
+  const digest = sha('archive');
+  return { ...input, ARCHIVE_DIGEST: digest, STEP_RESULTS: JSON.stringify({
+    ...before,
+    report: { outcome: input.REPORT_OUTCOME, conclusion: input.REPORT_OUTCOME,
+      outputs: { sha256: input.REPORT_SHA256, context } },
+    archive: { outcome: 'success', conclusion: 'success', outputs: {
+      'artifact-id': input.ARCHIVE_ID, 'artifact-url': input.ARCHIVE_URL, 'artifact-digest': digest } },
+  }) };
+}
+
+function publishReport(dir, input) {
+  return verifiedSummary(dir, uploaded(input));
+}
+
 function temporary(t) {
   const dir = mkdtempSync(join(tmpdir(), 'report-publish-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -141,7 +165,7 @@ test('A07 publication binds the dispatch input and preserves only a sanitized fa
     assert.doesNotMatch(text, /private fixture/);
     writeFileSync(join(dir, 'result.json'), text);
     writeFileSync(join(dir, 'summary.md'), renderSummary(result));
-    return verifiedSummary(dir, { ...workflow(), REPORT_OUTCOME: outcome, REPORT_SHA256: sha(text),
+    return publishReport(dir, { ...workflow(), REPORT_OUTCOME: outcome, REPORT_SHA256: sha(text),
       GITHUB_EVENT_NAME: 'workflow_dispatch', INCLUDE_STABILITY: 'true', A07_RECEIPT: token });
   }
   const input = 'private fixture';
@@ -163,7 +187,7 @@ test("only this attempt's verified result and matching summary may be published"
   const dir = temporary(t);
   const result = report();
   const json = join(dir, 'result.json'), md = join(dir, 'summary.md');
-  const publish = changes => verifiedSummary(dir, {
+  const publish = changes => publishReport(dir, {
     ...workflow(), REPORT_OUTCOME: 'success', REPORT_SHA256: sha(JSON.stringify(result)), ...changes,
   });
   writeFileSync(md, renderSummary(result));
@@ -218,7 +242,7 @@ test('publication rejects rewritten summaries, duplicate rows and substituted ca
     const bytes = JSON.stringify(r);
     writeFileSync(join(dir, 'result.json'), bytes);
     writeFileSync(join(dir, 'summary.md'), renderSummary(r));
-    return verifiedSummary(dir, { ...workflow(), GITHUB_EVENT_NAME: 'workflow_dispatch', INCLUDE_STABILITY: 'true',
+    return publishReport(dir, { ...workflow(), GITHUB_EVENT_NAME: 'workflow_dispatch', INCLUDE_STABILITY: 'true',
       REPORT_OUTCOME: 'success', REPORT_SHA256: sha(bytes), ...overrides });
   }
   assert.match(publish(() => {}), /CI PASS · Release BLOCKED/);
@@ -263,16 +287,22 @@ test('completed failure reports survive publication but interrupted reports do n
     return readFileSync(output, 'utf8');
   };
   const dir = join(cwd, 'artifacts/ci');
-  const receipt = run('{}');
+  const initial = JSON.stringify({ checkout: { outcome: 'success', conclusion: 'success', outputs: { commit: env.GITHUB_SHA } } });
+  const receipt = run(initial);
   const digest = sha(readFileSync(join(dir, 'result.json')));
-  assert.equal(receipt, 'sha256=' + digest + '\n');
-  const failed = { ...env, REPORT_OUTCOME: 'failure', CORE_OUTCOME: 'failure', STEP_RESULTS: '{}' };
-  assert.match(verifiedSummary(dir, { ...failed, REPORT_SHA256: digest }), /CI FAIL · Release FAIL/);
-  assert.equal(run('{}', { GITHUB_RUN_ATTEMPT: '0' }), '');
-  assert.equal(run('{}', { GITHUB_EVENT_NAME: 'unknown' }), '');
+  const failed = { ...env, REPORT_OUTCOME: 'failure', CORE_OUTCOME: 'failure', STEP_RESULTS: initial };
+  const context = reportContext(failed, digest);
+  assert.equal(receipt, 'context=' + context + '\nsha256=' + digest + '\n');
+  const job = uploaded({ ...failed, REPORT_SHA256: digest });
+  assert.match(verifiedSummary(dir, job), /CI FAIL · Release FAIL/);
+  assert.equal(run(initial, { GITHUB_RUN_ATTEMPT: '0' }), '');
+  assert.equal(run(initial, { GITHUB_EVENT_NAME: 'unknown' }), '');
+  assert.equal(run(initial, { INCLUDE_STABILITY: 'unknown' }), '');
+  assert.equal(run('{}'), '');
+  assert.equal(run(job.STEP_RESULTS), '');
   assert.equal(sha(readFileSync(join(dir, 'result.json'))), digest);
   assert.equal(run('{'), '');
-  assert.throws(() => verifiedSummary(dir, failed), /report output/);
+  assert.throws(() => verifiedSummary(dir, { ...job, REPORT_SHA256: undefined }), /report output/);
 });
 
 test('publication binds every check to the workflow outcomes and independent step digests', t => {
@@ -284,7 +314,8 @@ test('publication binds every check to the workflow outcomes and independent ste
     writeFileSync(join(dir, 'summary.md'), renderSummary(result));
     const inputs = { ...workflow(), INCLUDE_STABILITY: String(long), GITHUB_EVENT_NAME: result.event,
       REPORT_SHA256: sha(bytes), REPORT_OUTCOME: 'success' };
-    const publish = changes => verifiedSummary(dir, { ...inputs, ...changes });
+    const job = uploaded(inputs);
+    const publish = changes => verifiedSummary(dir, { ...job, ...changes });
     assert.match(publish(), /CI PASS/);
     for (const STEP_RESULTS of [undefined, 'null', '[]', '{}', '{"core":{},"core":{}}'])
       assert.throws(() => publish({ STEP_RESULTS }));
@@ -355,6 +386,7 @@ test('summary publication receives the same step and producer inputs as evaluati
   };
   const source = inputs('Evaluate CI and release separately');
   const summary = inputs('Publish summary after evidence upload');
+  assert.equal(summary.ARCHIVE_DIGEST, '${{ steps.archive.outputs.artifact-digest }}');
   assert.equal(source.STEP_RESULTS, '${{ toJSON(steps) }}');
   for (const key of ['CORE_OUTCOME', 'BROWSER_OUTCOME', 'BROWSER_SHA256', 'REGRESSION_OUTCOME', 'NETWORK_OUTCOME',
     'NETWORK_SHA256', 'WINDOWS_OUTCOME', 'WINDOWS_SHA256', 'STABILITY_OUTCOME', 'STABILITY_SHA256'])
@@ -395,7 +427,7 @@ test('G12 rejects inconsistent platform, lock, network and browser evidence even
       const bytes = JSON.stringify(copy);
       writeFileSync(join(dir, 'result.json'), bytes);
       writeFileSync(join(dir, 'summary.md'), renderSummary(copy));
-      return verifiedSummary(dir, { ...workflow(), STEP_RESULTS: JSON.stringify(steps),
+      return publishReport(dir, { ...workflow(), STEP_RESULTS: JSON.stringify(steps),
         REPORT_OUTCOME: failure ? 'failure' : 'success', REPORT_SHA256: sha(bytes) });
     };
     assert.ok(publish(() => {}).includes(failure ? 'CI FAIL' : 'CI PASS'));
@@ -473,7 +505,7 @@ test('G12 checks package counts, reviewed platform trees and delivery materials 
     const bytes = JSON.stringify(result);
     writeFileSync(join(dir, 'result.json'), bytes);
     writeFileSync(join(dir, 'summary.md'), renderSummary(result));
-    return verifiedSummary(dir, { ...workflow(), REPORT_OUTCOME: 'success', REPORT_SHA256: sha(bytes) });
+    return publishReport(dir, { ...workflow(), REPORT_OUTCOME: 'success', REPORT_SHA256: sha(bytes) });
   }
   assert.match(publish(original), /package checks passed/);
   for (const change of [
@@ -534,4 +566,76 @@ test('G12 reconciles A29 trend populations and child exits including a missing f
     s => s.children.reaped++, s => s.children.exits['0']--,
     s => s.children.exits = { '00': 2 }, s => s.children.exits = { '256': 2 },
   ]) assert.equal(accepts(altered(original, e => change(e.stability)), false, true), false, String(change));
+});
+
+test('publication binds the archive URL, archive digest and report outputs to the actual steps', t => {
+  const dir = temporary(t);
+  const r = report(), bytes = JSON.stringify(r);
+  writeFileSync(join(dir, 'result.json'), bytes);
+  writeFileSync(join(dir, 'summary.md'), renderSummary(r));
+  const job = uploaded({ ...workflow(), REPORT_OUTCOME: 'success', REPORT_SHA256: sha(bytes) });
+  assert.match(verifiedSummary(dir, job), /CI PASS/);
+  for (const change of [
+    (s, e) => { e.ARCHIVE_ID = '8'; e.ARCHIVE_URL = env.ARCHIVE_URL.slice(0, -1) + '8'; },
+    (s, e) => e.ARCHIVE_DIGEST = sha('other'),
+    s => delete s.archive, s => delete s.report, s => delete s.report.outputs.context,
+    s => s.archive.outcome = 'cancelled', s => s.report.conclusion = 'failure',
+    s => s.archive.outputs['artifact-id'] = '8', s => s.archive.outputs['artifact-url'] += '0',
+    s => delete s.archive.outputs['artifact-digest'], s => s.report.outputs.sha256 = sha('other'),
+    s => s.report.outputs.context = sha('other context'),
+    (s, e) => { e.ARCHIVE_DIGEST = s.archive.outputs['artifact-digest'] = 'bad'; },
+  ]) {
+    const altered = { ...job }, steps = JSON.parse(job.STEP_RESULTS);
+    change(steps, altered);
+    altered.STEP_RESULTS = JSON.stringify(steps);
+    assert.throws(() => verifiedSummary(dir, altered), undefined, String(change));
+  }
+});
+
+test('publication preserves workflow identity and pre-upload outcomes even for failed jobs', t => {
+  const dir = temporary(t);
+  const r = report();
+  const inputs = { ...workflow(), CORE_OUTCOME: 'failure' };
+  const steps = JSON.parse(inputs.STEP_RESULTS);
+  steps.core.outcome = 'skipped';
+  inputs.STEP_RESULTS = JSON.stringify(steps);
+  const validators = Object.fromEntries(r.checks.map(c => [c.id, () => c.evidence]));
+  delete r.coverage; // A failed core job has no trace from which to derive coverage.
+  Object.assign(r, evaluate(workflowSteps(inputs, false), validators));
+  const bytes = JSON.stringify(r);
+  writeFileSync(join(dir, 'result.json'), bytes);
+  writeFileSync(join(dir, 'summary.md'), renderSummary(r));
+  const job = uploaded({ ...inputs, REPORT_OUTCOME: 'failure', REPORT_SHA256: sha(bytes) });
+  assert.match(verifiedSummary(dir, job), /CI FAIL/);
+  const snapshot = JSON.parse(job.STEP_RESULTS);
+  const show = (steps, extra) => verifiedSummary(dir, { ...job, ...extra, STEP_RESULTS: JSON.stringify(steps) });
+  // The JSON object order may change when Actions appends report and archive.
+  assert.match(show(Object.fromEntries(Object.entries(snapshot).reverse())), /CI FAIL/);
+  for (const change of [
+    s => s.checkout.outputs.commit = 'b'.repeat(40), s => delete s.checkout.outputs.commit,
+    s => s.consumer.conclusion = 'failure', s => delete s.core,
+    s => s.core.outcome = s.core.conclusion = 'success',
+    s => s.core.outcome = s.core.conclusion = 'unexpected',
+    s => s.core.outcome = s.core.conclusion = 'failure',
+    s => s.rules.outputs.sha256 = sha('other'),
+  ]) {
+    const copy = structuredClone(snapshot);
+    change(copy);
+    assert.throws(() => show(copy), undefined, String(change));
+  }
+  const copy = structuredClone(snapshot);
+  copy.core.outcome = copy.core.conclusion = 'failure';
+  // A failed download masks a changed producer in the aggregate.
+  const failedDownload = uploaded({ ...inputs, STEP_RESULTS: JSON.stringify({
+    ...steps, core: { outcome: 'failure' },
+  }), REPORT_OUTCOME: 'failure', REPORT_SHA256: sha(bytes) });
+  assert.match(verifiedSummary(dir, failedDownload), /CI FAIL/);
+  assert.throws(() => verifiedSummary(dir, { ...failedDownload, CORE_OUTCOME: 'success' }), /inputs changed/);
+  assert.throws(() => show(copy, { CORE_OUTCOME: 'success' }));
+  for (const [server, repo] of [['https://github.com', 'other/repo'], ['https://other.invalid', 'example/project']]) {
+    const link = server + '/' + repo + '/actions/runs/42/artifacts/7';
+    const other = structuredClone(snapshot);
+    other.archive.outputs['artifact-url'] = link;
+    assert.throws(() => show(other, { ARCHIVE_URL: link, GITHUB_REPOSITORY: repo, GITHUB_SERVER_URL: server }));
+  }
 });

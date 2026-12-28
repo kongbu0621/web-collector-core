@@ -472,6 +472,7 @@ jobs:
           STABILITY_SHA256: ${{ needs.stability.outputs.sha256 }}
           REQUIRE_RELEASE: ${{ inputs.require_release || false }}
           ARCHIVE_OUTCOME: ${{ steps.archive.outcome }}
+          ARCHIVE_DIGEST: ${{ steps.archive.outputs.artifact-digest }}
           ARCHIVE_ID: ${{ steps.archive.outputs.artifact-id }}
           ARCHIVE_URL: ${{ steps.archive.outputs.artifact-url }}
         run: |

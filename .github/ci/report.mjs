@@ -15,6 +15,7 @@ import { candidate } from './candidate.mjs';
 import { practiceCheck, receiptFrom } from './a07.mjs';
 import { labels, trace, coverage, complete } from './trace.mjs';
 import { checkBaselineMetadata, checkSchemas, sameCandidate } from './summary-evidence.mjs';
+import { readSteps, reportContext } from './workflow-receipt.mjs';
 import { verifyNetwork } from './network.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
@@ -437,8 +438,7 @@ export function verify(dir, head, run, attempt, stability = false) {
 // Read a fresh Actions snapshot at evaluation and again after the upload.
 // A download step cannot override its producer's result or supply its digest.
 export function workflowSteps(env, stability) {
-  const steps = decodeJson(Buffer.from(env.STEP_RESULTS), 'workflow steps', false);
-  assert.ok(steps && typeof steps === 'object' && !Array.isArray(steps));
+  const steps = readSteps(env);
   if (steps.core?.outcome !== 'failure' && env.CORE_OUTCOME !== 'success')
     steps.core = { outcome: env.CORE_OUTCOME };
   if (stability) steps.stability = browserStep(steps.stability, env.STABILITY_OUTCOME, env.STABILITY_SHA256);
@@ -620,6 +620,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // failure still returns false and writes its verified diagnostics below.
   const accepted = checkedOutcome(result, result.requireRelease, stability);
   const json = JSON.stringify(result, null, 2) + '\n';
+  const digest = sha(json);
+  const context = reportContext(process.env, digest);
   const markdown = renderSummary(result);
   writeFileSync(join(dir, 'result.json'), json);
   writeFileSync(join(dir, 'summary.md'), markdown);
@@ -627,6 +629,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   for (const row of result.checks) if (row.reason) console.error(row.id, row.reason);
   // A completed FAIL or BLOCKED report is useful evidence too. A crash before
   // both writes must never authorize publication of an existing summary.
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'sha256=' + sha(json) + '\n');
+  if (process.env.GITHUB_OUTPUT)
+    appendFileSync(process.env.GITHUB_OUTPUT, 'context=' + context + '\nsha256=' + digest + '\n');
   if (!accepted) process.exitCode = 1;
 }
