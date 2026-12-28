@@ -9,7 +9,7 @@ import { decodeJson } from '../../scripts/install-browsers.mjs';
 import { verifyCheckout } from './checkout.mjs';
 import { runBrowserChecks, verifyBrowsers } from './browsers.mjs';
 import { sha } from './core.mjs';
-import { checkBrowserConsumer, checkPack } from './report.mjs';
+import { checkBrowserConsumer, checkPack, reviewConsumer } from './report.mjs';
 
 const [dir, expected] = process.argv.slice(2);
 assert.ok(dir && isAbsolute(dir) && process.argv.length <= 4, 'Expected absolute output path and optional receipt');
@@ -39,6 +39,7 @@ function replay(bytes) {
   assert.equal(tar.length, pkg.size);
   assert.equal(pkg.integrity, 'sha512-' + createHash('sha512').update(tar).digest('base64'));
   const consumer = checkBrowserConsumer(browsers.consumer, tar, { probes: summary.probes, pkg });
+  consumer.review = reviewConsumer(browsers.consumer.consumerDependencies, platform, browsers.consumer.consumerNotices);
   verifyCheckout(head);
   console.log(JSON.stringify({ platform, head, environment, summary, consumer, sha256: sha(bytes), status: 'PASS' }));
 }

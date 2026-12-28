@@ -9,6 +9,29 @@ import { decodeJson, readMetadata, validateBuild } from './install-browsers.mjs'
 export const json = path => decodeJson(readFileSync(path), path);
 const digest = (algorithm, bytes) => createHash(algorithm).update(bytes).digest();
 const nonempty = value => typeof value === 'string' && value.trim().length > 0;
+const noticeName = /^(?:licen[cs]e|notice|copyright|copying|attribution|third[_. -]party)(?:[. _-]|$)/i;
+
+// Keep nested notices with their owner. A nested installation has its own
+// inventory row, even if it contains no separate licence file.
+export function noticesFor(root) {
+  const files = [];
+  function walk(prefix) {
+    for (const entry of readdirSync(join(root, prefix), { withFileTypes: true })) {
+      const path = prefix + entry.name;
+      assert.ok(!entry.isSymbolicLink(), 'Linked installed entry: ' + path);
+      if (entry.isDirectory()) {
+        if (entry.name !== 'node_modules') walk(path + '/');
+      } else if (noticeName.test(entry.name)) {
+        assert.ok(entry.isFile() && !path.includes('\\'), 'Invalid installed notice');
+        const size = lstatSync(join(root, path)).size;
+        assert.ok(size > 0 && size <= 5_000_000, 'Invalid notice size: ' + path);
+        files.push(path);
+      }
+    }
+  }
+  walk('');
+  return files.sort().map(name => ({ name, sha256: digest('sha256', readFileSync(join(root, name))).toString('hex') }));
+}
 
 function packageName(path) {
   const names = ('/' + path).split('/node_modules/');
@@ -19,14 +42,17 @@ function packageName(path) {
 
 function installedPaths(directory, packages) {
   const paths = new Set();
-  const entries = path => readdirSync(join(directory, path)).filter(name => !name.startsWith('.'));
+  const entries = path => {
+    assert.ok(lstatSync(join(directory, path)).isDirectory(), path);
+    return readdirSync(join(directory, path)).filter(name => !name.startsWith('.'));
+  };
   function visit(prefix) {
-    const modules = prefix + 'node_modules/';
+    const modules = prefix + 'node_modules';
     if (!lstatSync(join(directory, modules), { throwIfNoEntry: false })) return;
     for (const name of entries(modules)) {
-      const names = name.startsWith('@') ? entries(modules + name).map(n => name + '/' + n) : [name];
+      const names = name.startsWith('@') ? entries(modules + '/' + name).map(n => name + '/' + n) : [name];
       for (const child of names) {
-        const path = modules + child;
+        const path = modules + '/' + child;
         assert.ok(Object.hasOwn(packages, path), 'Unlisted installation: ' + path);
         assert.ok(lstatSync(join(directory, path)).isDirectory(), path);
         paths.add(path);
@@ -129,6 +155,21 @@ export function consumerReport(inventory, source) {
   const omitted = sorted.filter(row => !row.installed).map(row => row.path);
   return { locked: sorted.length, installed: sorted.length - omitted.length, omitted,
     sha256: digest('sha256', JSON.stringify(sorted)).toString('hex'), differences, sourceOnly };
+}
+
+// The compact resolution report does not include resolved URLs or files.
+// Check registry origins before projecting it and retain the observed files.
+export function inspectConsumer(directory, lock, project, tarball, source) {
+  const inventory = verifyTree(directory, lock, project, tarball);
+  const consumerNotices = {};
+  for (const { path, version, installed } of inventory) {
+    const name = packageName(path);
+    const filename = name.split('/').at(-1) + '-' + version + '.tgz';
+    assert.equal(lock.packages[path].resolved, 'https://registry.npmjs.org/' + name + '/-/' + filename,
+      'Unexpected registry source: ' + path);
+    if (installed) consumerNotices[path] = noticesFor(join(directory, path));
+  }
+  return { consumerDependencies: consumerReport(inventory, source), consumerNotices };
 }
 
 export async function browserInventory(path, platform = 'linux-x64') {

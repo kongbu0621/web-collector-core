@@ -11,7 +11,7 @@ import { feedFixture, feedSource } from '../tests/feed-fixture.mjs';
 import { discoveryFixture, discoverySource } from '../tests/discovery-fixture.mjs';
 import { fixture, source } from '../tests/fixture.mjs';
 import { trustedFixture } from '../tests/tls/trusted-fixture.mjs';
-import { browserInventory, consumerReport, json, verifyTree } from './dependency-inventory.mjs';
+import { browserInventory, inspectConsumer, json } from './dependency-inventory.mjs';
 import { checkDelivery, pauseAfterRecord } from './cli-delivery.mjs';
 import { checkBrowserRun, probeEvidence } from './browser-acceptance.mjs';
 import { decodeJson } from './install-browsers.mjs';
@@ -39,8 +39,9 @@ const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'np
   const tarball = await readFile(join(temporary, pack.filename));
   await npm(['install', '--prefix', consumer, '--package-lock=true', '--lockfile-version=3', '--ignore-scripts', '--no-audit', '--no-fund', join(temporary, pack.filename)]);
   const installed = join(consumer, 'node_modules', 'web-collector-core');
-  const inventory = verifyTree(consumer, json(join(consumer, 'package-lock.json')), json('package.json'), tarball);
-  const consumerDependencies = consumerReport(inventory, json('package-lock.json'));
+  const inspect = () => inspectConsumer(consumer, json(join(consumer, 'package-lock.json')),
+    json('package.json'), tarball, json('package-lock.json'));
+  const installation = inspect();
   await browserInventory(join(installed, 'browsers.lock.json'));
   await browserInventory(join(installed, 'browser-locks/win32-x64.json'), 'win32-x64');
   await browserInventory(join(installed, 'browser-locks/linux-arm64.json'), 'linux-arm64');
@@ -359,6 +360,7 @@ const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'np
   // package outside it. Inspect with a fresh process after the reinstall.
   const journal = join(data_dir, 'runs', record.run_id, 'events.jsonl');
   const savedJournal = await readFile(journal);
+  assert.deepEqual(inspect(), installation);
   const options = ['--prefix', consumer, '--ignore-scripts', '--offline', '--no-audit', '--no-fund'];
   await npm(['uninstall', ...options, 'web-collector-core']);
   for (const path of [installed, command, command + '.cmd', command + '.ps1'])
@@ -366,14 +368,14 @@ const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'np
   assert.equal(json(join(consumer, 'package.json')).dependencies?.['web-collector-core'], undefined);
   assert.deepEqual(await readFile(journal), savedJournal);
   await npm(['install', ...options, '--package-lock=true', '--lockfile-version=3', join(temporary, pack.filename)]);
-  assert.deepEqual(verifyTree(consumer, json(join(consumer, 'package-lock.json')), json('package.json'), tarball), inventory);
+  assert.deepEqual(inspect(), installation);
   verifyPackagedBuild(process.cwd(), pack.files, installed);
   const inspected = await exec(process.execPath, [cli, 'inspect', '--run-id', record.run_id, '--data-dir', data_dir],
     { cwd: consumer, encoding: 'utf8', timeout: 15000 });
   assert.deepEqual(JSON.parse(inspected.stdout), events.at(-1).data);
   assert.deepEqual(await readFile(journal), savedJournal);
   console.log(JSON.stringify({ status: 'PASS', package: pack.filename, sha256: createHash('sha256').update(tarball).digest('hex'), browserProbes,
-    consumerDependencies, files: pack.files.length, buildFiles, assets: assets.length, checks: ['package-allowlist', 'fresh-consumer-install', 'installed-dependency-inventory', 'installed-browser-lock', 'installed-assets-match-source', 'installed-dist-matches-build', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-rss-atom', 'relocated-cleanup-preview','relocated-cleanup-apply','relocated-cleanup-sdk', 'relocated-plugin-cli', 'relocated-plugin-sdk-equivalence', 'relocated-plugin-python-equivalence', 'relocated-plugin-python-error', 'relocated-plugin-types',
+    ...installation, files: pack.files.length, buildFiles, assets: assets.length, checks: ['package-allowlist', 'fresh-consumer-install', 'installed-dependency-inventory', 'installed-browser-lock', 'installed-assets-match-source', 'installed-dist-matches-build', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-rss-atom', 'relocated-cleanup-preview','relocated-cleanup-apply','relocated-cleanup-sdk', 'relocated-plugin-cli', 'relocated-plugin-sdk-equivalence', 'relocated-plugin-python-equivalence', 'relocated-plugin-python-error', 'relocated-plugin-types',
       'generated-schema-contracts','installed-cli-entry','redirected-head-identity','relocated-batch-js','relocated-batch-typescript-runtime','relocated-batch-cli',
       'relocated-batch-python','relocated-batch-python-error','relocated-python-version-dedup','relocated-python-number-precision',
       'relocated-python-record-envelope','relocated-python-terminal-error','relocated-python-backend-order',

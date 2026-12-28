@@ -86,7 +86,7 @@ def inspect(name, pin, data):
     return sorted(notes, key=lambda row: row['name'])
 
 
-def review_consumer(path, packages, args):
+def review_consumer(path, packages, source_notices, args):
     report = parse(path.read_bytes())
     deps = report['consumerDependencies']
     require(report['status'] == 'PASS', 'unverified consumer')
@@ -112,6 +112,11 @@ def review_consumer(path, packages, args):
         effective[key] = pin
     omitted = deps['omitted']
     require(omitted == sorted(set(omitted)) and set(omitted) <= set(effective), 'consumer omissions')
+    # The compact delta has no optional flag for newly resolved archives.
+    # Unchanged mandatory pins can never be skipped, even with a new tree hash.
+    require(all(p in results or packages[p].get('optional') is True for p in omitted), 'required consumer package')
+    notices = {p: results[p] if p in results else source_notices[p] for p in effective if p not in omitted}
+    require(report.get('consumerNotices') == notices, 'installed consumer notices')
     inventory = [{'path': p, 'version': pin['version'], 'license': pin['license'],
                   'integrity': pin['integrity'], 'installed': p not in omitted}
                  for p, pin in sorted(effective.items())]
@@ -142,7 +147,7 @@ def main():
     if args.consumer:
         require(record == parse(Path('docs/evidence', filename).read_bytes()), 'source notice inventory mismatch')
         filename = 'v01-consumer-notices.json'
-        record = dict(lock_sha256=record['lock_sha256'], **review_consumer(args.consumer, packages, args))
+        record = dict(lock_sha256=record['lock_sha256'], **review_consumer(args.consumer, packages, results, args))
         results = record['packages']
     if args.output:
         with args.output.open('x', encoding='utf-8', newline='\n') as file:
