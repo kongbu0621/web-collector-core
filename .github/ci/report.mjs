@@ -11,6 +11,7 @@ import { buildDigest, buildFiles, coreFiles, sha, shards, testsDigest } from './
 import { checkCore, checkNames, checkTopLevelTests, decodeText, totals } from './evidence.mjs';
 import { verifyBrowsers } from './browsers.mjs';
 import { verifyWindows } from './native-report.mjs';
+import { baselineInputs } from './baseline.mjs';
 import { candidate, checkoutCandidate } from './candidate.mjs';
 import { practiceCheck, receiptFrom } from './a07.mjs';
 import { labels, trace, coverage, complete, a28Status } from './trace.mjs';
@@ -264,24 +265,16 @@ export function verify(dir, head, run, attempt, stability = false) {
       return counts;
     }),
     baseline: recorded('baseline.json', info => {
-      assert.equal(info.baseline, policy.baseline);
       assert.match(head, /^[a-f0-9]{40}$/);
       assert.equal(info.head, head);
-      assert.equal(info.tree, execFileSync('git', ['rev-parse', 'HEAD^{tree}'], { encoding: 'utf8' }).trim());
-      assert.equal(new Date(info.checkedAt).toISOString(), info.checkedAt);
+      const { checkedAt, python, npm, platform, arch, ...inputs } = info;
+      assert.equal(new Date(checkedAt).toISOString(), checkedAt);
       assert.equal(info.node, 'v' + readFileSync('.nvmrc', 'utf8').trim());
-      assert.match(info.python, /^Python 3\.11\.\d+$/);
-      assert.match(info.npm, /^\d+\.\d+\.\d+$/);
-      assert.equal(info.platform, 'linux');
-      assert.equal(info.arch, 'x64');
-      assert.equal(info.node, process.version);
-      assert.equal(info.testFiles, coreFiles().length);
-      assert.equal(info.testsSha256, testsDigest(), 'Test inputs differ from the baseline step');
-      assert.ok(Array.isArray(info.changedTests) && info.changedTests.every(row => typeof row === 'string' && row.includes('\t')));
-      assert.equal(info.version, JSON.parse(readFileSync('package.json')).version);
-      for (const file of ['package.json', 'package-lock.json', 'browsers.lock.json']) {
-        assert.equal(info.sha256[file], sha(readFileSync(file)));
-      }
+      assert.match(python, /^Python 3\.11\.\d+$/);
+      assert.match(npm, /^\d+\.\d+\.\d+$/);
+      assert.equal(platform, 'linux');
+      assert.equal(arch, 'x64');
+      assert.deepEqual(inputs, baselineInputs(), 'Baseline differs from the checked-out commit');
       return info;
     }),
     schemas: recorded('schemas.txt', text => {

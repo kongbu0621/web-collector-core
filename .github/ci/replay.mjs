@@ -2,7 +2,8 @@
 // expected identity and digest come from the run, outside the archive.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { archiveSnapshot } from './archive.mjs';
 import { verifyCheckout } from './checkout.mjs';
 import { receiptFrom } from './a07.mjs';
 import { sha } from './evidence.mjs';
@@ -28,16 +29,18 @@ export function readResult(bytes, { head, run, attempt, event, mode, digest }) {
   return result;
 }
 
-export function replay(dir, expected) {
+export function replay(directory, expected) {
   const { head, run, attempt } = expected;
   verifyCheckout(head);
+  const dir = resolve(directory);
+  const stability = expected.mode !== 'ci';
+  const archive = archiveSnapshot(dir, stability);
   const bytes = readFileSync(join(dir, 'result.json'));
   const result = readResult(bytes, expected);
   // Only the successful step outputs are replayed. Preserve the original
   // command outcomes through the pinned external digest.
   const steps = Object.fromEntries(result.checks.map(({ id, evidence }) =>
     [id, { outcome: 'success', outputs: { sha256: evidence?.reportSha256 } }]));
-  const stability = expected.mode !== 'ci';
   const checked = evaluate(steps, verify(dir, head, run, attempt, stability), stability, receiptFrom(result));
   const invalid = checked.checks.filter(row => row.status !== 'PASS').map(row => row.id);
   assert.equal(checked.ci, 'PASS', 'Raw evidence failed validation for ' + invalid.join(', '));
@@ -46,8 +49,9 @@ export function replay(dir, expected) {
     'Evidence differs from the original report');
   assert.equal(sha(readFileSync(join(dir, 'result.json'))), expected.digest);
   assert.deepEqual(readFileSync(join(dir, 'summary.md')), Buffer.from(renderSummary(result)));
+  assert.deepEqual(archiveSnapshot(dir, stability), archive, 'Archive changed during replay');
   verifyCheckout(head);
-  return { ...expected, ci: checked.ci, release: checked.release,
+  return { ...expected, archiveScope: archive.scope, ci: checked.ci, release: checked.release,
     accepted: checkedOutcome(result, result.requireRelease, stability), coverage: checked.coverage };
 }
 

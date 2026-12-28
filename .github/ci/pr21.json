@@ -365,7 +365,11 @@
     "A28 coverage, release and summary agree when the checkout or audit is incomplete",
     "candidate binds required package files, source lock and reviewed browser archives",
     "strict release denies green labels with absent or inconsistent proof",
-    "replay binds the external digest, run, attempt, candidate, event and mode"
+    "replay binds the external digest, run, attempt, candidate, event and mode",
+    "complete replay requires exactly the rebuilt files and schemas even when both trees are missing",
+    "evidence replay rejects links, additional packages and stale or missing shard files",
+    "only long runs include the stability receipt and regular raw evidence",
+    "baseline rechecks the exact Git test changes and input hashes despite a fresh step digest"
   ],
   "architecture": [
     "dependency-and-browser-locks",
