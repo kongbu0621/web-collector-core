@@ -36,6 +36,8 @@ python3 scripts/review-archives.py --cache "$(npm config get cache)" --archives 
 
 [PR #42 验收 52287538096](https://github.com/kongbu0621/web-collector-core/actions/runs/52287538096) 中，Linux 两次干净安装和 Windows 原生安装均解析到 `adm-zip@0.6.2`，触发 A30 阻塞。按三份安装记录核对源码锁与消费端差异，新增差异只有该包。两个版本的原包均未声明运行依赖，MIT 的 `LICENSE` 内容一致，包内代码有变动。消费端清单已更新，源码锁仍使用 `0.6.1`。原运行的阻塞结论保留。
 
+[PR #42 验收 52295627696](https://github.com/kongbu0621/web-collector-core/actions/runs/52295627696) 中，Windows 安装仍解析到 `adm-zip@0.6.2`，两次 Linux 安装解析到 `0.6.3`，该次 A30 保留 BLOCKED。复核两版原包后确认 MIT 许可文件内容一致，均无运行依赖，代码和类型声明有变化。当前消费端清单只接受 `0.6.3` 及其对应的 SHA-512，源码锁仍为 `0.6.1`。
+
 ## 需要单独复核的依赖
 
 | 组件 | 本次核对的边界 |

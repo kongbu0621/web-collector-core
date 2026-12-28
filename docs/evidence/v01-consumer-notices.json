@@ -160,9 +160,9 @@
     {
       "path": "node_modules/adm-zip",
       "sourceVersion": "0.6.1",
-      "version": "0.6.2",
+      "version": "0.6.3",
       "license": "MIT",
-      "integrity": "sha512-21hdgMRj5XdAsF0JLYYr1wELN7nOMtYydGAGqhfjsc60FA8cz4iWlQdfqGi/XEfb7V8UES14DhONbu86jqcN1A=="
+      "integrity": "sha512-f3vcU7RXMwe4j+wyQuFDukdS7intYeaFXfvMf5SfnxjwCmCt3QafEGvrsQvOcyK9SWPyJGXlib4NzxMPKNa1Bg=="
     },
     {
       "path": "node_modules/baseline-browser-mapping",
