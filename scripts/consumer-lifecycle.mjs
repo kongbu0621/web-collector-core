@@ -22,6 +22,24 @@ function readLock(path) {
   return lock;
 }
 
+// npm emits three launchers on Windows. Check their quoted relative targets
+// without depending on a specific version of the surrounding cmd-shim code.
+export function windowsLaunchers(bin) {
+  const hash = createHash('sha256');
+  for (const ext of ['.cmd', '.ps1', '']) {
+    const path = join(bin, 'web-collector' + ext);
+    assert.ok(stat(path)?.isFile(), 'Missing installed command');
+    const bytes = readFileSync(path);
+    const base = ext === '.cmd' ? '%dp0%' : '$basedir';
+    const text = bytes.toString('utf8').replaceAll('\\', '/');
+    const targets = [...text.matchAll(/"(%dp0%|\$basedir)\/\.\.\/([^"\r\n]+)"/g)];
+    assert.ok(targets.length && targets.every(([, dir, target]) =>
+      dir === base && target === 'web-collector-core/dist/cli/index.js'), 'Invalid Windows command target');
+    hash.update(createHash('sha256').update(bytes).digest());
+  }
+  return hash.digest('hex');
+}
+
 // The visible lock includes incompatible optional packages, the hidden lock
 // only records installed copies. Both must describe the same local archive.
 export function checkInstall(root, archive, project, lock, owners) {
@@ -39,24 +57,22 @@ export function checkInstall(root, archive, project, lock, owners) {
   const bin = join(modules, '.bin');
   assert.ok(stat(bin)?.isDirectory(), 'Missing command directory');
   const command = join(bin, 'web-collector');
-  if (process.platform === 'win32') {
-    const shim = stat(command + '.cmd');
-    assert.ok(shim?.isFile() && shim.size > 0, 'Missing installed command');
-  } else {
-    assert.ok(stat(command)?.isSymbolicLink(), 'Missing installed command');
-    assert.equal(realpathSync(command), realpathSync(join(root, path, 'dist/cli/index.js')));
-    accessSync(command, constants.X_OK);
-  }
+  if (process.platform === 'win32') return windowsLaunchers(bin);
+  assert.ok(stat(command)?.isSymbolicLink(), 'Missing installed command');
+  assert.equal(realpathSync(command), realpathSync(join(root, path, 'dist/cli/index.js')));
+  accessSync(command, constants.X_OK);
 }
 
 export function consumerVerifier(root, archive, bytes) {
   const project = json('package.json'), source = json('package-lock.json');
-  let initial;
+  let initial, commands;
   return () => {
     assert.ok(stat(archive)?.isFile() && readFileSync(archive).equals(bytes), 'Consumer tarball changed');
     const lock = readLock(join(root, 'package-lock.json'));
     const report = inspectConsumer(root, lock, project, bytes, source);
-    checkInstall(root, archive, project, lock, report.consumerNotices.packages);
+    const current = checkInstall(root, archive, project, lock, report.consumerNotices.packages);
+    commands ??= current;
+    assert.equal(current, commands, 'Installed commands changed');
     initial ??= lock;
     assert.ok(isDeepStrictEqual(lock, initial), 'Consumer lock changed');
     return report;

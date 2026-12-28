@@ -3,7 +3,8 @@ import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, unl
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { checkInstall, checkUninstalled, dataDigest } from '../../scripts/consumer-lifecycle.mjs';
+import { checkInstall, checkUninstalled, dataDigest, windowsLaunchers } from '../../scripts/consumer-lifecycle.mjs';
+import { checkWindowsHistory } from './windows-consumer.mjs';
 
 const empty = { private: true, type: 'module' };
 const write = (file, value) => writeFileSync(file, JSON.stringify(value));
@@ -66,6 +67,94 @@ test('Uninstall checks the complete application manifest and both dependency loc
   assert.throws(check, /npm metadata/);
 });
 
+function launchers(bin) {
+  const prefix = join(bin, 'web-collector');
+  const target = '"$basedir/../web-collector-core/dist/cli/index.js"';
+  const files = {
+    [prefix]: 'exec node ' + target + ' "$@"',
+    [prefix + '.ps1']: '& node ' + target + ' $args',
+    [prefix + '.cmd']: 'node "%dp0%\\..\\web-collector-core\\dist\\cli\\index.js" %*\r\n',
+  };
+  for (const [file, text] of Object.entries(files)) writeFileSync(file, text);
+  return files;
+}
+
+test('Windows npm launchers require all three relative targets and stable contents', t => {
+  const { bin } = fixture(t);
+  const files = launchers(bin);
+  const read = () => windowsLaunchers(bin);
+  const initial = read();
+  for (const [path, text] of Object.entries(files)) {
+    unlinkSync(path);
+    assert.throws(read, /Missing installed command/);
+    const wrong = text.replace('web-collector-core', 'other');
+    for (const broken of ['', 'exit 0', wrong, text + '\n' + wrong]) {
+      writeFileSync(path, broken);
+      assert.throws(read, /Invalid Windows command target/);
+    }
+    writeFileSync(path, text + '\n');
+    assert.notEqual(read(), initial);
+    writeFileSync(path, text);
+    assert.equal(read(), initial);
+  }
+});
+
+function history(t) {
+  const { dir } = fixture(t);
+  const data = join(dir, '采集 data');
+  const ids = ['1', '2'].map(n => '00000000-0000-4000-8000-00000000000' + n);
+  const rows = [{ status: 'success', records: 1 }, { status: 'cancelled', records: 0 }];
+  const states = new Map();
+  for (const [i, id] of ids.entries()) {
+    const run = join(data, 'runs', id);
+    mkdirSync(run, { recursive: true });
+    const state = { run_id: id, status: rows[i].status, counts: { records: rows[i].records }, seq: i + 4 };
+    states.set(id, state);
+    write(join(run, 'state.json'), state);
+    for (const file of ['events.jsonl', 'records.jsonl', 'run.sqlite']) writeFileSync(join(run, file), '');
+  }
+  const read = (root, id) => {
+    assert.equal(root, data);
+    return Buffer.from(JSON.stringify(states.get(id)));
+  };
+  assert.equal(checkWindowsHistory(data, ids, rows, read), 2);
+  return { data, ids, rows, states, read };
+}
+
+test('Windows inspect binds unique native run IDs to rows and the entire run inventory', t => {
+  const { data, ids, rows, read } = history(t);
+  let calls = 0;
+  const probe = () => { calls++; };
+  for (const invalid of [[], ids.slice(1), [ids[0], ids[0]], [ids[0], 'bad&exit'], [ids[0], null],
+    [ids[0], ids[1].replace(/2$/, '3')]]) {
+    assert.throws(() => checkWindowsHistory(data, invalid, rows, probe));
+  }
+  assert.equal(calls, 0);
+  assert.throws(() => checkWindowsHistory(data, ids.toReversed(), rows, read));
+  assert.throws(() => checkWindowsHistory(data, ids, rows.toReversed(), read));
+  mkdirSync(join(data, 'runs', 'extra'));
+  assert.throws(() => checkWindowsHistory(data, ids, rows, read), /inventory/);
+});
+
+test('Windows inspect rejects altered summaries and missing projections without printing fixture data', t => {
+  const { data, ids, rows, states, read } = history(t);
+  const run = join(data, 'runs', ids[1]);
+  const check = (probe = read) => checkWindowsHistory(data, ids, rows, probe);
+  const failure = { message: 'Installed Windows command failed to read native run 2' };
+  for (const broken of [() => { throw Error('private-fixture'); }, () => Buffer.from('private-fixture'),
+    () => read(data, ids[0]), () => Buffer.from(JSON.stringify({ ...states.get(ids[1]), seq: 99 })),
+    () => Buffer.from(read(data, ids[1]).toString().replace('{', '{"seq":1,'))]) {
+    assert.throws(() => check((root, id) => id === ids[0] ? read(root, id) : broken()), failure);
+  }
+  for (const file of ['events.jsonl', 'records.jsonl', 'run.sqlite', 'state.json']) {
+    const path = join(run, file);
+    renameSync(path, path + '.old');
+    assert.throws(check, failure);
+    renameSync(path + '.old', path);
+    assert.equal(check(), 2);
+  }
+});
+
 function installed(t) {
   const f = fixture(t);
   const name = 'web-collector-core', path = 'node_modules/' + name;
@@ -76,7 +165,7 @@ function installed(t) {
   mkdirSync(join(cli, '..'), { recursive: true });
   writeFileSync(cli, 'fixture', { mode: 0o755 });
   const command = join(f.bin, 'web-collector' + (process.platform === 'win32' ? '.cmd' : ''));
-  if (process.platform === 'win32') writeFileSync(command, 'fixture');
+  if (process.platform === 'win32') launchers(f.bin);
   else symlinkSync(cli, command);
   write(f.manifest, { ...empty, dependencies });
   write(f.hidden, lock(present));

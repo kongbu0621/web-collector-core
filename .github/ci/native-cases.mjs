@@ -68,7 +68,7 @@ async function interrupted(sdk, cli, root, args, options) {
   return events;
 }
 
-export async function exercise(installed, root, browser_manifest, python) {
+export async function exercise(installed, root, browser_manifest, python, onRun) {
   const sdk = await import(pathToFileURL(join(installed, 'dist/index.js')).href);
   const cli = join(installed, 'dist/cli/index.js');
   const data_dir = join(root, '采集 data');
@@ -86,6 +86,7 @@ export async function exercise(installed, root, browser_manifest, python) {
       const row = { mode, operation, ...observation(events, site.hits.slice(start)) };
       start = site.hits.length;
       rows.push(row);
+      onRun?.(events.at(-1).data.run_id);
       console.error(JSON.stringify(row));
     }
     const limits = { min_interval_ms: 0, run_timeout_ms: 120000, max_attempts_per_request: 1 };
@@ -200,6 +201,8 @@ if (import.meta.main) {
   try { sqlite = db.prepare('SELECT sqlite_version() AS v').get().v; } finally { db.close(); }
   require('impit-win32-x64-msvc');
   require('@crawlee/fs-storage-native-win32-x64-msvc');
-  const rows = await exercise(installed, root, path, 'python');
-  console.log(JSON.stringify({ rows, sqlite }));
+  // Only the parent process needs these IDs. Keep them out of the public rows.
+  const ids = [];
+  const rows = await exercise(installed, root, path, 'python', id => ids.push(id));
+  console.log(JSON.stringify({ rows, sqlite, ids }));
 }

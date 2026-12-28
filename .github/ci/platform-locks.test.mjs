@@ -54,12 +54,14 @@ test('Windows rejects wrong hosts, stale packages and contradictory lifecycle ev
   const inputs = { head: 'a'.repeat(40), run: '17', platform, node: process.version, build: 'b',
     tests: 'c', lock: 'd', packageSha256: 'e', dependencies: 'f', native: {} };
   const report = { inputs, attempt: '1', probes, rows: expectedRows(probes),
-    cleanup: { remainingProcesses: 0, removed: true, uninstalled: true },
+    consumerDependencies: {}, consumerNotices: {},
+    cleanup: { remainingProcesses: 0, removed: true, uninstalled: true, inspected: { initial: 18, reinstalled: 18 } },
     host: { os: 'Windows_NT', release: '10.0.26100', machine: 'x86_64', cpu: 'AMD64',
       runner: 'Windows-X64', python: 'Python 3.11.15', npm: '11.0.0', sqlite: '3.52.0' } };
   for (const row of report.rows) if (row.operation === 'timeout') row.duration_ms = row.mode === 'http' ? 1800 : 15000;
   const check = r => checkNative(r, inputs, '1', lock);
   assert.equal(check(report).cases, 18);
+  assert.deepEqual(check(report).inspected, { initial: 18, reinstalled: 18 });
   for (const name of Object.keys(inputs)) {
     const copy = structuredClone(report);
     copy.inputs[name] += '1';
@@ -77,6 +79,10 @@ test('Windows rejects wrong hosts, stale packages and contradictory lifecycle ev
     r => r.rows[10].duration_ms = 1800, r => r.rows[15].duration_ms = 45000,
     r => r.rows[15].requests = [], r => r.rows[15].attempts[0][1] = null,
     r => delete r.cleanup.uninstalled, r => r.cleanup.remainingProcesses++, r => r.cleanup.removed = false,
+    r => delete r.cleanup.inspected, r => r.cleanup.inspected.initial--, r => r.cleanup.inspected.reinstalled++,
+    r => delete r.cleanup.inspected.reinstalled, r => r.cleanup.inspected.reinstalled = '18',
+    r => r.cleanup.inspected.extra = true,
+    r => r.ids = [], r => delete r.consumerDependencies, r => delete r.consumerNotices,
   ]) {
     const copy = structuredClone(report);
     change(copy);

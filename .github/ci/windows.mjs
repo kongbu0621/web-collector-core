@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { machine, release, type } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -10,6 +10,7 @@ import { buildDigest } from './core.mjs';
 import { probeEvidence } from '../../scripts/browser-acceptance.mjs';
 import { verifyCheckout } from './checkout.mjs';
 import { installedDigest, nativeInputs, checkNative } from './native-report.mjs';
+import { checkWindowsHistory } from './windows-consumer.mjs';
 
 const { GITHUB_SHA: head, GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt, RUNNER_TEMP,
   RUNNER_OS, RUNNER_ARCH, PROCESSOR_ARCHITECTURE, npm_execpath } = process.env;
@@ -52,7 +53,6 @@ try {
   const installation = inspect();
   const modules = join(root, 'node_modules');
   const installed = join(modules, pkg.name);
-  assert.ok(existsSync(join(modules, '.bin/web-collector.cmd')));
   const native = {};
   for (const name of ['better-sqlite3', 'impit-win32-x64-msvc', '@crawlee/fs-storage-native-win32-x64-msvc'])
     native[name] = JSON.parse(readFileSync(join(modules, name, 'package.json'))).version;
@@ -128,13 +128,13 @@ try {
   const probes = probeEvidence(doctor, JSON.parse(manifest), lock, 'chromium-headless', platform);
   // Windows keeps loaded native libraries locked until their process exits.
   const outcome = JSON.parse(node([resolve('.github/ci/native-cases.mjs'), installed, root, path]));
-  const { rows } = outcome;
+  const { rows, ids } = outcome;
   env.sqlite = outcome.sqlite;
   assert.deepEqual(readFileSync(path), manifest);
   assert.deepEqual(readFileSync(archive), bytes);
   assert.equal(installedDigest(installed), inputs.build);
   await sleep(1500);
-  const remainingProcesses = JSON.parse(command('pwsh', ['-NonInteractive', '-NoProfile', '-Command', String.raw`
+  const remaining = () => JSON.parse(command('pwsh', ['-NonInteractive', '-NoProfile', '-Command', String.raw`
     $ErrorActionPreference = 'Stop'
     $prefix = (Get-Location).Path + '\'
     $all = Get-CimInstance Win32_Process
@@ -145,16 +145,26 @@ try {
     }).Count
   `]));
   const data = join(root, '采集 data');
-  const runs = readdirSync(join(data, 'runs'));
-  assert.ok(runs.length > 0);
-  for (const id of runs) assert.ok(lstatSync(join(data, 'runs', id, 'events.jsonl')).isFile());
+  assert.equal(remaining(), 0);
   const saved = dataDigest(data);
-  assert.deepEqual(inspect(), installation);
-  npm('uninstall', '--ignore-scripts', '--offline', '--no-audit', '--no-fund', pkg.name);
-  checkUninstalled(root);
-  assert.deepEqual(readFileSync(path), manifest);
-  assert.equal(dataDigest(data), saved, 'Uninstall changed consumer data');
-  report = { inputs, host: env, probes, rows, attempt, ...installation, cleanup: { remainingProcesses, uninstalled: true } };
+  const offline = ['--ignore-scripts', '--offline', '--no-audit', '--no-fund'];
+  function readAndUninstall() {
+    assert.deepEqual(inspect(), installation);
+    const count = checkWindowsHistory(data, ids, rows);
+    assert.equal(dataDigest(data), saved, 'Inspect changed consumer data');
+    assert.deepEqual(inspect(), installation);
+    npm('uninstall', ...offline, pkg.name);
+    checkUninstalled(root);
+    assert.deepEqual(readFileSync(path), manifest);
+    assert.equal(dataDigest(data), saved, 'Uninstall changed consumer data');
+    return count;
+  }
+  const initial = readAndUninstall();
+  npm('install', ...offline, archive);
+  assert.equal(dataDigest(data), saved, 'Offline reinstall changed consumer data');
+  const reinstalled = readAndUninstall();
+  const cleanup = { remainingProcesses: remaining(), uninstalled: true, inspected: { initial, reinstalled } };
+  report = { inputs, host: env, probes, rows, attempt, ...installation, cleanup };
 } finally {
   rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 }

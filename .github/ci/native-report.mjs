@@ -47,6 +47,8 @@ export function expectedRows(probes) {
 
 export function checkNative(report, expected, attempt, lock) {
   const { inputs, host, probes, rows } = report;
+  assert.deepEqual(Object.keys(report).sort(),
+    ['attempt', 'cleanup', 'consumerDependencies', 'consumerNotices', 'host', 'inputs', 'probes', 'rows']);
   assert.deepEqual(inputs, expected);
   assert.match(report.attempt, /^[1-9]\d*$/);
   assert.ok(BigInt(report.attempt) <= BigInt(attempt));
@@ -77,8 +79,9 @@ export function checkNative(report, expected, attempt, lock) {
     return outcome;
   });
   assert.deepEqual(outcomes, expectedRows(builds));
-  assert.deepEqual(report.cleanup, { remainingProcesses: 0, removed: true, uninstalled: true });
-  return { inputs, attempt: report.attempt, host, probes, cases: rows.length, timeouts };
+  const inspected = { initial: rows.length, reinstalled: rows.length };
+  assert.deepEqual(report.cleanup, { remainingProcesses: 0, removed: true, uninstalled: true, inspected });
+  return { inputs, attempt: report.attempt, host, probes, cases: rows.length, timeouts, inspected };
 }
 
 export function nativeInputs(head, run, tarball, platform, build, lockBytes, dependencies) {
