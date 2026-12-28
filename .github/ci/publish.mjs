@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { appendFileSync, lstatSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { checkedOutcome, renderSummary } from './report.mjs';
+import { diagnosticSnapshot } from './archive.mjs';
+import { verifyCheckout } from './checkout.mjs';
+import { checkedOutcome, renderSummary, verify } from './report.mjs';
 import { readReport, replayStaged } from './replay.mjs';
 import { practiceCheck, receiptFrom } from './a07.mjs';
 
@@ -34,17 +36,33 @@ export function checkSummaryFiles(directory, env) {
     'Unexpected report step outcome');
   const markdown = renderSummary(result);
   assert.deepEqual(read('summary.md'), Buffer.from(markdown), 'Summary differs from report');
-  return { ci: result.ci, accepted, expected, markdown: markdown + '[Download acceptance evidence](' + env.ARCHIVE_URL + ')\n' };
+  return { ci: result.ci, checks: result.checks, accepted, expected,
+    markdown: markdown + '[Download acceptance evidence](' + env.ARCHIVE_URL + ')\n' };
 }
 
-export function verifiedSummary(dir, env) {
-  const { ci, accepted, expected, markdown } = checkSummaryFiles(dir, env);
-  // A completed CI run has all the raw inputs even when strict release is
-  // blocked. Incomplete runs must still be able to publish their diagnostics.
+export function verifiedSummary(directory, env) {
+  const dir = resolve(directory);
+  const before = diagnosticSnapshot(dir);
+  const { ci, checks, accepted, expected, markdown } = checkSummaryFiles(dir, env);
   if (ci === 'PASS') {
     const checked = replayStaged(dir, expected);
     assert.equal(checked.accepted, accepted, 'Staged evidence disagrees with the workflow outcome');
+  } else {
+    // checkedOutcome requires evidence exactly for successful file-backed
+    // checks. Failed steps need not have produced any of their own files.
+    const { head, run, attempt, mode } = expected;
+    const validators = verify(dir, head, run, attempt, mode !== 'ci');
+    for (const { id, evidence } of checks) {
+      if (!evidence) continue;
+      try {
+        assert.deepEqual(validators[id]({ sha256: evidence.reportSha256 }), evidence);
+      } catch {
+        throw new Error('Cannot reproduce ' + id + ' evidence for the summary');
+      }
+    }
+    if (checks.some(c => c.id === 'inputs' && c.status === 'PASS')) verifyCheckout(head);
   }
+  assert.deepEqual(diagnosticSnapshot(dir), before, 'Staged evidence changed during publication');
   return markdown;
 }
 

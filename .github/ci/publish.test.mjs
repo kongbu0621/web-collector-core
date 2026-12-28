@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { sha } from './evidence.mjs';
 import { checkoutCandidate } from './candidate.mjs';
 import { checkSummaryFiles, verifiedSummary } from './publish.mjs';
-import { accepts, checkedOutcome, evaluate, renderSummary } from './report.mjs';
+import { accepts, checkedOutcome, evaluate, renderSummary, verify } from './report.mjs';
 import policy from './pr21.json' with { type: 'json' };
 import anchors from './acceptance.json' with { type: 'json' };
 import { complete, link, reviewedCoreSha256 } from './trace.mjs';
@@ -264,19 +264,85 @@ test('diagnostics reject stale evidence on failed, cancelled and skipped steps',
     for (const state of ['failure', 'cancelled', 'skipped']) {
       const steps = Object.fromEntries(original.checks.map(c => [c.id, { outcome: c.id === id ? state : 'success' }]));
       const result = { ...original, ...evaluate(steps, validators) };
-      const publish = () => {
+      const publish = (check = verifiedSummary) => {
         const bytes = JSON.stringify(result);
         writeFileSync(join(dir, 'result.json'), bytes);
         writeFileSync(join(dir, 'summary.md'), renderSummary(result));
-        return verifiedSummary(dir, { ...env, REPORT_SHA256: sha(bytes), REPORT_OUTCOME: 'failure' });
+        return check(dir, { ...env, REPORT_SHA256: sha(bytes), REPORT_OUTCOME: 'failure' });
       };
       const markdown = renderSummary(result);
-      assert.ok(publish().startsWith(markdown));
+      assert.ok(publish(summaryOnly).startsWith(markdown));
+      assert.throws(publish, /Cannot reproduce rules evidence/);
       result.checks.find(c => c.id === id).evidence = validators[id]() ?? {};
       assert.equal(renderSummary(result), markdown);
       assert.throws(publish, /Unexpected step evidence/);
     }
   }
+});
+
+function partialReport(dir, outcome, inputs = 'skipped') {
+  const hashes = Object.fromEntries(readdirSync('schemas').map(name => {
+    const path = 'schemas/' + name;
+    return [path, sha(readFileSync(path))];
+  }));
+  writeFileSync(join(dir, 'baseline.json'), JSON.stringify({ sha256: hashes }));
+  const text = 'Schemas verified: ' + policy.schemas;
+  writeFileSync(join(dir, 'schemas.txt'), text);
+  const { head, run, attempt, event, baseline, rf4, requireRelease } = report();
+  const steps = { schemas: { outcome: 'success', outputs: { sha256: sha(text) } },
+    core: { outcome }, inputs: { outcome: inputs } };
+  const result = { head, run, attempt, event, baseline, rf4, requireRelease,
+    ...evaluate(steps, verify(dir, head, run, attempt)) };
+  const evidence = result.checks.find(c => c.id === 'schemas').evidence;
+  assert.equal(evidence.schemas, policy.schemas);
+  return (change = () => {}) => {
+    const copy = structuredClone(result);
+    change(copy.checks.find(c => c.id === 'schemas').evidence);
+    const bytes = JSON.stringify(copy);
+    writeFileSync(join(dir, 'result.json'), bytes);
+    writeFileSync(join(dir, 'summary.md'), renderSummary(copy));
+    return verifiedSummary(dir, { ...env, REPORT_OUTCOME: 'failure', REPORT_SHA256: sha(bytes) });
+  };
+}
+
+test('diagnostics recheck surviving passes without requiring failed or skipped outputs', t => {
+  for (const outcome of ['failure', 'cancelled', 'skipped']) {
+    const dir = temporary(t);
+    const publish = partialReport(dir, outcome);
+    const error = /Cannot reproduce schemas evidence/;
+    assert.match(publish(), outcome === 'failure' ? /CI FAIL/ : /CI BLOCKED/);
+    assert.throws(() => publish(e => e.schemas++), error);
+    assert.throws(() => publish(e => e.reportSha256 = sha('other')), error);
+    const file = join(dir, 'schemas.txt');
+    writeFileSync(file, 'other');
+    assert.throws(publish, error);
+    rmSync(file);
+    assert.throws(publish, error);
+  }
+});
+
+test('diagnostics reject linked evidence and changes during publication', t => {
+  const dir = temporary(t);
+  const publish = partialReport(dir, 'failure');
+  const file = join(dir, 'schemas.txt');
+  const saved = join(temporary(t), 'saved');
+  renameSync(file, saved);
+  symlinkSync(saved, file);
+  assert.throws(publish, /Expected regular archive file/);
+  rmSync(file);
+  renameSync(saved, file);
+  const settings = { ...env, REPORT_OUTCOME: 'failure', REPORT_SHA256: sha(readFileSync(join(dir, 'result.json'))),
+    get ARCHIVE_OUTCOME() {
+      writeFileSync(join(dir, 'late-output'), 'late');
+      return 'success';
+    } };
+  assert.throws(() => verifiedSummary(dir, settings), /changed during publication/);
+});
+
+test('diagnostics independently verify the checkout only when inputs passed', t => {
+  const dir = temporary(t);
+  assert.match(partialReport(dir, 'failure', 'failure')(), /CI FAIL/);
+  assert.throws(partialReport(dir, 'failure', 'success'), /Checkout changed/);
 });
 
 test('a failed run still requires evidence for successful validators and permits only failure reasons', () => {

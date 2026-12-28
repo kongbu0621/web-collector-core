@@ -48,25 +48,39 @@ function snapshot(dir, stability, complete) {
   for (const file of files) {
     for (let i = file.indexOf('/'); i !== -1; i = file.indexOf('/', i + 1)) directories.add(file.slice(0, i));
   }
-  const entries = [];
-  function visit(name) {
-    const path = join(root, name);
-    const stat = lstatSync(path, { bigint: true });
-    entries.push([name, stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs]);
-    if (directories.has(name)) {
-      assert.ok(stat.isDirectory(), 'Expected archive directory: ' + path);
-      for (const child of readdirSync(path).sort()) visit(name ? name + '/' + child : child);
-      return;
-    }
-    assert.ok(stat.isFile(), 'Expected regular archive file: ' + path);
+  const entries = walk(root, directories, (name, path) => {
     // stability.mjs replays the observer and requires the exact number of rounds.
     const round = stability && name.startsWith(prefix) && /^stability\/raw\/round-[1-9]\d*\.json$/.test(name.slice(prefix.length));
     assert.ok(files.delete(name) || round, 'Unexpected archive entry: ' + path);
     if (complete && !name.startsWith(prefix)) {
       assert.ok(readFileSync(path).equals(readFileSync(name)), 'Archived file differs from checkout: ' + name);
     }
-  }
-  visit('');
+  });
   assert.deepEqual([...files], [], 'Missing archive files');
   return { scope: complete ? 'complete' : 'evidence', entries };
+}
+
+// Interrupted jobs can leave partial outputs. Inventory what is present
+// without following links, even if the package or build is unavailable.
+export function diagnosticSnapshot(dir) {
+  assert.ok(lstatSync(dirname(dir)).isDirectory(), 'Expected staging directory');
+  return walk(dir);
+}
+
+function walk(root, directories, checkFile) {
+  const entries = [];
+  function visit(name) {
+    const path = join(root, name);
+    const stat = lstatSync(path, { bigint: true });
+    entries.push([name, stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs]);
+    if (directories ? directories.has(name) : !name || stat.isDirectory()) {
+      assert.ok(stat.isDirectory(), 'Expected archive directory: ' + path);
+      for (const child of readdirSync(path).sort()) visit(name ? name + '/' + child : child);
+      return;
+    }
+    assert.ok(stat.isFile(), 'Expected regular archive file: ' + path);
+    checkFile?.(name, path);
+  }
+  visit('');
+  return entries;
 }
