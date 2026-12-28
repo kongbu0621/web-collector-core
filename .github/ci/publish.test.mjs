@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -298,6 +298,48 @@ test('a failed run still requires evidence for successful validators and permits
   delete success.reason;
   delete success.evidence;
   assert.throws(check, /Missing evidence/);
+});
+
+test('the publication command never prints an invalid report or appends a partial summary', t => {
+  const cwd = temporary(t);
+  const dir = join(cwd, 'artifacts/ci');
+  mkdirSync(dir, { recursive: true });
+  const output = join(cwd, 'summary');
+  writeFileSync(output, 'previous\n');
+  const marker = 'private-test-input';
+  for (const bytes of ['{"' + marker + '":}', JSON.stringify({ ...report(), head: marker })]) {
+    writeFileSync(join(dir, 'result.json'), bytes);
+    const cmd = spawnSync(process.execPath, [fileURLToPath(new URL('./publish.mjs', import.meta.url))], {
+      cwd, encoding: 'utf8', env: { ...process.env, ...env, REPORT_SHA256: sha(bytes),
+        GITHUB_STEP_SUMMARY: output, REPORT_OUTCOME: 'success' },
+    });
+    assert.equal(cmd.status, 1);
+    assert.ok(cmd.stderr && !(cmd.stdout + cmd.stderr).includes(marker));
+    assert.equal(readFileSync(output, 'utf8'), 'previous\n');
+  }
+});
+
+test('A29 replay keeps parser and child diagnostics out of the public report and stderr', t => {
+  const dir = temporary(t);
+  mkdirSync(join(dir, 'stability'));
+  const marker = 'private-test-input';
+  const run = `
+    import { evaluate, verify } from './.github/ci/report.mjs';
+    const [dir, sha256] = process.argv.slice(1);
+    const steps = { stability: { outcome: 'success', outputs: { sha256 } } };
+    const result = evaluate(steps, verify(dir, 'a'.repeat(40), '42', '1', true), true);
+    console.log(JSON.stringify(result.checks.find(c => c.id === 'stability')));
+  `;
+  for (const bytes of ['{"' + marker + '":}', JSON.stringify({ inputs: marker })]) {
+    writeFileSync(join(dir, 'stability/stability.json'), bytes);
+    const cmd = spawnSync(process.execPath, ['--input-type=module', '-e', run, dir, sha(bytes)], { encoding: 'utf8' });
+    assert.equal(cmd.status, 0);
+    assert.equal(cmd.stderr, '');
+    const row = JSON.parse(cmd.stdout);
+    assert.equal(row.status, 'FAIL');
+    assert.match(row.reason, /A29/);
+    assert.ok(!cmd.stdout.includes(marker));
+  }
 });
 
 test('completed failure reports survive publication but interrupted reports do not', t => {

@@ -350,8 +350,9 @@ export function verify(dir, head, run, attempt, stability = false) {
       return { ...evidence, consumer, review: reviewConsumer(report.consumer.consumerDependencies, 'linux-x64') };
     }),
     ...(stability ? { stability: recorded('stability/stability.json', receipt => {
+      // The verifier's assertion diffs can contain arbitrary receipt data.
       const bytes = execFileSync(process.execPath, ['.github/ci/stability.mjs', '--verify', dir, head, run, attempt],
-        { input: JSON.stringify(receipt), maxBuffer: 1048576 });
+        { input: JSON.stringify(receipt), maxBuffer: 1048576, stdio: ['pipe', 'pipe', 'ignore'] });
       return decodeJson(bytes, 'A29 replay', false);
     }) } : {}),
     windows: recorded('windows/windows.json', report => {
@@ -388,7 +389,9 @@ export function evaluate(steps, validators, stability = false, receipt = '') {
       assert.equal(typeof validators[id], 'function', 'Missing validator: ' + id);
       return { id, status: 'PASS', evidence: validators[id](steps[id].outputs) };
     } catch (error) {
-      return { id, status: 'FAIL', reason: error.message.slice(0, 300) };
+      const reason = id === 'stability' ? 'A29 evidence is missing, malformed or inconsistent with the job'
+        : error.message.slice(0, 300);
+      return { id, status: 'FAIL', reason };
     }
   });
   return summarize(checks, stability, receipt);

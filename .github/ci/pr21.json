@@ -373,7 +373,9 @@
     "CI PASS cannot be published from only the report and Markdown in any mode",
     "diagnostics reject stale evidence on failed, cancelled and skipped steps",
     "a failed run still requires evidence for successful validators and permits only failure reasons",
-    "staging checks every evidence entry without treating the runner checkout as a ZIP"
+    "staging checks every evidence entry without treating the runner checkout as a ZIP",
+    "the publication command never prints an invalid report or appends a partial summary",
+    "A29 replay keeps parser and child diagnostics out of the public report and stderr"
   ],
   "architecture": [
     "dependency-and-browser-locks",

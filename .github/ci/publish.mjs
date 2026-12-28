@@ -49,6 +49,12 @@ export function verifiedSummary(dir, env) {
 }
 
 if (import.meta.main) {
-  const summary = verifiedSummary('artifacts/ci', process.env);
-  appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+  try {
+    const summary = verifiedSummary('artifacts/ci', process.env);
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+  } catch {
+    // Parsing and assertion errors can quote the contents of a damaged report.
+    console.error('Could not verify or write the acceptance summary.');
+    process.exitCode = 1;
+  }
 }
