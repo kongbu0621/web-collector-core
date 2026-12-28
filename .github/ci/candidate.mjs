@@ -27,10 +27,19 @@ export const materials = [
 export function candidate(pkg, read = readFileSync) {
   const files = new Map(pkg.files.map(f => [f.path, f.size]));
   assert.equal(files.size, pkg.files.length);
+  const result = checkoutCandidate(read, files);
+  assert.equal(pkg.name, result.name);
+  assert.equal(pkg.version, result.version);
+  return result;
+}
+
+// Summary validation can re-read the checkout independently of pack.json.
+export function checkoutCandidate(read = readFileSync, files) {
   const content = new Map(), hashes = {};
   for (const file of materials) {
     const data = read(file);
-    assert.ok(data.length > 0 && files.get(file) === data.length, 'Required package file ' + file);
+    assert.ok(data.length > 0, 'Empty package file ' + file);
+    if (files) assert.equal(files.get(file), data.length, 'Required package file ' + file);
     hashes[file] = sha(data);
     content.set(file, data);
   }
@@ -41,8 +50,6 @@ export function candidate(pkg, read = readFileSync) {
   assert.equal(project.name, 'web-collector-core');
   assert.equal(project.private, true);
   assert.equal(project.license, 'MIT');
-  assert.equal(pkg.name, project.name);
-  assert.equal(pkg.version, project.version);
   for (const field of ['name', 'version', 'license', 'dependencies', 'engines', 'bin'])
     assert.deepEqual(lock.packages[''][field], project[field], field);
   assert.equal(lock.version, project.version);

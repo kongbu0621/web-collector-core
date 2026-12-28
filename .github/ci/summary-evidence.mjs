@@ -1,13 +1,15 @@
 // Check what can be established from the summary itself, even when an
 // unrelated job failed. Replaying TAP, logs and packages still needs the archive.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { sha, shards } from './evidence.mjs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { checkoutCandidate } from './candidate.mjs';
+import { minimumCoreTests, sha, shards } from './evidence.mjs';
 import { checkTrends } from './stability-samples.mjs';
-import { expectedRows } from './native-report.mjs';
+import { checkTimeout, checkWindowsHost, expectedRows, windowsNative } from './native-report.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
-const source = path => readFileSync(new URL('../../' + path, import.meta.url));
+const root = new URL('../../', import.meta.url);
+const source = path => readFileSync(new URL(path, root));
 const project = source('package.json');
 const { name, version } = JSON.parse(project);
 const pinnedInputs = [['package.json', sha(project)], ['dependencies', sha(source('package-lock.json'))]];
@@ -16,27 +18,48 @@ function count(n, min = 1) {
   assert.ok(Number.isSafeInteger(n) && n >= min, 'Invalid evidence count');
 }
 
+export function checkBaselineMetadata(info) {
+  assert.match(info.tree, /^[a-f0-9]{40}$/);
+  assert.equal(new Date(info.checkedAt).toISOString(), info.checkedAt);
+  assert.match(info.python, /^Python 3\.11\.\d+$/);
+  assert.match(info.npm, /^\d+\.\d+\.\d+$/);
+  assert.ok(Array.isArray(info.changedTests) && info.changedTests.every(row => typeof row === 'string' && row.includes('\t')));
+}
+
+export function checkSchemas(baseline) {
+  const hashes = Object.entries(baseline.sha256).filter(([name]) => name.startsWith('schemas/'));
+  assert.equal(hashes.length, policy.schemas);
+  assert.deepEqual(hashes.map(([f]) => f).sort(), readdirSync(new URL('schemas/', root)).map(f => 'schemas/' + f).sort());
+  for (const [file, hash] of hashes) assert.equal(hash, sha(source(file)));
+  return { schemas: hashes.length };
+}
+
 function checkAttempt(value, attempt) {
   assert.match(value, /^[1-9]\d*$/);
   assert.ok(BigInt(value) <= BigInt(attempt), 'Future attempt');
 }
 
-function checkPassedTests(row) {
-  count(row.files);
-  count(row.tests, row.files);
+function checkCounts(row, minimum) {
+  count(row.tests, minimum);
   count(row.suites, 0);
-  count(row.topLevel, row.files);
+  count(row.topLevel, minimum);
   assert.ok(row.topLevel <= row.tests + row.suites);
-  assert.equal(row.pass, row.tests);
+  assert.equal(row.pass, row.tests, 'Cannot reproduce browsers, rules or shard counts');
   for (const key of ['fail', 'cancelled', 'skipped', 'todo']) assert.equal(row[key], 0, key);
+}
+
+function checkPassedTests(row, minimum = 1) {
+  count(row.files);
+  checkCounts(row, Math.max(row.files, minimum));
   for (const key of ['tap', 'cases']) assert.match(row.hashes[key], digest);
 }
 
 function checkParts(core, attempt) {
   assert.ok(core.trace);
   count(core.files, policy.testFiles);
-  count(core.tests, policy.tests);
-  assert.equal(core.pass, core.tests);
+  count(core.tests);
+  assert.ok(core.tests >= minimumCoreTests, 'Cannot reproduce core test count');
+  assert.equal(core.pass, core.tests, 'Cannot reproduce core pass count');
   assert.ok(Array.isArray(core.parts) && core.parts.length === shards);
   let total = 0;
   for (const [i, part] of core.parts.entries()) {
@@ -44,10 +67,12 @@ function checkParts(core, attempt) {
     checkAttempt(part.attempt, attempt);
     checkPassedTests(part);
     // partition() assigns the remainder to the first shards, in order.
-    assert.equal(part.files, Math.floor(core.files / shards) + Number(i < core.files % shards));
+    assert.equal(part.files, Math.floor(core.files / shards) + Number(i < core.files % shards), 'Cannot reproduce core file counts');
     total += part.tests;
   }
   assert.equal(total, core.tests);
+  // cases.ndjson includes the distinct files assigned to each shard.
+  assert.equal(new Set(core.parts.map(p => p.hashes.cases)).size, shards, 'Repeated shard cases');
 }
 
 function checkNetwork(row) {
@@ -87,6 +112,16 @@ function checkStability(row, attempt) {
   count(children.worker_ns, samples.observed_ns);
   count(children.checked_ns, children.worker_ns);
   assert.equal(children.empty, true);
+  count(children.reaped, 0);
+  assert.ok(children.exits && typeof children.exits === 'object' && !Array.isArray(children.exits));
+  let reaped = 0;
+  for (const [key, n] of Object.entries(children.exits)) {
+    const code = Number(key);
+    assert.ok(String(code) === key && Number.isInteger(code) && code >= -64 && code <= 255);
+    count(n);
+    reaped += n;
+  }
+  assert.equal(reaped, children.reaped);
   assert.deepEqual(row.overlap, { peak: 2, sources: 2, pages: 4, retries: 2 });
   assert.equal(row.nativeCases, cases);
   const files = ['observer.ndjson', 'samples.ndjson', 'children.json', 'parallel.json', 'lifecycle.json'];
@@ -109,7 +144,7 @@ const cases = expectedRows(linux.probes).length;
 
 export function sameCandidate({ head, run, attempt, checks }) {
   const successful = checks.filter(c => c.status === 'PASS');
-  const { baseline, core, consumer, browsers, network, windows, stability } =
+  const { baseline, rules, schemas, architecture, compatibility, core, consumer, browsers, network, windows, stability } =
     Object.fromEntries(successful.map(c => [c.id, c.evidence]));
   // Compare every available source. Losing a reference job must not disable
   // the comparison between the remaining producers.
@@ -119,7 +154,13 @@ export function sameCandidate({ head, run, attempt, checks }) {
     if (pins.has(name)) assert.equal(value, pins.get(name), name);
     else pins.set(name, value);
   }
+  if (rules) checkCounts(rules, policy.rules.length);
+  if (schemas) assert.equal(schemas.schemas, policy.schemas);
+  if (architecture) count(architecture.checks, policy.architecture.length);
+  if (compatibility) count(compatibility.checks, policy.compatibility.length);
   if (baseline) {
+    checkBaselineMetadata(baseline);
+    if (schemas) checkSchemas(baseline);
     assert.equal(baseline.head, head);
     assert.equal(baseline.baseline, policy.baseline);
     assert.equal(baseline.platform, 'linux');
@@ -140,18 +181,18 @@ export function sameCandidate({ head, run, attempt, checks }) {
   }
   if (consumer) {
     const { candidate } = consumer;
-    assert.equal(candidate.private, true);
-    assert.equal(candidate.name, name);
-    assert.equal(candidate.version, version);
+    count(consumer.checks, policy.consumer.length);
+    assert.match(consumer.integrity, /^sha512-[A-Za-z0-9+/]{85}[AQgw]==$/);
+    assert.deepEqual(candidate, checkoutCandidate(source));
     assert.equal(consumer.package, name + '-' + version + '.tgz');
     match('package', consumer.sha256);
     match('dependencies', candidate.lock);
-    match('package.json', candidate.hashes['package.json']);
-    assert.equal(candidate.hashes['browsers.lock.json'], linux.hash);
-    assert.equal(candidate.hashes['browser-locks/win32-x64.json'], win.hash);
   }
   if (browsers) {
-    checkPassedTests(browsers);
+    count(browsers.files, Object.keys(policy.browserFiles).length);
+    checkPassedTests(browsers, Object.values(policy.browserFiles).flat().length);
+    count(browsers.tests, policy.browserTests);
+    count(browsers.consumer.checks, new Set([...policy.consumer, ...policy.browserConsumer]).size);
     checkAttempt(browsers.attempt, attempt);
     assert.equal(browsers.lock, linux.hash);
     assert.deepEqual(browsers.probes, linux.probes);
@@ -185,12 +226,10 @@ export function sameCandidate({ head, run, attempt, checks }) {
     checkInputs(windows, 'win32-x64', 'lock', win);
     checkAttempt(windows.attempt, attempt);
     assert.deepEqual(windows.probes, win.probes);
-    assert.equal(windows.cases, cases);
-    assert.equal(windows.host.runner, 'Windows-X64');
-    assert.equal(windows.host.cpu, 'AMD64');
-    assert.equal(windows.host.os, 'Windows_NT');
-    assert.equal(windows.host.machine, 'x86_64');
-    assert.match(windows.host.release, /^10\.0\.\d+$/);
+    assert.equal(windows.cases, cases, 'Cannot reproduce windows cases');
+    checkWindowsHost(windows.host);
+    assert.deepEqual(windows.inputs.native, windowsNative(JSON.parse(source('package-lock.json')).packages));
+    for (const mode of ['http', 'browser', 'stealth']) checkTimeout(mode, windows.timeouts[mode]);
   }
   if (stability) {
     checkInputs(stability, 'linux-x64', 'browserLock', linux);

@@ -45,22 +45,35 @@ export function expectedRows(probes) {
   return result;
 }
 
+export function checkWindowsHost(host) {
+  assert.equal(host.os, 'Windows_NT');
+  assert.match(host.release, /^10\.0\.\d+$/);
+  assert.equal(host.machine, 'x86_64');
+  assert.equal(host.runner, 'Windows-X64');
+  assert.equal(host.cpu, 'AMD64');
+  assert.match(host.python, /^Python 3\.11\.\d+$/);
+  assert.match(host.npm, /^\d+\.\d+\.\d+$/);
+  assert.match(host.sqlite, /^3\.\d+\.\d+$/);
+}
+
+export function checkTimeout(mode, duration_ms) {
+  const limit = mode === 'http' ? 1800 : 15000;
+  assert.ok(Number.isSafeInteger(duration_ms) && duration_ms >= limit - 1 && duration_ms < 45000);
+}
+
+export function windowsNative(deps) {
+  return Object.fromEntries(['better-sqlite3', 'impit-win32-x64-msvc',
+    '@crawlee/fs-storage-native-win32-x64-msvc'].map(name => [name, deps['node_modules/' + name].version]));
+}
+
 export function checkNative(report, expected, attempt, lock) {
   const { inputs, host, probes, rows } = report;
   assert.deepEqual(inputs, expected);
   assert.match(report.attempt, /^[1-9]\d*$/);
   assert.ok(BigInt(report.attempt) <= BigInt(attempt));
   assert.equal(lock.platform, inputs.platform);
-  if (inputs.platform === 'win32-x64') {
-    assert.equal(host.os, 'Windows_NT');
-    assert.match(host.release, /^10\.0\.\d+$/);
-    assert.equal(host.machine, 'x86_64');
-    assert.equal(host.runner, 'Windows-X64');
-    assert.equal(host.cpu, 'AMD64');
-  } else throw new Error('Unsupported native acceptance target');
-  assert.match(host.python, /^Python 3\.11\.\d+$/);
-  assert.match(host.npm, /^\d+\.\d+\.\d+$/);
-  assert.match(host.sqlite, /^3\.\d+\.\d+$/);
+  assert.equal(inputs.platform, 'win32-x64', 'Unsupported native acceptance target');
+  checkWindowsHost(host);
   const builds = {};
   for (const [backend, build] of [['chromium', 'chromium-headless'], ['camoufox', 'camoufox']]) {
     const pin = lock.builds[build];
@@ -71,8 +84,7 @@ export function checkNative(report, expected, attempt, lock) {
   const outcomes = rows.map(row => {
     if (row.operation !== 'timeout') return row;
     const { duration_ms, ...outcome } = row;
-    const limit = row.mode === 'http' ? 1800 : 15000;
-    assert.ok(Number.isSafeInteger(duration_ms) && duration_ms >= limit - 1 && duration_ms < 45000);
+    checkTimeout(row.mode, duration_ms);
     timeouts[row.mode] = duration_ms;
     return outcome;
   });
@@ -92,7 +104,6 @@ export function verifyWindows(report, dir, head, run, attempt) {
   const pkg = JSON.parse(readFileSync('package.json'));
   const bytes = readFileSync(join(dir, pkg.name + '-' + pkg.version + '.tgz'));
   const deps = JSON.parse(readFileSync('package-lock.json')).packages;
-  const native = Object.fromEntries(['better-sqlite3', 'impit-win32-x64-msvc',
-    '@crawlee/fs-storage-native-win32-x64-msvc'].map(name => [name, deps['node_modules/' + name].version]));
+  const native = windowsNative(deps);
   return checkNative(report, nativeInputs(head, run, bytes, platform, buildDigest(), lock, native), attempt, JSON.parse(lock));
 }

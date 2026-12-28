@@ -4,6 +4,7 @@ import { decodeJson } from '../../scripts/install-browsers.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
 export const shards = 8;
+export const minimumCoreTests = policy.tests + Object.values(policy.coreRegressions).flat().length;
 export function partition(files, index) {
   assert.ok(Number.isInteger(index) && index >= 1 && index <= shards);
   return files.filter((_, i) => i % shards === index - 1);
@@ -160,7 +161,6 @@ export function checkCore(files, readShard, { head, run, attempt, build, testsSh
     tests += counts.tests;
     parts.push({ index, attempt: manifest.attempt, files: manifest.files.length, ...counts, hashes: manifest.hashes });
   }
-  const added = Object.values(policy.coreRegressions).flat().length;
-  assert.ok(tests >= policy.tests + added, 'Below PR 21 regression baseline plus required core regressions');
+  assert.ok(tests >= minimumCoreTests, 'Below PR 21 regression baseline plus required core regressions');
   return { files: files.length, tests, pass: tests, build, testsSha256, parts };
 }

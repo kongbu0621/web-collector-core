@@ -14,7 +14,7 @@ import { verifyWindows } from './native-report.mjs';
 import { candidate } from './candidate.mjs';
 import { practiceCheck, receiptFrom } from './a07.mjs';
 import { labels, trace, coverage, complete } from './trace.mjs';
-import { sameCandidate } from './summary-evidence.mjs';
+import { checkBaselineMetadata, checkSchemas, sameCandidate } from './summary-evidence.mjs';
 import { verifyNetwork } from './network.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
@@ -181,17 +181,29 @@ function checkConsumerTree(inventory, lock) {
   return direct.length;
 }
 
-// Replay the consumer's delta against the checkout lock. An empty or edited
-// differences list must not hide a different installation behind the same hash.
-export function checkResolution(deps) {
-  const lock = JSON.parse(readFileSync('package-lock.json'));
+function consumerInventory(deps, lock) {
   const pins = new Map(Object.entries(lock.packages));
   pins.delete('');
   for (const path of deps.sourceOnly) pins.delete(path);
   for (const pin of deps.differences) pins.set(pin.path, pin);
   const omitted = new Set(deps.omitted);
-  const inventory = Array.from(pins, ([path, { version, license, integrity }]) =>
+  return Array.from(pins, ([path, { version, license, integrity }]) =>
     ({ path, version, license, integrity, installed: !omitted.has(path) }));
+}
+
+function platformOmissions(lock, platform) {
+  assert.ok(['win32-x64', 'linux-x64', 'linux-arm64'].includes(platform));
+  const [os, cpu] = platform.split('-');
+  return Object.entries(lock.packages).filter(([, pin]) =>
+    (pin.os && !pin.os.includes(os)) || (pin.cpu && !pin.cpu.includes(cpu)) ||
+    (pin.libc && (os !== 'linux' || !pin.libc.includes('glibc')))).map(([path]) => path).sort();
+}
+
+// Replay the consumer's delta against the checkout lock. An empty or edited
+// differences list must not hide a different installation behind the same hash.
+export function checkResolution(deps) {
+  const lock = JSON.parse(readFileSync('package-lock.json'));
+  const inventory = consumerInventory(deps, lock);
   assert.deepEqual(deps, consumerReport(inventory, lock));
   return checkConsumerTree(inventory, lock);
 }
@@ -214,15 +226,52 @@ export function reviewConsumer(deps, platform) {
   const same = isDeepStrictEqual(catalog.sourceOnly, deps.sourceOnly) &&
     isDeepStrictEqual(catalog.differences, deps.differences);
   if (same) {
-    assert.ok(['win32-x64', 'linux-x64', 'linux-arm64'].includes(platform));
-    const [os, cpu] = platform.split('-');
-    const omitted = Object.entries(JSON.parse(lock).packages).filter(([, pin]) =>
-      (pin.os && !pin.os.includes(os)) || (pin.cpu && !pin.cpu.includes(cpu)) ||
-      (pin.libc && (os !== 'linux' || !pin.libc.includes('glibc')))).map(([path]) => path).sort();
+    const omitted = platformOmissions(JSON.parse(lock), platform);
     assert.deepEqual(deps.omitted, omitted, 'Different optional platform packages');
   }
   return { status: same ? 'PASS' : 'BLOCKED', platform, checkedAgainst: sha(bytes), installed: deps.installed,
     tree: deps.sha256, differences: deps.differences.length };
+}
+
+// A reviewed tree is reproducible from the notice catalogue and platform
+// omissions. A new (blocked) resolution needs the original installation log.
+function checkConsumerReviews(checks) {
+  const rows = checks.filter(c => c.status === 'PASS' && ['inventory', 'consumer', 'browsers', 'windows'].includes(c.id));
+  if (!rows.length) return;
+  const lock = JSON.parse(readFileSync('package-lock.json'));
+  const direct = Object.keys(lock.packages[''].dependencies).length;
+  const reviewed = new Map();
+  let bytes;
+  for (const { id, evidence } of rows) {
+    if (id === 'inventory') {
+      assert.equal(evidence.redistribution_clearance, 'NOT_ASSESSED');
+      const omitted = platformOmissions(lock, 'linux-x64');
+      assert.equal(evidence.installed, Object.keys(lock.packages).length - 1 - omitted.length);
+      continue;
+    }
+    const install = id === 'browsers' ? evidence.consumer : evidence;
+    assert.equal(install.directDependencies, direct);
+    const platform = id === 'windows' ? 'win32-x64' : 'linux-x64';
+    const { review } = evidence;
+    bytes ??= readFileSync('docs/evidence/v01-consumer-notices.json');
+    assert.equal(review.checkedAgainst, sha(bytes));
+    assert.equal(review.platform, platform);
+    assert.ok(Number.isSafeInteger(review.installed) && review.installed >= direct);
+    assert.ok(Number.isSafeInteger(review.differences) && review.differences >= 0);
+    if (id !== 'windows') assert.equal(install.dependencyDifferences, review.differences);
+    assert.match(review.tree, /^[a-f0-9]{64}$/);
+    if (review.status === 'BLOCKED') continue;
+    assert.equal(review.status, 'PASS');
+    if (!reviewed.has(platform)) {
+      const catalog = decodeJson(bytes, 'consumer notice inventory', false);
+      const deps = { ...catalog, omitted: platformOmissions(lock, platform) };
+      reviewed.set(platform, consumerReport(consumerInventory(deps, lock), lock));
+    }
+    const expected = reviewed.get(platform);
+    assert.equal(review.tree, expected.sha256);
+    assert.equal(review.installed, expected.installed);
+    assert.equal(review.differences, expected.differences.length);
+  }
 }
 
 export function checkArchitecture(r, files) {
@@ -269,16 +318,13 @@ export function verify(dir, head, run, attempt, stability = false) {
       assert.match(head, /^[a-f0-9]{40}$/);
       assert.equal(info.head, head);
       assert.equal(info.tree, execFileSync('git', ['rev-parse', 'HEAD^{tree}'], { encoding: 'utf8' }).trim());
-      assert.equal(new Date(info.checkedAt).toISOString(), info.checkedAt);
+      checkBaselineMetadata(info);
       assert.equal(info.node, 'v' + readFileSync('.nvmrc', 'utf8').trim());
-      assert.match(info.python, /^Python 3\.11\.\d+$/);
-      assert.match(info.npm, /^\d+\.\d+\.\d+$/);
       assert.equal(info.platform, 'linux');
       assert.equal(info.arch, 'x64');
       assert.equal(info.node, process.version);
       assert.equal(info.testFiles, coreFiles().length);
       assert.equal(info.testsSha256, testsDigest(), 'Test inputs differ from the baseline step');
-      assert.ok(Array.isArray(info.changedTests) && info.changedTests.every(row => typeof row === 'string' && row.includes('\t')));
       assert.equal(info.version, JSON.parse(readFileSync('package.json')).version);
       for (const file of ['package.json', 'package-lock.json', 'browsers.lock.json']) {
         assert.equal(info.sha256[file], sha(readFileSync(file)));
@@ -287,11 +333,7 @@ export function verify(dir, head, run, attempt, stability = false) {
     }),
     schemas: recorded('schemas.txt', text => {
       assert.equal(text.trim(), 'Schemas verified: ' + policy.schemas);
-      const hashes = Object.entries(json('baseline').sha256).filter(([name]) => name.startsWith('schemas/'));
-      assert.equal(hashes.length, policy.schemas);
-      assert.deepEqual(hashes.map(([f]) => f).sort(), readdirSync('schemas').map(f => 'schemas/' + f).sort());
-      for (const [file, hash] of hashes) assert.equal(hash, sha(readFileSync(file)));
-      return { schemas: hashes.length };
+      return checkSchemas(json('baseline'));
     }),
     inventory: recorded('dependencies.json', r => {
       assert.equal(r.status, 'INVENTORY_VERIFIED');
@@ -509,6 +551,7 @@ export function checkedOutcome(result, requireRelease, stability) {
   assert.deepEqual(matrix, expected.coverage);
   assert.deepEqual(optional, expected.optional);
   sameCandidate(result);
+  checkConsumerReviews(checks);
   return ci === 'PASS' && receipt !== 'invalid' && (!requireRelease || (release === 'PASS' && complete(matrix)));
 }
 

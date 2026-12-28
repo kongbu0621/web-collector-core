@@ -19,17 +19,26 @@ function trend(values) {
 }
 
 export function checkTrends(report, samples) {
+  const { peak_processes, peak_rss, samples: n } = report.resources;
+  const windows = Math.floor(n / 120);
+  // The root is mandatory in every sample except the last one.
+  const rootQuarter = samples.root_fds.quarter_samples;
+  assert.ok(rootQuarter === Math.floor(n / 4) || rootQuarter === Math.floor((n - 1) / 4));
+  assert.equal(samples.tree_fds.quarter_samples, Math.floor(n / 4));
+  assert.equal(report.node_rss.quarter_samples, Math.floor(report.rounds / 4));
+  for (const trend of [report.window_rss, report.window_processes])
+    assert.equal(trend.quarter_samples, Math.floor(windows / 4));
   // Flag material sustained changes for investigation. These review triggers
   // are additional to process exit, file removal and per-page checks.
-  for (const [name, values, allowance] of [
-    ['workload RSS', report.node_rss, 64 * 1024 * 1024],
-    ['tree RSS', report.window_rss, 256 * 1024 * 1024],
-    ['tree processes', report.window_processes, 2],
-    ['workload descriptors', samples.root_fds, 4],
-    ['tree descriptors', samples.tree_fds, 64],
+  for (const [name, values, allowance, peak] of [
+    ['workload RSS', report.node_rss, 64 * 1024 * 1024, Infinity],
+    ['tree RSS', report.window_rss, 256 * 1024 * 1024, peak_rss],
+    ['tree processes', report.window_processes, 2, peak_processes],
+    ['workload descriptors', samples.root_fds, 4, samples.peak_fds],
+    ['tree descriptors', samples.tree_fds, 64, samples.peak_fds],
   ]) {
     assert.ok(Number.isSafeInteger(values.quarter_samples) && values.quarter_samples > 0);
-    for (const n of [values.first_median, values.last_median]) assert.ok(Number.isFinite(n) && n >= 0);
+    for (const n of [values.first_median, values.last_median]) assert.ok(Number.isFinite(n) && n >= 0 && n <= peak);
     assert.ok(values.last_median - values.first_median <= allowance, 'Review growth in ' + name);
   }
 }

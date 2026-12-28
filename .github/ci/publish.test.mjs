@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { sha } from './evidence.mjs';
+import { candidate, materials } from './candidate.mjs';
+import { consumerReport } from '../../scripts/dependency-inventory.mjs';
 import { verifiedSummary } from './publish.mjs';
 import { accepts, checkWorkflowChecks, evaluate, renderSummary, workflowSteps } from './report.mjs';
 import policy from './pr21.json' with { type: 'json' };
@@ -58,21 +61,55 @@ function report(stability = false, strict = false, receipt = '') {
   const index = new Map();
   for (const row of Object.values(anchors)) for (const [file, names] of Object.entries(row.tests))
     index.set(file, [...(index.get(file) ?? []), ...names.map(name => [name, 'test'])]);
-  const review = { status: 'PASS' };
-  const version = JSON.parse(readFileSync('package.json')).version;
+  const lock = JSON.parse(readFileSync('package-lock.json'));
+  const notices = 'docs/evidence/v01-consumer-notices.json';
+  const catalog = JSON.parse(readFileSync(notices));
+  const directDependencies = Object.keys(lock.packages[''].dependencies).length;
+  const dependencyDifferences = catalog.differences.length;
+  function review(platform) {
+    const [os, cpu] = platform.split('-');
+    const pins = new Map(Object.entries(lock.packages).filter(([path]) => path && !catalog.sourceOnly.includes(path)));
+    for (const item of catalog.differences) pins.set(item.path, item);
+    const inventory = Array.from(pins, ([path, { version, license, integrity }]) => {
+      const pin = lock.packages[path];
+      const installed = (!pin?.cpu || pin.cpu.includes(cpu)) && (!pin?.os || pin.os.includes(os)) &&
+        (!pin?.libc || (os === 'linux' && pin.libc.includes('glibc')));
+      return { path, version, license, integrity, installed };
+    });
+    const { installed, sha256 } = consumerReport(inventory, lock);
+    return { status: 'PASS', platform, installed, checkedAgainst: digest(notices), tree: sha256,
+      differences: dependencyDifferences };
+  }
+  const version = lock.version;
+  const material = candidate({ name: lock.name, version,
+    files: materials.map(path => ({ path, size: readFileSync(path).length })) });
   const pkg = { package: 'web-collector-core-' + version + '.tgz', sha256: packageSha256 };
   const trend = quarter_samples => ({ quarter_samples, first_median: 1, last_median: 1 });
+  for (const file of readdirSync('schemas')) hashes['schemas/' + file] = digest('schemas/' + file);
   const data = {
+    rules: { tests: policy.rules.length, topLevel: policy.rules.length, pass: policy.rules.length,
+      suites: 0, fail: 0, cancelled: 0, skipped: 0, todo: 0 },
+    schemas: { schemas: policy.schemas },
+    inventory: { installed: 130, redistribution_clearance: 'NOT_ASSESSED' },
+    architecture: { checks: policy.architecture.length },
+    compatibility: { checks: policy.compatibility.length },
     baseline: { baseline: policy.baseline, head, testsSha256: tests, node: process.version,
+      tree: '1'.repeat(40), checkedAt: new Date(0).toISOString(), python: 'Python 3.11.0', npm: '11.21.3', changedTests: [],
       platform: 'linux', arch: 'x64', testFiles: 232, version, sha256: { ...hashes, 'package-lock.json': dependencies } },
     core: { build, testsSha256: tests, trace: link(index), files: 232, tests: 10400, pass: 10400, parts },
-    consumer: { ...pkg, review, candidate: { name: 'web-collector-core', version, private: true,
-      lock: dependencies, hashes }, checks: 39 },
-    browsers: { ...counts('browser', 16, 109), attempt: '1', build, testsSha256: tests, lock: linux,
-      consumer: { ...pkg, checks: 44 }, review, probes: probes('browsers.lock.json') },
-    windows: { attempt: '2', inputs: { ...inputs, platform: 'win32-x64', lock: windows },
-      host: { os: 'Windows_NT', release: '10.0.26100', machine: 'x86_64', runner: 'Windows-X64', cpu: 'AMD64' },
-      probes: probes('browser-locks/win32-x64.json'), cases: 18, review },
+    consumer: { ...pkg, review: review('linux-x64'), candidate: material,
+      integrity: 'sha512-' + createHash('sha512').update('pkg').digest('base64'),
+      directDependencies, dependencyDifferences, checks: policy.consumer.length },
+    browsers: { ...counts('browser', Object.keys(policy.browserFiles).length, policy.browserTests), attempt: '1', build, testsSha256: tests, lock: linux,
+      consumer: { ...pkg, checks: policy.consumer.length + policy.browserConsumer.length, directDependencies,
+        dependencyDifferences }, review: review('linux-x64'), probes: probes('browsers.lock.json') },
+    windows: { attempt: '2', inputs: { ...inputs, platform: 'win32-x64', lock: windows,
+        native: Object.fromEntries(['better-sqlite3', 'impit-win32-x64-msvc', '@crawlee/fs-storage-native-win32-x64-msvc']
+          .map(name => [name, lock.packages['node_modules/' + name].version])) },
+      host: { os: 'Windows_NT', release: '10.0.26100', machine: 'x86_64', runner: 'Windows-X64', cpu: 'AMD64',
+        python: 'Python 3.11.9', npm: '11.21.3', sqlite: '3.54.1' },
+      timeouts: { http: 1799, browser: 14999, stealth: 44999 },
+      probes: probes('browser-locks/win32-x64.json'), cases: 18, directDependencies, review: review('win32-x64') },
     network: { inputs: { ...linuxInputs, attempt: '1', browserReport: sha('browsers'), lock: linux },
       pages: { http: 4, browser: 4, stealth: 4 }, samples: 1, packets: 1, processes: 4,
       loopbackObservations: 1, externalObservations: 0, offLoopbackPackets: 0 },
@@ -85,7 +122,7 @@ function report(stability = false, strict = false, receipt = '') {
           type: 'resources', elapsed_s: 7200, samples: 14400, smoke: false, checks_ok: true,
           duration_and_pages_met: true, inputs_unchanged: true, exit_code: 0, surviving: 0, zombies: 0 } },
       samples: { observed_ns: 7_200_000_000_000, peak_fds: 3, root_fds: trend(3600), tree_fds: trend(3600) },
-      children: { worker_ns: 7_200_000_000_000, checked_ns: 7_200_000_000_000, empty: true },
+      children: { reaped: 2, exits: { 0: 2 }, worker_ns: 7_200_000_000_000, checked_ns: 7_200_000_000_000, empty: true },
       nativeCases: 18, overlap: { peak: 2, sources: 2, pages: 4, retries: 2 } },
   };
   const steps = Object.fromEntries(evaluate({}, {}, stability).checks.map(({ id }) => [id, { outcome: 'success' }]));
@@ -398,4 +435,92 @@ test('G12 requires a complete two-hour A29 measurement on the current attempt', 
     alter(copy.checks.find(c => c.id === 'stability').evidence);
     assert.equal(accepts(copy, false, true), false, String(alter));
   }
+});
+
+function altered(source, change) {
+  const copy = structuredClone(source);
+  change(Object.fromEntries(copy.checks.map(c => [c.id, c.evidence])));
+  return copy;
+}
+
+test('G12 validates coordinated totals against the required tests and supporting checks', () => {
+  const original = report();
+  assert.ok(accepts(original, false));
+  for (const change of [
+    e => {
+      const gap = e.core.tests - (policy.tests + Object.values(policy.coreRegressions).flat().length) + 1;
+      for (const key of ['pass', 'tests']) e.core[key] -= gap;
+      for (const key of ['pass', 'tests', 'topLevel']) e.core.parts[0][key] -= gap;
+    },
+    e => e.core.parts[1].hashes.cases = e.core.parts[0].hashes.cases,
+    e => Object.assign(e.browsers, { files: 1, pass: 1, tests: 1, topLevel: 1 }),
+    e => Object.assign(e.browsers, { tests: policy.browserTests - 1, pass: policy.browserTests - 1 }),
+    e => e.browsers.topLevel--, e => e.browsers.files--,
+    e => e.rules.fail++, e => e.rules.topLevel--, e => e.rules.skipped++,
+    e => delete e.baseline.tree, e => e.baseline.changedTests = ['mismatch'], e => e.baseline.checkedAt = 'invalid',
+    e => delete e.baseline.sha256['schemas/record.schema.json'], e => e.baseline.python = 'Python 3.12.0',
+    e => e.schemas.schemas--, e => e.architecture.checks--, e => e.compatibility.checks--,
+    e => e.inventory.installed++, e => e.inventory.installed = 0, e => e.inventory.redistribution_clearance = 'APPROVED',
+  ]) assert.equal(accepts(altered(original, change), false), false, String(change));
+});
+
+test('G12 checks package counts, reviewed platform trees and delivery materials before display', t => {
+  const dir = temporary(t);
+  const original = report();
+  function publish(result) {
+    const bytes = JSON.stringify(result);
+    writeFileSync(join(dir, 'result.json'), bytes);
+    writeFileSync(join(dir, 'summary.md'), renderSummary(result));
+    return verifiedSummary(dir, { ...workflow(), REPORT_OUTCOME: 'success', REPORT_SHA256: sha(bytes) });
+  }
+  assert.match(publish(original), /package checks passed/);
+  const drift = altered(original, e => Object.assign(e.consumer.review, { status: 'BLOCKED', tree: sha('unreviewed') }));
+  const steps = Object.fromEntries(drift.checks.map(c => [c.id, { outcome: 'success' }]));
+  const validators = Object.fromEntries(drift.checks.map(c => [c.id, () => c.evidence]));
+  Object.assign(drift, evaluate(steps, validators));
+  assert.ok(accepts(drift, false));
+  assert.equal(drift.releaseChecks.find(c => c.id.startsWith('Consumer dependencies')).status, 'BLOCKED');
+  for (const change of [
+    e => delete e.consumer.integrity, e => e.consumer.integrity = 'sha512-' + sha('bad'),
+    e => e.consumer.checks--, e => e.consumer.checks = '39\\n**unexpected**',
+    e => e.browsers.consumer.checks--, e => e.consumer.directDependencies--,
+    e => e.browsers.consumer.dependencyDifferences--, e => e.windows.directDependencies = null,
+    e => e.windows.review.installed++, e => e.consumer.review.differences++,
+    e => e.windows.review = e.consumer.review, e => delete e.consumer.review.checkedAgainst,
+    e => e.browsers.review.tree = e.consumer.review.tree = sha('different tree'),
+    e => e.consumer.candidate.hashes['docs/v01-matrix.md'] = sha('other'),
+    e => e.consumer.candidate.browsers.pop(),
+    e => delete e.consumer.candidate.hashes['LICENSE'],
+  ]) {
+    const copy = altered(original, change);
+    assert.equal(accepts(copy, false), false, String(change));
+    assert.throws(() => publish(copy), undefined, String(change));
+  }
+});
+
+test('G12 checks Windows native versions and timeout bounds from the original workload', () => {
+  const original = report();
+  assert.ok(accepts(original, false));
+  for (const change of [
+    e => e.windows.host.python = 'Python 3.10.0', e => delete e.windows.host.sqlite,
+    e => e.windows.inputs.native['better-sqlite3'] = '0.0.0', e => delete e.windows.inputs.native,
+    e => e.windows.timeouts.http = 1798, e => e.windows.timeouts.browser = 14998,
+    e => e.windows.timeouts.stealth = 45000, e => e.windows.timeouts.http = '1800',
+    e => delete e.windows.timeouts.stealth,
+  ]) assert.equal(accepts(altered(original, change), false), false, String(change));
+});
+
+test('G12 reconciles A29 trend populations and child exits including a missing final root', () => {
+  const original = report(true);
+  assert.ok(accepts(original, false, true));
+  // The root may already have exited at the last observer sample.
+  assert.ok(accepts(altered(original, e => e.stability.samples.root_fds.quarter_samples--), false, true));
+  for (const change of [
+    s => s.report.resources.samples = 1, s => s.report.node_rss.quarter_samples++,
+    s => s.report.window_rss.quarter_samples--, s => s.report.window_processes.quarter_samples++,
+    s => s.samples.root_fds.quarter_samples -= 2, s => s.samples.tree_fds.quarter_samples--,
+    s => s.samples.tree_fds.last_median = s.samples.peak_fds + 1,
+    s => s.children.reaped++, s => s.children.exits['0']--,
+    s => s.children.exits = { '00': 2 }, s => s.children.exits = { '256': 2 },
+  ]) assert.equal(accepts(altered(original, e => change(e.stability)), false, true), false, String(change));
 });
