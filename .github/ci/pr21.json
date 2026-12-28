@@ -369,7 +369,11 @@
     "complete replay requires exactly the rebuilt files and schemas even when both trees are missing",
     "evidence replay rejects links, additional packages and stale or missing shard files",
     "only long runs include the stability receipt and regular raw evidence",
-    "baseline rechecks the exact Git test changes and input hashes despite a fresh step digest"
+    "baseline rechecks the exact Git test changes and input hashes despite a fresh step digest",
+    "CI PASS cannot be published from only the report and Markdown in any mode",
+    "diagnostics reject stale evidence on failed, cancelled and skipped steps",
+    "a failed run still requires evidence for successful validators and permits only failure reasons",
+    "staging checks every evidence entry without treating the runner checkout as a ZIP"
   ],
   "architecture": [
     "dependency-and-browser-locks",

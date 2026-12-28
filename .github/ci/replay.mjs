@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { archiveSnapshot } from './archive.mjs';
+import { archiveSnapshot, stagedSnapshot } from './archive.mjs';
 import { verifyCheckout } from './checkout.mjs';
 import { receiptFrom } from './a07.mjs';
 import { sha } from './evidence.mjs';
@@ -11,30 +11,44 @@ import { checkedOutcome, evaluate, renderSummary, verify } from './report.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
-export function readResult(bytes, { head, run, attempt, event, mode, digest }) {
+// Completed diagnostics and successful runs share the same identity contract.
+export function readReport(bytes, { head, run, attempt, event, mode, digest }) {
   assert.match(head, /^[a-f0-9]{40}$/);
   assert.match(run, /^[1-9]\d*$/);
   assert.match(attempt, /^[1-9]\d*$/);
   assert.ok(['push', 'pull_request', 'workflow_dispatch'].includes(event));
   assert.ok(['ci', 'stability', 'strict'].includes(mode));
   if (mode !== 'ci') assert.equal(event, 'workflow_dispatch');
-  assert.equal(sha(bytes), digest, 'Unexpected report digest');
+  assert.equal(sha(bytes), digest, 'Missing or mismatched report output digest');
   const result = decodeJson(bytes, 'result.json', false);
   const { checks, releaseChecks, ci, release, optional, coverage, ...identity } = result;
   assert.deepEqual(identity, { head, run, attempt, event, baseline: policy.baseline, rf4: policy.rf4,
     requireRelease: mode === 'strict' });
-  assert.equal(ci, 'PASS', 'CI failed or incomplete. Inspect diagnostics first');
   assert.equal(new Set(checks.map(row => row.id)).size, checks.length);
-  assert.ok(checks.every(row => row.status === 'PASS'));
+  return result;
+}
+
+export function readResult(bytes, expected) {
+  const result = readReport(bytes, expected);
+  assert.equal(result.ci, 'PASS', 'CI failed or incomplete. Inspect diagnostics first');
+  assert.ok(result.checks.every(row => row.status === 'PASS'));
   return result;
 }
 
 export function replay(directory, expected) {
+  return reconstruct(directory, expected, archiveSnapshot);
+}
+
+export function replayStaged(directory, expected) {
+  return reconstruct(directory, expected, stagedSnapshot);
+}
+
+function reconstruct(directory, expected, snapshot) {
   const { head, run, attempt } = expected;
-  verifyCheckout(head);
   const dir = resolve(directory);
   const stability = expected.mode !== 'ci';
-  const archive = archiveSnapshot(dir, stability);
+  const archive = snapshot(dir, stability);
+  verifyCheckout(head);
   const bytes = readFileSync(join(dir, 'result.json'));
   const result = readResult(bytes, expected);
   // Only the successful step outputs are replayed. Preserve the original
@@ -49,7 +63,7 @@ export function replay(directory, expected) {
     'Evidence differs from the original report');
   assert.equal(sha(readFileSync(join(dir, 'result.json'))), expected.digest);
   assert.deepEqual(readFileSync(join(dir, 'summary.md')), Buffer.from(renderSummary(result)));
-  assert.deepEqual(archiveSnapshot(dir, stability), archive, 'Archive changed during replay');
+  assert.deepEqual(snapshot(dir, stability), archive, 'Archive changed during replay');
   verifyCheckout(head);
   return { ...expected, archiveScope: archive.scope, ci: checked.ci, release: checked.release,
     accepted: checkedOutcome(result, result.requireRelease, stability), coverage: checked.coverage };

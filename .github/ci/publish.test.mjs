@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { sha } from './evidence.mjs';
 import { checkoutCandidate } from './candidate.mjs';
-import { verifiedSummary } from './publish.mjs';
+import { checkSummaryFiles, verifiedSummary } from './publish.mjs';
 import { accepts, checkedOutcome, evaluate, renderSummary } from './report.mjs';
 import policy from './pr21.json' with { type: 'json' };
 import anchors from './acceptance.json' with { type: 'json' };
@@ -51,6 +51,9 @@ function report(stability = false, strict = false, receipt = '') {
     baseline: policy.baseline, rf4: policy.rf4, requireRelease: strict, ...evaluate(steps, validators, stability, receipt) };
 }
 
+// These fixtures have only the report and its Markdown, not the raw CI data.
+const summaryOnly = (dir, settings) => checkSummaryFiles(dir, settings).markdown;
+
 test('A07 publication binds the dispatch input and preserves only a sanitized failure', t => {
   const dir = temporary(t);
   function publish(result, token, outcome) {
@@ -58,7 +61,7 @@ test('A07 publication binds the dispatch input and preserves only a sanitized fa
     assert.doesNotMatch(text, /private fixture/);
     writeFileSync(join(dir, 'result.json'), text);
     writeFileSync(join(dir, 'summary.md'), renderSummary(result));
-    return verifiedSummary(dir, { ...env, REPORT_OUTCOME: outcome, REPORT_SHA256: sha(text),
+    return summaryOnly(dir, { ...env, REPORT_OUTCOME: outcome, REPORT_SHA256: sha(text),
       GITHUB_EVENT_NAME: 'workflow_dispatch', INCLUDE_STABILITY: 'true', A07_RECEIPT: token });
   }
   const input = 'private fixture';
@@ -80,7 +83,7 @@ test("only this attempt's verified result and matching summary may be published"
   const dir = temporary(t);
   const result = report();
   const json = join(dir, 'result.json'), md = join(dir, 'summary.md');
-  const publish = changes => verifiedSummary(dir, {
+  const publish = changes => summaryOnly(dir, {
     ...env, REPORT_OUTCOME: 'success', REPORT_SHA256: sha(JSON.stringify(result)), ...changes,
   });
   writeFileSync(md, renderSummary(result));
@@ -206,7 +209,7 @@ test('publication rejects rewritten summaries, duplicate rows and substituted ca
     const bytes = JSON.stringify(r);
     writeFileSync(join(dir, 'result.json'), bytes);
     writeFileSync(join(dir, 'summary.md'), renderSummary(r));
-    return verifiedSummary(dir, { ...env, GITHUB_EVENT_NAME: 'workflow_dispatch', INCLUDE_STABILITY: 'true',
+    return summaryOnly(dir, { ...env, GITHUB_EVENT_NAME: 'workflow_dispatch', INCLUDE_STABILITY: 'true',
       REPORT_OUTCOME: 'success', REPORT_SHA256: sha(bytes), ...overrides });
   }
   assert.match(publish(() => {}), /CI PASS · Release BLOCKED/);
@@ -239,6 +242,64 @@ test('publication rejects rewritten summaries, duplicate rows and substituted ca
   assert.throws(() => publish(r => r.release = 'PASS', { REPORT_OUTCOME: 'failure' }));
 });
 
+test('CI PASS cannot be published from only the report and Markdown in any mode', t => {
+  const dir = temporary(t);
+  for (const [stability, strict] of [[false, false], [true, false], [true, true]]) {
+    const result = report(stability, strict);
+    const bytes = JSON.stringify(result);
+    writeFileSync(join(dir, 'result.json'), bytes);
+    writeFileSync(join(dir, 'summary.md'), renderSummary(result));
+    const settings = { ...env, GITHUB_EVENT_NAME: result.event, INCLUDE_STABILITY: String(stability),
+      REQUIRE_RELEASE: String(strict), REPORT_OUTCOME: strict ? 'failure' : 'success', REPORT_SHA256: sha(bytes) };
+    assert.match(summaryOnly(dir, settings), /CI PASS · Release BLOCKED/);
+    assert.throws(() => verifiedSummary(dir, settings), /Missing archive files/);
+  }
+});
+
+test('diagnostics reject stale evidence on failed, cancelled and skipped steps', t => {
+  const dir = temporary(t);
+  const original = report();
+  const validators = Object.fromEntries(original.checks.map(c => [c.id, () => c.evidence]));
+  for (const id of ['consumer', 'windows', 'browsers', 'network', 'inputs']) {
+    for (const state of ['failure', 'cancelled', 'skipped']) {
+      const steps = Object.fromEntries(original.checks.map(c => [c.id, { outcome: c.id === id ? state : 'success' }]));
+      const result = { ...original, ...evaluate(steps, validators) };
+      const publish = () => {
+        const bytes = JSON.stringify(result);
+        writeFileSync(join(dir, 'result.json'), bytes);
+        writeFileSync(join(dir, 'summary.md'), renderSummary(result));
+        return verifiedSummary(dir, { ...env, REPORT_SHA256: sha(bytes), REPORT_OUTCOME: 'failure' });
+      };
+      const markdown = renderSummary(result);
+      assert.ok(publish().startsWith(markdown));
+      result.checks.find(c => c.id === id).evidence = validators[id]() ?? {};
+      assert.equal(renderSummary(result), markdown);
+      assert.throws(publish, /Unexpected step evidence/);
+    }
+  }
+});
+
+test('a failed run still requires evidence for successful validators and permits only failure reasons', () => {
+  const original = report();
+  const validators = Object.fromEntries(original.checks.map(c => [c.id, () => c.evidence]));
+  validators.schemas = () => { throw new Error('schema mismatch'); };
+  const steps = Object.fromEntries(original.checks.map(c => [c.id, { outcome: 'success' }]));
+  const result = { ...original, ...evaluate(steps, validators) };
+  const check = () => checkedOutcome(result, false, false);
+  const failed = result.checks.find(c => c.id === 'schemas');
+  assert.equal(failed.reason, 'schema mismatch');
+  assert.equal(check(), false);
+  failed.evidence = {};
+  assert.throws(check, /Unexpected failure evidence/);
+  delete failed.evidence;
+  const success = result.checks.find(c => c.id === 'rules');
+  success.reason = 'contradiction';
+  assert.throws(check, /Unexpected success fields/);
+  delete success.reason;
+  delete success.evidence;
+  assert.throws(check, /Missing evidence/);
+});
+
 test('completed failure reports survive publication but interrupted reports do not', t => {
   const cwd = temporary(t);
   const output = join(cwd, 'output');
@@ -256,6 +317,15 @@ test('completed failure reports survive publication but interrupted reports do n
   assert.equal(receipt, 'sha256=' + digest + '\n');
   const failed = { ...env, REPORT_OUTCOME: 'failure' };
   assert.match(verifiedSummary(dir, { ...failed, REPORT_SHA256: digest }), /CI FAIL · Release FAIL/);
+  const result = JSON.parse(readFileSync(join(dir, 'result.json')));
+  for (const [change, overrides] of [
+    [{ unexpected: true }, {}], [{ attempt: '01' }, { GITHUB_RUN_ATTEMPT: '01' }],
+    [{ event: 'other' }, { GITHUB_EVENT_NAME: 'other' }],
+  ]) {
+    const bytes = JSON.stringify({ ...result, ...change });
+    writeFileSync(join(dir, 'result.json'), bytes);
+    assert.throws(() => verifiedSummary(dir, { ...failed, ...overrides, REPORT_SHA256: sha(bytes) }));
+  }
   assert.equal(run('{'), '');
   assert.throws(() => verifiedSummary(dir, failed), /report output/);
 });

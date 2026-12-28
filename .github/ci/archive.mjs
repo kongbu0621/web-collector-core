@@ -26,6 +26,17 @@ function evidenceFiles(stability) {
 export function archiveSnapshot(directory, stability) {
   const dir = resolve(directory);
   const complete = basename(dir) === 'ci' && basename(dirname(dir)) === 'artifacts';
+  return snapshot(dir, stability, complete);
+}
+
+// The runner keeps artifacts/ci inside the checkout. Its parent also contains
+// unrelated jobs' workspaces, so only inventory the staged evidence here.
+export function stagedSnapshot(dir, stability) {
+  assert.ok(lstatSync(dirname(dir)).isDirectory(), 'Expected staging directory');
+  return snapshot(dir, stability, false);
+}
+
+function snapshot(dir, stability, complete) {
   const root = complete ? dirname(dirname(dir)) : dir;
   const prefix = complete ? 'artifacts/ci/' : '';
   const files = new Set(evidenceFiles(stability).map(file => prefix + file));

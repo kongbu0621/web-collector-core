@@ -461,6 +461,21 @@ function sameCandidate({ head, run, attempt, checks }) {
   }
 }
 
+// A failed or skipped step cannot contribute data to a successful summary
+// line. A validation error can include a short reason instead of evidence.
+function checkStep(row) {
+  const { id, status, evidence, reason } = row;
+  if (status === 'PASS' && !stepOnly.has(id)) {
+    assert.ok(evidence && typeof evidence === 'object' && !Array.isArray(evidence), 'Missing evidence: ' + id);
+    assert.deepEqual(row, { id, status, evidence }, 'Unexpected success fields: ' + id);
+  } else if (status === 'FAIL' && !stepOnly.has(id) && typeof reason === 'string') {
+    assert.ok(reason.length <= 300);
+    assert.deepEqual(row, { id, status, reason }, 'Unexpected failure evidence: ' + id);
+  } else {
+    assert.deepEqual(row, { id, status }, 'Unexpected step evidence: ' + id);
+  }
+}
+
 // A consistent failure may be published as a diagnostic. An inconsistent
 // report must never be published, even when the reporting step failed.
 export function checkedOutcome(result, requireRelease, stability) {
@@ -470,6 +485,7 @@ export function checkedOutcome(result, requireRelease, stability) {
   const { checks, ci, release, releaseChecks, coverage: matrix, optional } = result;
   assert.deepEqual(checks.map(c => c.id), checkIds(stability), 'Unexpected CI checks');
   assert.ok(checks.every(c => ['PASS', 'FAIL', 'BLOCKED', 'NOT_RUN'].includes(c.status)));
+  if (requireRelease || 'requireRelease' in result) checks.forEach(checkStep);
   const receipt = receiptFrom(result);
   if (receipt) assert.equal(result.event, 'workflow_dispatch');
   const expected = summarize(checks, stability, receipt);
@@ -499,10 +515,11 @@ export function accepts(result, requireRelease, stability = requireRelease) {
   }
 }
 export function renderSummary(result) {
-  const core = result.checks.find(c => c.id === 'core').evidence;
-  const consumer = result.checks.find(c => c.id === 'consumer').evidence;
-  const browsers = result.checks.find(c => c.id === 'browsers')?.evidence;
-  const windows = result.checks.find(c => c.id === 'windows')?.evidence;
+  const passed = id => result.checks.find(c => c.id === id && c.status === 'PASS')?.evidence;
+  const core = passed('core');
+  const consumer = passed('consumer');
+  const browsers = passed('browsers');
+  const windows = passed('windows');
   const network = a28Status(result.checks) === 'PASS'
     ? result.checks.find(c => c.id === 'network').evidence : undefined;
   const source = result.releaseChecks.find(c => c.id.startsWith('A07 '));

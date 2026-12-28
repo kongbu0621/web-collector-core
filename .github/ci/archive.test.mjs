@@ -3,7 +3,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symli
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { archiveSnapshot } from './archive.mjs';
+import { archiveSnapshot, stagedSnapshot } from './archive.mjs';
 import { baselineInputs } from './baseline.mjs';
 import { sha } from './evidence.mjs';
 import { verify } from './report.mjs';
@@ -87,6 +87,23 @@ test('only long runs include the stability receipt and regular raw evidence', t 
   assert.throws(() => archiveSnapshot(dir, false));
   put('stability/raw/round-01.json');
   assert.throws(snapshot, /Unexpected archive entry/);
+});
+
+test('staging checks every evidence entry without treating the runner checkout as a ZIP', t => {
+  const root = scratch(t);
+  const dir = join(root, 'artifacts', 'ci');
+  const put = fixture(dir);
+  mkdirSync(join(root, 'artifacts', 'core'));
+  writeFileSync(join(root, 'README.md'), 'checkout');
+  assert.equal(stagedSnapshot(dir, false).scope, 'evidence');
+  assert.throws(() => archiveSnapshot(dir, false));
+  put('other.tgz');
+  assert.throws(() => stagedSnapshot(dir, false), /Unexpected archive entry/);
+  rmSync(join(dir, 'other.tgz'));
+  const saved = join(scratch(t), 'artifacts');
+  renameSync(dirname(dir), saved);
+  symlinkSync(saved, dirname(dir));
+  assert.throws(() => stagedSnapshot(dir, false), /Expected staging directory/);
 });
 
 test('baseline rechecks the exact Git test changes and input hashes despite a fresh step digest', t => {
