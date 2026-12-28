@@ -4,6 +4,54 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { changeMinimatch, installation } from './consumer-fixture.mjs';
 import { checkInventory, reviewConsumer } from './report.mjs';
+import { checkRequiredChildren, matchesReviewedRange } from '../../scripts/dependency-inventory.mjs';
+
+test('A30 resolves reviewed consumer imports after relocation and refuses missing or hidden children', () => {
+  const source = JSON.parse(readFileSync('package-lock.json')).packages;
+  for (const platform of ['linux-x64', 'linux-arm64', 'win32-x64']) {
+    const review = edit => reviewConsumer(installation(platform, edit), platform);
+    for (const [parent, name] of [
+      ['minimatch', '@isaacs/nonrecursive-glob-match'], ['minimatch', 'brace-expansion'],
+      ['@types/node', 'undici-types'], ['stream-json', 'stream-chain'], ['tldts', 'tldts-core'],
+    ]) {
+      const path = 'node_modules/' + name;
+      const nested = 'node_modules/' + parent + '/' + path;
+      const { version, license, integrity } = source[path];
+      // A valid source tarball can still be too old for its consumer importer.
+      assert.throws(() => review(rows => rows.push({ path: nested, version, license, integrity, installed: true })),
+        /Dependency range/);
+    }
+    const child = 'node_modules/@isaacs/nonrecursive-glob-match';
+    const moved = 'node_modules/@crawlee/basic/node_modules/minimatch';
+    const relocate = dest => review(rows => {
+      rows.find(r => r.path === 'node_modules/minimatch').path = moved;
+      rows.find(r => r.path === child).path = dest + '/' + child;
+    });
+    assert.equal(relocate(moved).status, 'BLOCKED');
+    assert.throws(() => relocate('node_modules/glob'), /Missing dependency/);
+    assert.throws(() => review(rows => rows.splice(rows.findIndex(r => r.path === child), 1)), /Missing dependency/);
+    assert.throws(() => review(rows => rows.splice(rows.findIndex(r =>
+      r.path === 'node_modules/glob/node_modules/minimatch'), 1)), /Dependency range minimatch/);
+  }
+});
+
+test('Reviewed dependency ranges enforce stable lower and upper bounds and require review of new syntax', () => {
+  for (const [range, yes, no] of [
+    ['^1.1.13', ['1.1.13', '1.2.0', '1.10.0+local'], ['1.1.12', '2.0.0', '1.2.0-rc.1']],
+    ['^0.2.2', ['0.2.2', '0.2.3'], ['0.2.1', '0.3.0']],
+    ['^0.0.2', ['0.0.2'], ['0.0.1', '0.0.3']],
+    ['~8.9.0', ['8.9.0', '8.9.11'], ['8.8.9', '8.10.0']],
+    ['>=0.2.2 <0.3', ['0.2.2', '0.2.5'], ['0.2.1', '0.3.0']],
+    ['>= 2.1.2 < 3.0.0', ['2.1.2', '2.10.1'], ['2.1.1', '3.0.0']],
+    ['>=0.6.0', ['0.6.0', '1.0.0'], ['0.5.9']],
+    ['*', ['0.0.0'], ['1.0.0-beta', '1.0', '01.0.0', '1.0.0+_', '9007199254740992.0.0']],
+  ]) {
+    for (const v of yes) assert.equal(matchesReviewedRange(v, range), true, range + ' ' + v);
+    for (const v of no) assert.equal(matchesReviewedRange(v, range), false, range + ' ' + v);
+  }
+  assert.throws(() => checkRequiredChildren('parent', { dependencies: { child: '1.x' } },
+    () => ({ version: '1.0.0' }), { reviewed: true }), /Unreviewed dependency range/);
+});
 
 test('A30 resolves each platform binary from its installed loader during drift', () => {
   const lock = JSON.parse(readFileSync('package-lock.json'));

@@ -191,11 +191,11 @@ function checkConsumerTree(inventory, { lock, known, identities }, platform) {
     if (!present) continue;
     const parent = parentPackage(path);
     assert.ok(!parent || parent === root || installed.has(parent), 'Missing consumer parent: ' + parent);
-    checkRequiredChildren(path, pin, name => resolveInstalled(installed, path, name));
   }
-  if (platform) {
-    for (const [path, row] of installed)
-      checkPlatformChildren(installed, path, known.get(row.integrity), lock, platform);
+  for (const [path, row] of installed) {
+    const pin = known.get(row.integrity);
+    checkRequiredChildren(path, pin, name => resolveInstalled(installed, path, name), { reviewed: true });
+    if (platform) checkPlatformChildren(installed, path, pin, lock, platform);
   }
   return direct.length;
 }
@@ -234,6 +234,7 @@ function consumerCatalog() {
   const source = readFileSync('package-lock.json');
   assert.equal(catalog.lock_sha256, sha(source));
   assert.deepEqual(Object.keys(catalog.packages), catalog.differences.map(pin => pin.path));
+  assert.deepEqual(Object.keys(catalog.manifests), Object.keys(catalog.packages));
   for (const files of Object.values(catalog.packages)) {
     assert.ok(files.length > 0 && new Set(files.map(f => f.name)).size === files.length);
     for (const row of files) {
@@ -248,7 +249,7 @@ function consumerCatalog() {
   }
   for (const pin of catalog.differences) {
     if (!known.has(pin.integrity)) known.set(pin.integrity, {
-      ...pin, ...catalog.selectors?.[pin.path], name: pin.path.split('node_modules/').at(-1),
+      ...pin, ...catalog.manifests[pin.path], name: pin.path.split('node_modules/').at(-1),
     });
   }
   return { catalog, lock, checkedAgainst, known, identities: new Map() };

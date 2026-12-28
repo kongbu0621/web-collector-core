@@ -49,15 +49,50 @@ function dependencyPath(installed, parent, name) {
   }
 }
 
-// npm resolves ranges and aliases. A literal version must still match when
-// npm hoists a dependency or a nearer copy shadows the root installation.
-export function checkRequiredChildren(path, pin, resolve) {
+// These are the stable numeric ranges in the reviewed manifests. A new range
+// syntax needs review before approval. npm handles arbitrary new manifests.
+function numeric(version) {
+  const parts = version.split('.');
+  if (parts.length !== 3 || parts.some(n => !/^(0|[1-9]\d*)$/.test(n) || !Number.isSafeInteger(Number(n)))) return null;
+  return parts.map(Number);
+}
+
+function compare(a, b) {
+  return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+}
+
+export function matchesReviewedRange(version, spec) {
+  const actual = numeric(version.replace(/\+[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*$/, ''));
+  if (spec === '*') return actual !== null;
+  const range = /^([~^])(\d+\.\d+\.\d+)$/.exec(spec);
+  if (range) {
+    const min = numeric(range[2]);
+    if (!min) return null;
+    if (!actual || compare(actual, min) < 0) return false;
+    if (range[1] === '~') return actual[0] === min[0] && actual[1] === min[1];
+    // Caret preserves the first nonzero component, including ^0.0.x.
+    const fixed = min[0] ? 1 : min[1] ? 2 : 3;
+    return min.slice(0, fixed).every((n, i) => actual[i] === n);
+  }
+  const bounds = /^>= *(\d+\.\d+\.\d+)(?: +< *(\d+\.\d+(?:\.\d+)?))?$/.exec(spec);
+  if (!bounds) return null;
+  const min = numeric(bounds[1]);
+  const max = bounds[2] && numeric(bounds[2].split('.').length === 2 ? bounds[2] + '.0' : bounds[2]);
+  if (!min || max === null) return null;
+  return !!actual && compare(actual, min) >= 0 && (!max || compare(actual, max) < 0);
+}
+
+export function checkRequiredChildren(path, pin, resolve, { reviewed = false } = {}) {
   for (const [name, spec] of Object.entries(pin?.dependencies ?? {})) {
     if (Object.hasOwn(pin.optionalDependencies ?? {}, name)) continue;
     const installed = resolve(name);
     assert.ok(installed, 'Missing dependency ' + name + ' of ' + path);
     if (/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(spec)) {
       assert.equal(installed.version, spec, 'Exact dependency ' + name + ' of ' + path);
+    } else {
+      const valid = matchesReviewedRange(installed.version, spec);
+      if (reviewed) assert.notEqual(valid, null, 'Unreviewed dependency range: ' + spec);
+      assert.notEqual(valid, false, 'Dependency range ' + name + ' of ' + path + ' requires ' + spec);
     }
   }
 }

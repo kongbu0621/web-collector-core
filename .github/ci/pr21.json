@@ -298,6 +298,8 @@
     "A07 never accepts a flag, leaks unverified input or supplies a release pass on missing proof",
     "A07 publication binds the dispatch input and preserves only a sanitized failure",
     "A07 signing requires private offline replay, both explicit paths and an unused destination",
+    "A30 resolves reviewed consumer imports after relocation and refuses missing or hidden children",
+    "Reviewed dependency ranges enforce stable lower and upper bounds and require review of new syntax",
     "A30 resolves each platform binary from its installed loader during drift",
     "A30 matches unknown archive identities across nested copies",
     "A30 requires consistent identities for unreviewed archives shared by independent jobs",

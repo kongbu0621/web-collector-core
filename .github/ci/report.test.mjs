@@ -850,6 +850,8 @@ test('exact child versions resolve from the importing package during installatio
   assert.throws(verify, /Exact dependency child/);
   install('node_modules/parent', '1.0.0', { child: '^1.0.0' });
   assert.equal(verify().length, 3);
+  install('node_modules/parent/node_modules/child', '2.0.0');
+  assert.throws(verify, /Dependency range child/);
 });
 
 test('a prior package with the same version and file sizes cannot replace this build', t => {

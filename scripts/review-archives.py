@@ -62,6 +62,22 @@ def get(raw, args, name):
     return data
 
 
+def resolution_fields(manifest):
+    # npm can omit empty dependency objects from the lock.
+    result = {}
+    for key in ('dependencies', 'optionalDependencies'):
+        entries = manifest.get(key, {})
+        require(isinstance(entries, dict) and all(isinstance(v, str) and v for v in entries.values()), key)
+        if entries:
+            result[key] = dict(sorted(entries.items()))
+    for key in ('os', 'cpu', 'libc'):
+        if key in manifest:
+            values = manifest[key]
+            require(isinstance(values, list) and values and all(isinstance(v, str) and v for v in values), key)
+            result[key] = values
+    return result
+
+
 def inspect(name, pin, data):
     seen, notes = set(), []
     manifest = None
@@ -83,7 +99,7 @@ def inspect(name, pin, data):
                 notes.append({'name': path, 'sha256': hashlib.sha256(value).hexdigest()})
     require(manifest and manifest['name'] == name and manifest['version'] == pin['version'], name)
     require(manifest['license'] == pin['license'], name)
-    return sorted(notes, key=lambda row: row['name'])
+    return sorted(notes, key=lambda row: row['name']), resolution_fields(manifest)
 
 
 def review_consumer(path, packages, args):
@@ -95,7 +111,7 @@ def review_consumer(path, packages, args):
     changes = deps['differences']
     paths = [row['path'] for row in changes]
     require(paths == sorted(set(paths)) and not set(paths).intersection(excluded), 'consumer paths')
-    results = {}
+    results, manifests = {}, {}
     effective = {p: v for p, v in packages.items() if p and p not in excluded}
     for row in changes:
         key = row['path']
@@ -108,7 +124,7 @@ def review_consumer(path, packages, args):
         require(any(packages.get(key, {}).get(k) != row[k] for k in ('version', 'license', 'integrity')), key)
         filename = name.rsplit('/', 1)[-1] + '-' + row['version'] + '.tgz'
         pin = dict(row, resolved='https://registry.npmjs.org/' + name + '/-/' + filename)
-        results[key] = inspect(name, pin, get(pin, args, name))
+        results[key], manifests[key] = inspect(name, pin, get(pin, args, name))
         effective[key] = pin
     omitted = deps['omitted']
     require(omitted == sorted(set(omitted)) and set(omitted) <= set(effective), 'consumer omissions')
@@ -118,7 +134,7 @@ def review_consumer(path, packages, args):
     raw = json.dumps(inventory, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
     require(deps['sha256'] == hashlib.sha256(raw).hexdigest(), 'consumer tree')
     require(deps['locked'] == len(inventory) and deps['installed'] == len(inventory) - len(omitted), 'consumer totals')
-    return dict(packages=results, differences=changes, sourceOnly=excluded)
+    return dict(packages=results, differences=changes, sourceOnly=excluded, manifests=manifests)
 
 
 def main():
@@ -136,7 +152,8 @@ def main():
         if not path:
             continue
         name = path.split('node_modules/')[-1]
-        results[path] = inspect(name, pin, get(pin, args, name))
+        results[path], manifest = inspect(name, pin, get(pin, args, name))
+        require(manifest == resolution_fields(pin), 'source manifest mismatch: ' + path)
     record = {'lock_sha256': hashlib.sha256(lock).hexdigest(), 'packages': results}
     filename = 'v01-npm-notices.json'
     if args.consumer:

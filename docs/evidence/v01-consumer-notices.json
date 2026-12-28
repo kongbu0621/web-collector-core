@@ -266,5 +266,71 @@
   ],
   "sourceOnly": [
     "node_modules/typescript"
-  ]
+  ],
+  "manifests": {
+    "node_modules/@borewit/text-codec": {},
+    "node_modules/@isaacs/nonrecursive-glob-match": {},
+    "node_modules/@tokenizer/token": {},
+    "node_modules/@types/node": {
+      "dependencies": {
+        "undici-types": "~8.9.0"
+      }
+    },
+    "node_modules/baseline-browser-mapping": {},
+    "node_modules/brace-expansion": {
+      "dependencies": {
+        "balanced-match": "^4.0.2"
+      }
+    },
+    "node_modules/browserslist": {
+      "dependencies": {
+        "baseline-browser-mapping": "^2.11.45",
+        "caniuse-lite": "^1.0.30001835",
+        "electron-to-chromium": "^1.5.513",
+        "node-releases": "^2.0.70",
+        "update-browserslist-db": "^1.4.0"
+      }
+    },
+    "node_modules/caniuse-lite": {},
+    "node_modules/electron-to-chromium": {},
+    "node_modules/lru-cache": {},
+    "node_modules/minimatch": {
+      "dependencies": {
+        "@isaacs/nonrecursive-glob-match": "^1.1.13",
+        "brace-expansion": "^5.1.6"
+      }
+    },
+    "node_modules/node-releases": {},
+    "node_modules/stream-chain": {},
+    "node_modules/stream-json": {
+      "dependencies": {
+        "stream-chain": "^4.4.3"
+      }
+    },
+    "node_modules/strtok3": {
+      "dependencies": {
+        "@tokenizer/token": "^1.0.0"
+      }
+    },
+    "node_modules/tldts": {
+      "dependencies": {
+        "tldts-core": "^7.6.10"
+      }
+    },
+    "node_modules/tldts-core": {},
+    "node_modules/token-types": {
+      "dependencies": {
+        "@borewit/text-codec": "^1.0.0",
+        "@tokenizer/token": "^1.0.0",
+        "ieee754": "^1.2.1"
+      }
+    },
+    "node_modules/undici-types": {},
+    "node_modules/update-browserslist-db": {
+      "dependencies": {
+        "escalade": "^3.2.0",
+        "picocolors": "^1.1.1"
+      }
+    }
+  }
 }

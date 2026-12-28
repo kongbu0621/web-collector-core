@@ -106,7 +106,7 @@ test('A30 requires consistent identities for unreviewed archives shared by indep
       const platform = e[id].review.platform;
       const deps = installation(platform, rows => {
         changeMinimatch(rows);
-        rows.find(r => r.path === 'node_modules/minimatch').version += '-other';
+        rows.find(r => r.path === 'node_modules/minimatch').version = '11.0.30';
       });
       e[id].review = reviewConsumer(deps, platform);
     });
