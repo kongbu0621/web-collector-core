@@ -53,7 +53,7 @@ export async function parallel(root) {
   return { limits, trace, streams: Object.fromEntries(streams), hits };
 }
 
-export function replayParallel({ hits, trace, streams, limits }) {
+export function replayParallel({ hits, trace, streams, limits }, availableNs = Infinity) {
   assert.deepEqual(limits, { concurrency: 2, per_origin_concurrency: 1, max_browsers: 1, max_total_attempts: 6 });
   const names = ['first', 'second'];
   assert.deepEqual(Object.keys(streams).sort(), names);
@@ -119,6 +119,7 @@ export function replayParallel({ hits, trace, streams, limits }) {
     }
     assert.ok(log[2][3] - log[1][4] >= 500000);
     assert.ok(log[2][4] - log[0][3] <= end.elapsed_ms * 1000, 'Parallel requests exceed source duration');
+    assert.ok(log[2][4] * 1000 <= availableNs, 'Parallel requests exceed worker setup time');
   }
   assert.ok(Math.max(...hits.map(h => h[0][3])) <= Math.min(...hits.map(h => h[0][4])));
   const active = new Set(), positions = { first: 0, second: 0 };

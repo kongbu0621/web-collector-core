@@ -25,15 +25,17 @@ const read = (dir, file) => {
 function lifecycle(rows) {
   const { builds } = JSON.parse(readFileSync('browsers.lock.json'));
   const probes = { chromium: builds['chromium-headless'], camoufox: builds.camoufox };
+  let timeoutMs = 0;
   const outcomes = rows.map(row => {
     if (row.operation !== 'timeout') return row;
     const { duration_ms, ...outcome } = row;
     const limit = row.mode === 'http' ? 1800 : 15000;
     assert.ok(Number.isSafeInteger(duration_ms) && duration_ms >= limit - 1 && duration_ms < 45000);
+    timeoutMs += duration_ms;
     return outcome;
   });
   assert.deepEqual(outcomes, expectedRows(probes));
-  return rows.length;
+  return { nativeCases: rows.length, timeoutMs };
 }
 
 function inspect(dir) {
@@ -53,9 +55,10 @@ function inspect(dir) {
     return bytes;
   };
   const json = file => decodeJson(raw(file), file, false);
-  const { samples, children } = replayObservation(parseObserver(raw('samples.ndjson')), windows, report, json('children.json'));
+  const { samples, children, clock, setupNs } = replayObservation(
+    parseObserver(raw('samples.ndjson')), windows, report, json('children.json'));
   assert.ok(samples.observed_ns >= 7200000000000);
-  const runs = new Set(), clock = {};
+  const runs = new Set();
   let origin;
   for (const [i, round] of rounds.entries()) {
     const detail = json('round-' + i + '.json');
@@ -64,8 +67,10 @@ function inspect(dir) {
     assert.equal(detail.base, origin);
   }
   assert.equal(runs.size, rounds.length * 3);
-  const overlap = replayParallel(json('parallel.json'));
-  const nativeCases = lifecycle(json('lifecycle.json'));
+  // The worker runs the parallel fixture, then three serial timeout cases,
+  // then the observer. None of those time spans can overlap.
+  const { nativeCases, timeoutMs } = lifecycle(json('lifecycle.json'));
+  const overlap = replayParallel(json('parallel.json'), setupNs - timeoutMs * 1_000_000);
   assert.deepEqual(readdirSync(dir).sort(), Object.keys(hashes).sort());
   // Flag material sustained changes for investigation. These review triggers
   // are additional to process exit, file removal and per-page checks.

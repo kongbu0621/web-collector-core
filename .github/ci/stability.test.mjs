@@ -89,7 +89,11 @@ test('A29 bounds the final observation gap and validates empty PID lists', () =>
   const observe = (elapsed_ms, worker_ns) => replayObservation([...data, finish], [],
     { resources: stats, elapsed_ms },
     { subreaper: true, worker: 3, exit_code: 0, worker_ns, checked_ns: 9600000000, reaped: [], empty: true });
-  assert.ok(observe(7499, finish.checked_ns).children.empty);
+  const observed = observe(7499, finish.checked_ns + 1);
+  assert.ok(observed.children.empty);
+  assert.equal(observed.setupNs, 1);
+  checkHit({ ...observed.clock }, 1999, 0, 0);
+  assert.throws(() => checkHit({ ...observed.clock }, 2000, 0, 0), /cannot fit/);
   assert.throws(() => observe(7500, finish.checked_ns), /complete workload/);
   assert.throws(() => observe(7499, finish.checked_ns - 1));
   for (const field of ['new', 'processes']) {
@@ -106,6 +110,9 @@ test('A29 requires overlapping source requests and both retries to finish', { ti
   t.after(() => rm(root, { recursive: true, force: true }));
   const actual = await parallel(root);
   assert.deepEqual(replayParallel(actual), { peak: 2, sources: 2, pages: 4, retries: 2 });
+  const lastNs = Math.max(...actual.hits.map(log => log[2][4])) * 1000;
+  assert.equal(replayParallel(actual, lastNs).retries, 2);
+  assert.throws(() => replayParallel(actual, lastNs - 1), /worker setup time/);
   for (const change of [
     r => r.trace.shift(), r => r.hits[0].pop(), r => r.hits[1][1][2] = 200,
     r => r.hits[0][0][4] = r.hits[1][0][3] - 1,

@@ -101,9 +101,14 @@ export function replaySamples(data, windows, stats) {
 // summary cannot resolve a workload that exceeds observation by 1 ms.
 export function replayObservation(data, windows, report, log) {
   const samples = replaySamples(data, windows, report.resources);
-  assert.ok(samples.observed_ns >= report.elapsed_ms * 1_000_000, 'Observation must cover the complete workload');
+  const startupNs = samples.observed_ns - report.elapsed_ms * 1_000_000;
+  assert.ok(startupNs >= 0, 'Observation must cover the complete workload');
   const children = replayChildren(log, data.at(-1).checked_ns);
-  return { samples, children };
+  // The observer starts before launching Node. Only the time outside
+  // the timed workload can account for its performance clock origin.
+  const clock = { upper: startupNs / 1000 };
+  const setupNs = children.worker_ns - data.at(-1).checked_ns;
+  return { samples, children, clock, setupNs };
 }
 
 export function replayChildren(log, observerCheckedNs) {
