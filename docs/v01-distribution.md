@@ -34,7 +34,9 @@ python3 scripts/review-archives.py --cache "$(npm config get cache)" --archives 
 
 [主干严格验收 52031850581](https://github.com/kongbu0621/web-collector-core/actions/runs/52031850581) 中，同一安装包在 Linux 汇总任务解析到 `minimatch@11.0.28`，早先的双浏览器和 Windows 任务仍解析到 `11.0.27`。该次 A30 保留 BLOCKED。按汇总归档的 `consumer.json` 复核两版原包，运行依赖和 BlueOak-1.0.0 的 `LICENSE.md` 摘要不变。
 
-[PR #34 验收 52393768170](https://github.com/kongbu0621/web-collector-core/actions/runs/52393768170) 的 Windows 原生安装解析到 `minimatch@11.0.29`，与之前的清单不符。GX10 独立安装复现了这项变化。核对两版原包，源码及构建文件有变化，运行依赖、Node 版本要求和许可文件摘要一致。当前消费端清单只接受 `11.0.29` 及其对应的 SHA-512，源码锁仍为 `11.0.12`。本清单用于验收，不能固定将来安装的间接版本。消费方需要重复构建时，应保留自己首次验证通过的锁文件，之后用 `npm ci` 复装。
+[PR #34 验收 52393768170](https://github.com/kongbu0621/web-collector-core/actions/runs/52393768170) 的 Linux 和 Windows 安装均解析到 `minimatch@11.0.29`。核对两版原包，源码及构建文件有变化，运行依赖、Node 版本要求和许可文件摘要一致。同轮较早的 Windows 和双浏览器安装解析到 `@isaacs/nonrecursive-glob-match@1.1.13`，Linux 汇总安装解析到 `1.1.14`。两版原包均无运行依赖，代码有变化，BlueOak-1.0.0 的许可文件摘要一致。该次 A30 保留 BLOCKED。
+
+GX10 重新解析并安装后，从原包重建的清单与该次 Linux 汇总记录对应的清单一致。当前清单只接受这两个包的 `11.0.29` 和 `1.1.14` 及其对应的 SHA-512，源码锁仍分别为 `11.0.12` 和 `1.1.0`。本清单用于验收，不能固定将来安装的间接版本。消费方需要重复构建时，应保留自己首次验证通过的锁文件，之后用 `npm ci` 复装。
 
 [PR #42 验收 52287538096](https://github.com/kongbu0621/web-collector-core/actions/runs/52287538096) 中，Linux 两次干净安装和 Windows 原生安装均解析到 `adm-zip@0.6.2`，触发 A30 阻塞。按三份安装记录核对源码锁与消费端差异，新增差异只有该包。两个版本的原包均未声明运行依赖，MIT 的 `LICENSE` 内容一致，包内代码有变动。消费端清单已更新，源码锁仍使用 `0.6.1`。原运行的阻塞结论保留。
 
