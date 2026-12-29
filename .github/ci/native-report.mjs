@@ -3,6 +3,17 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { buildDigest, testsDigest, sha } from './core.mjs';
 
+export const nativeRunTimeoutMs = 120000;
+export const slowResponseMs = 45000;
+export const nativeTimeoutMs = mode => mode === 'http' ? 1800 : 15000;
+
+// The slow page runs once, without a resume. The attempt rounds down, while
+// the active run rounds up and includes teardown after the request ends.
+export function checkNativeTimeout(mode, duration_ms, elapsed_ms) {
+  assert.ok(Number.isSafeInteger(duration_ms) && duration_ms >= nativeTimeoutMs(mode) - 1 && duration_ms < slowResponseMs);
+  assert.ok(Number.isSafeInteger(elapsed_ms) && duration_ms <= elapsed_ms && elapsed_ms <= nativeRunTimeoutMs);
+}
+
 export function installedDigest(root) {
   const files = readdirSync(join(root, 'dist'), { recursive: true, withFileTypes: true })
     .filter(e => !e.isDirectory()).map(e => {
@@ -45,6 +56,19 @@ export function expectedRows(probes) {
   return result;
 }
 
+export function checkNativeRows(rows, probes) {
+  const timeouts = {};
+  const outcomes = rows.map(row => {
+    if (row.operation !== 'timeout') return row;
+    const { duration_ms, elapsed_ms, ...outcome } = row;
+    checkNativeTimeout(row.mode, duration_ms, elapsed_ms);
+    timeouts[row.mode] = duration_ms;
+    return outcome;
+  });
+  assert.deepEqual(outcomes, expectedRows(probes));
+  return timeouts;
+}
+
 export function checkNative(report, expected, attempt, lock) {
   const { inputs, host, probes, rows } = report;
   assert.deepEqual(Object.keys(report).sort(), ['attempt', 'cleanup', 'consumerDependencies', 'host', 'inputs', 'probes', 'rows']);
@@ -70,16 +94,7 @@ export function checkNative(report, expected, attempt, lock) {
     builds[backend] = { build, version: pin.version, archive: pin.archive_sha256, launch: true, guard: true };
   }
   assert.deepEqual(probes, builds);
-  const timeouts = {};
-  const outcomes = rows.map(row => {
-    if (row.operation !== 'timeout') return row;
-    const { duration_ms, ...outcome } = row;
-    const limit = row.mode === 'http' ? 1800 : 15000;
-    assert.ok(Number.isSafeInteger(duration_ms) && duration_ms >= limit - 1 && duration_ms < 45000);
-    timeouts[row.mode] = duration_ms;
-    return outcome;
-  });
-  assert.deepEqual(outcomes, expectedRows(builds));
+  const timeouts = checkNativeRows(rows, builds);
   assert.deepEqual(report.cleanup, { remainingProcesses: 0, removed: true, uninstalled: true });
   return { inputs, attempt: report.attempt, host, probes, cases: rows.length, timeouts };
 }

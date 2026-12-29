@@ -5,7 +5,7 @@ import { machine, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { buildDigest, testsDigest, sha } from './core.mjs';
 import { verifyCheckout } from './checkout.mjs';
-import { expectedRows } from './native-report.mjs';
+import { checkNativeRows } from './native-report.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import { parseObserver, verifyArchive } from '../../scripts/verify-stability.mjs';
 import { replayRound } from './stability-pages.mjs';
@@ -25,14 +25,7 @@ const read = (dir, file) => {
 function lifecycle(rows) {
   const { builds } = JSON.parse(readFileSync('browsers.lock.json'));
   const probes = { chromium: builds['chromium-headless'], camoufox: builds.camoufox };
-  const outcomes = rows.map(row => {
-    if (row.operation !== 'timeout') return row;
-    const { duration_ms, ...outcome } = row;
-    const limit = row.mode === 'http' ? 1800 : 15000;
-    assert.ok(Number.isSafeInteger(duration_ms) && duration_ms >= limit - 1 && duration_ms < 45000);
-    return outcome;
-  });
-  assert.deepEqual(outcomes, expectedRows(probes));
+  checkNativeRows(rows, probes);
   return rows.length;
 }
 

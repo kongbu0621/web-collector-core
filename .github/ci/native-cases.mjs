@@ -11,6 +11,7 @@ import { fixture, source } from '../../tests/fixture.mjs';
 import { checkDelivery } from '../../scripts/cli-delivery.mjs';
 import { checkFixtureRequests } from '../../scripts/browser-acceptance.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
+import { checkNativeTimeout, nativeRunTimeoutMs, nativeTimeoutMs, slowResponseMs } from './native-report.mjs';
 
 const exec = promisify(execFile);
 const lines = events => Buffer.from(events.map(event => JSON.stringify(event) + '\n').join(''));
@@ -78,6 +79,16 @@ export function checkNativeTraffic({ base, mode, operation, events, paths, phase
     assert.equal(records[i].source_id, 'fixture');
     assert.equal(records[i].url, url);
   }
+  if (timeout) {
+    assert.deepEqual(paths, ['/slow']);
+    assert.equal(results[0].error?.code, 'TIMEOUT');
+    assert.equal(pages[0].error?.code, 'TIMEOUT');
+    const { duration_ms } = results[0];
+    const { elapsed_ms } = events.at(-1).data;
+    checkNativeTimeout(mode, duration_ms, elapsed_ms);
+    return { duration_ms, elapsed_ms };
+  }
+  return {};
 }
 
 // Return only the binding. Never include a private storage snapshot or a
@@ -184,7 +195,7 @@ export async function exercise(installed, root, browser_manifest, python) {
   // browser_timeout_ms includes the cold launch and guard binding. Hold
   // the reply well beyond it and require an actual in-flight GET on every
   // backend. A startup timeout alone must never certify page cancellation.
-  const site = await fixture({ slowResponseMs: 45000 });
+  const site = await fixture({ slowResponseMs });
   const rows = [];
   const child = { cwd: root, timeout: 90000, encoding: 'buffer', killSignal: 'SIGKILL' };
   try {
@@ -194,14 +205,14 @@ export async function exercise(installed, root, browser_manifest, python) {
     function save(mode, operation, events, paths) {
       const phases = split === undefined ? [site.hits.slice(start)]
         : [site.hits.slice(start, split), site.hits.slice(split)];
-      checkNativeTraffic({ base: site.base, mode, operation, events, paths, phases });
-      const row = { mode, operation, ...observation(events, phases) };
+      const timing = checkNativeTraffic({ base: site.base, mode, operation, events, paths, phases });
+      const row = { mode, operation, ...observation(events, phases), ...timing };
       start = site.hits.length;
       split = undefined;
       rows.push(row);
       console.error(JSON.stringify(row));
     }
-    const limits = { min_interval_ms: 0, run_timeout_ms: 120000, max_attempts_per_request: 1 };
+    const limits = { min_interval_ms: 0, run_timeout_ms: nativeRunTimeoutMs, max_attempts_per_request: 1 };
     const config = source({ schema_version: '4', limits });
     const sourcePath = join(root, 'source.json'), requestPath = join(root, 'request.json');
     await writeFile(sourcePath, JSON.stringify(config));
@@ -265,15 +276,10 @@ export async function exercise(installed, root, browser_manifest, python) {
       } finally { clearInterval(timer); }
 
       const timed = await Array.fromAsync(sdk.collect(request(['/slow']), { ...options, source: {
-        ...input, limits: { ...limits, [http ? 'http_timeout_ms' : 'browser_timeout_ms']: http ? 1800 : 15000 },
+        ...input, limits: { ...limits, [http ? 'http_timeout_ms' : 'browser_timeout_ms']: nativeTimeoutMs(mode) },
       } }));
       await checkDelivery(lines(timed), data_dir, sdk);
       save(mode, 'timeout', timed, ['/slow']);
-      const [attempt] = data(timed, 'attempt_result');
-      assert.deepEqual(rows.at(-1).requests, ['/slow']);
-      assert.equal(attempt.error?.code, 'TIMEOUT');
-      rows.at(-1).duration_ms = attempt.duration_ms;
-      assert.ok(attempt.duration_ms >= (http ? 1800 : 15000) - 1 && attempt.duration_ms < 45000);
 
       const backend = http ? 'impit' : mode === 'browser' ? 'chromium' : 'camoufox';
       let savedBinding;

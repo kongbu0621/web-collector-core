@@ -99,6 +99,31 @@ test('Windows binds each recovery phase to its own policy, request and attempt',
   }
 });
 
+test('Native slow page timing must fit the run that observed the timeout', () => {
+  const base = 'http://127.0.0.1:9090', url = base + '/slow';
+  const hit = url => ({ url, headers: { host: new URL(base).host }, method: 'GET' });
+  const attempt = { request_id: sha(JSON.stringify(['fixture', 'GET', url])), backend: 'impit', attempt_count: 1 };
+  const events = [
+    { type: 'run_started', data: { source_id: 'fixture' } },
+    { type: 'attempt_started', data: attempt },
+    { type: 'attempt_result', data: { ...attempt, error: { code: 'TIMEOUT' }, duration_ms: 1801 } },
+    { type: 'page_result', data: { ...attempt, url, record_count: 0, error: { code: 'TIMEOUT' } } },
+    { type: 'run_finished', data: { elapsed_ms: 1802, errors: { TIMEOUT: 1 }, counts: { requested_pages: 1,
+      unique_pages: 1, succeeded_pages: 0, failed_pages: 1, pending_pages: 0, records: 0, attempts: 1, network_requests: 2 } } },
+  ];
+  const input = { base, mode: 'http', operation: 'timeout', events, paths: ['/slow'], phases: [[hit('/robots.txt'), hit('/slow')]] };
+  for (const change of [
+    e => e[2].data.duration_ms = 1803, e => delete e[4].data.elapsed_ms,
+    e => e[2].data.error.code = 'CANCELLED', e => e[3].data.error.code = 'CANCELLED',
+    e => e[2].data.duration_ms = 1798, e => e[4].data.elapsed_ms = 120001,
+  ]) {
+    const copy = structuredClone(input);
+    change(copy.events);
+    assert.throws(() => checkNativeTraffic(copy));
+  }
+  assert.deepEqual(checkNativeTraffic(input), { duration_ms: 1801, elapsed_ms: 1802 });
+});
+
 function sessionFixture(backend, base, binding) {
   const http = backend === 'impit';
   const cookie = { value: 'private-fixture', domain: '127.0.0.1', path: '/', httpOnly: true,
@@ -177,9 +202,27 @@ test('Windows rejects wrong hosts, stale packages and contradictory lifecycle ev
     cleanup: { remainingProcesses: 0, removed: true, uninstalled: true },
     host: { os: 'Windows_NT', release: '10.0.26100', machine: 'x86_64', cpu: 'AMD64',
       runner: 'Windows-X64', python: 'Python 3.11.15', npm: '11.0.0', sqlite: '3.52.0' } };
-  for (const row of report.rows) if (row.operation === 'timeout') row.duration_ms = row.mode === 'http' ? 1800 : 15000;
+  for (const row of report.rows) if (row.operation === 'timeout') {
+    const limit = row.mode === 'http' ? 1800 : 15000;
+    row.duration_ms = limit;
+    row.elapsed_ms = limit + 1;
+  }
   const check = r => checkNative(r, inputs, '1', lock);
   assert.equal(check(report).cases, 18);
+  for (const [i, row] of report.rows.entries()) {
+    if (row.operation !== 'timeout') continue;
+    const limit = row.duration_ms;
+    for (const [duration_ms, elapsed_ms] of [[limit - 1, limit - 1], [44999, 45000], [44999, 120000]]) {
+      const copy = structuredClone(report);
+      Object.assign(copy.rows[i], { duration_ms, elapsed_ms });
+      assert.equal(check(copy).timeouts[row.mode], duration_ms);
+    }
+    for (const elapsed of [limit - 1, limit + 0.5, String(limit), null, undefined, 120001, Infinity]) {
+      const copy = structuredClone(report);
+      copy.rows[i].elapsed_ms = elapsed;
+      assert.throws(() => check(copy));
+    }
+  }
   assert.equal(checkNative(report, inputs, '2', lock).attempt, '1');
   for (const attempt of ['01', '1.0', ' 1', '+1', 1, true])
     assert.throws(() => checkNative(report, inputs, attempt, lock));
@@ -199,8 +242,9 @@ test('Windows rejects wrong hosts, stale packages and contradictory lifecycle ev
     r => r.rows[2].types.splice(5, 1), r => r.rows[3].requests.reverse(),
     r => r.rows[4].status = 'success', r => r.rows[5].pages[0][2] = 'CANCELLED',
     r => r.rows[8].attempts[0][0] = 'impit', r => r.rows[13].attempts[0][1] = 'unknown',
-    r => delete r.rows[5].duration_ms, r => r.rows[5].duration_ms = 1798,
-    r => r.rows[10].duration_ms = 1800, r => r.rows[15].duration_ms = 45000,
+    r => delete r.rows[5].duration_ms, r => r.rows[5].duration_ms = 1798, r => delete r.rows[10].elapsed_ms,
+    r => r.rows[4].elapsed_ms = 1800, r => r.rows[10].duration_ms = 1800,
+    r => Object.assign(r.rows[15], { duration_ms: 45000, elapsed_ms: 45001 }),
     r => r.rows[15].requests = [], r => r.rows[15].attempts[0][1] = null,
     r => delete r.cleanup.uninstalled, r => r.cleanup.remainingProcesses++, r => r.cleanup.removed = false,
   ]) {
