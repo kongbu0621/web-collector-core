@@ -14,7 +14,7 @@ import { trustedFixture } from '../tests/tls/trusted-fixture.mjs';
 import { browserInventory, json } from './dependency-inventory.mjs';
 import { checkUninstalled, consumerVerifier, dataDigest } from './consumer-lifecycle.mjs';
 import { cleanupVerifier } from './consumer-cleanup.mjs';
-import { checkDelivery, checkReinstalledHistory, checkRun, pauseAfterRecord } from './cli-delivery.mjs';
+import { checkDelivery, checkPagedExport, checkReinstalledHistory, checkRun, pauseAfterRecord } from './cli-delivery.mjs';
 import { checkBrowserRun, probeEvidence } from './browser-acceptance.mjs';
 import { decodeJson } from './install-browsers.mjs';
 import { verifyPackagedBuild, verifySdkConsumer } from './architecture.mjs';
@@ -111,19 +111,17 @@ const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'np
   const pagedEvents = await checkDelivery(paged.stdout, data_dir, installedSdk);
   assert.equal(pagedEvents[0].data.source_id, 'discovery');
   assert.equal(pagedEvents.at(-1).data.status, 'success'); assert.equal(pagedEvents.at(-1).data.counts.records, 3);
+  const pagedRun = checkRun(pagedEvents);
+  assert.deepEqual(pagedRun.records.map(row => row.payload.title), ['Page 1', 'Page 2', 'Page 3']);
+  const pagedDir = join(data_dir, 'runs', pagedRun.id);
+  const beforeExport = dataDigest(pagedDir);
   const exported = new Map();
   for (const format of ['jsonl', 'json', 'csv']) {
     const result = await exec(process.execPath, [cli, 'export', '--run-id', pagedEvents[0].run_id, '--data-dir', data_dir, '--format', format], { cwd: consumer, encoding: 'buffer', timeout: 10000 });
     const report = installedSdk.exportSchema.parse(decodeJson(result.stdout, 'export', false));
-    assert.equal(report.run_id, pagedEvents[0].run_id);
-    assert.equal(report.snapshot_seq, pagedEvents.at(-1).data.seq);
-    assert.equal(report.format, format);
-    const name = report.export_id + '.' + format;
-    assert.equal(report.path, 'exports/' + report.run_id + '/' + name);
+    const name = checkPagedExport(data_dir, pagedRun, format, report);
     exported.set(name, report.sha256);
-    const bytes = await readFile(join(data_dir, report.path));
-    assert.equal(report.bytes, bytes.length);
-    assert.equal(report.records, 3); assert.equal(report.sha256, createHash('sha256').update(bytes).digest('hex'));
+    assert.ok(dataDigest(pagedDir) === beforeExport, 'Export changed the source run');
   }
   const feedSite = ownSite(await feedFixture());
   await writeFile(config, JSON.stringify(feedSource()));
@@ -424,7 +422,7 @@ const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'np
   assert.deepEqual(inspect(), installation);
   await uninstall();
   console.log(JSON.stringify({ status: 'PASS', package: pack.filename, sha256: createHash('sha256').update(tarball).digest('hex'), browserProbes, inspectedRuns,
-    ...installation, files: pack.files.length, buildFiles, assets: assets.length, checks: ['package-allowlist', 'fresh-consumer-install', 'installed-dependency-inventory', 'installed-browser-lock', 'installed-assets-match-source', 'installed-dist-matches-build', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-rss-atom', 'relocated-cleanup-preview','relocated-cleanup-apply','relocated-cleanup-sdk','relocated-cleanup-protected-data', 'relocated-plugin-cli', 'relocated-plugin-sdk-equivalence', 'relocated-plugin-python-equivalence', 'relocated-plugin-python-error', 'relocated-plugin-types',
+    ...installation, files: pack.files.length, buildFiles, assets: assets.length, checks: ['package-allowlist', 'fresh-consumer-install', 'installed-dependency-inventory', 'installed-browser-lock', 'installed-assets-match-source', 'installed-dist-matches-build', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-export-records-match', 'relocated-rss-atom', 'relocated-cleanup-preview','relocated-cleanup-apply','relocated-cleanup-sdk','relocated-cleanup-protected-data', 'relocated-plugin-cli', 'relocated-plugin-sdk-equivalence', 'relocated-plugin-python-equivalence', 'relocated-plugin-python-error', 'relocated-plugin-types',
       'generated-schema-contracts','installed-cli-entry','redirected-head-identity','relocated-batch-js','relocated-batch-typescript-runtime','relocated-batch-cli',
       'relocated-batch-python','relocated-batch-python-error','relocated-python-version-dedup','relocated-python-number-precision',
       'relocated-python-record-envelope','relocated-python-terminal-error','relocated-python-backend-order',

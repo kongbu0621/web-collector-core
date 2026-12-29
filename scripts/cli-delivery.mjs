@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -65,6 +67,54 @@ export function checkRun(events, terminal = 'run_finished') {
   assert.equal(records.length, summary.counts.records);
   assert.ok(records.every(record => record.run_id === id));
   return { id, summary, records };
+}
+
+// Read the actual bytes with the consumer's CSV parser. These pagination
+// fixtures have no source record ID and need no display-only ID escapes.
+function checkPagedCsv(bytes, records) {
+  const columns = ['schema_version', 'run_id', 'record_key', 'source_id', 'source_record_id',
+    'url', 'collected_at', 'published_at', 'content_hash'];
+  const output = execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['-IB', '-c', `
+import csv, io, json, sys
+with io.TextIOWrapper(sys.stdin.buffer, encoding='utf-8', newline='') as stream:
+    print(json.dumps(list(csv.reader(stream, strict=True))))
+`], { input: bytes, timeout: 10000, stdio: 'pipe' });
+  const [header, ...rows] = decodeJson(output, 'CSV rows', false);
+  assert.deepEqual(header, [...columns, 'record_json']);
+  assert.equal(rows.length, records.length);
+  for (const [i, row] of rows.entries()) {
+    const record = records[i];
+    assert.equal(record.source_record_id, null);
+    assert.deepEqual(row.slice(0, -1), columns.map(key => record[key] ?? ''));
+    assert.deepEqual(decodeJson(Buffer.from(row.at(-1)), 'CSV record_json', false), record);
+  }
+}
+
+// A valid digest binds the report to the file, but both can describe the
+// wrong records. Compare all three formats with the original CLI delivery.
+export function checkPagedExport(data, { id, summary, records }, format, report) {
+  const name = report.export_id + '.' + format;
+  assert.ok(report.run_id === id && report.snapshot_seq === summary.seq &&
+    report.run_state === summary.lifecycle_state && report.run_status === summary.status &&
+    report.coverage === summary.coverage && report.records === records.length &&
+    report.format === format && report.csv_formula_escaped === (format === 'csv') &&
+    report.path === 'exports/' + id + '/' + name, 'Export report differs from delivery');
+  const file = join(data, 'exports', id, name);
+  assert.ok(lstatSync(file).isFile(), 'Expected regular export file');
+  const bytes = readFileSync(file);
+  assert.ok(report.bytes === bytes.length && report.sha256 === createHash('sha256').update(bytes).digest('hex'),
+    'Export file differs from report');
+  try {
+    if (format === 'csv') checkPagedCsv(bytes, records);
+    else {
+      const rows = format === 'jsonl' ? jsonLines(bytes, 'JSONL export') : decodeJson(bytes, 'JSON export', false);
+      assert.deepEqual(rows, records);
+    }
+  } catch {
+    // Do not include raw records, parser output or local paths in CI errors.
+    throw new Error('Export records differ from delivery: ' + format);
+  }
+  return name;
 }
 
 // readRun validates the journal and returns the summary. Compare individual

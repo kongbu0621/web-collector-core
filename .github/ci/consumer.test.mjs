@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { checkInstall, checkUninstalled, dataDigest, windowsLaunchers } from '../../scripts/consumer-lifecycle.mjs';
-import { checkReinstalledHistory, jsonLines } from '../../scripts/cli-delivery.mjs';
+import { checkPagedExport, checkReinstalledHistory, jsonLines } from '../../scripts/cli-delivery.mjs';
 import { cleanupVerifier } from '../../scripts/consumer-cleanup.mjs';
 import { checkWindowsHistory, nativeRun } from './windows-consumer.mjs';
 
@@ -190,6 +190,66 @@ test('Reinstalled task history rejects changed projections, journals and substit
     await assert.rejects(checkReinstalledHistory(data, changed, inspect), /failed to verify run/);
   }
   assert.equal(await check(), 2);
+});
+
+function exportFixture(t) {
+  const { dir } = fixture(t);
+  const id = '00000000-0000-4000-8000-000000000001';
+  const target = join(dir, 'exports', id);
+  mkdirSync(target, { recursive: true });
+  const summary = { seq: 7, lifecycle_state: 'completed', status: 'success', coverage: 'complete' };
+  const records = ['一, "two"\n三', 'second'].map((title, i) => ({
+    schema_version: '4', run_id: id, record_key: 'key' + i, source_id: 'discovery', source_record_id: null,
+    url: 'https://example.test/' + i, collected_at: '2026-01-01T00:00:00.000Z', published_at: null,
+    content_hash: 'hash' + i, payload: { title, nested: [0, null, false] },
+  }));
+  // Regenerate the digest even for invalid exports. The file and the export
+  // report agree, so only checking the original delivery can detect the error.
+  function check(format, text, changes = {}) {
+    const bytes = Buffer.from(text);
+    const name = 'test.' + format;
+    writeFileSync(join(target, name), bytes);
+    const report = { run_id: id, snapshot_seq: 7, run_state: 'completed', run_status: 'success', coverage: 'complete',
+      records: 2, format, csv_formula_escaped: format === 'csv', export_id: 'test', path: 'exports/' + id + '/' + name,
+      bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), ...changes };
+    return checkPagedExport(dir, { id, summary, records }, format, report);
+  }
+  return { records, check };
+}
+
+test('Installed JSON and JSONL exports must match the snapshot and every delivered field in order', t => {
+  const { records, check } = exportFixture(t);
+  for (const format of ['json', 'jsonl']) {
+    const encode = rows => format === 'json' ? JSON.stringify(rows) : rows.map(r => JSON.stringify(r)).join('\n') + '\n';
+    const valid = encode(records);
+    const message = 'Export records differ from delivery: ' + format;
+    assert.equal(check(format, valid), 'test.' + format);
+    for (const change of [{ run_id: 'other' }, { snapshot_seq: 8 }, { run_status: 'failed' }, { run_state: 'paused' },
+      { coverage: 'partial' }, { csv_formula_escaped: true }, { records: 3 }, { format: 'csv' }, { path: 'other' },
+      { bytes: 0 }, { sha256: 'other' }])
+      assert.throws(() => check(format, valid, change), /Export (report|file) differs/);
+    for (const altered of [encode(records.toReversed()), encode([records[0], records[0]]), encode(records.slice(1)),
+      valid.replace('second', 'SECOND'), valid.replace('false', 'true'), valid.replace('hash0', 'hash1'),
+      valid.replace('"title":', '"title":"duplicate","title":'), valid.slice(0, -1), Buffer.from([0xff])])
+      assert.throws(() => check(format, altered), { message });
+    assert.equal(check(format, valid), 'test.' + format);
+  }
+});
+
+test('Installed CSV exports reconcile every display column and the embedded record with delivery', t => {
+  const { records, check } = exportFixture(t);
+  const header = 'schema_version,run_id,record_key,source_id,source_record_id,url,collected_at,published_at,content_hash,record_json';
+  const row = r => [r.schema_version, r.run_id, r.record_key, r.source_id, '', r.url, r.collected_at, '', r.content_hash,
+    '"' + JSON.stringify(r).replaceAll('"', '""') + '"'].join(',');
+  const valid = [header, ...records.map(row), ''].join('\r\n');
+  assert.equal(check('csv', valid), 'test.csv');
+  assert.throws(() => check('csv', valid, { csv_formula_escaped: false }), /Export report differs/);
+  for (const altered of [valid.replace('source_id,', 'run_id,'), valid.replace('hash0', 'hash1'),
+    valid.replace('discovery,,', 'discovery,foreign,'), valid.replace('key0,', 'key0,extra,'),
+    valid.replace('second', 'SECOND'), valid.replace('""title"":', '""title"":0,""title"":'),
+    valid.replace(row(records[0]), row(records[1])), valid + '\r\n', valid.slice(0, -3), Buffer.from([0xff])])
+    assert.throws(() => check('csv', altered), { message: 'Export records differ from delivery: csv' });
+  assert.equal(check('csv', valid), 'test.csv');
 });
 
 function cleanupFixture(t) {
