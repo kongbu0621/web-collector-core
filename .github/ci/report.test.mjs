@@ -6,7 +6,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { consumerReport, verifyTree } from '../../scripts/dependency-inventory.mjs';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import fs, { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { accepts, browserOutcomes, browserStep, checkArchitecture, checkBrowserConsumer, checkConsumer, checkPack, checkResolution, evaluate, verify } from './report.mjs';
@@ -707,6 +708,41 @@ test('an incomplete CI test log cannot pass the reporting gate', t => {
     assert.throws(() => rules(changed));
   }
 });
+test('recorded reports remain consistent while their supporting evidence is checked', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'report-group-'));
+  const { schemas } = verify(dir);
+  const report = join(dir, 'schemas.txt'), baseline = join(dir, 'baseline.json');
+  const bytes = Buffer.from('Schemas verified: ' + policy.schemas);
+  const outputs = { sha256: sha(bytes) };
+  const hashes = Object.fromEntries(readdirSync('schemas').map(name => {
+    const path = 'schemas/' + name;
+    return [path, sha(readFileSync(path))];
+  }));
+  const read = fs.readFileSync;
+  let change;
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  t.mock.method(fs, 'readFileSync', (path, ...args) => {
+    if (change && typeof path === 'string' && path.startsWith('schemas/')) {
+      fs.truncateSync(change);
+      change = undefined;
+    }
+    return read(path, ...args);
+  });
+  syncBuiltinESMExports();
+  for (const file of [report, baseline]) {
+    writeFileSync(report, bytes);
+    writeEvidence(dir, 'baseline.json', { sha256: hashes });
+    assert.equal(schemas(outputs).schemas, policy.schemas);
+    change = file;
+    assert.throws(() => schemas(outputs), /evidence changed/);
+    assert.equal(change, undefined);
+  }
+});
+
 test('A21 requires evidence of unchanged files and denied operations', t => {
   const dir = mkdtempSync(join(tmpdir(), 'report-storage-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

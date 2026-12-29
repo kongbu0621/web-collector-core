@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { probeEvidence } from '../../scripts/browser-acceptance.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import { verifyCheckout } from './checkout.mjs';
 import { buildDigest, runFiles, testsDigest } from './core.mjs';
-import { checkFiles, decodeText, sha } from './evidence.mjs';
+import { checkFiles, decodeText, sha, withEvidenceFiles } from './evidence.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
 const selected = { chromium: 'chromium-headless', camoufox: 'camoufox' };
@@ -45,29 +45,13 @@ export function checkBrowsers(report, expected, attempt, cases, tap) {
     build: expected.build, testsSha256: expected.testsSha256, lock: expected.lock, hashes: report.hashes };
 }
 
-// Check the opened file too. A replaced path must not redirect a replay
-// outside its evidence or leave it waiting for a pipe writer.
 export function readBrowserEvidence(dir, file) {
-  const path = join(dir, file);
-  const before = lstatSync(path, { bigint: true });
-  assert.ok(before.isFile(), 'Expected a regular evidence file: ' + file);
-  const unchanged = stat => stat.isFile() && stat.dev === before.dev && stat.ino === before.ino &&
-    stat.size === before.size && stat.mtimeNs === before.mtimeNs && stat.ctimeNs === before.ctimeNs;
-  const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
-  try {
-    assert.ok(unchanged(fstatSync(fd, { bigint: true })), 'Browser evidence changed while opening: ' + file);
-    const bytes = readFileSync(fd);
-    // A matching digest for the bytes read does not establish that the
-    // named file still holds them. Recheck the path while the inode is held.
-    assert.ok(BigInt(bytes.length) === before.size && unchanged(lstatSync(path, { bigint: true })),
-      'Browser evidence changed while reading: ' + file);
-    return bytes;
-  } finally { closeSync(fd); }
+  return withEvidenceFiles(dir, read => read(file));
 }
 
-export function verifyBrowsers(report, dir, head, run, attempt, platform = 'linux-x64') {
+export function verifyBrowsers(report, read, head, run, attempt, platform = 'linux-x64') {
   return checkBrowsers(report, inputs(head, run, platform), attempt,
-    decodeText(readBrowserEvidence(dir, 'cases.ndjson')), decodeText(readBrowserEvidence(dir, 'results.tap')));
+    decodeText(read('cases.ndjson')), decodeText(read('results.tap')));
 }
 
 export async function runBrowserChecks(dir, head, run, attempt, platform) {
@@ -92,7 +76,7 @@ export async function runBrowserChecks(dir, head, run, attempt, platform) {
   verifyCheckout(head);
   assert.deepEqual(readFileSync(path), manifest, 'Browser manifest changed');
   const report = { inputs: before, attempt, probes, hashes, consumer };
-  verifyBrowsers(report, dir, head, run, attempt, platform);
+  withEvidenceFiles(dir, read => verifyBrowsers(report, read, head, run, attempt, platform));
   return report;
 }
 

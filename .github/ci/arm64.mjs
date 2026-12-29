@@ -7,8 +7,8 @@ import { machine, release } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import { verifyCheckout } from './checkout.mjs';
-import { readBrowserEvidence, runBrowserChecks, verifyBrowsers } from './browsers.mjs';
-import { checkCount, sha } from './evidence.mjs';
+import { runBrowserChecks, verifyBrowsers } from './browsers.mjs';
+import { checkCount, sha, withEvidenceFiles } from './evidence.mjs';
 import { checkBrowserConsumer, checkPack, reviewConsumer } from './report.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
@@ -44,7 +44,6 @@ async function main(dir, expected) {
   const head = git('rev-parse', 'HEAD');
   verifyCheckout(head);
   assert.equal(process.versions.node, readFileSync('.nvmrc', 'utf8').trim());
-  const read = file => readBrowserEvidence(dir, file);
   const tools = { tree: git('rev-parse', 'HEAD^{tree}'),
     python: execFileSync('python3', ['--version'], { encoding: 'utf8' }).trim(), npm: npm('--version').toString().trim() };
   if (expected === undefined) {
@@ -57,20 +56,23 @@ async function main(dir, expected) {
     const pack = decodeJson(npm('pack', '--ignore-scripts', '--pack-destination', dir, '--json'), 'pack', false);
     writeFileSync(join(dir, name), JSON.stringify({ environment, browsers, pack }) + '\n', { flag: 'wx', mode: 0o600 });
   }
-  const bytes = read(name);
-  if (expected !== undefined) assert.equal(sha(bytes), expected, 'ARM64 receipt differs');
-  const { environment, browsers, pack } = readArm64(bytes, tools);
-  const summary = verifyBrowsers(browsers, dir, head, environment.utc, '1', platform);
-  checkPack(pack);
-  assert.equal(pack.length, 1);
-  const [pkg] = pack;
-  assert.equal(pkg.filename, 'web-collector-core-' + JSON.parse(readFileSync('package.json')).version + '.tgz');
-  const tar = read(pkg.filename);
-  assert.equal(tar.length, pkg.size);
-  assert.equal(pkg.integrity, 'sha512-' + createHash('sha512').update(tar).digest('base64'));
-  const consumer = checkBrowserConsumer(browsers.consumer, tar, { probes: summary.probes, pkg });
-  verifyCheckout(head);
-  console.log(JSON.stringify({ platform, head, environment, summary, consumer, sha256: sha(bytes), status: 'PASS' }));
+  const result = withEvidenceFiles(dir, read => {
+    const bytes = read(name);
+    if (expected !== undefined) assert.equal(sha(bytes), expected, 'ARM64 receipt differs');
+    const { environment, browsers, pack } = readArm64(bytes, tools);
+    const summary = verifyBrowsers(browsers, read, head, environment.utc, '1', platform);
+    checkPack(pack);
+    assert.equal(pack.length, 1);
+    const [pkg] = pack;
+    assert.equal(pkg.filename, 'web-collector-core-' + JSON.parse(readFileSync('package.json')).version + '.tgz');
+    const tar = read(pkg.filename);
+    assert.equal(tar.length, pkg.size);
+    assert.equal(pkg.integrity, 'sha512-' + createHash('sha512').update(tar).digest('base64'));
+    const consumer = checkBrowserConsumer(browsers.consumer, tar, { probes: summary.probes, pkg });
+    verifyCheckout(head);
+    return { platform, head, environment, summary, consumer, sha256: sha(bytes), status: 'PASS' };
+  });
+  console.log(JSON.stringify(result));
 }
 
 if (import.meta.main) await main(...process.argv.slice(2));

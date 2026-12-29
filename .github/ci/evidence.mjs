@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
@@ -11,6 +13,35 @@ export function partition(files, index) {
 
 export const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 export const decodeText = bytes => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+
+// Keep each inode pinned until this synchronous check has finished with
+// the entire group. A later read or npm pack can outlive an earlier file.
+export function withEvidenceFiles(dir, verify) {
+  using handles = new DisposableStack();
+  const checks = [];
+  const read = file => {
+    assert.ok(!handles.disposed, 'Evidence reader already closed');
+    const path = join(dir, file);
+    const before = lstatSync(path, { bigint: true });
+    assert.ok(before.isFile(), 'Expected a regular evidence file: ' + file);
+    const unchanged = stat => stat.isFile() && stat.dev === before.dev && stat.ino === before.ino &&
+      stat.size === before.size && stat.mtimeNs === before.mtimeNs && stat.ctimeNs === before.ctimeNs;
+    const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
+    handles.defer(() => closeSync(fd));
+    const sameFile = () => unchanged(fstatSync(fd, { bigint: true }));
+    const samePath = () => unchanged(lstatSync(path, { bigint: true }));
+    assert.ok(sameFile(), 'Recorded evidence changed while opening: ' + file);
+    const bytes = readFileSync(fd);
+    assert.ok(BigInt(bytes.length) === before.size && sameFile() && samePath(),
+      'Recorded evidence changed while reading: ' + file);
+    checks.push(() => assert.ok(sameFile() && samePath(), 'Recorded evidence changed during verification: ' + file));
+    return bytes;
+  };
+  const result = verify(read);
+  assert.notEqual(typeof result?.then, 'function', 'Evidence verification must be synchronous');
+  for (const check of checks) check();
+  return result;
+}
 
 // Validate the original token before JSON numbers such as 2.0 and 2e0
 // become indistinguishable from the integer emitted by the reporter.

@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { readArm64 } from './arm64.mjs';
 import { readBrowserEvidence } from './browsers.mjs';
-import { sha } from './evidence.mjs';
+import { sha, withEvidenceFiles } from './evidence.mjs';
 import policy from './pr21.json' with { type: 'json' };
 import { consumerReport } from '../../scripts/dependency-inventory.mjs';
 import { checkResolution } from './report.mjs';
@@ -73,6 +73,66 @@ test('GX10 P1 rejects evidence rewritten or replaced during a read', t => {
     fs.readFileSync = read;
     syncBuiltinESMExports();
     assert.deepEqual(readBrowserEvidence(dir, 'arm64.json'), read(path));
+  }
+});
+
+test('GX10 P1 rechecks earlier files before accepting the complete evidence', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'arm64-group-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const files = ['arm64.json', 'cases.ndjson', 'results.tap', 'package.tgz'];
+  const data = Buffer.from('original');
+  for (const file of files) writeFileSync(join(dir, file), data);
+  const verify = change => withEvidenceFiles(dir, read => {
+    for (const file of files) assert.deepEqual(read(file), data);
+    change?.();
+    return 'verified';
+  });
+  for (const file of files) {
+    const path = join(dir, file);
+    for (const change of [
+      () => { fs.renameSync(path, path + '.old'); writeFileSync(path, data); },
+      () => { writeFileSync(path, data); fs.utimesSync(path, 1, 1); },
+      () => fs.truncateSync(path),
+      () => fs.unlinkSync(path),
+    ]) {
+      assert.throws(() => verify(change), /evidence changed|ENOENT/);
+      writeFileSync(path, data);
+      assert.equal(verify(), 'verified');
+    }
+  }
+});
+
+test('GX10 P1 releases every evidence handle on completion or failure', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'arm64-close-'));
+  const files = ['arm64.json', 'cases.ndjson', 'results.tap'];
+  for (const file of files) writeFileSync(join(dir, file), file);
+  const handles = [];
+  const open = fs.openSync;
+  t.mock.method(fs, 'openSync', (...args) => {
+    const fd = open(...args);
+    handles.push(fd);
+    return fd;
+  });
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  syncBuiltinESMExports();
+  for (const outcome of ['success', 'missing', 'invalid', 'changed']) {
+    handles.length = 0;
+    const verify = () => withEvidenceFiles(dir, read => {
+      for (const file of files) read(file);
+      assert.equal(new Set(handles).size, files.length);
+      for (const fd of handles) assert.ok(fs.fstatSync(fd).isFile());
+      if (outcome === 'missing') read('absent');
+      if (outcome === 'invalid') throw new Error('Invalid receipt');
+      if (outcome === 'changed') fs.utimesSync(join(dir, files[0]), 1, 1);
+    });
+    if (outcome === 'success') verify();
+    else assert.throws(verify, /ENOENT|Invalid receipt|evidence changed/);
+    assert.equal(handles.length, files.length);
+    for (const fd of handles) assert.throws(() => fs.fstatSync(fd), { code: 'EBADF' });
   }
 });
 

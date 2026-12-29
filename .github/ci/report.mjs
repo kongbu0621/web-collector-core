@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { checkRequiredChildren, consumerReport } from '../../scripts/dependency-inventory.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import { buildDigest, buildFiles, coreFiles, sha, shards, testsDigest } from './core.mjs';
-import { checkCore, checkNames, checkTopLevelTests, decodeText, totals } from './evidence.mjs';
+import { checkCore, checkNames, checkTopLevelTests, decodeText, totals, withEvidenceFiles } from './evidence.mjs';
 import { verifyBrowsers } from './browsers.mjs';
 import { verifyWindows } from './native-report.mjs';
 import { candidate } from './candidate.mjs';
@@ -247,14 +247,13 @@ export function checkPack(pack, cwd = process.cwd()) {
 }
 
 export function verify(dir, head, run, attempt, stability = false) {
-  const read = name => decodeText(readFileSync(join(dir, name)));
-  const json = name => decodeJson(readFileSync(join(dir, name + '.json')), name, false);
-  const recorded = (file, validate) => outputs => {
-    const bytes = readFileSync(join(dir, file));
+  const json = (get, name) => decodeJson(get(name + '.json'), name, false);
+  const recorded = (file, validate) => outputs => withEvidenceFiles(dir, get => {
+    const bytes = get(file);
     const reportSha256 = sha(bytes);
     assert.equal(outputs?.sha256, reportSha256, 'Missing or mismatched step output: ' + file);
-    return { ...validate(file.endsWith('.json') ? decodeJson(bytes, file, false) : decodeText(bytes)), reportSha256 };
-  };
+    return { ...validate(file.endsWith('.json') ? decodeJson(bytes, file, false) : decodeText(bytes), get), reportSha256 };
+  });
   return {
     rules: recorded('report-tests.tap', tap => {
       const results = [];
@@ -284,28 +283,28 @@ export function verify(dir, head, run, attempt, stability = false) {
       }
       return info;
     }),
-    schemas: recorded('schemas.txt', text => {
+    schemas: recorded('schemas.txt', (text, get) => {
       assert.equal(text.trim(), 'Schemas verified: ' + policy.schemas);
-      const hashes = Object.entries(json('baseline').sha256).filter(([name]) => name.startsWith('schemas/'));
+      const hashes = Object.entries(json(get, 'baseline').sha256).filter(([name]) => name.startsWith('schemas/'));
       assert.equal(hashes.length, policy.schemas);
       assert.deepEqual(hashes.map(([f]) => f).sort(), readdirSync('schemas').map(f => 'schemas/' + f).sort());
       for (const [file, hash] of hashes) assert.equal(hash, sha(readFileSync(file)));
       return { schemas: hashes.length };
     }),
-    inventory: recorded('dependencies.json', r => {
+    inventory: recorded('dependencies.json', (r, get) => {
       assert.equal(r.status, 'INVENTORY_VERIFIED');
       assert.equal(r.lock_sha256, sha(readFileSync('package-lock.json')));
-      assert.equal(r.version, json('baseline').version);
+      assert.equal(r.version, json(get, 'baseline').version);
       assert.equal(r.platform, 'linux');
       assert.equal(r.architecture, 'x64');
       checkInventory(r);
       return { installed: r.installed, redistribution_clearance: r.redistribution_clearance };
     }),
     architecture: recorded('architecture.json', r => checkArchitecture(r, buildFiles())),
-    compatibility: recorded('compatibility.json', r => {
+    compatibility: recorded('compatibility.json', (r, get) => {
       assert.equal(r.previous_commit, policy.rf4);
       assert.equal(r.journal_format, 4);
-      assert.equal(r.current_runtime, json('baseline').version.split('-').at(-1));
+      assert.equal(r.current_runtime, json(get, 'baseline').version.split('-').at(-1));
       assert.equal(r.previous_runtime, 'rf3');
       for (const run of ['terminal', 'paused']) {
         const hashes = r[run + '_content_sha256'];
@@ -328,13 +327,13 @@ export function verify(dir, head, run, attempt, stability = false) {
         restored: { status: 'success', network: 1 },
       });
     }),
-    consumer: recorded('consumer.json', report => {
-      const pack = json('pack');
+    consumer: recorded('consumer.json', (report, get) => {
+      const pack = json(get, 'pack');
       assert.equal(pack.length, 1);
       const file = pack[0].filename;
       assert.equal(basename(file), file);
-      assert.equal(file, 'web-collector-core-' + json('baseline').version + '.tgz');
-      const bytes = readFileSync(join(dir, file));
+      assert.equal(file, 'web-collector-core-' + json(get, 'baseline').version + '.tgz');
+      const bytes = get(file);
       const evidence = checkConsumer(report, file, bytes);
       checkPack(pack);
       const [pkg] = pack;
@@ -346,13 +345,13 @@ export function verify(dir, head, run, attempt, stability = false) {
       return { ...evidence, integrity: pkg.integrity, directDependencies, dependencyDifferences: deps.differences.length,
         review: reviewConsumer(deps, 'linux-x64'), candidate: candidate(pkg) };
     }),
-    browsers: recorded('browsers/browsers.json', report => {
-      const evidence = verifyBrowsers(report, join(dir, 'browsers'), head, run, attempt);
+    browsers: recorded('browsers/browsers.json', (report, get) => {
+      const evidence = verifyBrowsers(report, file => get('browsers/' + file), head, run, attempt);
       const filename = 'web-collector-core-' + JSON.parse(readFileSync('package.json')).version + '.tgz';
-      const pack = json('pack');
+      const pack = json(get, 'pack');
       assert.equal(pack.length, 1);
       assert.equal(pack[0].filename, filename);
-      const consumer = checkBrowserConsumer(report.consumer, readFileSync(join(dir, filename)),
+      const consumer = checkBrowserConsumer(report.consumer, get(filename),
         { probes: evidence.probes, pkg: pack[0] });
       return { ...evidence, consumer, review: reviewConsumer(report.consumer.consumerDependencies, 'linux-x64') };
     }),
@@ -368,20 +367,20 @@ export function verify(dir, head, run, attempt, stability = false) {
     }),
     network: recorded('browsers/network.json', report =>
       verifyNetwork(report, join(dir, 'browsers'), head, run, attempt)),
-    core() {
+    core: () => withEvidenceFiles(dir, get => {
       const groups = Array.from({ length: shards }, (_, i) => 'core-' + (i + 1));
       assert.deepEqual(readdirSync(join(dir, 'shards')).sort(), groups.sort());
       const index = new Map();
       const result = checkCore(coreFiles(), i => ({
-        manifest: json('shards/core-' + i + '/files'),
-        tap: read('shards/core-' + i + '/results.tap'),
-        cases: read('shards/core-' + i + '/cases.ndjson'),
+        manifest: json(get, 'shards/core-' + i + '/files'),
+        tap: decodeText(get('shards/core-' + i + '/results.tap')),
+        cases: decodeText(get('shards/core-' + i + '/cases.ndjson')),
       }), { head, run, attempt, build: buildDigest(), testsSha256: testsDigest() }, (file, entries) => {
         assert.ok(!index.has(file), file);
         index.set(file, labels(entries));
       });
       return { ...result, trace: trace(index) };
-    },
+    }),
   };
 }
 export function evaluate(steps, validators, stability = false, receipt = '') {
