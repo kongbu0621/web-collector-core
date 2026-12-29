@@ -256,7 +256,7 @@ test('A07 checks every journal event and record against the same SQLite snapshot
 
 // Mutate a single SQLite projection, leaving all exported files and events
 // unchanged. Each case starts from an independent copy of a completed write.
-async function journalCase(t, path, outcome, interval = 0) {
+async function savedJob(t, path, outcome, interval = 0) {
   const data_dir = mkdtempSync(join(tmpdir(), 'practice-job-'));
   t.after(() => rmSync(data_dir, { recursive: true, force: true }));
   const site = await fixture();
@@ -272,6 +272,11 @@ async function journalCase(t, path, outcome, interval = 0) {
   const file = join(dir, 'run.sqlite'), original = readFileSync(file);
   const check = () => compareJournal(dir, config, events, records);
   check();
+  return { file, original, config, events, records, check };
+}
+
+async function journalCase(t, path, outcome, interval = 0) {
+  const { file, original, check } = await savedJob(t, path, outcome, interval);
   return sql => {
     const db = new DatabaseSync(file);
     try { assert.equal(db.prepare(sql).run().changes, 1); }
@@ -309,6 +314,71 @@ test('A07 checks the seed origin pacing mark and robots delay in the same SQLite
     reject("UPDATE meta SET value='" + value + "'" + pace);
   for (const value of ['-1', '1.5', '10001', '"3000"'])
     reject("INSERT OR REPLACE INTO meta SELECT 'crawl_delay:' || substr(key,6), '" + value + "' FROM meta" + pace);
+});
+
+test('A07 rejects unrelated pacing entries and delays without a corresponding origin', async t => {
+  const reject = await journalCase(t, '/ok', 'success');
+  for (const key of ['pace:https://other.invalid', 'pace:http://127.0.0.1:1', 'crawl_delay:http://127.0.0.1:1'])
+    reject("INSERT INTO meta VALUES ('" + key + "','1')");
+  reject("INSERT INTO meta SELECT key || '/',value FROM meta WHERE key GLOB 'pace:*'");
+});
+
+// Project a loopback job onto exact millisecond boundaries. Keep the task
+// and events in sync so only the evidence for the request count can fail.
+async function browserPacing(t) {
+  const { file, config, events, records, check } = await savedJob(t, '/ok', 'success');
+  const origin = new URL(config.request.seed_urls[0]).origin;
+  const other = origin.replace(/:\d+$/, ':1');
+  const start = Date.parse(events[1].timestamp);
+  config.source.mode = 'browser';
+  Object.assign(config.source.limits, { min_interval_ms: 3000, max_browser_requests: 6 });
+  const [, first, attempt, record, page, end] = events;
+  for (const e of [first, attempt, page]) e.data.backend = 'chromium';
+  attempt.timestamp = record.data.collected_at = records[0].collected_at = new Date(start + 20000).toISOString();
+  return ({ count = 5, mark = 12000, duration = 12000, elapsed = 12000, delay = 0, second, secondDelay = 0 } = {}) => {
+    attempt.data.duration_ms = duration;
+    end.data.elapsed_ms = elapsed;
+    end.data.counts.network_requests = count;
+    const db = new DatabaseSync(file);
+    try {
+      const put = (key, value) => db.prepare('INSERT OR REPLACE INTO meta VALUES (?,?)').run(key, JSON.stringify(value));
+      put('config', config);
+      put('lifecycle', end.data);
+      put('network_requests', count);
+      put('elapsed_ms', elapsed);
+      db.exec("DELETE FROM meta WHERE key GLOB 'pace:*' OR key GLOB 'crawl_delay:*'");
+      put('pace:' + origin, start + mark);
+      if (delay) put('crawl_delay:' + origin, delay);
+      if (second !== undefined) put('pace:' + other, start + second);
+      if (secondDelay) put('crawl_delay:' + other, secondDelay);
+      db.prepare('UPDATE jobs SET backend=?,last_attempt=?,result=?').run('chromium', JSON.stringify(attempt), JSON.stringify(page.data));
+      for (const e of events) db.prepare('UPDATE events SET json=? WHERE seq=?').run(JSON.stringify(e), e.seq);
+      db.prepare('UPDATE records SET json=?').run(JSON.stringify(records[0]));
+    } finally { db.close(); }
+    check();
+  };
+}
+
+test('A07 requires enough intervals for all requests on one origin across all three clocks', async t => {
+  const check = await browserPacing(t);
+  check({ duration: 11999 });
+  for (const change of [{ mark: 11999 }, { duration: 11998 }, { elapsed: 11999 }, { delay: 3001 }])
+    assert.throws(() => check(change));
+  check({ count: 3, mark: 20000, duration: 19999, elapsed: 20000, delay: 10000 });
+  assert.throws(() => check({ count: 3, mark: 19999, duration: 20000, elapsed: 20000, delay: 10000 }));
+  check();
+});
+
+test('A07 counts origins separately without pooling spare milliseconds or inventing robots requests', async t => {
+  const check = await browserPacing(t);
+  check({ mark: 6000, second: 4000, secondDelay: 4000 });
+  assert.throws(() => check({ mark: 8999, second: 3999, secondDelay: 4000 }));
+  assert.throws(() => check({ second: 4000, secondDelay: 10001 }));
+  assert.throws(() => check({ count: 2, second: 3000 }));
+  assert.throws(() => check({ second: 20001 }));
+  check({ count: 8, second: 12000 });
+  assert.throws(() => check({ count: 9, second: 12000 }));
+  check();
 });
 
 test('A07 distinguishes a failed SQLite page from a pending rate limit', async t => {

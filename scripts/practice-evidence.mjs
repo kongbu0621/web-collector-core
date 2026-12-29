@@ -198,24 +198,50 @@ export function inspectSample(spec, interval, runtime, config, events, records) 
     stage: page.error?.stage ?? null, partial: records.length > 0 && !valid_content, valid_content, contentSha256 };
 }
 
-// SQLite keeps the latest pacing mark per origin, not a request history.
-// For a successful seed the mark must follow the mandatory robots gap.
-function comparePace(db, parse, origin, interval, events) {
+// Each cold origin starts with a robots request. Its last mark gives an
+// upper bound on how many further requests could fit. It cannot establish
+// the actual dispatch times or the distribution between origins.
+function comparePace(db, parse, seed, source, events) {
   const [, first, attempt, next] = events;
-  const read = db.prepare('SELECT value FROM meta WHERE key=?');
-  const pace = read.get('pace:' + origin);
-  assert.ok(pace);
-  const marked = parse(pace.value);
-  const policy = read.get('crawl_delay:' + origin);
-  const delay = policy ? parse(policy.value) : 0;
-  assert.ok(Number.isSafeInteger(delay) && delay >= 0 && delay <= maximumIntervalMs);
-  const gap = Math.max(interval, delay);
-  assert.ok(Number.isSafeInteger(marked) && marked - instant(first.timestamp) >= gap &&
-    marked <= instant(attempt.timestamp));
-  // The page backend finishes before extraction. A policy read by the
-  // backend may require a longer wait than the earlier preflight.
-  if (next.type === 'record_committed') assert.ok(marked <= instant(next.data.collected_at));
-  assert.ok(attempt.data.duration_ms >= gap - 1 && events.at(-1).data.elapsed_ms >= gap);
+  const summary = events.at(-1).data;
+  const requests = summary.counts.network_requests;
+  const limit = first.data.backend === 'impit' ? 1 : source.limits.max_browser_requests;
+  const marks = new Map(), delays = new Map();
+  const rows = db.prepare("SELECT key,value FROM meta WHERE key GLOB 'pace:*' OR key GLOB 'crawl_delay:*' LIMIT ?")
+    .all(2 * limit + 1);
+  assert.ok(rows.length <= 2 * limit);
+  for (const { key, value } of rows) {
+    const origin = key.slice(key.indexOf(':') + 1);
+    const table = key.startsWith('pace:') ? marks : delays;
+    assert.ok(!table.has(origin));
+    table.set(origin, parse(value));
+  }
+  assert.ok(marks.has(seed) && marks.size <= limit);
+  for (const origin of delays.keys()) assert.ok(marks.has(origin));
+  // The seed must be requested after its policy. A secondary origin may
+  // have stopped at robots when the page finished. No redirects are allowed.
+  const remaining = requests - marks.size;
+  assert.ok(remaining >= 1 && remaining <= limit);
+  const started = instant(first.timestamp);
+  const finished = instant(attempt.timestamp);
+  const collected = next.type === 'record_committed' ? instant(next.data.collected_at) : finished;
+  let capacity = 0;
+  for (const [origin, marked] of marks) {
+    const url = new URL(origin);
+    assert.ok(url.origin === origin && ['http:', 'https:'].includes(url.protocol));
+    assert.ok(source.allowed_hosts.includes(url.hostname) || source.resource_hosts.includes(url.hostname));
+    assert.ok(Number.isSafeInteger(marked) && started <= marked && marked <= finished && marked <= collected);
+    const delay = delays.has(origin) ? delays.get(origin) : 0;
+    assert.ok(Number.isSafeInteger(delay) && delay >= 0 && delay <= maximumIntervalMs);
+    const gap = Math.max(source.limits.min_interval_ms, delay);
+    // Only the monotonic attempt clock rounds down. Never share an
+    // incomplete interval with a different origin, even on the same host.
+    const span = Math.min(marked - started, attempt.data.duration_ms + 1, summary.elapsed_ms);
+    const slots = gap === 0 ? limit : Math.floor(span / gap);
+    if (origin === seed) assert.ok(slots >= 1);
+    capacity += slots;
+  }
+  assert.ok(remaining <= capacity);
 }
 
 // readRun reconstructs a summary. A07 also needs the task's exact attempt
@@ -241,7 +267,7 @@ function compareJob(db, parse, config, events) {
   if (paused) assert.equal(result, null);
   else assert.deepEqual(parse(result), page.data);
   if (page?.data.page_status === 'success' && config.source.respect_robots_txt)
-    comparePace(db, parse, new URL(job.url).origin, config.source.limits.min_interval_ms, events);
+    comparePace(db, parse, new URL(job.url).origin, config.source, events);
   const identity = db.prepare("SELECT value FROM meta WHERE key='run_id'").get();
   assert.ok(identity);
   assert.equal(parse(identity.value), start.run_id);
