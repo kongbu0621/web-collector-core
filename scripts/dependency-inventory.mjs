@@ -38,6 +38,9 @@ function installedPaths(directory, packages) {
   return paths;
 }
 
+// A scope is part of the package name, not a parent installation.
+export const parentPackage = path => path.slice(0, Math.max(0, path.lastIndexOf('/node_modules/')));
+
 // Resolve the nearest installed copy from the importing package.
 export function dependencyPath(installed, parent, name) {
   let base = parent;
@@ -45,7 +48,7 @@ export function dependencyPath(installed, parent, name) {
     const path = (base ? base + '/' : '') + 'node_modules/' + name;
     if (installed.has(path)) return path;
     if (!base) return;
-    base = base.slice(0, Math.max(0, base.lastIndexOf('/node_modules/')));
+    base = parentPackage(base);
   }
 }
 
@@ -139,12 +142,16 @@ export function verifyTree(directory, lock, project, tarball) {
   const root = tarball ? 'node_modules/' + project.name : '';
   const entry = packages[root];
   assert.ok(entry, 'Missing lock entry for ' + project.name);
+  // The project is excluded from the dependency inventory. Check both
+  // representations independently against the source before excluding it.
+  checkManifest(root || project.name, entry, project);
   if (Object.hasOwn(entry, 'name')) assert.equal(entry.name, project.name, root);
   if (tarball) {
     assert.ok(installed.has(root), root);
     assert.equal(entry.integrity, 'sha512-' + digest('sha512', tarball).toString('base64'), root);
     const local = json(join(directory, root, 'package.json'));
     for (const key of ['name', 'version', 'license', 'dependencies']) assert.deepEqual(local[key], project[key], key);
+    checkManifest(root, local, project);
   } else {
     assert.equal(lock.name, project.name);
     assert.equal(lock.version, project.version);
@@ -164,6 +171,8 @@ export function verifyTree(directory, lock, project, tarball) {
   for (const [path, pin] of Object.entries(packages)) {
     if (!path || path === root) continue;
     const name = packageName(path);
+    const parent = parentPackage(path);
+    assert.ok(!parent || Object.hasOwn(packages, parent), 'Missing locked parent: ' + parent);
     const { version, license, integrity } = pin;
     if (Object.hasOwn(pin, 'name')) assert.equal(pin.name, name, path);
     if (Object.hasOwn(pin, 'optional')) assert.equal(typeof pin.optional, 'boolean', path);

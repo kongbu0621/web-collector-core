@@ -43,13 +43,22 @@ with tempfile.TemporaryDirectory() as directory:
     docs.mkdir(parents=True)
     subprocess.run([*command, '--output', 'docs/evidence/v01-npm-notices.json'], cwd=root, check=True)
 
-    def check(omitted=(), excluded=(), options=(), error=None, with_extra=False):
+    def check(omitted=(), excluded=(), options=(), error=None, with_extra=False, orphan=False):
         excluded = sorted(excluded) if with_extra else sorted([*excluded, extra])
         rows = [dict(path=p, version=v['version'], license=v['license'], integrity=v['integrity'], installed=p not in omitted)
                 for p, v in sorted(packages.items()) if p and p not in excluded]
+        changes = []
+        if orphan:
+            path = 'node_modules/missing/' + binary
+            pin = packages[binary]
+            fields = dict(path=path, version=pin['version'], license=pin['license'], integrity=pin['integrity'])
+            rows.append(dict(**fields, installed=False))
+            rows.sort(key=lambda row: row['path'])
+            omitted = sorted([*omitted, path])
+            changes.append(dict(**fields, sourceVersion=None))
         digest = hashlib.sha256(json.dumps(rows, separators=(',', ':')).encode()).hexdigest()
         deps = dict(locked=len(rows), installed=len(rows) - len(omitted), sha256=digest,
-                    sourceOnly=excluded, omitted=omitted, differences=[])
+                    sourceOnly=excluded, omitted=omitted, differences=changes)
         (root / 'consumer.json').write_text(json.dumps(dict(status='PASS', consumerDependencies=deps)))
         result = subprocess.run([*command, '--consumer', 'consumer.json', *options], cwd=root, capture_output=True, text=True)
         if error:
@@ -61,6 +70,8 @@ with tempfile.TemporaryDirectory() as directory:
     check(options=['--output', 'docs/evidence/v01-consumer-notices.json'])
     check()
     check(omitted=[binary], options=['--platform', 'win32-x64'])
+    check(omitted=[binary], options=['--platform', 'win32-x64', '--output', 'invalid.json'],
+          orphan=True, error='Missing consumer parent')
     check(omitted=[binary], error='platform packages')
     check(omitted=[child], error='platform packages')
     check(with_extra=True, options=['--output', 'invalid.json'], error='Dependency range addon')

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -86,6 +87,53 @@ test('A30 matches npm platform exclusions, standalone any and unavailable libc',
       assert.equal(appliesTo({ libc }, platform), os === 'linux');
     }
     assert.ok(!appliesTo({ libc: ['!glibc'] }, platform));
+  }
+});
+
+test('A30 verifies the project manifest and its own lock entry against the checkout', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'collector-project-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const project = { name: 'sample', version: '1.0.0', license: 'MIT', dependencies: {}, devDependencies: {} };
+  const path = 'node_modules/sample';
+  mkdirSync(join(dir, path), { recursive: true });
+  const bytes = Buffer.from('sample');
+  const integrity = 'sha512-' + createHash('sha512').update(bytes).digest('base64');
+  const inspect = (local, pin) => {
+    writeFileSync(join(dir, path, 'package.json'), JSON.stringify({ ...project, ...local }));
+    const packages = { [path]: { ...project, ...pin, integrity } };
+    return verifyTree(dir, { lockfileVersion: 3, packages }, project, bytes);
+  };
+  assert.deepEqual(inspect({ peerDependencies: {} }, {}), []);
+  for (const [key, value] of Object.entries({
+    optionalDependencies: { extra: '1.0.0' }, peerDependencies: { missing: '*' },
+    peerDependenciesMeta: { missing: { optional: true } }, os: ['darwin'], cpu: ['x64'], libc: ['musl'],
+  })) {
+    const edit = { [key]: value };
+    for (const [local, pin] of [[edit, {}], [{}, edit], [edit, edit]]) {
+      assert.throws(() => inspect(local, pin), new RegExp(path + ' ' + key));
+    }
+  }
+  const orphan = 'node_modules/absent/node_modules/optional';
+  const optional = { version: '1.0.0', license: 'MIT', integrity, optional: true, resolved: 'https://example.org/optional.tgz' };
+  const source = { name: project.name, version: project.version, lockfileVersion: 3, packages: { '': project, [orphan]: optional } };
+  const empty = mkdtempSync(join(tmpdir(), 'collector-source-'));
+  t.after(() => rmSync(empty, { recursive: true, force: true }));
+  assert.throws(() => verifyTree(empty, source, project), /Missing locked parent/);
+});
+
+test('A30 requires a locked parent even for omitted packages at every depth', () => {
+  for (const platform of ['linux-x64', 'linux-arm64', 'win32-x64']) {
+    const check = parent => checkResolution(installation(platform, rows => {
+      const omitted = rows.find(row => row.path === 'node_modules/fsevents');
+      const child = { ...omitted, path: parent + '/' + omitted.path };
+      rows.push(child);
+    }), platform);
+    // A parent may itself be omitted, or be the project excluded from the inventory.
+    for (const parent of ['node_modules/fsevents', 'node_modules/@crawlee/basic', 'node_modules/web-collector-core']) {
+      assert.equal(check(parent), 12);
+      assert.throws(() => check(parent + '/node_modules/@scope/missing'), /Missing consumer parent/);
+    }
+    assert.throws(() => check('node_modules/missing'), /Missing consumer parent/);
   }
 });
 

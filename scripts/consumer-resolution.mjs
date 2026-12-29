@@ -2,7 +2,7 @@
 // Archive manifests are data. No installed package is loaded by this module.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { checkManifest, checkRequiredChildren, consumerReport, dependencyPath, json } from './dependency-inventory.mjs';
+import { checkManifest, checkRequiredChildren, consumerReport, dependencyPath, json, parentPackage } from './dependency-inventory.mjs';
 
 export const consumerPlatforms = Object.freeze(['linux-x64', 'linux-arm64', 'win32-x64']);
 
@@ -39,8 +39,6 @@ export function appliesTo(pin, platform) {
     matchesPlatform(pin.libc, os === 'linux' ? 'glibc' : undefined);
 }
 
-const parentPackage = path => path.slice(0, Math.max(0, path.lastIndexOf('/node_modules/')));
-
 // Resolve the installed copy, including a scoped package nested under the
 // consumer. A lock entry omitted on this platform cannot satisfy an import.
 function resolveInstalled(installed, parent, name) {
@@ -61,6 +59,7 @@ function checkPlatformChildren(installed, path, pin, lock, platform) {
 
 function checkConsumerTree(inventory, { lock, known, identities, live }, platform) {
   const root = 'node_modules/' + lock.name;
+  const locked = new Set(inventory.map(row => row.path));
   const installed = new Map(inventory.filter(row => row.installed).map(row => [row.path, row]));
   const direct = Object.entries(lock.packages[''].dependencies);
   for (const [name, version] of direct) {
@@ -91,9 +90,11 @@ function checkConsumerTree(inventory, { lock, known, identities, live }, platfor
       else identities.set(integrity, identity);
     }
     if (platform && pin) assert.equal(present, appliesTo(pin, platform), 'Different optional platform packages: ' + path);
-    if (!present) continue;
+    // An omitted subtree still has to be connected in the lock. A visible
+    // child additionally needs a visible parent, except for the project.
     const parent = parentPackage(path);
-    assert.ok(!parent || parent === root || installed.has(parent), 'Missing consumer parent: ' + parent);
+    assert.ok(!parent || parent === root || (present ? installed : locked).has(parent),
+      'Missing consumer parent: ' + parent);
   }
   for (const [path, row] of installed) {
     const pin = known.get(row.integrity);

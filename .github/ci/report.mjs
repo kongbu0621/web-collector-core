@@ -114,8 +114,7 @@ export function checkInventory(r) {
     const pin = lock[p.path];
     // Both qualification hosts use glibc. Optional binaries for the other
     // platforms are reviewed from the archive, never from node_modules.
-    const applies = (list, value) => list === undefined || list.includes(value);
-    assert.equal(p.installed, applies(pin.os, r.platform) && applies(pin.cpu, r.architecture) && applies(pin.libc, 'glibc'));
+    assert.equal(p.installed, appliesTo(pin, r.platform + '-' + r.architecture));
     assert.ok(Array.isArray(p.notices));
     assert.deepEqual(p.notices, p.installed ? archive.packages[p.path] : [], p.path);
     assert.ok(p.installed || p.notices.length === 0);

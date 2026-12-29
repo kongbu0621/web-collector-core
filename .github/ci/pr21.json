@@ -357,6 +357,8 @@
     "A30 permits absent optional peers but validates present peers and exclusive bounds",
     "A30 checks the nearest installed optional dependency and respects optional overrides",
     "A30 matches npm platform exclusions, standalone any and unavailable libc",
+    "A30 verifies the project manifest and its own lock entry against the checkout",
+    "A30 requires a locked parent even for omitted packages at every depth",
     "native installs and replay agree on consumer platform and required imports",
     "installed package platform selectors must agree with the consumer lock",
     "a self-consistent consumer inventory must include installed direct pins",
