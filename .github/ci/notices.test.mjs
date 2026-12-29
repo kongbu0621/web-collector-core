@@ -219,9 +219,58 @@ function installedFixture(t) {
   writeFileSync(join(dir, path, 'package.json'), JSON.stringify(leaf));
   const file = join(dir, path, 'doc/LICENSE.md');
   writeFileSync(file, 'abc');
-  const check = (base = dir) => inspectConsumer(base, lock, pkg, tar, { packages: {} }, source);
-  return { check, dir, root: join(dir, root), path, file, leaf };
+  const packages = {}, catalog = { differences: [] };
+  const check = (base = dir) => inspectConsumer(base, lock, pkg, tar, { packages }, source, catalog);
+  return { check, dir, root: join(dir, root), path, file, leaf, packages, catalog, lock };
 }
+
+test('Installed platform selectors match the consumer lock before the compact receipt is issued', t => {
+  const { check, dir, path, leaf } = installedFixture(t);
+  const save = pin => writeFileSync(join(dir, path, 'package.json'), JSON.stringify(pin));
+  for (const [key, value] of Object.entries({ os: 'linux', cpu: 'arm64', libc: 'glibc' })) {
+    leaf[key] = [value];
+    for (const other of [undefined, null, value, [], ['other']]) {
+      save({ ...leaf, [key]: other });
+      assert.throws(check, new RegExp(path + ' ' + key));
+    }
+    save(leaf);
+    check();
+    delete leaf[key];
+    assert.throws(check, new RegExp(path + ' ' + key));
+    save(leaf);
+  }
+  check();
+});
+
+test('Known archive metadata follows nested copies and omitted packages even if local locks agree', t => {
+  const { check, dir, path, leaf, packages, catalog, lock } = installedFixture(t);
+  const save = () => writeFileSync(join(dir, path, 'package.json'), JSON.stringify(leaf));
+  const moved = 'node_modules/@scope/leaf';
+  packages[moved] = { ...leaf };
+  check();
+  for (const [key, value] of Object.entries({ os: ['linux'], cpu: ['arm64'], libc: ['glibc'],
+    dependencies: { fixture: '1.0.0' }, optionalDependencies: { other: '*' } })) {
+    leaf[key] = value;
+    save();
+    assert.throws(check, new RegExp(path + ' ' + key));
+    delete leaf[key];
+  }
+  leaf.dependencies = null;
+  save();
+  assert.throws(check, /leaf dependencies/);
+  delete leaf.dependencies;
+  save();
+  lock.packages[moved] = { ...leaf, optional: true, cpu: ['x64'] };
+  assert.throws(check, new RegExp(moved + ' cpu'));
+  delete lock.packages[moved];
+  delete packages[moved];
+  catalog.differences.push({ path: moved, integrity: leaf.integrity });
+  leaf.os = ['linux'];
+  save();
+  assert.throws(check, new RegExp(path + ' os'));
+  catalog.selectors = { [moved]: { os: ['linux'] } };
+  check();
+});
 
 test('Consumer installation compares the complete project file set and bytes at every inspection', t => {
   const { check, root } = installedFixture(t);

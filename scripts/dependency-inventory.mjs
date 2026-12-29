@@ -95,6 +95,17 @@ export function checkRequiredChildren(path, pin, resolve) {
   }
 }
 
+function checkSelectors(path, actual, expected) {
+  for (const key of ['os', 'cpu', 'libc']) assert.deepEqual(actual[key], expected[key], path + ' ' + key);
+}
+
+function checkDepSpecs(path, actual, expected) {
+  for (const key of ['dependencies', 'optionalDependencies']) {
+    assert.deepEqual(actual[key] === undefined ? {} : actual[key], expected[key] === undefined ? {} : expected[key],
+      path + ' ' + key);
+  }
+}
+
 export function verifyTree(directory, lock, project, tarball) {
   assert.equal(lock.lockfileVersion, 3);
   assert.ok([project.name, project.version, project.license].every(nonempty), 'Incomplete project identity');
@@ -139,9 +150,8 @@ export function verifyTree(directory, lock, project, tarball) {
       assert.equal(local.name, name, path);
       assert.equal(local.version, version, path);
       assert.equal(local.license, license, path);
-      for (const key of ['dependencies', 'optionalDependencies']) {
-        assert.deepEqual(local[key] ?? {}, pin[key] ?? {}, path + ' ' + key);
-      }
+      checkSelectors(path, local, pin);
+      checkDepSpecs(path, local, pin);
       checkRequiredChildren(path, pin, child => packages[dependencyPath(installed, path, child)]);
     } else assert.equal(pin.optional, true, 'Missing non-optional ' + path);
     inventory.push({ path, version, license, integrity, installed: installed.has(path) });
@@ -197,14 +207,25 @@ function checkInstalledProject(checkout, installed, project) {
 
 // The compact resolution report does not include resolved URLs or files.
 // Check registry origins before projecting it and retain the observed files.
-export function inspectConsumer(directory, lock, project, tarball, source, checkout = '.') {
+export function inspectConsumer(directory, lock, project, tarball, source, checkout = '.',
+  catalog = json(join(checkout, 'docs/evidence/v01-consumer-notices.json'))) {
   const inventory = verifyTree(directory, lock, project, tarball);
   checkInstalledProject(checkout, join(directory, 'node_modules', project.name), project);
+  // npm can move the same archive. Check the lock before dropping fields
+  // from the receipt, including selectors of uninstalled optional packages.
+  const known = new Map(Object.values(source.packages).map(pin => [pin.integrity, pin]));
+  const selectors = new Map(catalog.differences.map(row => [row.integrity, catalog.selectors?.[row.path] ?? {}]));
   const consumerNotices = { platform: process.platform + '-' + process.arch, packages: {} };
-  for (const { path, version, installed } of inventory) {
+  for (const { path, version, integrity, installed } of inventory) {
+    const pin = lock.packages[path], original = known.get(integrity);
+    if (original) {
+      checkSelectors(path, pin, original);
+      checkDepSpecs(path, pin, original);
+    }
+    if (selectors.has(integrity)) checkSelectors(path, pin, selectors.get(integrity));
     const name = packageName(path);
     const filename = name.split('/').at(-1) + '-' + version + '.tgz';
-    assert.equal(lock.packages[path].resolved, 'https://registry.npmjs.org/' + name + '/-/' + filename,
+    assert.equal(pin.resolved, 'https://registry.npmjs.org/' + name + '/-/' + filename,
       'Unexpected registry source: ' + path);
     if (installed) consumerNotices.packages[path] = noticesFor(join(directory, path));
   }
