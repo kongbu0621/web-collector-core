@@ -118,7 +118,9 @@ export function checkRequiredChildren(path, pin, resolve, { reviewed = false } =
 
 export function checkManifest(path, observed, expected) {
   for (const key of ['dependencies', 'optionalDependencies', 'peerDependencies', 'peerDependenciesMeta']) {
-    assert.deepEqual(observed[key] ?? {}, expected[key] ?? {}, path + ' ' + key);
+    const value = observed[key] === undefined ? {} : observed[key];
+    assert.ok(value && typeof value === 'object' && !Array.isArray(value), path + ' ' + key);
+    assert.deepEqual(value, expected[key] === undefined ? {} : expected[key], path + ' ' + key);
   }
   for (const key of ['os', 'cpu', 'libc']) assert.deepEqual(observed[key], expected[key], path + ' ' + key);
 }

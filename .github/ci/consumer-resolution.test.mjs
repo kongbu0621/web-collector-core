@@ -73,6 +73,8 @@ test('native installs and replay agree on consumer platform and required imports
       ['node_modules/minimatch', 'dependencies', {}],
       ['node_modules/camoufox-js', 'peerDependencies', {}],
       ['node_modules/update-browserslist-db', 'peerDependenciesMeta', { browserslist: { optional: true } }],
+      ['node_modules/camoufox-js', 'peerDependenciesMeta', null],
+      ['node_modules/minimatch', 'peerDependencies', null],
     ]) {
       const altered = { ...packages, [path]: { ...packages[path], [key]: changed } };
       assert.throws(() => installedConsumerReport(inventory, source, altered, platform), new RegExp(path + ' ' + key));
