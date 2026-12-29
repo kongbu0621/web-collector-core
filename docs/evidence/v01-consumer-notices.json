@@ -25,6 +25,12 @@
         "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
       }
     ],
+    "node_modules/adm-zip": [
+      {
+        "name": "LICENSE",
+        "sha256": "6bb5b2d4c07d793ca928daa63a8899c6914fafb5ac3aa04ec10cae07f3d57dca"
+      }
+    ],
     "node_modules/baseline-browser-mapping": [
       {
         "name": "LICENSE.txt",
@@ -133,9 +139,9 @@
     {
       "path": "node_modules/@isaacs/nonrecursive-glob-match",
       "sourceVersion": "1.1.0",
-      "version": "1.1.13",
+      "version": "1.1.14",
       "license": "BlueOak-1.0.0",
-      "integrity": "sha512-ap2HdFYRGVOtvlEWco4U6rroKG8eFIjVCZPggbCBzctGQ/b/U6AFpfYiQazEkpo7aHxf6e7rJjjuRttbcgCylQ=="
+      "integrity": "sha512-eqjzNmPw1AyLqUOgS+CPLPCYk05vmZ1yXZeUg+Mv0Fg2YTCtPWVT87/Mf9Ybmhdvp4MSpUQofsme45w6pj+p9Q=="
     },
     {
       "path": "node_modules/@tokenizer/token",
@@ -150,6 +156,13 @@
       "version": "26.6.12",
       "license": "MIT",
       "integrity": "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="
+    },
+    {
+      "path": "node_modules/adm-zip",
+      "sourceVersion": "0.6.1",
+      "version": "0.6.3",
+      "license": "MIT",
+      "integrity": "sha512-f3vcU7RXMwe4j+wyQuFDukdS7intYeaFXfvMf5SfnxjwCmCt3QafEGvrsQvOcyK9SWPyJGXlib4NzxMPKNa1Bg=="
     },
     {
       "path": "node_modules/baseline-browser-mapping",
@@ -196,9 +209,9 @@
     {
       "path": "node_modules/minimatch",
       "sourceVersion": "11.0.12",
-      "version": "11.0.28",
+      "version": "11.0.31",
       "license": "BlueOak-1.0.0",
-      "integrity": "sha512-jtXG/cRrI1RoEbBqbbMYLA/+rXk52vFbsbo5wW4+YnBnUwhQHbVT0/mPgdfwTlKq2m2MGRrWKELY/UomAaL0VQ=="
+      "integrity": "sha512-0VVQGntbs5RFfnaw6ANgBB/l2Vxwxah4TK+yhXnTkpSpnQiBksd+msHqiZj3qhn3iTwZpFWTXZPfnOQCMTtcfA=="
     },
     {
       "path": "node_modules/node-releases",
