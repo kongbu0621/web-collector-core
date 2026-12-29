@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { machine, release, type } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { consumerReport, json, verifyTree } from '../../scripts/dependency-inventory.mjs';
+import { checkUninstalled, consumerVerifier, dataDigest } from '../../scripts/consumer-lifecycle.mjs';
+import { checkWindowsHistory } from './windows-consumer.mjs';
 import { buildDigest } from './core.mjs';
 import { probeEvidence } from '../../scripts/browser-acceptance.mjs';
 import { verifyCheckout } from './checkout.mjs';
+import { checkCacheReuse, checkLockIsolation } from './native-cache.mjs';
 import { installedDigest, nativeInputs, checkNative } from './native-report.mjs';
 
 const { GITHUB_SHA: head, GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt, RUNNER_TEMP,
@@ -48,8 +50,8 @@ try {
   writeFileSync(join(root, 'package.json'), '{"private":true,"type":"module"}\n');
   npm('install', '--ignore-scripts', '--no-audit', '--no-fund', archive);
   npm('rebuild', 'better-sqlite3', '--no-audit', '--no-fund');
-  const installation = verifyTree(root, json(join(root, 'package-lock.json')), pkg, bytes);
-  const consumerDependencies = consumerReport(installation, json('package-lock.json'));
+  const inspect = consumerVerifier(root, archive, bytes);
+  const installation = inspect();
   const modules = join(root, 'node_modules');
   const installed = join(modules, pkg.name);
   assert.ok(existsSync(join(modules, '.bin/web-collector.cmd')));
@@ -62,41 +64,34 @@ try {
   assert.deepEqual(lockBytes, readFileSync(file));
   const inputs = nativeInputs(head, run, bytes, platform, installedDigest(installed), lockBytes, native);
   assert.equal(inputs.build, buildDigest(), 'Native TypeScript build differs from the packed build');
-  // Check both failure directions in a disposable copy. Keep the package
-  // that runs the real collection cases unchanged.
-  const copy = join(root, 'diagnostic');
-  cpSync(join(installed, 'dist'), join(copy, 'dist'), { recursive: true });
-  cpSync(join(installed, 'package.json'), join(copy, 'package.json'));
-  mkdirSync(join(copy, 'browser-locks'));
-  cpSync(join(installed, 'browsers.lock.json'), join(copy, 'browsers.lock.json'));
-  const diagnostic = [join(copy, 'dist/cli/index.js'), 'doctor'];
-  assert.equal(JSON.parse(node(diagnostic)).backends.impit.available, true);
-  cpSync(join(installed, file), join(copy, file));
-  writeFileSync(join(copy, 'browsers.lock.json'), Buffer.from([0xff]));
-  assert.throws(() => node(diagnostic), error => {
-    assert.equal(error.status, 2);
-    const { impit } = JSON.parse(error.stdout).backends;
-    assert.equal(impit.available, false);
-    assert.match(impit.reason, /lock is unavailable/);
-    return true;
-  });
-  console.error('Independent HTTP and native browser lock diagnostics passed');
   const cache = join(root, 'browser cache');
   const installer = join(installed, 'scripts/install-browsers.mjs');
   const path = join(cache, 'manifest.json');
   node([installer, '--cache-dir', cache]);
-  const manifest = readFileSync(path);
-  node([installer, '--cache-dir', cache]);
-  assert.deepEqual(readFileSync(path), manifest);
+  const manifest = checkCacheReuse(node, installer, cache, lock);
+  console.error('Offline reuse preserved the pinned browser files');
   const { directory, build } = JSON.parse(manifest).camoufox;
   const inventory = [...Object.keys(lock.builds[build].files), 'version.json'];
   const baseline = inventory.map(name => lstatSync(join(directory, name), { bigint: true }));
   const version = readFileSync(join(directory, 'version.json'));
+  // Windows looks up environment names without regard to case. Remove any
+  // existing spellings first so Node cannot select a different duplicate.
+  const nativeEnv = { ...process.env };
+  for (const key of Object.keys(nativeEnv)) {
+    if (/^CAMOU_CONFIG_|^(CAMOUFOX_INSTALL_DIR|PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD)$/i.test(key)) delete nativeEnv[key];
+  }
+  Object.assign(nativeEnv, { Playwright_Skip_Browser_Download: '1', camoufox_install_dir: 'unused',
+    camou_config_1: 'stale', Camou_Config_2: 'tail' });
+  command(process.execPath, ['-e', `
+    const env = process.env;
+    if (env.PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD !== '1' || env.CAMOUFOX_INSTALL_DIR !== 'unused' ||
+        env.CAMOU_CONFIG_1 !== 'stale' || env.CAMOU_CONFIG_2 !== 'tail') process.exit(1);
+  `], false, nativeEnv);
   let doctor;
   try {
     doctor = JSON.parse(command(process.execPath,
       [join(installed, 'dist/cli/index.js'), 'doctor', '--browser-manifest', path],
-      false, { ...process.env, NODE_DEBUG: 'collector-doctor' }));
+      false, { ...nativeEnv, NODE_DEBUG: 'collector-doctor' }));
   } catch (error) {
     if (error.status === 2) {
       const failed = JSON.parse(error.stdout);
@@ -126,15 +121,19 @@ try {
     throw error;
   }
   const probes = probeEvidence(doctor, JSON.parse(manifest), lock, 'chromium-headless', platform);
+  checkLockIsolation(installed, root, path, doctor);
+  console.error('Independent HTTP and native browser lock diagnostics passed with installed manifest');
   // Windows keeps loaded native libraries locked until their process exits.
-  const outcome = JSON.parse(node([resolve('.github/ci/native-cases.mjs'), installed, root, path]));
-  const { rows } = outcome;
+  const outcome = JSON.parse(command(process.execPath,
+    [resolve('.github/ci/native-cases.mjs'), installed, root, path], false, nativeEnv));
+  console.error('Windows mixed-case environment verified for installed doctor and native cases');
+  const { rows, history } = outcome;
   env.sqlite = outcome.sqlite;
   assert.deepEqual(readFileSync(path), manifest);
   assert.deepEqual(readFileSync(archive), bytes);
   assert.equal(installedDigest(installed), inputs.build);
   await sleep(1500);
-  const remainingProcesses = JSON.parse(command('pwsh', ['-NonInteractive', '-NoProfile', '-Command', String.raw`
+  const remaining = () => JSON.parse(command('pwsh', ['-NonInteractive', '-NoProfile', '-Command', String.raw`
     $ErrorActionPreference = 'Stop'
     $prefix = (Get-Location).Path + '\'
     $all = Get-CimInstance Win32_Process
@@ -144,16 +143,40 @@ try {
       ($_.Name -eq 'node.exe' -and $_.CommandLine -and $_.CommandLine.Contains($prefix))
     }).Count
   `]));
-  const runs = join(root, '采集 data', 'runs');
-  const state = () => readdirSync(runs).sort().map(id => [id, readFileSync(join(runs, id, 'events.jsonl'))]);
-  const journals = state();
-  assert.ok(journals.length > 0);
-  npm('uninstall', '--ignore-scripts', '--offline', '--no-audit', '--no-fund', pkg.name);
-  for (const entry of [installed, ...['', '.cmd', '.ps1'].map(ext => join(modules, '.bin/web-collector' + ext))])
-    assert.equal(lstatSync(entry, { throwIfNoEntry: false }), undefined);
-  assert.deepEqual(readFileSync(path), manifest);
-  assert.deepEqual(state(), journals);
-  report = { inputs, host: env, probes, rows, attempt, consumerDependencies, cleanup: { remainingProcesses, uninstalled: true } };
+  const data = join(root, '采集 data'), runs = join(data, 'runs');
+  // Uninstall must preserve the journal as well as both delivery projections.
+  // Compare digests so a mismatch never prints file contents in an assertion.
+  const digest = path => createHash('sha256').update(readFileSync(path)).digest('hex');
+  const state = () => ({
+    journals: readdirSync(runs).sort().map(id => [id,
+      ...['run.sqlite', 'events.jsonl', 'records.jsonl', 'state.json'].map(file => digest(join(runs, id, file)))]),
+    sessions: ['impit', 'chromium', 'camoufox'].map(backend =>
+      digest(join(data, 'sessions', 'fixture', backend, 'native', 'state.json'))),
+  });
+  const saved = state();
+  assert.equal(saved.journals.length, rows.length);
+
+  assert.equal(remaining(), 0);
+  const full = dataDigest(data);
+  const offline = ['--ignore-scripts', '--offline', '--no-audit', '--no-fund'];
+  function readAndUninstall() {
+    assert.deepEqual(inspect(), installation);
+    const counts = checkWindowsHistory(data, history, rows);
+    assert.equal(dataDigest(data), full, 'Inspect changed consumer data');
+    assert.deepEqual(inspect(), installation);
+    npm('uninstall', ...offline, pkg.name);
+    checkUninstalled(root);
+    assert.deepEqual(state(), saved);
+    assert.deepEqual(readFileSync(path), manifest);
+    assert.equal(dataDigest(data), full, 'Uninstall changed consumer data');
+    return counts;
+  }
+  const initial = readAndUninstall();
+  npm('install', ...offline, archive);
+  assert.equal(dataDigest(data), full, 'Offline reinstall changed consumer data');
+  const reinstalled = readAndUninstall();
+  const cleanup = { remainingProcesses: remaining(), uninstalled: true, inspected: { initial, reinstalled } };
+  report = { inputs, host: env, probes, rows, attempt, ...installation, cleanup };
 } finally {
   rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 }

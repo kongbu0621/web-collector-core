@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { complete, coverage, digest, labels, link, trace } from './trace.mjs';
+import { complete, coverage, digest, labels, link, reviewedCoreSha256, trace } from './trace.mjs';
 import { candidate, materials } from './candidate.mjs';
 import { accepts, evaluate } from './report.mjs';
 import { readResult } from './replay.mjs';
@@ -45,7 +46,7 @@ test('G12 rejects disconnected requirements, shifted tests and missing implement
 });
 
 test('G12 leaves unexecuted and private requirements open and propagates failed evidence', () => {
-  const proof = link(examples());
+  const proof = { coreSha256: reviewedCoreSha256, ...link(examples()) };
   const checks = [...new Set(Object.values(anchors).flatMap(a => a.checks))].filter(id => !id.startsWith('A') && id !== 'archives')
     .map(id => ({ id, status: 'PASS' }));
   const release = [{ id: 'A07 private', status: 'BLOCKED' }, { id: 'A29 long', status: 'NOT_RUN' },
@@ -67,6 +68,148 @@ test('G12 leaves unexecuted and private requirements open and propagates failed 
   assert.equal(coverage(proof, checks, release).acceptance.A28, 'FAIL');
   checks.find(c => c.id === 'network').status = 'NOT_RUN';
   assert.equal(coverage(proof, checks, release).acceptance.A28, 'NOT_RUN');
+});
+
+test('G12 binds full matrix IDs, criteria and implementation labels to the formal tables', () => {
+  const index = examples();
+  const matrix = 'docs/v01-matrix.md', spec = 'docs/requirements-v0.1.md';
+  function edit(file, from, to) {
+    const original = readFileSync(file, 'utf8');
+    const changed = original.replace(from, to);
+    assert.notEqual(changed, original);
+    return () => link(index, path => path === file ? changed : readFileSync(path, 'utf8'));
+  }
+  for (const file of [matrix, spec]) {
+    for (const [from, to] of [
+      ['至少 200 个', '至少 2 个'], ['| A07 |', '| A07 disabled |'],
+      ['| A30 |', '|A30| F20 | extra | - | - |\n| A30 |'],
+      ['| A01 |', '  |  A01 | F01 | extra |\n| A01 |'],
+      ['| A29 |', '| A29 | F12,F13,F17 | extra |'],
+    ]) assert.throws(edit(file, from, to), file + ' ' + from);
+  }
+  assert.throws(edit(matrix, '../src/index.ts', '../src/core/collect.ts'));
+  assert.throws(edit(matrix, '[index](../src/index.ts)', '[foreign](../src/index.ts)'));
+  assert.throws(edit('src/index.ts', /^[\s\S]+$/, '  '));
+  assert.deepEqual(edit(matrix, '| A01 |', '|A01|')().acceptance, link(index).acceptance);
+});
+
+test('G12 preserves the referenced criteria and supplementary acceptance requirements outside table cells', () => {
+  const index = examples();
+  const file = 'docs/requirements-v0.1.md';
+  const original = readFileSync(file, 'utf8');
+  const check = text => link(index, path => path === file ? text : readFileSync(path, 'utf8'));
+  for (const [from, to] of [
+    ['每种配置至少三次', '每种配置至少一次'],
+    ['有效空结果允许成功', '有效空结果一律失败'],
+    ['A29 必须记录硬件', 'A29 可不记录硬件'],
+    ['各自完成安装', '任选其一完成安装'],
+    ['结果文件哈希', '文件名'],
+    ['### 6.4 反反爬验收方法', '### 6.4 同名条款\n\n### 6.4 反反爬验收方法'],
+  ]) {
+    const changed = original.replace(from, to);
+    assert.notEqual(original, changed);
+    assert.throws(() => check(changed), /reviewed section/i);
+  }
+  const padded = original.replace('| A01 |', '|A01|').replaceAll('\n', '\r\n');
+  assert.deepEqual(check(padded).acceptance, check(original).acceptance);
+});
+
+test('G12 checks column headings and historical regression links independently of current test anchors', () => {
+  const index = examples();
+  const spec = 'docs/requirements-v0.1.md', matrix = 'docs/v01-matrix.md';
+  for (const [file, from, to] of [
+    [spec, '编号 | 功能 | 第一版范围', '编号 | 第一版范围 | 功能'],
+    [spec, '关联功能 | 验收场景与通过条件', '验收场景与通过条件 | 关联功能'],
+    [matrix, '主要实现 | 关联验收', '关联验收 | 主要实现'],
+    [matrix, '回归入口 | 已有证据或缺口', '已通过 | 当前结论'],
+    [matrix, '../tests/cli.test.mjs', '../tests/export.test.mjs'],
+    [matrix, '[结束状态]', '[无关测试]'],
+    [matrix, '、[导出回滚](../tests/review-s56-export-rollback.test.mjs)', ''],
+    ['tests/review-s56-export-rollback.test.mjs', /^[\s\S]+$/, '  '],
+  ]) {
+    const original = readFileSync(file, 'utf8');
+    const changed = original.replace(from, to);
+    assert.notEqual(original, changed);
+    assert.throws(() => link(index, path => path === file ? changed : readFileSync(path, 'utf8')),
+      /header|regression/i);
+  }
+});
+
+test('candidate binds version, origin and installed file digests even when the ZIP is unchanged', () => {
+  const { name, version } = JSON.parse(readFileSync('package.json'));
+  const files = materials.map(path => ({ path, size: readFileSync(path).length }));
+  for (const file of ['browsers.lock.json', 'browser-locks/linux-arm64.json', 'browser-locks/win32-x64.json']) {
+    const source = readFileSync(file, 'utf8');
+    for (const [build, pin] of Object.entries(JSON.parse(source).builds)) {
+      const start = source.indexOf('"' + build + '"');
+      for (const field of [pin.version, pin.url, pin.files[pin.executable]]) {
+        const other = Buffer.from(source.slice(0, start) + source.slice(start).replace(field, '0'.repeat(field.length)));
+        assert.equal(other.length, Buffer.byteLength(source));
+        assert.notEqual(other.toString(), source);
+        assert.throws(() => candidate({ name, version, files }, path => path === file ? other : readFileSync(path)),
+          /browser lock/);
+      }
+    }
+  }
+});
+
+test('the reviewed A28 and A30 traces retain the checkout and evidence prerequisites', () => {
+  const index = examples();
+  const { acceptance } = link(index);
+  for (const [id, required] of [['A28', ['inputs']], ['A30', ['baseline', 'rules', 'inputs']]]) {
+    for (const step of required) {
+      assert.ok(acceptance[id].checks.includes(step), id + ' missing ' + step);
+      const changed = structuredClone(anchors);
+      changed[id].checks = changed[id].checks.filter(key => key !== step);
+      assert.throws(() => link(index, file => file === '.github/ci/acceptance.json'
+        ? JSON.stringify(changed) : readFileSync(file, 'utf8')), /reviewed mapping/i);
+    }
+  }
+});
+
+test('G12 detects matching edits to both tables and changes to reviewed evidence requirements', () => {
+  const index = examples();
+  const edited = transform => link(index, file => transform(readFileSync(file, 'utf8'), file));
+  assert.throws(() => edited(text => text.replace('至少 200 个 fixture', '至少 2 个 fixture')), /reviewed mapping/i);
+  assert.throws(() => edited(text => text.replace('| A07 | F05,F06 |', '| A07 | F06 |')
+    .replace(/^(\| F05 .*?)、A07、/m, '$1、')), /reviewed mapping/i);
+  assert.throws(() => edited(text => text.replace('[index](../src/index.ts)',
+    '[core/collect](../src/core/collect.ts)')), /reviewed mapping/i);
+  for (const change of [
+    rows => rows.A07.checks.pop(),
+    rows => rows.A29.checks.pop(),
+    rows => rows.A21.checks.splice(1, 1),
+    rows => rows.A30.tests = rows.A03.tests,
+  ]) {
+    assert.throws(() => edited((text, file) => {
+      if (file !== '.github/ci/acceptance.json') return text;
+      const rows = JSON.parse(text);
+      change(rows);
+      return JSON.stringify(rows);
+    }), /reviewed mapping/i);
+  }
+  assert.throws(() => edited((text, file) => file.endsWith('acceptance.json')
+    ? text.replace('"A07":', '"A07": {}, "A07":') : text), /duplicate/i);
+  assert.throws(() => edited((text, file) => file.endsWith('acceptance.json')
+    ? text.replace('"A07": {', '"A07": {"optional": true,') : text), /evidence fields/);
+  const cosmetic = edited(text => text.replaceAll('\n', '\r\n'));
+  assert.deepEqual(cosmetic.acceptance, link(index).acceptance);
+});
+
+test('returned trace data cannot change the evidence rules for another verification', () => {
+  const index = examples();
+  const first = link(index), next = link(index);
+  for (const id of Object.keys(anchors)) {
+    assert.notEqual(first.acceptance[id].checks, next.acceptance[id].checks);
+    assert.notEqual(first.acceptance[id].tests, next.acceptance[id].tests);
+  }
+  first.acceptance.A07.checks.pop();
+  first.acceptance.A29.tests = {};
+  assert.deepEqual(link(index), next);
+});
+
+test('offline browser review verifies locked members inside the original ZIP', () => {
+  execFileSync('python3', ['.github/ci/test-browser-archives.py']);
 });
 
 test('candidate binds required package files, source lock and reviewed browser archives', () => {

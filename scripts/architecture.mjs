@@ -243,9 +243,14 @@ export function verifyDeclarations(root) {
   return emitted.size;
 }
 
+export function sourceModules(root, calls) {
+  const graph = localGraph(root, 'src', '.ts', calls);
+  return { graph, cycles: cycleEdges(graph) };
+}
+
 export function verifyModules(root, prior) {
-  const calls = new Map(), graph = localGraph(root, 'src', '.ts', calls);
-  const cycles = cycleEdges(graph), previousCycles = cycleEdges(localGraph(prior, 'src', '.ts'));
+  const calls = new Map(), { graph, cycles } = sourceModules(root, calls);
+  const previousCycles = sourceModules(prior).cycles;
   assert.deepEqual(cycles.filter(edge => !previousCycles.includes(edge)), [], 'New source cycles');
   const compiledCalls = new Map(), compiled = localGraph(root, 'dist', '.js', compiledCalls);
   const expected = [...graph.keys()].map(file => file.replace(/^src\//, 'dist/').replace(/\.ts$/, '.js'));

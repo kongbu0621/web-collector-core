@@ -3,8 +3,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { SourceConfig } from '../contracts/schemas.js';
 import { checkedUrl, allowedMethod } from '../config/index.js';
 import { CollectorError, abortError, checkAbort } from '../contracts/errors.js';
-import { BrowserRequestGate, type BrowserDispatch } from './request-gate.js';
-import { GuardProxy } from './guard-proxy.js';
+import { BrowserRequestGate, type BrowserAuthorization } from './request-gate.js';
+import { ChromiumPageRequests, GuardProxy } from './guard-proxy.js';
 import { ImpitBackend, isChallenge, statusError, type HttpPage } from './impit.js';
 import type { BrowserFiles } from './browser-files.js';
 import { SessionStore } from '../storage/session-store.js';
@@ -47,7 +47,7 @@ export class BrowserBackend {
   private get context() { return this.generation.context; }
   private get proxy() { return this.generation.proxy; }
   private get gate() { return this.generation.gate; }
-  private authorizeRequest?: (request:BrowserDispatch)=>Promise<void | 'omit'>;
+  private authorizeRequest?: BrowserAuthorization;
   private guardFailure?: (error:CollectorError)=>void;
   private readonly session = new SessionStore();
   private readonly scope: SourceConfig;
@@ -72,9 +72,9 @@ export class BrowserBackend {
     return new BrowserResources(this.source, this.files, gate, this.createProxy(gate), this.session, this.dataDir);
   }
   private createGate():BrowserRequestGate {
-    return new BrowserRequestGate(this.files.backend, async request=>{
+    return new BrowserRequestGate(this.files.backend, async (request, checkFrame)=>{
       if(!this.authorizeRequest)throw new CollectorError('POLICY_DENIED','browser_guard','No active page owns this request.');
-      return this.authorizeRequest(request);
+      return this.authorizeRequest(request, checkFrame);
     },error=>this.guardFailure?.(error));
   }
   private createProxy(gate: BrowserRequestGate): GuardProxy {
@@ -185,8 +185,8 @@ export class BrowserBackend {
     let failure: CollectorError | undefined;
     let unexpectedClose: CollectorError | undefined;
     let activeProxy: GuardProxy | undefined;
-    let mainStatus = 200, mediaType = 'text/html', retryAfter: string | null = null, requestCount = 0, navigations = 0;
-    const mainResponseError = () => mainStatus >= 400
+    let mainStatus: number | null = 200, mediaType = 'text/html', retryAfter: string | null = null, requestCount = 0, navigations = 0;
+    const mainResponseError = () => mainStatus !== null && mainStatus >= 400
       ? statusError({ url: this.last_page.url ?? input, status: mainStatus, media_type: mediaType, text: '', retry_after: retryAfter })!
       : undefined;
     const unbind = owner.defer('gate-binding', () => this.gate.unbind(), 10);
@@ -324,11 +324,14 @@ export class BrowserBackend {
       this.guardFailure=fail;
       const dispatchSignal = AbortSignal.any([signal, stopDispatch.signal]);
       this.dispatchSignal = dispatchSignal;
+      const requests = this.files.build === 'chromium-full' ? new ChromiumPageRequests() : undefined;
       let dispatch=Promise.resolve();
       owner.defer('gate-dispatch', () => dispatch, 40);
-      this.authorizeRequest=request=>{
+      this.authorizeRequest=(request, checkFrame)=>{
         const work=dispatch.then(async()=>{
           checkAbort(dispatchSignal);
+          const queued = checkFrame?.();
+          if (queued) { await queued; checkAbort(dispatchSignal); }
           const document=['Document','main_frame','sub_frame'].includes(request.type);
           // Cancel explicitly unwanted assets at the native pause point, before
           // DNS, robots or proxy dispatch. Count the work even when no bytes
@@ -355,11 +358,18 @@ export class BrowserBackend {
           if(url.protocol==='https:'){
             await this.policy.ensureRobots(url,signal,dispatchSignal);
             checkAbort(dispatchSignal);
+            const checked = checkFrame?.();
+            if (checked) { await checked; checkAbort(dispatchSignal); }
             // A native redirect pause proves the previous response arrived.
             // Journal work before dispatch must not consume the next interval.
             await this.policy.pace(url,dispatchSignal,request.redirect_count>0?Date.now():0);
           }
-          checkAbort(dispatchSignal);this.onRequest();this.network_requests++;
+          checkAbort(dispatchSignal);
+          const ready = checkFrame?.();
+          if (ready) { await ready; checkAbort(dispatchSignal); }
+          this.onRequest();
+          this.network_requests++;
+          requests?.add(request.method, url);
         });
         dispatch = work.then(() => {}, observeDispatch);
         return work;
@@ -368,7 +378,7 @@ export class BrowserBackend {
       // Keep the retired transfer group closed throughout page creation and
       // binding. Late traffic cannot acquire the next page's error slot.
       activeProxy = this.proxy;
-      activeProxy.beginByteBudget(this.source.limits.max_response_bytes);
+      activeProxy.beginByteBudget(this.source.limits.max_response_bytes, requests);
       // The response and the frame commit can straddle a DOM read. A reload
       // can replace the document without changing either its URL or status.
       let mainRevision = 0;
@@ -392,9 +402,16 @@ export class BrowserBackend {
           delay = headers?.['retry-after'] ?? null;
           if (response.request().isNavigationRequest() && response.frame() === currentPage.mainFrame()) {
             mainRevision++;
+            // The local handshake is not a response from the target. Require
+            // a subsequent document response before accepting any content.
+            const challenge = status === 407 ? response.headers() : undefined;
+            if (challenge && activeProxy?.isLocalChallenge(challenge)) {
+              mainStatus = null;
+              return;
+            }
             this.last_page.status = mainStatus = status;
             try { this.last_page.url = checkedUrl(response.url(), this.source).href; } catch { this.last_page.url = null; }
-            const fields = headers ?? response.headers();
+            const fields = headers ?? challenge ?? response.headers();
             mediaType = (fields['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
             retryAfter = fields['retry-after'] ?? null;
           }
@@ -430,8 +447,12 @@ export class BrowserBackend {
       checkPage();
       await page.goto(input, { waitUntil: 'domcontentloaded', timeout: this.source.limits.browser_timeout_ms });
       checkPage();
-      const snapshot = async (url = currentPage.url()): Promise<HttpPage> => ({ url: checkedUrl(url, this.source).href,
-        status: mainStatus, media_type: mediaType, text: await currentPage.content(), retry_after: retryAfter });
+      const snapshot = async (url = currentPage.url()): Promise<HttpPage> => {
+        if (mainStatus === null)
+          throw new CollectorError('NETWORK_ERROR', 'browser', 'No target response after the local proxy handshake.', true);
+        return { url: checkedUrl(url, this.source).href, status: mainStatus, media_type: mediaType,
+          text: await currentPage.content(), retry_after: retryAfter };
+      };
       const challenge = async (body: HttpPage) => isChallenge(body.text, body.media_type) ||
         !!(this.source.browser.challenge_selector && await currentPage.locator(this.source.browser.challenge_selector).count());
       const requireAuth = async () => {

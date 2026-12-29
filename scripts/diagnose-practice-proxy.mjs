@@ -156,7 +156,7 @@ function mitigation(value, status) {
   return { observed, flagged: observed && (status !== 403 || flags.every(Boolean)) };
 }
 
-function mediaType(value) {
+export function mediaType(value) {
   if (!value) return '';
   // Content-Type must be unambiguous. A comma in a quoted parameter is data.
   let quoted = false;

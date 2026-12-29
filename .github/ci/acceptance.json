@@ -58,6 +58,39 @@
   },
   "A05": {
     "tests": {
+      "tests/review-rf2b-dispatch.test.mjs": [
+        "Chromium checks an isolated frame tree on each nested navigation",
+        "Chromium releases late frame probes without authorizing a replacement page",
+        "Chromium drops a detached subtree while keeping live siblings and swaps",
+        "Chromium checks the ancestry of an isolated root through probe cleanup",
+        "Chromium joins overlapping renderer trees in either order and rejects conflicting roots",
+        "Chromium rechecks document ownership after authorization on remove",
+        "Chromium rechecks document ownership after authorization on reuse",
+        "Chromium rechecks document ownership after authorization on isolated",
+        "Chromium rejects an isolated root that contradicts its recorded parent",
+        "Chromium preserves an isolated session cleanup failure after page replacement",
+        "Chromium revokes a probed child even while its isolated parent survives",
+        "Chromium rechecks isolated descendants after a renderer-only detach of leaf",
+        "Chromium rechecks isolated descendants after a renderer-only detach of ancestor",
+        "Chromium rechecks isolated descendants after a renderer-only detach of sibling",
+        "Chromium rechecks isolated descendants after a renderer-only detach of reparent",
+        "Chromium rechecks isolated descendants after a renderer-only detach of cleanup",
+        "Chromium rechecks isolated descendants after a renderer-only detach of second detach",
+        "Chromium handles an isolated frame probe during open",
+        "Chromium handles an isolated frame probe during read",
+        "Chromium handles an isolated frame probe during detach",
+        "Chromium handles an isolated frame probe during missing",
+        "Chromium handles an isolated frame probe during live",
+        "Chromium handles an isolated frame probe during storage",
+        "Chromium handles an isolated frame probe during unexpected",
+        "Chromium reconciles the initial frame snapshot on attach",
+        "Chromium reconciles the initial frame snapshot on remove",
+        "Chromium reconciles the initial frame snapshot on reuse",
+        "Chromium reconciles the initial frame snapshot on conflict"
+      ],
+      "tests/browser/https-policy.test.mjs": [
+        "browser: explicitly allowed cross-origin nested HTTPS frames remain usable"
+      ],
       "tests/browser/integration.test.mjs": [
         "browser: real JavaScript rendering and genuine engine features",
         "read-only click and selector wait complete before extraction"
@@ -150,6 +183,24 @@
   },
   "A11": {
     "tests": {
+      "tests/review-rf2b-launch.test.mjs": [
+        "Camoufox worker ignores Windows aliases for inherited configuration and install settings",
+        "Camoufox configuration slices follow environment casing on win32",
+        "Camoufox configuration slices follow environment casing on linux"
+      ],
+      "tests/browser-restore-gate.test.mjs": [
+        "Camoufox storage navigation is single use, scoped to one tab and cancellable",
+        "Camoufox restore blocks authenticated HTTP and CONNECT at the proxy",
+        "Camoufox restore cannot claim a message that started before initialization",
+        "Camoufox restore rejects ambiguous tab numbers without consuming an origin",
+        "Camoufox malformed acknowledgements cannot select the owning tab",
+        "Camoufox decisions require unambiguous UTF-8 and lossless numeric fields",
+        "Camoufox decisions arriving before acknowledgement cannot inherit it during a read",
+        "Camoufox stale decision fields cannot fail a later page"
+      ],
+      "tests/browser/storage-restore.test.mjs": [
+        "Camoufox restores two isolated origins after guard startup without upstream requests"
+      ],
       "tests/browser/integration.test.mjs": [
         "browser: private cookie/localStorage reuse, backend and source isolation",
         "stealth: private cookie/localStorage reuse, backend and source isolation",
@@ -296,6 +347,9 @@
   },
   "A19": {
     "tests": {
+      "tests/review-rf2b-page-events.test.mjs": [
+        "Browser keeps local proxy handshakes out of target status and retains real 407 responses"
+      ],
       "tests/cli.test.mjs": [
         "CLI distinguishes partial=3, failure=4, missing capability/config=2",
         "CLI SIGTERM cancels; SIGINT pauses with exit 5 and a resumable result"
@@ -464,6 +518,18 @@
   },
   "A28": {
     "tests": {
+      "tests/review-rf2b-proxy-pages.test.mjs": [
+        "Full Chromium rejects background HTTP and CONNECT without charging the active page",
+        "Chromium CONNECT resets during rejection and DNS stay local to the socket",
+        "Chromium ignores a failed GET lookup after the client disconnected",
+        "Chromium keeps a denied GET lookup after the client disconnected",
+        "Chromium ignores a failed CONNECT lookup after the client disconnected",
+        "Chromium keeps a denied CONNECT lookup after the client disconnected",
+        "Full Chromium never grants a tunnel for a document removed during robots",
+        "Full Chromium never grants a tunnel for a document removed during pacing",
+        "Full Chromium never grants a tunnel for an isolated descendant removed during robots",
+        "Full Chromium never grants a tunnel for an isolated descendant removed during pacing"
+      ],
       "tests/collector.test.mjs": [
         "real Impit HTTP → HTML → durable records/events → readRun"
       ],
@@ -476,11 +542,24 @@
       "core",
       "browsers",
       "network",
-      "consumer"
+      "consumer",
+      "inputs"
     ]
   },
   "A29": {
     "tests": {
+      "tests/browser-temporary.test.mjs": [
+        "Chromium isolates temporary files until each browser closes",
+        "Chromium cleans failed launches and refuses replaced temporary directories",
+        "Chromium joins a pending temporary directory before closing",
+        "Chromium rechecks the private temporary directory after verifying the executable and before launch",
+        "Chromium honors cancellation during the final file check before starting the engine",
+        "Chromium closes an unclaimed browser if its temporary directory changes during launch",
+        "Chromium keeps the original directory open through successful and failed launches",
+        "Chromium refuses a new directory that appears during temporary file cleanup",
+        "Chromium releases an unused temporary directory if opening it fails",
+        "Full Chromium keeps its singleton socket within the Linux byte limit in the selected temporary directory"
+      ],
       "tests/batch.test.mjs": [
         "A15 global and shared host capacity measured by local server, FIFO across pages",
         "A15 pacing shared across jobs using the most conservative origin interval",
@@ -510,7 +589,10 @@
       "schemas",
       "consumer",
       "windows",
-      "archives"
+      "archives",
+      "baseline",
+      "rules",
+      "inputs"
     ]
   }
 }

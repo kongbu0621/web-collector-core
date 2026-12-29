@@ -1,11 +1,11 @@
-import { parseUniqueJson } from '../adapters/plain-json.js';
+import { parseUniqueJson, roundTripsAsNumber } from '../adapters/plain-json.js';
 import { randomBytes } from 'node:crypto';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import type http from 'node:http';
-import type { Browser, Page, CDPSession } from 'playwright';
+import type { Browser, Frame, Page, CDPSession } from 'playwright';
 import { z } from 'zod';
 import { CollectorError, abortError, checkAbort } from '../contracts/errors.js';
 import { ResourceScope, type CleanupFailure } from '../core/resource-scope.js';
@@ -18,7 +18,33 @@ const bindingIdSchema=z.string().regex(/^[a-f0-9]{32}$/);
 const acknowledgementSchema=z.strictObject({binding_id:bindingIdSchema,tab_id:z.number().int().min(0).max(2147483647)});
 const restoreSchema=z.strictObject({url:z.string().max(8192),tab_id:z.number().int().min(0).max(2147483647)});
 const checkSchema=decisionSchema.extend({binding_id:bindingIdSchema});
+const bindingSchema = z.object({ binding_id: bindingIdSchema });
+type Restoration = { pending: Set<string>; signal: AbortSignal; tab?: number };
+
+function controlMessage(chunks: Buffer[]): unknown {
+  // The extension sends UTF-8 JSON without a BOM. Keep the BOM in the text
+  // so that JSON.parse rejects it. Mark lossy numbers as invalid for the
+  // numeric schemas without failing a new page for an old binding's counts.
+  const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Buffer.concat(chunks));
+  return parseUniqueJson(text, (value, token) => roundTripsAsNumber(value, token) ? value : Number.NaN);
+}
 export type BrowserDispatch = z.infer<typeof decisionSchema> & {main_document:boolean};
+// Chromium documents can lose their frame during asynchronous policy checks.
+// In that case do not commit the request count or the proxy grant.
+type FrameCheck = () => void | Promise<void>;
+export type BrowserAuthorization = (request: BrowserDispatch, checkFrame?: FrameCheck) => Promise<void | 'omit'>;
+interface FrameProof {
+  valid(): boolean;
+  path: string[];
+  revision: number;
+}
+// A renderer can close between enumerating page.frames() and releasing
+// its temporary session. The protocol error alone also describes a crash.
+function closedProbe(error: unknown, frame: Frame): boolean {
+  return error instanceof Error && !(error instanceof CollectorError) &&
+    /^(?:browserContext\.newCDPSession|cdpSession\.(?:send|detach)): Target page, context or browser has been closed$/.test(error.message) &&
+    frame.isDetached();
+}
 export interface LocalProxyHandler { readonly localOnly?: boolean; accepts(url:string):boolean; handle(req:http.IncomingMessage,res:http.ServerResponse):Promise<void> }
 
 // Browser-native pause points. TLS remains end-to-end; no response refetch or local CA.
@@ -27,7 +53,7 @@ export class BrowserRequestGate implements LocalProxyHandler {
   addonDirectory?: string;
   // Playwright seeds storage using a hidden, route-fulfilled empty page.
   // While it does so, the proxy must reject *every* upstream connection.
-  private restore?: { pending: Set<string>; signal: AbortSignal; tab?: number };
+  private restore?: Restoration;
   get localOnly(): boolean { return this.restore !== undefined; }
   private session?: CDPSession;
   private ownerSession?: CDPSession;
@@ -37,7 +63,12 @@ export class BrowserRequestGate implements LocalProxyHandler {
   private pageSignal?: AbortSignal;
   private mainFrame = '';
   private binding?:{id:string;url:string;acknowledged:boolean;tabId:number|null;ready:Promise<void>;resolve:()=>void};
-  private readonly ownedFrames=new Set<string>();
+  // Each attachment has a distinct identity even if a renderer reuses an ID.
+  private readonly ownedFrames = new Map<string, { parent?: string }>();
+  // A child seen only in an isolated renderer has no attachment in the
+  // top page's map. Keep removals only for the lifetime of each lookup.
+  private readonly frameProbes = new Set<Set<string>>();
+  private detachRevision = 0;
   private readonly pending=new Set<string>();
   private readonly owner = new ResourceScope();
   private readonly cdp = new ResourceScope();
@@ -57,7 +88,7 @@ export class BrowserRequestGate implements LocalProxyHandler {
   private readyResolve!: () => void;
   private readonly ready = new Promise<void>(resolve => {this.readyResolve=resolve;});
   constructor(private readonly backend:'chromium'|'camoufox',
-    private readonly authorize:(request:BrowserDispatch)=>Promise<void | 'omit'>,
+    private readonly authorize: BrowserAuthorization,
     private readonly fail:(error:CollectorError)=>void) {
     this.owner.defer('stop', () => { this.initialization.stop(); this.stopped.abort(new CollectorError('CANCELLED', 'browser_guard', 'The request gate is closing.')); }, 0);
     this.owner.defer('binding', () => this.unbind(), 10);
@@ -149,7 +180,7 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       signal.removeEventListener('abort', disconnect);
     }
   }
-  private async detachSession(session: CDPSession, connected: () => boolean): Promise<void> {
+  private async detachSession(session: CDPSession, connected: () => boolean, probe?: Frame): Promise<void> {
     const failures: CleanupFailure[] = [];
     const disconnected = () => {
       if (this.disconnected.signal.aborted) return true;
@@ -161,7 +192,8 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
     try { await this.command(() => session.detach()); }
     catch (error) {
       // A disconnect can explain a native protocol error, never a failed write.
-      if ((error instanceof CollectorError && error.code === 'STORAGE_ERROR') || !disconnected())
+      if ((error instanceof CollectorError && error.code === 'STORAGE_ERROR') ||
+          (!disconnected() && !(probe && closedProbe(error, probe))))
         failures.unshift({ resource: 'detach', error });
     }
     if (failures.length) throw decideCleanup(undefined, failures);
@@ -203,27 +235,140 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       checkAbort(this.stopped.signal);
     });
   }
+  // A site-isolated iframe has its own renderer. Its nested documents
+  // need not appear in the top page's Page.frameAttached events. Check
+  // the live subtree for this request only, without caching child IDs.
+  private async nestedDocument(page: Page, id: string, signal: AbortSignal, removed: ReadonlySet<string>): Promise<FrameProof | undefined> {
+    if (!id || typeof id !== 'string') return;
+    // A chain can span several renderer sessions, in either discovery
+    // order. Every link must lead back to the current page after detach.
+    const known = new Map(this.ownedFrames);
+    const links = new Map<string, { parent: string; frame: Frame }>();
+    const revision = this.detachRevision;
+    const connected = () => !page.isClosed() && !!page.context().browser()?.isConnected();
+    for (const frame of page.frames()) {
+      checkAbort(signal);
+      if (frame.page() !== page || frame.isDetached() || !frame.parentFrame()) continue;
+      let session: CDPSession;
+      try { session = await this.command(() => page.context().newCDPSession(frame)); }
+      catch (error) {
+        // Same-process frames share the parent's session.
+        if (error instanceof Error && !(error instanceof CollectorError) &&
+            error.message.includes('This frame does not have a separate CDP session')) continue;
+        if (closedProbe(error, frame) && connected()) continue;
+        throw error;
+      }
+      let result;
+      try {
+        checkAbort(signal);
+        result = await this.command(() => session.send('Page.getFrameTree'));
+      } catch (error) {
+        if (closedProbe(error, frame) && connected()) continue;
+        throw error;
+      } finally {
+        await this.detachSession(session, connected, frame);
+      }
+      checkAbort(signal);
+      if (!connected()) return;
+      if (frame.isDetached()) continue;
+      const { frameTree } = result;
+      if (!frameTree.frame.parentId || frameTree.frame.id === this.mainFrame) continue;
+      const stack = [frameTree];
+      while (stack.length) {
+        const node = stack.pop()!;
+        const { id: childId, parentId } = node.frame;
+        if (!childId || !parentId || childId === this.mainFrame) return;
+        // An iframe can appear as a leaf in its parent's tree and as
+        // the root of its own renderer. Inspect both sets of children.
+        const previous = links.get(childId);
+        if (previous && previous.parent !== parentId) return;
+        if (known.has(childId) && known.get(childId)?.parent !== parentId) return;
+        links.set(childId, { parent: parentId, frame });
+        for (const child of node.childFrames ?? [])
+          if (child.frame.parentId === node.frame.id) stack.push(child);
+      }
+      const seen = new Set<string>();
+      let current = id;
+      while (links.has(current)) {
+        if (seen.has(current)) return;
+        seen.add(current);
+        current = links.get(current)!.parent;
+      }
+      const anchor = this.ownedFrames.get(current);
+      if (!anchor) continue;
+      if (known.has(current) && known.get(current) !== anchor) return;
+      const valid = () => {
+        if (page.isClosed() || removed.has(current) || this.ownedFrames.get(current) !== anchor) return false;
+        for (const child of seen) {
+          // The page's detach event can precede Playwright's isDetached().
+          if (removed.has(child) || (known.has(child) && this.ownedFrames.get(child) !== known.get(child))) return false;
+          const { frame, parent } = links.get(child)!;
+          if (this.ownedFrames.has(child) && this.ownedFrames.get(child)?.parent !== parent) return false;
+          if (frame.isDetached() || frame.page() !== page || !frame.parentFrame()) return false;
+        }
+        return true;
+      };
+      return { valid, path: [...seen, current], revision };
+    }
+  }
+  private async documentCheck(page: Page, id: string, signal: AbortSignal, removed: ReadonlySet<string>): Promise<FrameCheck> {
+    const denied = () => new CollectorError('POLICY_DENIED', 'browser_guard', 'Navigation is outside the owned page.');
+    let proof = await this.nestedDocument(page, id, signal, removed);
+    return () => {
+      checkAbort(signal);
+      if (!proof?.valid()) throw denied();
+      // The page CDP session misses removals inside another renderer.
+      // Playwright sees them, but its Frame objects carry no public CDP ID.
+      // Re-read the path on a detach so losing a sibling alone is harmless.
+      if (proof.revision !== this.detachRevision) {
+        const previous = proof;
+        return this.nestedDocument(page, id, signal, removed).then(next => {
+          checkAbort(signal);
+          if (!previous.valid() || !next?.valid() || next.revision !== this.detachRevision ||
+              next.path.length !== previous.path.length || next.path.some((part, i) => part !== previous.path[i]))
+            throw denied();
+          proof = next;
+        });
+      }
+    };
+  }
   private async dispatchChromium(event:any, owner: AbortSignal | undefined):Promise<void>{
     const session=this.session;if(!session || this.disconnected.signal.aborted)return;
     if (!owner || owner.aborted) {
       await this.cancelPausedRequest(session, event.requestId, owner ? 'Aborted' : 'BlockedByClient');
       return;
     }
+    let removed: Set<string> | undefined;
     this.pending.add(event.requestId);
     try{
       if(!this.page||!this.ownerSession)throw new CollectorError('POLICY_DENIED','browser_guard','No page owns this browser request.');
       const count=event.redirectedRequestId ? (this.redirects.get(event.redirectedRequestId)??0)+1 : 0;
       this.redirects.set(event.requestId,count);
-      let main=false;
+      let main=false, checkFrame: FrameCheck | undefined;
       if(event.resourceType==='Document'){
-        if(!this.ownedFrames.has(event.frameId))throw new CollectorError('POLICY_DENIED','browser_guard','Navigation is outside the owned page.');
+        const id = event.frameId, attachment = this.ownedFrames.get(id);
+        if (attachment) {
+          checkFrame = () => {
+            checkAbort(owner);
+            if (this.ownedFrames.get(id) !== attachment)
+              throw new CollectorError('POLICY_DENIED','browser_guard','Navigation is outside the owned page.');
+          };
+        } else {
+          removed = new Set<string>();
+          this.frameProbes.add(removed);
+          checkFrame = await this.documentCheck(this.page, id, owner, removed);
+        }
+        const refresh = checkFrame();
+        if (refresh) { await refresh; checkAbort(owner); }
         main=this.mainFrame===event.frameId;
       }
       const body=event.request.postDataEntries;
       const body_bytes=body?.every((part:any)=>typeof part.bytes==='string') ? body.reduce((n:number,part:any)=>n+Buffer.from(part.bytes,'base64').length,0) :
         typeof event.request.postData==='string' ? Buffer.byteLength(event.request.postData) : event.request.hasPostData ? -1 : 0;
-      const decision = await this.authorize({...decisionSchema.parse({url:event.request.url,method:event.request.method,type:event.resourceType,redirect_count:count,body_bytes}),main_document:main});
+      const decision = await this.authorize({...decisionSchema.parse({url:event.request.url,method:event.request.method,type:event.resourceType,redirect_count:count,body_bytes}),main_document:main}, checkFrame);
       checkAbort(owner);
+      const refresh = checkFrame?.();
+      if (refresh) { await refresh; checkAbort(owner); }
       if (!this.pending.delete(event.requestId)) return;
       if (decision === 'omit')
         await this.command(() => session.send('Fetch.failRequest', { requestId: event.requestId, errorReason: 'BlockedByClient' }));
@@ -231,10 +376,15 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
     }catch(error){
       // Unbind already took the old pending ids. A new page can use the same
       // id while an earlier authorization or protocol reply is still pending.
-      if (owner !== this.pageSignal) return;
       const failure=error instanceof CollectorError?error:new CollectorError('POLICY_DENIED','browser_guard','Browser request guard could not validate a request.');
-      if (this.pending.delete(event.requestId)) await this.cancelPausedRequest(session, event.requestId, owner.aborted ? 'Aborted' : 'BlockedByClient');
-      if(!owner.aborted)this.fail(failure);
+      if (owner === this.pageSignal && this.pending.delete(event.requestId))
+        await this.cancelPausedRequest(session, event.requestId, owner.aborted ? 'Aborted' : 'BlockedByClient');
+      if (owner === this.pageSignal && !owner.aborted) this.fail(failure);
+      // A retired binding cannot report to the next page. Its callback
+      // owner still needs to join a failed temporary session release.
+      else if (failure !== owner.reason && (failure.code === 'STORAGE_ERROR' || failure.code === 'INTERNAL_ERROR')) throw failure;
+    } finally {
+      if (removed) this.frameProbes.delete(removed);
     }
   }
   bind(page: Page, signal: AbortSignal): Promise<void> {
@@ -256,6 +406,7 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       let pending: string[] = [];
       scope.defer('clear-page', () => {
         this.pageSignal = undefined;
+        this.frameProbes.clear();
         this.page=undefined;this.binding=undefined;this.mainFrame='';this.redirects.clear();this.ownedFrames.clear();
         pending=[...this.pending];this.pending.clear();
       }, 0);
@@ -289,17 +440,55 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
         return this.detachSession(session, () => !page.isClosed() && !!page.context().browser()?.isConnected());
       },10);
       checkAbort(signal); this.ownerSession=session;
-      const attached=(event:any)=>{if(!signal.aborted&&this.ownedFrames.has(event.parentFrameId))this.ownedFrames.add(event.frameId);};
-      const detached=(event:any)=>{if(!signal.aborted&&event.reason!=='swap')this.ownedFrames.delete(event.frameId);};
+      const invalidate = () => { if (!signal.aborted) this.detachRevision++; };
+      owner.defer('playwright-frame-detached', () => { page.off?.('framedetached', invalidate); }, 0);
+      page.on?.('framedetached', invalidate);
+      const attach = (id: string, parent: string) => {
+        if (!id || !this.ownedFrames.has(parent) || this.ownedFrames.has(id)) return false;
+        this.ownedFrames.set(id, { parent });
+        return true;
+      };
+      const remove = (frameId: string) => {
+        for (const probe of this.frameProbes) probe.add(frameId);
+        this.ownedFrames.delete(frameId);
+        // A parent always enters before its children. A single pass in
+        // insertion order drops all descendants even without child events.
+        for (const [id, { parent }] of this.ownedFrames) if (parent && !this.ownedFrames.has(parent)) {
+          this.ownedFrames.delete(id);
+        }
+      };
+      // Events can arrive before the initial tree reply is consumed.
+      // Replay in order so a stale snapshot cannot restore a removed subtree.
+      let changes: Array<() => void> | undefined;
+      const attached = ({frameId, parentFrameId}: {frameId: string; parentFrameId: string}) => {
+        if (signal.aborted) return;
+        if (changes) changes.push(() => attach(frameId, parentFrameId));
+        else attach(frameId, parentFrameId);
+      };
+      const detached = ({frameId, reason}: {frameId: string; reason: string}) => {
+        if (signal.aborted || reason === 'swap') return;
+        if (changes) changes.push(() => remove(frameId));
+        else remove(frameId);
+      };
       owner.defer('frame-attached-listener',()=>{session.off('Page.frameAttached',attached);},0);
       session.on('Page.frameAttached',attached);
       owner.defer('frame-detached-listener',()=>{session.off('Page.frameDetached',detached);},0);
       session.on('Page.frameDetached',detached);
       checkAbort(signal);
       await this.command(() => session.send('Page.enable')); checkAbort(signal);
+      changes = [];
       const {frameTree}=await this.command(() => session.send('Page.getFrameTree')); checkAbort(signal);
       this.mainFrame=frameTree.frame.id;
-      const remember=(tree:any)=>{this.ownedFrames.add(tree.frame.id);for(const child of tree.childFrames??[])remember(child);};remember(frameTree);
+      this.ownedFrames.set(this.mainFrame, {});
+      const trees = [frameTree];
+      for (const tree of trees) {
+        for (const child of tree.childFrames ?? []) {
+          if (child.frame.parentId !== undefined && child.frame.parentId !== tree.frame.id) continue;
+          if (attach(child.frame.id, tree.frame.id)) trees.push(child);
+        }
+      }
+      for (const change of changes) change();
+      changes = undefined;
       await this.command(() => session.send('Network.setCacheDisabled',{cacheDisabled:true}));checkAbort(signal);return;
     }
     let timeout:ReturnType<typeof setTimeout>|undefined;let aborted:()=>void=()=>{};
@@ -328,11 +517,16 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
   async idle(): Promise<void> { await this.dispatches.drain(); }
   handle(req:http.IncomingMessage,res:http.ServerResponse):Promise<void>{
     if(this.stopped.signal.aborted){res.destroy();return Promise.resolve();}
-    const owner = this.pageSignal;
-    const work=this.dispatches.run(()=>this.decide(req,res,owner));
+    // Capture eligibility before queuing the callback. Reading a split body
+    // can span attach(), an acknowledgement, cancellation or a new page.
+    const restore = this.restore;
+    const owner = this.binding && (this.binding.acknowledged || req.url === this.controlUrl + '/bound')
+      ? this.pageSignal : undefined;
+    const work=this.dispatches.run(()=>this.decide(req,res,owner,restore));
     this.callbacks.task('local-decision',()=>work);return work;
   }
-  private async decide(req:http.IncomingMessage,res:http.ServerResponse,owner:AbortSignal|undefined):Promise<void>{
+  private async decide(req:http.IncomingMessage,res:http.ServerResponse,owner:AbortSignal|undefined,
+    restore: Restoration | undefined):Promise<void>{
     res.setHeader('content-type','application/json');res.setHeader('cache-control','no-store');
     if(req.url===this.controlUrl+'/ready'&&req.method==='POST'){this.readyResolve();res.end('{}');return;}
     if(req.url===this.binding?.url&&req.method==='GET'){res.end('{}');return;}
@@ -343,28 +537,29 @@ fetch(control+'/ready',{method:'POST'}).catch(()=>{});`;
       let length=0;const chunks:Buffer[]=[];
       for await(const chunk of req){length+=chunk.length;if(length>16384)throw new Error();chunks.push(chunk);}
       if(storage){
-        const restore=this.restore;
-        if(!restore||restore.signal.aborted||this.stopped.signal.aborted||owner||this.pageSignal){
+        if(!restore||restore!==this.restore||restore.signal.aborted||this.stopped.signal.aborted||owner||this.pageSignal){
           res.end('{"allow":false}');return;
         }
-        const value=restoreSchema.parse(parseUniqueJson(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks))));
+        const value=restoreSchema.parse(controlMessage(chunks));
         if((restore.tab!==undefined&&restore.tab!==value.tab_id)||!restore.pending.delete(value.url)){
           res.end('{"allow":false}');return;
         }
         restore.tab=value.tab_id;
         res.end('{"allow":true}');return;
       }
-      if (!owner || owner.aborted) { res.end('{"allow":false}'); return; }
-      const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      if (!owner || owner.aborted || owner !== this.pageSignal) { res.end('{"allow":false}'); return; }
+      const body=controlMessage(chunks);
       if(acknowledgement){
         const value=acknowledgementSchema.parse(body),binding=this.binding;
         if(!this.page||!binding||value.binding_id!==binding.id||binding.tabId!==null&&binding.tabId!==value.tab_id){res.end('{"allow":false}');return;}
         binding.tabId=value.tab_id;binding.acknowledged=true;binding.resolve();res.end('{"allow":true}');return;
       }
-      const {binding_id,...value}=checkSchema.parse(body),binding=this.binding;
       // Delayed decisions from a closed/previous page cannot spend a new page's
-      // budget or fail its run. They remain denied without affecting its owner.
-      if(!this.page||!binding?.acknowledged||binding_id!==binding.id){res.end('{"allow":false}');return;}
+      // budget or fail its run. Check ownership before validating the payload.
+      if(!this.page||!this.binding?.acknowledged||bindingSchema.parse(body).binding_id!==this.binding.id){
+        res.end('{"allow":false}');return;
+      }
+      const {binding_id,...value}=checkSchema.parse(body);
       const decision = await this.authorize({...value,main_document:value.type==='main_frame'});
       res.end(owner.aborted || decision === 'omit' ? '{"allow":false}' : '{"allow":true}');
     }catch(error){

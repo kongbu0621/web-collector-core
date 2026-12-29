@@ -24,15 +24,49 @@ node scripts/verify-dependencies.mjs
 
 独立 npm 包声明 12 个精确版本的直接依赖。间接依赖范围由安装时的 npm 解析。复核时源码锁有 145 项，消费端锁有 144 项，源码专用的 TypeScript 未随包安装。在 Linux x64、Windows x64 与 GX10 的预期清单中，各有 15 个其他平台可选包被省略。不能用 Linux 的二进制清单证明 Windows 验收。
 
-[消费端差异及许可文件](evidence/v01-consumer-notices.json)列出发生变化的 20 个包，包括版本、许可、SHA-512 和共 20 个许可文件的 SHA-256。复核时用实际归档里的 consumer.json 重建安装清单摘要，先核对源码锁全部原包，再复核差异项。下面命令不下载依赖，本地缺少原包时可显式使用前述补取选项。
+[消费端差异及许可文件](evidence/v01-consumer-notices.json)列出发生变化的 21 个包，包括版本、许可、SHA-512 和共 21 个许可文件的 SHA-256。复核时用实际归档里的 consumer.json 重建安装清单摘要，先核对源码锁全部原包，再复核差异项。下面命令不下载依赖，本地缺少原包时可显式使用前述补取选项。
 
 ```bash
-python3 scripts/review-archives.py --cache "$(npm config get cache)" --archives /absolute/package-archives --consumer /absolute/consumer.json
+python3 scripts/review-archives.py --cache "$(npm config get cache)" --archives /absolute/package-archives --consumer /absolute/consumer.json --platform linux-x64
 ```
+
+Linux 和 Windows 均在初装、卸载前和离线重装后读取实际安装文件。项目本身按 `package.json` 和其中 `files` 列出的具体文件及目录，与本次源码和编译输出按相对路径逐文件核对字节，包括 LICENSE、使用说明、第三方材料和示例。缺少文件、出现额外文件、以链接代替文件或内容不同都会导致检查失败。项目根目录下的 node_modules 单独按消费端锁核对。
+
+安装验收使用初始没有其他依赖的一次性应用。应用声明、公开锁的根条目和安装包条目必须指向同一份本地压缩包。隐藏锁 `node_modules/.package-lock.json` 必须与公开锁中的实装条目一致。Linux 核对命令链接、目标和执行权限，Windows 核对 npm 生成的批处理、PowerShell 和 Shell 三种入口的相对目标、参数转发及文件内容是否保持一致。卸载后应用声明应恢复原样，公开锁和仍存在的隐藏锁都不能有残留依赖。允许 npm 留下空的作用域目录和空的 `.bin`。有其他依赖的业务项目不适用这项清空检查。
+
+Linux 安装包验收逐条比对分页任务的原始交付和 JSONL、JSON、CSV 导出结果。核对记录顺序、完整字段、导出报告中的任务快照及文件摘要。CSV 由 Python 标准库读取，同时核对列名、展示列和每行的 `record_json`。分页样例的 `source_record_id` 为空，带显示转义的 ID 由专门的导出测试覆盖。每次导出后复核原任务目录未变。
+
+Linux 安装包验收另行核对由 CLI 和 SDK 各自清理的一个任务。预览前逐个核对导出文件的 SHA-256，并记录全部四个任务的来源、末次事件序号、文件数和字节数。核对预览报告中的保护范围和统计，确认预览、查询以及被拒绝的导出都未改变测试数据。每次删除后立即校验其他任务和导出目录的文件名、类型、权限与内容，避免后一次删除掩盖前一次的误改。每次清理后核对执行报告、保护项和完成回执，确认原任务、导出和暂存内容都已移除。离线重装后再次核对两份回执的原始字节及清理目录。
+
+所有写入进程退出后，验收程序对整个测试数据目录的相对路径、文件类型、权限和文件内容计算摘要，卸载后复核。离线重装后还要核对原锁和数据摘要。Linux 通过重装生成的 `web-collector` 命令逐一读回 18 个保留任务，双浏览器安装另有 4 个任务。任务清单来自采集时的实际输出，包括恢复、重试和失败任务，排除已由清理用例删除的两个任务。每项核对记录、状态、事件序列、SQLite 和命令输出。Python 示例仅交付记录和摘要，其事件按落盘文件与 SQLite 交叉核对。读回后重新验证安装树并再次卸载，检查两份锁、残留目录和数据摘要。Windows 原生作业在初装和重装后分别用 `web-collector.cmd`、`web-collector.ps1` 和 Git for Windows 的 Shell 入口读取全部 18 个任务，按场景核对原始事件、记录、SQLite、任务状态与命令输出。两平台均在读取后再次确认数据未变。该检查不执行离线浏览器采集。
+
+安装验收核对第三方包的 npm 官方原包地址。逐个比较磁盘上的包声明与消费端锁中的系统、处理器、运行库、必需和可选依赖声明。按 SHA-512 匹配已复核的原包时，还要核对这五项，覆盖安装位置变动和未安装的可选包。各次安装树和单列声明须一致。安装结果的 `consumerNotices.platform` 标明实际平台，`consumerNotices.packages` 按包的安装路径保存文件相对路径和 SHA-256。嵌套的依赖单独计入其所属包。当前每个平台安装 129 个第三方包，共 130 份声明。目录没有单列声明时保留空数组。归档复核会合并源码锁和消费端差异的原包清单，排除源码专用及本平台省略的依赖，再逐项比对。缺少该字段的旧报告只能用原提交的程序复核。
+
+离线程序按原包的系统、处理器和运行库要求重算省略项，核对直接依赖的版本与原包完整性，从每个引用方就近解析必需依赖并复核精确版本。生成新清单时也要通过这些检查。当前 21 个差异包均无平台限制。
 
 公共工作流分别核对 Linux 两次干净安装和 Windows 原生安装。间接版本、完整性值、声明或来源专用路径变化时保留实际结果，消费端复核项标为 BLOCKED。应重新检查新增和移除的依赖、原包和许可，再更新差异清单。清点完成不代表已获准重打包或再分发。
 
-[主干严格验收 52031850581](https://github.com/kongbu0621/web-collector-core/actions/runs/52031850581) 中，同一安装包在 Linux 汇总任务解析到 `minimatch@11.0.28`，早先的双浏览器和 Windows 任务仍解析到 `11.0.27`。该次 A30 保留 BLOCKED。按汇总归档的 `consumer.json` 复核两版原包，运行依赖和 BlueOak-1.0.0 的 `LICENSE.md` 摘要不变。当前消费端清单只接受新解析及其对应的完整性值。源码锁仍为 `11.0.12`。本清单用于验收，不能固定将来安装的间接版本。消费方需要重复构建时，应保留自己首次验证通过的锁文件，之后用 `npm ci` 复装。
+清单的 `manifests` 按差异包路径保存原包声明的依赖、可选依赖、同伴依赖及其可选标记和平台条件。无相关声明的包也保留空对象。当前 21 份清单包含 17 条普通必需依赖和 1 条必需同伴依赖。例如，消费端的 `minimatch@11.0.31` 要求 `@isaacs/nonrecursive-glob-match@^1.1.14` 和 `brace-expansion@^5.1.6`，仅符合源码锁旧版的范围仍可能导致验收失败。
+
+使用 `--consumer` 时须安装项目指定版本的 Node。默认平台为 Linux x64，与 CI 独立安装任务一致。复核其他平台的消费端记录时，按记录来源显式指定 `--platform win32-x64` 或 `--platform linux-arm64`。脚本在比较清单或用 `--output` 写出新清单前，根据原包声明、实际省略路径和目标平台复查安装树，不执行原包代码。清单本身仍可跨平台使用。
+
+原包复核和 CI 按实际安装位置检查已知原包的依赖关系，覆盖当前使用的精确版本、插入符、波浪号、通配符 `*`、最低版本、严格小于某一版本的上限和带上界的区间。回放遇到尚未支持的范围语法会失败。新解析仍由 npm 安装，未复核原包的完整依赖声明只能在实装时检查，A30 保持阻塞。更新清单后须重新核对候选中的清单摘要。历史运行应在原提交上回放。
+
+[主干严格验收 52031850581](https://github.com/kongbu0621/web-collector-core/actions/runs/52031850581) 中，同一安装包在 Linux 汇总任务解析到 `minimatch@11.0.28`，早先的双浏览器和 Windows 任务仍解析到 `11.0.27`。该次 A30 保留 BLOCKED。按汇总归档的 `consumer.json` 复核两版原包，运行依赖和 BlueOak-1.0.0 的 `LICENSE.md` 摘要不变。
+
+[PR #34 验收 52393768170](https://github.com/kongbu0621/web-collector-core/actions/runs/52393768170) 的 Linux 和 Windows 安装均解析到 `minimatch@11.0.29`。核对两版原包，源码及构建文件有变化，运行依赖、Node 版本要求和许可文件摘要一致。同轮较早的 Windows 和双浏览器安装解析到 `@isaacs/nonrecursive-glob-match@1.1.13`，Linux 汇总安装解析到 `1.1.14`。两版原包均无运行依赖，代码有变化，BlueOak-1.0.0 的许可文件摘要一致。该次 A30 保留 BLOCKED。
+
+GX10 重新解析并安装后，从原包重建的清单与该次 Linux 汇总记录对应的清单一致。
+
+[PR #34 验收 52405071161](https://github.com/kongbu0621/web-collector-core/actions/runs/52405071161) 的 Windows 原生安装解析到 `minimatch@11.0.30`，与原清单不符。GX10 独立安装复现了这项变化。对照两个版本的原包，变动限于包声明、两种模块格式的压缩文件及其源映射。新版本将 `@isaacs/nonrecursive-glob-match` 的依赖范围从 `^1.1.13` 改为 `^1.1.14`，实装仍为 `1.1.14`。Node 版本要求与 BlueOak-1.0.0 许可文件摘要不变。原运行的 A30 阻塞记录保留。
+
+[PR #40 验收 52571664794](https://github.com/kongbu0621/web-collector-core/actions/runs/52571664794) 中，Linux 和 Windows 安装均解析到 `minimatch@11.0.31`，与前一版本的运行依赖、Node 版本要求和许可文件摘要一致。
+
+当前消费端清单只接受 `minimatch@11.0.31` 和 `@isaacs/nonrecursive-glob-match@1.1.14` 及其对应的 SHA-512，源码锁仍分别为 `11.0.12` 和 `1.1.0`。本清单用于验收，不能固定将来安装的间接版本。消费方需要重复构建时，应保留自己首次验证通过的锁文件，之后用 `npm ci` 复装。
+
+[PR #42 验收 52287538096](https://github.com/kongbu0621/web-collector-core/actions/runs/52287538096) 中，Linux 两次干净安装和 Windows 原生安装均解析到 `adm-zip@0.6.2`，触发 A30 阻塞。按三份安装记录核对源码锁与消费端差异，新增差异只有该包。两个版本的原包均未声明运行依赖，MIT 的 `LICENSE` 内容一致，包内代码有变动。消费端清单已更新，源码锁仍使用 `0.6.1`。原运行的阻塞结论保留。
+
+[PR #42 验收 52295627696](https://github.com/kongbu0621/web-collector-core/actions/runs/52295627696) 中，Windows 安装仍解析到 `adm-zip@0.6.2`，两次 Linux 安装解析到 `0.6.3`，该次 A30 保留 BLOCKED。复核两版原包后确认 MIT 许可文件内容一致，均无运行依赖，代码和类型声明有变化。当前消费端清单只接受 `0.6.3` 及其对应的 SHA-512，源码锁仍为 `0.6.1`。
 
 ## 需要单独复核的依赖
 
@@ -46,8 +80,8 @@ python3 scripts/review-archives.py --cache "$(npm config get cache)" --archives 
 
 浏览器可执行文件及其附带组件不在 npm 安装包内。三个平台各有完整 Chromium 或 Chrome、无界面构建和 Camoufox 的锁定条目。下载时验证归档摘要，运行前验证所选文件。完整构建、无界面构建和不同平台的条款与随附文件应分别检查。参阅 [Chrome 附加条款](https://www.google.com/chrome/terms/)、[Camoufox 上游](https://github.com/daijro/camoufox)和 [Mozilla 软件分发政策](https://www.mozilla.org/en-US/foundation/trademarks/distribution-policy/)。
 
-[九个原始归档的复核摘要](evidence/v01-browser-notices.json)记录各自的平台、构建名、ZIP 摘要和按文件名找到的单列声明。Linux 与 Windows x64 的无界面构建各有 LICENSE.headless_shell，Linux x64 完整 Chrome 还提供 WidevineCdm/LICENSE。其他六个包未匹配单列名称。该检查没有遍历二进制中的内置声明或每一份嵌套资源包。
+[九个原始归档的复核摘要](evidence/v01-browser-notices.json)记录各自的平台、构建名、对应平台的完整锁文件摘要、ZIP 摘要和按文件名找到的单列声明。Linux 与 Windows x64 的无界面构建各有 LICENSE.headless_shell，Linux x64 完整 Chrome 还提供 WidevineCdm/LICENSE。其他六个包未匹配单列名称。该检查没有遍历二进制中的内置声明或每一份嵌套资源包。
 
-在对应源码根目录运行 `python3 scripts/review-browser-archives.py --archives /absolute/browser-archives`，目录内按 SHA-256 小写十六进制摘要加 .zip 命名。程序只读取本地归档，复核完整摘要和单列声明，缺失或不一致即失败。参见[候选包复核](v01-candidate.md)。
+在对应源码根目录运行 `python3 scripts/review-browser-archives.py --archives /absolute/browser-archives`，目录内按 SHA-256 小写十六进制摘要加 .zip 命名。程序只读取本地归档，按安装器使用的目录核对 9 份 ZIP 中全部 111 个锁定文件的路径和摘要，并复核完整归档与单列声明。锁定文件缺失、重名、类型或内容不符时均会失败。即使 ZIP 没变，修改版本、下载地址或文件清单也须重新复核平台锁，更新清单和候选检查中的清单摘要。参见[候选包复核](v01-candidate.md)。
 
 工程清点覆盖本仓库的依赖解析和实际包边界。报告保留 `redistribution_clearance = NOT_ASSESSED`。本次没有批准或实施第三方二进制再分发。若交付范围扩大至离线镜像、浏览器缓存、原生模块合集或对外服务，先按具体用途核对许可、源代码、声明、商标及相关组件。

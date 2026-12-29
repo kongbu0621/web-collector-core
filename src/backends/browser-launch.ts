@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
-import { access, constants, lstat, mkdtemp, rm, stat } from 'node:fs/promises';
+import { lstatSync } from 'node:fs';
+import { access, constants, lstat, mkdtemp, open, readdir, rm, rmdir, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,6 +30,17 @@ const fixedPrefs = {
 
 function workerInput(files: BrowserFiles, headless: boolean, saved?: CamoufoxProfile) {
   return JSON.stringify({ executable: files.executable, headless, config: saved?.config, prefs: saved?.prefs });
+}
+
+// A spread of process.env loses Windows' case-insensitive lookup. Remove
+// stale slices before merging either environment, including any extra tail.
+function clearCamoufoxOverrides(env: NodeJS.ProcessEnv, worker = false): void {
+  for (const key of Object.keys(env)) {
+    const name = process.platform === 'win32' ? key.toUpperCase() : key;
+    if (name.startsWith('CAMOU_CONFIG_') ||
+        (worker && (name === 'PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD' || name === 'CAMOUFOX_INSTALL_DIR')))
+      delete env[key];
+  }
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -89,6 +101,37 @@ export async function launcherAvailable(backend: BrowserFiles['backend']): Promi
   return true;
 }
 
+// Keep the directory open until cleanup. An unlinked inode can otherwise
+// be reused immediately by an unrelated directory at the same path.
+async function chromiumTemporary() {
+  const path = await mkdtemp(join(resolve(tmpdir()), 'web-collector-chromium-'));
+  const info = await lstat(path, { bigint: true });
+  if (!info.isDirectory()) throw new Error('Browser temporary directory unavailable.');
+  const pin = await open(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW).catch(() => undefined);
+  const check = (current: typeof info) => {
+    if (!current.isDirectory() || current.dev !== info.dev || current.ino !== info.ino)
+      throw new Error('Browser temporary directory changed.');
+  };
+  return { path, pin, check };
+}
+
+async function removeChromiumTemporary({ path, pin, check }: Awaited<ReturnType<typeof chromiumTemporary>>) {
+  try {
+    check(await lstat(path, { bigint: true }));
+    if (pin) {
+      check(await pin.stat({ bigint: true }));
+      // Never recurse through the original name. Even between the identity
+      // check and removal it can be replaced. Preserve non-UTF-8 filenames.
+      const root = `/proc/self/fd/${pin.fd}/`;
+      for (const name of await readdir(root, { encoding: 'buffer' }))
+        await rm(Buffer.concat([Buffer.from(root), name]), { recursive: true });
+      check(await lstat(path, { bigint: true }));
+    }
+    // A failed open never hands the path to Chromium. Only remove it empty.
+    await rmdir(path);
+  } finally { await pin?.close(); }
+}
+
 // Linux Chromium can leave shared memory files in TMPDIR after shutdown.
 // Reserve the directory separately, before starting the browser acquisition.
 // A close racing with either acquisition must be able to join both of them.
@@ -96,22 +139,32 @@ export async function acquireBrowser(scope: ResourceScope, phase: number, files:
   signal: AbortSignal, proxy?: LaunchOptions['proxy'], saved?: CamoufoxProfile, guardAddon?: string) {
   checkAbort(signal);
   let scratch: string | undefined;
+  let launchFiles = files;
   if (files.backend === 'chromium' && process.platform === 'linux') {
-    const temporary = await scope.acquire('chromium-temporary', async () => {
-      const path = await mkdtemp(join(resolve(tmpdir()), 'web-collector-chromium-'));
-      const info = await lstat(path, { bigint: true });
-      if (!info.isDirectory()) throw new Error('Browser temporary directory unavailable.');
-      return { path, info };
-    }, async ({ path, info }) => {
-      const current = await lstat(path, { bigint: true });
-      if (!current.isDirectory() || current.dev !== info.dev || current.ino !== info.ino)
-        throw new Error('Browser temporary directory changed.');
-      await rm(path, { recursive: true });
-    }, phase + 1);
-    scratch = temporary.path;
+    const temporary = await scope.acquire('chromium-temporary', chromiumTemporary, removeChromiumTemporary, phase + 1);
+    if (!temporary.pin)
+      throw new CollectorError('CAPABILITY_UNAVAILABLE', 'browser_launch', 'Browser temporary directory unavailable.');
+    temporary.check(await temporary.pin.stat({ bigint: true }));
+    // Check both sides of the asynchronous launch. Until the second check
+    // passes, launchBrowser still owns and can close the new browser.
+    launchFiles = {
+      ...files,
+      recheck(phase) {
+        files.recheck?.(phase);
+        const current = lstatSync(temporary.path, { bigint: true });
+        temporary.check(current);
+        if (current.mode & 0o077n) throw new Error('Browser temporary directory is no longer private.');
+      },
+    };
+    // Full Chromium appends a singleton socket name. Linux sun_path has
+    // 108 bytes including the terminator. Keep the caller's private TMPDIR
+    // even when the browser needs a shorter name for that same directory.
+    const socket = join(temporary.path, 'org.chromium.Chromium.XXXXXX', 'SingletonSocket');
+    scratch = files.build === 'chromium-full' && Buffer.byteLength(socket) >= 108
+      ? `/proc/${process.pid}/fd/${temporary.pin.fd}` : temporary.path;
     checkAbort(signal);
   }
-  return scope.acquire('browser', () => launchBrowser(files, headless, signal, proxy, saved, guardAddon, scratch),
+  return scope.acquire('browser', () => launchBrowser(launchFiles, headless, signal, proxy, saved, guardAddon, scratch),
     launched => launched.browser.close(), phase);
 }
 
@@ -128,7 +181,7 @@ export async function launchBrowser(files: BrowserFiles, headless: boolean, sign
     config = generated.config;
     options = generated.options;
     const inherited = { ...process.env };
-    for (const key of Object.keys(inherited)) if (/^CAMOU_CONFIG_/.test(key)) delete inherited[key];
+    clearCamoufoxOverrides(inherited);
     options.env = { ...inherited, ...options.env } as Record<string, string>;
     prefs = options.firefoxUserPrefs;
   }
@@ -138,6 +191,7 @@ export async function launchBrowser(files: BrowserFiles, headless: boolean, sign
     const engine = await engineFor(files.backend);
     checkAbort(signal);
     files.recheck?.();
+    checkAbort(signal);
     const browser = await engine.launch({ ...options, proxy, timeout: 20000 });
     const resource = owner.defer('browser', () => browser.close());
     checkAbort(signal);
@@ -158,7 +212,7 @@ function configureEnvironment({ options, config }: GeneratedOptions, guardAddon?
   // Keep the temporary addon out of the persisted session. The OS encodes
   // each value independently, so never split a UTF-16 surrogate pair.
   const text = JSON.stringify(guardAddon ? { ...config, addons: [guardAddon] } : config);
-  for (const key of Object.keys(options.env)) if (key.startsWith('CAMOU_CONFIG_')) delete options.env[key];
+  clearCamoufoxOverrides(options.env);
   for (let start = 0, index = 1; start < text.length; index++) {
     let end = Math.min(start + 2047, text.length);
     if (text.codePointAt(end - 1)! > 0xffff) end--;
@@ -175,8 +229,9 @@ export async function camoufoxOptions(files: BrowserFiles, headless: boolean, si
     const input = workerInput(files, headless, saved);
     if (Buffer.byteLength(input) > maxMessageBytes) throw new Error();
     // camoufox-js logs the download skip to stdout, which carries a single JSON reply.
-    const env = { ...process.env, CAMOUFOX_INSTALL_DIR: files.directory };
-    for (const key of Object.keys(env)) if (/^CAMOU_CONFIG_|^PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD$/.test(key)) delete env[key as keyof typeof env];
+    const env = { ...process.env };
+    clearCamoufoxOverrides(env, true);
+    env.CAMOUFOX_INSTALL_DIR = files.directory;
     checkAbort(signal);
     const timeout = 15000, started = performance.now();
     const child = spawn(process.execPath, [optionsWorker], { env, stdio: ['pipe', 'pipe', 'pipe'] });
