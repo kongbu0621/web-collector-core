@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
 import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -32,6 +34,45 @@ test('GX10 P1 reads regular evidence without following links or waiting for pipe
       import { readBrowserEvidence } from './.github/ci/browsers.mjs';
       assert.throws(() => readBrowserEvidence(process.argv[1], 'cases.ndjson'), /regular evidence file/);
     `, dir], { timeout: 10000 });
+  }
+});
+
+test('GX10 P1 rejects evidence rewritten or replaced during a read', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'arm64-read-'));
+  const path = join(dir, 'arm64.json');
+  const original = encode({ status: 'PASS' });
+  const read = fs.readFileSync;
+  t.after(() => {
+    fs.readFileSync = read;
+    syncBuiltinESMExports();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  for (const change of [
+    () => {
+      writeFileSync(path, encode({ status: 'FAIL' }));
+      fs.utimesSync(path, 1, 1); // Deterministic even on coarse timestamp filesystems.
+    },
+    () => {
+      fs.renameSync(path, path + '.saved');
+      writeFileSync(path, original);
+    },
+  ]) {
+    writeFileSync(path, original);
+    let descriptor;
+    fs.readFileSync = (fd, ...args) => {
+      const bytes = read(fd, ...args);
+      if (typeof fd === 'number') {
+        descriptor = fd;
+        change();
+      }
+      return bytes;
+    };
+    syncBuiltinESMExports();
+    assert.throws(() => readBrowserEvidence(dir, 'arm64.json'), /changed while reading/);
+    assert.throws(() => fs.fstatSync(descriptor), { code: 'EBADF' });
+    fs.readFileSync = read;
+    syncBuiltinESMExports();
+    assert.deepEqual(readBrowserEvidence(dir, 'arm64.json'), read(path));
   }
 });
 

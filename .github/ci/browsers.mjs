@@ -51,12 +51,17 @@ export function readBrowserEvidence(dir, file) {
   const path = join(dir, file);
   const before = lstatSync(path, { bigint: true });
   assert.ok(before.isFile(), 'Expected a regular evidence file: ' + file);
+  const unchanged = stat => stat.isFile() && stat.dev === before.dev && stat.ino === before.ino &&
+    stat.size === before.size && stat.mtimeNs === before.mtimeNs && stat.ctimeNs === before.ctimeNs;
   const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
   try {
-    const current = fstatSync(fd, { bigint: true });
-    assert.ok(current.isFile() && current.dev === before.dev && current.ino === before.ino,
-      'Browser evidence changed while opening: ' + file);
-    return readFileSync(fd);
+    assert.ok(unchanged(fstatSync(fd, { bigint: true })), 'Browser evidence changed while opening: ' + file);
+    const bytes = readFileSync(fd);
+    // A matching digest for the bytes read does not establish that the
+    // named file still holds them. Recheck the path while the inode is held.
+    assert.ok(BigInt(bytes.length) === before.size && unchanged(lstatSync(path, { bigint: true })),
+      'Browser evidence changed while reading: ' + file);
+    return bytes;
   } finally { closeSync(fd); }
 }
 

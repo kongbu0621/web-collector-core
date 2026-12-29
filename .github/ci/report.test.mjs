@@ -494,6 +494,12 @@ test('file summaries and TAP reject contradictory fields and noncanonical counte
   const { manifest, cases, tap } = sampleShard(['test.mjs'], 1, 2, {});
   const check = (data = cases, output = tap) => checkFiles(manifest.files, data, output);
   assert.equal(check().pass, 2);
+  for (const end of ['', '\n', '\r\n'])
+    assert.equal(check(cases + end, tap.trimEnd() + end).pass, 2);
+  for (const extra of ['\uFEFF', '\u00a0', '\n\n', '\n \t']) {
+    assert.throws(() => check(cases + extra));
+    assert.throws(() => check(cases, tap.trimEnd() + extra));
+  }
   for (const extra of [{ status: 'FAIL' }, { platform: 'linux-x64' }])
     assert.throws(() => check(JSON.stringify({ ...JSON.parse(cases), ...extra })));
   for (const extra of [{ status: 'FAIL' }, { errors: 1 }]) {

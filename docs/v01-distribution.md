@@ -24,7 +24,7 @@ node scripts/verify-dependencies.mjs
 
 独立 npm 包声明 12 个精确版本的直接依赖。间接依赖范围由安装时的 npm 解析。复核时源码锁有 145 项，消费端锁有 144 项，源码专用的 TypeScript 未随包安装。在 Linux x64、Windows x64 与 GX10 的预期清单中，各有 15 个其他平台可选包被省略。不能用 Linux 的二进制清单证明 Windows 验收。
 
-[消费端差异及许可文件](evidence/v01-consumer-notices.json)列出发生变化的 20 个包，包括版本、许可、SHA-512 和共 20 个许可文件的 SHA-256。复核时用实际归档里的 consumer.json 重建安装清单摘要，先核对源码锁全部原包，再复核差异项。下面命令不下载依赖，本地缺少原包时可显式使用前述补取选项。
+[消费端差异及许可文件](evidence/v01-consumer-notices.json)列出发生变化的 21 个包，包括版本、许可、SHA-512 和共 21 个许可文件的 SHA-256。复核时用实际归档里的 consumer.json 重建安装清单摘要，先核对源码锁全部原包，再复核差异项。下面命令不下载依赖，本地缺少原包时可显式使用前述补取选项。
 
 ```bash
 python3 scripts/review-archives.py --cache "$(npm config get cache)" --archives /absolute/package-archives --consumer /absolute/consumer.json
@@ -32,7 +32,19 @@ python3 scripts/review-archives.py --cache "$(npm config get cache)" --archives 
 
 公共工作流分别核对 Linux 两次干净安装和 Windows 原生安装。间接版本、完整性值、声明或来源专用路径变化时保留实际结果，消费端复核项标为 BLOCKED。应重新检查新增和移除的依赖、原包和许可，再更新差异清单。清点完成不代表已获准重打包或再分发。
 
-[主干严格验收 52031850581](https://github.com/kongbu0621/web-collector-core/actions/runs/52031850581) 中，同一安装包在 Linux 汇总任务解析到 `minimatch@11.0.28`，早先的双浏览器和 Windows 任务仍解析到 `11.0.27`。该次 A30 保留 BLOCKED。按汇总归档的 `consumer.json` 复核两版原包，运行依赖和 BlueOak-1.0.0 的 `LICENSE.md` 摘要不变。当前消费端清单只接受新解析及其对应的完整性值。源码锁仍为 `11.0.12`。本清单用于验收，不能固定将来安装的间接版本。消费方需要重复构建时，应保留自己首次验证通过的锁文件，之后用 `npm ci` 复装。
+[主干严格验收 52031850581](https://github.com/kongbu0621/web-collector-core/actions/runs/52031850581) 中，同一安装包在 Linux 汇总任务解析到 `minimatch@11.0.28`，早先的双浏览器和 Windows 任务仍解析到 `11.0.27`。该次 A30 保留 BLOCKED。按汇总归档的 `consumer.json` 复核两版原包，运行依赖和 BlueOak-1.0.0 的 `LICENSE.md` 摘要不变。
+
+[PR #34 验收 52393768170](https://github.com/kongbu0621/web-collector-core/actions/runs/52393768170) 的 Linux 和 Windows 安装均解析到 `minimatch@11.0.29`。核对两版原包，源码及构建文件有变化，运行依赖、Node 版本要求和许可文件摘要一致。同轮较早的 Windows 和双浏览器安装解析到 `@isaacs/nonrecursive-glob-match@1.1.13`，Linux 汇总安装解析到 `1.1.14`。两版原包均无运行依赖，代码有变化，BlueOak-1.0.0 的许可文件摘要一致。该次 A30 保留 BLOCKED。
+
+GX10 重新解析并安装后，从原包重建的清单与该次 Linux 汇总记录对应的清单一致。
+
+[PR #34 验收 52405071161](https://github.com/kongbu0621/web-collector-core/actions/runs/52405071161) 的 Windows 原生安装解析到 `minimatch@11.0.30`，与原清单不符。GX10 独立安装复现了这项变化。对照两个版本的原包，变动限于包声明、两种模块格式的压缩文件及其源映射。新版本将 `@isaacs/nonrecursive-glob-match` 的依赖范围从 `^1.1.13` 改为 `^1.1.14`，实装仍为 `1.1.14`。Node 版本要求与 BlueOak-1.0.0 许可文件摘要不变。原运行的 A30 阻塞记录保留。
+
+当前消费端清单只接受 `minimatch@11.0.30` 和 `@isaacs/nonrecursive-glob-match@1.1.14` 及其对应的 SHA-512，源码锁仍分别为 `11.0.12` 和 `1.1.0`。本清单用于验收，不能固定将来安装的间接版本。消费方需要重复构建时，应保留自己首次验证通过的锁文件，之后用 `npm ci` 复装。
+
+[PR #42 验收 52287538096](https://github.com/kongbu0621/web-collector-core/actions/runs/52287538096) 中，Linux 两次干净安装和 Windows 原生安装均解析到 `adm-zip@0.6.2`，触发 A30 阻塞。按三份安装记录核对源码锁与消费端差异，新增差异只有该包。两个版本的原包均未声明运行依赖，MIT 的 `LICENSE` 内容一致，包内代码有变动。消费端清单已更新，源码锁仍使用 `0.6.1`。原运行的阻塞结论保留。
+
+[PR #42 验收 52295627696](https://github.com/kongbu0621/web-collector-core/actions/runs/52295627696) 中，Windows 安装仍解析到 `adm-zip@0.6.2`，两次 Linux 安装解析到 `0.6.3`，该次 A30 保留 BLOCKED。复核两版原包后确认 MIT 许可文件内容一致，均无运行依赖，代码和类型声明有变化。当前消费端清单只接受 `0.6.3` 及其对应的 SHA-512，源码锁仍为 `0.6.1`。
 
 ## 需要单独复核的依赖
 

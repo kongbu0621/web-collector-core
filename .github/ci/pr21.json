@@ -345,6 +345,7 @@
     "Installed licence notices exactly match pinned archives including nested terms and optional binaries",
     "GX10 P1 archives and executables are distinct from both release platforms",
     "GX10 P1 reads regular evidence without following links or waiting for pipes",
+    "GX10 P1 rejects evidence rewritten or replaced during a read",
     "GX10 P1 rejects other native consumer trees and unreviewed resolutions",
     "GX10 P1 binds the toolchain and rejects contradictory or ambiguous receipts",
     "Windows Camoufox revalidates only unchanged private helper bytes after launch",

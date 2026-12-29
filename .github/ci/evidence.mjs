@@ -35,10 +35,14 @@ function resultType(lines, index, indent) {
   return type.endsWith("'suite'") ? 'suite' : 'test';
 }
 
+// A final line ending is optional. trimEnd() would also discard extra
+// records and non-JSON characters such as a trailing BOM.
+const linesOf = text => text.replace(/\r?\n$/, '').split(/\r?\n/);
+
 // Only the footer following the final plan contains counters. Lines such as
 // "# tests completed" in the body can be ordinary output from a passing test.
 export function totals(tap, results = []) {
-  const lines = tap.trimEnd().split(/\r?\n/);
+  const lines = linesOf(tap);
   assert.equal(lines.shift(), 'TAP version 13');
   checkDuration(lines.pop(), '# duration_ms ');
   const footer = lines.splice(-7);
@@ -112,7 +116,7 @@ export function checkFiles(files, cases, tap, requiredTests = {}, onFile) {
   const results = [];
   const counts = totals(tap, results);
   assert.ok(cases.trim(), 'Missing test file summaries');
-  const rows = cases.trimEnd().split('\n').map(line => decodeJson(Buffer.from(line), 'case summary', false, checkCount));
+  const rows = linesOf(cases).map(line => decodeJson(Buffer.from(line), 'case summary', false, checkCount));
   assert.deepEqual(rows.map(r => r.file), files, 'Missing, duplicate or out-of-order test file summaries');
   const sum = { tests: 0, suites: 0, topLevel: 0 };
   for (const row of rows) {
