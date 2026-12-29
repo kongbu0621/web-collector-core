@@ -341,6 +341,43 @@ test('A29 fits parallel fixture arrivals and source budgets to the merged delive
   }
 });
 
+test('A29 both slow attempts must cover the last synchronous reply', { timeout: 60000 }, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'slow-pair-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const original = await parallel(root);
+  for (const [i, a] of ['first', 'second'].entries()) {
+    const b = i ? 'first' : 'second';
+    const probe = structuredClone(original);
+    const pair = seq => [[a, seq], [b, seq]];
+    probe.trace = [...pair(1), ...pair(2), [a, 3], [a, 4], [a, 5], [a, 6], [b, 3], [b, 4], [b, 5], [b, 6],
+      [b, 7], [b, 8], [a, 7], [a, 8], ...pair(9), ...pair(10), ...pair(11), ...pair(12)];
+    for (const [j, name] of [a, b].entries()) {
+      const stream = probe.streams[name];
+      for (const k of [2, 6, 8]) stream[k].data.duration_ms = 1;
+      stream[11].data.elapsed_ms = 1000;
+      const [slow, failed, retry] = probe.hits[j ? 1 - i : i];
+      slow[3] = 10000 + j * 1000;
+      slow[4] = 11000 + j * 1000;
+      failed[3] = failed[4] = 210000 + j * 1000;
+      retry[3] = retry[4] = 711000 + j * 1000;
+    }
+    const run = () => replayParallel(probe);
+    const last = probe.hits[1 - i][0];
+    // A floored 1 ms duration can span readings 2000 us apart, but not 2001.
+    run();
+    last[4]++;
+    assert.throws(run, /Response longer/);
+    // Even if the slow attempt itself fits, the next attempt must wait
+    // for the same callback to return. Allow equality at the final GET.
+    probe.streams[a][2].data.duration_ms = 2;
+    probe.streams[a][6].data.duration_ms = 699;
+    assert.throws(run, /next arrival/);
+    last[4]--;
+    run();
+    assert.equal(probe.hits[i][0][4], 11000);
+  }
+});
+
 test('A29 requires overlapping source requests and both retries to finish', { timeout: 60000 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'parallel-'));
   t.after(() => rm(root, { recursive: true, force: true }));

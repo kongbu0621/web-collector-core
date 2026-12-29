@@ -25,11 +25,14 @@ test('A29 replays twelve live pages and rejects contradictory journals and sched
   const run = value => replayRound(value, round, 0, start, new Set());
   run(sample);
   const indexed = items => ({ ...items, length: items.length, [items.length]: { status: 'failure' } });
-  function setElapsed(s, ms) {
-    s.state.elapsed_ms = ms;
+  function syncState(s) {
     s.events[17].data = s.state;
     s.log[17] = s.events[17];
     s.sqlite.events[17].json = JSON.stringify(s.events[17]);
+  }
+  function setElapsed(s, ms) {
+    s.state.elapsed_ms = ms;
+    syncState(s);
   }
   // Put each result 10 ms after its GET. Delay the first start of each
   // source until its result. The budget must still cover those 10 ms
@@ -66,6 +69,17 @@ test('A29 replays twelve live pages and rejects contradictory journals and sched
     setElapsed(s, budget);
   }
   for (const [i, source] of sample.sources.entries()) {
+    // Match all copies of the terminal state, including the SQLite event.
+    // Each of four attempts can dispatch at most 200 browser requests.
+    if (i > 0) {
+      const extra = structuredClone(sample), row = extra.sources[i];
+      row.state.counts.network_requests = 800;
+      syncState(row);
+      run(extra);
+      row.state.counts.network_requests++;
+      syncState(row);
+      assert.throws(() => run(extra), /Browser request budget/);
+    }
     // Keep the event, file log, records and SQLite copies consistent. A
     // record may share a millisecond with dispatch but cannot predate it.
     const copy = structuredClone(sample);

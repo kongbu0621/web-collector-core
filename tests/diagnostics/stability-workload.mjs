@@ -35,7 +35,11 @@ export async function fixture() {
 export const eventSchema = {parse: event => event};
 export const versions = () => ({node: process.version, impit: 'test'});
 export const hash = value => Array.isArray(value) || value.source ? JSON.stringify(value) : 'test';
-export const validateConfig = input => ({source_version: '1', ...structuredClone(input)});
+export const validateConfig = input => {
+  const config = structuredClone(input);
+  config.limits.max_browser_requests ??= 200;
+  return {source_version: '1', ...config};
+};
 export const validateRequest = input => structuredClone(input);
 export const readRun = async id => summaries.get(id);
 
@@ -124,7 +128,7 @@ export async function* collectMany(jobs, {data_dir}) {
     if (fault === 'failed-count') counts.failed_pages = 1;
     if (fault === 'underreported-' + mode) counts.network_requests = 3;
     if (fault === 'extra-http' && mode === 'http') counts.network_requests++;
-    if (fault === 'subresources' && mode !== 'http') counts.network_requests = 7;
+    if (fault === 'subresources' && mode !== 'http') counts.network_requests = run.requests ?? 7;
     const data = {run_id, seq: events.length + 1, counts, status: 'success', output,
       elapsed_ms: run.elapsed ?? 1,
       lifecycle_state: 'completed', coverage: 'complete', stop_reason: 'queue_exhausted',

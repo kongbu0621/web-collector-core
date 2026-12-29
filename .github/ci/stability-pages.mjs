@@ -36,7 +36,7 @@ function plan(origin, mode, round, interval) {
       max_attempts_per_request: 1, max_total_attempts: 4, browser_timeout_ms: 90000 } });
   const path = mode === 'http' ? '/ok' : '/dynamic';
   const seed_urls = Array.from({ length: 4 }, (_, i) => origin + path + '?mode=' + mode + '&round=' + round + '&i=' + i);
-  return fixturePlan(source, seed_urls);
+  return { ...fixturePlan(source, seed_urls), maxBrowserRequests: source.limits.max_browser_requests };
 }
 
 export function fixturePlan(source, seed_urls) {
@@ -132,7 +132,13 @@ function stream(row, expected, mode, versions, runs) {
     stored(entry.json, event);
   }
   const { network_requests, ...counts } = state.counts;
-  assert.ok(mode === 'http' ? network_requests === 4 : network_requests >= 4);
+  if (mode === 'http') assert.equal(network_requests, seed_urls.length);
+  else {
+    // No robots fetches or retries. Each browser attempt has its own
+    // request budget, including its document and any subresources.
+    assert.ok(network_requests >= seed_urls.length);
+    assert.ok(network_requests <= seed_urls.length * expected.maxBrowserRequests, 'Browser request budget exceeded');
+  }
   assert.deepEqual(counts, { requested_pages: 4, unique_pages: 4, succeeded_pages: 4,
     failed_pages: 0, pending_pages: 0, records: 4, attempts: 4 });
   for (const data of [rows, sqlite.records, sqlite.jobs]) list(data, 4);

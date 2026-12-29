@@ -89,6 +89,9 @@ export function replayParallel(raw, availableNs = Infinity, { versions = sdk.ver
   const probes = new Map();
   assert.deepEqual(Object.keys(streams).sort(), names);
   assert.ok(Array.isArray(hits) && hits.length === 2);
+  // The second /slow handler sends both replies synchronously. Neither
+  // client can resume JS and stop its attempt timer inside that handler.
+  const slowEnd = Math.max(...hits.map(log => log[0][4]));
   for (const [i, name] of names.entries()) {
     const events = streams[name];
     assert.equal(events.length, 12);
@@ -113,19 +116,24 @@ export function replayParallel(raw, availableNs = Infinity, { versions = sdk.ver
     assert.deepEqual(log.map(row => row.slice(0, 3)), [['GET', '/slow', 200], ['GET', '/retry-once', 503],
       ['GET', '/retry-once', 200]]);
     let previous = 0;
-    for (const [index, row] of log.entries()) {
+    for (const row of log) {
       assert.equal(row.length, 5);
-      assert.ok([row[3],row[4]].every(Number.isSafeInteger));
+      assert.ok([row[3], row[4]].every(Number.isSafeInteger));
       assert.ok(previous < row[3] && row[3] <= row[4]);
+      previous = row[4];
+    }
+    assert.ok(log[2][3] - log[1][4] >= 500000);
+    // Keep the original readings for reply order. Apply the shared lower
+    // bound to the duration, subsequent attempts and merged delivery alike.
+    const timeline = [log[0].with(4, slowEnd), ...log.slice(1)];
+    for (const [index, row] of timeline.entries()) {
       // The server sees only part of the attempt. Its two readings are
       // floored to us while the attempt duration is floored to ms.
       assert.ok(row[4] - row[3] <= (results[index].duration_ms + 1) * 1000,
         'Response longer than attempt');
-      previous = row[4];
     }
-    assert.ok(log[2][3] - log[1][4] >= 500000);
-    checkParallelTiming(log, results, end.elapsed_ms, availableNs);
-    probes.set(name, { events, log, budget: end.elapsed_ms * 1000 });
+    checkParallelTiming(timeline, results, end.elapsed_ms, availableNs);
+    probes.set(name, { events, log: timeline, budget: end.elapsed_ms * 1000 });
   }
   checkSlowReplies(hits);
   const active = new Set(), positions = { first: 0, second: 0 };
