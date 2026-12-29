@@ -32,6 +32,20 @@ test('A29 replays twelve live pages and rejects contradictory journals and sched
     s.sqlite.events[17].json = JSON.stringify(s.events[17]);
   }
   for (const [i, source] of sample.sources.entries()) {
+    // Keep the event, file log, records and SQLite copies consistent. A
+    // record may share a millisecond with dispatch but cannot predate it.
+    const copy = structuredClone(sample);
+    const s = copy.sources[i];
+    const point = copy.trace.find(t => t[0] === source.events[0].data.source_id && t[3] !== null);
+    const record = s.events[3].data;
+    record.collected_at = new Date(point[3]).toISOString();
+    s.log[3] = s.events[3];
+    s.rows[0] = record;
+    s.sqlite.events[3].json = JSON.stringify(s.events[3]);
+    s.sqlite.records[0].json = JSON.stringify(record);
+    run(copy);
+    point[3]++;
+    assert.throws(() => run(copy), /before dispatch/);
     const times = sample.trace.filter(t => t[0] === source.events[0].data.source_id).map(t => t[2]);
     const late = structuredClone(sample);
     setElapsed(late.sources[i], times[17] + 2);

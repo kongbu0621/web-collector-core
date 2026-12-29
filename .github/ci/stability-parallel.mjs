@@ -123,8 +123,7 @@ export function replayParallel(raw, availableNs = Infinity, { versions = sdk.ver
       previous = row[4];
     }
     assert.ok(log[2][3] - log[1][4] >= 500000);
-    assert.ok(log[2][4] - log[0][3] <= end.elapsed_ms * 1000, 'Parallel requests exceed source duration');
-    assert.ok(log[2][4] * 1000 <= availableNs, 'Parallel requests exceed worker setup time');
+    checkParallelTiming(log, results, end.elapsed_ms, availableNs);
   }
   checkSlowReplies(hits);
   const active = new Set(), positions = { first: 0, second: 0 };
@@ -152,6 +151,27 @@ export function replayParallel(raw, availableNs = Infinity, { versions = sdk.ver
   return { peak, sources: 2, pages: 4, retries: 2 };
 }
 
+// An attempt contains its server callback. For one source, the next
+// attempt cannot start before the previous one finishes. All three use
+// performance.now(), so the bounds below share a microsecond time origin.
+export function checkParallelTiming(log, results, elapsedMs, availableNs) {
+  let earliestEnd = 0, latestStart = Infinity, spent = 0;
+  for (const [i, row] of log.entries()) {
+    const [, , , arrival, reply] = row;
+    // The duration is a lower bound in whole ms. Server times are floored
+    // to us, so equal readings at either boundary are possible.
+    assert.ok(earliestEnd <= arrival, 'Parallel attempt extends past the next arrival');
+    latestStart = Math.min(latestStart, arrival - spent);
+    const duration = results[i].duration_ms * 1000;
+    earliestEnd = Math.max(reply, earliestEnd + duration);
+    spent += duration;
+  }
+  assert.ok(earliestEnd - latestStart <= elapsedMs * 1000, 'Parallel requests exceed source duration');
+  // Source budgets round up. Both sources may use the same setup time.
+  assert.ok(earliestEnd * 1000 <= availableNs && elapsedMs <= Math.ceil(availableNs / 1_000_000),
+    'Parallel requests exceed worker setup time');
+}
+
 // The second /slow handler drains pending synchronously in arrival order.
 // Equal microsecond readings do not distinguish two successive callbacks.
 export function checkSlowReplies(hits) {
@@ -161,4 +181,9 @@ export function checkSlowReplies(hits) {
     assert.ok(a[3] < b[3] ? a[4] <= b[4] : b[4] <= a[4], 'Slow replies out of arrival order');
   assert.ok(Math.max(a[4], b[4]) <= Math.min(...hits.map(log => log[1][3])),
     'Retry request before both slow replies');
+  // Each later handler records both readings without yielding. A request
+  // on the other port can run before or after it, never in the middle.
+  for (const left of hits[0].slice(1)) for (const right of hits[1].slice(1)) {
+    assert.ok(left[4] <= right[3] || right[4] <= left[3], 'Overlapping retry callbacks');
+  }
 }

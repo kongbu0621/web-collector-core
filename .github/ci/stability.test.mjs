@@ -9,7 +9,7 @@ import { decodeLine, rawDirectory, readReceipt, readRegular } from './stability-
 import { verifyStability } from './stability.mjs';
 import { replayChildren, replayObservation, replayProgress, replaySamples } from './stability-samples.mjs';
 import { checkHit, checkSerial } from './stability-pages.mjs';
-import { checkSlowReplies, parallel, replayParallel } from './stability-parallel.mjs';
+import { checkParallelTiming, checkSlowReplies, parallel, replayParallel } from './stability-parallel.mjs';
 
 test('A29 requires the job, receipt and same candidate with no automatic short-run credit', () => {
   const steps = Object.fromEntries(evaluate({}, {}, true).checks.map(c => [c.id, { outcome: 'success' }]));
@@ -272,11 +272,45 @@ test('A29 drains slow replies in arrival order before either retry request', () 
   }
 });
 
+test('A29 keeps synchronous retry callbacks disjoint including tied microsecond readings', () => {
+  const log = (a, b, c, d) => [['GET', '/slow', 200, 1, 2],
+    ['GET', '/retry-once', 503, a, b], ['GET', '/retry-once', 200, c, d]];
+  for (const reverse of [false, true]) {
+    const check = (a, b) => checkSlowReplies(reverse ? [b, a] : [a, b]);
+    check(log(3, 4, 8, 10), log(4, 4, 10, 12));
+    check(log(3, 4, 8, 10), log(8, 8, 10, 10));
+    for (const other of [log(4, 5, 12, 13), log(5, 7, 9, 9), log(9, 11, 12, 13)])
+      assert.throws(() => check(log(3, 5, 8, 10), other), /retry callbacks/);
+  }
+});
+
+test('A29 fits attempt durations between the same source replies, arrivals and worker limits', () => {
+  const times = [[1000, 2000], [5000, 6000], [11000, 12000]];
+  const check = (durations, elapsed = 11, ns = 12000000, log = times) => checkParallelTiming(
+    log.map(([a, b]) => ['GET', '/', 200, a, b]), durations.map(duration_ms => ({ duration_ms })), elapsed, ns);
+  check([1, 9, 1]);
+  assert.throws(() => check([1, 9, 1], 11, 12000000, [[1000, 2001], ...times.slice(1)]), /arrival/);
+  check([5, 1, 1], 12);
+  assert.throws(() => check([5, 1, 1]), /source duration/);
+  check([1, 1, 7], 12, 13000000);
+  assert.throws(() => check([1, 1, 7], 12, 12999999), /worker setup/);
+  assert.throws(() => check([1, 1, 7], 11, 13000000), /source duration/);
+  check([1, 1, 1], 13, 12000001);
+  assert.throws(() => check([1, 1, 1], 13, 12000000), /worker setup/);
+});
+
 test('A29 requires overlapping source requests and both retries to finish', { timeout: 60000 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'parallel-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const actual = await parallel(root);
   assert.deepEqual(replayParallel(actual), { peak: 2, sources: 2, pages: 4, retries: 2 });
+  // Each duration and the overall request span fit independently. The
+  // middle attempt must also fit after /slow and before the final GET.
+  const copy = structuredClone(actual);
+  const [slow, , retry] = copy.hits[0];
+  copy.streams.first[11].data.elapsed_ms = 60000;
+  copy.streams.first[6].data.duration_ms = Math.floor((retry[3] - slow[4]) / 1000) + 1;
+  assert.throws(() => replayParallel(copy), /next arrival/);
   const lastNs = Math.max(...actual.hits.map(log => log[2][4])) * 1000;
   assert.equal(replayParallel(actual, lastNs).retries, 2);
   assert.throws(() => replayParallel(actual, lastNs - 1), /worker setup time/);

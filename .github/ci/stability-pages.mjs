@@ -247,13 +247,16 @@ export function replayRound(raw, round, previous, start, runs, clock = {}) {
     total += event.data.duration_ms;
     assert.ok(total - current.beforeFirst <= current.budget, 'Interleaved attempts exceed source duration');
     natural(at);
+    // The fixture has one document request per attempt. Its pace entry
+    // precedes extraction, even when the result is delivered much later.
+    const [record, page] = current.queue;
+    assert.ok(at <= eventTime(record.data.collected_at), 'Collection before dispatch');
     assert.ok(Date.parse(active.timestamp) <= at && at <= Date.parse(event.timestamp),
       'Dispatch outside attempt timestamps');
     active = undefined;
     assert.ok(at >= pace + interval);
     pace = at;
     const hit = requests[hits++];
-    const page = current.queue[1];
     assert.deepEqual(hit, ['GET', page.data.url, hit[2]]);
     attempts.push({ ready: current.ready, delivered: current.delivered, result: time,
       hit: hit[2], duration: event.data.duration_ms });

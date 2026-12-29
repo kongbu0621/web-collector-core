@@ -360,6 +360,8 @@
     "A29 matches Python round to hundredths at nanosecond boundaries",
     "A29 requires one timeline for sample windows, visible rounds and fixture hits",
     "A29 drains slow replies in arrival order before either retry request",
+    "A29 keeps synchronous retry callbacks disjoint including tied microsecond readings",
+    "A29 fits attempt durations between the same source replies, arrivals and worker limits",
     "A29 requires overlapping source requests and both retries to finish",
     "A29 binds the parallel probe to its jobs, retry deadlines and delivered records",
     "A29 supervises descendants that outlive their parent between PID samples",
