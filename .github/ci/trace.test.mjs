@@ -49,7 +49,6 @@ test('G12 leaves unexecuted and private requirements open and propagates failed 
   const proof = { coreSha256: reviewedCoreSha256, ...link(examples()) };
   const checks = [...new Set(Object.values(anchors).flatMap(a => a.checks))].filter(id => !id.startsWith('A') && id !== 'archives')
     .map(id => ({ id, status: 'PASS' }));
-  checks.push({ id: 'inputs', status: 'PASS' });
   const release = [{ id: 'A07 private', status: 'BLOCKED' }, { id: 'A29 long', status: 'NOT_RUN' },
     { id: 'Consumer dependencies matched reviewed archives', status: 'PASS' }];
   const result = coverage(proof, checks, release);
@@ -150,6 +149,20 @@ test('candidate binds version, origin and installed file digests even when the Z
         assert.throws(() => candidate({ name, version, files }, path => path === file ? other : readFileSync(path)),
           /browser lock/);
       }
+    }
+  }
+});
+
+test('the reviewed A28 and A30 traces retain the checkout and evidence prerequisites', () => {
+  const index = examples();
+  const { acceptance } = link(index);
+  for (const [id, required] of [['A28', ['inputs']], ['A30', ['baseline', 'rules', 'inputs']]]) {
+    for (const step of required) {
+      assert.ok(acceptance[id].checks.includes(step), id + ' missing ' + step);
+      const changed = structuredClone(anchors);
+      changed[id].checks = changed[id].checks.filter(key => key !== step);
+      assert.throws(() => link(index, file => file === '.github/ci/acceptance.json'
+        ? JSON.stringify(changed) : readFileSync(file, 'utf8')), /reviewed mapping/i);
     }
   }
 });

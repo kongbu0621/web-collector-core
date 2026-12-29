@@ -476,7 +476,8 @@
       "core",
       "browsers",
       "network",
-      "consumer"
+      "consumer",
+      "inputs"
     ]
   },
   "A29": {
@@ -510,7 +511,10 @@
       "schemas",
       "consumer",
       "windows",
-      "archives"
+      "archives",
+      "baseline",
+      "rules",
+      "inputs"
     ]
   }
 }

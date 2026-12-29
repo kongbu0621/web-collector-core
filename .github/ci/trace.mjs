@@ -65,7 +65,7 @@ export function link(index, read) {
 
 // Bind the reviewed v0.1 criteria, implementation paths, prerequisites and
 // named tests, independently of Markdown padding and source file revisions.
-const reviewedMappingSha256 = '96f17c5c75f1fcbad05e99b865aececf6c882ba1b31628bb8bc94cd6ec09a0d4';
+const reviewedMappingSha256 = '71dbeb26f960e5794b2a3738438dd0eab470816656e372fd049ff1aad1dc9a4f';
 
 // A07 and A19 explicitly refer to sections outside their rows. Section 13
 // also specifies the A29 measurements, platforms and minimum evidence.
@@ -178,7 +178,7 @@ export function a28Status(checks) {
   const states = new Map(checks.map(row => [row.id, row.status]));
   // Preserve the audit's own outcome if it did not finish successfully.
   // A measured pass also needs the final checkout check and all test anchors.
-  const prerequisite = status([...auditChecks, 'inputs'], id => states.get(id));
+  const prerequisite = status(auditChecks, id => states.get(id));
   if (states.get('network') !== 'PASS') return states.get('network');
   return prerequisite === 'NOT_RUN' ? 'BLOCKED' : prerequisite;
 }

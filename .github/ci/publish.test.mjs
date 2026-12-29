@@ -163,6 +163,36 @@ test('a failed job cannot hide a missing trace from a successful core run', () =
   assert.throws(() => checkedOutcome(failure, false, false), /trace/i);
 });
 
+test('A30 and F20 cannot claim reproducible evidence without the baseline, rule tests and final checkout', () => {
+  const original = report();
+  const validators = Object.fromEntries(original.checks.map(c => [c.id, () => c.evidence]));
+  const diagnostic = outcomes => {
+    const steps = Object.fromEntries(original.checks.map(({ id }) => [id, { outcome: outcomes[id] ?? 'success' }]));
+    const result = { ...original, ...evaluate(steps, validators) };
+    assert.equal(checkedOutcome(result, false, false), false);
+    return result;
+  };
+  for (const id of ['baseline', 'rules', 'inputs']) {
+    for (const [outcome, expected] of [['failure', 'FAIL'], ['cancelled', 'BLOCKED'], ['skipped', 'NOT_RUN']]) {
+      const result = diagnostic({ [id]: outcome });
+      const { acceptance, functions } = result.coverage;
+      // A completed network audit with an unverified checkout is BLOCKED.
+      const overall = id === 'inputs' && outcome === 'skipped' ? 'BLOCKED' : expected;
+      assert.equal(acceptance.A30, expected, id + ' ' + outcome);
+      assert.equal(functions.F20, overall);
+      assert.equal(acceptance.A28, id === 'inputs' ? overall : 'PASS');
+      assert.equal(acceptance.A03, 'PASS');
+      const markdown = renderSummary(result);
+      assert.ok(markdown.includes('A30 ' + expected) && markdown.includes('F20 ' + overall));
+      acceptance.A30 = functions.F20 = 'PASS';
+      assert.throws(() => checkedOutcome(result, false, false));
+    }
+  }
+  assert.equal(diagnostic({ baseline: 'skipped', rules: 'cancelled' }).coverage.acceptance.A30, 'BLOCKED');
+  assert.equal(diagnostic({ baseline: 'failure', inputs: 'cancelled' }).coverage.functions.F20, 'FAIL');
+  assert.equal(diagnostic({ readonly: 'failure' }).coverage.functions.F20, 'PASS');
+});
+
 test('A28 coverage, release and summary agree when the checkout or audit is incomplete', () => {
   const original = report();
   const validators = Object.fromEntries(original.checks.map(c => [c.id, () => c.evidence]));
