@@ -93,6 +93,7 @@ with tempfile.TemporaryDirectory() as tmp:
         parent = psutil.Process(child.pid)
         last_live, samples, blocked = {}, 0, 0
         earliest_ns, intervals_ok = 0, True
+        output_deadline_ns = None
         external = local = exited = 0
         retired_tasks = []
         running = child.poll() is None
@@ -179,9 +180,13 @@ with tempfile.TemporaryDirectory() as tmp:
             # A descendant can disappear during any read. Losing the parent
             # without a named retirement is only consistent at the last poll.
             running = child.poll() is None
-            if (running and blocked == before[2] and child.pid not in live
-                    and not any(task['pid'] == child.pid for task in retired)):
-                blocked += 1
+            if child.pid not in live and blocked == before[2]:
+                if running and not any(task['pid'] == child.pid for task in retired):
+                    blocked += 1
+                elif output_deadline_ns is None:
+                    # The parent was already exiting or gone at the sample.
+                    # Later confirmation and reaping cannot extend its log.
+                    output_deadline_ns = sampled_ns
             samples += 1
             if detail:
                 observations.append(dict(ns=sampled_ns, pids=sorted(live), retired=retired,
@@ -220,7 +225,8 @@ with tempfile.TemporaryDirectory() as tmp:
         rows = log.read(final=True)
     except (OSError, ValueError, RecursionError):
         rows = []
-    complete = complete_workload(rows, smoke=True, observed_ns=observed_ns)
+    limit_ns = observed_ns if output_deadline_ns is None else min(output_deadline_ns, observed_ns)
+    complete = complete_workload(rows, smoke=True, observed_ns=limit_ns)
     # The isolated CI run is replayed as Linux x64 with LF records and the
     # invoking Node version. Keep local smoke probes portable. On mismatch
     # retain counters, without copying a stream the verifier cannot read.

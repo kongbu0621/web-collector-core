@@ -54,7 +54,7 @@ function workload(text, ns) {
   assert.deepEqual(end, { type: 'end', smoke: true, rounds: 1, pages: 12,
     elapsed_ms: integer(end.elapsed_ms, round.elapsed_ms) });
   assert.ok(end.elapsed_ms <= Math.floor(ns / 1e6));
-  return round.counts;
+  return end.elapsed_ms;
 }
 
 // Validate every field before retaining diagnostics. Real failed runs can
@@ -76,7 +76,8 @@ function observer(data) {
     'Missing or changed A28 sampling limitations');
   fields(obs.detail, ['samples', 'workload'], ['root_pid', 'observed_ns']);
   integer(obs.detail.root_pid, 2);
-  assert.deepEqual(obs.pages, obs.detail.workload === null ? {} : workload(obs.detail.workload, obs.detail.observed_ns));
+  const endMs = obs.detail.workload === null ? null : workload(obs.detail.workload, obs.detail.observed_ns);
+  assert.deepEqual(obs.pages, endMs === null ? {} : counts);
   assert.ok(Array.isArray(obs.detail.samples));
   for (const row of obs.detail.samples) {
     fields(row, ['pids', 'retired'], ['ns', 'closing', 'confirmed', 'local', 'external', 'denied', 'exited']);
@@ -87,7 +88,7 @@ function observer(data) {
       assert.ok([null, 'gone', 'zombie'].includes(task.terminal));
     }
   }
-  return obs;
+  return { obs, endMs };
 }
 
 export function readMeasurement(output) {
@@ -104,7 +105,7 @@ export function readMeasurement(output) {
 // The Python observer sees connected sockets only. Require independent
 // kernel packet counters, with positive controls outside the measurement.
 export function checkObservation(data) {
-  const obs = observer(data);
+  const { obs, endMs } = observer(data);
   assert.equal(data.status, 0);
   integer(data.uid, 1);
   assert.notEqual(data.namespace, data.parent);
@@ -177,8 +178,12 @@ export function checkObservation(data) {
     const last = index + 1 === samples.length;
     const anonymous = row.exited > retiring.size;
     const empty = !row.pids.length && !row.exited;
-    assert.ok(row.pids.includes(parent) || retiring.has(parent) || (last && (anonymous || empty)),
+    const liveParent = row.pids.includes(parent);
+    assert.ok(liveParent || retiring.has(parent) || (last && (anonymous || empty)),
       'Missing A28 workload parent');
+    // The workload clock starts after observation starts. Once the parent
+    // is exiting, even the final 25 ms confirmation cannot count as work.
+    if (!liveParent) assert.ok(endMs <= Math.floor(row.ns / 1e6), 'A28 workload outlasted its parent');
     if (row.local) assert.ok(row.pids.length);
     local += row.local;
     exited += row.exited;

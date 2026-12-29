@@ -96,7 +96,7 @@ test('A28 requires one possible workload parent across all fully identified samp
     obs.detail.root_pid = 5;
     const model = obs.detail.samples[0];
     obs.detail.samples = rows.map(({ pids = [], retired = [], exited = retired.length, closing = 0 }, i) => ({
-      ...model, ns: i * 25_000_000, pids, retired, exited, closing, confirmed: closing, local: pids.length,
+      ...model, ns: 110_000_000 + i * 25_000_000, pids, retired, exited, closing, confirmed: closing, local: pids.length,
     }));
     obs.sample_count = rows.length;
     obs.process_count = new Set(obs.detail.samples.flatMap(row => row.pids)).size;
@@ -155,7 +155,7 @@ test('A28 confirms the exact workload parent is reaped before inspecting retired
     [[0], 'gone', [17, 17], false], [[1], 'zombie', [17, 17], false],
     [[0, 1], 'gone', [17, 18], false],
   ]) {
-    const obs = sample('parent-retired', { at, terminal, births });
+    const obs = sample('parent-retired', { at, terminal, births, first_ns: 110_000_000 });
     assert.equal(obs.status, valid ? 'PASS_SAMPLE' : 'NOT_PASSED');
     assert.equal(obs.denied_live > 0, !valid);
     for (const i of at) assert.equal(obs.detail.samples[i].retired[0].pid, obs.detail.root_pid);
@@ -165,6 +165,43 @@ test('A28 confirms the exact workload parent is reaped before inspecting retired
     const replay = () => checkObservation({ ...data, observer: JSON.stringify(obs) + '\n' });
     if (valid) assert.equal(replay().samples, 2);
     else assert.throws(replay, /A28 workload parent/);
+  }
+});
+
+test('A28 stops crediting workload time at the first observation of parent exit', () => {
+  const data = fixture();
+  const { platform, detail } = JSON.parse(data.observer);
+  for (const [name, options, first] of [
+    ['tree-exit', {}],
+    ['parent-gap', { at: 1, state: 'gone' }],
+    ['parent-gap', { at: 1, state: 'zombie' }],
+    ['parent-gap', { at: 1, state: 'after-read' }],
+    ['parent-retired', { at: [1] }],
+    ['parent-retired', { at: [0, 1] }, true],
+  ]) {
+    for (const delta of [-1, 0, 1]) {
+      const timing = first ? { first_ns: 110_000_000 + delta } : { extra_ns: -140_000_000 + delta };
+      const obs = sample(name, { ...options, ...timing });
+      assert.equal(obs.detail.samples[first ? 0 : 1].ns, 110_000_000 + delta);
+      assert.equal(obs.status, delta < 0 ? 'NOT_PASSED' : 'PASS_SAMPLE');
+      assert.equal(obs.detail.workload, delta < 0 ? null : detail.workload);
+      assert.equal(obs.denied_live, 0);
+      // Restore the otherwise valid log and counters to test replay independently.
+      obs.platform = platform;
+      obs.status = 'PASS_SAMPLE';
+      obs.detail.workload = detail.workload;
+      obs.pages = { http: 4, browser: 4, stealth: 4 };
+      const replay = () => checkObservation({ ...data, observer: JSON.stringify(obs) + '\n' });
+      if (delta < 0) assert.throws(replay, /outlasted its parent/);
+      else assert.equal(replay().samples, 2);
+    }
+  }
+  // A live parent can still write the final row during the last interval.
+  for (const name of ['normal', 'exiting', 'files-dropped']) {
+    const obs = sample(name, { end_ms: 500 });
+    assert.equal(obs.status, 'PASS_SAMPLE');
+    obs.platform = platform;
+    assert.equal(checkObservation({ ...data, observer: JSON.stringify(obs) + '\n' }).samples, 2);
   }
 });
 

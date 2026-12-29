@@ -134,6 +134,8 @@ def sleep(seconds):
 
 def monotonic_ns():
     shift = control.get('extra_ns', 0) if now else 0
+    if actions and not now:
+        shift = control.get('first_ns', 0)
     if now == rounds * tick_ns:
         shift += control.get('tail_ns', 0)
     return 123_456_789_000 + now + shift

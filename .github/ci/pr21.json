@@ -312,6 +312,7 @@
     "A28 requires one possible workload parent across all fully identified samples",
     "A28 never substitutes surviving descendants for an unobserved workload parent",
     "A28 confirms the exact workload parent is reaped before inspecting retired tasks",
+    "A28 stops crediting workload time at the first observation of parent exit",
     "A28 kernel counters and observer metadata require integer JSON tokens",
     "A28 cannot pass on a browser report alone or when the audit was skipped",
     "separate browser and A28 outcomes never promote skipped or unverified work",
