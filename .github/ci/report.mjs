@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -225,16 +226,42 @@ export function reviewConsumer(deps, platform) {
     tree: deps.sha256, differences: deps.differences.length };
 }
 
+// RF4 has two fixed producers. Do not drop failure flags or count extra
+// labels when reducing their reports to the number of successful checks.
+function rf4Checks(r, names, fields) {
+  const result = checkList(r, names);
+  assert.equal(result.checks, names.length, 'Unexpected RF4 check');
+  assert.deepEqual(Object.keys(r).sort(), ['status', 'checks', ...fields].sort(), 'Unexpected RF4 report fields');
+  return result;
+}
+
 export function checkArchitecture(r, files) {
+  const result = rf4Checks(r, policy.architecture, ['baseline', 'schemas', 'unchanged_test_files',
+    'revised_test_files', 'modules', 'declarations', 'adapters', 'cycles', 'limits']);
   assert.equal(r.baseline, policy.rf4);
   assert.equal(r.schemas, policy.schemas);
   assert.equal(r.unchanged_test_files, policy.rf4TestFiles - policy.rf4Revisions.length);
   assert.ok(Array.isArray(r.revised_test_files));
   assert.deepEqual([...r.revised_test_files].sort(), policy.rf4Revisions);
-  assert.equal(r.modules, files.filter(file => file.endsWith('.js')).length);
-  assert.equal(r.declarations, files.filter(file => file.endsWith('.d.ts')).length);
-  assert.ok(r.modules > 0 && r.modules === r.declarations);
-  return checkList(r, policy.architecture);
+  assert.equal(r.limits, 'Static calls and literal imports only. Runtime compatibility requires separate executable tests.');
+  const schema = 'schemas/event.schema.json';
+  const versions = bytes => decodeJson(bytes, schema, false).oneOf[0].properties.data.properties.adapter_version.enum;
+  const prior = versions(execFileSync('git', ['show', policy.rf4 + ':' + schema]));
+  assert.ok(Array.isArray(r.adapters) && r.adapters.length);
+  assert.deepEqual([...prior, ...r.adapters], versions(readFileSync(schema)), 'RF4 adapter versions differ');
+
+  // Diagnostics must still load when npm ci failed and TypeScript is absent.
+  const { sourceModules } = createRequire(import.meta.url)('../../scripts/architecture.mjs');
+  const { graph, cycles } = sourceModules(process.cwd());
+  assert.deepEqual(r.cycles, cycles, 'Source cycles differ from the checkout');
+  assert.ok(cycles.every(edge => policy.rf4Cycles.includes(edge)), 'New source cycles since RF4');
+  const stems = [...graph.keys()].map(file => file.replace(/^src\//, 'dist/').replace(/\.ts$/, ''));
+  assert.ok(stems.length > 0 && r.modules === stems.length && r.declarations === stems.length);
+  for (const ext of ['.js', '.d.ts']) {
+    assert.deepEqual(files.filter(file => file.endsWith(ext)).sort(), stems.map(path => path + ext).sort(),
+      'RF4 compiled paths differ from source');
+  }
+  return result;
 }
 
 // A previous run's tgz, pack.json and consumer.json can be consistent with
@@ -276,11 +303,11 @@ export function verify(dir, head, run, attempt, stability = false) {
     assert.deepEqual(Object.keys(manifest.hashes).sort(), ['cases', 'tap'], 'Unexpected shard manifest hashes in ' + base);
     return { manifest, tap: read(base + 'results.tap'), cases: read(base + 'cases.ndjson') };
   };
-  const recorded = (file, validate) => outputs => {
+  const recorded = (file, validate, checkNumber) => outputs => {
     const bytes = readFileSync(join(dir, file));
     const reportSha256 = sha(bytes);
     assert.equal(outputs?.sha256, reportSha256, 'Missing or mismatched step output: ' + file);
-    return { ...validate(file.endsWith('.json') ? decodeJson(bytes, file, false) : decodeText(bytes)), reportSha256 };
+    return { ...validate(file.endsWith('.json') ? decodeJson(bytes, file, false, checkNumber) : decodeText(bytes)), reportSha256 };
   };
   return {
     rules: recorded('report-tests.tap', tap => {
@@ -320,11 +347,16 @@ export function verify(dir, head, run, attempt, stability = false) {
       checkInventory(r);
       return { installed: r.installed, redistribution_clearance: r.redistribution_clearance };
     }),
-    architecture: recorded('architecture.json', r => checkArchitecture(r, buildFiles())),
+    architecture: recorded('architecture.json', r => checkArchitecture(r, buildFiles()), checkCount),
     compatibility: recorded('compatibility.json', r => {
+      const result = rf4Checks(r, policy.compatibility, ['previous_commit', 'journal_format', 'current_runtime',
+        'previous_runtime', 'terminal_content_sha256', 'terminal_after_inspect_sha256',
+        'paused_content_sha256', 'paused_after_inspect_sha256']);
       assert.equal(r.previous_commit, policy.rf4);
       assert.equal(r.journal_format, 4);
-      assert.equal(r.current_runtime, json('baseline').version.split('-').at(-1));
+      const { version } = JSON.parse(readFileSync('package.json'));
+      assert.equal(json('baseline').version, version);
+      assert.equal(r.current_runtime, version.split('-').at(-1));
       assert.equal(r.previous_runtime, 'rf3');
       for (const run of ['terminal', 'paused']) {
         const hashes = r[run + '_content_sha256'];
@@ -332,12 +364,14 @@ export function verify(dir, head, run, attempt, stability = false) {
         for (const hash of Object.values(hashes)) assert.match(hash, /^[a-f0-9]{64}$/);
         assert.deepEqual(r[run + '_after_inspect_sha256'], hashes, 'RF4 ' + run + ' changed during inspection');
       }
-      // The two fixtures have distinct run IDs and end with different lifecycle events.
-      for (const name of ['events.jsonl', 'state.json']) {
+      // Identical frozen requests, distinct run IDs in each journal and its projections.
+      assert.equal(r.terminal_content_sha256['config.json'], r.paused_content_sha256['config.json'],
+        'RF4 fixtures used different configurations');
+      for (const name of ['events.jsonl', 'state.json', 'records.jsonl', 'run.sqlite']) {
         assert.notEqual(r.terminal_content_sha256[name], r.paused_content_sha256[name], 'Reused RF4 ' + name);
       }
-      return checkList(r, policy.compatibility);
-    }),
+      return result;
+    }, checkCount),
     readonly: recorded('readonly.json', r => {
       assert.deepEqual(r, {
         test: 'A21', access: 'EACCES', mode: '0500', writable: false, status: 'STORAGE_ERROR',

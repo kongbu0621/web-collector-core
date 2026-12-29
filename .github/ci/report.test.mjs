@@ -716,10 +716,18 @@ test('every root test file runs once and all shards must match this run and comm
   items.pop();
   assert.throws(verifyParts);
 });
-test('RF4 checks cannot be replaced by unrelated checks or another revision', () => {
-  const files = ['dist/index.js', 'dist/index.d.ts'];
-  const valid = { status: 'PASS', baseline: policy.rf4, schemas: 11, modules: 1, declarations: 1, checks: policy.architecture,
+function architectureReport(files) {
+  const modules = files.filter(file => file.endsWith('.js')).length;
+  return { status: 'PASS', baseline: policy.rf4, schemas: 11, modules, declarations: modules, checks: policy.architecture,
+    adapters: ['s52', 's53', 's54', 's54.1', 's54.2'],
+    cycles: ['src/adapters/plugin-contract.ts -> src/contracts/schemas.ts',
+      'src/contracts/schemas.ts -> src/adapters/plugin-contract.ts'],
+    limits: 'Static calls and literal imports only. Runtime compatibility requires separate executable tests.',
     unchanged_test_files: 39, revised_test_files: [...policy.rf4Revisions].reverse() };
+}
+
+test('RF4 checks cannot be replaced by unrelated checks or another revision', () => {
+  const files = buildFiles(), valid = architectureReport(files);
   assert.equal(checkArchitecture(valid, files).checks, 11);
   for (const change of [{ unchanged_test_files: 54 }, { revised_test_files: undefined },
     { unchanged_test_files: 40, revised_test_files: policy.rf4Revisions.filter(name => name !== 'tests/diagnostics/camoufox-session.mjs') },
@@ -730,6 +738,28 @@ test('RF4 checks cannot be replaced by unrelated checks or another revision', ()
   assert.throws(() => checkArchitecture({ ...valid, baseline: policy.baseline }, files));
   assert.throws(() => checkArchitecture({ ...valid, checks: ['other', ...valid.checks.slice(1)] }, files), /Missing check/);
   assert.throws(() => checkArchitecture({ ...valid, modules: 2, declarations: 2 }, files));
+});
+
+test('RF4 architecture evidence matches the event schema, dependency cycles and compiled paths', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'report-architecture-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const files = buildFiles(), valid = architectureReport(files);
+  const { architecture } = verify(dir);
+  const check = data => architecture(writeEvidence(dir, 'architecture.json', data));
+  assert.equal(check(valid).checks, 11);
+  for (const change of [
+    { adapters: undefined }, { adapters: [] }, { adapters: [...valid.adapters].reverse() },
+    { adapters: [...valid.adapters, 'unknown'] }, { cycles: undefined }, { cycles: [] },
+    { cycles: [valid.cycles[0], valid.cycles[0]] }, { cycles: [...valid.cycles, 'src/index.ts -> src/index.ts'] },
+    { limits: undefined }, { limits: 'All runtime behaviour verified' }, { success: false },
+    { checks: [...valid.checks, 'unrelated'] },
+  ]) assert.throws(() => check({ ...valid, ...change }), JSON.stringify(change));
+  for (const ext of ['.js', '.d.ts']) {
+    const wrong = files.map(name => name === 'dist/index' + ext ? 'dist/unrelated' + ext : name);
+    assert.throws(() => checkArchitecture(valid, wrong));
+  }
+  assert.throws(() => check(JSON.stringify(valid).replace('"schemas":11', '"schemas":11.0')), /integer/i);
+  assert.equal(check(valid).checks, 11);
 });
 
 function writeEvidence(dir, name, content) {
@@ -783,19 +813,27 @@ test('A21 requires evidence of unchanged files and denied operations', t => {
   }
 });
 
-test('RF4 inspection must preserve both original runs from the first read', t => {
+function compatibilityFixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'report-rf4-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const { compatibility } = verify(dir);
-  writeEvidence(dir, 'baseline.json', { version: '0.1.0-current' });
+  const { version } = JSON.parse(readFileSync('package.json'));
+  writeEvidence(dir, 'baseline.json', { version });
   const files = ['config.json', 'state.json', 'events.jsonl', 'records.jsonl', 'run.sqlite'];
   const hashes = run => Object.fromEntries(files.map(file => [file, sha(run + file)]));
   const terminal = hashes('terminal'), paused = hashes('paused');
+  paused['config.json'] = terminal['config.json'];
   const valid = { status: 'PASS', checks: policy.compatibility, previous_commit: policy.rf4,
-    previous_runtime: 'rf3', current_runtime: 'current', journal_format: 4,
+    previous_runtime: 'rf3', current_runtime: version.split('-').at(-1), journal_format: 4,
     terminal_content_sha256: terminal, terminal_after_inspect_sha256: terminal,
     paused_content_sha256: paused, paused_after_inspect_sha256: paused };
-  const check = change => compatibility(writeEvidence(dir, 'compatibility.json', { ...valid, ...change }));
+  const check = change => compatibility(writeEvidence(dir, 'compatibility.json',
+    typeof change === 'string' ? change : { ...valid, ...change }));
+  return { dir, files, terminal, paused, valid, check };
+}
+
+test('RF4 inspection must preserve both original runs from the first read', t => {
+  const { files, terminal, valid, check } = compatibilityFixture(t);
   assert.equal(check({}).checks, 10);
   for (const change of [{ previous_runtime: 'unknown' }, { terminal_content_sha256: null },
     { checks: valid.checks.slice(1) }, { paused_content_sha256: terminal, paused_after_inspect_sha256: terminal }]) {
@@ -813,6 +851,21 @@ test('RF4 inspection must preserve both original runs from the first read', t =>
       }
     }
   }
+});
+test('RF4 compatibility evidence binds both fixtures and the current runtime to the checkout', t => {
+  const { dir, files, terminal, paused, valid, check } = compatibilityFixture(t);
+  assert.equal(check({}).checks, 10);
+  for (const file of files) {
+    const copy = { ...paused, [file]: file === 'config.json' ? sha('other config') : terminal[file] };
+    assert.throws(() => check({ paused_content_sha256: copy, paused_after_inspect_sha256: copy }), file);
+  }
+  assert.throws(() => check({ success: false }));
+  assert.throws(() => check({ checks: [...valid.checks, 'unrelated'] }));
+  assert.throws(() => check(JSON.stringify(valid).replace('"journal_format":4', '"journal_format":4e0')), /integer/i);
+  writeEvidence(dir, 'baseline.json', { version: '0.1.0-other' });
+  assert.throws(() => check({ current_runtime: 'other' }));
+  writeEvidence(dir, 'baseline.json', { version: '9.9.9-' + valid.current_runtime });
+  assert.throws(() => check({}));
 });
 test('archive must match bytes and cross-language checks from fresh consumer', () => {
   const bytes = Buffer.from('verified build');
