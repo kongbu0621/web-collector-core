@@ -267,17 +267,67 @@ function checkRequestCapacity(marks, delays, seed, minimum, started, requests, l
   const seedSlots = Math.min(slots(seed, started), requests, limit - (marks.size - 1));
   assert.ok(seedSlots >= 1);
   const navigation = seedSlots === 1 ? marks.get(seed) : started + gap(seed);
-  let capacity = seedSlots, pending = 0;
-  for (const origin of marks.keys()) {
+  const fixed = [...marks].filter(([origin]) => origin.startsWith('https:'))
+    .map(([, mark]) => mark).sort((a, b) => a - b);
+  let capacity = seedSlots;
+  const https = [];
+  for (const [origin, mark] of marks) {
     if (origin === seed) continue;
-    // A fresh page can discover resources only after requesting the seed.
-    const count = slots(origin, navigation);
-    capacity += count;
-    // The HTTPS gate spends a browser slot before ensuring robots, but
-    // charges the target to network_requests only after the wait.
-    if (count === 0 && origin.startsWith('https:')) pending++;
+    if (origin.startsWith('http:')) {
+      capacity += slots(origin, navigation); // The proxy has its own queue.
+      continue;
+    }
+    const interval = gap(origin);
+    const start = firstWaitStart(navigation, mark, interval, fixed);
+    let count = slots(origin, start);
+    // With only one possible target its time is fixed, not just bounded.
+    if (count === 1 && fixed.some(t => t > mark - interval && t < mark)) count = 0;
+    https.push({ mark, gap: interval, count });
   }
-  assert.ok(requests <= capacity && requests + pending <= limit);
+
+  // Count how many origins could reach at least k targets. Reaching k
+  // leaves k-1 more gaps after the first dispatch. Each bound may use a
+  // different order, so their sum is an upper bound, not a reconstructed log.
+  for (let k = 1; https.length && k <= requests; k++) {
+    const waits = https.filter(row => row.count >= k).map(({ mark, gap }) =>
+      ({ gap, deadline: mark - navigation - (k - 1) * gap }));
+    const possible = serialWaits(waits);
+    // HTTPS spends a browser slot before robots but charges the target
+    // to network_requests only after the wait.
+    if (k === 1) assert.ok(requests + https.length - possible <= limit);
+    capacity += possible;
+    if (!possible || capacity >= requests) break;
+  }
+  assert.ok(requests <= capacity);
+}
+
+// The gate holds the queue from a cold robots request through its first
+// target. Find the first gap with no intervening HTTPS mark. Ties are OK.
+function firstWaitStart(navigation, mark, gap, fixed) {
+  let start = navigation;
+  for (const time of fixed) {
+    if (time >= mark || time >= start + gap) break;
+    if (time > start) start = time;
+  }
+  return start;
+}
+
+// Maximum number of first waits that can finish by their deadlines.
+// In deadline order, dropping the longest wait on overflow leaves the
+// most room for later origins without reducing the achievable count.
+function serialWaits(waits) {
+  const kept = [];
+  let elapsed = 0;
+  for (const { gap, deadline } of waits.sort((a, b) => a.deadline - b.deadline)) {
+    kept.push(gap);
+    elapsed += gap;
+    if (elapsed > deadline) {
+      const longest = Math.max(...kept);
+      kept.splice(kept.indexOf(longest), 1);
+      elapsed -= longest;
+    }
+  }
+  return kept.length;
 }
 
 // readRun reconstructs a summary. A07 also needs the task's exact attempt

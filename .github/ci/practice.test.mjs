@@ -336,7 +336,7 @@ async function browserPacing(t) {
   for (const e of [first, attempt, page]) e.data.backend = 'chromium';
   attempt.timestamp = new Date(start + 20000).toISOString();
   return ({ count = 5, mark = 12000, duration = 12000, elapsed = 12000, delay = 0, second, secondDelay = 0,
-    collected = Math.max(mark, second ?? 0) } = {}) => {
+    third, thirdDelay = 0, thirdHttp = false, collected = Math.max(mark, second ?? 0, third ?? 0) } = {}) => {
     record.data.collected_at = records[0].collected_at = new Date(start + collected).toISOString();
     attempt.data.duration_ms = duration;
     end.data.elapsed_ms = elapsed;
@@ -353,6 +353,9 @@ async function browserPacing(t) {
       if (delay) put('crawl_delay:' + origin, delay);
       if (second !== undefined) put('pace:' + other, start + second);
       if (secondDelay) put('crawl_delay:' + other, secondDelay);
+      const extra = (thirdHttp ? origin : other).replace(/:\d+$/, ':2');
+      if (third !== undefined) put('pace:' + extra, start + third);
+      if (thirdDelay) put('crawl_delay:' + extra, thirdDelay);
       db.prepare('UPDATE jobs SET backend=?,last_attempt=?,result=?').run('chromium', JSON.stringify(attempt), JSON.stringify(page.data));
       for (const e of events) db.prepare('UPDATE events SET json=? WHERE seq=?').run(JSON.stringify(e), e.seq);
       db.prepare('UPDATE records SET json=?').run(JSON.stringify(records[0]));
@@ -430,6 +433,43 @@ test('A07 counts the browser slot used by a pending HTTPS robots check', async t
 test('A07 distinguishes an absent cold crawl delay from a stored zero', async t => {
   const reject = await journalCase(t, '/ok', 'success');
   reject("INSERT OR REPLACE INTO meta SELECT 'crawl_delay:' || substr(key,6), '0' FROM meta WHERE key GLOB 'pace:*'");
+});
+
+test('A07 serializes the first robots waits of distinct HTTPS origins', async t => {
+  const check = await browserPacing(t);
+  const exact = { count: 6, mark: 3000, second: 6000, third: 9000 };
+  check(exact);
+  check({ ...exact, second: 9000, third: 6000 });
+  assert.throws(() => check({ ...exact, third: 8999 }));
+  assert.throws(() => check({ ...exact, third: 6000 }));
+  check({ ...exact, third: 6000, thirdHttp: true });
+});
+
+test('A07 respects each HTTPS delay without depending on SQLite insertion order', async t => {
+  const check = await browserPacing(t);
+  const exact = { count: 6, mark: 3000, second: 12000, secondDelay: 5000, third: 7000, thirdDelay: 4000 };
+  check(exact);
+  assert.throws(() => check({ ...exact, second: 11999 }));
+  const reversed = { ...exact, second: 7000, secondDelay: 4000, third: 12000, thirdDelay: 5000 };
+  check(reversed);
+  assert.throws(() => check({ ...reversed, third: 11999 }));
+});
+
+test('A07 reserves later same-origin gaps when counting serial HTTPS starts', async t => {
+  const check = await browserPacing(t);
+  const tied = { count: 7, mark: 3000, second: 9000, third: 9000 };
+  check(tied);
+  assert.throws(() => check({ ...tied, count: 8 }));
+  check({ ...tied, count: 8, third: 12000 });
+});
+
+test('A07 excludes HTTPS marks strictly inside another first robots wait', async t => {
+  const check = await browserPacing(t);
+  const exact = { count: 5, mark: 3000, second: 6000, third: 6000 };
+  check(exact);
+  assert.throws(() => check({ ...exact, third: 5999 }));
+  check({ ...exact, third: 5999, thirdHttp: true });
+  check({ ...exact, third: 6001 });
 });
 
 test('A07 distinguishes a failed SQLite page from a pending rate limit', async t => {
