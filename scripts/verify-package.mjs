@@ -111,7 +111,7 @@ const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'np
   const pagedEvents = await checkDelivery(paged.stdout, data_dir, installedSdk);
   assert.equal(pagedEvents[0].data.source_id, 'discovery');
   assert.equal(pagedEvents.at(-1).data.status, 'success'); assert.equal(pagedEvents.at(-1).data.counts.records, 3);
-  const exported = [];
+  const exported = new Map();
   for (const format of ['jsonl', 'json', 'csv']) {
     const result = await exec(process.execPath, [cli, 'export', '--run-id', pagedEvents[0].run_id, '--data-dir', data_dir, '--format', format], { cwd: consumer, encoding: 'buffer', timeout: 10000 });
     const report = installedSdk.exportSchema.parse(decodeJson(result.stdout, 'export', false));
@@ -120,7 +120,7 @@ const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'np
     assert.equal(report.format, format);
     const name = report.export_id + '.' + format;
     assert.equal(report.path, 'exports/' + report.run_id + '/' + name);
-    exported.push(name);
+    exported.set(name, report.sha256);
     const bytes = await readFile(join(data_dir, report.path));
     assert.equal(report.bytes, bytes.length);
     assert.equal(report.records, 3); assert.equal(report.sha256, createHash('sha256').update(bytes).digest('hex'));
@@ -133,19 +133,22 @@ const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'np
   assert.equal(feedEvents[0].data.source_id, 'feed-fixture');
   assert.equal(feedEvents.at(-1).data.status,'success');assert.equal(feedEvents.at(-1).data.counts.records,2);
   assert.deepEqual(feedEvents.filter(e=>e.type==='record_committed').map(e=>e.data.source_record_id),['0','urn:job:1']);
-  const preview = await exec(process.execPath,[cli,'cleanup','--data-dir',data_dir,'--dry-run'],{cwd:consumer,encoding:'utf8',timeout:15000});
-  const cleanup=JSON.parse(preview.stdout);assert.equal(cleanup.dry_run,true);assert.equal(cleanup.scan_complete,true);assert.equal(cleanup.execution_supported,process.platform==='linux');
-  assert.ok(cleanup.entries.some(e=>e.run_id===feedEvents[0].run_id&&e.reason==='not_expired'));
-  const preserved = await exec(process.execPath,[cli,'inspect','--run-id',feedEvents[0].run_id,'--data-dir',data_dir],{cwd:consumer,encoding:'utf8',timeout:10000});
-  assert.equal(JSON.parse(preserved.stdout).counts.records,2);
-  const cleanupTarget=feedEvents[0].run_id;
-  const cleanups = cleanupVerifier(data_dir, [feedEvents, pagedEvents], exported);
+  const cleanupTarget = feedEvents[0].run_id;
+  const cleanups = cleanupVerifier(data_dir, [feedEvents, pagedEvents], exported, [events, completed]);
+  const preview = await exec(process.execPath, [cli, 'cleanup', '--data-dir', data_dir, '--dry-run'],
+    { cwd: consumer, encoding: 'buffer', timeout: 15000 });
+  cleanups.preview(installedSdk.cleanupSchema.parse(decodeJson(preview.stdout, 'cleanup preview', false)));
+  const preserved = await exec(process.execPath, [cli, 'inspect', '--run-id', cleanupTarget, '--data-dir', data_dir],
+    { cwd: consumer, encoding: 'buffer', timeout: 10000 });
+  assert.deepEqual(decodeJson(preserved.stdout, 'inspect', false), feedEvents.at(-1).data);
+  cleanups.unchanged();
   function checkCleanup(output) {
     cleanups.applied(installedSdk.cleanupResultSchema.parse(decodeJson(output, 'cleanup result', false)));
   }
   const applied=await exec(process.execPath,[cli,'cleanup','--data-dir',data_dir,'--apply','--retain-days','0','--run-id',cleanupTarget],{cwd:consumer,encoding:'buffer',timeout:15000});
   checkCleanup(applied.stdout);
   await assert.rejects(()=>exec(process.execPath,[cli,'export','--data-dir',data_dir,'--run-id',cleanupTarget],{cwd:consumer,encoding:'utf8'}),e=>e.code===4&&JSON.parse(e.stdout).error.code==='RESUME_INCOMPATIBLE');
+  cleanups.unchanged();
   const cleanupSdk=await exec(process.execPath,['--input-type=module','-e',`import {executeCleanup} from 'web-collector-core';const result=await executeCleanup({data_dir:process.argv[1],retain_days:0,run_ids:[process.argv[2]]});console.log(JSON.stringify(result));`,data_dir,pagedEvents[0].run_id],{cwd:consumer,encoding:'buffer',timeout:15000});
   checkCleanup(cleanupSdk.stdout);
   const manifestPath=await adapterManifest(join(temporary,'adapter-bundle'),{seeds:[paginationSite.base+'/plugin-list']});
@@ -421,7 +424,7 @@ const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'np
   assert.deepEqual(inspect(), installation);
   await uninstall();
   console.log(JSON.stringify({ status: 'PASS', package: pack.filename, sha256: createHash('sha256').update(tarball).digest('hex'), browserProbes, inspectedRuns,
-    ...installation, files: pack.files.length, buildFiles, assets: assets.length, checks: ['package-allowlist', 'fresh-consumer-install', 'installed-dependency-inventory', 'installed-browser-lock', 'installed-assets-match-source', 'installed-dist-matches-build', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-rss-atom', 'relocated-cleanup-preview','relocated-cleanup-apply','relocated-cleanup-sdk', 'relocated-plugin-cli', 'relocated-plugin-sdk-equivalence', 'relocated-plugin-python-equivalence', 'relocated-plugin-python-error', 'relocated-plugin-types',
+    ...installation, files: pack.files.length, buildFiles, assets: assets.length, checks: ['package-allowlist', 'fresh-consumer-install', 'installed-dependency-inventory', 'installed-browser-lock', 'installed-assets-match-source', 'installed-dist-matches-build', 'public-package-import', 'relocated-cli', 'real-HTTP', 'persisted-record-readback', 'relocated-pause-resume', 'relocated-pagination', 'relocated-jsonl-json-csv-export', 'relocated-rss-atom', 'relocated-cleanup-preview','relocated-cleanup-apply','relocated-cleanup-sdk','relocated-cleanup-protected-data', 'relocated-plugin-cli', 'relocated-plugin-sdk-equivalence', 'relocated-plugin-python-equivalence', 'relocated-plugin-python-error', 'relocated-plugin-types',
       'generated-schema-contracts','installed-cli-entry','redirected-head-identity','relocated-batch-js','relocated-batch-typescript-runtime','relocated-batch-cli',
       'relocated-batch-python','relocated-batch-python-error','relocated-python-version-dedup','relocated-python-number-precision',
       'relocated-python-record-envelope','relocated-python-terminal-error','relocated-python-backend-order',

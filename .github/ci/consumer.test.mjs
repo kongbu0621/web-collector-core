@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
@@ -192,10 +193,10 @@ test('Reinstalled task history rejects changed projections, journals and substit
 });
 
 function cleanupFixture(t) {
-  const { dir } = fixture(t);
-  const ids = ['1', '2'].map(n => '00000000-0000-4000-8000-00000000000' + n);
+  const dir = join(fixture(t).dir, 'cleanup-data');
+  const ids = ['1', '2', '3'].map(n => '00000000-0000-4000-8000-00000000000' + n);
   const deliveries = ids.map((run_id, i) => {
-    for (const root of i ? ['runs', 'exports'] : ['runs']) {
+    for (const root of i === 1 ? ['runs', 'exports'] : ['runs']) {
       mkdirSync(join(dir, root, run_id), { recursive: true });
       writeFileSync(join(dir, root, run_id, 'file'), 'abc');
     }
@@ -204,9 +205,23 @@ function cleanupFixture(t) {
       { type: 'run_finished', seq: 2, run_id, data: { seq: 2, run_id, counts: { records: 0 } } },
     ];
   });
-  assert.throws(() => cleanupVerifier(dir, deliveries, ['missing']), /export inventory differs/);
-  const verify = cleanupVerifier(dir, deliveries, ['file']);
-  const paths = id => id === ids[0] ? ['runs/' + id] : ['runs/' + id, 'exports/' + id];
+  writeFileSync(join(dir, 'maintenance.sqlite'), '');
+  const exported = new Map([['file', createHash('sha256').update('abc').digest('hex')]]);
+  const start = (files = exported) => cleanupVerifier(dir, deliveries.slice(0, 2), files, deliveries.slice(2));
+  const verify = start();
+  const paths = id => id === ids[1] ? ['runs/' + id, 'exports/' + id] : ['runs/' + id];
+  const preview = {
+    execution_supported: true, scan_complete: true, retain_days: 7, generated_at: '2026-01-01T00:00:00.000Z',
+    totals: { candidates: 0, protected: 4, estimated_reclaimable_bytes: 0 },
+    entries: ids.map((run_id, i) => ({
+      run_id, paths: paths(run_id), decision: 'protected', reason: 'not_expired',
+      source_id: 'source' + i, snapshot_seq: 2, lifecycle_state: 'completed',
+      local_retain_days: 7, source_max_days: null, eligible_after: '2026-01-08T00:00:00.000Z',
+      bytes: i === 1 ? 6 : 3, files: i === 1 ? 2 : 1,
+    })),
+  };
+  preview.entries.push({ run_id: null, paths: ['maintenance.sqlite'], decision: 'protected', reason: 'out_of_scope' });
+  verify.preview(preview);
   const receiptFile = id => join(dir, 'cleanup', id, 'receipt.json');
   function remove(i) {
     const run_id = ids[i], other = ids[1 - i], files = 1 + i, bytes = files * 3;
@@ -218,7 +233,7 @@ function cleanupFixture(t) {
     const file = receiptFile(run_id);
     write(file, receipt);
     const result = { status: 'completed', scan_complete: true,
-      totals: { deleted_runs: 1, protected: 2, pending: 0, failed: 0, deleted_bytes: bytes, deleted_files: files },
+      totals: { deleted_runs: 1, protected: 3, pending: 0, failed: 0, deleted_bytes: bytes, deleted_files: files },
       entries: [
         { run_id, paths: paths(run_id), outcome: 'deleted', reason: 'expired', bytes, files,
           receipt_path: 'cleanup/' + run_id + '/receipt.json' },
@@ -226,11 +241,65 @@ function cleanupFixture(t) {
           reason: 'not_selected', receipt_path: null, bytes: 0, files: 0 },
         { run_id: null, paths: ['maintenance.sqlite'], outcome: 'protected',
           reason: 'out_of_scope', receipt_path: null, bytes: 0, files: 0 },
+        { run_id: ids[2], paths: paths(ids[2]), outcome: 'protected',
+          reason: 'not_selected', receipt_path: null, bytes: 0, files: 0 },
       ] };
     return { receipt, file, result };
   }
-  return { dir, ids, verify, remove };
+  return { dir, ids, verify, remove, preview, start };
 }
+
+test('Cleanup preview accounts for every delivery and leaves the original files intact', t => {
+  const { dir, ids, verify, preview, start } = cleanupFixture(t);
+  assert.throws(() => start(new Map()), /export inventory differs/);
+  for (const mutate of [
+    r => r.scan_complete = false, r => r.totals.protected--, r => r.entries.pop(),
+    r => r.entries[2] = r.entries[1], r => r.entries[1].paths.pop(), r => r.entries[0].bytes++,
+    r => r.entries[2].source_id = 'changed', r => r.entries[2].snapshot_seq++,
+    r => r.entries[1].eligible_after = r.generated_at, r => r.entries[1].decision = 'candidate',
+  ]) {
+    const changed = structuredClone(preview);
+    mutate(changed);
+    assert.throws(() => verify.preview(changed), /Cleanup preview/);
+  }
+  const file = join(dir, 'exports', ids[1], 'file');
+  writeFileSync(file, 'abd');
+  assert.throws(() => start(), /Export changed before cleanup/);
+  assert.throws(() => verify.preview(preview), /Read-only cleanup/);
+  writeFileSync(file, 'abc');
+  verify.preview({ ...preview, entries: preview.entries.toReversed() });
+});
+
+test('Cleanup detects changes to protected runs and exports before the next deletion', t => {
+  const { dir, ids, verify, remove, start } = cleanupFixture(t);
+  const unpreviewed = start();
+  for (const i of [0, 1]) {
+    const { result } = remove(i);
+    const lock = join(dir, 'maintenance.sqlite');
+    writeFileSync(lock, 'unexpected');
+    assert.throws(() => verify.applied(result), /Protected cleanup scope changed/);
+    writeFileSync(lock, '');
+    if (!i) assert.throws(() => unpreviewed.applied(result), /Unexpected cleanup execution/);
+    const remaining = [join(dir, 'runs', ids[2])];
+    if (!i) remaining.push(join(dir, 'runs', ids[1]), join(dir, 'exports', ids[1]));
+    for (const path of remaining) {
+      const file = join(path, 'file');
+      writeFileSync(file, 'abd');
+      assert.throws(() => verify.applied(result), /Protected cleanup data changed/);
+      writeFileSync(file, 'abc');
+      renameSync(file, join(path, 'other'));
+      assert.throws(() => verify.applied(result), /Protected cleanup data changed/);
+      renameSync(join(path, 'other'), file);
+    }
+    verify.applied(result);
+    const extra = join(dir, 'exports', 'unexpected');
+    mkdirSync(extra);
+    assert.throws(verify.unchanged, /Read-only cleanup/);
+    rmSync(extra, { recursive: true });
+    verify.unchanged();
+  }
+  verify.reinstalled();
+});
 
 test('Cleanup results and receipts must match the original tasks, exports and deletion totals', t => {
   const { ids, verify, remove } = cleanupFixture(t);

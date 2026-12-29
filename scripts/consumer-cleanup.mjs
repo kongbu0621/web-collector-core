@@ -1,10 +1,12 @@
 // These two Linux package fixtures are deliberately absent from the retained
 // history. Inventory both before either deletion, while their files still exist.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { checkRun } from './cli-delivery.mjs';
+import { dataDigest } from './consumer-lifecycle.mjs';
 import { decodeJson } from './install-browsers.mjs';
 
 const stat = path => lstatSync(path, { throwIfNoEntry: false });
@@ -30,19 +32,70 @@ function inventory(data, paths) {
   return { bytes, files };
 }
 
-export function cleanupVerifier(data, deliveries, exported) {
+export function cleanupVerifier(data, deliveries, exported, retained) {
   const runs = directory(join(data, 'runs'));
   const outputs = directory(join(data, 'exports'));
   assert.equal(deliveries.length, 2);
-  assert.ok(isDeepStrictEqual(outputs, [deliveries[1][0].run_id]) &&
-    isDeepStrictEqual(directory(join(data, 'exports', outputs[0])), exported.toSorted()), 'Cleanup export inventory differs');
-  const paths = id => ['runs/' + id, ...(outputs.includes(id) ? ['exports/' + id] : [])];
-  const targets = deliveries.map(events => {
+  const tasks = [...deliveries, ...retained].map(events => {
     const { id, summary } = checkRun(events);
-    assert.ok(runs.includes(id), 'Unknown cleanup target');
-    return { run_id: id, source_id: events[0].data.source_id, snapshot_seq: summary.seq, ...inventory(data, paths(id)) };
+    return { run_id: id, source_id: events[0].data.source_id, snapshot_seq: summary.seq };
   });
+  assert.ok(isDeepStrictEqual(runs, tasks.map(t => t.run_id).sort()), 'Cleanup run inventory differs');
+  assert.ok(isDeepStrictEqual(outputs, [deliveries[1][0].run_id]) &&
+    isDeepStrictEqual(directory(join(data, 'exports', outputs[0])), [...exported.keys()].sort()), 'Cleanup export inventory differs');
+  for (const [name, digest] of exported) {
+    const file = join(data, 'exports', outputs[0], name);
+    assert.ok(stat(file)?.isFile() && createHash('sha256').update(readFileSync(file)).digest('hex') === digest,
+      'Export changed before cleanup');
+  }
+  const paths = id => ['runs/' + id, ...(outputs.includes(id) ? ['exports/' + id] : [])];
+  const inputs = tasks.map(task => ({ ...task, ...inventory(data, paths(task.run_id)) }));
+  const targets = inputs.slice(0, deliveries.length);
+  const digests = new Map(runs.flatMap(paths).map(path => [path, dataDigest(join(data, path))]));
+  const lock = join(data, 'maintenance.sqlite');
+  assert.ok(stat(lock)?.isFile(), 'Missing maintenance file');
+  const lockBytes = readFileSync(lock);
   const saved = new Map(), operations = new Set();
+  let checkpoint = dataDigest(data), previewed = false;
+
+  function unchanged() {
+    assert.ok(dataDigest(data) === checkpoint, 'Read-only cleanup check changed data');
+  }
+
+  // The default preview of these just-completed fixtures must protect every run.
+  function preview(result) {
+    unchanged();
+    assert.ok(result.execution_supported && result.scan_complete && result.retain_days === 7 &&
+      result.entries.length === runs.length + 1 && isDeepStrictEqual(result.totals,
+        { candidates: 0, protected: runs.length + 1, estimated_reclaimable_bytes: 0 }), 'Cleanup preview totals differ');
+    const entries = new Map(result.entries.map(row => [row.run_id, row]));
+    const other = entries.get(null);
+    assert.ok(other?.decision === 'protected' && other.reason === 'out_of_scope' &&
+      isDeepStrictEqual(other.paths, ['maintenance.sqlite']), 'Cleanup preview scope differs');
+    for (const input of inputs) {
+      const row = entries.get(input.run_id);
+      assert.ok(row?.decision === 'protected' && row.reason === 'not_expired' &&
+        row.lifecycle_state === 'completed' && row.local_retain_days === 7 && row.source_max_days === null &&
+        Date.parse(row.eligible_after) > Date.parse(result.generated_at) &&
+        isDeepStrictEqual(row.paths, paths(input.run_id)) &&
+        Object.entries(input).every(([key, value]) => row[key] === value), 'Cleanup preview task differs');
+    }
+    previewed = true;
+  }
+
+  // A subsequent cleanup may remove a protected task, erasing the evidence of
+  // an earlier change. Check its files before the next operation can start.
+  function checkProtected(deleted) {
+    assert.ok(isDeepStrictEqual(directory(data), ['cleanup', 'exports', 'maintenance.sqlite', 'runs']) &&
+      stat(lock)?.isFile() && readFileSync(lock).equals(lockBytes), 'Protected cleanup scope changed');
+    const kept = id => id !== deleted && !saved.has(id);
+    for (const [root, ids] of [['runs', runs], ['exports', outputs]]) {
+      const remaining = ids.filter(kept);
+      assert.ok(isDeepStrictEqual(directory(join(data, root)), remaining), 'Protected cleanup inventory differs');
+      for (const id of remaining)
+        assert.ok(dataDigest(join(data, root, id)) === digests.get(root + '/' + id), 'Protected cleanup data changed');
+    }
+  }
 
   function read(id) {
     for (const root of ['runs', 'exports'])
@@ -63,6 +116,7 @@ export function cleanupVerifier(data, deliveries, exported) {
 
   // Compare the installed SDK's schema-checked result with the original inputs.
   function applied(result) {
+    assert.ok(previewed && saved.size < targets.length, 'Unexpected cleanup execution');
     const target = targets[saved.size];
     const { run_id, bytes, files } = target;
     assert.ok(!saved.has(run_id) && result.status === 'completed' && result.scan_complete, 'Incomplete cleanup');
@@ -89,12 +143,14 @@ export function cleanupVerifier(data, deliveries, exported) {
         new Date(time).toISOString() === time, 'Invalid cleanup timestamp');
     assert.ok(isDeepStrictEqual(receipt, { schema_version: '1', ...target, operation_id,
       state: 'completed', created_at, finished_at, items: [] }), 'Cleanup receipt differs');
+    checkProtected(run_id);
     operations.add(operation_id);
     saved.set(run_id, raw);
     verify();
+    checkpoint = dataDigest(data);
   }
 
-  return { applied, reinstalled() {
+  return { preview, unchanged, applied, reinstalled() {
     assert.equal(saved.size, targets.length, 'Missing cleanup result');
     verify();
   } };
