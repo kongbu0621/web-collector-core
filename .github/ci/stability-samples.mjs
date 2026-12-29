@@ -54,8 +54,10 @@ export function replaySamples(data, windows, stats, worker) {
       assert.ok(birth >= born, 'Process predates workload root');
       if (pid === root) assert.equal(birth, born, 'Workload root changed identity');
       // A PID can be reused. Its old identity can never become live again.
-      assert.ok(birth > (latest.get(pid) ?? 0), 'Duplicate or stale PID identity');
-      latest.set(pid, birth);
+      assert.ok(birth > (latest.get(pid)?.birth ?? 0), 'Duplicate or stale PID identity');
+      // The observer starts the CPU interval before attempting the first
+      // read. Discovery alone must not count as a complete reading.
+      latest.set(pid, { birth, since: prior });
       discovered.set(key, observed++);
     }
     let rss = 0, cpu = 0, descriptors = 0, lastNew = -1;
@@ -64,7 +66,8 @@ export function replaySamples(data, windows, stats, worker) {
       assert.ok(Array.isArray(entry) && entry.length === 5);
       const [pid, birth, bytes, handles, used] = entry;
       const key = identity(pid, birth);
-      assert.ok(latest.get(pid) === birth && !active.has(pid), 'Unknown or stale live PID');
+      const initial = latest.get(pid);
+      assert.ok(initial?.birth === birth && !active.has(pid), 'Unknown or stale live PID');
       if (pid === root) assert.equal(active.size, 0, 'Root must be sampled first');
       // The observer appends both lists in one pass. A zombie or an
       // incomplete reading can appear only in the discovery list.
@@ -76,7 +79,7 @@ export function replaySamples(data, windows, stats, worker) {
       active.add(pid);
       rss += integer(bytes);
       descriptors += integer(handles);
-      const [then, previous] = history.get(key) ?? [prior, 0];
+      const [then, previous] = history.get(key) ?? [initial.since, 0];
       integer(used, previous);
       cpu += (used - previous) * 1000 / (time - then);
       history.set(key, [time, used]);

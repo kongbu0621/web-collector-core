@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rename, rm, symlink, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { browserStep, evaluate, verify } from './report.mjs';
 import { execFileSync } from 'node:child_process';
-import { decodeLine, rawDirectory, readReceipt, readRegular } from './stability-archive.mjs';
+import { decodeLine, decodeSamples, rawDirectory, readReceipt, readRegular } from './stability-archive.mjs';
 import { verifyStability } from './stability.mjs';
 import { replayChildren, replayObservation, replayProgress, replaySamples } from './stability-samples.mjs';
 import { checkHit, checkSerial } from './stability-pages.mjs';
@@ -44,6 +44,41 @@ test('A29 replays the exact compact JSON line emitted by each writer', () => {
   for (const text of ['{}', '{}\r\n', '{}\n\n', '{} {}\n', '\uFEFF{}\n', '{"a":2,"a":1}\n', '{ "a":1}\n'])
     assert.throws(() => decode(text));
   assert.throws(() => decode(Buffer.from([0x22, 0xff, 0x22, 10])));
+});
+
+test('A29 preserves compact sample lines through the final exit check', () => {
+  const rows = [{ index: 0, processes: [[1, 2, 3, 4, 0]] }, { index: 1 }, { exit_code: 0 }];
+  const text = rows.map(row => JSON.stringify(row) + '\n').join('');
+  const decode = value => decodeSamples(Buffer.from(value));
+  assert.deepEqual(decode(text), rows);
+  for (const [from, to] of [['"index":0', '"index": 0'], ['4,0', '4,-0'], ['"index":1', '"ind\\u0065x":1'],
+    ['"exit_code":0', '"exit_code":-0'], ['"index":1', '"index":0,"index":1'], ['\n', '\r\n']])
+    assert.throws(() => decode(text.replace(from, to)));
+  assert.throws(() => decode(text.trimEnd()));
+});
+
+test('A29 replays the observer CPU interval when initial process reads are incomplete', async t => {
+  for (const until of [0, 500, 1500, 2000, 2500]) {
+    const dir = await mkdtemp(join(tmpdir(), 'a29-cpu-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const result = JSON.parse(execFileSync('/usr/bin/python3', ['-IB', 'tests/diagnostics/stability-observer.py',
+      'smoke-cpu-first', JSON.stringify({ until })], { env: { ...process.env, COLLECTOR_STABILITY_EVIDENCE: dir } }));
+    assert.equal(result.status, 0);
+    const rows = decodeSamples(await readFile(join(dir, 'samples.ndjson')));
+    const stats = { samples: 5, observed_processes: result.seen, peak_rss: result.rss,
+      peak_processes: result.peak, peak_cpu_pct: result.cpu, elapsed_s: 2.5 };
+    if (until === 2500) {
+      assert.throws(() => replaySamples(rows, [], stats)); // Only the root was ever measured.
+      continue;
+    }
+    assert.equal(result.cpu, 20);
+    assert.equal(replaySamples(rows, [], stats).peak_fds, 4);
+    if (until) {
+      const first = rows[until / 500];
+      first.cpu += 1000 * first.index; // Charging all CPU to the last half second inflates the peak.
+      assert.throws(() => replaySamples(rows, [], { ...stats, peak_cpu_pct: first.cpu / 100 }));
+    }
+  }
 });
 
 test('A29 checks the producer and archived layouts without following links', async t => {
@@ -418,6 +453,11 @@ test('A29 binds the parallel probe to its jobs, retry deadlines and delivered re
   const { first, second } = actual.streams;
   const runs = new Set([second[0].run_id]);
   assert.throws(() => replayParallel(actual, Infinity, { runs }), /Reused workload run ID/);
+  const replaceId = id => JSON.parse(JSON.stringify(actual).replaceAll(first[0].run_id, id));
+  const uuid = 'abcdef01-2345-4678-9abc-def012345678';
+  assert.equal(replayParallel(replaceId(uuid)).retries, 2);
+  for (const id of [uuid.toUpperCase(), uuid.replace('-4', '-7'), '00000000-0000-0000-0000-000000000000'])
+    assert.throws(() => replayParallel(replaceId(id)), /workload run ID/);
   // A delayed failed-result event may be emitted exactly when the retry is due.
   const delayed = structuredClone(actual);
   const events = delayed.streams.first;

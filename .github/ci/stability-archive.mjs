@@ -11,6 +11,20 @@ export function decodeLine(bytes, file) {
   return value;
 }
 
+// Sample rows and the exit check contain only ASCII keys and integers.
+// Keep the observer's separate decoder for its floating point and text fields.
+export function decodeSamples(bytes) {
+  assert.equal(bytes.at(-1), 10, 'Incomplete samples.ndjson');
+  const rows = [];
+  let offset = 0;
+  while (offset < bytes.length) {
+    const end = bytes.indexOf(10, offset) + 1;
+    rows.push(decodeLine(bytes.subarray(offset, end), 'samples.ndjson line ' + (rows.length + 1)));
+    offset = end;
+  }
+  return rows;
+}
+
 export function readRegular(path) {
   assert.ok(lstatSync(path).isFile(), 'Expected a regular A29 file');
   return readFileSync(path);

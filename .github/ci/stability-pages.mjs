@@ -56,6 +56,9 @@ export function eventTime(value) {
 export function verifyRun(events, { source_id, config }, versions, runs) {
   const state = events.at(-1).data;
   const { run_id } = state;
+  // Every probe starts a fresh RunStore, which generates a lowercase UUIDv4.
+  assert.match(run_id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    'Invalid workload run ID');
   assert.ok(!runs.has(run_id), 'Reused workload run ID');
   runs.add(run_id);
   let previous = -Infinity;

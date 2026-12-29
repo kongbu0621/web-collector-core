@@ -349,6 +349,8 @@
     "a group must execute the committed inputs and leave them unchanged",
     "A29 requires the job, receipt and same candidate with no automatic short-run credit",
     "A29 replays the exact compact JSON line emitted by each writer",
+    "A29 preserves compact sample lines through the final exit check",
+    "A29 replays the observer CPU interval when initial process reads are incomplete",
     "A29 checks the producer and archived layouts without following links",
     "A29 rejects malformed workflow identities and contradictory receipt fields before replay",
     "A29 replays PID identities, CPU, descriptors, windows, tail and post-exit totals",
