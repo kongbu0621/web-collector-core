@@ -355,6 +355,8 @@
     "G12 rejects disconnected requirements, shifted tests and missing implementation",
     "G12 leaves unexecuted and private requirements open and propagates failed evidence",
     "G12 binds full matrix IDs, criteria and implementation labels to the formal tables",
+    "G12 preserves the referenced criteria and supplementary acceptance requirements outside table cells",
+    "G12 checks column headings and historical regression links independently of current test anchors",
     "candidate binds version, origin and installed file digests even when the ZIP is unchanged",
     "offline browser review verifies locked members inside the original ZIP",
     "summary rechecks all candidate materials and browser identities against the checkout",

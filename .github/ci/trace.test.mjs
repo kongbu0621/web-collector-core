@@ -94,6 +94,48 @@ test('G12 binds full matrix IDs, criteria and implementation labels to the forma
   assert.deepEqual(edit(matrix, '| A01 |', '|A01|')().acceptance, link(index).acceptance);
 });
 
+test('G12 preserves the referenced criteria and supplementary acceptance requirements outside table cells', () => {
+  const index = examples();
+  const file = 'docs/requirements-v0.1.md';
+  const original = readFileSync(file, 'utf8');
+  const check = text => link(index, path => path === file ? text : readFileSync(path, 'utf8'));
+  for (const [from, to] of [
+    ['每种配置至少三次', '每种配置至少一次'],
+    ['有效空结果允许成功', '有效空结果一律失败'],
+    ['A29 必须记录硬件', 'A29 可不记录硬件'],
+    ['各自完成安装', '任选其一完成安装'],
+    ['结果文件哈希', '文件名'],
+    ['### 6.4 反反爬验收方法', '### 6.4 同名条款\n\n### 6.4 反反爬验收方法'],
+  ]) {
+    const changed = original.replace(from, to);
+    assert.notEqual(original, changed);
+    assert.throws(() => check(changed), /reviewed section/i);
+  }
+  const padded = original.replace('| A01 |', '|A01|').replaceAll('\n', '\r\n');
+  assert.deepEqual(check(padded).acceptance, check(original).acceptance);
+});
+
+test('G12 checks column headings and historical regression links independently of current test anchors', () => {
+  const index = examples();
+  const spec = 'docs/requirements-v0.1.md', matrix = 'docs/v01-matrix.md';
+  for (const [file, from, to] of [
+    [spec, '编号 | 功能 | 第一版范围', '编号 | 第一版范围 | 功能'],
+    [spec, '关联功能 | 验收场景与通过条件', '验收场景与通过条件 | 关联功能'],
+    [matrix, '主要实现 | 关联验收', '关联验收 | 主要实现'],
+    [matrix, '回归入口 | 已有证据或缺口', '已通过 | 当前结论'],
+    [matrix, '../tests/cli.test.mjs', '../tests/export.test.mjs'],
+    [matrix, '[结束状态]', '[无关测试]'],
+    [matrix, '、[导出回滚](../tests/review-s56-export-rollback.test.mjs)', ''],
+    ['tests/review-s56-export-rollback.test.mjs', /^[\s\S]+$/, '  '],
+  ]) {
+    const original = readFileSync(file, 'utf8');
+    const changed = original.replace(from, to);
+    assert.notEqual(original, changed);
+    assert.throws(() => link(index, path => path === file ? changed : readFileSync(path, 'utf8')),
+      /header|regression/i);
+  }
+});
+
 test('candidate binds version, origin and installed file digests even when the ZIP is unchanged', () => {
   const { name, version } = JSON.parse(readFileSync('package.json'));
   const files = materials.map(path => ({ path, size: readFileSync(path).length }));

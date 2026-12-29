@@ -17,17 +17,20 @@ export function digest(index) {
 const ids = (prefix, n) => Array.from({ length: n }, (_, i) => prefix + String(i + 1).padStart(2, '0'));
 const features = ids('F', 20), cases = ids('A', 30);
 
-function table(text, expected, width) {
+const cells = line => line.trim().replace(/^\||\|$/g, '').split('|').map(cell => cell.trim());
+
+function table(text, expected, header) {
   // Read the entire table. Filtering for a particular amount of padding
   // around an ID silently dropped duplicate and malformed Markdown rows.
   const lines = text.split(/\r?\n/).map(line => line.trim());
-  const cells = line => line.replace(/^\||\|$/g, '').split('|').map(cell => cell.trim());
+  const width = header.length;
   const prefix = new RegExp('^\\|?\\s*' + expected[0][0] + '\\d');
   const matches = line => line.includes('|') && prefix.test(line);
   const start = lines.findIndex(matches);
-  assert.ok(start >= 2 && cells(lines[start - 2]).length === width &&
+  assert.ok(start >= 2 &&
     cells(lines[start - 1]).length === width && cells(lines[start - 1]).every(c => /^:?-{3,}:?$/.test(c)),
     'Missing matrix header for ' + expected[0]);
+  assert.deepEqual(cells(lines[start - 2]), header, 'Unexpected table header for ' + expected[0]);
   const end = start + expected.length;
   const rows = lines.slice(start, end).map(cells);
   assert.ok(!lines[end]?.includes('|') && !lines.slice(end).some(matches), 'Extra matrix row for ' + expected[0]);
@@ -64,6 +67,43 @@ export function link(index, read) {
 // named tests, independently of Markdown padding and source file revisions.
 const reviewedMappingSha256 = '96f17c5c75f1fcbad05e99b865aececf6c882ba1b31628bb8bc94cd6ec09a0d4';
 
+// A07 and A19 explicitly refer to sections outside their rows. Section 13
+// also specifies the A29 measurements, platforms and minimum evidence.
+const reviewedSections = [
+  ['### 6.4 ', '## 7. ', 'b1c5e045a7ac6a2ec42849543caf46139fc7a36e3aa4e98d67212c470e3cbc75'],
+  ['## 9. ', '## 10. ', 'a5fb969da4fe44210bdb1b12095e3e8914e9f63b2e930f9e97fc82889087558f'],
+  ['## 13. ', '## 14. ', '5df93f7ce36b8bab23dea73d124b23d28dd3afbafb09f9d208f4f53990aa4dca'],
+];
+
+function checkSections(requirements) {
+  const lines = requirements.split(/\r?\n/);
+  for (const [start, end, expected] of reviewedSections) {
+    const locate = prefix => {
+      const matches = lines.flatMap((line, i) => line.trimStart().startsWith(prefix) ? [i] : []);
+      assert.equal(matches.length, 1, 'Missing or duplicate reviewed section ' + prefix);
+      return matches[0];
+    };
+    const block = lines.slice(locate(start), locate(end))
+      .map(line => line.includes('|') ? cells(line) : line.trimEnd());
+    assert.equal(sha(JSON.stringify(block)), expected, 'Changed reviewed section ' + start);
+  }
+}
+
+// These historical entry points include adjacent regressions for RF4 gaps.
+// They cannot replace the current named tests in acceptance.json.
+function checkRegressionLinks(reverse, read) {
+  const entries = cases.map(id => reverse[id][3]);
+  assert.equal(sha(JSON.stringify(entries)), '8cc63c62e3a0eb20ab0f03b18a57ca37327bcf2fdb40496e5496207546746095',
+    'Review changes to historical regression links');
+  const files = new Set();
+  for (const entry of entries) for (const link of entry.split('、')) {
+    const file = link.match(/^\[[^\]]+\]\(\.\.\/(tests\/[a-z0-9/-]+\.test\.mjs)\)$/)?.[1];
+    assert.ok(file, 'Invalid regression link');
+    files.add(file);
+  }
+  for (const file of files) assert.ok(read(file).trim(), 'Empty regression file ' + file);
+}
+
 function mappingDigest(functions, acceptance) {
   return sha(JSON.stringify([
     features.map(id => {
@@ -82,8 +122,10 @@ function sourceLinks(read = path => decodeText(readFileSync(path))) {
   const anchors = decodeJson(Buffer.from(read('.github/ci/acceptance.json')), 'acceptance', false);
   const requirements = read('docs/requirements-v0.1.md');
   const matrix = read('docs/v01-matrix.md');
-  const source = table(requirements, features, 3), target = table(requirements, cases, 3);
-  const code = table(matrix, features, 4), reverse = table(matrix, cases, 5);
+  const source = table(requirements, features, ['编号', '功能', '第一版范围']);
+  const target = table(requirements, cases, ['编号', '关联功能', '验收场景与通过条件']);
+  const code = table(matrix, features, ['需求', '主要实现', '关联验收', '基线复核重点']);
+  const reverse = table(matrix, cases, ['编号', '功能', '判据', '回归入口', '已有证据或缺口']);
   const functions = {}, acceptance = {};
   assert.deepEqual(Object.keys(anchors), cases);
   for (const id of cases) {
@@ -113,6 +155,8 @@ function sourceLinks(read = path => decodeText(readFileSync(path))) {
   }
   assert.equal(mappingDigest(functions, acceptance), reviewedMappingSha256,
     'Review changes to the v0.1 reviewed mapping before updating its digest');
+  checkSections(requirements);
+  checkRegressionLinks(reverse, read);
   return { requirementsSha256: sha(requirements), matrixSha256: sha(matrix), functions, acceptance };
 }
 
