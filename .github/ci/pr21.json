@@ -361,6 +361,7 @@
     "A29 distinguishes live, missing and reused PIDs in observer order",
     "A29 matches Python round to hundredths at nanosecond boundaries",
     "A29 requires one timeline for sample windows, visible rounds and fixture hits",
+    "A29 bounds a missing progress row by the next round start to the nanosecond",
     "A29 drains slow replies in arrival order before either retry request",
     "A29 keeps synchronous retry callbacks disjoint including tied microsecond readings",
     "A29 fits attempt durations between the same source replies, arrivals and worker limits",

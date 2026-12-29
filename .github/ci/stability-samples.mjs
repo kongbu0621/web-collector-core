@@ -152,9 +152,10 @@ export function replayProgress(data, windows, rounds, elapsedMs, clock) {
     const before = next === data.length - 1 ? data[next].observed_ns : data[next].at - sampleNs;
     if (n > 0) latest = Math.min(latest, before - rounds[n - 1].end * 1_000_000);
     if (n < rounds.length) {
-      // A completed round may still be awaiting its stdout write. That
-      // write precedes the next round's first event, or the end marker.
-      const deadline = rounds[n + 1]?.first ?? elapsedMs;
+      // Row n (zero-based) must be written before the following round
+      // starts, even when its first event is delayed. Only the final
+      // row can still be pending until the workload end marker.
+      const deadline = n + 1 < rounds.length ? rounds[n + 1].latestStart : elapsedMs;
       earliest = Math.max(earliest, after - (deadline + 1) * 1_000_000 + 1);
     }
     assert.ok(earliest <= latest, 'Progress contradicts sample times or event trace');

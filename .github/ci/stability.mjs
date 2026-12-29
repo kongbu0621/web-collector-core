@@ -57,8 +57,7 @@ function inspect(dir) {
   let origin;
   for (const [i, round] of rounds.entries()) {
     const detail = json('round-' + i + '.json');
-    replayRound(detail, round, rounds[i - 1]?.elapsed_ms ?? 0, start, runs, clock);
-    timeline.push({ first: detail.trace[0][2], end: round.elapsed_ms });
+    timeline.push(replayRound(detail, round, rounds[i - 1]?.elapsed_ms ?? 0, start, runs, clock));
     origin ??= detail.base;
     assert.equal(detail.base, origin);
   }

@@ -61,9 +61,16 @@ test('A29 replays twelve live pages and rejects contradictory journals and sched
     setElapsed(s, times[15][2] - times[2][2] + 10);
   }
   const replayBuffered = () => replayRound(buffered, { ...round, elapsed_ms: 5400 }, 0, start, new Set());
-  replayBuffered();
+  assert.deepEqual(replayBuffered(), { latestStart: buffered.trace[0][2], end: 5400 });
   for (const s of buffered.sources) {
     const budget = s.state.elapsed_ms;
+    // A slow delivery of run_started cannot hide the timer that already
+    // ran. Any of the three sources may give the earliest deadline.
+    const terminal = buffered.trace.find(t => t[0] === s.events[0].data.source_id && t[1] === 18)[2];
+    for (const latest of [0, 1, 99, 100, 101]) {
+      setElapsed(s, terminal - latest + 1);
+      assert.equal(replayBuffered().latestStart, Math.min(latest, buffered.trace[0][2]));
+    }
     setElapsed(s, budget - 1);
     assert.throws(replayBuffered, /Serial attempts/);
     setElapsed(s, budget);

@@ -224,6 +224,7 @@ export function replayRound(raw, round, previous, start, runs, clock = {}) {
     streams.set(expected.source_id, { queue: row.events.slice(), budget: row.state.elapsed_ms });
   }
   let active, elapsed = previous, pace = 0, hits = 0, total = 0;
+  let latestStart = Infinity;
   for (const entry of trace) {
     list(entry, 4);
     const [source, seq, time, at] = entry;
@@ -253,8 +254,12 @@ export function replayRound(raw, round, previous, start, runs, clock = {}) {
       current.first.ready = Math.max(current.first.ready, time - current.budget);
     }
     if (event.type === 'run_finished') {
-      // Source duration rounds up; both trace endpoints round down.
-      assert.ok(current.budget <= time - previous + 1, 'Source duration exceeds terminal trace');
+      // The timer starts inside this round and stops before terminal
+      // delivery. The actual duration exceeds budget - 1 ms and the
+      // delivery precedes time + 1 ms, even if run_started was queued.
+      const limit = time - current.budget + 1;
+      assert.ok(limit >= previous, 'Source duration exceeds terminal trace');
+      latestStart = Math.min(latestStart, limit);
     }
     if (event.type !== 'attempt_result') { assert.equal(at, null); continue; }
     assert.equal(active.data.request_id, event.data.request_id);
@@ -282,4 +287,5 @@ export function replayRound(raw, round, previous, start, runs, clock = {}) {
   assert.equal(active, undefined);
   assert.ok([...streams.values()].every(s => s.queue.length === 0));
   checkSerial(clock, attempts);
+  return { latestStart: Math.min(trace[0][2], latestStart), end: round.elapsed_ms };
 }

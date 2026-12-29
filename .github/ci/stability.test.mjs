@@ -277,7 +277,8 @@ test('A29 matches Python round to hundredths at nanosecond boundaries', () => {
 test('A29 requires one timeline for sample windows, visible rounds and fixture hits', () => {
   const data = Array.from({ length: 260 }, (_, i) => ({ at: (i + 1) * 500000000 + 200000000 }));
   data.push({ observed_ns: 130400000000 });
-  const rounds = [{ first: 10, end: 60000 }, { first: 60001, end: 120002 }, { first: 120003, end: 130000 }];
+  const rounds = [{ latestStart: 10, end: 60000 }, { latestStart: 60001, end: 120002 },
+    { latestStart: 120003, end: 130000 }];
   const replay = (counts, lower = 0) => replayProgress(data, counts.map(rounds_completed => ({ rounds_completed })),
     rounds, 130000, { lower });
   // A round is complete but its line may not yet be on disk. Windows
@@ -292,6 +293,20 @@ test('A29 requires one timeline for sample windows, visible rounds and fixture h
   // observation, with no additional sample or sleep.
   data.splice(240, 21, { observed_ns: 120200000001 });
   replayProgress(data, [{ rounds_completed: 0 }, { rounds_completed: 2 }], rounds.slice(0, 2), 120002, { lower: 0 });
+});
+
+test('A29 bounds a missing progress row by the next round start to the nanosecond', () => {
+  // The workload can start at most 20 ms into observation. Its second
+  // round must start strictly before 60008 ms, after writing row one.
+  const rounds = [{ latestStart: 1, end: 60000 }, { latestStart: 60007, end: 120000 }];
+  const data = Array.from({ length: 240 }, (_, i) => ({ at: (i + 1) * 500000000 + 28000000 }));
+  data.push({ observed_ns: 120120000000 });
+  const check = n => replayProgress(data, [{ rounds_completed: n }, { rounds_completed: 2 }],
+    rounds, 120100, { lower: 19000 });
+  check(1);
+  assert.throws(() => check(0), /Progress/);
+  for (const sample of data.slice(0, 120)) sample.at--;
+  check(0);
 });
 
 test('A29 drains slow replies in arrival order before either retry request', () => {
