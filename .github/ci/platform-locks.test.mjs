@@ -62,7 +62,8 @@ test('Windows rejects malformed receipts without publishing unverified input', a
   }
 });
 
-test('Windows binds each recovery phase to its own policy, request and attempt', () => {
+function recoveryFixture(operation) {
+  const crash = operation === 'crash';
   const base = 'http://127.0.0.1:9090', paths = ['/ok?a', '/ok?b'];
   const hit = url => ({ url, headers: { host: new URL(base).host }, method: 'GET' });
   const phases = paths.map(path => [hit('/robots.txt'), hit(path)]);
@@ -70,20 +71,28 @@ test('Windows binds each recovery phase to its own policy, request and attempt',
   for (const [i, path] of paths.entries()) {
     const url = base + path;
     const first = { request_id: sha(JSON.stringify(['fixture', 'GET', url])), backend: 'impit', attempt_count: 1 };
-    const attempt = { ...first, attempt_count: i + 1 };
-    events.push({ type: 'attempt_started', data: first });
-    if (i) events.push({ type: 'run_resumed' }, { type: 'attempt_started', data: { ...attempt } });
-    events.push({ type: 'attempt_result', data: attempt },
+    const attempt = { ...first, attempt_count: crash ? i + 1 : 1 };
+    if (i) {
+      events.push(crash ? { type: 'attempt_started', data: first }
+        : { type: 'run_paused', data: { elapsed_ms: 1600, counts: { network_requests: 2 } } });
+      events.push({ type: 'run_resumed', data: { elapsed_ms: 1600, previous_state: crash ? 'running' : 'paused' } });
+    }
+    events.push({ type: 'attempt_started', data: attempt },
+      { type: 'attempt_result', data: { ...attempt, duration_ms: i ? 900 : 1600 } },
       { type: 'record_committed', data: { source_id: 'fixture', url } },
       { type: 'page_result', data: { ...attempt, url, final_url: url, record_count: 1, http_status: 200 } });
   }
-  events.push({ type: 'run_finished', data: { errors: {}, counts: { requested_pages: 2, unique_pages: 2,
-    succeeded_pages: 2, failed_pages: 0, pending_pages: 0, records: 2, attempts: 3, network_requests: 4 } } });
-  const input = { base, mode: 'http', operation: 'crash', events, paths, phases };
+  events.push({ type: 'run_finished', data: { elapsed_ms: 2500, errors: {}, counts: { requested_pages: 2, unique_pages: 2,
+    succeeded_pages: 2, failed_pages: 0, pending_pages: 0, records: 2, attempts: crash ? 3 : 2, network_requests: 4 } } });
+  return { base, mode: 'http', operation, events, paths, phases };
+}
+
+test('Windows binds each recovery phase to its own policy, request and attempt', () => {
+  const input = recoveryFixture('crash');
   checkNativeTraffic(input);
   for (const change of [
     p => p[0].shift(), p => p[0].push(p[1].shift()), p => p[1].reverse(),
-    p => p[0].unshift(hit('/robots.txt')), p => p[1].push(hit('/favicon.ico')),
+    p => p[0].unshift(p[0][0]), p => p[1].push({ ...p[1][1], url: '/favicon.ico' }),
     p => p[0][0].method = 'HEAD', p => p[1][1].method = 'POST',
     p => p[1][0].headers.host = 'localhost:9090', p => p[1][1].headers.cookie = 'fixture_session=private-fixture',
     p => p[0][0].headers.cookie = 'fixture_session=private-fixture', p => p[1][1].headers.cookie = 'unexpected',
@@ -96,6 +105,25 @@ test('Windows binds each recovery phase to its own policy, request and attempt',
     const copy = structuredClone(input);
     change(copy.phases, copy.events);
     assert.throws(() => checkNativeTraffic(copy));
+  }
+});
+
+test('Native attempts cannot borrow active time from another recovery phase', () => {
+  for (const operation of ['resume', 'crash']) {
+    const input = recoveryFixture(operation);
+    for (const change of [
+      e => e[2].data.duration_ms++, e => e[8].data.duration_ms++,
+      e => e[6].data.elapsed_ms--, e => e[6].data.elapsed_ms++,
+      e => delete e[6].data.elapsed_ms, e => e[8].data.duration_ms = -1,
+      e => e[2].data.duration_ms = '1600', e => e.at(-1).data.elapsed_ms = 2499,
+      ...(operation === 'resume' ? [e => e[5].data.elapsed_ms++] : []),
+    ]) {
+      const copy = structuredClone(input);
+      change(copy.events);
+      assert.throws(() => checkNativeTraffic(copy));
+    }
+    assert.deepEqual(checkNativeTraffic(input), { duration_ms: 900, elapsed_ms: 2500,
+      before_resume: { duration_ms: 1600, elapsed_ms: 1600 } });
   }
 });
 
@@ -202,14 +230,29 @@ test('Windows rejects wrong hosts, stale packages and contradictory lifecycle ev
     cleanup: { remainingProcesses: 0, removed: true, uninstalled: true },
     host: { os: 'Windows_NT', release: '10.0.26100', machine: 'x86_64', cpu: 'AMD64',
       runner: 'Windows-X64', python: 'Python 3.11.15', npm: '11.0.0', sqlite: '3.52.0' } };
-  for (const row of report.rows) if (row.operation === 'timeout') {
-    const limit = row.mode === 'http' ? 1800 : 15000;
-    row.duration_ms = limit;
-    row.elapsed_ms = limit + 1;
+  for (const row of report.rows) {
+    row.duration_ms = row.operation === 'timeout' ? (row.mode === 'http' ? 1800 : 15000) : 0;
+    row.elapsed_ms = row.duration_ms + 1;
+    if (row.operation === 'resume' || row.operation === 'crash') {
+      row.before_resume = { duration_ms: 1600, elapsed_ms: 1600 };
+      row.elapsed_ms += row.before_resume.elapsed_ms;
+    }
   }
   const check = r => checkNative(r, inputs, '1', lock);
   assert.equal(check(report).cases, 18);
   for (const [i, row] of report.rows.entries()) {
+    if (row.before_resume) {
+      for (const change of [
+        r => delete r.before_resume, r => r.before_resume.duration_ms++, r => r.duration_ms = 2,
+        r => r.before_resume.elapsed_ms = '1600', r => r.before_resume.elapsed_ms = 1601,
+        r => r.before_resume.extra = true, r => r.before_resume.duration_ms = -1,
+        r => r.elapsed_ms = '1601', r => r.elapsed_ms = 120001, r => r.elapsed_ms = 1599,
+      ]) {
+        const copy = structuredClone(report);
+        change(copy.rows[i]);
+        assert.throws(() => check(copy));
+      }
+    }
     if (row.operation !== 'timeout') continue;
     const limit = row.duration_ms;
     for (const [duration_ms, elapsed_ms] of [[limit - 1, limit - 1], [44999, 45000], [44999, 120000]]) {
@@ -243,7 +286,8 @@ test('Windows rejects wrong hosts, stale packages and contradictory lifecycle ev
     r => r.rows[4].status = 'success', r => r.rows[5].pages[0][2] = 'CANCELLED',
     r => r.rows[8].attempts[0][0] = 'impit', r => r.rows[13].attempts[0][1] = 'unknown',
     r => delete r.rows[5].duration_ms, r => r.rows[5].duration_ms = 1798, r => delete r.rows[10].elapsed_ms,
-    r => r.rows[4].elapsed_ms = 1800, r => r.rows[10].duration_ms = 1800,
+    r => r.rows[4].before_resume = r.rows[3].before_resume, r => r.rows[10].duration_ms = 1800,
+    r => r.rows[0].duration_ms = 2, r => r.rows[4].elapsed_ms = 0, r => delete r.rows[6].duration_ms,
     r => Object.assign(r.rows[15], { duration_ms: 45000, elapsed_ms: 45001 }),
     r => r.rows[15].requests = [], r => r.rows[15].attempts[0][1] = null,
     r => delete r.cleanup.uninstalled, r => r.cleanup.remainingProcesses++, r => r.cleanup.removed = false,

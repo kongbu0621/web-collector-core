@@ -7,11 +7,26 @@ export const nativeRunTimeoutMs = 120000;
 export const slowResponseMs = 45000;
 export const nativeTimeoutMs = mode => mode === 'http' ? 1800 : 15000;
 
-// The slow page runs once, without a resume. The attempt rounds down, while
-// the active run rounds up and includes teardown after the request ends.
-export function checkNativeTimeout(mode, duration_ms, elapsed_ms) {
-  assert.ok(Number.isSafeInteger(duration_ms) && duration_ms >= nativeTimeoutMs(mode) - 1 && duration_ms < slowResponseMs);
-  assert.ok(Number.isSafeInteger(elapsed_ms) && duration_ms <= elapsed_ms && elapsed_ms <= nativeRunTimeoutMs);
+// Each fixture phase finishes exactly one attempt. Attempt durations round
+// down, while the cumulative active budget rounds up and excludes pauses.
+function checkPhase(duration, elapsed, start = 0) {
+  assert.ok(Number.isSafeInteger(elapsed) && elapsed > start && elapsed <= nativeRunTimeoutMs);
+  assert.ok(Number.isSafeInteger(duration) && duration >= 0 && duration <= elapsed - start);
+}
+
+export function nativeTiming(mode, operation, { duration_ms, elapsed_ms, before_resume }) {
+  const timing = { duration_ms, elapsed_ms };
+  if (operation === 'resume' || operation === 'crash') {
+    assert.ok(before_resume);
+    const { duration_ms: first, elapsed_ms: checkpoint } = before_resume;
+    checkPhase(first, checkpoint);
+    timing.before_resume = { duration_ms: first, elapsed_ms: checkpoint };
+  }
+  checkPhase(duration_ms, elapsed_ms, timing.before_resume?.elapsed_ms);
+  if (operation === 'timeout') {
+    assert.ok(duration_ms >= nativeTimeoutMs(mode) - 1 && duration_ms < slowResponseMs);
+  }
+  return timing;
 }
 
 export function installedDigest(root) {
@@ -58,14 +73,13 @@ export function expectedRows(probes) {
 
 export function checkNativeRows(rows, probes) {
   const timeouts = {};
-  const outcomes = rows.map(row => {
-    if (row.operation !== 'timeout') return row;
-    const { duration_ms, elapsed_ms, ...outcome } = row;
-    checkNativeTimeout(row.mode, duration_ms, elapsed_ms);
-    timeouts[row.mode] = duration_ms;
-    return outcome;
-  });
-  assert.deepEqual(outcomes, expectedRows(probes));
+  const expected = expectedRows(probes);
+  assert.ok(Array.isArray(rows) && rows.length === expected.length);
+  for (const [i, outcome] of expected.entries()) {
+    const timing = nativeTiming(outcome.mode, outcome.operation, rows[i]);
+    assert.deepEqual(rows[i], { ...outcome, ...timing });
+    if (outcome.operation === 'timeout') timeouts[outcome.mode] = timing.duration_ms;
+  }
   return timeouts;
 }
 

@@ -11,7 +11,7 @@ import { fixture, source } from '../../tests/fixture.mjs';
 import { checkDelivery } from '../../scripts/cli-delivery.mjs';
 import { checkFixtureRequests } from '../../scripts/browser-acceptance.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
-import { checkNativeTimeout, nativeRunTimeoutMs, nativeTimeoutMs, slowResponseMs } from './native-report.mjs';
+import { nativeRunTimeoutMs, nativeTimeoutMs, nativeTiming, slowResponseMs } from './native-report.mjs';
 
 const exec = promisify(execFile);
 const lines = events => Buffer.from(events.map(event => JSON.stringify(event) + '\n').join(''));
@@ -41,8 +41,12 @@ export function checkNativeTraffic({ base, mode, operation, events, paths, phase
   const observed = phases.reduce((sum, hits) => sum + hits.length, 0);
   // A browser can reserve budget for an icon then close before dispatch.
   assert.ok(Number.isSafeInteger(network) && (mode === 'http' ? network === observed : network >= observed));
-  if (operation === 'resume') {
-    const paused = data(events, 'run_paused')[0].counts.network_requests;
+  const pauses = data(events, 'run_paused'), resumes = data(events, 'run_resumed');
+  assert.equal(pauses.length, Number(operation === 'resume'));
+  assert.equal(resumes.length, count - 1);
+  if (pauses.length) {
+    assert.equal(pauses[0].elapsed_ms, resumes[0].elapsed_ms);
+    const paused = pauses[0].counts.network_requests;
     assert.ok(paused >= phases[0].length && network - paused >= phases[1].length);
   }
   for (const [i, path] of paths.entries()) {
@@ -83,12 +87,14 @@ export function checkNativeTraffic({ base, mode, operation, events, paths, phase
     assert.deepEqual(paths, ['/slow']);
     assert.equal(results[0].error?.code, 'TIMEOUT');
     assert.equal(pages[0].error?.code, 'TIMEOUT');
-    const { duration_ms } = results[0];
-    const { elapsed_ms } = events.at(-1).data;
-    checkNativeTimeout(mode, duration_ms, elapsed_ms);
-    return { duration_ms, elapsed_ms };
   }
-  return {};
+  // In the crash case the second attempt started after a budget reservation.
+  // The stored charge at resume can include unused time. Count only the
+  // completed first attempt against it, never the interrupted attempt.
+  return nativeTiming(mode, operation, {
+    duration_ms: results.at(-1).duration_ms, elapsed_ms: events.at(-1).data.elapsed_ms,
+    before_resume: resumes.length ? { duration_ms: results[0].duration_ms, elapsed_ms: resumes[0].elapsed_ms } : undefined,
+  });
 }
 
 // Return only the binding. Never include a private storage snapshot or a
