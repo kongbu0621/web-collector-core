@@ -7,7 +7,7 @@ import { decodeJson, validateBuild } from '../../scripts/install-browsers.mjs';
 // review-browser-archives.py before changing these reviewed catalogues.
 const reviewed = {
   'v01-npm-notices.json': '333323bba6eb0382e0758baac813d2916328815dfc4fdffe93a4fb94d443f111',
-  'v01-consumer-notices.json': '084d588e208e8108b60461bed08a6e2a53e9735f4a0d6dca278ef3be158fb611',
+  'v01-consumer-notices.json': 'd8f61dd6ce7119ca53e2b4688e7b9a3063172c29b077fcada9d0889fd04bf683',
   'v01-browser-notices.json': '0a5cbdc8a082128cc7738fe21e4f3e22f13dada10d9b76bd9fdb197ca2bf71b8',
 };
 
