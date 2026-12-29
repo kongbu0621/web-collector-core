@@ -271,30 +271,41 @@ function checkRequestCapacity(marks, delays, seed, minimum, started, requests, l
     .map(([, mark]) => mark).sort((a, b) => a - b);
   let capacity = seedSlots;
   const https = [];
+  const singleEnds = new Set();
   for (const [origin, mark] of marks) {
     if (origin === seed) continue;
+    assert.ok(mark >= navigation);
     if (origin.startsWith('http:')) {
       capacity += slots(origin, navigation); // The proxy has its own queue.
       continue;
     }
     const interval = gap(origin);
-    const start = firstWaitStart(navigation, mark, interval, fixed);
-    let count = slots(origin, start);
-    // With only one possible target its time is fixed, not just bounded.
-    if (count === 1 && fixed.some(t => t > mark - interval && t < mark)) count = 0;
-    https.push({ mark, gap: interval, count });
+    // With just one target the first wait must end exactly at the mark.
+    // Only one positive-length wait can end there. Other active origins
+    // with that mark need an earlier target and another browser admission.
+    const single = mark - interval >= navigation && latestWaitEnd(mark, interval, fixed) === mark;
+    if (single) singleEnds.add(interval === 0 ? origin : mark);
+    https.push({ mark, gap: interval, single });
   }
 
   // Count how many origins could reach at least k targets. Reaching k
   // leaves k-1 more gaps after the first dispatch. Each bound may use a
   // different order, so their sum is an upper bound, not a reconstructed log.
   for (let k = 1; https.length && k <= requests; k++) {
-    const waits = https.filter(row => row.count >= k).map(({ mark, gap }) =>
-      ({ gap, deadline: mark - navigation - (k - 1) * gap }));
-    const possible = serialWaits(waits);
+    const waits = [];
+    for (const { mark, gap, single } of https) {
+      const targets = single ? k : Math.max(k, 2);
+      const end = latestWaitEnd(mark - (targets - 1) * gap, gap, fixed);
+      if (end - navigation >= gap) waits.push({ gap, deadline: end - navigation });
+    }
+    let possible = serialWaits(waits);
     // HTTPS spends a browser slot before robots but charges the target
     // to network_requests only after the wait.
-    if (k === 1) assert.ok(requests + https.length - possible <= limit);
+    if (k === 1) {
+      const extraAdmissions = limit - marks.size;
+      possible = Math.min(possible, singleEnds.size + extraAdmissions);
+      assert.ok(requests + https.length - possible <= limit);
+    }
     capacity += possible;
     if (!possible || capacity >= requests) break;
   }
@@ -302,14 +313,14 @@ function checkRequestCapacity(marks, delays, seed, minimum, started, requests, l
 }
 
 // The gate holds the queue from a cold robots request through its first
-// target. Find the first gap with no intervening HTTPS mark. Ties are OK.
-function firstWaitStart(navigation, mark, gap, fixed) {
-  let start = navigation;
-  for (const time of fixed) {
-    if (time >= mark || time >= start + gap) break;
-    if (time > start) start = time;
+// target. Work backwards from its deadline to the latest uninterrupted
+// interval. A mark at either endpoint is allowed.
+function latestWaitEnd(end, gap, fixed) {
+  for (let i = fixed.length - 1; i >= 0; i--) {
+    if (fixed[i] <= end - gap) break;
+    if (fixed[i] < end) end = fixed[i];
   }
-  return start;
+  return end;
 }
 
 // Maximum number of first waits that can finish by their deadlines.

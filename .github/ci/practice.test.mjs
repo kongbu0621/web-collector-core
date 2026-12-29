@@ -336,7 +336,9 @@ async function browserPacing(t) {
   for (const e of [first, attempt, page]) e.data.backend = 'chromium';
   attempt.timestamp = new Date(start + 20000).toISOString();
   return ({ count = 5, mark = 12000, duration = 12000, elapsed = 12000, delay = 0, second, secondDelay = 0,
-    third, thirdDelay = 0, thirdHttp = false, collected = Math.max(mark, second ?? 0, third ?? 0) } = {}) => {
+    third, thirdDelay = 0, thirdHttp = false, fourth, limit = 6,
+    collected = Math.max(mark, second ?? 0, third ?? 0, fourth ?? 0) } = {}) => {
+    config.source.limits.max_browser_requests = limit;
     record.data.collected_at = records[0].collected_at = new Date(start + collected).toISOString();
     attempt.data.duration_ms = duration;
     end.data.elapsed_ms = elapsed;
@@ -356,6 +358,7 @@ async function browserPacing(t) {
       const extra = (thirdHttp ? origin : other).replace(/:\d+$/, ':2');
       if (third !== undefined) put('pace:' + extra, start + third);
       if (thirdDelay) put('crawl_delay:' + extra, thirdDelay);
+      if (fourth !== undefined) put('pace:' + other.replace(/:\d+$/, ':3'), start + fourth);
       db.prepare('UPDATE jobs SET backend=?,last_attempt=?,result=?').run('chromium', JSON.stringify(attempt), JSON.stringify(page.data));
       for (const e of events) db.prepare('UPDATE events SET json=? WHERE seq=?').run(JSON.stringify(e), e.seq);
       db.prepare('UPDATE records SET json=?').run(JSON.stringify(records[0]));
@@ -470,6 +473,40 @@ test('A07 excludes HTTPS marks strictly inside another first robots wait', async
   assert.throws(() => check({ ...exact, third: 5999 }));
   check({ ...exact, third: 5999, thirdHttp: true });
   check({ ...exact, third: 6001 });
+});
+
+test('A07 spends an extra browser admission when two HTTPS targets share a last mark', async t => {
+  const check = await browserPacing(t);
+  const tied = { count: 6, limit: 3, mark: 3000, second: 9000, third: 9000 };
+  assert.throws(() => check(tied));
+  check({ ...tied, count: 5 }); // One target and one robots check at the same instant.
+  check({ ...tied, limit: 4 }); // Two targets on one origin and a pending check on the other.
+  check({ ...tied, third: 12000 });
+});
+
+test('A07 counts an intervening HTTPS mark against the single-target browser budget', async t => {
+  const check = await browserPacing(t);
+  const exact = { count: 6, limit: 3, mark: 3000, second: 8000, third: 12000, thirdDelay: 4000 };
+  check(exact);
+  assert.throws(() => check({ ...exact, third: 11999 }));
+  assert.throws(() => check({ ...exact, second: 11999, secondDelay: 4000, third: 8000, thirdDelay: 0 }));
+  check({ ...exact, third: 11999, limit: 4 });
+});
+
+test('A07 cannot reuse one extra admission for multiple coincident HTTPS targets', async t => {
+  const check = await browserPacing(t);
+  const tied = { count: 9, limit: 5, mark: 3000, second: 12000, third: 12000, fourth: 12000 };
+  assert.throws(() => check(tied));
+  check({ ...tied, limit: 6 });
+  check({ ...tied, second: 6000 });
+});
+
+test('A07 moves a first HTTPS deadline back across fragmented waiting time', async t => {
+  const check = await browserPacing(t);
+  const split = { count: 8, mark: 3000, second: 6000, third: 8000, fourth: 10000 };
+  assert.throws(() => check(split));
+  assert.throws(() => check({ ...split, second: 10000, fourth: 6000 }));
+  check({ ...split, third: 9000, fourth: 12000 });
 });
 
 test('A07 distinguishes a failed SQLite page from a pending rate limit', async t => {
