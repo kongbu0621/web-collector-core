@@ -80,18 +80,28 @@ export function browserOutcomes(download, env) {
   const step = (outcome, pin) => {
     if (outcome === 'skipped' || outcome === 'cancelled') return { outcome };
     if (outcome === 'failure') return { outcome: 'failure' };
+    // A skipped or unidentified job cannot have completed a command.
+    if (outcome === 'success' && !['success', 'cancelled', 'failure'].includes(job))
+      return { outcome: 'failure' };
     if (job !== 'success' && outcome === 'success' && [test, audit].includes('failure'))
       return { outcome: 'cancelled' }; // failed sibling, no verified download
-    if (job === 'success' && outcome !== 'success') return { outcome: 'failure' };
+    if (job === 'success') {
+      if (outcome !== 'success') return { outcome: 'failure' };
+      // A skipped transfer does not mean that the producer never ran.
+      // Withhold the receipt until the shared artifact can be checked.
+      if (download?.outcome === 'skipped' || download?.outcome === 'cancelled') return { outcome: 'cancelled' };
+      if (download?.outcome !== 'success') return { outcome: 'failure' };
+    }
     return browserStep(download, job, pin);
   };
   const browsers = step(test, env.BROWSER_SHA256);
-  const network = step(audit, env.NETWORK_SHA256);
+  // The audit consumes the regression report. Check the original claims
+  // before a missing download can mask a contradictory success.
+  const network = audit === 'success' && test !== 'success'
+    ? { outcome: 'failure' } : step(audit, env.NETWORK_SHA256);
   // Installation can fail before either command starts. Keep the failed
   // browser job visible without claiming that a skipped audit ran.
   if (job === 'failure' && network.outcome !== 'failure') return { browsers: { outcome: 'failure' }, network };
-  // The audit consumes the report written by the preceding regression step.
-  if (network.outcome === 'success' && test !== 'success') return { browsers, network: { outcome: 'failure' } };
   return { browsers, network };
 }
 

@@ -911,6 +911,21 @@ test('separate browser and A28 outcomes never promote skipped or unverified work
   assert.deepEqual(state('cancelled', 'cancelled', 'skipped'), ['BLOCKED', 'BLOCKED', 'NOT_RUN']);
   assert.deepEqual(state('failure', 'success', 'failure'), ['FAIL', 'BLOCKED', 'FAIL']);
   assert.deepEqual(state('success', 'success', 'success', 'success'), ['PASS', 'PASS', 'PASS']);
+  assert.deepEqual(state('success', 'success', 'success', 'skipped'), ['BLOCKED', 'BLOCKED', 'BLOCKED']);
+  assert.deepEqual(state('success', 'success', 'success', 'cancelled'), ['BLOCKED', 'BLOCKED', 'BLOCKED']);
+  assert.deepEqual(state('success', 'success', 'success', ''), ['FAIL', 'FAIL', 'FAIL']);
+  assert.deepEqual(state('success', 'success', 'skipped', 'skipped'), ['BLOCKED', 'BLOCKED', 'NOT_RUN']);
+  assert.deepEqual(state('cancelled', 'success', 'success'), ['BLOCKED', 'BLOCKED', 'BLOCKED']);
+  for (const job of ['skipped', undefined, '', 'unknown']) {
+    assert.deepEqual(state(job, 'success', 'success'), ['FAIL', 'FAIL', 'FAIL']);
+    assert.deepEqual(state(job, 'success', 'skipped'), ['FAIL', 'FAIL', 'NOT_RUN']);
+  }
+  for (const regression of ['failure', 'cancelled', 'skipped', '', undefined]) {
+    for (const transfer of ['success', 'failure', 'cancelled', 'skipped', '']) {
+      const [ci, , audit] = state('success', regression, 'success', transfer);
+      assert.deepEqual([ci, audit], ['FAIL', 'FAIL']);
+    }
+  }
   assert.deepEqual(state('success', 'success', 'success', 'failure'), ['FAIL', 'FAIL', 'FAIL']);
   assert.deepEqual(state('success', 'success', '', 'success'), ['FAIL', 'PASS', 'FAIL']);
   assert.deepEqual(state('failure', 'success', 'success', 'success'), ['FAIL', 'FAIL', 'FAIL']);

@@ -309,6 +309,37 @@ test('A28 release, matrix and summary agree when prerequisites fail or the audit
   }
 });
 
+test('A28 distinguishes skipped execution from unavailable evidence and contradictory success', t => {
+  const dir = temporary(t);
+  for (const [test, audit, download, expected] of [
+    ['success', 'success', 'skipped', 'BLOCKED'],
+    ['success', 'success', 'cancelled', 'BLOCKED'],
+    ['success', 'success', 'failure', 'FAIL'],
+    ['success', 'success', undefined, 'FAIL'],
+    ['success', 'skipped', 'skipped', 'NOT_RUN'],
+    ['success', 'cancelled', 'skipped', 'BLOCKED'],
+    ['failure', 'success', 'skipped', 'FAIL'],
+    ['skipped', 'success', 'cancelled', 'FAIL'],
+    ['cancelled', 'success', 'skipped', 'FAIL'],
+    [undefined, 'success', 'skipped', 'FAIL'],
+  ]) {
+    const job = { ...env, REGRESSION_OUTCOME: test, NETWORK_OUTCOME: audit };
+    const pair = browserOutcomes(download && { outcome: download }, job);
+    const r = report(false, false, '', { browsers: pair.browsers.outcome, network: pair.network.outcome });
+    const row = r.checks.find(c => c.id === 'network');
+    assert.equal(row.status, expected, JSON.stringify([test, audit, download]));
+    assert.equal(row.evidence, undefined);
+    assert.equal(r.coverage.acceptance.A28, expected);
+    assert.equal(r.releaseChecks.find(c => c.id.startsWith('A28 ')).status, expected);
+    const bytes = JSON.stringify(r);
+    writeFileSync(join(dir, 'result.json'), bytes);
+    writeFileSync(join(dir, 'summary.md'), renderSummary(r));
+    const summary = publishFixture(dir, { ...job, REPORT_SHA256: sha(bytes), REPORT_OUTCOME: 'failure' });
+    assert.ok(summary.includes('| A28 cloud independence audit | ' + expected + ' |'));
+    assert.doesNotMatch(summary, /A28 verified/);
+  }
+});
+
 test('A28 rejects inconsistent browser producer results and pins before publication', t => {
   const dir = temporary(t);
   const validators = verify(dir, inputs.head, inputs.run, '2');

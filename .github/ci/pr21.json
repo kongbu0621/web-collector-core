@@ -329,6 +329,7 @@
     "A28 summary and replay retain integer count syntax even with a recomputed digest",
     "A28 publication replays the original job files and fails closed on missing or replaced evidence",
     "A28 release, matrix and summary agree when prerequisites fail or the audit does not run",
+    "A28 distinguishes skipped execution from unavailable evidence and contradictory success",
     "A28 rejects inconsistent browser producer results and pins before publication",
     "G12 rechecks the source matrix when both directions of an A28 link are rewritten",
     "A28 still binds the candidate and trace when an unrelated job fails",
