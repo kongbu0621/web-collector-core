@@ -166,6 +166,66 @@ test('Chromium rechecks the private temporary directory after verifying the exec
   }
 });
 
+test('Chromium honors cancellation during the final file check before starting the engine', async t => {
+  const owner = new ResourceScope(), controller = new AbortController();
+  const recheck = () => controller.abort();
+  t.mock.method(chromium, 'launch', async () => { throw new Error('Unexpected launch'); });
+  try {
+    await assert.rejects(acquireBrowser(owner, 20, { ...files, recheck }, true, controller.signal),
+      { code: 'CANCELLED' });
+    assert.equal(chromium.launch.mock.callCount(), 0);
+  } finally { assert.deepEqual(await owner.close(), []); }
+});
+
+test('Chromium closes an unclaimed browser if its temporary directory changes during launch', async t => {
+  if (process.platform !== 'linux') return;
+  const saved = process.env.TMPDIR;
+  const root = await mkdtemp(join(tmpdir(), 'chromium-during-launch-'));
+  t.after(async () => {
+    if (saved === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = saved;
+    await rm(root, { recursive: true, force: true });
+  });
+  for (const build of ['chromium-headless', 'chromium-full']) {
+    for (const change of ['permissions', 'replace', 'close-fails']) {
+      const owner = new ResourceScope(), events = [];
+      const parent = await mkdtemp(join(root, build + '-'));
+      process.env.TMPDIR = parent;
+      let path, failures;
+      const recheck = phase => events.push(phase ?? 'before-launch');
+      t.mock.method(chromium, 'launch', async ({ env }) => {
+        path = await realpath(env.TMPDIR);
+        if (change === 'replace') {
+          await rename(path, path + '.saved');
+          await mkdir(path, { mode: 0o700 });
+          await writeFile(join(path, 'other'), 'keep');
+        } else chmodSync(path, 0o750);
+        return { version: () => files.version, close: async () => {
+          await new Promise(resolve => setImmediate(resolve));
+          events.push('closed');
+          if (change === 'close-fails') throw new Error('Close failed');
+        } };
+      });
+      try {
+        await assert.rejects(acquireBrowser(owner, 20, { ...files, build, recheck }, true, t.signal), error => {
+          assert.equal(error.code, 'CAPABILITY_UNAVAILABLE');
+          assert.equal(error.stage, 'browser_launch');
+          assert.equal(error.cause instanceof AggregateError, change === 'close-fails');
+          return true;
+        });
+        assert.deepEqual(events, ['before-launch', 'after-launch', 'closed']);
+      } finally {
+        chromium.launch.mock.restore();
+        failures = await owner.close();
+      }
+      assert.deepEqual(events, ['before-launch', 'after-launch', 'closed']);
+      assert.deepEqual(failures.map(f => f.resource), change === 'replace' ? ['chromium-temporary'] : []);
+      if (change === 'replace') assert.equal(await readFile(join(path, 'other'), 'utf8'), 'keep');
+      else assert.deepEqual(await readdir(parent), []);
+    }
+  }
+});
+
 test('Chromium keeps the original directory open through successful and failed launches', async t => {
   if (process.platform !== 'linux') return;
   const fs = (await import('node:fs/promises')).default;
@@ -178,21 +238,26 @@ test('Chromium keeps the original directory open through successful and failed l
   });
   t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
   syncBuiltinESMExports();
-  for (const fail of [false, true]) {
+  for (const stage of ['after-handoff', 'during-launch', 'failed-launch']) {
     const scope = new ResourceScope();
     let scratch;
-    t.mock.method(chromium, 'launch', async ({ env }) => {
-      scratch = env.TMPDIR;
+    const replace = async () => {
       await rmdir(scratch);
       await mkdir(scratch, { mode: 0o700 });
       await writeFile(join(scratch, 'other'), 'keep');
-      if (fail) throw new Error('Launch failed');
+    };
+    t.mock.method(chromium, 'launch', async ({ env }) => {
+      scratch = env.TMPDIR;
+      if (stage !== 'after-handoff') await replace();
+      if (stage === 'failed-launch') throw new Error('Launch failed');
       return { version: () => files.version, close: async () => {} };
     });
     try {
       const job = acquireBrowser(scope, 20, files, true, new AbortController().signal);
-      if (fail) await assert.rejects(job, { code: 'CAPABILITY_UNAVAILABLE' });
-      else await job;
+      if (stage === 'after-handoff') {
+        await job;
+        await replace();
+      } else await assert.rejects(job, { code: 'CAPABILITY_UNAVAILABLE' });
       const pin = pins.at(-1);
       const opened = pin && await pin.stat({ bigint: true });
       const failures = await scope.close();
@@ -207,7 +272,7 @@ test('Chromium keeps the original directory open through successful and failed l
       chromium.launch.mock.restore();
     }
   }
-  assert.equal(pins.length, 2);
+  assert.equal(pins.length, 3);
 });
 
 test('Chromium refuses a new directory that appears during temporary file cleanup', async t => {

@@ -31,6 +31,8 @@
       "Chromium cleans failed launches and refuses replaced temporary directories",
       "Chromium joins a pending temporary directory before closing",
       "Chromium rechecks the private temporary directory after verifying the executable and before launch",
+      "Chromium honors cancellation during the final file check before starting the engine",
+      "Chromium closes an unclaimed browser if its temporary directory changes during launch",
       "Chromium keeps the original directory open through successful and failed launches",
       "Chromium refuses a new directory that appears during temporary file cleanup",
       "Chromium releases an unused temporary directory if opening it fails",

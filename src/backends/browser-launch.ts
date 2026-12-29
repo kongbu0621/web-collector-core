@@ -134,16 +134,17 @@ export async function acquireBrowser(scope: ResourceScope, phase: number, files:
     if (!temporary.pin)
       throw new CollectorError('CAPABILITY_UNAVAILABLE', 'browser_launch', 'Browser temporary directory unavailable.');
     temporary.check(await temporary.pin.stat({ bigint: true }));
-    // Engine loading and executable verification can outlive the original
-    // pathname. Check the name against the held directory at handoff, even
-    // when Chromium will receive a short /proc path.
-    launchFiles = { ...files, recheck(phase) {
-      files.recheck?.(phase);
-      if (phase === 'after-launch') return;
-      const current = lstatSync(temporary.path, { bigint: true });
-      temporary.check(current);
-      if (current.mode & 0o077n) throw new Error('Browser temporary directory is no longer private.');
-    } };
+    // Check both sides of the asynchronous launch. Until the second check
+    // passes, launchBrowser still owns and can close the new browser.
+    launchFiles = {
+      ...files,
+      recheck(phase) {
+        files.recheck?.(phase);
+        const current = lstatSync(temporary.path, { bigint: true });
+        temporary.check(current);
+        if (current.mode & 0o077n) throw new Error('Browser temporary directory is no longer private.');
+      },
+    };
     // Full Chromium appends a singleton socket name. Linux sun_path has
     // 108 bytes including the terminator. Keep the caller's private TMPDIR
     // even when the browser needs a shorter name for that same directory.
@@ -179,6 +180,7 @@ export async function launchBrowser(files: BrowserFiles, headless: boolean, sign
     const engine = await engineFor(files.backend);
     checkAbort(signal);
     files.recheck?.();
+    checkAbort(signal);
     const browser = await engine.launch({ ...options, proxy, timeout: 20000 });
     const resource = owner.defer('browser', () => browser.close());
     checkAbort(signal);
