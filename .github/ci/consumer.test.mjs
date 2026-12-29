@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { checkInstall, checkUninstalled, dataDigest, windowsLaunchers } from '../../scripts/consumer-lifecycle.mjs';
+import { checkReinstalledHistory, jsonLines } from '../../scripts/cli-delivery.mjs';
 import { checkWindowsHistory, nativeRun } from './windows-consumer.mjs';
 
 const empty = { private: true, type: 'module' };
@@ -137,6 +138,57 @@ function history(t) {
   assert.deepEqual(checkWindowsHistory(data, runs, rows, read), expected);
   return { data, ids, runs, rows, states, read, expected };
 }
+
+function deliveries(t) {
+  const { data, ids, states, read } = history(t);
+  const expected = ids.map((id, i) => {
+    const lines = name => jsonLines(readFileSync(join(data, 'runs', id, name + '.jsonl')), name);
+    // Model a CLI delivery and a Python delivery with no raw event stream.
+    return { summary: states.get(id), records: lines('records'), events: i ? undefined : lines('events') };
+  });
+  return { data, ids, expected, inspect: id => read(data, id) };
+}
+
+test('Reinstalled commands must read every retained task and match strict output to the original delivery', async t => {
+  const { data, ids, expected, inspect } = deliveries(t);
+  const calls = [];
+  assert.equal(await checkReinstalledHistory(data, expected, async id => {
+    calls.push(id);
+    return inspect(id);
+  }), 2);
+  assert.deepEqual(calls, ids);
+  for (const tasks of [[], expected.slice(1), [expected[0], expected[0]]])
+    await assert.rejects(checkReinstalledHistory(data, tasks, inspect), /inventory differs/);
+  const second = inspect(ids[1]);
+  for (const output of [inspect(ids[0]), Buffer.from('{"seq":1,' + second.toString().slice(1)),
+    Buffer.concat([second, second]), Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), second])]) {
+    await assert.rejects(checkReinstalledHistory(data, expected, id => id === ids[1] ? output : inspect(id)),
+      { message: 'Reinstalled consumer failed to verify run 2' });
+  }
+  assert.equal(await checkReinstalledHistory(data, expected, inspect), 2);
+});
+
+test('Reinstalled task history rejects changed projections, journals and substituted deliveries', async t => {
+  const { data, ids, expected, inspect } = deliveries(t);
+  const check = () => checkReinstalledHistory(data, expected, inspect);
+  for (const name of ['events.jsonl', 'records.jsonl', 'state.json', 'run.sqlite']) {
+    const path = join(data, 'runs', ids[1], name);
+    const original = readFileSync(path);
+    writeFileSync(path, readFileSync(join(data, 'runs', ids[0], name)));
+    await assert.rejects(check(), /failed to verify run 2/);
+    writeFileSync(path, original);
+  }
+  for (const change of [
+    rows => rows[0].events[0].data.extra = true,
+    rows => rows[1].records = rows[0].records,
+    rows => rows[1].summary.seq++,
+  ]) {
+    const changed = structuredClone(expected);
+    change(changed);
+    await assert.rejects(checkReinstalledHistory(data, changed, inspect), /failed to verify run/);
+  }
+  assert.equal(await check(), 2);
+});
 
 test('Windows inspect binds unique native run IDs to rows and the entire run inventory', t => {
   const { data, ids, runs, rows, read } = history(t);

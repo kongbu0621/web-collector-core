@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { isDeepStrictEqual } from 'node:util';
 import { decodeJson } from './install-browsers.mjs';
 
 // promisified execFile owns the timeout, output cap and child lifetime. Watch
@@ -80,6 +82,45 @@ export function checkJournal(dir, events, records) {
     const saved = db.prepare('SELECT CAST(json AS BLOB) AS body FROM records WHERE acknowledged=1 ORDER BY id').all();
     assert.deepEqual(saved.map(row => decodeJson(row.body, 'SQLite record', false)), records, 'SQLite record delivery');
   } finally { db.close(); }
+}
+
+// The installed CLI can return a valid summary even if a projection was lost.
+// Reconcile each run with both projections and SQLite before reading it back.
+export function storedRun(runs, id) {
+  const dir = join(runs, id);
+  assert.ok(lstatSync(dir).isDirectory());
+  for (const name of ['events.jsonl', 'records.jsonl', 'state.json', 'run.sqlite'])
+    assert.ok(lstatSync(join(dir, name)).isFile());
+  const events = jsonLines(readFileSync(join(dir, 'events.jsonl')), 'events');
+  const { summary, records } = checkRun(events);
+  assert.equal(summary.run_id, id);
+  assert.deepEqual(jsonLines(readFileSync(join(dir, 'records.jsonl')), 'records'), records);
+  assert.deepEqual(decodeJson(readFileSync(join(dir, 'state.json')), 'state', false), summary);
+  checkJournal(dir, events, records);
+  return { events, summary, records };
+}
+
+export async function checkReinstalledHistory(data, history, inspect) {
+  const runs = join(data, 'runs');
+  const ids = history.map(run => run.summary.run_id);
+  assert.ok(ids.length && new Set(ids).size === ids.length &&
+    isDeepStrictEqual(ids.toSorted(), readdirSync(runs).sort()), 'Reinstalled run inventory differs');
+  let inspected = 0;
+  for (const [i, expected] of history.entries()) {
+    // Keep local data, run IDs and command output out of CI diagnostics.
+    try {
+      const actual = storedRun(runs, ids[i]);
+      assert.deepEqual(actual.summary, expected.summary);
+      assert.deepEqual(actual.records, expected.records);
+      // The Python example delivers records and summaries without the event stream.
+      if (expected.events) assert.deepEqual(actual.events, expected.events);
+      assert.deepEqual(decodeJson(await inspect(ids[i]), 'inspect', false), expected.summary);
+      inspected++;
+    } catch {
+      throw new Error('Reinstalled consumer failed to verify run ' + (i + 1));
+    }
+  }
+  return inspected;
 }
 
 // Check full CLI output from the start of the run, including any resumed suffix.

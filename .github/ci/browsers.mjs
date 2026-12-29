@@ -65,6 +65,7 @@ export async function runBrowserChecks(dir, head, run, attempt, platform) {
     timeout: 600000, maxBuffer: 4 * 1024 * 1024, stdio: ['ignore', 'pipe', 'inherit'],
   }), 'browser package report', false);
   assert.equal(consumer.status, 'PASS');
+  assert.equal(consumer.inspectedRuns, 22, 'Reinstalled browser consumer history');
   assert.deepEqual(consumer.browserProbes, probes, 'Installed CLI and SDK probes differ');
   assert.ok(Array.isArray(consumer.checks));
   assert.equal(new Set(consumer.checks).size, consumer.checks.length, 'Duplicate package check');

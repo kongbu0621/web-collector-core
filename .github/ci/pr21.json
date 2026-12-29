@@ -303,6 +303,8 @@
     "Installed consumer binds archive, root declaration and only physically installed lock entries",
     "Reinstalled CLI must have a usable npm command pointing to the installed entry",
     "Uninstall and reinstall preserve every run, projection, session and cleanup artifact",
+    "Reinstalled commands must read every retained task and match strict output to the original delivery",
+    "Reinstalled task history rejects changed projections, journals and substituted deliveries",
     "Windows npm launchers require all three relative targets and stable contents",
     "Windows inspect binds unique native run IDs to rows and the entire run inventory",
     "Windows inspect rejects altered summaries and missing projections without printing fixture data",
@@ -447,6 +449,8 @@
     "offline-reinstall-inspect",
     "consumer-lock-consistency",
     "uninstall-clears-dependencies",
-    "consumer-data-preserved"
+    "consumer-data-preserved",
+    "offline-reinstall-all-runs",
+    "reinstalled-consumer-uninstall"
   ]
 }

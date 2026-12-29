@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { checkJournal, checkRun, jsonLines } from '../../scripts/cli-delivery.mjs';
+import { storedRun } from '../../scripts/cli-delivery.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import { sha } from './evidence.mjs';
 
@@ -52,17 +52,9 @@ export function checkWindowsHistory(data, history, rows, read = inspect) {
     let stage = 'journal';
     // Do not include command output, paths or fixture state in CI diagnostics.
     try {
-      const dir = join(runs, id);
-      assert.ok(lstatSync(dir).isDirectory());
-      for (const name of ['events.jsonl', 'records.jsonl', 'state.json', 'run.sqlite'])
-        assert.ok(lstatSync(join(dir, name)).isFile());
-      const events = jsonLines(readFileSync(join(dir, 'events.jsonl')), 'events');
-      const { summary, records } = checkRun(events);
+      const { events, summary, records } = storedRun(runs, id);
       assert.ok(isDeepStrictEqual(nativeRun(rows[i], events), history[i]));
       assert.ok(summary.status === rows[i].status && records.length === rows[i].records);
-      assert.ok(isDeepStrictEqual(jsonLines(readFileSync(join(dir, 'records.jsonl')), 'records'), records));
-      assert.ok(isDeepStrictEqual(decodeJson(readFileSync(join(dir, 'state.json')), 'state', false), summary));
-      checkJournal(dir, events, records);
       for (stage of Object.keys(inspected)) {
         const result = decodeJson(read(data, id, stage), 'inspect', false);
         assert.ok(isDeepStrictEqual(result, summary));

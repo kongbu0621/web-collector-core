@@ -156,9 +156,11 @@ test('browser package checks require the same tarball and both HTTPS policies', 
   const probes = { chromium: { version: 'locked' }, camoufox: { version: 'locked' } };
   const report = { package: pkg.filename, sha256: sha(bytes), status: 'PASS', browserProbes: probes,
     files: files.length, buildFiles: built.length, assets: assets.length,
-    checks: [...policy.consumer, ...policy.browserConsumer], consumerDependencies: consumerReport(rows, lock) };
+    checks: [...policy.consumer, ...policy.browserConsumer], inspectedRuns: 22, consumerDependencies: consumerReport(rows, lock) };
   const check = r => checkBrowserConsumer(r, bytes, { probes, pkg, built });
-  assert.equal(check(report).checks, 47);
+  for (const inspectedRuns of [undefined, 0, 1, 18, 21, 23, '22', true])
+    assert.throws(() => check({ ...report, inspectedRuns }), /Reinstalled/);
+  assert.equal(check(report).checks, 49);
   assert.throws(() => check({ ...report, checks: [...report.checks, 'extra'] }), /Unexpected browser consumer/);
   assert.throws(() => checkConsumer(report, pkg.filename, bytes), /browser/i);
   assert.throws(() => check({ ...report, sha256: sha('previous archive') }));
@@ -731,9 +733,11 @@ test('RF4 inspection must preserve both original runs from the first read', t =>
 test('archive must match bytes and cross-language checks from fresh consumer', () => {
   const bytes = Buffer.from('verified build');
   const checks = [...policy.consumer];
-  const report = { status: 'PASS', package: 'verified.tgz', checks,
+  const report = { status: 'PASS', package: 'verified.tgz', checks, inspectedRuns: 18,
     sha256: createHash('sha256').update(bytes).digest('hex') };
-  assert.equal(checkConsumer(report, report.package, bytes).checks, 42);
+  for (const inspectedRuns of [undefined, 0, 1, 17, 19, 22, '18', true])
+    assert.throws(() => checkConsumer({ ...report, inspectedRuns }, report.package, bytes), /Reinstalled/);
+  assert.equal(checkConsumer(report, report.package, bytes).checks, 44);
   assert.throws(() => checkConsumer({ ...report, checks: [...checks, 'extra'] }, report.package, bytes),
     /Unexpected consumer/);
   for (const name of checks)

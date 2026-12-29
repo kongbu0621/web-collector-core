@@ -41,7 +41,8 @@ export function checkConsumer(report, filename, bytes) {
   assert.ok(!Object.hasOwn(report, 'browserProbes') &&
     !policy.browserConsumer.some(name => report.checks.includes(name)), 'Unexpected browser evidence in non-browser report');
   assert.equal(evidence.checks, policy.consumer.length, 'Unexpected consumer checks');
-  return evidence;
+  assert.equal(report.inspectedRuns, 18, 'Reinstalled consumer history');
+  return { ...evidence, inspectedRuns: report.inspectedRuns };
 }
 
 function checkLayout(report, pkg, built = buildFiles()) {
@@ -61,10 +62,12 @@ export function checkBrowserConsumer(report, bytes, { probes, pkg, built }) {
   checkLayout(report, pkg, built);
   checkNames(report.checks, policy.browserConsumer);
   assert.equal(evidence.checks, policy.consumer.length + policy.browserConsumer.length, 'Unexpected browser consumer checks');
+  assert.equal(report.inspectedRuns, 22, 'Reinstalled browser consumer history');
   assert.ok(probes);
   assert.deepEqual(report.browserProbes, probes, 'Installed CLI and SDK probes differ');
   const directDependencies = checkResolution(report.consumerDependencies);
-  return { ...evidence, directDependencies, dependencyDifferences: report.consumerDependencies.differences.length };
+  return { ...evidence, inspectedRuns: report.inspectedRuns, directDependencies,
+    dependencyDifferences: report.consumerDependencies.differences.length };
 }
 
 // A downloaded artifact alone is not evidence that the producer succeeded.
@@ -493,6 +496,10 @@ function sameCandidate({ head, run, attempt, checks }) {
   for (const hash of [dependencies, core.build, core.testsSha256, consumer.sha256])
     assert.match(hash, /^[a-f0-9]{64}$/);
   assert.equal(consumer.candidate.lock, dependencies);
+  assert.equal(consumer.checks, policy.consumer.length);
+  assert.equal(consumer.inspectedRuns, 18, 'Reinstalled consumer history');
+  assert.equal(browsers.consumer.checks, policy.consumer.length + policy.browserConsumer.length);
+  assert.equal(browsers.consumer.inspectedRuns, 22, 'Reinstalled browser consumer history');
   assert.equal(browsers.consumer.sha256, consumer.sha256);
   assert.equal(browsers.build, core.build);
   assert.equal(baseline.testsSha256, core.testsSha256);
