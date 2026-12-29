@@ -12,6 +12,7 @@ import { decideCleanup } from '../core/cleanup-decision.js';
 import { OperationGroup, onceAsync } from '../core/lifecycle.js';
 
 type Lookup = (host: string) => Promise<Array<{ address: string; family: number }>>;
+const challengeHeader = 'x-collector-proxy-challenge';
 export async function resolveTarget(url: URL, source: SourceConfig,
   resolve: Lookup = host => lookup(host, { all: true, verbatim: true })): Promise<string> {
   checkedUrl(url.href, source);
@@ -59,6 +60,12 @@ class Transfers {
 // CONNECT forwards encrypted TLS unchanged: target certificate validation stays in Impit.
 export class GuardProxy {
   private readonly sockets = new Map<Socket, () => void>();
+  // A response label only, independent of the proxy credentials. Firefox
+  // can expose this intermediate 407 as a main-document response.
+  private readonly challengeId = randomBytes(16).toString('hex');
+  isLocalChallenge(headers: Record<string, string>): boolean {
+    return headers[challengeHeader] === this.challengeId;
+  }
   private readonly password = randomBytes(32).toString('hex');
   private readonly authorization = 'Basic ' + Buffer.from('collector:' + this.password).toString('base64');
   private stopped = false;
@@ -153,7 +160,10 @@ export class GuardProxy {
         return;
       }
       if (this.localHandler?.localOnly) { res.writeHead(403).end(); return; }
-      if (req.headers['proxy-authorization'] !== this.authorization) { res.writeHead(407, { 'Proxy-Authenticate': 'Basic realm="collector"' }).end(); return; }
+      if (req.headers['proxy-authorization'] !== this.authorization) {
+        res.writeHead(407, { 'Proxy-Authenticate': 'Basic realm="collector"', [challengeHeader]: this.challengeId }).end();
+        return;
+      }
       let owner = this.page;
       const requestOwner = new ResourceScope();
       // Interrupt both ends now. The callback's finally still joins the
@@ -230,7 +240,11 @@ export class GuardProxy {
       if (this.stopped) { client.destroy(); return; }
       this.callbacks.task('connect', async () => {
       if (this.localHandler?.localOnly) { client.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
-      if (req.headers['proxy-authorization'] !== this.authorization) { client.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="collector"\r\n\r\n'); return; }
+      if (req.headers['proxy-authorization'] !== this.authorization) {
+        client.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="collector"\r\n' +
+          challengeHeader + ': ' + this.challengeId + '\r\n\r\n');
+        return;
+      }
       let owner = this.page;
       const cancel = () => client.destroy();
       try {

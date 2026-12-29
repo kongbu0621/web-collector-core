@@ -185,8 +185,8 @@ export class BrowserBackend {
     let failure: CollectorError | undefined;
     let unexpectedClose: CollectorError | undefined;
     let activeProxy: GuardProxy | undefined;
-    let mainStatus = 200, mediaType = 'text/html', retryAfter: string | null = null, requestCount = 0, navigations = 0;
-    const mainResponseError = () => mainStatus >= 400
+    let mainStatus: number | null = 200, mediaType = 'text/html', retryAfter: string | null = null, requestCount = 0, navigations = 0;
+    const mainResponseError = () => mainStatus !== null && mainStatus >= 400
       ? statusError({ url: this.last_page.url ?? input, status: mainStatus, media_type: mediaType, text: '', retry_after: retryAfter })!
       : undefined;
     const unbind = owner.defer('gate-binding', () => this.gate.unbind(), 10);
@@ -392,9 +392,16 @@ export class BrowserBackend {
           delay = headers?.['retry-after'] ?? null;
           if (response.request().isNavigationRequest() && response.frame() === currentPage.mainFrame()) {
             mainRevision++;
+            // The local handshake is not a response from the target. Require
+            // a subsequent document response before accepting any content.
+            const challenge = status === 407 ? response.headers() : undefined;
+            if (challenge && activeProxy?.isLocalChallenge(challenge)) {
+              mainStatus = null;
+              return;
+            }
             this.last_page.status = mainStatus = status;
             try { this.last_page.url = checkedUrl(response.url(), this.source).href; } catch { this.last_page.url = null; }
-            const fields = headers ?? response.headers();
+            const fields = headers ?? challenge ?? response.headers();
             mediaType = (fields['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
             retryAfter = fields['retry-after'] ?? null;
           }
@@ -430,8 +437,12 @@ export class BrowserBackend {
       checkPage();
       await page.goto(input, { waitUntil: 'domcontentloaded', timeout: this.source.limits.browser_timeout_ms });
       checkPage();
-      const snapshot = async (url = currentPage.url()): Promise<HttpPage> => ({ url: checkedUrl(url, this.source).href,
-        status: mainStatus, media_type: mediaType, text: await currentPage.content(), retry_after: retryAfter });
+      const snapshot = async (url = currentPage.url()): Promise<HttpPage> => {
+        if (mainStatus === null)
+          throw new CollectorError('NETWORK_ERROR', 'browser', 'No target response after the local proxy handshake.', true);
+        return { url: checkedUrl(url, this.source).href, status: mainStatus, media_type: mediaType,
+          text: await currentPage.content(), retry_after: retryAfter };
+      };
       const challenge = async (body: HttpPage) => isChallenge(body.text, body.media_type) ||
         !!(this.source.browser.challenge_selector && await currentPage.locator(this.source.browser.challenge_selector).count());
       const requireAuth = async () => {

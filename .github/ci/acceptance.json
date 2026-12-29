@@ -314,6 +314,9 @@
   },
   "A19": {
     "tests": {
+      "tests/review-rf2b-page-events.test.mjs": [
+        "Browser keeps local proxy handshakes out of target status and retains real 407 responses"
+      ],
       "tests/cli.test.mjs": [
         "CLI distinguishes partial=3, failure=4, missing capability/config=2",
         "CLI SIGTERM cancels; SIGINT pauses with exit 5 and a resumable result"

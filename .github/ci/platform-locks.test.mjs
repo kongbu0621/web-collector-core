@@ -62,6 +62,10 @@ test('Windows rejects malformed receipts without publishing unverified input', a
   }
 });
 
+const completed = { status: 'success', lifecycle_state: 'completed', coverage: 'complete',
+  stop_reason: 'queue_exhausted', resumable: false };
+const paused = { status: null, lifecycle_state: 'paused', coverage: 'unknown', stop_reason: 'caller_paused', resumable: true };
+
 function recoveryFixture(operation) {
   const crash = operation === 'crash';
   const base = 'http://127.0.0.1:9090', paths = ['/ok?a', '/ok?b'];
@@ -74,7 +78,7 @@ function recoveryFixture(operation) {
     const attempt = { ...first, attempt_count: crash ? i + 1 : 1 };
     if (i) {
       events.push(crash ? { type: 'attempt_started', data: first }
-        : { type: 'run_paused', data: { elapsed_ms: 1600, counts: { network_requests: 2 } } });
+        : { type: 'run_paused', data: { ...paused, elapsed_ms: 1600, counts: { network_requests: 2 } } });
       events.push({ type: 'run_resumed', data: { elapsed_ms: 1600, previous_state: crash ? 'running' : 'paused' } });
     }
     events.push({ type: 'attempt_started', data: attempt },
@@ -82,7 +86,7 @@ function recoveryFixture(operation) {
       { type: 'record_committed', data: { source_id: 'fixture', url } },
       { type: 'page_result', data: { ...attempt, url, final_url: url, record_count: 1, http_status: 200 } });
   }
-  events.push({ type: 'run_finished', data: { elapsed_ms: 2500, errors: {}, counts: { requested_pages: 2, unique_pages: 2,
+  events.push({ type: 'run_finished', data: { ...completed, elapsed_ms: 2500, errors: {}, counts: { requested_pages: 2, unique_pages: 2,
     succeeded_pages: 2, failed_pages: 0, pending_pages: 0, records: 2, attempts: crash ? 3 : 2, network_requests: 4 } } });
   return { base, mode: 'http', operation, events, paths, phases };
 }
@@ -122,34 +126,56 @@ test('Native attempts cannot borrow active time from another recovery phase', ()
       change(copy.events);
       assert.throws(() => checkNativeTraffic(copy));
     }
-    assert.deepEqual(checkNativeTraffic(input), { duration_ms: 900, elapsed_ms: 2500,
+    assert.deepEqual(checkNativeTraffic(input), { ...completed, ...(operation === 'resume' && { pause: paused }),
+      duration_ms: 900, elapsed_ms: 2500,
       before_resume: { duration_ms: 1600, elapsed_ms: 1600 } });
   }
+});
+
+test('Native recovery distinguishes caller pause, interrupted work and completion', () => {
+  const input = recoveryFixture('resume');
+  for (const index of [5, 11]) {
+    for (const key of Object.keys(completed)) {
+      const copy = structuredClone(input);
+      copy.events[index].data[key] = (index === 5 ? completed : paused)[key];
+      assert.throws(() => checkNativeTraffic(copy), /Unexpected native fixture ending/);
+    }
+  }
+  assert.equal(Object.hasOwn(checkNativeTraffic(recoveryFixture('crash')), 'pause'), false);
 });
 
 test('Native slow page timing must fit the run that observed the timeout', () => {
   const base = 'http://127.0.0.1:9090', url = base + '/slow';
   const hit = url => ({ url, headers: { host: new URL(base).host }, method: 'GET' });
   const attempt = { request_id: sha(JSON.stringify(['fixture', 'GET', url])), backend: 'impit', attempt_count: 1 };
+  const failure = { code: 'TIMEOUT', stage: 'http', retryable: true, retry_after_ms: null };
+  const error = { ...failure, backend: 'impit', attempt_count: 1, message: 'fixture detail' };
+  const failed = { status: 'failed', lifecycle_state: 'failed', coverage: 'unknown', stop_reason: 'page_failures', resumable: false };
   const events = [
     { type: 'run_started', data: { source_id: 'fixture' } },
     { type: 'attempt_started', data: attempt },
-    { type: 'attempt_result', data: { ...attempt, error: { code: 'TIMEOUT' }, duration_ms: 1801 } },
-    { type: 'page_result', data: { ...attempt, url, record_count: 0, error: { code: 'TIMEOUT' } } },
-    { type: 'run_finished', data: { elapsed_ms: 1802, errors: { TIMEOUT: 1 }, counts: { requested_pages: 1,
+    { type: 'attempt_result', data: { ...attempt, error: { ...error }, duration_ms: 1801 } },
+    { type: 'page_result', data: { ...attempt, url, record_count: 0, error: { ...error },
+      validation: 'not_run', http_status: null, final_url: null } },
+    { type: 'run_finished', data: { ...failed, elapsed_ms: 1802, errors: { TIMEOUT: 1 }, counts: { requested_pages: 1,
       unique_pages: 1, succeeded_pages: 0, failed_pages: 1, pending_pages: 0, records: 0, attempts: 1, network_requests: 2 } } },
   ];
   const input = { base, mode: 'http', operation: 'timeout', events, paths: ['/slow'], phases: [[hit('/robots.txt'), hit('/slow')]] };
   for (const change of [
     e => e[2].data.duration_ms = 1803, e => delete e[4].data.elapsed_ms,
     e => e[2].data.error.code = 'CANCELLED', e => e[3].data.error.code = 'CANCELLED',
+    e => e[4].data.stop_reason = 'TIMEOUT', e => e[3].data.validation = 'valid',
+    e => e[3].data.http_status = 407, e => e[3].data.final_url = url,
+    e => e[2].data.error.stage = e[3].data.error.stage = 'adapter',
+    e => e[2].data.error.retry_after_ms = e[3].data.error.retry_after_ms = 700,
+    e => e[2].data.error.retryable = e[3].data.error.retryable = false,
     e => e[2].data.duration_ms = 1798, e => e[4].data.elapsed_ms = 120001,
   ]) {
     const copy = structuredClone(input);
     change(copy.events);
     assert.throws(() => checkNativeTraffic(copy));
   }
-  assert.deepEqual(checkNativeTraffic(input), { duration_ms: 1801, elapsed_ms: 1802 });
+  assert.deepEqual(checkNativeTraffic(input), { ...failed, failure, duration_ms: 1801, elapsed_ms: 1802 });
 });
 
 function sessionFixture(backend, base, binding) {
@@ -284,6 +310,10 @@ test('Windows rejects wrong hosts, stale packages and contradictory lifecycle ev
     r => r.rows.pop(), r => r.rows.push(r.rows[0]), r => r.rows[0] = r.rows[1],
     r => r.rows[2].types.splice(5, 1), r => r.rows[3].requests.reverse(),
     r => r.rows[4].status = 'success', r => r.rows[5].pages[0][2] = 'CANCELLED',
+    r => r.rows[0].coverage = 'unknown', r => r.rows[2].pause = paused, r => delete r.rows[3].pause,
+    r => r.rows[4].failure.stage = 'browser', r => r.rows[4].stop_reason = 'caller_paused',
+    r => r.rows[10].failure.stage = 'http', r => r.rows[15].failure.retryable = true,
+    r => r.rows[5].failure.message = 'fixture detail', r => r.rows[5].stop_reason = 'TIMEOUT',
     r => r.rows[8].attempts[0][0] = 'impit', r => r.rows[13].attempts[0][1] = 'unknown',
     r => delete r.rows[5].duration_ms, r => r.rows[5].duration_ms = 1798, r => delete r.rows[10].elapsed_ms,
     r => r.rows[4].before_resume = r.rows[3].before_resume, r => r.rows[10].duration_ms = 1800,

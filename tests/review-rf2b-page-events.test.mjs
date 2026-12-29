@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import { get } from 'node:http';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
 import { BrowserBackend } from '../dist/backends/browser.js';
@@ -23,14 +24,16 @@ function response(status, overrides = {}) {
   };
 }
 
-function fixture(t, limited) {
+function fixture(t, limited, { liveProxy = false } = {}) {
   const pages = [], contexts = [], cooldowns = [], browsers = [];
   const noop = async () => {};
   for (const name of ['prepare', 'attach', 'bind', 'unbind', 'idle', 'close']) {
     t.mock.method(BrowserRequestGate.prototype, name, noop);
   }
-  t.mock.method(GuardProxy.prototype, 'start', async function () { this.url = 'http://127.0.0.1:1'; });
-  t.mock.method(GuardProxy.prototype, 'close', noop);
+  if (!liveProxy) {
+    t.mock.method(GuardProxy.prototype, 'start', async function () { this.url = 'http://127.0.0.1:1'; });
+    t.mock.method(GuardProxy.prototype, 'close', noop);
+  }
   t.mock.method(chromium, 'launch', async () => {
     const browser = {
       closes: 0, version: () => 'fixture', isConnected: () => !browser.closes,
@@ -159,6 +162,46 @@ test('RF2b preserves a failed cooldown write when frame lookup also fails', asyn
   };
   await assert.rejects(fetch(), { code: 'STORAGE_ERROR', stage: 'journal' });
   assert.deepEqual(cooldowns, [17000]);
+});
+
+test('Browser keeps local proxy handshakes out of target status and retains real 407 responses', async t => {
+  const { page, fetch, backend } = fixture(t, undefined, { liveProxy: true });
+  const handshake = async p => {
+    const { port } = new URL(backend.proxy.url);
+    const res = await new Promise((resolve, reject) => {
+      get({ hostname: '127.0.0.1', port, path: url, agent: false }, resolve).on('error', reject);
+    });
+    res.resume();
+    assert.equal(res.statusCode, 407);
+    p.emit('response', response(407, { headers: () => res.headers }));
+  };
+  const slow = page();
+  slow.goto = async () => {
+    await handshake(slow);
+    throw new CollectorError('TIMEOUT', 'browser', 'fixture');
+  };
+  await assert.rejects(fetch(), { code: 'TIMEOUT' });
+  assert.deepEqual(backend.last_page, { status: null, url: null });
+  const unresolved = page();
+  unresolved.goto = () => handshake(unresolved);
+  await assert.rejects(fetch(), { code: 'NETWORK_ERROR' });
+  assert.deepEqual(backend.last_page, { status: null, url: null });
+  const valid = page();
+  valid.goto = async () => {
+    await handshake(valid);
+    valid.emit('response', response(200));
+  };
+  assert.equal((await fetch()).status, 200);
+  assert.deepEqual(backend.last_page, { status: 200, url });
+  const target = page();
+  target.goto = async () => {
+    await handshake(target);
+    target.emit('response', response(407, { headers: () => ({
+      'proxy-authenticate': 'Basic realm="collector"', 'x-collector-proxy-challenge': 'other',
+    }) }));
+  };
+  await assert.rejects(fetch(), { code: 'HTTP_ERROR' });
+  assert.deepEqual(backend.last_page, { status: 407, url });
 });
 
 test('RF2b snapshots status and headers once and keeps subframe metadata separate', async t => {

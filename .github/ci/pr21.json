@@ -22,6 +22,9 @@
   "testFiles": 226,
   "tests": 10065,
   "coreRegressions": {
+    "tests/review-rf2b-page-events.test.mjs": [
+      "Browser keeps local proxy handshakes out of target status and retains real 407 responses"
+    ],
     "tests/browser-restore-gate.test.mjs": [
       "Camoufox storage navigation is single use, scoped to one tab and cancellable",
       "Camoufox restore blocks authenticated HTTP and CONNECT at the proxy",
@@ -324,6 +327,7 @@
     "Windows rejects malformed receipts without publishing unverified input",
     "Windows binds each recovery phase to its own policy, request and attempt",
     "Native attempts cannot borrow active time from another recovery phase",
+    "Native recovery distinguishes caller pause, interrupted work and completion",
     "Native slow page timing must fit the run that observed the timeout",
     "Windows inventories reject ambiguous paths, duplicate aliases and missing native libraries",
     "Windows results require the native job, successful download and complete validation",

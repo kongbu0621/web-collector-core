@@ -39,6 +39,25 @@ export function installedDigest(root) {
   return sha(JSON.stringify(files.map(file => [file, sha(readFileSync(join(root, file)))])));
 }
 
+// These fixtures have no retries or rate limits. A failed slow page ends
+// the queue normally, whereas cancellation stops the run without a page.
+export function expectedNativeEnding(mode, operation) {
+  if (operation === 'cancel') return {
+    status: 'cancelled', lifecycle_state: 'cancelled', coverage: 'unknown', stop_reason: 'caller_cancelled', resumable: false,
+    failure: { code: 'CANCELLED', stage: 'runtime', retryable: false, retry_after_ms: null },
+  };
+  if (operation === 'timeout') return {
+    status: 'failed', lifecycle_state: 'failed', coverage: 'unknown', stop_reason: 'page_failures', resumable: false,
+    failure: { code: 'TIMEOUT', stage: mode === 'http' ? 'http' : 'browser', retryable: mode === 'http', retry_after_ms: null },
+  };
+  return {
+    status: 'success', lifecycle_state: 'completed', coverage: 'complete', stop_reason: 'queue_exhausted', resumable: false,
+    ...(operation === 'resume' && { pause: {
+      status: null, lifecycle_state: 'paused', coverage: 'unknown', stop_reason: 'caller_paused', resumable: true,
+    } }),
+  };
+}
+
 export function expectedRows(probes) {
   const result = [];
   for (const [mode, backend] of Object.entries({ http: 'impit', browser: 'chromium', stealth: 'camoufox' })) {
@@ -49,7 +68,7 @@ export function expectedRows(probes) {
       const types = middle ? [...good, middle, 'run_resumed', ...good] : good;
       result.push({ mode, operation, requests, types: ['run_started', ...types, 'run_finished'],
         attempts: requests.map(() => [backend, version, 'valid', null]),
-        pages: requests.map(() => [backend, 'success', null]), records: requests.length, status: 'success' });
+        pages: requests.map(() => [backend, 'success', null]), records: requests.length, ...expectedNativeEnding(mode, operation) });
     }
     const path = http ? '/ok' : '/dynamic';
     const pair = [path + '?a', path + '?b'];
@@ -59,10 +78,10 @@ export function expectedRows(probes) {
       success('crash', pair, 'attempt_started');
     }
     success('resume', pair, 'run_paused');
-    result.push({ mode, operation: 'cancel', requests: ['/slow'], records: 0, status: 'cancelled',
+    result.push({ mode, operation: 'cancel', requests: ['/slow'], records: 0, ...expectedNativeEnding(mode, 'cancel'),
       types: ['run_started', 'attempt_started', 'attempt_result', 'run_finished'],
       attempts: [[backend, version, 'failed', 'CANCELLED']], pages: [] });
-    result.push({ mode, operation: 'timeout', requests: ['/slow'], records: 0, status: 'failed',
+    result.push({ mode, operation: 'timeout', requests: ['/slow'], records: 0, ...expectedNativeEnding(mode, 'timeout'),
       types: ['run_started', 'attempt_started', 'attempt_result', 'page_result', 'run_finished'],
       attempts: [[backend, version, 'failed', 'TIMEOUT']], pages: [[backend, 'failed', 'TIMEOUT']] });
     success('session-save', ['/set-session']);

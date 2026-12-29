@@ -6,16 +6,20 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { createInterface } from 'node:readline';
-import { promisify } from 'node:util';
+import { isDeepStrictEqual, promisify } from 'node:util';
 import { fixture, source } from '../../tests/fixture.mjs';
 import { checkDelivery } from '../../scripts/cli-delivery.mjs';
 import { checkFixtureRequests } from '../../scripts/browser-acceptance.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
-import { nativeRunTimeoutMs, nativeTimeoutMs, nativeTiming, slowResponseMs } from './native-report.mjs';
+import { expectedNativeEnding, nativeRunTimeoutMs, nativeTimeoutMs, nativeTiming, slowResponseMs } from './native-report.mjs';
 
 const exec = promisify(execFile);
 const lines = events => Buffer.from(events.map(event => JSON.stringify(event) + '\n').join(''));
 const data = (events, type) => events.filter(e => e.type === type).map(e => e.data);
+
+function ending({ status, lifecycle_state, coverage, stop_reason, resumable }) {
+  return { status, lifecycle_state, coverage, stop_reason, resumable };
+}
 
 // A fresh runtime loads its own policy. Keep the actual pause/kill boundary:
 // observing both pages before resume must not count as a successful recovery.
@@ -83,18 +87,32 @@ export function checkNativeTraffic({ base, mode, operation, events, paths, phase
     assert.equal(records[i].source_id, 'fixture');
     assert.equal(records[i].url, url);
   }
-  if (timeout) {
+  const outcome = ending(events.at(-1).data);
+  if (pauses.length) outcome.pause = ending(pauses[0]);
+  if (timeout || cancel) {
     assert.deepEqual(paths, ['/slow']);
-    assert.equal(results[0].error?.code, 'TIMEOUT');
-    assert.equal(pages[0].error?.code, 'TIMEOUT');
+    const { error } = results[0];
+    assert.ok(error && error.backend === backend && error.attempt_count === 1);
+    const { code, stage, retryable, retry_after_ms } = error;
+    outcome.failure = { code, stage, retryable, retry_after_ms };
+    if (timeout) {
+      // The fixture has not sent headers yet. In particular, a local proxy
+      // challenge cannot supply the target's status or final URL.
+      const [page] = pages;
+      assert.ok(isDeepStrictEqual(error, page.error), 'Inconsistent slow page error');
+      assert.equal(page.validation, 'not_run');
+      assert.ok(page.http_status === null && page.final_url === null, 'Unexpected slow page response');
+    }
   }
+  assert.ok(isDeepStrictEqual(outcome, expectedNativeEnding(mode, operation)), 'Unexpected native fixture ending');
   // In the crash case the second attempt started after a budget reservation.
   // The stored charge at resume can include unused time. Count only the
   // completed first attempt against it, never the interrupted attempt.
-  return nativeTiming(mode, operation, {
+  const timing = nativeTiming(mode, operation, {
     duration_ms: results.at(-1).duration_ms, elapsed_ms: events.at(-1).data.elapsed_ms,
     before_resume: resumes.length ? { duration_ms: results[0].duration_ms, elapsed_ms: resumes[0].elapsed_ms } : undefined,
   });
+  return { ...outcome, ...timing };
 }
 
 // Return only the binding. Never include a private storage snapshot or a
@@ -147,7 +165,7 @@ function observation(events, phases) {
     attempts: data(events, 'attempt_result').map(a => [a.backend, a.browser_version, a.outcome, a.error?.code ?? null]),
     pages: data(events, 'page_result').map(p => [p.backend, p.page_status, p.error?.code ?? null]),
     requests: phases.map(hits => hits[1].url),
-    records: last.counts.records, status: last.status,
+    records: last.counts.records,
   };
 }
 
@@ -211,8 +229,8 @@ export async function exercise(installed, root, browser_manifest, python) {
     function save(mode, operation, events, paths) {
       const phases = split === undefined ? [site.hits.slice(start)]
         : [site.hits.slice(start, split), site.hits.slice(split)];
-      const timing = checkNativeTraffic({ base: site.base, mode, operation, events, paths, phases });
-      const row = { mode, operation, ...observation(events, phases), ...timing };
+      const checked = checkNativeTraffic({ base: site.base, mode, operation, events, paths, phases });
+      const row = { mode, operation, ...observation(events, phases), ...checked };
       start = site.hits.length;
       split = undefined;
       rows.push(row);
