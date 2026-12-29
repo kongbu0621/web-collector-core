@@ -5,39 +5,28 @@ import { machine, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { buildDigest, testsDigest, sha } from './core.mjs';
 import { verifyCheckout } from './checkout.mjs';
-import { expectedRows } from './native-report.mjs';
-import { decodeJson } from '../../scripts/install-browsers.mjs';
-import { parseObserver, verifyArchive } from '../../scripts/verify-stability.mjs';
+import { checkNativeRows } from './native-report.mjs';
+import { decodeLine, decodeSamples, rawDirectory, readReceipt, readRegular } from './stability-archive.mjs';
+import { verifyArchive } from '../../scripts/verify-stability.mjs';
 import { replayRound } from './stability-pages.mjs';
-import { replayChildren, replaySamples } from './stability-samples.mjs';
+import { checkTrends, replayObservation, replayProgress } from './stability-samples.mjs';
 import { replayParallel } from './stability-parallel.mjs';
 
 const pkg = 'web-collector-core-' + JSON.parse(readFileSync('package.json')).version + '.tgz';
 const inputs = (head, run, tar) => ({ head, run, platform: 'linux-x64', node: process.version,
-  build: buildDigest(), tests: testsDigest(), packageSha256: sha(readFileSync(tar)),
+  build: buildDigest(), tests: testsDigest(), packageSha256: sha(readRegular(tar)),
   browserLock: sha(readFileSync('browsers.lock.json')), dependencies: sha(readFileSync('package-lock.json')) });
-const read = (dir, file) => {
-  const path = join(dir, file);
-  assert.ok(lstatSync(path).isFile());
-  return readFileSync(path);
-};
 
 function lifecycle(rows) {
   const { builds } = JSON.parse(readFileSync('browsers.lock.json'));
   const probes = { chromium: builds['chromium-headless'], camoufox: builds.camoufox };
-  const outcomes = rows.map(row => {
-    if (row.operation !== 'timeout') return row;
-    const { duration_ms, ...outcome } = row;
-    const limit = row.mode === 'http' ? 1800 : 15000;
-    assert.ok(Number.isSafeInteger(duration_ms) && duration_ms >= limit - 1 && duration_ms < 45000);
-    return outcome;
-  });
-  assert.deepEqual(outcomes, expectedRows(probes));
-  return rows.length;
+  const timeouts = checkNativeRows(rows, probes);
+  const timeoutMs = Object.values(timeouts).reduce((sum, ms) => sum + ms, 0);
+  return { nativeCases: rows.length, timeoutMs };
 }
 
 function inspect(dir) {
-  const stream = read(dir, 'observer.ndjson');
+  const stream = readRegular(join(dir, 'observer.ndjson'));
   const { rows, report } = verifyArchive(stream);
   const start = rows.find(r => r.type === 'start');
   const windows = rows.filter(r => r.type === 'window');
@@ -48,45 +37,45 @@ function inspect(dir) {
   assert.equal(start.smoke, false);
   const hashes = { 'observer.ndjson': sha(stream) };
   const raw = name => {
-    const bytes = read(dir, name);
+    const bytes = readRegular(join(dir, name));
     hashes[name] = sha(bytes);
     return bytes;
   };
-  const json = file => decodeJson(raw(file), file, false);
-  const samples = replaySamples(parseObserver(raw('samples.ndjson')), windows, report.resources);
+  const json = file => decodeLine(raw(file), file);
+  const data = decodeSamples(raw('samples.ndjson'));
+  const { samples, children, clock, setupNs } = replayObservation(data, windows, report, json('children.json'));
   assert.ok(samples.observed_ns >= 7200000000000);
-  const children = replayChildren(json('children.json'), samples.observed_ns);
-  const runs = new Set();
+  const runs = new Set(), timeline = [];
   let origin;
   for (const [i, round] of rounds.entries()) {
     const detail = json('round-' + i + '.json');
-    replayRound(detail, round, rounds[i - 1]?.elapsed_ms ?? 0, start, runs);
+    timeline.push(replayRound(detail, round, rounds[i - 1]?.elapsed_ms ?? 0, start, runs, clock));
     origin ??= detail.base;
     assert.equal(detail.base, origin);
   }
   assert.equal(runs.size, rounds.length * 3);
-  const overlap = replayParallel(json('parallel.json'));
-  const nativeCases = lifecycle(json('lifecycle.json'));
+  replayProgress(data, windows, timeline, report.elapsed_ms, clock);
+  // The worker runs the parallel fixture, then three serial timeout cases,
+  // then the observer. None of those time spans can overlap.
+  const { nativeCases, timeoutMs } = lifecycle(json('lifecycle.json'));
+  const overlap = replayParallel(json('parallel.json'), setupNs - timeoutMs * 1_000_000,
+    { runs, versions: start.versions });
   assert.deepEqual(readdirSync(dir).sort(), Object.keys(hashes).sort());
-  // Flag material sustained changes for investigation. These review triggers
-  // are additional to process exit, file removal and per-page checks.
-  for (const [name, values, allowance] of [
-    ['workload RSS', report.node_rss, 64 * 1024 * 1024],
-    ['tree RSS', report.window_rss, 256 * 1024 * 1024],
-    ['tree processes', report.window_processes, 2],
-    ['workload descriptors', samples.root_fds, 4],
-    ['tree descriptors', samples.tree_fds, 64],
-  ]) assert.ok(values.last_median - values.first_median <= allowance, 'Review growth in ' + name);
+  checkTrends(report, samples);
   return { hashes, report, samples, overlap, nativeCases, children };
 }
 
-export function verifyStability(receipt, dir, head, run, attempt, tar = join(dir, pkg)) {
-  assert.deepEqual(receipt.inputs, inputs(head, run, tar));
+export function verifyStability(receipt, dir, head, run, attempt, tar) {
+  assert.match(head, /^[a-f0-9]{40}$/);
+  assert.match(run, /^[1-9]\d*$/);
+  assert.match(attempt, /^[1-9]\d*$/);
+  assert.deepEqual(Object.keys(receipt).sort(), ['attempt', 'inputs', 'npm', 'python', 'result', 'temporary']);
+  assert.deepEqual(receipt.inputs, inputs(head, run, tar ?? join(dir, pkg)));
   assert.equal(receipt.attempt, attempt);
   assert.match(receipt.python, /^Python 3\.\d+\.\d+$/);
   assert.match(receipt.npm, /^\d+\.\d+\.\d+$/);
   assert.deepEqual(receipt.temporary, { remaining: 0, removed: true });
-  const result = inspect(join(dir, 'stability', 'raw'));
+  const result = inspect(rawDirectory(dir, tar === undefined));
   assert.deepEqual(receipt.result, result);
   return { inputs: receipt.inputs, attempt, ...result };
 }
@@ -94,7 +83,9 @@ export function verifyStability(receipt, dir, head, run, attempt, tar = join(dir
 if (import.meta.main && process.argv[2] === '--verify') {
   assert.equal(process.argv.length, 7);
   const [dir, head, run, attempt] = process.argv.slice(3);
-  const receipt = decodeJson(readFileSync(0), 'stability receipt', false);
+  const bytes = readFileSync(0);
+  assert.ok(bytes.equals(readReceipt(dir)), 'A29 input differs from archived receipt');
+  const receipt = decodeLine(bytes, 'stability.json');
   console.log(JSON.stringify(verifyStability(receipt, dir, head, run, attempt)));
 } else if (import.meta.main) {
   assert.equal(process.argv.length, 2);

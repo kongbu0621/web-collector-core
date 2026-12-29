@@ -13,13 +13,25 @@ async function setup(t,pause=false){
   const site=await fixture(), data_dir=await mkdtemp(join(tmpdir(),'collector-consistency-'));
   t.after(async()=>{await site.close();await rm(data_dir,{recursive:true,force:true});});
   const config=source({respect_robots_txt:false});
+  // This fixture exercises journal corruption. A slow local response can
+  // finish a failed run with zero records, leaving nothing to corrupt.
+  config.limits.http_timeout_ms=5000;
   const request={schema_version:'4',source_id:'fixture',seed_urls:[site.base+'/ok']};
   const events=await Array.fromAsync(collect(request,{data_dir,source:config,pause_signal:pause?AbortSignal.abort():undefined}));
   const id=events[0].run_id, folder=join(data_dir,'runs',id);
   assert.equal(events.at(-1).type,pause?'run_paused':'run_finished');
+  if(!pause){
+    const {status,counts}=events.at(-1).data;
+    assert.equal(status,'success');
+    assert.equal(counts.records,1);
+    assert.equal(events.filter(event=>event.type==='record_committed').length,1);
+  }
   const edit=sql=>{
     const db=new DatabaseSync(join(folder,'run.sqlite'));
-    try{db.exec(sql);}finally{db.close();}
+    try{
+      db.exec(sql);
+      return db.prepare('SELECT changes() AS affected').get().affected;
+    }finally{db.close();}
   };
   return {site,data_dir,id,folder,events,config,edit};
 }
@@ -55,7 +67,7 @@ const badRecords={
 };
 for(const [name,sql] of Object.entries(badRecords))test('export refuses '+name+' without publishing a file',async t=>{
   const {data_dir,id,edit}=await setup(t);
-  edit(sql);
+  assert.equal(edit(sql),1,'The fixture must corrupt exactly one stored record');
   await assert.rejects(exportRun(id,{data_dir,format:'json'}),{code:'STORAGE_ERROR'});
   const files=await readdir(join(data_dir,'exports',id)).catch(e=>{if(e.code==='ENOENT')return [];throw e;});
   assert.deepEqual(files,[]);

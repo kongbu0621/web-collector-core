@@ -12,6 +12,7 @@ import { decideCleanup } from '../core/cleanup-decision.js';
 import { OperationGroup, onceAsync } from '../core/lifecycle.js';
 
 type Lookup = (host: string) => Promise<Array<{ address: string; family: number }>>;
+const challengeHeader = 'x-collector-proxy-challenge';
 export async function resolveTarget(url: URL, source: SourceConfig,
   resolve: Lookup = host => lookup(host, { all: true, verbatim: true })): Promise<string> {
   checkedUrl(url.href, source);
@@ -29,10 +30,34 @@ export async function resolveTarget(url: URL, source: SourceConfig,
   return addresses[0]!.address;
 }
 
+// A DNS error can arrive after Chromium has abandoned a connection. It
+// cannot describe the page's remaining requests. A policy denial (including
+// a disallowed DNS answer) still applies even if the client went away.
+function abandonedLookup(destroyed: boolean, error: unknown): boolean {
+  return destroyed && error instanceof CollectorError && error.code === 'NETWORK_ERROR' && error.stage === 'dns';
+}
+
+// Full Chromium also uses the authenticated proxy for background traffic
+// (search preconnects, connectivity checks after a certificate error, ...).
+// Only the native page gate can register a destination. CONNECT sees just
+// the origin, so HTTPS paths and methods remain enforced at the native gate.
+export class ChromiumPageRequests {
+  private readonly approved = new Set<string>();
+  add(method: string, url: URL): void {
+    this.approved.add(url.protocol === 'https:' ? 'CONNECT ' + url.origin : method + ' ' + url.href);
+  }
+  owns(method: string, target: string): boolean {
+    const tunnel = method === 'CONNECT';
+    const url = URL.parse(tunnel ? 'https://' + target + '/' : target);
+    return !!url && this.approved.has(method + ' ' + (tunnel ? url.origin : url.href));
+  }
+}
+
 // The proxy outlives individual pages and HTTP exchanges. Retire their
 // pending requests before allowing delayed DNS, timeout or body callbacks
 // to affect another owner. Established tunnels belong to the proxy.
 class Transfers {
+  constructor(public requests?: ChromiumPageRequests) {}
   error: CollectorError | null = null;
   readonly pending = new Set<() => void>();
   private readonly failures: CleanupFailure[] = [];
@@ -42,6 +67,9 @@ class Transfers {
   interrupt(): void {
     if (this.closed) return;
     this.closed = true;
+    // Unbound pages have no request filter or HTTP response. A late client
+    // must see the same closed transport as it did before the first bind.
+    this.requests = undefined;
     for (const cancel of this.pending) {
       try { cancel(); }
       catch (error) { this.failures.push({ resource: 'request', error }); }
@@ -59,6 +87,12 @@ class Transfers {
 // CONNECT forwards encrypted TLS unchanged: target certificate validation stays in Impit.
 export class GuardProxy {
   private readonly sockets = new Map<Socket, () => void>();
+  // A response label only, independent of the proxy credentials. Firefox
+  // can expose this intermediate 407 as a main-document response.
+  private readonly challengeId = randomBytes(16).toString('hex');
+  isLocalChallenge(headers: Record<string, string>): boolean {
+    return headers[challengeHeader] === this.challengeId;
+  }
   private readonly password = randomBytes(32).toString('hex');
   private readonly authorization = 'Basic ' + Buffer.from('collector:' + this.password).toString('base64');
   private stopped = false;
@@ -77,9 +111,9 @@ export class GuardProxy {
   set last_error(error: CollectorError | null) { this.page.error = error; }
   url = '';
   private remainingBytes = Infinity;
-  beginByteBudget(bytes: number): void {
+  beginByteBudget(bytes: number, requests?: ChromiumPageRequests): void {
     this.page.close();
-    this.page = new Transfers();
+    this.page = new Transfers(requests);
     this.remainingBytes = bytes;
   }
   endByteBudget(): void {
@@ -153,8 +187,12 @@ export class GuardProxy {
         return;
       }
       if (this.localHandler?.localOnly) { res.writeHead(403).end(); return; }
-      if (req.headers['proxy-authorization'] !== this.authorization) { res.writeHead(407, { 'Proxy-Authenticate': 'Basic realm="collector"' }).end(); return; }
+      if (req.headers['proxy-authorization'] !== this.authorization) {
+        res.writeHead(407, { 'Proxy-Authenticate': 'Basic realm="collector"', [challengeHeader]: this.challengeId }).end();
+        return;
+      }
       let owner = this.page;
+      if (owner.requests && !owner.requests.owns(req.method ?? '', req.url ?? '')) { res.writeHead(403).end(); return; }
       const requestOwner = new ResourceScope();
       // Interrupt both ends now. The callback's finally still joins the
       // same release and reports any cleanup failure to the proxy owner.
@@ -219,6 +257,7 @@ export class GuardProxy {
         req.pipe(upstream); await closed;
       } catch (error) {
         if (owner.closed) { res.destroy(); return; }
+        if (owner === this.page && abandonedLookup(res.destroyed, error)) return;
         owner.error = error instanceof CollectorError ? error : new CollectorError('NETWORK_ERROR', 'proxy', 'Local transport failed.', true);
         if (!res.destroyed) { if (!res.headersSent) res.writeHead(502).end(); else res.destroy(); }
       } finally {
@@ -227,11 +266,19 @@ export class GuardProxy {
       }
     }); });
     this.server.on('connect', (req, client, head) => {
+      // Node hands CONNECT sockets to us without the HTTP parser's error
+      // listener. A browser can disconnect even during a 407 or DNS lookup.
+      client.on('error', () => client.destroy());
       if (this.stopped) { client.destroy(); return; }
       this.callbacks.task('connect', async () => {
       if (this.localHandler?.localOnly) { client.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
-      if (req.headers['proxy-authorization'] !== this.authorization) { client.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="collector"\r\n\r\n'); return; }
+      if (req.headers['proxy-authorization'] !== this.authorization) {
+        client.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="collector"\r\n' +
+          challengeHeader + ': ' + this.challengeId + '\r\n\r\n');
+        return;
+      }
       let owner = this.page;
+      if (owner.requests && !owner.requests.owns('CONNECT', req.url ?? '')) { client.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
       const cancel = () => client.destroy();
       try {
         const url = checkedUrl('https://' + req.url + '/', this.source);
@@ -257,12 +304,13 @@ export class GuardProxy {
         });
         upstream.on('error', () => client.destroy());
         upstream.on('close', () => { owner.pending.delete(cancel); client.destroy(); });
-        client.on('error', () => upstream.destroy()); client.on('close', () => upstream.destroy());
+        client.on('close', () => upstream.destroy());
       } catch (error) {
         owner.pending.delete(cancel);
         if (owner.closed) { client.destroy(); return; }
+        if (owner === this.page && abandonedLookup(client.destroyed, error)) return;
         owner.error = error instanceof CollectorError ? error : new CollectorError('NETWORK_ERROR', 'proxy', 'Local transport failed.', true);
-        client.end('HTTP/1.1 502 Bad Gateway\r\n\r\n');
+        if (!client.destroyed) client.end('HTTP/1.1 502 Bad Gateway\r\n\r\n');
       }
     }); });
     await new Promise<void>((resolve, reject) => { this.server.once('error', reject); this.server.listen(0, '127.0.0.1', () => { this.server.off('error', reject); resolve(); }); });

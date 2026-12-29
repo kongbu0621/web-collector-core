@@ -6,7 +6,7 @@ import { probeEvidence } from '../../scripts/browser-acceptance.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import { verifyCheckout } from './checkout.mjs';
 import { buildDigest, runFiles, testsDigest } from './core.mjs';
-import { checkFiles, decodeText, sha } from './evidence.mjs';
+import { checkFiles, decodeText, sha, withEvidenceFiles } from './evidence.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
 const selected = { chromium: 'chromium-headless', camoufox: 'camoufox' };
@@ -16,12 +16,16 @@ function inventory(platform) {
   return readFileSync(platform === 'linux-arm64' ? 'browser-locks/linux-arm64.json' : 'browsers.lock.json');
 }
 
-function inputs(head, run, platform) {
+export function browserFiles() {
   const files = readdirSync('tests/browser', { withFileTypes: true })
     .filter(e => e.isFile() && e.name.endsWith('.test.mjs'))
     .map(e => 'tests/browser/' + e.name).sort();
   for (const file of Object.keys(policy.browserFiles)) assert.ok(files.includes(file), 'Missing ' + file);
-  return { head, run, node: process.version, platform, files,
+  return files;
+}
+
+export function browserInputs(head, run, platform) {
+  return { head, run, node: process.version, platform, files: browserFiles(),
     build: buildDigest(), testsSha256: testsDigest(), lock: sha(inventory(platform)) };
 }
 
@@ -45,9 +49,13 @@ export function checkBrowsers(report, expected, attempt, cases, tap) {
     build: expected.build, testsSha256: expected.testsSha256, lock: expected.lock, hashes: report.hashes };
 }
 
-export function verifyBrowsers(report, dir, head, run, attempt, platform = 'linux-x64') {
-  return checkBrowsers(report, inputs(head, run, platform), attempt,
-    decodeText(readFileSync(join(dir, 'cases.ndjson'))), decodeText(readFileSync(join(dir, 'results.tap'))));
+export function readBrowserEvidence(dir, file) {
+  return withEvidenceFiles(dir, read => read(file));
+}
+
+export function verifyBrowsers(report, read, head, run, attempt, platform = 'linux-x64') {
+  return checkBrowsers(report, browserInputs(head, run, platform), attempt,
+    decodeText(read('cases.ndjson')), decodeText(read('results.tap')));
 }
 
 export async function runBrowserChecks(dir, head, run, attempt, platform) {
@@ -55,7 +63,7 @@ export async function runBrowserChecks(dir, head, run, attempt, platform) {
   assert.equal(process.platform + '-' + process.arch, platform);
   assert.ok(path && isAbsolute(path), 'Explicit browser installation required');
   verifyCheckout(head);
-  const before = inputs(head, run, platform);
+  const before = browserInputs(head, run, platform);
   const manifest = readFileSync(path);
   const { capabilities } = await import('../../dist/index.js');
   const probes = probeEvidence(await capabilities({ browser_manifest: path }), decodeJson(manifest, 'manifest'),
@@ -65,6 +73,7 @@ export async function runBrowserChecks(dir, head, run, attempt, platform) {
     timeout: 600000, maxBuffer: 4 * 1024 * 1024, stdio: ['ignore', 'pipe', 'inherit'],
   }), 'browser package report', false);
   assert.equal(consumer.status, 'PASS');
+  assert.equal(consumer.inspectedRuns, 22, 'Reinstalled browser consumer history');
   assert.deepEqual(consumer.browserProbes, probes, 'Installed CLI and SDK probes differ');
   assert.ok(Array.isArray(consumer.checks));
   assert.equal(new Set(consumer.checks).size, consumer.checks.length, 'Duplicate package check');
@@ -72,7 +81,7 @@ export async function runBrowserChecks(dir, head, run, attempt, platform) {
   verifyCheckout(head);
   assert.deepEqual(readFileSync(path), manifest, 'Browser manifest changed');
   const report = { inputs: before, attempt, probes, hashes, consumer };
-  verifyBrowsers(report, dir, head, run, attempt, platform);
+  withEvidenceFiles(dir, read => verifyBrowsers(report, read, head, run, attempt, platform));
   return report;
 }
 

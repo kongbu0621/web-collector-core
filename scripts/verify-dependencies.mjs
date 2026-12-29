@@ -1,28 +1,10 @@
 // Validate the resolved inventory offline, including optional packages for other platforms.
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { join } from 'node:path';
 import assert from 'node:assert/strict';
-import { browserInventory, json, verifyTree } from './dependency-inventory.mjs';
+import { browserInventory, json, noticesFor, verifyTree } from './dependency-inventory.mjs';
 
 const sha = path => createHash('sha256').update(readFileSync(path)).digest('hex');
-const noticeName = /^(?:licen[cs]e|notice|copyright|copying|attribution|third[_. -]party)(?:[. _-]|$)/i;
-function noticesFor(root) {
-  const files = [];
-  function walk(prefix) {
-    for (const entry of readdirSync(join(root, prefix), { withFileTypes: true })) {
-      if (entry.name === 'node_modules') continue;
-      const path = prefix + entry.name;
-      if (entry.isDirectory()) walk(path + '/');
-      else if (noticeName.test(entry.name)) {
-        assert.ok(entry.isFile() && !path.includes('\\'), 'Invalid installed notice');
-        files.push(path);
-      }
-    }
-  }
-  walk('');
-  return files.sort().map(name => ({ name, sha256: sha(join(root, name)) }));
-}
 const pkg = json('package.json');
 assert.equal(pkg.private, true);
 const packages = [], declarations = {};

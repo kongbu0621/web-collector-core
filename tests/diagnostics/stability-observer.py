@@ -205,6 +205,9 @@ class Process:
                 return SimpleNamespace(user=now / 1000, system=now / 2000)
         return SimpleNamespace(user=now / 10000, system=0)
 
+    def num_fds(self):
+        return 2
+
     def memory_info(self):
         if self.transition:
             self.after_read = True
@@ -214,6 +217,8 @@ class Process:
         if case == 'smoke-zero-rss':
             return SimpleNamespace(rss=0)
         if case == 'smoke-cpu-partial' and self.pid == 11 and now == 1000:
+            raise ProcessLookupError()
+        if case == 'smoke-cpu-first' and self.pid == 11 and now <= control['until']:
             raise ProcessLookupError()
         return SimpleNamespace(rss=1024)
 

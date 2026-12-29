@@ -5,7 +5,7 @@ import { sameFile, unchanged } from '../storage/file-resources.js';
 import { closeSync, constants, createReadStream, fstatSync, lstatSync, openSync, readSync, type BigIntStats } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { debuglog } from 'node:util';
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute, join, parse, sep } from 'node:path';
 import { z } from 'zod';
 import { CollectorError } from '../contracts/errors.js';
 
@@ -18,13 +18,22 @@ const manifestSchema = z.strictObject({ schema_version: z.literal('1'), chromium
 const lockSchema = z.object({
   schema_version: z.literal('1'), platform: z.string(), builds: z.record(z.string(), z.unknown()),
 });
-const inventoryPath = z.string().refine(name => !isAbsolute(name) && !name.includes('\\') &&
-  name.split('/').every(part => part !== '' && part !== '.' && part !== '..'));
+const inventoryPath = (name: string) => !isAbsolute(name) && !name.includes('\\') &&
+  name.split('/').every(part => part !== '' && part !== '.' && part !== '..');
 const buildSchema = z.object({
   version: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9.+-]*$/),
-  executable: inventoryPath,
-  files: z.record(inventoryPath, z.string().regex(/^[a-f0-9]{64}$/)),
+  executable: z.string().refine(name => name.trim().length > 0 && inventoryPath(name)),
+  // z.record drops the legal filename "__proto__". Check the parsed JSON
+  // object in place so every pin reaches hashing, collision checks and recheck.
+  files: z.custom<Record<string, string>>(files => files !== null && typeof files === 'object' &&
+    !Array.isArray(files) && Object.entries(files).every(([name, digest]) =>
+      inventoryPath(name) && typeof digest === 'string' && /^[a-f0-9]{64}$/.test(digest))),
 });
+
+// A single leading separator on Windows still depends on the current drive.
+function absoluteLocation(path: string): boolean {
+  return isAbsolute(path) && (sep !== '\\' || parse(path).root.length > 1);
+}
 export interface BrowserFiles {
   backend: 'chromium' | 'camoufox'; build: string; version: string; executable: string; directory: string;
   recheck?: (phase?: 'after-launch') => void;
@@ -73,7 +82,7 @@ export async function readBrowserLock(selectBrowser = true, common?: Promise<str
 }
 
 async function readBrowserInputs(manifestPath: string | undefined, lockText?: string) {
-  if (!manifestPath || !isAbsolute(manifestPath)) throw new Error();
+  if (!manifestPath || !absoluteLocation(manifestPath)) throw new Error();
   const manifest = manifestSchema.parse(parseUniqueJson(await readBoundedUtf8(manifestPath, 1048576)));
   if (!manifest.chromium && !manifest.camoufox) throw new Error();
   const lock = lockSchema.parse(parseUniqueJson(lockText ?? await readBrowserLock()));
@@ -95,24 +104,43 @@ async function checkBrowserFiles(inputs: ReturnType<typeof readBrowserInputs>, b
   try {
     const { manifest, lock } = await inputs;
     const selected = manifest[backend];
-    if (!selected || !isAbsolute(selected.directory)) throw new Error();
+    if (!selected || !absoluteLocation(selected.directory)) throw new Error();
     if (lock.platform !== `${process.platform}-${process.arch}` || !selected.build.startsWith(backend)) throw new Error();
     const build = buildSchema.parse(lock.builds[selected.build]);
     if (!Object.hasOwn(build.files, build.executable)) throw new Error();
     if (lock.platform === 'win32-x64') {
       const paths = Object.keys(build.files);
+      // Include generated metadata. A trailing separator puts a file before
+      // all its would-be children, even if another filename shares its stem.
+      if (selected.build === 'camoufox' && build.version.includes('-') && !Object.hasOwn(build.files, 'version.json'))
+        paths.push('version.json');
+      const folded = paths.map(name => name.toLowerCase() + '/').sort();
       const required = selected.build === 'camoufox' ? ['camoufox.exe', 'xul.dll', 'mozglue.dll']
         : selected.build === 'chromium-full' ? ['chrome.exe', 'chrome.dll', 'chrome_elf.dll']
-        : ['chrome-headless-shell.exe', 'libEGL.dll', 'libGLESv2.dll'];
-      if (build.executable !== required[0] || required.some(name => !Object.hasOwn(build.files, name)) ||
-          new Set(paths.map(name => name.toLowerCase())).size !== paths.length ||
+        : selected.build === 'chromium-headless' ? ['chrome-headless-shell.exe', 'libEGL.dll', 'libGLESv2.dll'] : undefined;
+      if (!required || build.version.endsWith('.') || build.executable !== required[0] ||
+          required.some(name => !Object.hasOwn(build.files, name)) ||
+          folded.some((name, i) => folded[i + 1]?.startsWith(name)) ||
           paths.some(name => name.split('/').some(part => !/^[A-Za-z0-9_.-]+$/.test(part) || part.endsWith('.') ||
             /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(part))))
         throw new Error('Invalid Windows browser inventory.');
     }
-    const directory = await realpath(selected.directory);
+    // Check the manifest location before resolving it. A linked build or
+    // resource directory can preserve every pinned file's identity and hash.
+    const root = join(selected.directory, '.');
+    const initial = await lstat(root, { bigint: true });
+    if (!initial.isDirectory()) throw new Error();
+    const directory = await realpath(root);
+    const directories = new Map([[root, initial], [directory, initial]]);
     const revisions = new Map<string, BigIntStats>();
     for (const [name, expected] of Object.entries(build.files)) {
+      for (let end = name.indexOf('/'); end >= 0; end = name.indexOf('/', end + 1)) {
+        const parent = join(directory, name.slice(0, end));
+        if (directories.has(parent)) continue;
+        const info = await lstat(parent, { bigint: true });
+        if (!info.isDirectory()) throw new Error();
+        directories.set(parent, info);
+      }
       const path = join(directory, name);
       const info = await lstat(path, { bigint: true });
       if (!info.isFile()) throw new Error();
@@ -142,6 +170,11 @@ async function checkBrowserFiles(inputs: ReturnType<typeof readBrowserInputs>, b
     // An earlier file may have changed while a later one was being hashed.
     // Recheck the same inventory without yielding or rereading large binaries.
     const recheck = (phase?: 'after-launch') => {
+      for (const [path, before] of directories) {
+        const now = lstatSync(path, { bigint: true });
+        if (!now.isDirectory() || before.dev !== now.dev || before.ino !== now.ino)
+          throw new Error('Browser directory changed.');
+      }
       let index = 0;
       for (const [path, info] of revisions) {
         let current: BigIntStats;

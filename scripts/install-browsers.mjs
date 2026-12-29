@@ -8,7 +8,7 @@ import { accessSync, constants, createReadStream, createWriteStream, existsSync,
 import { mkdir, open, writeFile, mkdtemp, rm, realpath, lstat } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
-import { join, isAbsolute, basename, resolve, relative, dirname, sep } from 'node:path';
+import { join, isAbsolute, basename, resolve, relative, dirname, parse, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 function unchanged(before, now) {
@@ -83,11 +83,17 @@ export function validateBuild(lock, build) {
     assert.fail(`Invalid browser inventory for ${build}.`);
   if (lock.platform === 'win32-x64') {
     const paths = Object.keys(entry.files);
+    // Include generated metadata. A trailing separator puts a file before
+    // all its would-be children, even if another filename shares its stem.
+    if (build === 'camoufox' && entry.version.includes('-') && !Object.hasOwn(entry.files, 'version.json'))
+      paths.push('version.json');
+    const folded = paths.map(name => name.toLowerCase() + '/').sort();
     const required = build === 'camoufox' ? ['camoufox.exe', 'xul.dll', 'mozglue.dll']
       : build === 'chromium-full' ? ['chrome.exe', 'chrome.dll', 'chrome_elf.dll']
-      : ['chrome-headless-shell.exe', 'libEGL.dll', 'libGLESv2.dll'];
-    if (entry.executable !== required[0] || required.some(name => !Object.hasOwn(entry.files, name)) ||
-        new Set(paths.map(name => name.toLowerCase())).size !== paths.length ||
+      : build === 'chromium-headless' ? ['chrome-headless-shell.exe', 'libEGL.dll', 'libGLESv2.dll'] : undefined;
+    if (!required || entry.version.endsWith('.') || entry.executable !== required[0] ||
+        required.some(name => !Object.hasOwn(entry.files, name)) ||
+        folded.some((name, i) => folded[i + 1]?.startsWith(name)) ||
         paths.some(name => name.split('/').some(part => !/^[A-Za-z0-9_.-]+$/.test(part) || part.endsWith('.') ||
           /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(part))))
       throw new Error('Invalid Windows browser inventory.');
@@ -106,9 +112,20 @@ function camoufoxRelease(version) {
 }
 
 async function verifyBuild(directory, entry, release) {
-  if (!lstatSync(directory).isDirectory()) throw new Error('Unsafe browser cache entry.');
+  // lstat on a leaf follows links in all its parent components. Pin those
+  // directories too, using relative names so the staged build can be moved.
+  const directories = new Map();
+  function rememberDirectory(name) {
+    if (directories.has(name)) return;
+    const info = lstatSync(join(directory, name), { bigint: true });
+    if (!info.isDirectory()) throw new Error('Unsafe browser cache entry.');
+    directories.set(name, info);
+  }
+  rememberDirectory('');
   const revisions = new Map();
   for (const [file, expected] of Object.entries(entry.files)) {
+    for (let end = file.indexOf('/'); end >= 0; end = file.indexOf('/', end + 1))
+      rememberDirectory(file.slice(0, end));
     const path = join(directory, file);
     const info = lstatSync(path, { bigint: true });
     if (!info.isFile() || await sha(path) !== expected) throw new Error('Installed browser file checksum mismatch.');
@@ -127,7 +144,11 @@ async function verifyBuild(directory, entry, release) {
   // A later hash or the other browser's download can take minutes. Recheck
   // the same files immediately before each rename, including after a move.
   return location => {
-    if (!lstatSync(location).isDirectory()) throw new Error('Unsafe browser cache entry.');
+    for (const [name, before] of directories) {
+      const now = lstatSync(join(location, name), { bigint: true });
+      if (!now.isDirectory() || before.dev !== now.dev || before.ino !== now.ino)
+        throw new Error('Unsafe browser cache entry.');
+    }
     for (const [file, before] of revisions) {
       const now = lstatSync(join(location, file), { bigint: true });
       if (!unchanged(before, now))
@@ -146,8 +167,11 @@ async function install() {
     const name = relative(root, path);
     return name === '..' || name.startsWith('..' + sep) || isAbsolute(name);
   }
-  if (!cache || !isAbsolute(cache) || !outside(resolve(cache)) ||
-      (values['archive-dir'] !== undefined && !isAbsolute(values['archive-dir'])) || !['headless', 'full'].includes(values.chromium))
+  // A path rooted on the current drive would give a different manifest
+  // location if the collector later starts from another Windows drive.
+  const absoluteLocation = path => isAbsolute(path) && (sep !== '\\' || parse(path).root.length > 1);
+  if (!cache || !absoluteLocation(cache) || !outside(resolve(cache)) ||
+      (values['archive-dir'] !== undefined && !absoluteLocation(values['archive-dir'])) || !['headless', 'full'].includes(values.chromium))
     throw new Error('Use --cache-dir ABSOLUTE_DIRECTORY_OUTSIDE_PACKAGE [--chromium headless|full] [--archive-dir ABSOLUTE_DIRECTORY].');
   const platform = process.platform + '-' + process.arch;
   const arm = platform === 'linux-arm64' &&

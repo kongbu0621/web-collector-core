@@ -171,6 +171,10 @@ jobs:
           node $npm ci --ignore-scripts --no-audit --no-fund
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node node_modules/typescript/bin/tsc -p tsconfig.json --newLine lf
+      - name: Verify browser cache identity and junction handling on NTFS
+        run: node --test --test-reporter=tap .github/ci/native-cache.test.mjs
+      - name: Verify Camoufox restoration and page binding transitions
+        run: node --test --test-reporter=tap tests/browser-restore-gate.test.mjs
       - name: Install, probe, collect and recover on Windows x64
         id: native
         run: node .github/ci/record.mjs windows.json .github/ci/windows.mjs
@@ -456,11 +460,23 @@ jobs:
         if: ${{ always() && steps.checkout.outcome == 'success' }}
         env:
           REPORT_OUTCOME: ${{ steps.report.outcome }}
-          A07_RECEIPT: ${{ inputs.a07_receipt }}
           REPORT_SHA256: ${{ steps.report.outputs.sha256 }}
-          REQUIRE_RELEASE: ${{ inputs.require_release || false }}
+          STEP_RESULTS: ${{ toJSON(steps) }}
+          A07_RECEIPT: ${{ inputs.a07_receipt }}
+          CORE_OUTCOME: ${{ needs.core.result }}
+          BROWSER_OUTCOME: ${{ needs.browsers.result }}
+          BROWSER_SHA256: ${{ needs.browsers.outputs.sha256 }}
+          WINDOWS_OUTCOME: ${{ needs.package.result == 'success' && needs.windows.result || needs.package.result }}
+          WINDOWS_SHA256: ${{ needs.windows.outputs.sha256 }}
+          REGRESSION_OUTCOME: ${{ needs.browsers.outputs.regression_outcome }}
+          NETWORK_OUTCOME: ${{ needs.browsers.outputs.network_outcome }}
+          NETWORK_SHA256: ${{ needs.browsers.outputs.network }}
           INCLUDE_STABILITY: ${{ inputs.include_stability || inputs.require_release || false }}
+          STABILITY_OUTCOME: ${{ needs.stability.result }}
+          STABILITY_SHA256: ${{ needs.stability.outputs.sha256 }}
+          REQUIRE_RELEASE: ${{ inputs.require_release || false }}
           ARCHIVE_OUTCOME: ${{ steps.archive.outcome }}
+          ARCHIVE_DIGEST: ${{ steps.archive.outputs.artifact-digest }}
           ARCHIVE_ID: ${{ steps.archive.outputs.artifact-id }}
           ARCHIVE_URL: ${{ steps.archive.outputs.artifact-url }}
         run: |

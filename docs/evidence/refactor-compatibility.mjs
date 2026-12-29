@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
+import { checkSessions } from '../../.github/ci/rf4-session.mjs';
 const previous=process.argv[2];assert.ok(previous&&isAbsolute(previous));
 const version=async root=>JSON.parse(await readFile(join(root,'package.json'),'utf8')).version.split('-').at(-1);
 const prior=await version(previous),active=await version(process.cwd());
@@ -46,24 +47,10 @@ try{
  assert.deepEqual(await current.readRun(pausedId,{data_dir:data}),pausedBefore);
  assert.deepEqual(await hashes(pausedId), pausedFiles.original);
  let resumed;for await(const e of old.resume(pausedId,{data_dir:data}))resumed=e;assert.equal(resumed.type,'run_finished');assert.equal(resumed.data.status,'success');assert.equal(resumed.data.counts.records,2);
- const sessionSource=source({session_ref:'legacy-session'}),sessionRequest=path=>({schema_version:'4',source_id:'fixture',seed_urls:[site.base+path]});
- let oldSession;for await(const e of old.collect(sessionRequest('/set-session'),{data_dir:data,source:sessionSource}))oldSession=e;
- assert.equal(oldSession.data.status,'success');
- const readSession = async () => {
-   const reused = [];
-   for await (const e of current.collect(sessionRequest('/read-http-session'), {data_dir:data,source:sessionSource})) reused.push(e);
-   assert.equal(reused[0].data.adapter_version,active);
-   assert.equal(reused.at(-1).data.status,'success');
-   assert.equal(reused.find(e=>e.type==='record_committed').data.payload.title,'cookie:yes');
- };
- await readSession();
- const sessionText=new TextDecoder('utf-8',{fatal:true}).decode(await readFile(join(data,'sessions','fixture','impit','legacy-session','state.json')));
- const { state } = JSON.parse(sessionText);
- assert.ok(state && typeof state === 'object' && !Array.isArray(state), 'Invalid saved session state');
- // The next request must be able to reopen what the candidate just saved.
- await readSession();
+ const sessions = await checkSessions({ old, current, prior, active, site, source, data });
  assert.deepEqual(await hashes(id), terminalFiles.original);
  console.log(JSON.stringify({status:'PASS',previous_runtime:prior,current_runtime:active,previous_commit:previousCommit,journal_format:4,checks:['old-terminal-inspect','old-terminal-export-on-copy','old-terminal-cleanup-on-copy','original-state-and-content-unchanged','new-runtime-rejects-old-paused-binding','rejected-resume-preserves-old-state-and-content','old-runtime-can-still-resume','old-runtime-session-committed','current-runtime-reuses-old-cookie-session','session-remains-readable-utf8-object'],
+   sessions,
    terminal_content_sha256: terminalFiles.original, terminal_after_inspect_sha256: terminalFiles.inspected,
    paused_content_sha256: pausedFiles.original, paused_after_inspect_sha256: pausedFiles.inspected
  },null,2));

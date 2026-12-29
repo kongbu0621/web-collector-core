@@ -72,21 +72,38 @@ if case == 'deep':
     text += deep + '\n'
 
 read_bytes, read_text = Path.read_bytes, Path.read_text
+exit_cases = {'exiting', 'exiting-gone', 'stuck-exit', 'lost-exit', 'reused-exit', 'reaped-exit',
+              'reused-before-exit', 'wrong-pid', 'missing-birth'}
 
 
 def workload_bytes(path):
+    if (path.as_posix().startswith('/proc/10/') and case == 'parent-retired'
+            and now // tick_ns in control.get('at', [1])):
+        if path.name == 'status':
+            return b'Pid: 10\nTgid: 10\nThreads: 1\nFDSize: 0\n'
+        birth = control.get('births', [9001, 9001])[now // tick_ns]
+        return f'10 (node) R 1 1 1 0 -1 4 0 0 0 0 0 0 0 0 0 0 1 0 {birth} 0 0'.encode()
     if path.as_posix().startswith('/proc/14/') and case.startswith('files-'):
         if path.name == 'status':
             size = 64 if case == 'files-live' else 0
             threads = 2 if case == 'files-threads' else 1
             return f'Pid: 14\nTgid: 14\nThreads: {threads}\nFDSize: {size}\n'.encode()
         flags = 4194304 if case == 'files-unmarked' else 4194316
-        return f'14 (a ) tricky) R 1 1 1 0 -1 {flags} 0 0 0 0 0 0 0 0 0 0 1 0 9001 0 0'.encode()
+        if case == 'files-sequence' and control['terminals'][now // tick_ns] == 'live':
+            flags = 4194304
+        if case == 'files-invalid-flags':
+            flags = -1
+        birth = control['births'][now // tick_ns] if case == 'files-sequence' else 9001
+        return f'14 (a ) tricky) R 1 1 1 0 -1 {flags} 0 0 0 0 0 0 0 0 0 0 1 0 {birth} 0 0'.encode()
     if path.as_posix().startswith('/proc/'):
         if case == 'stat-error':
             raise PermissionError()
-        flags = 4194316 if case in ('exiting', 'stuck-exit', 'lost-exit') else 4194304
-        return f'14 (a ) tricky) R 1 1 1 0 -1 {flags} 0 0'.encode()
+        pid = int(path.parent.name)
+        flags = 4194316 if pid == 14 and case in exit_cases else 4194304
+        if case == 'wrong-pid':
+            pid += 1
+        birth = 0 if case == 'missing-birth' else 9001
+        return f'{pid} (a ) tricky) R 1 1 1 0 -1 {flags} 0 0 0 0 0 0 0 0 0 0 1 0 {birth} 0 0'.encode()
     if path.name == 'events.ndjson':
         if case == 'missing':
             raise FileNotFoundError()
@@ -102,17 +119,26 @@ def lock_text(path, *args, **kwargs):
 
 
 actions = []
+tree_missing = False
 now = 0
+tick_ns = 250_000_000
+rounds = len(control['births']) if case == 'files-sequence' else 2
 
 
 def sleep(seconds):
     global now
+    assert seconds == 0.025
     # Two delayed samples, independent of the child's reported duration.
-    now += 250_000_000
+    now += tick_ns
 
 
 def monotonic_ns():
-    return 123_456_789_000 + now + (control.get('extra_ns', 0) if now else 0)
+    shift = control.get('extra_ns', 0) if now else 0
+    if actions and not now:
+        shift = control.get('first_ns', 0)
+    if now == rounds * tick_ns:
+        shift += control.get('tail_ns', 0)
+    return 123_456_789_000 + now + shift
 
 
 class Child:
@@ -130,8 +156,13 @@ class Child:
         self.ticks = 0
 
     def poll(self):
+        if case in ('tree-gap', 'tree-exit'):
+            # A second poll during enumeration sees the same clock tick.
+            if now >= 2 * tick_ns or (case == 'tree-exit' and tree_missing):
+                self.returncode = 0
+            return self.returncode
         self.ticks += 1
-        if self.ticks > 2:
+        if self.ticks > rounds:
             self.returncode = 7 if case == 'nonzero' else 0
         return self.returncode
 
@@ -155,6 +186,8 @@ class Process:
         self.denied_at = None
         self.after_read = False
         self.transition = control['transition'] if case == 'snapshot' and pid == 13 else None
+        if case == 'files-sequence' and pid == 14:
+            self.terminal = control['terminals'][now // tick_ns]
         if case == 'init-error':
             raise OSError('simulated process initialization error')
         if case == 'legacy':
@@ -163,7 +196,11 @@ class Process:
             self.net_connections = self.read
 
     def children(self, recursive):
+        global tree_missing
         assert recursive
+        if (case == 'tree-gap' and now == 0) or (case == 'tree-exit' and now == tick_ns):
+            tree_missing = True
+            raise ProcessLookupError()
         if case == 'snapshot':
             return [Process(i) for i in range(11, 15 if control.get('extra') else 14)]
         if case in ('interrupt', 'timeout'):
@@ -173,6 +210,16 @@ class Process:
         return [Process(i) for i in range(11, 13 if case == 'too-few' else 15)]
 
     def status(self):
+        if self.pid == Child.pid:
+            if case == 'parent-retired' and now >= rounds * tick_ns:
+                if control.get('terminal') == 'zombie':
+                    return 'zombie'
+                raise ProcessLookupError()
+            if case == 'parent-gap' and now // tick_ns == control['at']:
+                if control['state'] == 'zombie':
+                    return 'zombie'
+                if control['state'] == 'gone' or self.after_read:
+                    raise ProcessLookupError()
         if self.after_read:
             if self.transition == 'zombie':
                 return 'zombie'
@@ -181,10 +228,17 @@ class Process:
             if self.transition == 'denied':
                 raise PermissionError()
         if self.pid == 14:
-            if now >= 500_000_000 and case == 'files-dropped':
+            if case == 'files-sequence' and now >= rounds * tick_ns:
+                if self.terminal == 'gone':
+                    raise ProcessLookupError()
+                return self.terminal
+            if now >= 500_000_000 and case in ('files-dropped', 'files-invalid-flags', 'files-reaped', 'files-reused'):
                 return 'zombie'
             if self.denied_at is not None and now > self.denied_at:
-                if case in ('exiting', 'unmarked-exit'):
+                if case == 'exiting-gone':
+                    raise ProcessLookupError()
+                if case in ('exiting', 'unmarked-exit', 'reused-exit', 'reaped-exit',
+                            'reused-before-exit', 'wrong-pid', 'missing-birth'):
                     return 'zombie'
                 if case == 'lost-exit':
                     raise PermissionError()
@@ -192,15 +246,22 @@ class Process:
                 raise ProcessLookupError()
             if self.denied and case == 'status-denied':
                 raise PermissionError()
-            if case == 'zombie' or (self.denied and case == 'became-zombie'):
+            if case == 'zombie' or (self.denied and case in ('became-zombie', 'reused-zombie', 'reaped-zombie')):
                 return 'zombie'
         return 'running'
 
     def is_running(self):
+        if self.pid == 14 and now >= 500_000_000 and case in ('files-reaped', 'files-reused'):
+            return False
+        if self.denied_at is not None and (case in ('reused-zombie', 'reaped-zombie', 'reused-before-exit') or
+                                           (case in ('reused-exit', 'reaped-exit') and now > self.denied_at)):
+            return False
         return self.transition != 'stale' and not (self.after_read and self.transition == 'reused')
 
     def read(self, kind):
         assert kind == 'inet'
+        if self.pid == Child.pid and case == 'parent-gap' and now // tick_ns == control['at']:
+            self.after_read = True
         if self.transition == 'stale':
             raise AssertionError('Read after PID reuse')
         if case == 'snapshot':
@@ -211,9 +272,11 @@ class Process:
                 addresses = [] if control.get('only') else ['::1']
             return [SimpleNamespace(raddr=SimpleNamespace(ip=a)) for a in addresses]
         if self.pid == 14 and case.startswith('files-'):
+            if case == 'files-sequence' and self.terminal == 'live':
+                return [SimpleNamespace(raddr=SimpleNamespace(ip='127.0.0.1'))]
             raise PermissionError()
-        if self.pid == 14 and case in ('denied', 'gone', 'status-denied', 'became-zombie',
-                                       'exiting', 'stuck-exit', 'lost-exit', 'unmarked-exit', 'stat-error'):
+        if self.pid == 14 and (case in exit_cases or case in ('denied', 'gone', 'status-denied', 'became-zombie',
+                                                             'unmarked-exit', 'stat-error', 'reused-zombie', 'reaped-zombie')):
             self.denied = True
             self.denied_at = now
             raise PermissionError()
@@ -225,11 +288,18 @@ class Process:
         return [SimpleNamespace(raddr=SimpleNamespace(ip=address))]
 
 
-psutil = SimpleNamespace(Process=Process, STATUS_ZOMBIE='zombie', NoSuchProcess=ProcessLookupError,
+def pid_exists(pid):
+    assert pid == 14
+    return case not in ('reaped-zombie', 'reaped-exit', 'files-reaped')
+
+
+psutil = SimpleNamespace(Process=Process, pid_exists=pid_exists, STATUS_ZOMBIE='zombie', NoSuchProcess=ProcessLookupError,
                          AccessDenied=PermissionError)
 env = dict(COLLECTOR_TEST_BROWSER_MANIFEST='test-only', HTTPS_PROXY='unused', TEST_UNUSED='unused')
 if control.get('detail'):
     env['COLLECTOR_AUDIT_DETAIL'] = '1'
+if 'audit_node' in control:
+    env['COLLECTOR_AUDIT_NODE'] = control['audit_node']
 if case == 'empty-manifest':
     env['COLLECTOR_TEST_BROWSER_MANIFEST'] = ''
 if case == 'no-manifest':

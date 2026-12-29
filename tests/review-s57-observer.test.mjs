@@ -482,6 +482,16 @@ for (const fault of ['favicon', 'subresources', 'hit-order', 'headless']) {
     const result = workload(t, fault);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.rows.at(-1).pages, 12);
+    if (fault === 'subresources') {
+      for (const mode of ['browser', 'stealth']) {
+        const run = requests => workload(t, fault, {control: {[mode]: {requests}}});
+        assert.equal(run(800).status, 0);
+        const excess = run(801);
+        assert.equal(excess.status, 1);
+        assert.match(excess.stderr, /Browser request budget/);
+        assert.deepEqual(excess.rows.map(r => r.type), ['start']);
+      }
+    }
   });
 }
 for (const fault of ['no-hits', 'missing-http', 'missing-browser', 'missing-stealth', 'extra-hit', 'replacement',

@@ -36,14 +36,14 @@ function released(gate) {
   assert.equal(gate.page, undefined);
   assert.equal(gate.ownerSession, undefined);
   assert.equal(gate.mainFrame, '');
-  assert.deepEqual([...gate.ownedFrames], []);
+  assert.deepEqual([...gate.ownedFrames.keys()], []);
 }
 
 async function nextPage(gate) {
   const next = pageFixture('next');
   await gate.bind(next.page, new AbortController().signal);
   assert.deepEqual(next.calls, commands);
-  assert.deepEqual([...gate.ownedFrames], ['next', 'next-child']);
+  assert.deepEqual([...gate.ownedFrames.keys()], ['next', 'next-child']);
   await gate.unbind();
   assert.deepEqual(next.counts(), [1, 1]);
   assert.deepEqual(next.session.eventNames(), []);

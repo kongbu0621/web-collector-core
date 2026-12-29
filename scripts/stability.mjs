@@ -108,7 +108,11 @@ function verifyPages(events, {source: config, request, configHash}) {
   assert.equal(expected.size, 4);
   // Browsers can also fetch subresources, which are not fixture pages.
   if (mode === 'http') assert.equal(last.data.counts.network_requests, expected.size);
-  else assert.ok(last.data.counts.network_requests >= expected.size, 'Missing network requests');
+  else {
+    assert.ok(last.data.counts.network_requests >= expected.size, 'Missing network requests');
+    assert.ok(last.data.counts.network_requests <= expected.size * config.limits.max_browser_requests,
+      'Browser request budget exceeded');
+  }
   for (const key of ['requested_pages', 'unique_pages', 'succeeded_pages', 'attempts', 'records'])
     assert.equal(last.data.counts[key], expected.size, key);
   for (const key of ['failed_pages', 'pending_pages']) assert.equal(last.data.counts[key], 0, key);

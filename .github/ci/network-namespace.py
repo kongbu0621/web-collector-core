@@ -27,7 +27,7 @@ def controls():
 
 
 def main():
-    parent, uid, gid, path, manifest = sys.argv[1:]
+    parent, uid, gid, path, manifest, node = sys.argv[1:]
     current = os.readlink('/proc/self/ns/net')
     if (os.getpid() != 1 or parent == current or int(uid) <= 0 or int(gid) <= 0
             or socket.if_nameindex() != [(1, 'lo')]):
@@ -56,7 +56,7 @@ table inet collector {
     # Keep the observer and its entire process tree unprivileged. The
     # workload gets a temporary HOME and a second, narrower environment.
     env = dict(PATH=path, LANG='C.UTF-8', COLLECTOR_TEST_BROWSER_MANIFEST=manifest,
-               COLLECTOR_AUDIT_DETAIL='1')
+               COLLECTOR_AUDIT_DETAIL='1', COLLECTOR_AUDIT_NODE=node)
     started = time.monotonic_ns()
     child = subprocess.run(['setpriv', '--no-new-privs', '/usr/bin/python3', '-EsB',
                             'scripts/network-audit.py'], executable='/usr/bin/setpriv',
