@@ -86,11 +86,11 @@ export function nativeInputs(head, run, tarball, platform, build, lockBytes, dep
     packageSha256: sha(tarball), dependencies: sha(readFileSync('package-lock.json')), native: dependencies };
 }
 
-export function verifyWindows(report, dir, head, run, attempt) {
+export function verifyWindows(report, read, head, run, attempt) {
   const platform = 'win32-x64';
   const lock = readFileSync('browser-locks/' + platform + '.json');
   const pkg = JSON.parse(readFileSync('package.json'));
-  const bytes = readFileSync(join(dir, pkg.name + '-' + pkg.version + '.tgz'));
+  const bytes = read(pkg.name + '-' + pkg.version + '.tgz');
   const deps = JSON.parse(readFileSync('package-lock.json')).packages;
   const native = Object.fromEntries(['better-sqlite3', 'impit-win32-x64-msvc',
     '@crawlee/fs-storage-native-win32-x64-msvc'].map(name => [name, deps['node_modules/' + name].version]));

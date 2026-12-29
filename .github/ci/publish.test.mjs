@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import fs, { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -104,6 +105,32 @@ test("only this attempt's verified result and matching summary may be published"
   const strict = { REQUIRE_RELEASE: 'true', INCLUDE_STABILITY: 'true', GITHUB_EVENT_NAME: 'workflow_dispatch' };
   assert.throws(() => publish(strict), /step outcome/);
   assert.match(publish({ ...strict, REPORT_OUTCOME: 'failure' }), /CI PASS · Release BLOCKED/);
+});
+
+test('summary verification rejects changes to either file before returning the workflow summary', t => {
+  const dir = temporary(t), data = report();
+  const json = JSON.stringify(data), markdown = renderSummary(data);
+  const publish = () => verifiedSummary(dir, { ...env, REPORT_OUTCOME: 'success', REPORT_SHA256: sha(json) });
+  const read = fs.readFileSync;
+  let change;
+  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+  t.mock.method(fs, 'readFileSync', (...args) => {
+    const bytes = read(...args);
+    if (change && bytes.toString() === markdown) {
+      fs.truncateSync(join(dir, change));
+      change = undefined;
+    }
+    return bytes;
+  });
+  syncBuiltinESMExports();
+  for (const file of ['result.json', 'summary.md']) {
+    writeFileSync(join(dir, 'result.json'), json);
+    writeFileSync(join(dir, 'summary.md'), markdown);
+    assert.ok(publish().includes(env.ARCHIVE_URL));
+    change = file;
+    assert.throws(publish, /evidence changed/);
+    assert.equal(change, undefined);
+  }
 });
 
 test('strict decisions recompute every release check even with all fifty labels green', () => {

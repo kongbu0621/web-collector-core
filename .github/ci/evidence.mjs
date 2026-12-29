@@ -37,10 +37,18 @@ export function withEvidenceFiles(dir, verify) {
     checks.push(() => assert.ok(sameFile() && samePath(), 'Recorded evidence changed during verification: ' + file));
     return bytes;
   };
-  const result = verify(read);
-  assert.notEqual(typeof result?.then, 'function', 'Evidence verification must be synchronous');
-  for (const check of checks) check();
-  return result;
+  // A passing step must still refer to the same files when the entire
+  // report is accepted. Check each step immediately and keep its handles
+  // in the enclosing scope for the final check, even across later steps.
+  const group = validate => {
+    assert.ok(!handles.disposed, 'Evidence reader already closed');
+    const start = checks.length;
+    const result = validate(read);
+    assert.notEqual(typeof result?.then, 'function', 'Evidence verification must be synchronous');
+    for (let i = start; i < checks.length; i++) checks[i]();
+    return result;
+  };
+  return group(() => verify(read, group));
 }
 
 // Validate the original token before JSON numbers such as 2.0 and 2e0

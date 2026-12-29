@@ -124,8 +124,8 @@ export function checkNetwork(report, expected, attempt) {
   return { ...checkObservation(report.measurement), inputs: expected };
 }
 
-export function verifyNetwork(report, dir, head, run, attempt) {
-  return checkNetwork(report, inputs(head, run, readFileSync(join(dir, 'browsers.json'))), attempt);
+export function verifyNetwork(report, browsers, head, run, attempt) {
+  return checkNetwork(report, inputs(head, run, browsers), attempt);
 }
 
 if (import.meta.main) {
@@ -147,5 +147,5 @@ if (import.meta.main) {
   // Retain the measurement on failure. record.mjs emits a receipt only on success.
   console.log(JSON.stringify(report));
   verifyCheckout(head);
-  verifyNetwork(report, dir, head, run, attempt);
+  verifyNetwork(report, readFileSync(join(dir, 'browsers.json')), head, run, attempt);
 }

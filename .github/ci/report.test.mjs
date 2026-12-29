@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import childProcess, { execFileSync, spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +14,7 @@ import { accepts, browserOutcomes, browserStep, checkArchitecture, checkBrowserC
 import { checkBrowsers } from './browsers.mjs';
 import { checkDelivery, pauseAfterRecord } from '../../scripts/cli-delivery.mjs';
 import { checkBrowserRun, checkFixtureRequests, probeEvidence } from '../../scripts/browser-acceptance.mjs';
-import { checkCore, checkFiles, totals } from './evidence.mjs';
+import { checkCore, checkFiles, totals, withEvidenceFiles } from './evidence.mjs';
 import { coreFiles, partition, runFiles, sha, shards } from './core.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
@@ -740,6 +740,65 @@ test('recorded reports remain consistent while their supporting evidence is chec
     change = file;
     assert.throws(() => schemas(outputs), /evidence changed/);
     assert.equal(change, undefined);
+  }
+});
+
+test('completed CI checks keep their reports and supporting files until the final decision', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'report-final-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const hashes = Object.fromEntries(readdirSync('schemas').map(name => {
+    const path = 'schemas/' + name;
+    return [path, sha(readFileSync(path))];
+  }));
+  const check = change => withEvidenceFiles(dir, (read, group) => {
+    const { schemas } = verify(dir, undefined, undefined, undefined, false, group);
+    const text = 'Schemas verified: ' + policy.schemas;
+    writeFileSync(join(dir, 'schemas.txt'), text);
+    writeEvidence(dir, 'baseline.json', { sha256: hashes });
+    assert.equal(schemas({ sha256: sha(text) }).schemas, policy.schemas);
+    if (change) fs.truncateSync(join(dir, change));
+    return read('summary.md').toString();
+  });
+  writeFileSync(join(dir, 'summary.md'), 'complete');
+  for (const file of ['schemas.txt', 'baseline.json']) {
+    assert.throws(() => check(file), /evidence changed/);
+    assert.equal(check(), 'complete');
+  }
+});
+
+test('A29 parent verifies the worker package and raw files through handoff', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'report-stability-'));
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  mkdirSync(join(dir, 'stability/raw'), { recursive: true });
+  const name = 'web-collector-core-' + JSON.parse(readFileSync('package.json')).version + '.tgz';
+  const raw = 'stability/raw/observer.ndjson';
+  const output = writeEvidence(dir, 'stability/stability.json', {});
+  const { stability } = verify(dir, 'head', 'run', '1', true);
+  const evidence = { inputs: { packageSha256: sha('package') }, hashes: { 'observer.ndjson': sha('records') } };
+  let response, change;
+  t.mock.method(childProcess, 'execFileSync', (command, args) => {
+    assert.equal(command, process.execPath);
+    assert.deepEqual(args, ['.github/ci/stability.mjs', '--verify', dir, 'head', 'run', '1']);
+    if (change) fs.truncateSync(join(dir, change));
+    return Buffer.from(JSON.stringify(response));
+  });
+  syncBuiltinESMExports();
+  const check = (result, file) => {
+    writeFileSync(join(dir, name), 'package');
+    writeFileSync(join(dir, raw), 'records');
+    response = result;
+    change = file;
+    return stability(output);
+  };
+  assert.throws(() => check({ ...evidence, hashes: {} }), /different files/);
+  assert.throws(() => check({ ...evidence, inputs: { packageSha256: sha('other') } }), /different package/);
+  for (const file of [raw, name]) {
+    assert.throws(() => check(evidence, file), /evidence changed/);
+    assert.deepEqual(check(evidence), { ...evidence, reportSha256: output.sha256 });
   }
 });
 

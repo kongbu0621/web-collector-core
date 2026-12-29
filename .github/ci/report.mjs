@@ -246,9 +246,9 @@ export function checkPack(pack, cwd = process.cwd()) {
   assert.deepEqual(pack, JSON.parse(output), 'Package does not match this checkout and build');
 }
 
-export function verify(dir, head, run, attempt, stability = false) {
+export function verify(dir, head, run, attempt, stability = false, group = check => withEvidenceFiles(dir, check)) {
   const json = (get, name) => decodeJson(get(name + '.json'), name, false);
-  const recorded = (file, validate) => outputs => withEvidenceFiles(dir, get => {
+  const recorded = (file, validate) => outputs => group(get => {
     const bytes = get(file);
     const reportSha256 = sha(bytes);
     assert.equal(outputs?.sha256, reportSha256, 'Missing or mismatched step output: ' + file);
@@ -355,19 +355,28 @@ export function verify(dir, head, run, attempt, stability = false) {
         { probes: evidence.probes, pkg: pack[0] });
       return { ...evidence, consumer, review: reviewConsumer(report.consumer.consumerDependencies, 'linux-x64') };
     }),
-    ...(stability ? { stability: recorded('stability/stability.json', receipt => {
+    ...(stability ? { stability: recorded('stability/stability.json', (receipt, get) => {
+      // The A29 worker has its own file descriptors. Bind the bytes it
+      // verified to the files retained by the parent through aggregation.
+      const raw = readdirSync(join(dir, 'stability/raw'));
+      const hashes = Object.fromEntries(raw.map(name => [name, sha(get('stability/raw/' + name))]));
+      const filename = 'web-collector-core-' + JSON.parse(readFileSync('package.json')).version + '.tgz';
+      const packageSha256 = sha(get(filename));
       const bytes = execFileSync(process.execPath, ['.github/ci/stability.mjs', '--verify', dir, head, run, attempt],
         { input: JSON.stringify(receipt), maxBuffer: 1048576 });
-      return decodeJson(bytes, 'A29 replay', false);
+      const result = decodeJson(bytes, 'A29 replay', false);
+      assert.deepEqual(result.hashes, hashes, 'A29 worker verified different files');
+      assert.equal(result.inputs.packageSha256, packageSha256, 'A29 worker verified a different package');
+      return result;
     }) } : {}),
-    windows: recorded('windows/windows.json', report => {
-      const native = verifyWindows(report, dir, head, run, attempt);
+    windows: recorded('windows/windows.json', (report, get) => {
+      const native = verifyWindows(report, get, head, run, attempt);
       const directDependencies = checkResolution(report.consumerDependencies);
       return { ...native, directDependencies, review: reviewConsumer(report.consumerDependencies, 'win32-x64') };
     }),
-    network: recorded('browsers/network.json', report =>
-      verifyNetwork(report, join(dir, 'browsers'), head, run, attempt)),
-    core: () => withEvidenceFiles(dir, get => {
+    network: recorded('browsers/network.json', (report, get) =>
+      verifyNetwork(report, get('browsers/browsers.json'), head, run, attempt)),
+    core: () => group(get => {
       const groups = Array.from({ length: shards }, (_, i) => 'core-' + (i + 1));
       assert.deepEqual(readdirSync(join(dir, 'shards')).sort(), groups.sort());
       const index = new Map();
@@ -550,13 +559,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (stability) steps.stability = browserStep(steps.stability, process.env.STABILITY_OUTCOME, process.env.STABILITY_SHA256);
   steps.windows = browserStep(steps.windows, process.env.WINDOWS_OUTCOME, process.env.WINDOWS_SHA256);
   Object.assign(steps, browserOutcomes(steps.browsers, process.env));
-  const result = {
-    head, run, attempt, event: process.env.GITHUB_EVENT_NAME, baseline: policy.baseline,
-    rf4: policy.rf4, requireRelease: REQUIRE_RELEASE === 'true',
-    ...evaluate(steps, verify(dir, head, run, attempt, stability), stability, process.env.A07_RECEIPT),
-  };
-  const json = JSON.stringify(result, null, 2) + '\n';
-  const markdown = renderSummary(result);
+  const { result, json, markdown } = withEvidenceFiles(dir, (_, group) => {
+    const result = {
+      head, run, attempt, event: process.env.GITHUB_EVENT_NAME, baseline: policy.baseline,
+      rf4: policy.rf4, requireRelease: REQUIRE_RELEASE === 'true',
+      ...evaluate(steps, verify(dir, head, run, attempt, stability, group), stability, process.env.A07_RECEIPT),
+    };
+    return { result, json: JSON.stringify(result, null, 2) + '\n', markdown: renderSummary(result) };
+  });
   writeFileSync(join(dir, 'result.json'), json);
   writeFileSync(join(dir, 'summary.md'), markdown);
   console.log(markdown);
