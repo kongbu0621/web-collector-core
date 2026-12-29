@@ -31,6 +31,40 @@ test('A29 replays twelve live pages and rejects contradictory journals and sched
     s.log[17] = s.events[17];
     s.sqlite.events[17].json = JSON.stringify(s.events[17]);
   }
+  // Put each result 10 ms after its GET. Delay the first start of each
+  // source until its result. The budget must still cover those 10 ms
+  // through delivery of the last record. All GETs share one offset.
+  const buffered = structuredClone(sample);
+  let request = 0;
+  for (const [i, point] of buffered.trace.entries()) {
+    const [id, seq] = point;
+    const source = buffered.sources.find(s => s.events[0].data.source_id === id);
+    const event = source.events[seq - 1];
+    point[2] = 100 * (i + 1);
+    if (event.type === 'attempt_result') {
+      event.data.duration_ms = 10;
+      source.log[seq - 1] = event;
+      source.sqlite.events[seq - 1].json = JSON.stringify(event);
+      buffered.requests[request++][2] = (point[2] - 10) * 1000 + 10000;
+    }
+  }
+  for (const s of buffered.sources) {
+    const times = buffered.trace.filter(t => t[0] === s.events[0].data.source_id);
+    const end = buffered.trace.indexOf(times[2]);
+    for (let j = buffered.trace.indexOf(times[1]); j < end; j++) buffered.trace[j][2] = times[2][2];
+  }
+  for (const s of buffered.sources) {
+    const times = buffered.trace.filter(t => t[0] === s.events[0].data.source_id);
+    setElapsed(s, times[15][2] - times[2][2] + 10);
+  }
+  const replayBuffered = () => replayRound(buffered, { ...round, elapsed_ms: 5400 }, 0, start, new Set());
+  replayBuffered();
+  for (const s of buffered.sources) {
+    const budget = s.state.elapsed_ms;
+    setElapsed(s, budget - 1);
+    assert.throws(replayBuffered, /Serial attempts/);
+    setElapsed(s, budget);
+  }
   for (const [i, source] of sample.sources.entries()) {
     // Keep the event, file log, records and SQLite copies consistent. A
     // record may share a millisecond with dispatch but cannot predate it.

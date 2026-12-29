@@ -86,6 +86,7 @@ export function replayParallel(raw, availableNs = Infinity, { versions = sdk.ver
   assert.deepEqual(Object.keys(raw).sort(), ['hits', 'limits', 'streams', 'trace']);
   assert.deepEqual(limits, { concurrency: 2, per_origin_concurrency: 1, max_browsers: 1, max_total_attempts: 6 });
   const names = ['first', 'second'];
+  const probes = new Map();
   assert.deepEqual(Object.keys(streams).sort(), names);
   assert.ok(Array.isArray(hits) && hits.length === 2);
   for (const [i, name] of names.entries()) {
@@ -124,6 +125,7 @@ export function replayParallel(raw, availableNs = Infinity, { versions = sdk.ver
     }
     assert.ok(log[2][3] - log[1][4] >= 500000);
     checkParallelTiming(log, results, end.elapsed_ms, availableNs);
+    probes.set(name, { events, log, budget: end.elapsed_ms * 1000 });
   }
   checkSlowReplies(hits);
   const active = new Set(), positions = { first: 0, second: 0 };
@@ -148,7 +150,45 @@ export function replayParallel(raw, availableNs = Infinity, { versions = sdk.ver
   assert.deepEqual(positions, { first: 12, second: 12 });
   assert.equal(active.size, 0);
   assert.equal(peak, 2);
+  checkParallelDelivery(trace, probes, availableNs);
   return { peak, sources: 2, pages: 4, retries: 2 };
+}
+
+// Reconstruct the earliest possible delivery times in fixture microseconds.
+// collectMany pulls one event per stream. The attempt may run before its
+// start is delivered, but only after delivery of the preceding event.
+export function checkParallelDelivery(trace, probes, availableNs) {
+  const starts = new Map([...probes.keys()].map(name => [name, 0]));
+  // Only record delivery can push a bound back to an earlier event, once
+  // per source on any acyclic path. A further increase means a contradiction.
+  for (let pass = 0; pass <= probes.size; pass++) {
+    const progress = new Map([...probes.keys()].map(name => [name, { previous: 0, next: 0 }]));
+    let now = 0, changed = false;
+    for (const [name, seq] of trace) {
+      const { events, log, budget } = probes.get(name);
+      const state = progress.get(name);
+      const { type, data } = events[seq - 1];
+      if (type === 'attempt_started') {
+        now = Math.max(now, starts.get(name));
+        state.ready = Math.max(state.previous, starts.get(name));
+      } else if (type === 'attempt_result') {
+        const [, , , arrival, reply] = log[state.next++];
+        assert.ok(state.ready <= arrival, 'Request before delivery order permits it');
+        now = Math.max(now, reply, state.ready + data.duration_ms * 1000);
+      } else if (type === 'record_committed' && now - budget > starts.get(name)) {
+        starts.set(name, now - budget);
+        changed = true;
+      } else if (type === 'run_finished') {
+        // A timer rounded up to N ms can end in the first microsecond
+        // of millisecond N-1, but never earlier.
+        now = Math.max(now, budget - 1000);
+      }
+      state.previous = now;
+    }
+    assert.ok(now * 1000 <= availableNs, 'Parallel delivery order exceeds worker setup time');
+    if (!changed) return;
+  }
+  assert.fail('Parallel delivery order contradicts source durations');
 }
 
 // An attempt contains its server callback. For one source, the next

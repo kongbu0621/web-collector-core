@@ -236,8 +236,13 @@ export function replayRound(raw, round, previous, start, runs, clock = {}) {
     }
     // The timer starts before the first attempt. Acknowledging the last
     // page requires reading its record first. The page itself may queue.
-    if (event.type === 'record_committed')
+    if (event.type === 'record_committed') {
       assert.ok(time - current.firstAttempt <= current.budget, 'Record outside source duration');
+      // The timer also covers the part of the first attempt that ran
+      // before its start event was delivered. Feed this bound back into
+      // the shared permit timeline, including other sources and GETs.
+      current.first.ready = Math.max(current.first.ready, time - current.budget);
+    }
     if (event.type === 'run_finished') {
       // Source duration rounds up; both trace endpoints round down.
       assert.ok(current.budget <= time - previous + 1, 'Source duration exceeds terminal trace');
@@ -260,6 +265,7 @@ export function replayRound(raw, round, previous, start, runs, clock = {}) {
     assert.deepEqual(hit, ['GET', page.data.url, hit[2]]);
     attempts.push({ ready: current.ready, delivered: current.delivered, result: time,
       hit: hit[2], duration: event.data.duration_ms });
+    current.first ??= attempts.at(-1);
     current.firstHit ??= hit[2];
     assert.ok(hit[2] - current.firstHit <= current.budget * 1000, 'Requests exceed source duration');
   }

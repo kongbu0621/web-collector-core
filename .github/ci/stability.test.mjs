@@ -299,6 +299,48 @@ test('A29 fits attempt durations between the same source replies, arrivals and w
   assert.throws(() => check([1, 1, 1], 13, 12000000), /worker setup/);
 });
 
+test('A29 fits parallel fixture arrivals and source budgets to the merged delivery order', { timeout: 60000 }, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'delivery-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const probe = await parallel(root);
+  const events = (name, from, to) => Array.from({ length: to - from + 1 }, (_, i) => [name, i + from]);
+  for (const [a, b] of [['first', 'second'], ['second', 'first']]) {
+    const copy = structuredClone(probe);
+    for (const [i, name] of [a, b].entries()) {
+      const stream = copy.streams[name];
+      for (const result of [2, 6, 8]) stream[result].data.duration_ms = 1;
+      stream[11].data.elapsed_ms = 1000;
+      copy.hits[name === 'first' ? 0 : 1].forEach((hit, j) => {
+        hit[3] = hit[4] = [10000, 210000 + i * 1000, 711000 + i * 1000][j];
+      });
+    }
+    const run = () => replayParallel(copy);
+    const slow = [...events(a, 1, 2), ...events(b, 1, 2)];
+    // The peer's HTTP 503 precedes a's final GET, but its first page
+    // hasn't even been delivered yet in this order.
+    copy.trace = [...slow, ...events(a, 3, 9), ...events(b, 3, 12), ...events(a, 10, 12)];
+    assert.throws(run, /delivery order/);
+    copy.trace = [...slow, ...events(a, 3, 7), ...events(b, 3, 7), ...events(a, 8, 12), ...events(b, 8, 12)];
+    run();
+    // The failed reply can coincide with the peer's first retry GET.
+    const peer = copy.hits[b === 'first' ? 0 : 1][1];
+    peer[3] = peer[4] = 210000;
+    run();
+    peer[3] = peer[4] = 209999;
+    assert.throws(run, /delivery order/);
+    peer[3] = peer[4] = 211000;
+    // A queued start need not be delivered until after the peer's final result.
+    copy.trace = [...slow, ...events(a, 3, 7), ...events(b, 3, 12), ...events(a, 8, 12)];
+    run();
+    // Both replies fit separately. Reading a's last record after b's
+    // terminal event must still fit inside a's source timer.
+    copy.streams[b][11].data.elapsed_ms = 1011;
+    run();
+    copy.streams[b][11].data.elapsed_ms++;
+    assert.throws(run, /delivery order/);
+  }
+});
+
 test('A29 requires overlapping source requests and both retries to finish', { timeout: 60000 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'parallel-'));
   t.after(() => rm(root, { recursive: true, force: true }));
