@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { chmodSync, mkdirSync, readdirSync, renameSync, symlinkSync } from 'node:fs';
 import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, rmdir, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -39,7 +40,12 @@ test('Chromium isolates temporary files until each browser closes', async t => {
     return { version: () => files.version, close: async () => actions.push(await readFile(file, 'utf8')) };
   };
   const owners = [new ResourceScope(), new ResourceScope()];
-  await Promise.all(owners.map(scope => acquireBrowser(scope, 20, files, true, new AbortController().signal)));
+  await Promise.all(owners.map(async scope => {
+    const phases = [];
+    const checked = Object.defineProperty({ ...files }, 'recheck', { value: phase => phases.push(phase) });
+    await acquireBrowser(scope, 20, checked, true, new AbortController().signal);
+    assert.deepEqual(phases, [undefined, 'after-launch']);
+  }));
   assert.equal(process.env.TMPDIR, parent);
   assert.deepEqual(await owners[0].close(), []);
   assert.deepEqual(await owners[0].close(), []);
@@ -117,6 +123,47 @@ test('Chromium joins a pending temporary directory before closing', { timeout: 5
   assert.deepEqual(await closing, []);
   assert.equal(launched, false);
   if (path) await assert.rejects(lstat(path), { code: 'ENOENT' });
+});
+
+test('Chromium rechecks the private temporary directory after verifying the executable and before launch', async t => {
+  if (process.platform !== 'linux') return;
+  const saved = process.env.TMPDIR;
+  const root = await mkdtemp(join(tmpdir(), 'chromium-handoff-'));
+  t.after(async () => {
+    if (saved === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = saved;
+    await rm(root, { recursive: true, force: true });
+  });
+  t.mock.method(chromium, 'launch', async () => {
+    throw new Error('Unexpected browser launch');
+  });
+  for (const build of ['chromium-headless', 'chromium-full']) {
+    for (const change of ['replace', 'link', 'move', 'permissions']) {
+      const parent = await mkdtemp(join(root, build + '-'));
+      process.env.TMPDIR = parent;
+      const owner = new ResourceScope();
+      let path, failures;
+      const recheck = () => {
+        const [name] = readdirSync(parent);
+        path = join(parent, name);
+        if (change === 'permissions') return chmodSync(path, 0o755);
+        renameSync(path, path + '.saved');
+        if (change === 'replace') mkdirSync(path, { mode: 0o700 });
+        if (change === 'link') symlinkSync(path + '.saved', path);
+      };
+      try {
+        await assert.rejects(acquireBrowser(owner, 20, { ...files, build, recheck }, true, t.signal),
+          { code: 'CAPABILITY_UNAVAILABLE', stage: 'browser_launch' });
+        assert.ok(path);
+        assert.equal(chromium.launch.mock.callCount(), 0, build + ' ' + change);
+      } finally { failures = await owner.close(); }
+      assert.deepEqual(failures.map(f => f.resource), change === 'permissions' ? [] : ['chromium-temporary']);
+      if (change === 'replace') assert.deepEqual(await readdir(path), []);
+      if (change === 'link') assert.ok((await lstat(path)).isSymbolicLink());
+      if (change === 'permissions') assert.deepEqual(await readdir(parent), []);
+      else assert.deepEqual(await readdir(path + '.saved'), []);
+    }
+  }
 });
 
 test('Chromium keeps the original directory open through successful and failed launches', async t => {

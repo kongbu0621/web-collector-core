@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { lstatSync } from 'node:fs';
 import { access, constants, lstat, mkdtemp, open, readdir, rm, rmdir, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -127,11 +128,22 @@ export async function acquireBrowser(scope: ResourceScope, phase: number, files:
   signal: AbortSignal, proxy?: LaunchOptions['proxy'], saved?: CamoufoxProfile, guardAddon?: string) {
   checkAbort(signal);
   let scratch: string | undefined;
+  let launchFiles = files;
   if (files.backend === 'chromium' && process.platform === 'linux') {
     const temporary = await scope.acquire('chromium-temporary', chromiumTemporary, removeChromiumTemporary, phase + 1);
     if (!temporary.pin)
       throw new CollectorError('CAPABILITY_UNAVAILABLE', 'browser_launch', 'Browser temporary directory unavailable.');
     temporary.check(await temporary.pin.stat({ bigint: true }));
+    // Engine loading and executable verification can outlive the original
+    // pathname. Check the name against the held directory at handoff, even
+    // when Chromium will receive a short /proc path.
+    launchFiles = { ...files, recheck(phase) {
+      files.recheck?.(phase);
+      if (phase === 'after-launch') return;
+      const current = lstatSync(temporary.path, { bigint: true });
+      temporary.check(current);
+      if (current.mode & 0o077n) throw new Error('Browser temporary directory is no longer private.');
+    } };
     // Full Chromium appends a singleton socket name. Linux sun_path has
     // 108 bytes including the terminator. Keep the caller's private TMPDIR
     // even when the browser needs a shorter name for that same directory.
@@ -140,7 +152,7 @@ export async function acquireBrowser(scope: ResourceScope, phase: number, files:
       ? `/proc/${process.pid}/fd/${temporary.pin.fd}` : temporary.path;
     checkAbort(signal);
   }
-  return scope.acquire('browser', () => launchBrowser(files, headless, signal, proxy, saved, guardAddon, scratch),
+  return scope.acquire('browser', () => launchBrowser(launchFiles, headless, signal, proxy, saved, guardAddon, scratch),
     launched => launched.browser.close(), phase);
 }
 
