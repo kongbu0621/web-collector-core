@@ -325,6 +325,8 @@
     "Windows binds each recovery phase to its own policy, request and attempt",
     "Windows inventories reject ambiguous paths, duplicate aliases and missing native libraries",
     "Windows results require the native job, successful download and complete validation",
+    "Windows summary rechecks the original job, transfer and receipt even in a failed run",
+    "Windows distinguishes a skipped job from unavailable evidence across the matrix and summary",
     "Windows rejects wrong hosts, stale packages and contradictory lifecycle evidence",
     "Windows browser builds must be packaged, pinned and platform specific",
     "A28 retains the observed workload and each sample without child environment or page data",

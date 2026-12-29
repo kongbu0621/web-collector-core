@@ -460,6 +460,9 @@ jobs:
         if: ${{ always() && steps.checkout.outcome == 'success' }}
         env:
           REPORT_OUTCOME: ${{ steps.report.outcome }}
+          WINDOWS_OUTCOME: ${{ needs.package.result == 'success' && needs.windows.result || needs.package.result }}
+          WINDOWS_DOWNLOAD_OUTCOME: ${{ steps.windows.outcome }}
+          WINDOWS_SHA256: ${{ needs.windows.outputs.sha256 }}
           A07_RECEIPT: ${{ inputs.a07_receipt }}
           REPORT_SHA256: ${{ steps.report.outputs.sha256 }}
           REQUIRE_RELEASE: ${{ inputs.require_release || false }}

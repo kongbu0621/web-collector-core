@@ -72,6 +72,17 @@ export function browserStep(download, outcome, sha256) {
   return { outcome: download?.outcome, outputs: { sha256 } };
 }
 
+// The native job can finish even when the later Linux download never runs.
+// Only an explicitly skipped producer means that Windows was not exercised.
+export function windowsOutcome(download, { WINDOWS_OUTCOME: job, WINDOWS_SHA256: sha256 }) {
+  if (download?.outcome === 'failure') return { outcome: 'failure' };
+  if (job === 'skipped' || job === 'cancelled') return { outcome: job };
+  if (job !== 'success') return { outcome: 'failure' };
+  if (download?.outcome === 'skipped' || download?.outcome === 'cancelled') return { outcome: 'cancelled' };
+  if (download?.outcome !== 'success') return { outcome: 'failure' };
+  return { outcome: 'success', outputs: { sha256 } };
+}
+
 // The regression and audit run sequentially in a shared job. Failure of
 // one must not turn a skipped sibling into an observed test failure.
 export function browserOutcomes(download, env) {
@@ -399,20 +410,23 @@ export function verify(dir, head, run, attempt, stability = false) {
     },
   };
 }
+
+export function evaluateCheck(id, step, validate) {
+  const outcome = step?.outcome;
+  if (outcome === 'failure') return { id, status: 'FAIL' };
+  if (outcome === 'cancelled') return { id, status: 'BLOCKED' };
+  if (outcome !== 'success') return { id, status: 'NOT_RUN' };
+  try {
+    if (stepOnly.has(id)) return { id, status: 'PASS' };
+    assert.equal(typeof validate, 'function', 'Missing validator: ' + id);
+    return { id, status: 'PASS', evidence: validate(step.outputs) };
+  } catch (error) {
+    return { id, status: 'FAIL', reason: error.message.slice(0, 300) };
+  }
+}
+
 export function evaluate(steps, validators, stability = false, receipt = '') {
-  const checks = checkIds(stability).map(id => {
-    const outcome = steps[id]?.outcome;
-    if (outcome === 'failure') return { id, status: 'FAIL' };
-    if (outcome === 'cancelled') return { id, status: 'BLOCKED' };
-    if (outcome !== 'success') return { id, status: 'NOT_RUN' };
-    try {
-      if (stepOnly.has(id)) return { id, status: 'PASS' };
-      assert.equal(typeof validators[id], 'function', 'Missing validator: ' + id);
-      return { id, status: 'PASS', evidence: validators[id](steps[id].outputs) };
-    } catch (error) {
-      return { id, status: 'FAIL', reason: error.message.slice(0, 300) };
-    }
-  });
+  const checks = checkIds(stability).map(id => evaluateCheck(id, steps[id], validators[id]));
   return summarize(checks, stability, receipt);
 }
 
@@ -495,6 +509,8 @@ export function checkedOutcome(result, requireRelease, stability) {
   const { checks, ci, release, releaseChecks, coverage: matrix, optional } = result;
   assert.deepEqual(checks.map(c => c.id), checkIds(stability), 'Unexpected CI checks');
   assert.ok(checks.every(c => ['PASS', 'FAIL', 'BLOCKED', 'NOT_RUN'].includes(c.status)));
+  const native = checks.find(c => c.id === 'windows');
+  if (native.status !== 'PASS') assert.ok(!Object.hasOwn(native, 'evidence'), 'Unexpected Windows evidence');
   const receipt = receiptFrom(result);
   if (receipt) assert.equal(result.event, 'workflow_dispatch');
   const expected = summarize(checks, stability, receipt);
@@ -522,7 +538,7 @@ export function renderSummary(result) {
   const core = result.checks.find(c => c.id === 'core').evidence;
   const consumer = result.checks.find(c => c.id === 'consumer').evidence;
   const browsers = result.checks.find(c => c.id === 'browsers')?.evidence;
-  const windows = result.checks.find(c => c.id === 'windows')?.evidence;
+  const windows = result.checks.find(c => c.id === 'windows' && c.status === 'PASS')?.evidence;
   const network = result.checks.find(c => c.id === 'network')?.evidence;
   const source = result.releaseChecks.find(c => c.id.startsWith('A07 '));
   const rows = [...result.checks, ...result.releaseChecks, ...result.optional];
@@ -564,7 +580,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     steps.core = { outcome: process.env.CORE_OUTCOME };
   const stability = REQUIRE_RELEASE === 'true' || process.env.INCLUDE_STABILITY === 'true';
   if (stability) steps.stability = browserStep(steps.stability, process.env.STABILITY_OUTCOME, process.env.STABILITY_SHA256);
-  steps.windows = browserStep(steps.windows, process.env.WINDOWS_OUTCOME, process.env.WINDOWS_SHA256);
+  steps.windows = windowsOutcome(steps.windows, process.env);
   Object.assign(steps, browserOutcomes(steps.browsers, process.env));
   const result = {
     head, run, attempt, event: process.env.GITHUB_EVENT_NAME, baseline: policy.baseline,

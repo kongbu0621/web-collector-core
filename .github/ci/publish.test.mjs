@@ -6,8 +6,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { sha } from './evidence.mjs';
-import { verifiedSummary } from './publish.mjs';
-import { accepts, evaluate, renderSummary } from './report.mjs';
+import { checkPublication, verifiedSummary } from './publish.mjs';
+import { accepts, evaluate, renderSummary, windowsOutcome } from './report.mjs';
 import policy from './pr21.json' with { type: 'json' };
 import anchors from './acceptance.json' with { type: 'json' };
 import { complete, link } from './trace.mjs';
@@ -26,7 +26,7 @@ function temporary(t) {
 
 // Synthetic step outputs exercise the summary only. No raw archive or release
 // pass is supplied by this fixture.
-function report(stability = false, strict = false, receipt = '') {
+function report(stability = false, strict = false, receipt = '', overrides = {}) {
   const head = env.GITHUB_SHA, run = env.GITHUB_RUN_ID;
   const build = sha('dist'), tests = sha('tests'), dependencies = sha('dependencies'), packageSha256 = sha('pkg');
   const inputs = { head, run, build, tests, dependencies, packageSha256 };
@@ -45,10 +45,75 @@ function report(stability = false, strict = false, receipt = '') {
     stability: { attempt: '2', inputs: { ...inputs } },
   };
   const steps = Object.fromEntries(evaluate({}, {}, stability).checks.map(({ id }) => [id, { outcome: 'success' }]));
+  Object.assign(steps, overrides);
   const validators = Object.fromEntries(Object.keys(steps).map(id => [id, () => ({ reportSha256: sha(id), ...data[id] })]));
   return { head, run, attempt: '2', event: stability ? 'workflow_dispatch' : 'pull_request',
     baseline: policy.baseline, rf4: policy.rf4, requireRelease: strict, ...evaluate(steps, validators, stability, receipt) };
 }
+
+function publishFixture(dir, input) {
+  const proof = report().checks.find(c => c.id === 'windows').evidence;
+  return checkPublication(dir, {
+    WINDOWS_OUTCOME: 'success', WINDOWS_DOWNLOAD_OUTCOME: 'success', WINDOWS_SHA256: sha('windows'), ...input,
+  }, { windows: outputs => {
+    assert.equal(outputs.sha256, proof.reportSha256);
+    return proof;
+  } });
+}
+
+test('Windows summary rechecks the original job, transfer and receipt even in a failed run', t => {
+  const dir = temporary(t);
+  for (const otherFailure of [false, true]) {
+    const result = report(false, false, '', otherFailure ? { inputs: { outcome: 'failure' } } : {});
+    const show = (overrides = {}) => {
+      const bytes = JSON.stringify(result);
+      writeFileSync(join(dir, 'result.json'), bytes);
+      writeFileSync(join(dir, 'summary.md'), renderSummary(result));
+      return publishFixture(dir, { ...env, REPORT_SHA256: sha(bytes),
+        REPORT_OUTCOME: otherFailure ? 'failure' : 'success', ...overrides });
+    };
+    assert.match(show(), /Windows x64 10, 1 native cases/);
+    for (const override of [
+      { WINDOWS_SHA256: '' }, { WINDOWS_SHA256: sha('other') }, { WINDOWS_OUTCOME: 'failure' },
+      { WINDOWS_OUTCOME: 'skipped' }, { WINDOWS_DOWNLOAD_OUTCOME: 'cancelled' }, { WINDOWS_DOWNLOAD_OUTCOME: '' },
+    ]) assert.throws(() => show(override), /Windows evidence/);
+    result.checks.find(c => c.id === 'windows').evidence.cases++;
+    assert.throws(() => show(), /Windows evidence/);
+  }
+});
+
+test('Windows distinguishes a skipped job from unavailable evidence across the matrix and summary', t => {
+  const dir = temporary(t);
+  for (const [job, download, expected] of [
+    ['skipped', 'skipped', 'NOT_RUN'], ['cancelled', 'skipped', 'BLOCKED'],
+    ['failure', 'skipped', 'FAIL'], ['success', 'failure', 'FAIL'],
+    ['success', 'skipped', 'BLOCKED'], ['success', 'cancelled', 'BLOCKED'],
+    ['success', undefined, 'FAIL'], ['success', 'unknown', 'FAIL'],
+    [undefined, 'success', 'FAIL'], ['unknown', 'success', 'FAIL'],
+  ]) {
+    const input = { ...env, WINDOWS_OUTCOME: job, WINDOWS_DOWNLOAD_OUTCOME: download };
+    const windows = windowsOutcome(download && { outcome: download }, input);
+    assert.equal(windows.outputs, undefined);
+    const result = report(false, false, '', { windows });
+    const row = result.checks.find(c => c.id === 'windows');
+    assert.deepEqual(row, { id: 'windows', status: expected });
+    assert.equal(result.coverage.acceptance.A02, expected);
+    assert.equal(result.coverage.acceptance.A17, expected);
+    assert.equal(result.coverage.acceptance.A30, expected === 'NOT_RUN' ? 'BLOCKED' : expected);
+    assert.equal(result.releaseChecks.find(c => c.id.startsWith('Windows ')).status, expected);
+    const publish = () => {
+      const bytes = JSON.stringify(result);
+      writeFileSync(join(dir, 'result.json'), bytes);
+      writeFileSync(join(dir, 'summary.md'), renderSummary(result));
+      return publishFixture(dir, { ...input, REPORT_SHA256: sha(bytes), REPORT_OUTCOME: 'failure' });
+    };
+    const text = publish();
+    assert.doesNotMatch(text, /native cases across three backends/);
+    assert.ok(text.includes('| Windows x86_64 locked builds and native acceptance | ' + expected + ' |'));
+    row.evidence = report().checks.find(c => c.id === 'windows').evidence;
+    assert.throws(publish, /Windows evidence/);
+  }
+});
 
 test('A07 publication binds the dispatch input and preserves only a sanitized failure', t => {
   const dir = temporary(t);
@@ -57,7 +122,7 @@ test('A07 publication binds the dispatch input and preserves only a sanitized fa
     assert.doesNotMatch(text, /private fixture/);
     writeFileSync(join(dir, 'result.json'), text);
     writeFileSync(join(dir, 'summary.md'), renderSummary(result));
-    return verifiedSummary(dir, { ...env, REPORT_OUTCOME: outcome, REPORT_SHA256: sha(text),
+    return publishFixture(dir, { ...env, REPORT_OUTCOME: outcome, REPORT_SHA256: sha(text),
       GITHUB_EVENT_NAME: 'workflow_dispatch', INCLUDE_STABILITY: 'true', A07_RECEIPT: token });
   }
   const input = 'private fixture';
@@ -79,7 +144,7 @@ test("only this attempt's verified result and matching summary may be published"
   const dir = temporary(t);
   const result = report();
   const json = join(dir, 'result.json'), md = join(dir, 'summary.md');
-  const publish = changes => verifiedSummary(dir, {
+  const publish = changes => publishFixture(dir, {
     ...env, REPORT_OUTCOME: 'success', REPORT_SHA256: sha(JSON.stringify(result)), ...changes,
   });
   writeFileSync(md, renderSummary(result));
@@ -134,7 +199,7 @@ test('publication rejects rewritten summaries, duplicate rows and substituted ca
     const bytes = JSON.stringify(r);
     writeFileSync(join(dir, 'result.json'), bytes);
     writeFileSync(join(dir, 'summary.md'), renderSummary(r));
-    return verifiedSummary(dir, { ...env, GITHUB_EVENT_NAME: 'workflow_dispatch', INCLUDE_STABILITY: 'true',
+    return publishFixture(dir, { ...env, GITHUB_EVENT_NAME: 'workflow_dispatch', INCLUDE_STABILITY: 'true',
       REPORT_OUTCOME: 'success', REPORT_SHA256: sha(bytes), ...overrides });
   }
   assert.match(publish(() => {}), /CI PASS · Release BLOCKED/);
