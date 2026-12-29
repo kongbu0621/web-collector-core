@@ -162,39 +162,81 @@ export function replayParallel(raw, availableNs = Infinity, { versions = sdk.ver
   return { peak, sources: 2, pages: 4, retries: 2 };
 }
 
-// Reconstruct the earliest possible delivery times in fixture microseconds.
-// collectMany pulls one event per stream. The attempt may run before its
-// start is delivered, but only after delivery of the preceding event.
+// Keep the earliest feasible microsecond for every timer endpoint and
+// delivery. A lower bound can also propagate backwards through a timer's
+// maximum duration. Equal readings at a callback boundary are possible.
 export function checkParallelDelivery(trace, probes, availableNs) {
-  const starts = new Map([...probes.keys()].map(name => [name, 0]));
-  // Only record delivery can push a bound back to an earlier event, once
-  // per source on any acyclic path. A further increase means a contradiction.
-  for (let pass = 0; pass <= probes.size; pass++) {
-    const progress = new Map([...probes.keys()].map(name => [name, { previous: 0, next: 0 }]));
-    let now = 0, changed = false;
-    for (const [name, seq] of trace) {
-      const { events, log, budget } = probes.get(name);
-      const state = progress.get(name);
-      const { type, data } = events[seq - 1];
-      if (type === 'attempt_started') {
-        now = Math.max(now, starts.get(name));
-        state.ready = Math.max(state.previous, starts.get(name));
-      } else if (type === 'attempt_result') {
-        const [, , , arrival, reply] = log[state.next++];
-        assert.ok(state.ready <= arrival, 'Request before delivery order permits it');
-        now = Math.max(now, reply, state.ready + data.duration_ms * 1000);
-      } else if (type === 'record_committed' && now - budget > starts.get(name)) {
-        starts.set(name, now - budget);
-        changed = true;
-      } else if (type === 'run_finished') {
-        // A timer rounded up to N ms can end in the first microsecond
-        // of millisecond N-1, but never earlier.
-        now = Math.max(now, budget - 1000);
-      }
-      state.previous = now;
+  const nodes = [], edges = [], busy = [];
+  function instant() {
+    const point = { time: 0, latest: Infinity };
+    nodes.push(point);
+    return point;
+  }
+  function after(from, to, delay = 0) {
+    edges.push({ from, to, delay });
+  }
+  function timer(min, max) {
+    const start = instant(), end = instant();
+    after(start, end, min);
+    after(end, start, -max);
+    return { start, end };
+  }
+
+  // The first /slow handler yields. Only the second drains both replies.
+  const slow = [...probes.values()].map(p => p.log[0]);
+  busy.push([Math.max(...slow.map(row => row[3])), Math.max(...slow.map(row => row[4]))]);
+  const progress = new Map();
+  for (const [name, { log, budget }] of probes) {
+    for (const row of log.slice(1)) busy.push([row[3], row[4]]);
+    // Source elapsed time is rounded up, attempt duration down.
+    progress.set(name, { source: timer(Math.max(0, budget - 1000), budget), next: 0 });
+  }
+  let previous;
+  for (const [name, seq] of trace) {
+    const { events, log } = probes.get(name);
+    const state = progress.get(name);
+    const delivered = instant();
+    if (previous) after(previous, delivered);
+    const { type } = events[seq - 1];
+    if (type === 'attempt_started') {
+      const [, , , arrival, reply] = log[state.next++];
+      const duration = events[seq].data.duration_ms * 1000;
+      const attempt = state.attempt = timer(duration, duration + 1000);
+      attempt.start.latest = arrival;
+      attempt.end.time = reply;
+      // collectMany prefetches one event. The start can still be queued
+      // when the attempt runs, but the previous event must be delivered.
+      after(state.source.start, delivered);
+      after(state.source.start, attempt.start);
+      after(state.previous, attempt.start);
+    } else if (type === 'attempt_result') {
+      after(state.attempt.end, delivered);
+    } else if (type === 'record_committed') {
+      after(delivered, state.source.end);
+    } else if (type === 'run_finished') {
+      after(state.source.end, delivered);
     }
-    assert.ok(now * 1000 <= availableNs, 'Parallel delivery order exceeds worker setup time');
+    state.previous = previous = delivered;
+  }
+
+  // No JS timer reading or delivery can take place inside a synchronous
+  // callback. Each point can skip each disjoint interval at most once.
+  // Between skips, a simple path needs at most nodes.length - 1 edges.
+  let remaining = nodes.length;
+  while (remaining > 0) {
+    let changed = false, skipped = false;
+    for (const { from, to, delay } of edges) {
+      const next = from.time + delay;
+      if (next <= to.time) continue;
+      const callback = busy.find(([begin, end]) => begin < next && next < end);
+      to.time = callback ? callback[1] : next;
+      if (callback) skipped = true;
+      assert.ok(Number.isSafeInteger(to.time) && to.time <= to.latest, 'Request before delivery order permits it');
+      assert.ok(to.time * 1000 <= availableNs, 'Parallel delivery order exceeds worker setup time');
+      changed = true;
+    }
     if (!changed) return;
+    remaining = skipped ? nodes.length : remaining - 1;
   }
   assert.fail('Parallel delivery order contradicts source durations');
 }

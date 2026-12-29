@@ -366,6 +366,7 @@
     "A29 keeps synchronous retry callbacks disjoint including tied microsecond readings",
     "A29 fits attempt durations between the same source replies, arrivals and worker limits",
     "A29 fits parallel fixture arrivals and source budgets to the merged delivery order",
+    "A29 fits both ends of attempt timers around synchronous peer callbacks",
     "A29 both slow attempts must cover the last synchronous reply",
     "A29 requires overlapping source requests and both retries to finish",
     "A29 binds the parallel probe to its jobs, retry deadlines and delivered records",

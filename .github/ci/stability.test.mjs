@@ -391,6 +391,39 @@ test('A29 fits parallel fixture arrivals and source budgets to the merged delive
   }
 });
 
+test('A29 fits both ends of attempt timers around synchronous peer callbacks', { timeout: 60000 }, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'peer-timer-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const original = await parallel(root);
+  for (const [i, a] of ['first', 'second'].entries()) {
+    const b = i ? 'first' : 'second';
+    const probe = structuredClone(original);
+    probe.trace = Array.from({ length: 12 }, (_, k) => [[a, k + 1], [b, k + 1]]).flat();
+    function set(name, elapsed, durations, failed, retry) {
+      const stream = probe.streams[name];
+      stream[11].data.elapsed_ms = elapsed;
+      const hits = probe.hits[name === a ? i : 1 - i];
+      for (const [k, times] of [[10000, 10000], failed, [retry, retry]].entries()) {
+        stream[[2, 6, 8][k]].data.duration_ms = durations[k];
+        [hits[k][3], hits[k][4]] = times;
+      }
+    }
+    const run = () => replayParallel(probe);
+    for (const delta of [-1, 0, 1]) {
+      // a's 250 ms attempt must end between 260000 and 461000 us.
+      set(a, 1500, [1, 250, 1], [210000, 210000], 971000);
+      set(b, 1500, [1, 250, 1], [211000, 461000 + delta], 962000);
+      if (delta > 0) assert.throws(run, /delivery order/);
+      else run();
+      // a's final attempt must begin between 399000 and 910000 us.
+      set(a, 1500, [1, 1, 600], [210000, 210000], 1000000);
+      set(b, 2000, [1, 552, 1], [399000 - delta, 950000], 1500000);
+      if (delta > 0) assert.throws(run, /delivery order/);
+      else run();
+    }
+  }
+});
+
 test('A29 both slow attempts must cover the last synchronous reply', { timeout: 60000 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'slow-pair-'));
   t.after(() => rm(root, { recursive: true, force: true }));
