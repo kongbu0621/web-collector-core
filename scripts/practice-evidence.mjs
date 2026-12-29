@@ -88,6 +88,13 @@ export function checkRateLimit(events, records) {
     records: 0, partial: false, valid_content: false, network_requests: pause.counts.network_requests };
 }
 
+// The SDK starts timing after attempt_started and stops after extraction.
+// Work between a pace mark and the last observation consumes both clocks.
+// Only the monotonic attempt duration is rounded down.
+function earliestAttemptStart(started, last, duration, elapsed) {
+  return Math.max(started, last - (duration + 1), last - elapsed);
+}
+
 export function inspectSample(spec, interval, runtime, config, events, records) {
   const { source, request } = configuration(spec, interval);
   const url = request.seed_urls[0];
@@ -122,8 +129,11 @@ export function inspectSample(spec, interval, runtime, config, events, records) 
   // The one attempt starts after attempt_started and ends before its
   // result is emitted. The run clock rounds up to whole milliseconds.
   assert.ok(attempt.duration_ms <= times[2] - times[1] + 1);
-  // Failures and pauses can occur on robots.txt itself.
-  assert.ok(validRunDuration(summary.elapsed_ms, times.at(-1) - times[0],
+  // The budget is closed before the completion summary is created. A
+  // paused run has no finished_at. Either can stop at robots.txt itself.
+  const finished = paused ? times.at(-1) : instant(summary.finished_at);
+  assert.ok(finished >= times.at(-2) && finished <= times.at(-1));
+  assert.ok(validRunDuration(summary.elapsed_ms, finished - times[0],
     attempt.outcome === 'valid' ? interval : 0));
   // Each exercise starts cold and allows one attempt and no redirects.
   // HTTP can send only robots and the seed. A browser can also check a
@@ -154,8 +164,6 @@ export function inspectSample(spec, interval, runtime, config, events, records) 
   assert.equal(page.error === null, success);
   assert.equal(attempt.error?.code, page.error?.code);
   assert.equal(summary.status, success ? 'success' : 'failed');
-  const finished = instant(summary.finished_at);
-  assert.ok(finished >= times.at(-2) && finished <= times.at(-1));
   if (success) {
     assert.equal(attempt.not_before, null);
     assert.equal(summary.not_before, null);
@@ -174,7 +182,8 @@ export function inspectSample(spec, interval, runtime, config, events, records) 
   assert.deepEqual(summary.counts, { attempts: 1, requested_pages: 1, unique_pages: 1, pending_pages: 0,
     succeeded_pages: Number(success), failed_pages: Number(!success), records: records.length, network_requests });
   if (!success) assert.equal(records.length, 0);
-  let earliest = times[1] + interval;
+  const last = records.length ? instant(records.at(-1).collected_at) : times[1];
+  let earliest = earliestAttemptStart(times[1], last, attempt.duration_ms, summary.elapsed_ms) + interval;
   const values = records.map((record, i) => {
     assert.deepEqual(record, events[i + 3].data);
     assert.equal(record.run_id, run_id);
@@ -222,22 +231,25 @@ function comparePace(db, parse, seed, source, events) {
   // have stopped at robots when the page finished. No redirects are allowed.
   const remaining = requests - marks.size;
   assert.ok(remaining >= 1 && remaining <= limit);
-  const started = instant(first.timestamp);
   const finished = instant(attempt.timestamp);
-  const collected = next.type === 'record_committed' ? instant(next.data.collected_at) : finished;
+  const hasRecords = next.type === 'record_committed';
+  const collected = hasRecords ? instant(next.data.collected_at) : finished;
+  // Emitting attempt_result can lag completion. For an empty page the
+  // last pace mark is the latest known activity inside the attempt.
+  for (const marked of marks.values()) assert.ok(Number.isSafeInteger(marked));
+  const last = hasRecords ? instant(events.at(-3).data.collected_at) : Math.max(...marks.values());
+  const started = earliestAttemptStart(instant(first.timestamp), last, attempt.data.duration_ms, summary.elapsed_ms);
   let capacity = 0;
   for (const [origin, marked] of marks) {
     const url = new URL(origin);
     assert.ok(url.origin === origin && ['http:', 'https:'].includes(url.protocol));
     assert.ok(source.allowed_hosts.includes(url.hostname) || source.resource_hosts.includes(url.hostname));
-    assert.ok(Number.isSafeInteger(marked) && started <= marked && marked <= finished && marked <= collected);
+    assert.ok(started <= marked && marked <= finished && marked <= collected);
     const delay = delays.has(origin) ? delays.get(origin) : 0;
     assert.ok(Number.isSafeInteger(delay) && delay >= 0 && delay <= maximumIntervalMs);
     const gap = Math.max(source.limits.min_interval_ms, delay);
-    // Only the monotonic attempt clock rounds down. Never share an
-    // incomplete interval with a different origin, even on the same host.
-    const span = Math.min(marked - started, attempt.data.duration_ms + 1, summary.elapsed_ms);
-    const slots = gap === 0 ? limit : Math.floor(span / gap);
+    // Never share an incomplete interval with another origin.
+    const slots = gap === 0 ? limit : Math.floor((marked - started) / gap);
     if (origin === seed) assert.ok(slots >= 1);
     capacity += slots;
   }

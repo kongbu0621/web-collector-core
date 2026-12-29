@@ -334,8 +334,10 @@ async function browserPacing(t) {
   Object.assign(config.source.limits, { min_interval_ms: 3000, max_browser_requests: 6 });
   const [, first, attempt, record, page, end] = events;
   for (const e of [first, attempt, page]) e.data.backend = 'chromium';
-  attempt.timestamp = record.data.collected_at = records[0].collected_at = new Date(start + 20000).toISOString();
-  return ({ count = 5, mark = 12000, duration = 12000, elapsed = 12000, delay = 0, second, secondDelay = 0 } = {}) => {
+  attempt.timestamp = new Date(start + 20000).toISOString();
+  return ({ count = 5, mark = 12000, duration = 12000, elapsed = 12000, delay = 0, second, secondDelay = 0,
+    collected = Math.max(mark, second ?? 0) } = {}) => {
+    record.data.collected_at = records[0].collected_at = new Date(start + collected).toISOString();
     attempt.data.duration_ms = duration;
     end.data.elapsed_ms = elapsed;
     end.data.counts.network_requests = count;
@@ -379,6 +381,25 @@ test('A07 counts origins separately without pooling spare milliseconds or invent
   check({ count: 8, second: 12000 });
   assert.throws(() => check({ count: 9, second: 12000 }));
   check();
+});
+
+test('A07 reserves time from the last request to collection on both clocks', async t => {
+  const check = await browserPacing(t);
+  const exact = { mark: 12000, collected: 16000, duration: 15999, elapsed: 16000 };
+  check(exact);
+  assert.throws(() => check({ ...exact, duration: 15998 }));
+  assert.throws(() => check({ ...exact, elapsed: 15999 }));
+  check({ ...exact, mark: 12001, duration: 15998 });
+});
+
+test('A07 places all origins inside the same attempt even for a robots-only mark', async t => {
+  const check = await browserPacing(t);
+  const exact = { mark: 7000, second: 5000, secondDelay: 4000, collected: 11000, duration: 9999, elapsed: 11000 };
+  check(exact);
+  assert.throws(() => check({ ...exact, second: 4999 }));
+  assert.throws(() => check({ ...exact, mark: 6999 }));
+  check({ ...exact, count: 4, second: 1000 });
+  assert.throws(() => check({ ...exact, count: 4, second: 999 }));
 });
 
 test('A07 distinguishes a failed SQLite page from a pending rate limit', async t => {
@@ -646,21 +667,47 @@ test('A07 allows attempt rounding without shortening the mandatory robots gap', 
   assert.throws(() => check(events));
 });
 
-test('A07 rejects early and out-of-order collection times while allowing simultaneous records', async t => {
+test('A07 stops the run clock before the finished event is delivered', async t => {
+  const { check, events, time } = await timedCase(t);
+  const end = events.at(-1);
+  end.timestamp = time(5000);
+  end.data.elapsed_ms = 3032;
+  assert.equal(check(events).valid_content, false);
+  end.data.elapsed_ms++;
+  assert.throws(() => check(events));
+});
+
+async function twoRecordCase(t) {
   const { check, events, time } = await timedCase(t);
   const first = events[3].data;
-  first.collected_at = time(3004);
-  assert.throws(() => check(events));
-  first.collected_at = time(3006);
   const second = structuredClone(events[3]);
   second.data.record_key = hash([first.source_id, 'url-position', first.url, 1]);
   events.splice(4, 0, second);
   events.forEach((e, i) => { e.seq = i + 1; });
   events[5].data.record_count = events[6].data.counts.records = 2;
   events[6].data.seq = events.length;
-  assert.equal(check(events).valid_content, false);
-  second.data.collected_at = time(3005);
+  return { check, events, time, first, second: second.data };
+}
+
+test('A07 rejects early and out-of-order collection times while allowing simultaneous records', async t => {
+  const { check, events, time, first, second } = await twoRecordCase(t);
+  first.collected_at = time(3004);
   assert.throws(() => check(events));
+  first.collected_at = second.collected_at = time(3006);
+  assert.equal(check(events).valid_content, false);
+  second.collected_at = time(3005);
+  assert.throws(() => check(events));
+});
+
+test('A07 fits the robots gap and the entire collection span into one attempt', async t => {
+  const { check, events, time, first, second } = await twoRecordCase(t);
+  first.collected_at = time(3005);
+  events[2].data.duration_ms = 3019;
+  assert.equal(check(events).valid_content, false);
+  events[2].data.duration_ms--;
+  assert.throws(() => check(events));
+  second.collected_at = time(3024);
+  assert.equal(check(events).valid_content, false);
 });
 
 test('A07 rechecks earlier evidence and refuses special files without waiting', t => {
