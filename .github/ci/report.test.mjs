@@ -14,7 +14,7 @@ import { checkBrowsers } from './browsers.mjs';
 import { checkDelivery, pauseAfterRecord } from '../../scripts/cli-delivery.mjs';
 import { checkBrowserRun, checkFixtureRequests, probeEvidence } from '../../scripts/browser-acceptance.mjs';
 import { checkCore, checkFiles, totals } from './evidence.mjs';
-import { coreFiles, partition, runFiles, sha, shards } from './core.mjs';
+import { buildDigest, buildFiles, coreFiles, partition, runFiles, sha, shards, testsDigest } from './core.mjs';
 import policy from './pr21.json' with { type: 'json' };
 
 const success = () => Object.fromEntries(
@@ -73,6 +73,17 @@ function fixtureTap(n, names = []) {
     '1..' + n, '# tests ' + n, '# suites 0', '# pass ' + n, '# fail 0', '# cancelled 0',
     '# skipped 0', '# todo 0', '# duration_ms 1.5', ''].join('\n');
 }
+function browserRecords(files) {
+  const names = Object.values(files).flat();
+  const tap = fixtureTap(names.length, names), entries = [];
+  totals(tap, entries);
+  const cases = Object.entries(files).map(([file, { length: tests }]) => JSON.stringify({
+    file, success: true, resultsSha256: sha(JSON.stringify(entries.splice(0, tests))),
+    counts: { tests, passed: tests, topLevel: tests, suites: 0, failed: 0, cancelled: 0, skipped: 0, todo: 0 },
+  })).join('\n');
+  return { tap, cases };
+}
+
 test('browser evidence requires both pinned launches and the current test run', () => {
   const lock = JSON.parse(readFileSync('browsers.lock.json'));
   const doctor = { platform: 'linux', architecture: 'x64', backends: { impit: { available: true } } };
@@ -95,13 +106,7 @@ test('browser evidence requires both pinned launches and the current test run', 
   const expected = { head: 'a'.repeat(40), run: '42', platform: 'linux-x64', node: process.version,
     build: sha('dist'), lock: sha('lock'), testsSha256: sha('tests'), files: Object.keys(policy.browserFiles) };
   const check = (files, change = () => {}) => {
-    const names = Object.values(files).flat();
-    const tap = fixtureTap(names.length, names), entries = [];
-    totals(tap, entries);
-    const cases = Object.entries(files).map(([file, { length: tests }]) => JSON.stringify({
-      file, success: true, resultsSha256: sha(JSON.stringify(entries.splice(0, tests))),
-      counts: { tests, passed: tests, topLevel: tests, suites: 0, failed: 0, cancelled: 0, skipped: 0, todo: 0 },
-    })).join('\n');
+    const { tap, cases } = browserRecords(files);
     const report = structuredClone({ inputs: expected, attempt: '1', probes, hashes: { tap: sha(tap), cases: sha(cases) } });
     change(report);
     return checkBrowsers(report, expected, '2', cases, tap);
@@ -147,7 +152,7 @@ test('browser evidence requires both pinned launches and the current test run', 
 test('browser package checks require the same tarball and both HTTPS policies', () => {
   const { rows, lock } = consumerFixture();
   const bytes = Buffer.from('current archive');
-  // Reporting rules run before compilation in a clean checkout.
+  // Keep this layout check independent of the actual package build.
   const built = ['dist/cli/index.js', 'dist/index.js', 'dist/index.d.ts'];
   const assets = ['scripts/install-browsers.mjs', 'examples/python-consumer.py',
     'browsers.lock.json', 'browser-locks/win32-x64.json', 'browser-locks/linux-arm64.json', ...readdirSync('schemas').map(f => 'schemas/' + f)];
@@ -171,6 +176,64 @@ test('browser package checks require the same tarball and both HTTPS policies', 
   for (const name of [...policy.browserConsumer, 'relocated-batch-python']) {
     assert.throws(() => check({ ...report, checks: report.checks.map(item => item === name ? 'other' : item) }));
   }
+});
+
+test('browser evidence independently verifies the packed build when ordinary installation did not finish', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'browser-pack-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, 'browsers'));
+  const put = (file, data) => writeFileSync(join(dir, file), data);
+  const npm = process.env.npm_execpath;
+  const args = ['pack', '--ignore-scripts', '--offline', '--json', '--pack-destination', dir];
+  const pack = JSON.parse(execFileSync(npm ? process.execPath : 'npm', npm ? [npm, ...args] : args));
+  const [pkg] = pack;
+  const tar = readFileSync(join(dir, pkg.filename));
+  const lock = readFileSync('browsers.lock.json');
+  const { builds } = JSON.parse(lock);
+  const probes = {};
+  for (const [name, build] of [['chromium', 'chromium-headless'], ['camoufox', 'camoufox']]) {
+    probes[name] = { build, version: builds[build].version, archive: builds[build].archive_sha256,
+      launch: true, guard: true };
+  }
+  const files = Object.keys(policy.browserFiles).sort();
+  const { tap, cases } = browserRecords(Object.fromEntries(files.map(f => [f, policy.browserFiles[f]])));
+  put('browsers/results.tap', tap);
+  put('browsers/cases.ndjson', cases);
+  const { rows, lock: source } = consumerFixture();
+  const inputs = { head: 'a'.repeat(40), run: '42', platform: 'linux-x64', node: process.version,
+    build: buildDigest(), testsSha256: testsDigest(), lock: sha(lock), files };
+  const consumer = { status: 'PASS', package: pkg.filename, sha256: sha(tar), browserProbes: probes,
+    files: pkg.entryCount, buildFiles: buildFiles().length, assets: 5 + readdirSync('schemas').length,
+    checks: [...policy.consumer, ...policy.browserConsumer], consumerDependencies: consumerReport(rows, source) };
+  const { browsers } = verify(dir, inputs.head, inputs.run, '2');
+  const check = () => {
+    const data = JSON.stringify({ inputs, attempt: '1', probes, hashes: { tap: sha(tap), cases: sha(cases) }, consumer });
+    put('browsers/browsers.json', data);
+    return browsers({ sha256: sha(data) });
+  };
+  put('pack.json', JSON.stringify(pack));
+  assert.equal(check().consumer.sha256, sha(tar));
+  for (const [change, reason] of [
+    [p => p.name = 'other', /checkout and build/], [p => p.files[0].mode++, /checkout and build/],
+    [p => p.size++, /size mismatch/], [p => p.integrity += 'x', /integrity mismatch/],
+  ]) {
+    const copy = structuredClone(pack);
+    change(copy[0]);
+    put('pack.json', JSON.stringify(copy));
+    assert.throws(check, reason);
+  }
+  put('pack.json', JSON.stringify(pack).replace('"size":' + pkg.size, '"size":' + pkg.size + '.0'));
+  assert.throws(check, /integer/);
+  put('pack.json', JSON.stringify(pack));
+  // Even a matching consumer report cannot authorize different bytes of the same size.
+  tar[0] ^= 1;
+  put(pkg.filename, tar);
+  consumer.sha256 = sha(tar);
+  assert.throws(check, /integrity mismatch/);
+  pkg.integrity = 'sha512-' + createHash('sha512').update(tar).digest('base64');
+  pkg.shasum = createHash('sha1').update(tar).digest('hex');
+  put('pack.json', JSON.stringify(pack));
+  assert.throws(check, /checkout and build/);
 });
 
 function writeJournal(dir, events) {
@@ -581,6 +644,30 @@ function sampleShard(files, index, tests, names = policy.coreRegressions) {
   return { manifest: { index, files, head: 'candidate', node: process.version, run: '42',
     attempt: '1', build: sha('build'), testsSha256: sha('inputs'), hashes: { tap: sha(tap), cases: sha(cases) } }, tap, cases };
 }
+test('CI shard manifests reject conflicting origin, outcome and hash fields', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'ci-shard-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (let i = 1; i <= shards; i++) mkdirSync(join(dir, 'shards/core-' + i), { recursive: true });
+  const { manifest, tap, cases } = sampleShard(partition(coreFiles(), 1), 1, 1300);
+  Object.assign(manifest, { build: buildDigest(), testsSha256: testsDigest() });
+  const path = name => join(dir, 'shards/core-1', name);
+  writeFileSync(path('results.tap'), tap);
+  writeFileSync(path('cases.ndjson'), cases);
+  const { core } = verify(dir, manifest.head, manifest.run, '2');
+  const check = (extra, edit = s => s) => {
+    writeFileSync(path('files.json'), edit(JSON.stringify({ ...manifest, ...extra })));
+    core();
+  };
+  // A valid retry reaches the intentionally absent next shard.
+  assert.throws(() => check({}), /core-2/);
+  for (const extra of [{ local: true }, { platform: 'linux-arm64' }, { success: false }, { status: 'FAIL' },
+    { hashes: { ...manifest.hashes, other: sha('other') } }]) {
+    assert.throws(() => check(extra), /shard manifest/i);
+  }
+  for (const value of ['1e0', '1.0'])
+    assert.throws(() => check({}, s => s.replace('"index":1', '"index":' + value)), /integer/i);
+});
+
 test('every root test file runs once and all shards must match this run and commit', () => {
   const files = coreFiles();
   assert.ok(files.length >= policy.testFiles);

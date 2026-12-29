@@ -12,6 +12,12 @@ export function partition(files, index) {
 export const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 export const decodeText = bytes => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
 
+// Validate the original token before JSON numbers such as 2.0 and 2e0
+// become indistinguishable from the integer emitted by the reporter.
+export function checkCount(_, token) {
+  assert.ok(/^(0|[1-9]\d*)$/.test(token) && Number.isSafeInteger(Number(token)), 'Expected integer count or size');
+}
+
 function checkDuration(line, prefix) {
   assert.ok(line?.startsWith(prefix), 'Missing TAP duration');
   const value = line.slice(prefix.length);

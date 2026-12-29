@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { checkRequiredChildren, consumerReport } from '../../scripts/dependency-inventory.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
 import { buildDigest, buildFiles, coreFiles, sha, shards, testsDigest } from './core.mjs';
-import { checkCore, checkNames, checkTopLevelTests, decodeText, totals } from './evidence.mjs';
+import { checkCore, checkCount, checkNames, checkTopLevelTests, decodeText, totals } from './evidence.mjs';
 import { verifyBrowsers } from './browsers.mjs';
 import { verifyWindows } from './native-report.mjs';
 import { baselineInputs } from './baseline.mjs';
@@ -249,7 +249,33 @@ export function checkPack(pack, cwd = process.cwd()) {
 
 export function verify(dir, head, run, attempt, stability = false) {
   const read = name => decodeText(readFileSync(join(dir, name)));
-  const json = name => decodeJson(readFileSync(join(dir, name + '.json')), name, false);
+  const json = (name, checkNumber) => decodeJson(readFileSync(join(dir, name + '.json')), name, false, checkNumber);
+  // Each successful installation must stand on its own in a partial report.
+  // Read both files again even if another validator already checked them.
+  const packedBuild = () => {
+    const pack = json('pack', checkCount);
+    assert.equal(pack.length, 1);
+    const [pkg] = pack;
+    const file = pkg.filename;
+    assert.equal(basename(file), file);
+    assert.equal(file, 'web-collector-core-' + JSON.parse(readFileSync('package.json')).version + '.tgz');
+    const bytes = readFileSync(join(dir, file));
+    assert.equal(pkg.size, bytes.length, 'Package size mismatch');
+    assert.equal(pkg.integrity, 'sha512-' + createHash('sha512').update(bytes).digest('base64'), 'Package integrity mismatch');
+    checkPack(pack);
+    return { pkg, bytes };
+  };
+  const shard = i => {
+    const base = 'shards/core-' + i + '/';
+    const manifest = json(base + 'files', checkCount);
+    // checkCore verifies the values. Only accept the CI producer's fields
+    // here, before projection drops any contradictory local or failure flags.
+    assert.deepEqual(Object.keys(manifest).sort(),
+      ['attempt', 'build', 'files', 'hashes', 'head', 'index', 'node', 'run', 'testsSha256'],
+      'Unexpected shard manifest fields in ' + base);
+    assert.deepEqual(Object.keys(manifest.hashes).sort(), ['cases', 'tap'], 'Unexpected shard manifest hashes in ' + base);
+    return { manifest, tap: read(base + 'results.tap'), cases: read(base + 'cases.ndjson') };
+  };
   const recorded = (file, validate) => outputs => {
     const bytes = readFileSync(join(dir, file));
     const reportSha256 = sha(bytes);
@@ -322,17 +348,9 @@ export function verify(dir, head, run, attempt, stability = false) {
       });
     }),
     consumer: recorded('consumer.json', report => {
-      const pack = json('pack');
-      assert.equal(pack.length, 1);
-      const file = pack[0].filename;
-      assert.equal(basename(file), file);
-      assert.equal(file, 'web-collector-core-' + json('baseline').version + '.tgz');
-      const bytes = readFileSync(join(dir, file));
-      const evidence = checkConsumer(report, file, bytes);
-      checkPack(pack);
-      const [pkg] = pack;
-      assert.equal(pkg.size, bytes.length);
-      assert.equal(pkg.integrity, 'sha512-' + createHash('sha512').update(bytes).digest('base64'));
+      const { pkg, bytes } = packedBuild();
+      assert.equal(pkg.version, json('baseline').version);
+      const evidence = checkConsumer(report, pkg.filename, bytes);
       checkLayout(report, pkg);
       const deps = report.consumerDependencies;
       const directDependencies = checkResolution(deps);
@@ -341,12 +359,8 @@ export function verify(dir, head, run, attempt, stability = false) {
     }),
     browsers: recorded('browsers/browsers.json', report => {
       const evidence = verifyBrowsers(report, join(dir, 'browsers'), head, run, attempt);
-      const filename = 'web-collector-core-' + JSON.parse(readFileSync('package.json')).version + '.tgz';
-      const pack = json('pack');
-      assert.equal(pack.length, 1);
-      assert.equal(pack[0].filename, filename);
-      const consumer = checkBrowserConsumer(report.consumer, readFileSync(join(dir, filename)),
-        { probes: evidence.probes, pkg: pack[0] });
+      const { pkg, bytes } = packedBuild();
+      const consumer = checkBrowserConsumer(report.consumer, bytes, { probes: evidence.probes, pkg });
       return { ...evidence, consumer, review: reviewConsumer(report.consumer.consumerDependencies, 'linux-x64') };
     }),
     ...(stability ? { stability: recorded('stability/stability.json', receipt => {
@@ -366,11 +380,9 @@ export function verify(dir, head, run, attempt, stability = false) {
       const groups = Array.from({ length: shards }, (_, i) => 'core-' + (i + 1));
       assert.deepEqual(readdirSync(join(dir, 'shards')).sort(), groups.sort());
       const index = new Map();
-      const result = checkCore(coreFiles(), i => ({
-        manifest: json('shards/core-' + i + '/files'),
-        tap: read('shards/core-' + i + '/results.tap'),
-        cases: read('shards/core-' + i + '/cases.ndjson'),
-      }), { head, run, attempt, build: buildDigest(), testsSha256: testsDigest() }, (file, entries) => {
+      const result = checkCore(coreFiles(), shard, {
+        head, run, attempt, build: buildDigest(), testsSha256: testsDigest(),
+      }, (file, entries) => {
         assert.ok(!index.has(file), file);
         index.set(file, labels(entries));
       });
