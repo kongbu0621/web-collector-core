@@ -328,7 +328,7 @@ test('A07 rejects unrelated pacing entries and delays without a corresponding or
 async function browserPacing(t) {
   const { file, config, events, records, check } = await savedJob(t, '/ok', 'success');
   const origin = new URL(config.request.seed_urls[0]).origin;
-  const other = origin.replace(/:\d+$/, ':1');
+  const other = origin.replace(/^http:/, 'https:').replace(/:\d+$/, ':1');
   const start = Date.parse(events[1].timestamp);
   config.source.mode = 'browser';
   Object.assign(config.source.limits, { min_interval_ms: 3000, max_browser_requests: 6 });
@@ -373,8 +373,8 @@ test('A07 requires enough intervals for all requests on one origin across all th
 
 test('A07 counts origins separately without pooling spare milliseconds or inventing robots requests', async t => {
   const check = await browserPacing(t);
-  check({ mark: 6000, second: 4000, secondDelay: 4000 });
-  assert.throws(() => check({ mark: 8999, second: 3999, secondDelay: 4000 }));
+  check({ mark: 6000, second: 7000, secondDelay: 4000 });
+  assert.throws(() => check({ mark: 8999, second: 6999, secondDelay: 4000 }));
   assert.throws(() => check({ second: 4000, secondDelay: 10001 }));
   assert.throws(() => check({ count: 2, second: 3000 }));
   assert.throws(() => check({ second: 20001 }));
@@ -394,12 +394,42 @@ test('A07 reserves time from the last request to collection on both clocks', asy
 
 test('A07 places all origins inside the same attempt even for a robots-only mark', async t => {
   const check = await browserPacing(t);
-  const exact = { mark: 7000, second: 5000, secondDelay: 4000, collected: 11000, duration: 9999, elapsed: 11000 };
+  const exact = { mark: 7000, second: 8000, secondDelay: 4000, collected: 11000, duration: 9999, elapsed: 11000 };
   check(exact);
-  assert.throws(() => check({ ...exact, second: 4999 }));
+  assert.throws(() => check({ ...exact, second: 7999 }));
   assert.throws(() => check({ ...exact, mark: 6999 }));
-  check({ ...exact, count: 4, second: 1000 });
-  assert.throws(() => check({ ...exact, count: 4, second: 999 }));
+  check({ ...exact, count: 4, second: 4000 });
+  assert.throws(() => check({ ...exact, count: 4, second: 3999 }));
+});
+
+test('A07 starts secondary origin waits only after the seed navigation', async t => {
+  const check = await browserPacing(t);
+  const exact = { count: 4, mark: 4500, second: 8500, secondDelay: 4000 };
+  check(exact);
+  assert.throws(() => check({ ...exact, second: 8499 }));
+  check({ count: 4, delay: 5000, mark: 10000, second: 5000 });
+  assert.throws(() => check({ count: 4, delay: 5000, mark: 10000, second: 4999 }));
+});
+
+test('A07 distinguishes the only seed request from a later same-origin resource', async t => {
+  const check = await browserPacing(t);
+  check({ count: 3, mark: 6000, second: 6000 });
+  assert.throws(() => check({ count: 3, mark: 6000, second: 5999 }));
+  check({ count: 4, mark: 6000, second: 3000 });
+  assert.throws(() => check({ count: 4, mark: 5999, second: 3000 }));
+});
+
+test('A07 counts the browser slot used by a pending HTTPS robots check', async t => {
+  const check = await browserPacing(t);
+  const pending = { mark: 18000, second: 3000, duration: 18000, elapsed: 18000 };
+  check({ ...pending, count: 7 });
+  assert.throws(() => check({ ...pending, count: 8 }));
+  check({ ...pending, count: 8, second: 6000 });
+});
+
+test('A07 distinguishes an absent cold crawl delay from a stored zero', async t => {
+  const reject = await journalCase(t, '/ok', 'success');
+  reject("INSERT OR REPLACE INTO meta SELECT 'crawl_delay:' || substr(key,6), '0' FROM meta WHERE key GLOB 'pace:*'");
 });
 
 test('A07 distinguishes a failed SQLite page from a pending rate limit', async t => {

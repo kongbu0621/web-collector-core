@@ -226,7 +226,11 @@ function comparePace(db, parse, seed, source, events) {
     table.set(origin, parse(value));
   }
   assert.ok(marks.has(seed) && marks.size <= limit);
-  for (const origin of delays.keys()) assert.ok(marks.has(origin));
+  for (const [origin, delay] of delays) {
+    assert.ok(marks.has(origin));
+    // A cold RunStore defaults to zero and writes only a changed value.
+    assert.ok(Number.isSafeInteger(delay) && delay > 0 && delay <= maximumIntervalMs);
+  }
   // The seed must be requested after its policy. A secondary origin may
   // have stopped at robots when the page finished. No redirects are allowed.
   const remaining = requests - marks.size;
@@ -239,21 +243,41 @@ function comparePace(db, parse, seed, source, events) {
   for (const marked of marks.values()) assert.ok(Number.isSafeInteger(marked));
   const last = hasRecords ? instant(events.at(-3).data.collected_at) : Math.max(...marks.values());
   const started = earliestAttemptStart(instant(first.timestamp), last, attempt.data.duration_ms, summary.elapsed_ms);
-  let capacity = 0;
   for (const [origin, marked] of marks) {
     const url = new URL(origin);
     assert.ok(url.origin === origin && ['http:', 'https:'].includes(url.protocol));
     assert.ok(source.allowed_hosts.includes(url.hostname) || source.resource_hosts.includes(url.hostname));
     assert.ok(started <= marked && marked <= finished && marked <= collected);
-    const delay = delays.has(origin) ? delays.get(origin) : 0;
-    assert.ok(Number.isSafeInteger(delay) && delay >= 0 && delay <= maximumIntervalMs);
-    const gap = Math.max(source.limits.min_interval_ms, delay);
-    // Never share an incomplete interval with another origin.
-    const slots = gap === 0 ? limit : Math.floor((marked - started) / gap);
-    if (origin === seed) assert.ok(slots >= 1);
-    capacity += slots;
   }
-  assert.ok(remaining <= capacity);
+  checkRequestCapacity(marks, delays, seed, source.limits.min_interval_ms, started, remaining, limit);
+}
+
+function checkRequestCapacity(marks, delays, seed, minimum, started, requests, limit) {
+  const gap = origin => Math.max(minimum, delays.get(origin) ?? 0);
+  function slots(origin, from) {
+    const span = marks.get(origin) - from;
+    assert.ok(span >= 0);
+    const interval = gap(origin);
+    return interval === 0 ? limit : Math.floor(span / interval);
+  }
+
+  // Every secondary origin needs a browser admission. If only one seed
+  // request fits, its last mark is the navigation itself. Otherwise it
+  // may be a later resource, so use the earliest possible navigation.
+  const seedSlots = Math.min(slots(seed, started), requests, limit - (marks.size - 1));
+  assert.ok(seedSlots >= 1);
+  const navigation = seedSlots === 1 ? marks.get(seed) : started + gap(seed);
+  let capacity = seedSlots, pending = 0;
+  for (const origin of marks.keys()) {
+    if (origin === seed) continue;
+    // A fresh page can discover resources only after requesting the seed.
+    const count = slots(origin, navigation);
+    capacity += count;
+    // The HTTPS gate spends a browser slot before ensuring robots, but
+    // charges the target to network_requests only after the wait.
+    if (count === 0 && origin.startsWith('https:')) pending++;
+  }
+  assert.ok(requests <= capacity && requests + pending <= limit);
 }
 
 // readRun reconstructs a summary. A07 also needs the task's exact attempt
