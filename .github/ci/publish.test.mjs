@@ -383,8 +383,11 @@ test('a failed run still requires evidence for successful validators and permits
   const result = { ...original, ...evaluate(steps, validators) };
   const check = () => checkedOutcome(result, false, false);
   const failed = result.checks.find(c => c.id === 'schemas');
-  assert.equal(failed.reason, 'schema mismatch');
+  assert.equal(failed.reason, 'Invalid schemas evidence');
   assert.equal(check(), false);
+  failed.reason = 'schema mismatch';
+  assert.throws(check, /Unexpected failure evidence/);
+  failed.reason = 'Invalid schemas evidence';
   failed.evidence = {};
   assert.throws(check, /Unexpected failure evidence/);
   delete failed.evidence;
@@ -413,6 +416,34 @@ test('the publication command never prints an invalid report or appends a partia
     assert.ok(cmd.stderr && !(cmd.stdout + cmd.stderr).includes(marker));
     assert.equal(readFileSync(output, 'utf8'), 'previous\n');
   }
+});
+
+test('Report and replay commands keep invalid input out of public diagnostics', t => {
+  const cwd = temporary(t);
+  const dir = join(cwd, 'artifacts/ci');
+  mkdirSync(dir, { recursive: true });
+  const marker = 'private-test-input';
+  const invalid = '{"' + marker + '":}';
+  const output = join(cwd, 'output');
+  const run = (script, steps, args = []) => {
+    writeFileSync(output, '');
+    const cmd = spawnSync(process.execPath, [fileURLToPath(new URL(script, import.meta.url)), ...args], {
+      cwd, encoding: 'utf8', env: { ...process.env, ...env, STEP_RESULTS: steps, GITHUB_OUTPUT: output },
+    });
+    assert.equal(cmd.status, 1);
+    assert.ok(cmd.stderr && !(cmd.stdout + cmd.stderr).includes(marker));
+    return readFileSync(output, 'utf8');
+  };
+  assert.equal(run('./report.mjs', invalid), '');
+  assert.equal(run('./replay.mjs', '{}',
+    [marker, env.GITHUB_SHA, '42', '2', env.GITHUB_EVENT_NAME, 'ci', sha(invalid)]), '');
+  writeFileSync(join(dir, 'dependencies.json'), invalid);
+  const digest = run('./report.mjs', JSON.stringify({ inventory: { outcome: 'success', outputs: { sha256: sha(invalid) } } }));
+  const bytes = readFileSync(join(dir, 'result.json'), 'utf8');
+  assert.equal(digest, 'sha256=' + sha(bytes) + '\n');
+  assert.ok(!bytes.includes(marker) && !readFileSync(join(dir, 'summary.md'), 'utf8').includes(marker));
+  assert.deepEqual(JSON.parse(bytes).checks.find(c => c.id === 'inventory'),
+    { id: 'inventory', status: 'FAIL', reason: 'Invalid inventory evidence' });
 });
 
 test('A29 replay keeps parser and child diagnostics out of the public report and stderr', t => {

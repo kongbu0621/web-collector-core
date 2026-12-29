@@ -390,7 +390,11 @@
     "a failed run still requires evidence for successful validators and permits only failure reasons",
     "staging checks every evidence entry without treating the runner checkout as a ZIP",
     "the publication command never prints an invalid report or appends a partial summary",
-    "A29 replay keeps parser and child diagnostics out of the public report and stderr"
+    "A29 replay keeps parser and child diagnostics out of the public report and stderr",
+    "Dependency evidence rejects conflicting package fields and non-integer source counts",
+    "Partial dependency checks independently bind both notice catalogues to reviewed bytes",
+    "Report and replay commands keep invalid input out of public diagnostics",
+    "Validator exceptions produce fixed failure reasons even for non-Error values"
   ],
   "architecture": [
     "dependency-and-browser-locks",

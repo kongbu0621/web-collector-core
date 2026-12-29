@@ -13,7 +13,7 @@ import { checkCore, checkCount, checkNames, checkTopLevelTests, decodeText, tota
 import { verifyBrowsers } from './browsers.mjs';
 import { verifyWindows } from './native-report.mjs';
 import { baselineInputs } from './baseline.mjs';
-import { candidate, checkoutCandidate } from './candidate.mjs';
+import { candidate, checkoutCandidate, reviewed } from './candidate.mjs';
 import { practiceCheck, receiptFrom } from './a07.mjs';
 import { labels, trace, coverage, complete, a28Status } from './trace.mjs';
 import { verifyNetwork } from './network.mjs';
@@ -89,8 +89,20 @@ export function browserOutcomes(download, env) {
   return { browsers: step(test, env.BROWSER_SHA256), network: step(audit, env.NETWORK_SHA256) };
 }
 
+// A partial run may have no candidate step. Check the bytes we actually parse.
+function reviewedNotices(file) {
+  const bytes = readFileSync('docs/evidence/' + file);
+  assert.equal(sha(bytes), reviewed[file], 'Review the original archives for ' + file);
+  return bytes;
+}
+
 export function checkInventory(r) {
-  const archive = decodeJson(readFileSync('docs/evidence/v01-npm-notices.json'), 'npm notices', false);
+  assert.deepEqual(Object.keys(r).sort(), ['version', 'status', 'platform', 'architecture', 'lock_sha256',
+    'browser_lock_sha256', 'external_browser_artifacts', 'dependency_count', 'installed', 'declarations',
+    'explicit_review', 'redistribution_clearance', 'packages'].sort(), 'Unexpected dependency inventory fields');
+  assert.equal(r.status, 'INVENTORY_VERIFIED');
+  assert.equal(r.version, JSON.parse(readFileSync('package.json')).version);
+  const archive = decodeJson(reviewedNotices('v01-npm-notices.json'), 'npm notices', false);
   assert.equal(archive.lock_sha256, sha(readFileSync('package-lock.json')));
   assert.equal(r.lock_sha256, archive.lock_sha256);
   assert.equal(r.platform, 'linux');
@@ -106,6 +118,8 @@ export function checkInventory(r) {
   assert.deepEqual(Object.keys(archive.packages).sort(), Object.keys(lock).filter(Boolean).sort());
   const licenses = {};
   for (const p of r.packages) {
+    assert.deepEqual(Object.keys(p).sort(), ['installed', 'license', 'notices', 'path', 'version'],
+      'Unexpected dependency package fields');
     assert.equal(p.version, lock[p.path].version);
     assert.equal(p.license, lock[p.path].license);
     assert.equal(typeof p.installed, 'boolean');
@@ -200,7 +214,7 @@ export function checkResolution(deps) {
 // Consumers resolve transitive ranges independently of the source lock.
 // A new resolution remains visible in regular CI and blocks release review.
 export function reviewConsumer(deps, platform) {
-  const bytes = readFileSync('docs/evidence/v01-consumer-notices.json');
+  const bytes = reviewedNotices('v01-consumer-notices.json');
   const catalog = decodeJson(bytes, 'consumer notice inventory', false);
   const lock = readFileSync('package-lock.json');
   assert.equal(catalog.lock_sha256, sha(lock));
@@ -339,14 +353,11 @@ export function verify(dir, head, run, attempt, stability = false) {
       return { schemas: hashes.length };
     }),
     inventory: recorded('dependencies.json', r => {
-      assert.equal(r.status, 'INVENTORY_VERIFIED');
-      assert.equal(r.lock_sha256, sha(readFileSync('package-lock.json')));
       assert.equal(r.version, json('baseline').version);
-      assert.equal(r.platform, 'linux');
       assert.equal(r.architecture, 'x64');
       checkInventory(r);
       return { installed: r.installed, redistribution_clearance: r.redistribution_clearance };
-    }),
+    }, checkCount),
     architecture: recorded('architecture.json', r => checkArchitecture(r, buildFiles()), checkCount),
     compatibility: recorded('compatibility.json', r => {
       const result = rf4Checks(r, policy.compatibility, ['previous_commit', 'journal_format', 'current_runtime',
@@ -424,6 +435,17 @@ export function verify(dir, head, run, attempt, stability = false) {
     },
   };
 }
+
+// Parser excerpts and assertion diffs may contain raw input. Only the
+// workflow's fixed check identifiers can contribute to public diagnostics.
+function failureReason(id) {
+  if (id === 'windows') return 'Invalid Windows native evidence';
+  if (id === 'network') return 'A28 network evidence is missing, malformed or inconsistent with the job';
+  if (id === 'browsers') return 'Browser evidence is missing, malformed or inconsistent with the job';
+  if (id === 'stability') return 'A29 evidence is missing, malformed or inconsistent with the job';
+  return 'Invalid ' + id + ' evidence';
+}
+
 export function evaluate(steps, validators, stability = false, receipt = '') {
   const checks = checkIds(stability).map(id => {
     const outcome = steps[id]?.outcome;
@@ -434,10 +456,8 @@ export function evaluate(steps, validators, stability = false, receipt = '') {
       if (stepOnly.has(id)) return { id, status: 'PASS' };
       assert.equal(typeof validators[id], 'function', 'Missing validator: ' + id);
       return { id, status: 'PASS', evidence: validators[id](steps[id].outputs) };
-    } catch (error) {
-      const reason = id === 'stability' ? 'A29 evidence is missing, malformed or inconsistent with the job'
-        : error.message.slice(0, 300);
-      return { id, status: 'FAIL', reason };
+    } catch {
+      return { id, status: 'FAIL', reason: failureReason(id) };
     }
   });
   return summarize(checks, stability, receipt);
@@ -518,8 +538,7 @@ function checkStep(row) {
     assert.ok(evidence && typeof evidence === 'object' && !Array.isArray(evidence), 'Missing evidence: ' + id);
     assert.deepEqual(row, { id, status, evidence }, 'Unexpected success fields: ' + id);
   } else if (status === 'FAIL' && !stepOnly.has(id) && typeof reason === 'string') {
-    assert.ok(reason.length <= 300);
-    assert.deepEqual(row, { id, status, reason }, 'Unexpected failure evidence: ' + id);
+    assert.deepEqual(row, { id, status, reason: failureReason(id) }, 'Unexpected failure evidence: ' + id);
   } else {
     assert.deepEqual(row, { id, status }, 'Unexpected step evidence: ' + id);
   }
@@ -599,7 +618,7 @@ export function renderSummary(result) {
       'See the core trace in result.json for requirements, source files, test names and evidence dependencies.', ''] : [])
   ].join('\n');
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+function main() {
   const dir = 'artifacts/ci';
   mkdirSync(dir, { recursive: true });
   const { STEP_RESULTS, REQUIRE_RELEASE, GITHUB_SHA: head, GITHUB_RUN_ID: run,
@@ -628,4 +647,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // both writes must never authorize publication of an existing summary.
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'sha256=' + sha(json) + '\n');
   if (!accepts(result, result.requireRelease, stability)) process.exitCode = 1;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    main();
+  } catch {
+    console.error('Could not create the acceptance report.');
+    process.exitCode = 1;
+  }
 }

@@ -70,9 +70,14 @@ function reconstruct(directory, expected, snapshot) {
 }
 
 if (import.meta.main) {
-  assert.equal(process.argv.length, 9, 'Expected directory, head, run, attempt, event, mode and REPORT_SHA256');
-  const [dir, head, run, attempt, event, mode, digest] = process.argv.slice(2);
-  const result = replay(dir, { head, run, attempt, event, mode, digest });
-  console.log(JSON.stringify(result));
-  if (!result.accepted) process.exitCode = 2;
+  try {
+    assert.equal(process.argv.length, 9);
+    const [dir, head, run, attempt, event, mode, digest] = process.argv.slice(2);
+    const result = replay(dir, { head, run, attempt, event, mode, digest });
+    console.log(JSON.stringify(result));
+    if (!result.accepted) process.exitCode = 2;
+  } catch {
+    console.error('Could not verify the acceptance archive.');
+    process.exitCode = 1;
+  }
 }

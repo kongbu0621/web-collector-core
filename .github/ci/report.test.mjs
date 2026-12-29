@@ -65,7 +65,21 @@ test('successful commands with invalid evidence cannot pass', () => {
   const result = evaluate(success(), { ...validators, architecture() { throw new Error('missing RF4'); } });
   assert.equal(result.ci, 'FAIL');
   assert.equal(result.release, 'FAIL');
-  assert.equal(result.checks.find(c => c.id === 'architecture').reason, 'missing RF4');
+  assert.equal(result.checks.find(c => c.id === 'architecture').reason, 'Invalid architecture evidence');
+});
+
+test('Validator exceptions produce fixed failure reasons even for non-Error values', () => {
+  for (const error of [new Error('private-test-input'), null, { get message() { throw Error('unexpected access'); } }]) {
+    const throwing = Object.fromEntries(Object.keys(validators).map(id => [id, () => { throw error; }]));
+    const result = evaluate(success(), throwing);
+    assert.equal(result.ci, 'FAIL');
+    assert.ok(!JSON.stringify(result).includes('private-test-input'));
+    for (const id of Object.keys(throwing)) {
+      const row = result.checks.find(c => c.id === id);
+      assert.equal(row.status, 'FAIL');
+      assert.ok(row.reason && row.reason.length <= 300);
+    }
+  }
 });
 function fixtureTap(n, names = []) {
   const details = "\n  ---\n  duration_ms: 1\n  type: 'test'\n  ...";
