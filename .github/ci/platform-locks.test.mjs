@@ -70,7 +70,11 @@ function recoveryFixture(operation) {
   const crash = operation === 'crash';
   const base = 'http://127.0.0.1:9090', paths = ['/ok?a', '/ok?b'];
   const hit = url => ({ url, headers: { host: new URL(base).host }, method: 'GET' });
-  const phases = paths.map(path => [hit('/robots.txt'), hit(path)]);
+  const interval = crash ? 8000 : 1000;
+  const phases = paths.map((path, i) => {
+    const time = 0.25 + i * 2 * interval;
+    return [{ ...hit('/robots.txt'), time }, { ...hit(path), time: time + interval }];
+  });
   const events = [{ type: 'run_started', data: { source_id: 'fixture' } }];
   for (const [i, path] of paths.entries()) {
     const url = base + path;
@@ -78,15 +82,15 @@ function recoveryFixture(operation) {
     const attempt = { ...first, attempt_count: crash ? i + 1 : 1 };
     if (i) {
       events.push(crash ? { type: 'attempt_started', data: first }
-        : { type: 'run_paused', data: { ...paused, elapsed_ms: 1600, counts: { network_requests: 2 } } });
-      events.push({ type: 'run_resumed', data: { elapsed_ms: 1600, previous_state: crash ? 'running' : 'paused' } });
+        : { type: 'run_paused', data: { ...paused, elapsed_ms: 8600, counts: { network_requests: 2 } } });
+      events.push({ type: 'run_resumed', data: { elapsed_ms: 8600, previous_state: crash ? 'running' : 'paused' } });
     }
     events.push({ type: 'attempt_started', data: attempt },
-      { type: 'attempt_result', data: { ...attempt, duration_ms: i ? 900 : 1600 } },
+      { type: 'attempt_result', data: { ...attempt, duration_ms: i ? 8900 : 8600 } },
       { type: 'record_committed', data: { source_id: 'fixture', url } },
       { type: 'page_result', data: { ...attempt, url, final_url: url, record_count: 1, http_status: 200 } });
   }
-  events.push({ type: 'run_finished', data: { ...completed, elapsed_ms: 2500, errors: {}, counts: { requested_pages: 2, unique_pages: 2,
+  events.push({ type: 'run_finished', data: { ...completed, elapsed_ms: 17500, errors: {}, counts: { requested_pages: 2, unique_pages: 2,
     succeeded_pages: 2, failed_pages: 0, pending_pages: 0, records: 2, attempts: crash ? 3 : 2, network_requests: 4 } } });
   return { base, mode: 'http', operation, events, paths, phases };
 }
@@ -119,16 +123,51 @@ test('Native attempts cannot borrow active time from another recovery phase', ()
       e => e[2].data.duration_ms++, e => e[8].data.duration_ms++,
       e => e[6].data.elapsed_ms--, e => e[6].data.elapsed_ms++,
       e => delete e[6].data.elapsed_ms, e => e[8].data.duration_ms = -1,
-      e => e[2].data.duration_ms = '1600', e => e.at(-1).data.elapsed_ms = 2499,
+      e => e[2].data.duration_ms = '8600', e => e.at(-1).data.elapsed_ms = 17499,
       ...(operation === 'resume' ? [e => e[5].data.elapsed_ms++] : []),
     ]) {
       const copy = structuredClone(input);
       change(copy.events);
       assert.throws(() => checkNativeTraffic(copy));
     }
+    const interval = operation === 'crash' ? 8000 : 1000;
     assert.deepEqual(checkNativeTraffic(input), { ...completed, ...(operation === 'resume' && { pause: paused }),
-      duration_ms: 900, elapsed_ms: 2500,
-      before_resume: { duration_ms: 1600, elapsed_ms: 1600 } });
+      duration_ms: 8900, elapsed_ms: 17500, robots_to_page_ms: interval,
+      before_resume: { duration_ms: 8600, elapsed_ms: 8600, robots_to_page_ms: interval } });
+  }
+});
+
+test('Native recovery covers the observed robots-to-page interval on both attempts', () => {
+  for (const operation of ['resume', 'crash']) {
+    const interval = operation === 'crash' ? 8000 : 1000;
+    for (const i of [0, 1]) {
+      const input = recoveryFixture(operation);
+      const [robots, page] = input.phases[i];
+      const result = input.events[i ? 8 : 2].data;
+      for (const invalid of [undefined, NaN, Infinity, -1, '0']) {
+        for (const hit of [robots, page]) {
+          const original = hit.time;
+          hit.time = invalid;
+          assert.throws(() => checkNativeTraffic(input));
+          hit.time = original;
+        }
+      }
+      // Subtract before flooring. A later server observation raises the
+      // lower bound even when the configured minimum was already satisfied.
+      for (const gap of [interval - 0.25, interval + 250.75]) {
+        page.time = robots.time + gap;
+        result.duration_ms = Math.floor(gap);
+        const timing = checkNativeTraffic(input);
+        assert.equal((i ? timing : timing.before_resume).robots_to_page_ms, Math.floor(gap));
+        result.duration_ms--;
+        assert.throws(() => checkNativeTraffic(input));
+      }
+      page.time = robots.time + interval - 1.25;
+      assert.throws(() => checkNativeTraffic(input));
+    }
+    const reversed = recoveryFixture(operation);
+    for (const hit of reversed.phases[1]) hit.time -= interval + 1;
+    assert.throws(() => checkNativeTraffic(reversed));
   }
 });
 
@@ -260,8 +299,10 @@ test('Windows rejects wrong hosts, stale packages and contradictory lifecycle ev
     row.duration_ms = row.operation === 'timeout' ? (row.mode === 'http' ? 1800 : 15000) : 0;
     row.elapsed_ms = row.duration_ms + 1;
     if (row.operation === 'resume' || row.operation === 'crash') {
-      row.before_resume = { duration_ms: 1600, elapsed_ms: 1600 };
-      row.elapsed_ms += row.before_resume.elapsed_ms;
+      const minimum = row.operation === 'crash' ? 7999 : 999;
+      row.before_resume = { duration_ms: minimum, elapsed_ms: minimum, robots_to_page_ms: minimum };
+      row.robots_to_page_ms = row.duration_ms = minimum;
+      row.elapsed_ms = 2 * minimum;
     }
   }
   const check = r => checkNative(r, inputs, '1', lock);
@@ -269,14 +310,24 @@ test('Windows rejects wrong hosts, stale packages and contradictory lifecycle ev
   for (const [i, row] of report.rows.entries()) {
     if (row.before_resume) {
       for (const change of [
-        r => delete r.before_resume, r => r.before_resume.duration_ms++, r => r.duration_ms = 2,
-        r => r.before_resume.elapsed_ms = '1600', r => r.before_resume.elapsed_ms = 1601,
+        r => delete r.before_resume, r => r.before_resume.duration_ms++, r => r.duration_ms++,
+        r => r.before_resume.elapsed_ms = String(r.before_resume.elapsed_ms), r => r.before_resume.elapsed_ms++,
         r => r.before_resume.extra = true, r => r.before_resume.duration_ms = -1,
-        r => r.elapsed_ms = '1601', r => r.elapsed_ms = 120001, r => r.elapsed_ms = 1599,
+        r => r.elapsed_ms = String(r.elapsed_ms), r => r.elapsed_ms = 120001, r => r.elapsed_ms--,
       ]) {
         const copy = structuredClone(report);
         change(copy.rows[i]);
         assert.throws(() => check(copy));
+      }
+      for (const first of [true, false]) {
+        const gap = row.robots_to_page_ms;
+        for (const value of [undefined, null, false, String(gap), gap - 1, gap + 0.5, gap + 1]) {
+          const copy = structuredClone(report);
+          const phase = first ? copy.rows[i].before_resume : copy.rows[i];
+          if (value === undefined) delete phase.robots_to_page_ms;
+          else phase.robots_to_page_ms = value;
+          assert.throws(() => check(copy));
+        }
       }
     }
     if (row.operation !== 'timeout') continue;
@@ -317,6 +368,7 @@ test('Windows rejects wrong hosts, stale packages and contradictory lifecycle ev
     r => r.rows[8].attempts[0][0] = 'impit', r => r.rows[13].attempts[0][1] = 'unknown',
     r => delete r.rows[5].duration_ms, r => r.rows[5].duration_ms = 1798, r => delete r.rows[10].elapsed_ms,
     r => r.rows[4].before_resume = r.rows[3].before_resume, r => r.rows[10].duration_ms = 1800,
+    r => r.rows[0].robots_to_page_ms = 0,
     r => r.rows[0].duration_ms = 2, r => r.rows[4].elapsed_ms = 0, r => delete r.rows[6].duration_ms,
     r => Object.assign(r.rows[15], { duration_ms: 45000, elapsed_ms: 45001 }),
     r => r.rows[15].requests = [], r => r.rows[15].attempts[0][1] = null,

@@ -6,6 +6,7 @@ import { buildDigest, testsDigest, sha } from './core.mjs';
 export const nativeRunTimeoutMs = 120000;
 export const slowResponseMs = 45000;
 export const nativeTimeoutMs = mode => mode === 'http' ? 1800 : 15000;
+export const recoveryIntervalMs = Object.freeze({ resume: 1000, crash: 8000 });
 
 // Each fixture phase finishes exactly one attempt. Attempt durations round
 // down, while the cumulative active budget rounds up and excludes pauses.
@@ -14,15 +15,28 @@ function checkPhase(duration, elapsed, start = 0) {
   assert.ok(Number.isSafeInteger(duration) && duration >= 0 && duration <= elapsed - start);
 }
 
-export function nativeTiming(mode, operation, { duration_ms, elapsed_ms, before_resume }) {
+// Each fresh policy check and its page request both occur inside the
+// completed attempt. The fixture observes their gap on one monotonic clock.
+function recoveryGap(operation, phase) {
+  const gap = phase.robots_to_page_ms;
+  assert.ok(Number.isSafeInteger(gap) && gap >= recoveryIntervalMs[operation] - 1 &&
+    gap <= phase.duration_ms, 'Invalid native recovery request interval');
+  return gap;
+}
+
+export function nativeTiming(mode, operation, phase) {
+  const { duration_ms, elapsed_ms, before_resume } = phase;
   const timing = { duration_ms, elapsed_ms };
-  if (operation === 'resume' || operation === 'crash') {
+  const recovery = operation === 'resume' || operation === 'crash';
+  if (recovery) {
     assert.ok(before_resume);
     const { duration_ms: first, elapsed_ms: checkpoint } = before_resume;
     checkPhase(first, checkpoint);
-    timing.before_resume = { duration_ms: first, elapsed_ms: checkpoint };
+    timing.before_resume = { duration_ms: first, elapsed_ms: checkpoint,
+      robots_to_page_ms: recoveryGap(operation, before_resume) };
   }
   checkPhase(duration_ms, elapsed_ms, timing.before_resume?.elapsed_ms);
+  if (recovery) timing.robots_to_page_ms = recoveryGap(operation, phase);
   if (operation === 'timeout') {
     assert.ok(duration_ms >= nativeTimeoutMs(mode) - 1 && duration_ms < slowResponseMs);
   }

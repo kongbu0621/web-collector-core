@@ -76,6 +76,8 @@ Windows 原生验收和 Linux A29 的生命周期检查使用相同的慢页夹�
 
 暂停恢复和强制退出恢复另用 `before_resume` 记录第一次已完成尝试的耗时和恢复事件中的累计计时。正常暂停时该计时必须等于暂停事件的计时。强制退出时该计时可能包含未用完的预留时间，中断的尝试没有完成结果。恢复后的尝试耗时不得超过最终累计计时与恢复计时之差，暂停等待时间不计入任一阶段。
 
+这四个恢复场景还要求每次已完成尝试覆盖服务端实测的请求间隔。回环服务器用同一单调时钟记录请求到达时间，检查两阶段的先后顺序。每阶段用页面请求时间减去本阶段的 `robots.txt` 请求时间，差值向下取整到毫秒，分别写入 `before_resume.robots_to_page_ms` 和 `robots_to_page_ms`。暂停恢复配置的最小间隔为 1000 毫秒，强制退出恢复为 8000 毫秒。考虑毫秒取整，差值至少为配置值减 1，且不得超过对应的尝试耗时。Windows 和 A29 重放时都逐段核对。回执不保留原始时钟读数。
+
 会话用例先检查固定夹具写入的 Cookie 及 localStorage，再用独立任务读回，归档不包含会话值。
 
 本地在项目专属环境中安装锁定依赖后，在仓库根目录依次运行 `npm run build` 和 `node --test .github/ci/*.test.mjs`。平台文件复核用例会调用刚编译的浏览器解析器。基线脚本 `node .github/ci/baseline.mjs` 需在候选输入与提交一致的工作树中运行。在 Windows 上运行上述命令前，将 `npm_execpath` 指向项目环境中的 `npm-cli.js`。完整串行回归用 `npm run check`，独立包用 `npm run verify:package`。非浏览器复验需先取消 `COLLECTOR_TEST_BROWSER_MANIFEST`。详见[安装与复验](v01-operations.md)。

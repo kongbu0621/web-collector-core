@@ -11,7 +11,7 @@ import { fixture, source } from '../../tests/fixture.mjs';
 import { checkDelivery } from '../../scripts/cli-delivery.mjs';
 import { checkFixtureRequests } from '../../scripts/browser-acceptance.mjs';
 import { decodeJson } from '../../scripts/install-browsers.mjs';
-import { expectedNativeEnding, nativeRunTimeoutMs, nativeTimeoutMs, nativeTiming, slowResponseMs } from './native-report.mjs';
+import { expectedNativeEnding, nativeRunTimeoutMs, nativeTimeoutMs, nativeTiming, recoveryIntervalMs, slowResponseMs } from './native-report.mjs';
 
 const exec = promisify(execFile);
 const lines = events => Buffer.from(events.map(event => JSON.stringify(event) + '\n').join(''));
@@ -19,6 +19,19 @@ const data = (events, type) => events.filter(e => e.type === type).map(e => e.da
 
 function ending({ status, lifecycle_state, coverage, stop_reason, resumable }) {
   return { status, lifecycle_state, coverage, stop_reason, resumable };
+}
+
+// Only keep deltas. The fixture records both phases in the same process,
+// even when the first collector was killed and the second is an SDK call.
+function recoveryIntervals(phases) {
+  let previous = 0;
+  return phases.map(hits => {
+    for (const { time } of hits) {
+      assert.ok(Number.isFinite(time) && time >= previous, 'Invalid native fixture time');
+      previous = time;
+    }
+    return Math.floor(hits[1].time - hits[0].time);
+  });
 }
 
 // A fresh runtime loads its own policy. Keep the actual pause/kill boundary:
@@ -108,9 +121,12 @@ export function checkNativeTraffic({ base, mode, operation, events, paths, phase
   // In the crash case the second attempt started after a budget reservation.
   // The stored charge at resume can include unused time. Count only the
   // completed first attempt against it, never the interrupted attempt.
+  const [firstGap, lastGap] = resumes.length ? recoveryIntervals(phases) : [];
   const timing = nativeTiming(mode, operation, {
     duration_ms: results.at(-1).duration_ms, elapsed_ms: events.at(-1).data.elapsed_ms,
-    before_resume: resumes.length ? { duration_ms: results[0].duration_ms, elapsed_ms: resumes[0].elapsed_ms } : undefined,
+    robots_to_page_ms: lastGap,
+    before_resume: resumes.length ? { duration_ms: results[0].duration_ms, elapsed_ms: resumes[0].elapsed_ms,
+      robots_to_page_ms: firstGap } : undefined,
   });
   return { ...outcome, ...timing };
 }
@@ -256,7 +272,8 @@ export async function exercise(installed, root, browser_manifest, python) {
     assert.equal(record.payload.title, '测试项目 Café');
     save('http', 'python', verified, ['/ok']);
 
-    await writeFile(sourcePath, JSON.stringify({ ...config, limits: { ...limits, min_interval_ms: 8000, max_attempts_per_request: 2 } }));
+    await writeFile(sourcePath, JSON.stringify({ ...config, limits: { ...limits,
+      min_interval_ms: recoveryIntervalMs.crash, max_attempts_per_request: 2 } }));
     const pair = ['/ok?a', '/ok?b'];
     await writeFile(requestPath, JSON.stringify(request(pair)));
     save('http', 'crash', await interrupted(sdk, cli, root, args, options, markResume), pair);
@@ -270,7 +287,7 @@ export async function exercise(installed, root, browser_manifest, python) {
       const pause = new AbortController();
       const events = [];
       for await (const e of sdk.collect(request(paths), {
-        ...options, source: { ...input, limits: { ...limits, min_interval_ms: 1000 } }, pause_signal: pause.signal,
+        ...options, source: { ...input, limits: { ...limits, min_interval_ms: recoveryIntervalMs.resume } }, pause_signal: pause.signal,
       })) {
         events.push(e);
         if (e.type === 'record_committed') pause.abort();

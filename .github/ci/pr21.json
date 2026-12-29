@@ -327,6 +327,7 @@
     "Windows rejects malformed receipts without publishing unverified input",
     "Windows binds each recovery phase to its own policy, request and attempt",
     "Native attempts cannot borrow active time from another recovery phase",
+    "Native recovery covers the observed robots-to-page interval on both attempts",
     "Native recovery distinguishes caller pause, interrupted work and completion",
     "Native slow page timing must fit the run that observed the timeout",
     "Windows inventories reject ambiguous paths, duplicate aliases and missing native libraries",
