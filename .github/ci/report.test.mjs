@@ -160,7 +160,7 @@ test('browser package checks require the same tarball and both HTTPS policies', 
   const check = r => checkBrowserConsumer(r, bytes, { probes, pkg, built });
   for (const inspectedRuns of [undefined, 0, 1, 18, 21, 23, '22', true])
     assert.throws(() => check({ ...report, inspectedRuns }), /Reinstalled/);
-  assert.equal(check(report).checks, 49);
+  assert.equal(check(report).checks, 50);
   assert.throws(() => check({ ...report, checks: [...report.checks, 'extra'] }), /Unexpected browser consumer/);
   assert.throws(() => checkConsumer(report, pkg.filename, bytes), /browser/i);
   assert.throws(() => check({ ...report, sha256: sha('previous archive') }));
@@ -737,7 +737,7 @@ test('archive must match bytes and cross-language checks from fresh consumer', (
     sha256: createHash('sha256').update(bytes).digest('hex') };
   for (const inspectedRuns of [undefined, 0, 1, 17, 19, 22, '18', true])
     assert.throws(() => checkConsumer({ ...report, inspectedRuns }, report.package, bytes), /Reinstalled/);
-  assert.equal(checkConsumer(report, report.package, bytes).checks, 44);
+  assert.equal(checkConsumer(report, report.package, bytes).checks, 45);
   assert.throws(() => checkConsumer({ ...report, checks: [...checks, 'extra'] }, report.package, bytes),
     /Unexpected consumer/);
   for (const name of checks)

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { checkInstall, checkUninstalled, dataDigest, windowsLaunchers } from '../../scripts/consumer-lifecycle.mjs';
 import { checkReinstalledHistory, jsonLines } from '../../scripts/cli-delivery.mjs';
+import { cleanupVerifier } from '../../scripts/consumer-cleanup.mjs';
 import { checkWindowsHistory, nativeRun } from './windows-consumer.mjs';
 
 const empty = { private: true, type: 'module' };
@@ -188,6 +189,94 @@ test('Reinstalled task history rejects changed projections, journals and substit
     await assert.rejects(checkReinstalledHistory(data, changed, inspect), /failed to verify run/);
   }
   assert.equal(await check(), 2);
+});
+
+function cleanupFixture(t) {
+  const { dir } = fixture(t);
+  const ids = ['1', '2'].map(n => '00000000-0000-4000-8000-00000000000' + n);
+  const deliveries = ids.map((run_id, i) => {
+    for (const root of i ? ['runs', 'exports'] : ['runs']) {
+      mkdirSync(join(dir, root, run_id), { recursive: true });
+      writeFileSync(join(dir, root, run_id, 'file'), 'abc');
+    }
+    return [
+      { type: 'run_started', seq: 1, run_id, data: { source_id: 'source' + i } },
+      { type: 'run_finished', seq: 2, run_id, data: { seq: 2, run_id, counts: { records: 0 } } },
+    ];
+  });
+  assert.throws(() => cleanupVerifier(dir, deliveries, ['missing']), /export inventory differs/);
+  const verify = cleanupVerifier(dir, deliveries, ['file']);
+  const paths = id => id === ids[0] ? ['runs/' + id] : ['runs/' + id, 'exports/' + id];
+  const receiptFile = id => join(dir, 'cleanup', id, 'receipt.json');
+  function remove(i) {
+    const run_id = ids[i], other = ids[1 - i], files = 1 + i, bytes = files * 3;
+    for (const path of paths(run_id)) rmSync(join(dir, path), { recursive: true });
+    mkdirSync(join(dir, 'cleanup', run_id), { recursive: true });
+    const receipt = { schema_version: '1', run_id, operation_id: '10000000-0000-4000-8000-00000000000' + i,
+      state: 'completed', source_id: 'source' + i, snapshot_seq: 2, items: [], files, bytes,
+      created_at: '2026-01-01T00:00:00.000Z', finished_at: '2026-01-01T00:00:01.000Z' };
+    const file = receiptFile(run_id);
+    write(file, receipt);
+    const result = { status: 'completed', scan_complete: true,
+      totals: { deleted_runs: 1, protected: 2, pending: 0, failed: 0, deleted_bytes: bytes, deleted_files: files },
+      entries: [
+        { run_id, paths: paths(run_id), outcome: 'deleted', reason: 'expired', bytes, files,
+          receipt_path: 'cleanup/' + run_id + '/receipt.json' },
+        { run_id: other, paths: i ? ['cleanup/' + other] : paths(other), outcome: 'protected',
+          reason: 'not_selected', receipt_path: null, bytes: 0, files: 0 },
+        { run_id: null, paths: ['maintenance.sqlite'], outcome: 'protected',
+          reason: 'out_of_scope', receipt_path: null, bytes: 0, files: 0 },
+      ] };
+    return { receipt, file, result };
+  }
+  return { dir, ids, verify, remove };
+}
+
+test('Cleanup results and receipts must match the original tasks, exports and deletion totals', t => {
+  const { ids, verify, remove } = cleanupFixture(t);
+  const first = remove(0);
+  verify.applied(first.result);
+  assert.throws(verify.reinstalled, /Missing cleanup result/);
+  const { receipt, file, result } = remove(1);
+  for (const mutate of [
+    r => r.status = 'partial', r => r.scan_complete = false, r => r.totals.deleted_files--,
+    r => r.entries[0].run_id = ids[0], r => r.entries[0].paths.pop(), r => r.entries[0].receipt_path = null,
+    r => r.entries[2] = r.entries[1], r => r.entries[1].bytes++, r => r.entries[1].outcome = 'deleted',
+  ]) {
+    const changed = structuredClone(result);
+    mutate(changed);
+    assert.throws(() => verify.applied(changed));
+  }
+  for (const change of [{ run_id: ids[0] }, { operation_id: first.receipt.operation_id }, { source_id: 'other' },
+    { snapshot_seq: 1 }, { bytes: 3 }, { files: 1 }, { items: [{}] }, { state: 'deleting' }, { finished_at: null }]) {
+    write(file, { ...receipt, ...change });
+    assert.throws(() => verify.applied(result));
+  }
+  // Even a consistent undercount across the report and receipt misses the export.
+  write(file, { ...receipt, files: 1 });
+  result.totals.deleted_files--;
+  result.entries[0].files--;
+  assert.throws(() => verify.applied(result), /Cleanup entries differ/);
+});
+
+test('Reinstalled cleanup rejects swapped receipts and remaining original or staged files', t => {
+  const { dir, ids, verify, remove } = cleanupFixture(t);
+  const first = remove(0);
+  verify.applied(first.result);
+  const second = remove(1);
+  verify.applied(second.result);
+  verify.reinstalled();
+  write(first.file, second.receipt);
+  write(second.file, first.receipt);
+  assert.throws(verify.reinstalled, { message: 'Cleanup receipt changed' });
+  write(first.file, first.receipt);
+  write(second.file, second.receipt);
+  for (const path of ['runs/' + ids[0], 'exports/' + ids[1], 'cleanup/' + ids[1] + '/exports', 'cleanup/extra']) {
+    mkdirSync(join(dir, path));
+    assert.throws(verify.reinstalled);
+    rmSync(join(dir, path), { recursive: true });
+  }
+  verify.reinstalled();
 });
 
 test('Windows inspect binds unique native run IDs to rows and the entire run inventory', t => {

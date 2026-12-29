@@ -13,6 +13,7 @@ import { fixture, source } from '../tests/fixture.mjs';
 import { trustedFixture } from '../tests/tls/trusted-fixture.mjs';
 import { browserInventory, json } from './dependency-inventory.mjs';
 import { checkUninstalled, consumerVerifier, dataDigest } from './consumer-lifecycle.mjs';
+import { cleanupVerifier } from './consumer-cleanup.mjs';
 import { checkDelivery, checkReinstalledHistory, checkRun, pauseAfterRecord } from './cli-delivery.mjs';
 import { checkBrowserRun, probeEvidence } from './browser-acceptance.mjs';
 import { decodeJson } from './install-browsers.mjs';
@@ -106,19 +107,30 @@ const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'np
   const paginationSite = ownSite(await discoveryFixture());
   await writeFile(config, JSON.stringify(discoverySource({ discovery: { next_selector: '.next' } })));
   await writeFile(request, JSON.stringify({ schema_version: '4', source_id: 'discovery', seed_urls: [paginationSite.base + '/pages'] }));
-  const paged = await exec(process.execPath, [cli, 'collect', '--source', config, '--request', request, '--data-dir', data_dir], { cwd: consumer, encoding: 'utf8', timeout: 15000 });
-  const pagedEvents = paged.stdout.trim().split('\n').map(JSON.parse);
+  const paged = await exec(process.execPath, [cli, 'collect', '--source', config, '--request', request, '--data-dir', data_dir], { cwd: consumer, encoding: 'buffer', timeout: 15000 });
+  const pagedEvents = await checkDelivery(paged.stdout, data_dir, installedSdk);
+  assert.equal(pagedEvents[0].data.source_id, 'discovery');
   assert.equal(pagedEvents.at(-1).data.status, 'success'); assert.equal(pagedEvents.at(-1).data.counts.records, 3);
+  const exported = [];
   for (const format of ['jsonl', 'json', 'csv']) {
-    const result = await exec(process.execPath, [cli, 'export', '--run-id', pagedEvents[0].run_id, '--data-dir', data_dir, '--format', format], { cwd: consumer, encoding: 'utf8', timeout: 10000 });
-    const report = JSON.parse(result.stdout), bytes = await readFile(join(data_dir, report.path));
+    const result = await exec(process.execPath, [cli, 'export', '--run-id', pagedEvents[0].run_id, '--data-dir', data_dir, '--format', format], { cwd: consumer, encoding: 'buffer', timeout: 10000 });
+    const report = installedSdk.exportSchema.parse(decodeJson(result.stdout, 'export', false));
+    assert.equal(report.run_id, pagedEvents[0].run_id);
+    assert.equal(report.snapshot_seq, pagedEvents.at(-1).data.seq);
+    assert.equal(report.format, format);
+    const name = report.export_id + '.' + format;
+    assert.equal(report.path, 'exports/' + report.run_id + '/' + name);
+    exported.push(name);
+    const bytes = await readFile(join(data_dir, report.path));
+    assert.equal(report.bytes, bytes.length);
     assert.equal(report.records, 3); assert.equal(report.sha256, createHash('sha256').update(bytes).digest('hex'));
   }
   const feedSite = ownSite(await feedFixture());
   await writeFile(config, JSON.stringify(feedSource()));
   await writeFile(request, JSON.stringify({schema_version:'4',source_id:'feed-fixture',seed_urls:[feedSite.base+'/rss',feedSite.base+'/atom']}));
-  const feed = await exec(process.execPath, [cli,'collect','--source',config,'--request',request,'--data-dir',data_dir], {cwd:consumer,encoding:'utf8',timeout:15000});
-  const feedEvents=feed.stdout.trim().split('\n').map(JSON.parse);
+  const feed = await exec(process.execPath, [cli,'collect','--source',config,'--request',request,'--data-dir',data_dir], {cwd:consumer,encoding:'buffer',timeout:15000});
+  const feedEvents = await checkDelivery(feed.stdout, data_dir, installedSdk);
+  assert.equal(feedEvents[0].data.source_id, 'feed-fixture');
   assert.equal(feedEvents.at(-1).data.status,'success');assert.equal(feedEvents.at(-1).data.counts.records,2);
   assert.deepEqual(feedEvents.filter(e=>e.type==='record_committed').map(e=>e.data.source_record_id),['0','urn:job:1']);
   const preview = await exec(process.execPath,[cli,'cleanup','--data-dir',data_dir,'--dry-run'],{cwd:consumer,encoding:'utf8',timeout:15000});
@@ -127,12 +139,15 @@ const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'np
   const preserved = await exec(process.execPath,[cli,'inspect','--run-id',feedEvents[0].run_id,'--data-dir',data_dir],{cwd:consumer,encoding:'utf8',timeout:10000});
   assert.equal(JSON.parse(preserved.stdout).counts.records,2);
   const cleanupTarget=feedEvents[0].run_id;
-  const applied=await exec(process.execPath,[cli,'cleanup','--data-dir',data_dir,'--apply','--retain-days','0','--run-id',cleanupTarget],{cwd:consumer,encoding:'utf8',timeout:15000});
-  const deleted=JSON.parse(applied.stdout);assert.equal(deleted.status,'completed');assert.equal(deleted.totals.deleted_runs,1);
-  const receipt=JSON.parse(await readFile(join(data_dir,'cleanup',cleanupTarget,'receipt.json'),'utf8'));assert.equal(receipt.state,'completed');assert.deepEqual(receipt.items,[]);
+  const cleanups = cleanupVerifier(data_dir, [feedEvents, pagedEvents], exported);
+  function checkCleanup(output) {
+    cleanups.applied(installedSdk.cleanupResultSchema.parse(decodeJson(output, 'cleanup result', false)));
+  }
+  const applied=await exec(process.execPath,[cli,'cleanup','--data-dir',data_dir,'--apply','--retain-days','0','--run-id',cleanupTarget],{cwd:consumer,encoding:'buffer',timeout:15000});
+  checkCleanup(applied.stdout);
   await assert.rejects(()=>exec(process.execPath,[cli,'export','--data-dir',data_dir,'--run-id',cleanupTarget],{cwd:consumer,encoding:'utf8'}),e=>e.code===4&&JSON.parse(e.stdout).error.code==='RESUME_INCOMPATIBLE');
-  const cleanupSdk=await exec(process.execPath,['--input-type=module','-e',`import {executeCleanup,cleanupResultSchema} from 'web-collector-core';const result=cleanupResultSchema.parse(await executeCleanup({data_dir:process.argv[1],retain_days:0,run_ids:[process.argv[2]]}));console.log(JSON.stringify(result));`,data_dir,pagedEvents[0].run_id],{cwd:consumer,encoding:'utf8',timeout:15000});
-  assert.equal(JSON.parse(cleanupSdk.stdout).totals.deleted_runs,1);
+  const cleanupSdk=await exec(process.execPath,['--input-type=module','-e',`import {executeCleanup} from 'web-collector-core';const result=await executeCleanup({data_dir:process.argv[1],retain_days:0,run_ids:[process.argv[2]]});console.log(JSON.stringify(result));`,data_dir,pagedEvents[0].run_id],{cwd:consumer,encoding:'buffer',timeout:15000});
+  checkCleanup(cleanupSdk.stdout);
   const manifestPath=await adapterManifest(join(temporary,'adapter-bundle'),{seeds:[paginationSite.base+'/plugin-list']});
   await writeFile(config,JSON.stringify(pluginSource()));
   const pluginCli=await exec(process.execPath,[cli,'collect','--source',config,'--adapters',manifestPath,'--data-dir',data_dir],{cwd:consumer,encoding:'utf8',timeout:20000});
@@ -394,6 +409,7 @@ const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'np
   assert.deepEqual(inspect(), installation);
   assert.equal(dataDigest(data_dir), saved, 'Offline reinstall changed consumer data');
   verifyPackagedBuild(process.cwd(), pack.files, installed);
+  cleanups.reinstalled();
   // Run through the reinstalled command. On Windows avoid invoking a batch shim through a shell.
   const inspectedRuns = await checkReinstalledHistory(data_dir, history, async id => {
     const args = ['inspect', '--run-id', id, '--data-dir', data_dir];
@@ -411,5 +427,5 @@ const npm = async args => exec(process.env.npm_execpath ? process.execPath : 'np
       'relocated-python-record-envelope','relocated-python-terminal-error','relocated-python-backend-order',
       'relocated-python-retry-eligibility','relocated-rf4-sdk-types', 'uninstall-preserves-run', 'offline-reinstall-inspect',
       'consumer-lock-consistency', 'uninstall-clears-dependencies', 'consumer-data-preserved',
-      'offline-reinstall-all-runs', 'reinstalled-consumer-uninstall', ...browserChecks] }));
+      'offline-reinstall-all-runs', 'offline-reinstall-cleanup-receipts', 'reinstalled-consumer-uninstall', ...browserChecks] }));
 }

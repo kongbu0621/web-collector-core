@@ -305,6 +305,8 @@
     "Uninstall and reinstall preserve every run, projection, session and cleanup artifact",
     "Reinstalled commands must read every retained task and match strict output to the original delivery",
     "Reinstalled task history rejects changed projections, journals and substituted deliveries",
+    "Cleanup results and receipts must match the original tasks, exports and deletion totals",
+    "Reinstalled cleanup rejects swapped receipts and remaining original or staged files",
     "Windows npm launchers require all three relative targets and stable contents",
     "Windows inspect binds unique native run IDs to rows and the entire run inventory",
     "Windows inspect rejects altered summaries and missing projections without printing fixture data",
@@ -451,6 +453,7 @@
     "uninstall-clears-dependencies",
     "consumer-data-preserved",
     "offline-reinstall-all-runs",
+    "offline-reinstall-cleanup-receipts",
     "reinstalled-consumer-uninstall"
   ]
 }
