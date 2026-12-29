@@ -103,6 +103,12 @@ export function checkRequiredChildren(path, pin, resolve, { reviewed = false } =
     assert.ok(installed, 'Missing dependency ' + name + ' of ' + path);
     checkVersion(name, spec, installed);
   }
+  // npm lets an optional declaration override a regular one. Only absence
+  // is optional: an installed copy still has to satisfy the effective spec.
+  for (const [name, spec] of Object.entries(pin?.optionalDependencies ?? {})) {
+    const installed = resolve(name);
+    if (installed) checkVersion(name, spec, installed);
+  }
   for (const [name, spec] of Object.entries(pin?.peerDependencies ?? {})) {
     // npm gives an ordinary or optional dependency precedence for the same name.
     if (Object.hasOwn(pin.dependencies ?? {}, name) || Object.hasOwn(pin.optionalDependencies ?? {}, name)) continue;

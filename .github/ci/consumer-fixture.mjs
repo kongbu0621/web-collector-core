@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { consumerReport } from '../../scripts/dependency-inventory.mjs';
+import { appliesTo } from '../../scripts/consumer-resolution.mjs';
 
 const lock = JSON.parse(readFileSync('package-lock.json'));
 const catalog = JSON.parse(readFileSync('docs/evidence/v01-consumer-notices.json'));
@@ -12,15 +13,13 @@ export function changeMinimatch(rows) {
 }
 
 export function installation(platform, change = () => {}) {
-  const [os, cpu] = platform.split('-');
   const pins = { ...lock.packages };
   delete pins[''];
   for (const path of catalog.sourceOnly) delete pins[path];
   for (const delta of catalog.differences) pins[delta.path] = { ...delta, ...catalog.manifests[delta.path] };
   const rows = Object.entries(pins).map(([path, pin]) => ({
     path, version: pin.version, license: pin.license, integrity: pin.integrity,
-    installed: (!pin.os || pin.os.includes(os)) && (!pin.cpu || pin.cpu.includes(cpu)) &&
-      (!pin.libc || (os === 'linux' && pin.libc.includes('glibc'))),
+    installed: appliesTo(pin, platform),
   }));
   change(rows);
   return consumerReport(rows, lock);

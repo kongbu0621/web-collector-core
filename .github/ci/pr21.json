@@ -355,6 +355,8 @@
     "archive review validates the observed installation before writing portable notices",
     "A30 resolves peers beside or above the importer and checks the nearest version",
     "A30 permits absent optional peers but validates present peers and exclusive bounds",
+    "A30 checks the nearest installed optional dependency and respects optional overrides",
+    "A30 matches npm platform exclusions, standalone any and unavailable libc",
     "native installs and replay agree on consumer platform and required imports",
     "installed package platform selectors must agree with the consumer lock",
     "a self-consistent consumer inventory must include installed direct pins",

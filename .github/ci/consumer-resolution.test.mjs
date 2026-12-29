@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { checkRequiredChildren, json, verifyTree } from '../../scripts/dependency-inventory.mjs';
-import { installedConsumerReport } from '../../scripts/consumer-resolution.mjs';
+import { appliesTo, installedConsumerReport } from '../../scripts/consumer-resolution.mjs';
 import { installation } from './consumer-fixture.mjs';
-import { reviewConsumer } from './report.mjs';
+import { checkResolution, reviewConsumer } from './report.mjs';
 
 test('archive review validates the observed installation before writing portable notices', () => {
   execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['-IB', '.github/ci/test-consumer-archives.py']);
@@ -49,6 +49,44 @@ test('A30 permits absent optional peers but validates present peers and exclusiv
   for (const v of ['1.63.0', '2.0.0', '1.62.0-rc.1', '01.0.0']) assert.throws(() => check(v), /Dependency range/);
   pin.peerDependenciesMeta.engine.optional = false;
   assert.throws(() => check(), /Missing peer/);
+});
+
+test('A30 checks the nearest installed optional dependency and respects optional overrides', () => {
+  const pin = { dependencies: { extra: '2.0.0' }, optionalDependencies: { extra: '^1.0.0' } };
+  const check = version => checkRequiredChildren('parent', pin, () => version && { version }, { reviewed: true });
+  check();
+  check('1.1.0');
+  assert.throws(() => check('2.0.0'), /Dependency range/);
+  for (const platform of ['linux-x64', 'linux-arm64', 'win32-x64']) {
+    const child = 'node_modules/@crawlee/impit-client';
+    const nested = 'node_modules/@crawlee/basic/' + child;
+    const inspect = edit => checkResolution(installation(platform, rows => {
+      edit(rows, rows.find(row => row.path === child));
+    }), platform);
+    assert.equal(inspect((rows, row) => rows.splice(rows.indexOf(row), 1)), 12);
+    assert.equal(inspect((rows, row) => rows.push({ ...row, path: nested })), 12);
+    assert.throws(() => inspect((rows, row) => rows.push({
+      ...row, path: nested, version: '4.0.1', integrity: 'sha512-' + Buffer.alloc(64, 38).toString('base64'),
+    })), /Exact dependency @crawlee\/impit-client of node_modules\/@crawlee\/basic/);
+  }
+});
+
+test('A30 matches npm platform exclusions, standalone any and unavailable libc', () => {
+  for (const os of [null, [], [''], [null], 'linux']) {
+    assert.throws(() => appliesTo({ os }, 'linux-x64'), /Invalid platform selector/);
+  }
+  for (const platform of ['linux-x64', 'linux-arm64', 'win32-x64']) {
+    const [os, cpu] = platform.split('-');
+    assert.ok(appliesTo({ os: ['!darwin'], cpu: ['any'] }, platform));
+    assert.ok(appliesTo({ os: ['any'], cpu: ['!ia32', cpu] }, platform));
+    assert.ok(!appliesTo({ os: [os, '!' + os] }, platform));
+    assert.ok(!appliesTo({ cpu: ['!' + cpu, cpu] }, platform));
+    assert.ok(!appliesTo({ os: ['any', 'darwin'] }, platform));
+    for (const libc of [['!musl'], ['any'], ['glibc', '!musl']]) {
+      assert.equal(appliesTo({ libc }, platform), os === 'linux');
+    }
+    assert.ok(!appliesTo({ libc: ['!glibc'] }, platform));
+  }
 });
 
 test('native installs and replay agree on consumer platform and required imports', () => {

@@ -22,10 +22,21 @@ export function resolutionContext(lock, { differences, manifests }) {
   return { lock, known, identities: new Map() };
 }
 
+// Match npm's platform lists. An explicit exclusion takes precedence, and
+// a list containing only exclusions allows every other value.
+function matchesPlatform(values, target) {
+  if (values === undefined) return true;
+  assert.ok(Array.isArray(values) && values.length && values.every(v => typeof v === 'string' && v),
+    'Invalid platform selector');
+  if (!target || values.includes('!' + target)) return false;
+  return (values.length === 1 && values[0] === 'any') || values.includes(target) ||
+    values.every(v => v.startsWith('!'));
+}
+
 export function appliesTo(pin, platform) {
   const [os, cpu] = platform.split('-');
-  return (!pin.os || pin.os.includes(os)) && (!pin.cpu || pin.cpu.includes(cpu)) &&
-    (!pin.libc || (os === 'linux' && pin.libc.includes('glibc')));
+  return matchesPlatform(pin.os, os) && matchesPlatform(pin.cpu, cpu) &&
+    matchesPlatform(pin.libc, os === 'linux' ? 'glibc' : undefined);
 }
 
 const parentPackage = path => path.slice(0, Math.max(0, path.lastIndexOf('/node_modules/')));
@@ -86,8 +97,8 @@ function checkConsumerTree(inventory, { lock, known, identities, live }, platfor
   }
   for (const [path, row] of installed) {
     const pin = known.get(row.integrity);
-    checkRequiredChildren(path, pin, name => resolveInstalled(installed, path, name), { reviewed: !live });
     if (platform) checkPlatformChildren(installed, path, pin, lock, platform);
+    checkRequiredChildren(path, pin, name => resolveInstalled(installed, path, name), { reviewed: !live });
   }
   return direct.length;
 }

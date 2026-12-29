@@ -55,6 +55,10 @@
 3. 对照受测提交的源码、文档和归档里的 `dist/`，使用同版本 npm 运行 `npm pack --ignore-scripts --offline --dry-run --json`。结果应与 `pack.json` 一致，避免混入同版本号的旧包。
 4. 查看 `consumer.json` 的 `consumerDependencies`。独立安装、原包复核和汇总共用依赖解析检查，按实际安装路径优先核对最近的副本，未安装的可选包不参与查找。每个运行时直接依赖的版本、SHA-512 完整性值和许可声明必须与源码锁一致。通过数量见 `result.json` 的 `checks` 数组中 `id` 为 `consumer` 的 `evidence.directDependencies`。
 5. 核对差异清单的路径、版本、许可和摘要格式。对能按完整性值在源码锁中找到的安装包，复查包名、版本、许可和必需依赖。现场检查和归档复验都从引用方开始查找最近的已安装副本。声明精确版本时须逐字匹配，例如 `playwright` 要求的 `playwright-core 1.62.0` 不能由外层的 `1.62.1` 代替。同伴依赖（`peerDependencies`）须安装在引用包的同级或上层，不能由引用包自己的私有副本遮蔽。标为可选的同伴依赖允许缺失，存在时仍须满足版本约束。例如 `camoufox-js` 要求 `playwright-core <1.63.0`，`update-browserslist-db` 要求 `browserslist >= 4.21.0`。新版本的完整依赖关系由独立安装步骤根据消费端自己的锁文件和实际安装树检查。发布前复核差异项及只在源码树出现的依赖。
+
+   普通可选依赖（`optionalDependencies`）与同名普通依赖同时声明时，以可选声明为准。允许缺席，能解析到的最近副本仍须满足版本要求。例如 `@crawlee/basic` 发现私有的 `@crawlee/impit-client@4.0.1` 时，即使外层另有符合要求的 `4.0.0`，也判为失败。当前平台需要的原生包仍须安装。
+
+   本项目复核的 `os`、`cpu`、`libc` 条件使用非空字符串数组。单独的 `any` 匹配任意已知值，排除项优先。只列排除项时，未被排除的值均可用。存在正向条件时还需命中其中一项。Linux 验收环境使用 glibc，Windows 不匹配任何显式 libc 条件。
 6. 核对 `architecture.json` 中 RF4 原有的 54 个测试及辅助文件。39 个保持不变，15 个修订路径须与清单一致。架构脚本在独立工作树上核验文件内容。
 7. 在 `compatibility.json` 中分别对照已结束任务（`terminal`）和暂停任务（`paused`）的 `*_content_sha256` 与 `*_after_inspect_sha256`。两组各自记录新版首次读取前后的 `config.json`、`state.json`、`events.jsonl`、`records.jsonl` 和 `run.sqlite`，同一任务的文件摘要必须保持不变。旧归档缺少首读前的快照，只能用原提交的校验器复核。
 

@@ -28,20 +28,23 @@ with tempfile.TemporaryDirectory() as directory:
     root = Path(directory)
     command = [sys.executable, '-IB', str(Path('scripts/review-archives.py').resolve()),
                '--cache', 'empty', '--archives', '.']
-    loader, child, binary, peer = ('node_modules/' + name for name in ('loader', 'child', 'binary', 'peer'))
+    loader, child, binary, peer, extra = ('node_modules/' + name for name in ('loader', 'child', 'binary', 'peer', 'addon'))
     packages = {'': dict(dependencies={'loader': '1.0.0'}),
-                loader: package(root, 'loader', dependencies={'child': '^1.0.0'}, optionalDependencies={'binary': '1.0.0'},
+                loader: package(root, 'loader', dependencies={'child': '^1.0.0'},
+                                optionalDependencies={'binary': '1.0.0', 'addon': '^2.0.0'},
                                 peerDependencies={'peer': '<2.0.0', 'extra': '^1.0.0'},
                                 peerDependenciesMeta={'extra': {'optional': True}}),
-                child: package(root, 'child'), binary: package(root, 'binary', os=['linux'], cpu=['x64']),
-                peer: package(root, 'peer')}
+                child: package(root, 'child', os=['!darwin'], cpu=['any']),
+                binary: package(root, 'binary', os=['linux'], cpu=['x64'], libc=['!musl']),
+                peer: package(root, 'peer'), extra: package(root, 'addon')}
     lock = dict(name='example', packages=packages)
     (root / 'package-lock.json').write_text(json.dumps(lock))
     docs = root / 'docs/evidence'
     docs.mkdir(parents=True)
     subprocess.run([*command, '--output', 'docs/evidence/v01-npm-notices.json'], cwd=root, check=True)
 
-    def check(omitted=(), excluded=(), options=(), error=None):
+    def check(omitted=(), excluded=(), options=(), error=None, with_extra=False):
+        excluded = sorted(excluded) if with_extra else sorted([*excluded, extra])
         rows = [dict(path=p, version=v['version'], license=v['license'], integrity=v['integrity'], installed=p not in omitted)
                 for p, v in sorted(packages.items()) if p and p not in excluded]
         digest = hashlib.sha256(json.dumps(rows, separators=(',', ':')).encode()).hexdigest()
@@ -60,6 +63,7 @@ with tempfile.TemporaryDirectory() as directory:
     check(omitted=[binary], options=['--platform', 'win32-x64'])
     check(omitted=[binary], error='platform packages')
     check(omitted=[child], error='platform packages')
+    check(with_extra=True, options=['--output', 'invalid.json'], error='Dependency range addon')
     for path, error in [(child, 'Missing dependency'), (binary, 'native dependency'), (loader, 'direct dependency'),
                         (peer, 'Missing peer')]:
         check(excluded=[path], options=['--output', 'invalid.json'], error=error)
