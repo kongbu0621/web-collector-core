@@ -39,12 +39,12 @@ function installedPaths(directory, packages) {
 }
 
 // Resolve the nearest installed copy from the importing package.
-function dependencyPath(installed, parent, name) {
+export function dependencyPath(installed, parent, name) {
   let base = parent;
   while (true) {
     const path = (base ? base + '/' : '') + 'node_modules/' + name;
     if (installed.has(path)) return path;
-    assert.ok(base, 'Missing dependency ' + name + ' of ' + parent);
+    if (!base) return;
     base = base.slice(0, Math.max(0, base.lastIndexOf('/node_modules/')));
   }
 }
@@ -64,6 +64,11 @@ function compare(a, b) {
 export function matchesReviewedRange(version, spec) {
   const actual = numeric(version.replace(/\+[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*$/, ''));
   if (spec === '*') return actual !== null;
+  const upper = /^< *(\d+\.\d+\.\d+)$/.exec(spec);
+  if (upper) {
+    const max = numeric(upper[1]);
+    return max && !!actual && compare(actual, max) < 0;
+  }
   const range = /^([~^])(\d+\.\d+\.\d+)$/.exec(spec);
   if (range) {
     const min = numeric(range[2]);
@@ -83,10 +88,7 @@ export function matchesReviewedRange(version, spec) {
 }
 
 export function checkRequiredChildren(path, pin, resolve, { reviewed = false } = {}) {
-  for (const [name, spec] of Object.entries(pin?.dependencies ?? {})) {
-    if (Object.hasOwn(pin.optionalDependencies ?? {}, name)) continue;
-    const installed = resolve(name);
-    assert.ok(installed, 'Missing dependency ' + name + ' of ' + path);
+  function checkVersion(name, spec, installed) {
     if (/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(spec)) {
       assert.equal(installed.version, spec, 'Exact dependency ' + name + ' of ' + path);
     } else {
@@ -95,10 +97,27 @@ export function checkRequiredChildren(path, pin, resolve, { reviewed = false } =
       assert.notEqual(valid, false, 'Dependency range ' + name + ' of ' + path + ' requires ' + spec);
     }
   }
+  for (const [name, spec] of Object.entries(pin?.dependencies ?? {})) {
+    if (Object.hasOwn(pin.optionalDependencies ?? {}, name)) continue;
+    const installed = resolve(name);
+    assert.ok(installed, 'Missing dependency ' + name + ' of ' + path);
+    checkVersion(name, spec, installed);
+  }
+  for (const [name, spec] of Object.entries(pin?.peerDependencies ?? {})) {
+    // npm gives an ordinary or optional dependency precedence for the same name.
+    if (Object.hasOwn(pin.dependencies ?? {}, name) || Object.hasOwn(pin.optionalDependencies ?? {}, name)) continue;
+    const installed = resolve(name);
+    if (!installed && pin.peerDependenciesMeta?.[name]?.optional === true) continue;
+    assert.ok(installed, 'Missing peer ' + name + ' of ' + path);
+    // A peer belongs beside the importer or higher up. A private copy
+    // shadows that peer even when both versions satisfy the range.
+    assert.notEqual(installed.path, path + '/node_modules/' + name, 'Private peer ' + name + ' of ' + path);
+    checkVersion(name, spec, installed);
+  }
 }
 
 export function checkManifest(path, observed, expected) {
-  for (const key of ['dependencies', 'optionalDependencies']) {
+  for (const key of ['dependencies', 'optionalDependencies', 'peerDependencies', 'peerDependenciesMeta']) {
     assert.deepEqual(observed[key] ?? {}, expected[key] ?? {}, path + ' ' + key);
   }
   for (const key of ['os', 'cpu', 'libc']) assert.deepEqual(observed[key], expected[key], path + ' ' + key);
@@ -129,6 +148,7 @@ export function verifyTree(directory, lock, project, tarball) {
     assert.deepEqual(entry[section], project[section], section);
     for (const [name, version] of Object.entries(project[section])) {
       const path = dependencyPath(installed, root, name);
+      assert.ok(path, 'Missing dependency ' + name + ' of ' + root);
       assert.equal(packages[path].version, version, path);
     }
   }
@@ -149,7 +169,10 @@ export function verifyTree(directory, lock, project, tarball) {
       assert.equal(local.version, version, path);
       assert.equal(local.license, license, path);
       checkManifest(path, local, pin);
-      checkRequiredChildren(path, pin, child => packages[dependencyPath(installed, path, child)]);
+      checkRequiredChildren(path, pin, child => {
+        const target = dependencyPath(installed, path, child);
+        return target && { path: target, version: packages[target].version };
+      });
     } else assert.equal(pin.optional, true, 'Missing non-optional ' + path);
     inventory.push({ path, version, license, integrity, installed: installed.has(path) });
   }

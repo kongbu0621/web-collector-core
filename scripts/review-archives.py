@@ -66,11 +66,16 @@ def get(raw, args, name):
 def resolution_fields(manifest):
     # npm can omit empty dependency objects from the lock.
     result = {}
-    for key in ('dependencies', 'optionalDependencies'):
+    for key in ('dependencies', 'optionalDependencies', 'peerDependencies'):
         entries = manifest.get(key, {})
         require(isinstance(entries, dict) and all(isinstance(v, str) and v for v in entries.values()), key)
         if entries:
             result[key] = dict(sorted(entries.items()))
+    meta = manifest.get('peerDependenciesMeta', {})
+    require(isinstance(meta, dict) and all(isinstance(row, dict) and
+            isinstance(row.get('optional', False), bool) for row in meta.values()), 'peerDependenciesMeta')
+    if meta:
+        result['peerDependenciesMeta'] = dict(sorted(meta.items()))
     for key in ('os', 'cpu', 'libc'):
         if key in manifest:
             values = manifest[key]

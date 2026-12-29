@@ -24,7 +24,7 @@ node scripts/verify-dependencies.mjs
 
 独立 npm 包声明 12 个精确版本的直接依赖。间接依赖范围由安装时的 npm 解析。复核时源码锁有 145 项，消费端锁有 144 项，源码专用的 TypeScript 未随包安装。在 Linux x64、Windows x64 与 GX10 的预期清单中，各有 15 个其他平台可选包被省略。不能用 Linux 的二进制清单证明 Windows 验收。
 
-[消费端差异及许可文件](evidence/v01-consumer-notices.json)列出发生变化的 20 个包，包括版本、许可、SHA-512 和共 20 个许可文件的 SHA-256。复核时用实际归档里的 consumer.json 重建安装清单摘要，先核对源码锁全部原包，再复核差异项。下面命令不下载依赖，本地缺少原包时可显式使用前述补取选项。
+[消费端差异及许可文件](evidence/v01-consumer-notices.json)列出发生变化的 21 个包，包括版本、许可、SHA-512 和共 21 个许可文件的 SHA-256。复核时用实际归档里的 consumer.json 重建安装清单摘要，先核对源码锁全部原包，再复核差异项。下面命令不下载依赖，本地缺少原包时可显式使用前述补取选项。
 
 ```bash
 python3 scripts/review-archives.py --cache "$(npm config get cache)" --archives /absolute/package-archives --consumer /absolute/consumer.json --platform linux-x64
@@ -32,13 +32,13 @@ python3 scripts/review-archives.py --cache "$(npm config get cache)" --archives 
 
 公共工作流分别核对 Linux 两次干净安装和 Windows 原生安装。间接版本、完整性值、声明或来源专用路径变化时保留实际结果，消费端复核项标为 BLOCKED。应重新检查新增和移除的依赖、原包和许可，再更新差异清单。清点完成不代表已获准重打包或再分发。
 
-清单的 `manifests` 按差异包路径保存原包声明的依赖、可选依赖和平台条件。无相关声明的包也保留空对象。当前 20 份清单共有 17 条必需依赖。例如，消费端的 `minimatch@11.0.28` 要求 `@isaacs/nonrecursive-glob-match@^1.1.13` 和 `brace-expansion@^5.1.6`，仅符合源码锁旧版的范围仍可能导致验收失败。
+清单的 `manifests` 按差异包路径保存原包声明的依赖、可选依赖、同伴依赖及其可选标记和平台条件。无相关声明的包也保留空对象。当前 21 份清单包含 17 条普通必需依赖和 1 条必需同伴依赖。例如，消费端的 `minimatch@11.0.31` 要求 `@isaacs/nonrecursive-glob-match@^1.1.14` 和 `brace-expansion@^5.1.6`，仅符合源码锁旧版的范围仍可能导致验收失败。
 
 使用 `--consumer` 时须安装项目指定版本的 Node。默认平台为 Linux x64，与 CI 独立安装任务一致。复核其他平台的消费端记录时，按记录来源显式指定 `--platform win32-x64` 或 `--platform linux-arm64`。脚本在比较清单或用 `--output` 写出新清单前，根据原包声明、实际省略路径和目标平台复查安装树，不执行原包代码。清单本身仍可跨平台使用。
 
 原包复核和 CI 按实际安装位置检查已知原包的依赖关系，覆盖当前使用的精确版本、插入符、波浪号、通配符 `*`、最低版本和带上界的区间。回放遇到尚未支持的范围语法会失败。新解析仍由 npm 安装，未复核原包的完整依赖声明只能在实装时检查，A30 保持阻塞。更新清单后须重新核对候选中的清单摘要。历史运行应在原提交上回放。
 
-[主干严格验收 52031850581](https://github.com/kongbu0621/web-collector-core/actions/runs/52031850581) 中，同一安装包在 Linux 汇总任务解析到 `minimatch@11.0.28`，早先的双浏览器和 Windows 任务仍解析到 `11.0.27`。该次 A30 保留 BLOCKED。按汇总归档的 `consumer.json` 复核两版原包，运行依赖和 BlueOak-1.0.0 的 `LICENSE.md` 摘要不变。当前消费端清单只接受新解析及其对应的完整性值。源码锁仍为 `11.0.12`。本清单用于验收，不能固定将来安装的间接版本。消费方需要重复构建时，应保留自己首次验证通过的锁文件，之后用 `npm ci` 复装。
+[主干严格验收 52031850581](https://github.com/kongbu0621/web-collector-core/actions/runs/52031850581) 中，同一安装包在 Linux 汇总任务解析到 `minimatch@11.0.31`，早先的双浏览器和 Windows 任务仍解析到 `11.0.27`。该次 A30 保留 BLOCKED。按汇总归档的 `consumer.json` 复核两版原包，运行依赖和 BlueOak-1.0.0 的 `LICENSE.md` 摘要不变。本轮重新核验了 `minimatch@11.0.31`、`@isaacs/nonrecursive-glob-match@1.1.14` 和 `adm-zip@0.6.3` 的原包及许可文件。当前消费端清单只接受新解析及其对应的完整性值。源码锁仍为 `11.0.12`。本清单用于验收，不能固定将来安装的间接版本。消费方需要重复构建时，应保留自己首次验证通过的锁文件，之后用 `npm ci` 复装。
 
 ## 需要单独复核的依赖
 

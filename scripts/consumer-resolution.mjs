@@ -2,7 +2,7 @@
 // Archive manifests are data. No installed package is loaded by this module.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { checkManifest, checkRequiredChildren, consumerReport, json } from './dependency-inventory.mjs';
+import { checkManifest, checkRequiredChildren, consumerReport, dependencyPath, json } from './dependency-inventory.mjs';
 
 export const consumerPlatforms = Object.freeze(['linux-x64', 'linux-arm64', 'win32-x64']);
 
@@ -13,9 +13,10 @@ export function resolutionContext(lock, { differences, manifests }) {
     if (path) known.set(pin.integrity, { ...pin, name: path.split('node_modules/').at(-1) });
   }
   for (const pin of differences) {
-    const { dependencies, optionalDependencies, os, cpu, libc } = manifests[pin.path];
+    const { dependencies, optionalDependencies, peerDependencies, peerDependenciesMeta, os, cpu, libc } = manifests[pin.path];
     if (!known.has(pin.integrity)) known.set(pin.integrity, {
-      ...pin, dependencies, optionalDependencies, os, cpu, libc, name: pin.path.split('node_modules/').at(-1),
+      ...pin, dependencies, optionalDependencies, peerDependencies, peerDependenciesMeta,
+      os, cpu, libc, name: pin.path.split('node_modules/').at(-1),
     });
   }
   return { lock, known, identities: new Map() };
@@ -32,12 +33,7 @@ const parentPackage = path => path.slice(0, Math.max(0, path.lastIndexOf('/node_
 // Resolve the installed copy, including a scoped package nested under the
 // consumer. A lock entry omitted on this platform cannot satisfy an import.
 function resolveInstalled(installed, parent, name) {
-  for (;;) {
-    const path = (parent ? parent + '/' : '') + 'node_modules/' + name;
-    if (installed.has(path)) return installed.get(path);
-    if (!parent) return;
-    parent = parentPackage(parent);
-  }
+  return installed.get(dependencyPath(installed, parent, name));
 }
 
 // A platform binary can be relocated by npm. Resolve from the actual loader,

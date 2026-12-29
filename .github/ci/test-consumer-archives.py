@@ -28,10 +28,13 @@ with tempfile.TemporaryDirectory() as directory:
     root = Path(directory)
     command = [sys.executable, '-IB', str(Path('scripts/review-archives.py').resolve()),
                '--cache', 'empty', '--archives', '.']
-    loader, child, binary = ('node_modules/' + name for name in ('loader', 'child', 'binary'))
+    loader, child, binary, peer = ('node_modules/' + name for name in ('loader', 'child', 'binary', 'peer'))
     packages = {'': dict(dependencies={'loader': '1.0.0'}),
-                loader: package(root, 'loader', dependencies={'child': '^1.0.0'}, optionalDependencies={'binary': '1.0.0'}),
-                child: package(root, 'child'), binary: package(root, 'binary', os=['linux'], cpu=['x64'])}
+                loader: package(root, 'loader', dependencies={'child': '^1.0.0'}, optionalDependencies={'binary': '1.0.0'},
+                                peerDependencies={'peer': '<2.0.0', 'extra': '^1.0.0'},
+                                peerDependenciesMeta={'extra': {'optional': True}}),
+                child: package(root, 'child'), binary: package(root, 'binary', os=['linux'], cpu=['x64']),
+                peer: package(root, 'peer')}
     lock = dict(name='example', packages=packages)
     (root / 'package-lock.json').write_text(json.dumps(lock))
     docs = root / 'docs/evidence'
@@ -57,5 +60,12 @@ with tempfile.TemporaryDirectory() as directory:
     check(omitted=[binary], options=['--platform', 'win32-x64'])
     check(omitted=[binary], error='platform packages')
     check(omitted=[child], error='platform packages')
-    for path, error in [(child, 'Missing dependency'), (binary, 'native dependency'), (loader, 'direct dependency')]:
+    for path, error in [(child, 'Missing dependency'), (binary, 'native dependency'), (loader, 'direct dependency'),
+                        (peer, 'Missing peer')]:
         check(excluded=[path], options=['--output', 'invalid.json'], error=error)
+    # The source lock alone cannot turn a required peer into an optional one.
+    packages[loader]['peerDependenciesMeta']['peer'] = {'optional': True}
+    (root / 'package-lock.json').write_text(json.dumps(lock))
+    result = subprocess.run([*command, '--output', 'invalid.json'], cwd=root, capture_output=True, text=True)
+    assert result.returncode and 'source manifest mismatch' in result.stderr
+    assert not (root / 'invalid.json').exists()

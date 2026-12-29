@@ -4,13 +4,51 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { json, verifyTree } from '../../scripts/dependency-inventory.mjs';
+import { checkRequiredChildren, json, verifyTree } from '../../scripts/dependency-inventory.mjs';
 import { installedConsumerReport } from '../../scripts/consumer-resolution.mjs';
 import { installation } from './consumer-fixture.mjs';
 import { reviewConsumer } from './report.mjs';
 
 test('archive review validates the observed installation before writing portable notices', () => {
   execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['-IB', '.github/ci/test-consumer-archives.py']);
+});
+
+test('A30 resolves peers beside or above the importer and checks the nearest version', () => {
+  for (const platform of ['linux-x64', 'linux-arm64', 'win32-x64']) {
+    const review = change => reviewConsumer(installation(platform, change), platform);
+    const peer = 'node_modules/playwright-core';
+    // Playwright's private copy is not visible to camoufox-js.
+    assert.throws(() => review(rows => rows.splice(rows.findIndex(r => r.path === peer), 1)), /Missing peer/);
+    for (const [owner, name, good, bad] of [
+      ['camoufox-js', 'playwright-core', '1.62.9', '1.63.0'],
+      ['update-browserslist-db', 'browserslist', '4.21.0', '4.20.9'],
+    ]) {
+      const nested = (version, local = false) => review(rows => {
+        const prefix = 'node_modules/web-collector-core/';
+        const importer = rows.find(r => r.path === 'node_modules/' + owner);
+        rows.push({ ...importer, path: prefix + importer.path });
+        if (version) rows.push({
+          path: prefix + (local ? importer.path + '/' : '') + 'node_modules/' + name,
+          version, license: 'MIT', integrity: 'sha512-' + Buffer.alloc(64, 37).toString('base64'), installed: true,
+        });
+      });
+      assert.equal(nested().status, 'BLOCKED');
+      assert.equal(nested(good).status, 'BLOCKED');
+      assert.throws(() => nested(bad), /Dependency range/);
+      assert.throws(() => nested(good, true), /Private peer/);
+    }
+  }
+});
+
+test('A30 permits absent optional peers but validates present peers and exclusive bounds', () => {
+  const pin = { peerDependencies: { engine: '<1.63.0' }, peerDependenciesMeta: { engine: { optional: true } } };
+  const check = version => checkRequiredChildren('node_modules/plugin', pin,
+    () => version && { version, path: 'node_modules/engine' }, { reviewed: true });
+  check();
+  check('1.62.99+build.1');
+  for (const v of ['1.63.0', '2.0.0', '1.62.0-rc.1', '01.0.0']) assert.throws(() => check(v), /Dependency range/);
+  pin.peerDependenciesMeta.engine.optional = false;
+  assert.throws(() => check(), /Missing peer/);
 });
 
 test('native installs and replay agree on consumer platform and required imports', () => {
@@ -33,6 +71,8 @@ test('native installs and replay agree on consumer platform and required imports
       ['node_modules/impit-linux-arm64-gnu', 'cpu', ['x64']],
       ['node_modules/impit', 'optionalDependencies', {}],
       ['node_modules/minimatch', 'dependencies', {}],
+      ['node_modules/camoufox-js', 'peerDependencies', {}],
+      ['node_modules/update-browserslist-db', 'peerDependenciesMeta', { browserslist: { optional: true } }],
     ]) {
       const altered = { ...packages, [path]: { ...packages[path], [key]: changed } };
       assert.throws(() => installedConsumerReport(inventory, source, altered, platform), new RegExp(path + ' ' + key));
