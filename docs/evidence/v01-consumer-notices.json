@@ -195,9 +195,9 @@
     {
       "path": "node_modules/electron-to-chromium",
       "sourceVersion": "1.5.506",
-      "version": "1.5.515",
+      "version": "1.5.516",
       "license": "ISC",
-      "integrity": "sha512-WF3ablRiaduQgpJUG2CaaZE/mE9KoJJoe7vbcZ8SgxD1eo3iSEANlgo7UOl34qFxhsFjxq+/9AISR3ySEnrdqw=="
+      "integrity": "sha512-qcVQGedSRCTGwKH73iaJeqt8zolKv69/exvw/V3bQrXvsMdlHtN39bQyXd9VbiqnItnpdrpB4Bod6+YSJHIRXg=="
     },
     {
       "path": "node_modules/lru-cache",

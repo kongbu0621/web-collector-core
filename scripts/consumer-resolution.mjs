@@ -2,26 +2,24 @@
 // Archive manifests are data. No installed package is loaded by this module.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { appliesTo, checkDeclarations, checkManifest, checkRequiredChildren, consumerReport,
-  dependencyEdges, dependencyPath, json, ordinaryDependencies, packageName, parentPackage } from './dependency-inventory.mjs';
+import { appliesTo, checkArchiveIdentity, checkDeclarations, checkRequiredChildren, consumerDelta, consumerReport,
+  dependencyEdges, dependencyPath, json, ordinaryDependencies, packageName, parentPackage,
+  registerArchive, reviewedArchives } from './dependency-inventory.mjs';
 
 export { appliesTo };
 export const consumerPlatforms = Object.freeze(['linux-x64', 'linux-arm64', 'win32-x64']);
 
-export function resolutionContext(lock, { differences, manifests }) {
-  assert.deepEqual(Object.keys(manifests).sort(), differences.map(d => d.path).sort());
-  const known = new Map();
-  for (const [path, pin] of Object.entries(lock.packages)) {
-    if (path) known.set(pin.integrity, { ...pin, name: packageName(path) });
+export function resolutionContext(lock, catalog) {
+  const known = reviewedArchives(lock, catalog);
+  const sourcePins = new Map(Object.entries(lock.packages));
+  const sourcePaths = new Map();
+  for (const path of sourcePins.keys()) {
+    if (!path) continue;
+    const name = packageName(path);
+    if (!sourcePaths.has(name)) sourcePaths.set(name, []);
+    sourcePaths.get(name).push(path);
   }
-  for (const pin of differences) {
-    const { dependencies, optionalDependencies, peerDependencies, peerDependenciesMeta, os, cpu, libc } = manifests[pin.path];
-    if (!known.has(pin.integrity)) known.set(pin.integrity, {
-      ...pin, dependencies, optionalDependencies, peerDependencies, peerDependenciesMeta,
-      os, cpu, libc, name: packageName(pin.path),
-    });
-  }
-  return { lock, known, identities: new Map() };
+  return { lock, known, sourcePins, sourcePaths, identities: new Map() };
 }
 
 // An incompatible child removes its required importers up to the first
@@ -86,19 +84,47 @@ function resolveInstalled(installed, parent, name) {
   return installed.get(dependencyPath(installed, parent, name));
 }
 
-// A platform binary can be relocated by npm. Resolve from the actual loader,
-// including a nearer copy that might shadow the correct top-level version.
-function checkPlatformChildren(installed, path, pin, lock, platform) {
-  for (const [name, version] of Object.entries(pin?.optionalDependencies ?? {})) {
-    const binary = lock.packages['node_modules/' + name];
-    if (!binary || binary.version !== version || !(binary.os || binary.cpu || binary.libc)) continue;
+// Follow common imports in both trees. A hoisted consumer copy can serve
+// several source paths, so visit pairs (including cycles), not paths alone.
+function pairedImports(installed, root, { known, sourcePins }) {
+  const origins = new Map([[root, new Set([''])]]);
+  const pending = [[root, '']];
+  for (const [path, original] of pending) {
+    const pin = path === root ? sourcePins.get('') : known.get(installed.get(path).integrity);
+    const previous = new Set(Array.from(dependencyEdges(sourcePins.get(original)), edge => edge.name));
+    for (const { name } of dependencyEdges(pin)) {
+      if (!previous.has(name)) continue;
+      const child = dependencyPath(installed, path, name);
+      const source = dependencyPath(sourcePins, original, name);
+      if (!child || !source || origins.get(child)?.has(source)) continue;
+      if (!origins.has(child)) origins.set(child, new Set());
+      origins.get(child).add(source);
+      pending.push([child, source]);
+    }
+  }
+  return origins;
+}
+
+// Use the source loader's platform targets but the active loader's version
+// constraints. The latter are checked by checkRequiredChildren below.
+function checkPlatformChildren(installed, path, pin, sourcePins, original, platform) {
+  const previous = sourcePins.get(original)?.optionalDependencies ?? {};
+  const current = pin.optionalDependencies ?? {};
+  for (const name of new Set([...Object.keys(previous), ...Object.keys(current)])) {
+    const binary = resolveInstalled(sourcePins, original, name);
+    if (!binary || !(binary.os || binary.cpu || binary.libc)) continue;
+    if (binary.version !== previous[name] && binary.version !== current[name]) continue;
     if (!appliesTo(binary, platform)) continue;
+    const spec = current[name] ?? pin.dependencies?.[name] ?? pin.peerDependencies?.[name];
     const actual = resolveInstalled(installed, path, name);
-    assert.ok(actual && actual.version === version, 'Missing or changed native dependency: ' + name + ' of ' + path);
+    assert.ok(spec && actual, 'Missing native dependency: ' + name + ' of ' + path);
+    if (spec === binary.version)
+      assert.equal(actual.version, spec, 'Changed native dependency: ' + name + ' of ' + path);
   }
 }
 
-function checkConsumerTree(inventory, { lock, known, identities, live }, platform, omitted) {
+function checkConsumerTree(inventory, context, platform, omitted) {
+  const { lock, known, identities, live, sourcePins, sourcePaths } = context;
   const root = 'node_modules/' + lock.name;
   const locked = new Set(inventory.map(row => row.path));
   const installed = new Map(inventory.filter(row => row.installed).map(row => [row.path, row]));
@@ -116,12 +142,10 @@ function checkConsumerTree(inventory, { lock, known, identities, live }, platfor
   // For identical tarballs we know which imports must be resolvable even
   // after npm relocates a package. Only the live installer has the complete
   // dependency graph of newly resolved transitive versions.
-  for (const { path, version, license, integrity, installed: present } of inventory) {
+  for (const row of inventory) {
+    const { path, version, license, integrity, installed: present } = row;
     assert.notEqual(path, root, 'Consumer inventory includes the project itself');
-    const name = packageName(path);
-    assert.ok([version, license].every(s => typeof s === 'string' && s.trim()), path);
-    assert.match(integrity, /^sha512-[A-Za-z0-9+/]{86}==$/, path);
-    assert.equal('sha512-' + Buffer.from(integrity.slice(7), 'base64').toString('base64'), integrity, path);
+    const name = checkArchiveIdentity(path, row);
     const pin = known.get(integrity);
     if (pin) assert.ok(pin.name === name && pin.version === version && pin.license === license,
       'Inconsistent metadata for locked tarball: ' + path);
@@ -141,8 +165,28 @@ function checkConsumerTree(inventory, { lock, known, identities, live }, platfor
       assert.equal(present, !omitted.has(path) && parentInstalled, 'Different optional platform packages: ' + path);
     }
   }
+  let paired;
+  function originals(path, pin) {
+    if (path === root) return [''];
+    const paths = sourcePaths.get(pin.name);
+    if (!pin.optionalDependencies && !paths?.some(p => sourcePins.get(p).optionalDependencies)) return [];
+    if (!paths) return [path];
+    if (paths.length === 1) return paths;
+    // A different version may now occupy the same directory. Prefer the
+    // actual archive, then the importing branches for an upgraded loader.
+    const exact = paths.filter(p => sourcePins.get(p).integrity === pin.integrity);
+    if (exact.length) return exact;
+    paired ??= pairedImports(installed, root, context);
+    // With no common importer, retain all candidate requirements rather
+    // than choosing an arbitrary copy by lockfile order.
+    return paired.get(path) ?? paths;
+  }
   function checkImports(path, pin) {
-    if (platform) checkPlatformChildren(installed, path, pin, lock, platform);
+    if (platform && pin) {
+      for (const original of originals(path, pin)) {
+        checkPlatformChildren(installed, path, pin, sourcePins, original, platform);
+      }
+    }
     checkRequiredChildren(path, pin, name => resolveInstalled(installed, path, name), { reviewed: !live });
   }
   checkImports(root, project);
@@ -150,19 +194,38 @@ function checkConsumerTree(inventory, { lock, known, identities, live }, platfor
   return direct.length;
 }
 
-export function consumerPins(deps, lock) {
+export function consumerPins({ sourceOnly, differences }, lock) {
+  assert.ok(Array.isArray(sourceOnly) && Array.isArray(differences), 'Invalid consumer delta');
   const pins = new Map(Object.entries(lock.packages));
   pins.delete('');
-  for (const path of deps.sourceOnly) pins.delete(path);
-  for (const pin of deps.differences) pins.set(pin.path, pin);
+  for (const path of sourceOnly) pins.delete(path);
+  for (const pin of differences) pins.set(pin.path, pin);
+  // Map operations alone silently discard duplicate, overlapping or stale entries.
+  assert.deepEqual({ sourceOnly, differences }, consumerDelta(pins, lock), 'Noncanonical consumer delta');
   return pins;
 }
 
-export function consumerInventory(deps, lock) {
-  const pins = consumerPins(deps, lock);
-  const omitted = new Set(deps.omitted);
+function inventoryFromPins(pins, omitted) {
   return Array.from(pins, ([path, { version, license, integrity }]) =>
     ({ path, version, license, integrity, installed: !omitted.has(path) }));
+}
+
+export function consumerInventory(deps, lock) {
+  return inventoryFromPins(consumerPins(deps, lock), new Set(deps.omitted));
+}
+
+// A host can legitimately omit another platform's binary. Removing its
+// lock entry altogether would make the shared catalogue unusable there.
+// These projections check reachability only, never replace a real receipt.
+export function checkPortableResolution(catalog, context) {
+  const pins = consumerPins(catalog, context.lock);
+  for (const [path, pin] of pins) {
+    assert.ok(context.known.has(pin.integrity), 'Missing reviewed archive: ' + path);
+  }
+  for (const platform of consumerPlatforms) {
+    const omitted = platformOmissions(pins, platform, context.known, context.lock);
+    checkConsumerTree(inventoryFromPins(pins, omitted), context, platform, omitted);
+  }
 }
 
 // Replay the consumer's delta against the checkout lock. An empty or edited
@@ -170,9 +233,10 @@ export function consumerInventory(deps, lock) {
 export function verifyResolution(deps, platform, context) {
   if (platform !== undefined) assert.ok(consumerPlatforms.includes(platform), 'Unsupported consumer platform');
   const { lock } = context;
-  const inventory = consumerInventory(deps, lock);
+  const pins = consumerPins(deps, lock);
+  const inventory = inventoryFromPins(pins, new Set(deps.omitted));
   assert.deepEqual(deps, consumerReport(inventory, lock));
-  const omitted = platform && platformOmissions(consumerPins(deps, lock), platform, context.known, lock);
+  const omitted = platform && platformOmissions(pins, platform, context.known, lock);
   return checkConsumerTree(inventory, context, platform, omitted);
 }
 
@@ -188,12 +252,7 @@ export function installedConsumerReport(inventory, source, packages, platform,
   for (const { path, integrity } of inventory) {
     const pin = packages[path];
     assert.equal(pin?.integrity, integrity, path);
-    const reference = context.known.get(integrity);
-    if (reference) checkManifest(path, pin, reference);
-    else {
-      checkDeclarations(path, pin);
-      context.known.set(integrity, { ...pin, name: packageName(path) });
-    }
+    registerArchive(context.known, path, pin);
   }
   verifyResolution(deps, platform, { ...context, live: true });
   return deps;
@@ -210,6 +269,7 @@ if (import.meta.main) {
     process.stdout.write(JSON.stringify([...omitted]));
   } else {
     verifyResolution(deps, platform, context);
+    checkPortableResolution(deps, context);
     process.stdout.write('OK');
   }
 }

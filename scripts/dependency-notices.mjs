@@ -2,12 +2,14 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { checkPortableResolution, resolutionContext } from './consumer-resolution.mjs';
+import { checkDeclarations } from './dependency-inventory.mjs';
 import { decodeJson } from './install-browsers.mjs';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 export const npmNoticePins = Object.freeze({
   'v01-npm-notices.json': '333323bba6eb0382e0758baac813d2916328815dfc4fdffe93a4fb94d443f111',
-  'v01-consumer-notices.json': 'aa61433ab8d489dfa5bb5170aa1a81bef2f60dbd90d78683f14fe6f364353505',
+  'v01-consumer-notices.json': '51f3a27dfc23bc2373fba7168ab29248ded698366d50b4f6fe32650808f4af30',
 });
 
 export function checkNotices(files) {
@@ -39,8 +41,15 @@ function reviewedNotices(file, directory) {
 }
 
 export function checkConsumerNoticeIndex(catalog) {
+  assert.deepEqual(Object.keys(catalog).sort(), ['differences', 'lock_sha256', 'manifests', 'packages', 'sourceOnly']);
+  for (const index of [catalog.packages, catalog.manifests]) {
+    assert.ok(index && typeof index === 'object' && !Array.isArray(index), 'Invalid consumer notice index');
+  }
   assert.deepEqual(Object.keys(catalog.packages), catalog.differences.map(pin => pin.path));
   assert.deepEqual(Object.keys(catalog.manifests), Object.keys(catalog.packages));
+  for (const [path, manifest] of Object.entries(catalog.manifests)) {
+    checkDeclarations(path, manifest, { projected: true });
+  }
   // review-archives.py retains the owner with [] when the archive has no
   // standalone notices. Missing owners and malformed lists are still errors.
   for (const files of Object.values(catalog.packages)) checkNotices(files);
@@ -54,7 +63,9 @@ export function readConsumerCatalog() {
   assert.equal(catalog.lock_sha256, sha(source));
   checkConsumerNoticeIndex(catalog);
   const lock = decodeJson(source, 'source lock', false);
-  return { catalog, checkedAgainst, source, lock };
+  const context = resolutionContext(lock, catalog);
+  checkPortableResolution(catalog, context);
+  return { catalog, checkedAgainst, source, ...context };
 }
 
 // The same archive can appear at several installation paths. Known bytes

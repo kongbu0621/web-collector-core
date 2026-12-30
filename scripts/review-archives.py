@@ -1,17 +1,19 @@
 """Recompute npm notice digests without extracting or executing packages."""
 import argparse
 import base64
+from decimal import Decimal
 import hashlib
 import http.client
 import io
 import json
+import math
 from pathlib import Path
 import re
 import subprocess
 import tarfile
 
 
-NOTICE = re.compile(r'^(?:licen[cs]e|notice|copyright|copying|attribution|third[_. -]party)(?:[. _-]|$)', re.I | re.ASCII)
+NOTICE = re.compile(r'^(?:licen[cs]e|notice|copyright|copying|attribution|third[_. -]party)(?:[. _-]|\Z)', re.I | re.ASCII)
 MAXIMUM = 128 * 1024 * 1024
 SELECTORS = ('os', 'cpu', 'libc')
 
@@ -27,8 +29,29 @@ def unique(pairs):
     return result
 
 
-def parse(raw):
-    return json.loads(raw.decode('utf-8-sig'), object_pairs_hook=unique)
+def number(token):
+    # Match decodeJson's decimal round trip before the original spelling is lost.
+    value = float(token)
+    require(math.isfinite(value) and Decimal(token) == Decimal(str(value)), 'Invalid JSON number')
+    return int(token) if not any(c in token for c in '.eE') else value
+
+
+def parse(raw, *, allow_bom=False):
+    return json.loads(raw.decode('utf-8-sig' if allow_bom else 'utf-8'), object_pairs_hook=unique,
+                      parse_int=number, parse_float=number, parse_constant=number)
+
+
+def same_json(left, right):
+    # Extra peer metadata may contain nested flags. Python equates True with 1.
+    if isinstance(left, bool) or isinstance(right, bool):
+        return left is right
+    if isinstance(left, dict):
+        return (isinstance(right, dict) and left.keys() == right.keys()
+                and all(same_json(value, right[key]) for key, value in left.items()))
+    if isinstance(left, list):
+        return (isinstance(right, list) and len(left) == len(right)
+                and all(same_json(a, b) for a, b in zip(left, right)))
+    return left == right
 
 
 def valid_package_name(name):
@@ -118,24 +141,32 @@ def inspect(name, pin, data):
     seen, notes = set(), []
     manifest = None
     with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as archive:
-        root = name.split('/')[-1] if name.startswith('@types/') else 'package'
+        # npm pack uses package/; older @types archives use the unscoped name.
+        root = None
         for entry in archive:
+            prefix, _, path = entry.name.partition('/')
+            if root is None:
+                require(prefix == 'package' or name == '@types/' + prefix, name)
+                root = prefix
+            require(prefix == root, name)
             if entry.isdir():
                 continue
-            require(entry.isfile() and entry.name.startswith(root + '/'), name)
-            path = entry.name[len(root) + 1:]
+            require(entry.isfile(), name)
             parts = path.split('/')
             require(not any(p in ('.', '..', '') for p in parts) and '\\' not in path and path not in seen, name)
             seen.add(path)
             if path == 'package.json':
-                manifest = parse(archive.extractfile(entry).read())
+                # Installed package.json permits a BOM, the candidate lock and catalogues do not.
+                manifest = parse(archive.extractfile(entry).read(), allow_bom=True)
             # Only the package's own node_modules is separately inventoried.
             if parts[0] != 'node_modules' and NOTICE.match(parts[-1]):
                 require(0 < entry.size <= 5_000_000, name)
                 value = archive.extractfile(entry).read()
                 notes.append({'name': path, 'sha256': hashlib.sha256(value).hexdigest()})
     require(manifest and manifest['name'] == name and manifest['version'] == pin['version'], name)
-    require(manifest['license'] == pin['license'], name)
+    license_id = pin['license']
+    require(isinstance(license_id, str) and re.search(r'[^\s\ufeff]', license_id)
+            and manifest['license'] == license_id, 'invalid license: ' + name)
     # JavaScript's default sort compares UTF-16 code units.
     return sorted(notes, key=lambda row: row['name'].encode('utf-16-be')), resolution_fields(manifest)
 
@@ -245,6 +276,7 @@ def main():
     lock = Path('package-lock.json').read_bytes()
     project = parse(lock)
     packages = project['packages']
+    resolution_fields(packages[''])
     results = {}
     for path, pin in sorted(packages.items()):
         if not path:
@@ -255,7 +287,7 @@ def main():
         require(pin.get('name', name) == name and isinstance(pin.get('optional', False), bool),
                 'source lock metadata: ' + path)
         results[path], manifest = inspect(name, pin, get(pin, args, name))
-        require(manifest == resolution_fields(pin), 'source manifest mismatch: ' + path)
+        require(same_json(manifest, resolution_fields(pin)), 'source manifest mismatch: ' + path)
     record = {'lock_sha256': hashlib.sha256(lock).hexdigest(), 'packages': results}
     filename = 'v01-npm-notices.json'
     if args.consumer:
@@ -268,7 +300,7 @@ def main():
             json.dump(record, file, indent=2, ensure_ascii=False)
             file.write('\n')
     else:
-        require(record == parse(Path('docs/evidence', filename).read_bytes()), 'notice inventory mismatch')
+        require(same_json(record, parse(Path('docs/evidence', filename).read_bytes())), 'notice inventory mismatch')
     print(json.dumps({'packages': len(results), 'files': sum(map(len, results.values())),
                       'without_separate_file': sum(not v for v in results.values())}))
 
